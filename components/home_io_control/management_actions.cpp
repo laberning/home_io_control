@@ -245,6 +245,10 @@ void ManagementActions::build_table_() {
        {"device_id", "position"},
        false,  // a real user feature: the move an automation sends, which a locked cover refuses
        [this](const ManagementArgs &a) { return this->set_position_automatic(a[0], a[1]); }},
+      {MANAGEMENT_ACTION_SET_FAVORITE_POSITION,
+       {"device_id", "position"},
+       false,  // a real user feature, gated by documentation not by diagnostic_probes:
+       [this](const ManagementArgs &a) { return this->set_favorite_position(a[0], a[1]); }},
       {MANAGEMENT_ACTION_PROBE_DEVICE,
        {"device_id", "probe", "index"},
        true,
@@ -461,6 +465,29 @@ ManagementActionResult ManagementActions::set_position_automatic(const std::stri
   result.message =
       "automatic position queued (a cover that is locked against automations refuses it; the answer arrives via the "
       "cover state and the Active Issue sensor)";
+  return result;
+}
+
+ManagementActionResult ManagementActions::set_favorite_position(const std::string &device_id,
+                                                                const std::string &position) {
+  ManagementActionResult result;
+  auto *dev = resolve_device_(MANAGEMENT_ACTION_SET_FAVORITE_POSITION, device_id, result);
+  if (dev == nullptr)
+    return result;
+
+  uint8_t parsed = 0;
+  if (!parse_whole_number_argument(position, POSITION_PERCENT_MAX, parsed)) {
+    result.message = "position must be a whole number between 0 and 100";
+    return result;
+  }
+
+  if (!hub_->queue_set_favorite_position(result.device_id, parsed)) {
+    result.message = "device is not a cover with a favorite position";
+    return result;
+  }
+
+  result.success = true;
+  result.message = "favorite position write queued";
   return result;
 }
 
