@@ -80,6 +80,12 @@ UnwrapResult Io2g4Phy::unwrap(const uint8_t *payload, size_t len, FcsState fcs, 
   return result;
 }
 
+uint32_t Io2g4Phy::strobe_gap_us() const {
+  uint32_t const frame_us = (IO2G4_PHY_OVERHEAD_BYTES + sizeof(IO2G4_STROBE_TEMPLATE) + IO2G4_FCS_SIZE) * IO2G4_BYTE_US;
+  constexpr uint32_t ns_per_us = 1000;
+  return (IO2G4_STROBE_PERIOD_NS / ns_per_us) - frame_us;
+}
+
 TxShape Io2g4Phy::tx_shape(TxWake wake, uint16_t preamble_len) const {
   TxShape shape;  // preamble_bytes 0: the standard 4-byte preamble is the only one 802.15.4 has
   if (wake == TxWake::NONE)

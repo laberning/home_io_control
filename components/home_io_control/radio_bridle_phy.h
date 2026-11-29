@@ -125,6 +125,9 @@ class BridlePhy {
   /// Whether a wake-up on this band is a long preamble the radio must be able to send (so the wake-up duration has to
   /// fit the radio's `max_preamble_bytes`), as opposed to a strobe, which has no preamble to lengthen.
   [[nodiscard]] virtual bool wake_up_is_preamble() const = 0;
+  /// The gap, in µs, between the end of one strobe frame and the start of the next in this band's wake-up trains
+  /// (spec §5); 0 on a band whose wake-up is no strobe. A radio that states a larger `strobe_min_gap_us` refuses them.
+  [[nodiscard]] virtual uint32_t strobe_gap_us() const { return 0; }
   /// Bit periods one programmed preamble byte occupies on air (see RadioDriver::preamble_bits_per_byte()); a profile
   /// without a per-packet preamble reports the raw-stream 8, which no frame it sends depends on.
   [[nodiscard]] virtual uint8_t preamble_bits_per_byte() const = 0;

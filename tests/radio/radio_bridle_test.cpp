@@ -181,6 +181,31 @@ TEST(RadioBridle, ThisProtocolRefusesTheMinorBeforeAndTheMinorAfter) {
   }
 }
 
+TEST(RadioBridle, ARadioThatStatesALargerStrobeGapThanTheWakeUpTrainsLeaveIsRefused) {
+  // The trains leave 648 µs (a 1000 µs period less the 352 µs of a 3-byte strobe frame).
+  uint32_t const train_gap_us = esphome::home_io_control::bridle::Io2g4Phy().strobe_gap_us();
+  EXPECT_EQ(train_gap_us, 648u);
+  FakeCoprocessor::Config cfg;
+  cfg.radios.push_back(FakeCoprocessor::reference_802154_radio(0));
+  cfg.radios[0].strobe_min_gap_us = static_cast<uint16_t>(train_gap_us + 1);
+  Rig rig(cfg);
+  EXPECT_FALSE(rig.radio.init());
+  EXPECT_TRUE(rig.radio.is_failed());
+  EXPECT_STREQ(rig.radio.failure_reason(), "strobe gap too large");
+  EXPECT_TRUE(rig.commands_of<SetParams>(MsgType::SET_PARAMS).empty()) << "the radio is not used";
+}
+
+TEST(RadioBridle, ARadioThatStatesTheGapOfTheTrainsOrLessOrNoneIsAccepted) {
+  uint32_t const train_gap_us = esphome::home_io_control::bridle::Io2g4Phy().strobe_gap_us();
+  for (uint16_t stated : {static_cast<uint16_t>(train_gap_us), static_cast<uint16_t>(71), static_cast<uint16_t>(0)}) {
+    FakeCoprocessor::Config cfg;
+    cfg.radios.push_back(FakeCoprocessor::reference_802154_radio(0));
+    cfg.radios[0].strobe_min_gap_us = stated;
+    Rig rig(cfg);
+    EXPECT_TRUE(rig.radio.init()) << "gap " << stated;
+  }
+}
+
 TEST(RadioBridle, TheVersionOfTheCoprocessorIsKeptForTheGate) {
   Rig rig;
   rig.start();

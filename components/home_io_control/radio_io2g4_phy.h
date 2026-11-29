@@ -170,6 +170,9 @@ class Io2g4Phy : public BridlePhy {
   [[nodiscard]] uint16_t hop_dwell_ms(const TuningConfig &tuning) const override { return tuning.io2g4_hop_dwell_ms; }
   /// False: a wake-up is a strobe.
   [[nodiscard]] bool wake_up_is_preamble() const override { return false; }
+  /// The period of the trains (`IO2G4_STROBE_PERIOD_NS`) less the airtime of a strobe frame (`IO2G4_STROBE_TEMPLATE`
+  /// with its FCS): 648 µs.
+  [[nodiscard]] uint32_t strobe_gap_us() const override;
   /// 8: 802.15.4 has one fixed preamble, so no frame of this band depends on the value.
   [[nodiscard]] uint8_t preamble_bits_per_byte() const override { return BITS_PER_BYTE; }
 };

@@ -67,6 +67,13 @@ DecodeStatus decode_hand_built(uint8_t type, const std::vector<uint8_t> &body) {
 
 // === Spec vectors ===
 
+TEST(RadioBridleCodec, TheStrobeGapRuleAcceptsAGapUpToWhatTheTrainsLeave) {
+  EXPECT_TRUE(strobe_gap_accepted(0, 648));
+  EXPECT_TRUE(strobe_gap_accepted(648, 648));
+  EXPECT_FALSE(strobe_gap_accepted(649, 648));
+  EXPECT_TRUE(strobe_gap_accepted(5000, 0)) << "a band without a strobe has no gap to keep";
+}
+
 TEST(RadioBridleCodec, EveryValidVectorDeframesToItsMessage) {
   for (const Vector &v : VECTORS) {
     if (!v.valid)

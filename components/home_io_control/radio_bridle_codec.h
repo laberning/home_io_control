@@ -476,6 +476,17 @@ enum class ReadyInfoStatus : uint8_t {
   return host_major == 0 ? host_minor == coproc_minor : true;
 }
 
+// === The strobe gap rule (spec §4, §5) ===
+
+/// Whether a co-processor that states `stated_gap_us` as the least gap between two strobe frames it keeps on time
+/// (`strobe_min_gap_us` of its radio descriptor) keeps the gap the host's own wake-up train leaves, `train_gap_us`
+/// (the strobe period less the airtime of one strobe frame). A radio that states more would refuse every wake-up
+/// with `out_of_range`. 0 is no limit beyond the ramp-up, which the host's train always leaves; a band without a
+/// strobe has a `train_gap_us` of 0 and accepts every radio.
+[[nodiscard]] constexpr bool strobe_gap_accepted(uint16_t stated_gap_us, uint32_t train_gap_us) {
+  return train_gap_us == 0 || stated_gap_us <= train_gap_us;
+}
+
 /// Whether a co-processor reporting `coproc_major.coproc_minor` defines what was added in `since_major.since_minor`
 /// (a `-since` of the `.ksy`): the same major and a minor that is not older. A host asks before it sends a param or a
 /// message that has a `-since`.

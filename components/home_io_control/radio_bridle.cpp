@@ -551,6 +551,17 @@ bool RadioBridle::accept_ready_(const Ready &ready, bool latch_failure) {
     fail("no suitable radio");
     return false;
   }
+  // The radio must keep the gap between two strobe frames the band's own trains leave (spec §5): one that states a
+  // larger gap would refuse every wake-up with `out_of_range`, so the hub refuses the radio here instead.
+  if (!strobe_gap_accepted(chosen->strobe_min_gap_us, this->phy_.strobe_gap_us())) {
+    ESP_LOGE(
+        TAG,
+        "the co-processor's radio states a least strobe gap of %u us, the wake-up trains of this band leave %" PRIu32
+        " us: it would refuse every wake-up; update or replace the co-processor",
+        chosen->strobe_min_gap_us, this->phy_.strobe_gap_us());
+    fail("strobe gap too large");
+    return false;
+  }
   // The wake-up the tuning asks for must fit this radio; a tuning applied before init is checked here, the one the hub
   // applies after init by the hub's call to accepts_tuning().
   uint32_t needed_bytes = 0;
