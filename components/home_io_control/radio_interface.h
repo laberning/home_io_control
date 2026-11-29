@@ -170,7 +170,7 @@ struct TxResult {
     CHANNEL_BUSY,  ///< The clear-channel check found the channel busy; nothing was sent.
     FAILED,        ///< The radio could not send (invalid frame, TX timeout).
     NO_READING,    ///< The clear-channel check got no reading; nothing was sent, and it says nothing about the
-                   ///< channel (ADR 0134).
+                   ///< channel (ADR 0135).
   };
   Status status{Status::FAILED};
   int16_t cca_level_dbm{0};  ///< The level the clear-channel check measured; set with CHANNEL_BUSY.
@@ -249,7 +249,7 @@ class RadioDriver {
   /// Whatever the result, the receiver is running when it returns: the hub keeps listening and its
   /// next clear-channel check needs a live level. A transmission that failed must not leave the
   /// chip in standby or transmit. A radio that refuses a command without changing anything (a
-  /// co-processor, ADR 0134) keeps the state it had before the send: the receiver runs when it ran
+  /// co-processor, ADR 0135) keeps the state it had before the send: the receiver runs when it ran
   /// before, and the hub's next wait or idle pass restores it otherwise.
   /// @return SENT, CHANNEL_BUSY (with the measured level) or FAILED.
   virtual TxResult send_packet(const uint8_t *data, uint8_t len, const RadioTxConfig &tx_config) = 0;
@@ -286,7 +286,7 @@ class RadioDriver {
   /// clear-channel reading inside send_packet() with it, and the idle hop feeds it to the board's
   /// quiet level (ADR 0096), so both sit on the same scale.
   /// @return RSSI in dBm (negative value), or nothing when the radio could not take a reading (a
-  ///         co-processor that is busy, faulted or silent; ADR 0134). A chip read over SPI always has
+  ///         co-processor that is busy, faulted or silent; ADR 0135). A chip read over SPI always has
   ///         one. The caller never reads a missing reading as a quiet or a busy channel.
   virtual std::optional<int16_t> read_rssi() = 0;
 

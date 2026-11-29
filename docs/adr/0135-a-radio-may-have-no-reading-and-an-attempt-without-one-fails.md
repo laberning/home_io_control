@@ -1,6 +1,6 @@
-# ADR 0134: A radio may have no reading, and an attempt without one fails
+# ADR 0135: A radio may have no reading, and an attempt without one fails
 
-<!-- doxygen-label: adr0134 -->
+<!-- doxygen-label: adr0135 -->
 
 **Status:** Accepted, amends [ADR 0096](0096-the-hubs-requests-take-a-free-channel-and-are-never-forced-onto-a-busy-one.md) · **Recorded:** 2026-11
 

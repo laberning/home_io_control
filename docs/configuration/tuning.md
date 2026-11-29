@@ -648,7 +648,7 @@ it is busy with its own transmission, it does not answer (the link then restarts
 The hub then judges the channel neither free nor busy. It sends nothing in that attempt, logs
 `No reading of the channel (last on … Hz) for cmd=…: nothing sent` and goes on with the next attempt.
 With a co-processor, the debug dump counts the readings it did not get (`radio_busy`, `no reply`, `refused`)
-([ADR 0134](../adr/0134-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)).
+([ADR 0135](../adr/0135-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)).
 
 With `lbt_force_when_busy: true` the hub does not give up after that time: it measures all three
 channels and sends on the quietest one (a `low_power:` device stays on channel 2). The send can

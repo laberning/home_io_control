@@ -101,7 +101,7 @@ Four things about a bridge differ from an SPI radio and decide the shape of the 
   in every bridge build; an SPI build with the frame log keeps 12 lines. A second busy channel can need more lines than
   the hold has, and a hold that overflows prints how many lines it lost.
 - **A reading is optional, and the co-processor owns its settle.** `read_rssi()` is a `get_rssi`, whose reply the
-  co-processor holds until the receiver listens on the commanded frequency ([ADR 0134](0134-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)),
+  co-processor holds until the receiver listens on the commanded frequency ([ADR 0135](0135-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)),
   so the bridge's `cca_settle_us()` is 0 on both bands. The driver waits for the reply as long as for any
   command (`ACK_TIMEOUT_MS`, link supervision: the co-processor answers a reading within a few ms), and gives no
   level when the co-processor answers `radio_busy` or any other error, when no reply comes (the link resyncs, as for any

@@ -139,6 +139,22 @@ def system_key_is_sixteen_hex_bytes():
     expect_invalid(v.validate_system_key, key[:-1] + "Z", "valid hexadecimal")
 
 
+@case()
+def hub_schema_names_the_minimum_esphome_version_on_an_older_one():
+    import esphome.config_validation as cv
+
+    package = import_component()
+    year, month, patch = package.MIN_ESPHOME_VERSION
+    version_check = package.CONFIG_SCHEMA.validators[0]
+    assert version_check({}) == {}, "the pinned ESPHome is at least the minimum"
+    real = cv.ESPHOME_VERSION
+    cv.ESPHOME_VERSION = f"{year}.{month - 1}.9" if month > 1 else f"{year - 1}.12.9"
+    try:
+        expect_invalid(version_check, {}, f"{year}.{month}.{patch}")
+    finally:
+        cv.ESPHOME_VERSION = real
+
+
 @case("hub_validators.validate_device_id")
 def device_id_is_three_hex_bytes():
     from esphome.components.home_io_control import hub_validators as v
@@ -160,6 +176,42 @@ def companion_joins_its_parents_sub_device_unless_it_names_its_own():
     own = {CONF_DEVICE_ID: "dev_own"}
     assert v.inherit_esphome_device(own, parent) == {CONF_DEVICE_ID: "dev_own"}
     assert v.inherit_esphome_device({}, {}) == {}
+
+
+@case()
+def nested_companion_blocks_inherit_the_parents_sub_device_before_validation():
+    """The pre-validator copies the parent's raw `device_id:` into each listed nested block that has none, keeps a
+    block's own, leaves the config alone without a parent sub-device, skips a value that is no mapping, and never
+    changes the raw config in place."""
+    from esphome.const import CONF_DEVICE_ID
+    from esphome.components.home_io_control import hub_validators as v
+
+    inherit = v.inherit_device_into_nested(("energy", "boost", "night_light"))
+    raw = {CONF_DEVICE_ID: "dev_a", "energy": {"name": "E"}, "boost": {CONF_DEVICE_ID: "dev_own"}, "night_light": None}
+    got = inherit(raw)
+    assert got["energy"] == {"name": "E", CONF_DEVICE_ID: "dev_a"}, got
+    assert got["boost"] == {CONF_DEVICE_ID: "dev_own"}, "a block's own device_id wins"
+    assert got["night_light"] is None, "a value that is no mapping is skipped"
+    assert "heating_source" not in got, "a key that is absent stays absent"
+    assert raw["energy"] == {"name": "E"}, "the raw config is not changed"
+
+    no_parent = {"energy": {"name": "E"}}
+    assert inherit(no_parent) == {"energy": {"name": "E"}}, "no parent sub-device, no change"
+
+
+@case()
+def nested_companion_keys_are_the_mirrors_reading_keys_plus_the_platforms_own():
+    """One list per platform: the reading keys of the mirror (so a new reading is covered without code) plus the
+    platform's extras."""
+    from esphome.components.home_io_control import platform_common as pc
+
+    water_heater_keys = pc.nested_companion_keys(pc.WATER_HEATER_PLATFORM, ("heating_source", "boost"))
+    assert {"energy", "heat_pump_running", "electric_backup_running"} <= set(water_heater_keys), water_heater_keys
+    assert water_heater_keys[-2:] == ("heating_source", "boost"), water_heater_keys
+    for platform in (pc.CLIMATE_PLATFORM, pc.WATER_HEATER_PLATFORM, pc.SENSOR_PLATFORM):
+        assert set(pc.nested_companion_keys(platform)) == {
+            entry["key"] for _, entry in pc._reading_keys(platform)
+        }, platform
 
 
 @case("hub_validators.validate_device_type")
@@ -869,6 +921,29 @@ def oneway_light_entity_id_is_declared_at_validation_time():
 
 
 @case()
+def oneway_dimmable_light_declares_no_gamma_table_on_an_esphome_without_them():
+    # ESPHome before 2026.9 has no light.GammaTable and no gamma_table_id key (issue #74).
+    from esphome.components.home_io_control import hub_names as n
+    from esphome.components.home_io_control import oneway_controllers as o
+
+    identity = {
+        "id": "lamp",
+        n.CONF_COMMANDS: ["open"],
+        n.CONF_ENROLLMENT: False,
+        n.CONF_LIGHT: "Lamp",
+        n.CONF_DIMMABLE: True,
+    }
+    real = o._light_has_gamma_table
+    o._light_has_gamma_table = lambda: False
+    try:
+        o._inject_identity_entity_ids(identity)
+    finally:
+        o._light_has_gamma_table = real
+    assert n.CONF_LIGHT_STATE_ID in identity, "the light itself is still declared"
+    assert n.CONF_LIGHT_GAMMA_TABLE_ID not in identity, "no gamma table where ESPHome has none"
+
+
+@case()
 def oneway_light_kind_is_decided_by_the_light_capability_class():
     from esphome.components.home_io_control import hub_validators as v
 
@@ -1117,7 +1192,7 @@ def the_water_heaters_reading_keys_need_a_water_heater_and_are_not_a_heaters():
     assert pc.validate_reading_keys(heater_only, platform=pc.WATER_HEATER_PLATFORM) is heater_only
     assert pc.validate_reading_keys({**water_heater, "heat_pump_running": {}}, platform=pc.CLIMATE_PLATFORM)
     # The schema builds the generic reading entities from the mirror.
-    entries = {str(key): validator for key, validator in wh.CONFIG_SCHEMA.validators[0].schema.items()}
+    entries = {str(key): validator for key, validator in wh.CONFIG_SCHEMA.validators[1].schema.items()}
     for key, entity_class in (
         ("energy", "IOHomeDeviceReadingSensor"),
         ("heat_pump_running", "IOHomeDeviceReadingBinarySensor"),
@@ -1294,7 +1369,7 @@ def the_sensor_platform_never_offers_a_heater_companion_or_status_reading():
     assert not offered & heater_keys, offered
     assert offered == data_object_keys, offered
     assert not pc._reading_companions(pc.SENSOR_PLATFORM)
-    schema_keys = {str(key) for key in sensor_platform.CONFIG_SCHEMA.validators[0].schema}
+    schema_keys = {str(key) for key in sensor_platform.CONFIG_SCHEMA.validators[1].schema}
     assert not schema_keys & heater_keys, schema_keys
     assert "heating_level" not in schema_keys
 
@@ -1390,7 +1465,7 @@ def the_water_heater_offers_its_companion_keys_with_their_home_assistant_metadat
     sensor and boost switch with no metadata of their own."""
     from esphome.components.home_io_control import water_heater as wh
 
-    entries = {str(key): validator for key, validator in wh.CONFIG_SCHEMA.validators[0].schema.items()}
+    entries = {str(key): validator for key, validator in wh.CONFIG_SCHEMA.validators[1].schema.items()}
     expected = {
         "energy": {
             "unit_of_measurement": "kWh",
@@ -1659,7 +1734,7 @@ def cover_opt_in_entities_are_created_with_their_names_ids_and_home_assistant_me
 
     created = {}
 
-    async def capture(config, parent, new_entity, entity_config, **new_kwargs):
+    async def capture(parent, io_device_id, new_entity, entity_config, **new_kwargs):
         created[entity_config[CONF_ID].id] = (new_entity.__name__, entity_config)
         return mock.MagicMock()
 
@@ -1739,6 +1814,63 @@ def cover_opt_in_entities_are_created_with_their_names_ids_and_home_assistant_me
         got = {field: entity_config[field] for field in fields if field in entity_config}
         got.pop("disabled_by_default", None) if not got.get("disabled_by_default") else None
         assert got == metadata, (entity_id, got, metadata)
+
+
+@case()
+def nameless_entities_on_different_sub_devices_get_companions_with_the_same_names():
+    """Two covers with `name: ""`, each on its own ESPHome sub-device (the grouping the docs advise), both get a
+    "Favorite Position" button: ESPHome's duplicate-name check counts a name once per sub-device, so the companion is
+    validated with its parent's `device_id:`. The same name twice on one device is still refused."""
+    from unittest import mock
+
+    import esphome.config_validation as cv
+    from esphome.components import button
+    from esphome.components.home_io_control import platform_common as pc
+    from esphome.const import CONF_DEVICE_ID, CONF_ID, CONF_NAME
+    from esphome.core import CORE, ID
+    from esphome.core.config import Device
+
+    bound = []
+
+    async def capture(parent, io_device_id, new_entity, entity_config, **new_kwargs):
+        bound.append(entity_config)
+
+    def nameless_cover(cover_id, device):
+        return {
+            CONF_ID: ID(cover_id, is_declaration=True),
+            CONF_NAME: "",
+            "io_device_id": "FEEB1E",
+            CONF_DEVICE_ID: ID(device, is_declaration=False, type=Device),
+            "_favorite_button_id": ID(f"{cover_id}_favorite_button", is_declaration=True),
+        }
+
+    def create(config):
+        return pc.create_companion(
+            config,
+            None,
+            schema=button.button_schema(button.Button),
+            new_entity=None,
+            id_key="_favorite_button_id",
+            name=pc.companion_entity_name(config, "Favorite Position"),
+        )
+
+    saved_unique_ids = dict(CORE.unique_ids)
+    CORE.unique_ids.clear()
+    try:
+        with mock.patch.object(pc, "_bind_companion", capture):
+            asyncio.run(create(nameless_cover("living", "living_device")))
+            asyncio.run(create(nameless_cover("office", "office_device")))
+            assert [c[CONF_DEVICE_ID].id for c in bound] == ["living_device", "office_device"], bound
+            assert [c[CONF_NAME] for c in bound] == ["Favorite Position", "Favorite Position"], bound
+            try:
+                asyncio.run(create(nameless_cover("kitchen", "office_device")))
+            except cv.Invalid as err:
+                assert "Duplicate button entity" in str(err), err
+            else:
+                raise AssertionError("a second Favorite Position on one sub-device must still be refused")
+    finally:
+        CORE.unique_ids.clear()
+        CORE.unique_ids.update(saved_unique_ids)
 
 
 @case()
@@ -1828,9 +1960,9 @@ def every_key_holding_a_secret_is_masked_in_the_config_dump():
         assert isinstance(validator, cv.SensitiveValidator), f"{label}: system_key is not cv.sensitive"
         assert isinstance(validator(key), SensitiveStr), label
 
-    # The hub schema is a cv.All() chain; its first member holds the keys.
+    # The hub schema is a cv.All() chain: the ESPHome version check, then the schema that holds the keys.
     import esphome.components.home_io_control as hub
-    hub_schema = hub.CONFIG_SCHEMA.validators[0].schema
+    hub_schema = hub.CONFIG_SCHEMA.validators[1].schema
     assert isinstance(validator_for(hub_schema, n.CONF_SYSTEM_KEY), cv.SensitiveValidator), "hub"
 
 

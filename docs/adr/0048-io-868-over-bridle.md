@@ -77,9 +77,9 @@ sync word. The io frame coding is therefore the host's to do.
   preamble about four times a second on a quiet bench), the sync timeout is 250 ms (20 ms loses 22
   of 60 wake-up frames in the idle scan). The clear-channel settle after a retune is the co-processor's own:
   it holds its reply to a `get_rssi` until the receiver listens on the new frequency (specification §3.1), so the
-  hub adds none ([ADR 0134](0134-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)); the reply bound
+  hub adds none ([ADR 0135](0135-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)); the reply bound
   of a `gfsk_raw` radio is 1100 µs. A preamble held for the 250 ms sync timeout would keep an unforced retune
-  waiting, so the channel check's retune is forced ([ADR 0134](0134-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)).
+  waiting, so the channel check's retune is forced ([ADR 0135](0135-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)).
 - **No real io-homecontrol device has been addressed through the bridge yet.** The SX1262 board
   with the Wio module stays listed as not validated in [Hardware](../hardware.md) until a real device has
   answered.

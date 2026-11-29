@@ -298,7 +298,7 @@ TxResult ExchangeEngine::check_channel_and_send_(const uint8_t *buf, uint8_t len
   // symbol, so a channel that turns busy between the check and the send is still caught.
   for (uint8_t reading = 1; reading < CHANNEL_CHECK_READINGS; reading++) {
     const std::optional<int16_t> level_dbm = radio->measure_channel_level(tx_config.freq_hz);
-    // A reading the radio did not give is neither a free channel nor a busy one: the attempt fails (ADR 0134).
+    // A reading the radio did not give is neither a free channel nor a busy one: the attempt fails (ADR 0135).
     if (!level_dbm.has_value())
       return TxResult::no_reading();
     if (decisions::channel_is_busy(*level_dbm, threshold_dbm))

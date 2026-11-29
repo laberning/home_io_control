@@ -76,7 +76,7 @@ class RadioBridle : public RadioDriver {
       static_cast<int>(RESET_ATTEMPTS * (READY_TIMEOUT_MS + HELLO_TIMEOUT_MS) / HELLO_TIMEOUT_MS);
   /// How long a command may take to be answered (a configuration command, the `rssi` of a `get_rssi`, or the `ack`
   /// of an `rx_on`, `rx_scan` or `idle`). It is link supervision, not a bound on the co-processor's reading: it
-  /// exceeds that bound plus the link's transit and the hub's own latency by two orders of magnitude (ADR 0134).
+  /// exceeds that bound plus the link's transit and the hub's own latency by two orders of magnitude (ADR 0135).
   static constexpr uint32_t ACK_TIMEOUT_MS = 500;
   /// Most unawaited commands (`rx_on`, `rx_scan`, `idle`) in flight at once. The hub sends them from its own
   /// passes and drains the link only between passes: one pass sends at most four (a hop, a return to receive,
@@ -167,13 +167,13 @@ class RadioBridle : public RadioDriver {
   /// or the reply does not come within ACK_TIMEOUT_MS (a command without a reply: the link is resynced, as for every
   /// other command), or the newest retune it depends on was refused (the radio then stays where it was, and the level
   /// read is of that channel, not of the one asked for); a `radio_fault` resets the link as it does wherever it comes.
-  /// The hub does not ask again: the attempt that wanted the reading fails (ADR 0134).
+  /// The hub does not ask again: the attempt that wanted the reading fails (ADR 0135).
   std::optional<int16_t> read_rssi() override;
   /// True unless the newest command of this driver already is a forced `rx_on` to @p freq_hz that the radio
   /// receives on: the recorded frequency says nothing about where the receiver is, because a scan hides its channel
   /// and an unforced retune to this very frequency may still wait behind a frame on the old one (spec §2.2), where a
   /// reading would be refused as `radio_busy`. A forced `rx_on` replaces that waiting retune, so it is sent once per
-  /// channel check, before its first reading, and again after any hop, scan, `idle` or send in between (ADR 0134); the
+  /// channel check, before its first reading, and again after any hop, scan, `idle` or send in between (ADR 0135); the
   /// command ids are compared, and a command sent since clears the check's id, so a wrapped id never stands in for it.
   [[nodiscard]] bool reading_needs_retune(uint32_t freq_hz) const override {
     bool const checking_here = this->reading_cmd_ != 0 && this->reading_cmd_ == this->newest_receive_cmd_ &&

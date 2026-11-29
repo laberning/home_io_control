@@ -27,7 +27,7 @@ enum class ChannelAccessStatus : uint8_t {
   SENT,          ///< Sent on a channel the check found free.
   SENT_FORCED,   ///< Sent onto a channel measured busy (`lbt_force_when_busy`): no evidence about the receiver.
   CHANNEL_BUSY,  ///< Never sent: the access time ran out with the channel busy.
-  NO_READING,    ///< Never sent: the radio had no reading of the channel (ADR 0134). Neither quiet nor busy.
+  NO_READING,    ///< Never sent: the radio had no reading of the channel (ADR 0135). Neither quiet nor busy.
   FAILED,        ///< The radio could not send (serialization or TX failure).
 };
 
@@ -226,7 +226,7 @@ struct WifiCoexistence {
 /// The channel a forced send takes once the access time is spent (`lbt_force_when_busy`).
 /// @param channels The channels the request may use (request_channels()); must not be empty.
 /// @param levels_dbm The level measured on each of REQUEST_CHANNELS, in that order, or nothing for a
-///        channel the radio gave no reading of (ADR 0134); only the entries of channels in the set are
+///        channel the radio gave no reading of (ADR 0135); only the entries of channels in the set are
 ///        read.
 /// @return The quietest channel of the set that has a reading (the first of equals in REQUEST_CHANNELS
 ///         order); nothing when none of them has one, so that no channel is picked by guessing.

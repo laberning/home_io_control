@@ -926,7 +926,7 @@ std::optional<int16_t> RadioBridle::read_rssi() {
   }
   // The one place of the rule: a retune the co-processor refused changes nothing (spec §2.2), so the reading that
   // follows is of the channel the radio stayed on. Replies come in command order, so the refusal has been taken in
-  // by now, whether the retune was forced or not and whichever caller asked (ADR 0134).
+  // by now, whether the retune was forced or not and whichever caller asked (ADR 0135).
   if (this->newest_receive_cmd_ != 0 && this->refused_cmd_ == this->newest_receive_cmd_) {
     this->rssi_refused_++;
     return std::nullopt;

@@ -556,7 +556,7 @@ TEST(RadioBridleLink, ErrorNotReceivingToGetRssiIsNoValueAndNoResync) {
   EXPECT_EQ(rig.cp.errors_sent(ErrorCode::NOT_RECEIVING), 1u);
 }
 
-// === Readings (ADR 0134) ===
+// === Readings (ADR 0135) ===
 
 TEST(RadioBridleLink, AReplyWithinTheCommandReplyTimeoutIsAReadingAlsoAtTheFirstCheckAfterBoot) {
   Rig rig;

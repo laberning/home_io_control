@@ -1173,7 +1173,7 @@ TEST(BusyLimit, AFixedThresholdIsTheLimitAndNothingIsLearned) {
 }
 
 // ============================================================================
-// A radio that has no reading (ADR 0134): a co-processor that answers a reading busy, faulted or not at all. The
+// A radio that has no reading (ADR 0135): a co-processor that answers a reading busy, faulted or not at all. The
 // attempt that wanted it fails; it is neither a free channel nor a busy one.
 // ============================================================================
 

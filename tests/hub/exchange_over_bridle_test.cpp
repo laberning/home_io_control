@@ -303,7 +303,7 @@ TEST(ExchangeOverBridle, ARequestIsCheckedAndSentWhileTheCoprocessorHoldsAPreamb
 }
 
 // A retune the co-processor refuses leaves the radio on the old channel, and the `get_rssi` right behind it reports
-// that channel's level. A level is used only when the retune before it was accepted (ADR 0134), whichever caller
+// that channel's level. A level is used only when the retune before it was accepted (ADR 0135), whichever caller
 // asked: the channel check, the quiet-level learning of the idle hops and the ranking of a forced send.
 TEST(ExchangeOverBridle, ARequestIsNotSentOnAChannelWhoseRetuneTheCoprocessorRefused) {
   Rig<OverBridle> rig;

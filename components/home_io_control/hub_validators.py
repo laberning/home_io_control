@@ -14,6 +14,7 @@
 ## FEM_TX_POWER_MAX_QUIET mirror C++ tables; the ``tests/sync/`` host tests and
 ## ``make yaml-emitter-sync`` read them from this file by name.
 
+import copy
 import logging
 
 import esphome.codegen as cg
@@ -639,7 +640,7 @@ DEVICE_FEATURES = {
     "electrical_heater/1": frozenset({"WINDOW_COMPANIONS", "OCCUPANCY", "ENERGY_METER"}),
     "electrical_heater/1/towel_dryer": frozenset({"CENTRAL_HEATING_MODE", "ENERGY_METER", "RUN_TIMERS", "REPORTS_HEATING_LEVEL"}),
     "electrical_heater/1/heater_with_light": frozenset({"WINDOW_COMPANIONS", "NIGHT_LIGHT", "OCCUPANCY", "ENERGY_METER"}),
-    "electrical_heater/0/pilot_wire_interface": frozenset(),
+    "electrical_heater/0/pilot_wire_interface": frozenset({"NO_STATUS_READ"}),
     "heat_pump/1": frozenset({"HEAT_PUMP_ENERGY", "HEAT_PUMP_OUTDOOR_TEMPERATURE", "NO_STATUS_READ"}),
 }
 
@@ -949,6 +950,14 @@ def validate_system_key(value):
     return value
 
 
+# The system key as a schema takes it: validated, and masked by `esphome config` and the dashboard (cv.sensitive).
+# ESPHome before 2026.6.0 has no cv.sensitive; there the plain validator stands in, so the component's modules still
+# import and the hub schema's version check (MIN_ESPHOME_VERSION) reports the minimum instead of an AttributeError.
+validate_sensitive_system_key = (
+    cv.sensitive(validate_system_key) if hasattr(cv, "sensitive") else validate_system_key
+)
+
+
 def declared_device_entries(full_config):
     """Yield (domain, entry, owner name) for every `platform: home_io_control` entry of a device-bound domain.
 
@@ -994,12 +1003,45 @@ def inherit_esphome_device(companion_config, parent_config):
     parent configs carry a `device_id:` schema slot, since those entities aren't attached to a
     single cover/light/switch/lock to inherit one from. `device_id:` grouping is scoped to the
     device-bound platforms; hub-level entities always live on ESPHome's main device.
+
+    Companions the user declares as nested blocks of the parent get the sub-device earlier, in
+    validation, from inherit_device_into_nested(): their entity schema's duplicate-name check has
+    to see it. This function serves the companions the code generates.
     """
     if CONF_DEVICE_ID in companion_config:
         return companion_config
     if (esphome_device_id := parent_config.get(CONF_DEVICE_ID)) is not None:
         companion_config[CONF_DEVICE_ID] = esphome_device_id
     return companion_config
+
+
+def inherit_device_into_nested(keys):
+    """Pre-validator factory: give the nested companion blocks `keys` of a platform entry its sub-device.
+
+    Each of `keys` whose raw value is a mapping without a `device_id:` of its own gets a copy of the
+    parent's raw `device_id:` (the sub-device's id string; ESPHome's `use_id` resolves it later, as for
+    any entity). It runs first in the platform's `cv.All`, before the nested entity schemas and their
+    duplicate-name check, which counts a name once per sub-device: a nested block checked without its
+    parent's sub-device would collide with the same-named block of a parent on another sub-device, and
+    miss a real duplicate on one sub-device. A block's own `device_id:` wins. A parent without a
+    `device_id:` and a value that is not a mapping leave the config unchanged; it raises nothing.
+    The raw config is copied, never changed in place.
+    """
+
+    def validator(config):
+        parent_device = config.get(CONF_DEVICE_ID)
+        if parent_device is None:
+            return config
+        result = copy.copy(config)
+        for key in keys:
+            block = config.get(key)
+            if isinstance(block, dict) and CONF_DEVICE_ID not in block:
+                block = copy.copy(block)
+                block[CONF_DEVICE_ID] = parent_device
+                result[key] = block
+        return result
+
+    return validator
 
 
 def validate_linked_remote_entry(value):

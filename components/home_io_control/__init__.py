@@ -49,6 +49,7 @@ from .hub_names import (
     IOHomeAcceptForeignPairingSwitch,
     IOHomeControlComponent,
     IOHomeRecoverOneWayKeySwitch,
+    MIN_ESPHOME_VERSION,
 )
 from .hub_validators import (
     BRIDLE_BANDS,
@@ -65,7 +66,7 @@ from .hub_validators import (
     validate_tx_power,
     validate_device_id,
     validate_node_id,
-    validate_system_key,
+    validate_sensitive_system_key,
 )
 from .lr1121_update_codegen import (
     LR1121_FIRMWARE_UPDATE_SCHEMA,
@@ -134,6 +135,8 @@ FINAL_VALIDATE_SCHEMA = final_validate
 
 
 CONFIG_SCHEMA = cv.All(
+    # First, so an ESPHome older than the component supports gets one message naming the minimum (ADR 0134).
+    cv.require_esphome_version(*MIN_ESPHOME_VERSION),
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(IOHomeControlComponent),
@@ -145,7 +148,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_DIO1_PIN): pins.internal_gpio_input_pin_schema,
             cv.Optional(CONF_BUSY_PIN): pins.internal_gpio_input_pin_schema,
             cv.Required(CONF_NODE_ID): validate_node_id,
-            cv.Required(CONF_SYSTEM_KEY): cv.sensitive(validate_system_key),
+            cv.Required(CONF_SYSTEM_KEY): validate_sensitive_system_key,
             # No default: validate_tx_power() gives the SPI radios their 17 and leaves a bridge's power
             # to the radio. The widest range any radio takes is checked here, the per-radio one there.
             cv.Optional(CONF_TX_POWER): cv.int_range(min=BRIDLE_TX_POWER_RANGE[0], max=22),
