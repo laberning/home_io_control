@@ -430,8 +430,8 @@ UNIT_TEST_DEFINES := -DUSE_API_USER_DEFINED_ACTIONS \
 # Bridle: the generated headers of one Bridle release are committed (components/home_io_control/radio_bridle_protocol.h,
 # tests/bridle/) and named by BRIDLE_VERSION; scripts/bridle-update.sh is the only thing that writes them. The Python
 # tools (session linter, header generator for the recorded sessions) come from the release's wheel, pinned in
-# scripts/requirements-dev.txt, into a venv under build/tools/. While the release is not on GitHub, or the repository
-# is private, BRIDLE_WHEEL=<wheel from the Bridle checkout's `make release`> installs the same file (its hash must
+# scripts/requirements-dev.txt, into a venv under build/tools/. For a local Bridle build,
+# BRIDLE_WHEEL=<wheel from the Bridle checkout's `make release`> installs the same file (its hash must
 # equal BRIDLE_VERSION's); without it, the sibling checkout's ../bridle/dist/ is used when its wheel is that file.
 TOOLS_VENV := build/tools/venv
 BRIDLE_TOOLS_BIN := $(TOOLS_VENV)/bin
@@ -451,7 +451,7 @@ $(TOOLS_VENV)/.stamp: scripts/requirements-dev.txt BRIDLE_VERSION
 	if [ -n "$$wheel" ]; then \
 	  grep -v '^bridle-protocol @' scripts/requirements-dev.txt | $(TOOLS_VENV)/bin/pip install -q -r /dev/stdin "$$wheel"; \
 	else $(TOOLS_VENV)/bin/pip install -q -r scripts/requirements-dev.txt \
-	  || { echo "could not fetch the pinned wheel; a private release needs BRIDLE_WHEEL=<wheel>"; exit 1; }; fi
+	  || { echo "could not fetch the pinned wheel; pass BRIDLE_WHEEL=<wheel> to install a local Bridle build"; exit 1; }; fi
 	@touch $@
 
 tools: $(TOOLS_VENV)/.stamp

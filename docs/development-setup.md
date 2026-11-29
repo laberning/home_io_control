@@ -14,7 +14,7 @@ After setup, run `make check` to verify the full toolchain.
 ```bash
 sudo apt-get update && sudo apt-get install -y clang-format clang-tidy yamllint libgtest-dev
 # The Bridle tools (session linter, bench scripts) come from a pinned wheel that `make tools` installs into
-# build/tools/venv; while the Bridle release is private pass BRIDLE_WHEEL=<wheel>, or build it in a sibling
+# build/tools/venv; for a local Bridle build pass BRIDLE_WHEEL=<wheel>, or build it in a sibling
 # ../bridle checkout (`make release`), whose dist/ is used when it holds the pinned wheel
 sudo apt-get install -y python3-venv
 # Optional: for API documentation generation
