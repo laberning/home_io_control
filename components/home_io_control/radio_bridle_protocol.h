@@ -69,7 +69,7 @@ constexpr uint8_t reply_type_of(uint8_t command) {
 }
 
 /// Index of each command field in its .ksy `seq` (0-based, every entry counted): the
-/// `out_of_range` detail for a command other than set_params (README.md section 2.2).
+/// `out_of_range` detail for a command other than set_params (SPECIFICATION.md section 2.2).
 namespace field {
 namespace rx_on {
 static constexpr uint8_t RADIO = 0;
@@ -169,9 +169,9 @@ enum class MsgType : uint8_t {
   PARAMS_ACK = 0x81,  ///< The settings as applied (e.g. a clamped TX power, a rounded RX bandwidth)
   ACK = 0x82,  ///< The command was accepted and has nothing to report
   TX_DONE = 0x83,  ///< A `tx` finished: main-frame start/end time, strobe frames sent and late. A `tx` whose clear-channel check failed gets `error(channel_busy)` instead.
-  RSSI = 0x84,  ///< Reply to `get_rssi`
+  RSSI = 0x84,  ///< Reply to `get_rssi`: the level measured for it, in dBm
   STATS = 0x85,  ///< Device-scope counters. They are append-only; a reader takes as many as the body holds.
-  ERROR = 0x88,  ///< `cmd_seq`, code, detail
+  ERROR = 0x88,  ///< A command was refused or failed: the command's `seq`, an error code and a detail (error codes, §3.2)
   RX_START = 0xC0,  ///< A frame is arriving: `stage` `sync` (sync word / SFD seen) or `preamble` (preamble detected). Only if enabled in `event_mask`.
   RX_FRAME = 0xC1,  ///< A received frame: radio, frequency, RSSI, LQI, FCS state, payload (§4 per profile). Frames with a bad FCS are sent only if enabled in `event_mask`.
   RX_ABORT = 0xC2,  ///< A reception started but did not complete
@@ -181,15 +181,15 @@ enum class MsgType : uint8_t {
 
 /// .ksy enum `param_id`.
 enum class ParamId : uint8_t {
-  SFD = 0x01,  ///< u8. Required.
-  TX_POWER_DBM = 0x02,  ///< s8; clamped to the radio's range, and the applied value is echoed
+  SFD = 0x01,  ///< u8: the start-of-frame delimiter the radio sends and matches. Required.
+  TX_POWER_DBM = 0x02,  ///< s8: transmit power in dBm; clamped to the radio's range, and the applied value is echoed
   EVENT_MASK = 0x03,  ///< Bits: 0 `rx_start`, 1 `rx_frame` with a bad FCS, 2 `rx_abort`, 3 `log` (release builds send only levels `error` and `warn`, §3.2). After every boot all bits are 0: none of these events is sent until the host enables it.
   PHY_PROFILE = 0x04,  ///< u8, one of the radio's profiles (table below). The first TLV of a `set_params` that carries it: it resets the radio's profile params to their defaults.
-  BITRATE_BPS = 0x07,  ///< u32. Required.
-  FDEV_HZ = 0x08,  ///< u32, frequency deviation. Required.
-  RX_BW_HZ = 0x09,  ///< u32, double-sided; the radio applies the nearest supported bandwidth not below it, and echoes that value. Choose at least `bitrate_bps` + 2 × `fdev_hz` plus the frequency error between the two ends.
-  PULSE_SHAPE = 0x0A,  ///< u8, table below. Default `none`.
-  SYNC_WORD = 0x0B,  ///< 1–8 bytes, sent and matched as given, first byte first. Required.
+  BITRATE_BPS = 0x07,  ///< u32: bit rate in bit/s. Required.
+  FDEV_HZ = 0x08,  ///< u32: frequency deviation in Hz. Required.
+  RX_BW_HZ = 0x09,  ///< u32: receiver bandwidth in Hz, double-sided; the radio applies the nearest supported bandwidth not below it, and echoes that value. Choose at least `bitrate_bps` + 2 × `fdev_hz` plus the frequency error between the two ends.
+  PULSE_SHAPE = 0x0A,  ///< u8, a pulse shape (table below). Default `none`.
+  SYNC_WORD = 0x0B,  ///< 1–8 bytes: the sync word, sent and matched as given, first byte first. Required.
   RX_CAPTURE_BYTES = 0x0C,  ///< u8: bytes captured after the sync word, 1…`max_payload_bytes`. Required.
   PREAMBLE_DETECT_BITS = 0x0D,  ///< u8: preamble bits the radio needs before it looks for the sync word (8, 16, 24 or 32), fewer than the sync word has; a radio answers `out_of_range` for a value that is not. Default 8.
   SYNC_TIMEOUT_US = 0x0E,  ///< u32: after a preamble is detected, how long to wait for the sync word before `rx_abort(no_sync_after_preamble)`. 0 = the longest wait the radio supports, at least 1 s, so longer than any preamble it sends (a chip that cannot see a preamble end has no better bound). Default 0.
@@ -198,11 +198,11 @@ enum class ParamId : uint8_t {
 
 /// .ksy enum `info_id`.
 enum class InfoId : uint8_t {
-  FW_VERSION = 0x01,  ///< ASCII
-  BOARD = 0x02,  ///< ASCII
+  FW_VERSION = 0x01,  ///< ASCII: the firmware's version
+  BOARD = 0x02,  ///< ASCII: the name of the board
   RADIO = 0x03,  ///< Radio descriptor, one TLV per radio (layout in the table above)
   EVENT_QUEUE_DEPTH = 0x04,  ///< u8, the largest number of event entries (`rx_start`, `rx_frame`, `rx_abort`, `log` and `rx_overflow`) the co-processor keeps; fewer are kept while replies wait unread, each reply waiting unread taking the place of one event, so that every accepted command has a slot for its reply whatever the host leaves unread (§6)
-  RESET_CAUSE = 0x05,  ///< u8: 0 power-on, 1 pin, 2 watchdog, 3 soft, 4 brown-out, 5 link takeover
+  RESET_CAUSE = 0x05,  ///< u8, why the co-processor last started or was taken over (reset causes, table below)
 };
 
 /// .ksy enum `phy_profile`.
@@ -213,86 +213,86 @@ enum class PhyProfile : uint8_t {
 
 /// .ksy enum `pulse_shape`.
 enum class PulseShape : uint8_t {
-  NONE = 0x00,
-  GAUSSIAN_BT_0_3 = 0x01,
-  GAUSSIAN_BT_0_5 = 0x02,
-  GAUSSIAN_BT_0_7 = 0x03,
-  GAUSSIAN_BT_1_0 = 0x04,
+  NONE = 0x00,  ///< No pulse shaping: plain FSK
+  GAUSSIAN_BT_0_3 = 0x01,  ///< Gaussian filter, BT 0.3
+  GAUSSIAN_BT_0_5 = 0x02,  ///< Gaussian filter, BT 0.5
+  GAUSSIAN_BT_0_7 = 0x03,  ///< Gaussian filter, BT 0.7
+  GAUSSIAN_BT_1_0 = 0x04,  ///< Gaussian filter, BT 1.0
 };
 
 /// .ksy enum `rx_stage`.
 enum class RxStage : uint8_t {
-  SYNC = 0x00,
-  PREAMBLE = 0x01,
+  SYNC = 0x00,  ///< The sync word or SFD was seen
+  PREAMBLE = 0x01,  ///< A preamble was detected and no sync word yet
 };
 
 /// .ksy enum `fcs_state`.
 enum class FcsState : uint8_t {
-  NOT_CHECKED = 0x00,
-  OK = 0x01,
-  BAD = 0x02,
+  NOT_CHECKED = 0x00,  ///< The profile has no radio FCS; the host checks its own CRC
+  OK = 0x01,  ///< The radio's frame check passed
+  BAD = 0x02,  ///< The radio's frame check failed
 };
 
 /// .ksy enum `chip`.
 enum class Chip : uint16_t {
-  NRF52840 = 0x01,
-  NRF52833 = 0x02,
-  NRF5340 = 0x03,
-  EFR32MG21 = 0x10,
-  EFR32MG24 = 0x11,
-  ESP32H2 = 0x20,
-  SX1262 = 0x100,
+  NRF52840 = 0x01,  ///< Nordic nRF52840
+  NRF52833 = 0x02,  ///< Nordic nRF52833
+  NRF5340 = 0x03,  ///< Nordic nRF5340
+  EFR32MG21 = 0x10,  ///< Silicon Labs EFR32MG21
+  EFR32MG24 = 0x11,  ///< Silicon Labs EFR32MG24
+  ESP32H2 = 0x20,  ///< Espressif ESP32-H2
+  SX1262 = 0x100,  ///< Semtech SX1262
 };
 
 /// .ksy enum `rx_abort_reason`.
 enum class RxAbortReason : uint8_t {
   NO_END_AFTER_SYNC = 0x01,  ///< A frame whose sync word or SFD was seen but whose end was not, or a frame the radio could not deliver intact
-  BAD_PHR = 0x02,
-  TX_STARTED = 0x03,
-  FORCED_RETUNE = 0x04,
-  NO_SYNC_AFTER_PREAMBLE = 0x05,
+  BAD_PHR = 0x02,  ///< The radio reports a frame whose length field (PHR) is not valid
+  TX_STARTED = 0x03,  ///< A `tx` on this radio began while the frame was arriving
+  FORCED_RETUNE = 0x04,  ///< An `rx_on` with `force` retuned the radio while the frame was arriving
+  NO_SYNC_AFTER_PREAMBLE = 0x05,  ///< A preamble was detected and no sync word followed within `sync_timeout_us`
 };
 
 /// .ksy enum `error_code`.
 enum class ErrorCode : uint8_t {
-  UNKNOWN_TYPE = 0x01,  ///< —
-  MALFORMED = 0x02,  ///< — (a well-framed command whose body does not match its type's layout, §2.2)
-  OUT_OF_RANGE = 0x03,  ///< The TLV id for `set_params`, otherwise the field index (§2.2)
-  RADIO_BUSY = 0x04,  ///< — (the radio is transmitting and the command would change or use it: a second `tx`, a radio-scope `set_params`; or `get_rssi` during a transmission or while a command waits behind a frame or a transmission, §2.2)
-  NOT_CONFIGURED = 0x05,  ///< — (`tx`/`rx_on`/`rx_scan`/`get_rssi` before the radio's profile and its required params were set)
-  UNSUPPORTED = 0x06,  ///< The TLV id for `set_params`, otherwise the bit of the missing capability
-  RADIO_FAULT = 0x07,  ///< Chip-specific code (also: a `get_rssi` the radio cannot take a reading for, §3.1). The radio is idle afterwards, whether the error is unsolicited or answers a command.
-  PAYLOAD_TOO_LONG = 0x08,  ///< — (longer than the radio's `max_payload_bytes`)
-  NO_SUCH_RADIO = 0x09,  ///< The radio index
-  LINK_IN_USE = 0x0A,  ///< — (a command on a link other than the host link, §2.1)
-  CHANNEL_BUSY = 0x0B,  ///< Measured level in dBm, as a signed 16-bit value (`tx` with `cca`; nothing was sent)
-  NOT_RECEIVING = 0x0C,  ///< — (`get_rssi` on a configured radio that is neither receiving nor transmitting)
+  UNKNOWN_TYPE = 0x01,  ///< The `msg_type` is not a command this co-processor knows. `detail`: 0
+  MALFORMED = 0x02,  ///< A well-framed command whose body does not match its type's layout (§2.2). `detail`: 0
+  OUT_OF_RANGE = 0x03,  ///< A value is outside what the radio or the protocol allows, or `phy_profile` is not the first TLV of a `set_params` or is repeated. `detail`: the TLV id for `set_params`, otherwise the field index (§2.2)
+  RADIO_BUSY = 0x04,  ///< The radio is transmitting and the command would change or use it (a second `tx`, a radio-scope `set_params`), or a `get_rssi` arrived during a transmission or while a command waits behind a frame or a transmission (§2.2). `detail`: 0
+  NOT_CONFIGURED = 0x05,  ///< `tx`, `rx_on`, `rx_scan` or `get_rssi` before the radio's profile and its required params were set. `detail`: 0
+  UNSUPPORTED = 0x06,  ///< The command needs a capability the co-processor or the radio lacks, or a `set_params` TLV is unknown, retired or of another profile than the radio's (§4). `detail`: the TLV id for `set_params`, otherwise the bit of the missing capability
+  RADIO_FAULT = 0x07,  ///< The radio chip failed, or it cannot take the reading a `get_rssi` asks for (§3.1). The radio is idle afterwards, whether the error is unsolicited or answers a command. `detail`: a chip-specific code
+  PAYLOAD_TOO_LONG = 0x08,  ///< The `tx` payload is longer than the radio's `max_payload_bytes`. `detail`: 0
+  NO_SUCH_RADIO = 0x09,  ///< The command names a radio the co-processor does not have. `detail`: the radio index
+  LINK_IN_USE = 0x0A,  ///< The command arrived on a link other than the host link (§2.1). `detail`: 0
+  CHANNEL_BUSY = 0x0B,  ///< The clear-channel check of a `tx` with `cca` found the channel busy, and nothing was sent. `detail`: the measured level in dBm, as a signed 16-bit value
+  NOT_RECEIVING = 0x0C,  ///< `get_rssi` on a configured radio that is neither receiving nor transmitting. `detail`: 0
 };
 
 /// .ksy enum `reset_cause`.
 enum class ResetCause : uint8_t {
-  POWER_ON = 0x00,
-  PIN = 0x01,
-  WATCHDOG = 0x02,
-  SOFT = 0x03,
-  BROWN_OUT = 0x04,
-  LINK_TAKEOVER = 0x05,
+  POWER_ON = 0x00,  ///< Power was applied
+  PIN = 0x01,  ///< The reset pin was pulled
+  WATCHDOG = 0x02,  ///< A watchdog restarted the firmware
+  SOFT = 0x03,  ///< A software reset, as after `soft_reset`
+  BROWN_OUT = 0x04,  ///< The supply voltage fell too low
+  LINK_TAKEOVER = 0x05,  ///< No reboot: a `hello` took over a host link claim that was released or had expired (§2.1). Every `ready` reports it until the next reboot
 };
 
 /// .ksy enum `log_level`.
 enum class LogLevel : uint8_t {
-  ERROR = 0x01,
-  WARN = 0x02,
-  INFO = 0x03,
-  DEBUG = 0x04,
+  ERROR = 0x01,  ///< Something failed
+  WARN = 0x02,  ///< Something is wrong and the firmware goes on
+  INFO = 0x03,  ///< A normal event worth noting
+  DEBUG = 0x04,  ///< Detail for a developer
 };
 
 /// Bit masks of .ksy `event_mask` (8 bits; bits not listed are reserved and sent as 0).
 namespace event_mask {
-static constexpr uint8_t RX_START = uint8_t(1) << 0;
-static constexpr uint8_t RX_FCS_BAD = uint8_t(1) << 1;
-static constexpr uint8_t RX_ABORT = uint8_t(1) << 2;
-static constexpr uint8_t LOG = uint8_t(1) << 3;
+static constexpr uint8_t RX_START = uint8_t(1) << 0;  ///< Send `rx_start` events.
+static constexpr uint8_t RX_FCS_BAD = uint8_t(1) << 1;  ///< Send `rx_frame` for frames with a bad FCS too.
+static constexpr uint8_t RX_ABORT = uint8_t(1) << 2;  ///< Send `rx_abort` events.
+static constexpr uint8_t LOG = uint8_t(1) << 3;  ///< Send `log` events.
 }  // namespace event_mask
 
 /// Bit masks of .ksy `rx_on_flags` (8 bits; bits not listed are reserved and sent as 0).
@@ -303,14 +303,14 @@ static constexpr uint8_t FORCE = uint8_t(1) << 0;  ///< Retune immediately, abor
 /// Bit masks of .ksy `tx_flags` (8 bits; bits not listed are reserved and sent as 0).
 namespace tx_flags {
 static constexpr uint8_t THEN_RX = uint8_t(1) << 0;  ///< After the main frame, return to RX on the same frequency without host involvement.
-static constexpr uint8_t HAS_STROBE = uint8_t(1) << 1;
-static constexpr uint8_t AT_TIME = uint8_t(1) << 2;  ///< Requires radio cap at_time.
-static constexpr uint8_t CCA = uint8_t(1) << 3;  ///< Check the channel before sending (radio cap cca); see cca_threshold_dbm.
+static constexpr uint8_t HAS_STROBE = uint8_t(1) << 1;  ///< A `strobe` block follows: a strobe is sent before the main frame (radio cap strobe).
+static constexpr uint8_t AT_TIME = uint8_t(1) << 2;  ///< Start the main frame at `t_main_start_us` instead of as soon as possible (radio cap at_time).
+static constexpr uint8_t CCA = uint8_t(1) << 3;  ///< Check the channel before sending (radio cap cca); `cca_threshold_dbm` follows.
 }  // namespace tx_flags
 
 /// Bit masks of .ksy `get_stats` (8 bits; bits not listed are reserved and sent as 0).
 namespace get_stats {
-static constexpr uint8_t RESET_AFTER_READ = uint8_t(1) << 0;
+static constexpr uint8_t RESET_AFTER_READ = uint8_t(1) << 0;  ///< Set every counter to 0 after the reply is built. `uptime_ms` is a time and is left.
 }  // namespace get_stats
 
 /// Bit masks of .ksy `device_caps` (32 bits; bits not listed are reserved and sent as 0).
@@ -330,8 +330,8 @@ static constexpr uint32_t CCA = uint32_t(1) << 3;  ///< `tx.cca` supported: a cl
 
 /// Bit masks of .ksy `phy_profiles` (16 bits; bits not listed are reserved and sent as 0).
 namespace phy_profiles {
-static constexpr uint16_t IEEE802154_OQPSK_250K = uint16_t(1) << 0;
-static constexpr uint16_t GFSK_RAW = uint16_t(1) << 1;
+static constexpr uint16_t IEEE802154_OQPSK_250K = uint16_t(1) << 0;  ///< The radio offers `ieee802154_oqpsk_250k`.
+static constexpr uint16_t GFSK_RAW = uint16_t(1) << 1;  ///< The radio offers `gfsk_raw`.
 }  // namespace phy_profiles
 
 }  // namespace bridle

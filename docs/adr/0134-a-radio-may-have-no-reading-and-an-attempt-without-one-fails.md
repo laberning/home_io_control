@@ -11,7 +11,7 @@ channel by readings: up to five before a request, one reading at or above the bu
 busy, and one reading at every tenth idle hop teaches the hub the board's quiet level. It takes for granted
 that every reading is a level. The three SPI radios always have one: the chip's register holds it.
 
-A co-processor behind a [Bridle](https://github.com/laberning/bridle/blob/bridle-v0.9.0/README.md) link may have
+A co-processor behind a [Bridle](https://github.com/laberning/bridle/blob/bridle-v0.9.1/README.md) link may have
 none. The Bridle 0.8 specification gives a `get_rssi` one meaning on every profile: a fresh reading of the
 frequency the receiver listens on, taken after the command arrives, with the receiver listening (§3.1). No level
 stands for "unknown" any more. When the co-processor cannot read, it answers `error(radio_busy)` (its own

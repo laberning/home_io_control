@@ -6,10 +6,10 @@
 
 ## Context
 
-[Bridle ADR 0001](https://github.com/laberning/bridle/blob/bridle-v0.9.0/docs/adr/0001-one-protocol-for-every-band-radios-offer-phy-profiles.md) made the band a PHY
+[Bridle ADR 0001](https://github.com/laberning/bridle/blob/bridle-v0.9.1/docs/adr/0001-one-protocol-for-every-band-radios-offer-phy-profiles.md) made the band a PHY
 profile and [ADR 0047](0047-home-io-control-drives-a-bridle-co-processor-as-one-more-radio-driver.md)
 put it behind `BridlePhy`. The second profile, `gfsk_raw`, carries 868 MHz io-homecontrol on an
-SX1262 behind a co-processor ([Bridle ADR 0003](https://github.com/laberning/bridle/blob/bridle-v0.9.0/docs/adr/0003-a-profile-states-what-every-radio-of-it-does.md)). A `gfsk_raw` radio has no framing and no CRC: it sends a
+SX1262 behind a co-processor ([Bridle ADR 0003](https://github.com/laberning/bridle/blob/bridle-v0.9.1/docs/adr/0003-a-profile-states-what-every-radio-of-it-does.md)). A `gfsk_raw` radio has no framing and no CRC: it sends a
 preamble, a sync word and the bytes it is given, and receives exactly `rx_capture_bytes` bytes behind the
 sync word. The io frame coding is therefore the host's to do.
 

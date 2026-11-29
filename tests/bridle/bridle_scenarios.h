@@ -6,7 +6,7 @@
 
 namespace bridle {
 
-/// A command the host sends in a scenario (README.md §12), in the order the scenario lists them.
+/// A command the host sends in a scenario (SPECIFICATION.md §12), in the order the scenario lists them.
 struct ScenarioHostStep {
   uint32_t t_us;      ///< Scenario time at which the co-processor has received it.
   uint8_t msg_type;   ///< .ksy `msg_type`.

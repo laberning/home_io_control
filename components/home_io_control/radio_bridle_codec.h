@@ -3,11 +3,11 @@
 /// @ingroup hioc_radio
 ///
 /// Bridle is the protocol between the hub and a radio co-processor
-/// ([specification](https://github.com/laberning/bridle/blob/bridle-v0.9.0/README.md)). This header is the byte-level
-/// half of it: it turns messages into frames and frames into messages, and knows nothing of io-homecontrol, of any
-/// radio or of the transport. Every code (message type, param id, error code, capability bit) comes from the generated
-/// `radio_bridle_protocol.h` (the generated header of a Bridle release, namespace `::bridle`); the link CRC is
-/// `crc_ccitt()`.
+/// ([specification](https://github.com/laberning/bridle/blob/bridle-v0.9.1/SPECIFICATION.md)). This header is the
+/// byte-level half of it: it turns messages into frames and frames into messages, and knows nothing of io-homecontrol,
+/// of any radio or of the transport. Every code (message type, param id, error code, capability bit) comes from the
+/// generated `radio_bridle_protocol.h` (the generated header of a Bridle release, namespace `::bridle`); the link CRC
+/// is `crc_ccitt()`.
 ///
 /// Nothing here allocates. A decoded message refers to the buffer it was decoded from (payloads,
 /// TLV lists and text are `ByteSpan` views), so it is valid only while that buffer is.
