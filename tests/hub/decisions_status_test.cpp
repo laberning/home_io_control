@@ -347,14 +347,30 @@ TEST(Decisions, CodeFiveAfterTheShortFrameIsNotBlamedOnTheSpeedBlock) {
 }
 
 TEST(Decisions, AnotherCodeWarnsTheFirstTimeAndIsRepeatedAfterwards) {
-  // 0x54: code 10 over state 4, the same code on every move.
-  const uint32_t code_ten = decisions::result_code_bit(10);
-  EXPECT_EQ(decisions::classify_execute_result_code(0x54, false, 0), decisions::ExecuteResultCodeReport::OTHER_CODE);
-  EXPECT_EQ(decisions::classify_execute_result_code(0x54, false, code_ten),
+  // 0x4C: code 9 over state 4, the same code on every move.
+  const uint32_t code_nine = decisions::result_code_bit(9);
+  EXPECT_EQ(decisions::classify_execute_result_code(0x4C, false, 0), decisions::ExecuteResultCodeReport::OTHER_CODE);
+  EXPECT_EQ(decisions::classify_execute_result_code(0x4C, false, code_nine),
             decisions::ExecuteResultCodeReport::OTHER_CODE_REPEATED);
-  EXPECT_EQ(decisions::classify_execute_result_code(0x48, false, code_ten),
+  EXPECT_EQ(decisions::classify_execute_result_code(0x38, false, code_nine),
             decisions::ExecuteResultCodeReport::OTHER_CODE)
-      << "code 9 is not code 10";
+      << "code 7 is not code 9";
+}
+
+TEST(Decisions, CodeTenIsAnAdjustedValueNotAComplaint) {
+  // 0x54: code 10 over state 4, what a VELUX skylight blind answers its own remote's open with
+  // (corpus velux_klr200_exchange_execute_open_2g4); 0x55: the same code over state 5.
+  for (const uint8_t byte : {0x54, 0x55, 0x50}) {
+    EXPECT_EQ(decisions::classify_execute_result_code(byte, false, 0),
+              decisions::ExecuteResultCodeReport::VALUE_ADJUSTED)
+        << static_cast<unsigned>(byte);
+    EXPECT_EQ(decisions::classify_execute_result_code(byte, true, 0),
+              decisions::ExecuteResultCodeReport::VALUE_ADJUSTED)
+        << "with the speed block too: " << static_cast<unsigned>(byte);
+    EXPECT_EQ(decisions::classify_execute_result_code(byte, false, decisions::result_code_bit(10)),
+              decisions::ExecuteResultCodeReport::VALUE_ADJUSTED)
+        << "it never becomes a repeated complaint: " << static_cast<unsigned>(byte);
+  }
 }
 
 TEST(Decisions, TheSpeedBlockCaseKeepsItsOwnOnceFlag) {
@@ -370,7 +386,7 @@ TEST(Decisions, EachResultCodeHasItsOwnBit) {
 }
 
 TEST(Decisions, EveryOtherNonZeroCodeIsReported) {
-  for (const uint8_t byte : {0x48, 0x50, 0x08, 0xFC}) {
+  for (const uint8_t byte : {0x48, 0x58, 0x08, 0xFC}) {
     EXPECT_EQ(decisions::classify_execute_result_code(byte, true, 0), decisions::ExecuteResultCodeReport::OTHER_CODE)
         << static_cast<unsigned>(byte);
   }
