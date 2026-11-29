@@ -13,10 +13,19 @@ Probably, if it is an actuator from an IO-Homecontrol alliance member. The proto
 shared, so an unlisted device has a good chance of working with `io_device_type` set to
 the closest match. [Supported devices](supported-devices.md) lists everything anyone has reported.
 
+## Does it work in the US, or anywhere outside Europe?
+
+It depends on the radio band of your devices. VELUX products sold outside Europe speak
+IO-Homecontrol on 2.4 GHz. Support for them is experimental and needs a second board next to the
+ESP32: [Controlling 2.4 GHz devices](2-4-ghz.md) says how to tell which variant you have, and
+[Hardware for 2.4 GHz](hardware-2-4-ghz.md) what to buy. No other manufacturer is known to use the 2.4 GHz variant, so do not buy hardware for a
+Somfy motor bought in North America: nothing is known that would make it work this way.
+
 ## Which board should I buy?
 
-A Heltec WiFi LoRa 32 (V3). It is cheap, easy to find, has an OLED for status, and is the board
-these configs are exercised on most. [Hardware](hardware.md) covers the alternatives.
+For devices on 868 MHz, which is everything sold in Europe: a Heltec WiFi LoRa 32 (V3). It is cheap, easy to find, has an OLED for status, and is the board
+these configs are exercised on most. [Hardware for 868 MHz](hardware.md) covers the alternatives. For VELUX products sold outside
+Europe, see [Hardware for 2.4 GHz](hardware-2-4-ghz.md) instead.
 
 ## Discover & Pair finds nothing. What now?
 

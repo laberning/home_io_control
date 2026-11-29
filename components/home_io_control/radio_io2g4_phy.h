@@ -129,7 +129,8 @@ static constexpr uint8_t IO2G4_STROBE_TEMPLATE[3] = {0x00, 0x00, 0x00};
 /// A window longer than the strobe period plus the sync lead (about 1140 µs)
 /// always holds a frame, and the train (8 ms before its main frame) spans a whole window plus a cycle:
 /// at 1250 µs and at 1500 µs none of 900 trains was lost. 1500 µs leaves margin for a longer sync at a weak
-/// signal. (A KLF 200 hops at about 1 ms; that is not what a co-processor with this receiver needs.)
+/// signal. The dwell follows from what this receiver needs to catch a train, not from how fast another controller
+/// hops.
 static constexpr uint16_t IO2G4_SCAN_DWELL_US = 1500;
 /// Hold after a frame: 8 ms. A scan that caught one wake frame stays for the rest of the train and the
 /// frame, and for what follows: a device's reply starts about 2.5 ms after the request ends (3266 µs

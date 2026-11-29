@@ -43,7 +43,7 @@ tests the host stubs themselves. The doubles the suites share are in `tests/supp
 Makefile finds it there. Any compiler warning fails the host build.
 
 `tests/fullstack/` is the exception: its tests need a Bridle simulator, a program that speaks the
-[simulator control channel](https://github.com/laberning/bridle/blob/bridle-v0.9.0/README.md#111-simulator-control-channel)
+[simulator control channel](https://github.com/laberning/bridle/blob/bridle-v0.9.1/SPECIFICATION.md#111-simulator-control-channel)
 of the Bridle specification and has an 802.15.4 radio. `make fullstack` builds and runs them against the
 simulator that `BRIDLE_SIM` names, and `make unit-test` does not build them.
 
@@ -166,16 +166,24 @@ make dashboard
 
 ## Bench configurations and scripts
 
-The bench tools measure the bridge against real radios. None of them is part of a user's setup, and
+The bench tools measure a hub with a co-processor against real radios. None of them is part of a user's setup, and
 none addresses a real device.
+
+One of the builds they use is 868 MHz through a co-processor: an ESP32-C3 SuperMini with the pins of the
+[SuperMini kit](hardware-2-4-ghz.md#esp32-c3-supermini-and-a-xiao-nrf52840), `bridle_band: io_868`, and a
+co-processor that carries an SX1262
+([boards/esp32c3-supermini-868.yaml](https://github.com/laberning/home_io_control/blob/main/config/boards/esp32c3-supermini-868.yaml),
+[ADR 0048](adr/0048-io-868-over-bridle.md)). It exists for testing and development. On a bench its transmissions
+decode on a Heltec V3 and it receives the V3's frames, but no io-homecontrol device has answered through it. A user
+with 868 MHz devices takes a board from [Hardware for 868 MHz](hardware.md).
 
 | Config (`make compile-…`) | What it is |
 |---|---|
 | `bench868-ref-v3.yaml` (`ref868-v3`) | A Heltec V3 (SX1262) as the 868 MHz reference radio: API actions to send a frame, an unmodulated carrier or a bare preamble, and to listen. It replaces that board's hub, so flash it only on a board set aside for the bench. |
-| `esp32c3-supermini-bridle-868-phantom.yaml` (`c3-868-phantom`) | The 868 MHz bridge with two covers bound to made-up node ids, so no real receiver can be addressed. |
+| `esp32c3-supermini-bridle-868-phantom.yaml` (`c3-868-phantom`) | The 868 MHz co-processor config with two covers bound to made-up node ids, so no real receiver can be addressed. |
 | `esp32c3-supermini-bridle-bench.yaml` (`c3-bench`) | A hub with one cover that a stand-in device answers, for the answer-delay measurement; commanded over HTTP. |
 | `esp32c3-supermini-bridle-coex.yaml` (`c3-coex`) | The same at the co-processor's maximum transmit power, with the Wi-Fi signal reported, for the Wi-Fi coexistence measurement. |
-| `esp32c3-supermini-idle.yaml` (`c3-idle`) | Wi-Fi, API and OTA only, never speaking to the co-processor, so a PC can use the co-processor over USB. Flash the bridge config again to go back. |
+| `esp32c3-supermini-idle.yaml` (`c3-idle`) | Wi-Fi, API and OTA only, never speaking to the co-processor, so a PC can use the co-processor over USB. Flash the co-processor config again to go back. |
 
 The scripts in `scripts/bench/` run in the tools venv (`build/tools/venv/bin/python`); `make corpus-validate`
 runs their unit tests against an in-process fake co-processor.

@@ -6,10 +6,15 @@ most of which is flashing and waiting.
 
 ## Before you start
 
+First, which radio band are your devices on? Devices sold in Europe use 868 MHz, and this guide is
+for them. VELUX products sold outside Europe use 2.4 GHz, which needs other hardware and is
+experimental: start at [Controlling 2.4 GHz devices](2-4-ghz.md), which hands back to the steps
+below.
+
 You need three things:
 
 - **A supported board.** An ESP32 with an SX1276, SX1262 or LR1121 radio at 868 MHz. If you have
-  not bought one yet see [Hardware](hardware.md) for some recommendations.
+  not bought one yet see [Hardware for 868 MHz](hardware.md) for some recommendations.
 - **A working ESPHome setup**, with Home Assistant already adopting ESPHome devices. If ESPHome is
   new to you, follow [their getting-started guide](https://esphome.io/guides/getting_started_hassio.html)
   first and come back once you can flash a blank node.

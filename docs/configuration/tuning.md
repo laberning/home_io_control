@@ -111,7 +111,7 @@ answers). The *Radio* column shows which radio a parameter affects. On the SPI r
 chip-specific parameter (*SX1262*, *SX1276*, or *LR1121*) is accepted and ignored on any other
 chip's boards, and *both* applies to all three. A radio co-processor (`radio_type: bridle`) reads
 fewer keys and rejects the others when the configuration is validated; the
-[keys a bridge reads](#keys-a-bridge-reads) are listed below the quick reference.
+[keys a hub with a co-processor reads](#keys-a-hub-with-a-co-processor-reads) are listed below the quick reference.
 
 Each parameter below has a short **What we've seen** note. These summarise concrete behaviour
 observed while getting pairing to work — treat them as starting hints, not guarantees, because
@@ -146,7 +146,7 @@ your device may differ.
 | `lr1121_rx_bandwidth` | LR1121 | `117.3` | `39.0` / `46.9` / `58.6` / `78.2` / `117.3` / `156.2` / `187.2` (kHz) | Receiver bandwidth (double-sideband). `117.3` is validated on real LR1121 hardware. |
 | `lr1121_post_tx_settle_us` | LR1121 | `500` | 0–2000 µs | Settling delay after TX before switching back to RX. |
 | `lr1121_discovery_hop_slice_ms` | LR1121 | `7` | 0–500 ms | Per-channel dwell for any hopping listen — discovery and the `scan_paired_devices` roll-call alike. |
-| `io2g4_hop_dwell_ms` | 2.4 GHz bridge | `2` | 1–200 ms | Per-channel dwell for any hopping listen on a bridge on 2.4 GHz. See [`io2g4_hop_dwell_ms`](#io2g4_hop_dwell_ms). |
+| `io2g4_hop_dwell_ms` | 2.4 GHz co-processor | `2` | 1–200 ms | Per-channel dwell for any hopping listen of a co-processor on 2.4 GHz. See [`io2g4_hop_dwell_ms`](#io2g4_hop_dwell_ms). |
 | `cold_broadcast_reply_preamble_ms` | both | `20` | 1.5–70 ms | Preamble duration for the key-extraction responder's discovery reply (0x29) — the one reply a hopping peer has to catch cold. |
 | `key_extraction_type_word` | both | `0x0080` | `0x0000`–`0xFFFF` | Device type the key-extraction responder's discovery reply (0x29) claims, as the reply's two type bytes. Applies to an open search only. See below. |
 | `key_extraction_multi_info` | both | `0xDD` | `0x00`–`0xFF` | The key-extraction responder's discovery reply (0x29) flags byte: reply speed and whether the device sleeps. See below. |
@@ -176,7 +176,7 @@ your device may differ.
 `ui_controls` itself is a feature toggle (default `false`) that exposes these as entities; it is
 not a tunable.
 
-### Keys a bridge reads
+### Keys a hub with a co-processor reads
 
 A radio co-processor (`radio_type: bridle`) takes a tuning key only when its radio reads it. A key
 the radio ignores fails validation with a message that names the key and the band, and no entity
@@ -186,10 +186,10 @@ exchange windows, channel access, polls, pairing and key extraction) apply on ev
 
 | Radio | Keys it rejects |
 |---|---|
-| 868 MHz bridge (`bridle_band: io_868`) | `io2g4_hop_dwell_ms`; `sx1262_post_tx_settle_us` and `lr1121_post_tx_settle_us`, because the co-processor does the turnaround after a transmission; the SX1276 and LR1121 bandwidth and discovery-slice keys; the response-preamble byte keys of every chip (`sx1262_response_preamble`, `sx1276_response_preamble`, `lr1121_response_preamble`). It reads `sx1262_rx_bandwidth`, `sx1262_discovery_hop_slice_ms` and the [preamble durations](#preamble-durations): it wakes a device with a long preamble. |
-| 2.4 GHz bridge (`bridle_band: io_2g4`) | Every chip key, which are the bandwidth, post-TX settle, discovery-slice and response-preamble byte keys of the three chips, and `start_preamble_ms`, `cold_broadcast_reply_preamble_ms`, `response_preamble_ms` and `low_power_wake_ms` with their deprecated byte keys. A wake-up on 2.4 GHz is a fixed train, so a preamble duration reaches it only as the choice between the short and the long train. It reads `io2g4_hop_dwell_ms`, and `pairing_discovery_preamble_ms`, whose ceiling of 300 ms selects the long train (its deprecated byte key stops at about 213 ms and is rejected). |
+| 868 MHz co-processor (`bridle_band: io_868`) | `io2g4_hop_dwell_ms`; `sx1262_post_tx_settle_us` and `lr1121_post_tx_settle_us`, because the co-processor does the turnaround after a transmission; the SX1276 and LR1121 bandwidth and discovery-slice keys; the response-preamble byte keys of every chip (`sx1262_response_preamble`, `sx1276_response_preamble`, `lr1121_response_preamble`). It reads `sx1262_rx_bandwidth`, `sx1262_discovery_hop_slice_ms` and the [preamble durations](#preamble-durations): it wakes a device with a long preamble. |
+| 2.4 GHz co-processor (`bridle_band: io_2g4`) | Every chip key, which are the bandwidth, post-TX settle, discovery-slice and response-preamble byte keys of the three chips, and `start_preamble_ms`, `cold_broadcast_reply_preamble_ms`, `response_preamble_ms` and `low_power_wake_ms` with their deprecated byte keys. A wake-up on 2.4 GHz is a fixed train, so a preamble duration reaches it only as the choice between the short and the long train. It reads `io2g4_hop_dwell_ms`, and `pairing_discovery_preamble_ms`, whose ceiling of 300 ms selects the long train (its deprecated byte key stops at about 213 ms and is rejected). |
 
-Configuring a bridge is described in [Configuration](index.md).
+Configuring a co-processor is described in [Configuration](index.md), building one in [Controlling 2.4 GHz devices](../2-4-ghz.md).
 
 ### Radio / physical layer — in detail
 
@@ -291,7 +291,7 @@ longer settle.
 
 How long the hub listens for a device's reply before giving up on a try. The radio's band gives
 the start window (`400` ms on 868 MHz) and, for a `low_power` device, the low-power window, so a
-band with other reply times needs no setting: a bridge on 2.4 GHz gets `60` ms for both windows, because a
+band with other reply times needs no setting: a co-processor on 2.4 GHz gets `60` ms for both windows, because a
 device there answers within a few milliseconds, and pauses `50` ms between the tries of one command, each retry
 going to another channel. `exchange_start_response_wait_ms` is an override: leave
 it out to use the band's window, and set it only to replace that window for start frames, for example
@@ -408,13 +408,13 @@ Values near that floor are for probing it, not for everyday tuning.
 
 #### `io2g4_hop_dwell_ms`
 
-How long the receiver of a bridge on 2.4 GHz dwells on each channel while the hub hops, in pairing
+How long the receiver of a co-processor on 2.4 GHz dwells on each channel while the hub hops, in pairing
 discovery and in the `scan_paired_devices` roll-call. A retune costs the UART time of the receive
 command and the co-processor's ramp-up, about 0.3 ms at 1 Mbaud and 1.2 ms at 115 200 baud, so the
 default of 2 ms sweeps all three channels in 6 ms. A slower UART needs no change at the default.
 Whether a broadcast reply on 2.4 GHz needs a longer dwell is not yet measured; raise it if a device
-is clearly present but its discovery reply is never caught. The key applies to the 2.4 GHz bridge
-only; see [the keys a bridge reads](#keys-a-bridge-reads).
+is clearly present but its discovery reply is never caught. The key applies to a 2.4 GHz co-processor
+only; see [the keys a hub with a co-processor reads](#keys-a-hub-with-a-co-processor-reads).
 
 #### `lr1121_rx_bandwidth` / `lr1121_post_tx_settle_us` / `lr1121_discovery_hop_slice_ms`
 
@@ -647,7 +647,7 @@ A radio co-processor (`radio_type: bridle`) takes each reading on request, and i
 it is busy with its own transmission, it does not answer (the link then restarts), or it refused to tune to the channel.
 The hub then judges the channel neither free nor busy. It sends nothing in that attempt, logs
 `No reading of the channel (last on … Hz) for cmd=…: nothing sent` and goes on with the next attempt.
-The bridge's debug dump counts the readings it did not get (`radio_busy`, `no reply`, `refused`)
+With a co-processor, the debug dump counts the readings it did not get (`radio_busy`, `no reply`, `refused`)
 ([ADR 0134](../adr/0134-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)).
 
 With `lbt_force_when_busy: true` the hub does not give up after that time: it measures all three
@@ -673,7 +673,7 @@ is still busy
 ([ADR 0045](../adr/0045-listen-before-talk-is-part-of-sending.md)); they leave out a channel the
 band's channel set excludes. When the idle receiver is on
 another channel, the radio first retunes to the channel being measured and waits about a millisecond
-for the reading to settle; on a bridge the co-processor does that wait before it answers. The threshold applies to the signal level at the antenna: on a board with
+for the reading to settle; a co-processor does that wait itself before it answers. The threshold applies to the signal level at the antenna: on a board with
 a front-end module the amplifier's gain is removed from the reading first (see
 [Hardware](../hardware.md)), so the same value means the same on every board.
 

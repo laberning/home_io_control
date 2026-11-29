@@ -57,6 +57,10 @@ _spec = importlib.util.spec_from_file_location("stage_docs", Path(__file__).pare
 stage_docs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(stage_docs)
 
+# The one folder under docs/ whose pictures doxygen copies into the site (Doxyfile IMAGE_PATH).
+# A page embeds one as ![alt](images/name.jpg); a picture anywhere else has no way onto the site.
+IMAGES_SUBDIR = "images"
+
 # doxygen INPUT source dirs whose files doxygen resolves a relative link to
 # without staging (the C++ tree). Used by check D.
 _DOXYGEN_SOURCE_DIRS = (REPO_ROOT / "components" / "home_io_control",)
@@ -271,6 +275,7 @@ def check_published_docs(errors: list[str]) -> None:
             ok = (
                 resolved in src_set                                   # another published doc
                 or in_cpp_tree                                        # C++ tree, doxygen resolves it
+                or resolved.parent == DOCS_DIR / IMAGES_SUBDIR        # a picture, Doxyfile IMAGE_PATH
                 or stage_docs._BOUNDARY_LINK_RE.search(f"]({link})")  # README docs/ -> build/docs/ rewrite
             )
             if not ok:

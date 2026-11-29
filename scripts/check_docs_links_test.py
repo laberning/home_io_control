@@ -238,6 +238,21 @@ def test_clean_mini_repo_passes() -> None:
         check(errors == [], f"clean mini-repo should pass, got: {errors}")
 
 
+def test_a_picture_is_accepted_only_in_the_images_folder() -> None:
+    """Doxygen copies pictures from docs/images/ only, so a picture next to the pages must fail."""
+    page = "# Guide\n<!-- doxygen-label: guide -->\n\n![a board]({})\n"
+    for link, folder, passes in (("images/board.jpg", "docs/images", True), ("board.jpg", "docs", False)):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _mini_repo(root)
+            (root / folder).mkdir(exist_ok=True)
+            (root / folder / "board.jpg").write_bytes(b"jpg")
+            (root / "docs" / "guide.md").write_text(page.format(link))
+            subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+            errors = _run_checks_in(root)
+            check((errors == []) == passes, f"picture link {link}: passes={passes}, got: {errors}")
+
+
 def test_each_violation_is_caught() -> None:
     cases = {
         "missing label": lambda r: (r / "docs" / "guide.md").write_text("# Guide\n\nno label\n"),
