@@ -474,13 +474,25 @@ TEST(Exchange, UnansweredResendIsNotFollowedByAThirdCopy) {
       << "request, 0x3D, the re-send; the ordinary failure retry must not add a third copy";
 }
 
-TEST(Exchange, UnconfirmedExecuteIsNotResentToADeviceNeverSeenToConfirm) {
+TEST(Exchange, UnconfirmedExecuteIsNotResentToADeviceKnownToLeaveItUnanswered) {
   ResendRig rig;
   rig.confirms = false;  // e.g. a device that always reports through a later status update instead
   rig.queue_challenge();
 
   EXPECT_EQ(rig.send(stop_request()), ExchangeOutcome::SUCCESS_UNCONFIRMED);
   EXPECT_EQ(rig.radio.get_send_count(), 2);
+}
+
+TEST(Exchange, UnconfirmedExecuteIsResentOnceToADeviceNothingIsKnownAboutYet) {
+  // ADR 0136: the first command after a reboot. Two of six motors in a schedule's burst challenged, never
+  // replied and never moved, because nothing had told the hub yet that they normally confirm.
+  ResendRig rig;
+  rig.confirms = false;
+  rig.unknown = true;
+  rig.queue_challenge();
+
+  EXPECT_EQ(rig.send(stop_request()), ExchangeOutcome::SUCCESS_UNCONFIRMED);
+  EXPECT_EQ(rig.radio.get_send_count(), 3) << "request, 0x3D, the re-send";
 }
 
 TEST(Exchange, UnconfirmedFavoriteIsNotResentEvenToAConfirmingDevice) {

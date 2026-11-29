@@ -88,6 +88,7 @@ struct ResendRig {
   TuningConfig tuning{};
   ExchangeEngine engine{&radio_ptr, test::OWN_ID, test::TEST_SYSTEM_KEY, &tuning};
   bool confirms{true};
+  bool unknown{false};  ///< With confirms false: nothing learned yet (true) or known to leave EXECUTEs unanswered.
   int lookups{0};  ///< Target-evidence lookups of the exchange so far.
 
   ResendRig() {
@@ -95,6 +96,7 @@ struct ResendRig {
       lookups++;
       out = decisions::TargetEvidence{};
       out.confirms_execute = confirms;
+      out.left_execute_unanswered = !confirms && !unknown;
       return true;
     });
   }

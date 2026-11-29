@@ -1067,9 +1067,10 @@ ExchangeEngine::UnconfirmedFollowUp ExchangeEngine::after_unconfirmed_(const IoF
   // Only an EXECUTE's answer depends on the target, so only an EXECUTE pays for the lookup. A
   // destination the hub has no record of has never confirmed anything.
   decisions::TargetEvidence evidence{};
-  if (request.cmd == CMD_EXECUTE && this->target_evidence_provider_)
-    this->target_evidence_provider_(request.dst, evidence);
-  if (!decisions::retry_after_unconfirmed_accept_is_safe(request, evidence.confirms_execute, unconfirmed_tries))
+  const bool known = request.cmd == CMD_EXECUTE && this->target_evidence_provider_ &&
+                     this->target_evidence_provider_(request.dst, evidence);
+  if (!decisions::retry_after_unconfirmed_accept_is_safe(request, decisions::execute_target_may_confirm(known, evidence),
+                                                         unconfirmed_tries))
     return {};
   // A subscription's answer carries the reading, so its one re-send goes out at the ordinary retry
   // gap (nothing moves), and it is also the last copy: no ordinary failure retry after it.

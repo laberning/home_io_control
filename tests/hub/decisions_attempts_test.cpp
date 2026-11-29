@@ -130,11 +130,25 @@ TEST(Decisions, TargetEvidenceCarriesTheDeviceStamps) {
   dev.last_seen_ms = 5678;
   dev.confirms_execute = true;
   dev.moving_until_ms = 9012;
+  dev.left_execute_unanswered = true;
   const decisions::TargetEvidence ev = decisions::target_evidence(dev);
   EXPECT_EQ(ev.last_moving_evidence_ms, 1234u);
   EXPECT_EQ(ev.last_seen_ms, 5678u);
   EXPECT_TRUE(ev.confirms_execute);
   EXPECT_EQ(ev.moving_until_ms, 9012u);
+  EXPECT_TRUE(ev.left_execute_unanswered);
+}
+
+TEST(Decisions, AnUnknownOrConfirmingTargetMayConfirmAnExecute) {
+  // ADR 0136: the first command after a reboot gets the re-send too. Only a device that has left an EXECUTE
+  // unanswered without ever confirming one, or a destination with no record, does not.
+  decisions::TargetEvidence ev{};
+  EXPECT_TRUE(decisions::execute_target_may_confirm(true, ev)) << "nothing learned since boot";
+  EXPECT_FALSE(decisions::execute_target_may_confirm(false, ev)) << "no record of the destination";
+  ev.left_execute_unanswered = true;
+  EXPECT_FALSE(decisions::execute_target_may_confirm(true, ev)) << "a device that never closes its exchanges";
+  ev.confirms_execute = true;
+  EXPECT_TRUE(decisions::execute_target_may_confirm(true, ev)) << "a reply since then outweighs one silence";
 }
 
 TEST(Decisions, MovingUntilHoldsOnlyWhileTheReportedRemainingTimeHasNotRunOut) {

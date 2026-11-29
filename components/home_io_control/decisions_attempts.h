@@ -54,8 +54,8 @@ namespace decisions {
 /// (issue #156), and a reading is what the request is for.
 ///
 /// @param request                  Outbound request frame.
-/// @param target_confirms_execute  The target has closed an EXECUTE exchange with a reply before
-///                                 (TargetEvidence::confirms_execute).
+/// @param target_confirms_execute  The target confirms, or is not yet known not to
+///                                 (execute_target_may_confirm()).
 /// @param unconfirmed_tries        Tries of this exchange that ended accepted without a closing
 ///                                 reply, including the one just ended (1-based).
 /// @return true when the exchange should spend another try.
@@ -407,12 +407,27 @@ struct TargetEvidence {
                                      ///< out (`millis()`), 0 = unknown (see moving_until_holds()).
   uint32_t last_status_ms{0};        ///< Last status report from the receiver (`millis()`), 0 = never. A recent
                                      ///< one is news of its state, so a status read is not UNKNOWN then.
+  bool left_execute_unanswered{false};  ///< A CMD_EXECUTE exchange to it ended without a closing reply while it was
+                                        ///< not known to confirm (IoDevice::left_execute_unanswered).
 };
 
 /// Build the exchange engine's view of a device record.
 /// @param dev Device record to read.
 [[nodiscard]] inline TargetEvidence target_evidence(const IoDevice &dev) {
-  return {dev.last_moving_evidence_ms, dev.last_seen_ms, dev.confirms_execute, dev.moving_until_ms, dev.last_status};
+  return {dev.last_moving_evidence_ms, dev.last_seen_ms,    dev.confirms_execute,
+          dev.moving_until_ms,         dev.last_status, dev.left_execute_unanswered};
+}
+
+/// Whether an unconfirmed CMD_EXECUTE to this target may be the anomaly a re-send repairs (ADR 0043, ADR 0136).
+///
+/// True for a device that has closed an EXECUTE exchange with a reply before, and for one the hub knows nothing
+/// about yet: neither a reply nor an unanswered exchange since boot. The second case is the first command after
+/// a reboot, which ADR 0043 left unprotected; a device that never closes its exchanges costs one extra copy, once,
+/// and is then known (IoDevice::left_execute_unanswered). False for a destination the hub has no record of.
+/// @param known    The hub has a record of the destination (the evidence provider found it).
+/// @param evidence The destination's evidence, when known.
+[[nodiscard]] inline bool execute_target_may_confirm(bool known, const TargetEvidence &evidence) {
+  return known && (evidence.confirms_execute || !evidence.left_execute_unanswered);
 }
 
 /// True while the remaining time the receiver last reported has not run out: by its own account it
