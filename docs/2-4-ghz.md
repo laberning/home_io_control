@@ -164,6 +164,9 @@ Works in the tests so far, all of them experimental:
 Not tried, or not supported:
 
 - **Pairing and key transfer** through the hub: not tried, see [Get the system key](#get-the-system-key).
+- **A press while another controller wakes a device**: while a KLF 200 or another controller wakes a blind, the
+  co-processor stays on that controller's channel for up to about half a second. A remote press or a device report
+  on one of the other two channels in that time can be missed, so Home Assistant may not follow that press.
 - **Any other device**: nobody has reported one. Yours may work; please report it either way.
 - **One-way (1W) control**: `oneway_controllers:` and `recover_oneway_key:` are refused at validation, because no
   one-way frame has been seen on 2.4 GHz.
