@@ -24,6 +24,12 @@ namespace {
 constexpr uint64_t NS_PER_US = 1000;
 constexpr uint64_t ns_to_us_ceil(uint64_t ns) { return (ns + NS_PER_US - 1) / NS_PER_US; }
 
+/// Airtime, in µs, of a frame whose PSDU carries `body_len` bytes before its FCS: preamble, SFD and PHR, the body,
+/// the FCS.
+constexpr uint64_t frame_air_us(size_t body_len) {
+  return (IO2G4_PHY_OVERHEAD_BYTES + body_len + IO2G4_FCS_SIZE) * uint64_t{IO2G4_BYTE_US};
+}
+
 }  // namespace
 
 void Io2g4Phy::write_params(TlvWriter &params, const TuningConfig & /*tuning*/) const {
@@ -81,9 +87,7 @@ UnwrapResult Io2g4Phy::unwrap(const uint8_t *payload, size_t len, FcsState fcs, 
 }
 
 uint32_t Io2g4Phy::strobe_gap_us() const {
-  uint32_t const frame_us = (IO2G4_PHY_OVERHEAD_BYTES + sizeof(IO2G4_STROBE_TEMPLATE) + IO2G4_FCS_SIZE) * IO2G4_BYTE_US;
-  constexpr uint32_t ns_per_us = 1000;
-  return (IO2G4_STROBE_PERIOD_NS / ns_per_us) - frame_us;
+  return static_cast<uint32_t>((IO2G4_STROBE_PERIOD_NS / NS_PER_US) - frame_air_us(sizeof(IO2G4_STROBE_TEMPLATE)));
 }
 
 TxShape Io2g4Phy::tx_shape(TxWake wake, uint16_t preamble_len) const {
@@ -109,8 +113,7 @@ uint32_t Io2g4Phy::tx_air_time_us(const TxShape &shape, size_t wrapped_len) cons
   uint64_t lead_ns = 0;
   if (shape.has_strobe && shape.strobe.count > 0)
     lead_ns = (static_cast<uint64_t>(shape.strobe.count - 1) * shape.strobe.period_ns) + shape.strobe.main_gap_ns;
-  uint64_t const main_bytes = IO2G4_PHY_OVERHEAD_BYTES + wrapped_len + IO2G4_FCS_SIZE;
-  uint64_t const main_us = main_bytes * IO2G4_BYTE_US;
+  uint64_t const main_us = frame_air_us(wrapped_len);
   return static_cast<uint32_t>(ns_to_us_ceil(lead_ns + (main_us * NS_PER_US)));
 }
 
