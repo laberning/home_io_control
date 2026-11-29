@@ -7,7 +7,8 @@ One line per page, so you can find the right one by what you are trying to do. T
 | Topic | Page |
 |---|---|
 | Setting up for the first time, board to moving blind | [Getting started](getting-started.md) |
-| Which board to buy, pinouts, radio pin requirements | [Hardware](hardware.md) |
+| Which board to buy for 868 MHz, pinouts, radio pin requirements | [Hardware for 868 MHz](hardware.md) |
+| Which boards to buy and how to wire them for 2.4 GHz | [Hardware for 2.4 GHz](hardware-2-4-ghz.md) |
 | Which devices work, and how each got onto the hub | [Supported devices](supported-devices.md) |
 | The names `io_device_type`, `io_subtype`, `io_model` and `manufacturer` accept | [Device types and manufacturers](device-types.md) |
 | Every YAML key, and the options entities share | [Configuration reference](configuration/index.md) |

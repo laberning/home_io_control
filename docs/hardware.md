@@ -1,5 +1,9 @@
-# Hardware
+# Hardware for 868 MHz
 <!-- doxygen-label: hardware -->
+
+This page is for IO-Homecontrol devices on 868 MHz: everything sold in Europe. VELUX products sold
+outside Europe use 2.4 GHz, and no board on this page reaches them: see
+[Hardware for 2.4 GHz](hardware-2-4-ghz.md).
 
 You need an **ESP32 board with an SX1276, SX1262, or LR1121 radio module** operating at 868 MHz.
 This page covers which board to buy, what each one needs in YAML, and the pins the component
@@ -119,8 +123,8 @@ yet. Notes on single boards:
 
 ### Untested pin mappings
 
-The GPIO mapping comes from vendor documentation and still needs a run against a real
-IO-Homecontrol device.
+The GPIO mapping comes from vendor documentation and still needs a run against a real IO-Homecontrol
+device.
 
 | Board | Radio | `spi:` pins | `home_io_control:` pins | Notes |
 |-------|-------|-------------|-------------------------|-------|
@@ -258,6 +262,7 @@ home_io_control:
 ## See also
 
 - [Getting started](getting-started.md) — flashing the board you just picked
+- [Hardware for 2.4 GHz](hardware-2-4-ghz.md) — the boards for VELUX products sold outside Europe
 - [Configuration reference](configuration/index.md) — every `home_io_control:` key, including the
   pin names above
 - [LR1121 firmware update](lr1121-firmware.md) — updating the radio firmware on an LR1121 board

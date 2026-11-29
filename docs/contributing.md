@@ -93,6 +93,10 @@ list; the site turns it into a nested tree.
 Every page needs exactly one parent. `make docs-link-check` fails the build on a page that has
 none, since an unparented page is published but unreachable from the sidebar.
 
+Pictures live in `docs/images/` and are embedded with a relative link and a text that describes
+them, `![The two boards stacked](images/feather_stack_top.jpg)`. The site copies pictures from that
+folder only, and the link check rejects one placed anywhere else.
+
 Two things that catch people out:
 
 - **Link pages, not repeated headings.** Doxygen numbers duplicate heading anchors site-wide, so a

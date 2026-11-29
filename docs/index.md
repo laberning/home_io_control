@@ -11,6 +11,10 @@ Atlantic, Thermor and Sauter. Home IO Control turns an ESP32 with a
 LoRa radio into a controller for it: your devices appear in Home Assistant as native entities, with
 no vendor hub in between.
 
+VELUX products sold outside Europe speak the same protocol on 2.4 GHz. Support for them is
+experimental and needs a second board next to the ESP32:
+[Controlling 2.4 GHz devices](2-4-ghz.md).
+
 It speaks the two-way (2W) protocol, so devices report their real position back rather than being
 commanded blindly, and it can also transmit one-way (1W) commands for devices that only listen for
 a remote.
@@ -35,7 +39,9 @@ From a board in hand to a moving blind, and the ways of getting a device onto th
 
 <!-- doxygen-subpages -->
 - [Getting started](getting-started.md)
-- [Hardware](hardware.md)
+- [Hardware for 868 MHz](hardware.md)
+- [Controlling 2.4 GHz devices](2-4-ghz.md)
+- [Hardware for 2.4 GHz](hardware-2-4-ghz.md)
 - [Supported devices](supported-devices.md)
 - [Pairing](pairing.md)
 - [Key extraction](key-extraction.md)

@@ -16,6 +16,7 @@ Indexed by what you see, not by which subsystem is responsible.
 | A 1W button press does nothing | [1W commands do nothing](#1w-commands-do-nothing) |
 | The log says `home_io_control is marked FAILED`, `Radio setup failed:`, `Radio failed after setup:` or `Radio stopped responding:`, or an Active Issue sensor shows `RADIO_STOPPED_RESPONDING` | [The radio does not start](#the-radio-does-not-start) |
 | The boot log shows `XOSC_START_ERR` on an SX1262 board, or `HF_XOSC_START_ERR` on an LR1121 board | [`XOSC_START_ERR` at boot](#xosc_start_err-at-boot) |
+| A 2.4 GHz hub says `the co-processor never answered`, `the co-processor speaks Bridle`, `link_in_use` or `messages arrive faster`, or the log names a Wi-Fi channel close to an io channel | [The co-processor does not start or does not answer](#the-co-processor-does-not-start-or-does-not-answer) |
 | The hub resets, or works differently on another USB port or cable | [Random resets or an unreliable link on USB power](#random-resets-or-an-unreliable-link-on-usb-power) |
 | Pairing works some of the time, or the link is unreliable | [A tuning plan](#a-tuning-plan) |
 
@@ -367,6 +368,23 @@ you connected to the log after the boot.
 | `SX1276 never reached the requested operating mode` or `SX1276 image calibration never completed` | The chip answers on SPI but does not finish start-up. Check the power supply, the reset pin and the SPI wiring. |
 | `no driver for radio_type '...'` | A pin the chip needs is missing from the `home_io_control:` block: `dio0_pin` for an SX1276, `busy_pin` and `dio1_pin` for an SX1262 or LR1121. |
 
+
+## The co-processor does not start or does not answer
+
+These are the messages of a hub on 2.4 GHz that talks to a [co-processor board running Kite](2-4-ghz.md). The ones
+that stop the radio also appear as `Radio setup failed:` with a short reason, and the rest of this page applies to
+the hub afterwards as to any other.
+
+| Message in the log | What it means and what to do |
+|---|---|
+| `the co-processor never answered: check the UART wiring, its power and the reset pin` (reason `co-processor not answering`) | The hub asked the board to answer several times, after a reset each time if `rst_pin` is set, and heard nothing. Check that the UART lines cross (the hub's TX to the board's RX), that the grounds are joined and that the board is powered. Check that Kite runs on the board, as [Kite's flashing guide](https://github.com/laberning/kite/blob/main/docs/flashing.md#check-that-it-runs) describes. Check that `tx_pin` and `rx_pin` are the ones you wired, and `rst_pin` too if you set it, and that the hub's `baud_rate` is the one the Kite build uses (1 Mbaud unless you built it for another rate). |
+| `the co-processor speaks Bridle X.Y, this firmware A.B: update one of them` (reason `protocol version mismatch`) | The hub and the co-processor must speak the same Bridle version. Flash a Kite release whose notes name the version the hub reports as `A.B`, or update the hub, as [Flash the co-processor](2-4-ghz.md#flash-the-co-processor) describes. |
+| `the co-processor refuses this link (link_in_use): another link holds it` | A program on a PC that talks to the board over USB has taken it, so the board refuses the UART. Close the program, or reset the board. The board is free once the program's port closes or it has been silent for 60 s, and the hub asks again by itself. |
+| `the co-processor answers link_in_use: another host has taken it over; resyncing` | The same, while running. Close whatever talks to the board over USB. |
+| `co-processor messages arrive faster than the hub handles them; is bridle_trace on?` | The hub did not finish reading the co-processor's messages in one pass of its loop and left the rest for the next. It does no harm when it happens now and then. With `bridle_trace` on, the log lines are what slows the hub down: set it back to `false` once you have your capture. |
+| `the co-processor's radio states a least strobe gap of N us, the wake-up trains of this band leave M us` (reason `strobe gap too large`) | The co-processor's radio cannot keep the gap between two wake-up frames that the hub's trains leave (648 µs on 2.4 GHz), so it would refuse every wake-up. Flash a Kite release for your board, or replace the co-processor with one whose radio states a gap of at most M µs. |
+| `none of the co-processor's radios offers the profile, band, capabilities, payload and preamble length this band needs` (reason `no suitable radio`) | The board is running a Kite image that has no radio for the band you set in `bridle_band`. Flash the image for your board from a Kite release; a build without the 868 MHz radio cannot serve `io_868`. |
+| `Wi-Fi channel N is close to io channel X MHz; requests use the other io channels` | Not an error. The hub keeps its 2.4 GHz requests off the io channels within 15 MHz of its Wi-Fi channel. The second half of the line names the lowest and the highest Wi-Fi channel that would keep that io channel in use. Every Wi-Fi channel lies close to at least one io channel, so moving your access point chooses which one the hub gives up; see [Choosing the Wi-Fi channel](2-4-ghz.md#choosing-the-wi-fi-channel). |
 
 ## `XOSC_START_ERR` at boot
 

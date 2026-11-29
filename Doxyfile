@@ -10,7 +10,12 @@ OUTPUT_DIRECTORY       = docs/doxygen
 INPUT                  = components/home_io_control/ \
                           build/docs/
 USE_MDFILE_AS_MAINPAGE = build/docs/README.md
+# Pictures the pages embed as ![alt](images/name.jpg). Doxygen copies each one it finds here into the
+# site; scripts/check-docs-links.py accepts a relative link only into this folder.
+IMAGE_PATH             = docs/images
 RECURSIVE              = YES
+# The generated header of the Bridle release (scripts/bridle-update.sh) is not documented here.
+EXCLUDE                = components/home_io_control/radio_bridle_protocol.h
 # The whole staging root is INPUT, not a per-page list: scripts/stage-docs.py wipes build/docs/ on
 # every run, so nothing stale can be picked up, and adding a page costs no Doxyfile edit. *.md is
 # what makes RECURSIVE pick the staged pages up.

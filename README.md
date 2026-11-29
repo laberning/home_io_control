@@ -7,15 +7,21 @@
 ![GitHub Repo stars](https://img.shields.io/github/stars/laberning/home_io_control)
 
 Home IO Control is an [ESPHome](https://esphome.io/) component that speaks IO-Homecontrol, the
-868 MHz radio protocol of Somfy, VELUX, SIMU, Atlantic, Thermor, Sauter and other manufacturers.
+radio protocol of Somfy, VELUX, SIMU, Atlantic, Thermor, Sauter and other manufacturers. It runs on
+868 MHz in Europe and, for VELUX products sold elsewhere, on 2.4 GHz.
 Flash an ESP32 with a LoRa radio and it talks to your devices directly — locally, over the air,
 with no vendor gateway and no cloud. Shutters, awnings, windows, lights, heaters and water heaters
 appear in Home Assistant as native entities, with the state the device itself reports.
 
 ## What you need
 
-An ESP32 board with an SX1276, SX1262 or LR1121 radio at 868 MHz. [Hardware](docs/hardware.md) lists
-some available boards and shows the pins each one needs.
+Which board you need depends on the radio band of your devices:
+
+- **868 MHz, everything sold in Europe:** an ESP32 board with an SX1276, SX1262 or LR1121 radio.
+  [Hardware for 868 MHz](docs/hardware.md) lists some available boards and shows the pins each one needs.
+- **2.4 GHz, VELUX products sold outside Europe:** an ESP32 and a second small board in place of the LoRa
+  radio. That support is experimental; [Controlling 2.4 GHz devices](docs/2-4-ghz.md) tells which devices
+  these are, and [Hardware for 2.4 GHz](docs/hardware-2-4-ghz.md) what to buy.
 
 If your device speaks IO-Homecontrol, it has a good chance of working. The
 [device matrix](docs/supported-devices.md#device-matrix) lists what has been tried, and what to
@@ -54,6 +60,10 @@ And around that:
   entity state fresh and can fire Home Assistant automations. See
   [Linked remotes and sender events](docs/configuration/remotes.md).
 - **Three radio chips** — SX1276, SX1262 and LR1121, all validated on real devices.
+- **2.4 GHz devices (experimental)** — VELUX products sold outside Europe speak the same protocol on
+  2.4 GHz. An nRF52840 board next to the ESP32 does that radio work. So far it has moved real VELUX
+  skylight blinds; pairing through the hub is not tested there. See
+  [Controlling 2.4 GHz devices](docs/2-4-ghz.md).
 
 ## Installation
 
@@ -73,6 +83,7 @@ happen on `esp-idf`.
 |---|---|
 | Get it working for the first time | [Getting started](docs/getting-started.md) · [Hardware](docs/hardware.md) · [Supported devices](docs/supported-devices.md) |
 | Get a device onto the hub | [Pairing](docs/pairing.md) · [Key extraction](docs/key-extraction.md) |
+| Control 2.4 GHz devices (VELUX outside Europe) | [Controlling 2.4 GHz devices](docs/2-4-ghz.md) · [Hardware for 2.4 GHz](docs/hardware-2-4-ghz.md) |
 | Look up a YAML option | [Configuration reference](docs/configuration/index.md) |
 | Work out why something is broken | [Troubleshooting](docs/troubleshooting.md) · [FAQ](docs/faq.md) · [Radio tuning](docs/configuration/tuning.md) |
 | Understand the code, or contribute | [Architecture overview](docs/architecture_overview.md) · [Contributing](docs/contributing.md) |
@@ -90,6 +101,8 @@ This would be a much smaller project without the people who contributed to it �
   round. If you would like to join in,
   [report your device](docs/contributing.md#reporting-unsupported-devices): one that *doesn't*
   work is as useful as one that does.
+- [maser228](https://github.com/maser228) — captured the 2.4 GHz traffic of a real VELUX
+  installation and tests the 2.4 GHz support on a Feather kit.
 - [io-rts-esp32](https://github.com/nicolas5000/io-rts-esp32) — an ESP32
   implementation of IO-Homecontrol and Somfy RTS.
 - [iown-homecontrol](https://github.com/Velocet/iown-homecontrol) — an open

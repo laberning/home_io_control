@@ -1107,16 +1107,16 @@ TEST(HubOperations, ACoverThatAnswersTheSpeedBlockWithCodeFiveIsNotedOnce) {
 }
 
 TEST(HubOperations, AnExecuteResultCodeWarnsOncePerDeviceAndCode) {
-  const IoFrame request = test::make_execute(50);  // codes 10 and 9 are never the speed block's code 5
+  const IoFrame request = test::make_execute(50);  // codes 11 and 9 are never the speed block's code 5
   IoDevice first;
   IoDevice second;
   test::LogCapture log;
 
-  detail::log_execute_result_code(first, "ABC123", request, 0x54);  // code 10
+  detail::log_execute_result_code(first, "ABC123", request, 0x5C);  // code 11
   EXPECT_EQ(log.count('W'), 1u) << "the first answer with a code warns";
 
   log.clear();
-  detail::log_execute_result_code(first, "ABC123", request, 0x54);
+  detail::log_execute_result_code(first, "ABC123", request, 0x5C);
   EXPECT_EQ(log.count('W'), 0u) << "the same code again does not warn";
   EXPECT_EQ(log.count('D'), 1u) << "it is still logged, at DEBUG";
 
@@ -1125,13 +1125,25 @@ TEST(HubOperations, AnExecuteResultCodeWarnsOncePerDeviceAndCode) {
   EXPECT_EQ(log.count('W'), 1u) << "another code on the same device warns again";
 
   log.clear();
-  detail::log_execute_result_code(second, "DEF456", request, 0x54);
+  detail::log_execute_result_code(second, "DEF456", request, 0x5C);
   EXPECT_EQ(log.count('W'), 1u) << "another device warns on its own";
 
   log.clear();
   detail::log_execute_result_code(first, "ABC123", request, 0x04);  // code 0
   EXPECT_EQ(log.lines().size(), 0u) << "code 0 logs nothing";
   EXPECT_FALSE(first.speed_block_warned);
+}
+
+TEST(HubOperations, AnAdjustedValueIsLoggedAtDebugAndNeverWarns) {
+  const IoFrame request = test::make_execute(0);
+  IoDevice dev;
+  test::LogCapture log;
+
+  detail::log_execute_result_code(dev, "ABC123", request, 0x54);  // code 10 over state 4
+  detail::log_execute_result_code(dev, "ABC123", request, 0x54);
+  EXPECT_EQ(log.count('W'), 0u) << "the device ran the command: nothing for the user to act on";
+  EXPECT_EQ(log.count('D'), 2u) << "each answer is still in the DEBUG log";
+  EXPECT_EQ(dev.reported_result_codes, 0u) << "it is not kept as a complaint";
 }
 
 TEST(HubOperations, TheShortFrameAnsweredCleanlyLogsNothing) {

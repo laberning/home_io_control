@@ -497,7 +497,8 @@ inline void record_command_result(IoDevice &dev, const std::string &id, uint8_t 
 /// @brief Log the result code in the reply to an EXECUTE, when it is not 0.
 ///
 /// A device that does not take the speed block says so with code 5 on every move, so that case warns
-/// once per device and boot (IoDevice::speed_block_warned); every other non-zero code warns the first time
+/// once per device and boot (IoDevice::speed_block_warned); code 10 says the device adjusted a value and ran
+/// the command, so it is logged at DEBUG only; every other non-zero code warns the first time
 /// the device answers with it and logs at DEBUG afterwards (IoDevice::reported_result_codes). The Last
 /// Result Code and Active Issue sensors keep the meaning of a 0xFE result.
 /// @param dev Device that replied (its warned flag or its reported codes are set).
@@ -518,6 +519,10 @@ inline void log_execute_result_code(IoDevice &dev, const std::string &id, const 
             "Device %s: does not take a speed setting (result code %u %s); remove travel_speed or set it to default",
             id.c_str(), code, result_code_name(code));
       }
+      return;
+    case decisions::ExecuteResultCodeReport::VALUE_ADJUSTED:
+      ESP_LOGD(TAG, "Device %s: took the command and adjusted a value of it (result code %u %s, reply byte 0x%02X)",
+               id.c_str(), code, result_code_name(code), status_byte);
       return;
     case decisions::ExecuteResultCodeReport::OTHER_CODE:
       dev.reported_result_codes |= decisions::result_code_bit(code);

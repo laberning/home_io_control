@@ -392,6 +392,7 @@ static constexpr uint16_t RAIN_MINIMUM_LIMIT_RAW = POSITION_RAW_PER_PERCENT * RA
 enum class ExecuteResultCodeReport : uint8_t {
   NONE,                 ///< Code 0: the command was taken without complaint.
   SPEED_BLOCK_UNKNOWN,  ///< Code 5 after a frame with the speed block: the device has no speed parameter.
+  VALUE_ADJUSTED,       ///< Code 10: the device took the command and adjusted a value of it. Logged at DEBUG.
   OTHER_CODE,           ///< Any other non-zero code, the first time this device answers with it: a warning.
   OTHER_CODE_REPEATED,  ///< A non-zero code this device already answered with in this boot: logged at DEBUG.
 };
@@ -412,6 +413,14 @@ static_assert(error_resp_code(UINT8_MAX) == RESULT_CODE_MASK, "every result code
 /// attributed to the speed block. A device that answers every move with the same code would otherwise
 /// warn on every command, so each other code warns the first time a device answers with it in a boot and
 /// is logged at DEBUG afterwards, per device and code, as the speed-block case warns once.
+///
+/// Code 10, "parameter incoherence / adjustment", is no complaint: the device runs the command with a value it
+/// changed. The VELUX KLF 200 API specification (v3.18, section 13, below Table 275 "Access Methods") names it as the
+/// status of a command that carries a read-only functional parameter with a value other than "Ignore". A VELUX
+/// skylight blind answers its own KLR 200 with it on a plain open and then moves (corpus
+/// `velux_klr200_exchange_execute_open_2g4`), and an Atlantic Explorer V4 water heater answers with it when it
+/// rounds a target (pull request #246). The status read that follows a command shows the
+/// value the device kept, so the code is only logged at DEBUG.
 /// @param status_byte Byte 0 of the reply's payload.
 /// @param request_had_speed_block True when the EXECUTE carried functional parameter 1
 ///        (execute_carries_speed_block()).
@@ -424,6 +433,8 @@ static_assert(error_resp_code(UINT8_MAX) == RESULT_CODE_MASK, "every result code
     return ExecuteResultCodeReport::NONE;
   if (code == error_resp_code(RESULT_PARAMETER_UNKNOWN) && request_had_speed_block)
     return ExecuteResultCodeReport::SPEED_BLOCK_UNKNOWN;
+  if (code == error_resp_code(RESULT_PARAMETER_INCOHERENCE_ADJUSTMENT))
+    return ExecuteResultCodeReport::VALUE_ADJUSTED;
   if ((reported_codes & result_code_bit(code)) != 0)
     return ExecuteResultCodeReport::OTHER_CODE_REPEATED;
   return ExecuteResultCodeReport::OTHER_CODE;

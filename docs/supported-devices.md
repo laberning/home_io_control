@@ -13,6 +13,7 @@ fails — see [Getting your device added](#getting-your-device-added).
 | ⚠️ **Partial** | Some operations work and others reproducibly do not. The notes say which. |
 | 📣 **Reported** | A field report says it works. Not reproduced here, and no capture in the corpus. |
 | 🔍 **Traffic captured only** | Frames from this device are decoded in the corpus, but this project has never controlled it. |
+| 🧪 **Experimental** | Worked on real devices in the first tests of the [2.4 GHz support](2-4-ghz.md), which is itself experimental. The notes name the capture; the behaviour without a capture was reported by the tester. |
 | ❌ **Unsupported** | Tried and failed. The cause is either understood or under investigation. |
 
 "Not recorded" in the Route column means the report does not say how the device got onto the hub.
@@ -102,6 +103,17 @@ All VELUX rows are described on [VELUX INTEGRA and the KLR/KLF/KUX family](devic
 
 Devices behind an extracted VELUX key are often solar or battery powered. Scan Paired Devices
 reaches them without any setting; a directed command needs `low_power: true` on the device's entry.
+
+### VELUX on 2.4 GHz
+
+The 2.4 GHz variant needs a [co-processor board](2-4-ghz.md); the devices below are the ones tried so far. In every test the hub used a system key that was already known, so no pairing or key
+route through the hub has been tried on 2.4 GHz.
+
+| Device | Type | Status | Route | Notes |
+|---|---|---|---|---|
+| **VELUX skylight blind** | Not recorded | 🧪 Experimental | Key already known | Open, close, stop and position with the position reported back. Corpus `velux_skylight_blind_exchange_execute_answer_46ms_2g4` and `velux_skylight_blind_exchange_execute_answer_47ms_2g4` (an authenticated open, and the longest answer delay the blind accepts), `velux_skylight_blind_statuspoll_hub_request_resting_2g4` and `velux_skylight_blind_statuspoll_hub_request_setting_off_2g4` (the hub's status read) |
+| **KLR 200 remote** | Remote | 🔍 Traffic captured only | — | Drives the same blinds. Corpus `velux_klr200_exchange_execute_open_2g4`, `velux_klr200_probe_status_poll_timed_2g4` |
+| **KLF 200 gateway** | Hub | 🔍 Traffic captured only | — | Its traffic is in the corpus: `velux_klf200_probe_status_poll_timed_2g4` |
 
 ### SIMU
 

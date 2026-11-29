@@ -79,6 +79,9 @@ PIN_KEYS = {
     "fem_en_pin",
     "vfem_pin",
     "fem_pa_pin",
+    # The UART of a radio co-processor (radio_type: bridle), which has no SPI pins to compare.
+    "tx_pin",
+    "rx_pin",
     "tx_power",
 }
 STRING_KEYS = {"radio_type", "tcxo_voltage", "variant", "fem"}
