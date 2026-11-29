@@ -119,6 +119,7 @@ TEST(FakeCoprocessor, BootSendsAReadyWithCounterZeroAndEveryRequiredTlv) {
   EXPECT_EQ(parse_ready_info(ready.info, info), ReadyInfoStatus::OK);
   EXPECT_EQ(info.radio_count, 1);
   EXPECT_EQ(info.radios[0].strobe_jitter_us, 2);
+  EXPECT_EQ(info.radios[0].strobe_min_gap_us, 71);
 }
 
 TEST(FakeCoprocessor, HelloIsAnsweredWithTheCommandsSeqAndTheRetiredGetInfoWithUnknownType) {
@@ -495,6 +496,35 @@ TEST(FakeCoprocessor, ALongStrobeTakesHalfASecondAndIsCountedAndAnchoredAtTheMai
   ASSERT_EQ(rig.cp.send_timeline().start_us().size(), 1u);
   EXPECT_EQ(rig.cp.send_timeline().start_us()[0], start + 510036u) << "the main frame, not the tx command";
   EXPECT_EQ(rig.cp.send_timeline().sent_data()[0], PAYLOAD);
+}
+
+TEST(FakeCoprocessor, AStrobeThatLeavesLessThanTheStatedGapIsRefusedAndOneThatLeavesExactlyItIsSent) {
+  Rig rig;
+  rig.configure();
+  // The wake-up trains of the hub leave 648 µs, so a 3-byte template of 352 µs on the air has a period of 1000 µs;
+  // the fake states a least gap of 71 µs: 423 µs is the shortest period it keeps.
+  TxShape shape = io2g4_phy().tx_shape(esphome::home_io_control::TxWake::SHORT, 0);
+  Tx tight = Rig::tx_of(PAYLOAD);
+  tight.has_strobe = true;
+  tight.strobe = shape.strobe;
+  tight.strobe.period_ns = 422999;
+  uint8_t const refused = rig.send(tight);
+  rig.listen(600);
+  ASSERT_EQ(rig.heard.size(), 1u);
+  EXPECT_EQ(Rig::type_of(rig.heard[0]), static_cast<uint8_t>(MsgType::ERROR));
+  Error error = rig.get<Error>(0);
+  EXPECT_EQ(error.cmd_seq, refused);
+  EXPECT_EQ(error.code, ErrorCode::OUT_OF_RANGE);
+  EXPECT_EQ(error.detail, field::tx::STROBE);
+  EXPECT_FALSE(rig.cp.transmitting()) << "nothing is sent";
+  Tx exact = tight;
+  exact.strobe.period_ns = 423000;
+  exact.strobe.main_gap_ns = 1036000;
+  rig.heard.clear();
+  rig.send(exact);
+  rig.listen(20000);
+  ASSERT_EQ(rig.heard.size(), 1u);
+  EXPECT_EQ(Rig::type_of(rig.heard[0]), static_cast<uint8_t>(MsgType::TX_DONE));
 }
 
 TEST(FakeCoprocessor, AStrobeLateCountIsReportedOnce) {

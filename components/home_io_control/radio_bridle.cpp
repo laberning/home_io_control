@@ -1297,8 +1297,9 @@ void RadioBridle::dump_debug() {
   ESP_LOGCONFIG(TAG, "  Bridle co-processor: %s, firmware %s", this->board_, this->fw_version_);
   ESP_LOGCONFIG(TAG, "    Protocol %u.%u, radio %u (chip 0x%04X), payload limit %u, caps 0x%08" PRIX32, PROTO_MAJOR,
                 PROTO_MINOR, this->radio_, this->radio_desc_.chip, this->max_payload_, this->radio_caps_);
-  ESP_LOGCONFIG(TAG, "    Preamble up to %u bytes, strobe jitter %u us", this->radio_desc_.max_preamble_bytes,
-                this->radio_desc_.strobe_jitter_us);
+  ESP_LOGCONFIG(TAG, "    Preamble up to %u bytes, strobe jitter %u us, least strobe gap %u us",
+                this->radio_desc_.max_preamble_bytes, this->radio_desc_.strobe_jitter_us,
+                this->radio_desc_.strobe_min_gap_us);
   ESP_LOGCONFIG(TAG, "    TX power applied: %d dBm", this->applied_tx_power_dbm_);
   if (this->ready_info_.has_event_queue_depth)
     ESP_LOGCONFIG(TAG, "    Co-processor RX queue: %u events", this->ready_info_.event_queue_depth);

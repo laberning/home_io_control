@@ -25,6 +25,21 @@ constexpr bool valid_preamble_detect_bits(uint8_t bits) { return bits == 8 || bi
 /// The event-mask bit that admits an event type.
 constexpr uint8_t EVENT_MASK_RX_START = event_mask::RX_START;
 
+/// The ramp-up of the reference 802.15.4 radio, in µs: no strobe leaves a smaller gap (spec §5).
+constexpr uint32_t RAMP_UP_US = 40;
+
+/// What an 802.15.4 frame is made of on the air, at 32 µs per byte: 4 preamble, 1 SFD, 1 PHR, the PSDU and 2 FCS.
+constexpr uint32_t FRAME_OVERHEAD_BYTES = 4 + 1 + 1 + 2;
+constexpr uint32_t BYTE_US = 32;
+
+/// The gap a strobe leaves between the end of one frame and the start of the next, in µs (spec §5): its period less
+/// the airtime of the template frame.
+uint32_t strobe_gap_us_(const StrobeSpec &s) {
+  uint32_t const period_us = s.period_ns / 1000;
+  uint32_t const airtime_us = (FRAME_OVERHEAD_BYTES + s.len_frame_template) * BYTE_US;
+  return period_us > airtime_us ? period_us - airtime_us : 0;
+}
+
 }  // namespace
 
 FakeCoprocessor::FakeCoprocessor(FakeByteStream &stream, Config config) : stream_(stream), config_(std::move(config)) {
@@ -46,6 +61,7 @@ FakeCoprocessor::RadioDescriptor FakeCoprocessor::reference_802154_radio(uint8_t
   d.max_payload_bytes = 125;
   d.max_preamble_bytes = 0;
   d.strobe_jitter_us = 2;
+  d.strobe_min_gap_us = 71;
   d.caps = radio_caps::STROBE | radio_caps::AT_TIME | radio_caps::RX_SCAN | radio_caps::CCA;
   return d;
 }
@@ -775,8 +791,9 @@ void FakeCoprocessor::handle_tx_(const Tx &cmd, uint8_t seq) {
     return;
   }
   if (cmd.has_strobe && (cmd.strobe.count < 1 || cmd.strobe.count > 1024 || cmd.strobe.len_frame_template < 1 ||
-                         cmd.strobe.len_frame_template > MAX_STROBE_TEMPLATE)) {
-    error_(seq, ErrorCode::OUT_OF_RANGE, field::tx::STROBE);
+                         cmd.strobe.len_frame_template > MAX_STROBE_TEMPLATE ||
+                         strobe_gap_us_(cmd.strobe) < std::max<uint32_t>(RAMP_UP_US, d.strobe_min_gap_us))) {
+    error_(seq, ErrorCode::OUT_OF_RANGE, field::tx::STROBE);  // spec §5: the gap between two strobe frames
     return;
   }
   r.freq_hz = cmd.freq_hz;  // tx.freq_hz becomes the radio's frequency (spec §3.1); a scan ends

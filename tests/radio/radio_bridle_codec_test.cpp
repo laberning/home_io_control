@@ -230,6 +230,7 @@ TEST(RadioBridleCodec, ReadyVectorCarriesTheDescriptorTheSpecShows) {
   EXPECT_NE(radio.caps & radio_caps::STROBE, 0u);
   EXPECT_NE(radio.caps & radio_caps::CCA, 0u);
   EXPECT_EQ(radio.strobe_jitter_us, 2);
+  EXPECT_EQ(radio.strobe_min_gap_us, 71);
   EXPECT_EQ(radio.max_preamble_bytes, 0);
   EXPECT_TRUE(info.has_event_queue_depth);
   EXPECT_EQ(info.event_queue_depth, 16);

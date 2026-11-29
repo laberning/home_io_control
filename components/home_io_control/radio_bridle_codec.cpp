@@ -131,6 +131,7 @@ void write_radio(Writer &w, const RadioDescriptor &d) {
   w.u16(d.max_preamble_bytes);
   w.u16(d.strobe_jitter_us);
   w.u32(d.caps);
+  w.u16(d.strobe_min_gap_us);
 }
 
 void read_radio(Reader &r, RadioDescriptor &d) {
@@ -145,6 +146,7 @@ void read_radio(Reader &r, RadioDescriptor &d) {
   d.max_preamble_bytes = r.u16();
   d.strobe_jitter_us = r.u16();
   d.caps = r.u32();
+  d.strobe_min_gap_us = r.u16();
 }
 
 // === Body layouts: write() and read() per message type, in the order of the .ksy ===

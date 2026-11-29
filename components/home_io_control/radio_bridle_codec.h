@@ -3,7 +3,7 @@
 /// @ingroup hioc_radio
 ///
 /// Bridle is the protocol between the hub and a radio co-processor
-/// ([specification](https://github.com/laberning/bridle/blob/bridle-v0.9.1/SPECIFICATION.md)). This header is the
+/// ([specification](https://github.com/laberning/bridle/blob/bridle-v0.10.0/SPECIFICATION.md)). This header is the
 /// byte-level half of it: it turns messages into frames and frames into messages, and knows nothing of io-homecontrol,
 /// of any radio or of the transport. Every code (message type, param id, error code, capability bit) comes from the
 /// generated `radio_bridle_protocol.h` (the generated header of a Bridle release, namespace `::bridle`); the link CRC
@@ -376,6 +376,8 @@ struct RadioDescriptor {
   uint16_t max_preamble_bytes{0};  ///< Longest `tx.preamble_bytes` on a per-packet-preamble profile; 0 without.
   uint16_t strobe_jitter_us{0};    ///< Worst-case strobe slot error; 0 without cap `strobe`.
   uint32_t caps{0};                ///< `radio_caps` bits.
+  uint16_t strobe_min_gap_us{
+      0};  ///< Least gap between two strobe frames the radio keeps on time; 0 = only the ramp-up.
 };
 
 // === TLV lists (spec §4) ===

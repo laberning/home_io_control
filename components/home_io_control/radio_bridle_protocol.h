@@ -6,9 +6,9 @@
 
 namespace bridle {
 
-/// Protocol version this header was generated for (`-protocol-version` 0.9).
+/// Protocol version this header was generated for (`-protocol-version` 0.10).
 static constexpr uint8_t PROTO_MAJOR = 0;
-static constexpr uint8_t PROTO_MINOR = 9;
+static constexpr uint8_t PROTO_MINOR = 10;
 
 /// The largest decoded message: msg_type, seq, body and CRC.
 static constexpr size_t MAX_DECODED_BYTES = 255;
@@ -147,7 +147,7 @@ static constexpr size_t RX_ABORT_BODY_FIXED_BYTES = 10;
 static constexpr size_t RX_OVERFLOW_BODY_FIXED_BYTES = 2;
 static constexpr size_t LOG_BODY_FIXED_BYTES = 1;
 /// Bytes of a `radio` info TLV value (.ksy type `radio_descriptor`).
-static constexpr size_t RADIO_DESCRIPTOR_BYTES = 24;
+static constexpr size_t RADIO_DESCRIPTOR_BYTES = 26;
 /// Longest `fw_version` info string the spec allows.
 static constexpr size_t INFO_FW_VERSION_MAX_BYTES = 32;
 /// Longest `board` info string the spec allows.
