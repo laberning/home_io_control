@@ -68,6 +68,12 @@ class RadioBridle : public RadioDriver {
   /// How long init() waits for a `ready`, and for the reply to a `hello`.
   static constexpr uint32_t READY_TIMEOUT_MS = 2000;
   static constexpr uint32_t HELLO_TIMEOUT_MS = 1000;
+  /// Resets the handshake tries with a reset line: each waits READY_TIMEOUT_MS for `ready`, then asks with `hello`.
+  static constexpr int RESET_ATTEMPTS = 2;
+  /// `hello` tries of the handshake without a reset line: the time the tries with one take,
+  /// RESET_ATTEMPTS x (READY_TIMEOUT_MS + HELLO_TIMEOUT_MS), so a co-processor that starts with the host gets as long.
+  static constexpr int HELLO_ATTEMPTS_WITHOUT_RESET =
+      static_cast<int>(RESET_ATTEMPTS * (READY_TIMEOUT_MS + HELLO_TIMEOUT_MS) / HELLO_TIMEOUT_MS);
   /// How long a command may take to be answered (a configuration command, the `rssi` of a `get_rssi`, or the `ack`
   /// of an `rx_on`, `rx_scan` or `idle`). It is link supervision, not a bound on the co-processor's reading: it
   /// exceeds that bound plus the link's transit and the hub's own latency by two orders of magnitude (ADR 0134).
@@ -137,7 +143,8 @@ class RadioBridle : public RadioDriver {
 
   /// @param stream The link to the co-processor; not owned.
   /// @param phy The band's profile; not owned, must outlive the driver.
-  /// @param rst_pin The co-processor's active-low reset input.
+  /// @param rst_pin The co-processor's active-low reset input; nullptr when no reset line is wired, and the
+  ///        driver then asks with `hello` where it would pulse the line.
   /// @param tx_power_dbm Requested TX power; unset asks for the radio's own maximum. The
   ///        co-processor clamps it and echoes what it applied.
   RadioBridle(ByteStreamAccess *stream, const bridle::BridlePhy &phy, InternalGPIOPin *rst_pin,
@@ -330,6 +337,9 @@ class RadioBridle : public RadioDriver {
   // === Handshake and configuration ===
 
   bool handshake_();
+  /// Pulse the reset line and drain the link until the boot `ready` arrives (ready_pending_) or READY_TIMEOUT_MS
+  /// has passed. Only called with a reset line.
+  void reset_and_await_ready_();
   /// The one fit rule of the wake-up: whether the preamble of @p tuning's `low_power_wake_ms` is at most
   /// @p max_preamble_bytes. @p needed_bytes receives the preamble in programmed bytes (0 on a band whose wake-up is a
   /// strobe, which always fits).

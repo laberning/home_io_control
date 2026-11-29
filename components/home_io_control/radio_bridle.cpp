@@ -435,22 +435,33 @@ bool RadioBridle::init() {
   return true;
 }
 
+void RadioBridle::reset_and_await_ready_() {
+  this->reset_hardware_();
+  uint32_t const start = millis();
+  while (!this->ready_pending_ && millis() - start < READY_TIMEOUT_MS) {
+    this->drain_();
+    App.feed_wdt();
+  }
+  if (!this->ready_pending_)
+    ESP_LOGW(TAG, "no ready after the reset; asking with hello");
+}
+
 bool RadioBridle::handshake_() {
   // Spec §8.1: a reset pulse, then `ready` within 2 s. Without one, `hello`; if that fails too,
   // one more reset (never two pulses within a second: some bootloaders read that as "stay").
+  // Without a reset line there is no pulse to wait behind: the host asks with `hello` at once, and keeps asking for
+  // as long as the two resets would have taken, because a co-processor powered up with the host may still be starting.
+  bool const has_reset = this->rst_pin_ != nullptr;
+  int const attempts = has_reset ? RESET_ATTEMPTS : HELLO_ATTEMPTS_WITHOUT_RESET;
   bool refused = false;  // the co-processor answered `hello`, but with an `error`: the link works
   ErrorCode refusal = ErrorCode::UNKNOWN_TYPE;
-  for (int attempt = 0; attempt < 2; attempt++) {
+  // A refusal shows the link works, so without a reset line asking again changes nothing.
+  for (int attempt = 0; attempt < attempts && (has_reset || !refused); attempt++) {
     this->ready_pending_ = false;
     this->expected_counter_known_ = false;
-    this->reset_hardware_();
-    uint32_t const start = millis();
-    while (!this->ready_pending_ && millis() - start < READY_TIMEOUT_MS) {
-      this->drain_();
-      App.feed_wdt();
-    }
+    if (has_reset)
+      this->reset_and_await_ready_();
     if (!this->ready_pending_) {
-      ESP_LOGW(TAG, "no ready after the reset; asking with hello");
       uint8_t const seq = this->send_command_(Hello{});
       if (this->await_(seq, MsgType::READY, HELLO_TIMEOUT_MS) == Wait::REPLIED) {
         std::memcpy(this->ready_msg_, this->reply_, this->reply_len_);
@@ -487,6 +498,8 @@ bool RadioBridle::handshake_() {
     return false;
   }
   ESP_LOGE(TAG, "the co-processor never answered: check the UART wiring, its power and the reset pin");
+  if (!has_reset)
+    ESP_LOGE(TAG, "no rst_pin is set, so the hub cannot restart the co-processor: power-cycle it");
   this->fail_("co-processor not answering");
   return false;
 }
@@ -1198,7 +1211,7 @@ void RadioBridle::supervise_wait_reset_() {
     // (spec §7).
     this->hello_seq_ = this->send_command_(Hello{});
   }
-  this->set_link_(Link::WAIT_READY, "reset pulsed");
+  this->set_link_(Link::WAIT_READY, this->rst_pin_ != nullptr ? "reset pulsed" : "asked with hello");
 }
 
 void RadioBridle::start_awaiting_config_(uint8_t seq) {

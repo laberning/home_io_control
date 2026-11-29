@@ -1,0 +1,21 @@
+# expect: valid
+# A Bridle co-processor with no reset line wired: rst_pin is left out, and the hub asks it to answer over the UART.
+packages:
+  common: !include ../_common.yaml
+
+esp32:
+  variant: esp32
+  framework:
+    type: esp-idf
+
+uart:
+  id: bridle_uart
+  tx_pin: 17
+  rx_pin: 16
+  baud_rate: 1000000
+  rx_buffer_size: 1024
+
+home_io_control:
+  radio_type: bridle
+  uart_id: bridle_uart
+  bridle_band: io_2g4

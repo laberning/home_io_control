@@ -307,6 +307,61 @@ TEST(RadioBridle, ARefusedRadioConfigurationEndsTheHandshakeAtOnceAndNamesTheTlv
   EXPECT_EQ(rig.radio.last_error_detail(), static_cast<int16_t>(ParamId::SFD)) << "the TLV the log names";
 }
 
+// === No reset line ===
+
+/// A co-processor reached over the UART alone: the driver has no reset line to pulse.
+struct RigWithoutReset {
+  ManualClock clock;
+  FakeByteStream stream;
+  FakeCoprocessor cp;
+  TestableRadioBridle radio;
+
+  RigWithoutReset() : cp(stream, {}), radio(&stream, io2g4_phy(), nullptr, std::nullopt) {}
+};
+
+TEST(RadioBridle, WithoutAResetLineItAsksWithHelloAtOnce) {
+  RigWithoutReset rig;
+  uint64_t const start = Rig::now();
+  ASSERT_TRUE(rig.radio.init()) << (rig.radio.failure_reason() ? rig.radio.failure_reason() : "");
+  EXPECT_EQ(rig.cp.commands_of(MsgType::HELLO).size(), 1u);
+  EXPECT_LT(Rig::now() - start, uint64_t{RadioBridle::READY_TIMEOUT_MS} * 1000)
+      << "no wait for a boot ready that no reset can cause";
+}
+
+TEST(RadioBridle, WithoutAResetLineASilentCoprocessorIsAskedForAsLongAsTheResetsWouldTake) {
+  RigWithoutReset rig;
+  rig.cp.set_silent(true);
+  uint64_t const start = Rig::now();
+  EXPECT_FALSE(rig.radio.init());
+  EXPECT_STREQ(rig.radio.failure_reason(), "co-processor not answering");
+  EXPECT_EQ(rig.cp.commands_of(MsgType::HELLO).size(), size_t{RadioBridle::HELLO_ATTEMPTS_WITHOUT_RESET});
+  EXPECT_GE(Rig::now() - start, uint64_t{RadioBridle::RESET_ATTEMPTS} *
+                                    (RadioBridle::READY_TIMEOUT_MS + RadioBridle::HELLO_TIMEOUT_MS) * 1000)
+      << "a co-processor that starts with the host gets as long as with a reset line";
+}
+
+TEST(RadioBridle, WithoutAResetLineACoprocessorThatStartsWithTheHostIsTakenAtItsBootReady) {
+  // Powered up together: the first hellos reach a board still starting, and its boot `ready` (cmd_seq 0) arrives
+  // during a later hello's wait.
+  RigWithoutReset rig;
+  uint64_t const start = Rig::now();
+  rig.cp.boot_after(2500ULL * 1000);
+  ASSERT_TRUE(rig.radio.init()) << (rig.radio.failure_reason() ? rig.radio.failure_reason() : "");
+  EXPECT_EQ(rig.radio.link_state(), RadioBridle::Link::RUNNING);
+  EXPECT_LT(rig.cp.commands_of(MsgType::HELLO).size(), size_t{RadioBridle::HELLO_ATTEMPTS_WITHOUT_RESET})
+      << "the boot ready ends the asking";
+  EXPECT_LT(Rig::now() - start, uint64_t{4000} * 1000) << "taken within the hello wait it arrived in";
+}
+
+TEST(RadioBridle, WithoutAResetLineACoprocessorBusyOnAnotherLinkIsAskedOnceAndStartsDown) {
+  RigWithoutReset rig;
+  rig.cp.reject_next(MsgType::HELLO, ErrorCode::LINK_IN_USE);
+  EXPECT_TRUE(rig.radio.init()) << "busy is no failure: the link starts down and its retry asks again";
+  EXPECT_EQ(rig.radio.link_state(), RadioBridle::Link::DOWN);
+  EXPECT_EQ(rig.cp.commands_of(MsgType::HELLO).size(), 1u)
+      << "the refusal shows the link works; asking again changes nothing";
+}
+
 TEST(RadioBridle, WithoutAStreamInitFails) {
   FakeResetLine reset;
   TestableRadioBridle radio(nullptr, io2g4_phy(), &reset, std::nullopt);

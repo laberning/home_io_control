@@ -55,6 +55,7 @@ from .hub_names import (
     CONF_ONEWAY_CONTROLLERS,
     CONF_RADIO_TYPE,
     CONF_RECOVER_ONEWAY_KEY,
+    CONF_RST_PIN,
     CONF_TCXO_VOLTAGE,
     CONF_TX_POWER,
     CONF_VFEM_PIN,
@@ -190,8 +191,9 @@ def validate_radio_transport(config):
     (``spi.spi_device_schema(False, ...)``, ``uart_id``) so that the requirement follows
     ``radio_type`` here, in one place, rather than being hard-wired into the schema for every radio.
 
-    An SPI radio needs its chip-select pin. A Bridle co-processor needs the UART it is wired to and
-    takes none of the chip keys.
+    An SPI radio needs its chip-select pin and its reset pin. A Bridle co-processor needs the UART it
+    is wired to and takes none of the chip keys; its reset line is optional, because the host can ask
+    it to answer over the UART alone.
     """
     radio_type = config[CONF_RADIO_TYPE]
     if radio_type in SPI_RADIO_TYPES:
@@ -204,6 +206,12 @@ def validate_radio_transport(config):
                 f"radio_type: {radio_type} is an SPI radio and needs cs_pin: (its chip-select GPIO); "
                 "a board package in config/boards/ sets it for you",
                 path=[CONF_CS_PIN],
+            )
+        if CONF_RST_PIN not in config:
+            raise cv.Invalid(
+                f"radio_type: {radio_type} needs rst_pin: (the GPIO wired to the chip's reset input); "
+                "a board package in config/boards/ sets it for you",
+                path=[CONF_RST_PIN],
             )
         config.setdefault(CONF_TCXO_VOLTAGE, TCXO_VOLTAGE_DEFAULT)
         return config

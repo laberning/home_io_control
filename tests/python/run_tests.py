@@ -215,8 +215,9 @@ def radio_transport_keys_follow_the_radio_type():
 
     # Every radio type but the Bridle bridge sits on the SPI bus; a new one has to be placed deliberately.
     assert set(v.RADIO_TYPE_OPTIONS) - set(v.SPI_RADIO_TYPES) == {"bridle"}
-    with_cs = {"radio_type": "sx1262", "cs_pin": 8}
+    with_cs = {"radio_type": "sx1262", "cs_pin": 8, "rst_pin": 12}
     assert v.validate_radio_transport(with_cs) is with_cs
+    expect_invalid(v.validate_radio_transport, {"radio_type": "sx1262", "cs_pin": 8}, "radio_type: sx1262 needs rst_pin")
     expect_invalid(v.validate_radio_transport, {"radio_type": "lr1121"}, "radio_type: lr1121 is an SPI radio")
     expect_invalid(
         v.validate_radio_transport, {"radio_type": "sx1276", "cs_pin": 18, "uart_id": "u"}, "only applies to radio_type: bridle"
@@ -227,6 +228,7 @@ def radio_transport_keys_follow_the_radio_type():
             v.validate_radio_transport, {"radio_type": "bridle", "uart_id": "u", key: 1}, f"{key}: does not apply"
         )
     bridge = {"radio_type": "bridle", "uart_id": "u", "spi_id": "generated"}
+    # The bridge config carries no rst_pin: validating it without raising is the check that the reset line is optional.
     assert "spi_id" not in v.validate_radio_transport(bridge), "the generated spi_id is dropped"
 
 

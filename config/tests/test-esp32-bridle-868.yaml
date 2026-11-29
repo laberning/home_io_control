@@ -39,7 +39,7 @@ uart:
 home_io_control:
   radio_type: bridle
   uart_id: bridle_uart
-  rst_pin: 4
+  # No rst_pin: a co-processor's reset line is optional (test-esp32-bridle.yaml has one).
   bridle_band: io_868
   bridle_trace: true
   tx_power: 4

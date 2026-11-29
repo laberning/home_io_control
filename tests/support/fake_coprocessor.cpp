@@ -393,6 +393,11 @@ void FakeCoprocessor::ack_(uint8_t seq) {
 }
 
 void FakeCoprocessor::pump_() {
+  if (boot_at_us_ && *boot_at_us_ <= now_us()) {
+    boot_at_us_.reset();
+    silent_ = false;
+    boot();
+  }
   release_timed_();
   drain_due_();
   if (reboot_after_drain_ && (pending_.empty() || pending_.front().due_us > now_us())) {

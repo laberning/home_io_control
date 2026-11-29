@@ -103,6 +103,12 @@ class FakeCoprocessor {
   void take_over_on_next_hello() { take_over_on_hello_ = true; }
   /// Stop answering (and emitting anything); commands are still recorded.
   void set_silent(bool silent) { silent_ = silent; }
+  /// A co-processor still starting: silent (commands are recorded, none answered) until @p delay_us from now, then
+  /// it boots and sends its unsolicited `ready`, as a board powered up together with the host does.
+  void boot_after(uint64_t delay_us) {
+    silent_ = true;
+    boot_at_us_ = now_us() + delay_us;
+  }
   /// Skip `n` event-counter values before the next emitted event, as lost events would.
   void skip_event_counter(uint8_t n);
   /// Corrupt the CRC of the next frame emitted.
@@ -289,6 +295,7 @@ class FakeCoprocessor {
   uint8_t counter_{0};
   uint8_t event_mask_{0};
   bool silent_{false};
+  std::optional<uint64_t> boot_at_us_;  ///< boot_after(): when the starting co-processor boots.
   bool link_in_use_{false};
   bool take_over_on_hello_{false};
   bool scenario_mode_{false};  ///< A scenario supplies the replies; the handlers only track state.

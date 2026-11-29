@@ -137,7 +137,8 @@ CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(IOHomeControlComponent),
-            cv.Required(CONF_RST_PIN): pins.internal_gpio_output_pin_schema,
+            # Required for an SPI radio, optional for a co-processor (validate_radio_transport()).
+            cv.Optional(CONF_RST_PIN): pins.internal_gpio_output_pin_schema,
             cv.Optional(CONF_DIO0_PIN): pins.internal_gpio_input_pin_schema,
             cv.Optional(CONF_DIO4_PIN): pins.internal_gpio_input_pin_schema,
             # The chip's IRQ line: SX1262's DIO1, or LR1121's DIO9
@@ -232,8 +233,9 @@ async def to_code(config):
     if config[CONF_RADIO_TYPE] in SPI_RADIO_TYPES:
         await spi.register_spi_device(var, config)
 
-    rst_pin = await cg.gpio_pin_expression(config[CONF_RST_PIN])
-    cg.add(var.set_rst_pin(rst_pin))
+    if CONF_RST_PIN in config:
+        rst_pin = await cg.gpio_pin_expression(config[CONF_RST_PIN])
+        cg.add(var.set_rst_pin(rst_pin))
 
     if CONF_DIO0_PIN in config:
         dio0_pin = await cg.gpio_pin_expression(config[CONF_DIO0_PIN])
