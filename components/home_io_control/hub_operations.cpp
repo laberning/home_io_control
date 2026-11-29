@@ -471,6 +471,7 @@ bool IOHomeControlComponent::set_device_position_automatic(const std::string &de
   if (dev == nullptr)
     return false;
   const uint32_t result_at_before = dev->last_result_at_ms;
+  const uint16_t unconfirmed_before = dev->exchange_unconfirmed_count;
   const bool accepted = this->run_execute_operation_(
       device_id, {"automatic position", false},
       [](const IoDevice &d) { return detail::known_device_matches_entity_class(d, DeviceCapabilityClass::COVER); },
@@ -479,16 +480,21 @@ bool IOHomeControlComponent::set_device_position_automatic(const std::string &de
         return create_execute_position_automatic(request, this->node_id_, d.node_id, d.low_power, position,
                                                  sends_speed_block(d), d.travel_speed == TravelSpeed::SILENT);
       });
-  this->record_manual_mode_(device_id, accepted, result_at_before);
+  this->record_manual_mode_(device_id, accepted, result_at_before, unconfirmed_before);
   return accepted;
 }
 
 void IOHomeControlComponent::record_manual_mode_(const std::string &device_id, bool accepted,
-                                                 uint32_t result_at_before) {
+                                                 uint32_t result_at_before, uint16_t unconfirmed_before) {
   IoDevice *dev = this->registry_.get(device_id);
   if (dev == nullptr)
     return;
   ManualMode mode = ManualMode::UNKNOWN;
+  if (accepted && dev->exchange_unconfirmed_count != unconfirmed_before) {
+    // Challenged but never closed: the motor had the command, but whether our challenge answer reached it is not
+    // known. One that missed it neither moved nor refused, so this answer says nothing about the lock.
+    return;
+  }
   if (accepted) {
     mode = ManualMode::AUTO;
   } else if (dev->last_result_at_ms != result_at_before && is_priority_lock_result(dev->last_result_code)) {

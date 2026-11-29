@@ -556,7 +556,9 @@ cover:
   `cover.set_cover_position`: the motor then refuses them itself while the switch is on M. A move from the dashboard
   keeps level 3 and still goes through, like a manufacturer app's "send anyway".
 - **The `<Cover Name> Manual Mode` sensor** turns on when the motor refuses a `set_position_automatic` move with
-  `PRIORITY_LOCKED` and off when it takes one. For a wireless Smoove 1 A/M io listed in the cover's `linked_remotes`
+  `PRIORITY_LOCKED` and off when it takes one with a reply. A move the motor challenged but never answered leaves
+  the sensor as it was: the motor may never have received the hub's answer to its challenge, and then it neither
+  moved nor refused. For a wireless Smoove 1 A/M io listed in the cover's `linked_remotes`
   it also follows each heard flip at once (see [Auto/manual switches](remotes.md#automanual-switches)). It has no
   state until the first answer or flip, and it sends nothing itself.
 - **A wired Smoove Uno io puts no frame on the air**, so for its cover only the answers to `set_position_automatic`

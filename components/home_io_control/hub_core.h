@@ -1321,7 +1321,11 @@ class IOHomeControlComponent : public Component,
   /// @param accepted True when the device took the command.
   /// @param result_at_before IoDevice::last_result_at_ms before the exchange, so a refusal recorded by this
   ///        exchange is told apart from an older one.
-  void record_manual_mode_(const std::string &device_id, bool accepted, uint32_t result_at_before);
+  /// @param unconfirmed_before IoDevice::exchange_unconfirmed_count before the exchange: a command accepted
+  ///        without a closing reply says nothing about the lock, since a motor that never got our challenge
+  ///        answer neither moved nor refused.
+  void record_manual_mode_(const std::string &device_id, bool accepted, uint32_t result_at_before,
+                           uint16_t unconfirmed_before);
   /// Set the manual mode of the covers a heard A/M switch flip reaches (its `linked_remotes` covers) to the flip's
   /// state. Does nothing for a frame that is not an A/M report.
   /// @param info The decoded 1W frame.

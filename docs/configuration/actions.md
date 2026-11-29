@@ -160,7 +160,8 @@ time automation that uses this action leaves a cover alone while someone has it 
 dashboard still goes through, like a manufacturer app's "send anyway".
 
 A refusal shows on the cover's Active Issue sensor as `PRIORITY_LOCKED` and turns its
-[Manual Mode sensor](cover.md#manual-mode) on; a taken command turns it off. A cover with no lock takes the command
+[Manual Mode sensor](cover.md#manual-mode) on; a command the motor takes with a reply turns it off, and one it
+challenges but never answers leaves it as it was. A cover with no lock takes the command
 like any other move. As with every cover command, the result event only confirms the command was **queued**.
 
 ```yaml

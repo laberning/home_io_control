@@ -2314,6 +2314,28 @@ TEST(HubManagement, AutomaticPositionTakenTurnsManualModeOff) {
   EXPECT_EQ(component.get_device("ABC123")->manual_mode, ManualMode::AUTO);
 }
 
+TEST(HubManagement, AutomaticPositionAcceptedWithoutAClosingReplyKeepsManualMode) {
+  // A schedule's burst of commands: the motor challenged, the closing reply never came, and the motor never moved.
+  // Our challenge answer may never have reached it, so it neither took nor refused the command.
+  esphome::test_clock::ManualClock clock(50000);
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  auto *dev = component.get_device("ABC123");
+  dev->manual_mode = ManualMode::MANUAL;
+  IoFrame challenge{};
+  init_frame(challenge, true, false, false, false);
+  set_dst(challenge, component.node_id_);
+  set_src(challenge, dev->node_id);
+  const uint8_t challenge_bytes[6] = {0x10, 0x20, 0x30, 0x40, 0x50, 0x60};
+  set_cmd(challenge, CMD_CHALLENGE_REQ, challenge_bytes, sizeof(challenge_bytes));
+  radio.queue_rx(frame_to_packet(challenge));
+
+  EXPECT_TRUE(component.set_device_position_automatic("ABC123", 0)) << "an unconfirmed EXECUTE still counts as taken";
+  EXPECT_EQ(dev->exchange_unconfirmed_count, 1u);
+  EXPECT_EQ(dev->manual_mode, ManualMode::MANUAL);
+}
+
 TEST(HubManagement, AutomaticPositionRefusedForAnotherReasonKeepsManualMode) {
   TestableManagementComponent component;
   MockRadio radio;
