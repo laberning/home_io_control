@@ -699,3 +699,90 @@ TEST(OperationQueueHeaterWrite, TicketsAreNeverZeroAndDifferFromTheOneWayOnes) {
 TEST(OperationQueueHeaterWrite, AHeaterWriteIsNotABackgroundOperation) {
   EXPECT_FALSE(OperationQueue::is_background_op(PendingOperationType::HEATER_WRITE));
 }
+
+// === A water heater's request of up to three steps ===
+
+namespace {
+
+HeaterWriteStep reading_step(DeviceReading reading, float value) { return {.target = reading, .value = value}; }
+
+}  // namespace
+
+TEST(OperationQueueHeaterWrite, ATargetOnlyRequestQueuesBehindAWaitingModeRequestAndLosesNothing) {
+  OperationQueue q;
+  const auto mode = q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_MODE, 1.0F)}));
+
+  const auto target =
+      q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}));
+
+  EXPECT_EQ(target.replaced_ticket, 0u);
+  ASSERT_EQ(q.size(), 2u);
+  EXPECT_EQ(q[0].ticket, mode.ticket) << "the mode runs first";
+  EXPECT_EQ(q[1].ticket, target.ticket);
+}
+
+TEST(OperationQueueHeaterWrite, ATargetRequestReplacesAWaitingTargetRequest) {
+  OperationQueue q;
+  const auto first = q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 50.0F)}));
+
+  const auto second =
+      q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}));
+
+  EXPECT_EQ(second.replaced_ticket, first.ticket);
+  ASSERT_EQ(q.size(), 1u);
+  EXPECT_FLOAT_EQ(q[0].heater_steps[0].value, 54.0F);
+}
+
+TEST(OperationQueueHeaterWrite, ATargetOnlyRequestQueuesBehindAWaitingModeAndTargetRequest) {
+  OperationQueue q;
+  const auto both = q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_MODE, 1.0F),
+                                                               reading_step(DeviceReading::HOT_WATER_TARGET, 50.0F)}));
+
+  const auto target =
+      q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}));
+
+  EXPECT_EQ(target.replaced_ticket, 0u) << "the mode step of the waiting request is not lost";
+  ASSERT_EQ(q.size(), 2u);
+  EXPECT_EQ(q[0].ticket, both.ticket);
+  EXPECT_EQ(q[0].heater_steps.size(), 2u);
+}
+
+TEST(OperationQueueHeaterWrite, ARequestWithModeAwayAndTargetReplacesAWaitingTargetRequest) {
+  OperationQueue q;
+  const auto target =
+      q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 50.0F)}));
+
+  const auto all = q.enqueue_heater_write(write_of(
+      "AAA111", {reading_step(DeviceReading::HOT_WATER_MODE, 1.0F), reading_step(DeviceReading::HOT_WATER_AWAY, 0.0F),
+                 reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}));
+
+  EXPECT_EQ(all.replaced_ticket, target.ticket);
+  ASSERT_EQ(q.size(), 1u);
+  EXPECT_EQ(q[0].heater_steps.size(), 3u);
+}
+
+TEST(OperationQueueHeaterWrite, ATargetOnlyRequestQueuesBehindAWaitingAwayRequest) {
+  OperationQueue q;
+  const auto away = q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_AWAY, 1.0F)}));
+
+  const auto target =
+      q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}));
+
+  EXPECT_EQ(target.replaced_ticket, 0u);
+  ASSERT_EQ(q.size(), 2u);
+  EXPECT_EQ(q[0].ticket, away.ticket) << "away runs first, so the target is judged on it";
+  EXPECT_EQ(q[1].ticket, target.ticket);
+}
+
+TEST(OperationQueueHeaterWrite, AnAwayOnlyRequestQueuesBehindAWaitingTargetRequest) {
+  OperationQueue q;
+  const auto target =
+      q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}));
+
+  const auto away = q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_AWAY, 1.0F)}));
+
+  EXPECT_EQ(away.replaced_ticket, 0u) << "the waiting target is not lost";
+  ASSERT_EQ(q.size(), 2u);
+  EXPECT_EQ(q[0].ticket, target.ticket);
+  EXPECT_EQ(q[1].ticket, away.ticket);
+}

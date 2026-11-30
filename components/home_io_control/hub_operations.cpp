@@ -364,7 +364,8 @@ CommandAnswer IOHomeControlComponent::run_execute_operation_(
     const std::string &device_id, const ExecuteRequestSpec &spec, const std::function<bool(const IoDevice &)> &accepts,
     const char *rejection_profile, const std::function<bool(IoFrame &, const IoDevice &)> &build) {
   // Every answer that is not accepted() means this command will not happen: an unregistered or not-yet-initialized
-  // device, a profile guard rejection, a builder failure, or an exchange that ended with no valid
+  // device, a profile guard rejection, a builder failure, an exchange the hub did not start because other radio work
+  // was running (CommandAnswer::Kind::NOT_STARTED), or an exchange that ended with no valid
   // response or an explicit CMD_ERROR_RESP. In all of them the prediction the entity applied at
   // control() time must be withdrawn, or the Home Assistant cover animates a movement that is not
   // occurring — indefinitely, since only a frame from the device can settle it.
@@ -404,6 +405,9 @@ CommandAnswer IOHomeControlComponent::try_execute_operation_(
     return {};
   }
 
+  // Opened before the exchange, which follows it; kept so that a command that does not go out (a frame that cannot be
+  // built, an exchange that is refused) puts back what an earlier command had opened: it changes nothing.
+  const StatusPollPolicy::TrackingSnapshot tracking_before = this->poll_policy_.snapshot_tracking(device_id);
   this->begin_status_poll_tracking_(device_id, this->poll_policy_.get_interval(device_id));
 
   ESP_LOGI(detail::TAG, "Sending %s to device %s (profile=%s)", spec.action, device_id.c_str(),
@@ -411,7 +415,7 @@ CommandAnswer IOHomeControlComponent::try_execute_operation_(
 
   IoFrame request;
   if (!build(request, *dev)) {
-    this->poll_policy_.clear(device_id);
+    this->poll_policy_.restore_tracking(device_id, tracking_before);
     return {};
   }
   // A command whose copies have one effect takes the command plan (as many attempts as fit the
@@ -421,8 +425,9 @@ CommandAnswer IOHomeControlComponent::try_execute_operation_(
                                                  : decisions::AttemptRequest{};
   const CommandAnswer answer = this->exchange_and_update_(device_id, request, true, 0, attempts);
   if (answer.kind == CommandAnswer::Kind::NOT_STARTED) {
-    // Nothing went out: the tracking window opened above has nothing to follow, and the device was not silent.
-    this->poll_policy_.clear(device_id);
+    // Nothing went out: the window opened above has nothing to follow, and the device was not silent. The window and
+    // marks of an earlier command stay as they were.
+    this->poll_policy_.restore_tracking(device_id, tracking_before);
     return answer;
   }
   if (!answer.accepted()) {

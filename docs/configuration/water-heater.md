@@ -92,11 +92,12 @@ water_heater:
 - A target set while the card shows none (in `eco`, and while away) is not sent. The log says why,
   for example `Device F9CF0F: target ignored in automatic mode, the heater chooses its own` or
   `Device F9CF0F: target ignored while away, the heater holds no target then`.
-- Setting the target sends it to the heater, which reports it back at the next status read a few
-  seconds later. Setting the mode writes it, reads it back at once and reads the target right after,
-  so the card shows the target the new mode holds. After either the hub polls the heater again 45
-  seconds later, so what is heating follows the change. Until the first read succeeds the card shows
-  the last commanded value.
+- A change from Home Assistant goes out a moment later, when the radio is free, and the card shows the
+  new value once the heater accepted it. Setting the target sends it to the heater, which reports it
+  back at the next status read a few seconds later. Setting the mode writes it, reads it back at once
+  and reads the target right after, so the card shows the target the new mode holds. After either the
+  hub polls the heater again 45 seconds later, so what is heating follows the change. Until the first
+  read succeeds the card shows the last value the heater accepted.
 - When a poll fails the hub retries with a growing delay and keeps polling at the regular interval.
 
 ## Boost and away

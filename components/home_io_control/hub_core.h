@@ -775,10 +775,6 @@ class IOHomeControlComponent : public Component,
   bool read_programme_state(const std::string &device_id) override {
     return this->heater_controller_.read_programme_state(device_id);
   }
-  /// @brief Set a water heater's target temperature. @see HeaterController::set_water_heater_target()
-  bool set_water_heater_target(const std::string &device_id, float celsius) override {
-    return this->heater_controller_.set_water_heater_target(device_id, celsius);
-  }
   /// @brief The range a water heater's target is encoded over. @see HeaterController::water_heater_target_range()
   [[nodiscard]] HeatingCardRange water_heater_target_range(const std::string &device_id) const override {
     return this->heater_controller_.water_heater_target_range(device_id);
@@ -790,18 +786,6 @@ class IOHomeControlComponent : public Component,
   /// @brief The name a water heater's mode row gives a mode. @see HeaterController::water_heater_mode_name()
   [[nodiscard]] const char *water_heater_mode_name(const std::string &device_id, DhwMode mode) const override {
     return this->heater_controller_.water_heater_mode_name(device_id, mode);
-  }
-  /// @brief Set a water heater's operating mode. @see HeaterController::set_water_heater_mode()
-  bool set_water_heater_mode(const std::string &device_id, DhwMode mode) override {
-    return this->heater_controller_.set_water_heater_mode(device_id, mode);
-  }
-  /// @brief Start or end a water heater's boost. @see HeaterController::set_water_heater_boost()
-  bool set_water_heater_boost(const std::string &device_id, bool on) {
-    return this->heater_controller_.set_water_heater_boost(device_id, on);
-  }
-  /// @brief Start or end a water heater's away mode. @see HeaterController::set_water_heater_away()
-  bool set_water_heater_away(const std::string &device_id, bool on) override {
-    return this->heater_controller_.set_water_heater_away(device_id, on);
   }
   /// @brief Set the temperature encoding range of a heater (YAML `min_temperature:` / `max_temperature:`).
   /// @see HeaterController::set_device_temperature_range()

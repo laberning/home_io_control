@@ -13,6 +13,8 @@
 
 #include "heater_controller_fixture.h"
 #include "heater_controller_helpers.h"
+#include "log_capture.h"
+#include "water_heater_values.h"
 
 #include <gtest/gtest.h>
 
@@ -104,11 +106,14 @@ TEST(HeaterControllerWrite, EachStepIsReportedRightAfterItAndTheEndAfterTheReadB
 
   ASSERT_EQ(reports.size(), 3u);
   EXPECT_EQ(reports[0].kind, HeaterWriteReportKind::STEP);
-  EXPECT_EQ(reports[0].step, 0u);
+  EXPECT_EQ(reports[0].step.target, (HeaterWriteStep::Target{DeviceRegister::NIGHT_LIGHT_BRIGHTNESS}))
+      << "the report carries the step it is about";
+  EXPECT_FLOAT_EQ(reports[0].step.value, 66.0F);
   EXPECT_EQ(reports[0].result, HeaterWriteStepResult::ACCEPTED);
   EXPECT_EQ(frames_when_reported[0], 1u) << "after the first write, before the second";
   EXPECT_EQ(reports[1].kind, HeaterWriteReportKind::STEP);
-  EXPECT_EQ(reports[1].step, 1u);
+  EXPECT_EQ(reports[1].step.target, (HeaterWriteStep::Target{DeviceRegister::NIGHT_LIGHT}));
+  EXPECT_FLOAT_EQ(reports[1].step.value, 1.0F);
   EXPECT_EQ(frames_when_reported[1], 2u);
   EXPECT_EQ(reports[2].kind, HeaterWriteReportKind::DONE);
   EXPECT_EQ(frames_when_reported[2], 4u) << "after the read-backs";
@@ -252,4 +257,189 @@ TEST(HeaterControllerWrite, AnAcknowledgedWriteMovesTheHeatersNextPollToThePostW
 
   ASSERT_FALSE(fx.timers.empty());
   EXPECT_EQ(fx.timers.back().delay_ms, HEATING_POST_WRITE_POLL_DELAY_MS);
+}
+
+// === A water heater's target step and its condition ===
+
+namespace {
+
+/// A target step that is sent only if the water heater takes a target when it comes up.
+HeaterWriteStep conditional_target(float celsius) {
+  return {.target = DeviceReading::HOT_WATER_TARGET,
+          .value = celsius,
+          .condition = HeaterWriteCondition::WATER_HEATER_TAKES_TARGET};
+}
+
+/// The actions of the EXECUTEs the controller sent.
+std::vector<std::string> executed_actions(const HeaterControllerFixture &fx) {
+  std::vector<std::string> actions;
+  for (const RecordedExecute &execute : fx.executes)
+    actions.push_back(execute.action);
+  return actions;
+}
+
+/// The report of the @p step-th step (0-based), by the order the steps were reported in.
+const HeaterWriteReport &step_report(const Reports &reports, size_t step) {
+  size_t seen = 0;
+  for (const HeaterWriteReport &report : reports.all) {
+    if (report.kind == HeaterWriteReportKind::STEP && seen++ == step)
+      return report;
+  }
+  ADD_FAILURE() << "no report of step " << step;
+  return reports.all.front();
+}
+
+}  // namespace
+
+TEST(HeaterControllerWrite, ATargetIsSentWhenTheHeaterHasNotBeenReadYet) {
+  HeaterControllerFixture fx;
+  make_water_heater(fx);
+  Reports reports;
+
+  fx.controller.run_write({"ABC123", {conditional_target(54.0F)}}, reports.fn());
+
+  EXPECT_EQ(executed_actions(fx), (std::vector<std::string>{"hot water target"}));
+  EXPECT_EQ(step_report(reports, 0).result, HeaterWriteStepResult::ACCEPTED);
+  EXPECT_EQ(step_report(reports, 0).reason, WaterHeaterTargetRefusal::NONE);
+}
+
+TEST(HeaterControllerWrite, ATargetIsNotSentWhileTheHeaterReportsAwayAndIsReportedNotSentWithTheReason) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_water_heater(fx);
+  test::seed_water_heater(*dev, {.mode = static_cast<int16_t>(DhwMode::MANUAL_ECO_ON), .away = 1});
+  Reports reports;
+  test::LogCapture log(/*with_text=*/true);
+
+  fx.controller.run_write({"ABC123", {conditional_target(54.0F)}}, reports.fn());
+
+  EXPECT_TRUE(fx.executes.empty());
+  EXPECT_TRUE(fx.radio.get_sent_data().empty());
+  EXPECT_EQ(step_report(reports, 0).result, HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(step_report(reports, 0).reason, WaterHeaterTargetRefusal::AWAY);
+  EXPECT_EQ(reports.all.back().kind, HeaterWriteReportKind::DONE);
+  ASSERT_EQ(log.count('W'), 1u);
+  EXPECT_EQ(log.lines().back().text, "Device ABC123: target ignored while away, the heater holds no target then");
+}
+
+TEST(HeaterControllerWrite, ATargetIsNotSentInTheHeatersAutomaticModeAndTheWarningSaysSo) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_water_heater(fx);
+  test::seed_water_heater(*dev, {.mode = static_cast<int16_t>(DhwMode::AUTO), .away = 0});
+  Reports reports;
+  test::LogCapture log(/*with_text=*/true);
+
+  fx.controller.run_write({"ABC123", {conditional_target(54.0F)}}, reports.fn());
+
+  EXPECT_TRUE(fx.executes.empty());
+  EXPECT_EQ(step_report(reports, 0).result, HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(step_report(reports, 0).reason, WaterHeaterTargetRefusal::AUTOMATIC_MODE);
+  ASSERT_EQ(log.count('W'), 1u);
+  EXPECT_EQ(log.lines().back().text, "Device ABC123: target ignored in automatic mode, the heater chooses its own");
+}
+
+TEST(HeaterControllerWrite, AStepWithoutAConditionIsSentWhateverTheHeaterHolds) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_water_heater(fx);
+  test::seed_water_heater(*dev, {.mode = static_cast<int16_t>(DhwMode::AUTO), .away = 1});
+
+  fx.controller.run_write({"ABC123", {{.target = DeviceReading::HOT_WATER_TARGET, .value = 54.0F}}}, nullptr);
+
+  EXPECT_EQ(executed_actions(fx), (std::vector<std::string>{"hot water target"}));
+}
+
+TEST(HeaterControllerWrite, ARequestThatStartsAwaySendsNoTargetAndOneThatEndsItSendsTheTarget) {
+  HeaterControllerFixture starts;
+  IoDevice *resting = make_water_heater(starts);
+  test::seed_water_heater(*resting, {.mode = static_cast<int16_t>(DhwMode::MANUAL_ECO_ON), .away = 0});
+  Reports start_reports;
+  starts.controller.run_write(
+      {"ABC123", {{.target = DeviceReading::HOT_WATER_AWAY, .value = 1.0F}, conditional_target(54.0F)}},
+      start_reports.fn());
+  EXPECT_EQ(step_report(start_reports, 1).result, HeaterWriteStepResult::NOT_SENT) << "judged on the request's away";
+  EXPECT_EQ(step_report(start_reports, 1).reason, WaterHeaterTargetRefusal::AWAY);
+  for (const std::string &action : executed_actions(starts))
+    EXPECT_NE(action, "hot water target");
+
+  HeaterControllerFixture ends;
+  IoDevice *away = make_water_heater(ends);
+  test::seed_water_heater(*away, {.mode = static_cast<int16_t>(DhwMode::MANUAL_ECO_ON), .away = 1});
+  Reports end_reports;
+  ends.controller.run_write(
+      {"ABC123", {{.target = DeviceReading::HOT_WATER_AWAY, .value = 0.0F}, conditional_target(54.0F)}},
+      end_reports.fn());
+  EXPECT_EQ(step_report(end_reports, 1).result, HeaterWriteStepResult::ACCEPTED)
+      << "the heater still reports away until it is read again; the request's own away decides";
+  EXPECT_EQ(executed_actions(ends).back(), "hot water target");
+}
+
+TEST(HeaterControllerWrite, AModeStepIsWrittenAsARegisterThenReadBackAndTheTargetOfTheHeaterIsReadAfterIt) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_water_heater(fx);
+  test::seed_water_heater(*dev, {.mode = static_cast<int16_t>(DhwMode::AUTO), .away = 0});
+  fx.queue_register_ack({0x0C, 0x61, 0x00, 0x06, 0x01});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x06, 0x01});
+  Reports reports;
+
+  fx.controller.run_write(
+      {"ABC123",
+       {{.target = DeviceReading::HOT_WATER_MODE, .value = static_cast<float>(DhwMode::MANUAL_ECO_ON)},
+        conditional_target(54.0F)}},
+      reports.fn());
+
+  const auto &sent = fx.radio.get_sent_data();
+  ASSERT_EQ(sent.size(), 2u);
+  EXPECT_TRUE(is_write(sent[0]));
+  EXPECT_FALSE(is_write(sent[1]));
+  ASSERT_EQ(fx.status_reads.size(), 2u) << "the target read after the mode, and the target's own read-back";
+  EXPECT_EQ(step_report(reports, 0).result, HeaterWriteStepResult::ACCEPTED);
+  EXPECT_EQ(step_report(reports, 1).result, HeaterWriteStepResult::ACCEPTED)
+      << "judged on the manual mode the read-back stored, not on the automatic mode held before";
+  EXPECT_EQ(executed_actions(fx), (std::vector<std::string>{"hot water target"}));
+}
+
+TEST(HeaterControllerWrite, AModeChangeToAutomaticDropsTheTargetOfTheSameRequest) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_water_heater(fx);
+  test::seed_water_heater(*dev, {.mode = static_cast<int16_t>(DhwMode::MANUAL_ECO_ON), .away = 0});
+  fx.queue_register_ack({0x0C, 0x61, 0x00, 0x06, 0x00});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x06, 0x00});
+  Reports reports;
+
+  fx.controller.run_write({"ABC123",
+                           {{.target = DeviceReading::HOT_WATER_MODE, .value = static_cast<float>(DhwMode::AUTO)},
+                            conditional_target(54.0F)}},
+                          reports.fn());
+
+  EXPECT_EQ(step_report(reports, 1).result, HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(step_report(reports, 1).reason, WaterHeaterTargetRefusal::AUTOMATIC_MODE);
+  EXPECT_TRUE(fx.executes.empty());
+}
+
+TEST(HeaterControllerWrite, AModeWriteTheHeaterRefusedLeavesTheTargetJudgedOnTheModeItStillHolds) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_water_heater(fx);
+  test::seed_water_heater(*dev, {.mode = static_cast<int16_t>(DhwMode::AUTO), .away = 0});
+  // No reply is queued: the mode write is not acknowledged.
+  Reports reports;
+
+  fx.controller.run_write(
+      {"ABC123",
+       {{.target = DeviceReading::HOT_WATER_MODE, .value = static_cast<float>(DhwMode::MANUAL_ECO_ON)},
+        conditional_target(54.0F)}},
+      reports.fn());
+
+  EXPECT_EQ(step_report(reports, 0).result, HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+  EXPECT_EQ(step_report(reports, 1).result, HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(step_report(reports, 1).reason, WaterHeaterTargetRefusal::AUTOMATIC_MODE)
+      << "the heater is where it was, whatever mode was asked for";
+}
+
+TEST(HeaterControllerWrite, ATargetStepOfADeviceTheHubDoesNotKnowIsNotSentAndHasNoReason) {
+  HeaterControllerFixture fx;
+  Reports reports;
+
+  fx.controller.run_write({"ABC123", {conditional_target(54.0F)}}, reports.fn());
+
+  EXPECT_EQ(step_report(reports, 0).result, HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(step_report(reports, 0).reason, WaterHeaterTargetRefusal::NONE);
 }

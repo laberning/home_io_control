@@ -110,7 +110,7 @@ TEST(GuelmaHeater, SixtyDegreesInManualModeWritesThreeShowersAndReadsTheTargetBa
   fx.queue_register_ack({0x0C, 0x61, 0x00, 0x48, 0x03});        // the ack the heater sent (corpus)
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x49, 0x02, 0x58});  // the read-back: 60.0 C
 
-  EXPECT_TRUE(fx.controller.set_water_heater_target("ABC123", 60.0F));
+  EXPECT_TRUE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 60.0F));
 
   const auto &sent = fx.radio.get_sent_data();
   ASSERT_EQ(sent.size(), 2u);
@@ -126,7 +126,7 @@ TEST(GuelmaHeater, FiftyAndSeventyDegreesAreTwoAndFourShowers) {
     HeaterControllerFixture fx;
     guelma_in(fx, DhwMode::MANUAL_ECO_OFF);
     fx.queue_register_ack({0x0C, 0x61, 0x00, 0x48, static_cast<uint8_t>(showers)});
-    EXPECT_TRUE(fx.controller.set_water_heater_target("ABC123", celsius));
+    EXPECT_TRUE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, celsius));
     ASSERT_FALSE(fx.radio.get_sent_data().empty());
     EXPECT_EQ(sent_payload(fx.radio.get_sent_data()[0], 5), write_payload(0x48, static_cast<uint8_t>(showers)))
         << celsius;
@@ -137,14 +137,14 @@ TEST(GuelmaHeater, ATargetBetweenTheStepsOrOutsideThemSendsNothing) {
   HeaterControllerFixture fx;
   guelma_in(fx, DhwMode::MANUAL_ECO_OFF);
   for (const float celsius : {55.0F, 65.0F, 42.0F, 7.0F, 75.0F})
-    EXPECT_FALSE(fx.controller.set_water_heater_target("ABC123", celsius)) << celsius;
+    EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, celsius)) << celsius;
   EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "refused, never rounded";
 }
 
 TEST(GuelmaHeater, ATargetInAutomaticModeIsRefusedWithoutAFrame) {
   HeaterControllerFixture fx;
   guelma_in(fx, DhwMode::AUTO);
-  EXPECT_FALSE(fx.controller.set_water_heater_target("ABC123", 60.0F));
+  EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 60.0F));
   EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "the heater picks its own target; the manual setting stays";
 }
 
@@ -174,7 +174,7 @@ TEST(GuelmaHeater, ManualModeIsWrittenAndTheTargetReadBack) {
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x06, 0x02});        // the mode read back
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x49, 0x01, 0xF4});  // the target read back: 50.0 C
 
-  EXPECT_TRUE(fx.controller.set_water_heater_mode("ABC123", DhwMode::MANUAL_ECO_OFF));
+  EXPECT_TRUE(write_water_heater_mode(fx.controller, "ABC123", DhwMode::MANUAL_ECO_OFF));
 
   const auto &sent = fx.radio.get_sent_data();
   ASSERT_EQ(sent.size(), 3u);
@@ -188,7 +188,7 @@ TEST(GuelmaHeater, ManualModeIsWrittenAndTheTargetReadBack) {
 TEST(GuelmaHeater, TheHeatPumpModeItLacksIsNeverWritten) {
   HeaterControllerFixture fx;
   make_guelma(fx);
-  EXPECT_FALSE(fx.controller.set_water_heater_mode("ABC123", DhwMode::MANUAL_ECO_ON));
+  EXPECT_FALSE(write_water_heater_mode(fx.controller, "ABC123", DhwMode::MANUAL_ECO_ON));
   EXPECT_TRUE(fx.radio.get_sent_data().empty());
 }
 
@@ -207,8 +207,8 @@ TEST(GuelmaHeater, BoostAndAbsenceWriteTheirFlagsAndAreShownFromTheReadBack) {
       fx.queue_register_ack({0x0C, 0x61, 0x00, flag.register_low, static_cast<uint8_t>(on)});
       fx.queue_register_ack({0x0C, 0x60, 0x00, flag.register_low, static_cast<uint8_t>(on)});
 
-      EXPECT_TRUE(flag.boost ? fx.controller.set_water_heater_boost("ABC123", on)
-                             : fx.controller.set_water_heater_away("ABC123", on));
+      EXPECT_TRUE(flag.boost ? fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, on ? 1.0F : 0.0F)
+                             : fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, on ? 1.0F : 0.0F));
 
       const auto &sent = fx.radio.get_sent_data();
       ASSERT_EQ(sent.size(), 2u) << "the flag, then its read-back: no duration write, no EXECUTE";
@@ -227,7 +227,7 @@ TEST(GuelmaHeater, ABoostTheHeaterRefusesInAbsenceIsShownOffFromTheReadBack) {
   fx.queue_register_ack({0x0C, 0x61, 0x00, 0x52, 0x01});  // acknowledged
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x52, 0x00});  // but not kept: the heater is in absence
 
-  fx.controller.set_water_heater_boost("ABC123", true);
+  fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F);
 
   EXPECT_EQ(reading_wire(*dev, DeviceReading::HOT_WATER_BOOST), 0) << "the entity shows what the heater holds";
 }

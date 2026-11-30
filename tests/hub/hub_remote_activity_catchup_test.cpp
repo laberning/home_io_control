@@ -9,6 +9,7 @@
 #include "proto_commands.h"
 #include "esphome/core/application.h"
 
+#include "heater_controller_helpers.h"
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
 
@@ -33,6 +34,7 @@ constexpr uint32_t CATCHUP_MS = 30000;
 
 class TestableCatchupComponent : public IOHomeControlComponent {
  public:
+  using IOHomeControlComponent::heater_controller_;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::node_id_;
   using IOHomeControlComponent::op_queue_;
@@ -424,7 +426,8 @@ TEST_F(RemoteActivityCatchupHub, AWaterHeaterWriteDuringTheBurstMovesTheCatchupO
   radio.queue_rx(test::make_rx_packet(heater_reply(comp.node_id_, CMD_WRITE_PRIVATE_ACK, write_ack)));
   radio.queue_rx(test::make_rx_packet(heater_reply(comp.node_id_, CMD_WRITE_PRIVATE_ACK, read_ack)));
   radio.queue_rx(test::make_rx_packet(heater_reply(comp.node_id_, CMD_PRIVATE_RESP, status)));
-  ASSERT_TRUE(comp.set_water_heater_mode(HEATER_DEVICE, DhwMode::MANUAL_ECO_OFF));
+  ASSERT_TRUE(
+      heater_controller_test::write_water_heater_mode(comp.heater_controller_, HEATER_DEVICE, DhwMode::MANUAL_ECO_OFF));
   const uint32_t written = esphome::millis();
   ASSERT_GT(written, ended);
 

@@ -27,7 +27,8 @@
 ///
 /// State is observed, not predicted, as on the climate entity: the hub polls the heater (default every 5
 /// minutes) and this entity publishes from its readings (reading_value(), proto_device_readings.h), which only a
-/// decoded reply changes. Until a reading has arrived an accepted write shows the commanded value; after that the
+/// decoded reply changes. A command is queued, not sent by the entity: the hub sends it when the radio is free and
+/// reports each step. Until a reading has arrived a step the heater accepted shows the commanded value; after that the
 /// read-back decides.
 ///
 /// Away mode is part of the entity: Home Assistant's away switch starts and ends the heater's holiday mode
@@ -57,6 +58,8 @@
 #include "proto_device_readings.h"
 #include "proto_dhw.h"
 
+#include <cmath>
+#include <cstddef>
 #include <functional>
 #include <optional>
 
@@ -96,10 +99,12 @@ class IOHomeWaterHeater : public water_heater::WaterHeater, public Component, pu
   /// @return A new call.
   water_heater::WaterHeaterCallInternal make_call() override { return water_heater::WaterHeaterCallInternal(this); }
 
-  /// @brief Apply a Home Assistant request: a mode is written to register 0x0006, away mode goes through the
-  /// operating-mode word, a target is sent in an EXECUTE. The mode and away go first; a target is then not sent while
-  /// the heater holds automatic mode (it chooses its own), judged on the mode read back after the mode write. A failed
-  /// send leaves its field as it was.
+  /// @brief Apply a Home Assistant request: queue one request with a step for each field the call sets, in the order
+  /// mode, away, target, and return at once (HubHeatingPort::queue_heater_write()). The mode is written to register
+  /// 0x0006, away mode goes through the operating-mode word, a target is sent in an EXECUTE. The hub sends the steps
+  /// when the radio is free; the target step carries HeaterWriteCondition::WATER_HEATER_TAKES_TARGET, so it is not
+  /// sent while away or while the heater holds automatic mode (it chooses its own), judged on the mode read back after
+  /// the mode write. A field the heater did not accept stays as it was.
   /// @param call The requested changes, already checked against traits() by ESPHome.
   void control(const water_heater::WaterHeaterCall &call) override;
 
@@ -119,13 +124,17 @@ class IOHomeWaterHeater : public water_heater::WaterHeater, public Component, pu
   /// @return true when a published field changed.
   bool sync_from_readings_(const IoDevice &dev);
 
-  /// @brief True when the mode shown is the one the heater's automatic mode maps to.
-  [[nodiscard]] bool holds_automatic_mode_() const;
+  /// @brief The report of a queued request of this entity: shows the mode or target its step wrote, when the heater
+  /// accepted it and nothing has been read, and publishes once when the request is over if it showed anything.
+  void on_write_report_(const HeaterWriteReport &report);
 
   /// @brief The name the heater's mode row gives a mode (HubHeatingPort::water_heater_mode_name()).
   [[nodiscard]] const char *mode_name_(DhwMode mode) const;
 
   bool observed_{false};  ///< True once a reading has been folded in.
+
+  HeaterWriteFollower writes_;  ///< The entity's queued requests, every one followed to its end.
+  bool showed_command_{false};  ///< True when a commanded value was shown and not yet published.
 };
 
 /// @brief Text sensor of what heats the water: `heat pump`, `electric backup`, `heat pump and electric backup`
@@ -175,8 +184,7 @@ class IOHomeDhwBoostSwitch : public switch_::Switch, public Component, public De
   /// The report of the queued write: a write the heater did not acknowledge is logged.
   void on_write_report_(const HeaterWriteReport &report);
 
-  HeaterWriteFollower writes_;  ///< The latest queued write and its reports.
-  bool requested_on_{false};    ///< The state the latest queued write asked for, for the log.
+  HeaterWriteFollower writes_;  ///< The switch's queued writes and their reports.
 };
 
 }  // namespace home_io_control

@@ -35,6 +35,8 @@ TEST(Decisions, EveryOtherAnswerKeepsTheLock) {
         << "challenged, never closed";
     EXPECT_EQ(decisions::automation_lock_after(current, CommandAnswer{Kind::REFUSED, RESULT_COMMAND_UNKNOWN}), current);
     EXPECT_EQ(decisions::automation_lock_after(current, CommandAnswer{Kind::REFUSED}), current) << "no result byte";
+    EXPECT_EQ(decisions::automation_lock_after(current, CommandAnswer{Kind::NOT_STARTED}), current)
+        << "the hub never asked the device";
   }
 }
 
@@ -51,5 +53,6 @@ TEST(Decisions, OnlyATakenOrUnconfirmedCommandCountsAsAccepted) {
   EXPECT_TRUE(CommandAnswer{Kind::TAKEN}.accepted());
   EXPECT_TRUE(CommandAnswer{Kind::UNCONFIRMED}.accepted());
   EXPECT_FALSE(CommandAnswer{Kind::REFUSED}.accepted());
+  EXPECT_FALSE(CommandAnswer{Kind::NOT_STARTED}.accepted());
   EXPECT_FALSE(CommandAnswer{}.accepted());
 }

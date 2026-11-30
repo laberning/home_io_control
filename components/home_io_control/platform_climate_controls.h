@@ -26,8 +26,6 @@
 #include "platform_light.h"
 #include "proto_device_model.h"
 
-#include <vector>
-
 namespace esphome {
 namespace home_io_control {
 
@@ -64,8 +62,7 @@ class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, publ
   /// The report of the queued write: a write the heater did not acknowledge is logged.
   void on_write_report_(const HeaterWriteReport &report);
 
-  HeaterWriteFollower writes_;  ///< The latest queued write and its reports.
-  bool requested_on_{false};    ///< The state the latest queued write asked for, for the log.
+  HeaterWriteFollower writes_;  ///< The switch's queued writes and their reports.
 };
 
 /// @brief Dimmable light for a heater's night light (`night_light:` on a heater with io_model
@@ -125,27 +122,19 @@ class IOHomeHeaterNightLight : public light::LightOutput, public Component, publ
   /// @param dev The device record.
   void on_device_update_(const IoDevice &dev);
 
-  /// @brief The report of the queued write: log a step the heater did not acknowledge, and show the heater's
-  /// readings once the request is over.
-  /// @param report A report of the latest request.
+  /// @brief The report of a queued write: log a step the heater did not acknowledge, and show the heater's readings
+  /// once every request of the light is over.
+  /// @param report A report of one of the light's requests.
   void on_write_report_(const HeaterWriteReport &report);
-
-  /// What a step of the latest request wrote, for the log line of a step the heater did not acknowledge.
-  struct WrittenStep {
-    DeviceRegister fn;  ///< NIGHT_LIGHT or NIGHT_LIGHT_BRIGHTNESS.
-    float value;        ///< 0 or 1 for the on/off register, a percentage for the brightness.
-    const char *unit;   ///< Appended to the value in the log line ("%" for a percentage).
-  };
 
   light::LightState *state_{nullptr};
   /// Publishes the heater's light and decides which writes go to the heater (echo, boot restore, transition).
   LightWriteGate gate_;
-  /// True from the queueing of a request until its last report: the device updates in between are not published
-  /// (a half-updated reading would flash a stale brightness, and the request is not the heater's state yet), but the
-  /// heater's readings once at the end.
+  /// True from the queueing of a request until the last report of the last request of the light: the device updates in
+  /// between are not published (a half-updated reading would flash a stale brightness, and the requests are not the
+  /// heater's state yet), but the heater's readings once at the end.
   bool writing_{false};
-  HeaterWriteFollower writes_;        ///< The latest queued request and its reports.
-  std::vector<WrittenStep> written_;  ///< The steps of the latest request, in order.
+  HeaterWriteFollower writes_;  ///< The light's queued requests, every one followed to its end.
 };
 
 }  // namespace home_io_control

@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0141 -->
 
-**Status:** Accepted, amends [ADR 0013](0013-blocking-exchange-on-the-esphome-loop.md) and [ADR 0083](0083-heating-and-hot-water-live-in-their-own-collaborator.md) · **Recorded:** 2026-11
+**Status:** Accepted, amends [ADR 0013](0013-blocking-exchange-on-the-esphome-loop.md) and [ADR 0083](0083-heating-and-hot-water-live-in-their-own-collaborator.md); amended by [ADR 0142](0142-a-write-names-the-readings-it-changes-and-a-queued-step-can-carry-a-condition.md) (a step may carry a condition; a report carries its step) · **Recorded:** 2026-11
 
 ## Context
 

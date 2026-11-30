@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <variant>
 
 namespace esphome {
 namespace home_io_control {
@@ -37,7 +38,6 @@ void IOHomeHeaterSettingSwitch::write_state(bool state) {
   const std::optional<DeviceRegister> setting = reading_register(this->reading_);
   if (this->heating_port_ == nullptr || !setting)
     return;
-  this->requested_on_ = state;
   // The hub reads the register back after an acknowledged write; the read-back updates the device's readings, and the
   // companion binding above publishes it.
   this->writes_.queue(*this->heating_port_,
@@ -48,7 +48,7 @@ void IOHomeHeaterSettingSwitch::on_write_report_(const HeaterWriteReport &report
   if (report.kind != HeaterWriteReportKind::STEP || report.result == HeaterWriteStepResult::ACCEPTED)
     return;
   ESP_LOGW(TAG_SETTING, "Device %s: %s %s was not acknowledged", this->device_id_.c_str(), this->reading_name_(),
-           this->requested_on_ ? "on" : "off");
+           report.step.value != 0.0F ? "on" : "off");
 }
 
 void IOHomeHeaterSettingSwitch::dump_config() {
@@ -85,17 +85,18 @@ void IOHomeHeaterNightLight::on_device_update_(const IoDevice &dev) {
 
 void IOHomeHeaterNightLight::on_write_report_(const HeaterWriteReport &report) {
   if (report.kind == HeaterWriteReportKind::STEP) {
-    if (report.result != HeaterWriteStepResult::ACCEPTED && report.step < this->written_.size()) {
-      const WrittenStep &step = this->written_[report.step];
+    if (report.result != HeaterWriteStepResult::ACCEPTED) {
+      const auto *fn = std::get_if<DeviceRegister>(&report.step.target);
       ESP_LOGW(TAG_NIGHT_LIGHT, "Device %s: %s %.0f%s was not acknowledged", this->device_id_.c_str(),
-               device_register_name(step.fn), step.value, step.unit);
+               fn != nullptr ? device_register_name(*fn) : "write", static_cast<double>(report.step.value),
+               fn != nullptr && *fn == DeviceRegister::NIGHT_LIGHT_BRIGHTNESS ? "%" : "");
     }
     return;
   }
-  // The request is over, run or not: the light shows what the heater holds, once. A write the heater did not
-  // acknowledge is not read back, so that is the heater's last reading again.
-  this->writing_ = false;
-  if (this->device_port_ == nullptr)
+  // A request is over, run or not. The light shows what the heater holds, once, when every request of its own is: a
+  // write the heater did not acknowledge is not read back, so that is the heater's last reading again.
+  this->writing_ = this->writes_.waiting();
+  if (this->writing_ || this->device_port_ == nullptr)
     return;
   if (const IoDevice *dev = this->device_port_->get_device(this->device_id_); dev != nullptr)
     this->on_device_update_(*dev);
@@ -109,7 +110,6 @@ void IOHomeHeaterNightLight::write_state(light::LightState *state) {
 
   const bool on = state->current_values.is_on();
   HeaterWriteRequest request{this->device_id_, {}};
-  this->written_.clear();
   if (on) {
     // The raw brightness, not current_values_as_brightness(): that one applies gamma_correct, meant for a
     // PWM output, and would send a different percentage than the one the user picked.
@@ -127,12 +127,10 @@ void IOHomeHeaterNightLight::write_state(light::LightState *state) {
     if (!holds_percent) {
       request.steps.push_back(
           {.target = DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, .value = static_cast<float>(percent), .read_back = true});
-      this->written_.push_back({DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, static_cast<float>(percent), "%"});
     }
   }
   // On/off is queued even when the brightness write fails: switching the light is what the user asked.
   request.steps.push_back({.target = DeviceRegister::NIGHT_LIGHT, .value = on ? 1.0F : 0.0F, .read_back = true});
-  this->written_.push_back({DeviceRegister::NIGHT_LIGHT, on ? 1.0F : 0.0F, ""});
 
   // The hub writes the steps and reads each acknowledged one back; what the heater then holds is shown once, from the
   // report that ends the request, not one reading at a time.

@@ -29,7 +29,10 @@
 #include "esphome/core/application.h"
 #include "esphome/core/log.h"
 
+#include <algorithm>
+#include <array>
 #include <cinttypes>
+#include <cstddef>
 #include <cstring>
 #include <functional>
 #include <optional>
@@ -61,48 +64,79 @@ template<typename Port, typename Hub> [[nodiscard]] Port *port_of(Hub *hub) {
 
 }  // namespace detail
 
-/// @brief The entity side of a queued heater write: the ticket of the entity's latest request, and only its reports.
+/// @brief The entity side of queued heater writes: the tickets of the entity's own live requests, and only their
+/// reports.
 /// @ingroup hioc_platforms
 ///
-/// An entity that queues its writes (HubHeatingPort::queue_heater_write()) holds one of these. It remembers the
-/// ticket of the request it queued last and hands the entity the reports of that ticket and no other: the report of
-/// an older request that the newer one replaced (which the hub reports as dropped while queue() is still running) and
-/// the reports of other entities' requests do not reach it. waiting() is true from queue() to the last report of the
-/// request (HeaterWriteReportKind::DONE or DROPPED), so an entity that holds back what it shows while a write runs
-/// cannot stay waiting for a report that is not coming.
+/// An entity that queues its writes (HubHeatingPort::queue_heater_write()) holds one of these. It remembers the ticket
+/// of every request it queued that is not over yet and hands the entity the reports of those tickets and no other's:
+/// the reports of other entities' requests do not reach it. A request is live from queue() until its last report
+/// (HeaterWriteReportKind::DONE, or DROPPED when a newer request of the same device replaced it in the queue), so two
+/// quick calls of one entity are both followed to their end, and a dropped request leaves the others as they are.
+///
+/// The set is bounded and nothing is allocated: the queue holds at most one waiting request of a device for each set
+/// of targets, because a newer request replaces a waiting one that writes nothing but what it writes
+/// (OperationQueue::enqueue_heater_write()), and the hub runs one request at a time. An entity whose requests write up
+/// to three targets (the water heater: mode, away, target) has at most 2^3 - 1 = 7 waiting requests, and one more
+/// running when it is called from inside that request (a state its read-back published), so MAX_LIVE_REQUESTS is 8.
+/// Were it ever exceeded, queue() stops following the oldest request.
 class HeaterWriteFollower {
  public:
+  /// The most requests of one entity that can be live at once (see the class comment).
+  static constexpr size_t MAX_LIVE_REQUESTS = 8;
+
   /// @brief Subscribe to the hub's heater write reports.
   /// @param port The heating port; null (a hub that has none) subscribes to nothing.
-  /// @param on_report Called, from the main loop, with every report of the latest request. By the last report
-  ///        waiting() is already false.
+  /// @param on_report Called, from the main loop, with every report of a live request of this entity. By the last
+  ///        report of a request, waiting() already counts it as over.
   void follow(HubHeatingPort *port, std::function<void(const HeaterWriteReport &)> on_report) {
     if (port == nullptr)
       return;
     port->add_heater_write_report_callback([this, on_report = std::move(on_report)](const HeaterWriteReport &report) {
-      if (this->ticket_ == 0 || report.ticket != this->ticket_)
+      if (!this->is_live_(report.ticket))
         return;
       if (report.kind != HeaterWriteReportKind::STEP)
-        this->ticket_ = 0;
+        this->end_(report.ticket);
       on_report(report);
     });
   }
 
   /// @brief Queue a request and follow it.
-  /// @details Any request of this entity still waiting is replaced or runs on regardless; its reports are no longer
-  ///          this follower's.
+  /// @details A request of this entity that this one replaces in the queue is reported as dropped from inside this
+  ///          call, before the new ticket is known; waiting() holds throughout, so the entity does not take that
+  ///          report for the end of its writing.
   /// @param port The heating port.
   /// @param request The write.
   void queue(HubHeatingPort &port, const HeaterWriteRequest &request) {
-    this->ticket_ = 0;  // a request this one replaces is reported as dropped while queueing; that is not this one's
-    this->ticket_ = port.queue_heater_write(request);
+    this->queueing_ = true;
+    const uint32_t ticket = port.queue_heater_write(request);
+    this->queueing_ = false;
+    if (this->live_count_ == MAX_LIVE_REQUESTS)
+      this->end_(this->live_[0]);
+    this->live_[this->live_count_++] = ticket;
   }
 
-  /// @return true while the latest request has not sent its last report.
-  [[nodiscard]] bool waiting() const { return this->ticket_ != 0; }
+  /// @return true while a request of this entity has not sent its last report (and while queue() runs).
+  [[nodiscard]] bool waiting() const { return this->queueing_ || this->live_count_ != 0; }
 
  private:
-  uint32_t ticket_{0};
+  [[nodiscard]] bool is_live_(uint32_t ticket) const {
+    return std::find(this->live_.data(), this->live_.data() + this->live_count_, ticket) !=
+           this->live_.data() + this->live_count_;
+  }
+  /// Forget a ticket, keeping the others in the order they were queued.
+  void end_(uint32_t ticket) {
+    uint32_t *const last = this->live_.data() + this->live_count_;
+    uint32_t *const found = std::find(this->live_.data(), last, ticket);
+    if (found == last)
+      return;
+    std::copy(found + 1, last, found);
+    --this->live_count_;
+  }
+
+  std::array<uint32_t, MAX_LIVE_REQUESTS> live_{};  ///< The tickets of the live requests, oldest first.
+  size_t live_count_{0};                            ///< How many of live_ are in use.
+  bool queueing_{false};                            ///< queue() is inside port.queue_heater_write().
 };
 
 /// @brief Mixin holding the hub-device binding shared by all IO-Homecontrol entity platforms.

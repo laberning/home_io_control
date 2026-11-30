@@ -54,7 +54,7 @@ program, is a separate sensor (section "The level a heater applies" below).
 - **A heater that reports its state** shows what it reports: mode, preset, target, room temperature and
   whether it heats. The values appear after the first poll, about five seconds after the board starts.
   Until that first read succeeds, the card shows the mode, target or preset you last sent.
-- **A heater setting, the night light or a water heater's boost** that you change in Home Assistant goes out
+- **A heater setting, the night light or any water heater control** that you change in Home Assistant goes out
   a moment later, when the radio is free, and shows once the heater has accepted it. Until then Home
   Assistant shows the previous value.
 - **A change made outside Home Assistant**, on the heater's panel or in the vendor's app, shows at the

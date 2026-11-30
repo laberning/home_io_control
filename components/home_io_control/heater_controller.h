@@ -303,13 +303,15 @@ class HeaterController {
   /// @brief Run a heater entity's write request: the steps in order, then the read-backs, reporting as it goes
   /// (ADR 0141).
   ///
-  /// Each step goes through the function the blocking calls use: a register step through send_heating_command(), a
-  /// reading step through write_value(); neither is sent a second way here. After the last step, every register
-  /// step marked HeaterWriteStep::read_back whose write the heater acknowledged is read back through
+  /// Each step goes through the function the direct calls use: a register step through send_heating_command(), a
+  /// reading step through write_value(); neither is sent a second way here. A step with a HeaterWriteCondition is
+  /// judged right before it is sent, on what the steps before it stored: a step whose condition fails is not sent,
+  /// logged, and reported as NOT_SENT with the reason, and the steps after it go on. After the last step, every
+  /// register step marked HeaterWriteStep::read_back whose write the heater acknowledged is read back through
   /// read_heating_register() with the full retry budget, the step written last first; a write the heater did not
   /// acknowledge is not read back (the exchange has logged it). Every step is attempted whatever the earlier ones
   /// came to: a refused brightness does not stop the switch that follows it. For a device the hub does not know, or
-  /// while the hub is not set up, nothing is sent and every step reports NOT_SENT.
+  /// while the hub is not set up, nothing is sent and every step reports NOT_SENT without a reason.
   ///
   /// The report goes out right after each step (HeaterWriteReportKind::STEP, the step's own read-back inside
   /// write_value() included) and once at the end (HeaterWriteReportKind::DONE, after the read-backs), so an entity
@@ -330,7 +332,9 @@ class HeaterController {
   /// send_heating_command() (the register's rule, ADR 0105), a main-parameter or functional-parameter EXECUTE through
   /// the bare operation without the cover's movement bookkeeping. A value the row refuses is logged and never sent.
   /// After an accepted write the row's read side is read again (read_back_()), so the entity shows what the heater
-  /// then holds; a missed read-back does not undo the write. The next poll moves to HEATING_POST_WRITE_POLL_DELAY_MS
+  /// then holds, and then the read side of each reading the row's write names (ValueWrite::changes, ADR 0142: a water
+  /// heater's mode names its target), each the way that reading's own row says; a missed read-back does not undo the
+  /// write. The next poll moves to HEATING_POST_WRITE_POLL_DELAY_MS
   /// from now. Gated on device_feature::WATER_HEATER and on the capability of the selected row: a device that lacks it
   /// (a model with another register map, boost or away) has no way to write the value, and nothing is sent.
   /// @param device_id Target device ID (hex string).
@@ -339,16 +343,6 @@ class HeaterController {
   /// @param value The value in the reading's natural units (degrees, a mode number, a flag of 0 or 1).
   /// @return true only if the device accepted the write.
   bool write_value(const std::string &device_id, DeviceReading reading, float value);
-
-  /// @brief Set a water heater's target temperature: write_value() of DeviceReading::HOT_WATER_TARGET.
-  ///
-  /// A main-parameter-only EXECUTE with the target on the relative scale over the range of the heater's target row
-  /// (device_temperature_range()). The status is read back from the reply. The heater's display follows the target
-  /// (issue #198).
-  /// @param device_id Target device ID (hex string).
-  /// @param celsius Target in degrees Celsius; a value outside the heater's range is refused, not clamped.
-  /// @return true when the device accepted the command.
-  bool set_water_heater_target(const std::string &device_id, float celsius);
 
   /// @brief The range a water heater's target is encoded over, which is the range its card offers.
   /// @param device_id Target device ID (hex string).
@@ -367,40 +361,6 @@ class HeaterController {
   /// @return The value name of the heater's row of DeviceReading::HOT_WATER_MODE; nullptr for a mode it does not name,
   ///         a row without names and an unknown device.
   [[nodiscard]] const char *water_heater_mode_name(const std::string &device_id, DhwMode mode) const;
-
-  /// @brief Set a water heater's operating mode: write_value() of DeviceReading::HOT_WATER_MODE.
-  ///
-  /// The register is read back at once, so the entity shows what the heater then holds, and so is the
-  /// target (the status read of the poll), which the mode decides. The next poll moves to
-  /// HEATING_POST_WRITE_POLL_DELAY_MS from now so the heating state follows the change. Gated on
-  /// device_feature::WATER_HEATER. The heater's display follows the mode (issue #198).
-  /// @param device_id Target device ID (hex string).
-  /// @param mode Mode to write.
-  /// @return true only if the device acknowledged the write; a missed read-back does not change that.
-  bool set_water_heater_mode(const std::string &device_id, DhwMode mode);
-
-  /// @brief Start or end a water heater's boost: write_value() of DeviceReading::HOT_WATER_BOOST with a flag.
-  ///
-  /// How the flag is written is the row the heater's boost capability selects. On an Atlantic Calypso Connecté it is a
-  /// duration write of register 0x0000, then an EXECUTE with the operating-mode word FP16 (DHW_OPERATING_MODE_BOOST_ON,
-  /// or DHW_OPERATING_MODE_OFF to end), refused once FP15 has been read and lacks the boost bit. Ending a boost also
-  /// ends away there, because the off word switches both (ADR 0081). Gated on device_feature::WATER_HEATER. Confirmed
-  /// on an Atlantic Calypso Connecté (issue #198).
-  /// @param device_id Target device ID (hex string).
-  /// @param on true to start a boost, false to end it.
-  /// @return true when the device accepted the write; false for a refused or unacknowledged command.
-  bool set_water_heater_boost(const std::string &device_id, bool on);
-
-  /// @brief Start or end a water heater's away (holiday) mode: write_value() of DeviceReading::HOT_WATER_AWAY with a
-  /// flag.
-  ///
-  /// On an Atlantic Calypso Connecté a duration write of register 0x0005 (255, until turned off), then an EXECUTE with
-  /// FP16 DHW_OPERATING_MODE_AWAY_ON, or DHW_OPERATING_MODE_OFF to end; ending away also ends a boost (ADR 0081).
-  /// Gated on device_feature::WATER_HEATER. Confirmed on an Atlantic Calypso Connecté (issue #198).
-  /// @param device_id Target device ID (hex string).
-  /// @param on true to start away, false to end it.
-  /// @return true when the device accepted the write; false for a refused or unacknowledged command.
-  bool set_water_heater_away(const std::string &device_id, bool on);
 
   /// @brief Read one register of a water heater and store it in the readings that are the register.
   /// @details The read of read_heating_register() under the family gate of device_takes_register(). A value no reading
@@ -466,6 +426,13 @@ class HeaterController {
   bool exchange_heating_(const std::string &device_id, const char *label, const IoFrame &request, IoFrame &response,
                          uint8_t max_tries, AckNotify notify = AckNotify::NOW);
 
+  /// @brief Judge a step's condition on the readings stored now, and log a target that is not sent.
+  /// @param request The request the step belongs to (its away step is the request's away).
+  /// @param step The step about to be sent.
+  /// @return NONE when the step is sent (also for a step without a condition), else why it is not.
+  [[nodiscard]] WaterHeaterTargetRefusal step_refusal_(const HeaterWriteRequest &request,
+                                                       const HeaterWriteStep &step) const;
+
   /// @brief Write one step of a queued request through the function its target names.
   /// @param device_id Target device ID.
   /// @param step A register (send_heating_command()) or a reading (write_value()).
@@ -483,6 +450,11 @@ class HeaterController {
   /// @param value The value, as the register's row takes it.
   /// @return true only if the device acknowledged the write; a missed read-back does not change that.
   bool write_dhw_register_(const std::string &device_id, DeviceRegister fn, float value);
+
+  /// @brief Read the readings a row's write names (ValueWrite::changes), each the way its own row says (read_back_()).
+  /// @param device_id Target device ID.
+  /// @param row The row that was written. A reading the device's capabilities give no row is skipped.
+  void read_back_changes_(const std::string &device_id, const DeviceReadingRow &row);
 
   /// @brief Read a row's read side again after a write of its value.
   /// @param device_id Target device ID.

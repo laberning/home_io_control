@@ -19,46 +19,9 @@ using namespace esphome::water_heater;
 
 namespace {
 
-/// The water heater's hub: the device port holds the device, the heating port records the writes. Each write
-/// kind has its own scripted result, and a scripted read-back is stored in the device record as the hub does.
-class MockHubWaterHeater : public test::DevicePortDouble, public test::HeatingPortDouble {
- public:
-  bool away_result{true};
-  /// What the status read after an away write finds; -1 for no read-back.
-  int8_t away_read_back{-1};
-  bool mode_result{true};
-  bool target_result{true};
-  /// What the read-back of a mode write finds; -1 for no read-back (the heater did not answer it).
-  int16_t mode_read_back{-1};
-
-  bool set_water_heater_mode(const std::string &device_id, DhwMode mode) override {
-    HeatingPortDouble::set_water_heater_mode(device_id, mode);
-    if (this->mode_result && this->mode_read_back >= 0) {
-      // What the real hub does on a read-back: store it on the record and notify.
-      if (IoDevice *dev = this->registry_.get(device_id); dev != nullptr) {
-        test::seed_water_heater(*dev, {.mode = this->mode_read_back});
-        this->registry_.notify(device_id);
-      }
-    }
-    return this->mode_result;
-  }
-
-  bool set_water_heater_target(const std::string &device_id, float celsius) override {
-    HeatingPortDouble::set_water_heater_target(device_id, celsius);
-    return this->target_result;
-  }
-
-  bool set_water_heater_away(const std::string &device_id, bool on) override {
-    HeatingPortDouble::set_water_heater_away(device_id, on);
-    if (this->away_result && this->away_read_back >= 0) {
-      if (IoDevice *dev = this->registry_.get(device_id); dev != nullptr) {
-        test::seed_water_heater(*dev, {.away = this->away_read_back});
-        this->registry_.notify(device_id);
-      }
-    }
-    return this->away_result;
-  }
-};
+/// The water heater's hub: the device port holds the device, the heating port records the queued requests and plays
+/// their reports.
+class MockHubWaterHeater : public test::DevicePortDouble, public test::HeatingPortDouble {};
 
 class TestableBoostSwitch : public IOHomeDhwBoostSwitch {
  public:
@@ -177,8 +140,9 @@ TEST(PlatformWaterHeater, AnElectricStorageHeatersManualModeIsShownAndWrittenAsE
   auto call = entity.make_call();
   call.set_mode(WATER_HEATER_MODE_ECO);
   call.perform();
-  ASSERT_EQ(hub.water_heater_modes.size(), 1u);
-  EXPECT_EQ(hub.water_heater_modes[0], DhwMode::AUTO);
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
+  EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, static_cast<float>(DhwMode::AUTO));
 }
 
 TEST(PlatformWaterHeater, AnElectricStorageHeaterShowsTheTemperatureItHeatsToInEveryMode) {
@@ -323,70 +287,67 @@ TEST(PlatformWaterHeater, UpdatesForAnotherDeviceAreIgnored) {
   EXPECT_TRUE(std::isnan(entity.get_current_temperature()));
 }
 
-// === Control ===
+// === Control: the request the entity builds ===
 
-TEST(PlatformWaterHeater, AModeIsSentAndTheReadBackIsWhatIsShown) {
+namespace {
+
+using Target = std::variant<DeviceRegister, DeviceReading>;
+
+/// The one request the entity queued, after a call.
+const HeaterWriteRequest &only_request(const MockHubWaterHeater &hub) {
+  EXPECT_EQ(hub.heater_writes.size(), 1u);
+  return hub.heater_writes.back();
+}
+
+/// The steps of a request as (reading, value) pairs, for a comparison of the whole order.
+std::vector<std::pair<DeviceReading, float>> written_readings(const HeaterWriteRequest &request) {
+  std::vector<std::pair<DeviceReading, float>> out;
+  for (const HeaterWriteStep &step : request.steps)
+    out.emplace_back(std::get<DeviceReading>(step.target), step.value);
+  return out;
+}
+
+}  // namespace
+
+TEST(PlatformWaterHeater, ACallQueuesOneRequestWithAStepForEachFieldInTheOrderModeAwayTarget) {
   MockHubWaterHeater hub;
   IOHomeWaterHeater entity;
   bind_water_heater(entity, hub);
-  hub.mode_read_back = static_cast<int16_t>(DhwMode::AUTO);  // the heater did not take the new mode
 
   auto call = entity.make_call();
-  call.set_mode(WATER_HEATER_MODE_PERFORMANCE);
+  call.set_target_temperature(54.0F);  // set first on purpose: the order is the entity's, not the call's
+  call.set_away(false);
+  call.set_mode(WATER_HEATER_MODE_HEAT_PUMP);
   call.perform();
 
-  ASSERT_EQ(hub.water_heater_modes.size(), 1u);
-  EXPECT_EQ(hub.water_heater_modes[0], DhwMode::MANUAL_ECO_OFF);
-  EXPECT_EQ(entity.get_mode(), WATER_HEATER_MODE_ECO) << "the read-back wins over the command";
+  const HeaterWriteRequest &request = only_request(hub);
+  EXPECT_EQ(request.device_id, "ABC123");
+  const std::vector<std::pair<DeviceReading, float>> expected = {
+      {DeviceReading::HOT_WATER_MODE, static_cast<float>(DhwMode::MANUAL_ECO_ON)},
+      {DeviceReading::HOT_WATER_AWAY, 0.0F},
+      {DeviceReading::HOT_WATER_TARGET, 54.0F},
+  };
+  EXPECT_EQ(written_readings(request), expected);
 }
 
-TEST(PlatformWaterHeater, BeforeAnyReadingAnAcceptedWriteShowsTheCommand) {
+TEST(PlatformWaterHeater, OnlyTheTargetStepCarriesTheConditionThatTheHeaterTakesATarget) {
   MockHubWaterHeater hub;
   IOHomeWaterHeater entity;
-  bind_water_heater(entity, hub);  // no read-back configured
+  bind_water_heater(entity, hub);
 
   auto call = entity.make_call();
   call.set_mode(WATER_HEATER_MODE_HEAT_PUMP);
-  call.set_target_temperature(55.0F);
+  call.set_away(true);
+  call.set_target_temperature(54.0F);
   call.perform();
 
-  ASSERT_EQ(hub.water_heater_targets.size(), 1u);
-  EXPECT_FLOAT_EQ(hub.water_heater_targets[0], 55.0F);
-  EXPECT_EQ(entity.get_mode(), WATER_HEATER_MODE_HEAT_PUMP);
-  EXPECT_FLOAT_EQ(entity.get_target_temperature(), 55.0F);
-}
-
-TEST(PlatformWaterHeater, AfterAReadingAnAcceptedTargetWaitsForTheSettlePoll) {
-  MockHubWaterHeater hub;
-  IOHomeWaterHeater entity;
-  bind_water_heater(entity, hub);
-  test::WaterHeaterValues readings;
-  readings.target_c = 60.0F;
-  publish(hub, readings);
-
-  auto call = entity.make_call();
-  call.set_target_temperature(50.0F);
-  call.perform();
-
-  ASSERT_EQ(hub.water_heater_targets.size(), 1u);
-  EXPECT_FLOAT_EQ(entity.get_target_temperature(), 60.0F) << "the settle poll decides what is shown";
-}
-
-TEST(PlatformWaterHeater, ATargetIsNotSentWhileTheHeaterHoldsAutomaticMode) {
-  MockHubWaterHeater hub;
-  IOHomeWaterHeater entity;
-  bind_water_heater(entity, hub);
-  test::WaterHeaterValues readings;
-  readings.target_c = 60.0F;
-  readings.mode = static_cast<int16_t>(DhwMode::AUTO);
-  publish(hub, readings);
-
-  auto call = entity.make_call();
-  call.set_target_temperature(50.0F);
-  call.perform();
-
-  EXPECT_TRUE(hub.water_heater_targets.empty()) << "the heater chooses its own target in AUTO";
-  EXPECT_TRUE(std::isnan(entity.get_target_temperature()));
+  const HeaterWriteRequest &request = only_request(hub);
+  ASSERT_EQ(request.steps.size(), 3u);
+  EXPECT_EQ(request.steps[0].condition, HeaterWriteCondition::ALWAYS);
+  EXPECT_EQ(request.steps[1].condition, HeaterWriteCondition::ALWAYS);
+  EXPECT_EQ(request.steps[2].condition, HeaterWriteCondition::WATER_HEATER_TAKES_TARGET);
+  EXPECT_EQ(request.flag_written(DeviceReading::HOT_WATER_AWAY), std::optional<bool>{true})
+      << "the controller judges the target on the away this request asks for";
 }
 
 TEST(PlatformWaterHeater, EachHomeAssistantModeWritesTheMatchingHeaterMode) {
@@ -402,82 +363,59 @@ TEST(PlatformWaterHeater, EachHomeAssistantModeWritesTheMatchingHeaterMode) {
     auto call = entity.make_call();
     call.set_mode(ha_mode);
     call.perform();
-    ASSERT_EQ(hub.water_heater_modes.size(), 1u) << static_cast<unsigned>(ha_mode);
-    EXPECT_EQ(hub.water_heater_modes[0], heater_mode) << static_cast<unsigned>(ha_mode);
+    const HeaterWriteRequest &request = only_request(hub);
+    ASSERT_EQ(request.steps.size(), 1u) << static_cast<unsigned>(ha_mode);
+    EXPECT_EQ(request.steps[0].target, Target{DeviceReading::HOT_WATER_MODE});
+    EXPECT_FLOAT_EQ(request.steps[0].value, static_cast<float>(heater_mode)) << static_cast<unsigned>(ha_mode);
   }
 }
 
-TEST(PlatformWaterHeater, ATargetIsIgnoredInAutomaticModeWhateverHomeAssistantModeItMapsTo) {
-  // The guard reads the heater's mode: the heat_pump mode is the manual ECO-on setting, so it takes a target.
+TEST(PlatformWaterHeater, AModeTheHeaterDoesNotOfferQueuesNothing) {
   MockHubWaterHeater hub;
   IOHomeWaterHeater entity;
   bind_water_heater(entity, hub);
-  test::WaterHeaterValues readings;
-  readings.target_c = 54.0F;
-  readings.mode = static_cast<int16_t>(DhwMode::MANUAL_ECO_ON);
-  publish(hub, readings);
-  ASSERT_EQ(entity.get_mode(), WATER_HEATER_MODE_HEAT_PUMP);
-
-  auto manual = entity.make_call();
-  manual.set_target_temperature(50.0F);
-  manual.perform();
-  ASSERT_EQ(hub.water_heater_targets.size(), 1u) << "heat_pump is manual ECO on and takes a target";
-
-  readings.mode = static_cast<int16_t>(DhwMode::AUTO);
-  publish(hub, readings);
-  ASSERT_EQ(entity.get_mode(), WATER_HEATER_MODE_ECO);
-  auto automatic = entity.make_call();
-  automatic.set_target_temperature(50.0F);
-  automatic.perform();
-  EXPECT_EQ(hub.water_heater_targets.size(), 1u) << "eco is AUTO: the target is dropped";
-}
-
-TEST(PlatformWaterHeater, AFailedModeWriteKeepsTheTargetFromBeingSentInAutomaticMode) {
-  MockHubWaterHeater hub;
-  hub.mode_result = false;
-  IOHomeWaterHeater entity;
-  bind_water_heater(entity, hub);
-  test::WaterHeaterValues readings;
-  readings.mode = static_cast<int16_t>(DhwMode::AUTO);
-  publish(hub, readings);
-
   auto call = entity.make_call();
-  call.set_mode(WATER_HEATER_MODE_HEAT_PUMP);
-  call.set_target_temperature(54.0F);
+  call.set_mode(WATER_HEATER_MODE_OFF);
   call.perform();
+  EXPECT_TRUE(hub.heater_writes.empty());
 
-  ASSERT_EQ(hub.water_heater_modes.size(), 1u);
-  EXPECT_TRUE(hub.water_heater_targets.empty()) << "decided on the mode the heater holds, not the one asked for";
+  // A direct control() that skips the traits check is refused by the mapping too.
+  WaterHeaterCall direct(&entity);
+  direct.set_mode(WATER_HEATER_MODE_GAS);
+  entity.control(direct);
+  EXPECT_TRUE(hub.heater_writes.empty());
 }
 
-TEST(PlatformWaterHeater, AModeChangeToManualLetsTheTargetOfTheSameCallThrough) {
+TEST(PlatformWaterHeater, AModeTheHeaterDoesNotOfferLeavesTheOtherFieldsOfTheCallQueued) {
   MockHubWaterHeater hub;
-  hub.mode_read_back = static_cast<int16_t>(DhwMode::MANUAL_ECO_ON);
   IOHomeWaterHeater entity;
   bind_water_heater(entity, hub);
-  test::WaterHeaterValues readings;
-  readings.mode = static_cast<int16_t>(DhwMode::AUTO);
-  publish(hub, readings);
+  WaterHeaterCall direct(&entity);
+  direct.set_mode(WATER_HEATER_MODE_GAS);
+  direct.set_away(true);
+  entity.control(direct);
 
-  auto call = entity.make_call();
-  call.set_mode(WATER_HEATER_MODE_HEAT_PUMP);
-  call.set_target_temperature(54.0F);
-  call.perform();
-
-  ASSERT_EQ(hub.water_heater_targets.size(), 1u);
-  EXPECT_FLOAT_EQ(hub.water_heater_targets[0], 54.0F);
+  const std::vector<std::pair<DeviceReading, float>> expected = {{DeviceReading::HOT_WATER_AWAY, 1.0F}};
+  EXPECT_EQ(written_readings(only_request(hub)), expected);
 }
 
-TEST(PlatformWaterHeater, ARefusedWriteChangesNothing) {
+TEST(PlatformWaterHeater, ACallThatSetsNothingQueuesNothing) {
   MockHubWaterHeater hub;
-  hub.mode_result = false;
-  hub.target_result = false;
+  IOHomeWaterHeater entity;
+  bind_water_heater(entity, hub);
+  auto call = entity.make_call();
+  call.perform();
+  EXPECT_TRUE(hub.heater_writes.empty());
+}
+
+TEST(PlatformWaterHeater, ControlReturnsAtOnceAndShowsNothingUntilTheHeaterAccepted) {
+  MockHubWaterHeater hub;
   IOHomeWaterHeater entity;
   bind_water_heater(entity, hub);
   const int published_before = entity.publish_count_;
 
   auto call = entity.make_call();
-  call.set_mode(WATER_HEATER_MODE_ECO);
+  call.set_mode(WATER_HEATER_MODE_HEAT_PUMP);
   call.set_target_temperature(55.0F);
   call.perform();
 
@@ -486,60 +424,201 @@ TEST(PlatformWaterHeater, ARefusedWriteChangesNothing) {
   EXPECT_EQ(entity.publish_count_, published_before);
 }
 
-TEST(PlatformWaterHeater, AModeTheHeaterDoesNotOfferIsNeverSent) {
+// === Control: what the entity shows for each report ===
+
+TEST(PlatformWaterHeater, BeforeAnyReadingAnAcceptedModeAndTargetShowTheCommandAndPublishOnce) {
   MockHubWaterHeater hub;
   IOHomeWaterHeater entity;
   bind_water_heater(entity, hub);
-  auto call = entity.make_call();
-  call.set_mode(WATER_HEATER_MODE_OFF);
-  call.perform();
-  EXPECT_TRUE(hub.water_heater_modes.empty());
+  const int published_before = entity.publish_count_;
 
-  // A direct control() that skips the traits check is refused by the mapping too.
-  WaterHeaterCall direct(&entity);
-  direct.set_mode(WATER_HEATER_MODE_GAS);
-  entity.control(direct);
-  EXPECT_TRUE(hub.water_heater_modes.empty());
+  auto call = entity.make_call();
+  call.set_mode(WATER_HEATER_MODE_HEAT_PUMP);
+  call.set_target_temperature(55.0F);
+  call.perform();
+  hub.report_heater_step(1, 0);
+  EXPECT_EQ(entity.get_mode(), WATER_HEATER_MODE_HEAT_PUMP);
+  EXPECT_EQ(entity.publish_count_, published_before) << "published once, at the end of the request";
+  hub.report_heater_step(1, 1);
+  hub.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DONE});
+
+  EXPECT_FLOAT_EQ(entity.get_target_temperature(), 55.0F);
+  EXPECT_EQ(entity.publish_count_, published_before + 1);
 }
 
-// === Away mode ===
-
-TEST(PlatformWaterHeater, AwayIsSentToTheHubAndTheHeatersReportIsWhatIsShown) {
+TEST(PlatformWaterHeater, TwoQuickCommandsAreBothFollowedAndBothShownBeforeTheFirstReading) {
   MockHubWaterHeater hub;
-  hub.away_read_back = 1;
   IOHomeWaterHeater entity;
   bind_water_heater(entity, hub);
-  EXPECT_FALSE(entity.is_away());
+  const int published_before = entity.publish_count_;
+
+  auto mode_call = entity.make_call();
+  mode_call.set_mode(WATER_HEATER_MODE_HEAT_PUMP);
+  mode_call.perform();
+  auto target_call = entity.make_call();
+  target_call.set_target_temperature(55.0F);
+  target_call.perform();
+  ASSERT_EQ(hub.heater_writes.size(), 2u) << "the target does not replace the waiting mode: two requests live";
+
+  hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED}, 1);
+  EXPECT_EQ(entity.get_mode(), WATER_HEATER_MODE_HEAT_PUMP);
+  EXPECT_EQ(entity.publish_count_, published_before + 1) << "published at the end of the first request";
+  hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED}, 2);
+
+  EXPECT_FLOAT_EQ(entity.get_target_temperature(), 55.0F) << "the second request is followed too";
+  EXPECT_EQ(entity.publish_count_, published_before + 2);
+}
+
+TEST(PlatformWaterHeater, ARequestReplacedInTheQueueIsDroppedFromTheSetAndTheOthersStay) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  bind_water_heater(entity, hub);
+
+  auto target_call = entity.make_call();
+  target_call.set_target_temperature(55.0F);
+  target_call.perform();  // request 1
+  auto mode_call = entity.make_call();
+  mode_call.set_mode(WATER_HEATER_MODE_HEAT_PUMP);
+  mode_call.perform();  // request 2
+  auto newer_target_call = entity.make_call();
+  newer_target_call.set_target_temperature(50.0F);
+  newer_target_call.perform();  // request 3: the hub replaces request 1 and reports it dropped
+  hub.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DROPPED});
+
+  // What the dropped request would still report is nobody's: it is no longer followed.
+  hub.report_heater_step(1, 0);
+  EXPECT_TRUE(std::isnan(entity.get_target_temperature()));
+
+  hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED}, 2);
+  EXPECT_EQ(entity.get_mode(), WATER_HEATER_MODE_HEAT_PUMP) << "the request that stayed is still followed";
+  hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED}, 3);
+  EXPECT_FLOAT_EQ(entity.get_target_temperature(), 50.0F) << "shown from the report of the newer request";
+}
+
+TEST(PlatformWaterHeater, AfterAReadingAnAcceptedWriteShowsNothingAndTheReadBackDecides) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  bind_water_heater(entity, hub);
+  test::WaterHeaterValues readings;
+  readings.target_c = 60.0F;
+  readings.mode = static_cast<int16_t>(DhwMode::AUTO);  // the heater did not take the new mode
+  publish(hub, readings);
+  const int published_before = entity.publish_count_;
 
   auto call = entity.make_call();
-  call.set_away(true);
+  call.set_mode(WATER_HEATER_MODE_PERFORMANCE);
+  call.set_target_temperature(50.0F);
   call.perform();
+  hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED, HeaterWriteStepResult::ACCEPTED});
 
-  ASSERT_EQ(hub.water_heater_aways.size(), 1u);
-  EXPECT_TRUE(hub.water_heater_aways[0]);
-  EXPECT_TRUE(entity.is_away()) << "FP16 reported it";
+  EXPECT_EQ(entity.get_mode(), WATER_HEATER_MODE_ECO) << "the read-back wins over the command";
+  EXPECT_TRUE(std::isnan(entity.get_target_temperature())) << "automatic mode shows no target";
+  EXPECT_EQ(entity.publish_count_, published_before) << "nothing was shown, so nothing is published";
+}
 
-  hub.away_read_back = 0;
-  auto off = entity.make_call();
-  off.set_away(false);
-  off.perform();
-  ASSERT_EQ(hub.water_heater_aways.size(), 2u);
-  EXPECT_FALSE(hub.water_heater_aways[1]);
-  EXPECT_FALSE(entity.is_away());
+TEST(PlatformWaterHeater, AStepTheHeaterDidNotAcceptShowsNothing) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  bind_water_heater(entity, hub);
+  const int published_before = entity.publish_count_;
+
+  auto call = entity.make_call();
+  call.set_mode(WATER_HEATER_MODE_ECO);
+  call.set_target_temperature(55.0F);
+  call.perform();
+  hub.finish_heater_write({HeaterWriteStepResult::NOT_ACKNOWLEDGED, HeaterWriteStepResult::NOT_ACKNOWLEDGED});
+
+  EXPECT_EQ(entity.get_mode(), WATER_HEATER_MODE_OFF);
+  EXPECT_TRUE(std::isnan(entity.get_target_temperature()));
+  EXPECT_EQ(entity.publish_count_, published_before);
+}
+
+TEST(PlatformWaterHeater, ATargetThatWasNotSentIsNotShownAndTheAcceptedModeIs) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  bind_water_heater(entity, hub);
+
+  auto call = entity.make_call();
+  call.set_mode(WATER_HEATER_MODE_ECO);
+  call.set_target_temperature(55.0F);
+  call.perform();
+  hub.report_heater_step(1, 0);
+  hub.report_heater_step(1, 1, HeaterWriteStepResult::NOT_SENT, WaterHeaterTargetRefusal::AUTOMATIC_MODE);
+  hub.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DONE});
+
+  EXPECT_EQ(entity.get_mode(), WATER_HEATER_MODE_ECO);
+  EXPECT_TRUE(std::isnan(entity.get_target_temperature()));
 }
 
 TEST(PlatformWaterHeater, AwayIsNeverShownFromTheCommandAlone) {
   MockHubWaterHeater hub;  // the heater reports nothing back
   IOHomeWaterHeater entity;
   bind_water_heater(entity, hub);
+  const int published_before = entity.publish_count_;
 
   auto call = entity.make_call();
   call.set_away(true);
   call.perform();
+  hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED});
 
-  ASSERT_EQ(hub.water_heater_aways.size(), 1u);
   EXPECT_FALSE(entity.is_away());
+  EXPECT_EQ(entity.publish_count_, published_before);
 }
+
+TEST(PlatformWaterHeater, AwayIsShownFromTheHeatersReportOnceTheWriteIsAccepted) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  bind_water_heater(entity, hub);
+
+  auto call = entity.make_call();
+  call.set_away(true);
+  call.perform();
+  EXPECT_FALSE(entity.is_away());
+
+  test::WaterHeaterValues readings;
+  readings.away = 1;
+  publish(hub, readings);  // the hub's status read stores what the heater reports
+  hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED});
+  EXPECT_TRUE(entity.is_away()) << "FP16 reported it";
+}
+
+TEST(PlatformWaterHeater, ARequestThatWasDroppedShowsNothingAndPublishesNothing) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  bind_water_heater(entity, hub);
+  const int published_before = entity.publish_count_;
+
+  auto first = entity.make_call();
+  first.set_target_temperature(50.0F);
+  first.perform();
+  auto second = entity.make_call();
+  second.set_target_temperature(52.0F);
+  second.perform();
+  ASSERT_EQ(hub.heater_writes.size(), 2u);
+  hub.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DROPPED});
+  EXPECT_EQ(entity.publish_count_, published_before);
+
+  hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED});  // the newer request, ticket 2
+  EXPECT_FLOAT_EQ(entity.get_target_temperature(), 52.0F) << "only the newest request shows its value";
+  EXPECT_EQ(entity.publish_count_, published_before + 1);
+}
+
+TEST(PlatformWaterHeater, ARequestThatEndsWithoutAStepReportLeavesTheEntityUnchanged) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  bind_water_heater(entity, hub);
+  const int published_before = entity.publish_count_;
+
+  auto call = entity.make_call();
+  call.set_target_temperature(50.0F);
+  call.perform();
+  hub.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DROPPED});
+
+  EXPECT_TRUE(std::isnan(entity.get_target_temperature()));
+  EXPECT_EQ(entity.publish_count_, published_before);
+}
+
+// === Away mode ===
 
 TEST(PlatformWaterHeater, AwayFollowsTheHeatersReportAndPublishesOnlyAChange) {
   MockHubWaterHeater hub;
@@ -581,66 +660,6 @@ TEST(PlatformWaterHeater, AwayShowsNoTargetAndTheTargetComesBackAfterIt) {
   readings.target_c = 54.0F;
   publish(hub, readings);
   EXPECT_FLOAT_EQ(entity.get_target_temperature(), 54.0F);
-}
-
-TEST(PlatformWaterHeater, ARefusedAwayWriteChangesNothing) {
-  MockHubWaterHeater hub;
-  hub.away_result = false;
-  IOHomeWaterHeater entity;
-  bind_water_heater(entity, hub);
-  auto call = entity.make_call();
-  call.set_away(true);
-  call.perform();
-  EXPECT_EQ(hub.water_heater_aways.size(), 1u);
-  EXPECT_FALSE(entity.is_away());
-}
-
-TEST(PlatformWaterHeater, ATargetIsNotSentWhileAway) {
-  MockHubWaterHeater hub;
-  IOHomeWaterHeater entity;
-  bind_water_heater(entity, hub);
-  test::WaterHeaterValues readings;
-  readings.away = 1;
-  readings.mode = static_cast<int16_t>(DhwMode::MANUAL_ECO_ON);
-  publish(hub, readings);
-
-  auto call = entity.make_call();
-  call.set_target_temperature(50.0F);
-  call.perform();
-
-  EXPECT_TRUE(hub.water_heater_targets.empty()) << "logged instead of sent";
-}
-
-TEST(PlatformWaterHeater, ATargetInTheCallThatStartsAwayIsNotSent) {
-  MockHubWaterHeater hub;
-  IOHomeWaterHeater entity;
-  bind_water_heater(entity, hub);
-
-  auto call = entity.make_call();
-  call.set_away(true);
-  call.set_target_temperature(50.0F);
-  call.perform();
-
-  EXPECT_EQ(hub.water_heater_aways.size(), 1u);
-  EXPECT_TRUE(hub.water_heater_targets.empty());
-}
-
-TEST(PlatformWaterHeater, ATargetInTheCallThatEndsAwayIsSent) {
-  MockHubWaterHeater hub;
-  IOHomeWaterHeater entity;
-  bind_water_heater(entity, hub);
-  test::WaterHeaterValues readings;
-  readings.away = 1;
-  publish(hub, readings);
-
-  auto call = entity.make_call();
-  call.set_away(false);
-  call.set_target_temperature(50.0F);
-  call.perform();
-
-  EXPECT_EQ(hub.water_heater_aways.size(), 1u);
-  ASSERT_EQ(hub.water_heater_targets.size(), 1u);
-  EXPECT_FLOAT_EQ(hub.water_heater_targets[0], 50.0F);
 }
 
 // === Companions ===

@@ -55,8 +55,7 @@ class ClimateControlsHub : public test::DevicePortDouble, public test::HeatingPo
     results.resize(request.steps.size(), HeaterWriteStepResult::ACCEPTED);
     const uint32_t ticket = static_cast<uint32_t>(this->heater_writes.size());
     for (size_t step = 0; step < request.steps.size(); ++step) {
-      this->report_heater_write(
-          {.ticket = ticket, .kind = HeaterWriteReportKind::STEP, .step = step, .result = results[step]});
+      this->report_heater_step(ticket, step, results[step]);
     }
     for (size_t step = request.steps.size(); step-- > 0;) {
       const auto *fn = std::get_if<DeviceRegister>(&request.steps[step].target);
@@ -338,12 +337,12 @@ TEST(PlatformHeaterSettingSwitch, TheReportsOfAnotherRequestAreNotItsOwn) {
 
   hub.report_heater_write({.ticket = 99,
                            .kind = HeaterWriteReportKind::STEP,
-                           .step = 0,
+                           .step = {.target = DeviceReading::OPEN_WINDOW_DETECTION},
                            .result = HeaterWriteStepResult::NOT_ACKNOWLEDGED});
   sw.trigger_write(true);
   hub.report_heater_write({.ticket = 99,
                            .kind = HeaterWriteReportKind::STEP,
-                           .step = 0,
+                           .step = {.target = DeviceReading::OPEN_WINDOW_DETECTION},
                            .result = HeaterWriteStepResult::NOT_ACKNOWLEDGED});
 
   EXPECT_EQ(log.count('W'), 0u);
@@ -543,6 +542,21 @@ TEST(PlatformHeaterNightLight, ANewerRequestThatReplacesTheWaitingOneKeepsTheLig
 
   rig.hub.run_latest_write();
   EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.7F);
+}
+
+TEST(PlatformHeaterNightLight, TheLightKeepsWaitingUntilEveryRequestOfItsOwnIsOver) {
+  NightLightRig rig;
+  rig.deliver(0, 100.0F);
+  rig.request(true, 0.66F);   // request 1: brightness, then on
+  rig.request(false, 0.66F);  // request 2: off; it writes no brightness, so it does not replace the first
+  ASSERT_EQ(rig.hub.heater_writes.size(), 2u);
+
+  rig.hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED, HeaterWriteStepResult::ACCEPTED}, 1);
+  rig.hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::NIGHT_LIGHT, 1); });
+  EXPECT_FALSE(rig.state.current_values.is_on()) << "the second request is still alive: the asked value stays";
+
+  rig.hub.run_latest_write();
+  EXPECT_TRUE(rig.state.current_values.is_on()) << "every request is over: the heater's reading shows";
 }
 
 TEST(PlatformHeaterNightLight, AStepTheHeaterDidNotAcknowledgeIsLoggedWithItsRegisterAndValue) {

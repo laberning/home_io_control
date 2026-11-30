@@ -5,6 +5,7 @@
 #include "heater_controller.h"
 #include "hub_core.h"
 #include "proto_commands.h"
+#include "proto_frame.h"
 #include "proto_heating.h"
 #include "lr1121_firmware_decisions.h"
 #include "radio_lr1121_firmware_updater.h"
@@ -32,6 +33,8 @@ class RefusalHub : public TestableManagementComponent {
   using IOHomeControlComponent::send_and_receive_;
   using IOHomeControlComponent::poll_policy_;
   using IOHomeControlComponent::lr1121_firmware_update_;
+  using IOHomeControlComponent::try_execute_operation_;
+  using IOHomeControlComponent::process_pending_operation_;
 };
 
 /// A hub with a heater "ABC123" on a MockRadio.
@@ -246,6 +249,115 @@ TEST(HubExchangeRefusal, ARefusedCommandSendsNothingAndStartsNoBackoff) {
   EXPECT_FALSE(sent);
   EXPECT_TRUE(rig.radio.get_tx_configs().empty());
   EXPECT_EQ(rig.hub.poll_policy_.get_status_poll_failures("ABC123"), 0u);
+}
+
+TEST(HubExchangeRefusal, ARefusedCommandLeavesTheWindowAnEarlierCommandOpenedAsItWas) {
+  Rig rig;
+  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ROLLER_SHUTTER);
+  rig.hub.poll_policy_.set_interval("ABC123", 7000);
+  // An earlier command opened the follow-up window and marked the next poll as a settling read.
+  rig.hub.poll_policy_.begin_tracking("ABC123", 3000, esphome::millis());
+  rig.hub.poll_policy_.mark_stop_settle("ABC123");
+  const uint32_t deadline = rig.hub.poll_policy_.get_poll_deadline("ABC123");
+  const uint32_t next_update = rig.hub.poll_policy_.get_next_update("ABC123");
+  ASSERT_NE(deadline, 0u);
+  ASSERT_NE(next_update, 0u);
+  rig.hub.busy_ = true;  // other radio work is running: the next command is refused
+
+  EXPECT_FALSE(rig.hub.set_device_position("ABC123", 40));
+
+  EXPECT_TRUE(rig.radio.get_tx_configs().empty()) << "nothing went out";
+  EXPECT_TRUE(rig.hub.poll_policy_.is_tracking_active("ABC123", esphome::millis()))
+      << "the earlier window is still open";
+  EXPECT_EQ(rig.hub.poll_policy_.get_poll_deadline("ABC123"), deadline);
+  EXPECT_EQ(rig.hub.poll_policy_.get_next_update("ABC123"), next_update);
+  EXPECT_EQ(rig.hub.poll_policy_.get_interval("ABC123"), 7000u) << "the configured interval is untouched";
+  EXPECT_TRUE(rig.hub.poll_policy_.take_stop_settle("ABC123")) << "its marks are still there";
+}
+
+TEST(HubExchangeRefusal, ACommandWhoseFrameCannotBeBuiltLeavesTheEarlierWindowAsItWas) {
+  // Nothing goes out either way, so a frame that cannot be built is treated like a refused exchange.
+  Rig rig;
+  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ROLLER_SHUTTER);
+  rig.hub.poll_policy_.begin_tracking("ABC123", 3000, esphome::millis());
+  rig.hub.poll_policy_.mark_stop_settle("ABC123");
+  const uint32_t deadline = rig.hub.poll_policy_.get_poll_deadline("ABC123");
+  const uint32_t next_update = rig.hub.poll_policy_.get_next_update("ABC123");
+
+  const CommandAnswer answer = rig.hub.try_execute_operation_(
+      "ABC123", {"test command", false}, [](const IoDevice &) { return true; }, "any",
+      [](IoFrame &, const IoDevice &) { return false; });
+
+  EXPECT_FALSE(answer.accepted());
+  EXPECT_TRUE(rig.radio.get_tx_configs().empty());
+  EXPECT_EQ(rig.hub.poll_policy_.get_poll_deadline("ABC123"), deadline) << "the earlier window is still open";
+  EXPECT_EQ(rig.hub.poll_policy_.get_next_update("ABC123"), next_update);
+  EXPECT_TRUE(rig.hub.poll_policy_.take_stop_settle("ABC123")) << "its marks are still there";
+}
+
+TEST(HubExchangeRefusal, ARefusedCommandOpensNoWindowWhereThereWasNone) {
+  Rig rig;
+  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ROLLER_SHUTTER);
+  rig.hub.busy_ = true;
+
+  EXPECT_FALSE(rig.hub.set_device_position("ABC123", 40));
+
+  EXPECT_FALSE(rig.hub.poll_policy_.is_tracking_active("ABC123", esphome::millis()));
+  EXPECT_EQ(rig.hub.poll_policy_.get_poll_deadline("ABC123"), 0u);
+}
+
+TEST(HubExchangeRefusal, ARefusedCommandEndsAsNotStartedNotAsTheDevicesAnswer) {
+  Rig rig;
+  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ROLLER_SHUTTER);
+  rig.hub.busy_ = true;
+
+  const CommandAnswer answer = rig.hub.try_execute_operation_(
+      "ABC123", {"test command", false}, [](const IoDevice &) { return true; }, "any",
+      [&rig](IoFrame &request, const IoDevice &d) {
+        return create_execute_position(request, rig.hub.node_id_, d.node_id, d.low_power, 40, false);
+      });
+
+  EXPECT_EQ(answer.kind, CommandAnswer::Kind::NOT_STARTED) << "not NONE (no answer) and not REFUSED (by the device)";
+  EXPECT_TRUE(rig.radio.get_tx_configs().empty());
+}
+
+// The automation lock follows only what the motor said. A move at automation priority the hub never sent says nothing.
+TEST(HubExchangeRefusal, ARefusedAutomaticMoveKeepsTheAutomationLockAndStartsNoBackoff) {
+  for (const AutomationLock lock : {AutomationLock::LOCKED, AutomationLock::FREE}) {
+    Rig rig;
+    IoDevice *dev = rig.hub.get_device("ABC123");
+    test::set_kind(*dev, DeviceType::ROLLER_SHUTTER);
+    dev->automation_lock = lock;
+    const uint32_t timeouts_before = dev->exchange_timeout_count;
+    rig.hub.busy_ = true;
+
+    EXPECT_FALSE(rig.hub.set_device_position_automatic("ABC123", 0));
+
+    EXPECT_TRUE(rig.radio.get_tx_configs().empty());
+    EXPECT_EQ(dev->automation_lock, lock);
+    EXPECT_EQ(dev->exchange_timeout_count, timeouts_before);
+    EXPECT_EQ(rig.hub.poll_policy_.get_status_poll_failures("ABC123"), 0u);
+    EXPECT_FALSE(rig.hub.poll_policy_.is_tracking_active("ABC123", esphome::millis()));
+  }
+}
+
+// set_position_automatic only queues; the hub's loop sends the move afterwards, outside the action, so the action
+// needs no hub call of its own and its move is not refused as nested.
+TEST(HubExchangeRefusal, AnAutomaticMoveQueuedByTheActionGoesOutFromTheLoop) {
+  Rig rig;
+  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ROLLER_SHUTTER);
+
+  const ManagementActionResult result = rig.hub.management_actions_.run("set_position_automatic", {"ABC123", "30"});
+  ASSERT_TRUE(result.success) << result.message;
+  EXPECT_TRUE(rig.radio.get_tx_configs().empty()) << "the action itself sends nothing";
+
+  rig.hub.process_pending_operation_();
+
+  ASSERT_FALSE(rig.radio.get_sent_data().empty()) << "the move goes out";
+  IoFrame frame{};
+  const auto &bytes = rig.radio.get_sent_data().front();
+  ASSERT_TRUE(parse(bytes.data(), static_cast<uint8_t>(bytes.size()), frame));
+  EXPECT_EQ(frame.data[1], AUTOMATIC_EXECUTE_ACEI);
 }
 
 // A hub action that talks to the radio itself does not set the hub's busy state, which is all the update

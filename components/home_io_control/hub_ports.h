@@ -206,9 +206,11 @@ class HubDevicePort {
 /// A heater write is queued like any other device command: queue_heater_write() returns at once and the hub runs
 /// the request when the radio is free, reporting each step and the end by the ticket it returned
 /// (add_heater_write_report_callback()), so an entity that queues its writes never blocks on the radio (ADR 0141).
-/// The climate entity's and the water heater entity's writes still run a radio exchange and block the main loop until
-/// it ends; they are called from the entity's control handler, and each returns whether the device accepted the
-/// request. set_device_temperature_range() only records a setting and sends nothing.
+/// The water heater entity and the heater companions write only this way. The climate entity's writes still run a
+/// radio exchange and block the main loop until it ends; they are called from the entity's control handler, and each
+/// returns whether the device accepted the request. The water heater's card facts (water_heater_target_range(),
+/// water_heater_target_step(), water_heater_mode_name()) and set_device_temperature_range() only read or record a
+/// setting and send nothing.
 class HubHeatingPort {
  public:
   // === Queued writes ===
@@ -227,7 +229,7 @@ class HubHeatingPort {
   ///        its own tickets.
   virtual void add_heater_write_report_callback(HeaterWriteReportFn callback) = 0;
 
-  // === Blocking calls ===
+  // === Blocking calls of the climate entity ===
 
   /// @brief Send a planned climate write and read the register back.
   /// @param device_id Hexadecimal node ID string.
@@ -259,11 +261,7 @@ class HubHeatingPort {
   /// @param reading The reading; its registers (reading_polled_registers()) are read at every poll.
   virtual void enable_device_reading(const std::string &device_id, DeviceReading reading) = 0;
 
-  /// @brief Set a water heater's target temperature.
-  /// @param device_id Hexadecimal node ID string.
-  /// @param celsius Target in degrees Celsius.
-  /// @return True when the device accepted it.
-  virtual bool set_water_heater_target(const std::string &device_id, float celsius) = 0;
+  // === A water heater's card ===
 
   /// @brief The range a water heater's target is encoded over, which its card offers.
   /// @details The range of the heater's target row (ADR 0110), a fact of its model.
@@ -285,18 +283,6 @@ class HubHeatingPort {
   /// @param mode The mode.
   /// @return The name; nullptr for a mode the heater lacks and for an unknown device.
   [[nodiscard]] virtual const char *water_heater_mode_name(const std::string &device_id, DhwMode mode) const = 0;
-
-  /// @brief Set a water heater's operating mode.
-  /// @param device_id Hexadecimal node ID string.
-  /// @param mode Mode to select.
-  /// @return True when the device accepted it.
-  virtual bool set_water_heater_mode(const std::string &device_id, DhwMode mode) = 0;
-
-  /// @brief Start or end a water heater's away mode.
-  /// @param device_id Hexadecimal node ID string.
-  /// @param on Desired state.
-  /// @return True when the device accepted it.
-  virtual bool set_water_heater_away(const std::string &device_id, bool on) = 0;
 
  protected:
   HubHeatingPort() = default;

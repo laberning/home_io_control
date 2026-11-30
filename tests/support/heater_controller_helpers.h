@@ -7,6 +7,7 @@
 /// They work on a HeaterControllerFixture, so a test file names its subject and not the plumbing.
 
 #include "heater_controller.h"
+#include "proto_dhw.h"
 #include "proto_heating.h"
 #include "proto_heating_profiles.h"
 
@@ -16,6 +17,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace heater_controller_test {
@@ -41,6 +43,19 @@ inline IoDevice *make_water_heater(HeaterControllerFixture &fx) {
   IoDevice *dev = fx.add_device(config);
   EXPECT_NE(dev, nullptr);
   return dev;
+}
+
+/// Write a water heater's mode as the water heater entity's queued request does: one mode step through
+/// HeaterController::run_write(), which reads the target after the mode because the mode's row names it.
+/// @return true when the heater acknowledged the mode.
+inline bool write_water_heater_mode(HeaterController &controller, const std::string &device_id, DhwMode mode) {
+  bool accepted = false;
+  controller.run_write({device_id, {{.target = DeviceReading::HOT_WATER_MODE, .value = static_cast<float>(mode)}}},
+                       [&accepted](const HeaterWriteReport &report) {
+                         if (report.kind == HeaterWriteReportKind::STEP)
+                           accepted = report.result == HeaterWriteStepResult::ACCEPTED;
+                       });
+  return accepted;
 }
 
 inline IoDevice *make_cover(HeaterControllerFixture &fx) { return fx.add_device_of_kind(DeviceType::ROLLER_SHUTTER); }
