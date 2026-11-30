@@ -113,7 +113,8 @@ Numbers are stable identifiers, not a reading order. Grouped by theme:
 | # | Decision | In short |
 |---|---|---|
 | [0008](0008-io-device-id-config-key-naming.md) | `io_device_id`, not `device_id` | ESPHome reserves `device_id`; protocol keys take an `io_` prefix |
-| [0009](0009-companion-entity-ids-declared-at-schema-time.md) | Companion IDs declared at validation | Late-created IDs are silently dropped at runtime |
+| [0009](0009-companion-entity-ids-declared-at-schema-time.md) | Companion IDs declared at validation (amended by 0136) | Late-created IDs are silently dropped at runtime |
+| [0136](0136-a-generated-entity-declares-every-id-it-needs-and-is-created-in-one-place.md) | A generated entity declares every ID it needs, and is created in one place (amends 0009) | `generated_entities.py` declares the entity ID and, with `mqtt:`, the ID of its MQTT part (class read from ESPHome's schema) and creates the entity; every codegen module uses it; generated entities set `trigger_on_initial_state` where the schema offers it |
 | [0015](0015-table-driven-tuning-registry-with-a-sync-gate.md) | Table-driven tuning registry | Python and C++ stay hand-written, a build gate catches drift |
 | [0018](0018-yaml-is-the-source-of-truth-hub-persists-nothing.md) | YAML is the only source of truth | The hub persists nothing; pairing ends in paste-and-reflash |
 | [0019](0019-declare-what-the-protocol-cannot-report.md) | Declare, don't guess | Undetectable capabilities are YAML options, not inferences |
@@ -318,6 +319,7 @@ Every record, in number order (the tables above group them by theme).
 - [ADR 0133: Pairing and the key pull open their sessions through channel access](0133-pairing-and-the-key-pull-open-their-sessions-through-channel-access.md)
 - [ADR 0134: The component supports ESPHome 2026.6 and newer](0134-the-component-supports-esphome-2026-6-and-newer.md)
 - [ADR 0135: A radio may have no reading, and an attempt without one fails](0135-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)
+- [ADR 0136: A generated entity declares every ID it needs, and is created in one place](0136-a-generated-entity-declares-every-id-it-needs-and-is-created-in-one-place.md)
 <!-- /doxygen-subpages -->
 
 ## Writing a new one

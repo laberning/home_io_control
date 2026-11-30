@@ -29,6 +29,7 @@ from esphome.const import (
 )
 from esphome.core import ID
 
+from .generated_entities import create_generated_entity, declare_generated_entity
 from .hub_names import (
     CONF_BUTTON_IDS,
     CONF_COMMANDS,
@@ -702,42 +703,23 @@ def _inject_identity_entity_ids(identity):
     against these IDs and cannot do that against IDs they can't predict.
     """
     identity_id = identity[CONF_ID]
+    # One dict of IDs per command, so the command keys hold nothing else (with `mqtt:` a button has two IDs).
     identity[CONF_BUTTON_IDS] = {
-        command: ID(
-            f"{identity_id}_{command}",
-            is_declaration=True,
-            type=IOHomeOneWayCommandButton,
-        )
+        command: declare_generated_entity({}, CONF_ID, f"{identity_id}_{command}", IOHomeOneWayCommandButton)
         for command in identity[CONF_COMMANDS]
     }
-    identity[CONF_LAST_COMMAND_SENSOR_ID] = ID(
-        f"{identity_id}_last_1w_command",
-        is_declaration=True,
-        type=IOHomeOneWayLastCommandTextSensor,
+    declare_generated_entity(
+        identity, CONF_LAST_COMMAND_SENSOR_ID, f"{identity_id}_last_1w_command", IOHomeOneWayLastCommandTextSensor
     )
     if identity[CONF_ENROLLMENT]:
-        identity[CONF_ENROLL_BUTTON_ID] = ID(
-            f"{identity_id}_enroll",
-            is_declaration=True,
-            type=IOHomeOneWayEnrollButton,
-        )
+        declare_generated_entity(identity, CONF_ENROLL_BUTTON_ID, f"{identity_id}_enroll", IOHomeOneWayEnrollButton)
     if CONF_COVER in identity:
-        identity[CONF_COVER_ENTITY_ID] = ID(
-            f"{identity_id}_cover",
-            is_declaration=True,
-            type=IOHomeOneWayCover,
-        )
+        declare_generated_entity(identity, CONF_COVER_ENTITY_ID, f"{identity_id}_cover", IOHomeOneWayCover)
     if CONF_LIGHT in identity:
-        identity[CONF_LIGHT_ENTITY_ID] = ID(
-            f"{identity_id}_light",
-            is_declaration=True,
-            type=IOHomeOneWayLight,
-        )
-        identity[CONF_LIGHT_STATE_ID] = ID(
-            f"{identity_id}_light_state",
-            is_declaration=True,
-            type=light_component.LightState,
-        )
+        # A light is two objects in ESPHome: the state, which is the entity and gets the MQTT part, and the output,
+        # which is the component's own class and no entity.
+        identity[CONF_LIGHT_ENTITY_ID] = ID(f"{identity_id}_light", is_declaration=True, type=IOHomeOneWayLight)
+        declare_generated_entity(identity, CONF_LIGHT_STATE_ID, f"{identity_id}_light_state", light_component.LightState)
         if identity.get(CONF_DIMMABLE) and _light_has_gamma_table():
             identity[CONF_LIGHT_GAMMA_TABLE_ID] = ID(
                 f"{identity_id}_light_gamma_table",
@@ -917,11 +899,23 @@ def _cover_device_class(identity):
     return {CONF_DEVICE_CLASS: default} if default is not None else {}
 
 
-async def create_oneway_controller_entities(identity, var):
-    """Create one identity's command buttons and its "Last 1W Command" diagnostic sensor.
+async def _new_oneway_light(light_config):
+    """Create a one-way light's output and register it as a light; the output is the object the hub binds.
 
-    Same normalization as create_hub_arming_switch() (hub_entities.py): run a bare {id, name}
-    dict through the platform's own schema so it carries the entity/component defaults register_*() require.
+    A light is two objects in ESPHome: the state, which is the entity (its ID is `light_config[CONF_ID]`), and the
+    output, the component's own class (`CONF_OUTPUT_ID`). The shared create step takes this as the kind's `new_*()`.
+    """
+    output = cg.new_Pvariable(light_config[CONF_OUTPUT_ID])
+    await light_component.register_light(output, light_config)
+    return output
+
+
+async def create_oneway_controller_entities(identity, var):
+    """Create one identity's command buttons, its "Last 1W Command" diagnostic sensor and, where it has them, its
+    cover, light and enrollment button; each is bound to the hub and to the identity.
+
+    Every entity is created by create_generated_entity() (generated_entities.py) from the IDs declared during
+    validation.
 
     Entity names derive from the identity handle and the command ("awning_remote" + "open" ->
     "Awning Remote Open"), mirroring how the cover's favourite/vent companions derive theirs. The
@@ -930,49 +924,43 @@ async def create_oneway_controller_entities(identity, var):
     """
     friendly_identity = identity[CONF_ID].replace("_", " ").title()
 
-    for command, button_id in identity[CONF_BUTTON_IDS].items():
-        entity_config = button_component.button_schema(
-            IOHomeOneWayCommandButton,
-        ).extend(cv.COMPONENT_SCHEMA)(
-            {
-                CONF_ID: button_id,
-                CONF_NAME: f"{friendly_identity} {command.replace('_', ' ').title()}",
-            }
+    for command in identity[CONF_COMMANDS]:
+        entity = await create_generated_entity(
+            identity[CONF_BUTTON_IDS][command],
+            CONF_ID,
+            var,
+            schema=button_component.button_schema(IOHomeOneWayCommandButton),
+            new_entity=button_component.new_button,
+            values={CONF_NAME: f"{friendly_identity} {command.replace('_', ' ').title()}"},
         )
-        entity = await button_component.new_button(entity_config)
-        await cg.register_component(entity, entity_config)
-        cg.add(entity.set_parent(var))
         cg.add(entity.set_controller_id(identity[CONF_ID]))
         cg.add(entity.set_action(ONEWAY_COMMANDS[command]))
 
     # Always created, even with no buttons: an identity driven only by the
     # `oneway_set_position` action still needs somewhere to show what it sent, and with no reply
     # frame this sensor is the only place that can ever appear.
-    sensor_config = text_sensor_component.text_sensor_schema(
-        IOHomeOneWayLastCommandTextSensor,
-        entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
-    ).extend(cv.COMPONENT_SCHEMA)(
-        {
-            CONF_ID: identity[CONF_LAST_COMMAND_SENSOR_ID],
-            CONF_NAME: f"{friendly_identity} Last 1W Command",
-        }
+    sensor = await create_generated_entity(
+        identity,
+        CONF_LAST_COMMAND_SENSOR_ID,
+        var,
+        schema=text_sensor_component.text_sensor_schema(
+            IOHomeOneWayLastCommandTextSensor,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
+        new_entity=text_sensor_component.new_text_sensor,
+        values={CONF_NAME: f"{friendly_identity} Last 1W Command"},
     )
-    sensor = await text_sensor_component.new_text_sensor(sensor_config)
-    await cg.register_component(sensor, sensor_config)
-    cg.add(sensor.set_parent(var))
     cg.add(sensor.set_controller_id(identity[CONF_ID]))
 
     if CONF_COVER in identity:
-        cover_config = cover_component.cover_schema(IOHomeOneWayCover).extend(cv.COMPONENT_SCHEMA)(
-            {
-                CONF_ID: identity[CONF_COVER_ENTITY_ID],
-                CONF_NAME: identity[CONF_COVER],
-                **_cover_device_class(identity),
-            }
+        cover_entity = await create_generated_entity(
+            identity,
+            CONF_COVER_ENTITY_ID,
+            var,
+            schema=cover_component.cover_schema(IOHomeOneWayCover),
+            new_entity=cover_component.new_cover,
+            values={CONF_NAME: identity[CONF_COVER], **_cover_device_class(identity)},
         )
-        cover_entity = await cover_component.new_cover(cover_config)
-        await cg.register_component(cover_entity, cover_config)
-        cg.add(cover_entity.set_parent(var))
         cg.add(cover_entity.set_controller_id(identity[CONF_ID]))
         for sender in identity[CONF_FOLLOWS]:
             cg.add(cover_entity.add_follow(sender))
@@ -989,11 +977,10 @@ async def create_oneway_controller_entities(identity, var):
     if CONF_LIGHT in identity:
         light_type = light_component.LightType.BRIGHTNESS_ONLY if identity.get(CONF_DIMMABLE) else light_component.LightType.BINARY
         light_values = {
-            CONF_ID: identity[CONF_LIGHT_STATE_ID],
             CONF_OUTPUT_ID: identity[CONF_LIGHT_ENTITY_ID],
             CONF_NAME: identity[CONF_LIGHT],
         }
-        light_schema = light_component.light_schema(IOHomeOneWayLight, light_type).extend(cv.COMPONENT_SCHEMA)
+        light_schema = light_component.light_schema(IOHomeOneWayLight, light_type)
         if identity.get(CONF_DIMMABLE):
             # The device fades by itself; an ESPHome transition would send a stream of commands, so the default is
             # the two-way light's.
@@ -1003,11 +990,14 @@ async def create_oneway_controller_entities(identity, var):
             # one is built here, so it passes the ID declared at validation (only where ESPHome has gamma tables,
             # see _light_has_gamma_table()). The output ignores gamma (it sends the linear value).
             light_values[light_component.CONF_GAMMA_TABLE_ID] = identity[CONF_LIGHT_GAMMA_TABLE_ID]
-        light_config = light_schema(light_values)
-        light_entity = cg.new_Pvariable(light_config[CONF_OUTPUT_ID])
-        await cg.register_component(light_entity, light_config)
-        await light_component.register_light(light_entity, light_config)
-        cg.add(light_entity.set_parent(var))
+        light_entity = await create_generated_entity(
+            identity,
+            CONF_LIGHT_STATE_ID,
+            var,
+            schema=light_schema,
+            new_entity=_new_oneway_light,
+            values=light_values,
+        )
         cg.add(light_entity.set_controller_id(identity[CONF_ID]))
         cg.add(light_entity.set_dimmable(bool(identity.get(CONF_DIMMABLE))))
         for sender in identity[CONF_FOLLOWS]:
@@ -1033,16 +1023,15 @@ async def create_oneway_controller_entities(identity, var):
         # hub. Un-enrollment (`0x39`, the `oneway_remove_controller` action) reverses it only while
         # the receiver is in its programming window, confirmed on one receiver so far -- see that
         # action's own doxygen (management_actions.h).
-        enroll_config = button_component.button_schema(
-            IOHomeOneWayEnrollButton,
-            entity_category=ENTITY_CATEGORY_CONFIG,
-        ).extend(cv.COMPONENT_SCHEMA)(
-            {
-                CONF_ID: identity[CONF_ENROLL_BUTTON_ID],
-                CONF_NAME: f"{friendly_identity} Enroll 1W Controller",
-            }
+        enroll_entity = await create_generated_entity(
+            identity,
+            CONF_ENROLL_BUTTON_ID,
+            var,
+            schema=button_component.button_schema(
+                IOHomeOneWayEnrollButton,
+                entity_category=ENTITY_CATEGORY_CONFIG,
+            ),
+            new_entity=button_component.new_button,
+            values={CONF_NAME: f"{friendly_identity} Enroll 1W Controller"},
         )
-        enroll_entity = await button_component.new_button(enroll_config)
-        await cg.register_component(enroll_entity, enroll_config)
-        cg.add(enroll_entity.set_parent(var))
         cg.add(enroll_entity.set_controller_id(identity[CONF_ID]))
