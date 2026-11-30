@@ -297,18 +297,19 @@ IOHomeControlComponent::RequestResult IOHomeControlComponent::exchange_and_recor
 
 // Execute an authenticated request and, on a reply, feed it back through the normal inbound status
 // parser so all state normalization stays in one place.
-bool IOHomeControlComponent::execute_request_and_update_(const std::string &device_id, const IoFrame &request,
-                                                         bool warn_on_no_response, uint32_t retry_after_fail_ms,
-                                                         const decisions::AttemptRequest &attempts) {
+CommandAnswer IOHomeControlComponent::exchange_and_update_(const std::string &device_id, const IoFrame &request,
+                                                           bool warn_on_no_response, uint32_t retry_after_fail_ms,
+                                                           const decisions::AttemptRequest &attempts) {
   IoFrame response;
   switch (
       this->exchange_and_record_(device_id, request, response, {warn_on_no_response, retry_after_fail_ms, attempts})) {
     case RequestResult::FAILED:
     case RequestResult::ACCEPTED_NO_PAYLOAD:
+      return {};
     case RequestResult::ERROR_REPLY:
-      return false;
+      return {CommandAnswer::Kind::REFUSED, response.data_len > 0 ? response.data[0] : uint8_t{0}};
     case RequestResult::UNCONFIRMED:
-      return true;
+      return {CommandAnswer::Kind::UNCONFIRMED};
     case RequestResult::REPLY:
       break;
   }
@@ -322,7 +323,13 @@ bool IOHomeControlComponent::execute_request_and_update_(const std::string &devi
     if (IoDevice *dev = this->registry_.get(device_id); dev != nullptr)
       detail::log_execute_result_code(*dev, device_id, request, response.data[0]);
   }
-  return true;
+  return {CommandAnswer::Kind::TAKEN};
+}
+
+bool IOHomeControlComponent::execute_request_and_update_(const std::string &device_id, const IoFrame &request,
+                                                         bool warn_on_no_response, uint32_t retry_after_fail_ms,
+                                                         const decisions::AttemptRequest &attempts) {
+  return this->exchange_and_update_(device_id, request, warn_on_no_response, retry_after_fail_ms, attempts).accepted();
 }
 
 bool IOHomeControlComponent::handle_error_response_(const std::string &device_id, const IoFrame &request,
@@ -347,16 +354,16 @@ bool IOHomeControlComponent::handle_error_response_(const std::string &device_id
   return false;
 }
 
-bool IOHomeControlComponent::run_execute_operation_(const std::string &device_id, const ExecuteRequestSpec &spec,
-                                                    const std::function<bool(const IoDevice &)> &accepts,
-                                                    const char *rejection_profile,
-                                                    const std::function<bool(IoFrame &, const IoDevice &)> &build) {
-  // Every false return means this command will not happen: an unregistered or not-yet-initialized
+CommandAnswer IOHomeControlComponent::run_execute_operation_(
+    const std::string &device_id, const ExecuteRequestSpec &spec, const std::function<bool(const IoDevice &)> &accepts,
+    const char *rejection_profile, const std::function<bool(IoFrame &, const IoDevice &)> &build) {
+  // Every answer that is not accepted() means this command will not happen: an unregistered or not-yet-initialized
   // device, a profile guard rejection, a builder failure, or an exchange that ended with no valid
   // response or an explicit CMD_ERROR_RESP. In all of them the prediction the entity applied at
   // control() time must be withdrawn, or the Home Assistant cover animates a movement that is not
   // occurring — indefinitely, since only a frame from the device can settle it.
-  const bool accepted = this->try_execute_operation_(device_id, spec, accepts, rejection_profile, build);
+  const CommandAnswer answer = this->try_execute_operation_(device_id, spec, accepts, rejection_profile, build);
+  const bool accepted = answer.accepted();
   if (accepted && spec.settle_as_stop) {
     this->registry_.confirm_optimistic_stop(device_id);
     // The moving evidence is left to the STOP's own ack (apply_private_response_status()): a motor
@@ -373,23 +380,22 @@ bool IOHomeControlComponent::run_execute_operation_(const std::string &device_id
   } else {
     this->registry_.rollback_optimistic(device_id, /*failed_stop=*/spec.settle_as_stop);
   }
-  return accepted;
+  return answer;
 }
 
-bool IOHomeControlComponent::try_execute_operation_(const std::string &device_id, const ExecuteRequestSpec &spec,
-                                                    const std::function<bool(const IoDevice &)> &accepts,
-                                                    const char *rejection_profile,
-                                                    const std::function<bool(IoFrame &, const IoDevice &)> &build) {
+CommandAnswer IOHomeControlComponent::try_execute_operation_(
+    const std::string &device_id, const ExecuteRequestSpec &spec, const std::function<bool(const IoDevice &)> &accepts,
+    const char *rejection_profile, const std::function<bool(IoFrame &, const IoDevice &)> &build) {
   auto *dev = this->get_device(device_id);
   if (dev == nullptr || !this->initialized_)
-    return false;
+    return {};
 
   // Once a device family is known, use the profile helpers to reject YAML/entity mismatches
   // before they hit the radio path. Unknown types still pass through so discovery and imported
   // devices keep working as before.
   if (!accepts(*dev)) {
     detail::log_rejected_operation(device_id, *dev, spec.action, rejection_profile);
-    return false;
+    return {};
   }
 
   this->begin_status_poll_tracking_(device_id, this->poll_policy_.get_interval(device_id));
@@ -400,19 +406,20 @@ bool IOHomeControlComponent::try_execute_operation_(const std::string &device_id
   IoFrame request;
   if (!build(request, *dev)) {
     this->poll_policy_.clear(device_id);
-    return false;
+    return {};
   }
   // A command whose copies have one effect takes the command plan (as many attempts as fit the
   // budget to a mains device); a stored-position or toggle-like command keeps today's three.
   const decisions::AttemptRequest attempts = decisions::is_repeat_safe_command(request)
                                                  ? decisions::AttemptRequest::of_kind(decisions::ReadKind::COMMAND)
                                                  : decisions::AttemptRequest{};
-  if (!this->execute_request_and_update_(device_id, request, true, 0, attempts)) {
+  const CommandAnswer answer = this->exchange_and_update_(device_id, request, true, 0, attempts);
+  if (!answer.accepted()) {
     this->schedule_background_poll_backoff_(device_id, this->exchange_engine_.get_debug().saw_challenge);
-    return false;
+    return answer;
   }
   this->arm_execute_confirmation_poll_(device_id, spec.settle_as_stop);
-  return true;
+  return answer;
 }
 
 bool IOHomeControlComponent::set_device_position(const std::string &device_id, uint8_t position) {
@@ -421,7 +428,7 @@ bool IOHomeControlComponent::set_device_position(const std::string &device_id, u
     return false;
   // action and rejection profile depend on this device's class and the requested value, so
   // resolve them here where dev is in scope; run_execute_operation_() re-checks dev/initialized_.
-  return this->run_execute_operation_(
+  const CommandAnswer answer = this->run_execute_operation_(
       device_id, {position_command_action(*dev, position), position == POS_STOP},
       [position](const IoDevice &d) { return detail::known_device_accepts_execute_position(d, position); },
       position_rejection_profile(*dev, position),
@@ -431,6 +438,7 @@ bool IOHomeControlComponent::set_device_position(const std::string &device_id, u
         return create_execute_position(request, this->node_id_, d.node_id, d.low_power, position,
                                        d.travel_speed == TravelSpeed::SILENT);
       });
+  return answer.accepted();
 }
 
 bool IOHomeControlComponent::execute_device_command_(const std::string &device_id, CoverCommand cmd) {
@@ -441,7 +449,7 @@ bool IOHomeControlComponent::execute_device_command_(const std::string &device_i
   char expected[EXECUTE_ACTION_BUF_SIZE] = "cover entity";
   if (named != nullptr)
     snprintf(expected, sizeof(expected), "cover with %s position", named->name);
-  return this->run_execute_operation_(
+  const CommandAnswer answer = this->run_execute_operation_(
       device_id, {cover_command_name(cmd), cmd == CoverCommand::STOP},
       [named](const IoDevice &d) {
         return detail::known_device_matches_entity_class(d, DeviceCapabilityClass::COVER) &&
@@ -464,73 +472,63 @@ bool IOHomeControlComponent::execute_device_command_(const std::string &device_i
                    : create_execute_main_parameter(request, this->node_id_, d.node_id, d.low_power, open_position,
                                                    /*force_open_priority=*/true);
       });
+  return answer.accepted();
 }
 
 bool IOHomeControlComponent::set_device_position_automatic(const std::string &device_id, uint8_t position) {
-  const IoDevice *dev = this->get_device(device_id);
-  if (dev == nullptr)
+  const IoDevice *target = this->get_device(device_id);
+  if (target == nullptr)
     return false;
-  const uint32_t result_at_before = dev->last_result_at_ms;
-  const uint16_t unconfirmed_before = dev->exchange_unconfirmed_count;
-  const bool accepted = this->run_execute_operation_(
+  const CommandAnswer answer = this->run_execute_operation_(
       device_id, {"automatic position", false},
-      [](const IoDevice &d) { return detail::known_device_matches_entity_class(d, DeviceCapabilityClass::COVER); },
-      "cover entity",
+      [position](const IoDevice &d) {
+        return detail::known_device_matches_entity_class(d, DeviceCapabilityClass::COVER) &&
+               detail::known_device_accepts_execute_position(d, position);
+      },
+      position_rejection_profile(*target, position),
       [this, position](IoFrame &request, const IoDevice &d) {
         return create_execute_position_automatic(request, this->node_id_, d.node_id, d.low_power, position,
                                                  sends_speed_block(d), d.travel_speed == TravelSpeed::SILENT);
       });
-  this->record_manual_mode_(device_id, accepted, result_at_before, unconfirmed_before);
-  return accepted;
+  if (const IoDevice *dev = this->get_device(device_id); dev != nullptr)
+    this->set_automation_lock_(device_id, decisions::automation_lock_after(dev->automation_lock, answer));
+  return answer.accepted();
 }
 
-void IOHomeControlComponent::record_manual_mode_(const std::string &device_id, bool accepted,
-                                                 uint32_t result_at_before, uint16_t unconfirmed_before) {
+void IOHomeControlComponent::set_automation_lock_(const std::string &device_id, AutomationLock lock) {
   IoDevice *dev = this->registry_.get(device_id);
-  if (dev == nullptr)
+  if (dev == nullptr || dev->automation_lock == lock)
     return;
-  ManualMode mode = ManualMode::UNKNOWN;
-  if (accepted && dev->exchange_unconfirmed_count != unconfirmed_before) {
-    // Challenged but never closed: the motor had the command, but whether our challenge answer reached it is not
-    // known. One that missed it neither moved nor refused, so this answer says nothing about the lock.
-    return;
-  }
-  if (accepted) {
-    mode = ManualMode::AUTO;
-  } else if (dev->last_result_at_ms != result_at_before && is_priority_lock_result(dev->last_result_code)) {
-    mode = ManualMode::MANUAL;
-  } else {
-    return;  // No answer, or a refusal for another reason: what the motor's lock is stays as it was.
-  }
-  if (mode != dev->manual_mode) {
-    ESP_LOGI(detail::TAG, "Device %s: manual mode %s", device_id.c_str(), mode == ManualMode::MANUAL ? "on" : "off");
-  }
-  dev->manual_mode = mode;
+  ESP_LOGI(detail::TAG, "Device %s: automation lock %s", device_id.c_str(),
+           lock == AutomationLock::LOCKED ? "on" : "off");
+  dev->automation_lock = lock;
   this->notify_device_update_(device_id);
 }
 
 bool IOHomeControlComponent::set_device_tilt(const std::string &device_id, uint8_t tilt_percent) {
   char action[EXECUTE_ACTION_BUF_SIZE];
   snprintf(action, sizeof(action), "tilt=%u%%", tilt_percent);
-  return this->run_execute_operation_(
+  const CommandAnswer answer = this->run_execute_operation_(
       device_id, {action, false}, [](const IoDevice &d) { return detail::known_device_accepts_execute_tilt(d); },
       "tilt-capable cover",
       [this, tilt_percent](IoFrame &request, const IoDevice &d) {
         return create_execute_tilt(request, this->node_id_, d.node_id, d.low_power, tilt_percent);
       });
+  return answer.accepted();
 }
 
 bool IOHomeControlComponent::set_device_position_and_tilt(const std::string &device_id, uint8_t position,
                                                           uint8_t tilt_percent) {
   char action[EXECUTE_ACTION_BUF_SIZE];
   snprintf(action, sizeof(action), "position=%u%% tilt=%u%%", position, tilt_percent);
-  return this->run_execute_operation_(
+  const CommandAnswer answer = this->run_execute_operation_(
       device_id, {action, false}, [](const IoDevice &d) { return detail::known_device_accepts_execute_tilt(d); },
       "tilt-capable cover",
       [this, position, tilt_percent](IoFrame &request, const IoDevice &d) {
         return create_execute_position_and_tilt(request, this->node_id_, d.node_id, d.low_power, position,
                                                 tilt_percent);
       });
+  return answer.accepted();
 }
 
 // A cover's status poll is a settling read (several attempts inside the exchange budget) when it

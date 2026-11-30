@@ -387,8 +387,8 @@ bool create_execute_stop_at_priority(IoFrame &f, const uint8_t *own, const uint8
                                      uint8_t level) {
   if (level < PRIORITY_PROBE_MIN_LEVEL || level > ACEI_LEVEL_AUTO_DEFAULT)
     return false;
-  // The low bits are the ones a TaHoma puts on its own commands to a cover (0x47 at level 2, 0xE7 at level 7),
-  // so only the level differs from what the cover sees from its own gateway.
+  // The low bits are those of captured commands at level 2 (0x47) and level 7 (0xE7), see
+  // PRIORITY_PROBE_ACEI_LOW_BITS, so a probe varies the level and nothing else.
   const auto acei = static_cast<uint8_t>((level << ACEI_LEVEL_SHIFT) | PRIORITY_PROBE_ACEI_LOW_BITS);
   return build_main_parameter_execute(f, own, dst, low_power, acei, POS_STOP, 0x00);
 }

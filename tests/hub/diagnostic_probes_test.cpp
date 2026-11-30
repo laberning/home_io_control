@@ -1671,14 +1671,14 @@ TEST(DiagnosticProbesSeam, ReplyGoesOnlyToTheInjectedCallsAndLeavesTheRecordAlon
 
 // --- execute_priority: a STOP at a chosen ACEI level ---
 
-TEST(HubManagement, ProbeDeviceExecutePriorityLevelSevenSendsTheTahomaAutomationByte) {
-  // A TaHoma's automation-level command carried ACEI 0xE7; a Somfy motor behind a Smoove Uno io on M
-  // refused it with ERROR_RESP FE 05. The probe sends a STOP with that byte and reports the answer raw.
+TEST(HubManagement, ProbeDeviceExecutePriorityLevelSevenSendsTheAutomationByte) {
+  // A Somfy motor behind a wired Smoove Uno io on M refuses a STOP at ACEI 0xE7 with ERROR_RESP FE 38
+  // (corpus somfy_smoove_am_exchange_priority_lock_sx1262). The probe reports the answer raw.
   TestableManagementComponent component;
   MockRadio radio;
   setup_component(component, radio);
   component.set_diagnostic_probes_enabled(true);
-  radio.queue_rx(frame_to_packet(make_error_response(component.node_id_, 0x05)));
+  radio.queue_rx(frame_to_packet(make_error_response(component.node_id_, RESULT_PRIORITY_LOCKED)));
 
   const auto result = component.management_actions_.probe_device("ABC123", "execute_priority", "7");
   ASSERT_TRUE(result.success) << result.message;
@@ -1686,10 +1686,10 @@ TEST(HubManagement, ProbeDeviceExecutePriorityLevelSevenSendsTheTahomaAutomation
   EXPECT_EQ(sent_frame_bytes(radio, 0), (std::vector<uint8_t>{0x4E, 0x00, 0xAB, 0xC1, 0x23, 0xC0, 0xFF, 0xEE, 0x00,
                                                               0x01, 0xE7, 0xD2, 0x00, 0x00, 0x00}));
   EXPECT_EQ(result.response_cmd, CMD_ERROR_RESP);
-  EXPECT_NE(result.response_hex.find("FE 05"), std::string::npos) << result.response_hex;
+  EXPECT_NE(result.response_hex.find("FE 38"), std::string::npos) << result.response_hex;
 }
 
-TEST(HubManagement, ProbeDeviceExecutePriorityLevelTwoSendsTheTahomaUserByte) {
+TEST(HubManagement, ProbeDeviceExecutePriorityLevelTwoSendsTheUserHighByte) {
   TestableManagementComponent component;
   MockRadio radio;
   setup_component(component, radio);

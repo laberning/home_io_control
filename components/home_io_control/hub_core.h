@@ -41,6 +41,7 @@
 #include "hub_exchange.h"
 #include "decisions_oneway.h"
 #include "decisions_attempts.h"
+#include "decisions_automation_lock.h"
 #include "decisions_status.h"
 #include "hub_pairing.h"
 #include "device_registry.h"
@@ -658,11 +659,12 @@ class IOHomeControlComponent : public Component,
   ///         device_feature::LEVELS): nothing is sent and the optimistic target is withdrawn.
   bool set_device_position(const std::string &device_id, uint8_t position);
   /// Send a position move at automation priority (AUTOMATIC_EXECUTE_ACEI) and record the motor's answer in
-  /// IoDevice::manual_mode: taken is AUTO, refused with PRIORITY_LOCKED is MANUAL. A refusal withdraws nothing on
-  /// the device and shows on the Active Issue sensor, like any refused command.
+  /// IoDevice::automation_lock (decisions::automation_lock_after()). A refusal withdraws nothing on the device and
+  /// shows on the Active Issue sensor, like any refused command.
   /// @param device_id Target device ID.
   /// @param position Desired position, 0–100 (IO scale: 0 = open).
-  /// @return true if the device took the command; false otherwise.
+  /// @return true if the command counts as delivered (CommandAnswer::accepted()); false otherwise, including a
+  ///         position the device's features do not accept (nothing is sent, as in set_device_position()).
   bool set_device_position_automatic(const std::string &device_id, uint8_t position);
   /// Send a tilt command to a tilt‑capable cover.
   /// @param device_id Target device ID.
@@ -817,7 +819,12 @@ class IOHomeControlComponent : public Component,
   /// @return true if the hub is initialized, the device is registered, and the command matches
   ///         its capability class (so the command was enqueued); false otherwise.
   bool queue_device_command(const std::string &device_id, CoverCommand cmd) override;
-  bool queue_set_device_position_automatic(const std::string &device_id, uint8_t position) override;
+  /// @brief Queue a position move at automation priority (set_device_position_automatic()); returns immediately,
+  /// executed in loop(). Called by the management action only, so it is not part of HubDevicePort.
+  /// @param device_id Target device ID.
+  /// @param position Target position, 0–100 (IO scale: 0 = open).
+  /// @return True when queued: the hub is running and the device is a declared cover.
+  bool queue_set_device_position_automatic(const std::string &device_id, uint8_t position);
   /// @brief Queue an async tilt update; returns immediately, executed in loop().
   ///
   /// If a pending SET_POSITION operation for the same device is already in the queue, the two are
@@ -1271,6 +1278,11 @@ class IOHomeControlComponent : public Component,
 
   /// Shared request/response helper for high-level operations: exchange_and_record_() plus
   /// update_device_status_() on a reply.
+  /// @return How the request ended, see CommandAnswer. The parameters are execute_request_and_update_()'s.
+  CommandAnswer exchange_and_update_(const std::string &device_id, const IoFrame &request, bool warn_on_no_response,
+                                     uint32_t retry_after_fail_ms, const decisions::AttemptRequest &attempts);
+
+  /// exchange_and_update_() for callers that only ask whether the request was answered.
   /// @param device_id Target device ID.
   /// @param request Outbound request frame.
   /// @param warn_on_no_response If true, logs a warning when no response is received.
@@ -1299,10 +1311,11 @@ class IOHomeControlComponent : public Component,
   /// @param accepts Capability guard; returns false to reject the operation for this device.
   /// @param rejection_profile Expected-profile label for the rejection log.
   /// @param build Fills the request frame from the resolved device; returns false on failure.
-  /// @return true when the exchange succeeded and the settle poll was armed.
-  bool run_execute_operation_(const std::string &device_id, const ExecuteRequestSpec &spec,
-                              const std::function<bool(const IoDevice &)> &accepts, const char *rejection_profile,
-                              const std::function<bool(IoFrame &, const IoDevice &)> &build);
+  /// @return How the command ended; accepted() when the exchange succeeded and the settle poll was armed.
+  CommandAnswer run_execute_operation_(const std::string &device_id, const ExecuteRequestSpec &spec,
+                                       const std::function<bool(const IoDevice &)> &accepts,
+                                       const char *rejection_profile,
+                                       const std::function<bool(IoFrame &, const IoDevice &)> &build);
 
   /// Shared skeleton for the four execute-family operations (position, named command, tilt,
   /// position+tilt): device lookup + initialized guard, capability guard, poll-tracking start,
@@ -1314,10 +1327,11 @@ class IOHomeControlComponent : public Component,
   /// @param accepts Capability guard; returns false to reject the operation for this device.
   /// @param rejection_profile Expected-profile label for the rejection log.
   /// @param build Fills the request frame from the resolved device; returns false on failure.
-  /// @return true when the exchange succeeded and the settle poll was armed.
-  bool try_execute_operation_(const std::string &device_id, const ExecuteRequestSpec &spec,
-                              const std::function<bool(const IoDevice &)> &accepts, const char *rejection_profile,
-                              const std::function<bool(IoFrame &, const IoDevice &)> &build);
+  /// @return How the command ended; accepted() when the exchange succeeded and the settle poll was armed.
+  CommandAnswer try_execute_operation_(const std::string &device_id, const ExecuteRequestSpec &spec,
+                                       const std::function<bool(const IoDevice &)> &accepts,
+                                       const char *rejection_profile,
+                                       const std::function<bool(IoFrame &, const IoDevice &)> &build);
 
   /// Attempts for a cover's status read: its read kind (a settling read or a look at a busy device,
   /// decisions::scheduled_poll_read_kind()), consuming the poll's STOP and confirming-read marks.
@@ -1335,20 +1349,14 @@ class IOHomeControlComponent : public Component,
   /// @return true if device acknowledged; false otherwise, including a named position the device's
   ///         features lack (nothing is sent).
   bool execute_device_command_(const std::string &device_id, CoverCommand cmd);
-  /// Record the answer to a command at automation priority in IoDevice::manual_mode and notify subscribers.
+  /// Set IoDevice::automation_lock and notify subscribers; nothing happens when it already has that value.
   /// @param device_id Target device ID.
-  /// @param accepted True when the device took the command.
-  /// @param result_at_before IoDevice::last_result_at_ms before the exchange, so a refusal recorded by this
-  ///        exchange is told apart from an older one.
-  /// @param unconfirmed_before IoDevice::exchange_unconfirmed_count before the exchange: a command accepted
-  ///        without a closing reply says nothing about the lock, since a motor that never got our challenge
-  ///        answer neither moved nor refused.
-  void record_manual_mode_(const std::string &device_id, bool accepted, uint32_t result_at_before,
-                           uint16_t unconfirmed_before);
-  /// Set the manual mode of the covers a heard A/M switch flip reaches (its `linked_remotes` covers) to the flip's
-  /// state. Does nothing for a frame that is not an A/M report.
+  /// @param lock The new value.
+  void set_automation_lock_(const std::string &device_id, AutomationLock lock);
+  /// Let the automation lock of the covers a heard A/M switch reaches (its `linked_remotes` covers) follow its flip
+  /// (decisions::automation_lock_after()).
   /// @param info The decoded 1W frame.
-  /// @param devices The covers the sender is linked to.
+  /// @param devices The devices the sender is linked to.
   void apply_mode_switch_(const OneWayFrameInfo &info, const std::vector<std::string> &devices);
   /// Shared bookkeeping for every 1W transmit: mark the radio busy for the duration of `send`,
   /// then record it as 1W activity so background polls back off for it exactly as they do for a

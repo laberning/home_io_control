@@ -109,9 +109,9 @@ class ManagementActions {
 
   /// @brief Queue a position move at automation priority (level 7).
   ///
-  /// The move an automation sends: a motor whose wired A/M switch is on M refuses it with PRIORITY_LOCKED, the
-  /// Active Issue sensor shows that, and a `Manual Mode` sensor turns on. The cover entity's own moves keep the
-  /// normal priority and still go through, as a manufacturer app's "send anyway" does.
+  /// The move an automation sends: a motor that something has locked at a higher priority (a wired A/M switch on M,
+  /// for example) refuses it with PRIORITY_LOCKED, the Active Issue sensor shows that, and an `Automation Locked`
+  /// sensor turns on. The cover entity's own moves keep the normal priority.
   /// @param device_id Target cover's node ID.
   /// @param position Percent open as Home Assistant counts it, "0" (closed) to "100" (open).
   /// @return The action result.

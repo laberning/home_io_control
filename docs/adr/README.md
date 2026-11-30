@@ -61,6 +61,7 @@ Numbers are stable identifiers, not a reading order. Grouped by theme:
 | [0006](0006-management-actions-as-native-api-actions.md) | Admin ops as native API actions | Rarely-used operations get no permanent entity |
 | [0093](0093-identify-asks-for-the-devices-own-wink-time.md) | Identify asks for the device's own wink time | `0x1E` carries a wink time (public KLF 200 table 194): default 254, the actuator's own; `identify_device_for` sends 1-253 s or 0 to stop; 255 never sent |
 | [0016](0016-sender-events-are-opt-in-by-allowlist.md) | Sender events are opt-in | The radio has no ownership marker, so nothing fires until named |
+| [0138](0138-a-move-at-automation-priority-is-an-action-of-its-own.md) | A move at automation priority is an action of its own | `set_position_automatic` moves a cover at level 7, the entity keeps level 3; the hub polls no lock; an Automation Locked sensor follows the answers and heard A/M flips; only a closed exchange counts |
 | [0017](0017-device-poll-hint-shortens-but-never-stretches.md) | Poll hint shortens, never stretches | The configured interval is a ceiling, not a target |
 | [0024](0024-diagnostic-probes-gated-and-isolated-from-the-status-decoder.md) | Diagnostic probes, gated and isolated (amended by 0060, 0062, 0063, 0072) | Undecoded opcodes only reach paired devices behind an opted-in config, and can never reach the status decoder |
 | [0030](0030-predictions-are-kept-apart-from-observations.md) | Predictions are kept apart from observations | An optimistic guess lives in its own overlay, withdrawn on failure and superseded per-axis by real data — never written into a reported field |
@@ -318,6 +319,7 @@ Every record, in number order (the tables above group them by theme).
 - [ADR 0133: Pairing and the key pull open their sessions through channel access](0133-pairing-and-the-key-pull-open-their-sessions-through-channel-access.md)
 - [ADR 0134: The component supports ESPHome 2026.6 and newer](0134-the-component-supports-esphome-2026-6-and-newer.md)
 - [ADR 0135: A radio may have no reading, and an attempt without one fails](0135-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)
+- [ADR 0138: A move at automation priority is an action of its own](0138-a-move-at-automation-priority-is-an-action-of-its-own.md)
 <!-- /doxygen-subpages -->
 
 ## Writing a new one

@@ -583,21 +583,13 @@ void IOHomeControlComponent::follow_linked_remote_press_(const OneWayFrameInfo &
 }
 
 void IOHomeControlComponent::apply_mode_switch_(const OneWayFrameInfo &info, const std::vector<std::string> &devices) {
-  // A flip of an A/M switch's slider: the motors it is paired to lock (M) or unlock (A) right now, so the linked
-  // covers' manual mode follows at once instead of at their next check. A state byte not seen before changes nothing.
-  if (info.mode_switch != OneWayModeSwitch::AUTO && info.mode_switch != OneWayModeSwitch::MANUAL)
-    return;
-  const ManualMode mode = info.mode_switch == OneWayModeSwitch::MANUAL ? ManualMode::MANUAL : ManualMode::AUTO;
+  // Whoever flipped the switch locked or freed the motors it is paired to right now, so the linked covers follow at
+  // once instead of at the next answer to a command at automation priority.
   for (const auto &device_id : devices) {
-    IoDevice *dev = this->registry_.get(device_id);
+    const IoDevice *dev = this->registry_.get(device_id);
     if (dev == nullptr || !detail::known_device_matches_entity_class(*dev, DeviceCapabilityClass::COVER))
       continue;
-    if (dev->manual_mode != mode) {
-      ESP_LOGI(detail::TAG, "Device %s: manual mode %s (A/M switch %s)", device_id.c_str(),
-               mode == ManualMode::MANUAL ? "on" : "off", node_id_to_string(info.src).c_str());
-    }
-    dev->manual_mode = mode;
-    this->notify_device_update_(device_id);
+    this->set_automation_lock_(device_id, decisions::automation_lock_after(dev->automation_lock, info.mode_switch));
   }
 }
 

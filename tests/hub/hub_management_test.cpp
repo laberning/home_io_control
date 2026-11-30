@@ -2238,10 +2238,11 @@ TEST(HubManagement, TheCommandAfterOneWaySetSequenceCarriesTheNewNumber) {
   esphome::test_preferences::wipe();
 }
 
-// --- set_position_automatic and the manual mode check ---
+// --- set_position_automatic and the automation lock ---
 
 namespace {
-/// The status a resting Somfy motor answered the hub's automation-level STOP with (21:56:58, Smoove Uno io on A).
+/// The status a resting Somfy motor answered the hub's automation-level STOP with (wired Smoove Uno io on A, corpus
+/// somfy_smoove_am_exchange_priority_lock_sx1262).
 IoFrame make_resting_status_reply(const uint8_t dst[3]) {
   const uint8_t device[3] = {0xAB, 0xC1, 0x23};
   return test::make_device_reply(dst, CMD_PRIVATE_RESP,
@@ -2291,8 +2292,8 @@ TEST(HubManagement, SetPositionAutomaticRejectsABadPositionAndANonCover) {
   EXPECT_TRUE(component.op_queue_.empty());
 }
 
-TEST(HubManagement, AutomaticPositionRefusedWithPriorityLockedTurnsManualModeOn) {
-  // The wired A/M switch on M: the motor answered FE 38 (21:57:30).
+TEST(HubManagement, AutomaticPositionRefusedWithPriorityLockedSetsTheAutomationLock) {
+  // The wired A/M switch on M: the motor answers FE 38 (corpus somfy_smoove_am_exchange_priority_lock_sx1262).
   TestableManagementComponent component;
   MockRadio radio;
   setup_component(component, radio);
@@ -2300,21 +2301,21 @@ TEST(HubManagement, AutomaticPositionRefusedWithPriorityLockedTurnsManualModeOn)
 
   EXPECT_FALSE(component.set_device_position_automatic("ABC123", 100));
   EXPECT_EQ(first_sent_acei(radio), AUTOMATIC_EXECUTE_ACEI);
-  EXPECT_EQ(component.get_device("ABC123")->manual_mode, ManualMode::MANUAL);
+  EXPECT_EQ(component.get_device("ABC123")->automation_lock, AutomationLock::LOCKED);
 }
 
-TEST(HubManagement, AutomaticPositionTakenTurnsManualModeOff) {
+TEST(HubManagement, AutomaticPositionTakenClearsTheAutomationLock) {
   TestableManagementComponent component;
   MockRadio radio;
   setup_component(component, radio);
-  component.get_device("ABC123")->manual_mode = ManualMode::MANUAL;
+  component.get_device("ABC123")->automation_lock = AutomationLock::LOCKED;
   radio.queue_rx(frame_to_packet(make_resting_status_reply(component.node_id_)));
 
   EXPECT_TRUE(component.set_device_position_automatic("ABC123", 0));
-  EXPECT_EQ(component.get_device("ABC123")->manual_mode, ManualMode::AUTO);
+  EXPECT_EQ(component.get_device("ABC123")->automation_lock, AutomationLock::FREE);
 }
 
-TEST(HubManagement, AutomaticPositionAcceptedWithoutAClosingReplyKeepsManualMode) {
+TEST(HubManagement, AutomaticPositionAcceptedWithoutAClosingReplyKeepsTheAutomationLock) {
   // A schedule's burst of commands: the motor challenged, the closing reply never came, and the motor never moved.
   // Our challenge answer may never have reached it, so it neither took nor refused the command.
   esphome::test_clock::ManualClock clock(50000);
@@ -2322,7 +2323,7 @@ TEST(HubManagement, AutomaticPositionAcceptedWithoutAClosingReplyKeepsManualMode
   MockRadio radio;
   setup_component(component, radio);
   auto *dev = component.get_device("ABC123");
-  dev->manual_mode = ManualMode::MANUAL;
+  dev->automation_lock = AutomationLock::LOCKED;
   IoFrame challenge{};
   init_frame(challenge, true, false, false, false);
   set_dst(challenge, component.node_id_);
@@ -2333,15 +2334,29 @@ TEST(HubManagement, AutomaticPositionAcceptedWithoutAClosingReplyKeepsManualMode
 
   EXPECT_TRUE(component.set_device_position_automatic("ABC123", 0)) << "an unconfirmed EXECUTE still counts as taken";
   EXPECT_EQ(dev->exchange_unconfirmed_count, 1u);
-  EXPECT_EQ(dev->manual_mode, ManualMode::MANUAL);
+  EXPECT_EQ(dev->automation_lock, AutomationLock::LOCKED);
 }
 
-TEST(HubManagement, AutomaticPositionRefusedForAnotherReasonKeepsManualMode) {
+TEST(HubManagement, AutomaticPositionRefusedForAnotherReasonKeepsTheAutomationLock) {
   TestableManagementComponent component;
   MockRadio radio;
   setup_component(component, radio);
   radio.queue_rx(frame_to_packet(make_error_response(component.node_id_, RESULT_COMMAND_UNKNOWN)));
 
   EXPECT_FALSE(component.set_device_position_automatic("ABC123", 0));
-  EXPECT_EQ(component.get_device("ABC123")->manual_mode, ManualMode::UNKNOWN);
+  EXPECT_EQ(component.get_device("ABC123")->automation_lock, AutomationLock::UNKNOWN);
+}
+
+TEST(HubManagement, AutomaticPositionWithoutAnAnswerKeepsTheAutomationLockAndItsOldRefusal) {
+  // An earlier refusal left PRIORITY_LOCKED on the record. A command nobody answers must not read it as its own answer.
+  esphome::test_clock::ManualClock clock(50000);
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  auto *dev = component.get_device("ABC123");
+  dev->last_result_code = RESULT_PRIORITY_LOCKED;
+  dev->automation_lock = AutomationLock::FREE;
+
+  EXPECT_FALSE(component.set_device_position_automatic("ABC123", 0));
+  EXPECT_EQ(dev->automation_lock, AutomationLock::FREE);
 }

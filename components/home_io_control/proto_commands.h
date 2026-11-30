@@ -147,14 +147,16 @@ bool create_execute_main_parameter(IoFrame &f, const uint8_t *own, const uint8_t
 /// protection levels a wind or rain sensor locks a device at; a probe never claims them.
 static constexpr uint8_t PRIORITY_PROBE_MIN_LEVEL = ACEI_LEVEL_USER_HIGH;
 /// @brief ACEI bits below the level that create_execute_stop_at_priority() sends: valid, extended field 3,
-/// service 0. A TaHoma's commands to a cover carry exactly these, at level 2 (`0x47`) and at level 7 (`0xE7`).
+/// service 0. Other controllers' captured commands carry exactly these at level 2 (`0x47`, a Smoove 1 A/M io, corpus
+/// `somfy_smoove_am_oneway_open_in_both_modes_sx1262`) and at level 7 (`0xE7`, a vendor bridge, corpus
+/// `thermor_pilot_wire_interface_exchange_heating_level_execute`).
 static constexpr uint8_t PRIORITY_PROBE_ACEI_LOW_BITS = 0x07;
 
 /// @brief Build a STOP EXECUTE (0x00) at a chosen ACEI priority level, for the `execute_priority` probe.
 ///
-/// A Somfy motor following an A/M switch on M refuses the hub's STOP at level 7 with RESULT_PRIORITY_LOCKED
-/// (`ERROR_RESP FE 38`) and takes it at level 2; on A it takes both. A STOP at a chosen level asks a resting cover
-/// that question without moving it.
+/// A Somfy motor behind a wired Smoove Uno io on M refuses the hub's STOP at level 7 with RESULT_PRIORITY_LOCKED
+/// (`ERROR_RESP FE 38`) and takes it at level 2; on A it takes level 7. A STOP at a chosen level asks a resting
+/// cover that question without moving it.
 /// @param f Output frame.
 /// @param own Controller's 3-byte node ID.
 /// @param dst Target device's 3-byte node ID.
@@ -163,9 +165,9 @@ static constexpr uint8_t PRIORITY_PROBE_ACEI_LOW_BITS = 0x07;
 /// @return true on success; false for a level outside that range.
 bool create_execute_stop_at_priority(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power, uint8_t level);
 
-/// @brief ACEI byte of a command sent at automation priority: level 7 (auto_default), low bits as a TaHoma sends
-/// them (`0xE7`). A motor whose wired A/M switch is on M refuses it with PRIORITY_LOCKED (`FE 38`) and takes the
-/// hub's normal level-3 commands.
+/// @brief ACEI byte of a command sent at automation priority: level 7 (auto_default), low bits
+/// PRIORITY_PROBE_ACEI_LOW_BITS (`0xE7`). A motor whose wired A/M switch is on M refuses it with PRIORITY_LOCKED
+/// (`FE 38`) and takes one at level 2; the hub's normal moves go out at level 3.
 static constexpr uint8_t AUTOMATIC_EXECUTE_ACEI =
     (ACEI_LEVEL_AUTO_DEFAULT << ACEI_LEVEL_SHIFT) | PRIORITY_PROBE_ACEI_LOW_BITS;
 

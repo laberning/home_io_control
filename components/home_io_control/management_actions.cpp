@@ -388,7 +388,7 @@ void ManagementActions::register_actions() {
        [this](const api::ExecuteServiceRequest &r) { this->api_pull_key(r.args[0].string_.str()); }},
       {MANAGEMENT_ACTION_SET_POSITION_AUTOMATIC,
        {"device_id", "position"},
-       false,  // a real user feature: the move an automation sends, which a cover locked on manual refuses
+       false,  // a real user feature: the move an automation sends, which a locked cover refuses
        [this](const api::ExecuteServiceRequest &r) {
          this->api_set_position_automatic(r.args[0].string_.str(), r.args[1].string_.str());
        }},
@@ -634,8 +634,9 @@ ManagementActionResult ManagementActions::set_position_automatic(const std::stri
     return result;
   }
   result.success = true;
-  result.message = "automatic position queued (a cover locked on manual refuses it; the answer arrives via the "
-                   "cover state and the Active Issue sensor)";
+  result.message =
+      "automatic position queued (a cover that is locked against automations refuses it; the answer arrives via the "
+      "cover state and the Active Issue sensor)";
   return result;
 }
 
