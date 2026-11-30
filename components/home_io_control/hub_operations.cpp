@@ -40,11 +40,17 @@ constexpr size_t EXECUTE_ACTION_BUF_SIZE = 40;
 constexpr uint8_t FORCE_OPEN_WIRE_POSITION = 0;
 constexpr uint8_t FORCE_OPEN_WIRE_POSITION_INVERTED = 100;
 
+/// A cover whose kind has @p named's main parameter, or any cover when @p named is null, as a command that is
+/// not a named position goes to every cover.
+bool accepts_named_position(const IoDevice &d, const NamedPosition *named) {
+  return detail::known_device_matches_entity_class(d, DeviceCapabilityClass::COVER) &&
+         (named == nullptr || device_accepts_main_parameter(d.features, named->main_parameter));
+}
+
 /// A cover whose kind has the favorite position.
 bool accepts_a_favorite_position(const IoDevice &d) {
-  const NamedPosition *named = find_named_position(CoverCommand::FAVORITE);
-  return named != nullptr && detail::known_device_matches_entity_class(d, DeviceCapabilityClass::COVER) &&
-         device_accepts_main_parameter(d.features, named->main_parameter);
+  const NamedPosition *favorite = find_named_position(CoverCommand::FAVORITE);
+  return favorite != nullptr && accepts_named_position(d, favorite);
 }
 
 /// Does a position or force-open EXECUTE to this device carry the speed block (the 8-byte form)?
@@ -458,11 +464,7 @@ bool IOHomeControlComponent::execute_device_command_(const std::string &device_i
     snprintf(expected, sizeof(expected), "cover with %s position", named->name);
   const CommandAnswer answer = this->run_execute_operation_(
       device_id, {cover_command_name(cmd), cmd == CoverCommand::STOP},
-      [named](const IoDevice &d) {
-        return detail::known_device_matches_entity_class(d, DeviceCapabilityClass::COVER) &&
-               (named == nullptr || device_accepts_main_parameter(d.features, named->main_parameter));
-      },
-      expected,
+      [named](const IoDevice &d) { return accepts_named_position(d, named); }, expected,
       [this, cmd](IoFrame &request, const IoDevice &d) {
         // FORCE_OPEN needs the device's own wire-scale "fully open" position (0, or 100 for an
         // IoDevice::inverted device such as a horizontal awning) — create_execute_command() has no
