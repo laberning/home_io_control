@@ -166,6 +166,9 @@ home_io_control:
 
 ### Event data
 
+The event is a Home Assistant event, so it needs `api:` and a connected client. The same press also runs
+[`on_sender_event:`](#reacting-to-a-press-in-the-devices-own-automations) on the device, with or without `api:`.
+
 | Field | Meaning |
 |-------|---------|
 | `remote_id` | The sender's 6-character node ID |
@@ -227,12 +230,44 @@ If nothing appears, check the ESPHome DEBUG log (`logger: level: DEBUG`) for one
 |----------|---------|
 | `Firing esphome.home_io_control_sender_event for sender XXXXXX` | The event was sent — if Developer Tools still shows nothing, check the Home Assistant API connection instead (`api:` block, encryption key, network). |
 | `1W sender XXXXXX has intent but is not in exposed_senders, skipping ...` | The sender ID isn't on the allowlist (or doesn't match — check exact casing/value). |
-| `1W sender XXXXXX has intent but the API is not connected, skipping ...` | Home Assistant hasn't got an active connection to this device yet. |
+| `1W sender XXXXXX has intent but the API is not connected, skipping ...` | Home Assistant hasn't got an active connection to this device yet, and no `on_sender_event:` is configured. |
+| `1W sender XXXXXX has intent but this build has no api:, skipping ...` | The configuration has no `api:` and no `on_sender_event:`, so nothing would receive the event. |
 | *(no line at all, only the `rx 1W remote ...` decode)* | This particular frame carried no decodable command intent — see below. |
 
 **Not every button press fires the event.** Only frames decoded as `CMD_EXECUTE` or `CMD_ACTIVATE_MODE` carry a command intent (`OPEN`/`CLOSE`/`STOP`/etc.); other 1W traffic from the same remote — for example a `WRITE_PRIVATE(0x20)` frame, which some remotes send as part of the same button press — is still DEBUG-logged but never fires the event, because there is nothing decodable to put in `intent`. If you only ever see `WRITE_PRIVATE` lines and never an `EXECUTE` line for a press that should have moved something, the `EXECUTE` frame itself was likely never received (radio timing/contention), not silently dropped by this component.
 
 **Each press is one event.** A remote sends every press several times, and the hub counts the copies as one press by the rolling number each copy carries, so two quick presses of the same button fire two events, even 200 ms apart. A held button on a Somfy Smoove sends a command when you press it and a stop when you release it, and fires two events (for example `OPEN`, then `STOP`); in `tests/corpus/captures/oneway/somfy_smoove_oneway_hold_to_dim_sx1276.yaml` the stream of `WRITE_PRIVATE` frames between the two carries no command and fires nothing. Frames without a rolling number, such as those `WRITE_PRIVATE` frames, count as one press when sender, command, destination and the next two seconds match. A sensor that sends one trigger to several device classes gives each class its own rolling number; within two seconds those frames still fire one event, because they carry the same command.
+
+### Reacting to a press in the device's own automations
+
+`on_sender_event:` on the `home_io_control:` block runs an ESPHome automation for every press the
+event above is sent for. The same allowlist applies: a remote that is not in `exposed_senders:` never
+runs it. It runs with or without `api:` and whether or not a Home Assistant client is connected,
+which makes it the way to use a remote's press from a system other than Home Assistant, for example
+by publishing it over MQTT ([Using the hub over MQTT](../mqtt.md#hub-actions-and-events-over-mqtt)).
+The automation gets these variables:
+
+| Variable | Type | Meaning |
+|---|---|---|
+| `data` | map of text | Every field of the [event data](#event-data), under the same names |
+| `remote_id` | text | The sender's 6-character node ID |
+| `intent` | text | The decoded command: `OPEN`, `CLOSE`, `STOP`, `FAVORITE`, `VENT`, or a numeric position |
+
+```yaml
+home_io_control:
+  # radio, node_id and system_key as usual
+  exposed_senders:
+    - "9D6085"
+  on_sender_event:
+    - logger.log:
+        format: "%s pressed %s (linked: %s)"
+        args: ['remote_id.c_str()', 'intent.c_str()', 'data["linked"].c_str()']
+```
+
+A field the event adds later appears in `data` without any change to the variables.
+
+An action you start here, such as `home_io_control.identify_device:`, runs at once and the hub waits
+for it to finish; see [Starting an action from a trigger](actions.md#starting-an-action-from-a-trigger).
 
 ### Example automation
 

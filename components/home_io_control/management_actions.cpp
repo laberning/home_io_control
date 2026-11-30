@@ -2,17 +2,16 @@
 /// @brief Hub-level management actions such as device rename, identify, and force-open.
 /// @ingroup hioc_hub
 ///
-/// This file owns advanced management operations that are not part of the normal
-/// entity surface. Operations are exposed as ESPHome native API actions so Home
-/// Assistant can trigger them without adding always-visible helper entities. All
-/// actions share one API service descriptor (detail::ManagementServiceDescriptor);
-/// adding a new action is a registration call, not a new descriptor class.
+/// This file owns advanced management operations that are not part of the normal entity surface, the table that
+/// lists them and run(), the one function that starts them. It names no API type: NativeApiLink offers the table to
+/// Home Assistant, and adding an action is one row in build_table_().
 
 #include "management_actions.h"
 
 #include "decisions_oneway.h"
 #include "entity_helpers.h"
 #include "hub_core.h"
+#include "hub_event_fields.h"
 #include "log_helpers.h"
 #include "proto_commands.h"
 #include "proto_device_kinds.h"
@@ -23,10 +22,6 @@
 
 #include "esphome/core/hal.h"
 
-#if defined(USE_API_USER_DEFINED_ACTIONS) && defined(USE_API_CUSTOM_SERVICES)
-#include "esphome/core/helpers.h"
-#endif
-
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -35,10 +30,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <functional>
-#include <map>
-#include <span>
-#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace esphome {
@@ -46,133 +38,16 @@ namespace home_io_control {
 
 namespace {
 
-constexpr const char *MANAGEMENT_ACTION_RENAME_DEVICE = "rename_device";
-constexpr const char *MANAGEMENT_ACTION_IDENTIFY_DEVICE = "identify_device";
-constexpr const char *MANAGEMENT_ACTION_IDENTIFY_DEVICE_FOR = "identify_device_for";
-constexpr const char *MANAGEMENT_ACTION_FORCE_OPEN_DEVICE = "force_open_device";
-constexpr const char *MANAGEMENT_ACTION_SCAN_PAIRED_DEVICES = "scan_paired_devices";
-constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_POSITION = "oneway_set_position";
-constexpr const char *MANAGEMENT_ACTION_ONEWAY_REMOVE_CONTROLLER = "oneway_remove_controller";
-constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_SEQUENCE = "oneway_set_sequence";
-constexpr const char *MANAGEMENT_ACTION_HEATING_CONTROL = "heating_control";
-constexpr const char *MANAGEMENT_ACTION_PAIR_DEVICE = "pair_device";
-constexpr const char *MANAGEMENT_ACTION_PULL_KEY = "pull_key";
-constexpr const char *MANAGEMENT_ACTION_SET_POSITION_AUTOMATIC = "set_position_automatic";
 /// Highest `position` of set_position_automatic: Home Assistant's fully open.
 constexpr uint8_t AUTOMATIC_POSITION_MAX = 100;
 /// Until when the retired `heating_control` function names work (ADR 0109).
 constexpr const char *HEATING_DEPRECATION_END = "January 2027";
-constexpr const char *MANAGEMENT_RESULT_EVENT = "esphome.home_io_control_action_result";
 constexpr size_t UNEXPECTED_RESPONSE_MESSAGE_BUFFER_SIZE = 64;
 constexpr size_t HEATING_RANGE_MESSAGE_BUFFER_SIZE = 64;
 
 }  // namespace
 
-namespace detail {
-
-#if defined(USE_API_USER_DEFINED_ACTIONS) && defined(USE_API_CUSTOM_SERVICES)
-
-/// True when the installed ESPHome's `UserServiceDescriptor::encode_list_service_response()`
-/// takes a `std::span<char>` scratch buffer (present in some 2026.9 betas, absent on stable and
-/// current dev). Detected from the base class itself so no version gate can drift.
-template<typename Base>
-concept EncodeTakesScratch = requires(Base &base) { base.encode_list_service_response(std::span<char>{}); };
-
-/// @brief Bridges the version-dependent `encode_list_service_response` signature.
-///
-/// Only the specialization matching the installed base is ever instantiated (the `Base`
-/// parameter keeps the `override` checks dependent), and both forms forward to
-/// `build_list_response()`, which the concrete descriptor implements.
-template<bool TakesScratch, typename Base = api::UserServiceDescriptor> class EncodeListAdapter : public Base {
- public:
-  api::ListEntitiesServicesResponse encode_list_service_response() override { return this->build_list_response(); }
-
- protected:
-  virtual api::ListEntitiesServicesResponse build_list_response() = 0;
-};
-
-template<typename Base> class EncodeListAdapter<true, Base> : public Base {
- public:
-  api::ListEntitiesServicesResponse encode_list_service_response(std::span<char> /*scratch*/) override {
-    return this->build_list_response();
-  }
-
- protected:
-  virtual api::ListEntitiesServicesResponse build_list_response() = 0;
-};
-
-/// @brief Native API descriptor shared by every management action.
-///
-/// ESPHome 2026.x does not expose the generated YAML action helper runtime to external
-/// components, so Home IO Control registers the action descriptor directly with APIServer.
-/// This keeps the HA action surface identical to native ESPHome actions while avoiding
-/// the unresolved link path behind CustomAPIDevice::register_service().
-///
-/// One descriptor class serves every action: it is parametrized by name, argument list,
-/// and a callback that unpacks the request's string args and forwards them to a
-/// ManagementActions method. The callback captures a ManagementActions* and calls only
-/// public methods on it, so no friend declaration into the hub is needed. Adding action
-/// N+1 is therefore a new register_user_service() call in register_actions(), not a new
-/// descriptor class.
-class ManagementServiceDescriptor : public EncodeListAdapter<EncodeTakesScratch<api::UserServiceDescriptor>> {
- public:
-  ManagementServiceDescriptor(const char *name, std::vector<const char *> arg_names,
-                              std::function<void(const api::ExecuteServiceRequest &)> callback)
-      : name_(name), key_(fnv1_hash(name)), arg_names_(std::move(arg_names)), callback_(std::move(callback)) {}
-
-  bool execute_service(const api::ExecuteServiceRequest &request) override {
-    if (request.key != this->key_ || request.args.size() != this->arg_names_.size())
-      return false;
-    this->callback_(request);
-    return true;
-  }
-
-#ifdef USE_API_USER_DEFINED_ACTION_RESPONSES
-  bool execute_service(const api::ExecuteServiceRequest &request, uint32_t) override {
-    return this->execute_service(request);
-  }
-#endif
-
- protected:
-  /// Wrap a literal in whatever string type the message field uses: StringRef on older
-  /// ESPHome, ProgmemStringRef (explicit from StringRef, not assignable) on newer.
-  template<typename T> static T make_ref(const char *s) {
-    if constexpr (std::is_assignable_v<T &, StringRef>) {
-      return StringRef(s);
-    } else {
-      return T(StringRef(s));
-    }
-  }
-
-  // name_ and arg_names_ point at ordinary (non-PROGMEM) .rodata string literals, so the
-  // refs stay valid after return on any target and any scratch buffer is unused.
-  api::ListEntitiesServicesResponse build_list_response() override {
-    api::ListEntitiesServicesResponse response;
-    response.name = make_ref<decltype(response.name)>(this->name_);
-    response.key = this->key_;
-    response.supports_response = api::enums::SUPPORTS_RESPONSE_NONE;
-    response.args.init(this->arg_names_.size());
-    for (const char *arg_name : this->arg_names_) {
-      auto &arg = response.args.emplace_back();
-      arg.name = make_ref<decltype(arg.name)>(arg_name);
-      arg.type = api::enums::SERVICE_ARG_TYPE_STRING;
-    }
-    return response;
-  }
-
-  const char *name_;
-  uint32_t key_;
-  std::vector<const char *> arg_names_;
-  std::function<void(const api::ExecuteServiceRequest &)> callback_;
-};
-
-#endif
-
-}  // namespace detail
-
 // --- Helper free functions (file-local) ---
-
-static std::string bool_to_string(bool value) { return value ? "true" : "false"; }
 
 /// @brief Lowercase + ASCII-trim a native-API string argument.
 static std::string normalize_lower_argument(const std::string &value) {
@@ -213,7 +88,7 @@ static std::string heating_refusal_message(DeviceRegister fn, ValueCodec codec) 
 
 /// @brief Parse the value argument of a `heating_control` function and judge it by the register's rule.
 ///
-/// Every native-API argument is a string (ManagementServiceDescriptor hardcodes SERVICE_ARG_TYPE_STRING), so this
+/// Every action argument is a string, so this
 /// turns the value text into the float encode_heating_payload() expects, by the register's codec: a number of
 /// degrees for the tenths registers, `on` / `off` for a flag, a mode word for the mode register (an enumerated
 /// byte: the only one the action offers). A function that takes no value (a read) ignores the text. The register's
@@ -297,13 +172,14 @@ static std::string heating_deprecation_notice(const char *replaced_name, DeviceR
 
 ManagementActions::ManagementActions(const uint8_t *node_id, const uint8_t *system_key, const TuningConfig *tuning,
                                      ExchangeEngine &engine, DeviceRegistry &registry, const bool *initialized,
-                                     IOHomeControlComponent *hub)
+                                     HubEvents &events, IOHomeControlComponent *hub)
     : node_id_(node_id),
       system_key_(system_key),
       tuning_(tuning),
       engine_(engine),
       registry_(registry),
       initialized_(initialized),
+      events_(events),
       hub_(hub),
       probes_(node_id, engine, registry, initialized,
               DiagnosticProbesHub{[hub]() { return hub->diagnostic_probes_enabled(); },
@@ -312,114 +188,109 @@ ManagementActions::ManagementActions(const uint8_t *node_id, const uint8_t *syst
                                   [hub](const std::string &device_id, const IoFrame &request, IoFrame &response) {
                                     return hub->exchange_recorded(device_id, request, response);
                                   },
-                                  [hub](const std::string &device_id) { return hub->transfer_open_to(device_id); }}) {}
+                                  [hub](const std::string &device_id) { return hub->transfer_open_to(device_id); }}) {
+  this->build_table_();
+}
 
-void ManagementActions::register_actions() {
-#if defined(USE_API_USER_DEFINED_ACTIONS) && defined(USE_API_CUSTOM_SERVICES)
-  if (api::global_api_server == nullptr) {
-    ESP_LOGW(detail::TAG, "Native API server not available, management actions will not be registered");
-    return;
-  }
-
-  // One row per user-visible action: name, argument-name list (every argument is exposed as
-  // SERVICE_ARG_TYPE_STRING — `oneway_set_position` parses its "position" string itself rather
-  // than widening a shipped API surface), whether it is gated behind `diagnostic_probes: true`,
-  // and the callback that unpacks its arguments. Adding an action is one row here.
-  struct ActionReg {
-    const char *name;
-    std::vector<const char *> arg_names;
-    bool diagnostic_only;
-    std::function<void(const api::ExecuteServiceRequest &)> callback;
-  };
-  const ActionReg actions[] = {
+void ManagementActions::build_table_() {
+  // One row per user-visible action: name, argument names (every argument is a string; oneway_set_position parses
+  // its "position" itself rather than widening a shipped surface), whether it exists only with
+  // `diagnostic_probes: true`, and the call that unpacks the arguments. Adding an action is one row here.
+  this->table_ = {
       {MANAGEMENT_ACTION_RENAME_DEVICE,
        {"device_id", "new_name"},
        false,
-       [this](const api::ExecuteServiceRequest &r) {
-         this->api_rename_device(r.args[0].string_.str(), r.args[1].string_.str());
-       }},
+       [this](const ManagementArgs &a) { return this->rename_device(a[0], a[1]); }},
       {MANAGEMENT_ACTION_IDENTIFY_DEVICE,
        {"device_id"},
        false,
-       [this](const api::ExecuteServiceRequest &r) { this->api_identify_device(r.args[0].string_.str()); }},
+       [this](const ManagementArgs &a) { return this->identify_device(a[0], IDENTIFY_WINK_DEVICE_DEFAULT); }},
       {MANAGEMENT_ACTION_IDENTIFY_DEVICE_FOR,
        {"device_id", "seconds"},
        false,
-       [this](const api::ExecuteServiceRequest &r) {
-         this->api_identify_device_for(r.args[0].string_.str(), r.args[1].string_.str());
-       }},
+       [this](const ManagementArgs &a) { return this->identify_device_for(a[0], a[1]); }},
       {MANAGEMENT_ACTION_FORCE_OPEN_DEVICE,
        {"device_id"},
        false,
-       [this](const api::ExecuteServiceRequest &r) { this->api_force_open_device(r.args[0].string_.str()); }},
+       [this](const ManagementArgs &a) { return this->force_open_device(a[0]); }},
       {MANAGEMENT_ACTION_SCAN_PAIRED_DEVICES,
        {},
        false,
-       [this](const api::ExecuteServiceRequest &) { this->api_scan_paired_devices(); }},
+       [this](const ManagementArgs &) { return this->scan_paired_devices(); }},
       {MANAGEMENT_ACTION_ONEWAY_SET_POSITION,
        {"controller_id", "position"},
        false,
-       [this](const api::ExecuteServiceRequest &r) {
-         this->api_oneway_set_position(r.args[0].string_.str(), r.args[1].string_.str());
-       }},
+       [this](const ManagementArgs &a) { return this->oneway_set_position(a[0], a[1]); }},
       {MANAGEMENT_ACTION_ONEWAY_REMOVE_CONTROLLER,
        {"controller_id"},
        false,
-       [this](const api::ExecuteServiceRequest &r) { this->api_oneway_remove_controller(r.args[0].string_.str()); }},
+       [this](const ManagementArgs &a) { return this->oneway_remove_controller(a[0]); }},
       {MANAGEMENT_ACTION_ONEWAY_SET_SEQUENCE,
        {"controller_id", "sequence", "allow_lower"},
        false,
-       [this](const api::ExecuteServiceRequest &r) {
-         this->api_oneway_set_sequence(r.args[0].string_.str(), r.args[1].string_.str(), r.args[2].string_.str());
-       }},
+       [this](const ManagementArgs &a) { return this->oneway_set_sequence(a[0], a[1], a[2]); }},
       {MANAGEMENT_ACTION_HEATING_CONTROL,
        {"device_id", "function", "value"},
        false,  // a real user feature, gated by documentation not by diagnostic_probes:
-       [this](const api::ExecuteServiceRequest &r) {
-         this->api_heating_control(r.args[0].string_.str(), r.args[1].string_.str(), r.args[2].string_.str());
-       }},
+       [this](const ManagementArgs &a) { return this->heating_control(a[0], a[1], a[2]); }},
       {MANAGEMENT_ACTION_PAIR_DEVICE,
        {"device_id"},
        false,  // a real user feature, gated by documentation not by diagnostic_probes:
-       [this](const api::ExecuteServiceRequest &r) { this->api_pair_device(r.args[0].string_.str()); }},
+       [this](const ManagementArgs &a) { return this->pair_device(a[0]); }},
       {MANAGEMENT_ACTION_PULL_KEY,
        {"controller_id"},
        false,  // a real user feature, gated by documentation not by diagnostic_probes:
-       [this](const api::ExecuteServiceRequest &r) { this->api_pull_key(r.args[0].string_.str()); }},
+       [this](const ManagementArgs &a) { return this->pull_key(a[0]); }},
       {MANAGEMENT_ACTION_SET_POSITION_AUTOMATIC,
        {"device_id", "position"},
        false,  // a real user feature: the move an automation sends, which a locked cover refuses
-       [this](const api::ExecuteServiceRequest &r) {
-         this->api_set_position_automatic(r.args[0].string_.str(), r.args[1].string_.str());
-       }},
+       [this](const ManagementArgs &a) { return this->set_position_automatic(a[0], a[1]); }},
       {MANAGEMENT_ACTION_PROBE_DEVICE,
        {"device_id", "probe", "index"},
        true,
-       [this](const api::ExecuteServiceRequest &r) {
-         this->api_probe_device(r.args[0].string_.str(), r.args[1].string_.str(), r.args[2].string_.str());
-       }},
+       [this](const ManagementArgs &a) { return this->probe_device(a[0], a[1], a[2]); }},
       {MANAGEMENT_ACTION_PROBE_SWEEP,
        {"device_id", "probe", "first_index", "last_index"},
        true,
-       [this](const api::ExecuteServiceRequest &r) {
-         this->api_probe_sweep(r.args[0].string_.str(), r.args[1].string_.str(), r.args[2].string_.str(),
-                               r.args[3].string_.str());
-       }},
+       [this](const ManagementArgs &a) { return this->probe_sweep(a[0], a[1], a[2], a[3]); }},
   };
+}
 
-  // The two probe actions are registered only when diagnostic_probes: true was set in YAML, so the
-  // action list stays clean on a default build. diagnostic_probes_enabled() already holds its
-  // final YAML-configured value here: __init__.py's to_code() emits set_diagnostic_probes_enabled()
-  // as a plain property-setter call in generated main.cpp, which runs before App.setup() calls this
-  // component's setup() (and therefore this method), not after.
-  const bool probes_enabled = hub_->diagnostic_probes_enabled();
-  for (const auto &action : actions) {
-    if (action.diagnostic_only && !probes_enabled)
-      continue;
-    api::global_api_server->register_user_service(  // NOLINT
-        new detail::ManagementServiceDescriptor(action.name, action.arg_names, action.callback));
+bool ManagementActions::probes_enabled() const { return this->hub_->diagnostic_probes_enabled(); }
+
+ManagementActionResult ManagementActions::run(const std::string &name, const ManagementArgs &args) {
+  ManagementActionResult result = this->dispatch_(name, args);
+  this->publish_result_(result);
+  return result;
+}
+
+ManagementActionResult ManagementActions::dispatch_(const std::string &name, const ManagementArgs &args) {
+  const auto row = std::ranges::find_if(this->table_, [&name](const ManagementActionRow &r) { return name == r.name; });
+  if (row == this->table_.end()) {
+    ManagementActionResult result = make_management_result(name, "");
+    result.message = "unknown management action";
+    return result;
   }
-#endif
+  // A caller that offers actions to users checks the argument count itself; a result here means a caller that did
+  // not (a test, a later link), and the operation must never index past the arguments it was given.
+  const std::string device_id = args.empty() ? std::string() : args.front();
+  if (args.size() != row->arg_names.size()) {
+    ManagementActionResult result = make_management_result(name, device_id);
+    result.message = "action " + name + " takes " + std::to_string(row->arg_names.size()) + " arguments, got " +
+                     std::to_string(args.size());
+    return result;
+  }
+  // One radio exchange at a time (ADR 0013): see run() for how an action can be started from inside one. Checked for
+  // every action, so all of them answer the same way, also those that only queue.
+  if (this->operation_running_ || this->hub_->radio_exchange_in_progress()) {
+    ManagementActionResult result = make_management_result(name, device_id);
+    result.message = RADIO_BUSY_MESSAGE;
+    return result;
+  }
+  this->operation_running_ = true;
+  ManagementActionResult result = row->call(args);
+  this->operation_running_ = false;
+  return result;
 }
 
 IoDevice *ManagementActions::resolve_device_(const char *action, const std::string &device_id,
@@ -442,47 +313,12 @@ bool ManagementActions::send_authenticated_request_(const IoFrame &request, IoFr
   return false;
 }
 
-void ManagementActions::api_rename_device(const std::string &device_id, const std::string &new_name) {
-  publish_result(rename_device(device_id, new_name));
-}
-
-void ManagementActions::publish_result(const ManagementActionResult &result) {
+void ManagementActions::publish_result_(const ManagementActionResult &result) {
   detail::log_multiline_result(detail::TAG, !result.success, management_result_log_prefix(result),
                                result.log_message.empty() ? result.message : result.log_message);
 
-  if (!hub_->is_connected())
-    return;
-
-  std::map<std::string, std::string> event_data{{"action", result.action},
-                                                {"device_id", result.device_id},
-                                                {"success", bool_to_string(result.success)},
-                                                {"verified", bool_to_string(result.verified)},
-                                                {"message", result.message}};
-
-  if (!result.requested_name.empty())
-    event_data["requested_name"] = result.requested_name;
-  if (!result.applied_name.empty())
-    event_data["applied_name"] = result.applied_name;
-  if (result.has_result_code) {
-    event_data["result_code"] = format_hex_byte(result.result_code);
-    event_data["result_code_name"] = command_result_name(result.result_code);
-  }
-  if (!result.probe_name.empty()) {
-    event_data["probe"] = result.probe_name;
-    // probe_index is empty only until a sweep has parsed its range; both probe_device() and
-    // probe_sweep() fill it before publishing, so an absent key means "no index applies" rather
-    // than "the index was blank".
-    if (!result.probe_index.empty())
-      event_data["index"] = result.probe_index;
-  }
-  if (result.has_response_cmd) {
-    event_data["response_cmd"] = format_hex_byte(result.response_cmd);
-    event_data["response_cmd_name"] = command_name(result.response_cmd);
-  }
-  if (!result.response_hex.empty())
-    event_data["response_hex"] = result.response_hex;
-
-  hub_->fire_homeassistant_event(MANAGEMENT_RESULT_EVENT, event_data);
+  if (this->events_.wanted(HubEventKind::ACTION_RESULT))
+    this->events_.emit(HubEventKind::ACTION_RESULT, detail::build_action_result_data(result));
 }
 
 ManagementActionResult ManagementActions::rename_device(const std::string &device_id, const std::string &new_name) {
@@ -547,14 +383,6 @@ ManagementActionResult ManagementActions::rename_device(const std::string &devic
   return result;
 }
 
-void ManagementActions::api_identify_device(const std::string &device_id) {
-  publish_result(identify_device(device_id, IDENTIFY_WINK_DEVICE_DEFAULT));
-}
-
-void ManagementActions::api_identify_device_for(const std::string &device_id, const std::string &seconds) {
-  publish_result(identify_device_for(device_id, seconds));
-}
-
 ManagementActionResult ManagementActions::identify_device_for(const std::string &device_id,
                                                               const std::string &seconds) {
   uint8_t wink_time = 0;
@@ -609,10 +437,6 @@ ManagementActionResult ManagementActions::run_identify_(const char *action, cons
   return result;
 }
 
-void ManagementActions::api_set_position_automatic(const std::string &device_id, const std::string &position) {
-  publish_result(set_position_automatic(device_id, position));
-}
-
 ManagementActionResult ManagementActions::set_position_automatic(const std::string &device_id,
                                                                  const std::string &position) {
   ManagementActionResult result;
@@ -640,10 +464,6 @@ ManagementActionResult ManagementActions::set_position_automatic(const std::stri
   return result;
 }
 
-void ManagementActions::api_force_open_device(const std::string &device_id) {
-  publish_result(force_open_device(device_id));
-}
-
 ManagementActionResult ManagementActions::force_open_device(const std::string &device_id) {
   ManagementActionResult result;
   auto *dev = resolve_device_(MANAGEMENT_ACTION_FORCE_OPEN_DEVICE, device_id, result);
@@ -662,11 +482,6 @@ ManagementActionResult ManagementActions::force_open_device(const std::string &d
       "force open queued (elevated-priority open; wind/rain lock bypass unconfirmed; movement result arrives via "
       "cover state)";
   return result;
-}
-
-void ManagementActions::api_heating_control(const std::string &device_id, const std::string &function,
-                                            const std::string &value) {
-  publish_result(heating_control(device_id, function, value));
 }
 
 ManagementActionResult ManagementActions::heating_control(const std::string &device_id, const std::string &function,
@@ -754,17 +569,15 @@ void ManagementActions::run_heating_function_(const IoDevice &dev, DeviceRegiste
   }
 }
 
-void ManagementActions::api_scan_paired_devices() { publish_result(scan_paired_devices()); }
-
-void ManagementActions::api_oneway_set_position(const std::string &controller_id, const std::string &position) {
+ManagementActionResult ManagementActions::oneway_set_position(const std::string &controller_id,
+                                                              const std::string &position) {
   // device_id carries the controller-identity handle: 1W addresses a class, so there is no device
   // to name, and the identity is what the caller actually chose.
   ManagementActionResult result = make_management_result(MANAGEMENT_ACTION_ONEWAY_SET_POSITION, controller_id);
 
   if (hub_->oneway_controllers().get(controller_id) == nullptr) {
     result.message = "no oneway_controllers identity with that id";
-    publish_result(result);
-    return;
+    return result;
   }
 
   // Parse the position string here and reject loudly on anything unparseable. Do NOT relax this to
@@ -773,8 +586,7 @@ void ManagementActions::api_oneway_set_position(const std::string &controller_id
   uint8_t parsed = 0;
   if (!parse_whole_number_argument(position, ONEWAY_POSITION_FULLY_CLOSED, parsed)) {
     result.message = "position must be a whole number between 0 and 100";
-    publish_result(result);
-    return;
+    return result;
   }
 
   hub_->send_oneway_position(controller_id, parsed);
@@ -782,17 +594,16 @@ void ManagementActions::api_oneway_set_position(const std::string &controller_id
   // Deliberately "queued", not "sent" or "applied": 1W reports nothing back, and neither should
   // this. See the "Last 1W Command" sensor for what was actually transmitted.
   result.message = "1W position command queued";
-  publish_result(result);
+  return result;
 }
 
-void ManagementActions::api_oneway_remove_controller(const std::string &controller_id) {
-  // device_id carries the controller-identity handle, same convention as api_oneway_set_position().
+ManagementActionResult ManagementActions::oneway_remove_controller(const std::string &controller_id) {
+  // device_id carries the controller-identity handle, same convention as oneway_set_position().
   ManagementActionResult result = make_management_result(MANAGEMENT_ACTION_ONEWAY_REMOVE_CONTROLLER, controller_id);
 
   if (hub_->oneway_controllers().get(controller_id) == nullptr) {
     result.message = "no oneway_controllers identity with that id";
-    publish_result(result);
-    return;
+    return result;
   }
 
   hub_->send_oneway_unenroll(controller_id);
@@ -800,12 +611,13 @@ void ManagementActions::api_oneway_remove_controller(const std::string &controll
   // "Queued", not "removed": 1W has no reply, so nothing here can ever confirm a device actually
   // forgot this identity — same framing as every other 1W action result.
   result.message = "1W remove-controller (0x39) queued";
-  publish_result(result);
+  return result;
 }
 
-void ManagementActions::api_oneway_set_sequence(const std::string &controller_id, const std::string &sequence,
-                                                const std::string &allow_lower) {
-  // device_id carries the controller-identity handle, same convention as api_oneway_set_position().
+ManagementActionResult ManagementActions::oneway_set_sequence(const std::string &controller_id,
+                                                              const std::string &sequence,
+                                                              const std::string &allow_lower) {
+  // device_id carries the controller-identity handle, same convention as oneway_set_position().
   ManagementActionResult result = make_management_result(MANAGEMENT_ACTION_ONEWAY_SET_SEQUENCE, controller_id);
   OneWayTransmitter &transmitter = hub_->oneway_transmitter();
 
@@ -813,8 +625,7 @@ void ManagementActions::api_oneway_set_sequence(const std::string &controller_id
   uint16_t current = 0;
   if (identity == nullptr || !transmitter.peek_sequence(controller_id, current)) {
     result.message = "no oneway_controllers identity with that id";
-    publish_result(result);
-    return;
+    return result;
   }
 
   // Reject anything unparseable: a value that silently became 0 would put the counter far behind a
@@ -822,8 +633,7 @@ void ManagementActions::api_oneway_set_sequence(const std::string &controller_id
   uint16_t requested = 0;
   if (!parse_whole_number_argument(sequence, ONEWAY_SEQUENCE_MAX, requested)) {
     result.message = "sequence must be a whole number between 0 and 65535";
-    publish_result(result);
-    return;
+    return result;
   }
 
   // Case-insensitive: Home Assistant turns an unquoted YAML `true` into the string "True". An empty
@@ -831,8 +641,7 @@ void ManagementActions::api_oneway_set_sequence(const std::string &controller_id
   const std::string flag = normalize_lower_argument(allow_lower);
   if (!flag.empty() && flag != "true" && flag != "false") {
     result.message = R"(allow_lower must be "true" or "false")";
-    publish_result(result);
-    return;
+    return result;
   }
 
   const decisions::SequenceSetDecision decision =
@@ -840,15 +649,13 @@ void ManagementActions::api_oneway_set_sequence(const std::string &controller_id
   if (!decision.accepted) {
     result.message = "sequence " + std::to_string(requested) + " is not above the current " + std::to_string(current) +
                      R"(; a device in step would ignore it. Set allow_lower to "true" to move backwards)";
-    publish_result(result);
-    return;
+    return result;
   }
 
   // seed() persists before it returns, so success is never reported for a value a reboot would lose.
   if (!transmitter.seed_sequence(controller_id, requested)) {
     result.message = "could not persist the new sequence";
-    publish_result(result);
-    return;
+    return result;
   }
 
   result.success = true;
@@ -861,10 +668,8 @@ void ManagementActions::api_oneway_set_sequence(const std::string &controller_id
     result.message += "; initial_sequence " + std::to_string(identity->initial_sequence) +
                       " replaces it at the next boot unless you lower initial_sequence in the YAML";
   }
-  publish_result(result);
+  return result;
 }
-
-void ManagementActions::api_pair_device(const std::string &device_id) { publish_result(pair_device(device_id)); }
 
 ManagementActionResult ManagementActions::pair_device(const std::string &device_id) {
   ManagementActionResult result;
@@ -882,8 +687,6 @@ ManagementActionResult ManagementActions::pair_device(const std::string &device_
                                        "stopped at";
   return result;
 }
-
-void ManagementActions::api_pull_key(const std::string &controller_id) { publish_result(pull_key(controller_id)); }
 
 ManagementActionResult ManagementActions::pull_key(const std::string &controller_id) {
   ManagementActionResult result;
@@ -1000,19 +803,9 @@ ManagementActionResult ManagementActions::scan_paired_devices() {
   return result;
 }
 
-void ManagementActions::api_probe_device(const std::string &device_id, const std::string &probe,
-                                         const std::string &index) {
-  publish_result(probe_device(device_id, probe, index));
-}
-
 ManagementActionResult ManagementActions::probe_device(const std::string &device_id, const std::string &probe,
                                                        const std::string &index) {
   return probes_.probe_device(device_id, probe, index);
-}
-
-void ManagementActions::api_probe_sweep(const std::string &device_id, const std::string &probe,
-                                        const std::string &first_index, const std::string &last_index) {
-  publish_result(probe_sweep(device_id, probe, first_index, last_index));
 }
 
 ManagementActionResult ManagementActions::probe_sweep(const std::string &device_id, const std::string &probe,

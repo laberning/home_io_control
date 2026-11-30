@@ -11,7 +11,7 @@
 ##
 ## DEVICE_TYPE_OPTIONS, DEVICE_MODEL_OPTIONS, DEVICE_FEATURES (with FEATURES, EXPERIMENTAL_KINDS, LIGHT_KINDS and
 ## NAMED_POSITION_FEATURES), DEVICE_READINGS (with READING_FEATURE_HINTS and READING_REMOVE_HINTS), MANUFACTURER_OPTIONS, PA_PIN_OPTIONS, TCXO_VOLTAGE_OPTIONS and
-## FEM_TX_POWER_MAX_QUIET mirror C++ tables; the ``tests/sync/`` host tests and
+## FEM_TX_POWER_MAX_QUIET, MANAGEMENT_ACTIONS and HUB_EVENTS mirror C++ tables; the ``tests/sync/`` host tests and
 ## ``make yaml-emitter-sync`` read them from this file by name.
 
 import copy
@@ -1117,3 +1117,37 @@ def validate_status_refresh_interval(value):
     return _validate_min_interval(
         value, MIN_STATUS_REFRESH_INTERVAL_MS, "status_refresh_interval"
     )
+
+
+# === Management actions and hub events (mirrors of the C++ tables) ===
+#
+# Every management action of ManagementActions::actions() (management_actions.cpp), in table order: the action's name,
+# its argument names (each a string, in the order the operation takes them) and whether Home Assistant is offered it
+# only with `diagnostic_probes: true`. hub_automations.py registers one automation action per row. One row per line,
+# literals only: tests/sync/management_actions_sync_test.cpp parses this file and reads no expressions.
+MANAGEMENT_ACTIONS = {
+    "rename_device": (("device_id", "new_name"), False),
+    "identify_device": (("device_id",), False),
+    "identify_device_for": (("device_id", "seconds"), False),
+    "force_open_device": (("device_id",), False),
+    "scan_paired_devices": ((), False),
+    "oneway_set_position": (("controller_id", "position"), False),
+    "oneway_remove_controller": (("controller_id",), False),
+    "oneway_set_sequence": (("controller_id", "sequence", "allow_lower"), False),
+    "heating_control": (("device_id", "function", "value"), False),
+    "pair_device": (("device_id",), False),
+    "pull_key": (("controller_id",), False),
+    "set_position_automatic": (("device_id", "position"), False),
+    "probe_device": (("device_id", "probe", "index"), True),
+    "probe_sweep": (("device_id", "probe", "first_index", "last_index"), True),
+}
+
+# The hub's triggers (HUB_TRIGGER_ROWS in automation.h): the YAML key, the C++ event kind and the event fields handed to
+# the automation as named variables besides `data`. The trigger class is the kind's name in camel case plus "Trigger".
+HUB_EVENTS = {
+    "on_action_result": ("ACTION_RESULT", ("action", "device_id", "success")),
+    "on_sender_event": ("SENDER_EVENT", ("remote_id", "intent")),
+}
+
+# The named variables that are booleans; every other one is a string. Python only: the C++ trigger class fixes the type.
+BOOLEAN_EVENT_VARIABLES = frozenset({"success"})

@@ -58,10 +58,12 @@ Numbers are stable identifiers, not a reading order. Grouped by theme:
 
 | # | Decision | In short |
 |---|---|---|
-| [0006](0006-management-actions-as-native-api-actions.md) | Admin ops as native API actions | Rarely-used operations get no permanent entity |
+| [0006](0006-management-actions-as-native-api-actions.md) | Admin ops as native API actions (amended by 0137, 0138) | Rarely-used operations get no permanent entity |
+| [0137](0137-the-native-api-is-an-optional-link-behind-one-collaborator.md) | The native API is an optional link behind one collaborator (amends 0006) | `NativeApiLink` is the only code that names the native API and is empty without `api:`; `ManagementActions::run()` starts every action from one table without API types; `HubEvents` is the one exit for action results and remote presses; the component no longer depends on `api:` |
+| [0138](0138-actions-and-events-are-also-reached-from-the-devices-own-automations.md) | Actions and events are also reached from the device's own automations (amends 0006, 0016) | Every management action is an ESPHome automation action `home_io_control.<action>` on the same table; `on_action_result:` and `on_sender_event:` are listeners on the event exit and hand over `data` plus a few named variables; the allowlist stays in front; an example file wires them to MQTT, no fixed topics |
 | [0093](0093-identify-asks-for-the-devices-own-wink-time.md) | Identify asks for the device's own wink time | `0x1E` carries a wink time (public KLF 200 table 194): default 254, the actuator's own; `identify_device_for` sends 1-253 s or 0 to stop; 255 never sent |
-| [0016](0016-sender-events-are-opt-in-by-allowlist.md) | Sender events are opt-in | The radio has no ownership marker, so nothing fires until named |
-| [0138](0138-a-move-at-automation-priority-is-an-action-of-its-own.md) | A move at automation priority is an action of its own | `set_position_automatic` moves a cover at level 7, the entity keeps level 3; the hub polls no lock; an Automation Locked sensor follows the answers and heard A/M flips; only a closed exchange counts |
+| [0016](0016-sender-events-are-opt-in-by-allowlist.md) | Sender events are opt-in (amended by 0138) | The radio has no ownership marker, so nothing fires until named |
+| [0140](0140-a-move-at-automation-priority-is-an-action-of-its-own.md) | A move at automation priority is an action of its own | `set_position_automatic` moves a cover at level 7, the entity keeps level 3; the hub polls no lock; an Automation Locked sensor follows the answers and heard A/M flips; only a closed exchange counts |
 | [0017](0017-device-poll-hint-shortens-but-never-stretches.md) | Poll hint shortens, never stretches | The configured interval is a ceiling, not a target |
 | [0024](0024-diagnostic-probes-gated-and-isolated-from-the-status-decoder.md) | Diagnostic probes, gated and isolated (amended by 0060, 0062, 0063, 0072) | Undecoded opcodes only reach paired devices behind an opted-in config, and can never reach the status decoder |
 | [0030](0030-predictions-are-kept-apart-from-observations.md) | Predictions are kept apart from observations | An optimistic guess lives in its own overlay, withdrawn on failure and superseded per-axis by real data — never written into a reported field |
@@ -114,7 +116,8 @@ Numbers are stable identifiers, not a reading order. Grouped by theme:
 | # | Decision | In short |
 |---|---|---|
 | [0008](0008-io-device-id-config-key-naming.md) | `io_device_id`, not `device_id` | ESPHome reserves `device_id`; protocol keys take an `io_` prefix |
-| [0009](0009-companion-entity-ids-declared-at-schema-time.md) | Companion IDs declared at validation | Late-created IDs are silently dropped at runtime |
+| [0009](0009-companion-entity-ids-declared-at-schema-time.md) | Companion IDs declared at validation (amended by 0136) | Late-created IDs are silently dropped at runtime |
+| [0136](0136-a-generated-entity-declares-every-id-it-needs-and-is-created-in-one-place.md) | A generated entity declares every ID it needs, and is created in one place (amends 0009) | `generated_entities.py` declares the entity ID and, with `mqtt:`, the ID of its MQTT part (class read from ESPHome's schema) and creates the entity; every codegen module uses it; generated entities set `trigger_on_initial_state` where the schema offers it |
 | [0015](0015-table-driven-tuning-registry-with-a-sync-gate.md) | Table-driven tuning registry | Python and C++ stay hand-written, a build gate catches drift |
 | [0018](0018-yaml-is-the-source-of-truth-hub-persists-nothing.md) | YAML is the only source of truth | The hub persists nothing; pairing ends in paste-and-reflash |
 | [0019](0019-declare-what-the-protocol-cannot-report.md) | Declare, don't guess | Undetectable capabilities are YAML options, not inferences |
@@ -319,7 +322,10 @@ Every record, in number order (the tables above group them by theme).
 - [ADR 0133: Pairing and the key pull open their sessions through channel access](0133-pairing-and-the-key-pull-open-their-sessions-through-channel-access.md)
 - [ADR 0134: The component supports ESPHome 2026.6 and newer](0134-the-component-supports-esphome-2026-6-and-newer.md)
 - [ADR 0135: A radio may have no reading, and an attempt without one fails](0135-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)
-- [ADR 0138: A move at automation priority is an action of its own](0138-a-move-at-automation-priority-is-an-action-of-its-own.md)
+- [ADR 0136: A generated entity declares every ID it needs, and is created in one place](0136-a-generated-entity-declares-every-id-it-needs-and-is-created-in-one-place.md)
+- [ADR 0137: The native API is an optional link behind one collaborator](0137-the-native-api-is-an-optional-link-behind-one-collaborator.md)
+- [ADR 0138: Actions and events are also reached from the device's own automations](0138-actions-and-events-are-also-reached-from-the-devices-own-automations.md)
+- [ADR 0140: A move at automation priority is an action of its own](0140-a-move-at-automation-priority-is-an-action-of-its-own.md)
 <!-- /doxygen-subpages -->
 
 ## Writing a new one

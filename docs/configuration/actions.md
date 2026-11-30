@@ -1,11 +1,13 @@
-# Home Assistant actions
+# Hub actions
 <!-- doxygen-label: cfg_actions -->
 
 Beyond the entities generated from your `cover:`/`light:`/`lock:`/`switch:` YAML, Home IO Control
-exposes twelve **hub-level actions** through ESPHome's native API. These are one-off and advanced
-operations that would clutter the entity UI if they were always-visible buttons, so most are only
-reachable from Developer Tools or an automation — `scan_paired_devices` is the exception, with an
-optional one-tap button.
+offers **hub-level actions**. These are one-off and advanced operations that would clutter the
+entity UI if they were always-visible buttons, so most are only reachable from Developer Tools or
+an automation — `scan_paired_devices` is the exception, with an optional one-tap button. Home
+Assistant starts them through ESPHome's native API. An automation on the device itself starts the
+same actions as `home_io_control.<action>`, with or without `api:`: see
+[Calling an action from the device's own automations](#calling-an-action-from-the-devices-own-automations).
 
 | Action | What it does | `verified` can be `true`? |
 |---|---|---|
@@ -14,27 +16,35 @@ optional one-tap button.
 | [`identify_device_for`](#identify_device_for) ⚠️ *experimental* | Identifies for a number of seconds you choose, or stops a running identify with `0` (the stop is confirmed on a VELUX roof-window actuator). | No — no readback exists for a jog |
 | [`force_open_device`](#force_open_device) ⚠️ *experimental* | Requests a fully-open move at elevated protocol priority, intended to override wind/rain soft locks. | No — the outcome is asynchronous |
 | [`set_position_automatic`](#set_position_automatic) | Moves a cover at automation priority, which a locked motor (behind a wired A/M switch on M, for example) refuses. | No — the outcome is asynchronous |
-| [`scan_paired_devices`](../pairing.md) | Broadcasts a roll-call and reports every already-paired device that answers — no target `device_id`, no arguments at all. Also reachable as a one-tap button via `scan_paired_devices_button: true`. | No — nothing here is read back either |
+| [`scan_paired_devices`](#scan_paired_devices-roll-call) | Broadcasts a roll-call and reports every already-paired device that answers — no target `device_id`, no arguments at all. Also reachable as a one-tap button via `scan_paired_devices_button: true`. | No — nothing here is read back either |
 | [`oneway_set_position`](#oneway_set_position) | Sends a numeric position as a configured 1W controller identity. Takes `controller_id` and `position`, not a `device_id` — 1W addresses a device class. | No — 1W has no reply at all |
 | [`oneway_set_sequence`](#oneway_set_sequence) | Sets the rolling number a 1W controller identity's next command carries, so a device that stopped reacting works again without a reflash. Takes `controller_id`, `sequence` and `allow_lower`. Sends nothing. | No — 1W has no reply at all |
 | [`oneway_remove_controller`](#oneway_remove_controller) | Removes a configured 1W controller identity from the receivers that are in their programming mode. Takes `controller_id`. | No — 1W has no reply at all |
-| [`heating_control`](climate.md) ⚠️ *experimental* | Sends one heating/climate function (`CMD_WRITE_PRIVATE` 0x20) to a climate device. Takes `device_id`, `function`, `value`. | No — an acknowledged write is not a readback; `read_window_open` reports the sensor in the `message`, the `read_paired_devices` / `read_setpoint_block` reads are logged |
+| [`heating_control`](#heating_control) ⚠️ *experimental* | Sends one heating/climate function (`CMD_WRITE_PRIVATE` 0x20) to a climate device. Takes `device_id`, `function`, `value`. | No — an acknowledged write is not a readback; `read_window_open` reports the sensor in the `message`, the `read_paired_devices` / `read_setpoint_block` reads are logged |
 | [`pair_device`](#pair_device) | Pairs one device your YAML already declares, addressed by its ID, with no discovery broadcast. Takes `device_id`. | No — the `0x33` confirm is the device's own, and nothing reads a key back out of a device |
 | [`pull_key`](#pull_key) | Asks a controller you name by its node ID for its system key and proves it, with no discovery broadcast. Takes `controller_id`. | Yes, for a key the controller or the devices under it proved |
 
-Two more actions, `probe_device` and `probe_sweep`, exist behind a separate opt-in
-(`diagnostic_probes: true`) for sending opcodes this project hasn't fully decoded yet — see
-[Diagnostic probes](../diagnostic-probes.md).
+The actions [`probe_device`](#probe_device) and [`probe_sweep`](#probe_sweep) exist behind a
+separate opt-in (`diagnostic_probes: true`) for sending opcodes this project hasn't fully decoded
+yet — see [Diagnostic probes](../diagnostic-probes.md).
 
 ## Enabling and triggering actions
 
-Requires a normal `api:` block — Home IO Control enables the extra native-API feature flags this needs internally, so no `custom_services:` or `homeassistant_services:` is needed:
+Home Assistant starts the actions through the native API, so it needs a normal `api:` block. Home IO Control enables the extra native-API feature flags this needs internally, so no `custom_services:` or `homeassistant_services:` is needed:
 
 ```yaml
 api:
   encryption:
     key: !secret api_key
 ```
+
+A hub without `api:` builds and runs. Home Assistant has no connection to it then, so it offers no
+Home Assistant action and sends no `esphome.home_io_control_action_result` event. The hub logs
+once at start that they are not available, and every result is still written to the device log.
+The actions and the results stay available to the device's own automations, which is how a system
+other than Home Assistant uses them: see
+[Calling an action from the device's own automations](#calling-an-action-from-the-devices-own-automations)
+and [Using the hub over MQTT](../mqtt.md).
 
 Each action becomes a node-scoped ESPHome action named `esphome.<node_name>_<action_name>`. `<node_name>` comes from `esphome.name` (not `friendly_name`), which Home Assistant normalizes to snake_case — e.g. the sample V2 config uses `name: hioc-heltec-v2`, so `rename_device` becomes `esphome.hioc_heltec_v2_rename_device`.
 
@@ -57,6 +67,101 @@ sequence:
 ```
 
 Every action except `scan_paired_devices` and the two `oneway_` actions takes `device_id`: the 6-hex-character IO-Homecontrol device ID — the same value you set as `io_device_id` in the entity's YAML, and the same ID the pairing log prints. This is the protocol-level actuator ID, **not** the Home Assistant entity ID. `scan_paired_devices` takes no `data:` at all — it isn't aimed at one device. The two `oneway_` actions take `controller_id`, the `id` of a 1W controller identity, because 1W addresses a device class and no single device.
+
+## Calling an action from the device's own automations
+
+Every action is also an ESPHome automation action named `home_io_control.<action>`, so a
+`then:` block of any ESPHome automation (an MQTT message, a button, a sensor, a timer) can start it. It takes
+the arguments of the Home Assistant action of the same name, under the same names, and runs the same
+checks; the result is the same and reaches the log, the Home Assistant event and `on_action_result:`
+alike. It works with and without `api:`.
+
+```yaml
+mqtt:
+  on_message:
+    - topic: home/awning/identify
+      then:
+        - home_io_control.identify_device:
+            device_id: "FEEB1E"
+```
+
+Every argument is a string, as in Home Assistant: `position: 40` is passed as the text `40`, and an
+argument that is a number or `true` or `false` needs no quotes. An argument accepts a fixed value or
+a lambda that returns a `std::string`, so it can come from the automation's own variables:
+
+```yaml
+mqtt:
+  on_json_message:
+    - topic: home/awning/rename
+      then:
+        - home_io_control.rename_device:
+            device_id: "FEEB1E"
+            new_name: !lambda 'return x["name"].as<std::string>();'
+```
+
+A misspelled or missing argument is rejected when the configuration is validated, and so is an
+argument the action does not have. `id:` names the hub and is needed only with more than one.
+
+The two probe actions are available in YAML whether or not `diagnostic_probes: true` is set. Without
+it they fail when they run, with a result that names the option, and send nothing. Home Assistant is
+offered them only with the option.
+
+The example file [`config/examples/mqtt-actions.yaml`](https://github.com/laberning/home_io_control/blob/main/config/examples/mqtt-actions.yaml)
+connects every action to an MQTT topic; [Using the hub over MQTT](../mqtt.md) shows how to include it.
+
+### Reacting to a result
+
+`on_action_result:` on the `home_io_control:` block runs once for every action result, whoever
+started the action (Home Assistant, an automation, a button), with or without `api:` and whether or
+not a Home Assistant client is connected. It gives the automation these variables:
+
+| Variable | Type | Meaning |
+|---|---|---|
+| `data` | map of text | Every field of the [result event](#result-events), under the same names |
+| `action` | text | The action name, e.g. `rename_device` |
+| `device_id` | text | The `device_id` field of the event |
+| `success` | boolean | Whether the action succeeded |
+
+```yaml
+home_io_control:
+  # radio, node_id and system_key as usual
+  on_action_result:
+    - logger.log:
+        format: "%s: %s"
+        args: ['action.c_str()', 'data["message"].c_str()']
+    - if:
+        condition:
+          lambda: 'return !success;'
+        then:
+          - logger.log: "An action failed"
+```
+
+New fields of the event appear in `data` without any change to the variables.
+
+### Starting an action from a trigger
+
+`on_action_result:` and `on_sender_event:` can start an action, for example to identify a device
+once it is paired. An action started from `on_action_result:` has a result of its own, which runs
+`on_action_result:` again, so test `action` first; an automation that starts an action for every
+result never stops:
+
+```yaml
+home_io_control:
+  on_action_result:
+    - if:
+        condition:
+          lambda: 'return action == "pair_device" && success;'
+        then:
+          - home_io_control.identify_device:
+              device_id: !lambda 'return device_id;'
+```
+
+An action runs to its end before the automation goes on, and the hub does nothing else meanwhile:
+a roll-call or a pairing takes several seconds. The hub runs one radio exchange at a time, so an
+action started while one is under way is refused with the message `a radio exchange was already in
+progress; try again once it finishes` and sends nothing. Only an automation that runs during an
+exchange can start an action then: a `logger:` `on_message:` trigger, or an automation on a sensor
+value that another action publishes while it runs.
 
 ## Result events
 
@@ -174,6 +279,16 @@ data:
   position: "0"
 ```
 
+## `scan_paired_devices` roll-call
+
+Takes no arguments. Broadcasts a roll-call and reports every device that already holds the hub's key
+and answers. The report is the `message` of the result and the device log. Also reachable as a
+one-tap button with `scan_paired_devices_button: true`. See [Scan Paired Devices](../scan-paired-devices.md).
+
+```yaml
+action: esphome.hioc_heltec_v2_scan_paired_devices
+```
+
 ## `oneway_set_position`
 
 Fields: `controller_id` (required), `position` (required — a whole number from `0`, fully open, to `100`, fully closed, passed as a string).
@@ -245,6 +360,21 @@ device_id: velux_windows
 success: true
 verified: false
 message: 1W remove-controller (0x39) queued
+```
+
+## `heating_control`
+
+Fields: `device_id`, `function` and `value` (all required).
+
+Sends one heating function to a climate device; `value` is ignored by the functions that read. Which
+functions exist and what values they take is described in [Heating and climate](climate.md).
+
+```yaml
+action: esphome.hioc_heltec_v2_heating_control
+data:
+  device_id: "FEEB1E"
+  function: set_comfort_setpoint
+  value: "20.5"
 ```
 
 ## `pair_device`
@@ -345,8 +475,25 @@ Pair, with advice codes of its own: `pull_key_proven`, `pull_key_own_key`, `pull
 See [Key extraction](../key-extraction.md#pulling-the-key-from-a-controller-you-name) for how this
 fits the other routes to a key.
 
+## `probe_device`
+
+Fields: `device_id`, `probe` and `index` (all required).
+
+Sends one diagnostic probe frame to a paired device. It exists only with `diagnostic_probes: true`;
+without it the action reports a failed result that names the option, and sends nothing. The probes and
+their names are in [Diagnostic probes](../diagnostic-probes.md).
+
+## `probe_sweep`
+
+Fields: `device_id`, `probe`, `first_index` and `last_index` (all required).
+
+Sends one probe per index over a bounded range and reports a line per index in the `message`. The same
+option and the same refusal apply as for [`probe_device`](#probe_device). See
+[Diagnostic probes](../diagnostic-probes.md).
+
 ## See also
 
 - [Pairing](../pairing.md) — `scan_paired_devices`, `pair_device` and the Discover & Pair button
 - [Heating and climate](climate.md) — `heating_control`
+- [Using the hub over MQTT](../mqtt.md) — the actions and the events from a system other than Home Assistant
 - [Sending 1W commands](oneway-transmit.md) — the 1W identities that `oneway_set_position`, `oneway_set_sequence` and `oneway_remove_controller` use

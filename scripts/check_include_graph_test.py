@@ -138,6 +138,44 @@ def test_include_cycle_terminates() -> None:
     check("R2 a.h" in got and "R2 b.h" in got, f"cycle: expected R2 for both headers, got {got}")
 
 
+def run_text(files: "dict[str, str]") -> "list[str]":
+    """Like run(), but each file holds the given text; returns the violations."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for name, text in files.items():
+            (root / name).write_text(text, encoding="utf-8")
+        return cig.check(root)[0]
+
+
+def test_r5_only_the_native_api_link_reaches_the_api() -> None:
+    api_use = '#include "esphome/components/api/custom_api_device.h"\nclass A : public api::CustomAPIDevice {};\n'
+    violations = run_text({
+        "native_api_link.h": api_use,
+        "native_api_link.cpp": api_use,
+        "hub_core.h": '#include "esphome/components/api/custom_api_device.h"\n',
+        "management_actions.cpp": "void f() { api::global_api_server->is_connected(); }\n",
+        "tuning_entities.cpp": "void g() { esphome::api::thing(); }\n",
+    })
+    got = rules(violations)
+    for want in ("R5 hub_core.h", "R5 management_actions.cpp", "R5 tuning_entities.cpp"):
+        check(want in got, f"R5: expected {want!r} in {got}")
+    check(not any(v.startswith("R5 native_api_link") for v in violations), f"R5: the link is allowed, got {violations}")
+
+
+def test_r5_ignores_comments_and_other_namespaces() -> None:
+    violations = run_text({
+        "hub_events.h": "// Reaches Home Assistant through api::CustomAPIDevice, see native_api_link.h\n"
+                        "/* api::global_api_server is only used in the link */\nnamespace spi { int x; }\n",
+        "proto_frame.h": "int capi_count = 0;  // not api:: either\n",
+    })
+    check(not any(v.startswith("R5") for v in violations), f"R5 comments: unexpected {violations}")
+
+
+def test_r2_the_native_api_link_must_not_reach_the_hub() -> None:
+    violations, _, _ = run({**BASE, "native_api_link.cpp": ["native_api_link.h"], "native_api_link.h": ["hub_core.h"]})
+    check("R2 native_api_link.cpp" in rules(violations), f"R2 link: got {violations}")
+
+
 def main() -> int:
     tests = [obj for name, obj in sorted(globals().items()) if name.startswith("test_") and callable(obj)]
     for test in tests:

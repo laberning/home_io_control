@@ -1,7 +1,7 @@
 # ADR 0016: Sender events are opt-in, by explicit allowlist
 <!-- doxygen-label: adr0016 -->
 
-**Status:** Accepted · **Recorded:** 2026-08
+**Status:** Accepted, amended by [ADR 0138](0138-actions-and-events-are-also-reached-from-the-devices-own-automations.md) · **Recorded:** 2026-08
 
 ## Context
 

@@ -194,6 +194,17 @@ ROWS = (
             "perform",
         ),
     ),
+    Row(
+        "core/automation.h",
+        "core/automation.h",
+        "Trigger",
+        methods=("trigger", "set_automation_parent"),
+        members=("automation_parent_",),
+    ),
+    Row("core/automation.h", "core/automation.h", "Action", methods=("play_complex", "play")),
+    Row("core/automation.h", "core/automation.h", "ActionList", methods=("add_action", "add_actions", "play")),
+    Row("core/automation.h", "core/automation.h", "Automation", methods=("add_action", "add_actions", "trigger")),
+    Row("core/automation.h", "core/automation.h", "TemplatableValue", methods=("value", "has_value")),
     Row("components/button/button.h", "components/button/button.h", "Button", methods=("press_action",)),
     Row("components/sensor/sensor.h", "components/sensor/sensor.h", "Sensor", methods=("publish_state",)),
     Row(
@@ -211,6 +222,10 @@ ALLOWED_DEVIATIONS = {
     ("Component", "void mark_failed(const char *)"): (
         "ESPHome takes `const LogString *` (LOG_STR()); on host LOG_STR() resolves to a plain string, "
         "so the stub takes that instead of modelling the PROGMEM plumbing"
+    ),
+    ("TemplatableValue", "std::string value(X...) const"): (
+        "the stub models the std::string specialization (the only one the component uses), whose value() returns "
+        "std::string where the primary template's returns T; the check reads the first definition of the name"
     ),
     ("LightState", "bool is_transformer_active()"): (
         "ESPHome before 2026.9 declares it without const and the component still builds there; the "

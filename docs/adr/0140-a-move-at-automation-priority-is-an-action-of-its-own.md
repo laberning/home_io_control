@@ -1,6 +1,6 @@
-# ADR 0138: A move at automation priority is an action of its own
+# ADR 0140: A move at automation priority is an action of its own
 
-<!-- doxygen-label: adr0138 -->
+<!-- doxygen-label: adr0140 -->
 
 **Status:** Accepted · **Recorded:** 2026-11
 

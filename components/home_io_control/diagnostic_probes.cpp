@@ -645,7 +645,7 @@ ManagementActionResult DiagnosticProbes::probe_device(const std::string &device_
   result.probe_index = index;
 
   if (!hub_.probes_enabled()) {
-    result.message = "diagnostic probes are not enabled; set diagnostic_probes: true in YAML";
+    result.message = DIAGNOSTIC_PROBES_DISABLED_MESSAGE;
     result.terminal_refusal = true;
     return result;
   }

@@ -103,6 +103,6 @@ its key-sharing mode is untested.
 
 ## See also
 
-- [Home Assistant actions](configuration/actions.md#pull_key) — `pull_key`, the pull from a controller you name
+- [Hub actions](configuration/actions.md#pull_key) — `pull_key`, the pull from a controller you name
 - [Pairing](pairing.md) — Discover & Pair, and Scan Paired Devices once you hold the key
 - [Hubs you can take a key from](supported-devices.md#hubs-you-can-take-a-key-from) — which hubs are confirmed as extraction sources

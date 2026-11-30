@@ -3,6 +3,7 @@
 #include "decisions_exchange.h"
 #include "decisions_oneway.h"
 #include "decisions_status.h"
+#include "hub_event_fields.h"
 #include "proto_commands.h"
 #include "proto_device_kinds.h"
 
@@ -652,19 +653,26 @@ void IOHomeControlComponent::maybe_fire_sender_event_(const OneWayFrameInfo &inf
   // additionally requires the sender to be on the `exposed_senders` allowlist, since 1W broadcasts
   // carry no ownership marker and this radio may overhear a neighbor's remote (or sensor) as
   // easily as the user's own. DEBUG-log the reason it did or didn't fire so a live log capture is
-  // enough to diagnose a misconfigured allowlist vs. a disconnected API.
-  if (!this->is_connected()) {
-    ESP_LOGD(detail::TAG, "1W sender %s has intent but the API is not connected, skipping %s", src_id.c_str(),
-             detail::ONEWAY_SENDER_EVENT);
+  // enough to diagnose a misconfigured allowlist vs. a disconnected API (or a build without one).
+  const char *event_name = hub_event_name(HubEventKind::SENDER_EVENT);
+  if (!this->hub_events_.wanted(HubEventKind::SENDER_EVENT)) {
+    // A build without `api:` has no link to connect, so it says that instead of blaming a connection.
+    if (NativeApiLink::available()) {
+      ESP_LOGD(detail::TAG, "1W sender %s has intent but the API is not connected, skipping %s", src_id.c_str(),
+               event_name);
+    } else {
+      ESP_LOGD(detail::TAG, "1W sender %s has intent but this build has no api:, skipping %s", src_id.c_str(),
+               event_name);
+    }
     return;
   }
   if (!this->oneway_receiver_.is_exposed(src_id)) {
     ESP_LOGD(detail::TAG, "1W sender %s has intent but is not in exposed_senders, skipping %s", src_id.c_str(),
-             detail::ONEWAY_SENDER_EVENT);
+             event_name);
     return;
   }
-  ESP_LOGD(detail::TAG, "Firing %s for sender %s", detail::ONEWAY_SENDER_EVENT, src_id.c_str());
-  this->fire_homeassistant_event(detail::ONEWAY_SENDER_EVENT, detail::build_sender_event_data(info, linked));
+  ESP_LOGD(detail::TAG, "Firing %s for sender %s", event_name, src_id.c_str());
+  this->hub_events_.emit(HubEventKind::SENDER_EVENT, detail::build_sender_event_data(info, linked));
 }
 
 void IOHomeControlComponent::apply_status_update_(const std::string &id, IoDevice &dev, const IoFrame &frame) {

@@ -36,7 +36,7 @@ boot; a device that does not support the request keeps an empty name, and a fail
 affects control or status. A `low_power` device that is sent no status read (the
 [pilot-wire interface](devices/thermor-pilot-wire-interface.md)) is not asked, because the read would
 cost a long wake-up at every boot. To change the stored name, use the `rename_device` action
-([Home Assistant actions](configuration/actions.md#rename_device)), which reads the name back
+([Hub actions](configuration/actions.md#rename_device)), which reads the name back
 afterwards so this sensor stays correct.
 
 ## Active Issue

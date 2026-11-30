@@ -2,11 +2,14 @@
 /// @brief Tests for the 1W sender Home Assistant event (hub_status.cpp, hub_internal.h).
 
 #include "hub_core.h"
+#include "hub_event_fields.h"
 #include "hub_internal.h"
 #include "proto_frame.h"
 
 #include "esphome/components/api/custom_api_device.h"
 
+#include "log_capture.h"
+#include "recording_event_listener.h"
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
 
@@ -19,6 +22,7 @@ namespace {
 
 class RxTestableComponent : public IOHomeControlComponent {
  public:
+  using IOHomeControlComponent::hub_events_;
   using IOHomeControlComponent::process_received_packet_;
   using IOHomeControlComponent::resolve_1w_target_devices_;
   using IOHomeControlComponent::update_device_status_;
@@ -217,6 +221,58 @@ TEST(OnewayRx, ModeSwitch_EventCarriesAmState) {
   EXPECT_EQ(event.data.at("am_state"), "manual");
 }
 
+TEST(OnewayRx, RemoteButtonEvent_ReachesEveryListenerWithTheFieldsTheApiGets) {
+  esphome::api::APIServer api_server;
+  esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
+  api_server.reset();
+
+  RxTestableComponent comp;
+  MockRadio radio;
+  setup_component(comp, radio);
+  test::RecordingEventListener listener;
+  comp.hub_events_.add_listener(listener);
+  comp.add_exposed_sender(node_id_to_string(REMOTE_ID));
+
+  comp.process_received_packet_(make_rx_packet(make_1w_execute(0xC8, 0x00)));  // CLOSE
+
+  ASSERT_EQ(listener.received.size(), 1u);
+  EXPECT_EQ(listener.received.front().kind, HubEventKind::SENDER_EVENT);
+  ASSERT_EQ(api_server.events_.size(), 1u);
+  EXPECT_EQ(api_server.events_.front().event_type, "esphome.home_io_control_sender_event");
+  EXPECT_EQ(api_server.events_.front().data, listener.received.front().fields);
+}
+
+TEST(OnewayRx, RemoteButtonEvent_WithoutAnApiClientStillReachesAListenerThatWantsIt) {
+  esphome::api::APIServer api_server;
+  esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
+  api_server.reset();
+  api_server.set_connected(false);
+
+  RxTestableComponent comp;
+  MockRadio radio;
+  setup_component(comp, radio);
+  test::RecordingEventListener listener;
+  comp.hub_events_.add_listener(listener);
+  comp.add_exposed_sender(node_id_to_string(REMOTE_ID));
+
+  comp.process_received_packet_(make_rx_packet(make_1w_execute(0xC8, 0x00)));
+
+  EXPECT_EQ(listener.received.size(), 1u);
+  EXPECT_TRUE(api_server.events_.empty()) << "nothing is sent to the API while no client is connected";
+}
+
+TEST(OnewayRx, RemoteButtonEvent_AListenerNeverSeesASenderOutsideTheAllowlist) {
+  RxTestableComponent comp;
+  MockRadio radio;
+  setup_component(comp, radio);
+  test::RecordingEventListener listener;
+  comp.hub_events_.add_listener(listener);
+
+  comp.process_received_packet_(make_rx_packet(make_1w_execute(0xC8, 0x00)));
+
+  EXPECT_TRUE(listener.received.empty());
+}
+
 // ============================================================================
 // End-to-end: process_received_packet_() -> fire_homeassistant_event()
 // ============================================================================
@@ -333,12 +389,17 @@ TEST(OnewayRx, RemoteButtonEvent_SkippedWhenApiDisconnected) {
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_exposed_sender(node_id_to_string(REMOTE_ID));
+  test::LogCapture log;
 
   IoFrame frame = make_1w_execute(0xC8, 0x00);
   RadioRxPacket pkt = make_rx_packet(frame);
   comp.process_received_packet_(pkt);
 
   EXPECT_TRUE(api_server.events_.empty());
+  // The debug line says why nothing was sent, in the words a build with `api:` has always used.
+  EXPECT_TRUE(std::ranges::any_of(log.lines(), [](const test::LogCapture::Line &line) {
+    return line.level == 'D' && line.format == "1W sender %s has intent but the API is not connected, skipping %s";
+  }));
 }
 
 TEST(OnewayRx, RemoteButtonEvent_BurstOfFourYieldsOneEvent) {

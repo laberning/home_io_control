@@ -1084,18 +1084,11 @@ std::string IOHomeControlComponent::describe_last_commander(const IoDevice &dev)
 }
 
 void IOHomeControlComponent::trigger_scan_paired_devices() {
-  if (this->busy_) {
-    // Same event/log path a rejected API call gets (ManagementActions::resolve_device_() and
-    // friends) -- a busy press must not go silent, since it's the one press outcome the API
-    // action can never produce (an automation-triggered press is the only way to reach this
-    // guard at all, see the doc comment on the declaration).
-    ManagementActionResult result;
-    result.action = "scan_paired_devices";
-    result.message = "a radio exchange was already in progress; press the button again once it finishes";
-    this->management_actions_.publish_result(result);
-    return;
-  }
-  this->management_actions_.api_scan_paired_devices();
+  this->management_actions_.run(MANAGEMENT_ACTION_SCAN_PAIRED_DEVICES, {});
+}
+
+void IOHomeControlComponent::run_management_action(const std::string &name, const std::vector<std::string> &args) {
+  this->management_actions_.run(name, args);
 }
 
 void IOHomeControlComponent::queue_set_light_position(const std::string &device_id, uint8_t position) {

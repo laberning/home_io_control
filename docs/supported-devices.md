@@ -98,6 +98,7 @@ All VELUX rows are described on [VELUX INTEGRA and the KLR/KLF/KUX family](devic
 | **Interior blinds behind a KLI 312** | `interior_venetian_blind`, 1W | ✅ Confirmed | 1W enrollment | Open, close, stop (SX1262). `low_power: true` and two `enrollment_classes` |
 | **DSL solar blackout blind** (MK04) | `vertical_interior_blind` | 📣 Reported | Discover & Pair after Gear on its KLI 312 | `low_power: true`, `battery: true`. Four blinds on a Heltec V4.3 / SX1262: position at the end of travel and battery level. One paired only after a full reset and pairing it with its KLI 312 again. Issue #57 |
 | **FSC solar pleated blind** (PK10) | 1W | 📣 Reported | 1W enrollment; Discover & Pair got no answer | Open, close, stop; a one-way cover with a `timed` slider showed 48 % for 50 %. Heltec V4.2, issue #74 |
+| **INTEGRA CVP flat roof window (060090)**, two-way | `window_opener`, subtype 1 | 📣 Reported | Key extraction from a KLR 200 | Open, close and set position, with position feedback; the rain sensor is read (`rain_sensor_poll_interval:`), a real rain event is not tested yet. Heltec V3 / SX1262, issue #272 |
 | **INTEGRA CVP roof window (060090)** behind a KLI 311 | `window_opener`, 1W | 📣 Reported | 1W enrollment; Discover & Pair got no answer | Enrollment only; commands afterwards not reported. Issue #249 |
 | **KUX 100 / PK03 / PK04 wired bridge** | Bridge | 🔍 Traffic captured only | — | 3 corpus captures of KLR 200 ↔ KUX 100 traffic |
 

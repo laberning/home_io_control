@@ -50,7 +50,7 @@ never saw.
 ## Calling the actions
 
 Same node-scoped naming as every other action in this component — see
-[Home Assistant actions](configuration/actions.md) for the full explanation of
+[Hub actions](configuration/actions.md) for the full explanation of
 how `<node_name>` is derived from `esphome.name`. For a config with `name: hioc-heltec-v2`:
 
 ```yaml
@@ -96,7 +96,7 @@ data:
   limitation reply (`0x26`): the message adds a decoded line labelled `assumed layout` beside the
   raw hex. `probe_device` puts it in the
   result event's `response_cmd`/`response_cmd_name`/`response_hex` fields; a sweep's per-index
-  replies are inline in `message` — see [Home Assistant actions](configuration/actions.md). Every
+  replies are inline in `message` — see [Hub actions](configuration/actions.md). Every
   successful reply is also logged
   at the `io_capture` DEBUG tag (the same structured logging every other received frame uses), so
   with `logger: level: DEBUG` a captured reply pastes directly into `scripts/corpus/ingest.py`
@@ -394,5 +394,5 @@ range in one gesture.
 
 - [Radio tuning](configuration/tuning.md) — the knobs to try before reaching for a probe
 - [Diagnostic entities](diagnostic-entities.md) — what the hub reports about a device without probing it
-- [Home Assistant actions](configuration/actions.md) — the other hub-level actions
+- [Hub actions](configuration/actions.md) — the other hub-level actions
 - [Supported devices](supported-devices.md) — where a probe result turns into a matrix row

@@ -254,7 +254,7 @@ TEST(HubManagement, ApiIdentifyDevicePublishesManagementResultEvent) {
   setup_component(component, radio);
   radio.queue_rx(frame_to_packet(make_identify_ack_response(component.node_id_)));
 
-  component.management_actions_.api_identify_device("ABC123");
+  component.management_actions_.run("identify_device", {"ABC123"});
 
   ASSERT_EQ(api_server.events_.size(), 1u);
   const auto &event = api_server.events_.front();
@@ -281,7 +281,7 @@ TEST(HubManagement, IdentifyDeviceSendsTheDeviceDefaultWinkTime) {
   setup_component(component, radio);
   radio.queue_rx(frame_to_packet(make_identify_ack_response(component.node_id_)));
 
-  component.management_actions_.api_identify_device("ABC123");
+  component.management_actions_.run("identify_device", {"ABC123"});
 
   ASSERT_FALSE(radio.get_sent_data().empty());
   const auto &sent = radio.get_sent_data()[0];
@@ -353,7 +353,7 @@ TEST(HubManagement, ApiIdentifyDeviceForPublishesResultEventUnderItsOwnActionNam
   esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
   api_server.reset();
 
-  component.management_actions_.api_identify_device_for("ABC123", "3");
+  component.management_actions_.run("identify_device_for", {"ABC123", "3"});
 
   ASSERT_EQ(api_server.events_.size(), 1u);
   EXPECT_EQ(api_server.events_[0].data.at("action"), "identify_device_for");
@@ -447,7 +447,7 @@ TEST(HubManagement, ApiForceOpenDevicePublishesManagementResultEvent) {
   MockRadio radio;
   setup_component(component, radio);
 
-  component.management_actions_.api_force_open_device("ABC123");
+  component.management_actions_.run("force_open_device", {"ABC123"});
 
   ASSERT_EQ(api_server.events_.size(), 1u);
   const auto &event = api_server.events_.front();
@@ -692,7 +692,7 @@ TEST(HubManagement, ApiHeatingControlPublishesManagementResultEvent) {
   radio.queue_rx(
       frame_to_packet(test::make_device_reply(component.node_id_, CMD_WRITE_PRIVATE_ACK, {}, test::DEVICE_ABC123_ID)));
 
-  component.management_actions_.api_heating_control("ABC123", "set_operating_mode", "auto");
+  component.management_actions_.run("heating_control", {"ABC123", "set_operating_mode", "auto"});
 
   ASSERT_EQ(api_server.events_.size(), 1u);
   const auto &event = api_server.events_.front();
@@ -716,7 +716,7 @@ TEST(HubManagement, ApiHeatingControlRetiredNameAddsTheNoticeToTheResultEvent) {
   radio.queue_rx(
       frame_to_packet(test::make_device_reply(component.node_id_, CMD_WRITE_PRIVATE_ACK, {}, test::DEVICE_ABC123_ID)));
 
-  component.management_actions_.api_heating_control("ABC123", "set_mode", "auto");
+  component.management_actions_.run("heating_control", {"ABC123", "set_mode", "auto"});
 
   ASSERT_EQ(api_server.events_.size(), 1u);
   EXPECT_EQ(api_server.events_.front().data.at("success"), "true");
@@ -742,7 +742,7 @@ TEST(HubManagement, HeatingControlRetiredNameAddsExactlyOneWarningPerCall) {
       radio.queue_rx(frame_to_packet(
           test::make_device_reply(component.node_id_, CMD_WRITE_PRIVATE_ACK, {}, test::DEVICE_ABC123_ID)));
     log.clear();
-    component.management_actions_.api_heating_control("ABC123", function, value);
+    component.management_actions_.run("heating_control", {"ABC123", function, value});
     return log.count('W');
   };
 
@@ -769,7 +769,7 @@ TEST(HubManagement, ApiRenameDevicePublishesManagementResultEvent) {
   radio.queue_rx(frame_to_packet(make_set_name_response(component.node_id_)));
   radio.queue_rx(frame_to_packet(make_get_name_response(component.node_id_, "Patio Awning")));
 
-  component.management_actions_.api_rename_device("ABC123", "Patio Awning");
+  component.management_actions_.run("rename_device", {"ABC123", "Patio Awning"});
 
   ASSERT_EQ(api_server.events_.size(), 1u);
   const auto &event = api_server.events_.front();
@@ -793,7 +793,7 @@ TEST(HubManagement, ApiRenameDeviceSkipsEventWhenApiDisconnected) {
   setup_component(component, radio);
   radio.queue_rx(frame_to_packet(make_set_name_response(component.node_id_)));
 
-  component.management_actions_.api_rename_device("ABC123", "Patio Awning");
+  component.management_actions_.run("rename_device", {"ABC123", "Patio Awning"});
   EXPECT_TRUE(api_server.events_.empty());
 }
 
@@ -1823,7 +1823,7 @@ TEST(HubManagement, ApiScanPairedDevicesPublishesManagementResultEvent) {
   MockRadio radio;
   setup_component(component, radio);
 
-  component.management_actions_.api_scan_paired_devices();
+  component.management_actions_.run("scan_paired_devices", {});
 
   ASSERT_EQ(api_server.events_.size(), 1u);
   const auto &event = api_server.events_.front();
@@ -1837,7 +1837,7 @@ TEST(HubManagement, ApiScanPairedDevicesPublishesManagementResultEvent) {
 
 TEST(HubManagement, ApiScanPairedDevicesFailurePublishesEventWithEmptyDeviceId) {
   // scan_paired_devices() has no single target, so its ManagementActionResult::device_id is
-  // always empty on both the success and failure paths — publish_result()'s log line must
+  // always empty on both the success and failure paths — the published log line must
   // handle that without a dangling "for device :" (host tests can't read a logged line's text,
   // since IOHOME_HOST_LOG_STUB discards its arguments, so this asserts on the event/result
   // fields the log line is built from instead).
@@ -1847,7 +1847,7 @@ TEST(HubManagement, ApiScanPairedDevicesFailurePublishesEventWithEmptyDeviceId) 
 
   TestableManagementComponent component;  // deliberately not setup_component()'d: not initialized
 
-  component.management_actions_.api_scan_paired_devices();
+  component.management_actions_.run("scan_paired_devices", {});
 
   ASSERT_EQ(api_server.events_.size(), 1u);
   const auto &event = api_server.events_.front();
@@ -1887,7 +1887,7 @@ TEST(HubManagement, OneWaySetPositionRejectsAnUnknownIdentity) {
   MockRadio radio;
   setup_component(component, radio);
 
-  component.management_actions_.api_oneway_set_position("nope", "50");
+  component.management_actions_.run("oneway_set_position", {"nope", "50"});
 
   ASSERT_EQ(api_server.events_.size(), 1u);
   const auto &event = api_server.events_.front();
@@ -1913,7 +1913,7 @@ TEST(HubManagement, OneWaySetPositionRejectsAMalformedPosition) {
 
   for (const char *bad : {"", "abc", "101", "-1", "12x"}) {
     api_server.reset();
-    component.management_actions_.api_oneway_set_position("awning_remote", bad);
+    component.management_actions_.run("oneway_set_position", {"awning_remote", bad});
     ASSERT_EQ(api_server.events_.size(), 1u) << "input '" << bad << "' produced no result event";
     EXPECT_EQ(api_server.events_.front().data.at("success"), "false")
         << "position '" << bad << "' should be rejected, not coerced";
@@ -1949,7 +1949,7 @@ TEST(HubManagement, OneWaySetPositionQueuesTheParsedPositionForAKnownIdentity) {
     setup_component(component, radio);
     component.add_oneway_controller(identity);
 
-    component.management_actions_.api_oneway_set_position("awning_remote", c.input);
+    component.management_actions_.run("oneway_set_position", {"awning_remote", c.input});
 
     ASSERT_EQ(api_server.events_.size(), 1u) << "input '" << c.input << "' produced no result event";
     EXPECT_EQ(api_server.events_.front().data.at("success"), "true") << "input '" << c.input << "'";
@@ -1972,7 +1972,7 @@ TEST(HubManagement, OneWayRemoveControllerRejectsAnUnknownIdentity) {
   MockRadio radio;
   setup_component(component, radio);
 
-  component.management_actions_.api_oneway_remove_controller("nope");
+  component.management_actions_.run("oneway_remove_controller", {"nope"});
 
   ASSERT_EQ(api_server.events_.size(), 1u);
   const auto &event = api_server.events_.front();
@@ -1995,7 +1995,7 @@ TEST(HubManagement, OneWayRemoveControllerQueuesForAKnownIdentity) {
   identity.io_device_type = DeviceType::VERTICAL_EXTERIOR_AWNING;
   component.add_oneway_controller(identity);
 
-  component.management_actions_.api_oneway_remove_controller("awning_remote");
+  component.management_actions_.run("oneway_remove_controller", {"awning_remote"});
 
   ASSERT_EQ(api_server.events_.size(), 1u);
   EXPECT_EQ(api_server.events_.front().data.at("success"), "true");
@@ -2034,7 +2034,7 @@ std::map<std::string, std::string> run_set_sequence(TestableManagementComponent 
                                                     esphome::api::APIServer &api_server, const std::string &id,
                                                     const std::string &sequence, const std::string &allow_lower) {
   api_server.reset();
-  component.management_actions_.api_oneway_set_sequence(id, sequence, allow_lower);
+  component.management_actions_.run("oneway_set_sequence", {id, sequence, allow_lower});
   EXPECT_EQ(api_server.events_.size(), 1u);
   const auto &data = api_server.events_.front().data;
   EXPECT_EQ(data.at("action"), "oneway_set_sequence");
