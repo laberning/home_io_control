@@ -2671,32 +2671,39 @@ def generated_main_cpp(config, workdir):
     """The `main.cpp` ESPHome generates for `config` (a dict), with `esphome compile --only-generate`.
 
     The repository is mounted read-only here, so the YAML and ESPHome's build folder live in `workdir`; the
-    component is found through `external_components`. A failed generation raises with ESPHome's output.
+    component is found through `external_components`. The YAML sits in `workdir/tests/` next to a copy of
+    `config/examples/`, where the test configs' `!include ../examples/...` finds it. A failed generation raises with
+    ESPHome's output.
     """
+    import shutil
+
     from esphome import yaml_util
 
     config = dict(config)
     config["external_components"] = [{"source": {"type": "local", "path": str(COMPONENT_DIR.parent)}}]
-    path = Path(workdir) / "generated.yaml"
+    shutil.copytree(REPO / "config" / "examples", Path(workdir) / "examples")
+    config_dir = Path(workdir) / "tests"
+    config_dir.mkdir(exist_ok=True)
+    path = config_dir / "generated.yaml"
     path.write_text(yaml_util.dump(config, show_secrets=True), encoding="utf-8")
     result = subprocess.run(
         [sys.executable, "-m", "esphome", "compile", "--only-generate", str(path)],
         capture_output=True,
         text=True,
-        cwd=workdir,
+        cwd=config_dir,
         timeout=300,
         check=False,
     )
     if result.returncode != 0:
         raise AssertionError(f"code generation failed:\n{(result.stdout + result.stderr)[-2500:]}")
-    return next(Path(workdir).glob(".esphome/build/*/src/main.cpp")).read_text(encoding="utf-8")
+    return next(Path(workdir).glob("tests/.esphome/build/*/src/main.cpp")).read_text(encoding="utf-8")
 
 
 def generated_defines(workdir):
     """The defines ESPHome generated for the build `generated_main_cpp()` made in `workdir`, as a set of names."""
     import re
 
-    defines = next(Path(workdir).glob(".esphome/build/*/src/esphome/core/defines.h")).read_text(encoding="utf-8")
+    defines = next(Path(workdir).glob("tests/.esphome/build/*/src/esphome/core/defines.h")).read_text(encoding="utf-8")
     return set(re.findall(r"^#define (\w+)", defines, re.MULTILINE))
 
 
@@ -2762,8 +2769,8 @@ def lr1121_variant(config, workdir):
     hub["lr1121_firmware_update"] = {"source": transceiver, "bootloader": {"source": loader}}
     config["home_io_control"] = hub
 
-    cache = Path(workdir) / ".esphome" / "lr1121_firmware_cache"
-    cache.mkdir(parents=True)
+    cache = Path(workdir) / "tests" / ".esphome" / "lr1121_firmware_cache"
+    cache.mkdir(parents=True)  # the config folder of generated_main_cpp() is workdir/tests
     image = bytes(range(64))
     digest = hashlib.md5(image).hexdigest()  # noqa: S324 -- the sidecar format of the image repository
     for source in (transceiver, loader):
@@ -2832,6 +2839,35 @@ def a_configuration_without_api_generates_code_that_reports_over_mqtt_without_th
             flags = generated_defines(workdir) & (NATIVE_API_FLAGS | {"USE_API"})
             assert flags == expected_flags, f"{label}: native API defines {sorted(flags)}, expected {sorted(expected_flags)}"
             assert ("api::" in main_cpp) == bool(expected_flags), f"{label}: the generated code and the config disagree on the API"
+
+
+@case()
+def the_example_wiring_generates_every_action_and_both_triggers_with_and_without_api():
+    """The MQTT test configs include config/examples/mqtt-actions.yaml, and the code generated for them holds one
+    automation action for every action that is not a probe and one automation of each trigger, with `api:` and
+    without it. A configuration that uses none of the new keys generates no automation class of the component."""
+    import re
+    import tempfile
+
+    from esphome import yaml_util
+
+    import_component()
+    from esphome.components.home_io_control import hub_validators as v
+
+    wired = {name for name, (_, probe_only) in v.MANAGEMENT_ACTIONS.items() if not probe_only}
+    for label, path in (("without api:", MQTT_NO_API_TEST_CONFIG), ("with api:", MQTT_TEST_CONFIG)):
+        with tempfile.TemporaryDirectory() as workdir:
+            main_cpp = generated_main_cpp(yaml_util.load_yaml(path), workdir)
+        started = set(re.findall(r'home_io_control::ManagementAction<[^>]*>\(\w+, "(\w+)"\)', main_cpp))
+        assert wired <= started, f"{label}: actions without a generated automation action: {sorted(wired - started)}"
+        for trigger in ("ActionResultTrigger", "SenderEventTrigger"):
+            assert f"home_io_control::{trigger}(" in main_cpp, f"{label}: no {trigger} is generated"
+
+    plain = yaml_util.load_yaml(REPO / "config" / "tests" / "test-esp32-esp-idf.yaml")
+    with tempfile.TemporaryDirectory() as workdir:
+        main_cpp = generated_main_cpp(plain, workdir)
+    for name in ("ManagementAction", "ActionResultTrigger", "SenderEventTrigger"):
+        assert name not in main_cpp, f"a configuration without the new keys generates {name}"
 
 
 @case()

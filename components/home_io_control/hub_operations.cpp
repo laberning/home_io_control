@@ -1038,6 +1038,10 @@ void IOHomeControlComponent::trigger_scan_paired_devices() {
   this->management_actions_.run(MANAGEMENT_ACTION_SCAN_PAIRED_DEVICES, {});
 }
 
+void IOHomeControlComponent::run_management_action(const std::string &name, const std::vector<std::string> &args) {
+  this->management_actions_.run(name, args);
+}
+
 void IOHomeControlComponent::queue_set_light_position(const std::string &device_id, uint8_t position) {
   if (queue_guard_rejects(this, device_id, QUEUE_GUARD_LIGHT))
     return;

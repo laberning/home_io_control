@@ -853,18 +853,21 @@ class IOHomeControlComponent : public Component,
   ///
   /// Deliberately not queued through OperationQueue, unlike queue_discover_and_pair(): the
   /// roll-call has no priority, coalescing or dedup semantics to preserve, and it already runs
-  /// this way from the native API action. What it *is* guarded on is `busy_` — a button, unlike an
-  /// API action, is also reachable from an ESPHome automation, which can fire from inside a
-  /// blocking exchange (an entity callback -> on_value: -> button.press: chain) and would
-  /// otherwise re-enter ExchangeEngine mid-exchange. See ADR 0013 for why one blocking radio
-  /// operation at a time is the whole concurrency model. ManagementActions::scan_paired_devices() refuses while
-  /// the hub is in an exchange, so a press then still publishes a failed result like every other rejected
-  /// management action rather than going silent.
+  /// this way from the native API action. A press is reachable from an ESPHome automation, which can fire
+  /// from inside a blocking exchange (an entity callback -> on_value: -> button.press: chain) and would
+  /// otherwise re-enter ExchangeEngine mid-exchange; ManagementActions::run() refuses every action while
+  /// the hub is in an exchange, so such a press publishes a failed result like every other rejected
+  /// management action rather than going silent. See ADR 0013 for why one blocking radio operation at a
+  /// time is the whole concurrency model.
   ///
   /// Blocks the ESPHome loop for up to roughly 6 × `pairing_discovery_wait_ms` (both power-class
   /// passes, three channels each; fewer if `scan_power_classes` narrows the sweep) and will log the
   /// "operation took a long time" warning, same as the action — see docs/pairing.md.
   void trigger_scan_paired_devices() override;
+  /// Start a management action by name (HubControlPort): ManagementActions::run().
+  void run_management_action(const std::string &name, const std::vector<std::string> &args) override;
+  /// Attach a listener to the hub's event exit (HubControlPort).
+  void add_event_listener(HubEventListener &listener) override { this->hub_events_.add_listener(listener); }
   /// Async form of set_light_position() that keeps radio work serialized on the main loop.
   /// queue_set_light_state() is a thin binary-position wrapper around this.
   /// @param device_id Target device ID.
@@ -923,6 +926,20 @@ class IOHomeControlComponent : public Component,
   /// @param preamble Preamble length in bytes (e.g. `SHORT_PREAMBLE`, or a
   ///        tuning-configured duration such as `start_preamble_ms`, converted to bytes).
   bool transmit_frame_(const IoFrame &frame, uint32_t freq, uint16_t preamble);
+  /// @brief Run @p work with busy_ held, then restore busy_ to what it was.
+  /// @details For radio work that runs outside send_and_receive_() and the pairing wrappers: the answer to a
+  ///          device's status report (its challenge wait and acknowledgements) and the key-extraction responder's
+  ///          sends and listen slices. ManagementActions::run() refuses an action while busy_ is set, so an
+  ///          automation fired from inside that work (by a log line it writes) cannot start an exchange inside it.
+  ///          Restores rather than clears, so a caller that already holds busy_ (a 1W burst) keeps it.
+  /// @param work Callable that does the radio work; its result is returned.
+  template<typename F> auto with_busy_(F &&work) {
+    const bool was_busy = this->busy_;
+    this->busy_ = true;
+    auto result = work();
+    this->busy_ = was_busy;
+    return result;
+  }
   /// Main request/response exchange with retry and automatic authentication. Every exchange ends
   /// with StatusPollPolicy::on_exchange_ended(), so it moves an open catch-up burst's read out
   /// (ADR 0080).

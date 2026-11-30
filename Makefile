@@ -355,8 +355,9 @@ ESPHOME_MIN_CONFIG := test-esp32-esp-idf.yaml
 firmware-test-minimum:
 	@test -n "$(ESPHOME_MIN_VERSION)" || { echo "ERROR: MIN_ESPHOME_VERSION not found in hub_names.py"; exit 1; }
 	@echo "Compiling config/tests/$(ESPHOME_MIN_CONFIG) against ESPHome $(ESPHOME_MIN_VERSION)"
-	@mkdir -p $(ESPHOME_MIN_DIR)/tests
+	@mkdir -p $(ESPHOME_MIN_DIR)/tests $(ESPHOME_MIN_DIR)/examples
 	@cp config/tests/*.yaml $(ESPHOME_MIN_DIR)/tests/
+	@cp config/examples/*.yaml $(ESPHOME_MIN_DIR)/examples/  # the MQTT configs include ../examples/mqtt-actions.yaml
 	@sed -i -E '/^[[:space:]]*(relation|merge_warnings):/d' $(ESPHOME_MIN_DIR)/tests/*.yaml
 	@docker run --rm -v "$(CURDIR)/$(ESPHOME_MIN_DIR):/config" -v "$(CURDIR)/components:/config/components" \
 		-e PLATFORMIO_CORE_DIR=/config/.pio ghcr.io/esphome/esphome:$(ESPHOME_MIN_VERSION) \

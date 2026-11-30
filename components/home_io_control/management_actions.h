@@ -6,13 +6,15 @@
 ///
 /// ManagementActions owns the family of advanced, non-entity hub actions (device rename, identify, force-open, ...).
 /// They are listed once, in a table that names no API type: each row has the action's name, its argument names,
-/// whether it exists only with `diagnostic_probes: true`, and a call that takes the arguments as strings and returns
-/// the ManagementActionResult. run() is the only way an action starts: it finds the row, checks the argument count and
-/// the probe option, calls it and publishes the result once, to the log and through HubEvents. No operation publishes
+/// whether Home Assistant is offered it only with `diagnostic_probes: true`, and a call that takes the arguments as
+/// strings and returns the ManagementActionResult. run() is the only way an action starts: it finds the row, checks the
+/// argument count and calls it and publishes the result once, to the log and through HubEvents. No operation publishes
 /// its own result. The opt-in diagnostic probes live in DiagnosticProbes (diagnostic_probes.h), which ManagementActions
 /// owns and routes the two probe rows to.
 ///
-/// Whatever offers the actions to a user (NativeApiLink registers each row with Home Assistant) calls run(); the
+/// Whatever offers the actions to a user calls run(): NativeApiLink registers each row with Home Assistant, and the
+/// automation actions of automation.h start a row by name. A probe action started without `diagnostic_probes: true`
+/// is refused by the probe operation itself (DiagnosticProbes), so every caller gets the same failed result. The
 /// operations are public so tests can call one directly and get its result without publishing it.
 
 #include "device_registry.h"
@@ -54,9 +56,10 @@ using ManagementArgs = std::vector<std::string>;
 /// @brief One row of the action table: everything a caller needs to offer and start one action.
 /// @ingroup hioc_hub
 struct ManagementActionRow {
-  const char *name;                                                    ///< Action name, e.g. "rename_device".
-  std::vector<const char *> arg_names;                                 ///< One name per string argument, in order.
-  bool probe_only;                                                     ///< Exists only with `diagnostic_probes: true`.
+  const char *name;                     ///< Action name, e.g. "rename_device".
+  std::vector<const char *> arg_names;  ///< One name per string argument, in order.
+  /// Offered to Home Assistant only with `diagnostic_probes: true`; the operation refuses without it.
+  bool probe_only;
   std::function<ManagementActionResult(const ManagementArgs &)> call;  ///< Runs the operation; never publishes.
 };
 
@@ -92,8 +95,8 @@ class ManagementActions {
   ManagementActions &operator=(const ManagementActions &) = delete;
 
   /// The action table, in registration order. A row's `call` runs its operation without publishing; use run() to
-  /// start an action. The probe rows are listed always; run() refuses them unless probes are enabled, and a caller
-  /// that offers actions to users registers them only then (ManagementActionRow::probe_only).
+  /// start an action. The probe rows are listed always; their operation refuses without probes enabled, and a link
+  /// that registers actions with a remote system registers them only then (ManagementActionRow::probe_only).
   [[nodiscard]] const std::vector<ManagementActionRow> &actions() const { return this->table_; }
 
   /// @brief Whether `diagnostic_probes: true` is configured, which the two probe rows (ManagementActionRow::probe_only)
@@ -102,9 +105,16 @@ class ManagementActions {
 
   /// @brief Start an action by name: the one way in for every caller.
   ///
-  /// Looks the row up, checks the argument count and the probe option, calls the operation and publishes the result
-  /// once (log line, then HubEvents). An unknown name, a wrong argument count and a probe action without
-  /// `diagnostic_probes: true` give a failed result that is published like any other; nothing is sent to a radio.
+  /// Looks the row up, checks the argument count, calls the operation and publishes the result once (log line, then
+  /// HubEvents). An unknown name and a wrong argument count give a failed result that is published like any other,
+  /// and so does a probe action without `diagnostic_probes: true`, which the probe operation refuses before any
+  /// radio work; nothing is sent to a radio.
+  ///
+  /// While the hub is inside a radio exchange (its own busy flag, or another action's operation still running) every
+  /// action is refused with RADIO_BUSY_MESSAGE. The native API never starts one then, but an ESPHome automation can run
+  /// synchronously inside an exchange (a `logger:` `on_message:` trigger, an entity state published by an operation),
+  /// and an action it starts would open a second exchange inside the first (ADR 0013). The operation is over before
+  /// the result is published, so an action started from `on_action_result:` runs normally.
   /// @param name Action name (a row of actions()).
   /// @param args The arguments as strings, one per `arg_names` entry.
   /// @return The published result.
@@ -285,9 +295,7 @@ class ManagementActions {
   /// window won. Getting both would require restructuring this action to run across multiple
   /// scheduled `loop()` ticks so no single blocking unit approaches 2550 ms — not done here.
   ///
-  /// Refused with RADIO_BUSY_MESSAGE while the hub is inside another radio exchange: a button, unlike an API action,
-  /// is also reachable from an ESPHome automation that fires from inside a blocking exchange, and a roll-call would
-  /// re-enter ExchangeEngine there (ADR 0013).
+  /// Started through run(), which refuses it while the hub is inside another radio exchange (RADIO_BUSY_MESSAGE).
   /// @return Structured result whose `message` is the full report.
   ManagementActionResult scan_paired_devices();
 
@@ -338,12 +346,12 @@ class ManagementActions {
   ManagementActionResult heating_control(const std::string &device_id, const std::string &function,
                                          const std::string &value);
 
-  /// The message of the scan_paired_devices() result when a radio exchange is already running.
+  /// The message of the result of an action started while a radio exchange is already running (run()).
   static constexpr const char *RADIO_BUSY_MESSAGE =
-      "a radio exchange was already in progress; press the button again once it finishes";
+      "a radio exchange was already in progress; try again once it finishes";
 
  private:
-  /// Find the row for `name`, check the arguments and the probe option and run it; the body of run() without the
+  /// Find the row for `name`, check the argument count and run it; the body of run() without the
   /// publishing.
   ManagementActionResult dispatch_(const std::string &name, const ManagementArgs &args);
 
@@ -408,7 +416,8 @@ class ManagementActions {
   HubEvents &events_;
   IOHomeControlComponent *hub_;
   std::vector<ManagementActionRow> table_;  ///< The action table (actions()).
-  DiagnosticProbes probes_;  ///< The opt-in probes; the registration table routes the two probe actions here.
+  bool operation_running_{false};  ///< An operation started by run() has not returned yet (it may be mid-exchange).
+  DiagnosticProbes probes_;        ///< The opt-in probes; the registration table routes the two probe actions here.
 };
 
 }  // namespace home_io_control

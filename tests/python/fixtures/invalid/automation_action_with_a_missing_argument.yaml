@@ -1,0 +1,10 @@
+# expect-error: 'new_name' is a required option for [home_io_control.rename_device]
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+interval:
+  - interval: 1h
+    then:
+      - home_io_control.rename_device:
+          device_id: "FEEB1E"

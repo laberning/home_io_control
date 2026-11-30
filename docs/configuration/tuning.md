@@ -759,7 +759,7 @@ roll-call over your existing devices — a different question entirely from "who
 
 If a "who is still out there" roll-call over your *already-paired* devices is what you actually
 want, that is exactly what the `scan_paired_devices` hub action does — see
-[Home Assistant actions](actions.md).
+[Hub actions](actions.md).
 
 *Observations:* plain `0x28` to `0x00003B` is what works. Broadcast `0x2E` has drawn **no
 response on every device this project has real hardware evidence for** — a Somfy Izymo dimmer and

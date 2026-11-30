@@ -17,6 +17,7 @@
 
 #include "device_registry.h"
 #include "esphome/core/hal.h"
+#include "hub_events.h"
 #include "oneway_controller.h"
 #include "oneway_transmitter.h"
 #include "proto_device_kinds.h"
@@ -305,8 +306,9 @@ class HubHeatingPort {
   ~HubHeatingPort() = default;  ///< Protected and non-virtual: nothing deletes a hub through its port.
 };
 
-/// @brief What the hub-level entities need from the hub: pairing, scanning, the arming switches, the
-/// one-way sender, the device event and pairing result text, and the LR1121 update.
+/// @brief What the hub-level entities and the automation classes need from the hub: pairing, scanning, the arming
+/// switches, the one-way sender, the device event and pairing result text, the management actions and the event
+/// exit, and the LR1121 update.
 /// @ingroup hioc_hub
 ///
 /// A callback setter holds one callback; a second call replaces the first, as only one entity of each kind
@@ -390,6 +392,20 @@ class HubControlPort {
   /// @param controller_id Handle of the identity.
   /// @return true for an inverted identity; false for any other, including an unknown handle.
   [[nodiscard]] virtual bool oneway_identity_inverted(const std::string &controller_id) const = 0;
+
+  // === Management actions and events ===
+
+  /// @brief Start a management action by name, as the Home Assistant action of the same name does.
+  /// @details The one function that starts every action: the result is logged and published to the event exit like
+  ///          any other. A probe action without `diagnostic_probes: true`, an unknown name and a wrong argument
+  ///          count give a failed result.
+  /// @param name Action name, e.g. "rename_device".
+  /// @param args The arguments as strings, one per argument name of the action.
+  virtual void run_management_action(const std::string &name, const std::vector<std::string> &args) = 0;
+
+  /// @brief Attach a listener to the hub's event exit (action results and remote presses).
+  /// @param listener The listener; must outlive the hub, as a listener the firmware keeps for its whole run.
+  virtual void add_event_listener(HubEventListener &listener) = 0;
 
   // === Device events ===
 

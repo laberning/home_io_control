@@ -21,6 +21,17 @@ ESP32: [Controlling 2.4 GHz devices](2-4-ghz.md) says how to tell which variant 
 [Hardware for 2.4 GHz](hardware-2-4-ghz.md) what to buy. No other manufacturer is known to use the 2.4 GHz variant, so do not buy hardware for a
 Somfy motor bought in North America: nothing is known that would make it work this way.
 
+## Can I use it without Home Assistant?
+
+Yes. ESPHome's own `mqtt:` block publishes every entity of the hub to your broker and takes commands
+from it, so a system such as FHEM, openHAB or ioBroker can use the hub, and `api:` is optional. The
+[hub actions](configuration/actions.md) and the remote-press events are available through ESPHome
+automations, and [Using the hub over MQTT](mqtt.md) has an example that connects them to MQTT topics.
+The test builds compile MQTT configurations with and without `api:`, and one reporter drives a VELUX
+roof window from FHEM over MQTT ([issue #272](https://github.com/laberning/home_io_control/issues/272));
+openHAB and ioBroker are not tried yet. The water heater entity is the one entity that is not on the
+broker: [Adding MQTT](mqtt.md#adding-mqtt) says what that means.
+
 ## Which board should I buy?
 
 For devices on 868 MHz, which is everything sold in Europe: a Heltec WiFi LoRa 32 (V3). It is cheap, easy to find, has an OLED for status, and is the board
