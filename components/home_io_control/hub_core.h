@@ -676,6 +676,12 @@ class IOHomeControlComponent : public Component,
   /// @return true if the command counts as delivered (CommandAnswer::accepted()); false otherwise, including a
   ///         position the device's features do not accept (nothing is sent, as in set_device_position()).
   bool set_device_position_automatic(const std::string &device_id, uint8_t position);
+  /// Store a position as the device's favorite ("My") position, with CMD_SET_STORED_POSITION.
+  /// @param device_id Target device ID.
+  /// @param position Position to store, 0-100 on the IO scale (0 = fully open, 100 = fully closed).
+  /// @return true when the device acknowledged the write. False when it is not a cover with a
+  ///         favorite position, the frame could not be built, or the exchange failed.
+  bool set_favorite_position(const std::string &device_id, uint8_t position);
   /// Send a tilt command to a tilt‑capable cover.
   /// @param device_id Target device ID.
   /// @param tilt_percent Desired tilt (0–100).
@@ -820,6 +826,13 @@ class IOHomeControlComponent : public Component,
   /// @param position Target position, 0–100 (IO scale: 0 = open).
   /// @return True when queued: the hub is running and the device is a declared cover.
   bool queue_set_device_position_automatic(const std::string &device_id, uint8_t position);
+  /// @brief Queue an async favorite-position write; returns immediately, executed in loop()
+  /// through set_favorite_position().
+  /// @param device_id Target device ID.
+  /// @param position Position to store, 0-100 on the IO scale (0 = fully open, 100 = fully closed).
+  /// @return true if the hub is initialized, the device is registered and it has a favorite
+  ///         position to write, so the write was enqueued.
+  bool queue_set_favorite_position(const std::string &device_id, uint8_t position);
   /// @brief Queue an async tilt update; returns immediately, executed in loop().
   ///
   /// If a pending SET_POSITION operation for the same device is already in the queue, the two are

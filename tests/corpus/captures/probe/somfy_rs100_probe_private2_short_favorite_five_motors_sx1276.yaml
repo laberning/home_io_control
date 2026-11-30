@@ -1,0 +1,100 @@
+id: somfy_rs100_probe_private2_short_favorite_five_motors_sx1276
+description: >
+  The stored favorite ("My") position of five mains RS100 IO, read with the private2_short probe at
+  index 0 on one hub. The five requests differ only in the address, and each motor answers a
+  different position: 0x97FA (75.99 %), 0x060E (3.03 %), 0x15ED (10.96 %), 0x5414 (42.04 %) and
+  0xA9E8 (84.95 %) on the IO scale. Identical requests with different answers are what separate a
+  stored parameter from a live reading. The read is unauthenticated, answered with no 0x3C. The
+  second exchange reads the first motor again, right after the 0x0A write of
+  somfy_rs100_exchange_set_favorite_position_sx1276: 0x6614 where 0x6600 was written. Only a
+  request carries a t_ms, from its own log line. A reply's line is written when the hub flushes the
+  exchange, so it would not carry a reply latency.
+source:
+  device: "Five Somfy RS100 IO roller shutters, mains powered (nodes A70429, F1656F, B14A7B, 64DEFC, 3666AF)"
+  captured_with: sx1276
+  firmware: null
+  date: 2026-11-30
+  origin: own-hardware
+  issue: "https://github.com/laberning/home_io_control/pull/269"
+key: unknown
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 868950000
+    hex: "4C 00 A7 04 29 BA 11 AD 0C D8 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2(0x0C), short form, index 0: read the position the D8 00 selector holds"
+  - dir: rx
+    freq: 868950000
+    hex: "8D 00 BA 11 AD A7 04 29 0D 05 97 FA 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2_RESP(0x0D); 0x97FA, 75.99 %"
+  - dir: tx
+    t_ms: 6267
+    freq: 869850000
+    hex: "4C 00 A7 04 29 BA 11 AD 0C D8 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2(0x0C), the same motor again, 6.1 s after the 0x0A write of 0x6600"
+  - dir: rx
+    freq: 869850000
+    hex: "8D 00 BA 11 AD A7 04 29 0D 05 66 14 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2_RESP(0x0D); 0x6614, 51.04 %, the motor's own rounding of the 51 % written"
+  - dir: tx
+    t_ms: 58490
+    freq: 869850000
+    hex: "4C 00 F1 65 6F BA 11 AD 0C D8 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2(0x0C), the same request to the second motor"
+  - dir: rx
+    freq: 869850000
+    hex: "8D 00 BA 11 AD F1 65 6F 0D 05 06 0E 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2_RESP(0x0D); 0x060E, 3.03 %"
+  - dir: tx
+    t_ms: 138144
+    freq: 868950000
+    hex: "4C 00 B1 4A 7B BA 11 AD 0C D8 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2(0x0C), third motor"
+  - dir: rx
+    freq: 868950000
+    hex: "8D 00 BA 11 AD B1 4A 7B 0D 05 15 ED 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2_RESP(0x0D); 0x15ED, 10.96 %"
+  - dir: tx
+    t_ms: 224997
+    freq: 869850000
+    hex: "4C 00 64 DE FC BA 11 AD 0C D8 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2(0x0C), fourth motor"
+  - dir: rx
+    freq: 869850000
+    hex: "8D 00 BA 11 AD 64 DE FC 0D 05 54 14 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2_RESP(0x0D); 0x5414, 42.04 %"
+  - dir: tx
+    t_ms: 297217
+    freq: 868950000
+    hex: "4C 00 36 66 AF BA 11 AD 0C D8 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2(0x0C), fifth motor"
+  - dir: rx
+    freq: 868950000
+    hex: "8D 00 BA 11 AD 36 66 AF 0D 05 A9 E8 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2_RESP(0x0D); 0xA9E8, 84.95 %, written by the 0x0A capture"
+expect:
+  frames:
+    - {cmd: 0x0C, start: true, end: false, protocol: 2w}
+    - {cmd: 0x0D, start: false, end: true, protocol: 2w}
+    - {cmd: 0x0C, start: true, end: false, protocol: 2w}
+    - {cmd: 0x0D, start: false, end: true, protocol: 2w}
+    - {cmd: 0x0C, start: true, end: false, protocol: 2w}
+    - {cmd: 0x0D, start: false, end: true, protocol: 2w}
+    - {cmd: 0x0C, start: true, end: false, protocol: 2w}
+    - {cmd: 0x0D, start: false, end: true, protocol: 2w}
+    - {cmd: 0x0C, start: true, end: false, protocol: 2w}
+    - {cmd: 0x0D, start: false, end: true, protocol: 2w}
+    - {cmd: 0x0C, start: true, end: false, protocol: 2w}
+    - {cmd: 0x0D, start: false, end: true, protocol: 2w}

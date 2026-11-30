@@ -1,0 +1,49 @@
+id: somfy_rs100_exchange_set_favorite_position_sx1276
+description: >
+  A favorite ("My") position write to a mains RS100 IO: CMD_SET_STORED_POSITION (0x0A) with the
+  POS_FAVORITE selector D8 00 and 0x6600, IO position 51 %, then the motor's 0x3C, the hub's 0x3D
+  and the 0x0D acknowledgement. The acknowledgement carries the main parameter of the request, not
+  the one the motor stored: a private2_short read 6.1 s later answered 0x6614, 51.04 %. Captured
+  on a LilyGO T-Beam v1.2 / SX1276 under -DIOHOME_UNSAFE_LOG_KEY_MATERIAL, so the 0x3C/0x3D
+  payloads are the ones on air. The 0x3D is re-keyed to the corpus key. No frame has a t_ms: the
+  hub flushes an exchange's log lines together (ADR 0111), so their timestamps are not air timing.
+source:
+  device: "Somfy RS100 IO roller shutter, mains powered (node A70429)"
+  captured_with: sx1276
+  firmware: null
+  date: 2026-11-30
+  origin: own-hardware
+  issue: "https://github.com/laberning/home_io_control/pull/269"
+key: corpus
+frames:
+  - dir: tx
+    freq: 868950000
+    hex: "50 00 A7 04 29 BA 11 AD 0A 01 63 D8 00 66 00 00 00"
+    crc: absent
+    note: >
+      cmd=SET_STORED_POSITION(0x0A), 8-byte data: originator 0x01, ACEI 0x63, the POS_FAVORITE
+      selector D8 00, 0x6600 as the position to store, 00 00
+  - dir: rx
+    freq: 868950000
+    hex: "0E 00 BA 11 AD A7 04 29 3C A9 FE FB C2 61 5C"
+    crc: absent
+    note: "cmd=CHALLENGE_REQ(0x3C)"
+  - dir: tx
+    freq: 868950000
+    hex: "0E 20 A7 04 29 BA 11 AD 3D 33 1B F1 63 64 6F"
+    crc: absent
+    note: "cmd=CHALLENGE_RESP(0x3D), HMAC re-keyed to the corpus key at ingest"
+  - dir: rx
+    freq: 868950000
+    hex: "8D 00 BA 11 AD A7 04 29 0D 05 66 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2_RESP(0x0D); 05 then the 0x6600 the write carried"
+expect:
+  exchange:
+    kind: authenticated_command
+    outcome: success
+  frames:
+    - {cmd: 0x0A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x3C, start: false, end: false, protocol: 2w, classification: REQUIRE_AUTH}
+    - {cmd: 0x3D, start: false, end: false, protocol: 2w, hmac_valid: true}
+    - {cmd: 0x0D, start: false, end: true, protocol: 2w, classification: ACCEPT}

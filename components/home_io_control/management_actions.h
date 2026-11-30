@@ -50,6 +50,7 @@ inline constexpr const char *MANAGEMENT_ACTION_HEATING_CONTROL = "heating_contro
 inline constexpr const char *MANAGEMENT_ACTION_PAIR_DEVICE = "pair_device";
 inline constexpr const char *MANAGEMENT_ACTION_PULL_KEY = "pull_key";
 inline constexpr const char *MANAGEMENT_ACTION_SET_POSITION_AUTOMATIC = "set_position_automatic";
+inline constexpr const char *MANAGEMENT_ACTION_SET_FAVORITE_POSITION = "set_favorite_position";
 
 /// The arguments of an action as received, in the order of its row's `arg_names`.
 using ManagementArgs = std::vector<std::string>;
@@ -165,6 +166,15 @@ class ManagementActions {
   /// @param position Percent open as Home Assistant counts it, "0" (closed) to "100" (open).
   /// @return The action result.
   ManagementActionResult set_position_automatic(const std::string &device_id, const std::string &position);
+
+  /// @brief Queue a write of a cover's favorite position.
+  ///
+  /// A cover recalls that position from a function button, such as the My button on a Somfy
+  /// remote. `verified` is never set, since the write is only queued here.
+  /// @param device_id Target device ID (hex string, case-insensitive).
+  /// @param position Percent open as Home Assistant counts it, "0" (closed) to "100" (open).
+  /// @return Structured result describing whether the write was queued.
+  ManagementActionResult set_favorite_position(const std::string &device_id, const std::string &position);
 
   /// @brief Move a registered cover device to fully open at elevated priority, intended to
   /// bypass wind/rain soft locks.
