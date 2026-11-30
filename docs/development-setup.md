@@ -107,6 +107,20 @@ make fullstack BRIDLE_SIM=<path to the simulator binary>
 make clean-test-cache
 ```
 
+### Slow runs take one lock
+
+The ASan build (`make unit-test-asan`), the firmware compiles (`make firmware-test`, `make firmware-test-minimum`,
+`make firmware-test-fwupdate`) and the fuzzers use many cores or several gigabytes of memory. They start their heavy
+command through `scripts/slow-run.sh`, which holds one lock for the whole machine. Start a second slow run while one is
+active, from another terminal, checkout or project, and it tells you what holds the lock, waits for it, and then runs.
+If the lock is still taken after the wait, the run fails with exit status 75. `make check` and `make test` take the lock
+stage by stage. A run stopped with Ctrl-C or `kill` stops its command before it gives up the lock.
+
+The lock file is `~/.cache/slow-run.lock` (`$XDG_CACHE_HOME` is honoured); set `SLOW_RUN_LOCK` to use another file and
+`SLOW_RUN_WAIT_S` to change how long a run waits (default one hour). Another project on the same machine takes part by
+starting its own slow commands through the same lock file. Where `flock` is not installed (macOS by default), the
+commands run without the lock.
+
 ## Firmware build and flash
 
 ```bash
