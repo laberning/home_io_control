@@ -19,7 +19,8 @@ One line per page, so you can find the right one by what you are trying to do. T
 | `sensor:` — devices that only keep values to read | [Sensor-only devices](configuration/sensor.md) |
 | What a heater's card offers, and what each mode, preset and target does | [Heaters and water heaters in Home Assistant](heating.md) |
 | `fan:` — exterior heating, untested on hardware | [Exterior heating](configuration/fan.md) |
-| `rename_device`, `identify_device`, `identify_device_for`, `force_open_device` | [Home Assistant actions](configuration/actions.md) |
+| `rename_device`, `identify_device`, `identify_device_for`, `force_open_device` | [Hub actions](configuration/actions.md) |
+| Using the hub from FHEM, openHAB or ioBroker, with or without Home Assistant | [Using the hub over MQTT](mqtt.md) |
 | `linked_remotes:`, `exposed_senders:` | [Linked remotes and sender events](configuration/remotes.md) |
 | `oneway_controllers:` — transmitting 1W commands | [Sending 1W commands](configuration/oneway-transmit.md) |
 | Choosing a route, Discover & Pair, pairing diagnostics | [Pairing](pairing.md) |

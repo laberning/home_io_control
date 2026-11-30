@@ -139,7 +139,7 @@ may differ — use `execute_acei:` if so.
 There is no 1W `force_open` button, because no 1W frame is known to carry that meaning: the byte
 sometimes labelled "force open", `0x64`, moves a real device to an ordinary 50% position when sent
 as a command. The hub's force-open (`force_open_device`) is a separate, 2W, per-device action — see
-[Home Assistant actions](actions.md).
+[Hub actions](actions.md).
 
 ## What one command puts on the air
 

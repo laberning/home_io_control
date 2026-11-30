@@ -7,15 +7,16 @@ every entity of the hub to your broker and takes commands from it, so the covers
 and buttons you declare work there as they do in Home Assistant.
 
 The test builds compile a configuration with `mqtt:` that holds every kind of entity the component
-creates, with and without `api:`. A reporter drives a VELUX roof window from FHEM over MQTT, with
-`api:` next to it ([issue #272](https://github.com/laberning/home_io_control/issues/272)); openHAB
-and ioBroker are not tried yet.
+creates, with and without `api:`, and the example wiring of the [hub actions and
+events](#hub-actions-and-events-over-mqtt). A reporter drives a VELUX roof window from FHEM over
+MQTT, with `api:` next to it ([issue #272](https://github.com/laberning/home_io_control/issues/272));
+openHAB and ioBroker are not tried yet.
 
 ## Adding MQTT
 
 Add `mqtt:` to the configuration. `api:` is optional: leave it out when no Home Assistant adopts
 the hub, or keep it next to `mqtt:` when one does. [What needs `api:`](#what-needs-api) says what a
-hub without it does not offer.
+hub without it offers.
 
 ```yaml
 mqtt:
@@ -30,6 +31,13 @@ the component creates for them: the diagnostic sensors of a device, the favorite
 buttons, the Discover & Pair and Scan Paired Devices buttons, the arming switches, the radio tuning
 numbers and selects, the entities of a [one-way controller](configuration/oneway-transmit.md) and
 the [LR1121 update](lr1121-firmware.md) controls.
+
+The exception is the [water heater](configuration/water-heater.md) entity: ESPHome publishes no
+MQTT part for a `water_heater:`, so the entity itself, with its target temperature, modes and
+presets, is not on the broker. Its companion sensors, switches and other entities are, and so is
+everything else the hub creates for the same device. A water heater is controlled from a system
+other than Home Assistant through those entities, or through the Home Assistant card when you also
+run `api:`. The `climate:`, `fan:` and `lock:` entities have an MQTT part like the other kinds.
 
 ## Using api: and mqtt: together
 
@@ -59,18 +67,82 @@ entry, such as a climate's `occupancy:` or a water heater's `heat_pump_running:`
 `trigger_on_initial_state: true` to it so its first value reaches the broker. Its own `on_state`
 automations then run on the first value too.
 
+## Hub actions and events over MQTT
+
+The hub actions (rename, identify, pair a device, pull a key, scan paired devices and the others)
+and the two events, an action's result and a remote's press, are ESPHome automations, so they work
+over MQTT with or without `api:`. The repository ships one example that connects every action and
+both events to MQTT topics:
+[`config/examples/mqtt-actions.yaml`](https://github.com/laberning/home_io_control/blob/main/config/examples/mqtt-actions.yaml).
+It is an example to include and change, not an interface of the component: the topics and the
+payload format are its own. The test builds compile it with and without `api:`.
+
+Include it as a package next to your own `mqtt:` and `home_io_control:` blocks, and set the first
+part of its topics with the substitution `topic_prefix`:
+
+```yaml
+substitutions:
+  topic_prefix: hub/patio
+
+packages:
+  mqtt_actions: !include mqtt-actions.yaml
+```
+
+Copy the file next to your configuration first. Then:
+
+- **Start an action** by publishing a JSON object to `<topic_prefix>/action/<action name>`. Its keys
+  are the arguments of the [Home Assistant action](configuration/actions.md) of the same name. A
+  value is a JSON string, number or boolean (`"position": 40` and `"position": "40"` do the same).
+  Send every argument: a missing key reaches the action as the text `null`, which it refuses or,
+  for `new_name`, uses as the name.
+
+  ```text
+  hub/patio/action/rename_device
+  {"device_id": "FEEB1E", "new_name": "Patio Awning"}
+  ```
+
+- **Read the result** of every action on `<topic_prefix>/action_result`, a JSON object with the
+  fields of the [result event](configuration/actions.md#result-events): `action`, `device_id`,
+  `success`, `verified`, `message` and the optional ones.
+- **Read a remote's press** on `<topic_prefix>/sender_event`, a JSON object with the fields of the
+  [sender event](configuration/remotes.md#event-data), for every remote listed in
+  [`exposed_senders:`](configuration/remotes.md#configuring-exposed-senders). A remote that is not
+  listed is never published.
+
+Two blocks of the example show its whole shape. The first starts an action from a message, the
+second publishes every result:
+
+```yaml
+mqtt:
+  on_json_message:
+    - topic: ${topic_prefix}/action/pull_key
+      then:
+        - home_io_control.pull_key:
+            controller_id: !lambda 'return x["controller_id"].as<std::string>();'
+
+home_io_control:
+  on_action_result:
+    - mqtt.publish_json:
+        topic: ${topic_prefix}/action_result
+        payload: !lambda |-
+          for (const auto &field : data)
+            root[field.first] = field.second;
+```
+
+The example wires every action except the two probe actions of
+[Diagnostic probes](diagnostic-probes.md); add a block of the same form when you use them. How an action works in a configuration of your own, with fixed or computed arguments, is on
+the [actions page](configuration/actions.md#calling-an-action-from-the-devices-own-automations), and
+the triggers' variables are listed there and on the
+[remotes page](configuration/remotes.md#reacting-to-a-press-in-the-devices-own-automations).
+
 ## What needs api:
 
 A hub without `api:` builds and runs, and logs once at start that the Home Assistant actions and
-events are not available. These work only with `api:`:
-
-- The [hub actions](configuration/actions.md) (rename, identify, pair a device, pull a key, scan
-  paired devices and the others) and their results.
-- The [sender events](configuration/remotes.md#sender-events-remote-buttons-and-sensors) of a
-  remote's button presses.
-
-A hub without `api:` cannot pull a key, pair a device by its ID or rename a device. The result of
-every action and every remote press is written to the device log in either case.
+events are not available. Only the Home Assistant side needs `api:`: the `esphome.<node>_<action>`
+actions that Home Assistant calls and the events it receives. The hub's actions and events stay
+available to the device's own automations, as
+[above](#hub-actions-and-events-over-mqtt). The result of every action and every remote press is
+written to the device log in either case.
 
 Entities that start the same operations, such as the Discover & Pair and Scan Paired Devices
 buttons, work over MQTT. The result of a pairing attempt is also published by the Last Pairing

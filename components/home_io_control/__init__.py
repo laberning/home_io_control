@@ -5,7 +5,8 @@
 ## Defines the top-level ``home_io_control:`` schema (CONFIG_SCHEMA, FINAL_VALIDATE_SCHEMA)
 ## and the hub's to_code(). The parts it composes live in leaf modules that never import
 ## this file: hub_names.py (YAML keys, C++ handles), hub_validators.py (option tables and
-## field validators), oneway_controllers.py, hub_entities.py and lr1121_update_codegen.py.
+## field validators), hub_automations.py (the management actions and the two triggers as ESPHome automations),
+## oneway_controllers.py, hub_entities.py and lr1121_update_codegen.py.
 ## ESPHome requires the component's schema, to_code() and metadata to live here.
 
 import esphome.codegen as cg
@@ -80,6 +81,7 @@ from .oneway_controllers import (
     oneway_controller_expression,
 )
 from .final_validation import final_validate
+from .hub_automations import trigger_schema_entries, triggers_to_code
 from .hub_entities import (
     create_device_event_sensor,
     create_discover_and_pair_button,
@@ -179,6 +181,8 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_DIAGNOSTIC_PROBES, default=False): cv.boolean,
             cv.Optional(CONF_LR1121_FIRMWARE_UPDATE): LR1121_FIRMWARE_UPDATE_SCHEMA,
             cv.Optional(tuning_module.CONF_TUNING): tuning_module.TUNING_CONFIG_SCHEMA,
+            # on_action_result: and on_sender_event: (hub_automations.py)
+            **trigger_schema_entries(),
         }
     )
     .extend(cv.COMPONENT_SCHEMA)
@@ -334,6 +338,8 @@ async def to_code(config):
 
     if CONF_LR1121_FIRMWARE_UPDATE in config:
         await create_lr1121_firmware_update(config, var)
+
+    await triggers_to_code(config, var)
 
     if tuning_module.CONF_TUNING in config:
         await tuning_module.to_code(

@@ -301,6 +301,11 @@ class ControlPortDouble : public HubControlPort {
  public:
   void queue_discover_and_pair() override { ++this->discover_presses; }
   void trigger_scan_paired_devices() override { ++this->scan_presses; }
+  void run_management_action(const std::string &name, const std::vector<std::string> &args) override {
+    this->management_runs.emplace_back(name, args);
+  }
+  void add_event_listener(HubEventListener &listener) override { this->event_listeners.push_back(&listener); }
+
   void set_pairing_result_callback(std::function<void()> cb) override { this->pairing_result_callback = std::move(cb); }
   [[nodiscard]] std::string pairing_result_text() const override { return this->pairing_text; }
 
@@ -367,6 +372,10 @@ class ControlPortDouble : public HubControlPort {
     for (const auto &callback : this->oneway_report_callbacks)
       callback(report);
   }
+
+  /// (name, arguments) of every management action started, in order.
+  std::vector<std::pair<std::string, std::vector<std::string>>> management_runs;
+  std::vector<HubEventListener *> event_listeners;  ///< The listeners attached to the event exit.
 
   int discover_presses{0};
   int scan_presses{0};
