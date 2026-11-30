@@ -277,16 +277,24 @@ inline void record_exchange_timeout(IoDevice &dev, uint8_t tries) {
 ///   place it is visible to the diagnostics at all. Saturates at UINT16_MAX instead of wrapping,
 ///   like the counters above.
 /// - A CMD_EXECUTE that got a reply (`ExchangeOutcome::SUCCESS_WITH_RESPONSE`, a status or an error
-///   alike, since either one closes the exchange) marks the device as one that confirms, which is
-///   what lets a later unconfirmed EXECUTE to it be sent again.
-/// @param dev         Device the exchange was addressed to.
-/// @param request_cmd Command byte of the request.
-/// @param outcome     How the exchange ended.
-inline void record_exchange_outcome(IoDevice &dev, uint8_t request_cmd, ExchangeOutcome outcome) {
+///   alike, since either one closes the exchange) marks the device as one that confirms, so a
+///   later unconfirmed EXECUTE to it is sent again, whatever the next rule recorded.
+/// - A CMD_EXECUTE to a device not known to confirm that ended unconfirmed after its re-send marks
+///   it as one that left an EXECUTE unanswered: the re-send went unanswered too, so later unconfirmed
+///   EXECUTEs to it are not sent again (ADR 0139). An EXECUTE that had no re-send (a favourite or
+///   vent command, or one the exchange budget had no room for) proves nothing and marks nothing.
+/// @param dev            Device the exchange was addressed to.
+/// @param request_cmd    Command byte of the request.
+/// @param outcome        How the exchange ended.
+/// @param execute_resent The exchange sent its CMD_EXECUTE again (ExchangeEngine::DebugInfo::execute_resent).
+inline void record_exchange_outcome(IoDevice &dev, uint8_t request_cmd, ExchangeOutcome outcome, bool execute_resent) {
   if (outcome == ExchangeOutcome::SUCCESS_UNCONFIRMED && dev.exchange_unconfirmed_count < UINT16_MAX)
     dev.exchange_unconfirmed_count++;
   if (outcome == ExchangeOutcome::SUCCESS_WITH_RESPONSE && request_cmd == CMD_EXECUTE)
     dev.confirms_execute = true;
+  if (outcome == ExchangeOutcome::SUCCESS_UNCONFIRMED && request_cmd == CMD_EXECUTE && execute_resent &&
+      !dev.confirms_execute)
+    dev.left_execute_unanswered = true;
 }
 
 /// @brief Store a decoded record on the device, if it is valid.

@@ -62,8 +62,8 @@ namespace home_io_control {
 /// as a request the device may never have heard at all: the two need different retry rules (see
 /// decisions::retry_after_unconfirmed_accept_is_safe()) and different reporting to the caller.
 /// Silence is not always harmless, though: a device that got the request may still have missed our
-/// challenge answer and not acted, which is why a CMD_EXECUTE to a device that normally confirms is
-/// sent once more before this outcome is returned.
+/// challenge answer and not acted, which is why a CMD_EXECUTE to a device that may confirm
+/// (decisions::execute_target_may_confirm()) is sent once more before this outcome is returned.
 enum class ExchangeOutcome : uint8_t {
   FAILED,                 ///< No usable reply; the device may never have heard the request.
   SUCCESS_WITH_RESPONSE,  ///< Device replied; the caller's `response` frame is populated.
@@ -73,8 +73,8 @@ enum class ExchangeOutcome : uint8_t {
                           ///< only need "the command landed" should treat it as success. For every
                           ///< command but CMD_EXECUTE, this outcome is only returned after the full
                           ///< retry budget is spent; a CMD_EXECUTE gets at most one re-send, and only
-                          ///< to a device that normally confirms — see
-                          ///< retry_after_unconfirmed_accept_is_safe().
+                          ///< to a device that may confirm — see
+                          ///< decisions::retry_after_unconfirmed_accept_is_safe().
   REFUSED,                ///< Not started: other radio work was running, nothing was sent. Only the hub produces it
                           ///< (IOHomeControlComponent::send_and_receive_()), never the engine; callers treat it as
                           ///< a failure that says nothing about the device.
@@ -571,6 +571,8 @@ class ExchangeEngine {
     uint16_t last_try_preamble{0};     ///< Preamble (bytes) of the most recent request transmit attempt, 0 = none.
     uint8_t request_cmd{0};            ///< Command ID of the original request.
     bool saw_challenge{false};         ///< True if a 0x3C was seen during this exchange.
+    bool execute_resent{false};        ///< True once a CMD_EXECUTE whose first copy went unconfirmed was sent again
+                                       ///< in this exchange (ADR 0043, ADR 0139).
     bool capture_valid{false};         ///< True if radio capture is meaningful.
     bool capture_rx_done{false};       ///< True if RxDone IRQ fired.
     bool capture_crc_error{false};     ///< True if CRC error flagged; see RadioCaptureInfo::crc_error.

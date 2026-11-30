@@ -492,10 +492,11 @@ TEST(HubOperations, QueueTimeGuardRejectionRollsBackOptimisticPrediction) {
 }
 
 // ============================================================================
-// Unconfirmed EXECUTE re-send — which outcomes mark a device as one that confirms, and the hub path
+// Unconfirmed EXECUTE re-send — which outcomes mark a device as confirming or not, and the hub path
 // ============================================================================
-// The engine re-sends an unconfirmed CMD_EXECUTE only to a device that has closed an EXECUTE
-// exchange with a reply before (IoDevice::confirms_execute). These pin where that is learned.
+// The engine re-sends an unconfirmed CMD_EXECUTE to a device that has closed an EXECUTE exchange with a
+// reply before (IoDevice::confirms_execute) or that nothing is known about yet, but not to one whose
+// re-send went unanswered (IoDevice::left_execute_unanswered). These pin where both are learned.
 
 TEST(HubOperations, ExecuteAnsweredWithAReplyMarksTheDeviceAsConfirming) {
   TestableComponent comp;
@@ -521,7 +522,21 @@ TEST(HubOperations, ExecuteAnsweredWithAnErrorStillMarksTheDeviceAsConfirming) {
   EXPECT_TRUE(comp.get_device("ABC123")->confirms_execute) << "a refusal still closes the exchange";
 }
 
-TEST(HubOperations, UnconfirmedExecuteDoesNotMarkTheDevice) {
+namespace {
+/// CMD_EXECUTE frames the radio sent from index `from` on.
+int executes_sent_since(const MockRadio &radio, size_t from) {
+  int executes = 0;
+  for (size_t i = from; i < radio.get_sent_data().size(); ++i) {
+    const auto &sent = radio.get_sent_data()[i];
+    IoFrame f{};
+    if (parse(sent.data(), static_cast<uint8_t>(sent.size()), f) && f.cmd == CMD_EXECUTE)
+      executes++;
+  }
+  return executes;
+}
+}  // namespace
+
+TEST(HubOperations, UnconfirmedExecuteMarksAnUnknownDeviceAsLeavingItUnanswered) {
   esphome::test_clock::ManualClock clock(50000);
   TestableComponent comp;
   MockRadio radio;
@@ -531,8 +546,91 @@ TEST(HubOperations, UnconfirmedExecuteDoesNotMarkTheDevice) {
 
   ASSERT_TRUE(comp.set_device_position("ABC123", 50)) << "an unconfirmed EXECUTE still counts as accepted";
 
+  EXPECT_EQ(executes_sent_since(radio, 0), 2) << "nothing was known about the device, so it got the re-send";
   EXPECT_FALSE(dev->confirms_execute);
+  EXPECT_TRUE(dev->left_execute_unanswered) << "the re-send went unanswered too";
   EXPECT_EQ(dev->exchange_unconfirmed_count, 1u);
+
+  // The next unconfirmed EXECUTE is not sent again: the device is now known not to close its exchanges.
+  const size_t sent_before = radio.get_sent_data().size();
+  radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
+  ASSERT_TRUE(comp.set_device_position("ABC123", 20));
+  EXPECT_EQ(executes_sent_since(radio, sent_before), 1);
+}
+
+TEST(HubOperations, UnconfirmedFavoriteDoesNotMarkAnUnknownDevice) {
+  // ADR 0139: a favourite is never re-sent, so its lost closing reply proves nothing about the device. It must not
+  // take the protection away from the next movement.
+  esphome::test_clock::ManualClock clock(50000);
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  auto *dev = comp.get_device("ABC123");
+  radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
+
+  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::FAVORITE));
+
+  EXPECT_EQ(executes_sent_since(radio, 0), 1) << "a favourite is never re-sent";
+  EXPECT_FALSE(dev->confirms_execute);
+  EXPECT_FALSE(dev->left_execute_unanswered) << "no re-send went unanswered";
+  EXPECT_EQ(dev->exchange_unconfirmed_count, 1u);
+
+  // The next movement still gets the re-send.
+  const size_t sent_before = radio.get_sent_data().size();
+  radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
+  ASSERT_TRUE(comp.set_device_position("ABC123", 20));
+  EXPECT_EQ(executes_sent_since(radio, sent_before), 2);
+}
+
+TEST(HubOperations, AResendTheBusyChannelKeptOffTheAirDoesNotMarkAnUnknownDevice) {
+  // ADR 0139: only a re-send that went out and stayed unanswered says something about the device.
+  esphome::test_clock::ManualClock clock(50000);
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  auto *dev = comp.get_device("ABC123");
+  for (uint8_t reading = 0; reading < CHANNEL_CHECK_READINGS; reading++)
+    radio.queue_rssi(-120);     // the first copy finds the channel free
+  radio.set_rssi_default(-50);  // every later check finds it busy
+  radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
+
+  ASSERT_TRUE(comp.set_device_position("ABC123", 50));
+
+  EXPECT_EQ(executes_sent_since(radio, 0), 1) << "the re-send found no free channel";
+  EXPECT_GT(comp.exchange_engine_.counters().channel_busy_attempts, 0u) << "it was tried";
+  EXPECT_EQ(dev->exchange_unconfirmed_count, 1u);
+  EXPECT_FALSE(dev->left_execute_unanswered) << "no re-send went out";
+
+  // The next movement still gets the re-send.
+  radio.set_rssi_default(-120);
+  const size_t sent_before = radio.get_sent_data().size();
+  radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
+  ASSERT_TRUE(comp.set_device_position("ABC123", 20));
+  EXPECT_EQ(executes_sent_since(radio, sent_before), 2);
+}
+
+TEST(HubOperations, FirstExecuteAfterBootIsResentWhenItsClosingReplyIsLost) {
+  // A schedule's burst after a reboot: the motor challenged the first copy and never closed the exchange (our
+  // challenge answer was lost, so it did not move). Nothing is known about it yet, so it gets the one re-send,
+  // which it closes.
+  esphome::test_clock::ManualClock clock(50000);
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  auto *dev = comp.get_device("ABC123");
+  const int send_count_before = radio.get_send_count();
+  radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
+  radio.queue_rx_hold_until_sent(send_count_before + 3);  // silent until the re-sent command is out
+  radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
+  radio.queue_rx_hold_until_sent(send_count_before + 4);
+  radio.queue_rx(test::make_rx_packet(build_status_response(comp.node_id_)));
+
+  ASSERT_TRUE(comp.set_device_position("ABC123", 100));
+
+  EXPECT_EQ(executes_sent_since(radio, 0), 2);
+  EXPECT_TRUE(dev->confirms_execute) << "the re-send was closed with a reply";
+  EXPECT_FALSE(dev->left_execute_unanswered);
+  EXPECT_EQ(dev->exchange_unconfirmed_count, 0u) << "the re-send was confirmed, so the exchange was too";
 }
 
 TEST(HubOperations, AnsweredStatusPollDoesNotMarkTheDevice) {
@@ -570,13 +668,7 @@ TEST(HubOperations, UnconfirmedStopIsSentTwiceOnceTheDeviceHasConfirmedACommand)
 
   ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
 
-  int executes = 0;
-  for (size_t i = sent_before; i < radio.get_sent_data().size(); ++i) {
-    const auto &sent = radio.get_sent_data()[i];
-    IoFrame f{};
-    if (parse(sent.data(), static_cast<uint8_t>(sent.size()), f) && f.cmd == CMD_EXECUTE)
-      executes++;
-  }
-  EXPECT_EQ(executes, 2) << "the STOP whose challenge answer went unconfirmed is sent once more";
+  EXPECT_EQ(executes_sent_since(radio, sent_before), 2)
+      << "the STOP whose challenge answer went unconfirmed is sent once more";
   EXPECT_EQ(dev->exchange_unconfirmed_count, 0u) << "the re-send was confirmed, so the exchange was too";
 }

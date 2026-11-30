@@ -229,7 +229,7 @@ IOHomeControlComponent::RequestResult IOHomeControlComponent::exchange_and_recor
   //   - a command (CMD_EXECUTE) is treated as done. The device has it, and most devices that end
   //     this way report the result in their own status update a few seconds later. It is not proof
   //     the command was carried out, though, so the engine has already sent it once more where the
-  //     silence was an anomaly (decisions::retry_after_unconfirmed_accept_is_safe()), and the
+  //     silence may be an anomaly (decisions::retry_after_unconfirmed_accept_is_safe()), and the
   //     confirmation poll corrects the state if the device did not act;
   //   - a status poll or a name read exists to obtain a payload. Getting none means the question
   //     went unanswered, so it stays a failure and takes the auth-shaped poll backoff: a quick
@@ -244,7 +244,7 @@ IOHomeControlComponent::RequestResult IOHomeControlComponent::exchange_and_recor
   // success, and it is what separates "the device never heard us" from "it heard us and the reply
   // was lost" in the branch that does count as a failure.
   if (IoDevice *dev = this->registry_.get(device_id); dev != nullptr)
-    detail::record_exchange_outcome(*dev, request.cmd, outcome);
+    detail::record_exchange_outcome(*dev, request.cmd, outcome, this->exchange_engine_.get_debug().execute_resent);
 
   if (outcome == ExchangeOutcome::FAILED ||
       (outcome == ExchangeOutcome::SUCCESS_UNCONFIRMED && !unconfirmed_counts_as_success)) {

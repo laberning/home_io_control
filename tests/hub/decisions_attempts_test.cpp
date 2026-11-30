@@ -130,11 +130,36 @@ TEST(Decisions, TargetEvidenceCarriesTheDeviceStamps) {
   dev.last_seen_ms = 5678;
   dev.confirms_execute = true;
   dev.moving_until_ms = 9012;
+  dev.left_execute_unanswered = true;
   const decisions::TargetEvidence ev = decisions::target_evidence(dev);
   EXPECT_EQ(ev.last_moving_evidence_ms, 1234u);
   EXPECT_EQ(ev.last_seen_ms, 5678u);
   EXPECT_TRUE(ev.confirms_execute);
   EXPECT_EQ(ev.moving_until_ms, 9012u);
+  EXPECT_TRUE(ev.left_execute_unanswered);
+}
+
+TEST(Decisions, OnlyARepeatedExecuteIsAnExecuteResend) {
+  IoFrame execute{};
+  ASSERT_TRUE(create_execute_position(execute, test::OWN_ID, test::DST_ID, false, 50));
+  EXPECT_FALSE(decisions::is_execute_resend(execute, 0)) << "the first copy";
+  EXPECT_TRUE(decisions::is_execute_resend(execute, 1));
+
+  IoFrame poll{};
+  ASSERT_TRUE(create_get_status(poll, test::OWN_ID, test::DST_ID, false));
+  EXPECT_FALSE(decisions::is_execute_resend(poll, 1)) << "a read's retry says nothing about EXECUTE";
+}
+
+TEST(Decisions, AnUnknownOrConfirmingTargetMayConfirmAnExecute) {
+  // ADR 0139: the first command after a reboot gets the re-send too. Only a device that has left an EXECUTE
+  // unanswered without ever confirming one, or a destination with no record, does not.
+  decisions::TargetEvidence ev{};
+  EXPECT_TRUE(decisions::execute_target_may_confirm(true, ev)) << "nothing learned since boot";
+  EXPECT_FALSE(decisions::execute_target_may_confirm(false, ev)) << "no record of the destination";
+  ev.left_execute_unanswered = true;
+  EXPECT_FALSE(decisions::execute_target_may_confirm(true, ev)) << "a device that never closes its exchanges";
+  ev.confirms_execute = true;
+  EXPECT_TRUE(decisions::execute_target_may_confirm(true, ev)) << "a reply since then outweighs one silence";
 }
 
 TEST(Decisions, MovingUntilHoldsOnlyWhileTheReportedRemainingTimeHasNotRunOut) {
@@ -209,12 +234,12 @@ TEST(Decisions, UnconfirmedSubscribeEventIsResentOnce) {
       << "a second silent try is not a one-off";
 }
 
-TEST(Decisions, UnconfirmedExecuteIsResentOnceOnlyToADeviceThatConfirms) {
+TEST(Decisions, UnconfirmedExecuteIsResentOnceOnlyToADeviceThatMayConfirm) {
   const IoFrame stop = execute_frame(build_stop);
   EXPECT_FALSE(decisions::retry_after_unconfirmed_accept_is_safe(stop, false, 1))
-      << "a device never seen to confirm may simply never do so: silence is normal there";
+      << "a device known to leave an EXECUTE unanswered: silence is normal there";
   EXPECT_TRUE(decisions::retry_after_unconfirmed_accept_is_safe(stop, true, 1))
-      << "silence from a device that normally confirms is an anomaly worth one re-send";
+      << "silence from a device that confirms, or may, can be an anomaly worth one re-send";
   EXPECT_FALSE(decisions::retry_after_unconfirmed_accept_is_safe(stop, true, UNCONFIRMED_EXECUTE_MAX_RESENDS + 1))
       << "a second silent try is not a one-off; a third copy only lengthens the blocked loop";
 }

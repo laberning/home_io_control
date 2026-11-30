@@ -708,8 +708,8 @@ ExchangeOutcome ExchangeEngine::send_and_receive(const IoFrame &request, IoFrame
     // then no exchange-failure or unconfirmed line is printed at all.
     if (announce_resend) {
       ESP_LOGI(TAG,
-               "Try %u accepted without a closing reply for cmd=%s(0x%02X): re-sent, the device normally "
-               "confirms (final_rx_ignored=%u final_rx_failed=%u)",
+               "Try %u accepted without a closing reply for cmd=%s(0x%02X): re-sent once "
+               "(final_rx_ignored=%u final_rx_failed=%u)",
                tries, command_name(request.cmd), request.cmd, this->debug_.final_rx_ignored,
                this->debug_.final_rx_failed);
       announce_resend = false;
@@ -738,6 +738,8 @@ ExchangeOutcome ExchangeEngine::send_and_receive(const IoFrame &request, IoFrame
       frame_log_release();
       continue;
     }
+    // Set only here: a re-send the channel kept off the air proves nothing about the device (ADR 0139).
+    this->debug_.execute_resent |= decisions::is_execute_resend(request, unconfirmed_tries);
 
     context.state = exchange::OutboundExchangeState::WAIT_FIRST_RESPONSE;
     this->record_debug(outbound_stage_name(context.state), context.try_index, false);
@@ -775,7 +777,7 @@ ExchangeOutcome ExchangeEngine::send_and_receive(const IoFrame &request, IoFrame
       // fields are what separates them after the fact: a reception during the final wait means a
       // reply came back and was lost on this side.
       // How many more tries to spend is after_unconfirmed_(): a CMD_EXECUTE may already be
-      // acting on this copy, so it is repeated only where that is harmless and the silence is an
+      // acting on this copy, so it is repeated only where that is harmless and the silence may be an
       // anomaly, and then only once; a CMD_SUBSCRIBE_EVENT is sent once more, since its answer is the
       // reading; everything else keeps its full retry budget.
       context.state = exchange::OutboundExchangeState::SUCCESS;
@@ -1065,11 +1067,12 @@ ExchangeEngine::UnconfirmedFollowUp ExchangeEngine::after_unconfirmed_(const IoF
   if (tries_left == 0)
     return {};
   // Only an EXECUTE's answer depends on the target, so only an EXECUTE pays for the lookup. A
-  // destination the hub has no record of has never confirmed anything.
+  // destination the hub has no record of gets no re-send.
   decisions::TargetEvidence evidence{};
-  if (request.cmd == CMD_EXECUTE && this->target_evidence_provider_)
-    this->target_evidence_provider_(request.dst, evidence);
-  if (!decisions::retry_after_unconfirmed_accept_is_safe(request, evidence.confirms_execute, unconfirmed_tries))
+  const bool known = request.cmd == CMD_EXECUTE && this->target_evidence_provider_ &&
+                     this->target_evidence_provider_(request.dst, evidence);
+  if (!decisions::retry_after_unconfirmed_accept_is_safe(
+          request, decisions::execute_target_may_confirm(known, evidence), unconfirmed_tries))
     return {};
   // A subscription's answer carries the reading, so its one re-send goes out at the ordinary retry
   // gap (nothing moves), and it is also the last copy: no ordinary failure retry after it.

@@ -123,8 +123,10 @@ on its own means the device is not hearing the hub. Unconfirmed Exchanges rising
 hears the hub's request, and then either the hub's answer to its challenge or the device's closing
 reply gets lost. The two cases need different fixes, and a movement command that ends this way may
 not have been carried out. If the device has answered a movement command with a closing reply
-before, the hub sends that command once more, a little over a second later. Named positions (favourite, ventilation, partial and pedestrian) are
-never repeated, because a second one can undo the first. If the repeat goes unanswered too, the hub
+before, or the hub does not know yet whether it does (the first command after a restart), the hub
+sends that command once more, a little over a second later. A device that leaves this repeat
+unanswered and has not closed a command since the restart gets no further repeats until it does.
+Named positions (favourite, ventilation, partial and pedestrian) are never repeated, because a second one can undo the first. If the repeat goes unanswered too, the hub
 still counts the command as delivered. That makes this sensor the only place it shows up. If the
 repeat is answered, the command ends confirmed and this sensor does not count it. The log line
 starting `Try N accepted without a closing reply` is then the only record of the lost first reply.
