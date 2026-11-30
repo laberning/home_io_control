@@ -1190,3 +1190,47 @@ TEST(StatusPollPolicy, ACatchupRetryDueTimeIsWrapSafe) {
   EXPECT_TRUE(policy.take_due_catchup_retries(due - 1).empty());
   EXPECT_EQ(policy.take_due_catchup_retries(due).size(), 1u);
 }
+
+TEST(StatusPollPolicy, RestoringASnapshotPutsBackTheWindowTheMarksAndTheCatchupState) {
+  StatusPollPolicy policy;
+  policy.set_interval("DEV", 2000);
+  policy.begin_tracking("DEV", 500, T0);
+  policy.mark_stop_settle("DEV");
+  policy.mark_state_unknown("DEV");
+  policy.on_catchup_read_unanswered("DEV", T0, 1000);
+  const StatusPollPolicy::TrackingSnapshot before = policy.snapshot_tracking("DEV");
+
+  policy.begin_tracking("DEV", 0, T0 + 5000);  // what a command that does not go out must not leave behind
+  policy.restore_tracking("DEV", before);
+
+  EXPECT_EQ(policy.get_poll_deadline("DEV"), T0 + MAX_TRACKED_STATUS_POLL_WINDOW_MS);
+  EXPECT_EQ(policy.get_next_update("DEV"), T0 + 500);
+  EXPECT_EQ(policy.get_interval("DEV"), 2000u);
+  EXPECT_TRUE(policy.take_stop_settle("DEV"));
+  EXPECT_TRUE(policy.take_state_unknown("DEV"));
+  EXPECT_EQ(policy.take_due_catchup_retries(T0 + 1000), std::vector<std::string>{"DEV"});
+}
+
+TEST(StatusPollPolicy, RestoringASnapshotTakenDuringACatchupRetryKeepsItTheLastTry) {
+  StatusPollPolicy policy;
+  policy.on_catchup_read_unanswered("DEV", T0, 1000);
+  ASSERT_EQ(policy.take_due_catchup_retries(T0 + 1000).size(), 1u);  // the retry is now under way
+  const StatusPollPolicy::TrackingSnapshot before = policy.snapshot_tracking("DEV");
+
+  policy.begin_tracking("DEV", 0, T0 + 1500);
+  policy.restore_tracking("DEV", before);
+  policy.on_catchup_read_unanswered("DEV", T0 + 2000, 1000);
+
+  EXPECT_TRUE(policy.take_due_catchup_retries(T0 + 5000).empty()) << "the retry's own miss arms no further retry";
+}
+
+TEST(StatusPollPolicy, RestoringTheSnapshotOfADeviceWithNoWindowLeavesNone) {
+  StatusPollPolicy policy;
+  const StatusPollPolicy::TrackingSnapshot before = policy.snapshot_tracking("DEV");
+
+  policy.begin_tracking("DEV", 0, T0);
+  policy.restore_tracking("DEV", before);
+
+  EXPECT_FALSE(policy.is_tracking_active("DEV", T0));
+  EXPECT_EQ(policy.get_poll_deadline("DEV"), 0u);
+}

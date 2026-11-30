@@ -150,6 +150,9 @@ at a later poll:
   seconds later, so `heating` / `idle` follows the change without waiting a whole poll interval.
 - After a level write to a plain heater, the next status read shows the level when the heater reports
   one.
+- A mode, preset or target you set goes out a moment later, when the radio is free, and the card shows it
+  once the heater has accepted the write; until then Home Assistant shows the previous value. A target
+  the hub does not write is logged as a warning that names the reason, and the card stays as it was.
 - A target on a radiator or a towel dryer costs one to three more reads before the write, because
   the hub first asks what the heater runs; see
   [A target set while the heater's program runs](../heating.md#a-target-set-while-the-heaters-program-runs).
@@ -166,7 +169,7 @@ generated as for the other platforms.
 | Entity | Generated for | Notes |
 |---|---|---|
 | `Window` binary sensor (`device_class: window`) | `io_device_type: "electrical_heater"` with `io_subtype: 1`, without `io_model: towel_dryer` | Experimental. The heater's own window sensor |
-| `Open Window Detection` switch | The same entries | Experimental, disabled by default. The setting is read on every poll, so a change made at the heater's panel or in the vendor app appears at the next poll (issue #222). A poll that misses the setting keeps the switch as it was |
+| `Open Window Detection` switch | The same entries | Experimental, disabled by default. The setting is read on every poll, so a change made at the heater's panel or in the vendor app appears at the next poll (issue #222). A poll that misses the setting keeps the switch as it was. A change from Home Assistant shows a moment after the command, once the heater has accepted it and the hub has read the setting back |
 | Night light | An entry with a `night_light:` block | See the section "Heaters with a night light" below |
 | `Heating level` text sensor | An entry with a `heating_level:` block, on a plain electrical heater or a towel dryer | See the section "Heating level sensor" below |
 | Central heating mode binary sensor | An entry with a `central_heating_mode:` block | Experimental. See the section "Central-heating mode sensor" below |
@@ -204,7 +207,8 @@ on a Hekla (issue #222).
 
 - The light shows what the heater reports. It has no state until the first poll, and every switch or
   brightness change the heater acknowledges is read back. A change it does not acknowledge leaves the
-  light showing the heater's last reading.
+  light showing the heater's last reading. The change goes out a moment after the command, when the
+  radio is free, so the light shows the new value once the heater has accepted and reported it.
 - Brightness is a percentage, 100 % in Home Assistant being the heater's full brightness. The heater's
   brightness register runs from 0 to 10000, and the light writes and shows a percentage on the same
   scale as the vendor's

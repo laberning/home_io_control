@@ -287,8 +287,8 @@ A water heater model chooses how boost and away are written by its member of the
 `FunctionalParameterWrite`, a guard on the capability bits it reports and a `before` that writes the duration. A
 model that keeps each as a flag register has rows whose source is that register and whose write is a
 `RegisterWrite` of it; the register's row in `proto_heating.cpp` holds the codec, `BINARY` for a flag. In both
-cases the entity shows what the read-back says, and `set_water_heater_boost()` and `set_water_heater_away()` name
-no register and no word.
+cases the entity shows what the read-back says, and `HeaterController::write_value()` names no register and no word
+for boost and away.
 
 A target that takes only steps is a register whose codec is `SCALED_BYTE`: one byte that counts steps, with the
 knots that map each count to degrees. The row of the target reads the register that holds the temperature, writes

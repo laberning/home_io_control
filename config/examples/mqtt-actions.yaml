@@ -68,6 +68,16 @@ mqtt:
       then:
         - home_io_control.pull_key:
             controller_id: !lambda 'return x["controller_id"].as<std::string>();'
+    - topic: ${topic_prefix}/action/set_position_automatic
+      then:
+        - home_io_control.set_position_automatic:
+            device_id: !lambda 'return x["device_id"].as<std::string>();'
+            position: !lambda 'return x["position"].as<std::string>();'
+    - topic: ${topic_prefix}/action/set_favorite_position
+      then:
+        - home_io_control.set_favorite_position:
+            device_id: !lambda 'return x["device_id"].as<std::string>();'
+            position: !lambda 'return x["position"].as<std::string>();'
 
 home_io_control:
   on_action_result:

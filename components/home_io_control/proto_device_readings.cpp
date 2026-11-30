@@ -42,6 +42,10 @@ std::optional<float> remaining_time_of_active_run(const IoDevice &dev);
 std::optional<float> battery_low_of(const IoDevice &dev);
 const char *battery_state_value_name(uint8_t value);
 
+/// The readings a water heater's mode write changes (ValueWrite::changes): the heater chooses its own target in
+/// automatic mode and holds its manual one otherwise, so the target is read right after the mode is written.
+constexpr DeviceReading MODE_WRITE_CHANGES[] = {DeviceReading::HOT_WATER_TARGET};
+
 /// The reading table: one row per value the hub keeps of a device, and the one place that says when a device's poll
 /// reads it (`poll`, ReadingPoll) and for which devices (`feature`, else the heating profile: heating_profile_reads()).
 /// The rows are in read order: within a policy the poll reads them top to bottom, so the order below is the order of
@@ -200,7 +204,7 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::EVERY_POLL,
      .feature = DeviceFeature::HOT_WATER_REGISTERS_CALYPSO,
      .value_name = dhw_mode_name,
-     .write = ValueWrite{RegisterWrite{DeviceRegister::DHW_MODE}}},
+     .write = ValueWrite{.target = RegisterWrite{DeviceRegister::DHW_MODE}, .changes = MODE_WRITE_CHANGES}},
     // The target is the main parameter of the status reply, over the range of the heater's model: the row a device's
     // capability selects holds it, and the write encodes over the same range. This row is the Atlantic Calypso's.
     {.name = "hot_water_target",
@@ -348,7 +352,7 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::EVERY_POLL,
      .feature = DeviceFeature::HOT_WATER_REGISTERS_GUELMA,
      .value_name = dhw_electric_mode_name,
-     .write = ValueWrite{RegisterWrite{DeviceRegister::DHW_MODE}}},
+     .write = ValueWrite{.target = RegisterWrite{DeviceRegister::DHW_MODE}, .changes = MODE_WRITE_CHANGES}},
     // The target is read from the temperature it heats to and written as a shower count, in manual mode only: in
     // automatic mode the heater picks its own, and the count register would change the manual setting behind it. A
     // target between two steps is refused (the default EXACT rounding), never rounded.
@@ -1027,6 +1031,19 @@ ValueWritePlan plan_value_write(const IoDevice &dev, const DeviceReadingRow &row
     plan.refusal = ValueWriteRefusal::UNNAMED;
   }
   return plan;
+}
+
+WaterHeaterTargetRefusal water_heater_takes_target(std::optional<bool> request_away, const IoDevice &dev) {
+  // The request's own away wins over what the heater reported: a request that starts away sends no target, one that
+  // ends it does. Any non-zero away reading is away; a heater not read yet is not.
+  const bool away = request_away.value_or(reading_wire(dev, DeviceReading::HOT_WATER_AWAY) > 0);
+  if (away)
+    return WaterHeaterTargetRefusal::AWAY;
+  // Judged on the mode the heater holds, not on a mode that was asked for: a refused mode write leaves it where it
+  // was. A mode that has been read implies the heater has been read, so a heater not read yet takes a target.
+  if (reading_wire(dev, DeviceReading::HOT_WATER_MODE) == static_cast<int>(DhwMode::AUTO))
+    return WaterHeaterTargetRefusal::AUTOMATIC_MODE;
+  return WaterHeaterTargetRefusal::NONE;
 }
 
 std::optional<ValueRange> value_write_range(const DeviceReadingRow &row) {

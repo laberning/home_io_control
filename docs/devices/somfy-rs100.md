@@ -16,6 +16,7 @@ stalls, and one motor has refused two-way altogether.
 | Open, close, stop | ✅ Confirmed |
 | Position feedback | ✅ Confirmed |
 | Mains motor without `low_power:` | ✅ Confirmed on seven RS100 IO |
+| Stored My position | ✅ Read and written on five mains motors |
 | Discover & Pair | ⚠️ Partial — often first try; the key exchange can stall and need a retry |
 | Status poll while driven by another hub | 🔍 Captured, from a KIG 300 installation |
 | Battery level (`battery: true`) | ⚠️ Coarse level only (full / normal / low); only `full` observed so far |
@@ -88,6 +89,9 @@ cover:
 - **A mains motor reports no remaining travel time.** The hub cannot schedule a read at the end of
   travel, so the position refreshes every 3 s, or at `status_poll_interval` when you set one. A
   long interval leaves the cover shown as moving until the interval elapses.
+- **The stored My position sits on the motor's own grid.** A write is acknowledged with the main
+  parameter it carried and reads back a few units lower, so a whole percent does not round-trip
+  exactly. A motor set from its own remote holds a position between whole percents.
 - **Range matters more than on a mains-powered motor.** The corpus has near, far and failure
   captures at different distances against the same device, and the failure case is a range case.
 - **The battery level in status replies is coarse.** The motor reports full, normal or low, and
@@ -108,6 +112,13 @@ io's answers to the sun level and battery level requests (`somfy_rs100_probe_sub
 Five mains RS100 IO roller shutters on a LilyGO T-Beam v1.2 / SX1276 cover the always-alive rows
 (pull request #258); two more run on a Heltec V3 / SX1262 with linked remotes, no `low_power:` and a
 2 s status poll (issue #261), and one on a Heemol LoRa V3 / SX1262 (issue #274).
+
+Two more captures come from the five on the T-Beam: the stored My position of each of them, each a
+different value (`somfy_rs100_probe_private2_short_favorite_five_motors_sx1276`), and a My-position
+write to one with the read-back that follows it
+(`somfy_rs100_exchange_set_favorite_position_sx1276`). All five took a written position, recalled
+it from their Favorite Position button and kept the position they held before when it was written
+back.
 
 Field reports: issues #16, #45, #156, #187, #261 and #274.
 

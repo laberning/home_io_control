@@ -52,8 +52,6 @@ void init_request(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_p
 
 // === Command payload templates ===
 
-/// The protocol uses 0-100 for percentage-style position inputs before encoding them on wire.
-constexpr uint8_t POSITION_PERCENT_MAX = 100;
 /// Byte 0 in execute-family payloads identifies a user-originated remote action.
 /// Uses the public ORIGINATOR_USER_REMOTE constant from proto_frame.h.
 constexpr uint8_t EXECUTE_ORIGINATOR = ORIGINATOR_USER_REMOTE;
@@ -130,6 +128,11 @@ constexpr uint8_t EXECUTE_POSITION_PROFILE = 0x06;
 constexpr uint8_t EXECUTE_PROFILE_SILENT = 0x05;
 /// Short payload length for special execute commands such as stop/favorite.
 constexpr size_t EXECUTE_SPECIAL_PAYLOAD_SIZE = 6;
+/// CMD_SET_STORED_POSITION payload length.
+constexpr size_t SET_STORED_POSITION_PAYLOAD_SIZE = 8;
+/// Names the stored position that a CMD_SET_STORED_POSITION write targets, as the main parameter
+/// that recalls it: POS_FAVORITE for the "My" position.
+constexpr uint16_t SET_STORED_POSITION_SELECTOR = main_parameter_of(POS_FAVORITE);
 /// Mask for the low byte of a 16-bit main parameter.
 constexpr uint16_t MAIN_PARAMETER_LOW_BYTE_MASK = 0xFF;
 /// Length of an EXECUTE payload with one functional parameter of the second bitmap: originator, ACEI,
@@ -357,6 +360,25 @@ bool create_execute_command(IoFrame &f, const uint8_t *own, const uint8_t *dst, 
   return set_cmd(f, CMD_EXECUTE, payload, sizeof(payload));
 }
 
+bool create_set_stored_position(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power, uint8_t position) {
+  // position_main_parameter() maps POS_STOP to the stop main parameter, so an unguarded value of
+  // 0xD2 would store "stop" as the device's favorite position.
+  if (position > POSITION_PERCENT_MAX)
+    return false;
+  const uint16_t stored = position_main_parameter(position);
+  init_request(f, own, dst, low_power);
+  const uint8_t payload[SET_STORED_POSITION_PAYLOAD_SIZE] = {
+      EXECUTE_ORIGINATOR,
+      EXECUTE_ACEI,
+      static_cast<uint8_t>(SET_STORED_POSITION_SELECTOR >> BITS_PER_BYTE),
+      static_cast<uint8_t>(SET_STORED_POSITION_SELECTOR & MAIN_PARAMETER_LOW_BYTE_MASK),
+      static_cast<uint8_t>(stored >> BITS_PER_BYTE),
+      static_cast<uint8_t>(stored & MAIN_PARAMETER_LOW_BYTE_MASK),
+      0x00,
+      0x00};
+  return set_cmd(f, CMD_SET_STORED_POSITION, payload, sizeof(payload));
+}
+
 /// Build a force-open execute frame (0x00): an ordinary position command to the device's
 /// wire-scale "fully open" value, sent at elevated ACEI priority (see EXECUTE_ACEI_FORCE_OPEN).
 ///
@@ -380,6 +402,31 @@ bool create_execute_main_parameter(IoFrame &f, const uint8_t *own, const uint8_t
   return build_main_parameter_execute(f, own, dst, low_power,
                                       force_open_priority ? EXECUTE_ACEI_FORCE_OPEN : EXECUTE_ACEI,
                                       static_cast<uint8_t>(POSITION_WIRE_SCALE * position), 0x00);
+}
+
+/// Build a STOP execute frame (0x00) at a chosen ACEI priority level. See proto_commands.h.
+bool create_execute_stop_at_priority(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power,
+                                     uint8_t level) {
+  if (level < PRIORITY_PROBE_MIN_LEVEL || level > ACEI_LEVEL_AUTO_DEFAULT)
+    return false;
+  // The low bits are those of captured commands at level 2 (0x47) and level 7 (0xE7), see
+  // PRIORITY_PROBE_ACEI_LOW_BITS, so a probe varies the level and nothing else.
+  const auto acei = static_cast<uint8_t>((level << ACEI_LEVEL_SHIFT) | PRIORITY_PROBE_ACEI_LOW_BITS);
+  return build_main_parameter_execute(f, own, dst, low_power, acei, POS_STOP, 0x00);
+}
+
+/// Build a position execute frame (0x00) at automation priority. See proto_commands.h.
+bool create_execute_position_automatic(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power,
+                                       uint8_t position, bool speed_block, bool silent) {
+  if (position > POSITION_PERCENT_MAX)
+    return false;
+  if (!speed_block) {
+    return build_main_parameter_execute(f, own, dst, low_power, AUTOMATIC_EXECUTE_ACEI,
+                                        static_cast<uint8_t>(POSITION_WIRE_SCALE * position), 0x00);
+  }
+  init_request(f, own, dst, low_power);
+  const auto payload = make_position_payload(AUTOMATIC_EXECUTE_ACEI, position, silent);
+  return set_cmd(f, CMD_EXECUTE, payload.data(), payload.size());
 }
 
 /// Build a temperature / alias execute frame (0x00), main parameter only. See proto_commands.h.

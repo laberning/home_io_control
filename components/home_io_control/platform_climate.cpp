@@ -15,6 +15,7 @@
 #include <cinttypes>
 #include <cmath>
 #include <string>
+#include <variant>
 
 namespace esphome {
 namespace home_io_control {
@@ -102,6 +103,43 @@ bool to_preset_id(climate::ClimatePreset preset, HeatingPresetId &id) {
   return false;
 }
 
+/// @brief Add the step of the call's custom preset, if the profile offers one of that name.
+/// @details The step carries the profile's own entry: its name lives as long as the firmware, the call's text does not.
+///          A name the profile does not offer is no request.
+void add_custom_preset_step(const HeatingProfile &profile, const climate::ClimateCall &call,
+                            HeaterWriteRequest &request) {
+  if (!call.has_custom_preset())
+    return;
+  const std::string custom = std::string(call.get_custom_preset());
+  for (const HeatingPresetEntry &entry : profile.presets) {
+    if (entry.id == HeatingPresetId::CUSTOM && entry.custom_name != nullptr && custom == entry.custom_name) {
+      request.steps.push_back(
+          {.target = HeatingWriteRequest{
+               .kind = HeatingWriteKind::PRESET, .preset = HeatingPresetId::CUSTOM, .custom_name = entry.custom_name}});
+      return;
+    }
+  }
+}
+
+/// @brief Add the step of the call's standard preset; "none" selects the profile's NONE entry where it has one.
+void add_preset_step(const climate::ClimateCall &call, HeaterWriteRequest &request) {
+  const auto &preset_opt = call.get_preset();
+  if (!preset_opt.has_value())
+    return;
+  HeatingPresetId id{};
+  if (!to_preset_id(*preset_opt, id))
+    return;
+  request.steps.push_back({.target = HeatingWriteRequest{.kind = HeatingWriteKind::PRESET, .preset = id}});
+}
+
+/// @brief Add the step of the call's target temperature, if it has one.
+void add_target_step(const climate::ClimateCall &call, HeaterWriteRequest &request) {
+  const auto &target_opt = call.get_target_temperature();
+  if (!target_opt.has_value())
+    return;
+  request.steps.push_back({.target = HeatingWriteRequest{.kind = HeatingWriteKind::TARGET, .target_c = *target_opt}});
+}
+
 }  // namespace
 
 const HeatingProfile *IOHomeClimate::profile_() const {
@@ -129,6 +167,8 @@ void IOHomeClimate::setup() {
   // shows measured values from the first minute instead of nothing.
   this->register_device_binding_(this, DeviceCapabilityClass::CLIMATE,
                                  [this](const IoDevice &dev) { this->on_device_update_(dev); });
+  this->writes_.follow(this->heating_port_,
+                       [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
 
   if (this->has_range_)
     this->heating_port_->set_device_temperature_range(this->device_id_, this->range_min_c_, this->range_max_c_);
@@ -185,134 +225,82 @@ void IOHomeClimate::control(const climate::ClimateCall &call) {
     ESP_LOGW(TAG, "Device %s: type not known yet, ignoring the request", this->device_id_.c_str());
     return;
   }
-  // Each field is independent: a failed send for one leaves that field's state in place and does not
-  // block the others. Every helper runs; publish once if any field advanced without a read-back.
-  const bool mode_changed = this->apply_mode_(*profile, call);
-  const bool custom_preset_changed = this->apply_custom_preset_(*profile, call);
-  const bool preset_changed = this->apply_preset_(*profile, call);
-  const bool temperature_changed = this->apply_target_temperature_(*profile, call);
-  this->show_card_(*profile);
-
-  // A read-back publishes through on_device_update_(); this publishes what a write advanced when no
-  // read-back has confirmed anything yet.
-  if (mode_changed || custom_preset_changed || preset_changed || temperature_changed)
-    this->publish_state();
+  if (this->heating_port_ == nullptr)
+    return;
+  // One step for each field of the call, in the order mode, custom preset, preset, target. Each step is independent: a
+  // write the heater does not accept leaves that field's state in place and does not block the others. What each
+  // becomes on the air is the controller's to plan, from what the heater then says it runs (ADR 0143).
+  HeaterWriteRequest request{this->device_id_, {}};
+  this->add_mode_step_(call, request);
+  add_custom_preset_step(*profile, call, request);
+  add_preset_step(call, request);
+  add_target_step(call, request);
+  if (!request.steps.empty())
+    this->writes_.queue(*this->heating_port_, request);
 }
 
-HeatingWritePlan IOHomeClimate::plan_write_(const HeatingProfile &profile, const HeatingWriteRequest &request) {
-  // A target on a heater with a programme asks the heater what it runs first: the heater may have changed
-  // since the last poll (its panel, a boost that ended), and the card's state is no input.
-  const bool state_answered = heating_request_reads_programme_state(profile, request) &&
-                              this->heating_port_->read_programme_state(this->device_id_);
-  const HeatingWritePlan plan = plan_heating_write(
-      profile, request, heating_device_facts(this->device_port_->get_device(this->device_id_), state_answered));
-  if (!plan.is_write())
-    this->log_refusal_(plan);
-  return plan;
-}
-
-void IOHomeClimate::log_refusal_(const HeatingWritePlan &plan) const {
-  switch (plan.refusal) {
-    case HeatingRefusal::NO_SETPOINT:
-      ESP_LOGW(TAG, "Device %s has no adjustable setpoint; the request is ignored", this->device_id_.c_str());
-      break;
-    case HeatingRefusal::NO_TARGET:
-      ESP_LOGW(TAG, "Device %s: no target temperature known yet, set one before selecting heat",
-               this->device_id_.c_str());
-      break;
-    case HeatingRefusal::PROGRAMME_STATE_UNANSWERED:
-      ESP_LOGW(TAG,
-               "Device %s did not answer the read of its mode or timed run: the target is not written (a write "
-               "now could change the programme's comfort temperature)",
-               this->device_id_.c_str());
-      break;
-    case HeatingRefusal::IN_FORCE_UNKNOWN:
-      ESP_LOGW(TAG,
-               "Device %s did not answer the read of its temperature in force: the target is not written (a write "
-               "now could change the programme's comfort temperature)",
-               this->device_id_.c_str());
-      break;
-    case HeatingRefusal::PERIOD_UNKNOWN:
-      ESP_LOGW(TAG,
-               "Device %s did not report whether its program is in a comfort or an eco period: the target is not "
-               "written (the override would be ignored in a comfort period, a comfort write would change the "
-               "program in an eco period)",
-               this->device_id_.c_str());
-      break;
-    case HeatingRefusal::OUT_OF_RANGE:
-      ESP_LOGW(TAG, "Device %s: the target is outside the heater's temperature range (%.1f to %.1f C); it is not sent",
-               this->device_id_.c_str(), static_cast<double>(this->range_min_c_),
-               static_cast<double>(this->range_max_c_));
-      break;
-    case HeatingRefusal::NO_MATCH:     // the request names nothing this profile offers: nothing to say
-    case HeatingRefusal::UNENCODABLE:  // the setpoint is dropped silently, as the card keeps its value
-    case HeatingRefusal::NONE:
-      break;
-  }
-}
-
-bool IOHomeClimate::apply_mode_(const HeatingProfile &profile, const climate::ClimateCall &call) {
+void IOHomeClimate::add_mode_step_(const climate::ClimateCall &call, HeaterWriteRequest &request) const {
   const auto &mode_opt = call.get_mode();
   if (!mode_opt.has_value())
-    return false;
+    return;
   HeatingHvacMode hvac{};
   if (!to_hvac_mode(*mode_opt, hvac))
-    return false;
-  const HeatingWriteRequest request{
-      .kind = HeatingWriteKind::MODE, .hvac = hvac, .shown_target_c = this->card_.target_c};
-  return this->send_and_show_(profile, request);
+    return;
+  // A mode that sends the target (HEATING_MP_FROM_TARGET) sends the one the card shows now.
+  request.steps.push_back({.target = HeatingWriteRequest{
+                               .kind = HeatingWriteKind::MODE, .hvac = hvac, .shown_target_c = this->card_.target_c}});
 }
 
-bool IOHomeClimate::apply_custom_preset_(const HeatingProfile &profile, const climate::ClimateCall &call) {
-  if (!call.has_custom_preset())
-    return false;
-  const std::string custom = std::string(call.get_custom_preset());
-  return this->send_and_show_(
-      profile, {.kind = HeatingWriteKind::PRESET, .preset = HeatingPresetId::CUSTOM, .custom_name = custom.c_str()});
-}
-
-bool IOHomeClimate::apply_preset_(const HeatingProfile &profile, const climate::ClimateCall &call) {
-  const auto &preset_opt = call.get_preset();
-  if (!preset_opt.has_value())
-    return false;
-  HeatingPresetId id{};
-  if (!to_preset_id(*preset_opt, id))
-    return false;
-  return this->send_and_show_(profile, {.kind = HeatingWriteKind::PRESET, .preset = id});
-}
-
-bool IOHomeClimate::apply_target_temperature_(const HeatingProfile &profile, const climate::ClimateCall &call) {
-  const auto &target_opt = call.get_target_temperature();
-  if (!target_opt.has_value())
-    return false;
-  return this->send_and_show_(profile, {.kind = HeatingWriteKind::TARGET, .target_c = *target_opt});
-}
-
-bool IOHomeClimate::send_and_show_(const HeatingProfile &profile, const HeatingWriteRequest &request) {
-  const HeatingWritePlan plan = this->plan_write_(profile, request);
-  if (!plan.is_write())
-    return false;
-
-  bool shown = false;
-  const bool sent = this->heating_port_->execute_heating_plan(this->device_id_, plan, [&] {
-    const HeatingCardCommand command = command_heating_card(profile, request, plan, this->card_);
-    this->card_ = command.card;
-    shown = command.shown;
-  });
-  if (!sent)
-    return false;
-  // An override the read-back did not confirm (refused, or the read-back got no reply) leaves the card as the
-  // heater's own reading made it, which a read-back publishes only when it changes the card. Home Assistant
-  // still shows the value that was typed, so publish the heater's.
-  if (plan.temporary_override && !heating_override_taken(request.target_c, this->card_.target_c)) {
-    this->show_card_(profile);
-    this->publish_state();
-    return false;
+void IOHomeClimate::on_write_report_(const HeaterWriteReport &report) {
+  const HeatingProfile *profile = this->profile_();
+  const auto *request = std::get_if<HeatingWriteRequest>(&report.step.target);
+  if (profile == nullptr)
+    return;
+  switch (report.kind) {
+    case HeaterWriteReportKind::STEP:
+      // The heater accepted the write, and its read-back has not been made: the card takes the command now, so the
+      // read-back that notifies next is folded into a card that has it.
+      // The command is applied with the profile the plan was made with (the device record's), whose presets the plan's
+      // index points into; show_card_() maps the card to the entity's own profile with a bounds check.
+      if (request != nullptr && report.result == HeaterWriteStepResult::ACCEPTED && report.profile != nullptr) {
+        const HeatingCardCommand command = command_heating_card(*report.profile, *request, report.plan, this->card_);
+        this->card_ = command.card;
+        this->command_shown_ = command.shown;
+      }
+      return;
+    case HeaterWriteReportKind::STEP_OVER: {
+      if (request == nullptr || report.result != HeaterWriteStepResult::ACCEPTED)
+        return;
+      // An override the read-back did not confirm (refused, or the read-back got no reply) leaves the card as the
+      // heater's own reading made it, which a read-back publishes only when it changes the card. Home Assistant still
+      // shows the value that was typed, so publish the heater's.
+      if (report.plan.temporary_override && !heating_override_taken(request->target_c, this->card_.target_c)) {
+        this->show_card_(*profile);
+        this->publish_state();
+        this->command_shown_ = false;
+        return;
+      }
+      // A mode or target written to a register is read back, and a read-back that made the card observed publishes
+      // itself. A preset publishes with the command, as it always has.
+      const bool read_back_publishes = report.plan.read_back && request->kind != HeatingWriteKind::PRESET;
+      const bool advanced = read_back_publishes ? this->command_shown_ && !this->card_.observed : this->command_shown_;
+      this->card_advanced_ = this->card_advanced_ || advanced;
+      this->command_shown_ = false;
+      return;
+    }
+    case HeaterWriteReportKind::DONE:
+      // One publish for everything the request showed.
+      this->show_card_(*profile);
+      if (this->card_advanced_)
+        this->publish_state();
+      this->card_advanced_ = false;
+      return;
+    case HeaterWriteReportKind::DROPPED:
+      // A dropped request never ran and showed nothing of its own. It can be reported while another request of this
+      // entity runs (an automation on a state that one published queued a newer one), so it leaves that one's state
+      // to that one's end.
+      return;
   }
-  // A mode or target written to a register is read back, and a read-back that made the card observed
-  // publishes itself. A preset publishes with the command, as it always has.
-  const bool read_back_publishes = plan.read_back && request.kind != HeatingWriteKind::PRESET;
-  return read_back_publishes ? shown && !this->card_.observed : shown;
 }
 
 void IOHomeClimate::show_card_(const HeatingProfile &profile) {
@@ -320,8 +308,8 @@ void IOHomeClimate::show_card_(const HeatingProfile &profile) {
   this->current_temperature = this->card_.current_c;
   this->target_temperature = this->card_.target_c;
   this->action = to_climate_action(this->card_.action);
-  // The readings are folded with the device record's profile and commands with the entity's; should a
-  // misdeclared type make the two differ, an index from one must never read past the other's list.
+  // The readings and the commands are folded with the device record's profile and shown with the entity's; should a
+  // misdeclared type or a pairing make the two differ, an index from one must never read past the other's list.
   const bool known_index =
       this->card_.preset_index >= 0 && static_cast<size_t>(this->card_.preset_index) < profile.presets.size();
   const HeatingPresetEntry *shown = known_index ? &profile.presets[this->card_.preset_index] : nullptr;

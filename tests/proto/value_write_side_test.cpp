@@ -261,3 +261,36 @@ TEST(ValueWriteSide, TheCapabilityWordIsReadByAnyHeaterWithTheOperatingModeWordW
   const DeviceFeatures calypso = device_features(DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::NONE);
   EXPECT_TRUE(has_feature(calypso, DeviceFeature::HOT_WATER_OPERATING_MODE_WORD));
 }
+
+// === The readings a write changes ===
+
+TEST(ValueWriteSide, TheModeRowOfEveryWaterHeaterModelNamesItsTarget) {
+  struct Model {
+    DeviceModel model;
+    const char *name;
+  };
+  // The Calypso (no model) and the Explorer V4 share the Calypso's mode row; the Guelma has a row of its own.
+  for (const Model &model : {Model{DeviceModel::NONE, "Calypso"}, Model{DeviceModel::EXPLORER_V4, "Explorer V4"},
+                             Model{DeviceModel::ELECTRIC_WATER_HEATER, "Guelma"}}) {
+    IoDevice dev;
+    test::set_kind(dev, DeviceType::DOMESTIC_HOT_WATER, 0, model.model);
+    const DeviceReadingRow *mode = device_reading_row(dev, DeviceReading::HOT_WATER_MODE);
+    ASSERT_NE(mode, nullptr) << model.name;
+    ASSERT_TRUE(mode->write.has_value()) << model.name;
+    ASSERT_EQ(mode->write->changes.size(), 1u) << model.name;
+    EXPECT_EQ(mode->write->changes[0], DeviceReading::HOT_WATER_TARGET) << model.name;
+    // What the write names can be read: the model has a row of it, and that row has a read side the hub can ask for.
+    const DeviceReadingRow *target = device_reading_row(dev, DeviceReading::HOT_WATER_TARGET);
+    ASSERT_NE(target, nullptr) << model.name;
+    EXPECT_TRUE(std::holds_alternative<RegisterSource>(target->source) || reading_is_from_status_reply(*target))
+        << model.name;
+  }
+}
+
+TEST(ValueWriteSide, OnlyTheModeRowsNameAReadingTheirWriteChanges) {
+  for (const DeviceReadingRow &row : device_readings()) {
+    if (!row.write || row.write->changes.empty())
+      continue;
+    EXPECT_EQ(row.reading, DeviceReading::HOT_WATER_MODE) << row.name << ": naming a reading is a deliberate addition";
+  }
+}

@@ -31,9 +31,9 @@ using namespace heater_controller_test;
 TEST(HeaterController, ATargetOutsideTheHeatersRangeIsNeverSent) {
   HeaterControllerFixture fx;
   make_water_heater(fx);
-  EXPECT_FALSE(fx.controller.set_water_heater_target("ABC123", 19.5F));
-  EXPECT_FALSE(fx.controller.set_water_heater_target("ABC123", 62.5F));
-  EXPECT_FALSE(fx.controller.set_water_heater_target("ABC123", NAN));
+  EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 19.5F));
+  EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 62.5F));
+  EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, NAN));
   EXPECT_TRUE(fx.radio.get_sent_data().empty());
   EXPECT_TRUE(fx.executes.empty());
 }
@@ -42,7 +42,7 @@ TEST(HeaterController, TheTargetIsAMainParameterOnlyExecuteThroughTheBareOperati
   HeaterControllerFixture fx;
   const IoDevice *dev = make_water_heater(fx);
 
-  EXPECT_TRUE(fx.controller.set_water_heater_target("ABC123", 54.0F));
+  EXPECT_TRUE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F));
 
   ASSERT_EQ(fx.executes.size(), 1u);
   EXPECT_EQ(fx.executes[0].action, "hot water target");
@@ -66,14 +66,15 @@ TEST(HeaterController, TheTargetIsReadBackByTheStatusReadOfItsRowAndAMissedReadD
   HeaterControllerFixture fx;
   make_water_heater(fx);
 
-  EXPECT_TRUE(fx.controller.set_water_heater_target("ABC123", 54.0F));
+  EXPECT_TRUE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F));
   ASSERT_EQ(fx.status_reads.size(), 1u) << "the row's read side is the status reply";
   EXPECT_EQ(fx.status_reads[0].request.data[0], PRIVATE_STATUS_MP_FP);
 
   HeaterControllerFixture missed;
   make_water_heater(missed);
   missed.status_read_result = false;
-  EXPECT_TRUE(missed.controller.set_water_heater_target("ABC123", 54.0F)) << "the write was accepted";
+  EXPECT_TRUE(missed.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F))
+      << "the write was accepted";
 }
 
 TEST(HeaterController, AValueWriteOfAReadingWithNoWriteSideIsRefusedWithoutAFrame) {
@@ -88,7 +89,7 @@ TEST(HeaterController, AValueWriteToADeviceThatIsNoWaterHeaterIsRefusedWithoutAF
   HeaterControllerFixture fx;
   make_cover(fx);
   EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F));
-  EXPECT_FALSE(fx.controller.set_water_heater_mode("ABC123", DhwMode::AUTO));
+  EXPECT_FALSE(write_water_heater_mode(fx.controller, "ABC123", DhwMode::AUTO));
   EXPECT_TRUE(fx.radio.get_sent_data().empty());
   EXPECT_TRUE(fx.executes.empty());
 }
@@ -116,14 +117,14 @@ TEST(HeaterController, ARefusedTargetExecuteMovesNoPoll) {
   make_water_heater(fx);
   fx.execute_result = false;
 
-  EXPECT_FALSE(fx.controller.set_water_heater_target("ABC123", 54.0F));
+  EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F));
   EXPECT_TRUE(fx.timers.empty());
 }
 
 TEST(HeaterController, AnUnacknowledgedModeWriteIsNotReadBack) {
   HeaterControllerFixture fx;
   const IoDevice *dev = make_water_heater(fx);
-  EXPECT_FALSE(fx.controller.set_water_heater_mode("ABC123", DhwMode::AUTO));
+  EXPECT_FALSE(write_water_heater_mode(fx.controller, "ABC123", DhwMode::AUTO));
   for (const auto &tx : fx.radio.get_sent_data())
     EXPECT_EQ(tx[10], PRIVATE_REGISTER_DIRECTION_SET) << "only the write is tried";
   EXPECT_LE(fx.radio.get_sent_data().size(), static_cast<size_t>(EXCHANGE_RETRY_COUNT));
@@ -137,7 +138,7 @@ TEST(HeaterController, TheModeIsARegisterWriteReadBackAtOnceThenTheStatusIsReadF
   fx.queue_register_ack({0x0C, 0x61, 0x00, 0x06, 0x02});
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x06, 0x02});
 
-  EXPECT_TRUE(fx.controller.set_water_heater_mode("ABC123", DhwMode::MANUAL_ECO_OFF));
+  EXPECT_TRUE(write_water_heater_mode(fx.controller, "ABC123", DhwMode::MANUAL_ECO_OFF));
 
   ASSERT_EQ(fx.radio.get_sent_data().size(), 2u);
   const auto &write = fx.radio.get_sent_data()[0];
@@ -154,6 +155,33 @@ TEST(HeaterController, TheModeIsARegisterWriteReadBackAtOnceThenTheStatusIsReadF
   EXPECT_EQ(fx.timers.back().delay_ms, HEATING_POST_WRITE_POLL_DELAY_MS);
 }
 
+TEST(HeaterController, AValueWriteReadsTheReadingsItsRowNamesAfterItsOwnRow) {
+  HeaterControllerFixture fx;
+  make_water_heater(fx);
+  fx.queue_register_ack({0x0C, 0x61, 0x00, 0x06, 0x02});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x06, 0x02});
+
+  // The mode goes through the one door like every value; its row names the target, which is read the way the
+  // target's own row says (the status read of the poll), after the mode's own read.
+  EXPECT_TRUE(
+      fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_MODE, static_cast<float>(DhwMode::MANUAL_ECO_OFF)));
+
+  ASSERT_EQ(fx.radio.get_sent_data().size(), 2u) << "the mode write and the mode's own read";
+  EXPECT_EQ(sent_payload(fx.radio.get_sent_data()[1], 4), (std::vector<uint8_t>{0x0C, 0x60, 0x00, 0x06}));
+  EXPECT_EQ(fx.status_reads.size(), 1u) << "then the target's read";
+}
+
+TEST(HeaterController, AValueWhoseRowNamesNothingReadsNothingMore) {
+  HeaterControllerFixture fx;
+  make_water_heater(fx);
+  fx.queue_register_ack({0x0C, 0x61, 0x00, 0x00, 0x00});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x00, 0x01});
+
+  EXPECT_TRUE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F));
+
+  EXPECT_EQ(fx.status_reads.size(), 1u) << "only the boost row's own status read, no target read";
+}
+
 TEST(HeaterController, AMissedStatusReadAfterAModeWriteDoesNotFailTheWrite) {
   HeaterControllerFixture fx;
   make_water_heater(fx);
@@ -161,7 +189,7 @@ TEST(HeaterController, AMissedStatusReadAfterAModeWriteDoesNotFailTheWrite) {
   fx.queue_register_ack({0x0C, 0x61, 0x00, 0x06, 0x00});
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x06, 0x00});
 
-  EXPECT_TRUE(fx.controller.set_water_heater_mode("ABC123", DhwMode::AUTO));
+  EXPECT_TRUE(write_water_heater_mode(fx.controller, "ABC123", DhwMode::AUTO));
   ASSERT_FALSE(fx.timers.empty());
   EXPECT_EQ(fx.timers.back().delay_ms, HEATING_POST_WRITE_POLL_DELAY_MS) << "the poll still reads it soon";
 }
@@ -172,7 +200,7 @@ TEST(HeaterController, BoostOnWritesTheDurationThenTheBoostWordThenReadsTheStatu
   fx.queue_register_ack({0x0C, 0x61, 0x00, 0x00, 0x00});  // the heater acks the duration without keeping it
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x00, 0x01});  // its read-back
 
-  EXPECT_TRUE(fx.controller.set_water_heater_boost("ABC123", true));
+  EXPECT_TRUE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F));
 
   ASSERT_EQ(fx.radio.get_sent_data().size(), 2u);
   EXPECT_EQ(sent_payload(fx.radio.get_sent_data()[0], 5), (std::vector<uint8_t>{0x0C, 0x61, 0x00, 0x00, 0x01}))
@@ -192,8 +220,8 @@ TEST(HeaterController, SwitchingOffSendsTheOffWordOnlyAndReadsTheStatus) {
     HeaterControllerFixture fx;
     make_water_heater(fx);
 
-    EXPECT_TRUE(boost ? fx.controller.set_water_heater_boost("ABC123", false)
-                      : fx.controller.set_water_heater_away("ABC123", false));
+    EXPECT_TRUE(boost ? fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 0.0F)
+                      : fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 0.0F));
 
     EXPECT_TRUE(fx.radio.get_sent_data().empty()) << boost << ": no duration write, no read-back of one";
     ASSERT_EQ(fx.executes.size(), 1u);
@@ -210,7 +238,7 @@ TEST(HeaterController, AnUnacknowledgedModeWordIsNotReadBack) {
   make_water_heater(fx);
   fx.execute_result = false;
 
-  EXPECT_FALSE(fx.controller.set_water_heater_boost("ABC123", false));
+  EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 0.0F));
   EXPECT_TRUE(fx.status_reads.empty());
 }
 
@@ -218,11 +246,11 @@ TEST(HeaterController, AWriteWhoseCapabilityBitIsClearIsRefusedOnceFp15IsRead) {
   HeaterControllerFixture fx;
   IoDevice *dev = make_water_heater(fx);
   test::seed_water_heater(*dev, {.capabilities = DHW_CAPABILITY_AWAY});  // no boost
-  EXPECT_FALSE(fx.controller.set_water_heater_boost("ABC123", true));
-  EXPECT_FALSE(fx.controller.set_water_heater_boost("ABC123", false))
+  EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F));
+  EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 0.0F))
       << "off is refused too: the word is not supported";
   test::seed_water_heater(*dev, {.capabilities = DHW_CAPABILITY_BOOST});  // no away
-  EXPECT_FALSE(fx.controller.set_water_heater_away("ABC123", true));
+  EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 1.0F));
   EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "nothing reaches the radio";
   EXPECT_TRUE(fx.executes.empty());
 }
@@ -233,7 +261,7 @@ TEST(HeaterController, ARadiatorAndACoverAreNeverSentAFamilyZeroFrame) {
     fx.add_device_of_kind(type, type == DeviceType::ELECTRICAL_HEATER ? 1 : 0);
     EXPECT_FALSE(fx.controller.read_dhw_reading("ABC123", DeviceRegister::DHW_MODE, 1));
     EXPECT_FALSE(fx.controller.read_heating_register("ABC123", DeviceRegister::DHW_MODE, nullptr, 1));
-    EXPECT_FALSE(fx.controller.set_water_heater_mode("ABC123", DhwMode::AUTO));
+    EXPECT_FALSE(write_water_heater_mode(fx.controller, "ABC123", DhwMode::AUTO));
     EXPECT_TRUE(fx.radio.get_sent_data().empty()) << static_cast<unsigned>(type);
   }
 }
@@ -259,7 +287,7 @@ TEST(HeaterController, ARegisterIsWrittenOnlyToADeviceOfTheFamilyThatOwnsIt) {
 TEST(HeaterController, AWaterHeaterModeTheRegisterDoesNotDefineIsNeverSent) {
   HeaterControllerFixture fx;
   make_water_heater(fx);
-  EXPECT_FALSE(fx.controller.set_water_heater_mode("ABC123", static_cast<DhwMode>(3)));
+  EXPECT_FALSE(write_water_heater_mode(fx.controller, "ABC123", static_cast<DhwMode>(3)));
   EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "the row's rule refuses it before a frame is built";
 }
 

@@ -40,6 +40,7 @@
 #include "hub_exchange.h"
 #include "decisions_oneway.h"
 #include "decisions_attempts.h"
+#include "decisions_automation_lock.h"
 #include "decisions_status.h"
 #include "hub_pairing.h"
 #include "device_registry.h"
@@ -593,8 +594,13 @@ class IOHomeControlComponent : public Component,
   /// @brief Whether diagnostic probes are enabled for this build.
   [[nodiscard]] bool diagnostic_probes_enabled() const { return this->diagnostic_probes_enabled_; }
 
-  /// @brief Whether a blocking radio exchange is running right now (a management action must not start another).
-  [[nodiscard]] bool radio_exchange_in_progress() const { return this->busy_; }
+  /// @brief Whether radio work is running right now: the one answer to "may another exchange or action start".
+  /// @details True while the hub holds its busy state (an exchange, a pairing attempt, a 1W burst, the answer to a
+  ///          device's status report) or while a management action's operation runs and is not itself inside the
+  ///          hub's exchange path. send_and_receive_() refuses an exchange and ManagementActions::run() refuses an
+  ///          action while it is true (ADR 0141): an ESPHome automation can run in the middle of radio work, and what
+  ///          it starts there must not open a second exchange inside the first (ADR 0013).
+  [[nodiscard]] bool radio_work_running() const;
 
   // --- Device management (called by platform entities during setup) ---
   /// Add a device to the registry by device ID only (undeclared/legacy path).
@@ -662,6 +668,20 @@ class IOHomeControlComponent : public Component,
   ///         features do not accept the value (an intermediate position on a device without
   ///         device_feature::LEVELS): nothing is sent and the optimistic target is withdrawn.
   bool set_device_position(const std::string &device_id, uint8_t position);
+  /// Send a position move at automation priority (AUTOMATIC_EXECUTE_ACEI) and record the motor's answer in
+  /// IoDevice::automation_lock (decisions::automation_lock_after()). A refusal withdraws nothing on the device and
+  /// shows on the Active Issue sensor, like any refused command.
+  /// @param device_id Target device ID.
+  /// @param position Desired position, 0–100 (IO scale: 0 = open).
+  /// @return true if the command counts as delivered (CommandAnswer::accepted()); false otherwise, including a
+  ///         position the device's features do not accept (nothing is sent, as in set_device_position()).
+  bool set_device_position_automatic(const std::string &device_id, uint8_t position);
+  /// Store a position as the device's favorite ("My") position, with CMD_SET_STORED_POSITION.
+  /// @param device_id Target device ID.
+  /// @param position Position to store, 0-100 on the IO scale (0 = fully open, 100 = fully closed).
+  /// @return true when the device acknowledged the write. False when it is not a cover with a
+  ///         favorite position, the frame could not be built, or the exchange failed.
+  bool set_favorite_position(const std::string &device_id, uint8_t position);
   /// Send a tilt command to a tilt‑capable cover.
   /// @param device_id Target device ID.
   /// @param tilt_percent Desired tilt (0–100).
@@ -735,24 +755,22 @@ class IOHomeControlComponent : public Component,
   // The contracts are documented on the HeaterController methods.
 
   /// @brief Run one heating function on the heater's private register protocol (a write for a settable
-  /// register, a read for a read-only one). The `heating_control` action and the climate entity call this.
+  /// register, a read for a read-only one). The `heating_control` action calls this.
   /// @see HeaterController::send_heating_command()
-  bool send_heating_command(const std::string &device_id, DeviceRegister fn, float value) override {
+  bool send_heating_command(const std::string &device_id, DeviceRegister fn, float value) {
     return this->heater_controller_.send_heating_command(device_id, fn, value);
   }
-  /// @brief Send a planned climate write and read the register back; the climate entity's one entry point.
-  /// @see HeaterController::execute_heating_plan()
-  bool execute_heating_plan(const std::string &device_id, const HeatingWritePlan &plan,
-                            const std::function<void()> &on_accepted) override {
-    return this->heater_controller_.execute_heating_plan(device_id, plan, on_accepted);
-  }
-  /// @brief Ask a heater with a programme what it runs. @see HeaterController::read_programme_state()
-  bool read_programme_state(const std::string &device_id) override {
-    return this->heater_controller_.read_programme_state(device_id);
-  }
-  /// @brief Set a water heater's target temperature. @see HeaterController::set_water_heater_target()
-  bool set_water_heater_target(const std::string &device_id, float celsius) override {
-    return this->heater_controller_.set_water_heater_target(device_id, celsius);
+  /// @brief Queue a heater write request: the entity's one way to write a register or a water heater's value.
+  /// @details The request waits in the operation queue as a control operation (ahead of polls; it replaces the
+  ///          device's last waiting request when it writes everything that one writes, otherwise it queues behind) and
+  ///          runs from loop() through HeaterController::run_write(); every step and the end are reported to the
+  ///          subscribers with the ticket returned here and the request's origin. A request that replaces another
+  ///          reports the replaced one as dropped at once.
+  /// @see HeaterController::run_write()
+  uint32_t queue_heater_write(const HeaterWriteRequest &request) override;
+  /// @brief Subscribe to the reports of queued heater writes. @see queue_heater_write()
+  void add_heater_write_report_callback(HeaterWriteReportFn callback) override {
+    this->heater_write_report_callbacks_.push_back(std::move(callback));
   }
   /// @brief The range a water heater's target is encoded over. @see HeaterController::water_heater_target_range()
   [[nodiscard]] HeatingCardRange water_heater_target_range(const std::string &device_id) const override {
@@ -766,18 +784,6 @@ class IOHomeControlComponent : public Component,
   [[nodiscard]] const char *water_heater_mode_name(const std::string &device_id, DhwMode mode) const override {
     return this->heater_controller_.water_heater_mode_name(device_id, mode);
   }
-  /// @brief Set a water heater's operating mode. @see HeaterController::set_water_heater_mode()
-  bool set_water_heater_mode(const std::string &device_id, DhwMode mode) override {
-    return this->heater_controller_.set_water_heater_mode(device_id, mode);
-  }
-  /// @brief Start or end a water heater's boost. @see HeaterController::set_water_heater_boost()
-  bool set_water_heater_boost(const std::string &device_id, bool on) override {
-    return this->heater_controller_.set_water_heater_boost(device_id, on);
-  }
-  /// @brief Start or end a water heater's away mode. @see HeaterController::set_water_heater_away()
-  bool set_water_heater_away(const std::string &device_id, bool on) override {
-    return this->heater_controller_.set_water_heater_away(device_id, on);
-  }
   /// @brief Set the temperature encoding range of a heater (YAML `min_temperature:` / `max_temperature:`).
   /// @see HeaterController::set_device_temperature_range()
   void set_device_temperature_range(const std::string &device_id, float min_c, float max_c) override {
@@ -790,8 +796,7 @@ class IOHomeControlComponent : public Component,
   }
   /// @brief Read one register of a heater and keep the decoded value in the device's readings.
   /// @see HeaterController::read_heating_register()
-  bool read_heating_register(const std::string &device_id, DeviceRegister fn, float *value_out,
-                             uint8_t max_tries) override {
+  bool read_heating_register(const std::string &device_id, DeviceRegister fn, float *value_out, uint8_t max_tries) {
     return this->heater_controller_.read_heating_register(device_id, fn, value_out, max_tries);
   }
   /// @brief Queue an async position update; returns immediately, executed in loop().
@@ -815,6 +820,19 @@ class IOHomeControlComponent : public Component,
   /// @return true if the hub is initialized, the device is registered, and the command matches
   ///         its capability class (so the command was enqueued); false otherwise.
   bool queue_device_command(const std::string &device_id, CoverCommand cmd) override;
+  /// @brief Queue a position move at automation priority (set_device_position_automatic()); returns immediately,
+  /// executed in loop(). Called by the management action only, so it is not part of HubDevicePort.
+  /// @param device_id Target device ID.
+  /// @param position Target position, 0–100 (IO scale: 0 = open).
+  /// @return True when queued: the hub is running and the device is a declared cover.
+  bool queue_set_device_position_automatic(const std::string &device_id, uint8_t position);
+  /// @brief Queue an async favorite-position write; returns immediately, executed in loop()
+  /// through set_favorite_position().
+  /// @param device_id Target device ID.
+  /// @param position Position to store, 0-100 on the IO scale (0 = fully open, 100 = fully closed).
+  /// @return true if the hub is initialized, the device is registered and it has a favorite
+  ///         position to write, so the write was enqueued.
+  bool queue_set_favorite_position(const std::string &device_id, uint8_t position);
   /// @brief Queue an async tilt update; returns immediately, executed in loop().
   ///
   /// If a pending SET_POSITION operation for the same device is already in the queue, the two are
@@ -891,14 +909,18 @@ class IOHomeControlComponent : public Component,
   void queue_set_lock_state(const std::string &device_id, bool locked) override;
 
 #ifdef IOHOME_LR1121_FIRMWARE_UPDATE
-  /// @brief Entry point for the "Flash LR1121 Radio Firmware" button. Thin forwarder to the
+  /// @brief Entry point for the "Flash LR1121 Radio Firmware" button. Forwards to the
   /// Lr1121FirmwareUpdateController collaborator (lr1121_firmware_update_controller.h).
   ///
   /// Only exists when a `lr1121_firmware_update:` block is configured. See
   /// lr1121_firmware_update_controller.cpp for the full contract, including the safety invariant
   /// that every bootloader excursion this triggers must end in either radio_->init() or
   /// App.safe_reboot() — there is no third option.
-  void trigger_lr1121_firmware_update() override { this->lr1121_firmware_update_.trigger(); }
+  ///
+  /// A press while radio work runs is ignored here, before the collaborator sees it (ADR 0141). The
+  /// collaborator's own guard knows only `busy_`; radio_work_running() also holds while a hub action
+  /// talks to the radio itself, and an automation fired from inside that work can press the button.
+  void trigger_lr1121_firmware_update() override;
 
 #ifdef IOHOME_LR1121_BOOTLOADER_UPDATE
   /// @brief Set by the "Allow LR1121 Bootloader Rewrite (Irreversible)" switch's write_state().
@@ -929,8 +951,8 @@ class IOHomeControlComponent : public Component,
   /// @brief Run @p work with busy_ held, then restore busy_ to what it was.
   /// @details For radio work that runs outside send_and_receive_() and the pairing wrappers: the answer to a
   ///          device's status report (its challenge wait and acknowledgements) and the key-extraction responder's
-  ///          sends and listen slices. ManagementActions::run() refuses an action while busy_ is set, so an
-  ///          automation fired from inside that work (by a log line it writes) cannot start an exchange inside it.
+  ///          sends and listen slices. radio_work_running() holds while busy_ is set, so an automation fired from
+  ///          inside that work (by a log line it writes) can start neither an action nor an exchange inside it.
   ///          Restores rather than clears, so a caller that already holds busy_ (a 1W burst) keeps it.
   /// @param work Callable that does the radio work; its result is returned.
   template<typename F> auto with_busy_(F &&work) {
@@ -948,9 +970,11 @@ class IOHomeControlComponent : public Component,
   /// @param freq RF frequency in Hz.
   /// @param attempts A transmit-attempt cap (forwarded to ExchangeEngine::send_and_receive()), or a
   ///        read kind whose plan the engine builds for @p request (the engine builds the plan itself, once).
-  /// @return true if exchange succeeded; false otherwise.
+  /// @return The outcome. ExchangeOutcome::REFUSED, with one log line naming the device and nothing sent, while
+  ///         radio_work_running() holds (ADR 0141); the busy state found is restored at the end, never cleared.
   ExchangeOutcome send_and_receive_(const IoFrame &request, IoFrame &response, uint32_t freq,
                                     const decisions::AttemptRequest &attempts = EXCHANGE_RETRY_COUNT);
+
   /// Handle an inbound authenticated command from a device (status updates, etc.).
   /// @param request Inbound authenticated request (e.g., CMD_STATUS_UPDATE).
   /// @param freq RF frequency the packet arrived on.
@@ -1252,6 +1276,8 @@ class IOHomeControlComponent : public Component,
     UNCONFIRMED,          ///< A CMD_EXECUTE the device accepted but never closed; counted as success, no reply frame.
     ERROR_REPLY,          ///< The device refused with CMD_ERROR_RESP; handle_error_response_() has recorded it.
     REPLY,                ///< The device answered; the caller interprets the reply frame.
+    REFUSED,              ///< Not started: other radio work was running (send_and_receive_()). Nothing was sent or
+                          ///< recorded, and nothing here says anything about the device.
   };
 
   /// @brief Per-request knobs of exchange_and_record_().
@@ -1286,6 +1312,11 @@ class IOHomeControlComponent : public Component,
 
   /// Shared request/response helper for high-level operations: exchange_and_record_() plus
   /// update_device_status_() on a reply.
+  /// @return How the request ended, see CommandAnswer. The parameters are execute_request_and_update_()'s.
+  CommandAnswer exchange_and_update_(const std::string &device_id, const IoFrame &request, bool warn_on_no_response,
+                                     uint32_t retry_after_fail_ms, const decisions::AttemptRequest &attempts);
+
+  /// exchange_and_update_() for callers that only ask whether the request was answered.
   /// @param device_id Target device ID.
   /// @param request Outbound request frame.
   /// @param warn_on_no_response If true, logs a warning when no response is received.
@@ -1295,7 +1326,9 @@ class IOHomeControlComponent : public Component,
   ///        (decisions::scheduled_poll_read_kind()).
   /// @return true when the device replied, or when a CMD_EXECUTE was accepted without a reply —
   ///         every other command's unconfirmed acceptance is still a failure here (see
-  ///         @ref ExchangeOutcome and decisions::retry_after_unconfirmed_accept_is_safe()).
+  ///         @ref ExchangeOutcome and decisions::retry_after_unconfirmed_accept_is_safe()). false also when the
+  ///         exchange did not start (CommandAnswer::Kind::NOT_STARTED); a caller that must tell that apart asks
+  ///         exchange_and_update_().
   bool execute_request_and_update_(const std::string &device_id, const IoFrame &request, bool warn_on_no_response,
                                    uint32_t retry_after_fail_ms = 0,
                                    const decisions::AttemptRequest &attempts = EXCHANGE_RETRY_COUNT);
@@ -1314,10 +1347,11 @@ class IOHomeControlComponent : public Component,
   /// @param accepts Capability guard; returns false to reject the operation for this device.
   /// @param rejection_profile Expected-profile label for the rejection log.
   /// @param build Fills the request frame from the resolved device; returns false on failure.
-  /// @return true when the exchange succeeded and the settle poll was armed.
-  bool run_execute_operation_(const std::string &device_id, const ExecuteRequestSpec &spec,
-                              const std::function<bool(const IoDevice &)> &accepts, const char *rejection_profile,
-                              const std::function<bool(IoFrame &, const IoDevice &)> &build);
+  /// @return How the command ended; accepted() when the exchange succeeded and the settle poll was armed.
+  CommandAnswer run_execute_operation_(const std::string &device_id, const ExecuteRequestSpec &spec,
+                                       const std::function<bool(const IoDevice &)> &accepts,
+                                       const char *rejection_profile,
+                                       const std::function<bool(IoFrame &, const IoDevice &)> &build);
 
   /// Shared skeleton for the four execute-family operations (position, named command, tilt,
   /// position+tilt): device lookup + initialized guard, capability guard, poll-tracking start,
@@ -1329,10 +1363,11 @@ class IOHomeControlComponent : public Component,
   /// @param accepts Capability guard; returns false to reject the operation for this device.
   /// @param rejection_profile Expected-profile label for the rejection log.
   /// @param build Fills the request frame from the resolved device; returns false on failure.
-  /// @return true when the exchange succeeded and the settle poll was armed.
-  bool try_execute_operation_(const std::string &device_id, const ExecuteRequestSpec &spec,
-                              const std::function<bool(const IoDevice &)> &accepts, const char *rejection_profile,
-                              const std::function<bool(IoFrame &, const IoDevice &)> &build);
+  /// @return How the command ended; accepted() when the exchange succeeded and the settle poll was armed.
+  CommandAnswer try_execute_operation_(const std::string &device_id, const ExecuteRequestSpec &spec,
+                                       const std::function<bool(const IoDevice &)> &accepts,
+                                       const char *rejection_profile,
+                                       const std::function<bool(IoFrame &, const IoDevice &)> &build);
 
   /// Attempts for a cover's status read: its read kind (a settling read or a look at a busy device,
   /// decisions::scheduled_poll_read_kind()), consuming the poll's STOP and confirming-read marks.
@@ -1350,6 +1385,15 @@ class IOHomeControlComponent : public Component,
   /// @return true if device acknowledged; false otherwise, including a named position the device's
   ///         features lack (nothing is sent).
   bool execute_device_command_(const std::string &device_id, CoverCommand cmd);
+  /// Set IoDevice::automation_lock and notify subscribers; nothing happens when it already has that value.
+  /// @param device_id Target device ID.
+  /// @param lock The new value.
+  void set_automation_lock_(const std::string &device_id, AutomationLock lock);
+  /// Let the automation lock of the covers a heard A/M switch reaches (its `linked_remotes` covers) follow its flip
+  /// (decisions::automation_lock_after()).
+  /// @param info The decoded 1W frame.
+  /// @param devices The devices the sender is linked to.
+  void apply_mode_switch_(const OneWayFrameInfo &info, const std::vector<std::string> &devices);
   /// Shared bookkeeping for every 1W transmit: mark the radio busy for the duration of `send`,
   /// then record it as 1W activity so background polls back off for it exactly as they do for a
   /// remote's burst — the radio is equally busy either way. Every 1W execute must go through this;
@@ -1402,6 +1446,13 @@ class IOHomeControlComponent : public Component,
   void schedule_background_poll_backoff_(const std::string &device_id, bool auth_like, bool device_moving = false);
   /// Pop next pending operation from the queue and execute it (set position, request status, discover).
   void process_pending_operation_();
+  /// Run a queued HEATER_WRITE through HeaterController::run_write() and deliver its reports, with the operation's
+  /// ticket and origin, to the subscribers of add_heater_write_report_callback().
+  /// @param operation The HEATER_WRITE: device, steps and ticket.
+  void run_heater_write_(const PendingOperation &operation);
+  /// Deliver one heater write report to every subscriber.
+  /// @param report The report; its ticket and origin are set.
+  void report_heater_write_(const HeaterWriteReport &report);
 
   // --- Exchange helpers (thin wrappers delegating to ExchangeEngine) ---
 
@@ -1625,6 +1676,8 @@ class IOHomeControlComponent : public Component,
 #endif
   /// Subscribers to the per-command 1W report; one per "Last 1W Command" sensor.
   std::vector<OneWayCommandReportFn> oneway_report_callbacks_;
+  std::vector<HeaterWriteReportFn>
+      heater_write_report_callbacks_;  ///< Subscribers to the reports of queued heater writes.
   /// One subscriber to the presses of a set of remotes (add_oneway_press_callback()).
   struct OneWayPressSubscription {
     std::vector<std::string> senders;  ///< Source addresses the subscriber wants.

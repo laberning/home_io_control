@@ -6,6 +6,7 @@
 #include "test_helpers.h"
 
 #include <cstring>
+#include <vector>
 
 using namespace esphome::home_io_control;
 
@@ -668,6 +669,37 @@ TEST(ProtoCommands, CreateExecuteCommandFavorite) {
   EXPECT_EQ(frame.data[5], 0x00);
 }
 
+TEST(ProtoCommands, CreateSetStoredPositionWritesTheFavoriteSelectorAndThePosition) {
+  IoFrame frame{};
+  ASSERT_TRUE(create_set_stored_position(frame, test::OWN_ID, test::DST_ID, false, 50))
+      << "create_set_stored_position() should succeed for a position in range";
+  EXPECT_EQ(frame.cmd, CMD_SET_STORED_POSITION);
+  // The selector and the position as a Somfy RS100 IO took them, at this component's EXECUTE_ACEI.
+  EXPECT_EQ(std::vector<uint8_t>(frame.data, frame.data + frame.data_len),
+            (std::vector<uint8_t>{ORIGINATOR_USER_REMOTE, 0x63, POS_FAVORITE, 0x00, 0x64, 0x00, 0x00, 0x00}));
+}
+
+TEST(ProtoCommands, CreateSetStoredPositionRefusesAPositionAboveAHundred) {
+  IoFrame frame{};
+  // POS_STOP (0xD2) is the value that matters: position_main_parameter() maps it to the stop main
+  // parameter, which an unguarded builder would store as the device's favorite position.
+  EXPECT_FALSE(create_set_stored_position(frame, test::OWN_ID, test::DST_ID, false, POS_STOP));
+  EXPECT_FALSE(create_set_stored_position(frame, test::OWN_ID, test::DST_ID, false, 101));
+}
+
+TEST(ProtoCommands, CreateSetStoredPositionStoresBothEndsOfTheScale) {
+  IoFrame open_frame{};
+  ASSERT_TRUE(create_set_stored_position(open_frame, test::OWN_ID, test::DST_ID, false, 0));
+  EXPECT_EQ(open_frame.data[4], 0x00) << "fully open stores main parameter 0x0000";
+  EXPECT_EQ(open_frame.data[5], 0x00);
+
+  IoFrame closed_frame{};
+  ASSERT_TRUE(create_set_stored_position(closed_frame, test::OWN_ID, test::DST_ID, true, 100));
+  EXPECT_EQ(closed_frame.data[4], 0xC8) << "fully closed stores main parameter 0xC800, as a close command does";
+  EXPECT_EQ(closed_frame.data[5], 0x00);
+  EXPECT_NE(closed_frame.ctrl1 & CTRL1_LOW_POWER, 0) << "low_power must reach the frame, as in every other builder";
+}
+
 // Experimental named positions (no public source): the bytes are POS_FAVORITE plus a modifier.
 TEST(ProtoCommands, CreateExecuteCommandPartialAndPedestrianUseTheirModifiers) {
   IoFrame partial{};
@@ -886,4 +918,38 @@ TEST(ProtoCommands, SilentDoesNotLeakIntoStopVentOrForceOpen) {
   IoFrame forced{};
   ASSERT_TRUE(create_force_open(forced, test::OWN_ID, test::DST_ID, true, 0));
   EXPECT_EQ(forced.data[6], 0x06) << "force-open stays on the normal travel profile";
+}
+
+// --- Commands at automation priority (the A/M lock of a wired Smoove Uno io) ---
+
+TEST(ProtoCommands, AutomaticPositionKeepsBothFrameShapesAndChangesOnlyTheAcei) {
+  IoFrame normal{};
+  IoFrame automatic{};
+  ASSERT_TRUE(create_execute_position(normal, test::OWN_ID, test::DST_ID, false, 40, false));
+  ASSERT_TRUE(create_execute_position_automatic(automatic, test::OWN_ID, test::DST_ID, false, 40, true, false));
+  ASSERT_EQ(automatic.data_len, normal.data_len) << "the 8-byte form with the speed block";
+  EXPECT_EQ(automatic.data[1], 0xE7);
+  for (uint8_t i = 0; i < normal.data_len; i++) {
+    if (i != 1) {
+      EXPECT_EQ(automatic.data[i], normal.data[i]) << "byte " << static_cast<int>(i);
+    }
+  }
+
+  IoFrame short_form{};
+  ASSERT_TRUE(create_execute_position_automatic(short_form, test::OWN_ID, test::DST_ID, false, 100, false, false));
+  const uint8_t expected[] = {0x01, 0xE7, 0xC8, 0x00, 0x00, 0x00};
+  ASSERT_EQ(short_form.data_len, sizeof(expected));
+  EXPECT_EQ(std::memcmp(short_form.data, expected, sizeof(expected)), 0);
+  EXPECT_FALSE(create_execute_position_automatic(short_form, test::OWN_ID, test::DST_ID, false, 101, false, false));
+}
+
+TEST(ProtoCommands, StopAtPriorityRefusesTheProtectionLevels) {
+  IoFrame frame{};
+  EXPECT_FALSE(create_execute_stop_at_priority(frame, test::OWN_ID, test::DST_ID, false, 0));
+  EXPECT_FALSE(create_execute_stop_at_priority(frame, test::OWN_ID, test::DST_ID, false, 1));
+  EXPECT_FALSE(create_execute_stop_at_priority(frame, test::OWN_ID, test::DST_ID, false, 8));
+  ASSERT_TRUE(create_execute_stop_at_priority(frame, test::OWN_ID, test::DST_ID, false, 7));
+  const uint8_t expected[] = {0x01, 0xE7, 0xD2, 0x00, 0x00, 0x00};
+  ASSERT_EQ(frame.data_len, sizeof(expected));
+  EXPECT_EQ(std::memcmp(frame.data, expected, sizeof(expected)), 0);
 }

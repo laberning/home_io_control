@@ -15,6 +15,7 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 | [`identify_device`](#identify_device) | Makes a device physically identify itself (jog/flash) for its own default time so you can tell which physical motor a device ID belongs to. | No — no readback exists for a jog |
 | [`identify_device_for`](#identify_device_for) ⚠️ *experimental* | Identifies for a number of seconds you choose, or stops a running identify with `0` (the stop is confirmed on a VELUX roof-window actuator). | No — no readback exists for a jog |
 | [`force_open_device`](#force_open_device) ⚠️ *experimental* | Requests a fully-open move at elevated protocol priority, intended to override wind/rain soft locks. | No — the outcome is asynchronous |
+| [`set_position_automatic`](#set_position_automatic) | Moves a cover at automation priority, which a locked motor (behind a wired A/M switch on M, for example) refuses. | No — the outcome is asynchronous |
 | [`scan_paired_devices`](#scan_paired_devices-roll-call) | Broadcasts a roll-call and reports every already-paired device that answers — no target `device_id`, no arguments at all. Also reachable as a one-tap button via `scan_paired_devices_button: true`. | No — nothing here is read back either |
 | [`oneway_set_position`](#oneway_set_position) | Sends a numeric position as a configured 1W controller identity. Takes `controller_id` and `position`, not a `device_id` — 1W addresses a device class. | No — 1W has no reply at all |
 | [`oneway_set_sequence`](#oneway_set_sequence) | Sets the rolling number a 1W controller identity's next command carries, so a device that stopped reacting works again without a reflash. Takes `controller_id`, `sequence` and `allow_lower`. Sends nothing. | No — 1W has no reply at all |
@@ -22,6 +23,7 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 | [`heating_control`](#heating_control) ⚠️ *experimental* | Sends one heating/climate function (`CMD_WRITE_PRIVATE` 0x20) to a climate device. Takes `device_id`, `function`, `value`. | No — an acknowledged write is not a readback; `read_window_open` reports the sensor in the `message`, the `read_paired_devices` / `read_setpoint_block` reads are logged |
 | [`pair_device`](#pair_device) | Pairs one device your YAML already declares, addressed by its ID, with no discovery broadcast. Takes `device_id`. | No — the `0x33` confirm is the device's own, and nothing reads a key back out of a device |
 | [`pull_key`](#pull_key) | Asks a controller you name by its node ID for its system key and proves it, with no discovery broadcast. Takes `controller_id`. | Yes, for a key the controller or the devices under it proved |
+| [`set_favorite_position`](#set_favorite_position) | Stores a position as a cover's favorite position, which its Favorite Position button recalls. Takes `device_id` and `position`. | No — the write is queued, and the device acknowledges the position it was given rather than the one it stored |
 
 The actions [`probe_device`](#probe_device) and [`probe_sweep`](#probe_sweep) exist behind a
 separate opt-in (`diagnostic_probes: true`) for sending opcodes this project hasn't fully decoded
@@ -250,6 +252,63 @@ Queued through the same dispatch path as the cover entity and its buttons (capab
 action: esphome.hioc_heltec_v2_force_open_device
 data:
   device_id: "FEEB1E"
+```
+
+## `set_position_automatic`
+
+Fields: `device_id` (required), `position` (required, a whole number from `0` = closed to `100` = open, as
+`cover.set_cover_position` counts it).
+
+The move an automation sends. It goes out at automation priority (ACEI level 7, byte `0xE7`); the cover entity's moves
+keep the normal level 3. A Somfy motor behind a wired Smoove Uno io refuses a level-7 command with `PRIORITY_LOCKED`
+(`FE 38`) while the switch is on M and takes it on A. So a sun or time automation that uses this action leaves a cover
+alone while someone has it on manual, and a move from the dashboard keeps the normal priority. A wind or rain sensor,
+or another controller that locks the cover at a higher priority, can draw the same refusal.
+
+The level-7 command in the capture is a STOP; a position differs from the hub's normal move in the priority byte only.
+
+A refusal shows on the cover's Active Issue sensor as `PRIORITY_LOCKED` and turns its
+[Automation Locked sensor](cover.md#automation-lock) on; a command the motor takes with a reply turns it off, and one
+it challenges but never answers leaves it as it was. A cover with no lock takes the command like any other move. A
+cover that only opens and closes accepts `0` and `100`; another position is not sent. As with every cover command, the
+result event only confirms the command was **queued**.
+
+```yaml
+action: esphome.hioc_heltec_v2_set_position_automatic
+data:
+  device_id: "7A38D1"
+  position: "0"
+```
+
+## `set_favorite_position`
+
+Fields: `device_id` (required), `position` (required, a whole number from `0` = closed to `100` = open, as
+`cover.set_cover_position` counts it).
+
+Stores `position` as the cover's favorite position, the "My" position of a Somfy motor. Its
+**Favorite Position** button, the `FAVORITE` command and the motor's own remote all recall it.
+Confirmed on mains Somfy RS100 IO motors; every other cover whose kind has a Favorite Position
+button is untested. A device whose kind has no favorite position is refused before anything is
+sent.
+
+The write replaces the stored position without reading the old one back. Only the
+`private2_short` probe reports what a motor currently holds, with `diagnostic_probes: true` (see
+[Diagnostic probes](../diagnostic-probes.md)).
+
+A whole percent is coarser than the position a device stores, and a device may round what it is
+given. On five mains RS100 IO the read-back landed within 0.05 percentage points of the request (a
+request for 24 % open read back as 24.01 % open), and a favorite set from the motor's own remote
+sits between whole percents.
+
+Queued through the same dispatch path as the cover entity and its buttons, so the result event
+confirms the write was **queued**. The device acknowledges the position it was given, so only a
+read-back reports the stored value.
+
+```yaml
+action: esphome.hioc_heltec_v2_set_favorite_position
+data:
+  device_id: "FEEB1E"
+  position: "40"
 ```
 
 ## `scan_paired_devices` roll-call

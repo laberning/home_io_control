@@ -15,6 +15,7 @@ namespace home_io_control {
 static const char *const TAG_COMMAND_BUTTON = "home_io_control.cover_command_button";
 static const char *const TAG_SILENT = "home_io_control.cover.silent";
 static const char *const TAG_TRAVEL_SPEED = "home_io_control.cover.travel_speed";
+static const char *const TAG_AUTOMATION_LOCK = "home_io_control.cover.automation_lock";
 
 void IOHomeCoverCommandButton::press_action() {
   if (this->device_port_ == nullptr) {
@@ -85,6 +86,19 @@ void IOHomeCoverTravelSpeedSelect::control(const std::string &value) {
 void IOHomeCoverTravelSpeedSelect::dump_config() {
   ESP_LOGCONFIG(TAG_TRAVEL_SPEED, "IO-Homecontrol Travel Speed:");
   ESP_LOGCONFIG(TAG_TRAVEL_SPEED, "  Device ID: %s", this->device_id_.c_str());
+}
+
+void IOHomeCoverAutomationLockBinarySensor::setup() {
+  // Fed by the answers to set_position_automatic and by heard flips of a linked A/M switch; the sensor sends nothing.
+  this->register_companion_binding_([this](const IoDevice &dev) {
+    if (dev.automation_lock != AutomationLock::UNKNOWN)
+      this->publish_state(dev.automation_lock == AutomationLock::LOCKED);
+  });
+}
+
+void IOHomeCoverAutomationLockBinarySensor::dump_config() {
+  ESP_LOGCONFIG(TAG_AUTOMATION_LOCK, "IO-Homecontrol Automation Locked:");
+  ESP_LOGCONFIG(TAG_AUTOMATION_LOCK, "  Device ID: %s", this->device_id_.c_str());
 }
 
 }  // namespace home_io_control

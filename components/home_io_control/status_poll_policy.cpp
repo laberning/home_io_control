@@ -66,6 +66,32 @@ void StatusPollPolicy::clear(const std::string &device_id) {
   // interval_ms is configuration — NOT cleared; remains set for future tracking cycles.
 }
 
+StatusPollPolicy::TrackingSnapshot StatusPollPolicy::snapshot_tracking(const std::string &device_id) const {
+  TrackingSnapshot snapshot;
+  if (const auto it = tracking_.find(device_id); it != tracking_.end())
+    snapshot.tracking = it->second;
+  snapshot.state_unknown = state_unknown_.contains(device_id);
+  if (const auto it = catchup_retry_due_ms_.find(device_id); it != catchup_retry_due_ms_.end())
+    snapshot.catchup_retry_due_ms = it->second;
+  snapshot.catchup_retrying = catchup_retrying_.contains(device_id);
+  return snapshot;
+}
+
+void StatusPollPolicy::restore_tracking(const std::string &device_id, const TrackingSnapshot &snapshot) {
+  drop_catchup_state_(device_id);
+  if (snapshot.tracking) {
+    tracking_[device_id] = *snapshot.tracking;
+  } else {
+    tracking_.erase(device_id);
+  }
+  if (snapshot.state_unknown)
+    state_unknown_.insert(device_id);
+  if (snapshot.catchup_retry_due_ms)
+    catchup_retry_due_ms_[device_id] = *snapshot.catchup_retry_due_ms;
+  if (snapshot.catchup_retrying)
+    catchup_retrying_.insert(device_id);
+}
+
 MovingReportAction StatusPollPolicy::on_moving_report(const std::string &device_id, uint32_t now, bool may_open) {
   if (is_tracking_active(device_id, now))
     return MovingReportAction::FOLLOW;

@@ -11,6 +11,8 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
+#include <vector>
 
 using namespace esphome::home_io_control;
 
@@ -52,6 +54,20 @@ TEST(OperationQueue, CoalescePositionWithPendingTilt) {
   EXPECT_EQ(op.type, PendingOperationType::SET_POSITION_AND_TILT);
   EXPECT_EQ(op.position, 50u);
   EXPECT_EQ(op.tilt, 75u);
+}
+
+TEST(OperationQueue, AnAutomaticPositionIsNeverMergedWithATilt) {
+  OperationQueue tilt_first;
+  tilt_first.enqueue_set_tilt("DEV", 75);
+  tilt_first.enqueue_set_position_automatic("DEV", 50);
+  ASSERT_EQ(tilt_first.size(), 2u) << "the merged frame would go out at the normal priority";
+  EXPECT_EQ(tilt_first.front().type, PendingOperationType::SET_TILT);
+
+  OperationQueue automatic_first;
+  automatic_first.enqueue_set_position_automatic("DEV", 50);
+  EXPECT_FALSE(automatic_first.enqueue_set_tilt("DEV", 75));
+  ASSERT_EQ(automatic_first.size(), 2u);
+  EXPECT_EQ(automatic_first.front().type, PendingOperationType::SET_POSITION_AUTOMATIC);
 }
 
 TEST(OperationQueue, CoalesceTiltWithPendingPosition) {
@@ -549,4 +565,379 @@ TEST(OperationQueue, PopUnlessHeldTakesTheFrontWhenNothingIsHeld) {
   const auto op = q.pop_unless_held([](const PendingOperation &) { return false; });
   ASSERT_TRUE(op.has_value());
   EXPECT_EQ(op->device_id, "AAA111");
+}
+
+// ============================================================================
+// Heater writes (ADR 0141)
+// ============================================================================
+
+namespace {
+
+HeaterWriteRequest write_of(const std::string &device_id, std::vector<HeaterWriteStep> steps) {
+  return {device_id, std::move(steps)};
+}
+
+HeaterWriteStep register_step(DeviceRegister fn, float value) {
+  return {.target = fn, .value = value, .read_back = true};
+}
+
+}  // namespace
+
+TEST(OperationQueueHeaterWrite, AWriteRunsBeforeWaitingPollsAndKeepsThePollOfItsDevice) {
+  OperationQueue q;
+  q.enqueue_request_status("AAA111");
+  q.enqueue_request_name("BBB222");
+
+  const auto queued = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+
+  EXPECT_EQ(queued.replaced_ticket, 0u);
+  ASSERT_EQ(q.size(), 3u);
+  EXPECT_EQ(q[0].type, PendingOperationType::HEATER_WRITE) << "ahead of the polls";
+  EXPECT_EQ(q[0].device_id, "AAA111");
+  EXPECT_EQ(q[0].ticket, queued.ticket);
+  EXPECT_NE(queued.ticket, 0u);
+  EXPECT_EQ(q[1].type, PendingOperationType::REQUEST_STATUS)
+      << "the heater's poll reads registers the write's read-back does not";
+  EXPECT_EQ(q[2].type, PendingOperationType::REQUEST_NAME);
+}
+
+TEST(OperationQueueHeaterWrite, WritesRunInTheOrderTheyWereQueuedAndAfterEarlierControlOperations) {
+  OperationQueue q;
+  q.enqueue_set_position("CCC333", 10);
+  q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+  q.enqueue_heater_write(write_of("BBB222", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+
+  EXPECT_EQ(q.pop()->type, PendingOperationType::SET_POSITION);
+  EXPECT_EQ(q.pop()->device_id, "AAA111");
+  EXPECT_EQ(q.pop()->device_id, "BBB222");
+}
+
+TEST(OperationQueueHeaterWrite, ANewerWriteOfTheSameRegisterReplacesTheWaitingOneInItsPlace) {
+  OperationQueue q;
+  const auto first = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+  q.enqueue_set_position("BBB222", 10);
+
+  const auto second = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 0.0F)}));
+
+  EXPECT_EQ(second.replaced_ticket, first.ticket) << "the caller reports the replaced request as dropped";
+  EXPECT_NE(second.ticket, first.ticket);
+  ASSERT_EQ(q.size(), 2u);
+  EXPECT_EQ(q[0].type, PendingOperationType::HEATER_WRITE) << "it keeps the place of the one it replaced";
+  EXPECT_EQ(q[0].ticket, second.ticket);
+  ASSERT_EQ(q[0].heater_steps.size(), 1u);
+  EXPECT_FLOAT_EQ(q[0].heater_steps[0].value, 0.0F) << "the newest value wins";
+}
+
+TEST(OperationQueueHeaterWrite, ANewerWriteThatCoversEveryStepOfTheWaitingOneReplacesIt) {
+  OperationQueue q;
+  const auto first = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+
+  const auto second =
+      q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, 50.0F),
+                                                 register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+
+  EXPECT_EQ(second.replaced_ticket, first.ticket);
+  ASSERT_EQ(q.size(), 1u);
+  EXPECT_EQ(q[0].heater_steps.size(), 2u);
+}
+
+TEST(OperationQueueHeaterWrite, ANewerWriteThatLeavesOutAStepOfTheWaitingOneQueuesBesideIt) {
+  OperationQueue q;
+  q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, 50.0F),
+                                             register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+
+  const auto second = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 0.0F)}));
+
+  EXPECT_EQ(second.replaced_ticket, 0u) << "the brightness the older asked would be lost";
+  EXPECT_EQ(q.size(), 2u);
+}
+
+TEST(OperationQueueHeaterWrite, WritesOfOtherRegistersOrOtherDevicesAreNotReplaced) {
+  OperationQueue q;
+  q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+
+  EXPECT_EQ(q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::OPEN_WINDOW_DETECTION, 1.0F)}))
+                .replaced_ticket,
+            0u);
+  EXPECT_EQ(
+      q.enqueue_heater_write(write_of("BBB222", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)})).replaced_ticket,
+      0u);
+  EXPECT_EQ(q.size(), 3u);
+}
+
+TEST(OperationQueueHeaterWrite, AReadingIsTheSameTargetAsItself) {
+  OperationQueue q;
+  const HeaterWriteStep boost_on{.target = DeviceReading::HOT_WATER_BOOST, .value = 1.0F};
+  const HeaterWriteStep boost_off{.target = DeviceReading::HOT_WATER_BOOST, .value = 0.0F};
+  const HeaterWriteStep away_on{.target = DeviceReading::HOT_WATER_AWAY, .value = 1.0F};
+  const auto first = q.enqueue_heater_write(write_of("AAA111", {boost_on}));
+
+  EXPECT_EQ(q.enqueue_heater_write(write_of("AAA111", {boost_off})).replaced_ticket, first.ticket);
+  EXPECT_EQ(q.enqueue_heater_write(write_of("AAA111", {away_on})).replaced_ticket, 0u) << "another reading";
+}
+
+TEST(OperationQueueHeaterWrite, ARunningWriteIsNeverReplacedBecauseItIsNoLongerInTheQueue) {
+  OperationQueue q;
+  const auto first = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+  ASSERT_TRUE(q.pop().has_value());
+
+  const auto second = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 0.0F)}));
+
+  EXPECT_EQ(second.replaced_ticket, 0u);
+  EXPECT_EQ(q.size(), 1u);
+  EXPECT_NE(second.ticket, first.ticket);
+}
+
+TEST(OperationQueueHeaterWrite, TicketsAreNeverZeroAndDifferFromTheOneWayOnes) {
+  OperationQueue q;
+  const uint32_t oneway = q.enqueue_oneway_position("abc", 10);
+  const auto write = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+  EXPECT_NE(write.ticket, 0u);
+  EXPECT_NE(write.ticket, oneway);
+}
+
+TEST(OperationQueueHeaterWrite, AHeaterWriteIsNotABackgroundOperation) {
+  EXPECT_FALSE(OperationQueue::is_background_op(PendingOperationType::HEATER_WRITE));
+}
+
+// === A water heater's request of up to three steps ===
+
+namespace {
+
+HeaterWriteStep reading_step(DeviceReading reading, float value) { return {.target = reading, .value = value}; }
+
+}  // namespace
+
+TEST(OperationQueueHeaterWrite, ATargetOnlyRequestQueuesBehindAWaitingModeRequestAndLosesNothing) {
+  OperationQueue q;
+  const auto mode = q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_MODE, 1.0F)}));
+
+  const auto target =
+      q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}));
+
+  EXPECT_EQ(target.replaced_ticket, 0u);
+  ASSERT_EQ(q.size(), 2u);
+  EXPECT_EQ(q[0].ticket, mode.ticket) << "the mode runs first";
+  EXPECT_EQ(q[1].ticket, target.ticket);
+}
+
+TEST(OperationQueueHeaterWrite, ATargetRequestReplacesAWaitingTargetRequest) {
+  OperationQueue q;
+  const auto first = q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 50.0F)}));
+
+  const auto second =
+      q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}));
+
+  EXPECT_EQ(second.replaced_ticket, first.ticket);
+  ASSERT_EQ(q.size(), 1u);
+  EXPECT_FLOAT_EQ(q[0].heater_steps[0].value, 54.0F);
+}
+
+TEST(OperationQueueHeaterWrite, ATargetOnlyRequestQueuesBehindAWaitingModeAndTargetRequest) {
+  OperationQueue q;
+  const auto both = q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_MODE, 1.0F),
+                                                               reading_step(DeviceReading::HOT_WATER_TARGET, 50.0F)}));
+
+  const auto target =
+      q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}));
+
+  EXPECT_EQ(target.replaced_ticket, 0u) << "the mode step of the waiting request is not lost";
+  ASSERT_EQ(q.size(), 2u);
+  EXPECT_EQ(q[0].ticket, both.ticket);
+  EXPECT_EQ(q[0].heater_steps.size(), 2u);
+}
+
+TEST(OperationQueueHeaterWrite, ARequestWithModeAwayAndTargetReplacesAWaitingTargetRequest) {
+  OperationQueue q;
+  const auto target =
+      q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 50.0F)}));
+
+  const auto all = q.enqueue_heater_write(write_of(
+      "AAA111", {reading_step(DeviceReading::HOT_WATER_MODE, 1.0F), reading_step(DeviceReading::HOT_WATER_AWAY, 0.0F),
+                 reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}));
+
+  EXPECT_EQ(all.replaced_ticket, target.ticket);
+  ASSERT_EQ(q.size(), 1u);
+  EXPECT_EQ(q[0].heater_steps.size(), 3u);
+}
+
+TEST(OperationQueueHeaterWrite, ATargetOnlyRequestQueuesBehindAWaitingAwayRequest) {
+  OperationQueue q;
+  const auto away = q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_AWAY, 1.0F)}));
+
+  const auto target =
+      q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}));
+
+  EXPECT_EQ(target.replaced_ticket, 0u);
+  ASSERT_EQ(q.size(), 2u);
+  EXPECT_EQ(q[0].ticket, away.ticket) << "away runs first, so the target is judged on it";
+  EXPECT_EQ(q[1].ticket, target.ticket);
+}
+
+TEST(OperationQueueHeaterWrite, AnAwayOnlyRequestQueuesBehindAWaitingTargetRequest) {
+  OperationQueue q;
+  const auto target =
+      q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}));
+
+  const auto away = q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_AWAY, 1.0F)}));
+
+  EXPECT_EQ(away.replaced_ticket, 0u) << "the waiting target is not lost";
+  ASSERT_EQ(q.size(), 2u);
+  EXPECT_EQ(q[0].ticket, target.ticket);
+  EXPECT_EQ(q[1].ticket, away.ticket);
+}
+
+// === A climate request: the fields of a climate card (ADR 0143) ===
+
+namespace {
+
+HeaterWriteStep climate_step(HeatingWriteRequest request) { return {.target = request}; }
+
+HeaterWriteStep mode_step(HeatingHvacMode hvac) { return climate_step({.kind = HeatingWriteKind::MODE, .hvac = hvac}); }
+
+HeaterWriteStep target_step(float target_c) {
+  return climate_step({.kind = HeatingWriteKind::TARGET, .target_c = target_c});
+}
+
+HeaterWriteStep preset_step(HeatingPresetId id) {
+  return climate_step({.kind = HeatingWriteKind::PRESET, .preset = id});
+}
+
+HeaterWriteStep custom_preset_step(const char *name) {
+  return climate_step({.kind = HeatingWriteKind::PRESET, .preset = HeatingPresetId::CUSTOM, .custom_name = name});
+}
+
+}  // namespace
+
+TEST(OperationQueueHeaterWrite, ANewerRequestForTheSameClimateFieldReplacesTheWaitingOneWhateverItsValue) {
+  OperationQueue q;
+  const auto first = q.enqueue_heater_write(write_of("AAA111", {mode_step(HeatingHvacMode::HEAT)}));
+
+  const auto second = q.enqueue_heater_write(write_of("AAA111", {mode_step(HeatingHvacMode::OFF)}));
+
+  EXPECT_EQ(second.replaced_ticket, first.ticket);
+  ASSERT_EQ(q.size(), 1u);
+  EXPECT_EQ(std::get<HeatingWriteRequest>(q[0].heater_steps[0].target).hvac, HeatingHvacMode::OFF) << "newest wins";
+
+  const auto target = q.enqueue_heater_write(write_of("AAA111", {target_step(20.0F)}));
+  EXPECT_EQ(target.replaced_ticket, 0u) << "another field is another request";
+  EXPECT_EQ(q.enqueue_heater_write(write_of("AAA111", {target_step(21.0F)})).replaced_ticket, target.ticket);
+}
+
+TEST(OperationQueueHeaterWrite, ACustomPresetAndAStandardPresetAreTwoFieldsAndTwoCustomPresetsAreOne) {
+  OperationQueue q;
+  const auto custom = q.enqueue_heater_write(write_of("AAA111", {custom_preset_step("Program")}));
+
+  EXPECT_EQ(q.enqueue_heater_write(write_of("AAA111", {custom_preset_step("Auto")})).replaced_ticket, custom.ticket)
+      << "the name is the value, not the field";
+  EXPECT_EQ(q.enqueue_heater_write(write_of("AAA111", {preset_step(HeatingPresetId::ECO)})).replaced_ticket, 0u);
+  EXPECT_EQ(q.size(), 2u);
+}
+
+TEST(OperationQueueHeaterWrite, ANewerClimateRequestReplacesTheLastWaitingOneOnlyWhenItWritesEveryFieldOfIt) {
+  OperationQueue q;
+  const auto waiting =
+      q.enqueue_heater_write(write_of("AAA111", {mode_step(HeatingHvacMode::HEAT), target_step(20.0F)}));
+
+  const auto mode_only = q.enqueue_heater_write(write_of("AAA111", {mode_step(HeatingHvacMode::OFF)}));
+  EXPECT_EQ(mode_only.replaced_ticket, 0u) << "it leaves the target of the waiting one out";
+  EXPECT_EQ(q.size(), 2u);
+
+  const auto both = q.enqueue_heater_write(write_of("AAA111", {target_step(22.0F), mode_step(HeatingHvacMode::AUTO)}));
+  EXPECT_EQ(both.replaced_ticket, mode_only.ticket) << "the last waiting one writes the mode, and so does this";
+  ASSERT_EQ(q.size(), 2u);
+  EXPECT_EQ(q[0].ticket, waiting.ticket) << "the first waiting request is not the last one: it stays as it is";
+  EXPECT_EQ(q[1].ticket, both.ticket);
+}
+
+TEST(OperationQueueHeaterWrite, AClimateFieldIsNeverTheSameTargetAsARegisterOrAReadingAndAWaitingPollIsKept) {
+  OperationQueue q;
+  q.enqueue_request_status("AAA111");
+  const auto climate = q.enqueue_heater_write(write_of("AAA111", {target_step(20.0F)}));
+
+  EXPECT_EQ(q.enqueue_heater_write(write_of("AAA111", {target_step(21.0F)})).replaced_ticket, climate.ticket);
+  EXPECT_EQ(q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::COMFORT_SETPOINT, 20.0F)}))
+                .replaced_ticket,
+            0u);
+  EXPECT_EQ(q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}))
+                .replaced_ticket,
+            0u);
+
+  size_t polls = 0;
+  for (const auto &op : q)
+    polls += op.type == PendingOperationType::REQUEST_STATUS ? 1 : 0;
+  EXPECT_EQ(polls, 1u) << "the heater's poll reads registers the write's read-back does not cover";
+}
+
+// === Writes of one device keep the order they were given in ===
+
+TEST(OperationQueueHeaterWrite, TargetPresetTargetOfOneDeviceAreThreeRequestsInThatOrder) {
+  OperationQueue q;
+  const auto first = q.enqueue_heater_write(write_of("AAA111", {target_step(20.0F)}));
+  const auto preset = q.enqueue_heater_write(write_of("AAA111", {custom_preset_step("Program")}));
+
+  const auto second = q.enqueue_heater_write(write_of("AAA111", {target_step(22.0F)}));
+
+  EXPECT_EQ(second.replaced_ticket, 0u) << "the preset sits between them: the target is planned on what it leaves";
+  ASSERT_EQ(q.size(), 3u);
+  EXPECT_EQ(q[0].ticket, first.ticket);
+  EXPECT_EQ(q[1].ticket, preset.ticket);
+  EXPECT_EQ(q[2].ticket, second.ticket);
+}
+
+TEST(OperationQueueHeaterWrite, TargetTargetOfOneDeviceSendsOnlyTheLastAndReportsTheOtherAsReplaced) {
+  OperationQueue q;
+  int own = 0;
+  HeaterWriteRequest older = write_of("AAA111", {target_step(20.0F)});
+  older.origin = &own;
+  const auto first = q.enqueue_heater_write(older);
+
+  const auto second = q.enqueue_heater_write(write_of("AAA111", {target_step(22.0F)}));
+
+  EXPECT_EQ(second.replaced_ticket, first.ticket);
+  EXPECT_EQ(second.replaced_origin, &own) << "the dropped report reaches the entity that asked for the first";
+  ASSERT_EQ(q.size(), 1u);
+  EXPECT_FLOAT_EQ(std::get<HeatingWriteRequest>(q[0].heater_steps[0].target).target_c, 22.0F);
+}
+
+TEST(OperationQueueHeaterWrite, ModeTargetModeOfOneDeviceDoNotReplaceTheFirstMode) {
+  OperationQueue q;
+  q.enqueue_heater_write(write_of("AAA111", {mode_step(HeatingHvacMode::HEAT)}));
+  q.enqueue_heater_write(write_of("AAA111", {target_step(20.0F)}));
+
+  const auto mode = q.enqueue_heater_write(write_of("AAA111", {mode_step(HeatingHvacMode::OFF)}));
+
+  EXPECT_EQ(mode.replaced_ticket, 0u);
+  EXPECT_EQ(q.size(), 3u);
+}
+
+TEST(OperationQueueHeaterWrite, WaterHeaterModeTargetModeAndTargetAwayTargetKeepTheirOrder) {
+  OperationQueue q;
+  q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_MODE, 1.0F)}));
+  q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}));
+  EXPECT_EQ(
+      q.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_MODE, 2.0F)})).replaced_ticket,
+      0u);
+  EXPECT_EQ(q.size(), 3u);
+
+  OperationQueue away;
+  away.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 50.0F)}));
+  away.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_AWAY, 1.0F)}));
+  EXPECT_EQ(away.enqueue_heater_write(write_of("AAA111", {reading_step(DeviceReading::HOT_WATER_TARGET, 54.0F)}))
+                .replaced_ticket,
+            0u);
+  EXPECT_EQ(away.size(), 3u);
+}
+
+TEST(OperationQueueHeaterWrite, AWriteOfAnotherDeviceBetweenTwoWritesOfOneDeviceDoesNotPreventTheReplacement) {
+  OperationQueue q;
+  const auto first = q.enqueue_heater_write(write_of("AAA111", {target_step(20.0F)}));
+  q.enqueue_heater_write(write_of("BBB222", {target_step(18.0F)}));
+  q.enqueue_set_position("CCC333", 10);
+
+  const auto second = q.enqueue_heater_write(write_of("AAA111", {target_step(22.0F)}));
+
+  EXPECT_EQ(second.replaced_ticket, first.ticket);
+  ASSERT_EQ(q.size(), 3u);
+  EXPECT_EQ(q[0].ticket, second.ticket) << "in the place of the replaced request";
 }

@@ -38,6 +38,8 @@ namespace home_io_control {
 
 namespace {
 
+/// Highest `position` an action takes: Home Assistant's fully open.
+constexpr uint8_t ACTION_POSITION_MAX = 100;
 /// Until when the retired `heating_control` function names work (ADR 0109).
 constexpr const char *HEATING_DEPRECATION_END = "January 2027";
 constexpr size_t UNEXPECTED_RESPONSE_MESSAGE_BUFFER_SIZE = 64;
@@ -180,13 +182,13 @@ ManagementActions::ManagementActions(const uint8_t *node_id, const uint8_t *syst
       events_(events),
       hub_(hub),
       probes_(node_id, engine, registry, initialized,
-              DiagnosticProbesHub{[hub]() { return hub->diagnostic_probes_enabled(); },
-                                  [hub]() { return hub->get_radio(); },
-                                  [hub](const IoFrame &reply) { return hub->record_probe_reply_event(reply); },
-                                  [hub](const std::string &device_id, const IoFrame &request, IoFrame &response) {
-                                    return hub->exchange_recorded(device_id, request, response);
-                                  },
-                                  [hub](const std::string &device_id) { return hub->transfer_open_to(device_id); }}) {
+              DiagnosticProbesHub{
+                  [hub]() { return hub->diagnostic_probes_enabled(); }, [hub]() { return hub->get_radio(); },
+                  [hub](const IoFrame &reply) { return hub->record_probe_reply_event(reply); },
+                  [hub, this](const std::string &device_id, const IoFrame &request, IoFrame &response) {
+                    return this->call_hub_([&] { return hub->exchange_recorded(device_id, request, response); });
+                  },
+                  [hub](const std::string &device_id) { return hub->transfer_open_to(device_id); }}) {
   this->build_table_();
 }
 
@@ -239,6 +241,14 @@ void ManagementActions::build_table_() {
        {"controller_id"},
        false,  // a real user feature, gated by documentation not by diagnostic_probes:
        [this](const ManagementArgs &a) { return this->pull_key(a[0]); }},
+      {MANAGEMENT_ACTION_SET_POSITION_AUTOMATIC,
+       {"device_id", "position"},
+       false,  // a real user feature: the move an automation sends, which a locked cover refuses
+       [this](const ManagementArgs &a) { return this->set_position_automatic(a[0], a[1]); }},
+      {MANAGEMENT_ACTION_SET_FAVORITE_POSITION,
+       {"device_id", "position"},
+       false,  // a real user feature, gated by documentation not by diagnostic_probes:
+       [this](const ManagementArgs &a) { return this->set_favorite_position(a[0], a[1]); }},
       {MANAGEMENT_ACTION_PROBE_DEVICE,
        {"device_id", "probe", "index"},
        true,
@@ -275,8 +285,9 @@ ManagementActionResult ManagementActions::dispatch_(const std::string &name, con
     return result;
   }
   // One radio exchange at a time (ADR 0013): see run() for how an action can be started from inside one. Checked for
-  // every action, so all of them answer the same way, also those that only queue.
-  if (this->operation_running_ || this->hub_->radio_exchange_in_progress()) {
+  // every action, so all of them answer the same way, also those that only queue. An action's own operation counts as
+  // running here for its whole run, also inside call_hub_().
+  if (this->operation_running_ || this->hub_->radio_work_running()) {
     ManagementActionResult result = make_management_result(name, device_id);
     result.message = RADIO_BUSY_MESSAGE;
     return result;
@@ -358,7 +369,7 @@ ManagementActionResult ManagementActions::rename_device(const std::string &devic
   result.success = true;
   result.message = "rename acknowledged by device";
 
-  if (!hub_->request_device_name(result.device_id)) {
+  if (!this->call_hub_([&] { return hub_->request_device_name(result.device_id); })) {
     result.message = "rename acknowledged but verification readback failed";
     return result;
   }
@@ -428,6 +439,58 @@ ManagementActionResult ManagementActions::run_identify_(const char *action, cons
   // response command to check against, and no readback exists to set `verified`.
   result.success = true;
   result.message = wink_time == IDENTIFY_WINK_STOP ? "identify stopped" : "identify acknowledged by device";
+  return result;
+}
+
+ManagementActionResult ManagementActions::set_position_automatic(const std::string &device_id,
+                                                                 const std::string &position) {
+  ManagementActionResult result;
+  auto *dev = resolve_device_(MANAGEMENT_ACTION_SET_POSITION_AUTOMATIC, device_id, result);
+  if (dev == nullptr)
+    return result;
+  // Rejected loudly, never defaulted: a position that silently became 0 would close the cover.
+  uint8_t percent_open = 0;
+  if (!parse_whole_number_argument(position, ACTION_POSITION_MAX, percent_open)) {
+    result.message = "position must be a whole number between 0 (closed) and 100 (open)";
+    return result;
+  }
+  // Home Assistant's convention, as cover.set_cover_position takes it: 100 is open. The device's own scale and
+  // its inversion are the cover entity's conversion.
+  const uint8_t io_position = detail::io_from_fraction(
+      static_cast<float>(percent_open) / static_cast<float>(ACTION_POSITION_MAX), dev->inverted);
+  if (!hub_->queue_set_device_position_automatic(result.device_id, io_position)) {
+    result.message = "device does not accept cover commands";
+    return result;
+  }
+  result.success = true;
+  result.message =
+      "automatic position queued (a cover that is locked against automations refuses it; the answer arrives via the "
+      "cover state and the Active Issue sensor)";
+  return result;
+}
+
+ManagementActionResult ManagementActions::set_favorite_position(const std::string &device_id,
+                                                                const std::string &position) {
+  ManagementActionResult result;
+  auto *dev = resolve_device_(MANAGEMENT_ACTION_SET_FAVORITE_POSITION, device_id, result);
+  if (dev == nullptr)
+    return result;
+
+  uint8_t percent_open = 0;
+  if (!parse_whole_number_argument(position, ACTION_POSITION_MAX, percent_open)) {
+    result.message = "position must be a whole number between 0 (closed) and 100 (open)";
+    return result;
+  }
+  const uint8_t io_position = detail::io_from_fraction(
+      static_cast<float>(percent_open) / static_cast<float>(ACTION_POSITION_MAX), dev->inverted);
+
+  if (!hub_->queue_set_favorite_position(result.device_id, io_position)) {
+    result.message = "device is not a cover with a favorite position";
+    return result;
+  }
+
+  result.success = true;
+  result.message = "favorite position write queued";
   return result;
 }
 
@@ -509,9 +572,10 @@ void ManagementActions::run_heating_function_(const IoDevice &dev, DeviceRegiste
   // paths share the hub's exchange helper, and a CMD_ERROR_RESP is recorded on the device record by it.
   float read_value = 0.0F;
   const bool read_with_value = device_register_action_shows_value(fn);
-  const bool acknowledged = read_with_value
-                                ? hub_->read_heating_register(result.device_id, fn, &read_value, EXCHANGE_RETRY_COUNT)
-                                : hub_->send_heating_command(result.device_id, fn, encoded_value);
+  const bool acknowledged = this->call_hub_([&] {
+    return read_with_value ? hub_->read_heating_register(result.device_id, fn, &read_value, EXCHANGE_RETRY_COUNT)
+                           : hub_->send_heating_command(result.device_id, fn, encoded_value);
+  });
   if (!acknowledged) {
     result.message = std::string("device did not acknowledge the ") + device_register_name(fn) + " command";
     if (const auto *updated = registry_.get(result.device_id);

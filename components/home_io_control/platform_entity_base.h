@@ -29,7 +29,10 @@
 #include "esphome/core/application.h"
 #include "esphome/core/log.h"
 
+#include <algorithm>
+#include <array>
 #include <cinttypes>
+#include <cstddef>
 #include <cstring>
 #include <functional>
 #include <optional>
@@ -60,6 +63,60 @@ template<typename Port, typename Hub> [[nodiscard]] Port *port_of(Hub *hub) {
 }
 
 }  // namespace detail
+
+/// @brief The entity side of queued heater writes: the entity's own reports, and a count of its requests that are not
+/// over yet.
+/// @ingroup hioc_platforms
+///
+/// An entity that queues its writes (HubHeatingPort::queue_heater_write()) holds one of these. queue() marks every
+/// request with the follower's own address as its origin (HeaterWriteRequest::origin), every report of a request
+/// carries it back, and the follower hands the entity the reports with its origin and no other's. A request is not
+/// over until its last report (HeaterWriteReportKind::DONE, or DROPPED when a newer request of the same device
+/// replaced it in the queue); the follower counts the requests it queued that are not over, so any number of requests
+/// is followed to its end with nothing stored per request. The reports of a step (HeaterWriteReportKind::STEP and
+/// STEP_OVER) do not end a request.
+///
+/// The address is the origin because a request stays plain data that way: nothing is registered with the hub or the
+/// queue, nothing is handed out or given back, and the queue and the controller only carry a pointer they never
+/// look into. The follower is a member of its entity, which lives as long as the firmware, so the address names one
+/// follower for good.
+class HeaterWriteFollower {
+ public:
+  /// @brief Subscribe to the hub's heater write reports.
+  /// @param port The heating port; null (a hub that has none) subscribes to nothing.
+  /// @param on_report Called, from the main loop, with every report of a request of this entity. By the last report
+  ///        of a request, waiting() already counts it as over.
+  void follow(HubHeatingPort *port, std::function<void(const HeaterWriteReport &)> on_report) {
+    if (port == nullptr)
+      return;
+    port->add_heater_write_report_callback([this, on_report = std::move(on_report)](const HeaterWriteReport &report) {
+      if (report.origin != this)
+        return;
+      if ((report.kind == HeaterWriteReportKind::DONE || report.kind == HeaterWriteReportKind::DROPPED) &&
+          this->open_requests_ != 0)
+        --this->open_requests_;
+      on_report(report);
+    });
+  }
+
+  /// @brief Queue a request as this entity's and follow it.
+  /// @details The request is counted before the hub is called: a request of this entity that this one replaces in the
+  ///          queue is reported as dropped from inside this call, and waiting() holds throughout, so the entity does
+  ///          not take that report for the end of its writing.
+  /// @param port The heating port.
+  /// @param request The write; its origin is set here.
+  void queue(HubHeatingPort &port, HeaterWriteRequest request) {
+    request.origin = this;
+    ++this->open_requests_;
+    port.queue_heater_write(request);
+  }
+
+  /// @return true while a request of this entity has not sent its last report.
+  [[nodiscard]] bool waiting() const { return this->open_requests_ != 0; }
+
+ private:
+  size_t open_requests_{0};  ///< The requests queued by this entity whose last report has not come.
+};
 
 /// @brief Mixin holding the hub-device binding shared by all IO-Homecontrol entity platforms.
 /// @ingroup hioc_platforms

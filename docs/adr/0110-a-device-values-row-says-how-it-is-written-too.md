@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0110 -->
 
-**Status:** Accepted, amends [ADR 0068](0068-a-domestic-hot-water-device-is-a-water-heater.md), [ADR 0081](0081-a-water-heaters-boost-and-away-travel-in-the-operating-mode-word.md), [ADR 0101](0101-device-readings-are-one-named-table-with-sources-and-one-codec-vocabulary.md), [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md) and [ADR 0106](0106-a-water-heaters-values-are-readings-of-the-same-table.md) · **Recorded:** 2026-11
+**Status:** Accepted, amends [ADR 0068](0068-a-domestic-hot-water-device-is-a-water-heater.md), [ADR 0081](0081-a-water-heaters-boost-and-away-travel-in-the-operating-mode-word.md), [ADR 0101](0101-device-readings-are-one-named-table-with-sources-and-one-codec-vocabulary.md), [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md) and [ADR 0106](0106-a-water-heaters-values-are-readings-of-the-same-table.md); amended by [ADR 0142](0142-a-write-names-the-readings-it-changes-and-a-queued-step-can-carry-a-condition.md) (a write side may name the readings its write changes) · **Recorded:** 2026-11
 
 Builds on [ADR 0067](0067-a-model-below-the-subtype-for-products-that-share-a-wire-type.md) (a model row carries its own
 capabilities) and [ADR 0098](0098-device-capabilities-are-a-named-set.md) (capabilities are names).

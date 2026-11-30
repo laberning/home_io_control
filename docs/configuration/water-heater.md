@@ -92,11 +92,12 @@ water_heater:
 - A target set while the card shows none (in `eco`, and while away) is not sent. The log says why,
   for example `Device F9CF0F: target ignored in automatic mode, the heater chooses its own` or
   `Device F9CF0F: target ignored while away, the heater holds no target then`.
-- Setting the target sends it to the heater, which reports it back at the next status read a few
-  seconds later. Setting the mode writes it, reads it back at once and reads the target right after,
-  so the card shows the target the new mode holds. After either the hub polls the heater again 45
-  seconds later, so what is heating follows the change. Until the first read succeeds the card shows
-  the last commanded value.
+- A change from Home Assistant goes out a moment later, when the radio is free, and the card shows the
+  new value once the heater accepted it. Setting the target sends it to the heater, which reports it
+  back at the next status read a few seconds later. Setting the mode writes it, reads it back at once
+  and reads the target right after, so the card shows the target the new mode holds. After either the
+  hub polls the heater again 45 seconds later, so what is heating follows the change. Until the first
+  read succeeds the card shows the last value the heater accepted.
 - When a poll fails the hub retries with a growing delay and keeps polling at the regular interval.
 
 ## Boost and away
@@ -140,7 +141,8 @@ status reply is never read. `io_model: electric_water_heater` declares one; it i
   target between them is refused, and so is a target in automatic mode or in absence, where the heater chooses
   its own.
 - **Boost and away** are flags the heater keeps, written directly and shown from the value read back. The heater
-  refuses a boost during an absence, and the switch then shows it off.
+  refuses a boost during an absence, and the switch then shows it off. The boost switch sends its command a moment
+  after you press it, when the radio is free, and shows the new state once the heater has accepted it.
 - `energy` reads the same counter as on a heat-pump heater. Three more optional sensors take every
   [sensor](https://esphome.io/components/sensor/) option:
   - `heating_power`: the power the element draws now, in W, `device_class: power`.

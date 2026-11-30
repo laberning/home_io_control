@@ -5,6 +5,7 @@
 #include "reading_store.h"
 #include "hub_port_doubles.h"
 #include "log_capture.h"
+#include "test_helpers.h"
 
 #include <gtest/gtest.h>
 
@@ -22,49 +23,79 @@ using namespace esphome::climate;
 
 namespace {
 
-/// The heater's hub: the device port holds the device, the heating port records the plans the entity hands
-/// over and answers what the test scripted. The double holds no rule of the heater controller: a test scripts
-/// what the heater's record holds after a read or an accepted write as record edits, in the order the controller
-/// makes its reads, each edit followed by one notification as a stored read is.
+/// The heater's hub: the device port holds the device, the heating port records the requests the entity queues. The
+/// test plays the hub's side with accept(), reject() and finish(): the reports the heater controller makes and the
+/// edits of the heater's record its reads make, each edit followed by one notification as a stored read is. The double
+/// holds no rule of the heater controller: what the controller reads and sends is tested at the controller.
 class MockHubClimate : public test::DevicePortDouble, public test::HeatingPortDouble {
  public:
   /// A change of the heater's stored record, as a decoded reply makes it.
   using RecordEdit = std::function<void(IoDevice &)>;
 
-  /// What the record holds after read_programme_state(): applied in order, a notification after each. The answer
-  /// is `programme_state_answer`, and the edits apply whatever it is (a heater may store a mode and then stay silent).
-  std::vector<RecordEdit> on_programme_state;
-  /// What the record holds after each accepted plan, in the order the plans are accepted: the edits of one plan
-  /// in order, a notification after each. A plan beyond the script changes nothing.
-  std::deque<std::vector<RecordEdit>> after_plan;
-
-  bool read_programme_state(const std::string &device_id) override {
-    const bool answer = HeatingPortDouble::read_programme_state(device_id);
-    this->apply_(device_id, this->on_programme_state);
-    return answer;
-  }
-
-  bool execute_heating_plan(const std::string &device_id, const HeatingWritePlan &plan,
-                            const std::function<void()> &on_accepted) override {
-    if (!HeatingPortDouble::execute_heating_plan(device_id, plan, on_accepted))
-      return false;
-    if (!this->after_plan.empty()) {
-      const std::vector<RecordEdit> edits = std::move(this->after_plan.front());
-      this->after_plan.pop_front();
-      this->apply_(device_id, edits);
-    }
-    return true;
-  }
-
- private:
-  void apply_(const std::string &device_id, const std::vector<RecordEdit> &edits) {
+  /// Store @p edits in the heater's record, in order, a notification after each, as the reads of the controller do.
+  void store(const std::vector<RecordEdit> &edits) {
     for (const RecordEdit &edit : edits) {
-      IoDevice *dev = this->registry_.get(device_id);
+      IoDevice *dev = this->registry_.get("ABC123");
       if (dev == nullptr)
         return;
       edit(*dev);
-      this->registry_.notify(device_id);
+      this->registry_.notify("ABC123");
     }
+  }
+
+  /// The plan the controller makes for a step of a queued request, on what the record holds now and with the heater
+  /// having said what it runs (plan_heating_write(), which has its own tests).
+  /// @param ticket The request, 1-based.
+  /// @param step The step of the request.
+  [[nodiscard]] HeatingWritePlan plan_of(uint32_t ticket, size_t step) {
+    const IoDevice *dev = this->registry_.get("ABC123");
+    const HeatingProfile *profile = dev != nullptr ? find_heating_profile(*dev) : nullptr;
+    const auto &request = std::get<HeatingWriteRequest>(this->heater_writes.at(ticket - 1).steps.at(step).target);
+    return profile != nullptr ? plan_heating_write(*profile, request, heating_device_facts(dev, true))
+                              : HeatingWritePlan{};
+  }
+
+  /// The heater accepted the write of a step: its STEP report, then the edits the read-back makes, then its
+  /// STEP_OVER report.
+  /// @param plan The plan the controller made for the step.
+  /// @param read_back The edits of the record the read-back stores.
+  void accept(uint32_t ticket, size_t step, const HeatingWritePlan &plan,
+              const std::vector<RecordEdit> &read_back = {}) {
+    // The controller plans with the record's profile and reports it with the plan.
+    const IoDevice *dev = this->registry_.get("ABC123");
+    HeaterWriteReport report{.ticket = ticket,
+                             .kind = HeaterWriteReportKind::STEP,
+                             .step = this->heater_writes.at(ticket - 1).steps.at(step),
+                             .result = HeaterWriteStepResult::ACCEPTED,
+                             .plan = plan,
+                             .profile = dev != nullptr ? find_heating_profile(*dev) : nullptr};
+    this->report_heater_write(report);
+    this->store(read_back);
+    report.kind = HeaterWriteReportKind::STEP_OVER;
+    this->report_heater_write(report);
+  }
+
+  /// A step that was not accepted or not sent: its STEP report, then its STEP_OVER report.
+  void reject(uint32_t ticket, size_t step, HeaterWriteStepResult result = HeaterWriteStepResult::NOT_ACKNOWLEDGED,
+              const HeatingWritePlan &plan = {}) {
+    this->report_heater_step(ticket, step, result, plan);
+    this->report_heater_step_over(ticket, step, result, plan);
+  }
+
+  /// The hub ends the request.
+  void finish(uint32_t ticket) { this->report_heater_write({.ticket = ticket, .kind = HeaterWriteReportKind::DONE}); }
+
+  /// The heater accepts every step of a request, each with the plan the controller makes and a read-back that stores
+  /// nothing, and the request ends.
+  void run_accepted(uint32_t ticket) {
+    for (size_t step = 0; step < this->heater_writes.at(ticket - 1).steps.size(); ++step)
+      this->accept(ticket, step, this->plan_of(ticket, step));
+    this->finish(ticket);
+  }
+
+  /// The HeatingWriteRequest of one step of a queued request.
+  [[nodiscard]] const HeatingWriteRequest &request_of(uint32_t ticket, size_t step) const {
+    return std::get<HeatingWriteRequest>(this->heater_writes.at(ticket - 1).steps.at(step).target);
   }
 };
 
@@ -83,44 +114,6 @@ MockHubClimate::RecordEdit in_force_is(InForceSupport support, float value_c = N
   };
 }
 
-/// The status read answered `level`, or forgets the stored level when `level` is negative (no level in the answer).
-MockHubClimate::RecordEdit level_is(int level) {
-  return [level](IoDevice &dev) { test::store_wire(dev, DeviceReading::HEATING_LEVEL, level); };
-}
-
-// === What the entity handed over ===
-
-::testing::AssertionResult is_register_write(const HeatingWritePlan &plan, DeviceRegister fn, float value) {
-  if (plan.kind != HeatingPlanKind::REGISTER || plan.register_fn != fn || plan.register_value != value)
-    return ::testing::AssertionFailure() << "not a write of register " << static_cast<int>(fn) << " = " << value;
-  return ::testing::AssertionSuccess();
-}
-
-::testing::AssertionResult is_level(const HeatingWritePlan &plan, uint8_t level) {
-  if (plan.kind != HeatingPlanKind::LEVEL || plan.level != level)
-    return ::testing::AssertionFailure() << "not heating level " << static_cast<int>(level);
-  return ::testing::AssertionSuccess();
-}
-
-::testing::AssertionResult is_temperature(const HeatingWritePlan &plan, uint16_t main_parameter, HeatingFpKind kind,
-                                          uint16_t fp_value) {
-  if (plan.kind != HeatingPlanKind::TEMPERATURE || plan.main_parameter != main_parameter || plan.fp.kind != kind ||
-      plan.fp.value != fp_value)
-    return ::testing::AssertionFailure() << "not temperature " << main_parameter << " with fp kind "
-                                         << static_cast<int>(kind) << " value " << fp_value;
-  return ::testing::AssertionSuccess();
-}
-
-/// The registers the plans write, in order (a plan of another kind adds nothing).
-std::vector<DeviceRegister> written(const MockHubClimate &hub) {
-  std::vector<DeviceRegister> fns;
-  for (const HeatingWritePlan &plan : hub.plans) {
-    if (plan.kind == HeatingPlanKind::REGISTER && plan.register_fn)
-      fns.push_back(*plan.register_fn);
-  }
-  return fns;
-}
-
 IOHomeClimate make_bound_climate(MockHubClimate &hub, DeviceType type = DeviceType::ELECTRICAL_HEATER,
                                  uint8_t subtype = 1) {
   IOHomeClimate entity;
@@ -136,6 +129,9 @@ void perform_mode(IOHomeClimate &entity, ClimateMode mode) {
   call.set_mode(mode);
   call.perform();
 }
+
+/// The hub runs the latest queued request and the heater accepts every step of it.
+void accept_latest(MockHubClimate &hub) { hub.run_accepted(static_cast<uint32_t>(hub.heater_writes.size())); }
 
 }  // namespace
 
@@ -163,119 +159,6 @@ TEST(PlatformClimate, SetupRegistersTheProgramAndAutoCustomPresets) {
 
   EXPECT_EQ(entity.get_supported_custom_presets(), (std::vector<std::string>{"Program", "Auto"}));
   EXPECT_FALSE(entity.is_failed());
-}
-
-TEST(PlatformClimate, HvacModesMapToHeatingModesAndPublish) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-
-  perform_mode(entity, CLIMATE_MODE_HEAT);
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::MANUAL)));
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_HEAT);
-
-  perform_mode(entity, CLIMATE_MODE_AUTO);
-  EXPECT_TRUE(
-      is_register_write(hub.plans.back(), DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::AUTO)));
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_AUTO);
-
-  perform_mode(entity, CLIMATE_MODE_OFF);
-  EXPECT_TRUE(
-      is_register_write(hub.plans.back(), DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::OFF)));
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF);
-
-  EXPECT_EQ(entity.publish_count_, 3);
-}
-
-TEST(PlatformClimate, TargetTemperatureSendsSetTemperature) {
-  MockHubClimate hub;
-  // The heater runs heat, then keeps the write. Order of the reads: HeaterController
-  // ATargetOnAProgrammeHeaterSendsTheSameExchangesEveryTimeWhateverTheStoredReadingsSay.
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::MANUAL))};
-  hub.after_plan = {{stores(DeviceRegister::COMFORT_SETPOINT, 20.5F)}};
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-
-  auto call = entity.make_call();
-  call.set_target_temperature(20.5F);
-  call.perform();
-
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::COMFORT_SETPOINT, 20.5F));
-  EXPECT_FLOAT_EQ(entity.target_temperature, 20.5F);
-  EXPECT_EQ(entity.publish_count_, 2) << "the mode the read found, then the read-back";
-}
-
-TEST(PlatformClimate, AutomaticModePresetsSendTheirModeAndShowAtOnce) {
-  const struct {
-    const char *name;
-    HeatingMode mode;
-  } cases[] = {{"Program", HeatingMode::PROG}, {"Auto", HeatingMode::AUTO}};
-  for (const auto &c : cases) {
-    MockHubClimate hub;
-    IOHomeClimate entity = make_bound_climate(hub);
-    entity.setup();
-
-    auto call = entity.make_call();
-    call.set_preset(std::string(c.name));
-    call.perform();
-
-    ASSERT_EQ(hub.plans.size(), 1u) << c.name;
-    EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::OPERATING_MODE, static_cast<float>(c.mode))) << c.name;
-    EXPECT_TRUE(hub.plans[0].read_back) << c.name << ": confirm read";
-    // Nothing has been read yet, so the command stands in: both modes show as HVAC auto.
-    EXPECT_EQ(entity.mode, CLIMATE_MODE_AUTO) << c.name;
-    ASSERT_TRUE(entity.has_custom_preset()) << c.name;
-    EXPECT_EQ(entity.get_custom_preset(), c.name);
-    EXPECT_EQ(entity.publish_count_, 1) << c.name;
-  }
-}
-
-TEST(PlatformClimate, FailedSendDoesNotPublishOrUpdateState) {
-  MockHubClimate hub;
-  hub.write_result = false;
-  IOHomeClimate entity = make_bound_climate(hub);
-
-  perform_mode(entity, CLIMATE_MODE_HEAT);
-
-  ASSERT_EQ(hub.plans.size(), 1u) << "the send is still attempted";
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF) << "state must not advance past a failed send";
-  EXPECT_EQ(entity.publish_count_, 0) << "no publish on a failed send";
-}
-
-TEST(PlatformClimate, FailedSendDoesNotAdvanceTemperatureOrPreset) {
-  MockHubClimate hub;
-  hub.write_result = false;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();  // the device exists; only the send fails
-  // The read before the target finds heat (HeaterController
-  // ATargetOnAProgrammeHeaterSendsTheSameExchangesEveryTimeWhateverTheStoredReadingsSay).
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::MANUAL))};
-
-  auto temp = entity.make_call();
-  temp.set_target_temperature(21.0F);
-  temp.perform();
-  ASSERT_EQ(hub.plans.size(), 1u) << "the target was planned and the send attempted";
-  EXPECT_TRUE(std::isnan(entity.target_temperature)) << "target must not advance past a failed send";
-
-  auto preset = entity.make_call();
-  preset.set_preset(std::string("Auto"));
-  preset.perform();
-  EXPECT_FALSE(entity.has_custom_preset()) << "preset must not advance past a failed send";
-  EXPECT_EQ(hub.plans.size(), 2u);
-
-  // The mode the read found is the only publish: nothing was published for a send that failed.
-  EXPECT_EQ(entity.publish_count_, 1) << "no publish on any failed send";
-}
-
-TEST(PlatformClimate, UnsupportedHvacModeSendsNothing) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-
-  perform_mode(entity, CLIMATE_MODE_COOL);  // no mapping to a HeatingMode
-
-  EXPECT_TRUE(hub.plans.empty()) << "a mode with no HeatingMode mapping must not transmit";
-  EXPECT_EQ(entity.publish_count_, 0);
 }
 
 TEST(PlatformClimate, NonClimateDeviceBindingIsRejectedInSetup) {
@@ -486,93 +369,6 @@ TEST(PlatformClimate, UpdatesForOtherDevicesAreIgnored) {
   EXPECT_EQ(entity.publish_count_, 0);
 }
 
-TEST(PlatformClimate, AcceptedSetpointWriteIsReadBackAndTheHeatersValueIsShown) {
-  MockHubClimate hub;
-  // Order of the reads: HeaterController
-  // ATargetOnAProgrammeHeaterSendsTheSameExchangesEveryTimeWhateverTheStoredReadingsSay.
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::MANUAL))};
-  hub.after_plan = {{stores(DeviceRegister::COMFORT_SETPOINT, 19.0F)}};  // the heater held the request to 19.0
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  deliver_readings(
-      hub, [](IoDevice &r) { test::store_reading(r, DeviceReading::MODE, static_cast<int16_t>(HeatingMode::MANUAL)); });
-  const int published = entity.publish_count_;  // the read before the target finds the mode it showed
-
-  auto call = entity.make_call();
-  call.set_target_temperature(20.5F);
-  call.perform();
-
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::COMFORT_SETPOINT, 20.5F));
-  EXPECT_TRUE(hub.plans[0].read_back) << "the entity asks for the read-back";
-  EXPECT_FLOAT_EQ(entity.target_temperature, 19.0F) << "what the heater reports, not what was commanded";
-  EXPECT_EQ(entity.publish_count_, published + 1) << "one publish: the read-back's, not a second for the command";
-}
-
-TEST(PlatformClimate, AcceptedModeWriteIsReadBack) {
-  MockHubClimate hub;
-  // The heater answers the read-back with auto (HeaterController
-  // APlannedRegisterWriteSendsItsBytesAppliesTheHookThenReadsBack).
-  hub.after_plan = {{stores(DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::AUTO))}};
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-
-  perform_mode(entity, CLIMATE_MODE_HEAT);
-
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::MANUAL)));
-  EXPECT_TRUE(hub.plans[0].read_back);
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_AUTO) << "the heater says auto";
-  EXPECT_EQ(entity.publish_count_, 1);
-}
-
-TEST(PlatformClimate, AfterTheFirstReadAWriteWhoseReadBackFailsShowsNothingNew) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  deliver_readings(hub, [](IoDevice &r) {
-    test::store_reading(r, DeviceReading::MODE, static_cast<int16_t>(HeatingMode::MANUAL));
-    test::store_reading(r, DeviceReading::SETPOINT, 19.5F);
-  });
-  const int published = entity.publish_count_;
-  // The read before the target finds heat (HeaterController
-  // ATargetOnAProgrammeHeaterSendsTheSameExchangesEveryTimeWhateverTheStoredReadingsSay).
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::MANUAL))};
-
-  // Both writes are acknowledged; neither read-back draws an answer (no script after the plans).
-  auto call = entity.make_call();
-  call.set_target_temperature(22.0F);
-  call.perform();
-  perform_mode(entity, CLIMATE_MODE_AUTO);
-
-  EXPECT_EQ(hub.plans.size(), 2u) << "both writes were sent";
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_HEAT) << "no prediction: the entity keeps the last observed mode";
-  EXPECT_FLOAT_EQ(entity.target_temperature, 19.5F);
-  EXPECT_EQ(entity.publish_count_, published);
-}
-
-TEST(PlatformClimate, ObservedProgramThenAutoPresetWaitsForTheReadBack) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  deliver_readings(
-      hub, [](IoDevice &r) { test::store_reading(r, DeviceReading::MODE, static_cast<int16_t>(HeatingMode::PROG)); });
-  const int published = entity.publish_count_;
-
-  auto call = entity.make_call();
-  call.set_preset(std::string("Auto"));
-  call.perform();
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::AUTO)));
-  EXPECT_EQ(entity.get_custom_preset(), "Program") << "a read has succeeded: the card waits for the read-back";
-  EXPECT_EQ(entity.publish_count_, published);
-
-  deliver_readings(
-      hub, [](IoDevice &r) { test::store_reading(r, DeviceReading::MODE, static_cast<int16_t>(HeatingMode::AUTO)); });
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_AUTO);
-  EXPECT_EQ(entity.get_custom_preset(), "Auto");
-}
-
 TEST(PlatformClimate, ReadBackReplacesTheAutoPresetWithProgram) {
   MockHubClimate hub;
   IOHomeClimate entity = make_bound_climate(hub);
@@ -595,6 +391,7 @@ TEST(PlatformClimate, ObservedProgramThenHeatDropsThePresetOnTheReadBack) {
       hub, [](IoDevice &r) { test::store_reading(r, DeviceReading::MODE, static_cast<int16_t>(HeatingMode::PROG)); });
 
   perform_mode(entity, CLIMATE_MODE_HEAT);
+  accept_latest(hub);
   EXPECT_EQ(entity.mode, CLIMATE_MODE_AUTO) << "the card waits for the read-back";
   EXPECT_EQ(entity.get_custom_preset(), "Program");
 
@@ -674,35 +471,9 @@ TEST(PlatformClimate, LevelHeaterTraitsAreExactlyTheProfile) {
   EXPECT_FALSE(traits.get_supports_action());
 }
 
-TEST(PlatformClimate, ATypeNotKnownYetOffersOnlyOff) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub, DeviceType::UNKNOWN, 0);
-  entity.setup();
-  EXPECT_EQ(supported_modes(entity.traits()), (std::vector<ClimateMode>{CLIMATE_MODE_OFF}));
-
-  perform_mode(entity, CLIMATE_MODE_HEAT);
-  EXPECT_TRUE(hub.plans.empty());
-}
-
 // ========================================================================================
 // Heating-level control path
 // ========================================================================================
-
-TEST(PlatformClimate, LevelHeaterModesSendLevelsAndNeverRegisters) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_level_climate(hub);
-  entity.setup();
-
-  perform_mode(entity, CLIMATE_MODE_OFF);
-  perform_mode(entity, CLIMATE_MODE_HEAT);
-
-  ASSERT_EQ(hub.plans.size(), 2u);
-  EXPECT_TRUE(is_level(hub.plans[0], heating_level::OFF));
-  EXPECT_TRUE(is_level(hub.plans[1], heating_level::COMFORT));
-  for (const HeatingWritePlan &plan : hub.plans)
-    EXPECT_FALSE(plan.read_back) << "the hub's settle poll reads the level, not the entity";
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_HEAT) << "the commanded mode stands in until a level has been read";
-}
 
 TEST(PlatformClimate, PilotWireInterfaceOffersTheSixOrdersAndNoBoost) {
   MockHubClimate hub;
@@ -749,58 +520,6 @@ TEST(PlatformClimate, PilotWireInterfaceDumpShowsNoPollInterval) {
   })) << "a plain level heater is polled";
 }
 
-TEST(PlatformClimate, PilotWireInterfacePresetsSendTheSameLevelsAsAPlainHeater) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_level_climate(hub);
-  entity.set_device_model(DeviceModel::PILOT_WIRE_INTERFACE);
-  entity.setup();
-
-  for (const ClimatePreset preset : {CLIMATE_PRESET_AWAY, CLIMATE_PRESET_ECO, CLIMATE_PRESET_COMFORT}) {
-    auto call = entity.make_call();
-    call.set_preset(preset);
-    call.perform();
-  }
-  for (const char *name : {"Comfort -1", "Comfort -2"}) {
-    auto call = entity.make_call();
-    call.set_preset(std::string(name));
-    call.perform();
-  }
-  perform_mode(entity, CLIMATE_MODE_OFF);
-
-  ASSERT_EQ(hub.plans.size(), 6u);
-  const uint8_t expected_levels[] = {heating_level::FROST_PROTECTION, heating_level::ECO,
-                                     heating_level::COMFORT,          heating_level::COMFORT_MINUS_1,
-                                     heating_level::COMFORT_MINUS_2,  heating_level::OFF};
-  for (size_t i = 0; i < hub.plans.size(); i++)
-    EXPECT_TRUE(is_level(hub.plans[i], expected_levels[i])) << "plan " << i;
-}
-
-TEST(PlatformClimate, LevelHeaterPresetsSendTheirLevels) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_level_climate(hub);
-  entity.setup();
-
-  for (const ClimatePreset preset :
-       {CLIMATE_PRESET_AWAY, CLIMATE_PRESET_ECO, CLIMATE_PRESET_COMFORT, CLIMATE_PRESET_BOOST}) {
-    auto call = entity.make_call();
-    call.set_preset(preset);
-    call.perform();
-  }
-  for (const char *name : {"Comfort -1", "Comfort -2"}) {
-    auto call = entity.make_call();
-    call.set_preset(std::string(name));
-    call.perform();
-  }
-
-  ASSERT_EQ(hub.plans.size(), 6u);
-  const uint8_t expected_levels[] = {heating_level::FROST_PROTECTION, heating_level::ECO,
-                                     heating_level::COMFORT,          heating_level::BOOST,
-                                     heating_level::COMFORT_MINUS_1,  heating_level::COMFORT_MINUS_2};
-  for (size_t i = 0; i < hub.plans.size(); i++)
-    EXPECT_TRUE(is_level(hub.plans[i], expected_levels[i])) << "plan " << i;
-  EXPECT_EQ(entity.get_custom_preset(), "Comfort -2");
-}
-
 TEST(PlatformClimate, ACommandedLevelPresetShowsAsTheReadBackWould) {
   // Before the first read, a preset stands in the way its level is read back: mode heat plus the preset.
   MockHubClimate hub;
@@ -810,50 +529,10 @@ TEST(PlatformClimate, ACommandedLevelPresetShowsAsTheReadBackWould) {
   auto call = entity.make_call();
   call.set_preset(std::string("Comfort -1"));
   call.perform();
+  accept_latest(hub);
   EXPECT_EQ(entity.mode, CLIMATE_MODE_HEAT);
   EXPECT_EQ(entity.get_custom_preset(), "Comfort -1");
   EXPECT_EQ(entity.publish_count_, 1);
-}
-
-TEST(PlatformClimate, TheSecuredLevelIsShownAsHeatWithNoPresetAndCannotBeSelected) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_level_climate(hub);
-  entity.setup();
-
-  auto call = entity.make_call();
-  call.set_preset(std::string("Secured"));
-  call.perform();
-  EXPECT_TRUE(hub.plans.empty());
-  EXPECT_FALSE(entity.has_custom_preset());
-
-  deliver_readings(hub,
-                   [](IoDevice &r) { test::store_reading(r, DeviceReading::HEATING_LEVEL, heating_level::SECURED); });
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_HEAT);
-  EXPECT_FALSE(entity.has_custom_preset()) << "the card offers no Secured: the level sensor shows it";
-  EXPECT_FALSE(entity.preset.has_value());
-}
-
-TEST(PlatformClimate, ALevelHeaterIgnoresATargetTemperature) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_level_climate(hub);
-  entity.setup();
-  auto call = entity.make_call();
-  call.set_target_temperature(21.0F);
-  call.perform();
-  EXPECT_TRUE(hub.plans.empty());
-  EXPECT_EQ(entity.publish_count_, 0);
-}
-
-TEST(PlatformClimate, AFailedLevelWriteShowsNothing) {
-  MockHubClimate hub;
-  hub.write_result = false;
-  IOHomeClimate entity = make_level_climate(hub);
-  entity.setup();
-  perform_mode(entity, CLIMATE_MODE_HEAT);
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_level(hub.plans[0], heating_level::COMFORT));
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF);
-  EXPECT_EQ(entity.publish_count_, 0);
 }
 
 TEST(PlatformClimate, ObservedLevelsDriveModeAndPreset) {
@@ -941,31 +620,6 @@ TEST(PlatformClimate, ThermostatCardNarrowsToANarrowerYamlEncodingRange) {
   EXPECT_FLOAT_EQ(traits.get_visual_max_temperature(), 25.0F);
 }
 
-TEST(PlatformClimate, ThermostatTargetOutsideTheYamlRangeIsNotSent) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_thermostat(hub);
-  entity.set_temperature_range(10.0F, 25.0F);
-  entity.setup();
-  // The hub applies the YAML range to the device's record (the double only records the call).
-  ASSERT_EQ(hub.temperature_ranges.size(), 1u);
-  IoDevice *dev = hub.get_device("ABC123");
-  ASSERT_NE(dev, nullptr);
-  dev->temperature_range_min_c = 10.0F;
-  dev->temperature_range_max_c = 25.0F;
-  auto call = entity.make_call();
-  call.set_target_temperature(28.0F);
-  call.perform();
-  EXPECT_TRUE(hub.plans.empty()) << "refused, never sent as 25";
-  EXPECT_TRUE(std::isnan(entity.target_temperature)) << "the card keeps what it showed";
-
-  auto inside = entity.make_call();
-  inside.set_target_temperature(25.0F);
-  inside.perform();
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_EQ(hub.plans[0].kind, HeatingPlanKind::TEMPERATURE);
-  EXPECT_EQ(hub.plans[0].main_parameter, 51200);
-}
-
 TEST(PlatformClimate, HeatPumpTraitsAreExactlyTheProfile) {
   MockHubClimate hub;
   IOHomeClimate entity = make_pump(hub);
@@ -977,46 +631,6 @@ TEST(PlatformClimate, HeatPumpTraitsAreExactlyTheProfile) {
   EXPECT_EQ(entity.get_supported_custom_presets(), (std::vector<std::string>{"Setback", "Halted"}));
   EXPECT_FLOAT_EQ(traits.get_visual_min_temperature(), 5.0F);
   EXPECT_FLOAT_EQ(traits.get_visual_max_temperature(), 30.0F);
-}
-
-TEST(PlatformClimate, ThermostatSetpointIsTheTemperatureWithTheManualFlag) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_thermostat(hub);
-  entity.setup();
-  auto call = entity.make_call();
-  call.set_target_temperature(20.0F);
-  call.perform();
-
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_temperature(hub.plans[0], 25600, HeatingFpKind::FP9, heating_mode_flags::MANUAL))
-      << "no register write";
-  EXPECT_FLOAT_EQ(entity.target_temperature, 20.0F) << "the commanded value stands in until a reading";
-}
-
-TEST(PlatformClimate, ThermostatUsesTheYamlRangeButAHeatPumpNeverDoes) {
-  MockHubClimate hub;
-  IOHomeClimate thermostat = make_thermostat(hub);
-  thermostat.set_temperature_range(10.0F, 30.0F);
-  thermostat.setup();
-  auto call = thermostat.make_call();
-  call.set_target_temperature(20.0F);
-  call.perform();
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_EQ(hub.plans[0].main_parameter, 25600) << "the middle of 10..30";
-
-  MockHubClimate pump_hub;
-  IOHomeClimate pump = make_pump(pump_hub);
-  pump.set_temperature_range(10.0F, 30.0F);  // not reachable from YAML; the profile still ignores it
-  pump.setup();
-  auto pump_call = pump.make_call();
-  pump_call.set_target_temperature(20.0F);
-  pump_call.perform();
-  ASSERT_EQ(pump_hub.plans.size(), 1u);
-  EXPECT_EQ(pump_hub.plans[0].main_parameter, 25600) << "20 C over the fixed -40..80 is also half way";
-  auto top = pump.make_call();
-  top.set_target_temperature(30.0F);
-  top.perform();
-  EXPECT_EQ(pump_hub.plans[1].main_parameter, 29867) << "round(70 x 51200 / 120), not the YAML range's top";
 }
 
 TEST(PlatformClimate, DeclaredReadingEntitiesAskTheHubToReadTheirReadings) {
@@ -1035,115 +649,12 @@ TEST(PlatformClimate, DeclaredReadingEntitiesAskTheHubToReadTheirReadings) {
   EXPECT_TRUE(not_asked.device_readings.empty()) << "no entity, no extra read";
 }
 
-TEST(PlatformClimate, HeatPumpSetpointCarriesNoFunctionalParameter) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_pump(hub);
-  entity.setup();
-  auto call = entity.make_call();
-  call.set_target_temperature(21.0F);
-  call.perform();
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_EQ(hub.plans[0].fp.kind, HeatingFpKind::NONE);
-}
-
-TEST(PlatformClimate, ThermostatPresetsAreTheAliasAloneWithNoFunctionalParameter) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_thermostat(hub);
-  entity.setup();
-  auto comfort = entity.make_call();
-  comfort.set_preset(CLIMATE_PRESET_COMFORT);
-  comfort.perform();
-  auto eco = entity.make_call();
-  eco.set_preset(CLIMATE_PRESET_ECO);
-  eco.perform();
-  auto secured = entity.make_call();
-  secured.set_preset(std::string("Secured"));
-  secured.perform();
-  ASSERT_EQ(hub.plans.size(), 3u);
-  EXPECT_TRUE(is_temperature(hub.plans[0], 0xD80F, HeatingFpKind::NONE, 0));
-  EXPECT_TRUE(is_temperature(hub.plans[1], 0xD80E, HeatingFpKind::NONE, 0));
-  EXPECT_TRUE(is_temperature(hub.plans[2], 0xD80A, HeatingFpKind::NONE, 0));
-  EXPECT_EQ(entity.get_custom_preset(), "Secured");
-}
-
-TEST(PlatformClimate, ThermostatModesAreTheDevicesOwnCommands) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_thermostat(hub);
-  entity.setup();
-
-  perform_mode(entity, CLIMATE_MODE_AUTO);
-  perform_mode(entity, CLIMATE_MODE_OFF);
-  ASSERT_EQ(hub.plans.size(), 2u);
-  EXPECT_TRUE(is_temperature(hub.plans[0], 0xD80F, HeatingFpKind::FP9, heating_mode_flags::AUTO));
-  EXPECT_TRUE(is_temperature(hub.plans[1], 0xD400, HeatingFpKind::FP9, heating_mode_flags::OFF));
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF);
-
-  // Heat is the current target temperature with the manual flag; with no target known, nothing is sent.
-  perform_mode(entity, CLIMATE_MODE_HEAT);
-  EXPECT_EQ(hub.plans.size(), 2u);
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF) << "a refused mode is not shown";
-  auto target = entity.make_call();
-  target.set_target_temperature(22.0F);
-  target.perform();
-  perform_mode(entity, CLIMATE_MODE_HEAT);
-  ASSERT_EQ(hub.plans.size(), 4u);
-  EXPECT_TRUE(
-      is_temperature(hub.plans[3], hub.plans[2].main_parameter, HeatingFpKind::FP9, heating_mode_flags::MANUAL));
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_HEAT);
-}
-
-TEST(PlatformClimate, ThermostatHeatUsesTheReportedSetpointWhenNoTargetWasSet) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_thermostat(hub);
-  entity.setup();
-  deliver_readings(hub, [](IoDevice &r) { test::store_reading(r, DeviceReading::STATUS_SETPOINT, 20.0F); });
-  perform_mode(entity, CLIMATE_MODE_HEAT);
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_temperature(hub.plans[0], 25600, HeatingFpKind::FP9, heating_mode_flags::MANUAL));
-}
-
-TEST(PlatformClimate, HeatPumpModesAndPresetsCarryFp16) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_pump(hub);
-  entity.setup();
-
-  perform_mode(entity, CLIMATE_MODE_OFF);
-  perform_mode(entity, CLIMATE_MODE_HEAT);
-  auto eco = entity.make_call();
-  eco.set_preset(CLIMATE_PRESET_ECO);
-  eco.perform();
-  for (const char *name : {"Setback", "Halted"}) {
-    auto custom = entity.make_call();
-    custom.set_preset(std::string(name));
-    custom.perform();
-  }
-  ASSERT_EQ(hub.plans.size(), 5u);
-  EXPECT_TRUE(is_temperature(hub.plans[0], 0xD400, HeatingFpKind::FP16, 0x8000));
-  EXPECT_TRUE(is_temperature(hub.plans[1], 0xD80F, HeatingFpKind::FP16, 0x4000));
-  EXPECT_TRUE(is_temperature(hub.plans[2], 0xD812, HeatingFpKind::FP16, 0x4000));
-  EXPECT_TRUE(is_temperature(hub.plans[3], 0xD80E, HeatingFpKind::FP16, 0x4000));
-  EXPECT_TRUE(is_temperature(hub.plans[4], 0xD813, HeatingFpKind::FP16, 0x4000));
-}
-
-TEST(PlatformClimate, AFailedTemperatureSendShowsNothing) {
-  MockHubClimate hub;
-  hub.write_result = false;
-  IOHomeClimate entity = make_thermostat(hub);
-  entity.setup();
-  auto call = entity.make_call();
-  call.set_target_temperature(20.0F);
-  call.perform();
-  perform_mode(entity, CLIMATE_MODE_AUTO);
-  EXPECT_TRUE(std::isnan(entity.target_temperature));
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF);
-  EXPECT_EQ(entity.publish_count_, 0);
-}
-
 TEST(PlatformClimate, ObservedAliasAndTemperatureDrivePresetAndTargetNotTheCommandedMode) {
   MockHubClimate hub;
   IOHomeClimate entity = make_thermostat(hub);
   entity.setup();
   perform_mode(entity, CLIMATE_MODE_AUTO);
+  accept_latest(hub);
 
   deliver_readings(
       hub, [](IoDevice &r) { test::store_reading(r, DeviceReading::HEATING_LEVEL, heating_alias::THERMOSTAT_ECO); });
@@ -1176,25 +687,10 @@ TEST(PlatformClimate, WithoutACommandedModeADeviceThatReportsIsShownAsHeating) {
   EXPECT_EQ(*entity.preset, CLIMATE_PRESET_ECO);
 
   perform_mode(entity, CLIMATE_MODE_OFF);
+  accept_latest(hub);
   deliver_readings(hub,
                    [](IoDevice &r) { test::store_reading(r, DeviceReading::HEATING_LEVEL, heating_alias::COMFORT); });
   EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF) << "a commanded mode is not overwritten by a reading that cannot tell";
-}
-
-TEST(PlatformClimate, TemperatureHeatersNeverGetARegisterWrite) {
-  for (const DeviceType type : {DeviceType::HEATING_TEMPERATURE_INTERFACE, DeviceType::HEAT_PUMP}) {
-    MockHubClimate hub;
-    IOHomeClimate entity = make_bound_climate(hub, type, 0);
-    entity.setup();
-    perform_mode(entity, CLIMATE_MODE_HEAT);
-    auto away = entity.make_call();
-    away.set_preset(CLIMATE_PRESET_AWAY);
-    away.perform();
-    for (const HeatingWritePlan &plan : hub.plans) {
-      EXPECT_EQ(plan.kind, HeatingPlanKind::TEMPERATURE) << "neither a register write nor a level";
-      EXPECT_FALSE(plan.read_back);
-    }
-  }
 }
 
 // ========================================================================================
@@ -1239,24 +735,6 @@ TEST(PlatformClimate, TowelDryerTraitsAreExactlyItsProfileWithNoRadiatorPresets)
   EXPECT_TRUE(traits.get_supports_current_temperature());
   EXPECT_TRUE(traits.get_supports_action());
   EXPECT_EQ(hub.get_device("ABC123")->model, DeviceModel::TOWEL_DRYER) << "the model reaches the device record";
-}
-
-TEST(PlatformClimate, TowelDryerHvacModesWriteItsModeRegisterAndReadItBack) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_towel_climate(hub);
-  entity.setup();
-
-  perform_mode(entity, CLIMATE_MODE_HEAT);
-  perform_mode(entity, CLIMATE_MODE_AUTO);
-  perform_mode(entity, CLIMATE_MODE_OFF);
-
-  // Never the radiator's mode register.
-  ASSERT_EQ(hub.plans.size(), 3u);
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::TOWEL_MODE, static_cast<float>(TowelDryerMode::MANUAL)));
-  EXPECT_TRUE(is_register_write(hub.plans[1], DeviceRegister::TOWEL_MODE, static_cast<float>(TowelDryerMode::PROG)));
-  EXPECT_TRUE(is_register_write(hub.plans[2], DeviceRegister::TOWEL_MODE, static_cast<float>(TowelDryerMode::OFF)));
-  for (const HeatingWritePlan &plan : hub.plans)
-    EXPECT_TRUE(plan.read_back) << "each write is read back";
 }
 
 TEST(PlatformClimate, TowelDryerModeComesFromItsModeRegisterNotTheRadiators) {
@@ -1321,28 +799,6 @@ TEST(PlatformClimate, TowelDryerBoostAndDryingAreShownFromTheTemporaryStateAndSu
   EXPECT_FALSE(entity.has_custom_preset());
   ASSERT_TRUE(entity.preset.has_value());
   EXPECT_EQ(*entity.preset, CLIMATE_PRESET_NONE);
-}
-
-TEST(PlatformClimate, TowelDryerPresetsWriteTheTemporaryStateAndShowAsPresetsNotModes) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_towel_climate(hub);
-  entity.setup();
-  const ClimateMode before = entity.mode;
-
-  perform_preset(entity, CLIMATE_PRESET_BOOST);
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::TEMPORARY_STATE,
-                                static_cast<float>(HeatingTemporaryState::BOOST)));
-  ASSERT_TRUE(entity.preset.has_value());
-  EXPECT_EQ(*entity.preset, CLIMATE_PRESET_BOOST) << "shown until a read lands";
-  EXPECT_EQ(entity.mode, before) << "boost's value 1 is not a mode value";
-  EXPECT_TRUE(hub.plans.back().read_back) << "read back";
-
-  perform_custom_preset(entity, "Drying");
-  EXPECT_TRUE(is_register_write(hub.plans.back(), DeviceRegister::TEMPORARY_STATE,
-                                static_cast<float>(HeatingTemporaryState::DRYING)));
-  EXPECT_EQ(entity.get_custom_preset(), "Drying");
-  EXPECT_NE(entity.mode, CLIMATE_MODE_AUTO) << "drying's value 2 is not PROG";
 }
 
 TEST(PlatformClimate, TowelDryerShowsTheTemperatureInForceAndNoPresetForThePeriodWhileItsProgrammeRuns) {
@@ -1439,15 +895,6 @@ constexpr int16_t DRYER_PROGRAMME = static_cast<int16_t>(TowelDryerMode::PROG);
 constexpr int16_t NO_TIMED_RUN = static_cast<int16_t>(HeatingTemporaryState::NONE);
 constexpr int16_t TIMED_BOOST = static_cast<int16_t>(HeatingTemporaryState::BOOST);
 
-// Scripts of what the heater's record holds after a read. They follow the order the real controller reads in, one
-// notification after each stored read: before a target the mode, then (on a dryer in its programme) the timed run,
-// then the temperature in force while the heater has not answered it, then (on a dryer in an eco-only period) the
-// level (HeaterController ATargetOnAProgrammeHeaterSendsTheSameExchangesEveryTimeWhateverTheStoredReadingsSay and
-// ADryerTargetInAnEcoPeriodAsksForTheLevelThenWritesTheOverride); after a mode write the read-back, then one read of
-// the temperature in force (AModeWriteIntoTheProgrammeIsReadBackThenTheTemperatureInForceIsReadOnce); after an
-// override the read-back, which carries the new value in force with it
-// (AnOverrideInAnEcoOrAComfortPeriodSendsTheOverrideRegisterAndShowsTheNewTargetAtTheReadBack).
-
 /// The read-back of an override that the heater took: the override register and the temperature in force it brings.
 MockHubClimate::RecordEdit override_taken(float value_c) {
   return [value_c](IoDevice &dev) {
@@ -1472,485 +919,15 @@ void deliver_radiator_in_heat(MockHubClimate &hub) {
 
 }  // namespace
 
-TEST(PlatformClimate, ATargetFirstAsksTheHeaterWhatItRunsThenPlansFromTheAnswer) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  deliver_radiator_in_heat(hub);
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, RADIATOR_HEAT)};
-  hub.after_plan = {{stores(DeviceRegister::COMFORT_SETPOINT, 21.0F)}};
-
-  perform_target(entity, 21.0F);
-
-  EXPECT_EQ(hub.programme_state_reads, std::vector<std::string>{"ABC123"}) << "asked once, before the plan";
-  EXPECT_EQ(written(hub), std::vector<DeviceRegister>{DeviceRegister::COMFORT_SETPOINT});
-}
-
-TEST(PlatformClimate, AHeaterThatNowRunsItsProgrammeTakesTheTargetAsAnOverrideWhateverTheCardShowed) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  deliver_radiator_in_heat(hub);  // the card shows heat
-  ASSERT_EQ(entity.mode, CLIMATE_MODE_HEAT);
-  ASSERT_FLOAT_EQ(entity.target_temperature, 19.0F);
-  // But the heater's panel switched it to its programme.
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, RADIATOR_PROGRAMME)};
-  hub.after_plan = {{override_taken(21.0F)}};
-  const int published = entity.publish_count_;
-
-  perform_target(entity, 21.0F);
-
-  EXPECT_EQ(written(hub), std::vector<DeviceRegister>{DeviceRegister::DEROGATED_SETPOINT})
-      << "the comfort setpoint is not written";
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_AUTO) << "the card shows what the read found";
-  EXPECT_FLOAT_EQ(entity.target_temperature, 21.0F);
-  EXPECT_EQ(entity.publish_count_, published + 2) << "the read's state and the override's read-back";
-  EXPECT_EQ(std::vector<float>(entity.published_targets_.end() - 2, entity.published_targets_.end()),
-            (std::vector<float>{19.0F, 21.0F}))
-      << "no passing target: the comfort setpoint the card showed, then the override";
-}
-
-TEST(PlatformClimate, AHeaterThatNowRunsHeatTakesTheTargetAsTheComfortSetpointWhateverTheCardShowed) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  deliver_programme_readings(hub, [](IoDevice &r) {
-    test::store_reading(r, DeviceReading::MODE, RADIATOR_PROGRAMME);
-    test::store_reading(r, DeviceReading::SETPOINT, 19.0F);
-    test::store_reading(r, DeviceReading::TEMPERATURE_IN_FORCE, 17.0F);
-  });
-  ASSERT_EQ(entity.mode, CLIMATE_MODE_AUTO);
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, RADIATOR_HEAT)};
-  hub.after_plan = {{stores(DeviceRegister::COMFORT_SETPOINT, 21.0F)}};
-
-  perform_target(entity, 21.0F);
-
-  EXPECT_EQ(written(hub), std::vector<DeviceRegister>{DeviceRegister::COMFORT_SETPOINT});
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_HEAT) << "the card shows what the read found";
-  EXPECT_FLOAT_EQ(entity.target_temperature, 21.0F);
-}
-
-TEST(PlatformClimate, RadiatorInProgOrAutoShowsTheTemperatureInForceAndATargetIsAnOverride) {
-  for (const HeatingMode mode : {HeatingMode::PROG, HeatingMode::AUTO}) {
-    MockHubClimate hub;
-    IOHomeClimate entity = make_bound_climate(hub);
-    entity.setup();
-    hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, static_cast<int16_t>(mode))};
-    hub.after_plan = {{override_taken(21.5F)}};
-    deliver_programme_readings(hub, [mode](IoDevice &r) {
-      test::store_reading(r, DeviceReading::MODE, static_cast<int16_t>(mode));
-      test::store_reading(r, DeviceReading::SETPOINT, 19.0F);
-      test::store_reading(r, DeviceReading::TEMPERATURE_IN_FORCE, 17.0F);
-    });
-    EXPECT_EQ(entity.mode, CLIMATE_MODE_AUTO);
-    EXPECT_FLOAT_EQ(entity.target_temperature, 17.0F) << "the temperature in force, not the comfort setpoint";
-
-    perform_target(entity, 21.5F);
-
-    ASSERT_EQ(hub.plans.size(), 1u);
-    EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::DEROGATED_SETPOINT, 21.5F))
-        << "the comfort setpoint is not written";
-    EXPECT_TRUE(hub.plans[0].temporary_override);
-    EXPECT_TRUE(hub.plans[0].read_back) << "the override is read back";
-  }
-}
-
-TEST(PlatformClimate, TowelDryerTargetInAutoIsTheOverrideInAnEcoPeriodAndTheComfortSetpointInAComfortPeriodOrHeat) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_towel_climate(hub);
-  entity.setup();
-
-  struct Period {
-    float in_force_c;
-    int16_t level;
-    DeviceRegister written;
-  };
-  for (const Period &period : {Period{16.5F, heating_level::ECO, DeviceRegister::DEROGATED_SETPOINT},
-                               Period{20.0F, heating_level::COMFORT, DeviceRegister::COMFORT_SETPOINT}}) {
-    hub.plans.clear();
-    deliver_programme_readings(hub, [&period](IoDevice &r) {
-      test::store_programme_readings(r, TowelDryerMode::PROG, HeatingTemporaryState::NONE, period.in_force_c,
-                                     period.level);
-    });
-    hub.on_programme_state = {stores(DeviceRegister::TOWEL_MODE, DRYER_PROGRAMME),
-                              stores(DeviceRegister::TEMPORARY_STATE, NO_TIMED_RUN), level_is(period.level)};
-    hub.after_plan = {
-        {period.written == DeviceRegister::DEROGATED_SETPOINT ? override_taken(17.5F) : stores(period.written, 17.5F)}};
-    perform_target(entity, 17.5F);
-    ASSERT_EQ(hub.plans.size(), 1u) << "level " << period.level;
-    EXPECT_TRUE(is_register_write(hub.plans[0], period.written, 17.5F)) << "level " << period.level;
-    EXPECT_TRUE(hub.plans[0].read_back) << "the register written is the one read back";
-  }
-
-  hub.plans.clear();
-  hub.on_programme_state = {stores(DeviceRegister::TOWEL_MODE, DRYER_HEAT)};
-  hub.after_plan = {{stores(DeviceRegister::COMFORT_SETPOINT, 21.0F)}};
-  perform_target(entity, 21.0F);
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::COMFORT_SETPOINT, 21.0F))
-      << "heat: the target is the comfort temperature";
-}
-
-TEST(PlatformClimate, ATowelDryerTargetInAutoThatReportsNoPeriodWritesNothing) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_towel_climate(hub);
-  entity.setup();
-  deliver_programme_readings(hub, [](IoDevice &r) {
-    test::store_programme_readings(r, TowelDryerMode::PROG, HeatingTemporaryState::NONE, 16.5F, heating_level::ECO);
-  });
-  // The status read answers with no level.
-  hub.on_programme_state = {stores(DeviceRegister::TOWEL_MODE, DRYER_PROGRAMME),
-                            stores(DeviceRegister::TEMPORARY_STATE, NO_TIMED_RUN), level_is(-1)};
-  const int published = entity.publish_count_;
-
-  perform_target(entity, 21.0F);
-
-  EXPECT_TRUE(hub.plans.empty()) << "neither the override nor a comfort write is known to be right";
-  EXPECT_EQ(entity.publish_count_, published) << "the card stays as it was";
-}
-
-TEST(PlatformClimate, ARefusedOverrideShowsTheHeatersOwnTargetAtOnceInsteadOfTheTypedValue) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_towel_climate(hub);
-  entity.setup();
-  deliver_programme_readings(hub, [](IoDevice &r) {
-    test::store_programme_readings(r, TowelDryerMode::PROG, HeatingTemporaryState::NONE, 16.5F, heating_level::ECO);
-  });
-  hub.on_programme_state = {stores(DeviceRegister::TOWEL_MODE, DRYER_PROGRAMME),
-                            stores(DeviceRegister::TEMPORARY_STATE, NO_TIMED_RUN), level_is(heating_level::ECO)};
-  // Acknowledged, reads back as none: the read-back of 0 leaves the temperature in force alone
-  // (HeaterController AnOverrideReadBackOfZeroLeavesTheTemperatureInForceAlone).
-  hub.after_plan = {{stores(DeviceRegister::DEROGATED_SETPOINT, 0.0F)}};
-  ASSERT_FLOAT_EQ(entity.target_temperature, 16.5F);
-  const int published = entity.publish_count_;
-
-  perform_target(entity, 21.0F);
-
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::DEROGATED_SETPOINT, 21.0F));
-  EXPECT_GT(entity.publish_count_, published) << "Home Assistant is told, so its card drops the typed value";
-  EXPECT_FLOAT_EQ(entity.published_targets_.back(), 16.5F) << "the heater's own target";
-  EXPECT_FLOAT_EQ(entity.target_temperature, 16.5F);
-}
-
-TEST(PlatformClimate, ADryerWhoseBoostEndedOrBeganSincethePollTakesTheTargetWhereTheHeaterNowSendsIt) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_towel_climate(hub);
-  entity.setup();
-
-  // The card shows a boost; the heater's timer has ended it.
-  deliver_programme_readings(hub, [](IoDevice &r) {
-    test::store_programme_readings(r, TowelDryerMode::PROG, HeatingTemporaryState::BOOST, NAN, heating_level::COMFORT);
-  });
-  ASSERT_TRUE(entity.preset.has_value());
-  ASSERT_EQ(*entity.preset, CLIMATE_PRESET_BOOST);
-  hub.on_programme_state = {stores(DeviceRegister::TOWEL_MODE, DRYER_PROGRAMME),
-                            stores(DeviceRegister::TEMPORARY_STATE, NO_TIMED_RUN), level_is(heating_level::ECO)};
-  hub.after_plan = {{override_taken(21.0F)}};
-  perform_target(entity, 21.0F);
-  EXPECT_EQ(written(hub), std::vector<DeviceRegister>{DeviceRegister::DEROGATED_SETPOINT});
-
-  // The card shows the programme; a boost has begun on the heater's panel.
-  hub.plans.clear();
-  deliver_programme_readings(hub, [](IoDevice &r) {
-    test::store_programme_readings(r, TowelDryerMode::PROG, HeatingTemporaryState::NONE, 17.0F, heating_level::COMFORT);
-  });
-  hub.on_programme_state = {stores(DeviceRegister::TOWEL_MODE, DRYER_PROGRAMME),
-                            stores(DeviceRegister::TEMPORARY_STATE, TIMED_BOOST)};
-  hub.after_plan = {{stores(DeviceRegister::COMFORT_SETPOINT, 21.0F)}};
-  perform_target(entity, 21.0F);
-  EXPECT_EQ(written(hub), std::vector<DeviceRegister>{DeviceRegister::COMFORT_SETPOINT});
-}
-
-TEST(PlatformClimate, RadiatorInHeatShowsAndWritesTheComfortSetpoint) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  deliver_readings(hub, [](IoDevice &r) {
-    test::store_reading(r, DeviceReading::MODE, RADIATOR_HEAT);
-    test::store_reading(r, DeviceReading::SETPOINT, 19.0F);
-  });
-  EXPECT_FLOAT_EQ(entity.target_temperature, 19.0F);
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, RADIATOR_HEAT)};
-  hub.after_plan = {{stores(DeviceRegister::COMFORT_SETPOINT, 21.0F)}};
-
-  perform_target(entity, 21.0F);
-
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::COMFORT_SETPOINT, 21.0F));
-}
-
-TEST(PlatformClimate, RadiatorWithoutATemperatureInForceTakesTheTargetAsTheComfortSetpointInAuto) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  IoDevice dev = *hub.get_device("ABC123");
-  test::store_reading(dev, DeviceReading::MODE, RADIATOR_PROGRAMME);
-  test::store_reading(dev, DeviceReading::SETPOINT, 19.0F);  // register 0x012A answered empty: no temperature in force
-  test::set_in_force_support(dev, InForceSupport::ABSENT);
-  hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
-  EXPECT_FLOAT_EQ(entity.target_temperature, 19.0F);
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, RADIATOR_PROGRAMME)};
-
-  perform_target(entity, 21.0F);
-
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::COMFORT_SETPOINT, 21.0F));
-}
-
-TEST(PlatformClimate, ATargetInAutoBeforeTheHeaterAnsweredTheTemperatureInForceAsksItAndWritesTheOverride) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, RADIATOR_PROGRAMME),
-                            in_force_is(InForceSupport::REPORTED, 17.0F)};
-  hub.after_plan = {{override_taken(21.0F)}};
-
-  perform_target(entity, 21.0F);  // nothing has been read since boot
-
-  EXPECT_EQ(written(hub), std::vector<DeviceRegister>{DeviceRegister::DEROGATED_SETPOINT});
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_AUTO);
-}
-
-TEST(PlatformClimate, ATargetInAutoOnAHeaterThatAnswersTheTemperatureInForceEmptyWritesTheComfortSetpoint) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, RADIATOR_PROGRAMME),
-                            in_force_is(InForceSupport::ABSENT)};
-
-  perform_target(entity, 21.0F);
-
-  EXPECT_EQ(written(hub), std::vector<DeviceRegister>{DeviceRegister::COMFORT_SETPOINT});
-}
-
-TEST(PlatformClimate, ASilentHeaterGetsNoTargetAndTheCardKeepsWhatItShowed) {
-  for (const bool towel : {false, true}) {
-    MockHubClimate hub;
-    IOHomeClimate entity = towel ? make_towel_climate(hub) : make_bound_climate(hub);
-    entity.setup();
-    if (towel) {
-      deliver_programme_readings(hub, [](IoDevice &r) {
-        test::store_programme_readings(r, TowelDryerMode::PROG, HeatingTemporaryState::NONE, 17.0F,
-                                       heating_level::COMFORT);
-      });
-    } else {
-      deliver_programme_readings(hub, [](IoDevice &r) {
-        test::store_reading(r, DeviceReading::MODE, RADIATOR_PROGRAMME);
-        test::store_reading(r, DeviceReading::SETPOINT, 19.0F);
-        test::store_reading(r, DeviceReading::TEMPERATURE_IN_FORCE, 17.0F);
-      });
-    }
-    const ClimateMode shown_mode = entity.mode;
-    const float shown_target = entity.target_temperature;
-    const int published = entity.publish_count_;
-    hub.programme_state_answer = false;  // the heater does not answer the read of its mode
-
-    perform_target(entity, 21.0F);
-
-    EXPECT_EQ(hub.programme_state_reads.size(), 1u) << "towel " << towel << ": asked once";
-    EXPECT_TRUE(hub.plans.empty()) << "no override and no comfort fallback";
-    EXPECT_EQ(entity.mode, shown_mode);
-    EXPECT_FLOAT_EQ(entity.target_temperature, shown_target);
-    EXPECT_EQ(entity.publish_count_, published);
-  }
-}
-
-TEST(PlatformClimate, AHeaterThatDoesNotAnswerTheTemperatureInForceGetsNoTarget) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  // The mode is answered, the temperature in force is not: it stays unknown.
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, RADIATOR_PROGRAMME)};
-
-  perform_target(entity, 21.0F);
-
-  EXPECT_TRUE(hub.plans.empty());
-}
-
-TEST(PlatformClimate, TheSameTargetGoesThroughOnceTheSilentHeaterAnswers) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  hub.programme_state_answer = false;
-  perform_target(entity, 21.0F);
-  ASSERT_TRUE(hub.plans.empty());
-
-  hub.programme_state_answer = true;
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, RADIATOR_HEAT)};
-  hub.after_plan = {{stores(DeviceRegister::COMFORT_SETPOINT, 21.0F)}};
-  perform_target(entity, 21.0F);
-
-  EXPECT_EQ(written(hub), std::vector<DeviceRegister>{DeviceRegister::COMFORT_SETPOINT});
-}
-
-namespace {
-
-/// Asks for `auto` and a target in one call.
-void perform_auto_and_target(IOHomeClimate &entity, float target_c) {
-  auto call = entity.make_call();
-  call.set_mode(CLIMATE_MODE_AUTO);
-  call.set_target_temperature(target_c);
-  call.perform();
-}
-
-}  // namespace
-
-TEST(PlatformClimate, AModeAndATargetInOneCallWriteTheModeThenAskTheHeaterBeforeTheTarget) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  deliver_radiator_in_heat(hub);
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, RADIATOR_PROGRAMME)};
-  // The mode write's read-back, then the override's.
-  hub.after_plan = {{stores(DeviceRegister::OPERATING_MODE, RADIATOR_PROGRAMME)}, {override_taken(21.0F)}};
-
-  perform_auto_and_target(entity, 21.0F);
-
-  EXPECT_EQ(written(hub),
-            (std::vector<DeviceRegister>{DeviceRegister::OPERATING_MODE, DeviceRegister::DEROGATED_SETPOINT}));
-  EXPECT_EQ(hub.programme_state_reads.size(), 1u) << "the read is for the target, not for the mode";
-}
-
-TEST(PlatformClimate, SwitchingToAutoShowsTheTemperatureInForceAsTheTarget) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  deliver_radiator_in_heat(hub);
-  ASSERT_FLOAT_EQ(entity.target_temperature, 19.0F);
-  // The mode's read-back, then one read of the temperature in force.
-  hub.after_plan = {
-      {stores(DeviceRegister::OPERATING_MODE, RADIATOR_PROGRAMME), in_force_is(InForceSupport::REPORTED, 17.5F)}};
-  const size_t published = entity.published_targets_.size();
-
-  perform_mode(entity, CLIMATE_MODE_AUTO);
-
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_AUTO);
-  EXPECT_FLOAT_EQ(entity.target_temperature, 17.5F) << "the temperature in force, not the comfort setpoint";
-  // The read-back's own publish shows the comfort setpoint for one step (the in-force read is a second
-  // exchange); the card then moves to the temperature in force. Nothing is published after it.
-  EXPECT_EQ(std::vector<float>(entity.published_targets_.begin() + static_cast<std::ptrdiff_t>(published),
-                               entity.published_targets_.end()),
-            (std::vector<float>{19.0F, 17.5F}));
-}
-
-TEST(PlatformClimate, AModeAndATargetInOneCallShowTheOverrideAfterTheTemperatureInForce) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  deliver_radiator_in_heat(hub);
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, RADIATOR_PROGRAMME)};
-  hub.after_plan = {
-      {stores(DeviceRegister::OPERATING_MODE, RADIATOR_PROGRAMME), in_force_is(InForceSupport::REPORTED, 17.5F)},
-      {override_taken(21.0F)}};
-  const size_t published = entity.published_targets_.size();
-
-  perform_auto_and_target(entity, 21.0F);
-
-  EXPECT_FLOAT_EQ(entity.target_temperature, 21.0F);
-  EXPECT_EQ(std::vector<float>(entity.published_targets_.begin() + static_cast<std::ptrdiff_t>(published),
-                               entity.published_targets_.end()),
-            (std::vector<float>{19.0F, 17.5F, 21.0F}))
-      << "the mode's read-back, the temperature in force, then the override's read-back";
-}
-
-TEST(PlatformClimate, AModeAndATargetInOneCallToASilentHeaterWriteOnlyTheMode) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  hub.programme_state_answer = false;
-
-  perform_auto_and_target(entity, 21.0F);
-
-  ASSERT_EQ(hub.plans.size(), 1u) << "the mode write is acknowledged, the target is not written";
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::AUTO)));
-  EXPECT_EQ(hub.programme_state_reads.size(), 1u);
-  EXPECT_TRUE(std::isnan(entity.target_temperature)) << "the refused target is not shown";
-}
-
-TEST(PlatformClimate, APresetAndATargetInOneCallAskTheHeaterBeforeTheTarget) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, RADIATOR_PROGRAMME),
-                            in_force_is(InForceSupport::REPORTED, 17.0F)};
-  hub.after_plan = {{stores(DeviceRegister::OPERATING_MODE, RADIATOR_PROGRAMME)}, {override_taken(21.0F)}};
-
-  auto call = entity.make_call();
-  call.set_preset(std::string("Program"));
-  call.set_target_temperature(21.0F);
-  call.perform();
-
-  EXPECT_EQ(written(hub),
-            (std::vector<DeviceRegister>{DeviceRegister::OPERATING_MODE, DeviceRegister::DEROGATED_SETPOINT}));
-  EXPECT_EQ(hub.programme_state_reads.size(), 1u);
-}
-
-TEST(PlatformClimate, AModeOrAPresetAloneNeverAsksTheHeater) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);
-  entity.setup();
-
-  perform_mode(entity, CLIMATE_MODE_HEAT);
-  auto preset = entity.make_call();
-  preset.set_preset(std::string("Auto"));
-  preset.perform();
-
-  EXPECT_TRUE(hub.programme_state_reads.empty());
-  EXPECT_EQ(hub.plans.size(), 2u);
-}
-
-TEST(PlatformClimate, AHeaterWithoutAProgrammeTakesATargetWithoutAnyRead) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub, DeviceType::HEATING_TEMPERATURE_INTERFACE, 0);
-  entity.setup();
-
-  perform_target(entity, 21.0F);
-
-  EXPECT_TRUE(hub.programme_state_reads.empty());
-  EXPECT_EQ(hub.plans.size(), 1u);
-}
-
-TEST(PlatformClimate, TowelDryerComfortAndEcoAreNoPresetAndSendNothing) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_towel_climate(hub);
-  entity.setup();
-  deliver_readings(hub, [](IoDevice &r) {
-    test::store_programme_readings(r, TowelDryerMode::PROG, HeatingTemporaryState::NONE, 16.5F, heating_level::ECO);
-  });
-  const int published = entity.publish_count_;
-
-  perform_preset(entity, CLIMATE_PRESET_COMFORT);
-  perform_preset(entity, CLIMATE_PRESET_ECO);
-
-  EXPECT_TRUE(hub.plans.empty()) << "no frame";
-  ASSERT_TRUE(entity.preset.has_value());
-  EXPECT_EQ(*entity.preset, CLIMATE_PRESET_NONE);
-  EXPECT_EQ(entity.publish_count_, published);
-}
-
-TEST(PlatformClimate, TowelDryerPresetNoneEndsTheBoost) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_towel_climate(hub);
-  entity.setup();
-  deliver_readings(hub, [](IoDevice &r) {
-    test::store_reading(r, DeviceReading::TOWEL_MODE, static_cast<int16_t>(TowelDryerMode::MANUAL));
-    test::store_reading(r, DeviceReading::TEMPORARY_STATE, static_cast<int16_t>(HeatingTemporaryState::BOOST));
-  });
-
-  perform_preset(entity, CLIMATE_PRESET_NONE);
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::TEMPORARY_STATE,
-                                static_cast<float>(HeatingTemporaryState::NONE)));
-}
-
 TEST(PlatformClimate, TowelDryerModeCommandKeepsTheCommandedBoost) {
   MockHubClimate hub;
   IOHomeClimate entity = make_towel_climate(hub);
   entity.setup();
 
   perform_preset(entity, CLIMATE_PRESET_BOOST);
+  accept_latest(hub);
   perform_mode(entity, CLIMATE_MODE_HEAT);
+  accept_latest(hub);
   EXPECT_EQ(entity.mode, CLIMATE_MODE_HEAT);
   ASSERT_TRUE(entity.preset.has_value());
   EXPECT_EQ(*entity.preset, CLIMATE_PRESET_BOOST) << "the boost lives in its own register";
@@ -1984,67 +961,576 @@ TEST(PlatformClimate, TowelDryerActionFollowsTheWorkingRateNotTheRegulator) {
   EXPECT_EQ(entity.action, CLIMATE_ACTION_OFF);
 }
 
-TEST(PlatformClimate, RadiatorIgnoresTheTowelRegistersAndTheNonePreset) {
-  MockHubClimate hub;
-  IOHomeClimate entity = make_bound_climate(hub);  // 52/1 without a model: the AGILIA radiator
-  entity.setup();
+// ========================================================================================
+// A call becomes one queued request; the card follows the hub's reports (ADR 0143)
+// ========================================================================================
 
-  deliver_readings(hub, [](IoDevice &r) {
-    test::store_reading(r, DeviceReading::MODE, static_cast<int16_t>(HeatingMode::MANUAL));
-    test::store_reading(r, DeviceReading::REGULATOR_STATE, static_cast<int16_t>(HeatingRegulatorState::STANDBY));
-    test::store_reading(r, DeviceReading::TOWEL_MODE, static_cast<int16_t>(TowelDryerMode::OFF));
-    test::store_reading(r, DeviceReading::TEMPORARY_STATE, static_cast<int16_t>(HeatingTemporaryState::BOOST));
-    test::store_reading(r, DeviceReading::WORKING_RATE, 100);
-  });
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_HEAT) << "the mode is register 0x0100";
-  EXPECT_EQ(entity.action, CLIMATE_ACTION_IDLE) << "the action is the regulator";
-  EXPECT_FALSE(entity.preset.has_value());
-  EXPECT_FALSE(entity.has_custom_preset());
+namespace {
 
-  perform_preset(entity, CLIMATE_PRESET_NONE);
-  perform_preset(entity, CLIMATE_PRESET_BOOST);
-  EXPECT_TRUE(hub.plans.empty()) << "the radiator offers neither";
-
-  perform_mode(entity, CLIMATE_MODE_OFF);
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::OFF)));
+/// The request of one call has these steps, in this order: the kinds of the HeatingWriteRequests it carries.
+std::vector<HeatingWriteKind> step_kinds(const MockHubClimate &hub, uint32_t ticket) {
+  std::vector<HeatingWriteKind> kinds;
+  for (size_t i = 0; i < hub.heater_writes.at(ticket - 1).steps.size(); ++i)
+    kinds.push_back(hub.request_of(ticket, i).kind);
+  return kinds;
 }
 
-TEST(PlatformClimate, RadiatorProgramPresetComesFromTheModeRegister) {
+/// The values the card published, from @p first on.
+std::vector<float> published_since(const IOHomeClimate &entity, size_t first) {
+  return std::vector<float>(entity.published_targets_.begin() + static_cast<std::ptrdiff_t>(first),
+                            entity.published_targets_.end());
+}
+
+}  // namespace
+
+TEST(PlatformClimateRequest, ACallQueuesOneRequestAndTheEntityRunsNoRadioWorkOrChangesTheCard) {
   MockHubClimate hub;
   IOHomeClimate entity = make_bound_climate(hub);
   entity.setup();
 
-  perform_custom_preset(entity, "Program");
-  ASSERT_EQ(hub.plans.size(), 1u);
-  EXPECT_TRUE(is_register_write(hub.plans[0], DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::PROG)));
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_AUTO) << "a commanded preset shows through the mode table";
-  EXPECT_EQ(entity.get_custom_preset(), "Program");
+  auto call = entity.make_call();
+  call.set_mode(CLIMATE_MODE_HEAT);
+  call.set_target_temperature(21.0F);
+  call.perform();
+
+  ASSERT_EQ(hub.heater_writes.size(), 1u) << "one call is one request";
+  EXPECT_EQ(hub.heater_writes[0].device_id, "ABC123");
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF) << "a commanded value shows only once the heater accepted it";
+  EXPECT_TRUE(std::isnan(entity.target_temperature));
+  EXPECT_EQ(entity.publish_count_, 0);
 }
 
-TEST(PlatformClimate, EveryWriteIsOnePlanHandedToTheHubAndARefusedRequestHandsNoneOver) {
+TEST(PlatformClimateRequest, EveryHvacModeBecomesAModeStepAndAModeNoProfileOffersQueuesNothing) {
   MockHubClimate hub;
   IOHomeClimate entity = make_bound_climate(hub);
   entity.setup();
 
-  // The read before the target finds heat; the first write's read-back too (HeaterController
-  // ATargetOnAProgrammeHeaterSendsTheSameExchangesEveryTimeWhateverTheStoredReadingsSay,
-  // APlannedRegisterWriteSendsItsBytesAppliesTheHookThenReadsBack).
-  hub.on_programme_state = {stores(DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::MANUAL))};
-  hub.after_plan = {{stores(DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::MANUAL))}};
+  for (const auto &[mode, hvac] :
+       {std::pair{CLIMATE_MODE_HEAT, HeatingHvacMode::HEAT}, std::pair{CLIMATE_MODE_AUTO, HeatingHvacMode::AUTO},
+        std::pair{CLIMATE_MODE_OFF, HeatingHvacMode::OFF}}) {
+    perform_mode(entity, mode);
+    ASSERT_FALSE(hub.heater_writes.empty());
+    const uint32_t ticket = static_cast<uint32_t>(hub.heater_writes.size());
+    EXPECT_EQ(step_kinds(hub, ticket), std::vector<HeatingWriteKind>{HeatingWriteKind::MODE});
+    EXPECT_EQ(hub.request_of(ticket, 0).hvac, hvac);
+  }
+  const size_t queued = hub.heater_writes.size();
+
+  perform_mode(entity, CLIMATE_MODE_COOL);  // no profile mode
+
+  EXPECT_EQ(hub.heater_writes.size(), queued);
+}
+
+TEST(PlatformClimateRequest, AModeStepCarriesTheTargetTheCardShowsAtTheMomentOfTheCall) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_thermostat(hub);
+  entity.setup();
+  deliver_readings(hub, [](IoDevice &r) { test::store_reading(r, DeviceReading::STATUS_SETPOINT, 20.5F); });
 
   perform_mode(entity, CLIMATE_MODE_HEAT);
-  auto target = entity.make_call();
-  target.set_target_temperature(20.5F);
-  target.perform();
-  perform_custom_preset(entity, "Program");
 
-  ASSERT_EQ(hub.plans.size(), 3u) << "each write reaches the hub as one plan";
-  EXPECT_EQ(hub.plans[0].register_fn, DeviceRegister::OPERATING_MODE);
-  EXPECT_EQ(hub.plans[1].register_fn, DeviceRegister::COMFORT_SETPOINT);
-  EXPECT_EQ(hub.plans[2].register_fn, DeviceRegister::OPERATING_MODE);
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  EXPECT_FLOAT_EQ(hub.request_of(1, 0).shown_target_c, 20.5F) << "a mode that sends the target sends the shown one";
+}
 
-  perform_mode(entity, CLIMATE_MODE_COOL);
+TEST(PlatformClimateRequest, EveryStandardPresetBecomesAPresetStepWithItsId) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_level_climate(hub);
+  entity.setup();
+
+  const std::pair<ClimatePreset, HeatingPresetId> presets[] = {{CLIMATE_PRESET_AWAY, HeatingPresetId::AWAY},
+                                                               {CLIMATE_PRESET_ECO, HeatingPresetId::ECO},
+                                                               {CLIMATE_PRESET_COMFORT, HeatingPresetId::COMFORT},
+                                                               {CLIMATE_PRESET_BOOST, HeatingPresetId::BOOST}};
+  for (const auto &[preset, id] : presets) {
+    perform_preset(entity, preset);
+    const uint32_t ticket = static_cast<uint32_t>(hub.heater_writes.size());
+    EXPECT_EQ(step_kinds(hub, ticket), std::vector<HeatingWriteKind>{HeatingWriteKind::PRESET});
+    EXPECT_EQ(hub.request_of(ticket, 0).preset, id);
+  }
+  EXPECT_EQ(hub.heater_writes.size(), 4u);
+}
+
+TEST(PlatformClimateRequest, ACustomPresetStepCarriesTheProfilesOwnNameWhichOutlivesTheCall) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_level_climate(hub);
+  entity.setup();
+  {
+    const std::string text = "Comfort -1";  // the call's text goes out of scope with this block
+    auto call = entity.make_call();
+    call.set_preset(text);
+    call.perform();
+  }
+
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  const HeatingWriteRequest &request = hub.request_of(1, 0);
+  EXPECT_EQ(request.preset, HeatingPresetId::CUSTOM);
+  const HeatingProfile *profile = find_heating_profile(DeviceType::ELECTRICAL_HEATER, 0, DeviceModel::NONE);
+  ASSERT_NE(profile, nullptr);
+  const bool is_profiles_entry = std::ranges::any_of(
+      profile->presets, [&](const HeatingPresetEntry &entry) { return entry.custom_name == request.custom_name; });
+  EXPECT_TRUE(is_profiles_entry) << "the pointer is the profile's, not the call's";
+  EXPECT_STREQ(request.custom_name, "Comfort -1");
+}
+
+TEST(PlatformClimateRequest, ACustomPresetTheProfileDoesNotOfferQueuesNothing) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_level_climate(hub);
+  entity.setup();
+
+  perform_custom_preset(entity, "Secured");  // shown by the level sensor, never selectable on a plain heater
+  perform_custom_preset(entity, "Drying");   // a towel dryer's
+
+  EXPECT_TRUE(hub.heater_writes.empty());
+  EXPECT_FALSE(entity.has_custom_preset());
+}
+
+TEST(PlatformClimateRequest, ATargetBecomesATargetStepEvenOnAHeaterWithNoSetpoint) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_level_climate(hub);
+  entity.setup();
+
+  perform_target(entity, 21.0F);
+
+  // The heater controller judges what a target can become, and logs why not; the entity only asks.
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  EXPECT_EQ(step_kinds(hub, 1), std::vector<HeatingWriteKind>{HeatingWriteKind::TARGET});
+  EXPECT_FLOAT_EQ(hub.request_of(1, 0).target_c, 21.0F);
+}
+
+TEST(PlatformClimateRequest, ACallWithAllFourFieldsQueuesTheStepsInTheOrderModeCustomPresetPresetTarget) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+  deliver_radiator_in_heat(hub);
+
+  auto call = entity.make_call();
+  call.set_target_temperature(21.0F);  // set first on purpose: the order is the entity's, not the call's
+  call.set_preset(CLIMATE_PRESET_ECO);
+  call.set_preset(std::string("Auto"));
+  call.set_mode(CLIMATE_MODE_HEAT);
+  call.perform();
+
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  EXPECT_EQ(step_kinds(hub, 1), (std::vector<HeatingWriteKind>{HeatingWriteKind::MODE, HeatingWriteKind::PRESET,
+                                                               HeatingWriteKind::PRESET, HeatingWriteKind::TARGET}));
+  EXPECT_EQ(hub.request_of(1, 1).preset, HeatingPresetId::CUSTOM) << "the custom preset comes before the preset";
+  EXPECT_EQ(hub.request_of(1, 2).preset, HeatingPresetId::ECO);
+  EXPECT_FLOAT_EQ(hub.request_of(1, 0).shown_target_c, 19.0F);
+}
+
+TEST(PlatformClimateRequest, ACallWithNothingToWriteQueuesNothing) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+
+  entity.make_call().perform();
+
+  EXPECT_TRUE(hub.heater_writes.empty());
+}
+
+TEST(PlatformClimateRequest, ATypeNotKnownYetQueuesNothing) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub, DeviceType::UNKNOWN, 0);
+  entity.setup();
+
+  perform_mode(entity, CLIMATE_MODE_HEAT);
+
+  EXPECT_TRUE(hub.heater_writes.empty());
+  EXPECT_EQ(supported_modes(entity.traits()), std::vector<ClimateMode>{CLIMATE_MODE_OFF})
+      << "the one mode every heater has";
+}
+
+TEST(PlatformClimateRequest, TheYamlRangeReachesTheDeviceRecordTheHeaterControllerPlansFrom) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_thermostat(hub);
+  entity.set_temperature_range(10.0F, 25.0F);
+  entity.setup();
+
+  EXPECT_EQ(hub.temperature_ranges, (std::vector<std::pair<float, float>>{{10.0F, 25.0F}}));
+
+  MockHubClimate other;
+  IOHomeClimate without = make_thermostat(other);
+  without.setup();
+  EXPECT_TRUE(other.temperature_ranges.empty()) << "no YAML range: the record keeps the default";
+}
+
+TEST(PlatformClimateRequest, TheTwoStepsOfTwoCallsAreTwoRequestsAndTheEntityNeverQueuesFromAReport) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+
+  perform_mode(entity, CLIMATE_MODE_HEAT);
+  perform_target(entity, 20.0F);
+  ASSERT_EQ(hub.heater_writes.size(), 2u);
+  hub.run_accepted(1);
+  hub.run_accepted(2);
+
+  EXPECT_EQ(hub.heater_writes.size(), 2u) << "the reports of both requests queued nothing";
+}
+
+TEST(PlatformClimateReports, AnAcceptedModeShowsOnceTheHeaterAcceptedItAndPublishesOncePerCall) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+
+  for (const auto mode : {CLIMATE_MODE_HEAT, CLIMATE_MODE_AUTO, CLIMATE_MODE_OFF}) {
+    perform_mode(entity, mode);
+    accept_latest(hub);
+    EXPECT_EQ(entity.mode, mode);
+  }
+
+  EXPECT_EQ(entity.publish_count_, 3);
+}
+
+TEST(PlatformClimateReports, AWriteTheHeaterDidNotAcceptShowsAndPublishesNothing) {
+  for (const HeaterWriteStepResult result :
+       {HeaterWriteStepResult::NOT_ACKNOWLEDGED, HeaterWriteStepResult::NOT_SENT}) {
+    MockHubClimate hub;
+    IOHomeClimate entity = make_bound_climate(hub);
+    entity.setup();
+    auto call = entity.make_call();
+    call.set_mode(CLIMATE_MODE_HEAT);
+    call.set_target_temperature(21.0F);
+    call.set_preset(std::string("Auto"));
+    call.perform();
+    ASSERT_EQ(hub.heater_writes[0].steps.size(), 3u);
+
+    for (size_t step = 0; step < 3; ++step)
+      hub.reject(1, step, result);
+    hub.finish(1);
+
+    EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF) << "state must not advance past a write that was not made";
+    EXPECT_TRUE(std::isnan(entity.target_temperature));
+    EXPECT_FALSE(entity.has_custom_preset());
+    EXPECT_EQ(entity.publish_count_, 0);
+  }
+}
+
+TEST(PlatformClimateReports, BeforeAnyReadAnAcceptedTargetShowsAndAnAcceptedPresetPublishesWithTheCommand) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+
+  auto call = entity.make_call();
+  call.set_preset(std::string("Auto"));
+  call.set_target_temperature(21.0F);
+  call.perform();
+  hub.run_accepted(1);
+
+  // Nothing has been read yet, so the commands stand in: auto, the Auto preset, the target.
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_AUTO);
+  EXPECT_EQ(entity.get_custom_preset(), "Auto");
+  EXPECT_FLOAT_EQ(entity.target_temperature, 21.0F);
+  EXPECT_EQ(entity.publish_count_, 1) << "one publish for the whole call";
+}
+
+TEST(PlatformClimateReports, ARequestDroppedWhileAnotherRunsLeavesThatOnesPublishToItsEnd) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+
+  auto call = entity.make_call();
+  call.set_preset(std::string("Auto"));
+  call.set_target_temperature(21.0F);
+  call.perform();                 // request 1
+  perform_target(entity, 22.0F);  // request 2
+  hub.accept(1, 0, hub.plan_of(1, 0));
+  // An automation on a state request 1 published queues request 3, which replaces request 2 in the hub's queue.
+  perform_target(entity, 23.0F);
+  hub.report_heater_write({.ticket = 2, .kind = HeaterWriteReportKind::DROPPED});
+
+  EXPECT_EQ(entity.publish_count_, 0) << "the dropped request showed nothing; request 1 is not over";
+  hub.accept(1, 1, hub.plan_of(1, 1));
+  hub.finish(1);
+  EXPECT_EQ(entity.publish_count_, 1) << "one publish for the whole of request 1, at its end";
+  EXPECT_FLOAT_EQ(entity.target_temperature, 21.0F);
+}
+
+TEST(PlatformClimateReports, AnAcceptedTargetOnACardWithAReadingShowsTheValueTheHeaterReadsBack) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+  deliver_radiator_in_heat(hub);
+  const int published = entity.publish_count_;
+
+  perform_target(entity, 20.5F);
+  EXPECT_FLOAT_EQ(entity.target_temperature, 19.0F) << "the command is not shown";
+  hub.accept(1, 0, hub.plan_of(1, 0), {stores(DeviceRegister::COMFORT_SETPOINT, 19.0F)});  // the heater held it at 19
+  hub.finish(1);
+
+  EXPECT_FLOAT_EQ(entity.target_temperature, 19.0F) << "what the heater reports, not what was commanded";
+  EXPECT_EQ(entity.publish_count_, published) << "the read-back changed nothing the card shows";
+
+  perform_target(entity, 22.0F);
+  hub.accept(2, 0, hub.plan_of(2, 0), {stores(DeviceRegister::COMFORT_SETPOINT, 22.0F)});
+  hub.finish(2);
+  EXPECT_FLOAT_EQ(entity.target_temperature, 22.0F);
+  EXPECT_EQ(entity.publish_count_, published + 1) << "one publish: the read-back's, not a second for the command";
+}
+
+TEST(PlatformClimateReports, AnAcceptedModeIsShownAsTheHeaterReadsItBack) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+
+  perform_mode(entity, CLIMATE_MODE_HEAT);
+  hub.accept(1, 0, hub.plan_of(1, 0), {stores(DeviceRegister::OPERATING_MODE, static_cast<float>(HeatingMode::AUTO))});
+  hub.finish(1);
+
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_AUTO) << "the heater says auto";
+  EXPECT_EQ(entity.publish_count_, 1);
+}
+
+TEST(PlatformClimateReports, AfterTheFirstReadAWriteWhoseReadBackGotNoAnswerShowsNothingNew) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+  deliver_readings(hub, [](IoDevice &r) {
+    test::store_reading(r, DeviceReading::MODE, static_cast<int16_t>(HeatingMode::MANUAL));
+    test::store_reading(r, DeviceReading::SETPOINT, 19.5F);
+  });
+  const int published = entity.publish_count_;
+
+  perform_target(entity, 22.0F);
+  accept_latest(hub);  // both acknowledged, neither read-back stores anything
+  perform_mode(entity, CLIMATE_MODE_AUTO);
+  accept_latest(hub);
+
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_HEAT) << "no prediction: the entity keeps the last observed mode";
+  EXPECT_FLOAT_EQ(entity.target_temperature, 19.5F);
+  EXPECT_EQ(entity.publish_count_, published);
+}
+
+TEST(PlatformClimateReports, AfterTheFirstReadAnAutomaticModePresetWaitsForTheReadBack) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+  deliver_readings(
+      hub, [](IoDevice &r) { test::store_reading(r, DeviceReading::MODE, static_cast<int16_t>(HeatingMode::PROG)); });
+  const int published = entity.publish_count_;
+
+  perform_custom_preset(entity, "Auto");
+  accept_latest(hub);
+
+  EXPECT_EQ(entity.get_custom_preset(), "Program") << "a read has succeeded: the card waits for the read-back";
+  EXPECT_EQ(entity.publish_count_, published);
+}
+
+TEST(PlatformClimateReports, AnOverrideTheHeaterTookShowsTheNewTargetOnceAfterItsReadBack) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+  deliver_programme_readings(hub, [](IoDevice &r) {
+    test::store_reading(r, DeviceReading::MODE, RADIATOR_PROGRAMME);
+    test::store_reading(r, DeviceReading::SETPOINT, 19.0F);
+    test::store_reading(r, DeviceReading::TEMPERATURE_IN_FORCE, 17.5F);
+  });
+  const size_t published = entity.published_targets_.size();
+
+  perform_target(entity, 21.0F);
+  hub.accept(1, 0, hub.plan_of(1, 0), {override_taken(21.0F)});
+  hub.finish(1);
+
+  EXPECT_FLOAT_EQ(entity.target_temperature, 21.0F);
+  EXPECT_EQ(published_since(entity, published), std::vector<float>{21.0F});
+}
+
+TEST(PlatformClimateReports, AHeaterThatNowRunsItsProgrammeShowsTheReadsStateThenTheOverrideWithNoPassingTarget) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+  deliver_radiator_in_heat(hub);  // the card shows heat
+  ASSERT_EQ(entity.mode, CLIMATE_MODE_HEAT);
+  ASSERT_FLOAT_EQ(entity.target_temperature, 19.0F);
+  const int published = entity.publish_count_;
+
+  perform_target(entity, 21.0F);
+  // The heater's panel switched it to its programme: the controller's read of what it runs stores that, then plans.
+  hub.store({stores(DeviceRegister::OPERATING_MODE, RADIATOR_PROGRAMME)});
+  const HeatingWritePlan plan = hub.plan_of(1, 0);
+  EXPECT_EQ(plan.register_fn, DeviceRegister::DEROGATED_SETPOINT) << "the comfort setpoint is not written";
+  hub.accept(1, 0, plan, {override_taken(21.0F)});
+  hub.finish(1);
+
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_AUTO) << "the card shows what the read found";
+  EXPECT_FLOAT_EQ(entity.target_temperature, 21.0F);
+  EXPECT_EQ(entity.publish_count_, published + 2) << "the read's state and the override's read-back";
+  EXPECT_EQ(published_since(entity, entity.published_targets_.size() - 2), (std::vector<float>{19.0F, 21.0F}))
+      << "no passing target: the comfort setpoint the card showed, then the override";
+}
+
+TEST(PlatformClimateReports, ACommandIsShownWithTheProfileItWasPlannedWithWhenTheRecordsKindDiffers) {
+  // The entity is declared as a radiator; the record now holds a heating-level heater (a pairing replaced its kind).
+  // The plan indexes the level heater's presets, which the radiator's two presets do not reach.
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+  hub.store({[](IoDevice &dev) { test::set_kind(dev, DeviceType::ELECTRICAL_HEATER, 0); }});
+
+  perform_preset(entity, CLIMATE_PRESET_BOOST);
+  const HeatingWritePlan plan = hub.plan_of(1, 0);
+  ASSERT_EQ(plan.kind, HeatingPlanKind::LEVEL);
+  ASSERT_GE(static_cast<size_t>(plan.preset_index),
+            find_heating_profile(DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::NONE)->presets.size());
+  hub.accept(1, 0, plan);
+  hub.finish(1);
+
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_HEAT) << "the level heater's boost heats";
+  EXPECT_FALSE(entity.preset.has_value()) << "a preset the entity's own profile does not have is not shown";
+}
+
+TEST(PlatformClimateReports, AnOverrideTheHeaterDidNotTakeShowsTheHeatersOwnTargetAtOnce) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_towel_climate(hub);
+  entity.setup();
+  deliver_programme_readings(hub, [](IoDevice &r) {
+    test::store_programme_readings(r, TowelDryerMode::PROG, HeatingTemporaryState::NONE, 16.5F, heating_level::ECO);
+  });
+  ASSERT_FLOAT_EQ(entity.target_temperature, 16.5F);
+  const int published = entity.publish_count_;
+
+  perform_target(entity, 21.0F);
+  // The heater acknowledged and reads back none: the read-back of 0 leaves the temperature in force alone
+  // (HeaterController AnOverrideReadBackOfZeroLeavesTheTemperatureInForceAlone).
+  HeatingWritePlan override_plan;
+  override_plan.kind = HeatingPlanKind::REGISTER;
+  override_plan.register_fn = DeviceRegister::DEROGATED_SETPOINT;
+  override_plan.register_value = 21.0F;
+  override_plan.temporary_override = true;
+  override_plan.read_back = true;
+  hub.accept(1, 0, override_plan, {stores(DeviceRegister::DEROGATED_SETPOINT, 0.0F)});
+
+  EXPECT_GT(entity.publish_count_, published) << "Home Assistant is told, so its card drops the typed value";
+  EXPECT_FLOAT_EQ(entity.published_targets_.back(), 16.5F) << "the heater's own target";
+  EXPECT_FLOAT_EQ(entity.target_temperature, 16.5F);
+  const int after_over = entity.publish_count_;
+  hub.finish(1);
+  EXPECT_EQ(entity.publish_count_, after_over) << "the request is over, and nothing else advanced";
+}
+
+TEST(PlatformClimateReports, AModeAndATargetInOneCallShowTheModesReadBackThenTheOverrideAndPublishTheCardOnEachChange) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+  deliver_radiator_in_heat(hub);
+  const size_t published = entity.published_targets_.size();
+
+  auto call = entity.make_call();
+  call.set_mode(CLIMATE_MODE_AUTO);
+  call.set_target_temperature(21.0F);
+  call.perform();
+  ASSERT_EQ(hub.heater_writes[0].steps.size(), 2u);
+  // The mode's read-back, then the read of the temperature in force; then the controller reads what the heater runs
+  // and plans the override, whose read-back brings the new value in force
+  // (HeaterController AModeAndATargetInOneCallReadTheTemperatureInForceOnceAndTheModeAgainBeforeTheTarget).
+  hub.accept(
+      1, 0, hub.plan_of(1, 0),
+      {stores(DeviceRegister::OPERATING_MODE, RADIATOR_PROGRAMME), in_force_is(InForceSupport::REPORTED, 17.5F)});
+  hub.accept(1, 1, hub.plan_of(1, 1), {override_taken(21.0F)});
+  hub.finish(1);
+
+  EXPECT_FLOAT_EQ(entity.target_temperature, 21.0F);
+  EXPECT_EQ(published_since(entity, published), (std::vector<float>{19.0F, 17.5F, 21.0F}))
+      << "the mode's read-back, the temperature in force, then the override's read-back";
+}
+
+TEST(PlatformClimateReports, AStepThatWasNotSentLeavesTheCardAndTheOtherStepsOfTheCallAlone) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+
+  auto call = entity.make_call();
+  call.set_mode(CLIMATE_MODE_AUTO);
+  call.set_target_temperature(21.0F);
+  call.perform();
+  // A silent heater: the target is planned as no write, which the controller logged; the mode was written.
+  hub.accept(1, 0, hub.plan_of(1, 0));
+  hub.reject(1, 1, HeaterWriteStepResult::NOT_SENT);
+  hub.finish(1);
+
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_AUTO);
+  EXPECT_TRUE(std::isnan(entity.target_temperature)) << "the target that was not written is not shown";
+}
+
+TEST(PlatformClimateReports, ARequestAnotherReplacedInTheQueueShowsAndPublishesNothing) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+
+  perform_mode(entity, CLIMATE_MODE_HEAT);
+  hub.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DROPPED});
+
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF);
+  EXPECT_EQ(entity.publish_count_, 0);
+}
+
+TEST(PlatformClimateReports, AReportOfAnotherEntitysRequestChangesNothing) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_bound_climate(hub);
+  entity.setup();
+  perform_mode(entity, CLIMATE_MODE_HEAT);
+
+  hub.report_heater_write({.ticket = 99, .kind = HeaterWriteReportKind::STEP, .step = hub.heater_writes[0].steps[0]});
+  hub.report_heater_write({.ticket = 99, .kind = HeaterWriteReportKind::DONE});
+
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF);
+  EXPECT_EQ(entity.publish_count_, 0);
+}
+
+TEST(PlatformClimateReports, ALevelPresetShowsAsTheReadBackWouldAndAFailedLevelWriteShowsNothing) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_level_climate(hub);
+  entity.setup();
+
+  perform_mode(entity, CLIMATE_MODE_HEAT);
+  hub.reject(1, 0);
+  hub.finish(1);
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF) << "a level the heater did not take is not shown";
+  EXPECT_EQ(entity.publish_count_, 0);
+
+  perform_mode(entity, CLIMATE_MODE_HEAT);
+  accept_latest(hub);
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_HEAT) << "the commanded mode stands in until a level has been read";
+  EXPECT_EQ(entity.publish_count_, 1);
+}
+
+TEST(PlatformClimateReports, AnAcceptedTemperatureWriteShowsTheCommandedTargetPresetAndModeUntilAReading) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_thermostat(hub);
+  entity.setup();
+
+  perform_target(entity, 20.0F);
+  accept_latest(hub);
+  EXPECT_FLOAT_EQ(entity.target_temperature, 20.0F) << "the commanded value stands in until a reading";
+
+  perform_custom_preset(entity, "Secured");
+  accept_latest(hub);
+  EXPECT_EQ(entity.get_custom_preset(), "Secured");
+
+  perform_mode(entity, CLIMATE_MODE_OFF);
+  accept_latest(hub);
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF);
+
+  perform_mode(entity, CLIMATE_MODE_HEAT);  // the card shows a target now, so heat is planned
+  accept_latest(hub);
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_HEAT);
+}
+
+TEST(PlatformClimateReports, ATowelDryerBoostAndDryingShowAsPresetsAndLeaveTheMode) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_towel_climate(hub);
+  entity.setup();
+  const ClimateMode before = entity.mode;
+
+  perform_preset(entity, CLIMATE_PRESET_BOOST);
+  accept_latest(hub);
+  ASSERT_TRUE(entity.preset.has_value());
+  EXPECT_EQ(*entity.preset, CLIMATE_PRESET_BOOST) << "shown until a read lands";
+  EXPECT_EQ(entity.mode, before) << "boost's value 1 is not a mode value";
+
   perform_custom_preset(entity, "Drying");
-  EXPECT_EQ(hub.plans.size(), 3u) << "a request the profile does not offer is never handed over";
+  accept_latest(hub);
+  EXPECT_EQ(entity.get_custom_preset(), "Drying");
+  EXPECT_NE(entity.mode, CLIMATE_MODE_AUTO) << "drying's value 2 is not PROG";
 }

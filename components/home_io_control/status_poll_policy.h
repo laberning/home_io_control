@@ -249,6 +249,20 @@ class StatusPollPolicy {
   /// Stop all polling for a device and reset failure counts. Preserves interval_ms.
   void clear(const std::string &device_id);
 
+  /// A device's tracking window and catch-up marks as they were, to put back with restore_tracking().
+  struct TrackingSnapshot {
+    std::optional<PollTracking> tracking;          ///< The device's entry; none when it had none.
+    bool state_unknown{false};                     ///< The next status read was a catch-up read.
+    std::optional<uint32_t> catchup_retry_due_ms;  ///< When its catch-up retry was due; none when none was armed.
+    bool catchup_retrying{false};                  ///< The catch-up read under way was the retry.
+  };
+  /// @param device_id The device.
+  /// @return What begin_tracking() or clear() would change about the device, as it is now.
+  [[nodiscard]] TrackingSnapshot snapshot_tracking(const std::string &device_id) const;
+  /// Put back what snapshot_tracking() returned for @p device_id: the window, the catch-up marks and the retry as
+  /// they were, so a command that began tracking and then did not go out leaves no trace.
+  void restore_tracking(const std::string &device_id, const TrackingSnapshot &snapshot);
+
   /// Decide what a status report that reads as moving means for the follow-up window.
   ///
   /// An open window is followed and its deadline stays: a later report never extends it. A window

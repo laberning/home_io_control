@@ -17,6 +17,7 @@
 
 #include "device_registry.h"
 #include "esphome/core/hal.h"
+#include "heater_write_request.h"
 #include "hub_events.h"
 #include "oneway_controller.h"
 #include "oneway_transmitter.h"
@@ -198,48 +199,35 @@ class HubDevicePort {
   ~HubDevicePort() = default;  ///< Protected and non-virtual: nothing deletes a hub through its port.
 };
 
-/// @brief What the climate and water heater entities and their controls need from the hub: read and
-/// write a heater's registers and drive a water heater's settings.
+/// @brief What the climate and water heater entities and their controls need from the hub: ask for a heater's
+/// registers or a water heater's values to be written, follow the write, and read or record the facts of a card.
 /// @ingroup hioc_hub
 ///
-/// The register and water heater calls run radio exchanges and block the main loop until the exchange
-/// ends; entities call them from their control handlers, and each returns whether the device accepted the
-/// request. set_device_temperature_range() only records a setting and sends nothing.
+/// No method runs radio work (ADR 0143). A heater write is queued like any other device command: queue_heater_write()
+/// returns at once and the hub runs the request when the radio is free, reporting each step and the end with the ticket
+/// it returned and the request's origin (add_heater_write_report_callback()), so an entity never blocks on the radio
+/// and cannot open an exchange of its own. A climate entity queues what the user asked for and the hub's heater
+/// controller reads what the heater runs, plans and writes. The water heater's card facts (water_heater_target_range(),
+/// water_heater_target_step(), water_heater_mode_name()), set_device_temperature_range() and enable_device_reading()
+/// only read or record a setting and send nothing.
 class HubHeatingPort {
  public:
-  /// @brief Run one heating function on a heater's register protocol: a write for a settable register, a
-  /// read for a read-only one.
-  /// @param device_id Hexadecimal node ID string.
-  /// @param fn Function to run.
-  /// @param value Value to write; ignored for a read.
-  /// @return True when the device accepted it.
-  virtual bool send_heating_command(const std::string &device_id, DeviceRegister fn, float value) = 0;
+  // === Queued writes ===
 
-  /// @brief Read one register of a heater and fold the decoded value into the device record.
-  /// @param device_id Hexadecimal node ID string.
-  /// @param fn Register to read.
-  /// @param[out] value_out Receives the decoded value on success; may be null.
-  /// @param max_tries Upper bound on read attempts.
-  /// @return True when the register was read.
-  virtual bool read_heating_register(const std::string &device_id, DeviceRegister fn, float *value_out,
-                                     uint8_t max_tries) = 0;
+  /// @brief Queue a write of a heater's registers or a water heater's values, run in order when the radio is free.
+  /// @details The write is a control operation: it runs ahead of waiting polls and the heater's waiting poll is kept.
+  ///          A newer request that writes every register, reading and climate field the device's last waiting request
+  ///          writes replaces it, and the replaced request is reported as dropped; any other request queues behind the
+  ///          waiting ones, so the writes of one device keep the order they were given in. A request for a device
+  ///          the hub does not know, or while the hub is not set up, still runs and reports its steps as not sent.
+  /// @param request The device, the steps and who queues it, see HeaterWriteRequest.
+  /// @return The request's ticket, never 0, carried by every HeaterWriteReport of it.
+  virtual uint32_t queue_heater_write(const HeaterWriteRequest &request) = 0;
 
-  /// @brief Send a planned climate write and read the register back.
-  /// @param device_id Hexadecimal node ID string.
-  /// @param plan The writes to send, in order.
-  /// @param on_accepted Called once the device accepted the write, before the read-back.
-  /// @return True when the write was accepted.
-  virtual bool execute_heating_plan(const std::string &device_id, const HeatingWritePlan &plan,
-                                    const std::function<void()> &on_accepted) = 0;
-
-  /// @brief Ask a heater with a programme what it runs: the first step of every target on it.
-  /// @details Reads the mode, the timed run on top of it where the profile has one and the programme runs, and
-  ///          the temperature in force while the heater has not answered it yet. The readings update the device
-  ///          record, so planning from it afterwards sees what the heater just said.
-  /// @param device_id Hexadecimal node ID string.
-  /// @return true when the heater answered the mode (and the timed run) with a value; false when it did not
-  ///         say what it runs, and for a device without a programme period.
-  virtual bool read_programme_state(const std::string &device_id) = 0;
+  /// @brief Subscribe to the reports of queued heater writes.
+  /// @param callback Called for every report of every request, from the main loop; a subscriber keeps the reports of
+  ///        the requests it queued (HeaterWriteReport::origin).
+  virtual void add_heater_write_report_callback(HeaterWriteReportFn callback) = 0;
 
   /// @brief Set the temperature range a heater's temperatures are encoded in.
   /// @param device_id Hexadecimal node ID string.
@@ -254,11 +242,7 @@ class HubHeatingPort {
   /// @param reading The reading; its registers (reading_polled_registers()) are read at every poll.
   virtual void enable_device_reading(const std::string &device_id, DeviceReading reading) = 0;
 
-  /// @brief Set a water heater's target temperature.
-  /// @param device_id Hexadecimal node ID string.
-  /// @param celsius Target in degrees Celsius.
-  /// @return True when the device accepted it.
-  virtual bool set_water_heater_target(const std::string &device_id, float celsius) = 0;
+  // === A water heater's card ===
 
   /// @brief The range a water heater's target is encoded over, which its card offers.
   /// @details The range of the heater's target row (ADR 0110), a fact of its model.
@@ -280,24 +264,6 @@ class HubHeatingPort {
   /// @param mode The mode.
   /// @return The name; nullptr for a mode the heater lacks and for an unknown device.
   [[nodiscard]] virtual const char *water_heater_mode_name(const std::string &device_id, DhwMode mode) const = 0;
-
-  /// @brief Set a water heater's operating mode.
-  /// @param device_id Hexadecimal node ID string.
-  /// @param mode Mode to select.
-  /// @return True when the device accepted it.
-  virtual bool set_water_heater_mode(const std::string &device_id, DhwMode mode) = 0;
-
-  /// @brief Start or end a water heater's boost.
-  /// @param device_id Hexadecimal node ID string.
-  /// @param on Desired state.
-  /// @return True when the device accepted it.
-  virtual bool set_water_heater_boost(const std::string &device_id, bool on) = 0;
-
-  /// @brief Start or end a water heater's away mode.
-  /// @param device_id Hexadecimal node ID string.
-  /// @param on Desired state.
-  /// @return True when the device accepted it.
-  virtual bool set_water_heater_away(const std::string &device_id, bool on) = 0;
 
  protected:
   HubHeatingPort() = default;

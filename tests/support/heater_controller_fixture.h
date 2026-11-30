@@ -135,7 +135,9 @@ class HeaterControllerFixture {
     HeaterControllerHub hub;
     hub.exchange = [this](const std::string &, const IoFrame &request, IoFrame &response, uint8_t max_tries) {
       const ExchangeOutcome outcome = engine.send_and_receive(request, response, FREQ_CH2, max_tries);
-      return outcome == ExchangeOutcome::SUCCESS_WITH_RESPONSE && response.cmd != CMD_ERROR_RESP;
+      return outcome == ExchangeOutcome::SUCCESS_WITH_RESPONSE && response.cmd != CMD_ERROR_RESP
+                 ? HeaterExchangeResult::REPLY
+                 : HeaterExchangeResult::NO_REPLY;
     };
     hub.execute = [this](const std::string &device_id, const char *action, const HeaterExecuteAcceptsFn &accepts,
                          const char *rejection_profile, const HeaterExecuteBuildFn &build, HeaterExecuteKind kind) {

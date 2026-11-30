@@ -1149,7 +1149,7 @@ TEST(HubOperations, TheReadBeforeATargetAsksTheModeThenTheTemperatureInForceOfAn
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x2A, 0xAF, 0x00});  // 17.5 C
   const size_t before = radio.get_sent_data().size();
 
-  EXPECT_TRUE(comp.read_programme_state("ABC123"));
+  EXPECT_TRUE(comp.heater_controller_.read_programme_state("ABC123"));
 
   EXPECT_EQ(sent_steps_since(radio, before), (std::vector<uint8_t>{0x00, 0x2A}));
   EXPECT_EQ(test::in_force_of(*dev), InForceSupport::REPORTED);
@@ -1165,7 +1165,7 @@ TEST(HubOperations, TheReadBeforeATargetMarksAHeaterThatAnswersTheTemperatureInF
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x00, static_cast<uint8_t>(HeatingMode::PROG)});
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x2A});  // answered, no value
 
-  EXPECT_TRUE(comp.read_programme_state("ABC123"));
+  EXPECT_TRUE(comp.heater_controller_.read_programme_state("ABC123"));
 
   EXPECT_EQ(test::in_force_of(*dev), InForceSupport::ABSENT);
   EXPECT_FALSE(heating_device_facts(dev, true).programme_runs);
@@ -1178,7 +1178,7 @@ TEST(HubOperations, TheReadBeforeATargetLeavesTheTemperatureInForceUnresolvedWhi
   IoDevice *dev = make_settled_radiator(comp, radio);
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x00, static_cast<uint8_t>(HeatingMode::PROG)});
 
-  EXPECT_TRUE(comp.read_programme_state("ABC123")) << "the mode was answered";  // 0x2A gets no reply
+  EXPECT_TRUE(comp.heater_controller_.read_programme_state("ABC123")) << "the mode was answered";  // 0x2A gets no reply
 
   EXPECT_EQ(test::in_force_of(*dev), InForceSupport::UNKNOWN);
   EXPECT_TRUE(heating_device_facts(dev, true).in_force_unresolved) << "the plan refuses a target";
@@ -1194,7 +1194,7 @@ TEST(HubOperations, TheReadBeforeATargetAsksOnlyTheModeInHeatOnceTheHeaterAnswer
     queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x00, static_cast<uint8_t>(HeatingMode::MANUAL)});
     const size_t before = radio.get_sent_data().size();
 
-    EXPECT_TRUE(comp.read_programme_state("ABC123"));
+    EXPECT_TRUE(comp.heater_controller_.read_programme_state("ABC123"));
 
     EXPECT_EQ(sent_steps_since(radio, before), std::vector<uint8_t>{0x00})
         << "heat: no programme runs, so no temperature in force is asked";
@@ -1207,7 +1207,7 @@ TEST(HubOperations, TheReadBeforeATargetAsksOnlyTheModeInHeatOnceTheHeaterAnswer
     queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x00, static_cast<uint8_t>(HeatingMode::PROG)});
     const size_t before = radio.get_sent_data().size();
 
-    EXPECT_TRUE(comp.read_programme_state("ABC123"));
+    EXPECT_TRUE(comp.heater_controller_.read_programme_state("ABC123"));
 
     EXPECT_EQ(sent_steps_since(radio, before), std::vector<uint8_t>{0x00})
         << "the programme runs and the heater has answered: the poll refreshes the value";

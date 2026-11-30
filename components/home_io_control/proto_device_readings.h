@@ -355,7 +355,9 @@ struct ValueRounding {
 
 /// @brief How a reading's value is written (ADR 0110): where it goes and what must hold for it to be sent.
 /// @details The value is encoded by the form of the row's read side or of the register, never by a copy of it. After a
-///          write the hub reads the row's read side again.
+///          write the hub reads the row's read side again, then the read side of each reading the write names in
+///          @ref changes, each the way that reading's own row says (ADR 0142): the write side carries no read-back
+///          of its own.
 struct ValueWrite {
   ValueWriteTarget target;                         ///< Where the value goes.
   std::optional<WriteGuard> guard = std::nullopt;  ///< When the write may be sent; none: always.
@@ -363,6 +365,12 @@ struct ValueWrite {
   /// what the before-write set up.
   std::optional<FixedRegisterWrite> before = std::nullopt;
   ValueRounding rounding{};  ///< What a value between the steps of the target becomes.
+  /// The other readings of the same device this write changes, read after the row's own read side once the write is
+  /// accepted (a water heater's mode decides its target: it chooses its own in automatic mode and holds its manual one
+  /// otherwise). Each is a reading with a read side on the device; a reading the device's capabilities give no row, or
+  /// that has no source the hub can read on request, is skipped. Empty: the write changes nothing else.
+  // The initializer keeps -Wmissing-field-initializers quiet for every row that names nothing.
+  std::span<const DeviceReading> changes{};  // NOLINT(readability-redundant-member-init)
 };
 
 /// @brief One row of the reading table.
@@ -655,6 +663,23 @@ struct ValueWritePlan {
 /// @param value The value in the reading's natural units (degrees, a mode number, a flag).
 /// @return The plan; refusal is NONE when the value is to be sent.
 [[nodiscard]] ValueWritePlan plan_value_write(const IoDevice &dev, const DeviceReadingRow &row, float value);
+
+/// @brief Why a water heater takes no target now.
+enum class WaterHeaterTargetRefusal : uint8_t {
+  NONE,            ///< The heater takes a target.
+  AWAY,            ///< Away: the heater holds no target then.
+  AUTOMATIC_MODE,  ///< The heater's automatic mode: it chooses its own target.
+};
+
+/// @brief Whether a water heater takes a target now.
+/// @details A target is not sent while away, and not while the heater holds its automatic mode, where it chooses its
+///          own. Away is the request's own (@p request_away) when it has one, else the heater's away reading; the
+///          mode is the heater's mode reading, so a request that changes the mode is judged after the heater's
+///          answer to it has been stored. A heater that has not been read yet takes a target.
+/// @param request_away Whether the request starts (true) or ends (false) away; nullopt when it says nothing about it.
+/// @param dev The water heater, with the readings stored so far.
+/// @return NONE when the target is sent, else the reason it is not.
+[[nodiscard]] WaterHeaterTargetRefusal water_heater_takes_target(std::optional<bool> request_away, const IoDevice &dev);
 
 /// @brief The values a row's write side takes, as its card shows them.
 /// @param row The row of the reading.

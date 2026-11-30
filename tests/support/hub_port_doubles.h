@@ -197,45 +197,73 @@ class DevicePortDouble : public HubDevicePort {
   std::deque<PendingOperation> queued_;
 };
 
-/// @brief Double of HubHeatingPort: records writes and plans, answers reads from a script.
+/// @brief Double of HubHeatingPort: records the queued write requests.
+///
+/// A queued request gets the next ticket (1, 2, ...) and is only recorded; the test plays the hub's side with
+/// finish_heater_write(), report_heater_step(), report_heater_step_over() or report_heater_write(), which deliver
+/// HeaterWriteReports to the entities that subscribed.
 class HeatingPortDouble : public HubHeatingPort {
  public:
-  /// One register write the entity asked for.
-  struct Write {
-    std::string device_id;
-    DeviceRegister fn;
-    float value;
-  };
+  // === Queued writes ===
 
-  bool send_heating_command(const std::string &device_id, DeviceRegister fn, float value) override {
-    this->writes.push_back({device_id, fn, value});
-    return this->write_result && this->refused_writes.count(fn) == 0;
+  uint32_t queue_heater_write(const HeaterWriteRequest &request) override {
+    this->heater_writes.push_back(request);
+    return static_cast<uint32_t>(this->heater_writes.size());
+  }
+  void add_heater_write_report_callback(HeaterWriteReportFn callback) override {
+    this->heater_write_report_callbacks.push_back(std::move(callback));
   }
 
-  bool read_heating_register(const std::string &, DeviceRegister fn, float *value_out, uint8_t max_tries) override {
-    this->reads.push_back(fn);
-    this->read_tries.push_back(max_tries);
-    const auto reply = this->read_replies.find(fn);
-    if (reply == this->read_replies.end())
-      return false;
-    if (value_out != nullptr)
-      *value_out = reply->second;
-    return true;
+  /// Deliver one report to every subscriber, as the hub does. A report with no origin takes the origin of the queued
+  /// request its ticket names, as the hub's reports carry it; one with an origin is delivered as it is.
+  void report_heater_write(HeaterWriteReport report) const {
+    if (report.origin == nullptr && report.ticket >= 1 && report.ticket <= this->heater_writes.size())
+      report.origin = this->heater_writes[report.ticket - 1].origin;
+    for (const auto &callback : this->heater_write_report_callbacks)
+      callback(report);
   }
 
-  bool execute_heating_plan(const std::string &, const HeatingWritePlan &plan,
-                            const std::function<void()> &on_accepted) override {
-    this->plans.push_back(plan);
-    if (!this->write_result)
-      return false;
-    if (on_accepted)
-      on_accepted();
-    return true;
+  /// Deliver the report of one moment of one step of a queued request, carrying the step the request has at that
+  /// index.
+  /// @param ticket The request's ticket (1-based position in heater_writes).
+  /// @param step Index of the step.
+  /// @param kind STEP (the write was accepted or not) or STEP_OVER (after the read-back).
+  /// @param result How the step ended.
+  /// @param plan The plan the controller made, for a climate step.
+  void report_heater_moment(uint32_t ticket, size_t step, HeaterWriteReportKind kind,
+                            HeaterWriteStepResult result = HeaterWriteStepResult::ACCEPTED,
+                            const HeatingWritePlan &plan = {}) const {
+    this->report_heater_write({.ticket = ticket,
+                               .kind = kind,
+                               .step = this->heater_writes.at(ticket - 1).steps.at(step),
+                               .result = result,
+                               .plan = plan});
   }
 
-  bool read_programme_state(const std::string &device_id) override {
-    this->programme_state_reads.push_back(device_id);
-    return this->programme_state_answer;
+  /// Deliver the STEP report of one step of a queued request: its write was accepted or not.
+  void report_heater_step(uint32_t ticket, size_t step, HeaterWriteStepResult result = HeaterWriteStepResult::ACCEPTED,
+                          const HeatingWritePlan &plan = {}) const {
+    this->report_heater_moment(ticket, step, HeaterWriteReportKind::STEP, result, plan);
+  }
+
+  /// Deliver the STEP_OVER report of one step of a queued request: nothing more happens for it.
+  void report_heater_step_over(uint32_t ticket, size_t step,
+                               HeaterWriteStepResult result = HeaterWriteStepResult::ACCEPTED,
+                               const HeatingWritePlan &plan = {}) const {
+    this->report_heater_moment(ticket, step, HeaterWriteReportKind::STEP_OVER, result, plan);
+  }
+
+  /// Play the hub running a queued request: for each of @p results in order a STEP report and a STEP_OVER report, each
+  /// carrying the step the request has at that index, then DONE.
+  /// @param results How each step of the request ended.
+  /// @param request Which request, 1-based as its ticket; 0 (the default) is the latest.
+  void finish_heater_write(const std::vector<HeaterWriteStepResult> &results, uint32_t request = 0) const {
+    const uint32_t ticket = request != 0 ? request : static_cast<uint32_t>(this->heater_writes.size());
+    for (size_t step = 0; step < results.size(); ++step) {
+      this->report_heater_step(ticket, step, results[step]);
+      this->report_heater_step_over(ticket, step, results[step]);
+    }
+    this->report_heater_write({.ticket = ticket, .kind = HeaterWriteReportKind::DONE});
   }
 
   void set_device_temperature_range(const std::string &, float min_c, float max_c) override {
@@ -256,44 +284,17 @@ class HeatingPortDouble : public HubHeatingPort {
     return this->water_heater_mode_names != nullptr ? this->water_heater_mode_names(static_cast<uint8_t>(mode))
                                                     : nullptr;
   }
-  bool set_water_heater_target(const std::string &, float celsius) override {
-    this->water_heater_targets.push_back(celsius);
-    return this->write_result;
-  }
-  bool set_water_heater_mode(const std::string &, DhwMode mode) override {
-    this->water_heater_modes.push_back(mode);
-    return this->write_result;
-  }
-  bool set_water_heater_boost(const std::string &, bool on) override {
-    this->water_heater_boosts.push_back(on);
-    return this->write_result;
-  }
-  bool set_water_heater_away(const std::string &, bool on) override {
-    this->water_heater_aways.push_back(on);
-    return this->write_result;
-  }
 
-  std::vector<Write> writes;                                           ///< Register writes, in order.
-  std::vector<DeviceRegister> reads;                                   ///< Registers read, in order.
-  std::vector<uint8_t> read_tries;                                     ///< The attempt budget of each read.
-  std::vector<HeatingWritePlan> plans;                                 ///< Plans handed to execute_heating_plan().
-  std::vector<std::string> programme_state_reads;                      ///< Devices passed to read_programme_state().
+  std::vector<HeaterWriteRequest> heater_writes;  ///< The queued requests, oldest first; request n has ticket n + 1.
+  std::vector<HeaterWriteReportFn> heater_write_report_callbacks;      ///< The subscribers to the reports.
   std::vector<std::pair<float, float>> temperature_ranges;             ///< (min, max) pairs set.
   std::vector<std::pair<std::string, DeviceReading>> device_readings;  ///< (device, reading) asked to be read.
-  std::vector<float> water_heater_targets;
   /// The range the card offers; the Calypso's, which is the range of its target row.
   HeatingCardRange water_heater_range{DHW_TARGET_MIN_C, DHW_TARGET_MAX_C};
   /// The step the card offers, from the heater's target row; none for a target that takes any value, as the Calypso's.
   std::optional<float> water_heater_step{std::nullopt};
   /// The names of the heater's mode row; the Calypso's.
   const char *(*water_heater_mode_names)(uint8_t value) = dhw_mode_name;
-  std::vector<DhwMode> water_heater_modes;
-  std::vector<bool> water_heater_boosts;
-  std::vector<bool> water_heater_aways;
-  bool programme_state_answer{true};             ///< What read_programme_state() answers: the heater said what it runs.
-  bool write_result{true};                       ///< Whether the device accepts a write.
-  std::set<DeviceRegister> refused_writes;       ///< Registers refused on top of write_result.
-  std::map<DeviceRegister, float> read_replies;  ///< Value each register reads as; a missing one fails the read.
 };
 
 /// @brief Double of HubControlPort: records the calls and holds the registered callbacks.

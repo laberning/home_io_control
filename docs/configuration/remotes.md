@@ -207,6 +207,8 @@ What to know:
   hub did not hear stays wrong until the next flip.
 - **A wired switch sends nothing.** A Smoove Uno io wired to the motor puts no frame on the air, so the hub cannot
   hear its flips.
+- **A cover can show the lock.** With `automation_lock: true` a cover's [Automation Locked](cover.md#automation-lock)
+  sensor follows the flips of a switch in its `linked_remotes` and the motor's answers to moves at automation priority.
 
 Evidence: `tests/corpus/captures/oneway/somfy_smoove_am_oneway_switch_to_auto_sx1262.yaml`,
 `tests/corpus/captures/oneway/somfy_smoove_am_oneway_switch_to_manual_sx1262.yaml`,

@@ -49,6 +49,8 @@ inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_SEQUENCE = "oneway_set
 inline constexpr const char *MANAGEMENT_ACTION_HEATING_CONTROL = "heating_control";
 inline constexpr const char *MANAGEMENT_ACTION_PAIR_DEVICE = "pair_device";
 inline constexpr const char *MANAGEMENT_ACTION_PULL_KEY = "pull_key";
+inline constexpr const char *MANAGEMENT_ACTION_SET_POSITION_AUTOMATIC = "set_position_automatic";
+inline constexpr const char *MANAGEMENT_ACTION_SET_FAVORITE_POSITION = "set_favorite_position";
 
 /// The arguments of an action as received, in the order of its row's `arg_names`.
 using ManagementArgs = std::vector<std::string>;
@@ -103,6 +105,12 @@ class ManagementActions {
   /// need.
   [[nodiscard]] bool probes_enabled() const;
 
+  /// @brief Whether an operation started by run() is running and talks to the radio itself.
+  /// @details False between operations and while an operation is inside a call into the hub's own exchange path
+  ///          (call_hub_()), which marks the hub busy for each exchange it runs. The hub counts it in
+  ///          IOHomeControlComponent::radio_work_running().
+  [[nodiscard]] bool operation_owns_radio() const { return this->operation_running_ && !this->in_hub_call_; }
+
   /// @brief Start an action by name: the one way in for every caller.
   ///
   /// Looks the row up, checks the argument count, calls the operation and publishes the result once (log line, then
@@ -148,6 +156,25 @@ class ManagementActions {
   /// @return Same result as identify_device(); a refused `seconds` gives `success == false` and a message
   ///         naming the range.
   ManagementActionResult identify_device_for(const std::string &device_id, const std::string &seconds);
+
+  /// @brief Queue a position move at automation priority (level 7).
+  ///
+  /// The move an automation sends: a motor that something has locked at a higher priority (a wired A/M switch on M,
+  /// for example) refuses it with PRIORITY_LOCKED, the Active Issue sensor shows that, and an `Automation Locked`
+  /// sensor turns on. The cover entity's own moves keep the normal priority.
+  /// @param device_id Target cover's node ID.
+  /// @param position Percent open as Home Assistant counts it, "0" (closed) to "100" (open).
+  /// @return The action result.
+  ManagementActionResult set_position_automatic(const std::string &device_id, const std::string &position);
+
+  /// @brief Queue a write of a cover's favorite position.
+  ///
+  /// A cover recalls that position from a function button, such as the My button on a Somfy
+  /// remote. `verified` is never set, since the write is only queued here.
+  /// @param device_id Target device ID (hex string, case-insensitive).
+  /// @param position Percent open as Home Assistant counts it, "0" (closed) to "100" (open).
+  /// @return Structured result describing whether the write was queued.
+  ManagementActionResult set_favorite_position(const std::string &device_id, const std::string &position);
 
   /// @brief Move a registered cover device to fully open at elevated priority, intended to
   /// bypass wind/rain soft locks.
@@ -416,6 +443,21 @@ class ManagementActions {
   HubEvents &events_;
   IOHomeControlComponent *hub_;
   std::vector<ManagementActionRow> table_;  ///< The action table (actions()).
+  /// Run @p call, a call into the hub's own exchange path (a heater read or write, a name read, a recorded exchange).
+  /// The hub marks itself busy for every exchange there and refuses one that starts inside it, so while the call runs
+  /// the operation does not count as radio work itself: otherwise its own exchange would be refused as nested.
+  /// A second action asked for during the call is still refused (dispatch_() asks operation_running_).
+  /// @param call The call into the hub.
+  /// @return What @p call returns.
+  template<typename F> auto call_hub_(F &&call) {
+    const bool was_in_call = this->in_hub_call_;
+    this->in_hub_call_ = true;
+    auto result = call();
+    this->in_hub_call_ = was_in_call;
+    return result;
+  }
+
+  bool in_hub_call_{false};        ///< An operation is inside call_hub_().
   bool operation_running_{false};  ///< An operation started by run() has not returned yet (it may be mid-exchange).
   DiagnosticProbes probes_;        ///< The opt-in probes; the registration table routes the two probe actions here.
 };

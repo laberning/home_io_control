@@ -79,6 +79,20 @@ TEST(HubDeviceFeatures, GarageOpener5_58RefusesFiftyPercentWithoutTransmittingAn
       << "the optimistic target the entity applied is rolled back";
 }
 
+TEST(HubDeviceFeatures, GarageOpener5_58TakesOnlyOpenAndCloseAtAutomationPriorityToo) {
+  TestableComponent refused;
+  MockRadio refused_radio;
+  setup_kind(refused, refused_radio, DeviceType::GARAGE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY);
+  EXPECT_FALSE(refused.set_device_position_automatic("ABC123", 50));
+  EXPECT_TRUE(refused_radio.get_sent_data().empty()) << "no percent position at any priority";
+
+  TestableComponent closing;
+  MockRadio radio;
+  setup_kind(closing, radio, DeviceType::GARAGE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY);
+  closing.set_device_position_automatic("ABC123", 100);  // no reply queued: only the transmitted frame matters
+  EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0xE7, 0xC8, 0x00, 0x00, 0x00}));
+}
+
 TEST(HubDeviceFeatures, GarageOpener5_58SendsOpenCloseAndStopAsTheShortFrame) {
   for (const auto &[position, expected] :
        {std::pair<uint8_t, std::vector<uint8_t>>{0, OPEN_SHORT}, {100, CLOSE_SHORT}}) {

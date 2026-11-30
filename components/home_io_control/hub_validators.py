@@ -1137,6 +1137,8 @@ MANAGEMENT_ACTIONS = {
     "heating_control": (("device_id", "function", "value"), False),
     "pair_device": (("device_id",), False),
     "pull_key": (("controller_id",), False),
+    "set_position_automatic": (("device_id", "position"), False),
+    "set_favorite_position": (("device_id", "position"), False),
     "probe_device": (("device_id", "probe", "index"), True),
     "probe_sweep": (("device_id", "probe", "first_index", "last_index"), True),
 }

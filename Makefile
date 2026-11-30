@@ -4,6 +4,11 @@
 
 
 # === Recipe fragments (shared) ==========================================================
+# Every slow target (unit-test-asan, the firmware-test compiles, the fuzz runs) starts its heavy command through
+# scripts/slow-run.sh: one lock for the whole machine, so a second slow run (another terminal, checkout or project)
+# waits for the first instead of running beside it. See the script.
+SLOW_RUN := scripts/slow-run.sh
+
 # $1 is the full config-file stem (e.g., heltec-wifi-lora-32-v2, t3s3-lr1121).
 define compile_recipe
 	@file="$1.yaml"; \
@@ -146,7 +151,7 @@ define FUZZ_RUN
 	@mkdir -p build/fuzz/$(3) build/fuzz/corpus_$(1)
 	@$(PY) scripts/corpus/extract_fuzz_seeds.py $(2)
 	$(FUZZ_CXX) $(FUZZ_CXXFLAGS) $(4) -o build/fuzz/$(1)
-	./build/fuzz/$(1) -max_total_time=$(FUZZ_TIME) -print_final_stats=1 build/fuzz/corpus_$(1) build/fuzz/$(3)
+	$(SLOW_RUN) ./build/fuzz/$(1) -max_total_time=$(FUZZ_TIME) -print_final_stats=1 build/fuzz/corpus_$(1) build/fuzz/$(3)
 endef
 
 fuzz-frame: tools
@@ -266,6 +271,11 @@ private-path-check:
 	@python3 scripts/check-private-paths.py
 	@python3 scripts/check_private_paths_test.py
 
+# The machine-wide lock of the slow targets: its script against throwaway lock files. See scripts/slow-run.sh.
+slow-run-check:
+	@echo "Checking the slow-run lock..."
+	@python3 scripts/slow_run_test.py
+
 # Wipes config/tests/.esphome/build/<env>/ for every config/tests/test-*.yaml config (the ones
 # make clang-tidy / firmware-test / check build against), plus config/tests/.esphome/storage/
 # (per-config validated-YAML cache, keyed by config filename rather than device_name, so it's
@@ -309,6 +319,10 @@ FIRMWARE_TEST_EXCLUDED := test-esp32-lr1121-fwupdate.yaml
 FIRMWARE_TEST_CONFIGS ?= $(FIRMWARE_TEST_GROUP_1) $(FIRMWARE_TEST_GROUP_2)
 
 firmware-test: firmware-test-groups-check
+	@$(SLOW_RUN) $(MAKE) --no-print-directory firmware-test-run FIRMWARE_TEST_CONFIGS="$(FIRMWARE_TEST_CONFIGS)"
+
+# The compiles of firmware-test, which holds the slow-run lock around them.
+firmware-test-run:
 	@python3 scripts/check-build-cache.py --clean
 	@echo "Compiling test configurations in config/tests/"
 	@for name in $(FIRMWARE_TEST_CONFIGS); do \
@@ -359,7 +373,7 @@ firmware-test-minimum:
 	@cp config/tests/*.yaml $(ESPHOME_MIN_DIR)/tests/
 	@cp config/examples/*.yaml $(ESPHOME_MIN_DIR)/examples/  # the MQTT configs include ../examples/mqtt-actions.yaml
 	@sed -i -E '/^[[:space:]]*(relation|merge_warnings):/d' $(ESPHOME_MIN_DIR)/tests/*.yaml
-	@docker run --rm -v "$(CURDIR)/$(ESPHOME_MIN_DIR):/config" -v "$(CURDIR)/components:/config/components" \
+	@$(SLOW_RUN) docker run --rm -v "$(CURDIR)/$(ESPHOME_MIN_DIR):/config" -v "$(CURDIR)/components:/config/components" \
 		-e PLATFORMIO_CORE_DIR=/config/.pio ghcr.io/esphome/esphome:$(ESPHOME_MIN_VERSION) \
 		compile "/config/tests/$(ESPHOME_MIN_CONFIG)"
 
@@ -370,7 +384,7 @@ firmware-test-minimum:
 # been bitten once by uint32_t being `long` there).
 firmware-test-fwupdate:
 	@echo "=== Compiling test-esp32-lr1121-fwupdate.yaml (downloads firmware images) ==="
-	@docker compose run --rm esphome compile "/config/tests/test-esp32-lr1121-fwupdate.yaml"
+	@$(SLOW_RUN) docker compose run --rm esphome compile "/config/tests/test-esp32-lr1121-fwupdate.yaml"
 
 # === Unit test configuration ===================================================
 
@@ -588,7 +602,7 @@ ASAN_HOST_FLAGS := -fsanitize=address,undefined -fno-sanitize-recover=all -g -O1
 
 unit-test-asan: corpus-gen bridle-gen
 	@echo "Building Google Test unit tests for home_io_control (ASan/UBSan)..."
-	@$(MAKE) --no-print-directory -j$(shell nproc) \
+	@$(SLOW_RUN) $(MAKE) --no-print-directory -j$(shell nproc) \
 		HOST_VARIANT=asan HOST_EXTRA_FLAGS="$(ASAN_HOST_FLAGS)" host-run
 
 # Frame-log variant: a bridge build with `-DIOHOME_FRAME_LOG`, whose hold also takes the frame log's own lines (48).
@@ -684,7 +698,7 @@ doxygen:
 #   corpus-citation-check -> corpus-citation-check
 #   key-material-scan   -> key-material-scan
 #   private-path-check  -> private-path-check
-lint: format-check yamllint clang-tidy tuning-sync yaml-emitter-sync include-graph stub-sync board-pinout-sync corpus-validate bridle-check bridle-session-check docs-link-check corpus-citation-check docs-prose-check key-material-scan private-path-check
+lint: format-check yamllint clang-tidy tuning-sync yaml-emitter-sync include-graph stub-sync board-pinout-sync corpus-validate bridle-check bridle-session-check docs-link-check corpus-citation-check docs-prose-check key-material-scan private-path-check slow-run-check
 test: unit-test bridle-trace-check unit-test-asan py-test firmware-test
 check: lint test doxygen
 
@@ -700,10 +714,10 @@ test-unit: unit-test
 		docs-link-check corpus-citation-check \
 		include-graph stub-sync \
 		docs-prose-check \
-		key-material-scan private-path-check \
+		key-material-scan private-path-check slow-run-check \
 		fullstack fullstack-build fullstack-bin fullstack-run bridle-sessions-regen \
 		fuzz-frame fuzz-soft-phy fuzz-bridle-codec fuzz-io2g4-unwrap bridle-check bridle-session-check bridle-trace-check bridle-gen tools \
-		firmware-test firmware-test-group-1 firmware-test-group-2 firmware-test-groups-check firmware-test-minimum \
+		firmware-test firmware-test-run firmware-test-group-1 firmware-test-group-2 firmware-test-groups-check firmware-test-minimum \
 		unit-test unit-test-asan unit-test-framelog unit-test-noapi py-test host-run host-component-objs clean-host lint test check FORCE \
 		test-compile test-unit \
 		doxygen clean-docs clean-test-cache
