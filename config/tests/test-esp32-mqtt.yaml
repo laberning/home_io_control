@@ -1,60 +1,9 @@
 # ESP32 ESP-IDF test configuration with `mqtt:` next to `api:`, as a user of another home automation system
-# (FHEM, openHAB, ioBroker) runs the hub.
-#
-# With `mqtt:` loaded, ESPHome's schema of every entity kind adds an `mqtt_id`, so the entities the component creates
-# itself (companions, hub buttons and switches, tuning numbers and selects, one-way controller entities) must declare
-# that id too, or the build stops. common.yaml carries the platform entries with their companions; the hub block below
-# restates its flags and one-way controllers (a YAML merge key replaces a block wholesale) and adds the tuning controls.
-# The LR1121 update entities are not here (their images come from the network); the codegen test in
-# tests/python/run_tests.py generates them with the rest.
+# (FHEM, openHAB, ioBroker) runs the hub next to Home Assistant. It is test-esp32-mqtt-no-api.yaml with `api:` added;
+# that file carries the hub block and the reasons for it.
 substitutions:
   device_name: test-esp32-mqtt
 
-<<: !include common.yaml
+<<: !include test-esp32-mqtt-no-api.yaml
 
-esp32:
-  variant: esp32
-  framework:
-    type: esp-idf
-
-mqtt:
-  broker: 10.0.0.1
-
-home_io_control:
-  cs_pin: 18
-  rst_pin: 14
-  dio0_pin: 26
-  radio_type: sx1276
-  node_id: C0FFEE
-  system_key: 0123456789ABCDEF0123456789ABCDEF
-  accept_foreign_pairing: true
-  recover_oneway_key: true
-  scan_paired_devices_button: true
-  discover_and_pair_button: true
-  diagnostic_probes: true
-  tuning:
-    ui_controls: true
-  oneway_controllers:
-    # A cover with its buttons, and the enrollment button of a VELUX identity.
-    - id: awning_remote
-      io_device_type: vertical_exterior_awning
-      commands: [open, close, stop]
-      cover: "Awning Remote"
-    - id: velux_screen_remote
-      manufacturer: velux
-      io_device_type: vertical_exterior_awning
-      commands: [stop]
-      enrollment: true
-    # A dimmable light: the light state, its output and (where ESPHome has them) its gamma table.
-    - id: lamp_remote
-      io_device_type: light
-      commands: [open, close, stop]
-      light: "Lamp Remote"
-      dimmable: true
-    # An identity with no buttons still gets its Last 1W Command sensor.
-    - id: set_position_remote
-      node_id: A11CE0
-      system_key: FEDCBA98765432100123456789ABCDEF
-      manufacturer: somfy
-      io_device_type: roller_shutter
-      commands: []
+api:

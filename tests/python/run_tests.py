@@ -2664,6 +2664,7 @@ def validates(config):
 # =============================================================================================
 
 MQTT_TEST_CONFIG = REPO / "config" / "tests" / "test-esp32-mqtt.yaml"
+MQTT_NO_API_TEST_CONFIG = REPO / "config" / "tests" / "test-esp32-mqtt-no-api.yaml"
 
 
 def generated_main_cpp(config, workdir):
@@ -2689,6 +2690,14 @@ def generated_main_cpp(config, workdir):
     if result.returncode != 0:
         raise AssertionError(f"code generation failed:\n{(result.stdout + result.stderr)[-2500:]}")
     return next(Path(workdir).glob(".esphome/build/*/src/main.cpp")).read_text(encoding="utf-8")
+
+
+def generated_defines(workdir):
+    """The defines ESPHome generated for the build `generated_main_cpp()` made in `workdir`, as a set of names."""
+    import re
+
+    defines = next(Path(workdir).glob(".esphome/build/*/src/esphome/core/defines.h")).read_text(encoding="utf-8")
+    return set(re.findall(r"^#define (\w+)", defines, re.MULTILINE))
 
 
 # The entity kinds of the generated code that have no MQTT part in ESPHome. A reason is checked against ESPHome's own
@@ -2797,6 +2806,32 @@ def every_generated_entity_is_reported_over_mqtt_in_the_generated_code():
             assert_every_entity_reports_over_mqtt(main_cpp, label)
             for part in named_parts:
                 assert f"new({part}) mqtt::" in main_cpp, f"{label}: no MQTT part {part}"
+
+
+NATIVE_API_FLAGS = {"USE_API_USER_DEFINED_ACTIONS", "USE_API_CUSTOM_SERVICES", "USE_API_HOMEASSISTANT_SERVICES"}
+
+
+@case()
+def a_configuration_without_api_generates_code_that_reports_over_mqtt_without_the_native_api_flags():
+    """A hub configured with `mqtt:` and no `api:` generates code (every generated entity has its MQTT part, every
+    generated binary sensor reports its first value) and defines none of the native API flags, so the link to Home
+    Assistant compiles to its empty form; the same hub with `api:` gets USE_API and the three flags the link needs."""
+    import tempfile
+
+    from esphome import yaml_util
+
+    for label, path, expected_flags in (
+        ("without api:", MQTT_NO_API_TEST_CONFIG, set()),
+        ("with api:", MQTT_TEST_CONFIG, NATIVE_API_FLAGS | {"USE_API"}),
+    ):
+        with tempfile.TemporaryDirectory() as workdir:
+            config = yaml_util.load_yaml(path)
+            assert ("api" in config) == bool(expected_flags), f"{label}: {path.name} is not the config it should be"
+            main_cpp = generated_main_cpp(config, workdir)
+            assert_every_entity_reports_over_mqtt(main_cpp, label)
+            flags = generated_defines(workdir) & (NATIVE_API_FLAGS | {"USE_API"})
+            assert flags == expected_flags, f"{label}: native API defines {sorted(flags)}, expected {sorted(expected_flags)}"
+            assert ("api::" in main_cpp) == bool(expected_flags), f"{label}: the generated code and the config disagree on the API"
 
 
 @case()

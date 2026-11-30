@@ -336,9 +336,11 @@ cover:
     io_subtype: 0                                # from the log
 ```
 
-Home Assistant talks to the hub through `api:`, so the hub needs no MQTT. Keep `api:` in any case:
-the component does not build without it. A system other than Home Assistant reaches the hub
-through ESPHome's `mqtt:` block next to `api:`; see [Using the hub over MQTT](mqtt.md).
+Home Assistant talks to the hub through `api:`, so the hub needs no MQTT. `api:` is optional: a hub
+without it builds and runs, and a system other than Home Assistant reaches it through ESPHome's
+`mqtt:` block; see [Using the hub over MQTT](mqtt.md). Without `api:` the
+[hub actions](configuration/actions.md) and the remote-press events are not available, so the hub
+cannot pull a key, pair a device by its ID or rename one.
 
 ## Next steps
 

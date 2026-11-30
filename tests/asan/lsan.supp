@@ -1,6 +1,6 @@
 # LeakSanitizer suppressions for make unit-test-asan.
 #
-# ManagementActions::register_actions() (components/home_io_control/management_actions.cpp)
+# NativeApiLink::register_actions() (components/home_io_control/native_api_link.cpp)
 # registers native-API service descriptors with the ESPHome APIServer singleton once at
 # setup(), transferring ownership to it — the same register-once/own-forever pattern
 # ESPHome's own component APIs use throughout (e.g. api::APIServer::register_user_service()
@@ -8,7 +8,7 @@
 # operational sense; the host test binary does exit, so LeakSanitizer flags the still-reachable
 # allocations made during each test's register_actions() call. Narrowly scoped to that one
 # function rather than suppressed wholesale.
-leak:esphome::home_io_control::ManagementActions::register_actions
+leak:esphome::home_io_control::NativeApiLink::register_actions
 #
 # Lr1121FirmwareUpdateController::run_boot_time_bootloader_read() allocates the LR1121 updater once
 # at setup() and keeps it for the life of the firmware (every later bootloader/firmware action

@@ -1,6 +1,7 @@
 /// @file hub_ports_test.cpp
 /// @brief The hub provides the three entity ports (hub_ports.h) and the entities take them from it.
 
+#include "esphome/components/api/custom_api_device.h"
 #include "platform_companion_sensors.h"
 #include "platform_cover.h"
 #include "platform_hub_controls.h"
@@ -218,7 +219,7 @@ TEST(HubPorts, ScanPairedDevicesButtonRunsTheDualPassRollCall) {
   button.set_parent(&hub);
   button.press();
 
-  // Proves the press reached api_scan_paired_devices() -> scan_paired_devices(), which sweeps
+  // Proves the press reached run("scan_paired_devices") -> scan_paired_devices(), which sweeps
   // both power-class passes on all three channels — mirrors
   // HubManagement.ScanPairedDevicesSweepsBothPowerClasses in hub_management_test.cpp.
   ASSERT_EQ(radio.get_tx_configs().size(), 6u) << "one roll-call attempt per channel, per pass";

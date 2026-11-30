@@ -300,6 +300,7 @@ clean-test-cache:
 FIRMWARE_TEST_GROUP_1 := test-esp32-arduino.yaml test-esp32-esp-idf-tuning.yaml test-esp32-lr1121.yaml \
                          test-esp32-mqtt.yaml test-esp32c3-bridle-supermini.yaml
 FIRMWARE_TEST_GROUP_2 := test-esp32-bridle.yaml test-esp32-bridle-868.yaml test-esp32-esp-idf.yaml \
+                         test-esp32-mqtt-no-api.yaml \
                          test-esp32-sx1262-fem-xy16p35.yaml test-esp32-sx1262-fem.yaml
 FIRMWARE_TEST_EXCLUDED := test-esp32-lr1121-fwupdate.yaml
 
@@ -382,7 +383,10 @@ STUB_SRCS := tests/stubs/stubs.cpp tests/support/test_isolation.cpp tests/suppor
 
 # All test files (*_test.cpp), one directory per layer under tests/ (proto/, radio/, hub/, platform/,
 # oneway/, tuning/, corpus/, sync/, harness/). tests/fuzz/ holds libFuzzer targets, built separately.
-TEST_SRCS := $(sort $(shell find tests -name '*_test.cpp' -not -path 'tests/fuzz/*' -not -path 'tests/fullstack/*'))
+TEST_SRCS := $(sort $(shell find tests -name '*_test.cpp' -not -path 'tests/fuzz/*' -not -path 'tests/fullstack/*' -not -path 'tests/noapi/*'))
+
+# The tests that need a build without the native API (tests/noapi/) run in their own binary (unit-test-noapi).
+NOAPI_TEST_SRCS := $(sort $(wildcard tests/noapi/*_test.cpp))
 
 # The full-stack suite (tests/fullstack/) needs a simulator and is built and run by `make fullstack` on its own,
 # never into the unit-test binary.
@@ -399,9 +403,11 @@ INCLUDES := -Icomponents/home_io_control \
             -Itests/bridle \
             -Itests
 
-# Mirror the ESPHome API defines that the component injects during firmware codegen.
-# Without these, host builds silently compile out the rename-action registration path and
-# the associated unit tests only exercise a reduced slice of the recovered feature.
+# Mirror the ESPHome API defines (API_DEFINES): USE_API is what the api component defines when `api:` is configured and
+# the other three are what the hub's code generation adds next to it (__init__.py).
+# Without these, host builds silently compile native_api_link.cpp to its empty form and
+# the action and event tests only exercise a reduced slice of the feature. The noapi variant below
+# builds the component without them.
 # IOHOME_LR1121_FIRMWARE_UPDATE is normally only set when a YAML config has a
 # lr1121_firmware_update: block, but host tests need it unconditionally: without it,
 # COMPONENT_SRCS's wildcard picks up radio_lr1121_firmware_updater.cpp and lr1121_firmware_update_controller.cpp
@@ -417,9 +423,11 @@ INCLUDES := -Icomponents/home_io_control \
 # USE_WIFI is what ESPHome defines in a build with the wifi component: the hub reads its Wi-Fi channel behind it
 # (tests/include/esphome/components/wifi/wifi_component.h is the stub).
 HOST_HELD_LOG_LINES ?= 36
-UNIT_TEST_DEFINES := -DUSE_API_USER_DEFINED_ACTIONS \
+API_DEFINES := -DUSE_API \
+			 -DUSE_API_USER_DEFINED_ACTIONS \
 			 -DUSE_API_CUSTOM_SERVICES \
-			 -DUSE_API_HOMEASSISTANT_SERVICES \
+			 -DUSE_API_HOMEASSISTANT_SERVICES
+UNIT_TEST_DEFINES := $(API_DEFINES) \
 			 -DIOHOME_LR1121_FIRMWARE_UPDATE \
 			 -DIOHOME_LR1121_BOOTLOADER_UPDATE \
 			 -DIOHOME_BRIDLE \
@@ -485,7 +493,7 @@ corpus-gen:
 
 # --- Host unit-test build (incremental; objects mirror source paths) ---
 # HOST_VARIANT selects the object/binary tree; "asan" adds sanitizer flags (see unit-test-asan), "framelog" the frame
-# log (see unit-test-framelog).
+# log (see unit-test-framelog), "noapi" the build without the native API (see unit-test-noapi).
 HOST_VARIANT ?= default
 HOST_BUILD_DIR := build/host/$(HOST_VARIANT)
 HOST_OBJ_DIR := $(HOST_BUILD_DIR)/obj
@@ -570,6 +578,7 @@ unit-test: corpus-gen bridle-gen
 	@echo "Building Google Test unit tests for home_io_control (host-only)..."
 	@$(MAKE) --no-print-directory -j$(shell nproc) host-run
 	@$(MAKE) --no-print-directory -j$(shell nproc) $(FRAME_LOG_VARIANT) host-run
+	@$(MAKE) --no-print-directory -j$(shell nproc) $(NOAPI_VARIANT) host-run
 
 # ASan/UBSan variant: same sources and rules as unit-test, built into a fully separate object
 # tree (build/host/asan/) so the two variants never poison each other. Uninstrumented system
@@ -588,6 +597,16 @@ unit-test-asan: corpus-gen bridle-gen
 FRAME_LOG_TEST_SRCS := tests/radio/radio_bridle_test.cpp tests/hub/exchange_over_bridle_test.cpp
 FRAME_LOG_VARIANT := HOST_VARIANT=framelog HOST_HELD_LOG_LINES=48 HOST_EXTRA_FLAGS=-DIOHOME_FRAME_LOG \
 		     HOST_SRCS="$(COMPONENT_SRCS) $(STUB_SRCS) $(FRAME_LOG_TEST_SRCS)"
+
+# No-API variant: the whole component built without the native API (USE_API and its three companions undefined, as in a
+# configuration without `api:`), with the tests that cover what the link then does. The default variant has the API
+# defined, so only this binary shows that the hub and the management operations build without it and that
+# native_api_link.cpp compiles to its empty form.
+NOAPI_VARIANT := HOST_VARIANT=noapi API_DEFINES= HOST_SRCS="$(COMPONENT_SRCS) $(STUB_SRCS) $(NOAPI_TEST_SRCS)"
+
+unit-test-noapi: corpus-gen bridle-gen
+	@echo "Building Google Test unit tests for home_io_control (without the native API)..."
+	@$(MAKE) --no-print-directory -j$(shell nproc) $(NOAPI_VARIANT) host-run
 
 unit-test-framelog: corpus-gen bridle-gen
 	@echo "Building Google Test unit tests for home_io_control (frame log)..."
@@ -684,6 +703,6 @@ test-unit: unit-test
 		fullstack fullstack-build fullstack-bin fullstack-run bridle-sessions-regen \
 		fuzz-frame fuzz-soft-phy fuzz-bridle-codec fuzz-io2g4-unwrap bridle-check bridle-session-check bridle-trace-check bridle-gen tools \
 		firmware-test firmware-test-group-1 firmware-test-group-2 firmware-test-groups-check firmware-test-minimum \
-		unit-test unit-test-asan unit-test-framelog py-test host-run host-component-objs clean-host lint test check FORCE \
+		unit-test unit-test-asan unit-test-framelog unit-test-noapi py-test host-run host-component-objs clean-host lint test check FORCE \
 		test-compile test-unit \
 		doxygen clean-docs clean-test-cache

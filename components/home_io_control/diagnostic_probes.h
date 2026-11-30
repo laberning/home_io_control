@@ -7,7 +7,7 @@
 /// DiagnosticProbes owns probe_device(), probe_sweep() and the data-transport read behind the
 /// `read_object` probe (a blocking runner of TransferSession, transfer_session.h), with the table of probe names and
 /// frame builders. ManagementActions owns
-/// one instance and registers the two native API actions that drive it; the actions exist only
+/// one instance and routes the two probe actions to it; the actions exist only
 /// with `diagnostic_probes: true` (docs/diagnostic-probes.md, ADR 0024).
 ///
 /// The class reaches the hub through DiagnosticProbesHub, five injected calls, and includes no
@@ -30,9 +30,13 @@ namespace home_io_control {
 
 class RadioDriver;
 
-/// Native API action names of the two probe actions, shared with ManagementActions' registration table.
+/// Action names of the two probe actions, shared with ManagementActions' action table.
 inline constexpr const char *MANAGEMENT_ACTION_PROBE_DEVICE = "probe_device";
 inline constexpr const char *MANAGEMENT_ACTION_PROBE_SWEEP = "probe_sweep";
+/// The result message of a probe refused because `diagnostic_probes: true` is not set (here and in
+/// ManagementActions::run()).
+inline constexpr const char *DIAGNOSTIC_PROBES_DISABLED_MESSAGE =
+    "diagnostic probes are not enabled; set diagnostic_probes: true in YAML";
 
 /// @brief The only five things a probe needs from the hub, injected by ManagementActions.
 struct DiagnosticProbesHub {
@@ -143,9 +147,9 @@ class DiagnosticProbes {
   ///     A `0x21` that echoes the register also reports its value bytes raw in `decoded`. Family `0x00xx` is
   ///     untested; `0x01xx` is the one climate support reads.
   ///
-  /// `index` is a string, not an int, because ManagementServiceDescriptor::
-  /// encode_list_service_response() hardcodes every native-API action argument as
-  /// SERVICE_ARG_TYPE_STRING (see management_actions.cpp) — parsed here via parse_probe_index()
+  /// `index` is a string, not an int, because every action argument is a string (the action table in
+  /// management_actions.cpp, offered to Home Assistant as string arguments by native_api_link.cpp) — parsed here via
+  /// parse_probe_index()
   /// (diagnostic_probes.cpp), which accepts both "6" and "0x06".
   /// @param device_id Target device ID (hex string, case-insensitive).
   /// @param probe One of the probe names above.

@@ -1,29 +1,31 @@
 #pragma once
 
 /// @file management_actions.h
-/// @brief Hub-level management operations exposed as Home Assistant actions.
+/// @brief Hub-level management operations, the one table that lists them and the one function that starts them.
 /// @ingroup hioc_hub
 ///
-/// ManagementActions owns the family of advanced, non-entity hub actions (device rename,
-/// identify, force-open, ...) and the native API registration that wires them into Home
-/// Assistant. The opt-in diagnostic probes live in DiagnosticProbes (diagnostic_probes.h), which
-/// ManagementActions owns and registers the two probe actions for. Every action is registered through one data-driven
-/// API service descriptor (detail::ManagementServiceDescriptor); adding a new action does not require a new descriptor
-/// class. The descriptor holds a ManagementActions* and calls only public methods on it, so no friend declarations into
-/// the hub are needed.
+/// ManagementActions owns the family of advanced, non-entity hub actions (device rename, identify, force-open, ...).
+/// They are listed once, in a table that names no API type: each row has the action's name, its argument names,
+/// whether it exists only with `diagnostic_probes: true`, and a call that takes the arguments as strings and returns
+/// the ManagementActionResult. run() is the only way an action starts: it finds the row, checks the argument count and
+/// the probe option, calls it and publishes the result once, to the log and through HubEvents. No operation publishes
+/// its own result. The opt-in diagnostic probes live in DiagnosticProbes (diagnostic_probes.h), which ManagementActions
+/// owns and routes the two probe rows to.
 ///
-/// IOHomeControlComponent owns this collaborator and starts the registration from setup() through
-/// one thin protected wrapper (register_management_actions_()); the registered actions call the
-/// public api_*() methods here directly.
+/// Whatever offers the actions to a user (NativeApiLink registers each row with Home Assistant) calls run(); the
+/// operations are public so tests can call one directly and get its result without publishing it.
 
 #include "device_registry.h"
 #include "diagnostic_probes.h"
 #include "exchange_engine.h"
+#include "hub_events.h"
 #include "management_helpers.h"
 #include "proto_constants.h"
 
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <vector>
 
 namespace esphome {
 namespace home_io_control {
@@ -32,7 +34,33 @@ namespace home_io_control {
 class IOHomeControlComponent;
 struct TuningConfig;
 
-/// Encapsulates hub-level management operations exposed as Home Assistant actions.
+// === Action names ===
+
+inline constexpr const char *MANAGEMENT_ACTION_RENAME_DEVICE = "rename_device";
+inline constexpr const char *MANAGEMENT_ACTION_IDENTIFY_DEVICE = "identify_device";
+inline constexpr const char *MANAGEMENT_ACTION_IDENTIFY_DEVICE_FOR = "identify_device_for";
+inline constexpr const char *MANAGEMENT_ACTION_FORCE_OPEN_DEVICE = "force_open_device";
+inline constexpr const char *MANAGEMENT_ACTION_SCAN_PAIRED_DEVICES = "scan_paired_devices";
+inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_POSITION = "oneway_set_position";
+inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_REMOVE_CONTROLLER = "oneway_remove_controller";
+inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_SEQUENCE = "oneway_set_sequence";
+inline constexpr const char *MANAGEMENT_ACTION_HEATING_CONTROL = "heating_control";
+inline constexpr const char *MANAGEMENT_ACTION_PAIR_DEVICE = "pair_device";
+inline constexpr const char *MANAGEMENT_ACTION_PULL_KEY = "pull_key";
+
+/// The arguments of an action as received, in the order of its row's `arg_names`.
+using ManagementArgs = std::vector<std::string>;
+
+/// @brief One row of the action table: everything a caller needs to offer and start one action.
+/// @ingroup hioc_hub
+struct ManagementActionRow {
+  const char *name;                                                    ///< Action name, e.g. "rename_device".
+  std::vector<const char *> arg_names;                                 ///< One name per string argument, in order.
+  bool probe_only;                                                     ///< Exists only with `diagnostic_probes: true`.
+  std::function<ManagementActionResult(const ManagementArgs &)> call;  ///< Runs the operation; never publishes.
+};
+
+/// Encapsulates hub-level management operations behind one table and one entry point (run()).
 ///
 /// ManagementActions is constructed once by IOHomeControlComponent. It stores pointers
 /// and references into hub members; it is non-copyable for the same reason as ExchangeEngine.
@@ -53,30 +81,40 @@ class ManagementActions {
   /// @param engine       Shared exchange engine for radio transactions.
   /// @param registry     Device registry for device lookups.
   /// @param initialized  Pointer to the hub's initialized flag.
-  /// @param hub          Hub pointer for ESPHome API calls and public hub methods.
+  /// @param events       The hub's event exit; every result is emitted through it (see run()).
+  /// @param hub          Hub pointer for the public hub methods the operations call.
   ManagementActions(const uint8_t *node_id, const uint8_t *system_key, const TuningConfig *tuning,
-                    ExchangeEngine &engine, DeviceRegistry &registry, const bool *initialized,
+                    ExchangeEngine &engine, DeviceRegistry &registry, const bool *initialized, HubEvents &events,
                     IOHomeControlComponent *hub);
 
   /// Non-copyable — stores references and pointers into hub member addresses.
   ManagementActions(const ManagementActions &) = delete;
   ManagementActions &operator=(const ManagementActions &) = delete;
 
-  /// Register all management actions (rename, identify, force-open, ...) with ESPHome's
-  /// native API server.
-  void register_actions();
+  /// The action table, in registration order. A row's `call` runs its operation without publishing; use run() to
+  /// start an action. The probe rows are listed always; run() refuses them unless probes are enabled, and a caller
+  /// that offers actions to users registers them only then (ManagementActionRow::probe_only).
+  [[nodiscard]] const std::vector<ManagementActionRow> &actions() const { return this->table_; }
 
-  /// Native API callback: rename a device and publish the result as a HA event.
-  void api_rename_device(const std::string &device_id, const std::string &new_name);
+  /// @brief Whether `diagnostic_probes: true` is configured, which the two probe rows (ManagementActionRow::probe_only)
+  /// need.
+  [[nodiscard]] bool probes_enabled() const;
+
+  /// @brief Start an action by name: the one way in for every caller.
+  ///
+  /// Looks the row up, checks the argument count and the probe option, calls the operation and publishes the result
+  /// once (log line, then HubEvents). An unknown name, a wrong argument count and a probe action without
+  /// `diagnostic_probes: true` give a failed result that is published like any other; nothing is sent to a radio.
+  /// @param name Action name (a row of actions()).
+  /// @param args The arguments as strings, one per `arg_names` entry.
+  /// @return The published result.
+  ManagementActionResult run(const std::string &name, const ManagementArgs &args);
 
   /// Rename a registered device and verify the result by reading the name back.
   /// @param device_id Target device ID (hex string, case-insensitive).
   /// @param new_name  Requested UTF-8 device name.
   /// @return Structured result describing success, verification, and any error.
   ManagementActionResult rename_device(const std::string &device_id, const std::string &new_name);
-
-  /// Native API callback: trigger a device's physical identify and publish the result as a HA event.
-  void api_identify_device(const std::string &device_id);
 
   /// @brief Trigger a registered device's physical identify (jog/flash) for a bounded time.
   ///
@@ -93,9 +131,6 @@ class ManagementActions {
   ///         always false — there is no readback that confirms a physical jog happened.
   ManagementActionResult identify_device(const std::string &device_id, uint8_t wink_time);
 
-  /// Native API callback: identify for an explicit time (or stop) and publish the result as a HA event.
-  void api_identify_device_for(const std::string &device_id, const std::string &seconds);
-
   /// @brief Identify a registered device for `seconds`, or stop a running identify with 0.
   /// @param device_id Target device ID (hex string, case-insensitive).
   /// @param seconds Whole seconds 1 to IDENTIFY_WINK_MAX_SECONDS, or 0 to stop. Anything else is refused
@@ -103,9 +138,6 @@ class ManagementActions {
   /// @return Same result as identify_device(); a refused `seconds` gives `success == false` and a message
   ///         naming the range.
   ManagementActionResult identify_device_for(const std::string &device_id, const std::string &seconds);
-
-  /// Native API callback: force-open a device and publish the result as a HA event.
-  void api_force_open_device(const std::string &device_id);
 
   /// @brief Move a registered cover device to fully open at elevated priority, intended to
   /// bypass wind/rain soft locks.
@@ -125,10 +157,7 @@ class ManagementActions {
   /// @return Structured result describing whether the command was queued.
   ManagementActionResult force_open_device(const std::string &device_id);
 
-  /// Native API callback: run a roll-call scan and publish the result as a HA event.
-  void api_scan_paired_devices();
-
-  /// @brief Native API callback: queue a 1W position for a controller identity.
+  /// @brief Queue a 1W position for a controller identity.
   ///
   /// An action rather than an entity per percentage (ADR 0006). `position` arrives as a string
   /// because every argument on this action surface is a string; it is parsed and range-checked
@@ -140,15 +169,16 @@ class ManagementActions {
   /// sensor reports what was transmitted.
   /// @param controller_id Controller-identity handle from `oneway_controllers:`.
   /// @param position Target position 0-100 as a decimal string.
-  void api_oneway_set_position(const std::string &controller_id, const std::string &position);
+  /// @return Structured result; `device_id` carries the controller-identity handle.
+  ManagementActionResult oneway_set_position(const std::string &controller_id, const std::string &position);
 
-  /// @brief Native API callback: queue a standalone 1W un-enrollment (remove-controller, CMD
+  /// @brief Queue a standalone 1W un-enrollment (remove-controller, CMD
   /// 0x39) for a controller identity.
   ///
   /// The direct caller of `0x39` in this codebase (ADR 0006 — a rare rollback path gets an
   /// action, not a permanent entity) — the "Enroll" button also fires this same frame, but only
   /// as the documented prelude immediately before its own `0x30`, never on its own. Same "queued,
-  /// not confirmed" framing as api_oneway_set_position() — 1W has no reply, so nothing here can
+  /// not confirmed" framing as oneway_set_position() — 1W has no reply, so nothing here can
   /// ever say a device actually forgot this identity.
   ///
   /// @warning **Works only inside the receiver's programming window.** Confirmed on a Somfy Izymo
@@ -156,9 +186,10 @@ class ManagementActions {
   /// the Izymo blinks and stops obeying this identity. With no window open the frame changes
   /// nothing, and the hub keeps controlling the Izymo. Other receivers are untested.
   /// @param controller_id Controller-identity handle from `oneway_controllers:`.
-  void api_oneway_remove_controller(const std::string &controller_id);
+  /// @return Structured result; `device_id` carries the controller-identity handle.
+  ManagementActionResult oneway_remove_controller(const std::string &controller_id);
 
-  /// @brief Native API callback: set the sequence a controller identity's next command carries.
+  /// @brief Set the sequence a controller identity's next command carries.
   ///
   /// Recovers an identity whose counter fell behind the number its device remembers (a replaced
   /// board, an erased flash) without a reflash. Sends nothing: the next button press is the probe.
@@ -169,22 +200,15 @@ class ManagementActions {
   /// @param sequence New next sequence, 0-65535 as a decimal string.
   /// @param allow_lower "true" to accept a value that is not above the current one; "false" or empty otherwise
   ///        (any letter case, since Home Assistant sends an unquoted YAML boolean as "True").
-  void api_oneway_set_sequence(const std::string &controller_id, const std::string &sequence,
-                               const std::string &allow_lower);
-
-  /// @brief Native API callback: pair one device the YAML declares, addressed by its node ID.
-  /// @param device_id Target device ID.
-  void api_pair_device(const std::string &device_id);
+  /// @return Structured result; `device_id` carries the controller-identity handle.
+  ManagementActionResult oneway_set_sequence(const std::string &controller_id, const std::string &sequence,
+                                             const std::string &allow_lower);
 
   /// @brief Pair one device the YAML declares, with no discovery.
   /// See PairingEngine::pair_declared_device().
   /// @param device_id Target device ID.
   /// @return Result of the key exchange.
   ManagementActionResult pair_device(const std::string &device_id);
-
-  /// @brief Native API callback: pull the key from a controller named by its node ID.
-  /// @param controller_id Node ID of the controller, 6 hex digits.
-  void api_pull_key(const std::string &controller_id);
 
   /// @brief Pull the system key from a controller and prove it (the `pull_key` action, ADR 0130).
   ///
@@ -260,11 +284,12 @@ class ManagementActions {
   /// catch-all). Losing devices from the report is worse than a recurring log line, so the long
   /// window won. Getting both would require restructuring this action to run across multiple
   /// scheduled `loop()` ticks so no single blocking unit approaches 2550 ms — not done here.
+  ///
+  /// Refused with RADIO_BUSY_MESSAGE while the hub is inside another radio exchange: a button, unlike an API action,
+  /// is also reachable from an ESPHome automation that fires from inside a blocking exchange, and a roll-call would
+  /// re-enter ExchangeEngine there (ADR 0013).
   /// @return Structured result whose `message` is the full report.
   ManagementActionResult scan_paired_devices();
-
-  /// Native API callback: run a single diagnostic probe and publish the result as a HA event.
-  void api_probe_device(const std::string &device_id, const std::string &probe, const std::string &index);
 
   /// @brief Send a single diagnostic probe frame to a paired device; delegates to
   /// DiagnosticProbes::probe_device(), which documents the probe names, the gating and the result.
@@ -274,10 +299,6 @@ class ManagementActions {
   /// @return Structured result carrying the raw reply.
   ManagementActionResult probe_device(const std::string &device_id, const std::string &probe, const std::string &index);
 
-  /// Native API callback: run a bounded probe sweep and publish the result as a HA event.
-  void api_probe_sweep(const std::string &device_id, const std::string &probe, const std::string &first_index,
-                       const std::string &last_index);
-
   /// @brief Walk a bounded index range, one probe per index; delegates to DiagnosticProbes::probe_sweep().
   /// @param device_id Target device ID (hex string, case-insensitive).
   /// @param probe Probe name.
@@ -286,9 +307,6 @@ class ManagementActions {
   /// @return Structured result with one line per index.
   ManagementActionResult probe_sweep(const std::string &device_id, const std::string &probe,
                                      const std::string &first_index, const std::string &last_index);
-
-  /// Native API callback: run a heating/climate function and publish the result as a HA event.
-  void api_heating_control(const std::string &device_id, const std::string &function, const std::string &value);
 
   /// @brief Send one 2W heating/climate function (CMD_WRITE_PRIVATE 0x20) to a registered climate
   /// device.
@@ -320,11 +338,22 @@ class ManagementActions {
   ManagementActionResult heating_control(const std::string &device_id, const std::string &function,
                                          const std::string &value);
 
-  /// Publish a management result as one or more structured log lines (one call per line of
-  /// `result.message`, see log_multiline_result() in log_helpers.h) and a Home Assistant event.
-  void publish_result(const ManagementActionResult &result);
+  /// The message of the scan_paired_devices() result when a radio exchange is already running.
+  static constexpr const char *RADIO_BUSY_MESSAGE =
+      "a radio exchange was already in progress; press the button again once it finishes";
 
  private:
+  /// Find the row for `name`, check the arguments and the probe option and run it; the body of run() without the
+  /// publishing.
+  ManagementActionResult dispatch_(const std::string &name, const ManagementArgs &args);
+
+  /// Publish a result: one structured log line per line of `result.message` (see log_multiline_result() in
+  /// log_helpers.h), then the ACTION_RESULT event through HubEvents when a listener wants it. Called only by run().
+  void publish_result_(const ManagementActionResult &result);
+
+  /// Fill table_: one row per action, in the order the actions are offered.
+  void build_table_();
+
   /// Shared body of identify_device() and identify_device_for(); `action` names the caller in the result.
   ManagementActionResult run_identify_(const char *action, const std::string &device_id, uint8_t wink_time);
 
@@ -376,7 +405,9 @@ class ManagementActions {
   ExchangeEngine &engine_;
   DeviceRegistry &registry_;
   const bool *initialized_;
+  HubEvents &events_;
   IOHomeControlComponent *hub_;
+  std::vector<ManagementActionRow> table_;  ///< The action table (actions()).
   DiagnosticProbes probes_;  ///< The opt-in probes; the registration table routes the two probe actions here.
 };
 

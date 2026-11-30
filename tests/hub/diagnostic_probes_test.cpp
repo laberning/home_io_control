@@ -518,7 +518,7 @@ TEST(HubManagement, ApiProbeDevicePublishesManagementResultEvent) {
   component.set_diagnostic_probes_enabled(true);
   radio.queue_rx(frame_to_packet(make_private_function_reply(component.node_id_)));
 
-  component.management_actions_.api_probe_device("ABC123", "private_fn", "0x06");
+  component.management_actions_.run("probe_device", {"ABC123", "private_fn", "0x06"});
 
   ASSERT_EQ(api_server.events_.size(), 1u);
   const auto &event = api_server.events_.front();
