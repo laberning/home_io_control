@@ -1,0 +1,84 @@
+# Example: the hub's actions and events over MQTT, for a home automation system other than Home Assistant.
+#
+# An example to include and change, not an interface of the component: the topics and the payload format are this
+# file's. Include it as a package next to your own `mqtt:` and `home_io_control:` blocks:
+#
+#   packages:
+#     mqtt_actions: !include mqtt-actions.yaml
+#
+# Publish a JSON object to `<topic_prefix>/action/<action name>` to start an action; its keys are the arguments of the
+# Home Assistant action of the same name; a value is a JSON string, number or boolean ("position": 40 or "40"), and a
+# missing key reaches the action as the text "null". The hub publishes the result of every action to
+# `<topic_prefix>/action_result` and every press of a remote listed in `exposed_senders:` to
+# `<topic_prefix>/sender_event`, both as a JSON object of the event's fields. The file works with and without `api:`.
+# The two probe actions (`diagnostic_probes: true`) are not wired here.
+substitutions:
+  # The first part of every topic of this file; set it in your own configuration to change it.
+  topic_prefix: home_io_control
+
+mqtt:
+  on_json_message:
+    - topic: ${topic_prefix}/action/rename_device
+      then:
+        - home_io_control.rename_device:
+            device_id: !lambda 'return x["device_id"].as<std::string>();'
+            new_name: !lambda 'return x["new_name"].as<std::string>();'
+    - topic: ${topic_prefix}/action/identify_device
+      then:
+        - home_io_control.identify_device:
+            device_id: !lambda 'return x["device_id"].as<std::string>();'
+    - topic: ${topic_prefix}/action/identify_device_for
+      then:
+        - home_io_control.identify_device_for:
+            device_id: !lambda 'return x["device_id"].as<std::string>();'
+            seconds: !lambda 'return x["seconds"].as<std::string>();'
+    - topic: ${topic_prefix}/action/force_open_device
+      then:
+        - home_io_control.force_open_device:
+            device_id: !lambda 'return x["device_id"].as<std::string>();'
+    - topic: ${topic_prefix}/action/scan_paired_devices
+      then:
+        - home_io_control.scan_paired_devices: {}
+    - topic: ${topic_prefix}/action/oneway_set_position
+      then:
+        - home_io_control.oneway_set_position:
+            controller_id: !lambda 'return x["controller_id"].as<std::string>();'
+            position: !lambda 'return x["position"].as<std::string>();'
+    - topic: ${topic_prefix}/action/oneway_remove_controller
+      then:
+        - home_io_control.oneway_remove_controller:
+            controller_id: !lambda 'return x["controller_id"].as<std::string>();'
+    - topic: ${topic_prefix}/action/oneway_set_sequence
+      then:
+        - home_io_control.oneway_set_sequence:
+            controller_id: !lambda 'return x["controller_id"].as<std::string>();'
+            sequence: !lambda 'return x["sequence"].as<std::string>();'
+            allow_lower: !lambda 'return x["allow_lower"].as<std::string>();'
+    - topic: ${topic_prefix}/action/heating_control
+      then:
+        - home_io_control.heating_control:
+            device_id: !lambda 'return x["device_id"].as<std::string>();'
+            function: !lambda 'return x["function"].as<std::string>();'
+            value: !lambda 'return x["value"].as<std::string>();'
+    - topic: ${topic_prefix}/action/pair_device
+      then:
+        - home_io_control.pair_device:
+            device_id: !lambda 'return x["device_id"].as<std::string>();'
+    - topic: ${topic_prefix}/action/pull_key
+      then:
+        - home_io_control.pull_key:
+            controller_id: !lambda 'return x["controller_id"].as<std::string>();'
+
+home_io_control:
+  on_action_result:
+    - mqtt.publish_json:
+        topic: ${topic_prefix}/action_result
+        payload: !lambda |-
+          for (const auto &field : data)
+            root[field.first] = field.second;
+  on_sender_event:
+    - mqtt.publish_json:
+        topic: ${topic_prefix}/sender_event
+        payload: !lambda |-
+          for (const auto &field : data)
+            root[field.first] = field.second;

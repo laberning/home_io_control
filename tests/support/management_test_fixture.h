@@ -26,10 +26,14 @@ class TestableManagementComponent : public IOHomeControlComponent {
   using IOHomeControlComponent::busy_;
   using IOHomeControlComponent::hub_events_;
   using IOHomeControlComponent::initialized_;
+  using IOHomeControlComponent::key_extraction_;
   using IOHomeControlComponent::last_pairing_end_ms_;
+  using IOHomeControlComponent::listen_for_key_extraction_peer_;
   using IOHomeControlComponent::node_id_;
   using IOHomeControlComponent::management_actions_;
   using IOHomeControlComponent::op_queue_;
+  using IOHomeControlComponent::process_received_packet_;
+  using IOHomeControlComponent::transmit_frame_;
   using IOHomeControlComponent::radio_;
   using IOHomeControlComponent::register_management_actions_;
   using IOHomeControlComponent::registry_;
@@ -52,6 +56,15 @@ inline void setup_component(TestableManagementComponent &component, MockRadio &r
   // advances by exactly 1 per call.
   component.tuning_.pairing_discovery_wait_ms = 20;
   component.add_device("ABC123");
+}
+
+/// Arguments that make every action of the table fail without touching the radio on an uninitialised hub: an ID no
+/// registry holds for the device actions, a handle no `oneway_controllers:` identity has for the 1W ones.
+inline ManagementArgs refused_arguments(const ManagementActionRow &row) {
+  ManagementArgs args(row.arg_names.size(), "1");
+  if (!args.empty())
+    args[0] = std::string(row.name).starts_with("oneway_") ? "nope" : "123456";
+  return args;
 }
 
 inline RadioRxPacket frame_to_packet(const IoFrame &frame) {

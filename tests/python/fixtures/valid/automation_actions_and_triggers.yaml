@@ -1,0 +1,66 @@
+# expect: valid
+# Every management action as an automation action, with fixed values (a number and a boolean included, which are
+# passed as text) and with a lambda, an action with no arguments, both hub triggers, and a probe action in YAML
+# without diagnostic_probes: (it fails when it runs, not when the configuration is read).
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+logger:
+
+home_io_control:
+  exposed_senders: [9D6085]
+  on_action_result:
+    - logger.log:
+        format: "%s %s %s"
+        args: ['action.c_str()', 'device_id.c_str()', 'data["message"].c_str()']
+    - if:
+        condition:
+          lambda: 'return success;'
+        then:
+          - logger.log: "ok"
+  on_sender_event:
+    - logger.log:
+        format: "%s %s %s"
+        args: ['remote_id.c_str()', 'intent.c_str()', 'data["linked"].c_str()']
+
+interval:
+  - interval: 1h
+    then:
+      - home_io_control.rename_device:
+          device_id: "FEEB1E"
+          new_name: !lambda 'return std::string("Patio");'
+      - home_io_control.identify_device:
+          device_id: "FEEB1E"
+      - home_io_control.identify_device_for:
+          device_id: "FEEB1E"
+          seconds: 5
+      - home_io_control.force_open_device:
+          device_id: "FEEB1E"
+      - home_io_control.scan_paired_devices
+      - home_io_control.oneway_set_position:
+          controller_id: remote
+          position: 40
+      - home_io_control.oneway_remove_controller:
+          controller_id: remote
+      - home_io_control.oneway_set_sequence:
+          controller_id: remote
+          sequence: 4000
+          allow_lower: false
+      - home_io_control.heating_control:
+          device_id: "FEEB1E"
+          function: set_comfort_setpoint
+          value: "20.5"
+      - home_io_control.pair_device:
+          device_id: "FEEB1E"
+      - home_io_control.pull_key:
+          controller_id: "4A2F19"
+      - home_io_control.probe_device:
+          device_id: "FEEB1E"
+          probe: register_00
+          index: "0x06"
+      - home_io_control.probe_sweep:
+          device_id: "FEEB1E"
+          probe: register_00
+          first_index: "0x00"
+          last_index: "0x02"

@@ -23,15 +23,6 @@ using namespace management_test;
 
 namespace {
 
-/// Arguments that make every action fail without touching the radio on an uninitialised hub: an ID no registry
-/// holds for the device actions, a handle no `oneway_controllers:` identity has for the 1W ones.
-ManagementArgs refused_arguments(const ManagementActionRow &row) {
-  ManagementArgs args(row.arg_names.size(), "1");
-  if (!args.empty())
-    args[0] = std::string(row.name).starts_with("oneway_") ? "nope" : "123456";
-  return args;
-}
-
 /// Start the service the API server holds at `index` the way Home Assistant does.
 bool execute_through_api(esphome::api::APIServer &api_server, size_t index, const ManagementArgs &args) {
   auto *service = api_server.user_services_.at(index);

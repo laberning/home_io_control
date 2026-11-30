@@ -524,5 +524,5 @@ the new ones before then.
 ## See also
 
 - [Heaters and water heaters in Home Assistant](../heating.md) — what the card offers for each heater kind
-- [Home Assistant actions](actions.md) — how to trigger an action and read its result event
+- [Hub actions](actions.md) — how to trigger an action and read its result event
 - [ESPHome Climate Component](https://esphome.io/components/climate/)

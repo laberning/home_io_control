@@ -17,11 +17,11 @@ installation's identity. Everything else attaches to it.
 | [Exterior heating](fan.md) | `fan:` — terrace and patio heaters, untested on hardware |
 | [Water heaters](water-heater.md) | `water_heater:` — domestic hot water heaters |
 | [Sensor-only devices](sensor.md) | `sensor:` — devices that only keep values to read, such as a heat pump's energy counters |
-| [Home Assistant actions](actions.md) | Hub-level actions such as `rename_device` and `scan_paired_devices` |
+| [Hub actions](actions.md) | Hub-level actions such as `rename_device` and `scan_paired_devices`, from Home Assistant or the device's own automations, and `on_action_result:` |
 | [Linked remotes and sender events](remotes.md) | `linked_remotes:`, `exposed_senders:` |
 | [Sending 1W commands](oneway-transmit.md) | `oneway_controllers:` — driving devices that only listen for a remote |
 | [Radio tuning](tuning.md) | `tuning:` — radio timing and discovery parameters |
-| [Using the hub over MQTT](../mqtt.md) | `mqtt:` next to `api:`, for systems other than Home Assistant |
+| [Using the hub over MQTT](../mqtt.md) | `mqtt:` with or without `api:`, for systems other than Home Assistant |
 
 ## The `home_io_control:` hub block
 
@@ -67,7 +67,7 @@ home_io_control:
 - `fem_pa_pin` (Optional): Front-end module mode-select pin for boards with an external RF front-end — CPS on a GC1109, CTX on a KCT8103L (active-HIGH during TX on both); the LNA-control pin on an XY16P35 (active-LOW during TX — the inverse sense). Required whenever `fem:` is set to a profile other than `none`. `fem:` never fills this pin in — set it explicitly, per your board package.
 - `fem` (Optional, default: `none`): Which RF front-end part is fitted — `none`, `gc1109` (Heltec WiFi LoRa 32 V4.2), `kct8103l` (V4.3 / V4 R8), or `xy16p35` (LilyGO T-Beam 1W SX1262). Requires `radio_type: sx1262`. Selects the driver's per-transmission switching behaviour and which of `vfem_pin`/`fem_en_pin`/`fem_pa_pin` your board must set — it never supplies a pin number itself; a missing required pin fails the build, naming which key is absent. See [Hardware](../hardware.md#front-end-module-fem-support).
 - `tcxo_voltage` (Optional, default: `1_8V`): SX1262/LR1121 TCXO control voltage. Valid values are `1_6V`, `1_7V`, `1_8V`, `2_2V`, `2_4V`, `2_7V`, `3_0V`, `3_3V`, and `none`. Use `none` only on a board that has a bare crystal instead of a TCXO — the driver then skips all TCXO programming and calibrates off the crystal.
-- `exposed_senders` (Optional, default: empty list): List of 1W sender node IDs (6 hex characters each — remotes *or* sensors) allowed to fire the `esphome.home_io_control_sender_event` event to Home Assistant. Empty by default — see [Why this is opt-in](remotes.md#why-this-is-opt-in), and
+- `exposed_senders` (Optional, default: empty list): List of 1W sender node IDs (6 hex characters each — remotes *or* sensors) allowed to fire the `esphome.home_io_control_sender_event` event to Home Assistant and to run `on_sender_event:`. Empty by default — see [Why this is opt-in](remotes.md#why-this-is-opt-in), and
   [Linked remotes](remotes.md#linked-remotes) for how this differs from `linked_remotes`.
 - `tuning` (Optional): Diagnostics block for pairing/radio parameters. See [Radio tuning](tuning.md).
 - `accept_foreign_pairing` (Optional, default: `false`): Adds a "Recover System Key" switch entity for pulling a device's system key from another controller. See [Key extraction](../key-extraction.md).
@@ -77,6 +77,10 @@ home_io_control:
   [Discover & Pair](../pairing.md#discover--pair).
 - `diagnostic_probes` (Optional, default: `false`): Enables the `probe_device`/`probe_sweep` actions for sending opcodes this project hasn't fully decoded yet. See
   [Diagnostic probes](../diagnostic-probes.md#calling-the-actions).
+- `on_action_result` (Optional, [Automation](https://esphome.io/automations/actions.html)): Runs for every result of a hub action, with or without `api:`. Variables: `data`, `action`, `device_id`, `success`. See
+  [Reacting to a result](actions.md#reacting-to-a-result).
+- `on_sender_event` (Optional, [Automation](https://esphome.io/automations/actions.html)): Runs for every press of a sender in `exposed_senders`, with or without `api:`. Variables: `data`, `remote_id`, `intent`. See
+  [Reacting to a press](remotes.md#reacting-to-a-press-in-the-devices-own-automations).
 
 ## Options every entity shares
 
@@ -263,7 +267,7 @@ inline pin values from the worked example above.
 - [Exterior heating](fan.md)
 - [Water heaters](water-heater.md)
 - [Sensor-only devices](sensor.md)
-- [Home Assistant actions](actions.md)
+- [Hub actions](actions.md)
 - [Linked remotes and sender events](remotes.md)
 - [Sending 1W commands](oneway-transmit.md)
 - [Radio tuning](tuning.md)

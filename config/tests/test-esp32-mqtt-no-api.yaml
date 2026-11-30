@@ -8,6 +8,8 @@
 # restates its flags and one-way controllers (a YAML merge key replaces a block wholesale) and adds the tuning controls.
 # The LR1121 update entities are not here (their images come from the network); the codegen test in
 # tests/python/run_tests.py generates them with the rest. test-esp32-mqtt.yaml is this configuration with `api:` added.
+# The example wiring of the actions and both triggers to MQTT topics (config/examples/mqtt-actions.yaml) is included as
+# a package, so every slow run compiles it with and without `api:`.
 substitutions:
   device_name: test-esp32-mqtt-no-api
 
@@ -18,8 +20,17 @@ esp32:
   framework:
     type: esp-idf
 
+packages:
+  mqtt_actions: !include ../examples/mqtt-actions.yaml
+
 mqtt:
   broker: 10.0.0.1
+  # The automation action as the docs show it, next to the example file's.
+  on_message:
+    - topic: home/awning/identify
+      then:
+        - home_io_control.identify_device:
+            device_id: "FEEB1E"
 
 home_io_control:
   cs_pin: 18
@@ -35,6 +46,27 @@ home_io_control:
   diagnostic_probes: true
   tuning:
     ui_controls: true
+  # The two triggers with the variables the docs name (the example file publishes the same events to MQTT).
+  on_action_result:
+    - logger.log:
+        format: "%s: %s"
+        args: ['action.c_str()', 'data["message"].c_str()']
+    - if:
+        condition:
+          lambda: 'return !success;'
+        then:
+          - logger.log: "An action failed"
+    # An action started from the trigger, as the actions page shows it.
+    - if:
+        condition:
+          lambda: 'return action == "pair_device" && success;'
+        then:
+          - home_io_control.identify_device:
+              device_id: !lambda 'return device_id;'
+  on_sender_event:
+    - logger.log:
+        format: "%s pressed %s (%s)"
+        args: ['remote_id.c_str()', 'intent.c_str()', 'data["linked"].c_str()']
   oneway_controllers:
     # A cover with its buttons, and the enrollment button of a VELUX identity.
     - id: awning_remote

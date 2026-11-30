@@ -386,9 +386,9 @@ std::string IOHomeControlComponent::get_tuning_select_value(const std::string &n
 /// Delegate channel hop to ExchangeEngine (which owns last_hop_us_).
 void IOHomeControlComponent::hop_frequency_() { this->exchange_engine_.hop_frequency(); }
 
-/// Delegate LBT transmit to ExchangeEngine.
+/// Delegate LBT transmit to ExchangeEngine, with busy_ held (with_busy_()).
 bool IOHomeControlComponent::transmit_frame_(const IoFrame &frame, uint32_t freq, uint16_t preamble) {
-  return this->exchange_engine_.transmit_frame(frame, freq, preamble);
+  return this->with_busy_([&] { return this->exchange_engine_.transmit_frame(frame, freq, preamble); });
 }
 
 /// Delegate outbound exchange to ExchangeEngine and manage the busy_ flag.
@@ -411,9 +411,9 @@ ExchangeOutcome IOHomeControlComponent::send_and_receive_(const IoFrame &request
   return outcome;
 }
 
-/// Delegate inbound authentication to ExchangeEngine.
+/// Delegate inbound authentication to ExchangeEngine, with busy_ held (with_busy_()).
 bool IOHomeControlComponent::authenticate_request_(const IoFrame &request, uint32_t freq) {
-  return this->exchange_engine_.authenticate_request(request, freq);
+  return this->with_busy_([&] { return this->exchange_engine_.authenticate_request(request, freq); });
 }
 
 void IOHomeControlComponent::notify_device_update_(const std::string &id) { this->registry_.notify(id); }
@@ -752,9 +752,12 @@ void IOHomeControlComponent::listen_for_key_extraction_peer_() {
   IoFrame frame;
   // Every frame ends the slice and goes through the normal receive path, so the responder, 1W
   // remotes and status reports see it exactly as they would from the idle hop.
-  const ListenOutcome outcome = this->exchange_engine_.listen(
-      spec, packet, frame,
-      [](const IoFrame * /*parsed*/, const RadioRxPacket & /*pkt*/) { return ReplyDisposition::ACCEPT; });
+  // busy_ covers the listen only: the frame is processed after it, as in the idle receive path.
+  const ListenOutcome outcome = this->with_busy_([&] {
+    return this->exchange_engine_.listen(
+        spec, packet, frame,
+        [](const IoFrame * /*parsed*/, const RadioRxPacket & /*pkt*/) { return ReplyDisposition::ACCEPT; });
+  });
   if (outcome == ListenOutcome::ACCEPTED)
     this->process_received_packet_(packet);
 }

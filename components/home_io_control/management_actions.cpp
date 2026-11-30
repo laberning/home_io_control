@@ -274,14 +274,17 @@ ManagementActionResult ManagementActions::dispatch_(const std::string &name, con
                      std::to_string(args.size());
     return result;
   }
-  // The probes are registered with Home Assistant only with `diagnostic_probes: true`; a caller that reaches them
-  // another way is refused here, before any radio work, with the text DiagnosticProbes gives for the same case.
-  if (row->probe_only && !this->probes_enabled()) {
+  // One radio exchange at a time (ADR 0013): see run() for how an action can be started from inside one. Checked for
+  // every action, so all of them answer the same way, also those that only queue.
+  if (this->operation_running_ || this->hub_->radio_exchange_in_progress()) {
     ManagementActionResult result = make_management_result(name, device_id);
-    result.message = DIAGNOSTIC_PROBES_DISABLED_MESSAGE;
+    result.message = RADIO_BUSY_MESSAGE;
     return result;
   }
-  return row->call(args);
+  this->operation_running_ = true;
+  ManagementActionResult result = row->call(args);
+  this->operation_running_ = false;
+  return result;
 }
 
 IoDevice *ManagementActions::resolve_device_(const char *action, const std::string &device_id,
@@ -733,10 +736,6 @@ ManagementActionResult ManagementActions::scan_paired_devices() {
 
   if (!*initialized_) {
     result.message = "hub is not initialized";
-    return result;
-  }
-  if (hub_->radio_exchange_in_progress()) {
-    result.message = RADIO_BUSY_MESSAGE;
     return result;
   }
 
