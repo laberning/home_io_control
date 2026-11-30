@@ -22,6 +22,10 @@ Rules:
 - R3: protocol files (``proto_*``) include only protocol headers.
 - R4: radio files (``radio_*``) include only protocol and radio headers, plus the chip-neutral
   support headers in ``RADIO_EXTRA_HEADERS``.
+- R5: only ``native_api_link.h`` and ``native_api_link.cpp`` include an ESPHome API header or name
+  ``api::`` (ADR 0137). Everything else reaches Home Assistant through ``HubEvents`` and
+  ``ManagementActions::run()``. There is no allowlist to widen: another file that needs the API
+  is a sign the link should offer it.
 
 Run via ``make include-graph`` (which also runs scripts/check_include_graph_test.py); it is part
 of the ``lint`` composite target.
@@ -49,6 +53,12 @@ HUB_CORE_ALLOWLIST = [
     ("management_actions.cpp", "drives hub-level operations through IOHomeControlComponent *"),
 ]
 
+# The only files that may include an ESPHome API header or name ``api::`` (R5).
+NATIVE_API_FILES = {"native_api_link.h", "native_api_link.cpp"}
+API_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*"esphome/components/api/', re.MULTILINE)
+API_NAMESPACE_RE = re.compile(r"\bapi::")
+COMMENT_RE = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
+
 # Chip-neutral support headers a radio driver may include besides proto_* and radio_*.
 RADIO_EXTRA_HEADERS = {"tuning_config.h", "log_frame.h", "redaction.h"}
 
@@ -57,6 +67,16 @@ def _direct_includes(path: Path, known: set) -> "list[str]":
     """Project headers (by basename) that ``path`` includes directly."""
     text = path.read_text(encoding="utf-8")
     return [name for name in INCLUDE_RE.findall(text) if name in known]
+
+
+def _uses_native_api(path: Path) -> "str | None":
+    """How ``path`` reaches the native API (an include or the ``api::`` namespace), or None. Comments are ignored."""
+    code = COMMENT_RE.sub("", path.read_text(encoding="utf-8"))
+    if API_INCLUDE_RE.search(code):
+        return "includes an ESPHome API header"
+    if API_NAMESPACE_RE.search(code):
+        return "names api::"
+    return None
 
 
 def _closure_with_chains(start: str, graph: dict) -> dict:
@@ -81,7 +101,7 @@ def _allowlist_reason(name: str) -> "str | None":
 
 
 def check(component_dir: Path) -> "tuple[list[str], list[str], int]":
-    """Apply R1-R4 to every ``.h``/``.cpp`` in ``component_dir``.
+    """Apply R1-R5 to every ``.h``/``.cpp`` in ``component_dir``.
 
     Returns ``(violations, warnings, file_count)``.
     """
@@ -104,6 +124,11 @@ def check(component_dir: Path) -> "tuple[list[str], list[str], int]":
             violations.append(f"R2 {name}: reaches {HUB_CORE_H} and is not allowlisted (via {via})")
         elif reason is not None and name != HUB_CORE_H and HUB_CORE_H not in chains:
             warnings.append(f"warning: {name} is allowlisted for {HUB_CORE_H} ({reason}) but no longer reaches it")
+
+        if name not in NATIVE_API_FILES:
+            how = _uses_native_api(component_dir / name)
+            if how is not None:
+                violations.append(f"R5 {name}: {how}; only native_api_link.* may")
 
         if name.startswith("proto_"):
             for inc in direct:

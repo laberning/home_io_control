@@ -4,6 +4,8 @@ substitutions:
 
 <<: !include common.yaml
 
+api:
+
 esp32:
   variant: esp32
   framework:

@@ -27,13 +27,20 @@ Two more actions, `probe_device` and `probe_sweep`, exist behind a separate opt-
 
 ## Enabling and triggering actions
 
-Requires a normal `api:` block — Home IO Control enables the extra native-API feature flags this needs internally, so no `custom_services:` or `homeassistant_services:` is needed:
+The actions are Home Assistant actions, so they need a normal `api:` block. Home IO Control enables the extra native-API feature flags this needs internally, so no `custom_services:` or `homeassistant_services:` is needed:
 
 ```yaml
 api:
   encryption:
     key: !secret api_key
 ```
+
+A hub without `api:` builds and runs, but it offers none of these actions and sends no
+`esphome.home_io_control_action_result` event, so it cannot pull a key, pair a device by its ID or
+rename a device. The hub logs once at start that they are not available, and every result is still
+written to the device log. The same holds for the
+[sender events](remotes.md#sender-events-remote-buttons-and-sensors) of a remote's button presses.
+See [Using the hub over MQTT](../mqtt.md) for a hub that Home Assistant does not adopt.
 
 Each action becomes a node-scoped ESPHome action named `esphome.<node_name>_<action_name>`. `<node_name>` comes from `esphome.name` (not `friendly_name`), which Home Assistant normalizes to snake_case — e.g. the sample V2 config uses `name: hioc-heltec-v2`, so `rename_device` becomes `esphome.hioc_heltec_v2_rename_device`.
 

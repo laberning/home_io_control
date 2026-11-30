@@ -58,7 +58,8 @@ Numbers are stable identifiers, not a reading order. Grouped by theme:
 
 | # | Decision | In short |
 |---|---|---|
-| [0006](0006-management-actions-as-native-api-actions.md) | Admin ops as native API actions | Rarely-used operations get no permanent entity |
+| [0006](0006-management-actions-as-native-api-actions.md) | Admin ops as native API actions (amended by 0137) | Rarely-used operations get no permanent entity |
+| [0137](0137-the-native-api-is-an-optional-link-behind-one-collaborator.md) | The native API is an optional link behind one collaborator (amends 0006) | `NativeApiLink` is the only code that names the native API and is empty without `api:`; `ManagementActions::run()` starts every action from one table without API types; `HubEvents` is the one exit for action results and remote presses; the component no longer depends on `api:` |
 | [0093](0093-identify-asks-for-the-devices-own-wink-time.md) | Identify asks for the device's own wink time | `0x1E` carries a wink time (public KLF 200 table 194): default 254, the actuator's own; `identify_device_for` sends 1-253 s or 0 to stop; 255 never sent |
 | [0016](0016-sender-events-are-opt-in-by-allowlist.md) | Sender events are opt-in | The radio has no ownership marker, so nothing fires until named |
 | [0017](0017-device-poll-hint-shortens-but-never-stretches.md) | Poll hint shortens, never stretches | The configured interval is a ceiling, not a target |
@@ -320,6 +321,7 @@ Every record, in number order (the tables above group them by theme).
 - [ADR 0134: The component supports ESPHome 2026.6 and newer](0134-the-component-supports-esphome-2026-6-and-newer.md)
 - [ADR 0135: A radio may have no reading, and an attempt without one fails](0135-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)
 - [ADR 0136: A generated entity declares every ID it needs, and is created in one place](0136-a-generated-entity-declares-every-id-it-needs-and-is-created-in-one-place.md)
+- [ADR 0137: The native API is an optional link behind one collaborator](0137-the-native-api-is-an-optional-link-behind-one-collaborator.md)
 <!-- /doxygen-subpages -->
 
 ## Writing a new one
