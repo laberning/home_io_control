@@ -405,7 +405,8 @@ static constexpr int16_t BUSY_LIMIT_LOG_STEP_DB = 3;
 /// One idle reading is taken at every this-many-th idle hop, about 12 readings a second per channel
 /// at HOP_TIME_US, rare enough to leave the idle hop as it is.
 static constexpr uint8_t QUIET_LEVEL_READING_EVERY_N_HOPS = 10;
-/// A channel's quiet level is known once it has this many readings (about 16 s after boot).
+/// A channel's quiet level is known once it has this many readings: about 16 s of
+/// uninterrupted idle listening. Exchanges stop the idle hop, so after a boot it takes longer.
 static constexpr uint16_t QUIET_LEVEL_MIN_READINGS = 200;
 /// When a channel's readings reach this count they are all halved, so the quiet level follows a
 /// change of the board's surroundings within a few minutes.

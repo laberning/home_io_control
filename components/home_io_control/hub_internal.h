@@ -68,6 +68,15 @@ inline bool device_reads_status(const IoDevice &dev) {
   return !has_feature(dev.features, device_feature::NO_STATUS_READ);
 }
 
+/// @brief Does the hub read the device's stored name on its own after boot?
+/// @details False for a device that is sent no status read (device_reads_status()) and is low power: the read would
+///          be the only exchange the hub starts by itself, and every try of it a long wake-up. The pilot-wire
+///          interface answered none of its three tries (issue #228). A device without a status read that is not
+///          low power (the Atlantic heat pump) is still asked, its read costs no wake-up. The rename action's
+///          read-back does not ask this.
+/// @param dev IoDevice to check.
+inline bool device_reads_name_after_boot(const IoDevice &dev) { return device_reads_status(dev) || !dev.low_power; }
+
 /// @brief Does the device support status requests?
 /// UNKNOWN devices pass through.
 /// @param dev IoDevice to check.

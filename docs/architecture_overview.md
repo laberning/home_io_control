@@ -69,7 +69,7 @@ How to call each action from Home Assistant, with its fields and result event, i
 ### Read Path
 
 1. Every device-bound entity (cover, light, lock, switch, fan, climate, water heater) generates a companion diagnostic text sensor.
-2. That sensor schedules a boot-time `GET_NAME` request through the hub's normal queued-operation path.
+2. That sensor schedules a boot-time `GET_NAME` request through the hub's normal queued-operation path. The hub drops it for a low-power device it sends no status read.
 3. `CMD_GET_NAME_RESP` is decoded from Latin-1 wire bytes into cached UTF-8 text in the shared `IoDevice` record.
 4. The same device callback fan-out used by the primary entities updates the generated text sensor in Home Assistant.
 5. Name-request failures are isolated from movement/status behavior; unsupported devices keep an empty cached name.

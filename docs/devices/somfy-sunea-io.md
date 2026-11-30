@@ -25,9 +25,11 @@ the project's reference actuator; the shutter variants come from field reports.
 
 **Discover & Pair** for the awning and for the 70/17 and 40/17 shutter variants.
 
-The exception is the MAESTRIA+ in the same family, where Discover & Pair did not succeed after
-prolonged effort and [key extraction](../key-extraction.md) did — reported in issue #103. If your
-Sunea has ever been paired to a TaHoma or Connexoon, start there rather than with discovery.
+The route for a MAESTRIA+ io depends on its history. Four motors in homes without a two-way hub paired with
+Discover & Pair on the first attempt (Heltec V2 / SX1276, issues #263 and #270). One that had been on
+a Connectivity Kit did not after prolonged effort, and [key extraction](../key-extraction.md) worked
+(Heltec V3.2 / SX1262, issue #103). If your motor has ever been paired to a TaHoma, Connexoon or
+Connectivity Kit, start with key extraction rather than with discovery.
 
 ## Working YAML
 
@@ -76,9 +78,9 @@ sessions, including stop during travel, and missed 3 of 14 status reads, all whi
 (issue #196).
 
 The shutter variants rest on issue #65. A horizontal awning pair and an IO Vertical awning are
-also captured.
+also captured. The MAESTRIA+ io rests on issues #103, #263 and #270.
 
 ## See also
 
 - [Covers](../configuration/cover.md)
-- [Key extraction](../key-extraction.md) — the route for a MAESTRIA+ or a previously-paired motor
+- [Key extraction](../key-extraction.md) — the route for a motor that was paired to a two-way hub

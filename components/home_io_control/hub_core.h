@@ -832,7 +832,8 @@ class IOHomeControlComponent : public Component,
   /// 1W activity).
   /// @param key Key of the schedule entry (device and reading), as the DEVICE_READING policy holds it.
   void queue_request_device_reading(const std::string &key);
-  /// Queue an async device-name request; returns immediately, executed in loop().
+  /// Queue an async device-name request; returns immediately, executed in loop(). Drops the request for a device the
+  /// hub does not read the name of after boot (detail::device_reads_name_after_boot()).
   /// @param device_id Target device ID.
   void queue_request_device_name(const std::string &device_id) override;
   /// Queue a pairing operation; executed in loop() when radio idle.

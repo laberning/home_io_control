@@ -55,8 +55,10 @@ tools, and it also covers updating and recovering a board.
 Take the latest Kite release together with the latest Home IO Control. The two must speak the same Bridle version,
 and the latest of each do. If they differ, the hub's log says so on its first start and names both versions.
 
-Flash before you wire or stack the boards: the co-processor's buttons are easier to reach, and no second supply is
-connected. Then wire them as [Hardware for 2.4 GHz](hardware-2-4-ghz.md#wire-the-two-boards) shows for your kit.
+The first flash is easiest before you wire or stack the boards: the co-processor's buttons are easier to reach, and
+no second supply is connected. Flashing first is not required. On the Feather stack a double-click on
+the co-processor's reset button starts its bootloader with the hub still attached, so you can install a new Kite
+release without taking the boards apart. Wire the boards as [Hardware for 2.4 GHz](hardware-2-4-ghz.md#wire-the-two-boards) shows for your kit.
 
 ## Configure the hub
 

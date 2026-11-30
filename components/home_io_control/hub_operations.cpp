@@ -1010,7 +1010,8 @@ void IOHomeControlComponent::queue_request_device_reading(const std::string &key
 }
 
 void IOHomeControlComponent::queue_request_device_name(const std::string &device_id) {
-  if (this->get_device(device_id) == nullptr)
+  const IoDevice *dev = this->get_device(device_id);
+  if (dev == nullptr || !detail::device_reads_name_after_boot(*dev))
     return;
   this->op_queue_.enqueue_request_name(device_id);
 }

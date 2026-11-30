@@ -4,8 +4,8 @@ description: >
   `register_01` diagnostic sweep over 0x00-0x3F while a 30-minute drying run was active, in base mode
   MANUEL, on the reporter's SX1276 hub C0FFEE (issue #202, comment of 2026-11-06). Four sweeps
   (18:36 0x00-0x0F, 18:37 0x10-0x1F and 0x20-0x2F, 18:38 0x30-0x3F), taken while the display's drying
-  timer ran from 30 to 27 minutes. Every index was answered; registers the device does not hold are
-  answered with no value bytes. Only the answers were logged, in the probe_sweep summary.
+  timer ran from 30 to 27 minutes. Every index was answered; some are
+  answered with no value bytes, and 0x0110 repeats the 8 bytes of 0x010F read before it. Only the answers were logged, in the probe_sweep summary.
 
   What the frames show, read against tests/corpus/captures/probe/atlantic_adelis_probe_register_01_sweep.yaml
   (the first unit, BB0B50, in boost):
