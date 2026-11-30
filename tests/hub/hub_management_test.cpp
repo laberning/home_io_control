@@ -437,8 +437,22 @@ TEST(HubManagement, SetFavoritePositionEnqueuesTheWrite) {
 
   ASSERT_EQ(component.op_queue_.size(), 1u);
   EXPECT_EQ(component.op_queue_.front().type, PendingOperationType::SET_FAVORITE_POSITION);
-  EXPECT_EQ(component.op_queue_.front().position, 40);
+  EXPECT_EQ(component.op_queue_.front().position, 60) << "40 % open is IO position 60 (0 = open)";
   EXPECT_EQ(component.op_queue_.front().device_id, "ABC123");
+}
+
+TEST(HubManagement, SetFavoritePositionStoresAnInvertedAwningsOwnScale) {
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  auto *dev = component.get_device("ABC123");
+  ASSERT_NE(dev, nullptr);
+  test::set_kind(*dev, DeviceType::HORIZONTAL_AWNING);
+  ASSERT_TRUE(dev->inverted);
+
+  ASSERT_TRUE(component.management_actions_.set_favorite_position("ABC123", "40").success);
+  ASSERT_EQ(component.op_queue_.size(), 1u);
+  EXPECT_EQ(component.op_queue_.front().position, 40) << "an inverted kind reads IO 40 as 40 % open";
 }
 
 TEST(HubManagement, SetFavoritePositionRefusesAPositionItCannotParse) {
@@ -452,7 +466,7 @@ TEST(HubManagement, SetFavoritePositionRefusesAPositionItCannotParse) {
   for (const char *bad : {"", " ", "-10", "40.5", "101", "fully open", "4294967336"}) {
     const auto result = component.management_actions_.set_favorite_position("ABC123", bad);
     EXPECT_FALSE(result.success) << "position \"" << bad << "\" should be refused";
-    EXPECT_EQ(result.message, "position must be a whole number between 0 and 100");
+    EXPECT_EQ(result.message, "position must be a whole number between 0 (closed) and 100 (open)");
   }
   EXPECT_TRUE(component.op_queue_.empty());
 }

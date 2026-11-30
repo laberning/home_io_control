@@ -166,7 +166,7 @@ class ManagementActions {
   /// A cover recalls that position from a function button, such as the My button on a Somfy
   /// remote. `verified` is never set, since the write is only queued here.
   /// @param device_id Target device ID (hex string, case-insensitive).
-  /// @param position Position to store, "0" (fully open) to "100" (fully closed) on the IO scale.
+  /// @param position Percent open as Home Assistant counts it, "0" (closed) to "100" (open).
   /// @return Structured result describing whether the write was queued.
   ManagementActionResult set_favorite_position(const std::string &device_id, const std::string &position);
 

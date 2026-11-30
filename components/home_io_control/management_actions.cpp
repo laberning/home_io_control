@@ -38,8 +38,8 @@ namespace home_io_control {
 
 namespace {
 
-/// Highest `position` of set_position_automatic: Home Assistant's fully open.
-constexpr uint8_t AUTOMATIC_POSITION_MAX = 100;
+/// Highest `position` an action takes: Home Assistant's fully open.
+constexpr uint8_t ACTION_POSITION_MAX = 100;
 /// Until when the retired `heating_control` function names work (ADR 0109).
 constexpr const char *HEATING_DEPRECATION_END = "January 2027";
 constexpr size_t UNEXPECTED_RESPONSE_MESSAGE_BUFFER_SIZE = 64;
@@ -449,14 +449,14 @@ ManagementActionResult ManagementActions::set_position_automatic(const std::stri
     return result;
   // Rejected loudly, never defaulted: a position that silently became 0 would close the cover.
   uint8_t percent_open = 0;
-  if (!parse_whole_number_argument(position, AUTOMATIC_POSITION_MAX, percent_open)) {
+  if (!parse_whole_number_argument(position, ACTION_POSITION_MAX, percent_open)) {
     result.message = "position must be a whole number between 0 (closed) and 100 (open)";
     return result;
   }
   // Home Assistant's convention, as cover.set_cover_position takes it: 100 is open. The device's own scale and
   // its inversion are the cover entity's conversion.
   const uint8_t io_position = detail::io_from_fraction(
-      static_cast<float>(percent_open) / static_cast<float>(AUTOMATIC_POSITION_MAX), dev->inverted);
+      static_cast<float>(percent_open) / static_cast<float>(ACTION_POSITION_MAX), dev->inverted);
   if (!hub_->queue_set_device_position_automatic(result.device_id, io_position)) {
     result.message = "device does not accept cover commands";
     return result;
@@ -475,13 +475,15 @@ ManagementActionResult ManagementActions::set_favorite_position(const std::strin
   if (dev == nullptr)
     return result;
 
-  uint8_t parsed = 0;
-  if (!parse_whole_number_argument(position, POSITION_PERCENT_MAX, parsed)) {
-    result.message = "position must be a whole number between 0 and 100";
+  uint8_t percent_open = 0;
+  if (!parse_whole_number_argument(position, ACTION_POSITION_MAX, percent_open)) {
+    result.message = "position must be a whole number between 0 (closed) and 100 (open)";
     return result;
   }
+  const uint8_t io_position = detail::io_from_fraction(
+      static_cast<float>(percent_open) / static_cast<float>(ACTION_POSITION_MAX), dev->inverted);
 
-  if (!hub_->queue_set_favorite_position(result.device_id, parsed)) {
+  if (!hub_->queue_set_favorite_position(result.device_id, io_position)) {
     result.message = "device is not a cover with a favorite position";
     return result;
   }

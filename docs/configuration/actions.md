@@ -282,7 +282,8 @@ data:
 
 ## `set_favorite_position`
 
-Fields: `device_id` (required), `position` (required — a whole number from `0`, fully open, to `100`, fully closed, passed as a string).
+Fields: `device_id` (required), `position` (required, a whole number from `0` = closed to `100` = open, as
+`cover.set_cover_position` counts it).
 
 Stores `position` as the cover's favorite position, the "My" position of a Somfy motor. Its
 **Favorite Position** button, the `FAVORITE` command and the motor's own remote all recall it.
@@ -295,8 +296,9 @@ anything is sent, as recalling one is.
 > (see [Diagnostic probes](../diagnostic-probes.md)).
 
 A whole percent is coarser than the position a device stores, and a device may round what it is
-given. On a mains RS100 IO a request for 76 % reads back as 75.99 %, and a favorite set from the
-motor's own remote sits between whole percents.
+given. On five mains RS100 IO the read-back landed within 0.05 percentage points of the request (a
+request for 24 % open read back as 24.01 % open), and a favorite set from the motor's own remote
+sits between whole percents.
 
 Queued through the same dispatch path as the cover entity and its buttons, so the result event
 confirms the write was **queued**. The device acknowledges the position it was given, so only a
