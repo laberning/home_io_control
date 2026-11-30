@@ -713,6 +713,7 @@ ExchangeOutcome ExchangeEngine::send_and_receive(const IoFrame &request, IoFrame
                tries, command_name(request.cmd), request.cmd, this->debug_.final_rx_ignored,
                this->debug_.final_rx_failed);
       announce_resend = false;
+      this->debug_.execute_resent = true;
     }
 
     // Stamped after the retry gap, so a try's wait_ms and age_ms measure from its own transmit and
@@ -1069,8 +1070,8 @@ ExchangeEngine::UnconfirmedFollowUp ExchangeEngine::after_unconfirmed_(const IoF
   decisions::TargetEvidence evidence{};
   const bool known = request.cmd == CMD_EXECUTE && this->target_evidence_provider_ &&
                      this->target_evidence_provider_(request.dst, evidence);
-  if (!decisions::retry_after_unconfirmed_accept_is_safe(request, decisions::execute_target_may_confirm(known, evidence),
-                                                         unconfirmed_tries))
+  if (!decisions::retry_after_unconfirmed_accept_is_safe(
+          request, decisions::execute_target_may_confirm(known, evidence), unconfirmed_tries))
     return {};
   // A subscription's answer carries the reading, so its one re-send goes out at the ordinary retry
   // gap (nothing moves), and it is also the last copy: no ordinary failure retry after it.

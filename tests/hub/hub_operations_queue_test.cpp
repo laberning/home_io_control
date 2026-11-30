@@ -557,6 +557,30 @@ TEST(HubOperations, UnconfirmedExecuteMarksAnUnknownDeviceAsLeavingItUnanswered)
   EXPECT_EQ(executes_sent_since(radio, sent_before), 1);
 }
 
+TEST(HubOperations, UnconfirmedFavoriteDoesNotMarkAnUnknownDevice) {
+  // ADR 0137: a favourite is never re-sent, so its lost closing reply proves nothing about the device. It must not
+  // take the protection away from the next movement.
+  esphome::test_clock::ManualClock clock(50000);
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  auto *dev = comp.get_device("ABC123");
+  radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
+
+  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::FAVORITE));
+
+  EXPECT_EQ(executes_sent_since(radio, 0), 1) << "a favourite is never re-sent";
+  EXPECT_FALSE(dev->confirms_execute);
+  EXPECT_FALSE(dev->left_execute_unanswered) << "no re-send went unanswered";
+  EXPECT_EQ(dev->exchange_unconfirmed_count, 1u);
+
+  // The next movement still gets the re-send.
+  const size_t sent_before = radio.get_sent_data().size();
+  radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
+  ASSERT_TRUE(comp.set_device_position("ABC123", 20));
+  EXPECT_EQ(executes_sent_since(radio, sent_before), 2);
+}
+
 TEST(HubOperations, FirstExecuteAfterBootIsResentWhenItsClosingReplyIsLost) {
   // A schedule's burst after a reboot: the motor challenged the first copy and never closed the exchange (our
   // challenge answer was lost, so it did not move). Nothing is known about it yet, so it gets the one re-send,

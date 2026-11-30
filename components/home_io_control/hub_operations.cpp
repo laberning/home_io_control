@@ -227,7 +227,7 @@ IOHomeControlComponent::RequestResult IOHomeControlComponent::exchange_and_recor
   // success, and it is what separates "the device never heard us" from "it heard us and the reply
   // was lost" in the branch that does count as a failure.
   if (IoDevice *dev = this->registry_.get(device_id); dev != nullptr)
-    detail::record_exchange_outcome(*dev, request.cmd, outcome);
+    detail::record_exchange_outcome(*dev, request.cmd, outcome, this->exchange_engine_.get_debug().execute_resent);
 
   if (outcome == ExchangeOutcome::FAILED ||
       (outcome == ExchangeOutcome::SUCCESS_UNCONFIRMED && !unconfirmed_counts_as_success)) {

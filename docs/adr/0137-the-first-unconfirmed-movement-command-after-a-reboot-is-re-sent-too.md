@@ -1,6 +1,6 @@
-# ADR 0136: The first unconfirmed movement command after a reboot is re-sent too
+# ADR 0137: The first unconfirmed movement command after a reboot is re-sent too
 
-<!-- doxygen-label: adr0136 -->
+<!-- doxygen-label: adr0137 -->
 
 **Status:** Proposed, amends [ADR 0043](0043-an-unconfirmed-movement-command-is-resent-once-to-a-device-that-normally-confirms.md) · **Recorded:** 2026-11
 
@@ -40,9 +40,12 @@ power cut rebooted the hub, and nobody watches the shutters when it runs.
 - **An unknown device gets the re-send**, on the same terms as a device that confirms: a repeatable command
   only, at most once, after the longer gap, inside the exchange budget
   (`decisions::execute_target_may_confirm()`, `decisions::retry_after_unconfirmed_accept_is_safe()`).
-- **An EXECUTE exchange that still ends unconfirmed marks the device**
-  (`detail::record_exchange_outcome()`): `left_execute_unanswered` is set when the device is not known to
-  confirm. It gets no re-send from then on, as before ADR 0136.
+- **Only an unanswered re-send marks the device** (`detail::record_exchange_outcome()`):
+  `left_execute_unanswered` is set when the device is not known to confirm and the exchange sent its EXECUTE
+  again (`ExchangeEngine::DebugInfo::execute_resent`) and still ended unconfirmed. It gets no re-send from then
+  on, as before ADR 0137. An EXECUTE that had no re-send marks nothing: a favourite or vent command is never
+  repeated, and a re-send can be skipped when it does not fit the exchange budget. One lost reply there says
+  nothing about the device and must not take the protection away from its next movement.
 - **A reply wins.** Once the device closes an EXECUTE exchange, `confirms_execute` is set and the device gets
   the re-send again, whatever `left_execute_unanswered` says. Both flags live in RAM only.
 - **A destination the hub has no record of** still gets no re-send.
@@ -53,7 +56,8 @@ power cut rebooted the hub, and nobody watches the shutters when it runs.
   later one.
 - **A device that never closes its EXECUTE exchanges gets one extra copy, once per boot**: about 1.3 s more of
   the blocked loop and one more exchange of airtime, on its first command. Every command this applies to names
-  an absolute target, so the copy changes nothing on a device that already acted.
+  an absolute target, so the copy changes nothing on a device that already acted. For a `low_power` device the
+  extra copy also repeats the long wake-up preamble, so its first command costs that much more.
 - **A device that confirms but lost both copies of its first command** is marked as one that does not confirm,
   until its next reply. Until then its unconfirmed commands are not re-sent, which is the behaviour before this
   decision.

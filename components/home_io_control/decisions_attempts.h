@@ -398,15 +398,15 @@ enum class WakeBelief : uint8_t {
 /// reads from it: wake_belief() and retry_after_unconfirmed_accept_is_safe(). Timestamps are `millis()` values, 0 =
 /// never.
 struct TargetEvidence {
-  uint32_t last_moving_evidence_ms;  ///< Last sign the receiver is travelling (see note_moving_evidence(),
-                                     ///< clear_moving_evidence()).
-  uint32_t last_seen_ms;             ///< Last frame received from the receiver, any command. Only logged
-                                     ///< (`age_ms=`); it does not feed the belief.
-  bool confirms_execute;             ///< The device has closed a CMD_EXECUTE exchange with a reply before.
-  uint32_t moving_until_ms{0};       ///< When the remaining time of its last trusted moving report has run
-                                     ///< out (`millis()`), 0 = unknown (see moving_until_holds()).
-  uint32_t last_status_ms{0};        ///< Last status report from the receiver (`millis()`), 0 = never. A recent
-                                     ///< one is news of its state, so a status read is not UNKNOWN then.
+  uint32_t last_moving_evidence_ms;     ///< Last sign the receiver is travelling (see note_moving_evidence(),
+                                        ///< clear_moving_evidence()).
+  uint32_t last_seen_ms;                ///< Last frame received from the receiver, any command. Only logged
+                                        ///< (`age_ms=`); it does not feed the belief.
+  bool confirms_execute;                ///< The device has closed a CMD_EXECUTE exchange with a reply before.
+  uint32_t moving_until_ms{0};          ///< When the remaining time of its last trusted moving report has run
+                                        ///< out (`millis()`), 0 = unknown (see moving_until_holds()).
+  uint32_t last_status_ms{0};           ///< Last status report from the receiver (`millis()`), 0 = never. A recent
+                                        ///< one is news of its state, so a status read is not UNKNOWN then.
   bool left_execute_unanswered{false};  ///< A CMD_EXECUTE exchange to it ended without a closing reply while it was
                                         ///< not known to confirm (IoDevice::left_execute_unanswered).
 };
@@ -414,11 +414,11 @@ struct TargetEvidence {
 /// Build the exchange engine's view of a device record.
 /// @param dev Device record to read.
 [[nodiscard]] inline TargetEvidence target_evidence(const IoDevice &dev) {
-  return {dev.last_moving_evidence_ms, dev.last_seen_ms,    dev.confirms_execute,
-          dev.moving_until_ms,         dev.last_status, dev.left_execute_unanswered};
+  return {dev.last_moving_evidence_ms, dev.last_seen_ms, dev.confirms_execute,
+          dev.moving_until_ms,         dev.last_status,  dev.left_execute_unanswered};
 }
 
-/// Whether an unconfirmed CMD_EXECUTE to this target may be the anomaly a re-send repairs (ADR 0043, ADR 0136).
+/// Whether an unconfirmed CMD_EXECUTE to this target may be the anomaly a re-send repairs (ADR 0043, ADR 0137).
 ///
 /// True for a device that has closed an EXECUTE exchange with a reply before, and for one the hub knows nothing
 /// about yet: neither a reply nor an unanswered exchange since boot. The second case is the first command after
