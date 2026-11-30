@@ -287,13 +287,13 @@ Fields: `device_id` (required), `position` (required, a whole number from `0` = 
 
 Stores `position` as the cover's favorite position, the "My" position of a Somfy motor. Its
 **Favorite Position** button, the `FAVORITE` command and the motor's own remote all recall it.
-Confirmed on a Somfy RS100 IO. A device whose kind has no favorite position is refused before
-anything is sent, as recalling one is.
+Confirmed on mains Somfy RS100 IO motors; every other cover whose kind has a Favorite Position
+button is untested. A device whose kind has no favorite position is refused before anything is
+sent.
 
-> [!NOTE]
-> The write replaces the stored position without reading the old one back. Only the
-> `private2_short` probe reports what a motor currently holds, with `diagnostic_probes: true`
-> (see [Diagnostic probes](../diagnostic-probes.md)).
+The write replaces the stored position without reading the old one back. Only the
+`private2_short` probe reports what a motor currently holds, with `diagnostic_probes: true` (see
+[Diagnostic probes](../diagnostic-probes.md)).
 
 A whole percent is coarser than the position a device stores, and a device may round what it is
 given. On five mains RS100 IO the read-back landed within 0.05 percentage points of the request (a
