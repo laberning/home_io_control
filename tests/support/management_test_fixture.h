@@ -23,6 +23,8 @@ using namespace esphome::home_io_control;
 
 class TestableManagementComponent : public IOHomeControlComponent {
  public:
+  using IOHomeControlComponent::busy_;
+  using IOHomeControlComponent::hub_events_;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::last_pairing_end_ms_;
   using IOHomeControlComponent::node_id_;

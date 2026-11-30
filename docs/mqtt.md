@@ -7,18 +7,17 @@ every entity of the hub to your broker and takes commands from it, so the covers
 and buttons you declare work there as they do in Home Assistant.
 
 The test builds compile a configuration with `mqtt:` that holds every kind of entity the component
-creates. A reporter drives a VELUX roof window from FHEM over MQTT, with `api:` next to it
-([issue #272](https://github.com/laberning/home_io_control/issues/272)); openHAB and ioBroker are not
-tried yet.
+creates, with and without `api:`. A reporter drives a VELUX roof window from FHEM over MQTT, with
+`api:` next to it ([issue #272](https://github.com/laberning/home_io_control/issues/272)); openHAB
+and ioBroker are not tried yet.
 
 ## Adding MQTT
 
-Keep `api:` and add `mqtt:` next to it. The hub does not build without `api:`, because its actions
-and the remote-press events are built on the native API.
+Add `mqtt:` to the configuration. `api:` is optional: leave it out when no Home Assistant adopts
+the hub, or keep it next to `mqtt:` when one does. [What needs `api:`](#what-needs-api) says what a
+hub without it does not offer.
 
 ```yaml
-api:
-
 mqtt:
   broker: 192.168.1.10
   username: !secret mqtt_user
@@ -60,14 +59,18 @@ entry, such as a climate's `occupancy:` or a water heater's `heat_pump_running:`
 `trigger_on_initial_state: true` to it so its first value reaches the broker. Its own `on_state`
 automations then run on the first value too.
 
-## What needs Home Assistant's connection
+## What needs api:
 
-These work only through `api:` in this version:
+A hub without `api:` builds and runs, and logs once at start that the Home Assistant actions and
+events are not available. These work only with `api:`:
 
 - The [hub actions](configuration/actions.md) (rename, identify, pair a device, pull a key, scan
   paired devices and the others) and their results.
 - The [sender events](configuration/remotes.md#sender-events-remote-buttons-and-sensors) of a
   remote's button presses.
+
+A hub without `api:` cannot pull a key, pair a device by its ID or rename a device. The result of
+every action and every remote press is written to the device log in either case.
 
 Entities that start the same operations, such as the Discover & Pair and Scan Paired Devices
 buttons, work over MQTT. The result of a pairing attempt is also published by the Last Pairing

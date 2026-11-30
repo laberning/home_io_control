@@ -46,7 +46,7 @@ wifi:
   ssid: "test-ssid"
   password: "test12345"
 
-api:
+# No `api:` here: each test config states whether it has the native API (the hub builds with and without it).
 
 external_components:
   - source:

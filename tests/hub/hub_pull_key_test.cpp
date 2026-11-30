@@ -2,6 +2,7 @@
 /// @brief The `pull_key` management action (ADR 0130): its refusals send nothing and report no pairing attempt,
 /// its result per outcome, and that the key reaches the device log and never the event or "Last Pairing Result".
 
+#include "esphome/components/api/custom_api_device.h"
 #include "hub_core.h"
 #include "log_helpers.h"
 #include "proto_commands.h"
@@ -111,7 +112,7 @@ TEST(HubPullKey, ARefusedActionReportsNoPairingAttempt) {
 // ============================================================================
 
 // The host log stub discards its arguments, so these assert on management_result_log_prefix(), the one place
-// publish_result() builds its log line from.
+// ManagementActions::run() builds the published log line from.
 TEST(HubPullKey, TheLogLineNamesAControllerOnFailureRefusalAndSuccess) {
   PullKeyHub silent;
   EXPECT_EQ(management_result_log_prefix(silent.component.management_actions_.pull_key(PullKeyHub::controller_id())),
@@ -160,7 +161,7 @@ TEST(HubPullKey, TheEventAndLastPairingResultCarryTheCheckValueAndAdviceNeverThe
   PullKeyHub hub;
   hub.queue_pull(OTHER_KEY, /*proven=*/true);
 
-  hub.component.management_actions_.api_pull_key(PullKeyHub::controller_id());
+  hub.component.management_actions_.run("pull_key", {PullKeyHub::controller_id()});
 
   const std::string key_hex = detail::format_key_hex(OTHER_KEY);
   const auto &event = hub.event();
@@ -200,7 +201,7 @@ TEST(HubPullKey, ARefusalCarriesTheControllersCode) {
   PullKeyHub hub;
   hub.radio.queue_rx(to_packet(error_frame(hub.component.node_id_, RESULT_COMMAND_UNKNOWN)));
 
-  hub.component.management_actions_.api_pull_key(PullKeyHub::controller_id());
+  hub.component.management_actions_.run("pull_key", {PullKeyHub::controller_id()});
 
   const auto &event = hub.event();
   EXPECT_EQ(event.at("success"), "false");
