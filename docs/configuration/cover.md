@@ -139,7 +139,7 @@ refuses it with `PARAMETER_UNKNOWN` before authenticating, and nothing moves, as
 position. The hub sends these two on 2W only, never from a one-way controller, and, like the
 favorite position, never repeats one that went unanswered.
 
-The hub cannot change a stored position. Set it the way the motor's manual describes, with a
+The hub cannot change these two positions. Set them the way the motor's manual describes, with a
 remote or an installer tool.
 
 ## Polling for rain
@@ -531,9 +531,10 @@ example with the identity's STOP button
 
 A motor can be locked against automations. A Somfy motor wired to a Smoove Uno io A/M switch is while the switch is on
 M: it refuses a command at automation priority (ACEI level 7) with `PRIORITY_LOCKED` (`FE 38`) and takes one at
-level 2. Moves at level 3, the hub's normal priority, are reported to go through as well (pull request #268). The
-status in its reply to a command it takes is the same on A and on M, so the hub learns the lock only from the motor's
-answer to a level-7 command.
+level 2. The cover entity's own moves go out at level 3, and one sent from the dashboard was taken on M. A motor behind
+a wireless Smoove 1 A/M io refuses level 7 on M the same way. Both are reported in pull request #268, whose log of the
+dashboard move does not show the priority byte. The status in the wired motor's reply to a command it takes is the same
+on A and on M, so the hub learns the lock only from the motor's answer to a level-7 command.
 
 ```yaml
 cover:
@@ -549,13 +550,15 @@ cover:
   `PRIORITY_LOCKED` and off when it takes one with a reply. A move the motor challenged but never answered leaves
   the sensor as it was: the motor may never have received the hub's answer to its challenge, and then it neither
   moved nor refused. It has no state until the first answer or flip, and it sends nothing itself.
+- **Use this sensor in automations, not Active Issue.** Active Issue shows `PRIORITY_LOCKED` only until the cover
+  next answers a status read or takes a command, about 5 s in the logs of pull request #268. The Automation Locked
+  sensor keeps its state.
 - **The refusal does not say what holds the lock.** A wind or rain sensor, or another controller that locks the device
   at a higher priority, can draw the same answer, so the sensor can turn on for a cover without any A/M switch.
   It turns off with the next `set_position_automatic` move the motor takes.
 - **A wireless switch is followed by ear.** For a Smoove 1 A/M io listed in the cover's `linked_remotes`, each heard
-  flip moves the sensor at once (see [Auto/manual switches](remotes.md#automanual-switches)). Whether a motor refuses
-  level-7 commands behind a wireless switch has not been captured. The next `set_position_automatic` answer corrects a
-  flip the hub did not hear.
+  flip moves the sensor at once (see [Auto/manual switches](remotes.md#automanual-switches)). The next
+  `set_position_automatic` answer corrects a flip the hub did not hear.
 - **A wired Smoove Uno io puts no frame on the air**, so for its cover only the answers to `set_position_automatic`
   move the sensor.
 - **To check one cover by hand**, the [`execute_priority` probe](../diagnostic-probes.md) sends a STOP at level 7;
@@ -564,11 +567,13 @@ cover:
 Evidence: `tests/corpus/captures/exchange/somfy_smoove_am_exchange_priority_lock_sx1262.yaml`, the hub's STOP to a
 motor behind a Smoove Uno io: on A level 7 taken; on M level 7 refused with `FE 38`, level 2 taken. A level-7 tilt
 command refused the same way, with no A/M switch mentioned, is in
-`tests/corpus/captures/exchange/tilt_cover_exchange_priority_locked_error.yaml`.
+`tests/corpus/captures/exchange/tilt_cover_exchange_priority_locked_error.yaml`. The moves with
+`set_position_automatic`, taken on A and refused on M behind the wired switch and refused on M behind the wireless one,
+are a hardware report on a Heltec V3 / SX1262 (pull request #268).
 
 ## Notes
 
-- The favorite command is one-way only: move to favorite. This component does not expose a sensor for reading the stored favorite position value, and it does not yet expose a save/delete favorite workflow, because no verified controller-side protocol command has been identified.
+- The Favorite Position button moves the cover to its stored position. The [`set_favorite_position`](actions.md#set_favorite_position) action stores a new one. No entity shows the stored position, and nothing here deletes it.
 - `status_poll_interval` is movement-scoped, not a continuous background refresh; for that, see [Refreshing the status at rest](cover.md#refreshing-the-status-at-rest). The hub polls only while a command or overheard remote activity suggests the device is still moving, and stops once the device reports a stable state or the bounded polling window expires. Many devices report their remaining travel time in seconds in their status replies, and the next poll comes after **min(remaining time + 1 s, configured interval)**, so the interval is a ceiling: a device can shorten it but never stretch it. Without `status_poll_interval`, the ceiling is 3 s. When a device that counts down reports 0 s left, the next poll comes about 1 s later, so the resting position shows up promptly. The remaining time and the chosen delay are visible at debug log level.
 - **A cover that reports its remaining travel time is read once more at the end of its count (confirmed on a Somfy Sunea io awning, experimental for other devices).** The hub plans one read for 1 s after the remaining time runs out and re-aims it with every report that carries a count, a short count or 0 s included. That read repeats a lost request as often as [`exchange_total_budget_ms`](tuning.md#exchange_total_budget_ms) allows, because a motor can drop its reply in the second it switches its load at the end of the travel (issue #178). The polls in between stay single tries. A poll due within 1 s before that read is skipped, and the read is given up when the count has not fallen for three reports in a row; the polls then back off to 10 s, 15 s and 20 s. On the Sunea the count falls by one per second and the awning is at rest within a second of it reaching 0: in `tests/corpus/captures/statuspoll/somfy_awning_statuspoll_close_with_remaining_time_predicted_end_read_sx1262.yaml` the hub reads a close with five progress reads, then one read 4 s after the report that said 3 s left, and that read finds the awning at rest. On a `low_power` cover that read leads with the wake-up preamble, because the cover has come to rest by its own count, and a poll that goes unanswered before the count has run out does not make the hub switch to the wake-up preamble, which a moving receiver ignores (see [`low_power_wake_belief`](tuning.md#low_power_wake_belief)). This low-power part has not run on hardware yet.
 - The hub reads a device itself after another controller moved or changed it, and at most every 10 minutes after another controller only read it. A status read changes nothing on the device; a write, or a challenge that follows no heard read, does. A gateway that polls its devices in the background therefore costs the device one extra read per 10 minutes at most, and lets the cover pick up a change the hub did not hear, such as a rain closure or a button on the motor, the next time that gateway reads it. Without such traffic the hub reads a cover at rest only when the cover sets `status_refresh_interval`; otherwise a change it heard nothing of stays unseen until the next command (issue #207).

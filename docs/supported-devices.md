@@ -176,6 +176,7 @@ or to `exposed_senders:` to fire Home Assistant events; see
 | Device | Status | Notes |
 |---|---|---|
 | **Somfy Smoove IO wall switch and remote** | ✅ Confirmed | Also re-pairs a reset Izymo. 8 corpus captures, corpus `somfy_smoove_enrollment_monitor_sx1276`, issue #27 |
+| **Somfy Smoove 1 A/M io wall switch** | ✅ Confirmed | The hub hears its A/M flips, see [Auto/manual switches](configuration/remotes.md#automanual-switches); 4 corpus captures. Its motor refuses a move at automation priority on M (reported, pull request #268), see [Automation lock](configuration/cover.md#automation-lock) |
 | **Somfy Situo 1 io** | ✅ Confirmed | Its PROG hold decodes as an add-controller frame to `00003F` followed by two `0x20` frames, and opens the motor's 1W learning window (issue #147) |
 | **Somfy Situo 1 io Pure II** | 📣 Reported | Its EXECUTE frames decode (open and stop, issue #270). As a linked remote it refreshes a MAESTRIA+ io screen (issue #270), an Izymo on/off receiver (issue #57) and exterior venetian blinds (issue #244) |
 | **Somfy Situo 5 io Pure II** | ✅ Confirmed | Its PROG hold and EXECUTE frames decode, and a Somfy awning paired from that gesture |

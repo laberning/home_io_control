@@ -261,17 +261,19 @@ Fields: `device_id` (required), `position` (required, a whole number from `0` = 
 
 The move an automation sends. It goes out at automation priority (ACEI level 7, byte `0xE7`); the cover entity's moves
 keep the normal level 3. A Somfy motor behind a wired Smoove Uno io refuses a level-7 command with `PRIORITY_LOCKED`
-(`FE 38`) while the switch is on M and takes it on A. So a sun or time automation that uses this action leaves a cover
-alone while someone has it on manual, and a move from the dashboard keeps the normal priority. A wind or rain sensor,
-or another controller that locks the cover at a higher priority, can draw the same refusal.
+(`FE 38`) while the switch is on M and takes it on A. One behind a wireless Smoove 1 A/M io refuses it on M too. So a
+sun or time automation that uses this action leaves a cover alone while someone has it on manual, and a move from the
+dashboard keeps the normal priority. A wind or rain sensor, or another controller that locks the cover at a higher
+priority, can draw the same refusal.
 
 The level-7 command in the capture is a STOP; a position differs from the hub's normal move in the priority byte only.
+The position move is confirmed on hardware, taken on A and refused on M (pull request #268).
 
-A refusal shows on the cover's Active Issue sensor as `PRIORITY_LOCKED` and turns its
-[Automation Locked sensor](cover.md#automation-lock) on; a command the motor takes with a reply turns it off, and one
-it challenges but never answers leaves it as it was. A cover with no lock takes the command like any other move. A
-cover that only opens and closes accepts `0` and `100`; another position is not sent. As with every cover command, the
-result event only confirms the command was **queued**.
+A refusal shows on the cover's Active Issue sensor as `PRIORITY_LOCKED` until the cover next answers a status read or
+takes a command, and turns its [Automation Locked sensor](cover.md#automation-lock) on. A `set_position_automatic` move
+the motor takes with a reply turns the sensor off, and one it challenges but never answers leaves it as it was. A cover
+with no lock takes the action like any other move. A cover that only opens and closes accepts `0` and `100`; another
+position is not sent. As with every cover command, the result event only confirms the command was **queued**.
 
 ```yaml
 action: esphome.hioc_heltec_v2_set_position_automatic
@@ -296,9 +298,8 @@ The write replaces the stored position without reading the old one back. Only th
 [Diagnostic probes](../diagnostic-probes.md)).
 
 A whole percent is coarser than the position a device stores, and a device may round what it is
-given. On five mains RS100 IO the read-back landed within 0.05 percentage points of the request (a
-request for 24 % open read back as 24.01 % open), and a favorite set from the motor's own remote
-sits between whole percents.
+given. On a mains RS100 IO a request for 49 % open read back as 48.96 % open. A favorite set from a
+remote can sit between whole percents: a Somfy Sunea awning held 36.2 % on the IO scale.
 
 Queued through the same dispatch path as the cover entity and its buttons, so the result event
 confirms the write was **queued**. The device acknowledges the position it was given, so only a

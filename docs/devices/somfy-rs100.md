@@ -90,8 +90,9 @@ cover:
   travel, so the position refreshes every 3 s, or at `status_poll_interval` when you set one. A
   long interval leaves the cover shown as moving until the interval elapses.
 - **The stored My position sits on the motor's own grid.** A write is acknowledged with the main
-  parameter it carried and reads back a few units lower, so a whole percent does not round-trip
-  exactly. A motor set from its own remote holds a position between whole percents.
+  parameter it carried and reads back a few units off, so a whole percent does not round-trip
+  exactly. The stored positions read from five motors all lie within 0.05 percentage points of a
+  whole percent.
 - **Range matters more than on a mains-powered motor.** The corpus has near, far and failure
   captures at different distances against the same device, and the failure case is a range case.
 - **The battery level in status replies is coarse.** The motor reports full, normal or low, and

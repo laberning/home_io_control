@@ -83,7 +83,7 @@ frames:
     freq: 868950000
     hex: "8D 00 BA 11 AD 36 66 AF 0D 05 A9 E8 00 00"
     crc: absent
-    note: "cmd=PRIVATE2_RESP(0x0D); 0xA9E8, 84.95 %, written by the 0x0A capture"
+    note: "cmd=PRIVATE2_RESP(0x0D); 0xA9E8, 84.95 %"
 expect:
   frames:
     - {cmd: 0x0C, start: true, end: false, protocol: 2w}
