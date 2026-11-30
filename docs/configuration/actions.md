@@ -15,6 +15,7 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 | [`identify_device`](#identify_device) | Makes a device physically identify itself (jog/flash) for its own default time so you can tell which physical motor a device ID belongs to. | No — no readback exists for a jog |
 | [`identify_device_for`](#identify_device_for) ⚠️ *experimental* | Identifies for a number of seconds you choose, or stops a running identify with `0` (the stop is confirmed on a VELUX roof-window actuator). | No — no readback exists for a jog |
 | [`force_open_device`](#force_open_device) ⚠️ *experimental* | Requests a fully-open move at elevated protocol priority, intended to override wind/rain soft locks. | No — the outcome is asynchronous |
+| [`set_position_automatic`](#set_position_automatic) | Moves a cover at automation priority, which a locked motor (behind a wired A/M switch on M, for example) refuses. | No — the outcome is asynchronous |
 | [`scan_paired_devices`](#scan_paired_devices-roll-call) | Broadcasts a roll-call and reports every already-paired device that answers — no target `device_id`, no arguments at all. Also reachable as a one-tap button via `scan_paired_devices_button: true`. | No — nothing here is read back either |
 | [`oneway_set_position`](#oneway_set_position) | Sends a numeric position as a configured 1W controller identity. Takes `controller_id` and `position`, not a `device_id` — 1W addresses a device class. | No — 1W has no reply at all |
 | [`oneway_set_sequence`](#oneway_set_sequence) | Sets the rolling number a 1W controller identity's next command carries, so a device that stopped reacting works again without a reflash. Takes `controller_id`, `sequence` and `allow_lower`. Sends nothing. | No — 1W has no reply at all |
@@ -250,6 +251,32 @@ Queued through the same dispatch path as the cover entity and its buttons (capab
 action: esphome.hioc_heltec_v2_force_open_device
 data:
   device_id: "FEEB1E"
+```
+
+## `set_position_automatic`
+
+Fields: `device_id` (required), `position` (required, a whole number from `0` = closed to `100` = open, as
+`cover.set_cover_position` counts it).
+
+The move an automation sends. It goes out at automation priority (ACEI level 7, byte `0xE7`); the cover entity's moves
+keep the normal level 3. A Somfy motor behind a wired Smoove Uno io refuses a level-7 command with `PRIORITY_LOCKED`
+(`FE 38`) while the switch is on M and takes it on A. So a sun or time automation that uses this action leaves a cover
+alone while someone has it on manual, and a move from the dashboard keeps the normal priority. A wind or rain sensor,
+or another controller that locks the cover at a higher priority, can draw the same refusal.
+
+The level-7 command in the capture is a STOP; a position differs from the hub's normal move in the priority byte only.
+
+A refusal shows on the cover's Active Issue sensor as `PRIORITY_LOCKED` and turns its
+[Automation Locked sensor](cover.md#automation-lock) on; a command the motor takes with a reply turns it off, and one
+it challenges but never answers leaves it as it was. A cover with no lock takes the command like any other move. A
+cover that only opens and closes accepts `0` and `100`; another position is not sent. As with every cover command, the
+result event only confirms the command was **queued**.
+
+```yaml
+action: esphome.hioc_heltec_v2_set_position_automatic
+data:
+  device_id: "7A38D1"
+  position: "0"
 ```
 
 ## `scan_paired_devices` roll-call

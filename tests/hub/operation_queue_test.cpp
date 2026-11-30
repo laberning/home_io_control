@@ -54,6 +54,20 @@ TEST(OperationQueue, CoalescePositionWithPendingTilt) {
   EXPECT_EQ(op.tilt, 75u);
 }
 
+TEST(OperationQueue, AnAutomaticPositionIsNeverMergedWithATilt) {
+  OperationQueue tilt_first;
+  tilt_first.enqueue_set_tilt("DEV", 75);
+  tilt_first.enqueue_set_position_automatic("DEV", 50);
+  ASSERT_EQ(tilt_first.size(), 2u) << "the merged frame would go out at the normal priority";
+  EXPECT_EQ(tilt_first.front().type, PendingOperationType::SET_TILT);
+
+  OperationQueue automatic_first;
+  automatic_first.enqueue_set_position_automatic("DEV", 50);
+  EXPECT_FALSE(automatic_first.enqueue_set_tilt("DEV", 75));
+  ASSERT_EQ(automatic_first.size(), 2u);
+  EXPECT_EQ(automatic_first.front().type, PendingOperationType::SET_POSITION_AUTOMATIC);
+}
+
 TEST(OperationQueue, CoalesceTiltWithPendingPosition) {
   OperationQueue q;
   q.enqueue_set_position("DEV", 50);

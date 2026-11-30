@@ -38,6 +38,8 @@ namespace home_io_control {
 
 namespace {
 
+/// Highest `position` of set_position_automatic: Home Assistant's fully open.
+constexpr uint8_t AUTOMATIC_POSITION_MAX = 100;
 /// Until when the retired `heating_control` function names work (ADR 0109).
 constexpr const char *HEATING_DEPRECATION_END = "January 2027";
 constexpr size_t UNEXPECTED_RESPONSE_MESSAGE_BUFFER_SIZE = 64;
@@ -239,6 +241,10 @@ void ManagementActions::build_table_() {
        {"controller_id"},
        false,  // a real user feature, gated by documentation not by diagnostic_probes:
        [this](const ManagementArgs &a) { return this->pull_key(a[0]); }},
+      {MANAGEMENT_ACTION_SET_POSITION_AUTOMATIC,
+       {"device_id", "position"},
+       false,  // a real user feature: the move an automation sends, which a locked cover refuses
+       [this](const ManagementArgs &a) { return this->set_position_automatic(a[0], a[1]); }},
       {MANAGEMENT_ACTION_PROBE_DEVICE,
        {"device_id", "probe", "index"},
        true,
@@ -428,6 +434,33 @@ ManagementActionResult ManagementActions::run_identify_(const char *action, cons
   // response command to check against, and no readback exists to set `verified`.
   result.success = true;
   result.message = wink_time == IDENTIFY_WINK_STOP ? "identify stopped" : "identify acknowledged by device";
+  return result;
+}
+
+ManagementActionResult ManagementActions::set_position_automatic(const std::string &device_id,
+                                                                 const std::string &position) {
+  ManagementActionResult result;
+  auto *dev = resolve_device_(MANAGEMENT_ACTION_SET_POSITION_AUTOMATIC, device_id, result);
+  if (dev == nullptr)
+    return result;
+  // Rejected loudly, never defaulted: a position that silently became 0 would close the cover.
+  uint8_t percent_open = 0;
+  if (!parse_whole_number_argument(position, AUTOMATIC_POSITION_MAX, percent_open)) {
+    result.message = "position must be a whole number between 0 (closed) and 100 (open)";
+    return result;
+  }
+  // Home Assistant's convention, as cover.set_cover_position takes it: 100 is open. The device's own scale and
+  // its inversion are the cover entity's conversion.
+  const uint8_t io_position = detail::io_from_fraction(
+      static_cast<float>(percent_open) / static_cast<float>(AUTOMATIC_POSITION_MAX), dev->inverted);
+  if (!hub_->queue_set_device_position_automatic(result.device_id, io_position)) {
+    result.message = "device does not accept cover commands";
+    return result;
+  }
+  result.success = true;
+  result.message =
+      "automatic position queued (a cover that is locked against automations refuses it; the answer arrives via the "
+      "cover state and the Active Issue sensor)";
   return result;
 }
 

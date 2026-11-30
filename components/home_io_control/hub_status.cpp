@@ -578,7 +578,20 @@ std::vector<std::string> IOHomeControlComponent::resolve_1w_target_devices_(cons
 void IOHomeControlComponent::follow_linked_remote_press_(const OneWayFrameInfo &info, const std::string &src_id) {
   // Id-linked devices plus, for a typed broadcast, class-linked devices — deduplicated so a
   // device linked both ways is only touched once per press.
-  this->follow_press_on_devices_(info, this->resolve_1w_target_devices_(info, src_id));
+  const std::vector<std::string> devices = this->resolve_1w_target_devices_(info, src_id);
+  this->follow_press_on_devices_(info, devices);
+  this->apply_mode_switch_(info, devices);
+}
+
+void IOHomeControlComponent::apply_mode_switch_(const OneWayFrameInfo &info, const std::vector<std::string> &devices) {
+  // Whoever flipped the switch locked or freed the motors it is paired to right now, so the linked covers follow at
+  // once instead of at the next answer to a command at automation priority.
+  for (const auto &device_id : devices) {
+    const IoDevice *dev = this->registry_.get(device_id);
+    if (dev == nullptr || !detail::known_device_matches_entity_class(*dev, DeviceCapabilityClass::COVER))
+      continue;
+    this->set_automation_lock_(device_id, decisions::automation_lock_after(dev->automation_lock, info.mode_switch));
+  }
 }
 
 void IOHomeControlComponent::follow_press_on_devices_(const OneWayFrameInfo &info,

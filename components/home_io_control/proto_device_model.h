@@ -342,6 +342,14 @@ struct DeviceReadingValues {
   Mask reported_{0};
 };
 
+/// @brief Whether a cover's motor refuses commands at automation priority, as its last answer to one said.
+///
+/// A device that something has locked at a higher priority refuses a level-7 command with PRIORITY_LOCKED. A Somfy
+/// motor behind a wired Smoove Uno io does while that A/M switch is on M, and takes the command on A; the status in
+/// its reply to a command it takes is the same in both. The refusal does not say what holds the lock. UNKNOWN until
+/// such a command was answered or a linked A/M switch was heard flipping (decisions_automation_lock.h).
+enum class AutomationLock : uint8_t { UNKNOWN, FREE, LOCKED };
+
 /// @brief Runtime state of a paired IO‑Homecontrol device.
 struct IoDevice {
   uint8_t node_id[NODE_ID_SIZE]{};       ///< Device's 3‑byte radio address.
@@ -389,6 +397,9 @@ struct IoDevice {
   uint32_t last_result_at_ms{0};   ///< millis() timestamp of last_result_code, 0 when none recorded.
   bool speed_block_warned{false};  ///< The hub has logged, in this boot, that this device answered the speed
                                    ///< block with "parameter unknown". Run-time only, never persisted.
+  /// What the device's last answer to a command at automation priority, or a heard flip of a linked A/M switch, said
+  /// about its lock. Run-time only, never persisted.
+  AutomationLock automation_lock{AutomationLock::UNKNOWN};
   uint32_t reported_result_codes{0};          ///< The result codes other than the speed block's that this device has
                                               ///< answered an EXECUTE with in this boot, one
                                               ///< decisions::result_code_bit() each: the first warns, a repeat logs at

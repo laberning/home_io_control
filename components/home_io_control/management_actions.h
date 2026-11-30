@@ -49,6 +49,7 @@ inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_SEQUENCE = "oneway_set
 inline constexpr const char *MANAGEMENT_ACTION_HEATING_CONTROL = "heating_control";
 inline constexpr const char *MANAGEMENT_ACTION_PAIR_DEVICE = "pair_device";
 inline constexpr const char *MANAGEMENT_ACTION_PULL_KEY = "pull_key";
+inline constexpr const char *MANAGEMENT_ACTION_SET_POSITION_AUTOMATIC = "set_position_automatic";
 
 /// The arguments of an action as received, in the order of its row's `arg_names`.
 using ManagementArgs = std::vector<std::string>;
@@ -148,6 +149,16 @@ class ManagementActions {
   /// @return Same result as identify_device(); a refused `seconds` gives `success == false` and a message
   ///         naming the range.
   ManagementActionResult identify_device_for(const std::string &device_id, const std::string &seconds);
+
+  /// @brief Queue a position move at automation priority (level 7).
+  ///
+  /// The move an automation sends: a motor that something has locked at a higher priority (a wired A/M switch on M,
+  /// for example) refuses it with PRIORITY_LOCKED, the Active Issue sensor shows that, and an `Automation Locked`
+  /// sensor turns on. The cover entity's own moves keep the normal priority.
+  /// @param device_id Target cover's node ID.
+  /// @param position Percent open as Home Assistant counts it, "0" (closed) to "100" (open).
+  /// @return The action result.
+  ManagementActionResult set_position_automatic(const std::string &device_id, const std::string &position);
 
   /// @brief Move a registered cover device to fully open at elevated priority, intended to
   /// bypass wind/rain soft locks.
