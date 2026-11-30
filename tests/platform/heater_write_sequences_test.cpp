@@ -1,0 +1,971 @@
+/// @file heater_write_sequences_test.cpp
+/// @brief The frames and the shown states of every heater entity write, through the real hub (ADR 0141).
+///
+/// Each of the five entities that write to a heater (the climate entity, the water heater entity, its boost switch, a
+/// heater setting switch and the night light) is driven through a real hub on a scripted MockRadio: one table row per
+/// case holds the entity call, the frames the hub is expected to send in order (command, register, value, channel), the
+/// heater's answer to each, and the states the entity shows afterwards. Every case ends with one helper that lets the
+/// hub finish its queued work, so the suite holds however the hub runs a write: the same frames in the same order, and
+/// the same states, whether the entity's call runs the exchange itself or the hub runs it from its queue.
+///
+/// The answers are the shapes the controller and hub tests script from captures of real heaters (an Atlantic radiator,
+/// a Sauter Hekla and an Atlantic Calypso water heater); the values written are the ones their encoders produce.
+
+#include "platform_climate.h"
+#include "platform_climate_controls.h"
+#include "platform_water_heater.h"
+#include "proto_dhw.h"
+#include "proto_heating.h"
+#include "proto_private_registers.h"
+
+#include "management_test_fixture.h"
+#include "reading_store.h"
+#include "water_heater_values.h"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include <memory>
+#include <ostream>
+#include <optional>
+#include <string>
+#include <vector>
+
+using namespace esphome::home_io_control;
+using namespace management_test;
+
+namespace {
+
+using Bytes = std::vector<uint8_t>;
+
+// === The script: what the hub sends and what the heater answers ===
+
+/// A frame the heater sends back.
+struct Reply {
+  uint8_t cmd;
+  Bytes payload;
+};
+
+/// One frame the hub is expected to send, and the heater's answer to it.
+struct Frame {
+  Bytes wire;  ///< Command byte, then the frame's data (register and value, or the EXECUTE's parameters).
+  std::optional<Reply> reply;  ///< The answer; none leaves the frame unanswered.
+  unsigned times{1};           ///< How often the frame is sent: an unanswered exchange sends it once per try.
+  uint32_t channel{FREQ_CH2};  ///< The channel it goes out on.
+};
+
+constexpr uint8_t FAMILY_HEATER = 0x01;  ///< Third byte of a register frame of a heater.
+constexpr uint8_t FAMILY_DHW = 0x00;     ///< Third byte of a register frame of a water heater.
+constexpr uint8_t DIR_GET = 0x60;
+constexpr uint8_t DIR_SET = 0x61;
+/// Sends of a register exchange nobody answers; each try goes out on the next channel of the hop, so an unanswered
+/// frame alternates between its own channel and CH1.
+constexpr unsigned REGISTER_TRIES = EXCHANGE_RETRY_COUNT;
+/// Sends of an EXECUTE nobody answers: the command plan's three tries, repeated for a command that is safe to repeat.
+constexpr unsigned EXECUTE_TRIES = 9;
+
+Bytes register_wire(uint8_t dir, uint8_t family, uint8_t reg, const Bytes &value) {
+  Bytes wire = {CMD_WRITE_PRIVATE, 0x0C, dir, family, reg};
+  wire.insert(wire.end(), value.begin(), value.end());
+  return wire;
+}
+
+Reply ack(const Bytes &payload) { return {CMD_WRITE_PRIVATE_ACK, payload}; }
+Reply private_answer(const Bytes &payload) { return {CMD_PRIVATE_RESP, payload}; }
+/// The heater refuses (a result code in an error reply): the exchange ends at once, nothing is sent again.
+Reply refusal() { return {CMD_ERROR_RESP, {RESULT_LIMITATION_BY_WIND}}; }
+
+/// A register of a heater written, and the acknowledgement that echoes register and value.
+Frame heater_write_acked(uint8_t reg, const Bytes &value) {
+  Bytes echo = {0x0C, DIR_SET, FAMILY_HEATER, reg};
+  echo.insert(echo.end(), value.begin(), value.end());
+  return {register_wire(DIR_SET, FAMILY_HEATER, reg, value), ack(echo), 1};
+}
+Frame heater_write_refused(uint8_t reg, const Bytes &value) {
+  return {register_wire(DIR_SET, FAMILY_HEATER, reg, value), refusal(), 1};
+}
+Frame heater_write_unanswered(uint8_t reg, const Bytes &value) {
+  return {register_wire(DIR_SET, FAMILY_HEATER, reg, value), std::nullopt, REGISTER_TRIES};
+}
+/// A register of a heater read, and the answer carrying @p value.
+Frame heater_read_answered(uint8_t reg, const Bytes &value) {
+  Bytes echo = {0x0C, DIR_GET, FAMILY_HEATER, reg};
+  echo.insert(echo.end(), value.begin(), value.end());
+  return {register_wire(DIR_GET, FAMILY_HEATER, reg, {}), ack(echo), 1};
+}
+Frame heater_read_unanswered(uint8_t reg) {
+  return {register_wire(DIR_GET, FAMILY_HEATER, reg, {}), std::nullopt, REGISTER_TRIES};
+}
+
+/// The same for the registers of a water heater (family 0).
+Frame dhw_write_acked(uint8_t reg, const Bytes &value) {
+  Bytes echo = {0x0C, DIR_SET, FAMILY_DHW, reg};
+  echo.insert(echo.end(), value.begin(), value.end());
+  return {register_wire(DIR_SET, FAMILY_DHW, reg, value), ack(echo), 1};
+}
+/// A water heater that acknowledges a write without keeping its value, as the Calypso does a duration (it acks 00).
+Frame dhw_write_acked_with_zero(uint8_t reg, const Bytes &value) {
+  return {register_wire(DIR_SET, FAMILY_DHW, reg, value), ack({0x0C, DIR_SET, FAMILY_DHW, reg, 0x00}), 1};
+}
+Frame dhw_write_refused(uint8_t reg, const Bytes &value) {
+  return {register_wire(DIR_SET, FAMILY_DHW, reg, value), refusal(), 1};
+}
+Frame dhw_write_unanswered(uint8_t reg, const Bytes &value) {
+  return {register_wire(DIR_SET, FAMILY_DHW, reg, value), std::nullopt, REGISTER_TRIES};
+}
+Frame dhw_read_answered(uint8_t reg, const Bytes &value) {
+  Bytes echo = {0x0C, DIR_GET, FAMILY_DHW, reg};
+  echo.insert(echo.end(), value.begin(), value.end());
+  return {register_wire(DIR_GET, FAMILY_DHW, reg, {}), ack(echo), 1};
+}
+Frame dhw_read_unanswered(uint8_t reg) {
+  return {register_wire(DIR_GET, FAMILY_DHW, reg, {}), std::nullopt, REGISTER_TRIES};
+}
+
+/// The status reply of a water heater that carries a main parameter only (the answer to a target EXECUTE).
+Reply plain_status(uint16_t mp) {
+  return private_answer({0x2D, 0x00, static_cast<uint8_t>(mp >> 8U), static_cast<uint8_t>(mp & 0xFFU), 0x00, 0x00});
+}
+/// The reply to the status read that asks for the operating words: the main parameter, the capabilities and the word.
+Reply status_with_words(uint16_t mp, uint16_t fp16) {
+  const uint16_t fp15 = DHW_CAPABILITY_AWAY | DHW_CAPABILITY_BOOST;
+  return private_answer({0x05, 0x00, static_cast<uint8_t>(mp >> 8U), static_cast<uint8_t>(mp & 0xFFU), DHW_STATUS_FPI1,
+                         DHW_STATUS_FPI2, 0x00, 0x00, static_cast<uint8_t>(fp15 >> 8U),
+                         static_cast<uint8_t>(fp15 & 0xFFU), static_cast<uint8_t>(fp16 >> 8U),
+                         static_cast<uint8_t>(fp16 & 0xFFU)});
+}
+
+/// The EXECUTE that sets a water heater's target to @p mp (main parameter only).
+Frame dhw_target_execute(uint16_t mp, std::optional<Reply> reply, unsigned times = 1) {
+  const Bytes wire = {CMD_EXECUTE, 0x01, 0x63, static_cast<uint8_t>(mp >> 8U), static_cast<uint8_t>(mp & 0xFFU),
+                      0x00,        0x00};
+  return {wire, reply, times};
+}
+/// The EXECUTE that sets a heating level (corpus thermor_pilot_wire_interface_exchange_heating_level_execute: main
+/// parameter 0xFC00 plus the level, FP11 = 0xFFFF).
+Frame level_execute(uint8_t level, std::optional<Reply> reply, unsigned times = 1) {
+  const Bytes wire = {CMD_EXECUTE, 0x01, 0xE7, 0xFC, level, 0x00, 0x20, 0xFF, 0xFF};
+  return {wire, reply, times};
+}
+/// The EXECUTE that sets the operating-mode word of a water heater (boost and away), the main parameter kept.
+Frame dhw_word_execute(uint16_t word, std::optional<Reply> reply, unsigned times = 1) {
+  const Bytes wire = {CMD_EXECUTE,
+                      0x01,
+                      0x63,
+                      0xD4,
+                      0x00,
+                      0x00,
+                      0x01,
+                      static_cast<uint8_t>(word >> 8U),
+                      static_cast<uint8_t>(word & 0xFFU)};
+  return {wire, reply, times};
+}
+/// The status read of a water heater: the main parameter and the three functional parameters FPI2 selects (the
+/// capabilities, the operating-mode word and one more), one status type each.
+Frame dhw_status_read(std::optional<Reply> reply, unsigned times = 1) {
+  const Bytes wire = {CMD_PRIVATE,
+                      PRIVATE_STATUS_MP_FP,
+                      DHW_STATUS_FPI1,
+                      DHW_STATUS_FPI2,
+                      STATUS_MP_FP_PARAM_TYPE,
+                      STATUS_MP_FP_PARAM_TYPE,
+                      STATUS_MP_FP_PARAM_TYPE};
+  return {wire, reply, times};
+}
+
+// === The rig: a real hub, a MockRadio and one entity ===
+
+/// The entity a case drives. The climate entity comes in three profiles: the setpoint radiator (registers), the towel
+/// dryer (registers of its own, with standard presets) and the heating-level heater (an EXECUTE of a level).
+enum class Entity : uint8_t {
+  CLIMATE,
+  TOWEL_DRYER_CLIMATE,
+  LEVEL_HEATER_CLIMATE,
+  WATER_HEATER,
+  BOOST_SWITCH,
+  SETTING_SWITCH,
+  NIGHT_LIGHT
+};
+
+class SuiteHub : public TestableManagementComponent {
+ public:
+  using IOHomeControlComponent::process_pending_operation_;
+};
+
+struct TestableSettingSwitch : IOHomeHeaterSettingSwitch {
+  explicit TestableSettingSwitch(DeviceReading reading) { this->set_reading(reading); }
+  using IOHomeHeaterSettingSwitch::write_state;
+};
+struct TestableBoostSwitch : IOHomeDhwBoostSwitch {
+  using IOHomeDhwBoostSwitch::write_state;
+};
+
+const char *climate_mode_name(esphome::climate::ClimateMode mode) {
+  switch (mode) {
+    case esphome::climate::CLIMATE_MODE_OFF:
+      return "off";
+    case esphome::climate::CLIMATE_MODE_HEAT:
+      return "heat";
+    case esphome::climate::CLIMATE_MODE_AUTO:
+      return "auto";
+    default:
+      return "other";
+  }
+}
+
+const char *water_heater_mode_label(esphome::water_heater::WaterHeaterMode mode) {
+  switch (mode) {
+    case esphome::water_heater::WATER_HEATER_MODE_OFF:
+      return "off";
+    case esphome::water_heater::WATER_HEATER_MODE_ECO:
+      return "eco";
+    case esphome::water_heater::WATER_HEATER_MODE_HEAT_PUMP:
+      return "heat pump";
+    case esphome::water_heater::WATER_HEATER_MODE_PERFORMANCE:
+      return "performance";
+    default:
+      return "other";
+  }
+}
+
+/// The preset a climate card shows: its custom preset, else its standard preset other than none, else "-".
+std::string climate_preset_text(const IOHomeClimate &entity) {
+  if (entity.has_custom_preset())
+    return entity.get_custom_preset().c_str();
+  if (!entity.preset.has_value() || *entity.preset == esphome::climate::CLIMATE_PRESET_NONE)
+    return "-";
+  switch (*entity.preset) {
+    case esphome::climate::CLIMATE_PRESET_ECO:
+      return "eco";
+    case esphome::climate::CLIMATE_PRESET_BOOST:
+      return "boost";
+    case esphome::climate::CLIMATE_PRESET_COMFORT:
+      return "comfort";
+    case esphome::climate::CLIMATE_PRESET_AWAY:
+      return "away";
+    default:
+      return "other";
+  }
+}
+
+std::string number_text(float value) {
+  if (std::isnan(value))
+    return "?";
+  char text[16];
+  std::snprintf(text, sizeof(text), "%.1f", static_cast<double>(value));
+  return text;
+}
+
+/// One entity on a real hub, with the radio scripted from a case.
+class Rig {
+ public:
+  explicit Rig(Entity entity) : entity_(entity) {
+    setup_component(this->hub, this->radio);
+    switch (entity) {
+      case Entity::CLIMATE:
+        this->climate = std::make_shared<IOHomeClimate>();
+        this->bind_heater_(*this->climate);
+        break;
+      case Entity::TOWEL_DRYER_CLIMATE:
+        this->climate = std::make_shared<IOHomeClimate>();
+        this->climate->set_device_model(DeviceModel::TOWEL_DRYER);
+        this->bind_heater_(*this->climate, DeviceModel::TOWEL_DRYER);
+        break;
+      case Entity::LEVEL_HEATER_CLIMATE:
+        this->climate = std::make_shared<IOHomeClimate>();
+        this->bind_heater_(*this->climate, DeviceModel::NONE, 0);
+        break;
+      case Entity::SETTING_SWITCH:
+        this->heater = std::make_shared<IOHomeClimate>();
+        this->bind_heater_(*this->heater);
+        this->setting = std::make_shared<TestableSettingSwitch>(DeviceReading::OPEN_WINDOW_DETECTION);
+        this->setting->set_parent(&this->hub);
+        this->setting->set_device_id("ABC123");
+        this->setting->setup();
+        break;
+      case Entity::NIGHT_LIGHT:
+        this->heater = std::make_shared<IOHomeClimate>();
+        this->bind_heater_(*this->heater, DeviceModel::HEATER_WITH_LIGHT);
+        this->light = std::make_shared<IOHomeHeaterNightLight>();
+        this->light_state = std::make_shared<esphome::light::LightState>();
+        this->light->set_parent(&this->hub);
+        this->light->set_device_id("ABC123");
+        this->light->setup_state(this->light_state.get());
+        this->light->setup();
+        this->light->write_state(this->light_state.get());  // LightState's restore_mode at boot, swallowed
+        break;
+      case Entity::WATER_HEATER:
+      case Entity::BOOST_SWITCH:
+        this->water_heater = std::make_shared<IOHomeWaterHeater>();
+        this->water_heater->set_parent(&this->hub);
+        this->water_heater->set_device_id("ABC123");
+        this->water_heater->set_device_type(DeviceType::DOMESTIC_HOT_WATER);
+        this->water_heater->setup();
+        test::set_kind(*this->hub.registry_.get("ABC123"), DeviceType::DOMESTIC_HOT_WATER);
+        if (entity == Entity::BOOST_SWITCH) {
+          this->boost = std::make_shared<TestableBoostSwitch>();
+          this->boost->set_parent(&this->hub);
+          this->boost->set_device_id("ABC123");
+          this->boost->setup();
+        }
+        break;
+    }
+  }
+
+  /// Edit the stored record of the device and notify, as a decoded reply does.
+  void deliver(const std::function<void(IoDevice &)> &edit) {
+    edit(*this->hub.registry_.get("ABC123"));
+    this->hub.registry_.notify("ABC123");
+  }
+
+  /// What the entity shows, as one line.
+  [[nodiscard]] std::string shown() const {
+    char text[160];
+    switch (this->entity_) {
+      case Entity::CLIMATE:
+      case Entity::TOWEL_DRYER_CLIMATE:
+      case Entity::LEVEL_HEATER_CLIMATE:
+        std::snprintf(text, sizeof(text), "mode=%s preset=%s target=%s", climate_mode_name(this->climate->mode),
+                      climate_preset_text(*this->climate).c_str(),
+                      number_text(this->climate->target_temperature).c_str());
+        break;
+      case Entity::WATER_HEATER:
+        std::snprintf(
+            text, sizeof(text), "mode=%s target=%s away=%d", water_heater_mode_label(this->water_heater->get_mode()),
+            number_text(this->water_heater->get_target_temperature()).c_str(), this->water_heater->is_away() ? 1 : 0);
+        break;
+      case Entity::BOOST_SWITCH:
+        return this->boost->get_state() ? "boost on" : "boost off";
+      case Entity::SETTING_SWITCH:
+        return this->setting->get_state() ? "detection on" : "detection off";
+      case Entity::NIGHT_LIGHT:
+        std::snprintf(text, sizeof(text), "%s %.0f%%", this->light_state->current_values.is_on() ? "on" : "off",
+                      static_cast<double>(this->light_state->current_values.get_brightness()) * 100.0);
+        break;
+    }
+    return text;
+  }
+
+  /// Let the hub finish what it holds: run its queued work, as its loop does, until the queue is empty and no radio
+  /// work is running.
+  void let_hub_finish() {
+    for (int pass = 0; pass < 64 && (!this->hub.op_queue_.empty() || this->hub.radio_work_running()); ++pass)
+      this->hub.process_pending_operation_();
+  }
+
+  /// Queue the heater's answers: each one is held until the frame it answers has been sent.
+  void script(const std::vector<Frame> &frames) {
+    int sent = 0;
+    for (const Frame &frame : frames) {
+      sent += static_cast<int>(frame.times);
+      if (!frame.reply)
+        continue;
+      const int answered_after = sent - static_cast<int>(frame.times) + 1;
+      this->radio.queue_rx_hold_until_sent(answered_after);
+      this->radio.queue_rx(test::make_rx_packet(
+          test::make_device_reply(this->hub.node_id_, frame.reply->cmd, frame.reply->payload, test::DEVICE_ABC123_ID)));
+    }
+  }
+
+  SuiteHub hub;
+  MockRadio radio;
+  std::shared_ptr<IOHomeClimate> climate;  ///< The entity under test (CLIMATE).
+  std::shared_ptr<IOHomeClimate> heater;   ///< The heater a companion belongs to.
+  std::shared_ptr<TestableSettingSwitch> setting;
+  std::shared_ptr<IOHomeHeaterNightLight> light;
+  std::shared_ptr<esphome::light::LightState> light_state;
+  std::shared_ptr<IOHomeWaterHeater> water_heater;
+  std::shared_ptr<TestableBoostSwitch> boost;
+
+ private:
+  void bind_heater_(IOHomeClimate &entity, DeviceModel model = DeviceModel::NONE, uint8_t subtype = 1) {
+    entity.set_parent(&this->hub);
+    entity.set_device_id("ABC123");
+    entity.set_device_type(DeviceType::ELECTRICAL_HEATER);
+    entity.set_subtype(subtype);
+    entity.setup();
+    // The hub holds the device since setup_component(): the declaration only names its kind.
+    test::set_kind(*this->hub.registry_.get("ABC123"), DeviceType::ELECTRICAL_HEATER, subtype, model);
+  }
+
+  Entity entity_;
+};
+
+/// One row: an entity call, what the hub sends, and what the entity shows afterwards.
+struct Case {
+  const char *name;
+  Entity entity;
+  std::function<void(Rig &)> seed;  ///< What the hub holds of the device before the call; may be empty.
+  std::function<void(Rig &)> call;  ///< The entity call.
+  std::vector<Frame> frames;        ///< Every frame sent, in order, with the heater's answer.
+  std::vector<std::string> shown;   ///< Every state the entity shows after the call, in order of change.
+};
+
+/// The case's name in a failure message, in place of the bytes of its table row.
+void PrintTo(const Case &c, std::ostream *os) { *os << c.name; }
+
+// === Seeds and calls ===
+
+void climate_call(Rig &rig, const std::function<void(esphome::climate::ClimateCall &)> &fill) {
+  auto call = rig.climate->make_call();
+  fill(call);
+  call.perform();
+}
+
+void light_request(Rig &rig, bool on, float brightness) {
+  rig.light_state->remote_values.set(on);
+  rig.light_state->set_current_on(on);
+  rig.light_state->set_current_brightness(brightness);
+  rig.light->write_state(rig.light_state.get());
+}
+
+void seed_night_light(Rig &rig, int16_t on, float percent) {
+  rig.deliver([on, percent](IoDevice &dev) {
+    test::store_reading(dev, DeviceReading::NIGHT_LIGHT, on);
+    test::store_reading(dev, DeviceReading::NIGHT_LIGHT_BRIGHTNESS, percent);
+  });
+}
+
+void water_heater_call(Rig &rig, const std::function<void(esphome::water_heater::WaterHeaterCall &)> &fill) {
+  auto call = rig.water_heater->make_call();
+  fill(call);
+  call.perform();
+}
+
+}  // namespace
+
+// === The runner ===
+
+namespace {
+
+/// The frames of a script as text, one per line, each repeated as often as it is sent.
+std::string describe_frames(const std::vector<Frame> &frames) {
+  std::string text;
+  for (const Frame &frame : frames) {
+    for (unsigned i = 0; i < frame.times; ++i) {
+      char channel[16];
+      std::snprintf(channel, sizeof(channel), "@%u", static_cast<unsigned>(i % 2 == 0 ? frame.channel : FREQ_CH1));
+      text += channel;
+      for (const uint8_t byte : frame.wire) {
+        char hex[8];
+        std::snprintf(hex, sizeof(hex), " %02X", byte);
+        text += hex;
+      }
+      text += "\n";
+    }
+  }
+  return text;
+}
+
+std::vector<Frame> sent_frames(const Rig &rig) {
+  std::vector<Frame> frames;
+  const auto &sent = rig.radio.get_sent_data();
+  const auto &configs = rig.radio.get_tx_configs();
+  for (size_t i = 0; i < sent.size(); ++i)
+    frames.push_back({Bytes(sent[i].begin() + 8, sent[i].end()), std::nullopt, 1, configs[i].freq_hz});
+  return frames;
+}
+
+std::string lines(const std::vector<std::string> &values) {
+  std::string text;
+  for (const std::string &value : values)
+    text += value + "\n";
+  return text;
+}
+
+}  // namespace
+
+class HeaterWriteSequence : public ::testing::TestWithParam<Case> {};
+
+TEST_P(HeaterWriteSequence, SendsTheFramesInOrderAndShowsTheStatesInOrder) {
+  const Case &c = GetParam();
+  Rig rig(c.entity);
+  if (c.seed)
+    c.seed(rig);
+  rig.script(c.frames);
+  std::vector<std::string> shown;
+  std::string last = rig.shown();
+  const auto note = [&] {
+    const std::string now = rig.shown();
+    if (now != last)
+      shown.push_back(now);
+    last = now;
+  };
+  rig.hub.register_device_callback([&](const std::string &, const IoDevice &) { note(); });
+
+  c.call(rig);
+  rig.let_hub_finish();
+  note();
+
+  EXPECT_EQ(describe_frames(sent_frames(rig)), describe_frames(c.frames));
+  EXPECT_EQ(lines(shown), lines(c.shown));
+  EXPECT_TRUE(rig.hub.op_queue_.empty()) << "the hub has nothing left to send";
+  EXPECT_FALSE(rig.hub.radio_work_running());
+}
+
+// === The cases ===
+
+namespace {
+
+namespace cl = esphome::climate;
+namespace wh = esphome::water_heater;
+
+constexpr uint8_t REG_MODE = 0x00;
+constexpr uint8_t REG_COMFORT = 0x03;
+constexpr uint8_t REG_OVERRIDE = 0x1D;
+constexpr uint8_t REG_TEMPORARY_STATE = 0x3E;
+constexpr uint8_t REG_WINDOW_DETECTION = 0x06;
+constexpr uint8_t REG_NIGHT_LIGHT = 0x44;
+constexpr uint8_t REG_NIGHT_LIGHT_BRIGHTNESS = 0x42;
+constexpr uint8_t REG_DHW_MODE = 0x06;
+constexpr uint8_t REG_DHW_BOOST_DURATION = 0x00;
+constexpr uint8_t REG_DHW_AWAY_DURATION = 0x05;
+constexpr uint16_t DHW_54_C = 0xA1E8;  ///< 54 C on the relative scale of the Calypso's target.
+
+constexpr uint8_t MODE_AUTO = static_cast<uint8_t>(HeatingMode::AUTO);
+constexpr uint8_t MODE_MANUAL = static_cast<uint8_t>(HeatingMode::MANUAL);
+constexpr uint8_t MODE_PROG = static_cast<uint8_t>(HeatingMode::PROG);
+
+/// A radiator that reports its mode and a comfort setpoint of 19 C; no temperature in force (the radiator has none).
+void seed_radiator(Rig &rig, HeatingMode mode, InForceSupport in_force = InForceSupport::ABSENT) {
+  rig.deliver([mode, in_force](IoDevice &dev) {
+    test::set_in_force_support(dev, in_force);
+    test::store_reading(dev, DeviceReading::MODE, static_cast<int16_t>(mode));
+    test::store_reading(dev, DeviceReading::SETPOINT, 19.0F);
+  });
+}
+
+std::function<void(Rig &)> radiator_in(HeatingMode mode) {
+  return [mode](Rig &rig) { seed_radiator(rig, mode); };
+}
+
+std::function<void(Rig &)> set_mode(cl::ClimateMode mode) {
+  return [mode](Rig &rig) { climate_call(rig, [mode](auto &call) { call.set_mode(mode); }); };
+}
+
+std::function<void(Rig &)> set_preset(cl::ClimatePreset preset) {
+  return [preset](Rig &rig) { climate_call(rig, [preset](auto &call) { call.set_preset(preset); }); };
+}
+
+std::function<void(Rig &)> set_target(float target_c) {
+  return [target_c](Rig &rig) { climate_call(rig, [target_c](auto &call) { call.set_target_temperature(target_c); }); };
+}
+
+std::function<void(Rig &)> set_water_heater_mode(wh::WaterHeaterMode mode) {
+  return [mode](Rig &rig) { water_heater_call(rig, [mode](auto &call) { call.set_mode(mode); }); };
+}
+
+std::function<void(Rig &)> set_boost(bool on) {
+  return [on](Rig &rig) { rig.boost->write_state(on); };
+}
+
+void seed_water_heater(Rig &rig, const test::WaterHeaterValues &values) {
+  rig.deliver([&values](IoDevice &dev) { test::seed_water_heater(dev, values); });
+}
+
+std::function<void(Rig &)> night_light_holds(int16_t on, float percent) {
+  return [on, percent](Rig &rig) { seed_night_light(rig, on, percent); };
+}
+
+std::vector<Case> all_cases() {
+  std::vector<Case> cases;
+
+  // --- Heater setting switch: one write, one read-back ---
+  cases.push_back(
+      {.name = "SettingSwitchOnAccepted",
+       .entity = Entity::SETTING_SWITCH,
+       .seed = nullptr,
+       .call = [](Rig &rig) { rig.setting->write_state(true); },
+       .frames = {heater_write_acked(REG_WINDOW_DETECTION, {0x01}), heater_read_answered(REG_WINDOW_DETECTION, {0x01})},
+       .shown = {"detection on"}});
+  cases.push_back(
+      {.name = "SettingSwitchOffAccepted",
+       .entity = Entity::SETTING_SWITCH,
+       .seed =
+           [](Rig &rig) {
+             rig.deliver([](IoDevice &dev) { test::store_reading(dev, DeviceReading::OPEN_WINDOW_DETECTION, 1); });
+           },
+       .call = [](Rig &rig) { rig.setting->write_state(false); },
+       .frames = {heater_write_acked(REG_WINDOW_DETECTION, {0x00}), heater_read_answered(REG_WINDOW_DETECTION, {0x00})},
+       .shown = {"detection off"}});
+  cases.push_back({.name = "SettingSwitchOnRefused",
+                   .entity = Entity::SETTING_SWITCH,
+                   .seed = nullptr,
+                   .call = [](Rig &rig) { rig.setting->write_state(true); },
+                   .frames = {heater_write_refused(REG_WINDOW_DETECTION, {0x01})},
+                   .shown = {}});
+  cases.push_back({.name = "SettingSwitchOnUnanswered",
+                   .entity = Entity::SETTING_SWITCH,
+                   .seed = nullptr,
+                   .call = [](Rig &rig) { rig.setting->write_state(true); },
+                   .frames = {heater_write_unanswered(REG_WINDOW_DETECTION, {0x01})},
+                   .shown = {}});
+  cases.push_back(
+      {.name = "SettingSwitchOnReadBackUnanswered",
+       .entity = Entity::SETTING_SWITCH,
+       .seed = nullptr,
+       .call = [](Rig &rig) { rig.setting->write_state(true); },
+       .frames = {heater_write_acked(REG_WINDOW_DETECTION, {0x01}), heater_read_unanswered(REG_WINDOW_DETECTION)},
+       .shown = {}});
+
+  // --- Night light: brightness when it differs, then on or off, then both read back ---
+  cases.push_back(
+      {.name = "NightLightOnAtANewBrightnessAccepted",
+       .entity = Entity::NIGHT_LIGHT,
+       .seed = night_light_holds(0, 100.0F),
+       .call = [](Rig &rig) { light_request(rig, true, 0.66F); },
+       .frames = {heater_write_acked(REG_NIGHT_LIGHT_BRIGHTNESS, {0xD0, 0x07}),
+                  heater_write_acked(REG_NIGHT_LIGHT, {0x01}), heater_read_answered(REG_NIGHT_LIGHT, {0x01}),
+                  heater_read_answered(REG_NIGHT_LIGHT_BRIGHTNESS, {0xD0, 0x07})},
+       .shown = {"on 66%"}});
+  cases.push_back(
+      {.name = "NightLightOnAtTheHeldBrightnessWritesOnlyOnOff",
+       .entity = Entity::NIGHT_LIGHT,
+       .seed = night_light_holds(0, 66.0F),
+       .call = [](Rig &rig) { light_request(rig, true, 0.66F); },
+       .frames = {heater_write_acked(REG_NIGHT_LIGHT, {0x01}), heater_read_answered(REG_NIGHT_LIGHT, {0x01})},
+       .shown = {"on 66%"}});
+  cases.push_back(
+      {.name = "NightLightOffAccepted",
+       .entity = Entity::NIGHT_LIGHT,
+       .seed = night_light_holds(1, 66.0F),
+       .call = [](Rig &rig) { light_request(rig, false, 0.66F); },
+       .frames = {heater_write_acked(REG_NIGHT_LIGHT, {0x00}), heater_read_answered(REG_NIGHT_LIGHT, {0x00})},
+       .shown = {"off 66%"}});
+  cases.push_back(
+      {.name = "NightLightBrightnessRefusedStillSwitchesOnAndIsNotReadBack",
+       .entity = Entity::NIGHT_LIGHT,
+       .seed = night_light_holds(0, 100.0F),
+       .call = [](Rig &rig) { light_request(rig, true, 0.66F); },
+       .frames = {heater_write_refused(REG_NIGHT_LIGHT_BRIGHTNESS, {0xD0, 0x07}),
+                  heater_write_acked(REG_NIGHT_LIGHT, {0x01}), heater_read_answered(REG_NIGHT_LIGHT, {0x01})},
+       .shown = {"on 66%", "on 100%"}});
+  cases.push_back({.name = "NightLightOnUnanswered",
+                   .entity = Entity::NIGHT_LIGHT,
+                   .seed = night_light_holds(0, 100.0F),
+                   .call = [](Rig &rig) { light_request(rig, true, 1.0F); },
+                   .frames = {heater_write_unanswered(REG_NIGHT_LIGHT, {0x01})},
+                   .shown = {"on 100%", "off 100%"}});
+  cases.push_back({.name = "NightLightOnReadBackUnanswered",
+                   .entity = Entity::NIGHT_LIGHT,
+                   .seed = night_light_holds(0, 100.0F),
+                   .call = [](Rig &rig) { light_request(rig, true, 1.0F); },
+                   .frames = {heater_write_acked(REG_NIGHT_LIGHT, {0x01}), heater_read_unanswered(REG_NIGHT_LIGHT)},
+                   .shown = {"on 100%", "off 100%"}});
+
+  // --- Water heater boost switch: duration write and read-back, the word, the status ---
+  cases.push_back({.name = "BoostOnAccepted",
+                   .entity = Entity::BOOST_SWITCH,
+                   .seed = nullptr,
+                   .call = set_boost(true),
+                   .frames = {dhw_write_acked_with_zero(REG_DHW_BOOST_DURATION, {0x01}),
+                              dhw_read_answered(REG_DHW_BOOST_DURATION, {0x01}),
+                              dhw_word_execute(DHW_OPERATING_MODE_BOOST_ON, plain_status(0x0000)),
+                              dhw_status_read(status_with_words(DHW_54_C, DHW_OPERATING_MODE_BOOST_ON))},
+                   .shown = {"boost on"}});
+  cases.push_back({.name = "BoostOffAccepted",
+                   .entity = Entity::BOOST_SWITCH,
+                   .seed = [](Rig &rig) { seed_water_heater(rig, {.capabilities = 12, .boost = 1, .away = 0}); },
+                   .call = set_boost(false),
+                   .frames = {dhw_word_execute(DHW_OPERATING_MODE_OFF, plain_status(0x0000)),
+                              dhw_status_read(status_with_words(DHW_54_C, DHW_OPERATING_MODE_OFF))},
+                   .shown = {"boost off"}});
+  cases.push_back({.name = "BoostOnRefused",
+                   .entity = Entity::BOOST_SWITCH,
+                   .seed = nullptr,
+                   .call = set_boost(true),
+                   .frames = {dhw_write_acked_with_zero(REG_DHW_BOOST_DURATION, {0x01}),
+                              dhw_read_answered(REG_DHW_BOOST_DURATION, {0x01}),
+                              dhw_word_execute(DHW_OPERATING_MODE_BOOST_ON, refusal())},
+                   .shown = {}});
+  cases.push_back({.name = "BoostOnUnanswered",
+                   .entity = Entity::BOOST_SWITCH,
+                   .seed = nullptr,
+                   .call = set_boost(true),
+                   .frames = {dhw_write_unanswered(REG_DHW_BOOST_DURATION, {0x01}),
+                              dhw_word_execute(DHW_OPERATING_MODE_BOOST_ON, std::nullopt, EXECUTE_TRIES)},
+                   .shown = {}});
+  cases.push_back({.name = "BoostOnReadBackUnanswered",
+                   .entity = Entity::BOOST_SWITCH,
+                   .seed = nullptr,
+                   .call = set_boost(true),
+                   .frames = {dhw_write_acked_with_zero(REG_DHW_BOOST_DURATION, {0x01}),
+                              dhw_read_answered(REG_DHW_BOOST_DURATION, {0x01}),
+                              dhw_word_execute(DHW_OPERATING_MODE_BOOST_ON, plain_status(0x0000)),
+                              dhw_status_read(std::nullopt, REGISTER_TRIES)},
+                   .shown = {}});
+
+  // --- Water heater entity: mode, away, target in that order ---
+  cases.push_back({.name = "WaterHeaterModeAccepted",
+                   .entity = Entity::WATER_HEATER,
+                   .seed = nullptr,
+                   .call = set_water_heater_mode(wh::WATER_HEATER_MODE_PERFORMANCE),
+                   .frames = {dhw_write_acked(REG_DHW_MODE, {0x02}), dhw_read_answered(REG_DHW_MODE, {0x02}),
+                              dhw_status_read(plain_status(DHW_54_C))},
+                   .shown = {"mode=performance target=? away=0", "mode=performance target=54.0 away=0"}});
+  cases.push_back({.name = "WaterHeaterModeRefused",
+                   .entity = Entity::WATER_HEATER,
+                   .seed = nullptr,
+                   .call = set_water_heater_mode(wh::WATER_HEATER_MODE_PERFORMANCE),
+                   .frames = {dhw_write_refused(REG_DHW_MODE, {0x02})},
+                   .shown = {}});
+  cases.push_back({.name = "WaterHeaterModeUnanswered",
+                   .entity = Entity::WATER_HEATER,
+                   .seed = nullptr,
+                   .call = set_water_heater_mode(wh::WATER_HEATER_MODE_PERFORMANCE),
+                   .frames = {dhw_write_unanswered(REG_DHW_MODE, {0x02})},
+                   .shown = {}});
+  cases.push_back({.name = "WaterHeaterModeReadBackUnanswered",
+                   .entity = Entity::WATER_HEATER,
+                   .seed = nullptr,
+                   .call = set_water_heater_mode(wh::WATER_HEATER_MODE_PERFORMANCE),
+                   .frames = {dhw_write_acked(REG_DHW_MODE, {0x02}), dhw_read_unanswered(REG_DHW_MODE),
+                              dhw_status_read(std::nullopt, REGISTER_TRIES)},
+                   .shown = {"mode=performance target=? away=0"}});
+  cases.push_back({.name = "WaterHeaterAwayAccepted",
+                   .entity = Entity::WATER_HEATER,
+                   .seed = nullptr,
+                   .call = [](Rig &rig) { water_heater_call(rig, [](auto &call) { call.set_away(true); }); },
+                   .frames = {dhw_write_acked_with_zero(REG_DHW_AWAY_DURATION, {0xFF}),
+                              dhw_read_answered(REG_DHW_AWAY_DURATION, {0xFF}),
+                              dhw_word_execute(DHW_OPERATING_MODE_AWAY_ON, plain_status(0x0000)),
+                              dhw_status_read(status_with_words(DHW_54_C, DHW_OPERATING_MODE_AWAY_ON))},
+                   .shown = {"mode=off target=? away=1"}});
+  cases.push_back({.name = "WaterHeaterAwayRefused",
+                   .entity = Entity::WATER_HEATER,
+                   .seed = nullptr,
+                   .call = [](Rig &rig) { water_heater_call(rig, [](auto &call) { call.set_away(true); }); },
+                   .frames = {dhw_write_acked_with_zero(REG_DHW_AWAY_DURATION, {0xFF}),
+                              dhw_read_answered(REG_DHW_AWAY_DURATION, {0xFF}),
+                              dhw_word_execute(DHW_OPERATING_MODE_AWAY_ON, refusal())},
+                   .shown = {}});
+  cases.push_back({.name = "WaterHeaterAwayUnanswered",
+                   .entity = Entity::WATER_HEATER,
+                   .seed = nullptr,
+                   .call = [](Rig &rig) { water_heater_call(rig, [](auto &call) { call.set_away(true); }); },
+                   .frames = {dhw_write_unanswered(REG_DHW_AWAY_DURATION, {0xFF}),
+                              dhw_word_execute(DHW_OPERATING_MODE_AWAY_ON, std::nullopt, EXECUTE_TRIES)},
+                   .shown = {}});
+  cases.push_back({.name = "WaterHeaterAwayReadBackUnanswered",
+                   .entity = Entity::WATER_HEATER,
+                   .seed = nullptr,
+                   .call = [](Rig &rig) { water_heater_call(rig, [](auto &call) { call.set_away(true); }); },
+                   .frames = {dhw_write_acked_with_zero(REG_DHW_AWAY_DURATION, {0xFF}),
+                              dhw_read_answered(REG_DHW_AWAY_DURATION, {0xFF}),
+                              dhw_word_execute(DHW_OPERATING_MODE_AWAY_ON, plain_status(0x0000)),
+                              dhw_status_read(std::nullopt, REGISTER_TRIES)},
+                   .shown = {}});
+  cases.push_back(
+      {.name = "WaterHeaterTargetAccepted",
+       .entity = Entity::WATER_HEATER,
+       .seed = nullptr,
+       .call = [](Rig &rig) { water_heater_call(rig, [](auto &call) { call.set_target_temperature(54.0F); }); },
+       .frames = {dhw_target_execute(DHW_54_C, plain_status(0x0000)),
+                  dhw_status_read(status_with_words(DHW_54_C, DHW_OPERATING_MODE_OFF))},
+       .shown = {"mode=off target=54.0 away=0"}});
+  cases.push_back(
+      {.name = "WaterHeaterTargetRefused",
+       .entity = Entity::WATER_HEATER,
+       .seed = nullptr,
+       .call = [](Rig &rig) { water_heater_call(rig, [](auto &call) { call.set_target_temperature(54.0F); }); },
+       .frames = {dhw_target_execute(DHW_54_C, refusal())},
+       .shown = {}});
+  cases.push_back(
+      {.name = "WaterHeaterTargetUnanswered",
+       .entity = Entity::WATER_HEATER,
+       .seed = nullptr,
+       .call = [](Rig &rig) { water_heater_call(rig, [](auto &call) { call.set_target_temperature(54.0F); }); },
+       .frames = {dhw_target_execute(DHW_54_C, std::nullopt, EXECUTE_TRIES)},
+       .shown = {}});
+  cases.push_back(
+      {.name = "WaterHeaterTargetReadBackUnanswered",
+       .entity = Entity::WATER_HEATER,
+       .seed = nullptr,
+       .call = [](Rig &rig) { water_heater_call(rig, [](auto &call) { call.set_target_temperature(54.0F); }); },
+       .frames = {dhw_target_execute(DHW_54_C, plain_status(0x0000)), dhw_status_read(std::nullopt, REGISTER_TRIES)},
+       .shown = {"mode=off target=54.0 away=0"}});
+  cases.push_back({.name = "WaterHeaterTargetDroppedAfterAModeChangeToAutomatic",
+                   .entity = Entity::WATER_HEATER,
+                   .seed = nullptr,
+                   .call =
+                       [](Rig &rig) {
+                         water_heater_call(rig, [](auto &call) {
+                           call.set_mode(wh::WATER_HEATER_MODE_ECO);
+                           call.set_target_temperature(50.0F);
+                         });
+                       },
+                   .frames = {dhw_write_acked(REG_DHW_MODE, {0x00}), dhw_read_answered(REG_DHW_MODE, {0x00}),
+                              dhw_status_read(plain_status(DHW_54_C))},
+                   .shown = {"mode=eco target=? away=0"}});
+  cases.push_back({.name = "WaterHeaterTargetDroppedWhileAwayIsStarted",
+                   .entity = Entity::WATER_HEATER,
+                   .seed = nullptr,
+                   .call =
+                       [](Rig &rig) {
+                         water_heater_call(rig, [](auto &call) {
+                           call.set_away(true);
+                           call.set_target_temperature(50.0F);
+                         });
+                       },
+                   .frames = {dhw_write_acked_with_zero(REG_DHW_AWAY_DURATION, {0xFF}),
+                              dhw_read_answered(REG_DHW_AWAY_DURATION, {0xFF}),
+                              dhw_word_execute(DHW_OPERATING_MODE_AWAY_ON, plain_status(0x0000)),
+                              dhw_status_read(status_with_words(DHW_54_C, DHW_OPERATING_MODE_AWAY_ON))},
+                   .shown = {"mode=off target=? away=1"}});
+  cases.push_back(
+      {.name = "WaterHeaterModeThenTargetInOneCall",
+       .entity = Entity::WATER_HEATER,
+       .seed = nullptr,
+       .call =
+           [](Rig &rig) {
+             water_heater_call(rig, [](auto &call) {
+               call.set_mode(wh::WATER_HEATER_MODE_PERFORMANCE);
+               call.set_target_temperature(54.0F);
+             });
+           },
+       .frames = {dhw_write_acked(REG_DHW_MODE, {0x02}), dhw_read_answered(REG_DHW_MODE, {0x02}),
+                  dhw_status_read(plain_status(DHW_54_C)), dhw_target_execute(DHW_54_C, plain_status(0x0000)),
+                  dhw_status_read(status_with_words(DHW_54_C, DHW_OPERATING_MODE_OFF))},
+       .shown = {"mode=performance target=? away=0", "mode=performance target=54.0 away=0"}});
+
+  // --- Climate entity: one case per field, then the call that carries them all ---
+  cases.push_back(
+      {.name = "ClimateModeHeatAccepted",
+       .entity = Entity::CLIMATE,
+       .seed = radiator_in(HeatingMode::AUTO),
+       .call = set_mode(cl::CLIMATE_MODE_HEAT),
+       .frames = {heater_write_acked(REG_MODE, {MODE_MANUAL}), heater_read_answered(REG_MODE, {MODE_MANUAL})},
+       .shown = {"mode=heat preset=- target=19.0"}});
+  cases.push_back({.name = "ClimateModeHeatRefused",
+                   .entity = Entity::CLIMATE,
+                   .seed = radiator_in(HeatingMode::AUTO),
+                   .call = set_mode(cl::CLIMATE_MODE_HEAT),
+                   .frames = {heater_write_refused(REG_MODE, {MODE_MANUAL})},
+                   .shown = {}});
+  cases.push_back({.name = "ClimateModeHeatUnanswered",
+                   .entity = Entity::CLIMATE,
+                   .seed = radiator_in(HeatingMode::AUTO),
+                   .call = set_mode(cl::CLIMATE_MODE_HEAT),
+                   .frames = {heater_write_unanswered(REG_MODE, {MODE_MANUAL})},
+                   .shown = {}});
+  cases.push_back({.name = "ClimateModeHeatReadBackUnanswered",
+                   .entity = Entity::CLIMATE,
+                   .seed = radiator_in(HeatingMode::AUTO),
+                   .call = set_mode(cl::CLIMATE_MODE_HEAT),
+                   .frames = {heater_write_acked(REG_MODE, {MODE_MANUAL}), heater_read_unanswered(REG_MODE)},
+                   .shown = {}});
+  cases.push_back(
+      {.name = "ClimateCustomPresetProgramAccepted",
+       .entity = Entity::CLIMATE,
+       .seed = radiator_in(HeatingMode::MANUAL),
+       .call = [](Rig &rig) { climate_call(rig, [](auto &call) { call.set_preset(std::string("Program")); }); },
+       .frames = {heater_write_acked(REG_MODE, {MODE_PROG}), heater_read_answered(REG_MODE, {MODE_PROG})},
+       .shown = {"mode=auto preset=Program target=19.0"}});
+  cases.push_back(
+      {.name = "ClimateCustomPresetProgramUnanswered",
+       .entity = Entity::CLIMATE,
+       .seed = radiator_in(HeatingMode::MANUAL),
+       .call = [](Rig &rig) { climate_call(rig, [](auto &call) { call.set_preset(std::string("Program")); }); },
+       .frames = {heater_write_unanswered(REG_MODE, {MODE_PROG})},
+       .shown = {}});
+  cases.push_back(
+      {.name = "ClimateTargetInHeatAccepted",
+       .entity = Entity::CLIMATE,
+       .seed = radiator_in(HeatingMode::MANUAL),
+       .call = set_target(21.0F),
+       .frames = {heater_read_answered(REG_MODE, {MODE_MANUAL}), heater_write_acked(REG_COMFORT, {0xD2, 0x00}),
+                  heater_read_answered(REG_COMFORT, {0xD2, 0x00})},
+       .shown = {"mode=heat preset=- target=21.0"}});
+  cases.push_back({.name = "ClimateTargetWhenTheModeIsNotAnswered",
+                   .entity = Entity::CLIMATE,
+                   .seed = radiator_in(HeatingMode::MANUAL),
+                   .call = set_target(21.0F),
+                   .frames = {heater_read_unanswered(REG_MODE)},
+                   .shown = {}});
+  cases.push_back(
+      {.name = "ClimateTargetRefused",
+       .entity = Entity::CLIMATE,
+       .seed = radiator_in(HeatingMode::MANUAL),
+       .call = set_target(21.0F),
+       .frames = {heater_read_answered(REG_MODE, {MODE_MANUAL}), heater_write_refused(REG_COMFORT, {0xD2, 0x00})},
+       .shown = {}});
+  cases.push_back(
+      {.name = "ClimateTargetUnanswered",
+       .entity = Entity::CLIMATE,
+       .seed = radiator_in(HeatingMode::MANUAL),
+       .call = set_target(21.0F),
+       .frames = {heater_read_answered(REG_MODE, {MODE_MANUAL}), heater_write_unanswered(REG_COMFORT, {0xD2, 0x00})},
+       .shown = {}});
+  cases.push_back({.name = "ClimateTargetReadBackUnanswered",
+                   .entity = Entity::CLIMATE,
+                   .seed = radiator_in(HeatingMode::MANUAL),
+                   .call = set_target(21.0F),
+                   .frames = {heater_read_answered(REG_MODE, {MODE_MANUAL}),
+                              heater_write_acked(REG_COMFORT, {0xD2, 0x00}), heater_read_unanswered(REG_COMFORT)},
+                   .shown = {}});
+  cases.push_back(
+      {.name = "ClimateTargetWhileTheProgrammeRunsWritesTheOverride",
+       .entity = Entity::CLIMATE,
+       .seed =
+           [](Rig &rig) {
+             seed_radiator(rig, HeatingMode::PROG, InForceSupport::REPORTED);
+             rig.deliver([](IoDevice &dev) { test::store_reading(dev, DeviceReading::TEMPERATURE_IN_FORCE, 17.5F); });
+           },
+       .call = set_target(20.0F),
+       .frames = {heater_read_answered(REG_MODE, {MODE_PROG}), heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}),
+                  heater_read_answered(REG_OVERRIDE, {0xC8, 0x00})},
+       .shown = {"mode=auto preset=Program target=20.0"}});
+  cases.push_back(
+      {.name = "ClimateTowelDryerBoostPresetAccepted",
+       .entity = Entity::TOWEL_DRYER_CLIMATE,
+       .seed = nullptr,
+       .call = set_preset(cl::CLIMATE_PRESET_BOOST),
+       .frames = {heater_write_acked(REG_TEMPORARY_STATE, {0x01}), heater_read_answered(REG_TEMPORARY_STATE, {0x01})},
+       .shown = {"mode=off preset=boost target=?"}});
+  cases.push_back({.name = "ClimateTowelDryerBoostPresetUnanswered",
+                   .entity = Entity::TOWEL_DRYER_CLIMATE,
+                   .seed = nullptr,
+                   .call = set_preset(cl::CLIMATE_PRESET_BOOST),
+                   .frames = {heater_write_unanswered(REG_TEMPORARY_STATE, {0x01})},
+                   .shown = {}});
+  cases.push_back({.name = "ClimateLevelHeaterEcoPresetAccepted",
+                   .entity = Entity::LEVEL_HEATER_CLIMATE,
+                   .seed = nullptr,
+                   .call = set_preset(cl::CLIMATE_PRESET_ECO),
+                   .frames = {level_execute(heating_level::ECO, plain_status(0xFC02))},
+                   .shown = {"mode=heat preset=eco target=?"}});
+  cases.push_back({.name = "ClimateLevelHeaterEcoPresetUnanswered",
+                   .entity = Entity::LEVEL_HEATER_CLIMATE,
+                   .seed = nullptr,
+                   .call = set_preset(cl::CLIMATE_PRESET_ECO),
+                   .frames = {level_execute(heating_level::ECO, std::nullopt, EXECUTE_TRIES)},
+                   .shown = {}});
+  cases.push_back(
+      {.name = "ClimateModePresetAndTargetInOneCall",
+       .entity = Entity::CLIMATE,
+       .seed = radiator_in(HeatingMode::AUTO),
+       .call =
+           [](Rig &rig) {
+             climate_call(rig, [](auto &call) {
+               call.set_mode(cl::CLIMATE_MODE_HEAT);
+               call.set_preset(std::string("Auto"));
+               call.set_preset(cl::CLIMATE_PRESET_ECO);
+               call.set_target_temperature(21.0F);
+             });
+           },
+       .frames = {heater_write_acked(REG_MODE, {MODE_MANUAL}), heater_read_answered(REG_MODE, {MODE_MANUAL}),
+                  heater_write_acked(REG_MODE, {MODE_AUTO}), heater_read_answered(REG_MODE, {MODE_AUTO}),
+                  heater_read_answered(REG_MODE, {MODE_MANUAL}), heater_write_acked(REG_COMFORT, {0xD2, 0x00}),
+                  heater_read_answered(REG_COMFORT, {0xD2, 0x00})},
+       .shown = {"mode=heat preset=- target=19.0", "mode=auto preset=Auto target=19.0",
+                 "mode=heat preset=- target=19.0", "mode=heat preset=- target=21.0"}});
+
+  return cases;
+}
+
+}  // namespace
+
+INSTANTIATE_TEST_SUITE_P(Cases, HeaterWriteSequence, ::testing::ValuesIn(all_cases()),
+                         [](const ::testing::TestParamInfo<Case> &info) { return std::string(info.param.name); });

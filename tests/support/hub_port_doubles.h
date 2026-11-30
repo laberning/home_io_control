@@ -197,31 +197,41 @@ class DevicePortDouble : public HubDevicePort {
   std::deque<PendingOperation> queued_;
 };
 
-/// @brief Double of HubHeatingPort: records writes and plans, answers reads from a script.
+/// @brief Double of HubHeatingPort: records the queued write requests and the blocking calls of the climate and water
+/// heater entities.
+///
+/// A queued request gets the next ticket (1, 2, ...) and is only recorded; the test plays the hub's side with
+/// finish_heater_write() or report_heater_write(), which deliver HeaterWriteReports to the entities that subscribed.
 class HeatingPortDouble : public HubHeatingPort {
  public:
-  /// One register write the entity asked for.
-  struct Write {
-    std::string device_id;
-    DeviceRegister fn;
-    float value;
-  };
+  // === Queued writes ===
 
-  bool send_heating_command(const std::string &device_id, DeviceRegister fn, float value) override {
-    this->writes.push_back({device_id, fn, value});
-    return this->write_result && this->refused_writes.count(fn) == 0;
+  uint32_t queue_heater_write(const HeaterWriteRequest &request) override {
+    this->heater_writes.push_back(request);
+    return static_cast<uint32_t>(this->heater_writes.size());
+  }
+  void add_heater_write_report_callback(HeaterWriteReportFn callback) override {
+    this->heater_write_report_callbacks.push_back(std::move(callback));
   }
 
-  bool read_heating_register(const std::string &, DeviceRegister fn, float *value_out, uint8_t max_tries) override {
-    this->reads.push_back(fn);
-    this->read_tries.push_back(max_tries);
-    const auto reply = this->read_replies.find(fn);
-    if (reply == this->read_replies.end())
-      return false;
-    if (value_out != nullptr)
-      *value_out = reply->second;
-    return true;
+  /// Deliver one report to every subscriber, as the hub does.
+  void report_heater_write(const HeaterWriteReport &report) const {
+    for (const auto &callback : this->heater_write_report_callbacks)
+      callback(report);
   }
+
+  /// Play the hub running the latest queued request: a STEP report for each of @p results in order, then DONE.
+  /// @param results How each step of the request ended.
+  void finish_heater_write(const std::vector<HeaterWriteStepResult> &results) const {
+    const uint32_t ticket = static_cast<uint32_t>(this->heater_writes.size());
+    for (size_t step = 0; step < results.size(); ++step) {
+      this->report_heater_write(
+          {.ticket = ticket, .kind = HeaterWriteReportKind::STEP, .step = step, .result = results[step]});
+    }
+    this->report_heater_write({.ticket = ticket, .kind = HeaterWriteReportKind::DONE});
+  }
+
+  // === Blocking calls of the climate and water heater entities ===
 
   bool execute_heating_plan(const std::string &, const HeatingWritePlan &plan,
                             const std::function<void()> &on_accepted) override {
@@ -264,18 +274,13 @@ class HeatingPortDouble : public HubHeatingPort {
     this->water_heater_modes.push_back(mode);
     return this->write_result;
   }
-  bool set_water_heater_boost(const std::string &, bool on) override {
-    this->water_heater_boosts.push_back(on);
-    return this->write_result;
-  }
   bool set_water_heater_away(const std::string &, bool on) override {
     this->water_heater_aways.push_back(on);
     return this->write_result;
   }
 
-  std::vector<Write> writes;                                           ///< Register writes, in order.
-  std::vector<DeviceRegister> reads;                                   ///< Registers read, in order.
-  std::vector<uint8_t> read_tries;                                     ///< The attempt budget of each read.
+  std::vector<HeaterWriteRequest> heater_writes;  ///< The queued requests, oldest first; request n has ticket n + 1.
+  std::vector<HeaterWriteReportFn> heater_write_report_callbacks;      ///< The subscribers to the reports.
   std::vector<HeatingWritePlan> plans;                                 ///< Plans handed to execute_heating_plan().
   std::vector<std::string> programme_state_reads;                      ///< Devices passed to read_programme_state().
   std::vector<std::pair<float, float>> temperature_ranges;             ///< (min, max) pairs set.
@@ -288,12 +293,9 @@ class HeatingPortDouble : public HubHeatingPort {
   /// The names of the heater's mode row; the Calypso's.
   const char *(*water_heater_mode_names)(uint8_t value) = dhw_mode_name;
   std::vector<DhwMode> water_heater_modes;
-  std::vector<bool> water_heater_boosts;
   std::vector<bool> water_heater_aways;
-  bool programme_state_answer{true};             ///< What read_programme_state() answers: the heater said what it runs.
-  bool write_result{true};                       ///< Whether the device accepts a write.
-  std::set<DeviceRegister> refused_writes;       ///< Registers refused on top of write_result.
-  std::map<DeviceRegister, float> read_replies;  ///< Value each register reads as; a missing one fails the read.
+  bool programme_state_answer{true};  ///< What read_programme_state() answers: the heater said what it runs.
+  bool write_result{true};            ///< Whether the device accepts a blocking write.
 };
 
 /// @brief Double of HubControlPort: records the calls and holds the registered callbacks.

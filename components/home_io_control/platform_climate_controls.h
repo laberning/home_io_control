@@ -26,6 +26,8 @@
 #include "platform_light.h"
 #include "proto_device_model.h"
 
+#include <vector>
+
 namespace esphome {
 namespace home_io_control {
 
@@ -35,11 +37,13 @@ namespace home_io_control {
 /// Used for the open-window detection (register 0x0106, created automatically on a heater with window
 /// companions) and the opt-in `occupancy_detection:` key (register 0x0101). It shows a reading
 /// (set_reading(), DeviceReading::OPEN_WINDOW_DETECTION or OCCUPANCY_DETECTION) and writes the register that
-/// reading is (reading_register()). A write sends the register and reads it back; the switch shows what the heater
-/// answered, so it has no state until the first read (the boot poll) and never shows a command the heater did not
-/// confirm. A change made from the vendor app or on the heater shows at the next poll, or soon after the hub hears the
-/// vendor's controller write it. The generated switches restore nothing and the open-window one is disabled by default,
-/// in the config entity category.
+/// reading is (reading_register()). A write queues a request for the register (HubHeatingPort::queue_heater_write())
+/// and returns at once; the hub sends it when the radio is free and reads the register back. The switch shows what the
+/// heater answered, so it has no state until the first read (the boot poll), never shows a command the heater did not
+/// confirm, and shows a new one a moment after the command, once the heater has accepted it. A change made from the
+/// vendor app or on the heater shows at the next poll, or soon after the hub hears the vendor's controller write it.
+/// The generated switches restore nothing and the open-window one is disabled by default, in the config entity
+/// category.
 class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, public DeviceReadingCompanion {
  public:
   /// @brief Subscribe to the device's updates and publish what is already known.
@@ -53,9 +57,15 @@ class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, publ
   [[nodiscard]] float get_setup_priority() const override { return setup_priority::DATA; }
 
  protected:
-  /// @brief Write the setting and read it back.
+  /// @brief Queue the write of the setting, read back afterwards.
   /// @param state True to switch the setting on.
   void write_state(bool state) override;
+
+  /// The report of the queued write: a write the heater did not acknowledge is logged.
+  void on_write_report_(const HeaterWriteReport &report);
+
+  HeaterWriteFollower writes_;  ///< The latest queued write and its reports.
+  bool requested_on_{false};    ///< The state the latest queued write asked for, for the log.
 };
 
 /// @brief Dimmable light for a heater's night light (`night_light:` on a heater with io_model
@@ -71,8 +81,11 @@ class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, publ
 /// reports: no state until the first poll has read 0x0144, every acknowledged write is read back, and a write the
 /// heater does not acknowledge leaves the light showing the heater's last reading.
 ///
-/// Switching on writes the brightness only when it differs from what the heater holds, then the on/off
-/// register; so on/off at an unchanged brightness never depends on the brightness write.
+/// Switching on queues the brightness only when it differs from what the heater holds, then the on/off
+/// register (one request, HubHeatingPort::queue_heater_write()); so on/off at an unchanged brightness never depends on
+/// the brightness write. The light shows nothing of the request until the hub has written it and read both registers
+/// back (it shows the heater's readings once, then), and shows the heater's last reading again if the request does
+/// not run or the heater does not acknowledge it.
 ///
 /// Switching with 0x0144 and dimming with 0x0142 are confirmed on a Sauter Hekla (issue #222).
 class IOHomeHeaterNightLight : public light::LightOutput, public Component, public DeviceBoundCompanion {
@@ -102,7 +115,8 @@ class IOHomeHeaterNightLight : public light::LightOutput, public Component, publ
     this->gate_.swallow_boot_write();
   }
 
-  /// @brief Send the requested state to the heater and read it back (see LightWriteGate::should_send()).
+  /// @brief Queue the requested state for the heater, written and read back by the hub (see
+  /// LightWriteGate::should_send()).
   /// @param state The LightState holding the requested values.
   void write_state(light::LightState *state) override;
 
@@ -111,20 +125,27 @@ class IOHomeHeaterNightLight : public light::LightOutput, public Component, publ
   /// @param dev The device record.
   void on_device_update_(const IoDevice &dev);
 
-  /// @brief Write one light register.
-  /// @param fn NIGHT_LIGHT or NIGHT_LIGHT_BRIGHTNESS.
-  /// @param value Value to write: 0 or 1 for the on/off register, a percentage for the brightness.
-  /// @param unit Appended to the value in the log line of a write the heater did not acknowledge ("%" for a
-  ///        percentage).
-  /// @return true when the heater acknowledged it.
-  bool write_register_(DeviceRegister fn, float value, const char *unit = "");
+  /// @brief The report of the queued write: log a step the heater did not acknowledge, and show the heater's
+  /// readings once the request is over.
+  /// @param report A report of the latest request.
+  void on_write_report_(const HeaterWriteReport &report);
+
+  /// What a step of the latest request wrote, for the log line of a step the heater did not acknowledge.
+  struct WrittenStep {
+    DeviceRegister fn;  ///< NIGHT_LIGHT or NIGHT_LIGHT_BRIGHTNESS.
+    float value;        ///< 0 or 1 for the on/off register, a percentage for the brightness.
+    const char *unit;   ///< Appended to the value in the log line ("%" for a percentage).
+  };
 
   light::LightState *state_{nullptr};
   /// Publishes the heater's light and decides which writes go to the heater (echo, boot restore, transition).
   LightWriteGate gate_;
-  /// True while write_state() runs its writes and read-backs: the device updates they cause are not
-  /// published one by one (a half-updated reading would flash a stale brightness), but once at the end.
+  /// True from the queueing of a request until its last report: the device updates in between are not published
+  /// (a half-updated reading would flash a stale brightness, and the request is not the heater's state yet), but the
+  /// heater's readings once at the end.
   bool writing_{false};
+  HeaterWriteFollower writes_;        ///< The latest queued request and its reports.
+  std::vector<WrittenStep> written_;  ///< The steps of the latest request, in order.
 };
 
 }  // namespace home_io_control

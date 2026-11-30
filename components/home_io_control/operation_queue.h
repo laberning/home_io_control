@@ -8,6 +8,7 @@
 /// rules applied when operations are enqueued. Pure data and logic — no ESPHome
 /// dependencies, fully host-testable.
 
+#include "heater_write_request.h"
 #include "proto_device_kinds.h"
 
 #include <cstdint>
@@ -15,6 +16,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace esphome {
 namespace home_io_control {
@@ -39,6 +41,7 @@ enum class PendingOperationType : uint8_t {
   ONEWAY_POSITION,         ///< 1W numeric position sent as a controller identity.
   ONEWAY_ENROLL,           ///< 1W add-controller (0x30) registering an identity.
   ONEWAY_UNENROLL,         ///< 1W remove-controller (0x39) un-registering an identity.
+  HEATER_WRITE,            ///< A heater entity's write request (register or reading steps), run by HeaterController.
   REQUEST_STATUS,          ///< request_device_status call (poll for current position).
   REQUEST_NAME,            ///< request_device_name call (poll for stored device name).
   REQUEST_DEVICE_READING,  ///< request_device_reading call (the scheduled read of one named reading: a data object, an
@@ -59,9 +62,14 @@ struct PendingOperation {
   uint8_t tilt{0};                           ///< Tilt value for SET_POSITION_AND_TILT (0–100).
   CoverCommand command{CoverCommand::STOP};  ///< Named command for DEVICE_COMMAND operations.
   uint8_t reading{0};                        ///< Number of the reading (DeviceReading) for REQUEST_DEVICE_READING.
-  /// Ticket of a ONEWAY_COMMAND or ONEWAY_POSITION (never 0), returned to the caller at enqueue and carried by the
-  /// operation's OneWayCommandReport; 0 for every other operation.
+  /// Ticket of a ONEWAY_COMMAND, ONEWAY_POSITION or HEATER_WRITE (never 0), returned to the caller at enqueue and
+  /// carried by the operation's reports (OneWayCommandReport, HeaterWriteReport); 0 for every other operation.
   uint32_t ticket{0};
+  /// HEATER_WRITE only: the steps to write, in order; the device is in @ref device_id and the ticket in @ref ticket,
+  /// which the report of every step carries. Empty for every other operation.
+  // The empty initializer keeps -Wmissing-field-initializers quiet at the positional initializers of the other
+  // operations; clang-tidy calls it redundant.
+  std::vector<HeaterWriteStep> heater_steps{};  // NOLINT(readability-redundant-member-init)
 };
 
 /// @brief Serialized pending-operation queue with coalescing, deduplication, and two-band ordering.
@@ -76,6 +84,9 @@ struct PendingOperation {
 /// REQUEST_STATUS for X, since the command reply supersedes it and re-arms tracking. A queued
 /// REQUEST_DEVICE_READING is kept: a status reply does not answer it.
 ///
+/// **Heater writes:** a HEATER_WRITE is a control operation, so it runs before waiting polls, and it keeps a waiting
+/// REQUEST_STATUS of its device: a heater's poll reads registers the write's read-back does not cover.
+///
 /// Coalescing rules (both directions):
 /// - SET_POSITION arriving while SET_TILT is pending for the same device → SET_POSITION_AND_TILT.
 /// - SET_TILT arriving while SET_POSITION is pending for the same device → SET_POSITION_AND_TILT.
@@ -86,6 +97,8 @@ struct PendingOperation {
 /// - At most one REQUEST_DEVICE_READING per device and reading.
 /// - At most one DISCOVER_AND_PAIR (every pending background poll is flushed
 ///   and the discover entry is pushed to the front to minimize pairing-window latency).
+/// - A HEATER_WRITE replaces a waiting HEATER_WRITE of the same device whose registers and readings it writes too
+///   (the newest value wins, in the older one's place).
 ///
 /// All coalescing and deduplication log messages are suppressed here — callers are responsible
 /// for emitting them because OperationQueue must remain free of ESPHome logging dependencies.
@@ -151,6 +164,23 @@ class OperationQueue {
   /// @param controller_id Controller-identity handle (see PendingOperation::device_id).
   void enqueue_oneway_unenroll(const std::string &controller_id);
 
+  // --- Heater writes (with replacement) ---
+
+  /// What enqueue_heater_write() did.
+  struct HeaterWriteQueued {
+    uint32_t ticket;           ///< The ticket of the request, never 0; every report of it carries it.
+    uint32_t replaced_ticket;  ///< The ticket of the waiting request this one replaced; 0 when none was replaced.
+  };
+
+  /// Enqueue a heater write request. A waiting HEATER_WRITE of the same device whose steps all write a register or
+  /// a reading this request writes too is replaced by it, in its place in the queue: the newer value wins and nothing
+  /// the older one asked is lost. Any other request is queued as a control operation, so it runs ahead of the waiting
+  /// polls and the waiting poll of its device stays.
+  /// @param request The device and the steps.
+  /// @return The ticket of the request, and the ticket of the request it replaced, so the caller can report the
+  ///         replaced one as dropped.
+  HeaterWriteQueued enqueue_heater_write(const HeaterWriteRequest &request);
+
   // --- Background polls (with deduplication) ---
 
   /// Enqueue REQUEST_STATUS, suppressing duplicates.
@@ -201,14 +231,14 @@ class OperationQueue {
   /// transmitting; a user command must never be held back for it.
   [[nodiscard]] static bool is_background_op(PendingOperationType t);
 
-  /// The one-way ticket handed out after @p last: one more, skipping 0 when the counter wraps, because 0 means "no
+  /// The ticket handed out after @p last: one more, skipping 0 when the counter wraps, because 0 means "no
   /// ticket" on a OneWayCommandReport.
   [[nodiscard]] static uint32_t oneway_ticket_after(uint32_t last);
 
  private:
   std::deque<PendingOperation> queue_;
-  uint32_t last_oneway_ticket_{0};  ///< Ticket given to the latest one-way command or position.
-  /// Hand out the next one-way ticket (oneway_ticket_after() the latest).
+  uint32_t last_oneway_ticket_{0};  ///< Ticket given to the latest one-way command, one-way position or heater write.
+  /// Hand out the next ticket (oneway_ticket_after() the latest); one-way commands and heater writes share the counter.
   uint32_t next_oneway_ticket_();
   /// Insert a control operation before the first background entry; also drops any queued
   /// REQUEST_STATUS for the same device since the incoming command supersedes it.

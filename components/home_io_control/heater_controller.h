@@ -22,6 +22,7 @@
 
 #include "device_registry.h"
 #include "exchange_engine.h"
+#include "heater_write_request.h"
 #include "hub_hooks.h"
 #include "proto_device_readings.h"
 #include "proto_dhw.h"
@@ -54,12 +55,21 @@ using HeaterExecuteAcceptsFn = std::function<bool(const IoDevice &)>;
 /// Builds an execute operation's request frame for a device; false when the frame cannot be built.
 using HeaterExecuteBuildFn = std::function<bool(IoFrame &, const IoDevice &)>;
 
+/// @brief How a heater's register exchange (HeaterControllerHub::exchange) ended.
+enum class HeaterExchangeResult : uint8_t {
+  REPLY,     ///< The device answered with a reply frame, now in the response.
+  NO_REPLY,  ///< The exchange ran and brought no reply frame: silence, an unconfirmed acceptance or an error reply.
+  REFUSED,   ///< Not started: other radio work was running (ADR 0141). Nothing was sent; the hub logged it.
+};
+
 /// @brief The hub capabilities a HeaterController needs, injected by the hub in its initializer list.
 struct HeaterControllerHub {
   /// Runs one authenticated exchange on the command channel with the shared exchange bookkeeping
   /// (exchange counters, link health of a failed ending, result code of an error reply, device event
-  /// reports) and no poll backoff. True only when the device answered with a reply frame in `response`.
-  std::function<bool(const std::string &device_id, const IoFrame &request, IoFrame &response, uint8_t max_tries)>
+  /// reports) and no poll backoff. HeaterExchangeResult::REPLY only when the device answered with a reply frame in
+  /// `response`.
+  std::function<HeaterExchangeResult(const std::string &device_id, const IoFrame &request, IoFrame &response,
+                                     uint8_t max_tries)>
       exchange;
   /// Runs one EXECUTE through the hub's execute funnel (gate, "Sending ..." log, exchange, settle poll)
   /// and returns whether the device accepted it.
@@ -145,8 +155,8 @@ class HeaterController {
   /// @brief Run one heating function on the heater's private register protocol (CMD_WRITE_PRIVATE
   /// 0x20): a write for a settable register, a read for a read-only one (PAIRED_DEVICES, SETPOINT_BLOCK).
   ///
-  /// Both the `heating_control` hub action and the climate entity's writes reach this; together with
-  /// read_heating_register() it is the only place register heating frames are built and sent.
+  /// The `heating_control` hub action, the queued writes (run_write()) and the climate entity's plans reach this;
+  /// together with read_heating_register() it is the only place register heating frames are built and sent.
   ///
   /// Flow: registry lookup -> device_uses_heating_registers() gate (rejected via
   /// detail::log_rejected_operation()) -> encode_heating_payload() -> create_write_private() (with the
@@ -287,6 +297,27 @@ class HeaterController {
   /// @param device_id ID of the heater.
   /// @param delay_ms Delay in milliseconds before the poll is queued.
   void schedule_poll(const std::string &device_id, uint32_t delay_ms);
+
+  // === Queued writes ===
+
+  /// @brief Run a heater entity's write request: the steps in order, then the read-backs, reporting as it goes
+  /// (ADR 0141).
+  ///
+  /// Each step goes through the function the blocking calls use: a register step through send_heating_command(), a
+  /// reading step through write_value(); neither is sent a second way here. After the last step, every register
+  /// step marked HeaterWriteStep::read_back whose write the heater acknowledged is read back through
+  /// read_heating_register() with the full retry budget, the step written last first; a write the heater did not
+  /// acknowledge is not read back (the exchange has logged it). Every step is attempted whatever the earlier ones
+  /// came to: a refused brightness does not stop the switch that follows it. For a device the hub does not know, or
+  /// while the hub is not set up, nothing is sent and every step reports NOT_SENT.
+  ///
+  /// The report goes out right after each step (HeaterWriteReportKind::STEP, the step's own read-back inside
+  /// write_value() included) and once at the end (HeaterWriteReportKind::DONE, after the read-backs), so an entity
+  /// that shows a commanded value judges it right after its step, and one that shows what the heater then holds waits
+  /// for the end. The ticket of the reports is the caller's to fill in.
+  /// @param request The device and the steps.
+  /// @param report Called for every report; may be empty.
+  void run_write(const HeaterWriteRequest &request, const HeaterWriteReportFn &report);
 
   // === Water heater (device_feature::WATER_HEATER) ===
 
@@ -434,6 +465,12 @@ class HeaterController {
   /// @return true only if the reply is a CMD_WRITE_PRIVATE_ACK.
   bool exchange_heating_(const std::string &device_id, const char *label, const IoFrame &request, IoFrame &response,
                          uint8_t max_tries, AckNotify notify = AckNotify::NOW);
+
+  /// @brief Write one step of a queued request through the function its target names.
+  /// @param device_id Target device ID.
+  /// @param step A register (send_heating_command()) or a reading (write_value()).
+  /// @return true when the device acknowledged the write.
+  bool write_step_(const std::string &device_id, const HeaterWriteStep &step);
 
   /// @brief Write one register of a water heater, then read it back.
   ///

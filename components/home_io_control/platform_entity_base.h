@@ -61,6 +61,50 @@ template<typename Port, typename Hub> [[nodiscard]] Port *port_of(Hub *hub) {
 
 }  // namespace detail
 
+/// @brief The entity side of a queued heater write: the ticket of the entity's latest request, and only its reports.
+/// @ingroup hioc_platforms
+///
+/// An entity that queues its writes (HubHeatingPort::queue_heater_write()) holds one of these. It remembers the
+/// ticket of the request it queued last and hands the entity the reports of that ticket and no other: the report of
+/// an older request that the newer one replaced (which the hub reports as dropped while queue() is still running) and
+/// the reports of other entities' requests do not reach it. waiting() is true from queue() to the last report of the
+/// request (HeaterWriteReportKind::DONE or DROPPED), so an entity that holds back what it shows while a write runs
+/// cannot stay waiting for a report that is not coming.
+class HeaterWriteFollower {
+ public:
+  /// @brief Subscribe to the hub's heater write reports.
+  /// @param port The heating port; null (a hub that has none) subscribes to nothing.
+  /// @param on_report Called, from the main loop, with every report of the latest request. By the last report
+  ///        waiting() is already false.
+  void follow(HubHeatingPort *port, std::function<void(const HeaterWriteReport &)> on_report) {
+    if (port == nullptr)
+      return;
+    port->add_heater_write_report_callback([this, on_report = std::move(on_report)](const HeaterWriteReport &report) {
+      if (this->ticket_ == 0 || report.ticket != this->ticket_)
+        return;
+      if (report.kind != HeaterWriteReportKind::STEP)
+        this->ticket_ = 0;
+      on_report(report);
+    });
+  }
+
+  /// @brief Queue a request and follow it.
+  /// @details Any request of this entity still waiting is replaced or runs on regardless; its reports are no longer
+  ///          this follower's.
+  /// @param port The heating port.
+  /// @param request The write.
+  void queue(HubHeatingPort &port, const HeaterWriteRequest &request) {
+    this->ticket_ = 0;  // a request this one replaces is reported as dropped while queueing; that is not this one's
+    this->ticket_ = port.queue_heater_write(request);
+  }
+
+  /// @return true while the latest request has not sent its last report.
+  [[nodiscard]] bool waiting() const { return this->ticket_ != 0; }
+
+ private:
+  uint32_t ticket_{0};
+};
+
 /// @brief Mixin holding the hub-device binding shared by all IO-Homecontrol entity platforms.
 /// @ingroup hioc_platforms
 class DeviceBoundEntity {

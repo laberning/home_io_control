@@ -30,6 +30,7 @@ constexpr uint8_t CAPTURED_BATTERY_LEVEL = 100;  ///< battery capture, frame 0
 
 class TestableEventPollComponent : public IOHomeControlComponent {
  public:
+  using IOHomeControlComponent::busy_;
   using IOHomeControlComponent::device_reading_key;
   using IOHomeControlComponent::device_reading_poll_policy_;
   using IOHomeControlComponent::initialized_;
@@ -275,6 +276,20 @@ TEST_F(EventPollHub, OneMissKeepsTheLastReadingAndThreeMakeItUnknown) {
 
   EXPECT_FALSE(sun().has_value());
   EXPECT_EQ(comp.device_reading_poll_policy_.get_failures(sun_key()), PERIODIC_POLL_FAILURES_BEFORE_UNKNOWN);
+}
+
+TEST_F(EventPollHub, APollRefusedWhileOtherRadioWorkRunsSendsNothingAndCountsNoMiss) {
+  queue_sun_answer();
+  ASSERT_TRUE(comp.request_device_reading(DEVICE_ID, DeviceReading::SUN_LEVEL));
+  const size_t sent_before = radio.get_tx_configs().size();
+  comp.busy_ = true;  // an exchange runs (ADR 0141)
+
+  EXPECT_FALSE(comp.request_device_reading(DEVICE_ID, DeviceReading::SUN_LEVEL));
+
+  EXPECT_EQ(radio.get_tx_configs().size(), sent_before);
+  EXPECT_EQ(comp.device_reading_poll_policy_.get_failures(sun_key()), 0u);
+  EXPECT_FALSE(comp.device_reading_poll_policy_.retry_armed(sun_key()));
+  EXPECT_EQ(*sun(), CAPTURED_SUN_LUX) << "the reading stays";
 }
 
 TEST_F(EventPollHub, AnAnswerAfterMissesClearsTheCount) {

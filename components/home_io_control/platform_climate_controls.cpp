@@ -29,19 +29,26 @@ void IOHomeHeaterSettingSwitch::setup() {
     if (const std::optional<float> value = this->reading_value_(dev))
       this->publish_state(*value != 0.0F);
   });
+  this->writes_.follow(this->heating_port_,
+                       [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
 }
 
 void IOHomeHeaterSettingSwitch::write_state(bool state) {
   const std::optional<DeviceRegister> setting = reading_register(this->reading_);
   if (this->heating_port_ == nullptr || !setting)
     return;
-  if (!this->heating_port_->send_heating_command(this->device_id_, *setting, state ? 1.0F : 0.0F)) {
-    ESP_LOGW(TAG_SETTING, "Device %s: %s %s was not acknowledged", this->device_id_.c_str(), this->reading_name_(),
-             state ? "on" : "off");
+  this->requested_on_ = state;
+  // The hub reads the register back after an acknowledged write; the read-back updates the device's readings, and the
+  // companion binding above publishes it.
+  this->writes_.queue(*this->heating_port_,
+                      {this->device_id_, {{.target = *setting, .value = state ? 1.0F : 0.0F, .read_back = true}}});
+}
+
+void IOHomeHeaterSettingSwitch::on_write_report_(const HeaterWriteReport &report) {
+  if (report.kind != HeaterWriteReportKind::STEP || report.result == HeaterWriteStepResult::ACCEPTED)
     return;
-  }
-  // The read-back updates the device's readings, and the companion binding above publishes it.
-  this->heating_port_->read_heating_register(this->device_id_, *setting, nullptr, EXCHANGE_RETRY_COUNT);
+  ESP_LOGW(TAG_SETTING, "Device %s: %s %s was not acknowledged", this->device_id_.c_str(), this->reading_name_(),
+           this->requested_on_ ? "on" : "off");
 }
 
 void IOHomeHeaterSettingSwitch::dump_config() {
@@ -52,6 +59,8 @@ void IOHomeHeaterSettingSwitch::dump_config() {
 
 void IOHomeHeaterNightLight::setup() {
   this->register_companion_binding_([this](const IoDevice &dev) { this->on_device_update_(dev); });
+  this->writes_.follow(this->heating_port_,
+                       [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
 }
 
 light::LightTraits IOHomeHeaterNightLight::get_traits() {
@@ -74,12 +83,22 @@ void IOHomeHeaterNightLight::on_device_update_(const IoDevice &dev) {
   this->gate_.publish(this->state_, on, brightness);
 }
 
-bool IOHomeHeaterNightLight::write_register_(DeviceRegister fn, float value, const char *unit) {
-  if (this->heating_port_->send_heating_command(this->device_id_, fn, value))
-    return true;
-  ESP_LOGW(TAG_NIGHT_LIGHT, "Device %s: %s %.0f%s was not acknowledged", this->device_id_.c_str(),
-           device_register_name(fn), value, unit);
-  return false;
+void IOHomeHeaterNightLight::on_write_report_(const HeaterWriteReport &report) {
+  if (report.kind == HeaterWriteReportKind::STEP) {
+    if (report.result != HeaterWriteStepResult::ACCEPTED && report.step < this->written_.size()) {
+      const WrittenStep &step = this->written_[report.step];
+      ESP_LOGW(TAG_NIGHT_LIGHT, "Device %s: %s %.0f%s was not acknowledged", this->device_id_.c_str(),
+               device_register_name(step.fn), step.value, step.unit);
+    }
+    return;
+  }
+  // The request is over, run or not: the light shows what the heater holds, once. A write the heater did not
+  // acknowledge is not read back, so that is the heater's last reading again.
+  this->writing_ = false;
+  if (this->device_port_ == nullptr)
+    return;
+  if (const IoDevice *dev = this->device_port_->get_device(this->device_id_); dev != nullptr)
+    this->on_device_update_(*dev);
 }
 
 void IOHomeHeaterNightLight::write_state(light::LightState *state) {
@@ -88,9 +107,9 @@ void IOHomeHeaterNightLight::write_state(light::LightState *state) {
   if (this->heating_port_ == nullptr || this->device_port_ == nullptr)
     return;
 
-  this->writing_ = true;
   const bool on = state->current_values.is_on();
-  bool brightness_written = false;
+  HeaterWriteRequest request{this->device_id_, {}};
+  this->written_.clear();
   if (on) {
     // The raw brightness, not current_values_as_brightness(): that one applies gamma_correct, meant for a
     // PWM output, and would send a different percentage than the one the user picked.
@@ -106,26 +125,20 @@ void IOHomeHeaterNightLight::write_state(light::LightState *state) {
         held && *held > 0.0F &&
         detail::round_percent(*held / static_cast<float>(HEATING_NIGHT_LIGHT_PERCENT_MAX)) == percent;
     if (!holds_percent) {
-      brightness_written =
-          this->write_register_(DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, static_cast<float>(percent), "%");
+      request.steps.push_back(
+          {.target = DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, .value = static_cast<float>(percent), .read_back = true});
+      this->written_.push_back({DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, static_cast<float>(percent), "%"});
     }
   }
-  // On/off goes out even when the brightness write failed: switching the light is what the user asked.
-  const bool switched = this->write_register_(DeviceRegister::NIGHT_LIGHT, on ? 1.0F : 0.0F);
+  // On/off is queued even when the brightness write fails: switching the light is what the user asked.
+  request.steps.push_back({.target = DeviceRegister::NIGHT_LIGHT, .value = on ? 1.0F : 0.0F, .read_back = true});
+  this->written_.push_back({DeviceRegister::NIGHT_LIGHT, on ? 1.0F : 0.0F, ""});
 
-  // The read-backs update the device's readings; what the heater then holds is published once, below. A write
-  // the heater did not acknowledge is not read back: the light then shows the heater's last reading again.
-  if (switched) {
-    this->heating_port_->read_heating_register(this->device_id_, DeviceRegister::NIGHT_LIGHT, nullptr,
-                                               EXCHANGE_RETRY_COUNT);
-  }
-  if (brightness_written) {
-    this->heating_port_->read_heating_register(this->device_id_, DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, nullptr,
-                                               EXCHANGE_RETRY_COUNT);
-  }
-  this->writing_ = false;
-  if (const IoDevice *dev = this->device_port_->get_device(this->device_id_); dev != nullptr)
-    this->on_device_update_(*dev);
+  // The hub writes the steps and reads each acknowledged one back; what the heater then holds is shown once, from the
+  // report that ends the request, not one reading at a time.
+  this->writing_ = true;
+  this->writes_.queue(*this->heating_port_, request);
+  this->writing_ = this->writes_.waiting();
 }
 
 void IOHomeHeaterNightLight::dump_config() {

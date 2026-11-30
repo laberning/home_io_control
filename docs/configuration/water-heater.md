@@ -140,7 +140,8 @@ status reply is never read. `io_model: electric_water_heater` declares one; it i
   target between them is refused, and so is a target in automatic mode or in absence, where the heater chooses
   its own.
 - **Boost and away** are flags the heater keeps, written directly and shown from the value read back. The heater
-  refuses a boost during an absence, and the switch then shows it off.
+  refuses a boost during an absence, and the switch then shows it off. The boost switch sends its command a moment
+  after you press it, when the radio is free, and shows the new state once the heater has accepted it.
 - `energy` reads the same counter as on a heat-pump heater. Three more optional sensors take every
   [sensor](https://esphome.io/components/sensor/) option:
   - `heating_power`: the power the element draws now, in W, `device_class: power`.

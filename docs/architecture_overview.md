@@ -50,6 +50,25 @@ A 1W command comes from a generated button, the `oneway_set_position` action, an
 
 `OneWayTransmitter` does the rest and awaits nothing. It resolves the identity, reserves one sequence in the flash-backed `OneWaySequenceStore`, and has the `proto_commands` builders make and sign the frame. `send_burst()` then sends the same frame four times back to back, on channel 2. Each copy's preamble and low-power flag come from `oneway_burst_copy_shape()`, which reads the identity's resolved power class. Every copy goes out through the one transmit path, `IOHomeControlComponent::transmit_frame_()` and `ExchangeEngine::transmit_frame()`, so each one gets the same listen-before-talk check as any start frame and the same radio-driver call. The burst blocks the loop and feeds the watchdog before each copy; it takes about 0.1 s (four short copies) or about 0.6 s (one wake-up copy, three short ones), the same on every radio. A report callback, fired once per command, feeds the "Last 1W Command" sensor and the one-way light and cover. The operation queue gives each queued command a ticket that its report carries, so an entity knows the report of its own command among those of its identity. The enrollment gestures are sequences of such bursts: two for the Somfy gesture, six for the VELUX one.
 
+## One piece of radio work at a time
+
+Every radio exchange blocks the ESPHome loop ([ADR 0013](adr/0013-blocking-exchange-on-the-esphome-loop.md)), and an ESPHome automation can still run in the middle of one: on a log line the exchange writes, on a sensor value it publishes, or on the result of a hub action. What such an automation starts must not open a second exchange inside the first. `IOHomeControlComponent::send_and_receive_()`, where every hub exchange starts, asks `radio_work_running()` first (the hub's busy state, or a management action's operation that is talking to the radio) and refuses when the answer is yes: nothing is sent, the exchange ends as `ExchangeOutcome::REFUSED`, one line names the device, and the device's link health, exchange counters and poll backoff are not touched, because the device was never asked. `ManagementActions::run()` asks the same question for an action. An action's own calls into the hub's exchange path (a rename's name read, a heating action's register write, a probe's exchange) are the action's work and are not refused; the hub marks itself busy for each exchange there ([ADR 0141](adr/0141-radio-work-is-never-nested-and-a-heater-write-is-a-queued-request.md)).
+
+## Heater write path
+
+A heater entity does not run a radio exchange from its control handler. The heater setting switches, the heater night light and the water heater boost switch build a `HeaterWriteRequest` (the device and the steps to write: a register with its value and whether to read it back, or a water heater reading written through `HeaterController::write_value()`) and hand it to `HubHeatingPort::queue_heater_write()`, which returns a ticket at once. The request enters the `OperationQueue` as a `HEATER_WRITE`, a control operation that runs ahead of waiting polls; a newer request that writes every register and reading of a waiting request of the same device replaces it, and the hub reports the replaced one as dropped. A waiting poll of the same device is kept, because a heater's poll reads registers the write's read-back does not cover.
+
+When the radio is free the hub's loop pops the operation and `HeaterController::run_write()` writes the steps in order through the functions the blocking calls use (`send_heating_command()` for a register, `write_value()` for a reading), then reads back the acknowledged register steps, the one written last first, and reports through the hub's heater write report subscription, by ticket: one report per step (accepted, not acknowledged, or not sent when the device is unknown or the hub is not set up) and one when the request is over. An entity follows only the reports of its own latest ticket (`HeaterWriteFollower`) and shows a value only once the heater accepted it, so Home Assistant shows the previous value for the moment between the command and the heater's acceptance. The climate entity and the water heater entity still call the blocking methods of the heating port, behind the refusal above.
+
+```mermaid
+flowchart LR
+    E["heater entity<br/><i>builds a request</i>"] --> Q["OperationQueue<br/><i>HEATER_WRITE, ticket</i>"]
+    Q --> C["HeaterController::run_write()<br/><i>writes, reads back</i>"]
+    C --> X["hub exchange<br/><i>refuses while radio work runs</i>"]
+    C -.->|"report by ticket"| E
+    C -.->|"readings"| E
+```
+
 ## Device-Name Flows
 
 The device-name feature has separate read and write paths that share the same cached UTF-8 registry field.
@@ -131,7 +150,7 @@ How to call each action from Home Assistant, with its fields and result event, i
 - Hub log/format helpers: [log_helpers.h](../components/home_io_control/log_helpers.h)
 - Hub/collaborator/entity shared conversions and device bookkeeping (link health, last result code, rejected-operation log): [entity_helpers.h](../components/home_io_control/entity_helpers.h)
 - Device registry: [device_registry.h](../components/home_io_control/device_registry.h)
-- Operation queue: [operation_queue.h](../components/home_io_control/operation_queue.h)
+- Operation queue: [operation_queue.h](../components/home_io_control/operation_queue.h); the data of a heater write request and its reports: [heater_write_request.h](../components/home_io_control/heater_write_request.h)
 - Status poll policy: [status_poll_policy.h](../components/home_io_control/status_poll_policy.h)
 - One-way receive state (burst window, duplicate filter, pairing-gesture sighting, sender allowlist, the 1W frames heard during an exchange until the hub takes them after it): [oneway_receiver.h](../components/home_io_control/oneway_receiver.h)
 - Device event log behind the "Last Device Event" sensor: [device_event_log.h](../components/home_io_control/device_event_log.h)
@@ -140,7 +159,7 @@ How to call each action from Home Assistant, with its fields and result event, i
 - Hub events (the one exit for an action result and a remote press) and the field names and builders of their maps: [hub_events.h](../components/home_io_control/hub_events.h), [hub_event_fields.h](../components/home_io_control/hub_event_fields.h)
 - Native API link (the only code that names the native API): [native_api_link.h](../components/home_io_control/native_api_link.h)
 - Automation actions and triggers (`home_io_control.<action>`, `on_action_result:`, `on_sender_event:`; the Python side is [hub_automations.py](../components/home_io_control/hub_automations.py)): [automation.h](../components/home_io_control/automation.h)
-- Heating and hot water (register heater and water heater writes, reads and regular polls, the injected hub calls, the status decoders in `heater_controller_status.cpp`): [heater_controller.h](../components/home_io_control/heater_controller.h); its hub-free test double is `tests/support/heater_controller_fixture.h`
+- Heating and hot water (register heater and water heater writes, the run of a queued write request, reads and regular polls, the injected hub calls, the status decoders in `heater_controller_status.cpp`): [heater_controller.h](../components/home_io_control/heater_controller.h); its hub-free test double is `tests/support/heater_controller_fixture.h`
 - Diagnostic probes (probe table, `probe_device`, `probe_sweep`, the `read_object` transfer): [diagnostic_probes.h](../components/home_io_control/diagnostic_probes.h)
 - Data-transport reads (the pure session of one read, the queued reader, the recipe table behind the read allowlist in `proto_constants.h`): [transfer_session.h](../components/home_io_control/transfer_session.h), [transfer_reader.h](../components/home_io_control/transfer_reader.h)
 - Radio abstraction (`RadioDriver`, `RadioTxConfig` for each transmission's channel, preamble, wake-up level and clear-channel check, `TxResult` for what `send_packet()` did, and `ByteStreamAccess`, the byte-stream counterpart of `SpiAccess` for radios behind a serial link; `RadioCaptureInfo` for the last reception, whose RSSI is the frame's own level or unknown, `rssi_known`, [ADR 0112](adr/0112-a-frames-rssi-is-its-own-or-unknown.md)): [radio_interface.h](../components/home_io_control/radio_interface.h)

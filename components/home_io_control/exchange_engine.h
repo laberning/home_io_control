@@ -75,6 +75,9 @@ enum class ExchangeOutcome : uint8_t {
                           ///< retry budget is spent; a CMD_EXECUTE gets at most one re-send, and only
                           ///< to a device that normally confirms — see
                           ///< retry_after_unconfirmed_accept_is_safe().
+  REFUSED,                ///< Not started: other radio work was running, nothing was sent. Only the hub produces it
+                          ///< (IOHomeControlComponent::send_and_receive_()), never the engine; callers treat it as
+                          ///< a failure that says nothing about the device.
 };
 
 class ExchangeEngine {

@@ -104,6 +104,12 @@ class ManagementActions {
   /// need.
   [[nodiscard]] bool probes_enabled() const;
 
+  /// @brief Whether an operation started by run() is running and talks to the radio itself.
+  /// @details False between operations and while an operation is inside a call into the hub's own exchange path
+  ///          (call_hub_()), which marks the hub busy for each exchange it runs. The hub counts it in
+  ///          IOHomeControlComponent::radio_work_running().
+  [[nodiscard]] bool operation_owns_radio() const { return this->operation_running_ && !this->in_hub_call_; }
+
   /// @brief Start an action by name: the one way in for every caller.
   ///
   /// Looks the row up, checks the argument count, calls the operation and publishes the result once (log line, then
@@ -427,6 +433,21 @@ class ManagementActions {
   HubEvents &events_;
   IOHomeControlComponent *hub_;
   std::vector<ManagementActionRow> table_;  ///< The action table (actions()).
+  /// Run @p call, a call into the hub's own exchange path (a heater read or write, a name read, a recorded exchange).
+  /// The hub marks itself busy for every exchange there and refuses one that starts inside it, so while the call runs
+  /// the operation does not count as radio work itself: otherwise its own exchange would be refused as nested.
+  /// A second action asked for during the call is still refused (dispatch_() asks operation_running_).
+  /// @param call The call into the hub.
+  /// @return What @p call returns.
+  template<typename F> auto call_hub_(F &&call) {
+    const bool was_in_call = this->in_hub_call_;
+    this->in_hub_call_ = true;
+    auto result = call();
+    this->in_hub_call_ = was_in_call;
+    return result;
+  }
+
+  bool in_hub_call_{false};        ///< An operation is inside call_hub_().
   bool operation_running_{false};  ///< An operation started by run() has not returned yet (it may be mid-exchange).
   DiagnosticProbes probes_;        ///< The opt-in probes; the registration table routes the two probe actions here.
 };

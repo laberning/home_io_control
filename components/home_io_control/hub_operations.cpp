@@ -207,6 +207,10 @@ IOHomeControlComponent::RequestResult IOHomeControlComponent::exchange_and_recor
   const bool warn_on_no_response = options.warn_on_no_response;
   const uint32_t retry_after_fail_ms = options.retry_after_fail_ms;
   const ExchangeOutcome outcome = this->exchange_past_device_event_(request, response, options.attempts);
+  // Refused: nothing was sent, so there is nothing to record, no failure to count against the device and no
+  // poll to back off. The refusal itself was logged where it was made.
+  if (outcome == ExchangeOutcome::REFUSED)
+    return RequestResult::REFUSED;
   // An unconfirmed acceptance means the device authenticated the request but never closed the
   // exchange. Whether that counts as success depends entirely on what the request was *for*:
   //   - a command (CMD_EXECUTE) is treated as done. The device has it, and most devices that end
@@ -308,6 +312,8 @@ CommandAnswer IOHomeControlComponent::exchange_and_update_(const std::string &de
       return {};
     case RequestResult::ERROR_REPLY:
       return {CommandAnswer::Kind::REFUSED, response.data_len > 0 ? response.data[0] : uint8_t{0}};
+    case RequestResult::REFUSED:
+      return {CommandAnswer::Kind::NOT_STARTED};
     case RequestResult::UNCONFIRMED:
       return {CommandAnswer::Kind::UNCONFIRMED};
     case RequestResult::REPLY:
@@ -414,6 +420,11 @@ CommandAnswer IOHomeControlComponent::try_execute_operation_(
                                                  ? decisions::AttemptRequest::of_kind(decisions::ReadKind::COMMAND)
                                                  : decisions::AttemptRequest{};
   const CommandAnswer answer = this->exchange_and_update_(device_id, request, true, 0, attempts);
+  if (answer.kind == CommandAnswer::Kind::NOT_STARTED) {
+    // Nothing went out: the tracking window opened above has nothing to follow, and the device was not silent.
+    this->poll_policy_.clear(device_id);
+    return answer;
+  }
   if (!answer.accepted()) {
     this->schedule_background_poll_backoff_(device_id, this->exchange_engine_.get_debug().saw_challenge);
     return answer;
@@ -583,7 +594,10 @@ bool IOHomeControlComponent::request_device_status(const std::string &device_id)
   const bool scheduler_managed = this->poll_policy_.is_tracking_active(device_id, millis());
   const uint32_t retry_after_fail_ms = scheduler_managed ? STATUS_RETRY_AFTER_FAIL_MS : 0;
   const decisions::AttemptRequest attempts = this->cover_poll_attempts_(device_id, scheduler_managed, state_unknown);
-  const bool answered = this->execute_request_and_update_(device_id, request, false, retry_after_fail_ms, attempts);
+  const CommandAnswer answer = this->exchange_and_update_(device_id, request, false, retry_after_fail_ms, attempts);
+  if (answer.kind == CommandAnswer::Kind::NOT_STARTED)
+    return false;  // never asked: no catch-up verdict, no backoff
+  const bool answered = answer.accepted();
   // The mark is set only for a catch-up read (ADR 0080), whose miss is retried once (ADR 0095).
   if (state_unknown && answered) {
     this->poll_policy_.on_catchup_read_answered(device_id);
@@ -730,6 +744,8 @@ bool IOHomeControlComponent::request_frame_reading_(const std::string &device_id
   IoFrame response;
   const RequestResult result =
       this->exchange_and_record_(device_id, request, response, {false, 0, PERIODIC_POLL_MAX_TRIES});
+  if (result == RequestResult::REFUSED)
+    return false;  // never asked: no miss to count, the schedule asks again
 
   // A reply consumed inside the blocking exchange never reaches the normal receive path.
   dev = this->registry_.get(device_id);
@@ -1119,6 +1135,30 @@ void IOHomeControlComponent::queue_set_switch_state(const std::string &device_id
   this->op_queue_.enqueue_set_switch_state(device_id, on);
 }
 
+// === Heater writes ===
+
+uint32_t IOHomeControlComponent::queue_heater_write(const HeaterWriteRequest &request) {
+  const OperationQueue::HeaterWriteQueued queued = this->op_queue_.enqueue_heater_write(request);
+  if (queued.replaced_ticket != 0) {
+    ESP_LOGD(detail::TAG, "Heater write for device %s replaces a waiting one", request.device_id.c_str());
+    this->report_heater_write_({.ticket = queued.replaced_ticket, .kind = HeaterWriteReportKind::DROPPED});
+  }
+  return queued.ticket;
+}
+
+void IOHomeControlComponent::report_heater_write_(const HeaterWriteReport &report) {
+  for (const auto &callback : this->heater_write_report_callbacks_)
+    callback(report);
+}
+
+void IOHomeControlComponent::run_heater_write_(const PendingOperation &operation) {
+  this->heater_controller_.run_write({operation.device_id, operation.heater_steps},
+                                     [this, ticket = operation.ticket](HeaterWriteReport report) {
+                                       report.ticket = ticket;
+                                       this->report_heater_write_(report);
+                                     });
+}
+
 // === 1W transmit ===
 
 void IOHomeControlComponent::execute_oneway_command_(const std::string &controller_id, CoverCommand cmd,
@@ -1196,6 +1236,9 @@ void IOHomeControlComponent::process_pending_operation_() {
       break;
     case PendingOperationType::ONEWAY_UNENROLL:
       this->execute_oneway_unenroll_(operation.device_id);
+      break;
+    case PendingOperationType::HEATER_WRITE:
+      this->run_heater_write_(operation);
       break;
     case PendingOperationType::REQUEST_STATUS:
       this->request_device_status(operation.device_id);

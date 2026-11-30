@@ -7,38 +7,70 @@
 #include "platform_device_readings.h"
 
 #include "hub_port_doubles.h"
+#include "log_capture.h"
 
 #include <gtest/gtest.h>
 
 #include <map>
+#include <variant>
+#include <vector>
 
 using namespace esphome::home_io_control;
 
 namespace {
 
-/// Serves a heater: the device port holds it, the heating port records the register traffic and answers
-/// reads from a script. A test scripts what the heater's record holds after a read of a register with
-/// heater_holds(): the read answers the value, which is stored on the record with one notification, as a decoded
-/// reply is (HeaterController ReadHeatingRegisterNotifiesTheEntities).
+/// Serves a heater: the device port holds it, the heating port records the write requests the entities queue. A test
+/// plays the hub's side with run_latest_write(): what the heater holds after a read-back of a register is scripted with
+/// heater_holds() and stored on the record with one notification, as a decoded reply is (HeaterController
+/// ReadHeatingRegisterNotifiesTheEntities); the order of the reads is HeaterController::run_write()'s, and is tested
+/// there and in the frame-sequence suite (heater_write_sequences_test.cpp).
 class ClimateControlsHub : public test::DevicePortDouble, public test::HeatingPortDouble {
  public:
-  bool read_heating_register(const std::string &device_id, DeviceRegister fn, float *value_out,
-                             uint8_t max_tries) override {
-    const bool read = HeatingPortDouble::read_heating_register(device_id, fn, value_out, max_tries);
-    const auto held = this->held_after_read_.find(fn);
-    if (held != this->held_after_read_.end()) {
-      if (IoDevice *dev = this->registry_.get(device_id); dev != nullptr) {
-        test::store_reading(*dev, fn, held->second);
-        this->registry_.notify(device_id);
-      }
+  /// One register write asked for by a queued request.
+  struct Write {
+    DeviceRegister fn;
+    float value;
+  };
+
+  /// Every register write the queued requests ask for, in order.
+  [[nodiscard]] std::vector<Write> writes() const {
+    std::vector<Write> writes;
+    for (const HeaterWriteRequest &request : this->heater_writes) {
+      for (const HeaterWriteStep &step : request.steps)
+        writes.push_back({std::get<DeviceRegister>(step.target), step.value});
     }
-    return read;
+    return writes;
   }
 
-  /// A read of `fn` answers `value`, and the heater's record holds it afterwards.
-  void heater_holds(DeviceRegister fn, float value) {
-    this->read_replies[fn] = value;
-    this->held_after_read_[fn] = value;
+  /// The heater keeps `value` in `fn` once a queued write of it is read back (and holds it already for the poll).
+  void heater_holds(DeviceRegister fn, float value) { this->held_after_read_[fn] = value; }
+
+  /// Play the hub running the latest queued request, as HeaterController::run_write() does: a STEP report for each
+  /// step, then the read-back of every accepted register step marked for it (the one written last first), each stored
+  /// on the record with one notification, then DONE. A register the test did not say the heater holds is read back
+  /// unanswered.
+  /// @param results How each step ended; every step is accepted when empty.
+  void run_latest_write(std::vector<HeaterWriteStepResult> results = {}) {
+    const HeaterWriteRequest &request = this->heater_writes.back();
+    results.resize(request.steps.size(), HeaterWriteStepResult::ACCEPTED);
+    const uint32_t ticket = static_cast<uint32_t>(this->heater_writes.size());
+    for (size_t step = 0; step < request.steps.size(); ++step) {
+      this->report_heater_write(
+          {.ticket = ticket, .kind = HeaterWriteReportKind::STEP, .step = step, .result = results[step]});
+    }
+    for (size_t step = request.steps.size(); step-- > 0;) {
+      const auto *fn = std::get_if<DeviceRegister>(&request.steps[step].target);
+      if (fn == nullptr || !request.steps[step].read_back || results[step] != HeaterWriteStepResult::ACCEPTED)
+        continue;
+      const auto held = this->held_after_read_.find(*fn);
+      if (held == this->held_after_read_.end())
+        continue;
+      if (IoDevice *dev = this->registry_.get(request.device_id); dev != nullptr) {
+        test::store_reading(*dev, *fn, held->second);
+        this->registry_.notify(request.device_id);
+      }
+    }
+    this->report_heater_write({.ticket = ticket, .kind = HeaterWriteReportKind::DONE});
   }
 
   void add_heater() {
@@ -240,7 +272,7 @@ TEST(PlatformCentralHeatingModeSensor, LosesItsStateWhenTheReadingIsDropped) {
   EXPECT_FALSE(sensor.has_state()) << "a dryer that stops answering a value shows no state";
 }
 
-TEST(PlatformHeaterSettingSwitch, WritesThenReadsTheRegisterBackWithTheFullBudget) {
+TEST(PlatformHeaterSettingSwitch, QueuesTheWriteOfItsRegisterWithAReadBackAndShowsItOnceTheHeaterHasReportedIt) {
   ClimateControlsHub hub;
   hub.add_heater();
   hub.heater_holds(DeviceRegister::OPEN_WINDOW_DETECTION, 1.0F);
@@ -251,12 +283,16 @@ TEST(PlatformHeaterSettingSwitch, WritesThenReadsTheRegisterBackWithTheFullBudge
 
   sw.trigger_write(true);
 
-  ASSERT_EQ(hub.writes.size(), 1u);
-  EXPECT_EQ(hub.writes[0].fn, DeviceRegister::OPEN_WINDOW_DETECTION);
-  EXPECT_FLOAT_EQ(hub.writes[0].value, 1.0F);
-  ASSERT_EQ(hub.reads.size(), 1u);
-  EXPECT_EQ(hub.reads[0], DeviceRegister::OPEN_WINDOW_DETECTION);
-  EXPECT_EQ(hub.read_tries[0], EXCHANGE_RETRY_COUNT);
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  EXPECT_EQ(hub.heater_writes[0].device_id, "ABC123");
+  ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
+  EXPECT_EQ(hub.heater_writes[0].steps[0].target,
+            (std::variant<DeviceRegister, DeviceReading>{DeviceRegister::OPEN_WINDOW_DETECTION}));
+  EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, 1.0F);
+  EXPECT_TRUE(hub.heater_writes[0].steps[0].read_back);
+  EXPECT_FALSE(sw.get_state()) << "nothing is shown before the heater has accepted the write";
+
+  hub.run_latest_write();
   EXPECT_TRUE(sw.get_state()) << "shown from the read-back";
 }
 
@@ -270,21 +306,47 @@ TEST(PlatformHeaterSettingSwitch, ShowsWhatTheHeaterReportsNotWhatWasCommanded) 
   sw.setup();
 
   sw.trigger_write(true);
+  hub.run_latest_write();
   EXPECT_FALSE(sw.get_state());
 }
 
-TEST(PlatformHeaterSettingSwitch, AnUnacknowledgedWriteIsNotReadBackOrShown) {
+TEST(PlatformHeaterSettingSwitch, AnUnacknowledgedWriteIsLoggedAndNotShown) {
   ClimateControlsHub hub;
   hub.add_heater();
-  hub.write_result = false;
+  hub.heater_holds(DeviceRegister::OPEN_WINDOW_DETECTION, 1.0F);
   TestableDetectionSwitch sw;
   sw.set_parent(&hub);
   sw.set_device_id("ABC123");
   sw.setup();
+  test::LogCapture log;
 
   sw.trigger_write(true);
-  EXPECT_TRUE(hub.reads.empty());
+  hub.run_latest_write({HeaterWriteStepResult::NOT_ACKNOWLEDGED});
+
+  EXPECT_EQ(log.count('W'), 1u) << "the line that says the write was not acknowledged";
   EXPECT_FALSE(sw.get_state());
+}
+
+TEST(PlatformHeaterSettingSwitch, TheReportsOfAnotherRequestAreNotItsOwn) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  TestableDetectionSwitch sw;
+  sw.set_parent(&hub);
+  sw.set_device_id("ABC123");
+  sw.setup();
+  test::LogCapture log;
+
+  hub.report_heater_write({.ticket = 99,
+                           .kind = HeaterWriteReportKind::STEP,
+                           .step = 0,
+                           .result = HeaterWriteStepResult::NOT_ACKNOWLEDGED});
+  sw.trigger_write(true);
+  hub.report_heater_write({.ticket = 99,
+                           .kind = HeaterWriteReportKind::STEP,
+                           .step = 0,
+                           .result = HeaterWriteStepResult::NOT_ACKNOWLEDGED});
+
+  EXPECT_EQ(log.count('W'), 0u);
 }
 
 TEST(PlatformHeaterSettingSwitch, FollowsTheBootPollReading) {
@@ -349,14 +411,14 @@ TEST(PlatformHeaterNightLight, OffersBrightness) {
 
 TEST(PlatformHeaterNightLight, TheBootRestoreAndPublishedReadingsAreNeverWritten) {
   NightLightRig rig;
-  EXPECT_TRUE(rig.hub.writes.empty()) << "a reboot must not switch the heater's light";
+  EXPECT_TRUE(rig.hub.heater_writes.empty()) << "a reboot must not switch the heater's light";
 
   rig.deliver(1, 66.0F);
   EXPECT_TRUE(rig.state.current_values.is_on());
   EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.66F);
   rig.deliver(0, 66.0F);
   EXPECT_FALSE(rig.state.current_values.is_on());
-  EXPECT_TRUE(rig.hub.writes.empty()) << "what the heater reports is not echoed back";
+  EXPECT_TRUE(rig.hub.heater_writes.empty()) << "what the heater reports is not echoed back";
 }
 
 TEST(PlatformHeaterNightLight, NothingIsShownUntilTheLightHasBeenRead) {
@@ -367,7 +429,15 @@ TEST(PlatformHeaterNightLight, NothingIsShownUntilTheLightHasBeenRead) {
   EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.7F) << "no on/off reading: nothing published";
 }
 
-TEST(PlatformHeaterNightLight, SwitchingOnAtANewBrightnessWritesBrightnessThenOnAndReadsBothBack) {
+/// The registers and values a request writes, in order.
+std::vector<std::pair<DeviceRegister, float>> steps_of(const HeaterWriteRequest &request) {
+  std::vector<std::pair<DeviceRegister, float>> steps;
+  for (const HeaterWriteStep &step : request.steps)
+    steps.emplace_back(std::get<DeviceRegister>(step.target), step.value);
+  return steps;
+}
+
+TEST(PlatformHeaterNightLight, SwitchingOnAtANewBrightnessQueuesBrightnessThenOnWithBothReadBacks) {
   NightLightRig rig;
   rig.deliver(0, 100.0F);
   rig.hub.heater_holds(DeviceRegister::NIGHT_LIGHT, 1.0F);
@@ -375,21 +445,22 @@ TEST(PlatformHeaterNightLight, SwitchingOnAtANewBrightnessWritesBrightnessThenOn
 
   rig.request(true, 0.66F);
 
-  ASSERT_EQ(rig.hub.writes.size(), 2u);
-  EXPECT_EQ(rig.hub.writes[0].fn, DeviceRegister::NIGHT_LIGHT_BRIGHTNESS);
-  EXPECT_FLOAT_EQ(rig.hub.writes[0].value, 66.0F);
-  EXPECT_EQ(rig.hub.writes[1].fn, DeviceRegister::NIGHT_LIGHT);
-  EXPECT_FLOAT_EQ(rig.hub.writes[1].value, 1.0F);
-  EXPECT_EQ(rig.hub.reads,
-            (std::vector<DeviceRegister>{DeviceRegister::NIGHT_LIGHT, DeviceRegister::NIGHT_LIGHT_BRIGHTNESS}));
-  EXPECT_EQ(rig.hub.read_tries[0], EXCHANGE_RETRY_COUNT);
+  ASSERT_EQ(rig.hub.heater_writes.size(), 1u) << "one request holds both writes";
+  EXPECT_EQ(rig.hub.heater_writes[0].device_id, "ABC123");
+  EXPECT_EQ(steps_of(rig.hub.heater_writes[0]),
+            (std::vector<std::pair<DeviceRegister, float>>{{DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, 66.0F},
+                                                           {DeviceRegister::NIGHT_LIGHT, 1.0F}}));
+  for (const HeaterWriteStep &step : rig.hub.heater_writes[0].steps)
+    EXPECT_TRUE(step.read_back);
+
+  rig.hub.run_latest_write();
   EXPECT_TRUE(rig.state.current_values.is_on());
   EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.66F);
 }
 
-TEST(PlatformHeaterNightLight, AWriteIsPublishedOnceWithBothReadBacks) {
-  // Counts what reaches the LightState while a write runs: the first read-back alone (on, with the
-  // old 100 %) must not be shown before the brightness read-back.
+TEST(PlatformHeaterNightLight, AWriteIsPublishedOnceWhenItsRequestIsOver) {
+  // Counts what reaches the LightState while the request runs: the first read-back alone (on, with the old
+  // 100 %) must not be shown before the brightness read-back, and nothing of the heater's readings before the end.
   NightLightRig rig;
   rig.deliver(0, 100.0F);
   rig.hub.heater_holds(DeviceRegister::NIGHT_LIGHT, 1.0F);
@@ -400,13 +471,89 @@ TEST(PlatformHeaterNightLight, AWriteIsPublishedOnceWithBothReadBacks) {
   });
 
   rig.request(true, 0.66F);
+  EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.66F) << "the value asked for stays until the end";
+  rig.hub.run_latest_write();
 
   for (const float brightness : shown)
-    EXPECT_FLOAT_EQ(brightness, 0.66F) << "no stale brightness while the write runs";
+    EXPECT_FLOAT_EQ(brightness, 0.66F) << "no stale brightness while the request runs";
   EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.66F);
   rig.request(false, 0.66F);
-  EXPECT_EQ(rig.hub.writes.back().fn, DeviceRegister::NIGHT_LIGHT) << "the next request is not swallowed";
-  EXPECT_FLOAT_EQ(rig.hub.writes.back().value, 0.0F);
+  EXPECT_EQ(steps_of(rig.hub.heater_writes.back()),
+            (std::vector<std::pair<DeviceRegister, float>>{{DeviceRegister::NIGHT_LIGHT, 0.0F}}))
+      << "the next request is not swallowed";
+}
+
+TEST(PlatformHeaterNightLight, TheHeatersReadingIsNotShownBetweenTheQueuedStepsButOnceAtTheEnd) {
+  NightLightRig rig;
+  rig.deliver(0, 100.0F);
+  rig.hub.heater_holds(DeviceRegister::NIGHT_LIGHT, 1.0F);
+  rig.hub.heater_holds(DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, 66.0F);
+  rig.request(true, 0.66F);
+
+  // A poll's reading arrives while the request waits in the queue: the asked value stays.
+  rig.hub.deliver([](IoDevice &r) {
+    test::store_reading(r, DeviceReading::NIGHT_LIGHT, 0);
+    test::store_reading(r, DeviceReading::NIGHT_LIGHT_BRIGHTNESS, 100.0F);
+  });
+  EXPECT_TRUE(rig.state.current_values.is_on()) << "no stale reading between the call and the request's run";
+  EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.66F);
+
+  rig.hub.run_latest_write();
+  EXPECT_TRUE(rig.state.current_values.is_on());
+  EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.66F);
+}
+
+TEST(PlatformHeaterNightLight, ARequestThatCouldNotRunEndsTheWaitAndShowsTheHeatersReading) {
+  // The hub reports a request for a device it does not know, or while it is not set up, as not sent, and a request a
+  // newer one replaced as dropped; the light does not stay waiting for readings that are not coming.
+  for (const bool not_sent : {true, false}) {
+    NightLightRig rig;
+    rig.deliver(0, 100.0F);
+    rig.request(true, 0.66F);
+    ASSERT_TRUE(rig.state.current_values.is_on());
+    const uint32_t ticket = static_cast<uint32_t>(rig.hub.heater_writes.size());
+
+    if (not_sent) {
+      rig.hub.run_latest_write({HeaterWriteStepResult::NOT_SENT, HeaterWriteStepResult::NOT_SENT});
+    } else {
+      rig.hub.report_heater_write({.ticket = ticket, .kind = HeaterWriteReportKind::DROPPED});
+    }
+
+    EXPECT_FALSE(rig.state.current_values.is_on())
+        << "the heater's last reading shows again (not sent: " << not_sent << ")";
+    EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 1.0F);
+    rig.hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::NIGHT_LIGHT, 1); });
+    EXPECT_TRUE(rig.state.current_values.is_on()) << "readings are shown again afterwards";
+  }
+}
+
+TEST(PlatformHeaterNightLight, ANewerRequestThatReplacesTheWaitingOneKeepsTheLightWaitingForItsOwnEnd) {
+  NightLightRig rig;
+  rig.deliver(0, 100.0F);
+  rig.hub.heater_holds(DeviceRegister::NIGHT_LIGHT, 1.0F);
+  rig.hub.heater_holds(DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, 70.0F);
+  rig.request(true, 0.5F);
+  const uint32_t first = static_cast<uint32_t>(rig.hub.heater_writes.size());
+  rig.request(true, 0.7F);  // the hub would answer this by reporting the first as dropped, while queueing the second
+  rig.hub.report_heater_write({.ticket = first, .kind = HeaterWriteReportKind::DROPPED});
+
+  EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.7F) << "the replaced request's end shows nothing";
+  rig.hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::NIGHT_LIGHT_BRIGHTNESS, 100.0F); });
+  EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.7F) << "still waiting for the newer request";
+
+  rig.hub.run_latest_write();
+  EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.7F);
+}
+
+TEST(PlatformHeaterNightLight, AStepTheHeaterDidNotAcknowledgeIsLoggedWithItsRegisterAndValue) {
+  NightLightRig rig;
+  rig.deliver(0, 100.0F);
+  test::LogCapture log;
+  rig.request(true, 0.66F);
+
+  rig.hub.run_latest_write({HeaterWriteStepResult::NOT_ACKNOWLEDGED, HeaterWriteStepResult::ACCEPTED});
+
+  EXPECT_EQ(log.count('W'), 1u);
 }
 
 TEST(PlatformHeaterNightLight, OnAtTheBrightnessTheHeaterHoldsWritesOnlyOnOff) {
@@ -416,9 +563,10 @@ TEST(PlatformHeaterNightLight, OnAtTheBrightnessTheHeaterHoldsWritesOnlyOnOff) {
 
   rig.request(true, 1.0F);
 
-  ASSERT_EQ(rig.hub.writes.size(), 1u) << "on/off never depends on the brightness write";
-  EXPECT_EQ(rig.hub.writes[0].fn, DeviceRegister::NIGHT_LIGHT);
-  EXPECT_EQ(rig.hub.reads, (std::vector<DeviceRegister>{DeviceRegister::NIGHT_LIGHT}));
+  ASSERT_EQ(rig.hub.heater_writes.size(), 1u);
+  EXPECT_EQ(steps_of(rig.hub.heater_writes[0]),
+            (std::vector<std::pair<DeviceRegister, float>>{{DeviceRegister::NIGHT_LIGHT, 1.0F}}))
+      << "on/off never depends on the brightness write";
 }
 
 TEST(PlatformHeaterNightLight, OnWithoutAKnownBrightnessWritesTheBrightness) {
@@ -429,9 +577,9 @@ TEST(PlatformHeaterNightLight, OnWithoutAKnownBrightnessWritesTheBrightness) {
     if (delivered)
       rig.deliver(0, 0.0F);
     rig.request(true, 1.0F);
-    ASSERT_EQ(rig.hub.writes.size(), 2u) << "delivered " << delivered;
-    EXPECT_EQ(rig.hub.writes[0].fn, DeviceRegister::NIGHT_LIGHT_BRIGHTNESS) << "delivered " << delivered;
-    EXPECT_FLOAT_EQ(rig.hub.writes[0].value, 100.0F) << "delivered " << delivered;
+    ASSERT_EQ(rig.hub.writes().size(), 2u) << "delivered " << delivered;
+    EXPECT_EQ(rig.hub.writes()[0].fn, DeviceRegister::NIGHT_LIGHT_BRIGHTNESS) << "delivered " << delivered;
+    EXPECT_FLOAT_EQ(rig.hub.writes()[0].value, 100.0F) << "delivered " << delivered;
   }
 }
 
@@ -442,9 +590,9 @@ TEST(PlatformHeaterNightLight, OffWritesOnlyOnOff) {
 
   rig.request(false, 0.3F);
 
-  ASSERT_EQ(rig.hub.writes.size(), 1u);
-  EXPECT_EQ(rig.hub.writes[0].fn, DeviceRegister::NIGHT_LIGHT);
-  EXPECT_FLOAT_EQ(rig.hub.writes[0].value, 0.0F);
+  ASSERT_EQ(rig.hub.writes().size(), 1u);
+  EXPECT_EQ(rig.hub.writes()[0].fn, DeviceRegister::NIGHT_LIGHT);
+  EXPECT_FLOAT_EQ(rig.hub.writes()[0].value, 0.0F);
   EXPECT_FALSE(rig.state.current_values.is_on());
 }
 
@@ -452,9 +600,9 @@ TEST(PlatformHeaterNightLight, ABrightnessThatRoundsToZeroIsSentAsOnePercent) {
   NightLightRig rig;
   rig.deliver(0, 100.0F);
   rig.request(true, 0.004F);
-  ASSERT_FALSE(rig.hub.writes.empty());
-  EXPECT_EQ(rig.hub.writes[0].fn, DeviceRegister::NIGHT_LIGHT_BRIGHTNESS);
-  EXPECT_FLOAT_EQ(rig.hub.writes[0].value, 1.0F);
+  ASSERT_FALSE(rig.hub.writes().empty());
+  EXPECT_EQ(rig.hub.writes()[0].fn, DeviceRegister::NIGHT_LIGHT_BRIGHTNESS);
+  EXPECT_FLOAT_EQ(rig.hub.writes()[0].value, 1.0F);
 }
 
 TEST(PlatformHeaterNightLight, TheHeklasFourPanelLevelsShowAsTheVendorAppShowsThem) {
@@ -467,7 +615,7 @@ TEST(PlatformHeaterNightLight, TheHeklasFourPanelLevelsShowAsTheVendorAppShowsTh
     rig.deliver(1, level.percent);
     EXPECT_NEAR(rig.state.current_values.get_brightness(), level.fraction, 1e-6F) << level.percent << " %";
   }
-  EXPECT_TRUE(rig.hub.writes.empty());
+  EXPECT_TRUE(rig.hub.writes().empty());
 }
 
 TEST(PlatformHeaterNightLight, OnAtAPanelLevelBetweenTwoPercentagesKeepsTheLevel) {
@@ -478,8 +626,8 @@ TEST(PlatformHeaterNightLight, OnAtAPanelLevelBetweenTwoPercentagesKeepsTheLevel
     rig.deliver(0, level);
     rig.hub.heater_holds(DeviceRegister::NIGHT_LIGHT, 1.0F);
     rig.request(true, rig.state.current_values.get_brightness());
-    ASSERT_EQ(rig.hub.writes.size(), 1u) << level << " %";
-    EXPECT_EQ(rig.hub.writes[0].fn, DeviceRegister::NIGHT_LIGHT) << level << " %";
+    ASSERT_EQ(rig.hub.writes().size(), 1u) << level << " %";
+    EXPECT_EQ(rig.hub.writes()[0].fn, DeviceRegister::NIGHT_LIGHT) << level << " %";
   }
 }
 
@@ -492,42 +640,43 @@ TEST(PlatformHeaterNightLight, HomeAssistantPercentagesAreWrittenOnTheVendorApps
     NightLightRig rig;
     rig.deliver(0, 100.0F);
     rig.request(true, request.fraction);
-    ASSERT_FALSE(rig.hub.writes.empty());
-    EXPECT_EQ(rig.hub.writes[0].fn, DeviceRegister::NIGHT_LIGHT_BRIGHTNESS);
-    EXPECT_FLOAT_EQ(rig.hub.writes[0].value, request.percent);
+    ASSERT_FALSE(rig.hub.writes().empty());
+    EXPECT_EQ(rig.hub.writes()[0].fn, DeviceRegister::NIGHT_LIGHT_BRIGHTNESS);
+    EXPECT_FLOAT_EQ(rig.hub.writes()[0].value, request.percent);
   }
 }
 
-TEST(PlatformHeaterNightLight, ARefusedBrightnessWriteStillSwitchesTheLightAndIsNotReadBack) {
+TEST(PlatformHeaterNightLight, ARefusedBrightnessWriteStillSwitchesTheLightAndShowsTheBrightnessTheHeaterHolds) {
   NightLightRig rig;
   rig.deliver(0, 100.0F);
-  rig.hub.refused_writes = {DeviceRegister::NIGHT_LIGHT_BRIGHTNESS};
   rig.hub.heater_holds(DeviceRegister::NIGHT_LIGHT, 1.0F);
+  rig.hub.heater_holds(DeviceRegister::NIGHT_LIGHT_BRIGHTNESS,
+                       50.0F);  // never read back: the write was not acknowledged
 
   rig.request(true, 0.5F);
+  ASSERT_EQ(rig.hub.writes().size(), 2u) << "the on/off write is queued whatever the brightness write comes to";
+  EXPECT_EQ(rig.hub.writes()[1].fn, DeviceRegister::NIGHT_LIGHT);
+  rig.hub.run_latest_write({HeaterWriteStepResult::NOT_ACKNOWLEDGED, HeaterWriteStepResult::ACCEPTED});
 
-  ASSERT_EQ(rig.hub.writes.size(), 2u);
-  EXPECT_EQ(rig.hub.writes[1].fn, DeviceRegister::NIGHT_LIGHT);
-  EXPECT_EQ(rig.hub.reads, (std::vector<DeviceRegister>{DeviceRegister::NIGHT_LIGHT}));
   EXPECT_TRUE(rig.state.current_values.is_on());
   EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 1.0F) << "the brightness the heater still holds";
 }
 
-TEST(PlatformHeaterNightLight, AnUnacknowledgedSwitchIsNotReadBackAndShowsTheHeatersLastReading) {
+TEST(PlatformHeaterNightLight, AnUnacknowledgedSwitchShowsTheHeatersLastReading) {
   NightLightRig rig;
   rig.deliver(0, 100.0F);
-  rig.hub.write_result = false;
+  rig.hub.heater_holds(DeviceRegister::NIGHT_LIGHT, 1.0F);  // not read: the write was not acknowledged
 
   rig.request(true, 1.0F);
+  ASSERT_EQ(rig.hub.writes().size(), 1u);
+  rig.hub.run_latest_write({HeaterWriteStepResult::NOT_ACKNOWLEDGED});
 
-  ASSERT_EQ(rig.hub.writes.size(), 1u);
-  EXPECT_TRUE(rig.hub.reads.empty()) << "a heater that did not answer the write is not asked again";
   EXPECT_FALSE(rig.state.current_values.is_on()) << "never shows a command the heater did not confirm";
 }
 
 // --- Occupancy detection switch and occupancy sensor (Sauter Hekla, issue #222) ---
 
-TEST(PlatformHeaterSettingSwitch, OccupancyDetectionWritesRegister0x0101ThenReadsItBack) {
+TEST(PlatformHeaterSettingSwitch, OccupancyDetectionQueuesRegister0x0101WithAReadBack) {
   ClimateControlsHub hub;
   hub.add_heater();
   hub.heater_holds(DeviceRegister::OCCUPANCY_DETECTION, 1.0F);
@@ -539,12 +688,11 @@ TEST(PlatformHeaterSettingSwitch, OccupancyDetectionWritesRegister0x0101ThenRead
 
   sw.trigger_write(true);
 
-  ASSERT_EQ(hub.writes.size(), 1u);
-  EXPECT_EQ(hub.writes[0].fn, DeviceRegister::OCCUPANCY_DETECTION);
-  EXPECT_FLOAT_EQ(hub.writes[0].value, 1.0F);
-  ASSERT_EQ(hub.reads.size(), 1u);
-  EXPECT_EQ(hub.reads[0], DeviceRegister::OCCUPANCY_DETECTION);
-  EXPECT_EQ(hub.read_tries[0], EXCHANGE_RETRY_COUNT);
+  ASSERT_EQ(hub.writes().size(), 1u);
+  EXPECT_EQ(hub.writes()[0].fn, DeviceRegister::OCCUPANCY_DETECTION);
+  EXPECT_FLOAT_EQ(hub.writes()[0].value, 1.0F);
+  EXPECT_TRUE(hub.heater_writes[0].steps[0].read_back);
+  hub.run_latest_write();
   EXPECT_TRUE(sw.get_state());
 }
 
@@ -567,17 +715,17 @@ TEST(PlatformHeaterSettingSwitch, OccupancyDetectionIgnoresTheOpenWindowReading)
   EXPECT_TRUE(sw.get_state()) << "a change made from the vendor app shows at the next poll";
 }
 
-TEST(PlatformHeaterSettingSwitch, ARefusedOccupancyDetectionWriteIsNotReadBackOrShown) {
+TEST(PlatformHeaterSettingSwitch, ARefusedOccupancyDetectionWriteIsNotShown) {
   ClimateControlsHub hub;
   hub.add_heater();
-  hub.write_result = false;
+  hub.heater_holds(DeviceRegister::OCCUPANCY_DETECTION, 1.0F);
   TestableDetectionSwitch sw(DeviceReading::OCCUPANCY_DETECTION);
   sw.set_parent(&hub);
   sw.set_device_id("ABC123");
   sw.setup();
 
   sw.trigger_write(true);
-  EXPECT_TRUE(hub.reads.empty());
+  hub.run_latest_write({HeaterWriteStepResult::NOT_ACKNOWLEDGED});
   EXPECT_FALSE(sw.get_state());
 }
 
@@ -821,9 +969,9 @@ TEST(PlatformHeaterNightLight, AValueAfterAPublishedReadingAndBeforeTheLightsLoo
   call.perform();
   rig.state.loop();
 
-  ASSERT_EQ(rig.hub.writes.size(), 1u) << "the user's off is not taken for the echo of the reading";
-  EXPECT_EQ(rig.hub.writes[0].fn, DeviceRegister::NIGHT_LIGHT);
-  EXPECT_FLOAT_EQ(rig.hub.writes[0].value, 0.0F);
+  ASSERT_EQ(rig.hub.writes().size(), 1u) << "the user's off is not taken for the echo of the reading";
+  EXPECT_EQ(rig.hub.writes()[0].fn, DeviceRegister::NIGHT_LIGHT);
+  EXPECT_FLOAT_EQ(rig.hub.writes()[0].value, 0.0F);
 }
 
 TEST(PlatformHeaterNightLight, AReadingPublishedTwiceIsNeverWritten) {
@@ -839,7 +987,7 @@ TEST(PlatformHeaterNightLight, AReadingPublishedTwiceIsNeverWritten) {
   rig.state.loop();
   rig.state.loop();
 
-  EXPECT_TRUE(rig.hub.writes.empty());
+  EXPECT_TRUE(rig.hub.writes().empty());
 }
 
 TEST(PlatformHeaterNightLight, AReadingThatArrivesWhileAValueWaitsIsDroppedAndTheNextOneIsShown) {
@@ -859,7 +1007,8 @@ TEST(PlatformHeaterNightLight, AReadingThatArrivesWhileAValueWaitsIsDroppedAndTh
   });
   EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.9F) << "the reading did not replace the value";
   rig.state.loop();
-  EXPECT_FALSE(rig.hub.writes.empty()) << "the value is written to the heater";
+  EXPECT_FALSE(rig.hub.writes().empty()) << "the value is written to the heater";
+  rig.hub.run_latest_write();  // the hub has run the request: the light shows readings again
 
   rig.hub.deliver([](IoDevice &r) {  // the next reading
     test::store_reading(r, DeviceReading::NIGHT_LIGHT, 1);
@@ -877,7 +1026,7 @@ TEST(PlatformHeaterNightLight, ATransitionWritesOnlyItsEndAndTheNextReadingIsSho
   rig.state.test_transformer_active_ = true;
   rig.request(true, 0.2F);
   rig.request(true, 0.4F);
-  EXPECT_TRUE(rig.hub.writes.empty()) << "a step of a transition is not written";
+  EXPECT_TRUE(rig.hub.writes().empty()) << "a step of a transition is not written";
   rig.hub.deliver([](IoDevice &r) {
     test::store_reading(r, DeviceReading::NIGHT_LIGHT, 0);
     test::store_reading(r, DeviceReading::NIGHT_LIGHT_BRIGHTNESS, 100.0F);
@@ -886,6 +1035,6 @@ TEST(PlatformHeaterNightLight, ATransitionWritesOnlyItsEndAndTheNextReadingIsSho
 
   rig.state.test_transformer_active_ = false;
   rig.request(true, 0.66F);
-  EXPECT_FALSE(rig.hub.writes.empty());
+  EXPECT_FALSE(rig.hub.writes().empty());
   EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.66F) << "the heater's level is shown after the end";
 }

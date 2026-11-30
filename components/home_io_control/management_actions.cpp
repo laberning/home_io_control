@@ -182,13 +182,13 @@ ManagementActions::ManagementActions(const uint8_t *node_id, const uint8_t *syst
       events_(events),
       hub_(hub),
       probes_(node_id, engine, registry, initialized,
-              DiagnosticProbesHub{[hub]() { return hub->diagnostic_probes_enabled(); },
-                                  [hub]() { return hub->get_radio(); },
-                                  [hub](const IoFrame &reply) { return hub->record_probe_reply_event(reply); },
-                                  [hub](const std::string &device_id, const IoFrame &request, IoFrame &response) {
-                                    return hub->exchange_recorded(device_id, request, response);
-                                  },
-                                  [hub](const std::string &device_id) { return hub->transfer_open_to(device_id); }}) {
+              DiagnosticProbesHub{
+                  [hub]() { return hub->diagnostic_probes_enabled(); }, [hub]() { return hub->get_radio(); },
+                  [hub](const IoFrame &reply) { return hub->record_probe_reply_event(reply); },
+                  [hub, this](const std::string &device_id, const IoFrame &request, IoFrame &response) {
+                    return this->call_hub_([&] { return hub->exchange_recorded(device_id, request, response); });
+                  },
+                  [hub](const std::string &device_id) { return hub->transfer_open_to(device_id); }}) {
   this->build_table_();
 }
 
@@ -281,8 +281,9 @@ ManagementActionResult ManagementActions::dispatch_(const std::string &name, con
     return result;
   }
   // One radio exchange at a time (ADR 0013): see run() for how an action can be started from inside one. Checked for
-  // every action, so all of them answer the same way, also those that only queue.
-  if (this->operation_running_ || this->hub_->radio_exchange_in_progress()) {
+  // every action, so all of them answer the same way, also those that only queue. An action's own operation counts as
+  // running here for its whole run, also inside call_hub_().
+  if (this->operation_running_ || this->hub_->radio_work_running()) {
     ManagementActionResult result = make_management_result(name, device_id);
     result.message = RADIO_BUSY_MESSAGE;
     return result;
@@ -364,7 +365,7 @@ ManagementActionResult ManagementActions::rename_device(const std::string &devic
   result.success = true;
   result.message = "rename acknowledged by device";
 
-  if (!hub_->request_device_name(result.device_id)) {
+  if (!this->call_hub_([&] { return hub_->request_device_name(result.device_id); })) {
     result.message = "rename acknowledged but verification readback failed";
     return result;
   }
@@ -542,9 +543,10 @@ void ManagementActions::run_heating_function_(const IoDevice &dev, DeviceRegiste
   // paths share the hub's exchange helper, and a CMD_ERROR_RESP is recorded on the device record by it.
   float read_value = 0.0F;
   const bool read_with_value = device_register_action_shows_value(fn);
-  const bool acknowledged = read_with_value
-                                ? hub_->read_heating_register(result.device_id, fn, &read_value, EXCHANGE_RETRY_COUNT)
-                                : hub_->send_heating_command(result.device_id, fn, encoded_value);
+  const bool acknowledged = this->call_hub_([&] {
+    return read_with_value ? hub_->read_heating_register(result.device_id, fn, &read_value, EXCHANGE_RETRY_COUNT)
+                           : hub_->send_heating_command(result.device_id, fn, encoded_value);
+  });
   if (!acknowledged) {
     result.message = std::string("device did not acknowledge the ") + device_register_name(fn) + " command";
     if (const auto *updated = registry_.get(result.device_id);

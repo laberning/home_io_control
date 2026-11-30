@@ -18,12 +18,14 @@ namespace home_io_control {
 
 /// @brief How a command (CMD_EXECUTE) to a device ended.
 struct CommandAnswer {
-  /// @brief The four ends a command can have.
+  /// @brief The five ends a command can have.
   enum class Kind : uint8_t {
     NONE,         ///< Not sent, or sent and not answered.
     UNCONFIRMED,  ///< The device challenged it and never closed the exchange.
     TAKEN,        ///< The device closed the exchange with a reply.
     REFUSED,      ///< The device refused with CMD_ERROR_RESP.
+    NOT_STARTED,  ///< The hub did not start the exchange, because other radio work was running (ADR 0141): nothing
+                  ///< was sent, and the end says nothing about the device.
   };
   Kind kind{Kind::NONE};
   uint8_t result_code{0};  ///< The refusal's result byte; 0 for every other kind and for a refusal without one.

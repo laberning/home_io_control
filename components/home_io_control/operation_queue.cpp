@@ -19,11 +19,13 @@ void OperationQueue::push_control_(PendingOperation op) {
   // For the ONEWAY_* types it names a controller identity instead, and a 1W command produces no
   // reply to supersede anything — so a handle that happened to match a device ID would silently
   // cancel that device's status poll. Exclude them rather than rely on the two namespaces never
-  // colliding.
-  const bool addresses_a_device =
+  // colliding. A heater write names a device, but its read-back covers only the registers it wrote, while the
+  // heater's poll reads others: the waiting poll stays.
+  const bool supersedes_status_poll =
       op.type != PendingOperationType::ONEWAY_COMMAND && op.type != PendingOperationType::ONEWAY_POSITION &&
-      op.type != PendingOperationType::ONEWAY_ENROLL && op.type != PendingOperationType::ONEWAY_UNENROLL;
-  if (addresses_a_device) {
+      op.type != PendingOperationType::ONEWAY_ENROLL && op.type != PendingOperationType::ONEWAY_UNENROLL &&
+      op.type != PendingOperationType::HEATER_WRITE;
+  if (supersedes_status_poll) {
     queue_.erase(std::remove_if(queue_.begin(), queue_.end(),
                                 [&op](const PendingOperation &existing) {
                                   return existing.type == PendingOperationType::REQUEST_STATUS &&
@@ -138,6 +140,37 @@ void OperationQueue::enqueue_set_lock_state(const std::string &device_id, bool l
 void OperationQueue::enqueue_set_switch_state(const std::string &device_id, bool on) {
   push_control_(
       {PendingOperationType::SET_SWITCH_STATE, device_id, on ? BINARY_ENTITY_ON_POSITION : BINARY_ENTITY_OFF_POSITION});
+}
+
+namespace {
+
+/// Whether every step of @p older writes a register or a reading that @p newer writes too.
+bool writes_everything_of(const std::vector<HeaterWriteStep> &newer, const std::vector<HeaterWriteStep> &older) {
+  return std::ranges::all_of(older, [&newer](const HeaterWriteStep &step) {
+    return std::ranges::any_of(newer, [&step](const HeaterWriteStep &other) { return other.same_target(step); });
+  });
+}
+
+}  // namespace
+
+OperationQueue::HeaterWriteQueued OperationQueue::enqueue_heater_write(const HeaterWriteRequest &request) {
+  const uint32_t ticket = this->next_oneway_ticket_();
+  for (auto &waiting : queue_) {
+    if (waiting.type != PendingOperationType::HEATER_WRITE || waiting.device_id != request.device_id ||
+        !writes_everything_of(request.steps, waiting.heater_steps))
+      continue;
+    const uint32_t replaced_ticket = waiting.ticket;
+    waiting.heater_steps = request.steps;
+    waiting.ticket = ticket;
+    return {ticket, replaced_ticket};
+  }
+  PendingOperation op{};
+  op.type = PendingOperationType::HEATER_WRITE;
+  op.device_id = request.device_id;
+  op.ticket = ticket;
+  op.heater_steps = request.steps;
+  push_control_(std::move(op));
+  return {ticket, 0};
 }
 
 bool OperationQueue::enqueue_background_unique_(PendingOperationType type, const std::string &device_id) {

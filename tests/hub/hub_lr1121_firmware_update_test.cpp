@@ -84,7 +84,8 @@ TEST(HubLr1121FirmwareUpdate, TriggerWhileBusyIsRefusedWithoutTouchingTheChip) {
   hub.lr1121_firmware_update_.lr1121_flash_verdict_ = FlashDecision::PROCEED;
   hub.busy_ = true;
 
-  hub.trigger_lr1121_firmware_update();
+  // The collaborator's own guard, called directly: through the hub, radio_work_running() ignores the press first.
+  hub.lr1121_firmware_update_.trigger();
 
   EXPECT_TRUE(spi.transactions().empty()) << "a busy hub must refuse without any SPI activity";
 }

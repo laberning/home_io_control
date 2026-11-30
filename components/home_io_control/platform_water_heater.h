@@ -146,9 +146,10 @@ class IOHomeDhwHeatingSourceSensor : public IOHomeCompanionTextSensor {
 /// @brief Switch that starts and ends the heater's boost.
 /// @ingroup hioc_platforms
 ///
-/// A write goes through HubHeatingPort::set_water_heater_boost(), which writes the boost duration and
-/// the operating-mode word and reads the status back; the switch shows what the heater reports in that word
-/// (ADR 0081), so it has no state until the first poll and never shows a command the heater did not confirm.
+/// A write queues a request for the boost reading (HubHeatingPort::queue_heater_write()); the hub writes the boost
+/// duration and the operating-mode word and reads the status back when the radio is free. The switch shows what the
+/// heater reports in that word (ADR 0081), so it has no state until the first poll, never shows a command the heater
+/// did not confirm, and shows a new one a moment after the command, once the heater has accepted it.
 /// Switching on asks for a boost of duration 1, the only value seen. Switching off sends the word that ends
 /// both boost and away.
 ///
@@ -167,9 +168,15 @@ class IOHomeDhwBoostSwitch : public switch_::Switch, public Component, public De
   [[nodiscard]] float get_setup_priority() const override { return setup_priority::DATA; }
 
  protected:
-  /// @brief Start or end the boost; the read-back publishes the state.
+  /// @brief Queue the start or end of the boost; the read-back publishes the state.
   /// @param state True to start a boost.
   void write_state(bool state) override;
+
+  /// The report of the queued write: a write the heater did not acknowledge is logged.
+  void on_write_report_(const HeaterWriteReport &report);
+
+  HeaterWriteFollower writes_;  ///< The latest queued write and its reports.
+  bool requested_on_{false};    ///< The state the latest queued write asked for, for the log.
 };
 
 }  // namespace home_io_control

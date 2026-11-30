@@ -11,6 +11,8 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
+#include <vector>
 
 using namespace esphome::home_io_control;
 
@@ -563,4 +565,137 @@ TEST(OperationQueue, PopUnlessHeldTakesTheFrontWhenNothingIsHeld) {
   const auto op = q.pop_unless_held([](const PendingOperation &) { return false; });
   ASSERT_TRUE(op.has_value());
   EXPECT_EQ(op->device_id, "AAA111");
+}
+
+// ============================================================================
+// Heater writes (ADR 0141)
+// ============================================================================
+
+namespace {
+
+HeaterWriteRequest write_of(const std::string &device_id, std::vector<HeaterWriteStep> steps) {
+  return {device_id, std::move(steps)};
+}
+
+HeaterWriteStep register_step(DeviceRegister fn, float value) {
+  return {.target = fn, .value = value, .read_back = true};
+}
+
+}  // namespace
+
+TEST(OperationQueueHeaterWrite, AWriteRunsBeforeWaitingPollsAndKeepsThePollOfItsDevice) {
+  OperationQueue q;
+  q.enqueue_request_status("AAA111");
+  q.enqueue_request_name("BBB222");
+
+  const auto queued = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+
+  EXPECT_EQ(queued.replaced_ticket, 0u);
+  ASSERT_EQ(q.size(), 3u);
+  EXPECT_EQ(q[0].type, PendingOperationType::HEATER_WRITE) << "ahead of the polls";
+  EXPECT_EQ(q[0].device_id, "AAA111");
+  EXPECT_EQ(q[0].ticket, queued.ticket);
+  EXPECT_NE(queued.ticket, 0u);
+  EXPECT_EQ(q[1].type, PendingOperationType::REQUEST_STATUS)
+      << "the heater's poll reads registers the write's read-back does not";
+  EXPECT_EQ(q[2].type, PendingOperationType::REQUEST_NAME);
+}
+
+TEST(OperationQueueHeaterWrite, WritesRunInTheOrderTheyWereQueuedAndAfterEarlierControlOperations) {
+  OperationQueue q;
+  q.enqueue_set_position("CCC333", 10);
+  q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+  q.enqueue_heater_write(write_of("BBB222", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+
+  EXPECT_EQ(q.pop()->type, PendingOperationType::SET_POSITION);
+  EXPECT_EQ(q.pop()->device_id, "AAA111");
+  EXPECT_EQ(q.pop()->device_id, "BBB222");
+}
+
+TEST(OperationQueueHeaterWrite, ANewerWriteOfTheSameRegisterReplacesTheWaitingOneInItsPlace) {
+  OperationQueue q;
+  const auto first = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+  q.enqueue_set_position("BBB222", 10);
+
+  const auto second = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 0.0F)}));
+
+  EXPECT_EQ(second.replaced_ticket, first.ticket) << "the caller reports the replaced request as dropped";
+  EXPECT_NE(second.ticket, first.ticket);
+  ASSERT_EQ(q.size(), 2u);
+  EXPECT_EQ(q[0].type, PendingOperationType::HEATER_WRITE) << "it keeps the place of the one it replaced";
+  EXPECT_EQ(q[0].ticket, second.ticket);
+  ASSERT_EQ(q[0].heater_steps.size(), 1u);
+  EXPECT_FLOAT_EQ(q[0].heater_steps[0].value, 0.0F) << "the newest value wins";
+}
+
+TEST(OperationQueueHeaterWrite, ANewerWriteThatCoversEveryStepOfTheWaitingOneReplacesIt) {
+  OperationQueue q;
+  const auto first = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+
+  const auto second =
+      q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, 50.0F),
+                                                 register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+
+  EXPECT_EQ(second.replaced_ticket, first.ticket);
+  ASSERT_EQ(q.size(), 1u);
+  EXPECT_EQ(q[0].heater_steps.size(), 2u);
+}
+
+TEST(OperationQueueHeaterWrite, ANewerWriteThatLeavesOutAStepOfTheWaitingOneQueuesBesideIt) {
+  OperationQueue q;
+  q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, 50.0F),
+                                             register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+
+  const auto second = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 0.0F)}));
+
+  EXPECT_EQ(second.replaced_ticket, 0u) << "the brightness the older asked would be lost";
+  EXPECT_EQ(q.size(), 2u);
+}
+
+TEST(OperationQueueHeaterWrite, WritesOfOtherRegistersOrOtherDevicesAreNotReplaced) {
+  OperationQueue q;
+  q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+
+  EXPECT_EQ(q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::OPEN_WINDOW_DETECTION, 1.0F)}))
+                .replaced_ticket,
+            0u);
+  EXPECT_EQ(
+      q.enqueue_heater_write(write_of("BBB222", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)})).replaced_ticket,
+      0u);
+  EXPECT_EQ(q.size(), 3u);
+}
+
+TEST(OperationQueueHeaterWrite, AReadingIsTheSameTargetAsItself) {
+  OperationQueue q;
+  const HeaterWriteStep boost_on{.target = DeviceReading::HOT_WATER_BOOST, .value = 1.0F};
+  const HeaterWriteStep boost_off{.target = DeviceReading::HOT_WATER_BOOST, .value = 0.0F};
+  const HeaterWriteStep away_on{.target = DeviceReading::HOT_WATER_AWAY, .value = 1.0F};
+  const auto first = q.enqueue_heater_write(write_of("AAA111", {boost_on}));
+
+  EXPECT_EQ(q.enqueue_heater_write(write_of("AAA111", {away_on})).replaced_ticket, 0u);
+  EXPECT_EQ(q.enqueue_heater_write(write_of("AAA111", {boost_off})).replaced_ticket, first.ticket);
+}
+
+TEST(OperationQueueHeaterWrite, ARunningWriteIsNeverReplacedBecauseItIsNoLongerInTheQueue) {
+  OperationQueue q;
+  const auto first = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+  ASSERT_TRUE(q.pop().has_value());
+
+  const auto second = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 0.0F)}));
+
+  EXPECT_EQ(second.replaced_ticket, 0u);
+  EXPECT_EQ(q.size(), 1u);
+  EXPECT_NE(second.ticket, first.ticket);
+}
+
+TEST(OperationQueueHeaterWrite, TicketsAreNeverZeroAndDifferFromTheOneWayOnes) {
+  OperationQueue q;
+  const uint32_t oneway = q.enqueue_oneway_position("abc", 10);
+  const auto write = q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::NIGHT_LIGHT, 1.0F)}));
+  EXPECT_NE(write.ticket, 0u);
+  EXPECT_NE(write.ticket, oneway);
+}
+
+TEST(OperationQueueHeaterWrite, AHeaterWriteIsNotABackgroundOperation) {
+  EXPECT_FALSE(OperationQueue::is_background_op(PendingOperationType::HEATER_WRITE));
 }

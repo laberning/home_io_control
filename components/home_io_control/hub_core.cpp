@@ -391,9 +391,33 @@ bool IOHomeControlComponent::transmit_frame_(const IoFrame &frame, uint32_t freq
   return this->with_busy_([&] { return this->exchange_engine_.transmit_frame(frame, freq, preamble); });
 }
 
-/// Delegate outbound exchange to ExchangeEngine and manage the busy_ flag.
+bool IOHomeControlComponent::radio_work_running() const {
+  return this->busy_ || this->management_actions_.operation_owns_radio();
+}
+
+#ifdef IOHOME_LR1121_FIRMWARE_UPDATE
+void IOHomeControlComponent::trigger_lr1121_firmware_update() {
+  if (this->radio_work_running()) {
+    ESP_LOGW(detail::TAG, "LR1121 firmware update: radio work is running, ignoring press");
+    return;
+  }
+  this->lr1121_firmware_update_.trigger();
+}
+#endif
+
+/// Delegate outbound exchange to ExchangeEngine, with busy_ held, and refuse it while other radio work runs.
 ExchangeOutcome IOHomeControlComponent::send_and_receive_(const IoFrame &request, IoFrame &response, uint32_t freq,
                                                           const decisions::AttemptRequest &attempts) {
+  // The one place every hub exchange starts from, so the one place the rule is enforced (ADR 0141): an ESPHome
+  // automation can run in the middle of radio work, and what it starts there must not open a second exchange inside
+  // the first. Nothing is sent and nothing is recorded: the device was never asked.
+  if (this->radio_work_running()) {
+    ESP_LOGW(detail::TAG, "Exchange with device %s refused: other radio work is running, nothing was sent",
+             node_id_to_string(request.dst).c_str());
+    return ExchangeOutcome::REFUSED;
+  }
+  // Restored rather than cleared, as with_busy_() does.
+  const bool was_busy = this->busy_;
   this->busy_ = true;
   // The read at a cover's predicted end leads with the wake-up preamble: the cover has come to rest
   // by its own count, and a resting receiver hears only that one. The override also takes the wake
@@ -404,7 +428,7 @@ ExchangeOutcome IOHomeControlComponent::send_and_receive_(const IoFrame &request
   ExchangeOptions options{attempts};
   options.preamble_override = preamble_override;
   ExchangeOutcome const outcome = this->exchange_engine_.send_and_receive(request, response, freq, options);
-  this->busy_ = false;
+  this->busy_ = was_busy;
   // Every exchange ends here, so a heater or water heater write moves the catch-up read of a
   // linked-remote burst like any other (ADR 0080, ADR 0082); a no-op while no burst is open.
   this->poll_policy_.on_exchange_ended(millis(), this->tuning_.remote_activity_catchup_poll_ms);
@@ -423,7 +447,18 @@ HeaterControllerHub IOHomeControlComponent::make_heater_controller_hub_() {
   // A heater exchange keeps the shared bookkeeping but schedules no poll backoff: the heater poll runs its own
   // failure ladder (retry_after_fail_ms = 0).
   hub.exchange = [this](const std::string &device_id, const IoFrame &request, IoFrame &response, uint8_t max_tries) {
-    return this->exchange_and_record_(device_id, request, response, {false, 0, max_tries}) == RequestResult::REPLY;
+    switch (this->exchange_and_record_(device_id, request, response, {false, 0, max_tries})) {
+      case RequestResult::REPLY:
+        return HeaterExchangeResult::REPLY;
+      case RequestResult::REFUSED:
+        return HeaterExchangeResult::REFUSED;
+      case RequestResult::FAILED:
+      case RequestResult::ACCEPTED_NO_PAYLOAD:
+      case RequestResult::UNCONFIRMED:
+      case RequestResult::ERROR_REPLY:
+        break;
+    }
+    return HeaterExchangeResult::NO_REPLY;
   };
   hub.execute = [this](const std::string &device_id, const char *action, const HeaterExecuteAcceptsFn &accepts,
                        const char *rejection_profile, const HeaterExecuteBuildFn &build, HeaterExecuteKind kind) {
@@ -439,6 +474,10 @@ HeaterControllerHub IOHomeControlComponent::make_heater_controller_hub_() {
   };
   // set_timeout() is protected on the real ESPHome Component, so the lambda defined here is the legitimate caller.
   hub.poll_backoff = [this](const std::string &device_id, bool auth_like) {
+    // A poll that ends while other radio work runs was refused (send_and_receive_()), never answered: the device was
+    // not silent, so the ladder is left alone. A poll the dispatcher starts runs with the hub idle.
+    if (this->radio_work_running())
+      return;
     this->schedule_background_poll_backoff_(device_id, auth_like);
   };
   hub.set_timeout_by_id = [this](uint32_t id, uint32_t delay_ms, std::function<void()> callback) {
@@ -482,6 +521,7 @@ RecordedAnswer IOHomeControlComponent::exchange_recorded(const std::string &devi
     case RequestResult::UNCONFIRMED:  // only a CMD_EXECUTE ends so; a read never does
       return RecordedAnswer::ACCEPTED_NO_REPLY;
     case RequestResult::FAILED:
+    case RequestResult::REFUSED:  // never reached from a loop pass, where the transfer reader and probes run
       break;
   }
   return RecordedAnswer::SILENT;

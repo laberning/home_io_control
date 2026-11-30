@@ -4,12 +4,14 @@
 #include "platform_device_readings.h"
 #include "platform_water_heater.h"
 #include "hub_port_doubles.h"
+#include "log_capture.h"
 #include "water_heater_values.h"
 
 #include <gtest/gtest.h>
 
 #include <cmath>
 #include <string>
+#include <variant>
 #include <vector>
 
 using namespace esphome::home_io_control;
@@ -26,11 +28,8 @@ class MockHubWaterHeater : public test::DevicePortDouble, public test::HeatingPo
   int8_t away_read_back{-1};
   bool mode_result{true};
   bool target_result{true};
-  bool boost_result{true};
   /// What the read-back of a mode write finds; -1 for no read-back (the heater did not answer it).
   int16_t mode_read_back{-1};
-  /// What the read-back of a boost write finds; -1 for no read-back.
-  int8_t boost_read_back{-1};
 
   bool set_water_heater_mode(const std::string &device_id, DhwMode mode) override {
     HeatingPortDouble::set_water_heater_mode(device_id, mode);
@@ -58,17 +57,6 @@ class MockHubWaterHeater : public test::DevicePortDouble, public test::HeatingPo
       }
     }
     return this->away_result;
-  }
-
-  bool set_water_heater_boost(const std::string &device_id, bool on) override {
-    HeatingPortDouble::set_water_heater_boost(device_id, on);
-    if (this->boost_result && this->boost_read_back >= 0) {
-      if (IoDevice *dev = this->registry_.get(device_id); dev != nullptr) {
-        test::seed_water_heater(*dev, {.boost = this->boost_read_back});
-        this->registry_.notify(device_id);
-      }
-    }
-    return this->boost_result;
   }
 };
 
@@ -743,7 +731,7 @@ TEST(PlatformDhwBoostSwitch, SetupWritesNothingAndShowsNothingBeforeTheFirstRead
   TestableBoostSwitch sw;
   bind_boost(sw, hub);
 
-  EXPECT_TRUE(hub.water_heater_boosts.empty()) << "a reboot must not end a running boost";
+  EXPECT_TRUE(hub.heater_writes.empty()) << "a reboot must not end a running boost";
   EXPECT_FALSE(sw.get_state());
 }
 
@@ -761,38 +749,49 @@ TEST(PlatformDhwBoostSwitch, FollowsTheOperatingModeReading) {
   readings.boost = 0;
   publish(hub, readings);
   EXPECT_FALSE(sw.get_state());
-  EXPECT_TRUE(hub.water_heater_boosts.empty()) << "showing a reading writes nothing";
+  EXPECT_TRUE(hub.heater_writes.empty()) << "showing a reading writes nothing";
 }
 
-TEST(PlatformDhwBoostSwitch, AWriteCallsTheHubAndTheReadBackIsShown) {
+TEST(PlatformDhwBoostSwitch, AWriteQueuesTheBoostReadingAndTheReadBackIsShown) {
   MockHubWaterHeater hub;
-  hub.boost_read_back = 1;
   IOHomeWaterHeater entity;
   bind_water_heater(entity, hub);
   TestableBoostSwitch sw;
   bind_boost(sw, hub);
 
   sw.trigger_write(true);
-  ASSERT_EQ(hub.water_heater_boosts.size(), 1u);
-  EXPECT_TRUE(hub.water_heater_boosts[0]);
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  EXPECT_EQ(hub.heater_writes[0].device_id, "ABC123");
+  ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
+  EXPECT_EQ(hub.heater_writes[0].steps[0].target,
+            (std::variant<DeviceRegister, DeviceReading>{DeviceReading::HOT_WATER_BOOST}));
+  EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, 1.0F);
+  EXPECT_FALSE(sw.get_state()) << "nothing is shown before the heater has accepted the write";
+
+  test::WaterHeaterValues readings;
+  readings.boost = 1;
+  publish(hub, readings);  // the hub's status read stores what the heater reports
+  hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED});
   EXPECT_TRUE(sw.get_state()) << "shown from the read-back";
 
-  hub.boost_read_back = 1;  // the heater kept its boost
-  sw.trigger_write(false);
-  ASSERT_EQ(hub.water_heater_boosts.size(), 2u);
-  EXPECT_FALSE(hub.water_heater_boosts[1]);
+  sw.trigger_write(false);  // the heater kept its boost
+  ASSERT_EQ(hub.heater_writes.size(), 2u);
+  EXPECT_FLOAT_EQ(hub.heater_writes[1].steps[0].value, 0.0F);
+  hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED});
   EXPECT_TRUE(sw.get_state()) << "the heater's answer wins over the command";
 }
 
-TEST(PlatformDhwBoostSwitch, AnUnacknowledgedWriteIsNotShown) {
+TEST(PlatformDhwBoostSwitch, AnUnacknowledgedWriteIsLoggedAndNotShown) {
   MockHubWaterHeater hub;
-  hub.boost_result = false;
   IOHomeWaterHeater entity;
   bind_water_heater(entity, hub);
   TestableBoostSwitch sw;
   bind_boost(sw, hub);
+  test::LogCapture log;
 
   sw.trigger_write(true);
-  EXPECT_EQ(hub.water_heater_boosts.size(), 1u);
+  hub.finish_heater_write({HeaterWriteStepResult::NOT_ACKNOWLEDGED});
+
+  EXPECT_EQ(log.count('W'), 1u);
   EXPECT_FALSE(sw.get_state());
 }

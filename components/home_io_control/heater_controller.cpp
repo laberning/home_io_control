@@ -31,6 +31,7 @@
 #include <optional>
 #include <string>
 #include <variant>
+#include <vector>
 
 namespace esphome {
 namespace home_io_control {
@@ -246,7 +247,11 @@ bool HeaterController::exchange_heating_(const std::string &device_id, const cha
   // The shared bookkeeping (exchange counters, link health of a failed or unconfirmed ending, the
   // result code of an error reply, device event reports) runs inside the hub's exchange. The heater
   // poll keeps its own backoff ladder, so the exchange schedules none.
-  const bool replied = this->hub_.exchange(device_id, request, response, max_tries);
+  const HeaterExchangeResult result = this->hub_.exchange(device_id, request, response, max_tries);
+  // Nothing went out, and the hub has said so: no "no acknowledgement" line about a device that was never asked.
+  if (result == HeaterExchangeResult::REFUSED)
+    return false;
+  const bool replied = result == HeaterExchangeResult::REPLY;
   IoDevice *dev = this->registry_.get(device_id);
   if (replied && dev != nullptr) {
     // A plain reply is not stamped by the exchange (covers get it from the status decoder, which a
@@ -452,6 +457,37 @@ void HeaterController::schedule_poll(const std::string &device_id, uint32_t dela
     return;  // malformed device_id: the caller passes one already validated by the registry
   this->hub_.set_timeout_by_id(decisions::heating_poll_timer_id(node_id), delay_ms,
                                [this, device_id]() { this->hub_.queue_status_request(device_id); });
+}
+
+// === Queued writes ===
+
+bool HeaterController::write_step_(const std::string &device_id, const HeaterWriteStep &step) {
+  if (const auto *fn = std::get_if<DeviceRegister>(&step.target))
+    return this->send_heating_command(device_id, *fn, step.value);
+  return this->write_value(device_id, std::get<DeviceReading>(step.target), step.value);
+}
+
+void HeaterController::run_write(const HeaterWriteRequest &request, const HeaterWriteReportFn &report) {
+  const auto say = [&report](const HeaterWriteReport &message) {
+    if (report)
+      report(message);
+  };
+  const bool can_run = this->registry_.get(request.device_id) != nullptr && *this->initialized_;
+  std::vector<HeaterWriteStepResult> results(request.steps.size(), HeaterWriteStepResult::NOT_SENT);
+  for (size_t i = 0; i < request.steps.size(); i++) {
+    if (can_run) {
+      results[i] = this->write_step_(request.device_id, request.steps[i]) ? HeaterWriteStepResult::ACCEPTED
+                                                                          : HeaterWriteStepResult::NOT_ACKNOWLEDGED;
+    }
+    say({.kind = HeaterWriteReportKind::STEP, .step = i, .result = results[i]});
+  }
+  // The register written last is read first: that is the one the user waits on (a light's on/off before its level).
+  for (size_t i = request.steps.size(); i-- > 0;) {
+    const auto *fn = std::get_if<DeviceRegister>(&request.steps[i].target);
+    if (fn != nullptr && request.steps[i].read_back && results[i] == HeaterWriteStepResult::ACCEPTED)
+      this->read_heating_register(request.device_id, *fn, nullptr, EXCHANGE_RETRY_COUNT);
+  }
+  say({.kind = HeaterWriteReportKind::DONE});
 }
 
 // === Water heater (device_feature::WATER_HEATER) ===

@@ -254,16 +254,25 @@ void IOHomeDhwBoostSwitch::setup() {
     if (boost >= 0)
       this->publish_state(boost != 0);
   });
+  this->writes_.follow(this->heating_port_,
+                       [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
 }
 
 void IOHomeDhwBoostSwitch::write_state(bool state) {
   if (this->heating_port_ == nullptr)
     return;
-  // The status read inside HubHeatingPort::set_water_heater_boost() stores the boost reading, and the binding above
+  this->requested_on_ = state;
+  // The status read inside the hub's write of the boost reading stores the boost reading, and the binding above
   // publishes it.
-  if (!this->heating_port_->set_water_heater_boost(this->device_id_, state)) {
-    ESP_LOGW(TAG, "Device %s: boost %s was not acknowledged", this->device_id_.c_str(), state ? "on" : "off");
-  }
+  this->writes_.queue(*this->heating_port_,
+                      {this->device_id_, {{.target = DeviceReading::HOT_WATER_BOOST, .value = state ? 1.0F : 0.0F}}});
+}
+
+void IOHomeDhwBoostSwitch::on_write_report_(const HeaterWriteReport &report) {
+  if (report.kind != HeaterWriteReportKind::STEP || report.result == HeaterWriteStepResult::ACCEPTED)
+    return;
+  ESP_LOGW(TAG, "Device %s: boost %s was not acknowledged", this->device_id_.c_str(),
+           this->requested_on_ ? "on" : "off");
 }
 
 void IOHomeDhwBoostSwitch::dump_config() {
