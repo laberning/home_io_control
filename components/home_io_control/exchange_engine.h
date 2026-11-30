@@ -62,8 +62,8 @@ namespace home_io_control {
 /// as a request the device may never have heard at all: the two need different retry rules (see
 /// decisions::retry_after_unconfirmed_accept_is_safe()) and different reporting to the caller.
 /// Silence is not always harmless, though: a device that got the request may still have missed our
-/// challenge answer and not acted, which is why a CMD_EXECUTE to a device that normally confirms is
-/// sent once more before this outcome is returned.
+/// challenge answer and not acted, which is why a CMD_EXECUTE to a device that may confirm
+/// (decisions::execute_target_may_confirm()) is sent once more before this outcome is returned.
 enum class ExchangeOutcome : uint8_t {
   FAILED,                 ///< No usable reply; the device may never have heard the request.
   SUCCESS_WITH_RESPONSE,  ///< Device replied; the caller's `response` frame is populated.
@@ -73,8 +73,8 @@ enum class ExchangeOutcome : uint8_t {
                           ///< only need "the command landed" should treat it as success. For every
                           ///< command but CMD_EXECUTE, this outcome is only returned after the full
                           ///< retry budget is spent; a CMD_EXECUTE gets at most one re-send, and only
-                          ///< to a device that normally confirms — see
-                          ///< retry_after_unconfirmed_accept_is_safe().
+                          ///< to a device that may confirm — see
+                          ///< decisions::retry_after_unconfirmed_accept_is_safe().
   REFUSED,                ///< Not started: other radio work was running, nothing was sent. Only the hub produces it
                           ///< (IOHomeControlComponent::send_and_receive_()), never the engine; callers treat it as
                           ///< a failure that says nothing about the device.

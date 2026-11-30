@@ -357,9 +357,8 @@ TEST(Exchange, SendAndReceive_MissingFinalResponseIsUnconfirmedSuccessNotFailure
   EXPECT_EQ(outcome, ExchangeOutcome::SUCCESS_UNCONFIRMED)
       << "an authenticated request with no final response is accepted, not failed";
   EXPECT_EQ(response.cmd, 0) << "there was no response frame, so none should be handed back";
-  // No re-send here: this hub has never seen the device close an EXECUTE, and a device that never
-  // does (it reports through a later status update) is already acting on the first copy. Re-sending
-  // to a device that does normally confirm is covered by the ResendRig tests below.
+  // No re-send here: this hub has no record of the destination. Re-sending to a device that confirms,
+  // or that nothing is known about yet, is covered by the ResendRig tests below.
   EXPECT_EQ(radio.get_send_count(), 2) << "expected exactly the request plus the auth response, with no retries";
 }
 
@@ -389,15 +388,15 @@ TEST(Exchange, SendAndReceive_ExecuteStopsAfterOneUnconfirmedAccept) {
 
   EXPECT_EQ(outcome, ExchangeOutcome::SUCCESS_UNCONFIRMED)
       << "CMD_EXECUTE authenticated without a final reply must still count as accepted";
-  EXPECT_EQ(radio.get_send_count(), 2)
-      << "CMD_EXECUTE to a device never seen to confirm must not be re-sent: it may already be acting on it";
+  EXPECT_EQ(radio.get_send_count(), 2) << "CMD_EXECUTE to a destination the hub has no record of must not be re-sent";
 }
 
 // --- Re-sending an unconfirmed EXECUTE -----------------------------------------------------
 // A CMD_EXECUTE the target accepted without a closing reply is sent once more, but only to a target
-// that has confirmed an EXECUTE before (decisions::retry_after_unconfirmed_accept_is_safe()). A
-// standalone engine with a scripted evidence provider decides "confirms" per test; a ManualClock
-// makes each silent final wait expire at its deadline, as on a real radio.
+// that has confirmed an EXECUTE before or that nothing is known about yet
+// (decisions::execute_target_may_confirm()). A standalone engine with a scripted evidence provider
+// decides "confirms" and "unknown" per test; a ManualClock makes each silent final wait expire at its deadline, as on a
+// real radio.
 
 TEST(Exchange, AcceptedSubscribeEventIsResentOnceAndNoMore) {
   // A subscription's answer carries the reading: a try that was challenged (accepted) but whose
@@ -484,8 +483,8 @@ TEST(Exchange, UnconfirmedExecuteIsNotResentToADeviceKnownToLeaveItUnanswered) {
 }
 
 TEST(Exchange, UnconfirmedExecuteIsResentOnceToADeviceNothingIsKnownAboutYet) {
-  // ADR 0139: the first command after a reboot. Two of six motors in a schedule's burst challenged, never
-  // replied and never moved, because nothing had told the hub yet that they normally confirm.
+  // ADR 0139: the first command after a reboot. Nothing has told the hub yet whether the device
+  // confirms, so its silence may be the lost challenge answer a re-send repairs.
   ResendRig rig;
   rig.confirms = false;
   rig.unknown = true;

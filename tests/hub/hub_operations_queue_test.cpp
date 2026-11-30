@@ -492,10 +492,11 @@ TEST(HubOperations, QueueTimeGuardRejectionRollsBackOptimisticPrediction) {
 }
 
 // ============================================================================
-// Unconfirmed EXECUTE re-send — which outcomes mark a device as one that confirms, and the hub path
+// Unconfirmed EXECUTE re-send — which outcomes mark a device as confirming or not, and the hub path
 // ============================================================================
-// The engine re-sends an unconfirmed CMD_EXECUTE only to a device that has closed an EXECUTE
-// exchange with a reply before (IoDevice::confirms_execute). These pin where that is learned.
+// The engine re-sends an unconfirmed CMD_EXECUTE to a device that has closed an EXECUTE exchange with a
+// reply before (IoDevice::confirms_execute) or that nothing is known about yet, but not to one whose
+// re-send went unanswered (IoDevice::left_execute_unanswered). These pin where both are learned.
 
 TEST(HubOperations, ExecuteAnsweredWithAReplyMarksTheDeviceAsConfirming) {
   TestableComponent comp;
@@ -575,6 +576,33 @@ TEST(HubOperations, UnconfirmedFavoriteDoesNotMarkAnUnknownDevice) {
   EXPECT_EQ(dev->exchange_unconfirmed_count, 1u);
 
   // The next movement still gets the re-send.
+  const size_t sent_before = radio.get_sent_data().size();
+  radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
+  ASSERT_TRUE(comp.set_device_position("ABC123", 20));
+  EXPECT_EQ(executes_sent_since(radio, sent_before), 2);
+}
+
+TEST(HubOperations, AResendTheBusyChannelKeptOffTheAirDoesNotMarkAnUnknownDevice) {
+  // ADR 0139: only a re-send that went out and stayed unanswered says something about the device.
+  esphome::test_clock::ManualClock clock(50000);
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  auto *dev = comp.get_device("ABC123");
+  for (uint8_t reading = 0; reading < CHANNEL_CHECK_READINGS; reading++)
+    radio.queue_rssi(-120);     // the first copy finds the channel free
+  radio.set_rssi_default(-50);  // every later check finds it busy
+  radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
+
+  ASSERT_TRUE(comp.set_device_position("ABC123", 50));
+
+  EXPECT_EQ(executes_sent_since(radio, 0), 1) << "the re-send found no free channel";
+  EXPECT_GT(comp.exchange_engine_.counters().channel_busy_attempts, 0u) << "it was tried";
+  EXPECT_EQ(dev->exchange_unconfirmed_count, 1u);
+  EXPECT_FALSE(dev->left_execute_unanswered) << "no re-send went out";
+
+  // The next movement still gets the re-send.
+  radio.set_rssi_default(-120);
   const size_t sent_before = radio.get_sent_data().size();
   radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
   ASSERT_TRUE(comp.set_device_position("ABC123", 20));

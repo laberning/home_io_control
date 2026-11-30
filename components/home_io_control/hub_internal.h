@@ -277,8 +277,8 @@ inline void record_exchange_timeout(IoDevice &dev, uint8_t tries) {
 ///   place it is visible to the diagnostics at all. Saturates at UINT16_MAX instead of wrapping,
 ///   like the counters above.
 /// - A CMD_EXECUTE that got a reply (`ExchangeOutcome::SUCCESS_WITH_RESPONSE`, a status or an error
-///   alike, since either one closes the exchange) marks the device as one that confirms, which is
-///   what lets a later unconfirmed EXECUTE to it be sent again.
+///   alike, since either one closes the exchange) marks the device as one that confirms, so a
+///   later unconfirmed EXECUTE to it is sent again, whatever the next rule recorded.
 /// - A CMD_EXECUTE to a device not known to confirm that ended unconfirmed after its re-send marks
 ///   it as one that left an EXECUTE unanswered: the re-send went unanswered too, so later unconfirmed
 ///   EXECUTEs to it are not sent again (ADR 0139). An EXECUTE that had no re-send (a favourite or

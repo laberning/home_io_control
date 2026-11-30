@@ -229,7 +229,7 @@ IOHomeControlComponent::RequestResult IOHomeControlComponent::exchange_and_recor
   //   - a command (CMD_EXECUTE) is treated as done. The device has it, and most devices that end
   //     this way report the result in their own status update a few seconds later. It is not proof
   //     the command was carried out, though, so the engine has already sent it once more where the
-  //     silence was an anomaly (decisions::retry_after_unconfirmed_accept_is_safe()), and the
+  //     silence may be an anomaly (decisions::retry_after_unconfirmed_accept_is_safe()), and the
   //     confirmation poll corrects the state if the device did not act;
   //   - a status poll or a name read exists to obtain a payload. Getting none means the question
   //     went unanswered, so it stays a failure and takes the auth-shaped poll backoff: a quick

@@ -43,9 +43,9 @@ namespace decisions {
 /// report through a later status update instead; for them silence is normal and a re-send only
 /// repeats a command already being carried out. For a device that normally does close it, silence
 /// can mean our challenge answer never arrived and the command was not carried out at all (a STOP
-/// that left an awning moving). So an EXECUTE is sent again only to a device known to confirm,
-/// only when repeating it is harmless (is_repeatable_execute()), and at most
-/// UNCONFIRMED_EXECUTE_MAX_RESENDS times per exchange.
+/// that left an awning moving). So an EXECUTE is sent again only to a device that confirms or is not
+/// yet known not to (execute_target_may_confirm()), only when repeating it is harmless
+/// (is_repeatable_execute()), and at most UNCONFIRMED_EXECUTE_MAX_RESENDS times per exchange.
 ///
 /// CMD_SUBSCRIBE_EVENT stores a subscription in the device, and the device answers it with the
 /// event's current value (is_subscription_answer()). A try the device authenticated has stored the
@@ -53,20 +53,18 @@ namespace decisions {
 /// (UNCONFIRMED_SUBSCRIBE_MAX_RESENDS), never more: the device has accepted repeated subscriptions
 /// (issue #156), and a reading is what the request is for.
 ///
-/// @param request                  Outbound request frame.
-/// @param target_confirms_execute  The target confirms, or is not yet known not to
-///                                 (execute_target_may_confirm()).
-/// @param unconfirmed_tries        Tries of this exchange that ended accepted without a closing
-///                                 reply, including the one just ended (1-based).
+/// @param request             Outbound request frame.
+/// @param target_may_confirm  The target confirms, or is not yet known not to (execute_target_may_confirm()).
+/// @param unconfirmed_tries   Tries of this exchange that ended accepted without a closing
+///                            reply, including the one just ended (1-based).
 /// @return true when the exchange should spend another try.
-[[nodiscard]] inline bool retry_after_unconfirmed_accept_is_safe(const IoFrame &request, bool target_confirms_execute,
+[[nodiscard]] inline bool retry_after_unconfirmed_accept_is_safe(const IoFrame &request, bool target_may_confirm,
                                                                  uint8_t unconfirmed_tries) {
   if (request.cmd == CMD_SUBSCRIBE_EVENT)
     return unconfirmed_tries <= UNCONFIRMED_SUBSCRIBE_MAX_RESENDS;
   if (request.cmd != CMD_EXECUTE)
     return true;
-  return target_confirms_execute && is_repeatable_execute(request) &&
-         unconfirmed_tries <= UNCONFIRMED_EXECUTE_MAX_RESENDS;
+  return target_may_confirm && is_repeatable_execute(request) && unconfirmed_tries <= UNCONFIRMED_EXECUTE_MAX_RESENDS;
 }
 
 /// @brief True when a scheduler-owned status poll sits in the middle band of the backoff ladder.
@@ -407,8 +405,8 @@ struct TargetEvidence {
                                         ///< out (`millis()`), 0 = unknown (see moving_until_holds()).
   uint32_t last_status_ms{0};           ///< Last status report from the receiver (`millis()`), 0 = never. A recent
                                         ///< one is news of its state, so a status read is not UNKNOWN then.
-  bool left_execute_unanswered{false};  ///< A CMD_EXECUTE exchange to it ended without a closing reply while it was
-                                        ///< not known to confirm (IoDevice::left_execute_unanswered).
+  bool left_execute_unanswered{false};  ///< A CMD_EXECUTE to it was sent again and the re-send went unanswered too,
+                                        ///< while it was not known to confirm (IoDevice::left_execute_unanswered).
 };
 
 /// Build the exchange engine's view of a device record.
@@ -421,13 +419,20 @@ struct TargetEvidence {
 /// Whether an unconfirmed CMD_EXECUTE to this target may be the anomaly a re-send repairs (ADR 0043, ADR 0139).
 ///
 /// True for a device that has closed an EXECUTE exchange with a reply before, and for one the hub knows nothing
-/// about yet: neither a reply nor an unanswered exchange since boot. The second case is the first command after
+/// about yet: neither a reply nor an unanswered re-send since boot. The second case is the first command after
 /// a reboot, which ADR 0043 left unprotected; a device that never closes its exchanges costs one extra copy, once,
 /// and is then known (IoDevice::left_execute_unanswered). False for a destination the hub has no record of.
 /// @param known    The hub has a record of the destination (the evidence provider found it).
 /// @param evidence The destination's evidence, when known.
 [[nodiscard]] inline bool execute_target_may_confirm(bool known, const TargetEvidence &evidence) {
   return known && (evidence.confirms_execute || !evidence.left_execute_unanswered);
+}
+
+/// Whether a try repeats a CMD_EXECUTE whose earlier copy was challenged and never closed (ADR 0043, ADR 0139).
+/// @param request           Outbound request frame.
+/// @param unconfirmed_tries Tries of this exchange that ended accepted without a closing reply so far.
+[[nodiscard]] inline bool is_execute_resend(const IoFrame &request, uint8_t unconfirmed_tries) {
+  return request.cmd == CMD_EXECUTE && unconfirmed_tries > 0;
 }
 
 /// True while the remaining time the receiver last reported has not run out: by its own account it

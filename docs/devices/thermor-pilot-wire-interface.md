@@ -83,7 +83,8 @@ with it, and in an earlier run without it the interface answered only on the fif
   [What the card shows comes from the heater](../heating.md#what-the-card-shows-comes-from-the-heater).
 - **Every command ends unconfirmed.** The interface never sends the closing reply of an exchange, so
   the hub logs each command as accepted without a closing reply, and the Unconfirmed Exchanges
-  counter rises. The heater's level changes each time all the same.
+  counter rises. The heater's level changes each time all the same. After a restart the hub sends the
+  first command twice, until it has seen that the interface does not close it.
 - **The hub never reads the interface's status.** The status carries no level, and the interface
   answered about one read in a hundred, each after a long wake-up (issue #228). So the hub sends it
   commands only, and `status_poll_interval` has no effect on this entry. It does not ask for the stored

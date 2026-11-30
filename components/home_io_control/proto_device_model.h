@@ -457,10 +457,11 @@ struct IoDevice {
                                  ///< exchange (a status, or an error). Learned at runtime and never stored: it
                                  ///< separates a device whose missing reply is an anomaly from one that never sends
                                  ///< one (see decisions::retry_after_unconfirmed_accept_is_safe()).
-  bool left_execute_unanswered{false};  ///< True once a CMD_EXECUTE exchange to this device ended accepted without a
-                                        ///< closing reply while it was not known to confirm: the sign of a device
-                                        ///< that never sends one. Until either flag is set the device is unknown,
-                                        ///< and an unknown device gets the one re-send (ADR 0139). RAM only.
+  bool left_execute_unanswered{false};  ///< True once a CMD_EXECUTE to this device was sent again and the re-send
+                                        ///< ended accepted without a closing reply too, while the device was not
+                                        ///< known to confirm: the sign of a device that never sends one. Until either
+                                        ///< flag is set the device is unknown, and an unknown device gets the one
+                                        ///< re-send (ADR 0139). RAM only.
   OptimisticState optimistic{};         ///< Hub-side predictions; see OptimisticState. Never observation.
   float temperature_range_min_c{
       HEATING_TEMPERATURE_RANGE_MIN_C};  ///< Lower end of the temperature encoding range of a heater that

@@ -13,13 +13,16 @@ keeping no device list: "The first command to each device after a reboot is not 
 
 That gap showed on a real installation. A Home Assistant schedule sent six automatic close commands to Somfy
 roller-shutter motors back to back, about six hours after the hub had rebooted. None of the six motors had
-received a command from the hub since the reboot. All six challenged their command and counted as accepted.
-Four closed the exchange and moved. Two never sent the closing reply, never moved, and nothing showed it: the
-EXECUTE counted as delivered, and the confirmation poll found each motor at rest where it had been, so its state
-did not change. Sent on its own the same evening, the same command to one of the two motors was challenged,
-closed with a reply, and moved the shutter. So these motors normally confirm. Their challenge answer was most
-likely lost in the burst, which is the fault ADR 0043 exists to repair. The hub just had not learned yet that
-the motors confirm.
+received a command from the hub since the reboot. No hub log of the burst exists; the Home Assistant history
+shows four covers reporting movement within seconds and two that never moved, with no issue shown on either. A
+sensor that the firmware of that day turned off for every EXECUTE that ended accepted went off for all six within
+1.5 s. Sent on its own the same evening, the same command to one of the two motors was challenged, closed with a
+reply, and moved the shutter (hub log in pull request #273).
+
+What happened on the air is inferred from that: all six motors challenged their command and counted as accepted,
+and the two that stayed put never sent the closing reply. The one sent the command again did close it, so the
+challenge answers to both were most likely lost in the burst, which is the fault ADR 0043 exists to repair. The
+hub had not learned yet that the motors confirm.
 
 A schedule is the case where this matters most. It sends many commands at once, often hours after an update or a
 power cut rebooted the hub, and nobody watches the shutters when it runs.
@@ -44,8 +47,8 @@ power cut rebooted the hub, and nobody watches the shutters when it runs.
   `left_execute_unanswered` is set when the device is not known to confirm and the exchange sent its EXECUTE
   again (`ExchangeEngine::DebugInfo::execute_resent`) and still ended unconfirmed. It gets no re-send from then
   on, as before ADR 0139. An EXECUTE that had no re-send marks nothing: a favourite or vent command is never
-  repeated, and a re-send can be skipped when it does not fit the exchange budget. One lost reply there says
-  nothing about the device and must not take the protection away from its next movement.
+  repeated, and a re-send can be skipped when it does not fit the exchange budget or finds no free channel. One
+  lost reply there says nothing about the device and must not take the protection away from its next movement.
 - **A reply wins.** Once the device closes an EXECUTE exchange, `confirms_execute` is set and the device gets
   the re-send again, whatever `left_execute_unanswered` says. Both flags live in RAM only.
 - **A destination the hub has no record of** still gets no re-send.
@@ -61,5 +64,6 @@ power cut rebooted the hub, and nobody watches the shutters when it runs.
 - **A device that confirms but lost both copies of its first command** is marked as one that does not confirm,
   until its next reply. Until then its unconfirmed commands are not re-sent, which is the behaviour before this
   decision.
-- **Proposed until tested on hardware**: a schedule's burst to several motors right after a reboot, counting the
-  re-sends and whether each motor moved.
+- **Proposed until shown on hardware**: a first command after a reboot whose closing reply is lost, and whether
+  the re-send moves the motor. A burst of eleven first commands right after a reboot lost no reply and needed no
+  re-send (log in pull request #273).
