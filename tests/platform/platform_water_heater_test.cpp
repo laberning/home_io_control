@@ -291,8 +291,6 @@ TEST(PlatformWaterHeater, UpdatesForAnotherDeviceAreIgnored) {
 
 namespace {
 
-using Target = std::variant<DeviceRegister, DeviceReading>;
-
 /// The one request the entity queued, after a call.
 const HeaterWriteRequest &only_request(const MockHubWaterHeater &hub) {
   EXPECT_EQ(hub.heater_writes.size(), 1u);
@@ -365,7 +363,7 @@ TEST(PlatformWaterHeater, EachHomeAssistantModeWritesTheMatchingHeaterMode) {
     call.perform();
     const HeaterWriteRequest &request = only_request(hub);
     ASSERT_EQ(request.steps.size(), 1u) << static_cast<unsigned>(ha_mode);
-    EXPECT_EQ(request.steps[0].target, Target{DeviceReading::HOT_WATER_MODE});
+    EXPECT_EQ(std::get<DeviceReading>(request.steps[0].target), DeviceReading::HOT_WATER_MODE);
     EXPECT_FLOAT_EQ(request.steps[0].value, static_cast<float>(heater_mode)) << static_cast<unsigned>(ha_mode);
   }
 }
@@ -469,27 +467,24 @@ TEST(PlatformWaterHeater, TwoQuickCommandsAreBothFollowedAndBothShownBeforeTheFi
   EXPECT_EQ(entity.publish_count_, published_before + 2);
 }
 
-TEST(PlatformWaterHeater, ARequestReplacedInTheQueueIsDroppedFromTheSetAndTheOthersStay) {
+TEST(PlatformWaterHeater, ARequestReplacedInTheQueueEndsAndTheOthersAreStillFollowed) {
   MockHubWaterHeater hub;
   IOHomeWaterHeater entity;
   bind_water_heater(entity, hub);
 
-  auto target_call = entity.make_call();
-  target_call.set_target_temperature(55.0F);
-  target_call.perform();  // request 1
   auto mode_call = entity.make_call();
   mode_call.set_mode(WATER_HEATER_MODE_HEAT_PUMP);
-  mode_call.perform();  // request 2
+  mode_call.perform();  // request 1
+  auto target_call = entity.make_call();
+  target_call.set_target_temperature(55.0F);
+  target_call.perform();  // request 2
   auto newer_target_call = entity.make_call();
   newer_target_call.set_target_temperature(50.0F);
-  newer_target_call.perform();  // request 3: the hub replaces request 1 and reports it dropped
-  hub.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DROPPED});
+  newer_target_call.perform();  // request 3: the hub replaces request 2 and reports it dropped
+  hub.report_heater_write({.ticket = 2, .kind = HeaterWriteReportKind::DROPPED});
+  EXPECT_TRUE(std::isnan(entity.get_target_temperature())) << "the dropped request showed nothing";
 
-  // What the dropped request would still report is nobody's: it is no longer followed.
-  hub.report_heater_step(1, 0);
-  EXPECT_TRUE(std::isnan(entity.get_target_temperature()));
-
-  hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED}, 2);
+  hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED}, 1);
   EXPECT_EQ(entity.get_mode(), WATER_HEATER_MODE_HEAT_PUMP) << "the request that stayed is still followed";
   hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED}, 3);
   EXPECT_FLOAT_EQ(entity.get_target_temperature(), 50.0F) << "shown from the report of the newer request";
@@ -543,7 +538,7 @@ TEST(PlatformWaterHeater, ATargetThatWasNotSentIsNotShownAndTheAcceptedModeIs) {
   call.set_target_temperature(55.0F);
   call.perform();
   hub.report_heater_step(1, 0);
-  hub.report_heater_step(1, 1, HeaterWriteStepResult::NOT_SENT, WaterHeaterTargetRefusal::AUTOMATIC_MODE);
+  hub.report_heater_step(1, 1, HeaterWriteStepResult::NOT_SENT);
   hub.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DONE});
 
   EXPECT_EQ(entity.get_mode(), WATER_HEATER_MODE_ECO);
@@ -601,6 +596,32 @@ TEST(PlatformWaterHeater, ARequestThatWasDroppedShowsNothingAndPublishesNothing)
   hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED});  // the newer request, ticket 2
   EXPECT_FLOAT_EQ(entity.get_target_temperature(), 52.0F) << "only the newest request shows its value";
   EXPECT_EQ(entity.publish_count_, published_before + 1);
+}
+
+TEST(PlatformWaterHeater, ARequestDroppedWhileAnotherRunsLeavesThatOnesPublishToItsEnd) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  bind_water_heater(entity, hub);
+  const int published_before = entity.publish_count_;
+
+  auto mode_call = entity.make_call();
+  mode_call.set_mode(WATER_HEATER_MODE_HEAT_PUMP);
+  mode_call.perform();  // request 1
+  auto target_call = entity.make_call();
+  target_call.set_target_temperature(55.0F);
+  target_call.perform();  // request 2
+  hub.report_heater_step(1, 0);
+  // An automation on a state request 1 showed queues request 3, which replaces request 2 in the hub's queue.
+  auto newer_target_call = entity.make_call();
+  newer_target_call.set_target_temperature(50.0F);
+  newer_target_call.perform();
+  hub.report_heater_write({.ticket = 2, .kind = HeaterWriteReportKind::DROPPED});
+
+  EXPECT_EQ(entity.publish_count_, published_before) << "the dropped request showed nothing; request 1 is not over";
+  hub.report_heater_step_over(1, 0);
+  hub.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DONE});
+  EXPECT_EQ(entity.publish_count_, published_before + 1) << "one publish for request 1, at its end";
+  EXPECT_EQ(entity.get_mode(), WATER_HEATER_MODE_HEAT_PUMP);
 }
 
 TEST(PlatformWaterHeater, ARequestThatEndsWithoutAStepReportLeavesTheEntityUnchanged) {
@@ -782,8 +803,7 @@ TEST(PlatformDhwBoostSwitch, AWriteQueuesTheBoostReadingAndTheReadBackIsShown) {
   ASSERT_EQ(hub.heater_writes.size(), 1u);
   EXPECT_EQ(hub.heater_writes[0].device_id, "ABC123");
   ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
-  EXPECT_EQ(hub.heater_writes[0].steps[0].target,
-            (std::variant<DeviceRegister, DeviceReading>{DeviceReading::HOT_WATER_BOOST}));
+  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::HOT_WATER_BOOST);
   EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, 1.0F);
   EXPECT_FALSE(sw.get_state()) << "nothing is shown before the heater has accepted the write";
 

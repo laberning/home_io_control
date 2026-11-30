@@ -142,6 +142,21 @@ TEST(HeatingCardReduce, AnOffHeaterIsNotIdleAndTheActionFollowsTheRegulator) {
   EXPECT_EQ(reduced(test::radiator_profile(), r).action, HeatingAction::OFF);
 }
 
+TEST(HeatingCardReduce, ARadiatorIgnoresATowelDryersReadingsInItsRecord) {
+  IoDevice r;
+  test::store_reading(r, DeviceReading::MODE, static_cast<int16_t>(HeatingMode::MANUAL));
+  test::store_reading(r, DeviceReading::REGULATOR_STATE, static_cast<int16_t>(HeatingRegulatorState::STANDBY));
+  test::store_reading(r, DeviceReading::TOWEL_MODE, static_cast<int16_t>(TowelDryerMode::OFF));
+  test::store_reading(r, DeviceReading::TEMPORARY_STATE, static_cast<int16_t>(HeatingTemporaryState::BOOST));
+  test::store_reading(r, DeviceReading::WORKING_RATE, 100);
+
+  const HeatingCardState card = reduced(test::radiator_profile(), r);
+
+  EXPECT_EQ(card.mode, HeatingHvacMode::HEAT) << "the mode is the radiator's mode register";
+  EXPECT_EQ(card.action, HeatingAction::IDLE) << "the action is the regulator, not the working rate";
+  EXPECT_EQ(card.preset_index, -1) << "a timed run is not a radiator preset";
+}
+
 TEST(HeatingCardReduce, AValueTheProfileDoesNotMapLeavesTheCardAsItWas) {
   HeatingCardState prior;
   prior.mode = HeatingHvacMode::HEAT;

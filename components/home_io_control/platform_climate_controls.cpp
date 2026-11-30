@@ -93,6 +93,8 @@ void IOHomeHeaterNightLight::on_write_report_(const HeaterWriteReport &report) {
     }
     return;
   }
+  if (report.kind == HeaterWriteReportKind::STEP_OVER)
+    return;
   // A request is over, run or not. The light shows what the heater holds, once, when every request of its own is: a
   // write the heater did not acknowledge is not read back, so that is the heater's last reading again.
   this->writing_ = this->writes_.waiting();

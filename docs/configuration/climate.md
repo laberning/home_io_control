@@ -150,6 +150,9 @@ at a later poll:
   seconds later, so `heating` / `idle` follows the change without waiting a whole poll interval.
 - After a level write to a plain heater, the next status read shows the level when the heater reports
   one.
+- A mode, preset or target you set goes out a moment later, when the radio is free, and the card shows it
+  once the heater has accepted the write; until then Home Assistant shows the previous value. A target
+  the hub does not write is logged as a warning that names the reason, and the card stays as it was.
 - A target on a radiator or a towel dryer costs one to three more reads before the write, because
   the hub first asks what the heater runs; see
   [A target set while the heater's program runs](../heating.md#a-target-set-while-the-heaters-program-runs).

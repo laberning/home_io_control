@@ -64,79 +64,58 @@ template<typename Port, typename Hub> [[nodiscard]] Port *port_of(Hub *hub) {
 
 }  // namespace detail
 
-/// @brief The entity side of queued heater writes: the tickets of the entity's own live requests, and only their
-/// reports.
+/// @brief The entity side of queued heater writes: the entity's own reports, and a count of its requests that are not
+/// over yet.
 /// @ingroup hioc_platforms
 ///
-/// An entity that queues its writes (HubHeatingPort::queue_heater_write()) holds one of these. It remembers the ticket
-/// of every request it queued that is not over yet and hands the entity the reports of those tickets and no other's:
-/// the reports of other entities' requests do not reach it. A request is live from queue() until its last report
-/// (HeaterWriteReportKind::DONE, or DROPPED when a newer request of the same device replaced it in the queue), so two
-/// quick calls of one entity are both followed to their end, and a dropped request leaves the others as they are.
+/// An entity that queues its writes (HubHeatingPort::queue_heater_write()) holds one of these. queue() marks every
+/// request with the follower's own address as its origin (HeaterWriteRequest::origin), every report of a request
+/// carries it back, and the follower hands the entity the reports with its origin and no other's. A request is not
+/// over until its last report (HeaterWriteReportKind::DONE, or DROPPED when a newer request of the same device
+/// replaced it in the queue); the follower counts the requests it queued that are not over, so any number of requests
+/// is followed to its end with nothing stored per request. The reports of a step (HeaterWriteReportKind::STEP and
+/// STEP_OVER) do not end a request.
 ///
-/// The set is bounded and nothing is allocated: the queue holds at most one waiting request of a device for each set
-/// of targets, because a newer request replaces a waiting one that writes nothing but what it writes
-/// (OperationQueue::enqueue_heater_write()), and the hub runs one request at a time. An entity whose requests write up
-/// to three targets (the water heater: mode, away, target) has at most 2^3 - 1 = 7 waiting requests, and one more
-/// running when it is called from inside that request (a state its read-back published), so MAX_LIVE_REQUESTS is 8.
-/// Were it ever exceeded, queue() stops following the oldest request.
+/// The address is the origin because a request stays plain data that way: nothing is registered with the hub or the
+/// queue, nothing is handed out or given back, and the queue and the controller only carry a pointer they never
+/// look into. The follower is a member of its entity, which lives as long as the firmware, so the address names one
+/// follower for good.
 class HeaterWriteFollower {
  public:
-  /// The most requests of one entity that can be live at once (see the class comment).
-  static constexpr size_t MAX_LIVE_REQUESTS = 8;
-
   /// @brief Subscribe to the hub's heater write reports.
   /// @param port The heating port; null (a hub that has none) subscribes to nothing.
-  /// @param on_report Called, from the main loop, with every report of a live request of this entity. By the last
-  ///        report of a request, waiting() already counts it as over.
+  /// @param on_report Called, from the main loop, with every report of a request of this entity. By the last report
+  ///        of a request, waiting() already counts it as over.
   void follow(HubHeatingPort *port, std::function<void(const HeaterWriteReport &)> on_report) {
     if (port == nullptr)
       return;
     port->add_heater_write_report_callback([this, on_report = std::move(on_report)](const HeaterWriteReport &report) {
-      if (!this->is_live_(report.ticket))
+      if (report.origin != this)
         return;
-      if (report.kind != HeaterWriteReportKind::STEP)
-        this->end_(report.ticket);
+      if ((report.kind == HeaterWriteReportKind::DONE || report.kind == HeaterWriteReportKind::DROPPED) &&
+          this->open_requests_ != 0)
+        --this->open_requests_;
       on_report(report);
     });
   }
 
-  /// @brief Queue a request and follow it.
-  /// @details A request of this entity that this one replaces in the queue is reported as dropped from inside this
-  ///          call, before the new ticket is known; waiting() holds throughout, so the entity does not take that
-  ///          report for the end of its writing.
+  /// @brief Queue a request as this entity's and follow it.
+  /// @details The request is counted before the hub is called: a request of this entity that this one replaces in the
+  ///          queue is reported as dropped from inside this call, and waiting() holds throughout, so the entity does
+  ///          not take that report for the end of its writing.
   /// @param port The heating port.
-  /// @param request The write.
-  void queue(HubHeatingPort &port, const HeaterWriteRequest &request) {
-    this->queueing_ = true;
-    const uint32_t ticket = port.queue_heater_write(request);
-    this->queueing_ = false;
-    if (this->live_count_ == MAX_LIVE_REQUESTS)
-      this->end_(this->live_[0]);
-    this->live_[this->live_count_++] = ticket;
+  /// @param request The write; its origin is set here.
+  void queue(HubHeatingPort &port, HeaterWriteRequest request) {
+    request.origin = this;
+    ++this->open_requests_;
+    port.queue_heater_write(request);
   }
 
-  /// @return true while a request of this entity has not sent its last report (and while queue() runs).
-  [[nodiscard]] bool waiting() const { return this->queueing_ || this->live_count_ != 0; }
+  /// @return true while a request of this entity has not sent its last report.
+  [[nodiscard]] bool waiting() const { return this->open_requests_ != 0; }
 
  private:
-  [[nodiscard]] bool is_live_(uint32_t ticket) const {
-    return std::find(this->live_.data(), this->live_.data() + this->live_count_, ticket) !=
-           this->live_.data() + this->live_count_;
-  }
-  /// Forget a ticket, keeping the others in the order they were queued.
-  void end_(uint32_t ticket) {
-    uint32_t *const last = this->live_.data() + this->live_count_;
-    uint32_t *const found = std::find(this->live_.data(), last, ticket);
-    if (found == last)
-      return;
-    std::copy(found + 1, last, found);
-    --this->live_count_;
-  }
-
-  std::array<uint32_t, MAX_LIVE_REQUESTS> live_{};  ///< The tickets of the live requests, oldest first.
-  size_t live_count_{0};                            ///< How many of live_ are in use.
-  bool queueing_{false};                            ///< queue() is inside port.queue_heater_write().
+  size_t open_requests_{0};  ///< The requests queued by this entity whose last report has not come.
 };
 
 /// @brief Mixin holding the hub-device binding shared by all IO-Homecontrol entity platforms.

@@ -155,8 +155,8 @@ class HeaterController {
   /// @brief Run one heating function on the heater's private register protocol (CMD_WRITE_PRIVATE
   /// 0x20): a write for a settable register, a read for a read-only one (PAIRED_DEVICES, SETPOINT_BLOCK).
   ///
-  /// The `heating_control` hub action, the queued writes (run_write()) and the climate entity's plans reach this;
-  /// together with read_heating_register() it is the only place register heating frames are built and sent.
+  /// The `heating_control` hub action and the queued writes (run_write()) reach this; together with
+  /// read_heating_register() it is the only place register heating frames are built and sent.
   ///
   /// Flow: registry lookup -> device_uses_heating_registers() gate (rejected via
   /// detail::log_rejected_operation()) -> encode_heating_payload() -> create_write_private() (with the
@@ -201,7 +201,8 @@ class HeaterController {
   /// @return true when the device accepted the command.
   bool set_heating_temperature(const std::string &device_id, uint16_t main_parameter, const HeatingFp &fp);
 
-  /// @brief Send a planned climate write (plan_heating_write()) and read the register back.
+  /// @brief Send a planned climate write (plan_heating_write()) and read the register back: the write and read-back
+  /// of a climate step of run_write().
   ///
   /// Dispatches to send_heating_command(), set_heating_level() or set_heating_temperature() by the plan's
   /// kind. When the device accepted, `on_accepted` runs first, then the plan's register is read back
@@ -215,10 +216,12 @@ class HeaterController {
   /// @param plan The plan; one with no write (HeatingWritePlan::is_write()) is not sent.
   /// @param on_accepted Called once after an accepted write; may be empty.
   /// @return true when the device accepted the write.
+  /// @note Public so that its gates and its read-back are tested on their own, like the other steps of a write; the
+  ///       hub calls only run_write().
   bool execute_heating_plan(const std::string &device_id, const HeatingWritePlan &plan,
                             const std::function<void()> &on_accepted);
 
-  /// @brief Ask a heater with a programme what it runs, as the first step of a target.
+  /// @brief Ask a heater with a programme what it runs, as the first step of a climate target (run_write()).
   /// @details Reads the mode (EXCHANGE_RETRY_COUNT tries, the poll's read), then, while the mode shows the
   ///          programme on a profile with a timed-run register of its own, that register
   ///          (timed_run_register()), then the temperature in force while the heater has not answered it yet in
@@ -237,6 +240,7 @@ class HeaterController {
   ///         the heater did not say, and for a device without a programme period (nothing is read). The
   ///         temperature in force does not count: a silent heater leaves it UNKNOWN, which the plan refuses
   ///         (HeatingRefusal::IN_FORCE_UNKNOWN).
+  /// @note Public for the same reason as execute_heating_plan().
   bool read_programme_state(const std::string &device_id);
 
   /// @brief Set the temperature encoding range of a heater that carries a temperature in its main
@@ -301,22 +305,27 @@ class HeaterController {
   // === Queued writes ===
 
   /// @brief Run a heater entity's write request: the steps in order, then the read-backs, reporting as it goes
-  /// (ADR 0141).
+  /// (ADR 0141, ADR 0143).
   ///
-  /// Each step goes through the function the direct calls use: a register step through send_heating_command(), a
-  /// reading step through write_value(); neither is sent a second way here. A step with a HeaterWriteCondition is
-  /// judged right before it is sent, on what the steps before it stored: a step whose condition fails is not sent,
-  /// logged, and reported as NOT_SENT with the reason, and the steps after it go on. After the last step, every
-  /// register step marked HeaterWriteStep::read_back whose write the heater acknowledged is read back through
+  /// Each step goes through the function the other callers use: a register step through send_heating_command(), a
+  /// reading step through write_value(); neither is sent a second way here. A climate step (a HeatingWriteRequest, what
+  /// the user asked for) runs as one sequence: read_programme_state() where heating_request_reads_programme_state()
+  /// says so, plan_heating_write() on heating_device_facts(), then execute_heating_plan(); a request that plans no
+  /// write sends nothing and is logged here, with the reason, and reported as not sent. A step with a
+  /// HeaterWriteCondition is judged right before it is sent, on what the steps before it stored: a step whose
+  /// condition fails is not sent, logged, and reported as NOT_SENT, and the steps after it go on. After the last step,
+  /// every register step marked HeaterWriteStep::read_back whose write the heater acknowledged is read back through
   /// read_heating_register() with the full retry budget, the step written last first; a write the heater did not
-  /// acknowledge is not read back (the exchange has logged it). Every step is attempted whatever the earlier ones
-  /// came to: a refused brightness does not stop the switch that follows it. For a device the hub does not know, or
-  /// while the hub is not set up, nothing is sent and every step reports NOT_SENT without a reason.
+  /// acknowledge is not read back (the exchange has logged it). Every step is attempted whatever the earlier ones came
+  /// to: a refused brightness does not stop the switch that follows it, and a climate step is over, read-back
+  /// included, before the next is planned. For a device the hub does not know, or while the hub is not set up, nothing
+  /// is sent and every step reports NOT_SENT.
   ///
-  /// The report goes out right after each step (HeaterWriteReportKind::STEP, the step's own read-back inside
-  /// write_value() included) and once at the end (HeaterWriteReportKind::DONE, after the read-backs), so an entity
-  /// that shows a commanded value judges it right after its step, and one that shows what the heater then holds waits
-  /// for the end. The ticket of the reports is the caller's to fill in.
+  /// Every step is reported at two moments (HeaterWriteReportKind::STEP and STEP_OVER). STEP comes right after the
+  /// step's write, before any read-back of it (a climate step: at the moment the heater acknowledged, carrying the
+  /// plan), so an entity that shows a commanded value judges it then; STEP_OVER comes when nothing more happens for
+  /// the step, after its read-back. The request ends with DONE, after the last read-back. The ticket of the reports
+  /// is the caller's to fill in.
   /// @param request The device and the steps.
   /// @param report Called for every report; may be empty.
   void run_write(const HeaterWriteRequest &request, const HeaterWriteReportFn &report);
@@ -425,6 +434,19 @@ class HeaterController {
   /// @return true only if the reply is a CMD_WRITE_PRIVATE_ACK.
   bool exchange_heating_(const std::string &device_id, const char *label, const IoFrame &request, IoFrame &response,
                          uint8_t max_tries, AckNotify notify = AckNotify::NOW);
+
+  /// @brief Run one climate step of a queued request: the read of what the heater runs, the plan, the write and its
+  /// read-back, reporting both moments of the step.
+  /// @details Reports STEP when the heater acknowledged the write (from inside execute_heating_plan()'s hook, before
+  ///          the read-back) or, for a write it did not take or a request that planned no write, right away; then
+  ///          STEP_OVER. The report carries the plan.
+  /// @param device_id Target device ID.
+  /// @param step The step, as the request had it, for the reports.
+  /// @param request What the user asked for.
+  /// @param report Receives the reports; may be empty.
+  /// @return How the step ended: NOT_SENT for a request that plans no write.
+  HeaterWriteStepResult run_climate_step_(const std::string &device_id, const HeaterWriteStep &step,
+                                          const HeatingWriteRequest &request, const HeaterWriteReportFn &report);
 
   /// @brief Judge a step's condition on the readings stored now, and log a target that is not sent.
   /// @param request The request the step belongs to (its away step is the request's away).

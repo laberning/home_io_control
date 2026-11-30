@@ -18,7 +18,9 @@
 
 #include "heater_controller_fixture.h"
 #include "heater_controller_helpers.h"
+#include "log_capture.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
@@ -145,22 +147,43 @@ std::vector<uint8_t> written_registers(const HeaterControllerFixture &fx) {
   return registers;
 }
 
-/// What the climate entity does for a target: ask the heater what it runs, plan from the record, and send.
+/// What the heater controller made of a target: the plan it planned and whether the heater accepted the write.
 struct TargetOutcome {
-  bool state_answered{false};  ///< The heater answered the mode (and the timed run where it matters).
-  HeatingWritePlan plan;       ///< What the target became.
-  bool sent{false};            ///< The write was sent and acknowledged.
+  HeatingWritePlan plan;  ///< What the target became (no write: HeatingWritePlan::refusal says why).
+  bool sent{false};       ///< The write was sent and acknowledged.
 };
 
+/// Run a climate step for @p request through HeaterController::run_write(), the one door of a climate request, and
+/// collect its reports.
+struct ClimateRun {
+  std::vector<HeaterWriteReport> reports;
+  std::vector<size_t> frames_when_reported;  ///< The frames sent when each report was made.
+  [[nodiscard]] TargetOutcome outcome() const {
+    TargetOutcome outcome;
+    for (const HeaterWriteReport &report : this->reports) {
+      if (report.kind != HeaterWriteReportKind::STEP)
+        continue;
+      outcome.plan = report.plan;
+      outcome.sent = report.result == HeaterWriteStepResult::ACCEPTED;
+    }
+    return outcome;
+  }
+};
+
+ClimateRun run_climate(HeaterControllerFixture &fx, const std::vector<HeatingWriteRequest> &requests) {
+  ClimateRun run;
+  HeaterWriteRequest request{"ABC123", {}};
+  for (const HeatingWriteRequest &climate : requests)
+    request.steps.push_back({.target = climate});
+  fx.controller.run_write(request, [&](const HeaterWriteReport &report) {
+    run.reports.push_back(report);
+    run.frames_when_reported.push_back(fx.radio.get_sent_data().size());
+  });
+  return run;
+}
+
 TargetOutcome set_target(HeaterControllerFixture &fx, float target_c) {
-  TargetOutcome outcome;
-  outcome.state_answered = fx.controller.read_programme_state("ABC123");
-  const IoDevice *dev = fx.registry.get("ABC123");
-  outcome.plan =
-      plan_heating_write(*find_heating_profile(*dev), {.kind = HeatingWriteKind::TARGET, .target_c = target_c},
-                         heating_device_facts(dev, outcome.state_answered));
-  outcome.sent = outcome.plan.is_write() && fx.controller.execute_heating_plan("ABC123", outcome.plan, nullptr);
-  return outcome;
+  return run_climate(fx, {{.kind = HeatingWriteKind::TARGET, .target_c = target_c}}).outcome();
 }
 
 }  // namespace
@@ -665,8 +688,6 @@ TEST(HeaterController, AHeaterThatDoesNotAnswerTheModeReadGetsNothingWrittenAndN
     const IoDevice before = *dev;
 
     const TargetOutcome outcome = set_target(fx, 21.0F);  // no reply
-
-    EXPECT_FALSE(outcome.state_answered) << "towel " << towel;
     EXPECT_EQ(outcome.plan.refusal, HeatingRefusal::PROGRAMME_STATE_UNANSWERED);
     EXPECT_FALSE(outcome.sent);
     EXPECT_FALSE(sent_registers(fx).empty());
@@ -687,8 +708,6 @@ TEST(HeaterController, ADryerInItsProgrammeWhoseTimedRunIsNotAnsweredGetsNothing
   queue_read_reply(fx, DRYER_MODE, {DRYER_PROGRAMME});  // the timed-run read gets no reply
 
   const TargetOutcome outcome = set_target(fx, 21.0F);
-
-  EXPECT_FALSE(outcome.state_answered);
   EXPECT_EQ(outcome.plan.refusal, HeatingRefusal::PROGRAMME_STATE_UNANSWERED)
       << "a boost or drying run could be on top: neither register is known to be right";
   const std::vector<uint8_t> reads = sent_registers(fx);
@@ -705,8 +724,6 @@ TEST(HeaterController, AModeReadAnsweredWithoutAValueGetsNothingWrittenAndIsNotA
   fx.queue_register_ack({0x0C, 0x60, 0x01, RADIATOR_MODE});  // the mode register echoed without a value
 
   const TargetOutcome outcome = set_target(fx, 21.0F);
-
-  EXPECT_FALSE(outcome.state_answered);
   EXPECT_EQ(outcome.plan.refusal, HeatingRefusal::PROGRAMME_STATE_UNANSWERED);
   EXPECT_EQ(sent_registers(fx), std::vector<uint8_t>{RADIATOR_MODE}) << "one answered read, not asked again";
 }
@@ -717,8 +734,6 @@ TEST(HeaterController, AHeaterInTheProgrammeThatDoesNotAnswerTheTemperatureInFor
   queue_read_reply(fx, RADIATOR_MODE, {RADIATOR_PROGRAMME});  // the read of 0x012A gets no reply
 
   const TargetOutcome outcome = set_target(fx, 21.0F);
-
-  EXPECT_TRUE(outcome.state_answered);
   EXPECT_EQ(outcome.plan.refusal, HeatingRefusal::IN_FORCE_UNKNOWN);
   EXPECT_FALSE(outcome.sent);
   EXPECT_TRUE(written_registers(fx).empty());
@@ -795,8 +810,6 @@ TEST(HeaterController, ADryerThatDoesNotAnswerTheLevelReadGetsNothingWritten) {
   queue_read_reply(fx, DRYER_TIMED_RUN, {NO_TIMED_RUN});
 
   const TargetOutcome outcome = set_target(fx, 21.0F);
-
-  EXPECT_TRUE(outcome.state_answered) << "the registers answered";
   EXPECT_EQ(outcome.plan.refusal, HeatingRefusal::PERIOD_UNKNOWN);
   EXPECT_FALSE(outcome.sent);
   EXPECT_TRUE(written_registers(fx).empty());
@@ -1007,4 +1020,256 @@ TEST(HeaterController, SetDeviceTemperatureRangeStoresTheRangeOnTheDevice) {
 
   EXPECT_FLOAT_EQ(dev->temperature_range_min_c, 7.0F);
   EXPECT_FLOAT_EQ(dev->temperature_range_max_c, 28.0F);
+}
+
+// === A climate request run by the controller (ADR 0143) ===
+
+namespace {
+
+/// The warnings a climate run logged, as text.
+std::vector<std::string> warnings(const test::LogCapture &log) {
+  std::vector<std::string> texts;
+  for (const auto &line : log.lines()) {
+    if (line.level == 'W')
+      texts.push_back(line.text);
+  }
+  return texts;
+}
+
+constexpr const char *UNANSWERED_STATE =
+    "Device ABC123 did not answer the read of its mode or timed run: the target is not written (a write now could "
+    "change the programme's comfort temperature)";
+
+}  // namespace
+
+TEST(HeaterControllerClimate, ARegisterTargetIsReportedWhenTheHeaterAcceptedItAndWhenItsReadBackIsDone) {
+  HeaterControllerFixture fx;
+  make_radiator_in_programme(fx, HeatingMode::MANUAL, NAN);
+  queue_read_reply(fx, RADIATOR_MODE, {RADIATOR_HEAT});
+  queue_register_write_and_read_back(fx, COMFORT_REGISTER, 0xD2, 0xD2);
+
+  const ClimateRun run = run_climate(fx, {{.kind = HeatingWriteKind::TARGET, .target_c = 21.0F}});
+
+  ASSERT_EQ(run.reports.size(), 3u);
+  EXPECT_EQ(run.reports[0].kind, HeaterWriteReportKind::STEP);
+  EXPECT_EQ(run.reports[0].result, HeaterWriteStepResult::ACCEPTED);
+  EXPECT_EQ(run.frames_when_reported[0], 2u) << "after the read of the mode and the write, before the read-back";
+  EXPECT_EQ(run.reports[0].plan.register_fn, DeviceRegister::COMFORT_SETPOINT) << "the report carries the plan";
+  EXPECT_EQ(run.reports[0].profile, find_heating_profile(*fx.registry.get("ABC123")))
+      << "and the profile it was made with, the device record's";
+  EXPECT_FLOAT_EQ(std::get<HeatingWriteRequest>(run.reports[0].step.target).target_c, 21.0F)
+      << "and the request the user made";
+  EXPECT_EQ(run.reports[1].kind, HeaterWriteReportKind::STEP_OVER);
+  EXPECT_EQ(run.reports[1].result, HeaterWriteStepResult::ACCEPTED);
+  EXPECT_EQ(run.frames_when_reported[1], 3u) << "after the read-back";
+  EXPECT_EQ(run.reports[1].plan.register_fn, DeviceRegister::COMFORT_SETPOINT);
+  EXPECT_EQ(run.reports[2].kind, HeaterWriteReportKind::DONE);
+}
+
+TEST(HeaterControllerClimate, ALevelHeaterModeIsALevelExecuteWithNoReadBack) {
+  HeaterControllerFixture fx;
+  ASSERT_NE(fx.add_device_of_kind(DeviceType::ELECTRICAL_HEATER, 0), nullptr);
+
+  const ClimateRun run = run_climate(fx, {{.kind = HeatingWriteKind::MODE, .hvac = HeatingHvacMode::HEAT}});
+
+  ASSERT_EQ(fx.executes.size(), 1u);
+  EXPECT_EQ(fx.executes[0].action, "heating level");
+  EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "no register read-back after a level write";
+  EXPECT_EQ(run.outcome().plan.kind, HeatingPlanKind::LEVEL);
+  EXPECT_EQ(run.reports.front().kind, HeaterWriteReportKind::STEP);
+  EXPECT_EQ(run.reports[1].kind, HeaterWriteReportKind::STEP_OVER);
+}
+
+TEST(HeaterControllerClimate, AThermostatTargetIsATemperatureExecute) {
+  HeaterControllerFixture fx;
+  fx.add_device_of_kind(DeviceType::HEATING_TEMPERATURE_INTERFACE);
+
+  const ClimateRun run = run_climate(fx, {{.kind = HeatingWriteKind::TARGET, .target_c = 20.0F}});
+
+  ASSERT_EQ(fx.executes.size(), 1u);
+  EXPECT_EQ(fx.executes[0].action, "heating temperature");
+  EXPECT_EQ(run.outcome().plan.kind, HeatingPlanKind::TEMPERATURE);
+  EXPECT_EQ(run.outcome().plan.main_parameter, 25600);
+  EXPECT_TRUE(run.outcome().sent);
+}
+
+TEST(HeaterControllerClimate, AWriteTheHeaterDidNotAcceptIsReportedNotAcknowledgedAndOver) {
+  HeaterControllerFixture fx;
+  make_heater(fx);  // no reply is queued: the mode write is not acknowledged
+
+  const ClimateRun run = run_climate(fx, {{.kind = HeatingWriteKind::MODE, .hvac = HeatingHvacMode::HEAT}});
+
+  ASSERT_EQ(run.reports.size(), 3u);
+  EXPECT_EQ(run.reports[0].kind, HeaterWriteReportKind::STEP);
+  EXPECT_EQ(run.reports[0].result, HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+  EXPECT_EQ(run.reports[1].kind, HeaterWriteReportKind::STEP_OVER);
+  EXPECT_EQ(run.reports[1].result, HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+}
+
+TEST(HeaterControllerClimate, ARequestThatPlansNoWriteSendsNothingIsReportedNotSentAndLogsItsReasonOnce) {
+  struct Case {
+    const char *what;
+    std::function<void(HeaterControllerFixture &)> set_up;
+    HeatingWriteRequest request;
+    std::vector<std::string> warnings;  ///< the exact texts; none for a reason that is silent
+    HeatingRefusal refusal;
+  };
+  const std::vector<Case> cases = {
+      {"no setpoint",
+       [](HeaterControllerFixture &fx) { fx.add_device_of_kind(DeviceType::ELECTRICAL_HEATER, 0); },
+       {.kind = HeatingWriteKind::TARGET, .target_c = 21.0F},
+       {"Device ABC123 has no adjustable setpoint; the request is ignored"},
+       HeatingRefusal::NO_SETPOINT},
+      {"no target known for a mode that sends it",
+       [](HeaterControllerFixture &fx) { fx.add_device_of_kind(DeviceType::HEATING_TEMPERATURE_INTERFACE); },
+       {.kind = HeatingWriteKind::MODE, .hvac = HeatingHvacMode::HEAT},
+       {"Device ABC123: no target temperature known yet, set one before selecting heat"},
+       HeatingRefusal::NO_TARGET},
+      {"the mode read not answered",
+       [](HeaterControllerFixture &fx) { make_radiator_in_programme(fx, HeatingMode::MANUAL, NAN); },
+       {.kind = HeatingWriteKind::TARGET, .target_c = 21.0F},
+       {UNANSWERED_STATE},
+       HeatingRefusal::PROGRAMME_STATE_UNANSWERED},
+      {"the temperature in force not answered",
+       [](HeaterControllerFixture &fx) {
+         make_radiator_in_programme(fx, HeatingMode::PROG, NAN);
+         queue_read_reply(fx, RADIATOR_MODE, {RADIATOR_PROGRAMME});
+       },
+       {.kind = HeatingWriteKind::TARGET, .target_c = 21.0F},
+       {"Device ABC123 did not answer the read of its temperature in force: the target is not written (a write now "
+        "could change the programme's comfort temperature)"},
+       HeatingRefusal::IN_FORCE_UNKNOWN},
+      {"the period not reported",
+       [](HeaterControllerFixture &fx) {
+         make_towel_dryer_in_programme(fx, 16.5F, heating_level::ECO);
+         fx.status_reply_level = -1;
+         queue_read_reply(fx, DRYER_MODE, {DRYER_PROGRAMME});
+         queue_read_reply(fx, DRYER_TIMED_RUN, {NO_TIMED_RUN});
+       },
+       {.kind = HeatingWriteKind::TARGET, .target_c = 21.0F},
+       {"Device ABC123 did not report whether its program is in a comfort or an eco period: the target is not "
+        "written (the override would be ignored in a comfort period, a comfort write would change the program in an "
+        "eco period)"},
+       HeatingRefusal::PERIOD_UNKNOWN},
+      {"a target outside the heater's range",
+       [](HeaterControllerFixture &fx) {
+         IoDevice *dev = fx.add_device_of_kind(DeviceType::HEATING_TEMPERATURE_INTERFACE);
+         dev->temperature_range_min_c = 10.0F;
+         dev->temperature_range_max_c = 25.0F;
+       },
+       {.kind = HeatingWriteKind::TARGET, .target_c = 28.0F},
+       {"Device ABC123: the target is outside the heater's temperature range (10.0 to 25.0 C); it is not sent"},
+       HeatingRefusal::OUT_OF_RANGE},
+      {"a mode the profile does not offer",
+       [](HeaterControllerFixture &fx) { fx.add_device_of_kind(DeviceType::ELECTRICAL_HEATER, 0); },
+       {.kind = HeatingWriteKind::MODE, .hvac = HeatingHvacMode::AUTO},
+       {},
+       HeatingRefusal::NO_MATCH},
+      {"a target that is not a number",
+       [](HeaterControllerFixture &fx) { fx.add_device_of_kind(DeviceType::HEATING_TEMPERATURE_INTERFACE); },
+       {.kind = HeatingWriteKind::TARGET, .target_c = NAN},
+       {},
+       HeatingRefusal::UNENCODABLE},
+  };
+  for (const Case &c : cases) {
+    HeaterControllerFixture fx;
+    c.set_up(fx);
+    test::LogCapture log(/*with_text=*/true);
+
+    const ClimateRun run = run_climate(fx, {c.request});
+
+    // The reads that got no answer log their own warnings first; the reason is the last, and said once.
+    const std::vector<std::string> logged = warnings(log);
+    if (c.warnings.empty()) {
+      EXPECT_TRUE(logged.empty()) << c.what << ": a silent reason logs nothing";
+    } else {
+      ASSERT_FALSE(logged.empty()) << c.what;
+      EXPECT_EQ(logged.back(), c.warnings.front()) << c.what;
+      EXPECT_EQ(std::count(logged.begin(), logged.end(), c.warnings.front()), 1) << c.what;
+    }
+    ASSERT_EQ(run.reports.size(), 3u) << c.what;
+    EXPECT_EQ(run.reports[0].kind, HeaterWriteReportKind::STEP) << c.what;
+    EXPECT_EQ(run.reports[0].result, HeaterWriteStepResult::NOT_SENT) << c.what;
+    EXPECT_EQ(run.reports[0].plan.refusal, c.refusal) << c.what;
+    EXPECT_EQ(run.reports[1].kind, HeaterWriteReportKind::STEP_OVER) << c.what;
+    EXPECT_EQ(run.reports[1].result, HeaterWriteStepResult::NOT_SENT) << c.what;
+    EXPECT_TRUE(fx.executes.empty()) << c.what;
+    EXPECT_TRUE(written_registers(fx).empty()) << c.what << ": nothing is written";
+  }
+}
+
+TEST(HeaterControllerClimate, ATwoStepRequestPlansTheSecondStepOnlyWhenTheFirstIsOver) {
+  // Mode auto, then a target: the target reads what the heater runs after the mode's read-back stored what it holds.
+  HeaterControllerFixture fx;
+  make_radiator_in_programme(fx, HeatingMode::MANUAL, NAN);
+  const uint8_t auto_wire = static_cast<uint8_t>(HeatingMode::AUTO);
+  fx.queue_register_ack({0x0C, 0x61, 0x01, RADIATOR_MODE, auto_wire});
+  fx.queue_register_ack({0x0C, 0x60, 0x01, RADIATOR_MODE, auto_wire});
+  queue_read_reply(fx, RADIATOR_IN_FORCE, {0xAF, 0x00});
+  queue_read_reply(fx, RADIATOR_MODE, {auto_wire});
+  queue_register_write_and_read_back(fx, OVERRIDE_REGISTER, 0xD2, 0xD2);
+
+  const ClimateRun run = run_climate(fx, {{.kind = HeatingWriteKind::MODE, .hvac = HeatingHvacMode::AUTO},
+                                          {.kind = HeatingWriteKind::TARGET, .target_c = 21.0F}});
+
+  EXPECT_EQ(sent_registers(fx), (std::vector<uint8_t>{RADIATOR_MODE, RADIATOR_MODE, RADIATOR_IN_FORCE, RADIATOR_MODE,
+                                                      OVERRIDE_REGISTER, OVERRIDE_REGISTER}));
+  std::vector<HeaterWriteReportKind> kinds;
+  for (const HeaterWriteReport &report : run.reports)
+    kinds.push_back(report.kind);
+  EXPECT_EQ(kinds, (std::vector<HeaterWriteReportKind>{HeaterWriteReportKind::STEP, HeaterWriteReportKind::STEP_OVER,
+                                                       HeaterWriteReportKind::STEP, HeaterWriteReportKind::STEP_OVER,
+                                                       HeaterWriteReportKind::DONE}))
+      << "the first step is over, read of the temperature in force included, before the second is planned";
+  EXPECT_EQ(run.frames_when_reported[1], 3u) << "the mode's read-back and the read of the temperature in force";
+  EXPECT_TRUE(run.reports[2].plan.temporary_override) << "planned on what the first step stored";
+  EXPECT_EQ(run.reports[2].plan.register_fn, DeviceRegister::DEROGATED_SETPOINT);
+}
+
+TEST(HeaterControllerClimate, ARefusedStepDoesNotStopTheNextStep) {
+  // A silent heater: the target is no write, the mode before it was written.
+  HeaterControllerFixture fx;
+  make_radiator_in_programme(fx, HeatingMode::MANUAL, NAN);
+  queue_register_write_and_read_back(fx, RADIATOR_MODE, static_cast<uint8_t>(HeatingMode::AUTO),
+                                     static_cast<uint8_t>(HeatingMode::AUTO));
+
+  const ClimateRun run = run_climate(fx, {{.kind = HeatingWriteKind::MODE, .hvac = HeatingHvacMode::AUTO},
+                                          {.kind = HeatingWriteKind::TARGET, .target_c = 21.0F}});
+
+  std::vector<HeaterWriteStepResult> results;
+  for (const HeaterWriteReport &report : run.reports) {
+    if (report.kind == HeaterWriteReportKind::STEP)
+      results.push_back(report.result);
+  }
+  EXPECT_EQ(results,
+            (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::ACCEPTED, HeaterWriteStepResult::NOT_SENT}));
+  EXPECT_EQ(run.reports.back().kind, HeaterWriteReportKind::DONE);
+}
+
+TEST(HeaterControllerClimate, ARequestForADeviceTheHubDoesNotKnowOrBeforeSetupIsNotSent) {
+  HeaterControllerFixture unknown;  // no device
+  const ClimateRun none = run_climate(unknown, {{.kind = HeatingWriteKind::TARGET, .target_c = 21.0F}});
+  ASSERT_EQ(none.reports.size(), 3u);
+  EXPECT_EQ(none.reports[0].result, HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(none.reports[1].kind, HeaterWriteReportKind::STEP_OVER);
+  EXPECT_TRUE(unknown.radio.get_sent_data().empty());
+
+  HeaterControllerFixture not_set_up;
+  make_heater(not_set_up);
+  not_set_up.initialized = false;
+  const ClimateRun early = run_climate(not_set_up, {{.kind = HeatingWriteKind::TARGET, .target_c = 21.0F}});
+  EXPECT_EQ(early.reports[0].result, HeaterWriteStepResult::NOT_SENT);
+  EXPECT_TRUE(not_set_up.radio.get_sent_data().empty());
+}
+
+TEST(HeaterControllerClimate, ADeviceWithNoHeatingProfileIsNotSentAndSaysSo) {
+  HeaterControllerFixture fx;
+  make_water_heater(fx);
+  test::LogCapture log(/*with_text=*/true);
+
+  const ClimateRun run = run_climate(fx, {{.kind = HeatingWriteKind::TARGET, .target_c = 21.0F}});
+
+  EXPECT_EQ(run.reports[0].result, HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(warnings(log), std::vector<std::string>{"Device ABC123 has no heating profile, so the request is ignored"});
+  EXPECT_TRUE(fx.radio.get_sent_data().empty());
 }

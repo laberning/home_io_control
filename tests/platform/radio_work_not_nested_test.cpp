@@ -68,8 +68,7 @@ struct EntityKind {
   const char *platform;  ///< The header of the entity's platform (EveryEntityPlatformIsInTheLoopOrNamedWithItsReason).
   /// Builds the entity on `hub` for the device `id` and returns the call that sets it.
   std::function<std::function<void()>(NestingHub &hub, const std::string &id)> build;
-  /// True when the entity hands its command to the hub's queue, which must hold it afterwards. The climate entity and
-  /// the water heater entity run their own blocking sequence, which the refusal in the hub's exchange stops.
+  /// True when the entity hands its command to the hub's queue, which must hold it afterwards.
   bool queues;
 };
 
@@ -155,7 +154,7 @@ const std::vector<EntityKind> &entity_kinds() {
            call.perform();
          };
        },
-       false},
+       true},
       {"water heater", "platform_water_heater.h",
        [](NestingHub &hub, const std::string &id) {
          auto heater = bind<IOHomeWaterHeater>(hub, id, DeviceType::DOMESTIC_HOT_WATER);
@@ -167,7 +166,7 @@ const std::vector<EntityKind> &entity_kinds() {
            call.perform();
          };
        },
-       false},
+       true},
       {"heater setting switch", "platform_climate_controls.h",
        [](NestingHub &hub, const std::string &id) {
          auto heater = bind<IOHomeClimate>(hub, id, DeviceType::ELECTRICAL_HEATER);

@@ -755,25 +755,16 @@ class IOHomeControlComponent : public Component,
     return this->heater_controller_.send_heating_command(device_id, fn, value);
   }
   /// @brief Queue a heater write request: the entity's one way to write a register or a water heater's value.
-  /// @details The request waits in the operation queue as a control operation (ahead of polls, replacing an older
-  ///          waiting request that writes the same registers and readings) and runs from loop() through
-  ///          HeaterController::run_write(); every step and the end are reported to the subscribers by the ticket
-  ///          returned here. A request that replaces another reports the replaced one as dropped at once.
+  /// @details The request waits in the operation queue as a control operation (ahead of polls; it replaces the
+  ///          device's last waiting request when it writes everything that one writes, otherwise it queues behind) and
+  ///          runs from loop() through HeaterController::run_write(); every step and the end are reported to the
+  ///          subscribers with the ticket returned here and the request's origin. A request that replaces another
+  ///          reports the replaced one as dropped at once.
   /// @see HeaterController::run_write()
   uint32_t queue_heater_write(const HeaterWriteRequest &request) override;
   /// @brief Subscribe to the reports of queued heater writes. @see queue_heater_write()
   void add_heater_write_report_callback(HeaterWriteReportFn callback) override {
     this->heater_write_report_callbacks_.push_back(std::move(callback));
-  }
-  /// @brief Send a planned climate write and read the register back; the climate entity's one entry point.
-  /// @see HeaterController::execute_heating_plan()
-  bool execute_heating_plan(const std::string &device_id, const HeatingWritePlan &plan,
-                            const std::function<void()> &on_accepted) override {
-    return this->heater_controller_.execute_heating_plan(device_id, plan, on_accepted);
-  }
-  /// @brief Ask a heater with a programme what it runs. @see HeaterController::read_programme_state()
-  bool read_programme_state(const std::string &device_id) override {
-    return this->heater_controller_.read_programme_state(device_id);
   }
   /// @brief The range a water heater's target is encoded over. @see HeaterController::water_heater_target_range()
   [[nodiscard]] HeatingCardRange water_heater_target_range(const std::string &device_id) const override {
@@ -1443,11 +1434,11 @@ class IOHomeControlComponent : public Component,
   /// Pop next pending operation from the queue and execute it (set position, request status, discover).
   void process_pending_operation_();
   /// Run a queued HEATER_WRITE through HeaterController::run_write() and deliver its reports, with the operation's
-  /// ticket, to the subscribers of add_heater_write_report_callback().
+  /// ticket and origin, to the subscribers of add_heater_write_report_callback().
   /// @param operation The HEATER_WRITE: device, steps and ticket.
   void run_heater_write_(const PendingOperation &operation);
   /// Deliver one heater write report to every subscriber.
-  /// @param report The report; its ticket is set.
+  /// @param report The report; its ticket and origin are set.
   void report_heater_write_(const HeaterWriteReport &report);
 
   // --- Exchange helpers (thin wrappers delegating to ExchangeEngine) ---

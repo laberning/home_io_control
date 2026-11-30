@@ -125,7 +125,8 @@ class IOHomeWaterHeater : public water_heater::WaterHeater, public Component, pu
   bool sync_from_readings_(const IoDevice &dev);
 
   /// @brief The report of a queued request of this entity: shows the mode or target its step wrote, when the heater
-  /// accepted it and nothing has been read, and publishes once when the request is over if it showed anything.
+  /// accepted it and nothing has been read, and publishes once when the request is done if it showed anything. A
+  /// dropped request showed nothing and changes nothing.
   void on_write_report_(const HeaterWriteReport &report);
 
   /// @brief The name the heater's mode row gives a mode (HubHeatingPort::water_heater_mode_name()).

@@ -6,11 +6,13 @@
 ///
 /// Maps Home Assistant climate semantics (HVAC mode, target temperature, presets) onto the device's
 /// heating profile (proto_heating_profiles.h). The profile says what the card offers and how each
-/// choice reaches the device: as private registers (proto_heating.h, written and read back by
-/// HubHeatingPort::execute_heating_plan()) or as a heating level or a temperature in the standard EXECUTE. The entity
-/// maps ESPHome's call to a HeatingWriteRequest, plan_heating_write() decides which of those it becomes, and
-/// HubHeatingPort::execute_heating_plan() sends it and reads the register back. This class has no per-device-type
-/// branch; the `heating_control` hub action shares the register send path.
+/// choice reaches the device: as private registers (proto_heating.h, written and read back) or as a heating level or a
+/// temperature in the standard EXECUTE. The entity runs no radio work (ADR 0143): it maps ESPHome's call to
+/// HeatingWriteRequest steps, queues them as one request (HubHeatingPort::queue_heater_write()) and returns. The hub's
+/// heater controller reads what the heater runs where a target needs it, plan_heating_write() decides which of the
+/// writes the request becomes, and the controller sends it and reads the register back, reporting when the heater
+/// accepted the write and when the step is over. This class has no per-device-type branch; the `heating_control` hub
+/// action shares the register send path.
 ///
 /// What the card shows is a HeatingCardState that reduce_heating_card() folds from the readings and
 /// command_heating_card() from an accepted command; the entity holds it in one member and maps it to
@@ -19,9 +21,10 @@
 /// State is observed, not predicted. The hub polls the heater (default every 5 minutes) and this
 /// entity publishes from the device's readings, which only a decoded reply changes. After an accepted
 /// register write the register is read back; after a level write the hub's settle poll reads the
-/// level. Until the first read succeeds the entity shows the last commanded mode, setpoint or preset,
-/// and nothing else. The entity deliberately does NOT use the OptimisticState overlay (ADR 0030) —
-/// there is never a prediction to keep apart from an observation (ADR 0054, ADR 0055).
+/// level. A commanded value shows only once the heater accepted it, and until the first read succeeds the entity shows
+/// the last commanded mode, setpoint or preset, and nothing else. The entity deliberately does NOT use the
+/// OptimisticState overlay (ADR 0030) — there is never a prediction to keep apart from an observation (ADR 0054, ADR
+/// 0055).
 ///
 /// The register path is confirmed on an Atlantic AGILIA IO radiator: setpoint and mode writes, their
 /// read-back, and the poll's room temperature and regulator readings
@@ -40,6 +43,7 @@
 
 #include "esphome/components/climate/climate.h"
 #include "esphome/core/component.h"
+#include "heater_write_request.h"
 #include "platform_entity_base.h"
 #include "proto_device_readings.h"
 #include "proto_heating.h"
@@ -73,10 +77,11 @@ class IOHomeClimate : public climate::Climate, public Component, public DeviceBo
 
   /// @brief Apply a Home Assistant climate control request.
   ///
-  /// Each requested mode, preset and setpoint is looked up in the profile and sent over its control
-  /// path. After an accepted register write the register is read back; what the heater answers is
-  /// what the entity then shows. Only while no read has succeeded yet does an accepted write publish
-  /// the commanded value. A failed send leaves the entity state untouched.
+  /// Builds one request with a step for each requested mode, custom preset, preset and target, in that order, queues
+  /// it and returns; the hub sends the writes when the radio is free (on_write_report_()). After an accepted register
+  /// write the register is read back; what the heater answers is what the entity then shows. Only while no read has
+  /// succeeded yet does an accepted write publish the commanded value. A write the heater did not accept, or that is
+  /// not made, leaves the entity state untouched.
   /// @param call The requested attribute changes.
   void control(const climate::ClimateCall &call) override;
 
@@ -112,46 +117,29 @@ class IOHomeClimate : public climate::Climate, public Component, public DeviceBo
   /// @param profile The device's profile; it names the presets the card's index selects.
   void show_card_(const HeatingProfile &profile);
 
-  /// @brief Plan one request with plan_heating_write() and log why it is no write.
-  /// @details A target on a heater with a programme first asks the heater what it runs
-  ///          (HubHeatingPort::read_programme_state()), then plans from what it said: the comfort setpoint in
-  ///          `heat` and while a boost or drying runs, an override while the programme runs and the heater
-  ///          reports a temperature in force, the comfort setpoint when it has none. A heater that does not
-  ///          answer gets no write and a warning, and the card keeps what the read showed. Every other request
-  ///          is planned without a read.
-  /// @param profile The device's profile.
-  /// @param request What the card asks for.
-  /// @return The plan; HeatingWritePlan::is_write() false when it was refused.
-  HeatingWritePlan plan_write_(const HeatingProfile &profile, const HeatingWriteRequest &request);
+  /// @brief React to a report of the entity's queued request (ADR 0143).
+  /// @details STEP: when the heater accepted the write, the card takes the command (command_heating_card()) from the
+  ///          request and plan the report carries, before the read-back. STEP_OVER: after the read-back, an override
+  ///          the heater did not take shows the heater's own value and publishes at once; any other step notes whether
+  ///          the card advanced. DONE: shows the card and publishes once if any step advanced. DROPPED: nothing, as a
+  ///          dropped request showed nothing; it may come while another request of this entity runs. Never queues a
+  ///          request.
+  /// @param report The report.
+  void on_write_report_(const HeaterWriteReport &report);
 
-  /// @brief Log the refusal of a plan that is the user's to fix (no setpoint, no target temperature for
-  /// heat) or that the heater's silence caused (PROGRAMME_STATE_UNANSWERED, IN_FORCE_UNKNOWN); the other refusals are
-  /// silent.
-  void log_refusal_(const HeatingWritePlan &plan) const;
-
-  /// @brief Apply the request's HVAC mode, if present. @return true if state was published.
-  bool apply_mode_(const HeatingProfile &profile, const climate::ClimateCall &call);
-  /// @brief Apply a custom preset, if present. @return true if published.
-  bool apply_custom_preset_(const HeatingProfile &profile, const climate::ClimateCall &call);
-  /// @brief Apply a standard preset, if present; "none" selects the profile's NONE entry where it has one.
-  /// @return true if published.
-  bool apply_preset_(const HeatingProfile &profile, const climate::ClimateCall &call);
-  /// @brief Send one request and show it: the tail every apply path shares.
-  /// @details Plans the request (a request the device cannot take is refused and logged), hands the plan to
-  ///          the hub and, once the device accepted it, lets command_heating_card() say what the card
-  ///          shows: before a read has succeeded the command, afterwards the read-back. A register write is
-  ///          read back.
-  /// @return true if the card changed and must be published.
-  bool send_and_show_(const HeatingProfile &profile, const HeatingWriteRequest &request);
-  /// @brief Apply the target temperature, if present. @return true if published.
-  bool apply_target_temperature_(const HeatingProfile &profile, const climate::ClimateCall &call);
-
+  /// @brief Add the step of the call's HVAC mode, if it has one the profile can map.
+  /// @param call The call.
+  /// @param request The request being built.
+  void add_mode_step_(const climate::ClimateCall &call, HeaterWriteRequest &request) const;
   HeatingCardState card_;                               ///< What the card shows; the entity's ESPHome fields follow it.
   std::vector<DeviceReading> device_readings_;          ///< Readings of the opt-in entities the YAML declared.
   bool has_range_{false};                               ///< YAML overrode the temperature encoding range.
   float range_min_c_{HEATING_TEMPERATURE_RANGE_MIN_C};  ///< YAML `min_temperature:`.
   float range_max_c_{HEATING_TEMPERATURE_RANGE_MAX_C};  ///< YAML `max_temperature:`.
   std::vector<const char *> custom_presets_;            ///< Custom preset names of the profile, registered in setup().
+  HeaterWriteFollower writes_;                          ///< The entity's queued requests, counted until each is over.
+  bool command_shown_{false};  ///< The command of the step in flight was shown by the card (accepted, not yet over).
+  bool card_advanced_{false};  ///< A step of the running request advanced the card; published when it is done.
 };
 
 }  // namespace home_io_control

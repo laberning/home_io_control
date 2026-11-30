@@ -144,7 +144,7 @@ void OperationQueue::enqueue_set_switch_state(const std::string &device_id, bool
 
 namespace {
 
-/// Whether every step of @p older writes a register or a reading that @p newer writes too.
+/// Whether every step of @p older writes a register, a reading or a climate field that @p newer writes too.
 bool writes_everything_of(const std::vector<HeaterWriteStep> &newer, const std::vector<HeaterWriteStep> &older) {
   return std::ranges::all_of(older, [&newer](const HeaterWriteStep &step) {
     return std::ranges::any_of(newer, [&step](const HeaterWriteStep &other) { return other.same_target(step); });
@@ -155,22 +155,26 @@ bool writes_everything_of(const std::vector<HeaterWriteStep> &newer, const std::
 
 OperationQueue::HeaterWriteQueued OperationQueue::enqueue_heater_write(const HeaterWriteRequest &request) {
   const uint32_t ticket = this->next_oneway_ticket_();
-  for (auto &waiting : queue_) {
-    if (waiting.type != PendingOperationType::HEATER_WRITE || waiting.device_id != request.device_id ||
-        !writes_everything_of(request.steps, waiting.heater_steps))
-      continue;
-    const uint32_t replaced_ticket = waiting.ticket;
-    waiting.heater_steps = request.steps;
-    waiting.ticket = ticket;
-    return {ticket, replaced_ticket};
+  // Only the device's last waiting write can be replaced: with another write of the device queued after it, the newer
+  // request in its place would run before that one and change what it meets.
+  const auto last_of_device = std::find_if(queue_.rbegin(), queue_.rend(), [&request](const PendingOperation &waiting) {
+    return waiting.type == PendingOperationType::HEATER_WRITE && waiting.device_id == request.device_id;
+  });
+  if (last_of_device != queue_.rend() && writes_everything_of(request.steps, last_of_device->heater_steps)) {
+    const HeaterWriteQueued queued{ticket, last_of_device->ticket, last_of_device->heater_origin};
+    last_of_device->heater_steps = request.steps;
+    last_of_device->heater_origin = request.origin;
+    last_of_device->ticket = ticket;
+    return queued;
   }
   PendingOperation op{};
   op.type = PendingOperationType::HEATER_WRITE;
   op.device_id = request.device_id;
   op.ticket = ticket;
   op.heater_steps = request.steps;
+  op.heater_origin = request.origin;
   push_control_(std::move(op));
-  return {ticket, 0};
+  return {ticket, 0, nullptr};
 }
 
 bool OperationQueue::enqueue_background_unique_(PendingOperationType type, const std::string &device_id) {

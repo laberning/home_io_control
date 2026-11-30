@@ -872,7 +872,8 @@ HeatingDeviceFacts heating_device_facts(const IoDevice *dev, bool programme_stat
   const InForceSupport support = profile != nullptr ? in_force_support(*profile, *dev) : InForceSupport::UNKNOWN;
   facts.programme_runs = programme_shown && support == InForceSupport::REPORTED;
   facts.in_force_unresolved = programme_shown && support == InForceSupport::UNKNOWN;
-  // The stored level is the one the read made for this request refreshed (HeaterController::read_programme_state()).
+  // The stored level is the one the read made for this request refreshed (the read the heater controller makes for a
+  // climate target).
   if (profile != nullptr && profile->programme_period != nullptr && profile->programme_period->override_in_eco_only)
     facts.period = period_of_level(reading_wire(*dev, DeviceReading::HEATING_LEVEL));
   return facts;

@@ -285,8 +285,7 @@ TEST(PlatformHeaterSettingSwitch, QueuesTheWriteOfItsRegisterWithAReadBackAndSho
   ASSERT_EQ(hub.heater_writes.size(), 1u);
   EXPECT_EQ(hub.heater_writes[0].device_id, "ABC123");
   ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
-  EXPECT_EQ(hub.heater_writes[0].steps[0].target,
-            (std::variant<DeviceRegister, DeviceReading>{DeviceRegister::OPEN_WINDOW_DETECTION}));
+  EXPECT_EQ(std::get<DeviceRegister>(hub.heater_writes[0].steps[0].target), DeviceRegister::OPEN_WINDOW_DETECTION);
   EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, 1.0F);
   EXPECT_TRUE(hub.heater_writes[0].steps[0].read_back);
   EXPECT_FALSE(sw.get_state()) << "nothing is shown before the heater has accepted the write";

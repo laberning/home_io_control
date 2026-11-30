@@ -14,6 +14,7 @@
 #include "platform_climate.h"
 #include "platform_climate_controls.h"
 #include "platform_water_heater.h"
+#include "proto_commands.h"
 #include "proto_dhw.h"
 #include "proto_heating.h"
 #include "proto_private_registers.h"
@@ -175,14 +176,59 @@ Frame dhw_status_read(std::optional<Reply> reply, unsigned times = 1) {
   return {wire, reply, times};
 }
 
+/// The command byte and the data of a frame the codec builds, the way a case lists a frame it expects.
+Bytes wire_of(const IoFrame &frame) {
+  Bytes wire = {frame.cmd};
+  wire.insert(wire.end(), frame.data, frame.data + frame.data_len);
+  return wire;
+}
+
+/// The EXECUTE of a heater that carries a temperature or an alias in its main parameter, with functional parameter 9
+/// (the mode flags). The bytes come from the codec the controller sends with, whose layout
+/// tests/proto/heating_main_parameter_test.cpp pins byte by byte.
+Frame temperature_execute_with_mode_flags(uint16_t main_parameter, uint16_t mode_flags, std::optional<Reply> reply,
+                                          unsigned times = 1) {
+  const uint8_t own[NODE_ID_SIZE] = {};
+  const uint8_t dst[NODE_ID_SIZE] = {};
+  IoFrame frame{};
+  create_execute_heating_with_mode_flags(frame, own, dst, false, main_parameter, mode_flags);
+  return {wire_of(frame), reply, times};
+}
+/// The same with functional parameter 16 (the heat pump's operating state).
+Frame temperature_execute_with_fp16(uint16_t main_parameter, uint16_t fp16, std::optional<Reply> reply,
+                                    unsigned times = 1) {
+  const uint8_t own[NODE_ID_SIZE] = {};
+  const uint8_t dst[NODE_ID_SIZE] = {};
+  IoFrame frame{};
+  create_execute_heating_with_fp16(frame, own, dst, false, main_parameter, fp16);
+  return {wire_of(frame), reply, times};
+}
+/// The status read of the main parameter a register heater is asked for its heating level with (the period of its
+/// programme).
+Frame heating_level_status_read(std::optional<Reply> reply, unsigned times = 1) {
+  const uint8_t own[NODE_ID_SIZE] = {};
+  const uint8_t dst[NODE_ID_SIZE] = {};
+  IoFrame frame{};
+  create_status_mp_fp_read(frame, own, dst, false);
+  return {wire_of(frame), reply, times};
+}
+/// A register of a heater read, and the answer that echoes it without a value: the heater does not hold it.
+Frame heater_read_answered_empty(uint8_t reg) {
+  return {register_wire(DIR_GET, FAMILY_HEATER, reg, {}), ack({0x0C, DIR_GET, FAMILY_HEATER, reg}), 1};
+}
+
 // === The rig: a real hub, a MockRadio and one entity ===
 
-/// The entity a case drives. The climate entity comes in three profiles: the setpoint radiator (registers), the towel
-/// dryer (registers of its own, with standard presets) and the heating-level heater (an EXECUTE of a level).
+/// The entity a case drives. The climate entity comes in five profiles: the setpoint radiator (registers), the towel
+/// dryer (registers of its own, with standard presets), the heating-level heater (an EXECUTE of a level), and the
+/// two that carry a temperature or an alias in the EXECUTE's main parameter: the heating temperature interface and the
+/// heat pump.
 enum class Entity : uint8_t {
   CLIMATE,
   TOWEL_DRYER_CLIMATE,
   LEVEL_HEATER_CLIMATE,
+  THERMOSTAT_CLIMATE,
+  HEAT_PUMP_CLIMATE,
   WATER_HEATER,
   BOOST_SWITCH,
   SETTING_SWITCH,
@@ -277,6 +323,14 @@ class Rig {
         this->climate = std::make_shared<IOHomeClimate>();
         this->bind_heater_(*this->climate, DeviceModel::NONE, 0);
         break;
+      case Entity::THERMOSTAT_CLIMATE:
+        this->climate = std::make_shared<IOHomeClimate>();
+        this->bind_heater_(*this->climate, DeviceModel::NONE, 0, DeviceType::HEATING_TEMPERATURE_INTERFACE);
+        break;
+      case Entity::HEAT_PUMP_CLIMATE:
+        this->climate = std::make_shared<IOHomeClimate>();
+        this->bind_heater_(*this->climate, DeviceModel::NONE, 0, DeviceType::HEAT_PUMP);
+        break;
       case Entity::SETTING_SWITCH:
         this->heater = std::make_shared<IOHomeClimate>();
         this->bind_heater_(*this->heater);
@@ -327,6 +381,8 @@ class Rig {
       case Entity::CLIMATE:
       case Entity::TOWEL_DRYER_CLIMATE:
       case Entity::LEVEL_HEATER_CLIMATE:
+      case Entity::THERMOSTAT_CLIMATE:
+      case Entity::HEAT_PUMP_CLIMATE:
         std::snprintf(text, sizeof(text), "mode=%s preset=%s target=%s", climate_mode_name(this->climate->mode),
                       climate_preset_text(*this->climate).c_str(),
                       number_text(this->climate->target_temperature).c_str());
@@ -380,14 +436,15 @@ class Rig {
   std::shared_ptr<TestableBoostSwitch> boost;
 
  private:
-  void bind_heater_(IOHomeClimate &entity, DeviceModel model = DeviceModel::NONE, uint8_t subtype = 1) {
+  void bind_heater_(IOHomeClimate &entity, DeviceModel model = DeviceModel::NONE, uint8_t subtype = 1,
+                    DeviceType type = DeviceType::ELECTRICAL_HEATER) {
     entity.set_parent(&this->hub);
     entity.set_device_id("ABC123");
-    entity.set_device_type(DeviceType::ELECTRICAL_HEATER);
+    entity.set_device_type(type);
     entity.set_subtype(subtype);
     entity.setup();
     // The hub holds the device since setup_component(): the declaration only names its kind.
-    test::set_kind(*this->hub.registry_.get("ABC123"), DeviceType::ELECTRICAL_HEATER, subtype, model);
+    test::set_kind(*this->hub.registry_.get("ABC123"), type, subtype, model);
   }
 
   Entity entity_;
@@ -524,6 +581,19 @@ constexpr uint8_t REG_DHW_BOOST_DURATION = 0x00;
 constexpr uint8_t REG_DHW_AWAY_DURATION = 0x05;
 constexpr uint16_t DHW_54_C = 0xA1E8;  ///< 54 C on the relative scale of the Calypso's target.
 
+constexpr uint8_t REG_IN_FORCE = 0x2A;         ///< The radiator's temperature in force.
+constexpr uint8_t REG_DRYER_MODE = 0x36;       ///< The towel dryer's mode.
+constexpr uint8_t REG_DRYER_TIMED_RUN = 0x3E;  ///< The towel dryer's timed run (boost, drying).
+constexpr uint8_t REG_DRYER_IN_FORCE = 0x37;   ///< The towel dryer's temperature in force.
+constexpr uint16_t THERMOSTAT_20_C =
+    25600;  ///< 20 C over the default encoding range (tests/proto/heating_main_parameter_test.cpp).
+constexpr uint16_t HEAT_PUMP_ECO_MP = 0xD812;      ///< The heat pump's eco alias.
+constexpr uint16_t HEAT_PUMP_SETBACK_MP = 0xD80E;  ///< The heat pump's "Setback" alias.
+/// The comfort alias a thermostat's auto and a heat pump's heat send.
+constexpr uint16_t COMFORT_ALIAS_MP = heating_prefixed_main_parameter(HEATING_ALIAS_MP_PREFIX, heating_alias::COMFORT);
+constexpr uint16_t THERMOSTAT_AUTO_MP = COMFORT_ALIAS_MP;
+constexpr uint16_t HEAT_PUMP_COMFORT_MP = COMFORT_ALIAS_MP;
+
 constexpr uint8_t MODE_AUTO = static_cast<uint8_t>(HeatingMode::AUTO);
 constexpr uint8_t MODE_MANUAL = static_cast<uint8_t>(HeatingMode::MANUAL);
 constexpr uint8_t MODE_PROG = static_cast<uint8_t>(HeatingMode::PROG);
@@ -535,6 +605,37 @@ void seed_radiator(Rig &rig, HeatingMode mode, InForceSupport in_force = InForce
     test::store_reading(dev, DeviceReading::MODE, static_cast<int16_t>(mode));
     test::store_reading(dev, DeviceReading::SETPOINT, 19.0F);
   });
+}
+
+constexpr uint8_t DRYER_PROG = static_cast<uint8_t>(TowelDryerMode::PROG);
+constexpr uint8_t DRYER_HEAT = static_cast<uint8_t>(TowelDryerMode::MANUAL);
+constexpr uint8_t DRYER_NO_TIMED_RUN = static_cast<uint8_t>(HeatingTemporaryState::NONE);
+
+/// A radiator whose programme runs and that has reported a temperature in force of 17.5 C.
+void seed_programme_radiator(Rig &rig) {
+  seed_radiator(rig, HeatingMode::PROG, InForceSupport::REPORTED);
+  rig.deliver([](IoDevice &dev) { test::store_reading(dev, DeviceReading::TEMPERATURE_IN_FORCE, 17.5F); });
+}
+
+/// A towel dryer in its programme with no timed run, in an eco period, with a temperature in force of 16.5 C.
+void seed_programme_dryer(Rig &rig) {
+  rig.deliver([](IoDevice &dev) {
+    test::store_programme_readings(dev, TowelDryerMode::PROG, HeatingTemporaryState::NONE, 16.5F, heating_level::ECO);
+    test::set_in_force_support(dev, InForceSupport::REPORTED);
+  });
+}
+
+/// The device's temperature encoding range, as the hub stores the YAML `min_temperature:` and `max_temperature:`.
+void narrow_range(Rig &rig, float min_c, float max_c) {
+  rig.deliver([min_c, max_c](IoDevice &dev) {
+    dev.temperature_range_min_c = min_c;
+    dev.temperature_range_max_c = max_c;
+  });
+}
+
+/// A heating temperature interface that reports a setpoint of @p setpoint_c.
+void seed_thermostat(Rig &rig, float setpoint_c) {
+  rig.deliver([setpoint_c](IoDevice &dev) { test::store_reading(dev, DeviceReading::STATUS_SETPOINT, setpoint_c); });
 }
 
 std::function<void(Rig &)> radiator_in(HeatingMode mode) {
@@ -961,6 +1062,273 @@ std::vector<Case> all_cases() {
                   heater_read_answered(REG_COMFORT, {0xD2, 0x00})},
        .shown = {"mode=heat preset=- target=19.0", "mode=auto preset=Auto target=19.0",
                  "mode=heat preset=- target=19.0", "mode=heat preset=- target=21.0"}});
+
+  // --- Climate entity, closing the gaps of the branches above: what the plan refuses, an override the heater did not
+  //     take, the temperature profiles, and a card with no reading against one that has a reading ---
+  cases.push_back(
+      {.name = "ClimateModeHeatOnACardWithNoReadingShowsTheCommandThenTheReadBack",
+       .entity = Entity::CLIMATE,
+       .seed = nullptr,
+       .call = set_mode(cl::CLIMATE_MODE_HEAT),
+       .frames = {heater_write_acked(REG_MODE, {MODE_MANUAL}), heater_read_answered(REG_MODE, {MODE_MANUAL})},
+       .shown = {"mode=heat preset=- target=?"}});
+  cases.push_back(
+      {.name = "ClimateTargetOnACardWithNoReadingShowsTheCommandThenTheReadBack",
+       .entity = Entity::CLIMATE,
+       .seed = nullptr,
+       .call = set_target(21.0F),
+       .frames = {heater_read_answered(REG_MODE, {MODE_MANUAL}), heater_write_acked(REG_COMFORT, {0xD2, 0x00}),
+                  heater_read_answered(REG_COMFORT, {0xD2, 0x00})},
+       .shown = {"mode=heat preset=- target=?", "mode=heat preset=- target=21.0"}});
+  cases.push_back({.name = "ClimateTargetOutsideTheRegistersRangeIsNotSent",
+                   .entity = Entity::CLIMATE,
+                   .seed = radiator_in(HeatingMode::MANUAL),
+                   .call = set_target(60.0F),
+                   .frames = {heater_read_answered(REG_MODE, {MODE_MANUAL})},
+                   .shown = {}});
+  cases.push_back(
+      {.name = "ClimateTargetInTheProgrammeBeforeTheTemperatureInForceIsKnownAsksForIt",
+       .entity = Entity::CLIMATE,
+       .seed = [](Rig &rig) { seed_radiator(rig, HeatingMode::PROG, InForceSupport::UNKNOWN); },
+       .call = set_target(20.0F),
+       .frames = {heater_read_answered(REG_MODE, {MODE_PROG}), heater_read_answered(REG_IN_FORCE, {0xAF, 0x00}),
+                  heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}), heater_read_answered(REG_OVERRIDE, {0xC8, 0x00})},
+       .shown = {"mode=auto preset=Program target=17.5", "mode=auto preset=Program target=20.0"}});
+  cases.push_back(
+      {.name = "ClimateTargetInTheProgrammeWhoseTemperatureInForceIsAnsweredEmptyWritesTheComfortSetpoint",
+       .entity = Entity::CLIMATE,
+       .seed = [](Rig &rig) { seed_radiator(rig, HeatingMode::PROG, InForceSupport::UNKNOWN); },
+       .call = set_target(20.0F),
+       .frames = {heater_read_answered(REG_MODE, {MODE_PROG}), heater_read_answered_empty(REG_IN_FORCE),
+                  heater_write_acked(REG_COMFORT, {0xC8, 0x00}), heater_read_answered(REG_COMFORT, {0xC8, 0x00})},
+       .shown = {"mode=auto preset=Program target=20.0"}});
+  cases.push_back({.name = "ClimateTargetInTheProgrammeWhoseTemperatureInForceIsNotAnsweredIsNotSent",
+                   .entity = Entity::CLIMATE,
+                   .seed = [](Rig &rig) { seed_radiator(rig, HeatingMode::PROG, InForceSupport::UNKNOWN); },
+                   .call = set_target(20.0F),
+                   .frames = {heater_read_answered(REG_MODE, {MODE_PROG}), heater_read_unanswered(REG_IN_FORCE)},
+                   .shown = {}});
+  cases.push_back(
+      {.name = "ClimateOverrideTheHeaterDidNotTakeShowsTheValueItHolds",
+       .entity = Entity::CLIMATE,
+       .seed = seed_programme_radiator,
+       .call = set_target(20.0F),
+       .frames = {heater_read_answered(REG_MODE, {MODE_PROG}), heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}),
+                  heater_read_answered(REG_OVERRIDE, {0xB9, 0x00})},
+       .shown = {"mode=auto preset=Program target=18.5"}});
+  cases.push_back({.name = "ClimateOverrideWhoseReadBackIsEmptyShowsTheValueTheHeaterHeld",
+                   .entity = Entity::CLIMATE,
+                   .seed = seed_programme_radiator,
+                   .call = set_target(20.0F),
+                   .frames = {heater_read_answered(REG_MODE, {MODE_PROG}),
+                              heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}), heater_read_answered_empty(REG_OVERRIDE)},
+                   .shown = {}});
+  cases.push_back({.name = "ClimateOverrideWhoseReadBackIsNotAnsweredShowsTheValueTheHeaterHeld",
+                   .entity = Entity::CLIMATE,
+                   .seed = seed_programme_radiator,
+                   .call = set_target(20.0F),
+                   .frames = {heater_read_answered(REG_MODE, {MODE_PROG}),
+                              heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}), heater_read_unanswered(REG_OVERRIDE)},
+                   .shown = {}});
+  cases.push_back(
+      {.name = "ClimateTowelDryerTargetWhoseTimedRunIsNotAnsweredIsNotSent",
+       .entity = Entity::TOWEL_DRYER_CLIMATE,
+       .seed = seed_programme_dryer,
+       .call = set_target(21.0F),
+       .frames = {heater_read_answered(REG_DRYER_MODE, {DRYER_PROG}), heater_read_unanswered(REG_DRYER_TIMED_RUN)},
+       .shown = {}});
+  cases.push_back({.name = "ClimateTowelDryerTargetWhoseProgrammePeriodIsNotAnsweredIsNotSent",
+                   .entity = Entity::TOWEL_DRYER_CLIMATE,
+                   .seed = seed_programme_dryer,
+                   .call = set_target(21.0F),
+                   .frames = {heater_read_answered(REG_DRYER_MODE, {DRYER_PROG}),
+                              heater_read_answered(REG_DRYER_TIMED_RUN, {DRYER_NO_TIMED_RUN}),
+                              heating_level_status_read(std::nullopt, REGISTER_TRIES)},
+                   .shown = {}});
+  cases.push_back({.name = "ClimateLevelHeaterTargetHasNoSetpointAndIsNotSent",
+                   .entity = Entity::LEVEL_HEATER_CLIMATE,
+                   .seed = nullptr,
+                   .call = set_target(21.0F),
+                   .frames = {},
+                   .shown = {}});
+  cases.push_back(
+      {.name = "ClimateCustomPresetTheProfileDoesNotOfferIsNotSent",
+       .entity = Entity::CLIMATE,
+       .seed = radiator_in(HeatingMode::MANUAL),
+       .call = [](Rig &rig) { climate_call(rig, [](auto &call) { call.set_preset(std::string("Not offered")); }); },
+       .frames = {},
+       .shown = {}});
+  cases.push_back({.name = "ClimatePresetTheProfileDoesNotOfferIsNotSent",
+                   .entity = Entity::CLIMATE,
+                   .seed = radiator_in(HeatingMode::MANUAL),
+                   .call = set_preset(cl::CLIMATE_PRESET_ECO),
+                   .frames = {},
+                   .shown = {}});
+  cases.push_back({.name = "ClimateModeNoProfileOffersIsNotSent",
+                   .entity = Entity::CLIMATE,
+                   .seed = radiator_in(HeatingMode::MANUAL),
+                   .call = set_mode(cl::CLIMATE_MODE_COOL),
+                   .frames = {},
+                   .shown = {}});
+
+  cases.push_back(
+      {.name = "ClimateTowelDryerBoostPresetOnACardWithAReadingIsReadBack",
+       .entity = Entity::TOWEL_DRYER_CLIMATE,
+       .seed = seed_programme_dryer,
+       .call = set_preset(cl::CLIMATE_PRESET_BOOST),
+       .frames = {heater_write_acked(REG_TEMPORARY_STATE, {0x01}), heater_read_answered(REG_TEMPORARY_STATE, {0x01})},
+       .shown = {"mode=auto preset=boost target=20.0"}});
+  cases.push_back({.name = "ClimateTowelDryerPresetNoneEndsTheBoost",
+                   .entity = Entity::TOWEL_DRYER_CLIMATE,
+                   .seed =
+                       [](Rig &rig) {
+                         seed_programme_dryer(rig);
+                         rig.deliver([](IoDevice &dev) {
+                           test::store_reading(dev, DeviceReading::TEMPORARY_STATE,
+                                               static_cast<int16_t>(HeatingTemporaryState::BOOST));
+                         });
+                       },
+                   .call = set_preset(cl::CLIMATE_PRESET_NONE),
+                   .frames = {heater_write_acked(REG_TEMPORARY_STATE, {DRYER_NO_TIMED_RUN}),
+                              heater_read_answered(REG_TEMPORARY_STATE, {DRYER_NO_TIMED_RUN}),
+                              heater_read_unanswered(REG_DRYER_IN_FORCE)},
+                   .shown = {"mode=auto preset=- target=16.5"}});
+
+  // --- Climate entity on the profiles that carry a temperature or an alias in the EXECUTE's main parameter ---
+  cases.push_back({.name = "ClimateThermostatTargetOnACardWithNoReadingShowsTheCommand",
+                   .entity = Entity::THERMOSTAT_CLIMATE,
+                   .seed = nullptr,
+                   .call = set_target(20.0F),
+                   .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
+                                                                  plain_status(THERMOSTAT_20_C))},
+                   .shown = {"mode=off preset=- target=20.0"}});
+  cases.push_back({.name = "ClimateThermostatTargetOnACardWithAReadingKeepsWhatTheHeaterReported",
+                   .entity = Entity::THERMOSTAT_CLIMATE,
+                   .seed = [](Rig &rig) { seed_thermostat(rig, 18.0F); },
+                   .call = set_target(20.0F),
+                   .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
+                                                                  plain_status(THERMOSTAT_20_C))},
+                   .shown = {}});
+  cases.push_back({.name = "ClimateThermostatTargetUnanswered",
+                   .entity = Entity::THERMOSTAT_CLIMATE,
+                   .seed = nullptr,
+                   .call = set_target(20.0F),
+                   .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
+                                                                  std::nullopt, EXECUTE_TRIES)},
+                   .shown = {}});
+  cases.push_back({.name = "ClimateThermostatTargetOutsideTheEncodingRangeIsNotSent",
+                   .entity = Entity::THERMOSTAT_CLIMATE,
+                   .seed = [](Rig &rig) { narrow_range(rig, 10.0F, 25.0F); },
+                   .call = set_target(28.0F),
+                   .frames = {},
+                   .shown = {}});
+  cases.push_back({.name = "ClimateThermostatModeHeatWithATargetOutsideTheRangeIsNotSent",
+                   .entity = Entity::THERMOSTAT_CLIMATE,
+                   .seed =
+                       [](Rig &rig) {
+                         narrow_range(rig, 10.0F, 25.0F);
+                         seed_thermostat(rig, 28.0F);
+                       },
+                   .call = set_mode(cl::CLIMATE_MODE_HEAT),
+                   .frames = {},
+                   .shown = {}});
+  cases.push_back({.name = "ClimateThermostatTargetThatIsNotANumberIsNotSent",
+                   .entity = Entity::THERMOSTAT_CLIMATE,
+                   .seed = nullptr,
+                   .call = set_target(NAN),
+                   .frames = {},
+                   .shown = {}});
+  cases.push_back({.name = "ClimateThermostatModeHeatSendsTheTargetTheCardReports",
+                   .entity = Entity::THERMOSTAT_CLIMATE,
+                   .seed = [](Rig &rig) { seed_thermostat(rig, 20.0F); },
+                   .call = set_mode(cl::CLIMATE_MODE_HEAT),
+                   .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
+                                                                  plain_status(THERMOSTAT_20_C))},
+                   .shown = {}});
+  cases.push_back({.name = "ClimateThermostatModeHeatWithNoTargetKnownIsNotSent",
+                   .entity = Entity::THERMOSTAT_CLIMATE,
+                   .seed = nullptr,
+                   .call = set_mode(cl::CLIMATE_MODE_HEAT),
+                   .frames = {},
+                   .shown = {}});
+  cases.push_back({.name = "ClimateThermostatModeHeatSendsTheTargetTheCardShowsFromACommand",
+                   .entity = Entity::THERMOSTAT_CLIMATE,
+                   .seed = nullptr,
+                   .call =
+                       [](Rig &rig) {
+                         set_target(20.0F)(rig);
+                         rig.let_hub_finish();
+                         set_mode(cl::CLIMATE_MODE_HEAT)(rig);
+                       },
+                   .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
+                                                                  plain_status(THERMOSTAT_20_C)),
+                              temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
+                                                                  plain_status(THERMOSTAT_20_C))},
+                   .shown = {"mode=off preset=- target=20.0", "mode=heat preset=- target=20.0"}});
+  cases.push_back({.name = "ClimateThermostatModeOffAccepted",
+                   .entity = Entity::THERMOSTAT_CLIMATE,
+                   .seed = nullptr,
+                   .call = set_mode(cl::CLIMATE_MODE_OFF),
+                   .frames = {temperature_execute_with_mode_flags(HEATING_OFF_MP, heating_mode_flags::OFF,
+                                                                  plain_status(HEATING_OFF_MP))},
+                   .shown = {}});
+  cases.push_back(
+      {.name = "ClimateHeatPumpEcoPresetAccepted",
+       .entity = Entity::HEAT_PUMP_CLIMATE,
+       .seed = nullptr,
+       .call = set_preset(cl::CLIMATE_PRESET_ECO),
+       .frames = {temperature_execute_with_fp16(HEAT_PUMP_ECO_MP, heating_fp16::ON, plain_status(HEAT_PUMP_ECO_MP))},
+       .shown = {"mode=heat preset=eco target=?"}});
+  cases.push_back(
+      {.name = "ClimateHeatPumpCustomPresetSetbackAccepted",
+       .entity = Entity::HEAT_PUMP_CLIMATE,
+       .seed = nullptr,
+       .call = [](Rig &rig) { climate_call(rig, [](auto &call) { call.set_preset(std::string("Setback")); }); },
+       .frames = {temperature_execute_with_fp16(HEAT_PUMP_SETBACK_MP, heating_fp16::ON,
+                                                plain_status(HEAT_PUMP_SETBACK_MP))},
+       .shown = {"mode=off preset=Setback target=?"}});
+
+  // --- Climate entity: the modes of the profiles without a mode case above, and a preset no profile maps ---
+  cases.push_back(
+      {.name = "ClimateTowelDryerModeHeatAccepted",
+       .entity = Entity::TOWEL_DRYER_CLIMATE,
+       .seed = nullptr,
+       .call = set_mode(cl::CLIMATE_MODE_HEAT),
+       .frames = {heater_write_acked(REG_DRYER_MODE, {DRYER_HEAT}), heater_read_answered(REG_DRYER_MODE, {DRYER_HEAT})},
+       .shown = {"mode=heat preset=- target=?"}});
+  cases.push_back({.name = "ClimateLevelHeaterModeHeatAccepted",
+                   .entity = Entity::LEVEL_HEATER_CLIMATE,
+                   .seed = nullptr,
+                   .call = set_mode(cl::CLIMATE_MODE_HEAT),
+                   .frames = {level_execute(heating_level::COMFORT, plain_status(0xFC00U | heating_level::COMFORT))},
+                   .shown = {"mode=heat preset=- target=?"}});
+  cases.push_back({.name = "ClimateThermostatModeAutoAccepted",
+                   .entity = Entity::THERMOSTAT_CLIMATE,
+                   .seed = nullptr,
+                   .call = set_mode(cl::CLIMATE_MODE_AUTO),
+                   .frames = {temperature_execute_with_mode_flags(THERMOSTAT_AUTO_MP, heating_mode_flags::AUTO,
+                                                                  plain_status(THERMOSTAT_AUTO_MP))},
+                   .shown = {"mode=auto preset=- target=?"}});
+  cases.push_back({.name = "ClimateHeatPumpModeHeatAccepted",
+                   .entity = Entity::HEAT_PUMP_CLIMATE,
+                   .seed = nullptr,
+                   .call = set_mode(cl::CLIMATE_MODE_HEAT),
+                   .frames = {temperature_execute_with_fp16(HEAT_PUMP_COMFORT_MP, heating_fp16::ON,
+                                                            plain_status(HEAT_PUMP_COMFORT_MP))},
+                   .shown = {"mode=heat preset=- target=?"}});
+  cases.push_back(
+      {.name = "ClimateHeatPumpModeOffAccepted",
+       .entity = Entity::HEAT_PUMP_CLIMATE,
+       .seed = nullptr,
+       .call = set_mode(cl::CLIMATE_MODE_OFF),
+       .frames = {temperature_execute_with_fp16(HEATING_OFF_MP, heating_fp16::OFF, plain_status(HEATING_OFF_MP))},
+       .shown = {}});
+  cases.push_back({.name = "ClimatePresetNoProfileMapsIsNotSent",
+                   .entity = Entity::CLIMATE,
+                   .seed = radiator_in(HeatingMode::MANUAL),
+                   .call = set_preset(cl::CLIMATE_PRESET_HOME),
+                   .frames = {},
+                   .shown = {}});
 
   return cases;
 }

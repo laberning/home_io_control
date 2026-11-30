@@ -62,6 +62,53 @@ void log_dhw_reading(const std::string &device_id, DeviceRegister fn, float valu
   }
 }
 
+/// @brief Log why a climate request became no write, where the reason is the user's to fix (no setpoint, no target
+/// temperature for heat, a target outside the range) or the heater's silence caused it (an unanswered read of the
+/// programme state, the temperature in force or the period); the other refusals are silent.
+/// @param device_id Target device ID.
+/// @param refusal The plan's refusal.
+/// @param facts What the plan was made from; its range is the one a target outside of it is reported against.
+void log_unwritten_heating_request(const std::string &device_id, HeatingRefusal refusal,
+                                   const HeatingDeviceFacts &facts) {
+  switch (refusal) {
+    case HeatingRefusal::NO_SETPOINT:
+      ESP_LOGW(detail::TAG, "Device %s has no adjustable setpoint; the request is ignored", device_id.c_str());
+      break;
+    case HeatingRefusal::NO_TARGET:
+      ESP_LOGW(detail::TAG, "Device %s: no target temperature known yet, set one before selecting heat",
+               device_id.c_str());
+      break;
+    case HeatingRefusal::PROGRAMME_STATE_UNANSWERED:
+      ESP_LOGW(detail::TAG,
+               "Device %s did not answer the read of its mode or timed run: the target is not written (a write "
+               "now could change the programme's comfort temperature)",
+               device_id.c_str());
+      break;
+    case HeatingRefusal::IN_FORCE_UNKNOWN:
+      ESP_LOGW(detail::TAG,
+               "Device %s did not answer the read of its temperature in force: the target is not written (a write "
+               "now could change the programme's comfort temperature)",
+               device_id.c_str());
+      break;
+    case HeatingRefusal::PERIOD_UNKNOWN:
+      ESP_LOGW(detail::TAG,
+               "Device %s did not report whether its program is in a comfort or an eco period: the target is not "
+               "written (the override would be ignored in a comfort period, a comfort write would change the "
+               "program in an eco period)",
+               device_id.c_str());
+      break;
+    case HeatingRefusal::OUT_OF_RANGE:
+      ESP_LOGW(detail::TAG,
+               "Device %s: the target is outside the heater's temperature range (%.1f to %.1f C); it is not sent",
+               device_id.c_str(), static_cast<double>(facts.range_min_c), static_cast<double>(facts.range_max_c));
+      break;
+    case HeatingRefusal::NO_MATCH:     // the request names nothing this profile offers: nothing to say
+    case HeatingRefusal::UNENCODABLE:  // the setpoint is dropped silently, as the card keeps its value
+    case HeatingRefusal::NONE:
+      break;
+  }
+}
+
 }  // namespace
 
 HeaterController::HeaterController(const uint8_t *node_id, const bool *initialized, RadioDriver *const *radio,
@@ -490,6 +537,45 @@ WaterHeaterTargetRefusal HeaterController::step_refusal_(const HeaterWriteReques
   return refusal;
 }
 
+HeaterWriteStepResult HeaterController::run_climate_step_(const std::string &device_id, const HeaterWriteStep &step,
+                                                          const HeatingWriteRequest &request,
+                                                          const HeaterWriteReportFn &report) {
+  const IoDevice *dev = this->registry_.get(device_id);
+  const HeatingProfile *profile = dev != nullptr ? find_heating_profile(*dev) : nullptr;
+  HeatingWritePlan plan;
+  const auto say = [&](HeaterWriteReportKind kind, HeaterWriteStepResult result) {
+    if (report)
+      report({.kind = kind, .step = step, .result = result, .plan = plan, .profile = profile});
+  };
+  if (profile == nullptr) {
+    ESP_LOGW(detail::TAG, "Device %s has no heating profile, so the request is ignored", device_id.c_str());
+  } else {
+    // A target on a heater with a programme asks the heater what it runs first: the heater may have changed since the
+    // last poll (its panel, a boost that ended), and the card's state is no input. Every other request is planned
+    // without a read.
+    const bool state_answered =
+        heating_request_reads_programme_state(*profile, request) && this->read_programme_state(device_id);
+    const HeatingDeviceFacts facts = heating_device_facts(this->registry_.get(device_id), state_answered);
+    plan = plan_heating_write(*profile, request, facts);
+    if (plan.is_write()) {
+      // The step is reported as accepted at the moment the heater acknowledged the write, before the read-back, so an
+      // entity that shows the command has applied it by the time the read-back notifies.
+      const bool accepted = this->execute_heating_plan(
+          device_id, plan, [&] { say(HeaterWriteReportKind::STEP, HeaterWriteStepResult::ACCEPTED); });
+      const HeaterWriteStepResult result =
+          accepted ? HeaterWriteStepResult::ACCEPTED : HeaterWriteStepResult::NOT_ACKNOWLEDGED;
+      if (!accepted)
+        say(HeaterWriteReportKind::STEP, result);
+      say(HeaterWriteReportKind::STEP_OVER, result);
+      return result;
+    }
+    log_unwritten_heating_request(device_id, plan.refusal, facts);
+  }
+  say(HeaterWriteReportKind::STEP, HeaterWriteStepResult::NOT_SENT);
+  say(HeaterWriteReportKind::STEP_OVER, HeaterWriteStepResult::NOT_SENT);
+  return HeaterWriteStepResult::NOT_SENT;
+}
+
 void HeaterController::run_write(const HeaterWriteRequest &request, const HeaterWriteReportFn &report) {
   const auto say = [&report](const HeaterWriteReport &message) {
     if (report)
@@ -497,21 +583,40 @@ void HeaterController::run_write(const HeaterWriteRequest &request, const Heater
   };
   const bool can_run = this->registry_.get(request.device_id) != nullptr && *this->initialized_;
   std::vector<HeaterWriteStepResult> results(request.steps.size(), HeaterWriteStepResult::NOT_SENT);
+  // A register step with a read-back is over after that read-back; every other step is over as soon as it is reported.
+  const auto reads_back = [&](size_t i) {
+    return std::holds_alternative<DeviceRegister>(request.steps[i].target) && request.steps[i].read_back &&
+           results[i] == HeaterWriteStepResult::ACCEPTED;
+  };
   for (size_t i = 0; i < request.steps.size(); i++) {
-    // Judged right before the step, so a condition sees what the steps before it and their read-backs stored.
-    const WaterHeaterTargetRefusal refusal =
-        can_run ? this->step_refusal_(request, request.steps[i]) : WaterHeaterTargetRefusal::NONE;
-    if (can_run && refusal == WaterHeaterTargetRefusal::NONE) {
-      results[i] = this->write_step_(request.device_id, request.steps[i]) ? HeaterWriteStepResult::ACCEPTED
-                                                                          : HeaterWriteStepResult::NOT_ACKNOWLEDGED;
+    const HeaterWriteStep &step = request.steps[i];
+    if (const auto *climate = std::get_if<HeatingWriteRequest>(&step.target)) {
+      // A climate step runs as one sequence and reports both of its moments itself; it is over before the next is
+      // planned, so that one sees what this one stored.
+      if (can_run) {
+        results[i] = this->run_climate_step_(request.device_id, step, *climate, report);
+      } else {
+        say({.kind = HeaterWriteReportKind::STEP, .step = step, .result = results[i]});
+        say({.kind = HeaterWriteReportKind::STEP_OVER, .step = step, .result = results[i]});
+      }
+      continue;
     }
-    say({.kind = HeaterWriteReportKind::STEP, .step = request.steps[i], .result = results[i], .reason = refusal});
+    // Judged right before the step, so a condition sees what the steps before it and their read-backs stored.
+    if (can_run && this->step_refusal_(request, step) == WaterHeaterTargetRefusal::NONE) {
+      results[i] = this->write_step_(request.device_id, step) ? HeaterWriteStepResult::ACCEPTED
+                                                              : HeaterWriteStepResult::NOT_ACKNOWLEDGED;
+    }
+    say({.kind = HeaterWriteReportKind::STEP, .step = step, .result = results[i]});
+    if (!reads_back(i))
+      say({.kind = HeaterWriteReportKind::STEP_OVER, .step = step, .result = results[i]});
   }
   // The register written last is read first: that is the one the user waits on (a light's on/off before its level).
   for (size_t i = request.steps.size(); i-- > 0;) {
-    const auto *fn = std::get_if<DeviceRegister>(&request.steps[i].target);
-    if (fn != nullptr && request.steps[i].read_back && results[i] == HeaterWriteStepResult::ACCEPTED)
-      this->read_heating_register(request.device_id, *fn, nullptr, EXCHANGE_RETRY_COUNT);
+    if (!reads_back(i))
+      continue;
+    this->read_heating_register(request.device_id, std::get<DeviceRegister>(request.steps[i].target), nullptr,
+                                EXCHANGE_RETRY_COUNT);
+    say({.kind = HeaterWriteReportKind::STEP_OVER, .step = request.steps[i], .result = results[i]});
   }
   say({.kind = HeaterWriteReportKind::DONE});
 }

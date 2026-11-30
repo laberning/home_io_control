@@ -70,6 +70,8 @@ struct PendingOperation {
   // The empty initializer keeps -Wmissing-field-initializers quiet at the positional initializers of the other
   // operations; clang-tidy calls it redundant.
   std::vector<HeaterWriteStep> heater_steps{};  // NOLINT(readability-redundant-member-init)
+  /// HEATER_WRITE only: who queued it (HeaterWriteRequest::origin), carried back by every report of it.
+  HeaterWriteOrigin heater_origin{nullptr};
 };
 
 /// @brief Serialized pending-operation queue with coalescing, deduplication, and two-band ordering.
@@ -97,8 +99,10 @@ struct PendingOperation {
 /// - At most one REQUEST_DEVICE_READING per device and reading.
 /// - At most one DISCOVER_AND_PAIR (every pending background poll is flushed
 ///   and the discover entry is pushed to the front to minimize pairing-window latency).
-/// - A HEATER_WRITE replaces a waiting HEATER_WRITE of the same device whose registers and readings it writes too
-///   (the newest value wins, in the older one's place).
+/// - A HEATER_WRITE replaces the device's last waiting HEATER_WRITE when it writes every register, reading and climate
+///   field that one writes (the newest value wins, in the older one's place). Any other HEATER_WRITE queues behind the
+///   waiting ones, so the writes of one device keep the order they were given in. Operations of other devices and
+///   other kinds between them do not matter.
 ///
 /// All coalescing and deduplication log messages are suppressed here — callers are responsible
 /// for emitting them because OperationQueue must remain free of ESPHome logging dependencies.
@@ -170,15 +174,19 @@ class OperationQueue {
   struct HeaterWriteQueued {
     uint32_t ticket;           ///< The ticket of the request, never 0; every report of it carries it.
     uint32_t replaced_ticket;  ///< The ticket of the waiting request this one replaced; 0 when none was replaced.
+    /// The origin of the replaced request (null when none was replaced), so its dropped report reaches its entity.
+    HeaterWriteOrigin replaced_origin;
   };
 
-  /// Enqueue a heater write request. A waiting HEATER_WRITE of the same device whose steps all write a register or
-  /// a reading this request writes too is replaced by it, in its place in the queue: the newer value wins and nothing
-  /// the older one asked is lost. Any other request is queued as a control operation, so it runs ahead of the waiting
-  /// polls and the waiting poll of its device stays.
+  /// Enqueue a heater write request. The device's last waiting HEATER_WRITE is replaced by it, in its place in the
+  /// queue, when its steps all write a register, a reading or a climate field this request writes too: the newer value
+  /// wins and nothing the older one asked is lost. When another waiting write of the device sits after the older one,
+  /// or the request leaves a step of it out, the request is queued behind the waiting ones instead: a step is planned
+  /// or judged on what the steps before it left, so the writes of a device keep the order they were given in. A queued
+  /// request is a control operation, so it runs ahead of the waiting polls and the waiting poll of its device stays.
   /// @param request The device and the steps.
-  /// @return The ticket of the request, and the ticket of the request it replaced, so the caller can report the
-  ///         replaced one as dropped.
+  /// @return The ticket of the request, and the ticket and origin of the request it replaced, so the caller can report
+  ///         the replaced one as dropped.
   HeaterWriteQueued enqueue_heater_write(const HeaterWriteRequest &request);
 
   // --- Background polls (with deduplication) ---

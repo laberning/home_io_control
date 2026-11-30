@@ -4,12 +4,14 @@
 /// @brief What a heater entity asks the hub to write, and what the hub reports back (ADR 0141).
 /// @ingroup hioc_hub
 ///
-/// A heater entity does not run a radio exchange. It describes the write as data, HubHeatingPort::queue_heater_write()
-/// hands it to the hub's operation queue, and HeaterController::run_write() performs it when the radio is free and
-/// reports step by step, by the ticket the queue gave. Pure data: no hub, no radio, no ESPHome.
+/// A heater entity does not run a radio exchange (ADR 0143). It describes the write as data,
+/// HubHeatingPort::queue_heater_write() hands it to the hub's operation queue, and HeaterController::run_write()
+/// performs it when the radio is free and reports step by step, with the ticket the queue gave and the origin the
+/// entity passed. Pure data: no hub, no radio, no ESPHome.
 
 #include "proto_device_readings.h"
 #include "proto_heating.h"
+#include "proto_heating_profiles.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -30,30 +32,68 @@ enum class HeaterWriteCondition : uint8_t {
                               ///< the step, so on what the earlier steps and their read-backs stored.
 };
 
-/// @brief One thing a heater write sets: a register of a heater, or a value of a water heater.
+/// @brief Whether two climate requests ask for the same field of the card.
+/// @details A climate call has four fields: the mode, a custom preset, a standard preset and the target. Two requests
+///          that ask for the same field write the same thing, whatever value they carry, so a newer one can take the
+///          place of the device's last waiting write (OperationQueue::enqueue_heater_write()).
+/// @param a One request.
+/// @param b Another.
+/// @return true when both are the same field.
+[[nodiscard]] inline bool same_climate_field(const HeatingWriteRequest &a, const HeatingWriteRequest &b) {
+  return a.kind == b.kind && (a.kind != HeatingWriteKind::PRESET ||
+                              (a.preset == HeatingPresetId::CUSTOM) == (b.preset == HeatingPresetId::CUSTOM));
+}
+
+/// @brief One thing a heater write sets: a register of a heater, a value of a water heater, or a field of a climate
+/// card.
 struct HeaterWriteStep {
-  using Target = std::variant<DeviceRegister, DeviceReading>;  ///< A register or a reading.
+  /// A register, a reading, or what a climate entity's user asked for.
+  using Target = std::variant<DeviceRegister, DeviceReading, HeatingWriteRequest>;
   /// What is written. A register goes through HeaterController::send_heating_command() and, with @ref read_back,
   /// is read again through HeaterController::read_heating_register(). A reading goes through
   /// HeaterController::write_value(), the one door for a water heater's values (ADR 0110), which judges the row's
-  /// guard, may send a duration register and an EXECUTE, and reads the row back itself.
+  /// guard, may send a duration register and an EXECUTE, and reads the row back itself. A climate request goes through
+  /// HeaterController::run_write(): the controller reads what the heater runs where the request needs it,
+  /// plans the write on what it then knows and sends it (ADR 0143); the step carries what the user asked for, never a
+  /// plan. A custom preset's name is the profile's own entry, which lives as long as the firmware.
   Target target;
-  float value{0.0F};  ///< The value, in the units of the register or the reading.
+  float value{0.0F};  ///< The value, in the units of the register or the reading; unused by a climate request.
   /// Read the register back once every step has been written, so the entity shows what the heater holds. Applies to a
-  /// register step only; a reading step reads back by its row. A write the heater did not acknowledge is not read back.
+  /// register step only; a reading step reads back by its row and a climate request by its plan. A write the heater
+  /// did not acknowledge is not read back.
   bool read_back{false};
-  /// When the step is sent. A step whose condition fails is reported as HeaterWriteStepResult::NOT_SENT with its
-  /// reason, and the steps after it go on.
+  /// When the step is sent. A step whose condition fails is not sent and is reported as
+  /// HeaterWriteStepResult::NOT_SENT, and the steps after it go on.
   HeaterWriteCondition condition{HeaterWriteCondition::ALWAYS};
 
-  /// @return true when @p other writes the same register or the same reading.
-  [[nodiscard]] bool same_target(const HeaterWriteStep &other) const { return this->target == other.target; }
+  /// @return true when @p other writes the same register, the same reading or the same field of a climate card.
+  [[nodiscard]] bool same_target(const HeaterWriteStep &other) const {
+    if (const auto *request = std::get_if<HeatingWriteRequest>(&this->target)) {
+      const auto *other_request = std::get_if<HeatingWriteRequest>(&other.target);
+      return other_request != nullptr && same_climate_field(*request, *other_request);
+    }
+    if (const auto *fn = std::get_if<DeviceRegister>(&this->target)) {
+      const auto *other_fn = std::get_if<DeviceRegister>(&other.target);
+      return other_fn != nullptr && *fn == *other_fn;
+    }
+    const auto *reading = std::get_if<DeviceReading>(&this->target);
+    const auto *other_reading = std::get_if<DeviceReading>(&other.target);
+    return reading != nullptr && other_reading != nullptr && *reading == *other_reading;
+  }
 };
+
+/// @brief Who queued a heater write: an opaque token the queue and the controller carry and never look into.
+/// @details The entity that queues a request passes an address of its own (HeaterWriteFollower uses its own); every
+///          report of the request carries it back, so an entity takes the reports that are its own. It is only ever
+///          compared, never dereferenced, and it needs no registration: nothing hands out or frees it, so a request
+///          stays plain data. null names no one.
+using HeaterWriteOrigin = const void *;
 
 /// @brief The steps one entity call asks of one heater, in the order they are written.
 struct HeaterWriteRequest {
   std::string device_id;               ///< The heater, as the hexadecimal node ID string.
   std::vector<HeaterWriteStep> steps;  ///< Written in this order; the read-backs follow the last, newest first.
+  HeaterWriteOrigin origin{nullptr};   ///< Who queued the request; every report of it carries this back.
 
   /// @param reading A reading of a water heater written as a flag (away, boost).
   /// @return Whether the request sets the flag on (true) or off (false), by its last step that writes @p reading;
@@ -74,28 +114,38 @@ enum class HeaterWriteStepResult : uint8_t {
   NOT_ACKNOWLEDGED,  ///< The write went out (or was refused by a rule of its row) and the heater did not acknowledge
                      ///< it.
   NOT_SENT,          ///< Nothing was sent: the device is not known to the hub, or the hub is not set up, or the step's
-                     ///< condition failed (HeaterWriteReport::reason says why).
+                     ///< condition failed, or a climate request planned no write. The controller has logged why.
 };
 
 /// @brief What a HeaterWriteReport tells.
+/// @details Every step is reported at two moments, whatever its kind: STEP when its write was accepted or not, and
+///          STEP_OVER when nothing more happens for it, after its read-back. An entity uses the moments it needs.
 enum class HeaterWriteReportKind : uint8_t {
-  STEP,     ///< One step ended; HeaterWriteReport::step and ::result say which and how.
-  DONE,     ///< Every step ended and every read-back is done: the last report of a request that ran.
-  DROPPED,  ///< The request never ran: a newer request for the same registers or readings replaced it in the queue.
-            ///< The last report of that request.
+  STEP,       ///< A step's write was accepted or not; HeaterWriteReport::step and ::result say which and how. Sent
+              ///< before any read-back of it, so an entity that shows a commanded value judges it now.
+  STEP_OVER,  ///< A step is over: its read-back (a register's, a reading row's, a climate plan's) is done, or it has
+              ///< none, or it was not sent. HeaterWriteReport::step and ::result are the same as in its STEP.
+  DONE,       ///< Every step is over: the last report of a request that ran.
+  DROPPED,    ///< The request never ran: a newer request that writes everything it writes replaced it in the queue. The
+              ///< last report of that request.
 };
 
-/// @brief One report of a queued write, delivered to every subscriber; a subscriber keeps the reports of its ticket.
+/// @brief One report of a queued write, delivered to every subscriber; a subscriber keeps the reports of its origin.
 struct HeaterWriteReport {
   uint32_t ticket{0};  ///< The ticket queue_heater_write() returned for the request (never 0 once the hub sets it).
+  HeaterWriteOrigin origin{nullptr};  ///< The origin of the request (HeaterWriteRequest::origin).
   HeaterWriteReportKind kind{HeaterWriteReportKind::DONE};
-  /// STEP only: the step this report is about, as the request had it: what was written (HeaterWriteStep::target) and
-  /// its value, so a subscriber needs no copy of what it asked for.
+  /// STEP and STEP_OVER only: the step this report is about, as the request had it: what was written
+  /// (HeaterWriteStep::target) and its value, so a subscriber needs no copy of what it asked for.
   HeaterWriteStep step{};
-  HeaterWriteStepResult result{HeaterWriteStepResult::ACCEPTED};  ///< STEP only.
-  /// STEP with NOT_SENT only: why a step with a condition was not sent; NONE for any other step, and for a request
-  /// that could not run at all.
-  WaterHeaterTargetRefusal reason{WaterHeaterTargetRefusal::NONE};
+  HeaterWriteStepResult result{HeaterWriteStepResult::ACCEPTED};  ///< STEP and STEP_OVER only.
+  /// STEP and STEP_OVER of a climate step only: the plan the controller made for the request. It writes nothing
+  /// (HeatingWritePlan::is_write()) for a step that was not sent.
+  HeatingWritePlan plan{};
+  /// STEP and STEP_OVER of a climate step only: the profile the plan was made with, the device record's
+  /// (find_heating_profile()); a table that lives as long as the firmware. The plan's preset index points into its
+  /// presets, so a card takes the command with this profile, never with another one.
+  const HeatingProfile *profile{nullptr};
 };
 
 /// @brief Receives the reports of queued heater writes, from the main loop.

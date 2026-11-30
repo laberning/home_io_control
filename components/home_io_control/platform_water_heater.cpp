@@ -172,12 +172,18 @@ void IOHomeWaterHeater::on_write_report_(const HeaterWriteReport &report) {
         }
       }
       return;
+    case HeaterWriteReportKind::STEP_OVER:
+      return;  // the entity shows a command at its step and the heater's value from its readings
     case HeaterWriteReportKind::DONE:
-    case HeaterWriteReportKind::DROPPED:
-      // One publish for everything the request showed; a dropped request showed nothing of its own.
+      // One publish for everything the request showed.
       if (this->showed_command_)
         this->publish_state();
       this->showed_command_ = false;
+      return;
+    case HeaterWriteReportKind::DROPPED:
+      // A dropped request never ran and showed nothing of its own. It can be reported while another request of this
+      // entity runs (an automation on a state that one published queued a newer one), so it leaves that one's state
+      // to that one's end.
       return;
   }
 }

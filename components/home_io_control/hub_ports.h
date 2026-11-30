@@ -199,54 +199,35 @@ class HubDevicePort {
   ~HubDevicePort() = default;  ///< Protected and non-virtual: nothing deletes a hub through its port.
 };
 
-/// @brief What the climate and water heater entities and their controls need from the hub: write a heater's
-/// registers and a water heater's values, and drive a climate entity's and a water heater's settings.
+/// @brief What the climate and water heater entities and their controls need from the hub: ask for a heater's
+/// registers or a water heater's values to be written, follow the write, and read or record the facts of a card.
 /// @ingroup hioc_hub
 ///
-/// A heater write is queued like any other device command: queue_heater_write() returns at once and the hub runs
-/// the request when the radio is free, reporting each step and the end by the ticket it returned
-/// (add_heater_write_report_callback()), so an entity that queues its writes never blocks on the radio (ADR 0141).
-/// The water heater entity and the heater companions write only this way. The climate entity's writes still run a
-/// radio exchange and block the main loop until it ends; they are called from the entity's control handler, and each
-/// returns whether the device accepted the request. The water heater's card facts (water_heater_target_range(),
-/// water_heater_target_step(), water_heater_mode_name()) and set_device_temperature_range() only read or record a
-/// setting and send nothing.
+/// No method runs radio work (ADR 0143). A heater write is queued like any other device command: queue_heater_write()
+/// returns at once and the hub runs the request when the radio is free, reporting each step and the end with the ticket
+/// it returned and the request's origin (add_heater_write_report_callback()), so an entity never blocks on the radio
+/// and cannot open an exchange of its own. A climate entity queues what the user asked for and the hub's heater
+/// controller reads what the heater runs, plans and writes. The water heater's card facts (water_heater_target_range(),
+/// water_heater_target_step(), water_heater_mode_name()), set_device_temperature_range() and enable_device_reading()
+/// only read or record a setting and send nothing.
 class HubHeatingPort {
  public:
   // === Queued writes ===
 
   /// @brief Queue a write of a heater's registers or a water heater's values, run in order when the radio is free.
   /// @details The write is a control operation: it runs ahead of waiting polls and the heater's waiting poll is kept.
-  ///          A newer request that writes every register and reading an older waiting request of the same device
-  ///          writes replaces it, and the replaced request is reported as dropped. A request for a device the hub does
-  ///          not know, or while the hub is not set up, still runs and reports its steps as not sent.
-  /// @param request The device and the steps, see HeaterWriteRequest.
+  ///          A newer request that writes every register, reading and climate field the device's last waiting request
+  ///          writes replaces it, and the replaced request is reported as dropped; any other request queues behind the
+  ///          waiting ones, so the writes of one device keep the order they were given in. A request for a device
+  ///          the hub does not know, or while the hub is not set up, still runs and reports its steps as not sent.
+  /// @param request The device, the steps and who queues it, see HeaterWriteRequest.
   /// @return The request's ticket, never 0, carried by every HeaterWriteReport of it.
   virtual uint32_t queue_heater_write(const HeaterWriteRequest &request) = 0;
 
   /// @brief Subscribe to the reports of queued heater writes.
   /// @param callback Called for every report of every request, from the main loop; a subscriber keeps the reports of
-  ///        its own tickets.
+  ///        the requests it queued (HeaterWriteReport::origin).
   virtual void add_heater_write_report_callback(HeaterWriteReportFn callback) = 0;
-
-  // === Blocking calls of the climate entity ===
-
-  /// @brief Send a planned climate write and read the register back.
-  /// @param device_id Hexadecimal node ID string.
-  /// @param plan The writes to send, in order.
-  /// @param on_accepted Called once the device accepted the write, before the read-back.
-  /// @return True when the write was accepted.
-  virtual bool execute_heating_plan(const std::string &device_id, const HeatingWritePlan &plan,
-                                    const std::function<void()> &on_accepted) = 0;
-
-  /// @brief Ask a heater with a programme what it runs: the first step of every target on it.
-  /// @details Reads the mode, the timed run on top of it where the profile has one and the programme runs, and
-  ///          the temperature in force while the heater has not answered it yet. The readings update the device
-  ///          record, so planning from it afterwards sees what the heater just said.
-  /// @param device_id Hexadecimal node ID string.
-  /// @return true when the heater answered the mode (and the timed run) with a value; false when it did not
-  ///         say what it runs, and for a device without a programme period.
-  virtual bool read_programme_state(const std::string &device_id) = 0;
 
   /// @brief Set the temperature range a heater's temperatures are encoded in.
   /// @param device_id Hexadecimal node ID string.

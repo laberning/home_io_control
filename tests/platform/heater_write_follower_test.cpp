@@ -1,5 +1,6 @@
 /// @file heater_write_follower_test.cpp
-/// @brief Tests for HeaterWriteFollower (platform_entity_base.h): the set of an entity's live requests and its bound.
+/// @brief Tests for HeaterWriteFollower (platform_entity_base.h): an entity's own reports and the count of its requests
+/// that are not over.
 
 #include "hub_port_doubles.h"
 #include "platform_entity_base.h"
@@ -60,52 +61,104 @@ TEST(HeaterWriteFollower, EveryLiveRequestIsFollowedUntilItsOwnLastReport) {
   port.finish_heater_write({HeaterWriteStepResult::ACCEPTED}, 2);
   EXPECT_FALSE(follower.waiting());
 
-  ASSERT_EQ(seen.size(), 4u);
+  ASSERT_EQ(seen.size(), 6u);
   EXPECT_EQ(seen[0], std::make_pair(1u, HeaterWriteReportKind::STEP));
-  EXPECT_EQ(seen[1], std::make_pair(1u, HeaterWriteReportKind::DONE));
-  EXPECT_EQ(seen[3], std::make_pair(2u, HeaterWriteReportKind::DONE));
+  EXPECT_EQ(seen[1], std::make_pair(1u, HeaterWriteReportKind::STEP_OVER));
+  EXPECT_EQ(seen[2], std::make_pair(1u, HeaterWriteReportKind::DONE));
+  EXPECT_EQ(seen[5], std::make_pair(2u, HeaterWriteReportKind::DONE));
 }
 
-TEST(HeaterWriteFollower, TheReportsOfAnotherRequestAreNotFollowed) {
+TEST(HeaterWriteFollower, TheReportsOfAStepDoNotEndARequestOnlyItsLastReportDoes) {
+  test::HeatingPortDouble port;
+  HeaterWriteFollower follower;
+  follower.follow(&port, [](const HeaterWriteReport &) {});
+  follower.queue(port, one_step_request());
+
+  port.report_heater_step(1, 0);
+  port.report_heater_step_over(1, 0);
+  EXPECT_TRUE(follower.waiting()) << "both moments of a step are reports inside the request";
+
+  port.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DONE});
+  EXPECT_FALSE(follower.waiting());
+}
+
+TEST(HeaterWriteFollower, TheReportsOfAnotherEntitysRequestAreIgnoredEvenForTheSameDeviceAndTicket) {
+  test::HeatingPortDouble port;
+  HeaterWriteFollower mine;
+  HeaterWriteFollower other;
+  int seen_by_mine = 0;
+  int seen_by_other = 0;
+  mine.follow(&port, [&seen_by_mine](const HeaterWriteReport &) { ++seen_by_mine; });
+  other.follow(&port, [&seen_by_other](const HeaterWriteReport &) { ++seen_by_other; });
+  mine.queue(port, one_step_request());
+  other.queue(port, one_step_request());
+
+  port.finish_heater_write({HeaterWriteStepResult::ACCEPTED}, 2);
+
+  EXPECT_EQ(seen_by_mine, 0);
+  EXPECT_TRUE(mine.waiting()) << "a report of the other entity's request does not end mine";
+  EXPECT_EQ(seen_by_other, 3);
+  EXPECT_FALSE(other.waiting());
+}
+
+TEST(HeaterWriteFollower, AReportWithNoOriginOrAForeignOneIsNotFollowed) {
   test::HeatingPortDouble port;
   HeaterWriteFollower follower;
   int seen = 0;
   follower.follow(&port, [&seen](const HeaterWriteReport &) { ++seen; });
   follower.queue(port, one_step_request());
+  const int foreign = 0;
 
   port.report_heater_write({.ticket = 99, .kind = HeaterWriteReportKind::DONE});
+  port.report_heater_write({.ticket = 1, .origin = &foreign, .kind = HeaterWriteReportKind::DONE});
 
   EXPECT_EQ(seen, 0);
   EXPECT_TRUE(follower.waiting());
 }
 
-TEST(HeaterWriteFollower, ARequestThatIsOverIsNotFollowedAgain) {
+TEST(HeaterWriteFollower, DoneAndDroppedEachEndExactlyOneRequest) {
   test::HeatingPortDouble port;
   HeaterWriteFollower follower;
-  int seen = 0;
-  follower.follow(&port, [&seen](const HeaterWriteReport &) { ++seen; });
+  follower.follow(&port, [](const HeaterWriteReport &) {});
+  follower.queue(port, one_step_request());
   follower.queue(port, one_step_request());
 
   port.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DROPPED});
-  port.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DONE});
-
-  EXPECT_EQ(seen, 1);
+  EXPECT_TRUE(follower.waiting()) << "one request is still not over";
+  port.report_heater_write({.ticket = 2, .kind = HeaterWriteReportKind::DONE});
   EXPECT_FALSE(follower.waiting());
 }
 
-TEST(HeaterWriteFollower, MoreRequestsThanTheBoundStopFollowingTheOldestAndNeverOverflow) {
+TEST(HeaterWriteFollower, AnyNumberOfRequestsIsFollowedToTheEndWithNothingDropped) {
   test::HeatingPortDouble port;
   HeaterWriteFollower follower;
-  std::vector<uint32_t> followed;
-  follower.follow(&port, [&followed](const HeaterWriteReport &report) { followed.push_back(report.ticket); });
+  size_t over = 0;
+  follower.follow(&port, [&over](const HeaterWriteReport &report) {
+    over += report.kind == HeaterWriteReportKind::DONE || report.kind == HeaterWriteReportKind::DROPPED ? 1 : 0;
+  });
 
-  const uint32_t queued = static_cast<uint32_t>(HeaterWriteFollower::MAX_LIVE_REQUESTS) + 1;
-  for (uint32_t i = 0; i < queued; ++i)
+  constexpr uint32_t REQUESTS = 20;
+  for (uint32_t i = 0; i < REQUESTS; ++i)
     follower.queue(port, one_step_request());
-  for (uint32_t ticket = 1; ticket <= queued; ++ticket)
-    port.report_heater_write({.ticket = ticket, .kind = HeaterWriteReportKind::DONE});
+  for (uint32_t ticket = 1; ticket < REQUESTS; ++ticket) {
+    port.finish_heater_write({HeaterWriteStepResult::ACCEPTED}, ticket);
+    EXPECT_TRUE(follower.waiting()) << "request " << REQUESTS << " is still not over";
+  }
+  port.finish_heater_write({HeaterWriteStepResult::ACCEPTED}, REQUESTS);
 
-  EXPECT_EQ(followed.size(), HeaterWriteFollower::MAX_LIVE_REQUESTS) << "the oldest request is no longer followed";
-  EXPECT_EQ(followed.front(), 2u);
+  EXPECT_EQ(over, REQUESTS) << "every request, the oldest too, delivered its last report";
   EXPECT_FALSE(follower.waiting());
+}
+
+TEST(HeaterWriteFollower, TheQueuedRequestCarriesTheFollowersOriginAndTheRequestOfTheCallerIsLeftAlone) {
+  test::HeatingPortDouble port;
+  HeaterWriteFollower follower;
+  follower.follow(&port, [](const HeaterWriteReport &) {});
+  const HeaterWriteRequest request = one_step_request();
+
+  follower.queue(port, request);
+
+  ASSERT_EQ(port.heater_writes.size(), 1u);
+  EXPECT_EQ(port.heater_writes[0].origin, &follower);
+  EXPECT_EQ(request.origin, nullptr);
 }

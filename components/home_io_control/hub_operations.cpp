@@ -1146,7 +1146,8 @@ uint32_t IOHomeControlComponent::queue_heater_write(const HeaterWriteRequest &re
   const OperationQueue::HeaterWriteQueued queued = this->op_queue_.enqueue_heater_write(request);
   if (queued.replaced_ticket != 0) {
     ESP_LOGD(detail::TAG, "Heater write for device %s replaces a waiting one", request.device_id.c_str());
-    this->report_heater_write_({.ticket = queued.replaced_ticket, .kind = HeaterWriteReportKind::DROPPED});
+    this->report_heater_write_(
+        {.ticket = queued.replaced_ticket, .origin = queued.replaced_origin, .kind = HeaterWriteReportKind::DROPPED});
   }
   return queued.ticket;
 }
@@ -1157,11 +1158,13 @@ void IOHomeControlComponent::report_heater_write_(const HeaterWriteReport &repor
 }
 
 void IOHomeControlComponent::run_heater_write_(const PendingOperation &operation) {
-  this->heater_controller_.run_write({operation.device_id, operation.heater_steps},
-                                     [this, ticket = operation.ticket](HeaterWriteReport report) {
-                                       report.ticket = ticket;
-                                       this->report_heater_write_(report);
-                                     });
+  this->heater_controller_.run_write(
+      {operation.device_id, operation.heater_steps},
+      [this, ticket = operation.ticket, origin = operation.heater_origin](HeaterWriteReport report) {
+        report.ticket = ticket;
+        report.origin = origin;
+        this->report_heater_write_(report);
+      });
 }
 
 // === 1W transmit ===

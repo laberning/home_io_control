@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0142 -->
 
-**Status:** Accepted, amends [ADR 0110](0110-a-device-values-row-says-how-it-is-written-too.md) and [ADR 0141](0141-radio-work-is-never-nested-and-a-heater-write-is-a-queued-request.md) · **Recorded:** 2026-11
+**Status:** Accepted, amends [ADR 0110](0110-a-device-values-row-says-how-it-is-written-too.md) and [ADR 0141](0141-radio-work-is-never-nested-and-a-heater-write-is-a-queued-request.md); amended by [ADR 0143](0143-no-entity-runs-radio-work.md) (every step is reported at two moments; a report carries no reason and names the entity that asked, and an entity counts its open requests instead of keeping their tickets) · **Recorded:** 2026-11
 
 ## Context
 
