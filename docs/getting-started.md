@@ -337,9 +337,8 @@ cover:
 ```
 
 Home Assistant talks to the hub through `api:`, so the hub needs no MQTT. Keep `api:` in any case:
-the component does not build without it. If you want MQTT as well, add ESPHome's own
-[`mqtt:` block](https://esphome.io/components/mqtt.html) next to it; nothing in it is specific to
-this component.
+the component does not build without it. A system other than Home Assistant reaches the hub
+through ESPHome's `mqtt:` block next to `api:`; see [Using the hub over MQTT](mqtt.md).
 
 ## Next steps
 

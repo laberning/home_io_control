@@ -12,9 +12,9 @@ import logging
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import number, select
-from esphome.const import CONF_ID, CONF_NAME, ENTITY_CATEGORY_CONFIG
-from esphome.core import ID
+from esphome.const import CONF_NAME, ENTITY_CATEGORY_CONFIG
 
+from .generated_entities import create_generated_entity, declare_generated_entity
 from .hub_names import BRIDLE_DEFAULT_BAND, CONF_BRIDLE_BAND, CONF_RADIO_TYPE, home_io_control_ns
 
 _LOGGER = logging.getLogger(__name__)
@@ -742,9 +742,9 @@ def _inject_tuning_companion_ids(config):
     base = _COMPANION_ID_BASE
 
     for key in _SELECT_OPTIONS:
-        config[_id_key(key)] = ID(f"{base}_{key}", is_declaration=True, type=IOHomeTuningSelect)
+        declare_generated_entity(config, _id_key(key), f"{base}_{key}", IOHomeTuningSelect)
     for key in _NUMBER_PARAMS:
-        config[_id_key(key)] = ID(f"{base}_{key}", is_declaration=True, type=IOHomeTuningNumber)
+        declare_generated_entity(config, _id_key(key), f"{base}_{key}", IOHomeTuningNumber)
 
     return config
 
@@ -901,55 +901,37 @@ async def _create_tuning_entities(config, var, profile):
 async def _create_number(
     config, var, key, min_value, max_value, step, unit=""
 ):
-    """Create a single IOHomeTuningNumber entity.
-
-    The bare {id, name} dict is normalized through number_schema()+COMPONENT_SCHEMA so it
-    carries the entity/component defaults (disabled_by_default, setup_priority, ...) that
-    register_number()/register_component() require.
-    """
-    schema = number.number_schema(
-        IOHomeTuningNumber,
-        unit_of_measurement=unit,
-        entity_category=ENTITY_CATEGORY_CONFIG,
-    )
-    entity_config = schema.extend(cv.COMPONENT_SCHEMA)(
-        {
-            CONF_ID: config[_id_key(key)],
-            CONF_NAME: UI_NAMES[key],
-        }
-    )
-    entity = await number.new_number(
-        entity_config,
-        var,
-        key,
+    """Create a single IOHomeTuningNumber entity; its constructor takes the hub and the parameter's key."""
+    await create_generated_entity(
+        config,
+        _id_key(key),
+        None,
+        schema=number.number_schema(
+            IOHomeTuningNumber,
+            unit_of_measurement=unit,
+            entity_category=ENTITY_CATEGORY_CONFIG,
+        ),
+        new_entity=number.new_number,
+        values={CONF_NAME: UI_NAMES[key]},
+        new_args=(var, key),
         min_value=min_value,
         max_value=max_value,
         step=step,
     )
-    await cg.register_component(entity, entity_config)
 
 
 async def _create_select(config, var, key, options):
-    """Create a single IOHomeTuningSelect entity.
-
-    The bare {id, name} dict is normalized through select_schema()+COMPONENT_SCHEMA so it
-    carries the entity/component defaults that register_select()/register_component() require.
-    """
-    entity_config = select.select_schema(
-        IOHomeTuningSelect, entity_category=ENTITY_CATEGORY_CONFIG
-    ).extend(cv.COMPONENT_SCHEMA)(
-        {
-            CONF_ID: config[_id_key(key)],
-            CONF_NAME: UI_NAMES[key],
-        }
-    )
-    entity = await select.new_select(
-        entity_config,
-        var,
-        key,
+    """Create a single IOHomeTuningSelect entity; its constructor takes the hub and the parameter's key."""
+    await create_generated_entity(
+        config,
+        _id_key(key),
+        None,
+        schema=select.select_schema(IOHomeTuningSelect, entity_category=ENTITY_CATEGORY_CONFIG),
+        new_entity=select.new_select,
+        values={CONF_NAME: UI_NAMES[key]},
+        new_args=(var, key),
         options=options,
     )
-    await cg.register_component(entity, entity_config)
 
 
 async def to_code(config, var, radio_type, profile):

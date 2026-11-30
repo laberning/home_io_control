@@ -25,10 +25,11 @@ from esphome.const import (
     CONF_SOURCE,
     ENTITY_CATEGORY_CONFIG,
 )
-from esphome.core import CORE, ID
+from esphome.core import CORE
 from esphome.helpers import write_file_if_changed
 
 from . import lr1121_firmware
+from .generated_entities import create_generated_entity, declare_generated_entity
 from .hub_names import (
     CONF_BUSY_PIN,
     CONF_CHECKSUM_MD5,
@@ -137,12 +138,12 @@ def _validate_lr1121_bootloader_block(config):
 
     parent_id = config[CONF_ID]
     base = parent_id.id if parent_id.id else "home_io_control"
-    config[CONF_LR1121_BOOTLOADER_SWITCH_ID] = ID(
+    return declare_generated_entity(
+        config,
+        CONF_LR1121_BOOTLOADER_SWITCH_ID,
         f"{base}_lr1121_bootloader_switch",
-        is_declaration=True,
-        type=IOHomeLr1121BootloaderRewriteSwitch,
+        IOHomeLr1121BootloaderRewriteSwitch,
     )
-    return config
 
 
 def validate_lr1121_firmware_update(config):
@@ -170,12 +171,19 @@ def validate_lr1121_firmware_update(config):
 
     parent_id = config[CONF_ID]
     base = parent_id.id if parent_id.id else "home_io_control"
-    config[CONF_LR1121_FIRMWARE_UPDATE_BUTTON_ID] = ID(
+    declare_generated_entity(
+        config,
+        CONF_LR1121_FIRMWARE_UPDATE_BUTTON_ID,
         f"{base}_lr1121_firmware_update_button",
-        is_declaration=True,
-        type=IOHomeLr1121FirmwareUpdateButton,
+        IOHomeLr1121FirmwareUpdateButton,
     )
     return _validate_lr1121_bootloader_block(config)
+
+
+def firmware_cache_path(cache_dir, url, expected_hash=None):
+    """The file in `cache_dir` that holds the download of `url` (see _cached_http_fetch() for the key)."""
+    cache_key = hashlib.sha256(f"{url}|{expected_hash or ''}".encode("utf-8")).hexdigest()
+    return cache_dir / cache_key
 
 
 def _cached_http_fetch(cache_dir):
@@ -201,8 +209,7 @@ def _cached_http_fetch(cache_dir):
     cache_dir.mkdir(parents=True, exist_ok=True)
 
     def fetch(url, expected_hash=None):
-        cache_key = hashlib.sha256(f"{url}|{expected_hash or ''}".encode("utf-8")).hexdigest()
-        cache_path = cache_dir / cache_key
+        cache_path = firmware_cache_path(cache_dir, url, expected_hash)
         if cache_path.exists():
             return cache_path.read_bytes()
         try:
@@ -303,18 +310,17 @@ async def create_lr1121_firmware_update(config, var):
     if CONF_LR1121_BOOTLOADER in fw_config:
         await _create_lr1121_bootloader_update(fw_config[CONF_LR1121_BOOTLOADER], config, var, cache_dir)
 
-    entity_config = button_component.button_schema(
-        IOHomeLr1121FirmwareUpdateButton,
-        entity_category=ENTITY_CATEGORY_CONFIG,
-    ).extend(cv.COMPONENT_SCHEMA)(
-        {
-            CONF_ID: config[CONF_LR1121_FIRMWARE_UPDATE_BUTTON_ID],
-            CONF_NAME: "Flash LR1121 Radio Firmware",
-        }
+    await create_generated_entity(
+        config,
+        CONF_LR1121_FIRMWARE_UPDATE_BUTTON_ID,
+        var,
+        schema=button_component.button_schema(
+            IOHomeLr1121FirmwareUpdateButton,
+            entity_category=ENTITY_CATEGORY_CONFIG,
+        ),
+        new_entity=button_component.new_button,
+        values={CONF_NAME: "Flash LR1121 Radio Firmware"},
     )
-    entity = await button_component.new_button(entity_config)
-    await cg.register_component(entity, entity_config)
-    cg.add(entity.set_parent(var))
 
 
 async def _create_lr1121_bootloader_update(bootloader_config, config, var, cache_dir):
@@ -343,26 +349,25 @@ async def _create_lr1121_bootloader_update(bootloader_config, config, var, cache
 
     cg.add_define("IOHOME_LR1121_BOOTLOADER_UPDATE")
 
-    entity_config = switch_component.switch_schema(
-        IOHomeLr1121BootloaderRewriteSwitch,
-        default_restore_mode="ALWAYS_OFF",  # never auto-arm after a reboot -- ADR 0021
-        entity_category=ENTITY_CATEGORY_CONFIG,
-    ).extend(cv.COMPONENT_SCHEMA)(
-        {
-            CONF_ID: config[CONF_LR1121_BOOTLOADER_SWITCH_ID],
-            CONF_NAME: "Allow LR1121 Bootloader Rewrite (Irreversible)",
-            # Deliberately NOT disabled_by_default. It reads like the right call for an irreversible
-            # control, but in Home Assistant that disables the entity in the registry: it cannot be
-            # toggled until the user finds it and enables it by hand, which makes the documented
-            # procedure ("turn the switch on, press the button") simply not work. It also defeats
-            # ADR 0021's reason for choosing a switch over an invisible confirmation window -- that
-            # the armed state is answerable by looking -- since a disabled entity is not shown at
-            # all. entity_category=config is the right amount of out-of-the-way: it files the switch
-            # under Configuration rather than among the primary controls, and it stays usable.
-            # The real gating is elsewhere and unaffected: the bootloader: block must be in YAML and
-            # the firmware rebuilt, and the switch is off on every boot (ALWAYS_OFF).
-        }
+    await create_generated_entity(
+        config,
+        CONF_LR1121_BOOTLOADER_SWITCH_ID,
+        var,
+        schema=switch_component.switch_schema(
+            IOHomeLr1121BootloaderRewriteSwitch,
+            default_restore_mode="ALWAYS_OFF",  # never auto-arm after a reboot -- ADR 0021
+            entity_category=ENTITY_CATEGORY_CONFIG,
+        ),
+        new_entity=switch_component.new_switch,
+        # Deliberately NOT disabled_by_default. It reads like the right call for an irreversible
+        # control, but in Home Assistant that disables the entity in the registry: it cannot be
+        # toggled until the user finds it and enables it by hand, which makes the documented
+        # procedure ("turn the switch on, press the button") simply not work. It also defeats
+        # ADR 0021's reason for choosing a switch over an invisible confirmation window -- that
+        # the armed state is answerable by looking -- since a disabled entity is not shown at
+        # all. entity_category=config is the right amount of out-of-the-way: it files the switch
+        # under Configuration rather than among the primary controls, and it stays usable.
+        # The real gating is elsewhere and unaffected: the bootloader: block must be in YAML and
+        # the firmware rebuilt, and the switch is off on every boot (ALWAYS_OFF).
+        values={CONF_NAME: "Allow LR1121 Bootloader Rewrite (Irreversible)"},
     )
-    entity = await switch_component.new_switch(entity_config)
-    await cg.register_component(entity, entity_config)
-    cg.add(entity.set_parent(var))

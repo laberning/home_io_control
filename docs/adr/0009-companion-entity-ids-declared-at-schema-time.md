@@ -1,7 +1,7 @@
 # ADR 0009: Companion entity IDs are declared during schema validation
 <!-- doxygen-label: adr0009 -->
 
-**Status:** Accepted · **Recorded:** 2026-08
+**Status:** Accepted, amended by [ADR 0136](0136-a-generated-entity-declares-every-id-it-needs-and-is-created-in-one-place.md) · **Recorded:** 2026-08
 
 ## Context
 

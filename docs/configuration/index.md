@@ -21,6 +21,7 @@ installation's identity. Everything else attaches to it.
 | [Linked remotes and sender events](remotes.md) | `linked_remotes:`, `exposed_senders:` |
 | [Sending 1W commands](oneway-transmit.md) | `oneway_controllers:` — driving devices that only listen for a remote |
 | [Radio tuning](tuning.md) | `tuning:` — radio timing and discovery parameters |
+| [Using the hub over MQTT](../mqtt.md) | `mqtt:` next to `api:`, for systems other than Home Assistant |
 
 ## The `home_io_control:` hub block
 
@@ -266,4 +267,5 @@ inline pin values from the worked example above.
 - [Linked remotes and sender events](remotes.md)
 - [Sending 1W commands](oneway-transmit.md)
 - [Radio tuning](tuning.md)
+- [Using the hub over MQTT](../mqtt.md)
 <!-- /doxygen-subpages -->
