@@ -10,8 +10,9 @@ and hubs that make good key sources, the wired bridges, and the products control
 |---|---|
 | INTEGRA roof-window actuator | ✅ Confirmed — open, close, position, ventilation. A second installation of five type 4/1 windows (factory name "Window operator") answers keyed roll-calls and commands under a key copied from a KLR 100, reported with another controller (issue #242) |
 | INTEGRA roller shutter, mains-wired | 📣 Reported — a 230 V installation of two window actuators and their shutters, driven alongside two KLR 200s (issue #57) |
+| INTEGRA CVP flat roof window (060090), two-way | 📣 Reported (one reporter, Heltec V3, SX1262) — the key pulled from a KLR 200; open, close and set position, with position feedback, and the rain sensor read. A real rain event is not tested yet (issue #272) |
 | INTEGRA CVP roof window (060090) behind a KLI 311 wall switch, 1W enrollment | 📣 Reported — the windows moved on Enroll (two windows, Heltec Wireless Paper V1.2, SX1262, issue #249); commands afterwards not reported yet. Discover & Pair got no answer (`rf_silent`) |
-| KLR 100 two-way control pad | 📣 Reported as a key-extraction source — with System settings, Copy system open, the pad answers an addressed key request and proves the key; reported with another controller, not yet with this hub (issue #242) |
+| KLR 100 two-way control pad | 📣 Reported as a key-extraction source — with System settings, Copy system open, the pad answers an addressed key request and proves the key; reported with another controller. While Copy system runs (not when the entry is only highlighted), the pad answers this component's discovery as a remote controller; the key pull through the hub is untested (issue #242) |
 | KLR 200 two-way control pad | ✅ Confirmed as a key-extraction source |
 | KLR 300 two-way control pad | ✅ Confirmed as a key-extraction source (one community tester) |
 | KLF 200 gateway | 📣 Reported as a key-extraction source (one reporter) — use **SEARCH FOR PRODUCTS**, and repeat it while armed if it finds nothing |
@@ -23,7 +24,8 @@ and hubs that make good key sources, the wired bridges, and the products control
 | INTEGRA SOLAR blinds | 📣 Reported, no capture |
 | SML electric roller shutter, 1W enrollment + control | ✅ Confirmed — Gear on the KLI, wait for the ready sequence, then Enroll, `low_power: false`. A one-way cover with a `timed` slider is reported on shutters behind a KUX 110 (issue #74) |
 | SML electric roller shutter, two-way | 📣 Reported (one reporter) — Discover & Pair after Gear, with a short discovery preamble; open, close, stop mid-travel, set position and status |
-| Interior blinds behind a KLI 312, 1W enrollment + control | ✅ Confirmed — `enrollment_classes: [vertical_interior_blind, interior_venetian_blind]`, `low_power: true`. Four more blinds on a Heltec V4.3 (issue #57); one enrolled only after a full reset of the blind |
+| Interior blinds behind a KLI 312, 1W enrollment + control | ✅ Confirmed — `enrollment_classes: [vertical_interior_blind, interior_venetian_blind]`, `low_power: true` |
+| DSL solar blackout blind (MK04), two-way | 📣 Reported (one reporter, four blinds, Heltec V4.3) — Discover & Pair after Gear on the KLI 312, `vertical_interior_blind`, `low_power: true`; position at the end of travel and battery level. One paired only after a full reset and pairing it with its KLI 312 again (issue #57) |
 | FSC solar pleated blind, 1W enrollment + control | 📣 Reported (one reporter) — reset, pair the KLI, Gear, wait for the ready sequence, then Enroll; `enrollment_classes: [vertical_interior_blind, interior_venetian_blind]`, `low_power: true`. Discover & Pair got no answer. A one-way cover with a `timed` slider showed 48 % for 50 % (issue #74) |
 
 ## Onboarding routes
@@ -50,7 +52,8 @@ Enroll button. It gives open/close/stop without status (see
 [Sending 1W commands](../configuration/oneway-transmit.md)). An SSL solar roller shutter pairs
 two-way directly instead; see [SSL solar roller shutter](#ssl-solar-roller-shutter) below, or joins
 through a KLR 200 if the house has one. An SML
-roller shutter has been reported to pair two-way too; see the SML section below.
+roller shutter has been reported to pair two-way too; see the SML section below. So has a DSL solar
+blackout blind: press Gear on its KLI 312, then Discover & Pair (issue #57).
 
 ## SSL solar roller shutter
 
@@ -345,7 +348,7 @@ One more capture holds five type 4/1 windows answering keyed roll-calls, receive
 receiver (issue #242).
 
 Field reports: #17 (SML discovery), #74 (SML roller shutter, KLI 312 blind and FSC pleated blind 1W enrollment), #80 (KLR 200 extraction), #87 (roll-call preamble), #95 (MSU
-screen stop), #98 (INTEGRA probes), #112 and #114 (SSL solar roller shutter), #195 (KLF 200 extraction), #205 (roof window travel speed), #57 (mains-wired roller shutters, four KLI 312 blinds over 1W), #230 (SML two-way pairing, shutters queued on one KUX 110), #240 (two SSL shutters behind a KLR 200 key), #241 (identify on a type 4/1 window), #242 (KLR 100 Copy system, five type 4/1 windows), #249 (CVP roof windows behind a KLI 311).
+screen stop), #98 (INTEGRA probes), #112 and #114 (SSL solar roller shutter), #195 (KLF 200 extraction), #205 (roof window travel speed), #57 (mains-wired roller shutters, four DSL solar blackout blinds two-way), #230 (SML two-way pairing, shutters queued on one KUX 110), #240 (two SSL shutters behind a KLR 200 key), #241 (identify on a type 4/1 window), #242 (KLR 100 Copy system, five type 4/1 windows), #249 (CVP roof windows behind a KLI 311), #272 (a CVP flat roof window two-way under a KLR 200 key).
 
 ## See also
 

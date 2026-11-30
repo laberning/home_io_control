@@ -68,6 +68,15 @@ inline bool device_reads_status(const IoDevice &dev) {
   return !has_feature(dev.features, device_feature::NO_STATUS_READ);
 }
 
+/// @brief Does the hub read the device's stored name on its own after boot?
+/// @details False for a device that is sent no status read (device_reads_status()) and is low power: the read would
+///          be the only exchange the hub starts by itself, and every try of it a long wake-up. The pilot-wire
+///          interface answered none of its three tries (issue #228). A device without a status read that is not
+///          low power (the Atlantic heat pump) is still asked, its read costs no wake-up. The rename action's
+///          read-back does not ask this.
+/// @param dev IoDevice to check.
+inline bool device_reads_name_after_boot(const IoDevice &dev) { return device_reads_status(dev) || !dev.low_power; }
+
 /// @brief Does the device support status requests?
 /// UNKNOWN devices pass through.
 /// @param dev IoDevice to check.
@@ -160,7 +169,7 @@ inline void log_frame_issue(IOHomeControlComponent *component, const uint8_t *ow
 ///
 /// Formats a concise DEBUG log line showing remote ID, destination class, command intent, and
 /// priority. When the remote is linked to devices, appends the linked device IDs. Takes the
-/// already-decoded OneWayFrameInfo so callers that also build a HA event (see
+/// already-decoded OneWayFrameInfo so callers that also build an event (see
 /// build_sender_event_data()) decode the frame once, not twice.
 /// @param info Already-decoded 1W frame info (see decode_1w_frame()).
 /// @param linked_devices Optional pointer to device IDs this remote is linked to.
@@ -210,10 +219,6 @@ inline void log_1w_remote_frame(const OneWayFrameInfo &info, const std::vector<s
            command_name(info.cmd), info.cmd, info.data_len, suffix.c_str());
 }
 
-/// @brief Home Assistant event fired when a decoded 1W frame carries a command intent from an
-/// exposed sender (a physical remote button press, or a wind/rain sensor's triggered command).
-inline constexpr const char *ONEWAY_SENDER_EVENT = "esphome.home_io_control_sender_event";
-
 /// @brief Build the YAML line to add once a device's type is learned at runtime.
 ///
 /// Logged when `io_device_type` was left unset in YAML and an INFO2 response just resolved it
@@ -224,32 +229,6 @@ inline constexpr const char *ONEWAY_SENDER_EVENT = "esphome.home_io_control_send
 /// @return The YAML line to add, e.g. `io_device_type: "interior_venetian_blind"` or `io_device_type: 0x11`.
 inline std::string describe_learned_device_type(DeviceType type) {
   return "io_device_type: " + format_device_type_for_yaml(type);
-}
-
-/// @brief Build the Home Assistant event data map for a decoded 1W sender frame.
-///
-/// Only meaningful when `info.has_intent` is true (the caller gates emission on that); the
-/// `intent` field is only populated by decode_1w_frame() in that case.
-///
-/// An A/M wall switch's flip adds `am_state` (`auto`, `manual` or `unknown`); every other frame
-/// leaves the key out, so an automation can tell a flip from an ordinary STOP press by its presence.
-/// @param info Already-decoded 1W frame info (see decode_1w_frame()).
-/// @param linked True if this sender is linked to at least one registered device.
-/// @return Event data map ready for fire_homeassistant_event().
-inline std::map<std::string, std::string> build_sender_event_data(const OneWayFrameInfo &info, bool linked) {
-  std::map<std::string, std::string> data{
-      {"remote_id", node_id_to_string(info.src)},
-      {"target_class", address_class_name(info.address_class)},
-      {"target_type", device_type_name(info.target_type)},
-      {"cmd", format_name_and_hex(command_name(info.cmd), info.cmd)},
-      {"intent", info.intent},
-      {"originator", originator_name(info.originator)},
-      {"acei_level", acei_level_name(info.acei_level)},
-      {"linked", linked ? "true" : "false"},
-  };
-  if (info.mode_switch != OneWayModeSwitch::NONE)
-    data.emplace("am_state", oneway_mode_switch_name(info.mode_switch));
-  return data;
 }
 
 // ============================================================================
@@ -302,7 +281,7 @@ inline void record_exchange_timeout(IoDevice &dev, uint8_t tries) {
 ///   what lets a later unconfirmed EXECUTE to it be sent again.
 /// - A CMD_EXECUTE to a device not known to confirm that ended unconfirmed after its re-send marks
 ///   it as one that left an EXECUTE unanswered: the re-send went unanswered too, so later unconfirmed
-///   EXECUTEs to it are not sent again (ADR 0137). An EXECUTE that had no re-send (a favourite or
+///   EXECUTEs to it are not sent again (ADR 0139). An EXECUTE that had no re-send (a favourite or
 ///   vent command, or one the exchange budget had no room for) proves nothing and marks nothing.
 /// @param dev            Device the exchange was addressed to.
 /// @param request_cmd    Command byte of the request.

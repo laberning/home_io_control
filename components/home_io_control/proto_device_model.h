@@ -449,7 +449,7 @@ struct IoDevice {
   bool left_execute_unanswered{false};  ///< True once a CMD_EXECUTE exchange to this device ended accepted without a
                                         ///< closing reply while it was not known to confirm: the sign of a device
                                         ///< that never sends one. Until either flag is set the device is unknown,
-                                        ///< and an unknown device gets the one re-send (ADR 0137). RAM only.
+                                        ///< and an unknown device gets the one re-send (ADR 0139). RAM only.
   OptimisticState optimistic{};         ///< Hub-side predictions; see OptimisticState. Never observation.
   float temperature_range_min_c{
       HEATING_TEMPERATURE_RANGE_MIN_C};  ///< Lower end of the temperature encoding range of a heater that

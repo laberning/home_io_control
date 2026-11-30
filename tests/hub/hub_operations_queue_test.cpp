@@ -558,7 +558,7 @@ TEST(HubOperations, UnconfirmedExecuteMarksAnUnknownDeviceAsLeavingItUnanswered)
 }
 
 TEST(HubOperations, UnconfirmedFavoriteDoesNotMarkAnUnknownDevice) {
-  // ADR 0137: a favourite is never re-sent, so its lost closing reply proves nothing about the device. It must not
+  // ADR 0139: a favourite is never re-sent, so its lost closing reply proves nothing about the device. It must not
   // take the protection away from the next movement.
   esphome::test_clock::ManualClock clock(50000);
   TestableComponent comp;

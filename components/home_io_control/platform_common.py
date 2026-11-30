@@ -30,7 +30,6 @@ from esphome.const import (
     STATE_CLASS_TOTAL_INCREASING,
 )
 from esphome.components.sensor import DEVICE_CLASS_SIGNAL_STRENGTH
-from esphome.core import ID
 
 from . import (
     home_io_control_ns,
@@ -44,6 +43,7 @@ from . import (
     validate_linked_remote_entry,
     validate_status_poll_interval,
 )
+from .generated_entities import create_generated_entity, declare_generated_entity
 from .hub_names import (
     CONF_IO_DEVICE_ID,
     CONF_IO_DEVICE_TYPE,
@@ -250,7 +250,8 @@ def inject_companion_ids(config, specs, parent_id_key):
     ``<base>`` is companion_id_base(). The condition is ``None`` (always), a config key that must be
     present, or a function of the config (has_feature(), or e.g. a boolean option). The platform
     creates the entity from the same id key in to_code(), see create_companion(). See
-    companion_id_base() for why the IDs must be declared at validation time.
+    companion_id_base() for why the IDs must be declared at validation time; the declaration (the entity's ID and,
+    with `mqtt:`, that of its MQTT part) is declare_generated_entity()'s.
     """
     base = companion_id_base(config, parent_id_key)
     for id_key, id_suffix, entity_class, condition in specs:
@@ -261,7 +262,7 @@ def inject_companion_ids(config, specs, parent_id_key):
         else:
             wanted = condition in config
         if wanted:
-            config[id_key] = ID(f"{base}_{id_suffix}", is_declaration=True, type=entity_class)
+            declare_generated_entity(config, id_key, f"{base}_{id_suffix}", entity_class)
     return config
 
 
@@ -507,35 +508,32 @@ async def wire_device_binding(var, parent, config):
                 cg.add(parent.add_linked_remote(remote_id, config[CONF_IO_DEVICE_ID]))
 
 
-async def _bind_companion(parent, io_device_id, new_entity, entity_config, **new_kwargs):
-    """Create, register and bind one companion from its validated config; return the entity."""
-    entity = await new_entity(entity_config, **new_kwargs)
-    await cg.register_component(entity, entity_config)
-    cg.add(entity.set_parent(parent))
-    cg.add(entity.set_device_id(io_device_id))
-    return entity
-
-
 async def create_companion(
     config, parent, *, schema, new_entity, id_key, name, overrides=None, **new_kwargs
 ):
     """Create one device-bound companion entity and return it, so a caller can add its own setters.
 
-    The entity is built from the platform's schema for its kind (``schema``, e.g.
-    ``sensor.sensor_schema(IOHomeRssiSensor, ...)``, extended here with ``cv.COMPONENT_SCHEMA``) over
-    ``{id, name, **overrides}``. Its ID is the one inject_companion_ids() declared under ``id_key`` in
-    ``config``. The entity joins the parent's ESPHome sub-device, is registered as a component and
-    bound to the hub (``set_parent``, ``set_device_id``). ``new_entity`` is the platform's
-    ``new_<kind>()`` coroutine and receives ``new_kwargs`` (the select's options).
+    The entity is built by create_generated_entity() from the platform's schema for its kind (``schema``, e.g.
+    ``sensor.sensor_schema(IOHomeRssiSensor, ...)``) over ``{name, **overrides}`` and the IDs inject_companion_ids()
+    declared under ``id_key`` in ``config``. It joins the parent's ESPHome sub-device and is bound to the hub
+    (``set_parent``, ``set_device_id``). ``new_entity`` is the platform's ``new_<kind>()`` coroutine and receives
+    ``new_kwargs`` (the select's options).
 
     The parent's sub-device is copied in before the schema runs: the schema includes ESPHome's
     duplicate-name check, which counts a name once per sub-device, so a companion checked without
     it would collide with the same companion of a nameless entity on another sub-device.
     """
-    entity_config = schema.extend(cv.COMPONENT_SCHEMA)(
-        inherit_esphome_device({CONF_ID: config[id_key], CONF_NAME: name, **(overrides or {})}, config)
+    entity = await create_generated_entity(
+        config,
+        id_key,
+        parent,
+        schema=schema,
+        new_entity=new_entity,
+        values=inherit_esphome_device({CONF_NAME: name, **(overrides or {})}, config),
+        **new_kwargs,
     )
-    return await _bind_companion(parent, config[CONF_IO_DEVICE_ID], new_entity, entity_config, **new_kwargs)
+    cg.add(entity.set_device_id(config[CONF_IO_DEVICE_ID]))
+    return entity
 
 
 async def create_user_companion(config, parent, *, new_entity, entity_config):
@@ -547,7 +545,11 @@ async def create_user_companion(config, parent, *, new_entity, entity_config):
     inherit_device_into_nested() pre-validator copied the parent's (or the block's own was kept), so the
     duplicate-name check saw it.
     """
-    return await _bind_companion(parent, config[CONF_IO_DEVICE_ID], new_entity, entity_config)
+    entity = await new_entity(entity_config)
+    await cg.register_component(entity, entity_config)
+    cg.add(entity.set_parent(parent))
+    cg.add(entity.set_device_id(config[CONF_IO_DEVICE_ID]))
+    return entity
 
 
 # === Device readings ===

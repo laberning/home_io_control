@@ -146,7 +146,8 @@ class IOHomeUnconfirmedExchangesSensor : public IOHomeDeviceCounterSensor {
 /// @brief Diagnostic text sensor that publishes the cached device name.
 ///
 /// Beyond the shared companion behavior it also queues one boot-time GET_NAME request so the
-/// cache gets populated without waiting for unrelated traffic.
+/// cache gets populated without waiting for unrelated traffic. The hub may drop that request
+/// (HubDevicePort::queue_request_device_name()); the sensor then stays empty.
 /// @ingroup hioc_platforms
 class IOHomeDeviceNameTextSensor : public IOHomeCompanionTextSensor {
  public:

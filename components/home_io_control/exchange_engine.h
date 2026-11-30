@@ -569,7 +569,7 @@ class ExchangeEngine {
     uint8_t request_cmd{0};            ///< Command ID of the original request.
     bool saw_challenge{false};         ///< True if a 0x3C was seen during this exchange.
     bool execute_resent{false};        ///< True once a CMD_EXECUTE whose first copy went unconfirmed was sent again
-                                       ///< in this exchange (ADR 0043, ADR 0137).
+                                       ///< in this exchange (ADR 0043, ADR 0139).
     bool capture_valid{false};         ///< True if radio capture is meaningful.
     bool capture_rx_done{false};       ///< True if RxDone IRQ fired.
     bool capture_crc_error{false};     ///< True if CRC error flagged; see RadioCaptureInfo::crc_error.

@@ -49,7 +49,7 @@ never saw.
 ## Calling the actions
 
 Same node-scoped naming as every other action in this component — see
-[Home Assistant actions](configuration/actions.md) for the full explanation of
+[Hub actions](configuration/actions.md) for the full explanation of
 how `<node_name>` is derived from `esphome.name`. For a config with `name: hioc-heltec-v2`:
 
 ```yaml
@@ -95,7 +95,7 @@ data:
   limitation reply (`0x26`): the message adds a decoded line labelled `assumed layout` beside the
   raw hex. `probe_device` puts it in the
   result event's `response_cmd`/`response_cmd_name`/`response_hex` fields; a sweep's per-index
-  replies are inline in `message` — see [Home Assistant actions](configuration/actions.md). Every
+  replies are inline in `message` — see [Hub actions](configuration/actions.md). Every
   successful reply is also logged
   at the `io_capture` DEBUG tag (the same structured logging every other received frame uses), so
   with `logger: level: DEBUG` a captured reply pastes directly into `scripts/corpus/ingest.py`
@@ -145,7 +145,7 @@ A running record of what these frames actually draw back — as much as is under
 | `subscribe_event` (`0x73`) | On an RS100 Solar io, both indexes are accepted behind a challenge and answered with a `0x71`. Index `1`: event `0x2005` with five data bytes `06 00 <hi> <lo> B9`; the value in bytes 2–3 is 0 at night and 183 and 744 in daylight (corpus `somfy_rs100_probe_subscribe_event_sx1262`, `somfy_rs100_probe_subscribe_event_daylight_sx1262`). Index `0`: event `0x2001` with one data byte, 100, while the battery read full (corpus `somfy_rs100_probe_subscribe_event_battery_sx1262`). |
 | `unsubscribe_event` (`0x73`, action `00`) | Not yet sent to a device. Run it only after `subscribe_event` drew reports, then record whether they stop. |
 | `read_object` (`0x46`/`0x4A`) | Somfy Izymo dimmer, protocol version 3 (`get_info1` byte 11 = `03`): index `2` opened plainly (`47` accepted, 16 bytes), the block reads were challenged and answered, and the record is `00` + "MODULE DIMMER" + padding. Indexes `0` and `1` were refused with status 3 and length 0. Index `3` returned the 14 bytes of the `get_info1` answer and index `4` the 16 bytes of the `get_info2` answer, byte for byte. Somfy RS100 Solar io, protocol version 4 ([issue #156](https://github.com/laberning/home_io_control/issues/156)): index `0` returned all 150 bytes, index `1` 54 of 67 bytes (the last block got no answer), indexes `3` and `4` 14 and 16 bytes, index `3` equal to its `get_info1` answer. A later round on that RS100, with the 650 ms pause, read indexes `1`, `2` and `5` to `29`: 21 of the 27 reads came back in full (object ids `0x8103`, `0x8102`, `0x8104`, `0x8003`, `0x8000`, `0x8005`, `0xC001`, `0x6103`, `0xA602`, `0xA603`, `0xA604`, `0xA607`, `0xA609`, `0xA60B`, `0xA60D`, `0xA610`, `0xA611`, `0xA612`, `0xA614`, `0xA617` and `0xA618`); three are longer (`0xA601` 366 bytes, `0xA613` 431, `0xA615` 341) and have not been read yet; they fit the 432-byte cap; `0xA606` was challenged and then lost, `0x6104` was never answered, and `0x6105` answered status 7 with length 0, twice and with no other transfer open, which the probe reports as an empty object. With the pause, 71 of 82 block requests (87 %) were answered on the first try. The objects read in full ran from 3 to 247 bytes. |
-| `register_00` / `register_01` (`0x20`, read) | `register_00` swept 0x00–0x4F on an Atlantic Calypso Connecté water heater ([issue #198](https://github.com/laberning/home_io_control/issues/198)), `register_01` 0x00–0x3F on an Atlantic Adelis towel dryer ([issue #202](https://github.com/laberning/home_io_control/issues/202)). On both, a register the device lacks answers with an empty value. Record every answer per register, and retry silent ones closer. |
+| `register_00` / `register_01` (`0x20`, read) | `register_00` swept 0x00–0x4F on an Atlantic Calypso Connecté water heater ([issue #198](https://github.com/laberning/home_io_control/issues/198)), `register_01` 0x00–0x3F on an Atlantic Adelis towel dryer ([issue #202](https://github.com/laberning/home_io_control/issues/202)). On both, a register the device lacks can answer with an empty value; the Adelis also repeated the value read before it, see [Reading registers](#reading-registers). Record every answer per register, and retry silent ones closer. |
 | `general_info3` (`0x58`) | Dimmer answered a real `0x59`; a Somfy awning and a Velux window both replied `ERROR_RESP` result `0x08` (`COMMAND_UNKNOWN`: the device does not implement the command). Device-dependent. |
 | `private2` / `private2_short` (`0x0C`), index = modifier | `0x0D` reply; the main value is a stored parameter, not a live reading, and `D4 00` in its place means no stored value. Byte-identical day vs night across 17 solar devices, and byte-identical between two window positions on a Velux window — its short form at modifier `0x03` read back the stored ventilation position (`BA 00`). The Sunea awning's short form at index `0x00` returned its stored favourite position. See "Reading a `private2` / `private2_short` reply" below. |
 | `status_mp_fp` | Unauthenticated, answered with a `0x04` and no challenge. A reply heard from a window: `04 2D 60 00 00 80 00 00 00`. The main parameter is `00 00` for open and `C8 00` for closed, followed by `80 00 00 00`. Nothing is applied to the device record. |
@@ -261,7 +261,14 @@ data:
 
 A device that serves the register answers with a `0x21` that repeats `0C 60 <family> <index>` and then
 carries the value. The result prints those bytes after the header as `value: xx xx`, raw. A
-register the device does not have answers the same way with an empty value. No reply at all is a
+register the device does not have can answer the same way, either with an empty value or with the value
+of the register read before it. Two Adelis towel dryers repeated the clock of register `0x010F` for
+`0x0110` (corpus `atlantic_adelis_probe_register_01_sweep` and
+`atlantic_adelis_probe_register_01_sweep_drying`), and a Thermor Symphonik repeated whatever was read before for `0x0101` and
+`0x0110` ([issue #263](https://github.com/laberning/home_io_control/issues/263)). So check a value you
+want to rely on: read a register whose value you know first, such as `0x0102` (the highest setpoint, on a towel dryer), then the
+one in question, a few times in turn. In a sweep, the register read before is the neighbour one index lower,
+unless a background poll came in between. Do not rely on a value that only ever repeats the known one. No reply at all is a
 lost exchange, not a missing register: on a weak link whole runs of registers went unanswered and
 then answered with the board closer (issue #202), so retry those before you conclude anything. An
 error answer means the device does not serve that register at this address.
@@ -385,5 +392,5 @@ range in one gesture.
 
 - [Radio tuning](configuration/tuning.md) — the knobs to try before reaching for a probe
 - [Diagnostic entities](diagnostic-entities.md) — what the hub reports about a device without probing it
-- [Home Assistant actions](configuration/actions.md) — the other hub-level actions
+- [Hub actions](configuration/actions.md) — the other hub-level actions
 - [Supported devices](supported-devices.md) — where a probe result turns into a matrix row

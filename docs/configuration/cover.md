@@ -439,7 +439,11 @@ interior venetian blind keeps its tilt slider. No two-way device of either kind 
   has no "report your position" request that works from cold, so a cover reports `1.0` until the
   device says otherwise. Internally the hub uses `212.0` as its unknown-position marker, but that
   value never reaches the ESPHome `position` field, so a lambda can treat any value in `[0.0, 1.0]`
-  as valid. The OLED example configs show `--` and `Unknown` while the position is unknown.
+  as valid. The OLED of the V2 example config shows `100%` until then.
+- **Home Assistant disables the button that has nothing left to do.** It disables Open on a
+  fully open cover and Close on a fully closed one; a cover stopped in between offers both. Before the
+  first status reply the cover counts as fully open, so Open is disabled until then. A cover that only
+  opens and closes keeps both, see [Covers that only open and close](cover.md#covers-that-only-open-and-close).
 - **A failed command reverts the entity.** If a device is unreachable or refuses a command — a
   silent timeout or an explicit `LIMITATION_BY_WIND` alike — the entity returns to the last
   position the device reported and an idle state rather than staying mid-travel. A failed stop

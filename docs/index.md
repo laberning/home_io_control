@@ -9,7 +9,8 @@ IO-Homecontrol is the 868 MHz radio protocol behind the motorised shutters, blin
 window openers of Somfy, VELUX and SIMU, and behind the connected radiators and water heaters of
 Atlantic, Thermor and Sauter. Home IO Control turns an ESP32 with a
 LoRa radio into a controller for it: your devices appear in Home Assistant as native entities, with
-no vendor hub in between.
+no vendor hub in between. Home automation systems other than Home Assistant, such as FHEM, openHAB
+and ioBroker, can use the hub over MQTT: [Using the hub over MQTT](mqtt.md).
 
 VELUX products sold outside Europe speak the same protocol on 2.4 GHz. Support for them is
 experimental and needs a second board next to the ESP32:

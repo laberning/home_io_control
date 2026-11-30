@@ -373,6 +373,40 @@ TEST(HubOperations, APilotWireInterfaceIsSentNoStatusReadFromAnyEntryPoint) {
   esphome::test_scheduler::clear();
 }
 
+// A low-power device that is sent no status read is not woken for its name either (issue #228).
+TEST(HubOperations, ALowPowerPilotWireInterfaceIsNotAskedForItsNameAfterBoot) {
+  TestableComponent comp;
+  MockRadio radio;
+  auto *dev = make_pilot_wire_interface(comp, radio);
+  dev->low_power = true;
+
+  comp.queue_request_device_name("ABC123");
+  EXPECT_TRUE(comp.op_queue_.empty());
+}
+
+// Without low power the read costs no wake-up: the Atlantic heat pump, or an interface declared without it, is asked.
+TEST(HubOperations, ADeviceWithoutStatusReadThatNeedsNoWakeUpIsAskedForItsName) {
+  TestableComponent comp;
+  MockRadio radio;
+  auto *dev = make_pilot_wire_interface(comp, radio);
+  dev->low_power = false;
+
+  comp.queue_request_device_name("ABC123");
+  ASSERT_EQ(comp.op_queue_.size(), 1u);
+  EXPECT_EQ(comp.op_queue_.front().type, PendingOperationType::REQUEST_NAME);
+}
+
+// A battery device that does take status reads keeps its name read.
+TEST(HubOperations, ALowPowerCoverIsAskedForItsName) {
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  comp.get_device("ABC123")->low_power = true;
+
+  comp.queue_request_device_name("ABC123");
+  EXPECT_EQ(comp.op_queue_.size(), 1u);
+}
+
 TEST(HubOperations, ALevelCommandStillReachesAPilotWireInterfaceWithNoReadBackAfterIt) {
   esphome::test_clock::ManualClock clock{200000};
   TestableComponent comp;

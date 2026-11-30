@@ -484,7 +484,7 @@ TEST(Exchange, UnconfirmedExecuteIsNotResentToADeviceKnownToLeaveItUnanswered) {
 }
 
 TEST(Exchange, UnconfirmedExecuteIsResentOnceToADeviceNothingIsKnownAboutYet) {
-  // ADR 0137: the first command after a reboot. Two of six motors in a schedule's burst challenged, never
+  // ADR 0139: the first command after a reboot. Two of six motors in a schedule's burst challenged, never
   // replied and never moved, because nothing had told the hub yet that they normally confirm.
   ResendRig rig;
   rig.confirms = false;

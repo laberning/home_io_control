@@ -140,7 +140,7 @@ TEST(Decisions, TargetEvidenceCarriesTheDeviceStamps) {
 }
 
 TEST(Decisions, AnUnknownOrConfirmingTargetMayConfirmAnExecute) {
-  // ADR 0137: the first command after a reboot gets the re-send too. Only a device that has left an EXECUTE
+  // ADR 0139: the first command after a reboot gets the re-send too. Only a device that has left an EXECUTE
   // unanswered without ever confirming one, or a destination with no record, does not.
   decisions::TargetEvidence ev{};
   EXPECT_TRUE(decisions::execute_target_may_confirm(true, ev)) << "nothing learned since boot";

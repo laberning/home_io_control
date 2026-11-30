@@ -1,6 +1,6 @@
-# ADR 0137: The first unconfirmed movement command after a reboot is re-sent too
+# ADR 0139: The first unconfirmed movement command after a reboot is re-sent too
 
-<!-- doxygen-label: adr0137 -->
+<!-- doxygen-label: adr0139 -->
 
 **Status:** Proposed, amends [ADR 0043](0043-an-unconfirmed-movement-command-is-resent-once-to-a-device-that-normally-confirms.md) · **Recorded:** 2026-11
 
@@ -43,7 +43,7 @@ power cut rebooted the hub, and nobody watches the shutters when it runs.
 - **Only an unanswered re-send marks the device** (`detail::record_exchange_outcome()`):
   `left_execute_unanswered` is set when the device is not known to confirm and the exchange sent its EXECUTE
   again (`ExchangeEngine::DebugInfo::execute_resent`) and still ended unconfirmed. It gets no re-send from then
-  on, as before ADR 0137. An EXECUTE that had no re-send marks nothing: a favourite or vent command is never
+  on, as before ADR 0139. An EXECUTE that had no re-send marks nothing: a favourite or vent command is never
   repeated, and a re-send can be skipped when it does not fit the exchange budget. One lost reply there says
   nothing about the device and must not take the protection away from its next movement.
 - **A reply wins.** Once the device closes an EXECUTE exchange, `confirms_execute` is set and the device gets

@@ -5,7 +5,8 @@
 ## Defines the top-level ``home_io_control:`` schema (CONFIG_SCHEMA, FINAL_VALIDATE_SCHEMA)
 ## and the hub's to_code(). The parts it composes live in leaf modules that never import
 ## this file: hub_names.py (YAML keys, C++ handles), hub_validators.py (option tables and
-## field validators), oneway_controllers.py, hub_entities.py and lr1121_update_codegen.py.
+## field validators), hub_automations.py (the management actions and the two triggers as ESPHome automations),
+## oneway_controllers.py, hub_entities.py and lr1121_update_codegen.py.
 ## ESPHome requires the component's schema, to_code() and metadata to live here.
 
 import esphome.codegen as cg
@@ -80,6 +81,7 @@ from .oneway_controllers import (
     oneway_controller_expression,
 )
 from .final_validation import final_validate
+from .hub_automations import trigger_schema_entries, triggers_to_code
 from .hub_entities import (
     create_device_event_sensor,
     create_discover_and_pair_button,
@@ -109,7 +111,6 @@ from .hub_validators import (  # noqa: F401
     validate_status_poll_interval,
 )
 
-DEPENDENCIES = ["api"]
 # spi: the hub is an SPIDevice whatever its radio; loading it here (not requiring it) lets a
 # `radio_type: bridle` config have no spi: bus.
 AUTO_LOAD = [
@@ -180,6 +181,8 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_DIAGNOSTIC_PROBES, default=False): cv.boolean,
             cv.Optional(CONF_LR1121_FIRMWARE_UPDATE): LR1121_FIRMWARE_UPDATE_SCHEMA,
             cv.Optional(tuning_module.CONF_TUNING): tuning_module.TUNING_CONFIG_SCHEMA,
+            # on_action_result: and on_sender_event: (hub_automations.py)
+            **trigger_schema_entries(),
         }
     )
     .extend(cv.COMPONENT_SCHEMA)
@@ -221,15 +224,24 @@ async def _bridle_to_code(config, var):
         cg.add(var.set_tx_power_dbm(config[CONF_TX_POWER]))
 
 
-async def to_code(config):
-    # Hub-level management actions and result events are compiled behind native API
-    # feature flags. Home IO Control enables the required compile-time switches here
-    # so users only need a normal `api:` block in YAML.
-    # ESPHome 2026.x additionally gates user-defined actions behind
-    # USE_API_USER_DEFINED_ACTIONS.
+def _define_native_api_flags():
+    """Set the native API build flags the hub's link needs, when `api:` is in the configuration.
+
+    The management actions and the two events (native_api_link.cpp) are compiled behind these flags, so users need
+    only a normal `api:` block, and a configuration without one builds without the native API (ADR 0137).
+    ESPHome 2026.x additionally gates user-defined actions behind USE_API_USER_DEFINED_ACTIONS. Whether `api:` is
+    there is read from CORE.loaded_integrations, which validation fills for the whole configuration before any
+    to_code() runs, so the answer does not depend on whether the api component's own to_code() ran first.
+    """
+    if "api" not in CORE.loaded_integrations:
+        return
     cg.add_define("USE_API_USER_DEFINED_ACTIONS")
     cg.add_define("USE_API_CUSTOM_SERVICES")
     cg.add_define("USE_API_HOMEASSISTANT_SERVICES")
+
+
+async def to_code(config):
+    _define_native_api_flags()
 
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
@@ -326,6 +338,8 @@ async def to_code(config):
 
     if CONF_LR1121_FIRMWARE_UPDATE in config:
         await create_lr1121_firmware_update(config, var)
+
+    await triggers_to_code(config, var)
 
     if tuning_module.CONF_TUNING in config:
         await tuning_module.to_code(

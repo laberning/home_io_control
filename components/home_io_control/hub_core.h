@@ -28,7 +28,6 @@
 #include "esphome/core/component.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
-#include "esphome/components/api/custom_api_device.h"
 #include "esphome/components/spi/spi.h"
 #include "proto_codecs.h"
 #include "proto_device_kinds.h"
@@ -49,7 +48,9 @@
 #include "operation_queue.h"
 #include "exchange_engine.h"
 #include "pairing_engine.h"
+#include "hub_events.h"
 #include "management_actions.h"
+#include "native_api_link.h"
 #include "heater_controller.h"
 #include "transfer_reader.h"
 #include "hub_ports.h"
@@ -112,7 +113,6 @@ static constexpr uint32_t PAIRING_STALE_PRESS_MS = 1000;
 /// entity platforms reach the hub only through them.
 /// @ingroup hioc_hub
 class IOHomeControlComponent : public Component,
-                               public api::CustomAPIDevice,
                                public spi::SPIDevice<spi::BIT_ORDER_MSB_FIRST, spi::CLOCK_POLARITY_LOW,
                                                      spi::CLOCK_PHASE_LEADING, spi::DATA_RATE_8MHZ>,
                                public SpiAccess,
@@ -128,7 +128,9 @@ class IOHomeControlComponent : public Component,
       : exchange_engine_(&radio_, node_id_, system_key_, &tuning_),
         pairing_engine_(&radio_, node_id_, system_key_, &tuning_, exchange_engine_, registry_, pairing_telemetry_,
                         oneway_receiver_.recent_pairing_sighting()),
-        management_actions_(node_id_, system_key_, &tuning_, exchange_engine_, registry_, &initialized_, this),
+        management_actions_(node_id_, system_key_, &tuning_, exchange_engine_, registry_, &initialized_, hub_events_,
+                            this),
+        native_api_link_(management_actions_, hub_events_),
         heater_controller_(node_id_, &initialized_, &radio_, registry_, poll_policy_, exchange_engine_,
                            this->make_heater_controller_hub_()),
         transfer_reader_(node_id_, TRANSFER_RECIPES, this->make_transfer_reader_hub_()),
@@ -591,6 +593,9 @@ class IOHomeControlComponent : public Component,
   /// @brief Whether diagnostic probes are enabled for this build.
   [[nodiscard]] bool diagnostic_probes_enabled() const { return this->diagnostic_probes_enabled_; }
 
+  /// @brief Whether a blocking radio exchange is running right now (a management action must not start another).
+  [[nodiscard]] bool radio_exchange_in_progress() const { return this->busy_; }
+
   // --- Device management (called by platform entities during setup) ---
   /// Add a device to the registry by device ID only (undeclared/legacy path).
   /// Type, subtype and optimistic_state default to UNKNOWN / 0 / true, with no overrides; use the
@@ -832,7 +837,8 @@ class IOHomeControlComponent : public Component,
   /// 1W activity).
   /// @param key Key of the schedule entry (device and reading), as the DEVICE_READING policy holds it.
   void queue_request_device_reading(const std::string &key);
-  /// Queue an async device-name request; returns immediately, executed in loop().
+  /// Queue an async device-name request; returns immediately, executed in loop(). Drops the request for a device the
+  /// hub does not read the name of after boot (detail::device_reads_name_after_boot()).
   /// @param device_id Target device ID.
   void queue_request_device_name(const std::string &device_id) override;
   /// Queue a pairing operation; executed in loop() when radio idle.
@@ -842,22 +848,26 @@ class IOHomeControlComponent : public Component,
   /// device has usually left its pairing mode.
   void queue_discover_and_pair() override;
   /// @brief Entry point for the "Scan Paired Devices" button: run the roll-call and publish its
-  /// report to the log and the Home Assistant result event, exactly as the native API action does.
+  /// report to the log and the result event, exactly as the `scan_paired_devices` action does (it starts through
+  /// ManagementActions::run()).
   ///
   /// Deliberately not queued through OperationQueue, unlike queue_discover_and_pair(): the
   /// roll-call has no priority, coalescing or dedup semantics to preserve, and it already runs
-  /// this way from the native API action. What it *is* guarded on is `busy_` — a button, unlike an
-  /// API action, is also reachable from an ESPHome automation, which can fire from inside a
-  /// blocking exchange (an entity callback -> on_value: -> button.press: chain) and would
-  /// otherwise re-enter ExchangeEngine mid-exchange. See ADR 0013 for why one blocking radio
-  /// operation at a time is the whole concurrency model. A press while `busy_` still fires the
-  /// log/event pair (a failed result), matching every other rejected management action rather
-  /// than going silent.
+  /// this way from the native API action. A press is reachable from an ESPHome automation, which can fire
+  /// from inside a blocking exchange (an entity callback -> on_value: -> button.press: chain) and would
+  /// otherwise re-enter ExchangeEngine mid-exchange; ManagementActions::run() refuses every action while
+  /// the hub is in an exchange, so such a press publishes a failed result like every other rejected
+  /// management action rather than going silent. See ADR 0013 for why one blocking radio operation at a
+  /// time is the whole concurrency model.
   ///
   /// Blocks the ESPHome loop for up to roughly 6 × `pairing_discovery_wait_ms` (both power-class
   /// passes, three channels each; fewer if `scan_power_classes` narrows the sweep) and will log the
   /// "operation took a long time" warning, same as the action — see docs/pairing.md.
   void trigger_scan_paired_devices() override;
+  /// Start a management action by name (HubControlPort): ManagementActions::run().
+  void run_management_action(const std::string &name, const std::vector<std::string> &args) override;
+  /// Attach a listener to the hub's event exit (HubControlPort).
+  void add_event_listener(HubEventListener &listener) override { this->hub_events_.add_listener(listener); }
   /// Async form of set_light_position() that keeps radio work serialized on the main loop.
   /// queue_set_light_state() is a thin binary-position wrapper around this.
   /// @param device_id Target device ID.
@@ -916,6 +926,20 @@ class IOHomeControlComponent : public Component,
   /// @param preamble Preamble length in bytes (e.g. `SHORT_PREAMBLE`, or a
   ///        tuning-configured duration such as `start_preamble_ms`, converted to bytes).
   bool transmit_frame_(const IoFrame &frame, uint32_t freq, uint16_t preamble);
+  /// @brief Run @p work with busy_ held, then restore busy_ to what it was.
+  /// @details For radio work that runs outside send_and_receive_() and the pairing wrappers: the answer to a
+  ///          device's status report (its challenge wait and acknowledgements) and the key-extraction responder's
+  ///          sends and listen slices. ManagementActions::run() refuses an action while busy_ is set, so an
+  ///          automation fired from inside that work (by a log line it writes) cannot start an exchange inside it.
+  ///          Restores rather than clears, so a caller that already holds busy_ (a 1W burst) keeps it.
+  /// @param work Callable that does the radio work; its result is returned.
+  template<typename F> auto with_busy_(F &&work) {
+    const bool was_busy = this->busy_;
+    this->busy_ = true;
+    auto result = work();
+    this->busy_ = was_busy;
+    return result;
+  }
   /// Main request/response exchange with retry and automatic authentication. Every exchange ends
   /// with StatusPollPolicy::on_exchange_ended(), so it moves an open catch-up burst's read out
   /// (ADR 0080).
@@ -1140,8 +1164,8 @@ class IOHomeControlComponent : public Component,
   /// @param info Already-decoded 1W frame info (see decode_1w_frame()).
   /// @param src_id Source node ID of the frame as a hexadecimal string.
   void notify_oneway_press_subscribers_(const OneWayFrameInfo &info, const std::string &src_id);
-  /// Fire the sender HA event for a decoded 1W frame, if the sender is exposed.
-  /// DEBUG-logs the reason when it does not fire (API disconnected / sender not exposed) so a
+  /// Emit the sender event (HubEvents) for a decoded 1W frame, if a listener wants it and the sender is exposed.
+  /// DEBUG-logs the reason when it does not fire (no client connected / sender not exposed) so a
   /// live log capture can distinguish "never reached this check" from "reached it and skipped".
   /// @param info Already-decoded 1W frame info (see decode_1w_frame()).
   /// @param linked True if the sender is linked to at least one registered device.
@@ -1401,9 +1425,9 @@ class IOHomeControlComponent : public Component,
   /// @param chip_name The chip's name for the start-up log line.
   void start_initialized_radio_(const char *chip_name);
 
-  // --- Management actions (the native API calls management_actions_ directly) ---
-  /// Register hub-level Home Assistant actions; called from setup().
-  void register_management_actions_() { this->management_actions_.register_actions(); }
+  // --- Management actions (offered to users by the link, started through ManagementActions::run()) ---
+  /// Offer the management actions to Home Assistant, or log once that they are not available; called from setup().
+  void register_management_actions_() { this->native_api_link_.register_actions(); }
 
   // --- Frequency hopping ---
   void hop_frequency_();
@@ -1559,10 +1583,16 @@ class IOHomeControlComponent : public Component,
   /// and sender allowlist. Declared before pairing_engine_, which holds a reference to its sighting, so
   /// member-init order matches the initializer list.
   OneWayReceiver oneway_receiver_;
-  ExchangeEngine exchange_engine_;        ///< Owns all authenticated exchange and LBT/hop logic.
-  PairingEngine pairing_engine_;          ///< Owns the three-phase device pairing flow.
+  ExchangeEngine exchange_engine_;  ///< Owns all authenticated exchange and LBT/hop logic.
+  PairingEngine pairing_engine_;    ///< Owns the three-phase device pairing flow.
+  /// The exit for an action result and a remote press (ADR 0137). Declared before the collaborators that emit through
+  /// it and the link that listens, so member-init order matches the initializer list.
+  HubEvents hub_events_;
   ManagementActions management_actions_;  ///< Owns rename, identify, force-open, scan_paired_devices, and other
-                                          ///< hub-level HA actions.
+                                          ///< hub-level actions, and the one function that starts them.
+  /// The only code that names the native API: offers management_actions_ to Home Assistant and sends hub_events_ to
+  /// it. Empty in a build without `api:`.
+  NativeApiLink native_api_link_;
   /// Owns the heater and water heater writes and register reads (ADR 0083). Declared after registry_, radio_,
   /// initialized_, node_id_ and exchange_engine_, which it references, so member-init order matches the
   /// initializer list.

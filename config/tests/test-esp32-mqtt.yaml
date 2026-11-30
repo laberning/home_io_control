@@ -1,0 +1,9 @@
+# ESP32 ESP-IDF test configuration with `mqtt:` next to `api:`, as a user of another home automation system
+# (FHEM, openHAB, ioBroker) runs the hub next to Home Assistant. It is test-esp32-mqtt-no-api.yaml with `api:` added;
+# that file carries the hub block and the reasons for it.
+substitutions:
+  device_name: test-esp32-mqtt
+
+<<: !include test-esp32-mqtt-no-api.yaml
+
+api:

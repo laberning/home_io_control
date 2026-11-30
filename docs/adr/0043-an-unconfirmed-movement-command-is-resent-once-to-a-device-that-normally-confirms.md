@@ -8,7 +8,7 @@ Amended by [ADR 0073](0073-a-read-plans-its-attempts-and-an-attempt-must-fit-the
 (the re-send gap is the total wait before the re-send) and by
 [ADR 0075](0075-commands-and-the-key-pull-take-the-attempt-plan-and-early-attempts-listen-short.md)
 (every other challenged request is capped at three attempts in all).
-Amended by [ADR 0137](0137-the-first-unconfirmed-movement-command-after-a-reboot-is-re-sent-too.md)
+Amended by [ADR 0139](0139-the-first-unconfirmed-movement-command-after-a-reboot-is-re-sent-too.md)
 (a device nothing is known about since boot gets the re-send too).
 
 ## Context

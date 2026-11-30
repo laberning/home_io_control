@@ -1,7 +1,7 @@
 # ADR 0006: Hub-level admin operations as native API actions, not permanent entities
 <!-- doxygen-label: adr0006 -->
 
-**Status:** Accepted · **Recorded:** 2026-08
+**Status:** Accepted, amended by [ADR 0137](0137-the-native-api-is-an-optional-link-behind-one-collaborator.md) and [ADR 0138](0138-actions-and-events-are-also-reached-from-the-devices-own-automations.md) · **Recorded:** 2026-08
 
 ## Context
 

@@ -51,14 +51,19 @@ the key out otherwise.
 ### Feather stack
 
 This kit is the design of [maser228](https://github.com/maser228), who runs it with real VELUX blinds; thank you.
-It is two Adafruit Feathers stacked on each other: a Feather ESP32-S3 (the version with the PCB antenna) as the hub
-and a Feather nRF52840 Express as the co-processor.
+It is two Adafruit Feathers stacked on each other: a Feather ESP32-S3 as the hub and a Feather nRF52840 Express as
+the co-processor. Take the Feather ESP32-S3 with the PCB antenna; the build in the photos has the version with a
+connector for a remote antenna.
 
 ![The Feather stack from above: the Feather nRF52840 Express sits on top of the Feather ESP32-S3](images/feather_stack_top.jpg)
 
 ![The Feather stack from the side: header pins at both ends join the two boards](images/feather_stack_side.jpg)
 
 Photos by maser228. Only the header pins the stack needs are soldered.
+
+If stacking covers the buttons of one board, cover those of the hub: ESPHome updates it over USB or over the air
+without a button, while flashing the co-processor takes its reset button. With plain wires in place of header pins
+you can open the stack instead.
 
 The stack joins the pins that sit at the same header position, which is all this kit needs:
 

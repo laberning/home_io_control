@@ -418,7 +418,7 @@ struct TargetEvidence {
           dev.moving_until_ms,         dev.last_status,  dev.left_execute_unanswered};
 }
 
-/// Whether an unconfirmed CMD_EXECUTE to this target may be the anomaly a re-send repairs (ADR 0043, ADR 0137).
+/// Whether an unconfirmed CMD_EXECUTE to this target may be the anomaly a re-send repairs (ADR 0043, ADR 0139).
 ///
 /// True for a device that has closed an EXECUTE exchange with a reply before, and for one the hub knows nothing
 /// about yet: neither a reply nor an unanswered exchange since boot. The second case is the first command after

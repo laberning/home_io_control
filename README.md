@@ -11,7 +11,9 @@ radio protocol of Somfy, VELUX, SIMU, Atlantic, Thermor, Sauter and other manufa
 868 MHz in Europe and, for VELUX products sold elsewhere, on 2.4 GHz.
 Flash an ESP32 with a LoRa radio and it talks to your devices directly — locally, over the air,
 with no vendor gateway and no cloud. Shutters, awnings, windows, lights, heaters and water heaters
-appear in Home Assistant as native entities, with the state the device itself reports.
+appear in Home Assistant as native entities, with the state the device itself reports. Home
+automation systems other than Home Assistant, such as FHEM, openHAB and ioBroker, can use the hub
+over MQTT: [Using the hub over MQTT](docs/mqtt.md).
 
 ## What you need
 

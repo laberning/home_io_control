@@ -33,8 +33,10 @@ battery sensors a cover gets with `battery: true`
 
 The name stored inside the actuator, the one the vendor's own app shows. The hub reads it once at
 boot; a device that does not support the request keeps an empty name, and a failed request never
-affects control or status. To change the stored name, use the `rename_device` action
-([Home Assistant actions](configuration/actions.md#rename_device)), which reads the name back
+affects control or status. A `low_power` device that is sent no status read (the
+[pilot-wire interface](devices/thermor-pilot-wire-interface.md)) is not asked, because the read would
+cost a long wake-up at every boot. To change the stored name, use the `rename_device` action
+([Hub actions](configuration/actions.md#rename_device)), which reads the name back
 afterwards so this sensor stays correct.
 
 ## Active Issue

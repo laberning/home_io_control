@@ -115,8 +115,8 @@ CONF_DIMMABLE = "dimmable"
 CONF_ON_DURATION = "on_duration"
 CONF_OFF_DURATION = "off_duration"
 CONF_SET_POSITION = "set_position"
-# Injected at schema time, never user-supplied: the generated buttons' IDs and the identity's
-# diagnostic sensor ID (ADR 0009).
+# Injected at schema time, never user-supplied: the generated buttons' IDs (one dict per command, see
+# oneway_controllers._inject_identity_entity_ids()) and the identity's diagnostic sensor ID (ADR 0009).
 CONF_BUTTON_IDS = "button_ids"
 CONF_LAST_COMMAND_SENSOR_ID = "last_command_sensor_id"
 CONF_COVER_ENTITY_ID = "cover_entity_id"

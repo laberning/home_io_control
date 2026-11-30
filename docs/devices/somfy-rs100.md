@@ -15,7 +15,7 @@ stalls, and one motor has refused two-way altogether.
 |---|---|
 | Open, close, stop | ✅ Confirmed |
 | Position feedback | ✅ Confirmed |
-| Mains motor without `low_power:` | ✅ Confirmed on five RS100 IO |
+| Mains motor without `low_power:` | ✅ Confirmed on seven RS100 IO |
 | Discover & Pair | ⚠️ Partial — often first try; the key exchange can stall and need a retry |
 | Status poll while driven by another hub | 🔍 Captured, from a KIG 300 installation |
 | Battery level (`battery: true`) | ⚠️ Coarse level only (full / normal / low); only `full` observed so far |
@@ -30,6 +30,10 @@ worked; the corpus holds a successful retry and a stalled transfer side by side.
 
 If it will not pair after several attempts and the motor has ever belonged to a hub you still own,
 switch to [key extraction](../key-extraction.md).
+
+**A mains RS100 IO that only knows its one-way remote pairs with Discover & Pair.** One paired on the
+first attempt on a Heemol LoRa V3 / SX1262: a single PROG hold on its Situo, released at the first jog,
+then Discover & Pair (issue #274). Leave `low_power:` off.
 
 **A motor a TaHoma holds can also be paired by address.** One mains RS100 IO that held a TaHoma's key
 answered no discovery, with its learn window open or not. It took a key pushed directly to its
@@ -103,9 +107,9 @@ io's answers to the sun level and battery level requests (`somfy_rs100_probe_sub
 
 Five mains RS100 IO roller shutters on a LilyGO T-Beam v1.2 / SX1276 cover the always-alive rows
 (pull request #258); two more run on a Heltec V3 / SX1262 with linked remotes, no `low_power:` and a
-2 s status poll (issue #261).
+2 s status poll (issue #261), and one on a Heemol LoRa V3 / SX1262 (issue #274).
 
-Field reports: issues #16, #45, #156, #187 and #261.
+Field reports: issues #16, #45, #156, #187, #261 and #274.
 
 ## See also
 

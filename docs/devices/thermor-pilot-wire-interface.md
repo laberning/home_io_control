@@ -86,7 +86,8 @@ with it, and in an earlier run without it the interface answered only on the fif
   counter rises. The heater's level changes each time all the same.
 - **The hub never reads the interface's status.** The status carries no level, and the interface
   answered about one read in a hundred, each after a long wake-up (issue #228). So the hub sends it
-  commands only, and `status_poll_interval` has no effect on this entry.
+  commands only, and `status_poll_interval` has no effect on this entry. It does not ask for the stored
+  name at boot either, so the Device Name sensor stays empty.
 - **A command is sometimes not heard.** Now and then the interface does not answer at all and the card
   keeps the previous state. Send the command again; a command can take two or three sends.
 - **Comfort -1 and Comfort -2 can take a few minutes** to show on the heater's display.
