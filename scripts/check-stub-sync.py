@@ -132,6 +132,19 @@ ROWS = (
         "Climate",
         methods=("control", "traits", "publish_state"),
     ),
+    Row(
+        "components/uart/uart.h",
+        "components/uart/uart_component.h",
+        "UARTComponent",
+        methods=("write_array", "read_array", "available", "flush"),
+    ),
+    Row(
+        "components/uart/uart.h",
+        "components/uart/uart.h",
+        "UARTDevice",
+        methods=("set_uart_parent", "write_array", "read_array", "available", "flush"),
+        members=("parent_",),
+    ),
     Row("components/fan/fan.h", "components/fan/fan.h", "Fan", methods=("control", "get_traits", "publish_state")),
     Row(
         "components/water_heater/water_heater.h",
@@ -198,6 +211,10 @@ ALLOWED_DEVIATIONS = {
     ("Component", "void mark_failed(const char *)"): (
         "ESPHome takes `const LogString *` (LOG_STR()); on host LOG_STR() resolves to a plain string, "
         "so the stub takes that instead of modelling the PROGMEM plumbing"
+    ),
+    ("LightState", "bool is_transformer_active()"): (
+        "ESPHome before 2026.9 declares it without const and the component still builds there; the "
+        "non-const stub makes the host build fail on a call through a const LightState (issue #74)"
     ),
 }
 

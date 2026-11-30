@@ -3,7 +3,7 @@ substitutions:
   device_friendly_name: Home IO Control WiFi LoRa32 V4.3
 
 ## Home IO Control test config for Heltec WiFi LoRa 32 V4.3 (ESP32-S3 + SX1262 + KCT8103L FEM)
-## Neither V4 revision is hardware-validated yet — see docs/hardware.md#board-notes.
+## Validated against real IO-Homecontrol devices — see docs/hardware.md#boards-tested-in-this-project.
 
 esphome:
   name: ${device_name}

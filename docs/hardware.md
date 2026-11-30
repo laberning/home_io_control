@@ -1,5 +1,9 @@
-# Hardware
+# Hardware for 868 MHz
 <!-- doxygen-label: hardware -->
+
+This page is for IO-Homecontrol devices on 868 MHz: everything sold in Europe. VELUX products sold
+outside Europe use 2.4 GHz, and no board on this page reaches them: see
+[Hardware for 2.4 GHz](hardware-2-4-ghz.md).
 
 You need an **ESP32 board with an SX1276, SX1262, or LR1121 radio module** operating at 868 MHz.
 This page covers which board to buy, what each one needs in YAML, and the pins the component
@@ -13,8 +17,10 @@ Reasons why it is the easiest first build:
 
 - It is the board this project is developed and tested on most, so support is well tested.
 - It is widely stocked and inexpensive.
-- The on-board OLED gives you a status display without extra wiring, see the shipped example
-  config on how to drive it.
+- The on-board OLED gives you a status display without extra wiring. The V3 example config has no
+  display block; the
+  [V2 example](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v2.yaml)
+  has one you can adapt to the V3's pins, including the pin that switches the display's supply (Vext).
 - You can get a nice case for it, which makes the whole device look very clean.
 
 Its full pin block, with the two settings the SX1262 needs beyond the pins:
@@ -67,7 +73,7 @@ LilyGO T3-S3 LR1121 are the boards the project is developed on.
 | Board | Radio | `spi:` pins | `home_io_control:` pins | Settings and example config |
 |-------|-------|-------------|-------------------------|-----------------------------|
 | Heltec WiFi LoRa32 v2 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 14`, `dio0_pin: 26` | [heltec-wifi-lora-32-v2.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v2.yaml), a cover example with OLED status display |
-| Heltec WiFi LoRa32 V3 / V3.2 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`. [heltec-wifi-lora-32-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v3.yaml), a cover example with OLED status display |
+| Heltec WiFi LoRa32 V3 / V3.2 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`. [heltec-wifi-lora-32-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v3.yaml), a cover example |
 | Heltec Wireless Stick Lite V3.1 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`. Same pins as the V3 |
 | Heltec WiFi LoRa32 V4.3 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`, `fem: kct8103l` and the FEM pins; also covers the `heltec_v4_r8` variant. [heltec-wifi-lora-32-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v4-3.yaml) |
 | LilyGO T3-S3 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 6`, `miso_pin: 3` | `cs_pin: 7`, `rst_pin: 8`, `dio0_pin: 9` | |
@@ -80,7 +86,7 @@ Someone running the board says it works. It has not been tested here.
 | Board | Radio | `spi:` pins | `home_io_control:` pins | Settings | Report |
 |-------|-------|-------------|-------------------------|----------|--------|
 | Heltec WiFi LoRa32 V4.2 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`, `fem: gc1109` and the FEM pins. [heltec-wifi-lora-32-v4-2.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v4-2.yaml) | 1W only: a VELUX FSC solar pleated blind (issue #74) |
-| Heemol LoRa V3 (a Heltec V3 clone, ESP32-S3) | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`. Same pins as the Heltec V3 | Two Sauter Alutu towel dryers, two-way (issue #262) |
+| Heemol LoRa V3 (a Heltec V3 clone, ESP32-S3) | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`. Same pins as the Heltec V3 | Two Sauter Alutu towel dryers, two-way (issue #262); a Somfy RS100 IO roller shutter, two-way (issue #274). See the notes below |
 | Heltec Wireless Paper V1.2 | SX1262 | Not reported | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V` | 1W only: two VELUX roof windows (issue #249) |
 | LilyGO T-ETH-Elite (ESP32-S3) + LoRa shield SX1276 | SX1276 | `clk_pin: 10`, `mosi_pin: 11`, `miso_pin: 9` | `cs_pin: 40`, `rst_pin: 46`, `dio0_pin: 8` | See the notes below | Key extraction from a VELUX KLF 200 (issue #195) |
 | LilyGO LoRa32 V1.3 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 14`, `dio0_pin: 26` | | |
@@ -96,6 +102,9 @@ yet. Notes on single boards:
 - **Heltec WiFi LoRa32 V4.2:** its front-end module is a different part from the V4.3's, wired the
   other way round, so the V4.3 result does not carry over. Prefer the V3 or the V4.3 for a two-way
   setup until a report lands.
+- **Heemol LoRa V3:** its OLED needs the Vext supply (GPIO36, active low) on before the I2C bus starts.
+  The reporter of issue #274 drives GPIO36 low in an `on_boot` lambda at priority 1100; a `gpio` output
+  at priority 800 failed with I2C errors and a watchdog crash.
 - **Heltec Wireless Paper V1.2:** an ESP32-S3 with an e-paper display. The display driver is the
   reporter's own and not part of this project.
 - **LilyGO T-ETH-Elite:** an Ethernet board, with a W5500 on its own SPI bus that ESPHome's
@@ -119,8 +128,8 @@ yet. Notes on single boards:
 
 ### Untested pin mappings
 
-The GPIO mapping comes from vendor documentation and still needs a run against a real
-IO-Homecontrol device.
+The GPIO mapping comes from vendor documentation and still needs a run against a real IO-Homecontrol
+device.
 
 | Board | Radio | `spi:` pins | `home_io_control:` pins | Notes |
 |-------|-------|-------------|-------------------------|-------|
@@ -258,6 +267,7 @@ home_io_control:
 ## See also
 
 - [Getting started](getting-started.md) — flashing the board you just picked
+- [Hardware for 2.4 GHz](hardware-2-4-ghz.md) — the boards for VELUX products sold outside Europe
 - [Configuration reference](configuration/index.md) — every `home_io_control:` key, including the
   pin names above
 - [LR1121 firmware update](lr1121-firmware.md) — updating the radio firmware on an LR1121 board

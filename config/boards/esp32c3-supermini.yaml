@@ -1,0 +1,36 @@
+# Board pinout — ESP32-C3 SuperMini as a Bridle host (radio co-processor behind a UART).
+#
+# Single source of truth for this board's UART link. Consumed via `packages:` by
+# config/esp32c3-supermini-*.yaml. There is no SPI bus: the radio lives on the co-processor
+# and is spoken to with the Bridle protocol.
+#
+# Tested wiring: an ESP32-C3 SuperMini wired to a Seeed XIAO nRF52840 running Kite. tx_pin goes to the XIAO's pad D7
+# (its UART RX), rx_pin comes from pad D6 (its UART TX). The pins are chosen so that:
+#  * the logger runs on the native USB (USB_SERIAL_JTAG), leaving UART0 free for the co-processor link;
+#  * TX/RX are the board's default UART0 pins (GPIO21 = TX, GPIO20 = RX);
+#
+# No rst_pin: the optional reset wire to the XIAO's reset pad is not fitted on that build. To fit one, use a GPIO
+# that is not a strapping pin (GPIO2, GPIO8, GPIO9), GPIO10 for example, and add `rst_pin:` under home_io_control.
+#
+# baud_rate is the spec's 1 Mbaud. A co-processor built for another UART rate runs it (460800 or 921600 on
+# this 2.4 GHz band, which needs at least 460800); set the same rate here, or the host reports a co-processor that
+# never answers.
+
+esp32:
+  variant: esp32c3
+  framework:
+    type: esp-idf
+
+uart:
+  id: bridle_uart
+  tx_pin: 21
+  rx_pin: 20
+  baud_rate: 1000000
+  rx_buffer_size: 1024
+
+home_io_control:
+  radio_type: bridle
+  uart_id: bridle_uart
+  bridle_band: io_2g4
+  bridle_trace: true
+  tx_power: 4

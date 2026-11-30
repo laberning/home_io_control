@@ -13,6 +13,7 @@ fails — see [Getting your device added](#getting-your-device-added).
 | ⚠️ **Partial** | Some operations work and others reproducibly do not. The notes say which. |
 | 📣 **Reported** | A field report says it works. Not reproduced here, and no capture in the corpus. |
 | 🔍 **Traffic captured only** | Frames from this device are decoded in the corpus, but this project has never controlled it. |
+| 🧪 **Experimental** | Worked on real devices in the first tests of the [2.4 GHz support](2-4-ghz.md), which is itself experimental. The notes name the capture; the behaviour without a capture was reported by the tester. |
 | ❌ **Unsupported** | Tried and failed. The cause is either understood or under investigation. |
 
 "Not recorded" in the Route column means the report does not say how the device got onto the hub.
@@ -41,14 +42,14 @@ match.
 |---|---|---|---|---|
 | **Sunea IO awning motor** | `vertical_exterior_awning` | ✅ Confirmed | Discover & Pair | 31 corpus captures, all three radios. Over 1W: open, close, stop and the one-way cover's slider (timed stop and position frame) confirmed on a bench run. [Somfy Sunea IO](devices/somfy-sunea-io.md) |
 | **Sunea IO 70/17**, **Sunea IO 40/17** | `roller_shutter` | ✅ Confirmed | Discover & Pair | [Somfy Sunea IO](devices/somfy-sunea-io.md) |
-| **MAESTRIA+ IO** | `roller_shutter` | ✅ Confirmed | Key extraction; Discover & Pair did not succeed | Heltec V3.2 / SX1262. [Somfy Sunea IO](devices/somfy-sunea-io.md) |
+| **MAESTRIA+ io** | The type the log prints: `vertical_exterior_awning` (awnings, zip screen) or `roller_shutter` | ✅ Confirmed | Discover & Pair where no two-way hub was involved; key extraction for one that was on a Connectivity Kit, where Discover & Pair did not succeed | Four motors paired on the first attempt on a Heltec V2 / SX1276: three awnings (issue #263) and a zip screen (issue #270). Position while moving (reported on the zip screen), and the position follows the original remote with `linked_remotes`; the remotes stay paired. `travel_speed` had no effect on the awnings, as on other Somfy motors ([Travel speed](configuration/cover.md#travel-speed)). Key extraction: Heltec V3.2 / SX1262, issue #103. [Somfy Sunea IO](devices/somfy-sunea-io.md) |
 | **Sunea IO screen** | `vertical_exterior_awning` | 🔍 Traffic captured only | — | Corpus `somfy_awning_exchange_priority_level_sx1276`, a query from a TaHoma Switch |
 | **Awning actuator (IO Vertical)** | `vertical_exterior_awning` | ✅ Confirmed | Discover & Pair | Discovery only. Corpus `somfy_awning_discovery_lab_response` |
 | **Horizontal awning** (two units) | `horizontal_awning` | ✅ Confirmed | Discover & Pair | Direction is inverted automatically. Corpus `somfy_awning_discovery_spe_paired_rollcall` |
 | **Sunilus IO 50/12** | `roller_shutter` | ✅ Confirmed | Discover & Pair | Corpus `somfy_sunilus_pairing_key_transfer_rejected_error` |
 | **OXIMO io**, **OXIMO 50 io** (wired) roller shutter motors | `roller_shutter` | ✅ Confirmed | Two-way pairing | Open, close, stop, position. Two motors on one Heltec V2 / SX1276 hub, issue #178. The OXIMO 50 io advertises a 5 ms turnaround and drops the exchange when the hub answers its challenge even 5 ms late |
 | **Oximo 40 Solar tubular motor** | `roller_shutter` | 🔍 Traffic captured only | — | `low_power: true`. Corpus `somfy_oximo40_statuspoll_sx1262`, issue #45 |
-| **RS100 IO** (mains) | `roller_shutter` | ✅ Confirmed | [Pairing by address](pairing.md#pairing-a-device-by-address); Discover & Pair got no answer | No `low_power:`, and a short `status_poll_interval`. Five motors on a LilyGO T-Beam v1.2 / SX1276, [pull request #258](https://github.com/laberning/home_io_control/pull/258); two more on a Heltec V3 / SX1262 with linked remotes, issue #261. [Somfy RS100 IO](devices/somfy-rs100.md) |
+| **RS100 IO** (mains) | `roller_shutter` | ✅ Confirmed | Discover & Pair on a motor that only knows a one-way remote; [pairing by address](pairing.md#pairing-a-device-by-address) for one a TaHoma holds, where Discover & Pair got no answer | No `low_power:`, and a short `status_poll_interval`. Five motors on a LilyGO T-Beam v1.2 / SX1276, [pull request #258](https://github.com/laberning/home_io_control/pull/258); two more on a Heltec V3 / SX1262 with linked remotes, issue #261; one on a Heemol LoRa V3 / SX1262, paired with Discover & Pair on the first attempt, issue #274. [Somfy RS100 IO](devices/somfy-rs100.md) |
 | **RS100 Solar** | `vertical_exterior_awning` / `roller_shutter` | ⚠️ Partial | Discover & Pair; retry if the key exchange stalls | `low_power: true`. One motor runs on 1W only (issue #187). [Somfy RS100 IO](devices/somfy-rs100.md) |
 | **Sonesse 40 io** (interior blind motor) | `vertical_interior_blind` | 📣 Reported | Discover & Pair | Commands and status reads without a failed exchange in a logged session. Heltec V4.3, issue #196 |
 | **J406 IO shutter motor**, also "J406io Protect" | `exterior_venetian_blind` | ✅ Confirmed | Discover & Pair | Enumerates as `0x11`. Corpus `somfy_j406_discovery_1w_overheard` |
@@ -94,13 +95,25 @@ All VELUX rows are described on [VELUX INTEGRA and the KLR/KLF/KUX family](devic
 | **MSU 100100 5070WL solar awning screen** | `vertical_exterior_awning` | 📣 Reported | Not recorded | `low_power: true`. Open and close work; `stop` mid-travel is reported to work (one owner, issue #95); how reliably is not known yet |
 | **INTEGRA SOLAR blinds** | `vertical_interior_blind` | 📣 Reported | Not recorded | `low_power: true`. No capture |
 | **SML electric roller shutter** | `roller_shutter`, 1W or two-way | ✅ Confirmed over 1W (SX1276); 📣 Reported two-way (SX1262) | 1W enrollment, or Discover & Pair after Gear on its KLI 310 | [SML electric roller shutter](devices/velux-integra.md#sml-electric-roller-shutter), issues #17, #230. A one-way cover with a `timed` slider is reported on shutters behind a KUX 110 (issue #74) |
-| **Interior blinds behind a KLI 312** | `interior_venetian_blind`, 1W | ✅ Confirmed | 1W enrollment | Open, close, stop (SX1262). `low_power: true` and two `enrollment_classes`. Four more blinds on a Heltec V4.3 (issue #57); if one does not enroll, reset the blind and try again |
+| **Interior blinds behind a KLI 312** | `interior_venetian_blind`, 1W | ✅ Confirmed | 1W enrollment | Open, close, stop (SX1262). `low_power: true` and two `enrollment_classes` |
+| **DSL solar blackout blind** (MK04) | `vertical_interior_blind` | 📣 Reported | Discover & Pair after Gear on its KLI 312 | `low_power: true`, `battery: true`. Four blinds on a Heltec V4.3 / SX1262: position at the end of travel and battery level. One paired only after a full reset and pairing it with its KLI 312 again. Issue #57 |
 | **FSC solar pleated blind** (PK10) | 1W | 📣 Reported | 1W enrollment; Discover & Pair got no answer | Open, close, stop; a one-way cover with a `timed` slider showed 48 % for 50 %. Heltec V4.2, issue #74 |
 | **INTEGRA CVP roof window (060090)** behind a KLI 311 | `window_opener`, 1W | 📣 Reported | 1W enrollment; Discover & Pair got no answer | Enrollment only; commands afterwards not reported. Issue #249 |
 | **KUX 100 / PK03 / PK04 wired bridge** | Bridge | 🔍 Traffic captured only | — | 3 corpus captures of KLR 200 ↔ KUX 100 traffic |
 
 Devices behind an extracted VELUX key are often solar or battery powered. Scan Paired Devices
 reaches them without any setting; a directed command needs `low_power: true` on the device's entry.
+
+### VELUX on 2.4 GHz
+
+The 2.4 GHz variant needs a [co-processor board](2-4-ghz.md); the devices below are the ones tried so far. In every test the hub used a system key that was already known, so no pairing or key
+route through the hub has been tried on 2.4 GHz.
+
+| Device | Type | Status | Route | Notes |
+|---|---|---|---|---|
+| **VELUX skylight blind** | Not recorded | 🧪 Experimental | Key already known | Open, close, stop and position with the position reported back. Corpus `velux_skylight_blind_exchange_execute_answer_46ms_2g4` and `velux_skylight_blind_exchange_execute_answer_47ms_2g4` (an authenticated open, and the longest answer delay the blind accepts), `velux_skylight_blind_statuspoll_hub_request_resting_2g4` and `velux_skylight_blind_statuspoll_hub_request_setting_off_2g4` (the hub's status read) |
+| **KLR 200 remote** | Remote | 🔍 Traffic captured only | — | Drives the same blinds. Corpus `velux_klr200_exchange_execute_open_2g4`, `velux_klr200_probe_status_poll_timed_2g4` |
+| **KLF 200 gateway** | Hub | 🔍 Traffic captured only | — | Its traffic is in the corpus: `velux_klf200_probe_status_poll_timed_2g4` |
 
 ### SIMU
 
@@ -125,7 +138,7 @@ Thermor, Sauter). What each one's card offers in Home Assistant is on
 | **Sauter Hekla** (electric heater with a night light) | `io_model: heater_with_light` | ✅ Confirmed | Discover & Pair from the heater's menu | Three heaters, alongside a Cozytouch, issue #222. [Sauter Hekla](devices/sauter-hekla.md) |
 | **Sauter Tahual** (electric radiator) | Radiator with a setpoint | ⚠️ Partial | Not recorded | Reports `0x34/1`, so it is declared like the AGILIA IO, with no `io_model`. Only the energy total is reported, read by the contributor's own build of the `energy:` sensor and equal to the display on two radiators ([pull request 238](https://github.com/laberning/home_io_control/pull/238), corpus `sauter_tahual_probe_energy_register`). See [Energy sensor](configuration/climate.md#energy-sensor) |
 | **Atlantic Adelis** (towel dryer, "ADELIS 2 DIGIT" and "ADELIS 2 M") | `io_model: towel_dryer` | ✅ Confirmed | Discover & Pair from the dryer's menu | Three units, issues #202, #243. [Atlantic Adelis](devices/atlantic-adelis.md) |
-| **Sauter Alutu 1750W** (towel dryer) | `io_model: towel_dryer` | ✅ Confirmed | Discover & Pair from the dryer's menu | Two units: mode, target, boost, drying, the durations and the energy total, which matches the dryer's display. Boost and drying do not start while the dryer is off. Issue #262 |
+| **Sauter Alutu 1750W** (towel dryer) | `io_model: towel_dryer` | ✅ Confirmed | Discover & Pair from the dryer's menu | Two units: mode, target, boost, drying, the durations, the time left of a boost or drying run (with `status_poll_interval: 60s`) and the energy total, which matches the dryer's display. Boost and drying do not start while the dryer is off. Issue #262 |
 | **Thermor Symphonik** (towel dryer, right-hand version) | `io_model: towel_dryer` | 📣 Reported | Discover & Pair from the dryer's menu | One unit on an SX1276 board: target, boost, the heating level and the durations; the energy total has not been compared with the display. Its presence sensor is not read. Issue #263 |
 | **Thermor Interface Cozytouch for pilot-wire heaters** (ref. 450 251) | `io_model: pilot_wire_interface` | ✅ Confirmed | The key of its Cozytouch installation; it cannot be paired on its own | All six orders work; no level is reported back. `low_power: true`. Issue #228. [Thermor Interface Cozytouch](devices/thermor-pilot-wire-interface.md) |
 | **Atlantic Tatou Pilotage Intelligent Connecté** (electric radiator) | — | ❌ Unsupported | Discover & Pair gets no answer | Its key has not been retrieved. Try the experimental [`pairing_discovery_send_channels: all`](configuration/tuning.md#pairing_discovery_send_channels). SX1276 board, issue #199 |
@@ -145,7 +158,7 @@ alongside it. [Key extraction](key-extraction.md) describes the procedure.
 | **Somfy Connectivity Kit** | ⚠️ Partial | Its "add a device" wizard | The extraction stalled. Corpus `somfy_connectivity_kit_pairing_key_extraction_stall` |
 | **VELUX KLR 200 control pad** | ✅ Confirmed | "Register product" | First attempt, including the node verification round. Corpus `velux_klr200_pairing_key_extraction_success` |
 | **VELUX KLR 300 control pad** | ✅ Confirmed | "Search for new products" | One tester on an SX1276 board, first attempt. Corpus `velux_klr300_pairing_key_extraction_success` |
-| **VELUX KLR 100 control pad** | 📣 Reported | "Register product" | Issue #87. Its Copy system answers a key request too, reported with another controller (issue #242) |
+| **VELUX KLR 100 control pad** | 📣 Reported | "Register product" | Issue #87. Its Copy system answers a key request too, reported with another controller. While Copy system runs, the pad answers this component's discovery as a remote controller; the key pull through the hub is untested (issue #242) |
 | **VELUX KLF 200 gateway** | 📣 Reported | **SEARCH FOR PRODUCTS**, repeated while the switch is armed | One reporter, LilyGO T-ETH-Elite / SX1276, issue #195. COPY PRODUCTS is not a route |
 | **VELUX KIG 300 hub** | ⚠️ Partial | Not recorded | One extraction succeeded, one stalled. 4 corpus captures |
 | **Freebox Delta** | ✅ Confirmed | "Share your network" in the Freebox app | Uses Discover & Pair with `pairing_key_transfer: pull`, not the Recover System Key switch. Issue #215. [Freebox Delta](devices/freebox-delta.md) |
@@ -163,6 +176,7 @@ or to `exposed_senders:` to fire Home Assistant events; see
 |---|---|---|
 | **Somfy Smoove IO wall switch and remote** | ✅ Confirmed | Also re-pairs a reset Izymo. 8 corpus captures, corpus `somfy_smoove_enrollment_monitor_sx1276`, issue #27 |
 | **Somfy Situo 1 io** | ✅ Confirmed | Its PROG hold decodes as an add-controller frame to `00003F` followed by two `0x20` frames, and opens the motor's 1W learning window (issue #147) |
+| **Somfy Situo 1 io Pure II** | 📣 Reported | Its EXECUTE frames decode (open and stop, issue #270). As a linked remote it refreshes a MAESTRIA+ io screen (issue #270), an Izymo on/off receiver (issue #57) and exterior venetian blinds (issue #244) |
 | **Somfy Situo 5 io Pure II** | ✅ Confirmed | Its PROG hold and EXECUTE frames decode, and a Somfy awning paired from that gesture |
 | **Somfy KeyGo io** (4-button remote) | 📣 Reported | Each button has its own sender address. Issue #244 |
 | **Somfy combined wind/rain protection station** | ✅ Confirmed | 2 corpus captures |

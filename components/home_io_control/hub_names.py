@@ -33,6 +33,11 @@ CONF_SYSTEM_KEY = "system_key"
 CONF_TX_POWER = "tx_power"
 CONF_PA_PIN = "pa_pin"
 CONF_RADIO_TYPE = "radio_type"
+# The band a `radio_type: bridle` co-processor is asked for (its PHY profile), and whether every Bridle
+# message is logged as a trace line (the recording format of session replay).
+CONF_BRIDLE_BAND = "bridle_band"
+BRIDLE_DEFAULT_BAND = "io_2g4"
+CONF_BRIDLE_TRACE = "bridle_trace"
 CONF_FEM_EN_PIN = "fem_en_pin"
 CONF_VFEM_PIN = "vfem_pin"
 CONF_FEM_PA_PIN = "fem_pa_pin"
@@ -128,6 +133,9 @@ CONF_LR1121_FIRMWARE_UPDATE = "lr1121_firmware_update"
 CONF_LR1121_BOOTLOADER = "bootloader"
 CONF_CHECKSUM_MD5 = "checksum_md5"
 CONF_TARGET_VERSION = "target_version"
+# The oldest ESPHome the component builds with (ADR 0134): the hub's schema rejects an older one with a message naming
+# it, and `make firmware-test-minimum` compiles against it.
+MIN_ESPHOME_VERSION = (2026, 6, 0)
 MIN_STATUS_POLL_INTERVAL_MS = 500
 # Shortest poll interval of a cover's scheduled reading (rain, sun level, battery level): the `min_interval_ms` of
 # their DEVICE_READINGS rows.

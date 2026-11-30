@@ -58,13 +58,24 @@ inline bool known_device_matches_entity_class(const IoDevice &dev, DeviceCapabil
 }
 
 /// @brief Does the device kind answer a status read at all?
-/// @details False for a kind with device_feature::NO_STATUS_READ, which keeps its values in data objects: the hub
+/// @details False for a kind with device_feature::NO_STATUS_READ, a device that has no state to poll: the hub
 ///          never arms, queues or sends a status poll for it (the request after boot, a refresh, the poll after
-///          another controller's traffic). The one place that rule lives.
+///          another controller's traffic, a heater's regular poll), while commands reach it as usual. Two kinds
+///          carry it: the Atlantic heat pump, which keeps its values in data objects, and the interface for
+///          pilot-wire heaters, whose status carries no heating level. The one place that rule lives.
 /// @param dev IoDevice to check.
 inline bool device_reads_status(const IoDevice &dev) {
   return !has_feature(dev.features, device_feature::NO_STATUS_READ);
 }
+
+/// @brief Does the hub read the device's stored name on its own after boot?
+/// @details False for a device that is sent no status read (device_reads_status()) and is low power: the read would
+///          be the only exchange the hub starts by itself, and every try of it a long wake-up. The pilot-wire
+///          interface answered none of its three tries (issue #228). A device without a status read that is not
+///          low power (the Atlantic heat pump) is still asked, its read costs no wake-up. The rename action's
+///          read-back does not ask this.
+/// @param dev IoDevice to check.
+inline bool device_reads_name_after_boot(const IoDevice &dev) { return device_reads_status(dev) || !dev.low_power; }
 
 /// @brief Does the device support status requests?
 /// UNKNOWN devices pass through.
@@ -495,7 +506,8 @@ inline void record_command_result(IoDevice &dev, const std::string &id, uint8_t 
 /// @brief Log the result code in the reply to an EXECUTE, when it is not 0.
 ///
 /// A device that does not take the speed block says so with code 5 on every move, so that case warns
-/// once per device and boot (IoDevice::speed_block_warned); every other non-zero code warns the first time
+/// once per device and boot (IoDevice::speed_block_warned); code 10 says the device adjusted a value and ran
+/// the command, so it is logged at DEBUG only; every other non-zero code warns the first time
 /// the device answers with it and logs at DEBUG afterwards (IoDevice::reported_result_codes). The Last
 /// Result Code and Active Issue sensors keep the meaning of a 0xFE result.
 /// @param dev Device that replied (its warned flag or its reported codes are set).
@@ -516,6 +528,10 @@ inline void log_execute_result_code(IoDevice &dev, const std::string &id, const 
             "Device %s: does not take a speed setting (result code %u %s); remove travel_speed or set it to default",
             id.c_str(), code, result_code_name(code));
       }
+      return;
+    case decisions::ExecuteResultCodeReport::VALUE_ADJUSTED:
+      ESP_LOGD(TAG, "Device %s: took the command and adjusted a value of it (result code %u %s, reply byte 0x%02X)",
+               id.c_str(), code, result_code_name(code), status_byte);
       return;
     case decisions::ExecuteResultCodeReport::OTHER_CODE:
       dev.reported_result_codes |= decisions::result_code_bit(code);

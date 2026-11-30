@@ -136,7 +136,8 @@ class HubDevicePort {
   /// @param device_id Hexadecimal node ID string.
   virtual void queue_request_device_status(const std::string &device_id) = 0;
 
-  /// @brief Queue a read of the device's name.
+  /// @brief Queue the read of the device's name after boot. Not every device is asked: the hub drops the request for
+  /// one it sends no status read and would have to wake first.
   /// @param device_id Hexadecimal node ID string.
   virtual void queue_request_device_name(const std::string &device_id) = 0;
 

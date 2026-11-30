@@ -1,0 +1,22 @@
+# expect-error: radio_type: sx1276 needs rst_pin:
+# covers: hub_validators.validate_radio_transport
+# The reset pin is optional only for a co-processor: an SPI radio is reset through it at every start.
+packages:
+  common: !include ../_common.yaml
+
+esp32:
+  variant: esp32
+  framework:
+    type: esp-idf
+
+spi:
+  clk_pin:
+    number: 5
+    ignore_strapping_warning: true
+  mosi_pin: 27
+  miso_pin: 19
+
+home_io_control:
+  cs_pin: 18
+  dio0_pin: 26
+  radio_type: sx1276
