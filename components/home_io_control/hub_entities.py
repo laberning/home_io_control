@@ -3,13 +3,11 @@
 ## @ingroup hioc_codegen
 ##
 ## Declares their IDs during validation (ADR 0009: an ID first created in to_code() is
-## silently dropped at runtime) and creates them in to_code(): the foreign-pairing and
-## 1W-key-recovery arming switches, the Scan Paired Devices button, and the Discover &
-## Pair button with its Last Pairing Result sensor, and (with diagnostic_probes) the Last Device
-## Event sensor.
+## silently dropped at runtime) and creates them in to_code(), both through generated_entities.py:
+## the foreign-pairing and 1W-key-recovery arming switches, the Scan Paired Devices button, and the
+## Discover & Pair button with its Last Pairing Result sensor, and (with diagnostic_probes) the Last
+## Device Event sensor.
 
-import esphome.codegen as cg
-import esphome.config_validation as cv
 # Aliased so they cannot be mistaken for this package's own platform modules (see hub_names.py).
 from esphome.components import button as button_component
 from esphome.components import switch as switch_component
@@ -20,8 +18,8 @@ from esphome.const import (
     ENTITY_CATEGORY_CONFIG,
     ENTITY_CATEGORY_DIAGNOSTIC,
 )
-from esphome.core import ID
 
+from .generated_entities import create_generated_entity, declare_generated_entity
 from .hub_names import (
     CONF_ACCEPT_FOREIGN_PAIRING,
     CONF_ACCEPT_FOREIGN_PAIRING_SWITCH_ID,
@@ -55,8 +53,7 @@ def _inject_hub_entity_id(config, *, flag_key, id_key, suffix, cls):
         return config
     parent_id = config[CONF_ID]
     base = parent_id.id if parent_id.id else "home_io_control"
-    config[id_key] = ID(f"{base}_{suffix}", is_declaration=True, type=cls)
-    return config
+    return declare_generated_entity(config, id_key, f"{base}_{suffix}", cls)
 
 
 def inject_accept_foreign_pairing_switch_id(config):
@@ -126,19 +123,11 @@ def inject_device_event_sensor_id(config):
     )
 
 
-async def _create_hub_entity(schema, new_entity, entity_id, name, var):
-    """Create one hub-level entity from its declared ID and a fixed name, bound to the hub.
-
-    A bare {id, name} dict is run through the platform's entity schema plus COMPONENT_SCHEMA, so
-    it carries the entity/component defaults new_*()/register_component() require, instead of a
-    hand-assembled config dict of its own (tuning.py's _create_number()/_create_select() do the
-    same for the tuning entities).
-    """
-    entity_config = schema.extend(cv.COMPONENT_SCHEMA)({CONF_ID: entity_id, CONF_NAME: name})
-    entity = await new_entity(entity_config)
-    await cg.register_component(entity, entity_config)
-    cg.add(entity.set_parent(var))
-    return entity
+async def _create_hub_entity(config, id_key, schema, new_entity, name, var):
+    """Create one hub-level entity from its declared ID and a fixed name, bound to the hub."""
+    return await create_generated_entity(
+        config, id_key, var, schema=schema, new_entity=new_entity, values={CONF_NAME: name}
+    )
 
 
 async def create_hub_arming_switch(config, var, *, cls, id_key, name):
@@ -152,7 +141,7 @@ async def create_hub_arming_switch(config, var, *, cls, id_key, name):
         default_restore_mode="ALWAYS_OFF",  # never auto-arm after a reboot
         entity_category=ENTITY_CATEGORY_CONFIG,
     )
-    await _create_hub_entity(schema, switch_component.new_switch, config[id_key], name, var)
+    await _create_hub_entity(config, id_key, schema, switch_component.new_switch, name, var)
 
 
 async def create_scan_paired_devices_button(config, var):
@@ -164,7 +153,7 @@ async def create_scan_paired_devices_button(config, var):
     """
     schema = button_component.button_schema(IOHomeScanPairedDevicesButton, entity_category=ENTITY_CATEGORY_CONFIG)
     await _create_hub_entity(
-        schema, button_component.new_button, config[CONF_SCAN_PAIRED_DEVICES_BUTTON_ID], "Scan Paired Devices", var
+        config, CONF_SCAN_PAIRED_DEVICES_BUTTON_ID, schema, button_component.new_button, "Scan Paired Devices", var
     )
 
 
@@ -180,15 +169,16 @@ async def create_discover_and_pair_button(config, var):
     """
     button_schema = button_component.button_schema(IOHomeDiscoverButton, entity_category=ENTITY_CATEGORY_CONFIG)
     await _create_hub_entity(
-        button_schema, button_component.new_button, config[CONF_DISCOVER_AND_PAIR_BUTTON_ID], "Discover & Pair", var
+        config, CONF_DISCOVER_AND_PAIR_BUTTON_ID, button_schema, button_component.new_button, "Discover & Pair", var
     )
     sensor_schema = text_sensor_component.text_sensor_schema(
         IOHomePairingResultTextSensor, entity_category=ENTITY_CATEGORY_DIAGNOSTIC
     )
     await _create_hub_entity(
+        config,
+        CONF_DISCOVER_AND_PAIR_RESULT_SENSOR_ID,
         sensor_schema,
         text_sensor_component.new_text_sensor,
-        config[CONF_DISCOVER_AND_PAIR_RESULT_SENSOR_ID],
         "Last Pairing Result",
         var,
     )
@@ -206,9 +196,10 @@ async def create_device_event_sensor(config, var):
         icon="mdi:radio-tower",
     )
     await _create_hub_entity(
+        config,
+        CONF_DEVICE_EVENT_SENSOR_ID,
         sensor_schema,
         text_sensor_component.new_text_sensor,
-        config[CONF_DEVICE_EVENT_SENSOR_ID],
         "Last Device Event",
         var,
     )

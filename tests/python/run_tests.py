@@ -96,6 +96,50 @@ def logged_messages(logger):
         logger.removeHandler(handler)
 
 
+@contextlib.contextmanager
+def mqtt_loaded(loaded=True):
+    """Run the `with` block as a configuration with (or without) `mqtt:`: ESPHome's entity schemas ask for an
+    `mqtt_id` exactly when "mqtt" is among CORE.loaded_integrations."""
+    from esphome.core import CORE
+
+    was_loaded = "mqtt" in CORE.loaded_integrations
+    (CORE.loaded_integrations.add if loaded else CORE.loaded_integrations.discard)("mqtt")
+    try:
+        yield
+    finally:
+        (CORE.loaded_integrations.add if was_loaded else CORE.loaded_integrations.discard)("mqtt")
+
+
+@contextlib.contextmanager
+def capturing_generated_entities(created):
+    """Replace the `new_<kind>()` coroutine of every entity the platform modules generate with one that records
+    `{entity id: (creator name, validated entity config)}` in `created`, so the schema, IDs and names of the generated
+    entities are checked without ESPHome's code generator. `cg.add()` and `cg.register_component()` do nothing."""
+    from unittest import mock
+
+    import esphome.codegen as cg
+    from esphome.const import CONF_ID
+    from esphome.components.home_io_control import generated_entities as ge
+    from esphome.components.home_io_control import platform_common as pc
+
+    real = ge.create_generated_entity
+
+    async def recording(config, id_key, parent, *, new_entity, **kwargs):
+        async def record(entity_config, *args, **new_kwargs):
+            created[entity_config[CONF_ID].id] = (new_entity.__name__, entity_config)
+            return mock.MagicMock()
+
+        return await real(config, id_key, parent, new_entity=record, **kwargs)
+
+    async def nothing(*args, **kwargs):
+        return None
+
+    with mock.patch.object(pc, "create_generated_entity", recording), mock.patch.object(
+        cg, "add", lambda *_: None
+    ), mock.patch.object(cg, "register_component", nothing):
+        yield
+
+
 # =============================================================================================
 # Unit cases
 # =============================================================================================
@@ -761,6 +805,7 @@ def oneway_enrollment_without_an_explicit_manufacturer_has_a_problem_text():
 def oneway_identity_resolves_defaults_and_declares_entity_ids():
     from esphome.components.home_io_control import hub_names as n
     from esphome.components.home_io_control import oneway_controllers as o
+    from esphome.const import CONF_ID
 
     hub = {n.CONF_NODE_ID: "C0FFEE", n.CONF_SYSTEM_KEY: "00112233445566778899AABBCCDDEEFF", n.CONF_RADIO_TYPE: "sx1262"}
     identity = {
@@ -775,7 +820,7 @@ def oneway_identity_resolves_defaults_and_declares_entity_ids():
 
     o._inject_identity_entity_ids(identity)
     assert sorted(identity[n.CONF_BUTTON_IDS]) == ["close", "open"]
-    assert identity[n.CONF_BUTTON_IDS]["open"].id == "remote_open"
+    assert identity[n.CONF_BUTTON_IDS]["open"][CONF_ID].id == "remote_open"
     assert identity[n.CONF_LAST_COMMAND_SENSOR_ID].id == "remote_last_1w_command"
     assert identity[n.CONF_ENROLL_BUTTON_ID].id == "remote_enroll"
     assert n.CONF_COVER_ENTITY_ID not in identity, "an identity without cover: declares no cover"
@@ -1721,7 +1766,7 @@ def a_cover_schedules_the_readings_its_interval_keys_declare_and_asks_nothing_fo
 def cover_opt_in_entities_are_created_with_their_names_ids_and_home_assistant_metadata():
     """The rain, sun level, battery level and battery entities of a cover keep their entity names, IDs, classes,
     units, categories and default visibility, whichever way the code builds them. The companions are captured where
-    every one is bound to its device (platform_common._bind_companion), with the cover's own wiring mocked."""
+    every one is created (platform_common.create_companion), with the cover's own wiring mocked."""
     from unittest import mock
 
     import esphome.codegen as cg
@@ -1733,10 +1778,6 @@ def cover_opt_in_entities_are_created_with_their_names_ids_and_home_assistant_me
     from esphome.core import ID
 
     created = {}
-
-    async def capture(parent, io_device_id, new_entity, entity_config, **new_kwargs):
-        created[entity_config[CONF_ID].id] = (new_entity.__name__, entity_config)
-        return mock.MagicMock()
 
     async def anything(*args, **kwargs):
         return mock.MagicMock()
@@ -1753,9 +1794,7 @@ def cover_opt_in_entities_are_created_with_their_names_ids_and_home_assistant_me
         c.CONF_BATTERY: True,
     }
     config = c._inject_companion_ids(config)
-    with mock.patch.object(pc, "_bind_companion", capture), mock.patch.object(cg, "add", lambda *_: None), mock.patch.object(
-        cg, "register_component", anything
-    ), mock.patch.object(cg, "get_variable", anything), mock.patch.object(
+    with capturing_generated_entities(created), mock.patch.object(cg, "get_variable", anything), mock.patch.object(
         cover_platform, "new_cover", anything
     ), mock.patch.object(c, "wire_device_binding", anything), mock.patch.object(c, "create_companion_sensors", anything):
         asyncio.run(c.to_code(config))
@@ -1821,8 +1860,6 @@ def nameless_entities_on_different_sub_devices_get_companions_with_the_same_name
     """Two covers with `name: ""`, each on its own ESPHome sub-device (the grouping the docs advise), both get a
     "Favorite Position" button: ESPHome's duplicate-name check counts a name once per sub-device, so the companion is
     validated with its parent's `device_id:`. The same name twice on one device is still refused."""
-    from unittest import mock
-
     import esphome.config_validation as cv
     from esphome.components import button
     from esphome.components.home_io_control import platform_common as pc
@@ -1830,10 +1867,7 @@ def nameless_entities_on_different_sub_devices_get_companions_with_the_same_name
     from esphome.core import CORE, ID
     from esphome.core.config import Device
 
-    bound = []
-
-    async def capture(parent, io_device_id, new_entity, entity_config, **new_kwargs):
-        bound.append(entity_config)
+    created = {}
 
     def nameless_cover(cover_id, device):
         return {
@@ -1849,7 +1883,7 @@ def nameless_entities_on_different_sub_devices_get_companions_with_the_same_name
             config,
             None,
             schema=button.button_schema(button.Button),
-            new_entity=None,
+            new_entity=button.new_button,
             id_key="_favorite_button_id",
             name=pc.companion_entity_name(config, "Favorite Position"),
         )
@@ -1857,9 +1891,10 @@ def nameless_entities_on_different_sub_devices_get_companions_with_the_same_name
     saved_unique_ids = dict(CORE.unique_ids)
     CORE.unique_ids.clear()
     try:
-        with mock.patch.object(pc, "_bind_companion", capture):
+        with capturing_generated_entities(created):
             asyncio.run(create(nameless_cover("living", "living_device")))
             asyncio.run(create(nameless_cover("office", "office_device")))
+            bound = [config for _, config in created.values()]
             assert [c[CONF_DEVICE_ID].id for c in bound] == ["living_device", "office_device"], bound
             assert [c[CONF_NAME] for c in bound] == ["Favorite Position", "Favorite Position"], bound
             try:
@@ -2416,6 +2451,383 @@ def firmware_fetch_errors_become_validation_errors():
     finally:
         lr1121_firmware.fetch_and_verify = original
         CORE.config_path = original_config_path
+
+
+@case()
+def a_generated_entity_declares_its_mqtt_part_from_esphomes_schema_only_with_mqtt():
+    """declare_generated_entity() declares the entity's ID, and with `mqtt:` the ID `<entity>_mqtt` of its MQTT part,
+    whose class is the one ESPHome's schema of the entity's kind names. Every kind the component generates has a
+    row, and a class of no kind is a programming error."""
+    import esphome.codegen as cg
+    from esphome.components import binary_sensor, button, cover, light, number, select, sensor, switch, text_sensor
+    from esphome.components.home_io_control import generated_entities as ge
+
+    expected_mqtt_classes = [
+        (binary_sensor.BinarySensor, "mqtt::MQTTBinarySensorComponent"),
+        (button.Button, "mqtt::MQTTButtonComponent"),
+        (cover.Cover, "mqtt::MQTTCoverComponent"),
+        (light.LightState, "mqtt::MQTTJSONLightComponent"),
+        (number.Number, "mqtt::MQTTNumberComponent"),
+        (select.Select, "mqtt::MQTTSelectComponent"),
+        (sensor.Sensor, "mqtt::MQTTSensorComponent"),
+        (switch.Switch, "mqtt::MQTTSwitchComponent"),
+        (text_sensor.TextSensor, "mqtt::MQTTTextSensor"),
+    ]
+    assert [kind.base_class for kind in ge.ENTITY_KINDS] == [base for base, _ in expected_mqtt_classes]
+    for base_class, mqtt_class in expected_mqtt_classes:
+        entity_class = cg.esphome_ns.class_("Mine", base_class, cg.Component)
+        with mqtt_loaded(False):
+            plain = ge.declare_generated_entity({}, "_id", "mine", entity_class)
+        assert plain["_id"].id == "mine" and plain["_id"].is_declaration and plain["_id"].type is entity_class
+        assert ge.mqtt_id_key("_id") not in plain, "no mqtt part is declared without mqtt:"
+        with mqtt_loaded():
+            declared = ge.declare_generated_entity({}, "_id", "mine", entity_class)
+        part = declared[ge.mqtt_id_key("_id")]
+        assert part.id == "mine_mqtt" and part.is_declaration, part
+        assert str(part.type) == mqtt_class, (str(part.type), mqtt_class)
+
+    try:
+        ge.declare_generated_entity({}, "_id", "mine", cg.esphome_ns.class_("Other", cg.Component))
+    except ValueError as err:
+        assert "Other" in str(err) and "ENTITY_KINDS" in str(err), err
+    else:
+        raise AssertionError("a class of no entity kind was accepted")
+
+
+@case()
+def the_companions_of_a_device_entity_declare_an_mqtt_part_with_mqtt():
+    """platform_common declares the companion's ID, and with `mqtt:` its MQTT part, under the same base name."""
+    from esphome.components.home_io_control import hub_names as n
+    from esphome.components.home_io_control import platform_common as pc
+    from esphome.const import CONF_ID, CONF_NAME
+    from esphome.core import ID
+
+    specs = (("_rssi_id", "rssi_sensor", pc.IOHomeRssiSensor, None),)
+    config = {CONF_ID: ID("living", is_declaration=True), CONF_NAME: "Living"}
+    with mqtt_loaded(False):
+        assert "_rssi_id_mqtt" not in pc.inject_companion_ids(dict(config), specs, CONF_ID)
+    with mqtt_loaded():
+        declared = pc.inject_companion_ids(dict(config), specs, CONF_ID)
+    assert declared["_rssi_id"].id == "living_rssi_sensor"
+    assert declared["_rssi_id_mqtt"].id == "living_rssi_sensor_mqtt"
+
+
+@case()
+def the_hub_entities_declare_an_mqtt_part_with_mqtt():
+    from esphome.const import CONF_ID
+    from esphome.core import ID
+    from esphome.components.home_io_control import hub_entities as e
+    from esphome.components.home_io_control import hub_names as n
+
+    config = {CONF_ID: ID("my_hub", is_declaration=True), n.CONF_SCAN_PAIRED_DEVICES_BUTTON: True}
+    with mqtt_loaded():
+        declared = e.inject_scan_paired_devices_button_id(dict(config))
+    assert declared[n.CONF_SCAN_PAIRED_DEVICES_BUTTON_ID].id == "my_hub_scan_paired_devices_button"
+    assert declared[n.CONF_SCAN_PAIRED_DEVICES_BUTTON_ID + "_mqtt"].id == "my_hub_scan_paired_devices_button_mqtt"
+
+
+@case()
+def the_tuning_entities_declare_an_mqtt_part_with_mqtt():
+    from esphome.components.home_io_control import tuning as t
+
+    key = next(iter(t._NUMBER_PARAMS))
+    with mqtt_loaded(False):
+        assert t._id_key(key) + "_mqtt" not in t._inject_tuning_companion_ids({t.CONF_UI_CONTROLS: True})
+    with mqtt_loaded():
+        declared = t._inject_tuning_companion_ids({t.CONF_UI_CONTROLS: True})
+        assert t._inject_tuning_companion_ids({t.CONF_UI_CONTROLS: False}) == {t.CONF_UI_CONTROLS: False}
+    assert declared[t._id_key(key)].id == f"home_io_control_{key}"
+    assert declared[t._id_key(key) + "_mqtt"].id == f"home_io_control_{key}_mqtt"
+    select_key = next(iter(t._SELECT_OPTIONS))
+    assert declared[t._id_key(select_key) + "_mqtt"].id == f"home_io_control_{select_key}_mqtt"
+
+
+@case()
+def the_oneway_controller_entities_declare_an_mqtt_part_with_mqtt():
+    """Each entity of an identity gets one; the light's output, which is no entity, does not."""
+    from esphome.components.home_io_control import hub_names as n
+    from esphome.components.home_io_control import oneway_controllers as o
+    from esphome.const import CONF_ID
+
+    identity = {
+        "id": "remote", n.CONF_COMMANDS: ["open"], n.CONF_ENROLLMENT: True, n.CONF_COVER: "Awning", n.CONF_LIGHT: "Lamp",
+    }
+    with mqtt_loaded():
+        o._inject_identity_entity_ids(identity)
+    assert sorted(identity[n.CONF_BUTTON_IDS]) == ["open"], "the command keys hold nothing but commands"
+    assert identity[n.CONF_BUTTON_IDS]["open"][CONF_ID + "_mqtt"].id == "remote_open_mqtt"
+    assert identity[n.CONF_LAST_COMMAND_SENSOR_ID + "_mqtt"].id == "remote_last_1w_command_mqtt"
+    assert identity[n.CONF_ENROLL_BUTTON_ID + "_mqtt"].id == "remote_enroll_mqtt"
+    assert identity[n.CONF_COVER_ENTITY_ID + "_mqtt"].id == "remote_cover_mqtt"
+    assert identity[n.CONF_LIGHT_STATE_ID + "_mqtt"].id == "remote_light_state_mqtt"
+    assert n.CONF_LIGHT_ENTITY_ID + "_mqtt" not in identity, "the light output is no entity"
+
+
+@case()
+def the_lr1121_update_entities_declare_an_mqtt_part_with_mqtt():
+    from esphome.const import CONF_ID, CONF_SOURCE
+    from esphome.core import ID
+    from esphome.components.home_io_control import hub_names as n
+    from esphome.components.home_io_control import lr1121_update_codegen as u
+
+    source = "github://Lora-net/radio_firmware_images/lr1121/transceiver/lr1121_transceiver_0104.bin"
+    config = {
+        CONF_ID: ID("my_hub", is_declaration=True),
+        n.CONF_RADIO_TYPE: "lr1121",
+        n.CONF_BUSY_PIN: {},
+        n.CONF_LR1121_FIRMWARE_UPDATE: {CONF_SOURCE: source},
+    }
+    with mqtt_loaded():
+        declared = u.validate_lr1121_firmware_update(dict(config))
+    assert declared[n.CONF_LR1121_FIRMWARE_UPDATE_BUTTON_ID].id == "my_hub_lr1121_firmware_update_button"
+    assert declared[n.CONF_LR1121_FIRMWARE_UPDATE_BUTTON_ID + "_mqtt"].id == "my_hub_lr1121_firmware_update_button_mqtt"
+
+
+# The `<kind>_schema()` factories of the entities the component generates: ESPHome's schemas that carry an
+# entity's MQTT part. Building one is fine anywhere; running one is generated_entities.py's job.
+ENTITY_SCHEMA_FACTORIES = (
+    "binary_sensor_schema", "button_schema", "cover_schema", "light_schema", "number_schema", "select_schema",
+    "sensor_schema", "switch_schema", "text_sensor_schema",
+)
+
+
+def entity_schemas_run_by_codegen(component_dir=COMPONENT_DIR):
+    """{`<module>.<function>`} of every code-generation function (an `async def`, the only functions that run while
+    the code is generated) outside generated_entities.py that runs an entity schema itself: calls the result of an
+    entity `<kind>_schema()` factory or of `.extend()`, or a local variable or parameter named like a schema. Such a
+    function creates an entity that generated_entities.create_generated_entity() would give its MQTT part and its
+    first state."""
+    found = set()
+    for path in sorted(Path(component_dir).glob("*.py")):
+        if path.stem == "generated_entities":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.AsyncFunctionDef):
+                continue
+            local_names = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+            local_names |= {arg.arg for arg in ast.walk(node.args) if isinstance(arg, ast.arg)}
+            for call in (n for n in ast.walk(node) if isinstance(n, ast.Call)):
+                func = call.func
+                runs_a_built_schema = isinstance(func, ast.Call) and (
+                    (isinstance(func.func, ast.Attribute) and func.func.attr in ENTITY_SCHEMA_FACTORIES + ("extend",))
+                    or (isinstance(func.func, ast.Name) and func.func.id in ENTITY_SCHEMA_FACTORIES)
+                )
+                runs_a_schema_variable = isinstance(func, ast.Name) and func.id.endswith("schema") and func.id in local_names
+                if runs_a_built_schema or runs_a_schema_variable:
+                    found.add(f"{path.stem}.{node.name}")
+    return found
+
+
+@case()
+def only_the_shared_module_runs_an_entity_schema_during_code_generation():
+    """No codegen module but generated_entities.py runs an entity schema in a function that code generation reaches:
+    a fifth or sixth copy of the create steps would miss the MQTT part and the first state of its entities."""
+    found = entity_schemas_run_by_codegen()
+    assert not found, (
+        f"these functions run an entity schema themselves; create the entity with "
+        f"generated_entities.create_generated_entity(): {sorted(found)}"
+    )
+
+
+@case()
+def the_schema_gate_finds_each_way_a_codegen_function_runs_an_entity_schema():
+    """The gate above flags the shapes the codegen modules used before the shared module (a built schema called, an
+    `.extend()` result called, a local schema or a schema parameter called), and leaves alone a validation-time
+    function and a codegen function that only hands a schema on."""
+    import tempfile
+
+    sample = """
+async def built(config):
+    return button.button_schema(Cls)(config)
+async def extended(schema, config):
+    return schema.extend(cv.COMPONENT_SCHEMA)(config)
+async def local(config):
+    light_schema = light.light_schema(Cls, kind)
+    return light_schema(config)
+async def parameter(entity_schema, config):
+    return entity_schema(config)
+async def hands_on(config, schema):
+    return await create_generated_entity(config, "_id", None, schema=schema)
+def validates(config):
+    return button.button_schema(Cls)(config)
+"""
+    with tempfile.TemporaryDirectory() as workdir:
+        (Path(workdir) / "sample.py").write_text(sample, encoding="utf-8")
+        (Path(workdir) / "generated_entities.py").write_text(sample, encoding="utf-8")
+        found = entity_schemas_run_by_codegen(workdir)
+    assert found == {"sample.built", "sample.extended", "sample.local", "sample.parameter"}, sorted(found)
+
+
+# =============================================================================================
+# Generated-code cases
+# =============================================================================================
+
+MQTT_TEST_CONFIG = REPO / "config" / "tests" / "test-esp32-mqtt.yaml"
+
+
+def generated_main_cpp(config, workdir):
+    """The `main.cpp` ESPHome generates for `config` (a dict), with `esphome compile --only-generate`.
+
+    The repository is mounted read-only here, so the YAML and ESPHome's build folder live in `workdir`; the
+    component is found through `external_components`. A failed generation raises with ESPHome's output.
+    """
+    from esphome import yaml_util
+
+    config = dict(config)
+    config["external_components"] = [{"source": {"type": "local", "path": str(COMPONENT_DIR.parent)}}]
+    path = Path(workdir) / "generated.yaml"
+    path.write_text(yaml_util.dump(config, show_secrets=True), encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-m", "esphome", "compile", "--only-generate", str(path)],
+        capture_output=True,
+        text=True,
+        cwd=workdir,
+        timeout=300,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise AssertionError(f"code generation failed:\n{(result.stdout + result.stderr)[-2500:]}")
+    return next(Path(workdir).glob(".esphome/build/*/src/main.cpp")).read_text(encoding="utf-8")
+
+
+# The entity kinds of the generated code that have no MQTT part in ESPHome. A reason is checked against ESPHome's own
+# schema (see the case below), never assumed: a kind ESPHome later gives an MQTT part must then be created with one.
+KINDS_WITHOUT_MQTT_PART = {
+    "water_heater": "the water heater schema has no mqtt_id",
+}
+
+
+def assert_every_entity_reports_over_mqtt(main_cpp, label):
+    """Every entity the generated `main.cpp` registers has an MQTT part, and every binary sensor the component
+    generates reports its first value. Fails naming the kind, the counts and the entities concerned.
+
+    The component names the MQTT part of an entity it generates `<entity>_mqtt` (generated_entities.py), so a part
+    with that name marks a generated entity; entities the user writes in YAML get ESPHome's own auto-named parts.
+    """
+    import re
+
+    from esphome.components.home_io_control import generated_entities as ge
+
+    kinds = [kind.name for kind in ge.ENTITY_KINDS] + list(KINDS_WITHOUT_MQTT_PART)
+    registered = {kind: [] for kind in kinds}
+    for kind, entity in re.findall(r"App\.register_(\w+)\((\w+),", main_cpp):
+        if kind in registered:
+            registered[kind].append(entity)
+    mqtt_part = {entity: part for part, entity in re.findall(r"new\((\w+)\) mqtt::MQTT\w+\((\w+)\);", main_cpp)}
+
+    problems = []
+    for kind, entities in registered.items():
+        assert entities or kind in KINDS_WITHOUT_MQTT_PART, f"{label}: the config has no {kind} entity at all"
+        if kind in KINDS_WITHOUT_MQTT_PART:
+            continue
+        missing = [entity for entity in entities if entity not in mqtt_part]
+        if missing:
+            problems.append(f"{kind}: {len(entities)} registered, {len(entities) - len(missing)} with an MQTT part; "
+                            f"without: {missing}")
+    assert not problems, f"{label}: entities without an MQTT part:\n" + "\n".join(problems)
+
+    generated_binary_sensors = [e for e in registered["binary_sensor"] if mqtt_part[e] == f"{e}_mqtt"]
+    assert generated_binary_sensors, f"{label}: the config generates no binary sensor"
+    silent = [e for e in generated_binary_sensors if f"{e}->set_trigger_on_initial_state(true);" not in main_cpp]
+    assert not silent, f"{label}: generated binary sensors that do not report their first value: {silent}"
+
+
+def lr1121_variant(config, workdir):
+    """`config` on an LR1121 board, with the radio firmware update and bootloader rewrite, offline.
+
+    The images come from a cache the test fills: lr1121_update_codegen.py reads the cache before it asks the network.
+    """
+    import hashlib
+
+    from esphome.components.home_io_control import lr1121_firmware
+    from esphome.components.home_io_control import lr1121_update_codegen as update
+
+    config = dict(config)
+    config["esp32"] = {"variant": "esp32s3", "framework": {"type": "esp-idf"}}
+    config["spi"] = {"clk_pin": 5, "mosi_pin": 6, "miso_pin": 3}
+    hub = {key: value for key, value in config["home_io_control"].items() if key not in ("cs_pin", "rst_pin", "dio0_pin")}
+    hub.update(cs_pin=7, rst_pin=8, busy_pin=34, dio1_pin=33, radio_type="lr1121")
+    transceiver = "github://Lora-net/radio_firmware_images/lr1121/transceiver/lr1121_transceiver_0104.bin"
+    loader = "github://Lora-net/radio_firmware_images/lr1121/loader/lr1121_loader_2100.bin"
+    hub["lr1121_firmware_update"] = {"source": transceiver, "bootloader": {"source": loader}}
+    config["home_io_control"] = hub
+
+    cache = Path(workdir) / ".esphome" / "lr1121_firmware_cache"
+    cache.mkdir(parents=True)
+    image = bytes(range(64))
+    digest = hashlib.md5(image).hexdigest()  # noqa: S324 -- the sidecar format of the image repository
+    for source in (transceiver, loader):
+        url = lr1121_firmware.resolve_raw_url(*lr1121_firmware.parse_github_source(source))
+        update.firmware_cache_path(cache, url + ".md5").write_text(digest + "\n", encoding="utf-8")
+        update.firmware_cache_path(cache, url, digest).write_bytes(image)
+    return config
+
+
+@case()
+def every_generated_entity_is_reported_over_mqtt_in_the_generated_code():
+    """With `mqtt:` in the configuration, the code generated for every entity the component creates (companions,
+    hub entities, tuning entities, one-way controller entities, LR1121 update entities) has an MQTT part, and every
+    generated binary sensor reports its first value, so a reading that arrives after the broker connection (the rain
+    sensor's first poll) is published. Run on an SX1276 board and on an LR1121 board, whose tuning entities and update
+    entities differ."""
+    import tempfile
+
+    from esphome import yaml_util
+    from esphome.components import water_heater
+    from esphome.const import CONF_MQTT_ID
+
+    for kind, reason in KINDS_WITHOUT_MQTT_PART.items():
+        with mqtt_loaded():
+            schema = water_heater.water_heater_schema(water_heater.WaterHeater).schema
+        assert CONF_MQTT_ID not in schema, f"{kind} has an MQTT part now; remove it from KINDS_WITHOUT_MQTT_PART ({reason})"
+
+    config = yaml_util.load_yaml(MQTT_TEST_CONFIG)
+    variants = (
+        ("sx1276", lambda workdir: config, ("home_io_control_discover_and_pair_button_mqtt", "awning_remote_open_mqtt")),
+        (
+            "lr1121",
+            lambda workdir: lr1121_variant(config, workdir),
+            ("home_io_control_lr1121_firmware_update_button_mqtt", "home_io_control_lr1121_bootloader_switch_mqtt"),
+        ),
+    )
+    for label, make_config, named_parts in variants:
+        with tempfile.TemporaryDirectory() as workdir:
+            main_cpp = generated_main_cpp(make_config(workdir), workdir)
+            assert_every_entity_reports_over_mqtt(main_cpp, label)
+            for part in named_parts:
+                assert f"new({part}) mqtt::" in main_cpp, f"{label}: no MQTT part {part}"
+
+
+@case()
+def a_generated_entity_without_an_mqtt_part_or_first_state_is_reported_by_kind_and_name():
+    """The check of the generated code names what is wrong: a registered entity without an MQTT part, with its kind
+    and counts, and a generated binary sensor that does not report its first value."""
+    good = (
+        "  new(rain_sensor) X();\n  rain_sensor->set_trigger_on_initial_state(true);\n"
+        "  new(rain_sensor_mqtt) mqtt::MQTTBinarySensorComponent(rain_sensor);\n"
+        "  App.register_binary_sensor(rain_sensor, ESPHOME_PSTR(\"Rain\"), 1, 0);\n"
+    )
+    kinds = "".join(
+        f"  new({kind}_mqtt) mqtt::MQTTX({kind});\n  App.register_{kind}({kind}, ESPHOME_PSTR(\"x\"), 1, 0);\n"
+        for kind in ("button", "cover", "light", "number", "select", "sensor", "switch", "text_sensor")
+    )
+    assert_every_entity_reports_over_mqtt(good + kinds, "good")
+
+    without_part = good + kinds + "  App.register_button(flash_button, ESPHome_PSTR(\"Flash\"), 1, 0);\n"
+    try:
+        assert_every_entity_reports_over_mqtt(without_part, "bad")
+    except AssertionError as err:
+        assert "button: 2 registered, 1 with an MQTT part; without: ['flash_button']" in str(err), err
+    else:
+        raise AssertionError("an entity without an MQTT part was accepted")
+
+    try:
+        assert_every_entity_reports_over_mqtt((good + kinds).replace("rain_sensor->set_trigger_on_initial_state(true);", ""), "bad")
+    except AssertionError as err:
+        assert "do not report their first value: ['rain_sensor']" in str(err), err
+    else:
+        raise AssertionError("a generated binary sensor without its first state was accepted")
 
 
 # =============================================================================================
