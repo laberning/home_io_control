@@ -1,0 +1,49 @@
+id: velux_skylight_blind_exchange_stop_short_train_2g4
+description: >
+  The hub stops a VELUX skylight blind that is opening: an authenticated EXECUTE with main parameter 0xD200 (STOP), START and LOW_POWER, behind a short train of 8 wake frames, because the blind is awake. It is accepted on the first try: challenge, 0x3D 2.8 ms after it, and a 0x04 that carries the position the blind passes (AB21, 85.6 %). The request, the 0x3D and the train are the commanded ones (the trace holds each command and its tx_done), the replies are received.
+source:
+  device: "The Home IO Control hub, sending as node C0FFEE through a Bridle co-processor (an nRF52840 running Kite 0.10.0), and a VELUX skylight blind D86C56 on 2.4 GHz"
+  captured_with: other
+  firmware: null
+  date: 2026-11-30
+  origin: contributor
+  issue: null
+key: corpus
+phy: io_2g4
+psdu_header: "01 69 6F"
+t_us_stamp: {at: sfd, resolution_us: 1}
+frames:
+  - dir: tx
+    t_us: 8036
+    wake_train: {frames_captured: 8, first_counter: 7, last_counter: 0, first_t_us: 0, last_t_us: 7000}
+    freq: 2425000000
+    hex: "4E 20 D8 6C 56 C0 FF EE 00 01 63 D2 00 00 00"
+    crc: absent
+    note: "cmd=EXECUTE(0x00)"
+  - dir: rx
+    t_us: 11657
+    freq: 2425000000
+    hex: "0E 00 C0 FF EE D8 6C 56 3C 08 E0 77 5D 99 72"
+    crc: absent
+    note: "cmd=CHALLENGE_REQ(0x3C)"
+  - dir: tx
+    t_us: 14666
+    freq: 2425000000
+    hex: "0E 20 D8 6C 56 C0 FF EE 3D 87 B8 35 C8 B2 84"
+    crc: absent
+    note: "cmd=CHALLENGE_RESP(0x3D)"
+  - dir: rx
+    t_us: 17685
+    freq: 2425000000
+    hex: "8E 00 C0 FF EE D8 6C 56 04 04 60 AB 21 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04)"
+expect:
+  exchange:
+    kind: authenticated_command
+    outcome: success
+  frames:
+    - {cmd: 0x00, start: true, end: false, protocol: 2w}
+    - {cmd: 0x3C, start: false, end: false, protocol: 2w, classification: REQUIRE_AUTH}
+    - {cmd: 0x3D, start: false, end: false, protocol: 2w, hmac_valid: true}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
