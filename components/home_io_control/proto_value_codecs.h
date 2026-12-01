@@ -60,9 +60,12 @@ enum class ValueCodec : uint8_t {
   SIGNED_BYTE,           ///< One byte, two's complement, whole units from -128 to 127 (`FD` = -3, `FF` = -1). Every
                          ///< byte is a value, so no byte is "no value"; a write takes only a whole number inside the
                          ///< byte and the row's `write_range`, and never rounds.
+  MARKED_BYTE,           ///< Two bytes: a value marker, then one unsigned whole number (a hot-water target in degrees,
+                         ///< `80 41` = 65). Any other marker is the no-value pattern, as for MARKED_U16_BE. Read only:
+                         ///< it is never encoded.
 };
 
-/// @brief The leading byte of a MARKED_U16_BE or MARKED_TENTHS_S16_BE value that carries a number.
+/// @brief The leading byte of a MARKED_U16_BE, MARKED_TENTHS_S16_BE or MARKED_BYTE value that carries a number.
 constexpr uint8_t VALUE_MARKER_PRESENT = 0x80;
 
 /// @brief Scale of the tenths codecs: the wire value is round(unit * this).
