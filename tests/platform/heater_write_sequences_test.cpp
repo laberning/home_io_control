@@ -1,12 +1,13 @@
 /// @file heater_write_sequences_test.cpp
 /// @brief The frames and the shown states of every heater entity write, through the real hub (ADR 0141).
 ///
-/// Each of the five entities that write to a heater (the climate entity, the water heater entity, its boost switch, a
-/// heater setting switch and the night light) is driven through a real hub on a scripted MockRadio: one table row per
-/// case holds the entity call, the frames the hub is expected to send in order (command, register, value, channel), the
-/// heater's answer to each, and the states the entity shows afterwards. Every case ends with one helper that lets the
-/// hub finish its queued work, so the suite holds however the hub runs a write: the same frames in the same order, and
-/// the same states, whether the entity's call runs the exchange itself or the hub runs it from its queue.
+/// Each of the six entities that write to a heater (the climate entity, the water heater entity, its boost switch, a
+/// heater setting switch, a towel dryer's duration number and the night light) is driven through a real hub on a
+/// scripted MockRadio: one table row per case holds the entity call, the frames the hub is expected to send in order
+/// (command, register, value, channel), the heater's answer to each, and the states the entity shows afterwards. Every
+/// case ends with one helper that lets the hub finish its queued work, so the suite holds however the hub runs a write:
+/// the same frames in the same order, and the same states, whether the entity's call runs the exchange itself or the
+/// hub runs it from its queue.
 ///
 /// The answers are the shapes the controller and hub tests script from captures of real heaters (an Atlantic radiator,
 /// a Sauter Hekla and an Atlantic Calypso water heater); the values written are the ones their encoders produce.
@@ -232,6 +233,7 @@ enum class Entity : uint8_t {
   WATER_HEATER,
   BOOST_SWITCH,
   SETTING_SWITCH,
+  DURATION_NUMBER,
   NIGHT_LIGHT
 };
 
@@ -243,6 +245,10 @@ class SuiteHub : public TestableManagementComponent {
 struct TestableSettingSwitch : IOHomeHeaterSettingSwitch {
   explicit TestableSettingSwitch(DeviceReading reading) { this->set_reading(reading); }
   using IOHomeHeaterSettingSwitch::write_state;
+};
+struct TestableDurationNumber : IOHomeHeaterSettingNumber {
+  explicit TestableDurationNumber(DeviceReading reading) { this->set_reading(reading); }
+  using IOHomeHeaterSettingNumber::control;
 };
 struct TestableBoostSwitch : IOHomeDhwBoostSwitch {
   using IOHomeDhwBoostSwitch::write_state;
@@ -339,6 +345,14 @@ class Rig {
         this->setting->set_device_id("ABC123");
         this->setting->setup();
         break;
+      case Entity::DURATION_NUMBER:
+        this->heater = std::make_shared<IOHomeClimate>();
+        this->bind_heater_(*this->heater, DeviceModel::TOWEL_DRYER);
+        this->duration = std::make_shared<TestableDurationNumber>(DeviceReading::BOOST_DURATION);
+        this->duration->set_parent(&this->hub);
+        this->duration->set_device_id("ABC123");
+        this->duration->setup();
+        break;
       case Entity::NIGHT_LIGHT:
         this->heater = std::make_shared<IOHomeClimate>();
         this->bind_heater_(*this->heater, DeviceModel::HEATER_WITH_LIGHT);
@@ -396,6 +410,10 @@ class Rig {
         return this->boost->get_state() ? "boost on" : "boost off";
       case Entity::SETTING_SWITCH:
         return this->setting->get_state() ? "detection on" : "detection off";
+      case Entity::DURATION_NUMBER:
+        std::snprintf(text, sizeof(text), "boost duration %s",
+                      this->duration->has_state() ? number_text(this->duration->state).c_str() : "-");
+        break;
       case Entity::NIGHT_LIGHT:
         std::snprintf(text, sizeof(text), "%s %.0f%%", this->light_state->current_values.is_on() ? "on" : "off",
                       static_cast<double>(this->light_state->current_values.get_brightness()) * 100.0);
@@ -430,6 +448,7 @@ class Rig {
   std::shared_ptr<IOHomeClimate> climate;  ///< The entity under test (CLIMATE).
   std::shared_ptr<IOHomeClimate> heater;   ///< The heater a companion belongs to.
   std::shared_ptr<TestableSettingSwitch> setting;
+  std::shared_ptr<TestableDurationNumber> duration;
   std::shared_ptr<IOHomeHeaterNightLight> light;
   std::shared_ptr<esphome::light::LightState> light_state;
   std::shared_ptr<IOHomeWaterHeater> water_heater;
@@ -574,6 +593,7 @@ constexpr uint8_t REG_COMFORT = 0x03;
 constexpr uint8_t REG_OVERRIDE = 0x1D;
 constexpr uint8_t REG_TEMPORARY_STATE = 0x3E;
 constexpr uint8_t REG_WINDOW_DETECTION = 0x06;
+constexpr uint8_t REG_BOOST_DURATION = 0x3B;
 constexpr uint8_t REG_NIGHT_LIGHT = 0x44;
 constexpr uint8_t REG_NIGHT_LIGHT_BRIGHTNESS = 0x42;
 constexpr uint8_t REG_DHW_MODE = 0x06;
@@ -725,6 +745,62 @@ std::vector<Case> all_cases() {
        .call = [](Rig &rig) { rig.setting->write_state(true); },
        .frames = {heater_write_acked(REG_WINDOW_DETECTION, {0x01}), heater_read_unanswered(REG_WINDOW_DETECTION)},
        .shown = {}});
+
+  // --- A towel dryer's duration number: the new minutes then the maximum the dryer reported, then the read-back. The
+  // shape of the write is assumed from the shape of the read; no dryer has been written the register yet. ---
+  const auto dryer_reports_boost = [](float minutes, float maximum) {
+    return [minutes, maximum](Rig &rig) {
+      rig.deliver([minutes, maximum](IoDevice &dev) {
+        test::store_reading(dev, DeviceReading::BOOST_DURATION, minutes);
+        test::store_reading(dev, DeviceReading::BOOST_DURATION_LIMIT, maximum);
+      });
+    };
+  };
+  cases.push_back({.name = "DurationNumberAccepted",
+                   .entity = Entity::DURATION_NUMBER,
+                   .seed = dryer_reports_boost(60.0F, 60.0F),
+                   .call = [](Rig &rig) { rig.duration->control(20.0F); },
+                   .frames = {heater_write_acked(REG_BOOST_DURATION, {0x14, 0x3C}),
+                              heater_read_answered(REG_BOOST_DURATION, {0x14, 0x3C})},
+                   .shown = {"boost duration 20.0"}});
+  cases.push_back({.name = "DurationNumberTheDryerKeepsAnotherValueAndShowsIt",
+                   .entity = Entity::DURATION_NUMBER,
+                   .seed = dryer_reports_boost(60.0F, 60.0F),
+                   .call = [](Rig &rig) { rig.duration->control(20.0F); },
+                   .frames = {heater_write_acked(REG_BOOST_DURATION, {0x14, 0x3C}),
+                              heater_read_answered(REG_BOOST_DURATION, {0x3C, 0x3C})},
+                   .shown = {}});
+  cases.push_back({.name = "DurationNumberRefused",
+                   .entity = Entity::DURATION_NUMBER,
+                   .seed = dryer_reports_boost(60.0F, 60.0F),
+                   .call = [](Rig &rig) { rig.duration->control(20.0F); },
+                   .frames = {heater_write_refused(REG_BOOST_DURATION, {0x14, 0x3C})},
+                   .shown = {}});
+  cases.push_back({.name = "DurationNumberUnanswered",
+                   .entity = Entity::DURATION_NUMBER,
+                   .seed = dryer_reports_boost(60.0F, 60.0F),
+                   .call = [](Rig &rig) { rig.duration->control(20.0F); },
+                   .frames = {heater_write_unanswered(REG_BOOST_DURATION, {0x14, 0x3C})},
+                   .shown = {}});
+  cases.push_back(
+      {.name = "DurationNumberReadBackUnanswered",
+       .entity = Entity::DURATION_NUMBER,
+       .seed = dryer_reports_boost(60.0F, 60.0F),
+       .call = [](Rig &rig) { rig.duration->control(20.0F); },
+       .frames = {heater_write_acked(REG_BOOST_DURATION, {0x14, 0x3C}), heater_read_unanswered(REG_BOOST_DURATION)},
+       .shown = {}});
+  cases.push_back({.name = "DurationNumberWithoutAReportedMaximumSendsNothing",
+                   .entity = Entity::DURATION_NUMBER,
+                   .seed = nullptr,
+                   .call = [](Rig &rig) { rig.duration->control(20.0F); },
+                   .frames = {},
+                   .shown = {}});
+  cases.push_back({.name = "DurationNumberAboveTheReportedMaximumSendsNothing",
+                   .entity = Entity::DURATION_NUMBER,
+                   .seed = dryer_reports_boost(15.0F, 35.0F),
+                   .call = [](Rig &rig) { rig.duration->control(36.0F); },
+                   .frames = {},
+                   .shown = {}});
 
   // --- Night light: brightness when it differs, then on or off, then both read back ---
   cases.push_back(

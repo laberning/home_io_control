@@ -371,8 +371,15 @@ bool HeaterController::send_heating_command(const std::string &device_id, Device
     return false;
   }
 
+  // A register written with the limit the device reported sends it back after the value; the hub never makes it up.
+  const std::optional<uint8_t> limit = register_reported_limit(*dev, fn);
+  if (register_limit_reading(fn) && !limit) {
+    ESP_LOGW(detail::TAG, "Heating command %s for device %s not sent: the device has not reported its limit yet",
+             device_register_name(fn), device_id.c_str());
+    return false;
+  }
   uint8_t payload[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE];
-  const size_t payload_len = encode_heating_payload(fn, value, payload);
+  const size_t payload_len = encode_heating_payload(fn, value, payload, limit);
   if (payload_len == 0) {
     ESP_LOGW(detail::TAG, "Heating command %s for device %s rejected: value %.2f out of range",
              device_register_name(fn), device_id.c_str(), value);
@@ -818,7 +825,7 @@ bool HeaterController::write_value(const std::string &device_id, DeviceReading r
   if (first == nullptr)
     return false;  // not a reading of the table: nothing says how to write it
   const char *name = first->name;
-  const IoDevice *dev = this->water_heater_for_write_(device_id, name);
+  const IoDevice *dev = this->device_for_write_(device_id);
   if (dev == nullptr)
     return false;
   const DeviceReadingRow *row = device_reading_row(*dev, reading);
@@ -844,6 +851,11 @@ bool HeaterController::write_value(const std::string &device_id, DeviceReading r
     }
     ESP_LOGW(detail::TAG, "Device %s: %s %.1f rejected (the heater accepts %s C)", device_id.c_str(), name,
              static_cast<double>(value), accepted_steps.c_str());
+    return false;
+  }
+  if (plan.refusal == ValueWriteRefusal::LIMIT_UNKNOWN) {
+    ESP_LOGW(detail::TAG, "Device %s: %s %.1f not sent: the device has not reported its limit for it yet",
+             device_id.c_str(), name, static_cast<double>(value));
     return false;
   }
   if (plan.refusal != ValueWriteRefusal::NONE) {
@@ -944,15 +956,9 @@ bool HeaterController::execute_dhw_(const std::string &device_id, const char *ac
   return accepted;
 }
 
-const IoDevice *HeaterController::water_heater_for_write_(const std::string &device_id, const char *operation) {
+const IoDevice *HeaterController::device_for_write_(const std::string &device_id) const {
   const IoDevice *dev = this->registry_.get(device_id);
-  if (dev == nullptr || !*this->initialized_)
-    return nullptr;
-  if (!has_feature(dev->features, device_feature::WATER_HEATER)) {
-    detail::log_rejected_operation(device_id, *dev, operation, "water heater");
-    return nullptr;
-  }
-  return dev;
+  return dev != nullptr && *this->initialized_ ? dev : nullptr;
 }
 
 bool HeaterController::write_dhw_register_(const std::string &device_id, DeviceRegister fn, float value) {

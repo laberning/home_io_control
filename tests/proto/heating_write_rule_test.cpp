@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -51,6 +52,9 @@ TEST(HeatingWriteRule, OnlyAWritableTenthsRegisterHasARangeAndItLiesInsideTheCod
       continue;
     const ValueCodec codec = device_register_codec(fn);
     EXPECT_TRUE(device_register_is_writable(fn)) << device_register_name(fn);
+    // A duration register's range is whole minutes and its write needs the limit the device reported: its own test.
+    if (codec == ValueCodec::FIRST_BYTE_OF_PAIR)
+      continue;
     EXPECT_TRUE(codec == ValueCodec::TENTHS_U16 || codec == ValueCodec::TENTHS_U16_OR_ZERO) << device_register_name(fn);
     EXPECT_LT(range->min, range->max) << device_register_name(fn);
     EXPECT_GE(range->min, 0.0F) << device_register_name(fn);
@@ -59,6 +63,33 @@ TEST(HeatingWriteRule, OnlyAWritableTenthsRegisterHasARangeAndItLiesInsideTheCod
     EXPECT_TRUE(heating_write_accepts(fn, range->max)) << device_register_name(fn);
     EXPECT_FALSE(heating_write_accepts(fn, std::nextafter(range->min, -INFINITY))) << device_register_name(fn);
     EXPECT_FALSE(heating_write_accepts(fn, std::nextafter(range->max, INFINITY))) << device_register_name(fn);
+  }
+}
+
+TEST(HeatingWriteRule, ADurationRegisterTakesWholeMinutesInItsRangeAndNotAboveTheLimitTheDeviceReported) {
+  struct Duration {
+    DeviceRegister fn;
+    float max;  ///< The highest duration the row takes.
+  };
+  for (const Duration &duration :
+       {Duration{DeviceRegister::BOOST_DURATION, 60.0F}, Duration{DeviceRegister::DRYING_DURATION, 120.0F}}) {
+    const std::string name = device_register_name(duration.fn);
+    const std::optional<ValueRange> range = heating_write_range(duration.fn);
+    ASSERT_TRUE(range.has_value()) << name;
+    EXPECT_FLOAT_EQ(range->min, 1.0F) << name;
+    EXPECT_FLOAT_EQ(range->max, duration.max) << name;
+    const auto limit = static_cast<uint8_t>(duration.max);
+    EXPECT_TRUE(heating_write_accepts(duration.fn, 1.0F, limit)) << name;
+    EXPECT_TRUE(heating_write_accepts(duration.fn, duration.max, limit)) << name;
+    EXPECT_FALSE(heating_write_accepts(duration.fn, 0.0F, limit)) << name << ": no duration";
+    EXPECT_FALSE(heating_write_accepts(duration.fn, duration.max + 1.0F, limit)) << name;
+    EXPECT_FALSE(heating_write_accepts(duration.fn, 30.5F, limit)) << name << ": whole minutes";
+    EXPECT_FALSE(heating_write_accepts(duration.fn, NAN, limit)) << name;
+    // The limit the device reported narrows the range and a missing one refuses every value.
+    EXPECT_FALSE(heating_write_accepts(duration.fn, 16.0F, static_cast<uint8_t>(15))) << name;
+    EXPECT_TRUE(heating_write_accepts(duration.fn, 15.0F, static_cast<uint8_t>(15))) << name;
+    for (const float value : probe_values())
+      EXPECT_FALSE(heating_write_accepts(duration.fn, value)) << name << " value " << value << " without a limit";
   }
 }
 
@@ -131,7 +162,8 @@ namespace {
 /// The names of exactly the functions the action offers.
 const std::vector<const char *> ACTION_FUNCTION_NAMES = {
     "read_paired_devices", "read_setpoint_block", "set_comfort_setpoint",      "set_derogated_setpoint",
-    "set_operating_mode",  "set_presence",        "set_open_window_detection", "read_window_open"};
+    "set_operating_mode",  "set_presence",        "set_open_window_detection", "read_window_open",
+    "set_boost_duration",  "set_drying_duration"};
 
 /// A retired function name and the current name of the function it runs.
 struct RetiredName {

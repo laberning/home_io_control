@@ -71,26 +71,29 @@ namespace home_io_control {
 /// @brief One named reading. Adding one is an enumerator before COUNT, its row in the table and its entry in the
 /// codegen mirror.
 enum class DeviceReading : uint8_t {
-  CENTRAL_HEATING_MODE,        ///< 1 while a mixed towel dryer runs on central heating (its element stays off).
-  OCCUPANCY_DETECTION,         ///< The heater's occupancy detection setting; a writable setting.
-  OCCUPANCY,                   ///< Someone detected in the room.
-  ROOM_OCCUPANCY,              ///< A towel dryer's presence sensor sees someone in the room.
-  OPEN_WINDOW_DETECTION,       ///< The heater's open-window detection setting; a writable setting.
-  ENERGY_TOTAL,                ///< The energy the heater has counted, whole kWh.
-  BOOST_DURATION,              ///< The boost duration set on a towel dryer, minutes.
-  DRYING_DURATION,             ///< The duration of the last drying run a towel dryer started, minutes.
-  BOOST_REMAINING,             ///< Minutes left of a running boost; read only while a boost runs.
-  DRYING_REMAINING,            ///< Minutes left of a running drying run; read only while it runs.
-  REMAINING_TIME,              ///< Minutes left of whichever run is active, 0 with none (derived).
-  ROOM_TEMPERATURE,            ///< The room temperature the heater measures, degrees; NaN on a sensor fault.
-  SETPOINT,                    ///< The comfort setpoint the heater holds, degrees.
-  MAX_SETPOINT,                ///< The highest setpoint the heater accepts, degrees.
-  MODE,                        ///< The heater's operating mode (HeatingMode).
-  REGULATOR_STATE,             ///< The regulator's state (HeatingRegulatorState).
-  WINDOW_OPEN,                 ///< The heater's window sensor, 1 open and 0 closed.
-  TOWEL_MODE,                  ///< A towel dryer's mode (TowelDryerMode).
-  TEMPORARY_STATE,             ///< A towel dryer's temporary state, the timed run it is in (HeatingTemporaryState).
-  WORKING_RATE,                ///< The share of the time the element heats, 0-100 %.
+  CENTRAL_HEATING_MODE,   ///< 1 while a mixed towel dryer runs on central heating (its element stays off).
+  OCCUPANCY_DETECTION,    ///< The heater's occupancy detection setting; a writable setting.
+  OCCUPANCY,              ///< Someone detected in the room.
+  ROOM_OCCUPANCY,         ///< A towel dryer's presence sensor sees someone in the room.
+  OPEN_WINDOW_DETECTION,  ///< The heater's open-window detection setting; a writable setting.
+  ENERGY_TOTAL,           ///< The energy the heater has counted, whole kWh.
+  BOOST_DURATION,         ///< The boost duration set on a towel dryer, minutes.
+  DRYING_DURATION,        ///< The duration of the last drying run a towel dryer started, minutes.
+  BOOST_DURATION_LIMIT,  ///< The maximum a towel dryer reports with its boost duration, minutes; a write sends it back.
+  DRYING_DURATION_LIMIT,  ///< The maximum a towel dryer reports with its drying duration, minutes; a write sends it
+                          ///< back.
+  BOOST_REMAINING,        ///< Minutes left of a running boost; read only while a boost runs.
+  DRYING_REMAINING,       ///< Minutes left of a running drying run; read only while it runs.
+  REMAINING_TIME,         ///< Minutes left of whichever run is active, 0 with none (derived).
+  ROOM_TEMPERATURE,       ///< The room temperature the heater measures, degrees; NaN on a sensor fault.
+  SETPOINT,               ///< The comfort setpoint the heater holds, degrees.
+  MAX_SETPOINT,           ///< The highest setpoint the heater accepts, degrees.
+  MODE,                   ///< The heater's operating mode (HeatingMode).
+  REGULATOR_STATE,        ///< The regulator's state (HeatingRegulatorState).
+  WINDOW_OPEN,            ///< The heater's window sensor, 1 open and 0 closed.
+  TOWEL_MODE,             ///< A towel dryer's mode (TowelDryerMode).
+  TEMPORARY_STATE,        ///< A towel dryer's temporary state, the timed run it is in (HeatingTemporaryState).
+  WORKING_RATE,           ///< The share of the time the element heats, 0-100 %.
   TOWEL_TEMPERATURE_IN_FORCE,  ///< The temperature a towel dryer holds right now, degrees.
   TEMPERATURE_IN_FORCE,        ///< The temperature a radiator holds right now, degrees.
   DEROGATED_SETPOINT,          ///< A heater's temporary override of its programme, degrees; 0 while none is active.
@@ -138,9 +141,10 @@ struct HeatingReadCondition {
 
 /// @brief A slice of a register's value, with a codec of its own: the register holds several facts in different bytes.
 struct RegisterPart {
-  uint8_t first;     ///< Index of the first byte of the slice in the value bytes.
-  uint8_t length;    ///< Number of bytes of the slice; the reading has no value when the reply is shorter.
-  ValueCodec codec;  ///< How the slice maps onto a number.
+  uint8_t first;          ///< Index of the first byte of the slice in the value bytes.
+  uint8_t length;         ///< Number of bytes of the slice; the reading has no value when the reply is shorter.
+  ValueCodec codec;       ///< How the slice maps onto a number.
+  uint16_t max_value{0};  ///< Highest value of a bounded codec (decode_value()); ignored by the other codecs.
 };
 
 /// @brief A reading that is one register of a heater or a water heater, or a part of it.
@@ -294,6 +298,11 @@ enum class CardUse : uint8_t {
 /// @brief A write target that sets a private register; the register's row judges and encodes the value (ADR 0105).
 struct RegisterWrite {
   DeviceRegister fn;  ///< The register written.
+  /// A register that carries a limit of its own after its value (ValueCodec::FIRST_BYTE_OF_PAIR): the reading that
+  /// holds the limit the device last reported (a slice of the same register). The write sends it back as the second
+  /// byte and refuses a value above it; it is refused too while the device has not reported one, never sent with a
+  /// made-up byte.
+  std::optional<DeviceReading> limit = std::nullopt;
 };
 
 /// @brief A write target that sends the value as the main parameter of an EXECUTE.
@@ -571,6 +580,19 @@ std::span<const DeviceRegister> reading_polled_registers(const DeviceReadingRow 
 ///         or nullopt for a reading of another source kind or COUNT.
 std::optional<DeviceRegister> reading_register(DeviceReading reading);
 
+/// @brief The reading that holds the limit a register is written with, when the register has one.
+/// @param fn A register.
+/// @return The `limit` of the RegisterWrite of the row that writes `fn` (ADR 0110), or nullopt for a register that is
+///         written with its value alone.
+std::optional<DeviceReading> register_limit_reading(DeviceRegister fn);
+
+/// @brief The limit a device last reported for a register that is written with one.
+/// @param dev The device record.
+/// @param fn A register.
+/// @return The limit byte, or nullopt when the register has none (register_limit_reading()) or the device has not
+///         reported it (never read, cleared, or absent).
+std::optional<uint8_t> register_reported_limit(const IoDevice &dev, DeviceRegister fn);
+
 /// @brief Look up the reading that is a register, for its read condition and its stored value.
 /// @param fn A register.
 /// @return The first row in table order whose source is that register (the register's own value, or its first part),
@@ -635,6 +657,7 @@ enum class ValueWriteRefusal : uint8_t {
   UNENCODABLE,    ///< A value that is not a number or a flag, or a row whose read side gives no range to encode over.
   REGISTER_RULE,  ///< The register's own rule refuses the value (heating_write_accepts()).
   OFF_STEP,       ///< A value between the steps of a stepped target under RoundingPolicy::EXACT.
+  LIMIT_UNKNOWN,  ///< The register is written with the limit the device reported, and it has not reported one.
   GUARD,          ///< The guard's reading has been read and fails the guard.
   UNNAMED,        ///< A named reading's value that the row's value names do not name (a mode the heater lacks).
 };

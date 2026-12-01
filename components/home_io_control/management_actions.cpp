@@ -75,6 +75,14 @@ static std::string heating_refusal_message(DeviceRegister fn, ValueCodec codec) 
   const std::string label = heating_action_value_label(fn);
   if (codec == ValueCodec::BINARY)
     return label + " must be 'on' or 'off'";
+  if (codec == ValueCodec::FIRST_BYTE_OF_PAIR) {
+    const std::optional<ValueRange> minutes = heating_write_range(fn);
+    std::array<char, HEATING_RANGE_MESSAGE_BUFFER_SIZE> buffer{};
+    std::snprintf(buffer.data(), buffer.size(), " must be a whole number of minutes from %.0f to %.0f",
+                  static_cast<double>(minutes ? minutes->min : 0.0F),
+                  static_cast<double>(minutes ? minutes->max : 0.0F));
+    return label + buffer.data();
+  }
   if (codec == ValueCodec::BOUNDED_BYTE)
     return label + " must be one of " + heating_writable_mode_names();
   const std::optional<ValueRange> range = heating_write_range(fn);
@@ -117,6 +125,15 @@ static bool parse_heating_value(DeviceRegister fn, const std::string &value, flo
       }
       parsed = true;
       break;
+    case ValueCodec::FIRST_BYTE_OF_PAIR:
+      // A duration in whole minutes. The register is written with the limit the device reported, which only the hub
+      // knows when it sends (the device's record): here the value is judged by the row's own range, as for any limit.
+      if (!parse_heating_number(text, value_out)) {
+        error = std::string(heating_action_value_label(fn)) + " must be a number of minutes";
+        return false;
+      }
+      parsed = true;
+      break;
     case ValueCodec::BINARY: {
       const std::string word = normalize_lower_argument(text);
       parsed = word == "on" || word == "off";
@@ -132,7 +149,9 @@ static bool parse_heating_value(DeviceRegister fn, const std::string &value, flo
     default:
       break;  // no other codec is a function of the action
   }
-  if (parsed && heating_write_accepts(fn, value_out))
+  // A register with a limit of its own is judged against the highest limit a byte holds here; the device's own limit is
+  // judged when the write is sent.
+  if (parsed && heating_write_accepts(fn, value_out, VALUE_BYTE_MAX))
     return true;
   error = heating_refusal_message(fn, codec);
   return false;

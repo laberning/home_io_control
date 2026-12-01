@@ -487,13 +487,16 @@ FEATURES = (
 # "status_battery" for the battery byte of a status reply), the platform that offers the reading's YAML key or
 # companion ("platform": "climate", "water_heater", "sensor" or "cover"), the registers the hub's poll reads for it
 # ("registers", by DeviceRegister enumerator name; none for a data object, an event, a limitation or a status reply), and what the codegen builds
-# for it: the entity kind ("sensor", "binary_sensor", "switch" or "text_sensor"; the C++ value kind decides which fits),
+# for it: the entity kind ("sensor", "binary_sensor", "switch" or "text_sensor"; the C++ value kind decides which fits; a
+# "setting_key" number is built beside it),
 # the Home Assistant metadata of the entity ("unit", "accuracy", "device_class", "state_class") and how it is declared:
 # the YAML "key" under the main entity (None where no key declares it), or, for an entity every device of the
 # capability gets without asking, a "companion" (the suffix of its name after the main entity's), its "companion_id"
 # (the suffix of its ID, after the main entity's) and, optionally, "disabled_by_default". The optional "icon" and
 # "entity_category" complete the entity's metadata. An entry that is not named after its own enumerator (a model's row of a
-# reading that another entry names first) says which in "reading". A reading has a key or a companion, never both. A cover's reading
+# reading that another entry names first) says which in "reading". A reading that has a write row (a towel dryer's
+# durations, ADR 0110) can also name a "setting_key": the YAML key of a number that writes it, with its range
+# ("setting_min", "setting_max"; whole units, so the step is 1). A reading has a key or a companion, never both. A cover's reading
 # has an "opt_in_key" instead of a capability: the YAML key of the cover whose presence (and, for `battery`, a true
 # value) declares the reading and creates its companion; where the reading is read on a schedule ("event" or
 # "limitation"), the key's value is the interval. A reading with a key or a companion is offered by its platform only, so the two "energy" keys
@@ -510,8 +513,10 @@ DEVICE_READINGS = {
     "OCCUPANCY": {"feature": "OCCUPANCY", "source": "register", "platform": "climate", "registers": ("PRESENCE",), "key": "occupancy", "entity": "binary_sensor", "device_class": "occupancy"},
     "OPEN_WINDOW_DETECTION": {"feature": "WINDOW_COMPANIONS", "source": "register", "platform": "climate", "registers": ("OPEN_WINDOW_DETECTION",), "key": None, "entity": "switch", "companion": "Open Window Detection", "companion_id": "window_detection_switch", "disabled_by_default": True},
     "ENERGY_TOTAL": {"feature": "ENERGY_METER", "source": "register", "platform": "climate", "registers": ("ENERGY_TOTAL",), "key": "energy", "entity": "sensor", "unit": "kWh", "accuracy": 0, "device_class": "energy", "state_class": "total_increasing"},
-    "BOOST_DURATION": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("BOOST_DURATION",), "key": "boost_duration", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration"},
-    "DRYING_DURATION": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("DRYING_DURATION",), "key": "drying_duration", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration"},
+    "BOOST_DURATION": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("BOOST_DURATION",), "key": "boost_duration", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration", "setting_key": "boost_duration_setting", "setting_min": 1, "setting_max": 60},
+    "BOOST_DURATION_LIMIT": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("BOOST_DURATION",), "key": None, "entity": None},
+    "DRYING_DURATION": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("DRYING_DURATION",), "key": "drying_duration", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration", "setting_key": "drying_duration_setting", "setting_min": 1, "setting_max": 120},
+    "DRYING_DURATION_LIMIT": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("DRYING_DURATION",), "key": None, "entity": None},
     "ROOM_OCCUPANCY": {"feature": "ROOM_OCCUPANCY", "source": "register", "platform": "climate", "registers": ("ROOM_OCCUPANCY",), "key": "occupancy", "entity": "binary_sensor", "device_class": "occupancy"},
     "BOOST_REMAINING": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("BOOST_REMAINING",), "key": None, "entity": None},
     "DRYING_REMAINING": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("DRYING_REMAINING",), "key": None, "entity": None},

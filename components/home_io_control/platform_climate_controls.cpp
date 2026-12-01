@@ -1,6 +1,6 @@
 /// @file platform_climate_controls.cpp
 /// @brief Generated per-heater auxiliary entities: the heater setting switches (open-window detection, occupancy
-/// detection) and the night light.
+/// detection), the heater setting numbers (a towel dryer's boost and drying durations) and the night light.
 /// @ingroup hioc_platforms
 
 #include "platform_climate_controls.h"
@@ -53,6 +53,38 @@ void IOHomeHeaterSettingSwitch::on_write_report_(const HeaterWriteReport &report
 
 void IOHomeHeaterSettingSwitch::dump_config() {
   ESP_LOGCONFIG(TAG_SETTING, "IO-Homecontrol Heater Setting:");
+  ESP_LOGCONFIG(TAG_SETTING, "  Device ID: %s", this->device_id_.c_str());
+  ESP_LOGCONFIG(TAG_SETTING, "  Reading: %s", this->reading_name_());
+}
+
+void IOHomeHeaterSettingNumber::setup() {
+  this->register_companion_binding_([this](const IoDevice &dev) {
+    // Shown only from a reply; a number with no reading yet keeps its unknown state.
+    if (const std::optional<float> value = this->reading_value_(dev))
+      this->publish_state(*value);
+  });
+  this->writes_.follow(this->heating_port_,
+                       [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
+}
+
+void IOHomeHeaterSettingNumber::control(float value) {
+  if (this->heating_port_ == nullptr)
+    return;
+  // The reading's write row judges the value and the hub reads the register back after an acknowledged write; the
+  // read-back updates the device's readings, and the companion binding above publishes it. Nothing is published here:
+  // the number never shows a value the heater did not confirm.
+  this->writes_.queue(*this->heating_port_, {this->device_id_, {{.target = this->reading_, .value = value}}});
+}
+
+void IOHomeHeaterSettingNumber::on_write_report_(const HeaterWriteReport &report) {
+  if (report.kind != HeaterWriteReportKind::STEP || report.result == HeaterWriteStepResult::ACCEPTED)
+    return;
+  ESP_LOGW(TAG_SETTING, "Device %s: %s %.0f was not written", this->device_id_.c_str(), this->reading_name_(),
+           static_cast<double>(report.step.value));
+}
+
+void IOHomeHeaterSettingNumber::dump_config() {
+  ESP_LOGCONFIG(TAG_SETTING, "IO-Homecontrol Heater Setting Number:");
   ESP_LOGCONFIG(TAG_SETTING, "  Device ID: %s", this->device_id_.c_str());
   ESP_LOGCONFIG(TAG_SETTING, "  Reading: %s", this->reading_name_());
 }

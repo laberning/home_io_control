@@ -97,6 +97,13 @@ class TestableDetectionSwitch : public IOHomeHeaterSettingSwitch {
   void trigger_write(bool state) { this->write_state(state); }
 };
 
+/// The number of a climate entry's `boost_duration_setting:` or `drying_duration_setting:` key.
+class TestableDurationNumber : public IOHomeHeaterSettingNumber {
+ public:
+  explicit TestableDurationNumber(DeviceReading reading = DeviceReading::BOOST_DURATION) { this->set_reading(reading); }
+  void trigger_write(float minutes) { this->control(minutes); }
+};
+
 /// A numeric reading sensor on `reading`.
 class NumberSensor : public IOHomeDeviceReadingSensor {
  public:
@@ -1082,4 +1089,123 @@ TEST(PlatformHeaterNightLight, ATransitionWritesOnlyItsEndAndTheNextReadingIsSho
   rig.request(true, 0.66F);
   EXPECT_FALSE(rig.hub.writes().empty());
   EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.66F) << "the heater's level is shown after the end";
+}
+
+// === The number that writes a towel dryer's boost and drying durations ===
+
+TEST(PlatformHeaterSettingNumber, HasNoStateUntilTheDryerHasReportedTheDuration) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  TestableDurationNumber number;
+  number.set_parent(&hub);
+  number.set_device_id("ABC123");
+  number.setup();
+
+  EXPECT_FALSE(number.has_state()) << "no restored guess: nothing shows until a reply";
+
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOOST_DURATION, 30); });
+  ASSERT_TRUE(number.has_state());
+  EXPECT_FLOAT_EQ(number.state, 30.0F);
+}
+
+TEST(PlatformHeaterSettingNumber, ShowsOnlyItsOwnReadingAndFollowsAChangeFromThePanel) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  TestableDurationNumber number(DeviceReading::DRYING_DURATION);
+  number.set_parent(&hub);
+  number.set_device_id("ABC123");
+  number.setup();
+
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOOST_DURATION, 15); });
+  EXPECT_FALSE(number.has_state()) << "the boost duration is not the drying duration";
+
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::DRYING_DURATION, 60); });
+  EXPECT_FLOAT_EQ(number.state, 60.0F);
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::DRYING_DURATION, 90); });
+  EXPECT_FLOAT_EQ(number.state, 90.0F) << "a change made on the panel shows at the next poll";
+}
+
+TEST(PlatformHeaterSettingNumber, PublishesWhatIsAlreadyKnownAtSetup) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOOST_DURATION, 45); });
+  TestableDurationNumber number;
+  number.set_parent(&hub);
+  number.set_device_id("ABC123");
+  number.setup();
+
+  ASSERT_TRUE(number.has_state());
+  EXPECT_FLOAT_EQ(number.state, 45.0F);
+}
+
+TEST(PlatformHeaterSettingNumber, QueuesTheWriteOfItsReadingAndShowsTheValueTheDryerReadsBack) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOOST_DURATION, 60); });
+  TestableDurationNumber number;
+  number.set_parent(&hub);
+  number.set_device_id("ABC123");
+  number.setup();
+
+  number.trigger_write(20.0F);
+
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  EXPECT_EQ(hub.heater_writes[0].device_id, "ABC123");
+  ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
+  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::BOOST_DURATION)
+      << "the reading's write row says how it is written (the hub reads the register back itself)";
+  EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, 20.0F);
+  EXPECT_FLOAT_EQ(number.state, 60.0F) << "the old value shows until the dryer has accepted the write and read it back";
+
+  hub.report_heater_step(1, 0);
+  EXPECT_FLOAT_EQ(number.state, 60.0F) << "an accepted write is not a confirmed value";
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOOST_DURATION, 20); });
+  EXPECT_FLOAT_EQ(number.state, 20.0F) << "shown from the read-back";
+}
+
+TEST(PlatformHeaterSettingNumber, ARefusedWriteKeepsTheOldValueAndIsLogged) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOOST_DURATION, 60); });
+  TestableDurationNumber number;
+  number.set_parent(&hub);
+  number.set_device_id("ABC123");
+  number.setup();
+  test::LogCapture log;
+
+  number.trigger_write(20.0F);
+  hub.report_heater_step(1, 0, HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+  hub.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DONE});
+
+  EXPECT_EQ(log.count('W'), 1u) << "the line that says the write was not written";
+  EXPECT_FLOAT_EQ(number.state, 60.0F);
+}
+
+TEST(PlatformHeaterSettingNumber, TheReportsOfAnotherRequestAreNotItsOwn) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  TestableDurationNumber number;
+  number.set_parent(&hub);
+  number.set_device_id("ABC123");
+  number.setup();
+  test::LogCapture log;
+
+  hub.report_heater_write({.ticket = 99,
+                           .kind = HeaterWriteReportKind::STEP,
+                           .step = {.target = DeviceReading::BOOST_DURATION},
+                           .result = HeaterWriteStepResult::NOT_ACKNOWLEDGED});
+
+  EXPECT_EQ(log.count('W'), 0u);
+}
+
+TEST(PlatformHeaterSettingNumber, WithoutAHeatingPortNothingIsQueuedAndNothingBreaks) {
+  test::DevicePortDouble device_only;
+  TestableDurationNumber number;
+  number.set_parent(&device_only);
+  number.set_device_id("ABC123");
+  number.setup();
+
+  number.trigger_write(20.0F);
+
+  EXPECT_FALSE(number.has_state());
 }

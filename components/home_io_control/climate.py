@@ -10,7 +10,8 @@
 ## plain heater or a towel dryer, `central_heating_mode:` on a towel dryer,
 ## `occupancy_detection:` on a radiator or a heater with a light, `occupancy:` on those and on a towel dryer (its own
 ## presence sensor), `energy:` on a radiator, a towel
-## dryer or a heater with a light, and `remaining_time:`, `boost_duration:` and `drying_duration:` on a towel dryer.
+## dryer or a heater with a light, and `remaining_time:`, `boost_duration:` and `drying_duration:` on a towel dryer,
+## with the numbers that write the two durations (`boost_duration_setting:`, `drying_duration_setting:`).
 ## The heater is polled (default every five minutes); `status_poll_interval` sets the cadence. Shared device-binding
 ## logic lives in platform_common.py; only climate-specific entity construction/registration stays here.
 

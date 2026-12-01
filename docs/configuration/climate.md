@@ -64,6 +64,9 @@ The keys every entity platform shares (`name`, `io_device_id`, `io_device_type`,
 - `boost_duration`, `drying_duration` (Optional): Sensors with the duration set for the boost, and the
   duration of the last drying run started, in minutes. Experimental. Accepted on the same kind. See the
   same section.
+- `boost_duration_setting`, `drying_duration_setting` (Optional): Numbers that set the boost and the drying
+  duration from Home Assistant, in minutes. Experimental: nobody has written these registers yet. Accepted on the
+  same kind. See the section "Setting the durations" below.
 - `night_light` (Optional): A light entity for the heater's night light. Accepted on
   `io_model: heater_with_light` only. See the section "Heaters with a night light" below.
 - `min_temperature`, `max_temperature` (Optional): The range a thermostat encodes its temperature
@@ -141,7 +144,7 @@ at a later poll:
 | Heater kind | One poll reads | The first poll also reads |
 |---|---|---|
 | Radiator with a setpoint | Five registers: room temperature, setpoint, mode, regulator state, window sensor. While its program runs, also the temperature in force. Then the open-window-detection setting, and with `io_model: heater_with_light` the light's state and brightness; a read of these that gets no answer leaves the entity as it was and is asked again at the next poll. With an `occupancy_detection:`, `occupancy:` or `energy:` block, one more register each, read after these on the same terms | The maximum setpoint, and for the declaration check the model name and the towel dryer's mode register |
-| Towel dryer | Five registers: room temperature, setpoint, mode, temporary state, working rate. While its program runs with no boost or drying, also the temperature in force. Then one status read, which names the level the dryer applies, in every mode and whether or not a `heating_level:` sensor is configured. With a `central_heating_mode:`, `occupancy:`, `energy:`, `boost_duration:` or `drying_duration:` sensor, one more register each, read before the status read; with `remaining_time:`, one more register while a boost or drying run is on | The maximum setpoint and the model name |
+| Towel dryer | Five registers: room temperature, setpoint, mode, temporary state, working rate. While its program runs with no boost or drying, also the temperature in force. Then one status read, which names the level the dryer applies, in every mode and whether or not a `heating_level:` sensor is configured. With a `central_heating_mode:`, `occupancy:`, `energy:`, `boost_duration:` or `drying_duration:` sensor, or a `boost_duration_setting:` or `drying_duration_setting:` number, one more register each (the sensor and the number of one duration share it), read before the status read; with `remaining_time:`, one more register while a boost or drying run is on | The maximum setpoint and the model name |
 | Plain electrical heater | One status read | |
 | Pilot-wire interface | Nothing: the hub sends it commands only, and `status_poll_interval` has no effect | |
 | Thermostat, heat pump | One status read | |
@@ -189,6 +192,7 @@ generated as for the other platforms.
 | `Occupancy detection` switch, `Occupancy` binary sensor | An entry with an `occupancy_detection:` or `occupancy:` block | See the sections "Occupancy detection" and "Presence sensor of a towel dryer" below |
 | Energy sensor | An entry with an `energy:` block | See the section "Energy sensor" below |
 | Remaining time, boost duration and drying duration sensors | An entry with a `remaining_time:`, `boost_duration:` or `drying_duration:` block | Experimental. See the section "Boost and drying times" below |
+| Boost duration and drying duration numbers | An entry with a `boost_duration_setting:` or `drying_duration_setting:` block | Experimental. See the section "Setting the durations" below |
 
 A towel dryer has no window function, so it gets neither window entity. A heater declared without
 `io_device_type` gets none either, because nothing in the YAML says what it is.
@@ -473,9 +477,8 @@ climate:
   accepted on `io_model: towel_dryer` only, and rejected on every other device and on an entry without
   `io_device_type`. A dryer that answers a read without a value leaves that sensor without a state; the
   hub logs that once and stops asking for the register until the next boot.
-- The sensors only show the times. Setting a duration from Home Assistant is not offered: nobody has
-  written the registers yet, so it is not known how the dryer takes a new duration. A boost or drying run
-  started from Home Assistant lasts as long as the panel's duration.
+- The sensors only show the times. A boost or drying run started from Home Assistant lasts as long as the
+  duration the dryer holds; the numbers in the next section set it.
 
 > [!NOTE]
 > Experimental. The registers were read on Atlantic Adelis units during a boost and a drying run, and the
@@ -484,6 +487,60 @@ climate:
 > On two Sauter Alutu dryers the time left counts down during a boost and a drying run with a 60 s poll
 > ([issue #262](https://github.com/laberning/home_io_control/issues/262)).
 > Please report whether the sensors match your dryer's display.
+
+## Setting the durations
+
+> [!NOTE]
+> Experimental, and a request for testers. Nobody has written the two duration registers over the radio yet. The
+> hub sends the new duration followed by the maximum the dryer last reported for that register, because that is
+> the shape the dryer reports them in. Whether the dryer takes that, keeps the value outside a run and leaves it
+> unclamped is not known. Please follow the test below and report the result in
+> [issue #202](https://github.com/laberning/home_io_control/issues/202) or
+> [issue #263](https://github.com/laberning/home_io_control/issues/263).
+
+Two optional numbers set the durations a boost and a drying run last, in whole minutes.
+
+```yaml
+climate:
+  - platform: home_io_control
+    name: "Bathroom towel dryer"
+    io_device_id: "BD684B"
+    io_device_type: "electrical_heater"
+    io_subtype: 1
+    io_model: towel_dryer
+    boost_duration_setting:
+      name: "Bathroom towel dryer boost duration setting"
+    drying_duration_setting:
+      name: "Bathroom towel dryer drying duration setting"
+```
+
+- **`boost_duration_setting:`** sets the boost duration, from 1 to 60 minutes. **`drying_duration_setting:`**
+  sets the drying duration, from 1 to 120 minutes. Both are limited further by the maximum the dryer reports
+  with the duration: the hub sends that byte back and refuses a value above it.
+- Each number shows the duration the dryer reports, the same value as the `boost_duration:` or `drying_duration:`
+  sensor, and has no state until the first read. It does not show a value the dryer has not confirmed: after a
+  write the hub reads the register back, and the number shows that answer. A write the dryer does not acknowledge
+  leaves the old value and is logged. A change made on the panel shows at the next poll.
+- The hub does not write before the dryer has reported the maximum for that register, which the first poll brings.
+  Until then a write is refused and logged.
+- Each number costs the register read of its sensor, once per poll for both. Declare it next to the sensor or
+  alone. The numbers take every [number](https://esphome.io/components/number/) option, are accepted on
+  `io_model: towel_dryer` only, and are rejected on every other device and on an entry without `io_device_type`.
+- The drying register showed the duration of the last run started, not a change made on the panel. A written
+  drying duration may therefore show only after the next run starts.
+- The same writes are available as the [`heating_control`](#the-heating_control-action) functions
+  `set_boost_duration` and `set_drying_duration`.
+
+To test a dryer, in this order:
+
+1. Note the value a number shows and what the panel shows for that duration.
+2. Set another value in Home Assistant and look at the log for the line that says the write was acknowledged,
+   and at the value the number shows afterwards.
+3. Check whether the panel shows the new duration, and start a boost or a drying run from Home Assistant: does it
+   last as long as the value you set?
+4. Set the old value again.
+
+Report the model, the value you set, what the log said and what the panel and the run did.
 
 ## Setpoint range of a radiator or towel dryer
 
@@ -540,6 +597,8 @@ device log.
 | `set_operating_mode` | `auto` \| `manual` \| `prog` \| `off` | Operating mode. |
 | `set_presence` | `on` \| `off` | Presence / absence (register `0x0110`). The AGILIA IO acknowledges it; no visible effect observed. A Sauter Hekla reports detected presence in the same register, which the `occupancy:` sensor shows. |
 | `set_open_window_detection` | `on` \| `off` | Switches the heater's open-window detection on or off (register `0x0106`). |
+| `set_boost_duration` | whole minutes, `1`–`60` | Sets a towel dryer's boost duration (register `0x013B`), sent with the maximum the dryer last reported for it. Experimental: no dryer has been written this register. Refused until the dryer has reported its maximum, and for a value above it. See [Setting the durations](#setting-the-durations). |
+| `set_drying_duration` | whole minutes, `1`–`120` | Sets a towel dryer's drying duration (register `0x013D`) the same way. Experimental. |
 | `read_window_open` | *(ignored)* | Reads the heater's window sensor (register `0x010E`) and reports `window open` or `window closed` in the result `message`. |
 | `read_setpoint_block` | *(ignored)* | Reads register `0x0130` (the comfort/eco/auto setpoint block). The payload is a `0x60` **read**; the device's clock register is `0x010F` and this component never writes it. Provided for protocol exploration; the ACK payload is logged at DEBUG. |
 

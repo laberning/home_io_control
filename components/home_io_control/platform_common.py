@@ -19,7 +19,7 @@ import logging
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import binary_sensor, sensor, switch, text_sensor
+from esphome.components import binary_sensor, number, sensor, switch, text_sensor
 from esphome.const import (
     CONF_DISABLED_BY_DEFAULT,
     CONF_ID,
@@ -115,6 +115,9 @@ IOHomeDeviceReadingTextSensor = home_io_control_ns.class_(
 )
 IOHomeHeaterSettingSwitch = home_io_control_ns.class_(
     "IOHomeHeaterSettingSwitch", switch.Switch, cg.Component
+)
+IOHomeHeaterSettingNumber = home_io_control_ns.class_(
+    "IOHomeHeaterSettingNumber", number.Number, cg.Component
 )
 DeviceReading = home_io_control_ns.enum("DeviceReading", is_class=True)
 
@@ -632,6 +635,16 @@ def _reading_of_key(config, platform, key):
     return entry.get("reading", name), entry
 
 
+def _reading_setting_keys(platform):
+    """[(reading name, mirror entry)] of every reading of `platform` that a number can write (the mirror's
+    "setting_key", the reading's write row: ADR 0110), in table order."""
+    return [
+        (name, entry)
+        for name, entry in DEVICE_READINGS.items()
+        if "setting_key" in entry and entry["platform"] == platform
+    ]
+
+
 def _reading_companions(platform):
     """[(reading name, mirror entry)] of every reading an entity of `platform` is made for without a key, in table
     order."""
@@ -693,18 +706,41 @@ def _reading_entity_schema(entry):
     return schema.extend(cv.COMPONENT_SCHEMA)
 
 
+def _setting_entity_schema(entry):
+    """The schema of the number that writes a reading: minutes (or the entry's unit) over the range the entry names,
+    a config entity like the heater's setting switches."""
+    return number.number_schema(
+        IOHomeHeaterSettingNumber,
+        unit_of_measurement=entry["unit"],
+        device_class=entry["device_class"],
+        entity_category=ENTITY_CATEGORY_CONFIG,
+    ).extend(cv.COMPONENT_SCHEMA)
+
+
 def nested_companion_keys(platform, extra=()):
-    """The YAML keys of a platform's nested companion blocks: its reading keys (the mirror's, so a new reading
-    is covered without code here) plus the platform's own nested keys `extra`. The input of the platform's
-    inherit_device_into_nested() pre-validator."""
-    return tuple(entry["key"] for _, entry in _reading_keys(platform)) + tuple(extra)
+    """The YAML keys of a platform's nested companion blocks: its reading keys and the setting keys of its writable
+    readings (the mirror's, so a new reading is covered without code here) plus the platform's own nested keys
+    `extra`. The input of the platform's inherit_device_into_nested() pre-validator."""
+    return (
+        tuple(entry["key"] for _, entry in _reading_keys(platform))
+        + tuple(entry["setting_key"] for _, entry in _reading_setting_keys(platform))
+        + tuple(extra)
+    )
 
 
 def reading_keys_schema(platform):
     """The optional YAML keys of the readings a platform offers, `{cv.Optional(key): entity schema}`, to splice into
     a main entity's schema. `platform` is the mirror's platform of the readings (CLIMATE_PLATFORM, WATER_HEATER_PLATFORM,
-    SENSOR_PLATFORM). The entity IDs are declared by the schemas' own GenerateID."""
-    return {cv.Optional(entry["key"]): _reading_entity_schema(entry) for _, entry in _reading_keys(platform)}
+    SENSOR_PLATFORM). A writable reading adds the key of the number that writes it (`setting_key`). The entity IDs are
+    declared by the schemas' own GenerateID."""
+    schemas = {cv.Optional(entry["key"]): _reading_entity_schema(entry) for _, entry in _reading_keys(platform)}
+    schemas.update(
+        {
+            cv.Optional(entry["setting_key"]): _setting_entity_schema(entry)
+            for _, entry in _reading_setting_keys(platform)
+        }
+    )
+    return schemas
 
 
 def validate_reading_keys(config, platform):
@@ -728,6 +764,11 @@ def validate_reading_keys(config, platform):
         # A key several readings share names the kind of each, one after the other.
         hints = "; or ".join(READING_FEATURE_HINTS[row_feature] for row_feature in _reading_key_features(platform, key))
         raise cv.Invalid(f"{key} needs {hints}", path=[key])
+    # The number that writes a reading needs the capability of the reading it writes.
+    for _, entry in _reading_setting_keys(platform):
+        key = entry["setting_key"]
+        if key in config and not declared_has_feature(config, entry["feature"]):
+            raise cv.Invalid(f"{key} needs {READING_FEATURE_HINTS[entry['feature']]}", path=[key])
     return config
 
 
@@ -801,6 +842,21 @@ async def reading_keys_to_code(var, parent, config, platform):
             parent,
             new_entity=_READING_ENTITY_CREATORS[entry["entity"]],
             entity_config=config[key],
+        )
+        cg.add(entity.set_reading(reading))
+    for name, entry in _reading_setting_keys(platform):
+        if entry["setting_key"] not in config:
+            continue
+        reading = getattr(DeviceReading, name)
+        # The number shows the reading it writes, so the hub polls its register like the sensor's.
+        cg.add(var.add_device_reading(reading))
+        entity = await create_user_companion(
+            config,
+            parent,
+            new_entity=functools.partial(
+                number.new_number, min_value=entry["setting_min"], max_value=entry["setting_max"], step=1
+            ),
+            entity_config=config[entry["setting_key"]],
         )
         cg.add(entity.set_reading(reading))
 

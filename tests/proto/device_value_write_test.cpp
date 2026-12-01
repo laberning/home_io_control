@@ -320,7 +320,8 @@ TEST(DeviceValueWrite, OnlyTheRowsThatSayHowAreWritable) {
     if (!row.write)
       continue;
     EXPECT_TRUE(row.reading == DeviceReading::HOT_WATER_MODE || row.reading == DeviceReading::HOT_WATER_TARGET ||
-                row.reading == DeviceReading::HOT_WATER_BOOST || row.reading == DeviceReading::HOT_WATER_AWAY)
+                row.reading == DeviceReading::HOT_WATER_BOOST || row.reading == DeviceReading::HOT_WATER_AWAY ||
+                row.reading == DeviceReading::BOOST_DURATION || row.reading == DeviceReading::DRYING_DURATION)
         << row.name << ": a write side is a deliberate addition";
   }
 }

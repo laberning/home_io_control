@@ -51,11 +51,12 @@ struct HeaterWriteStep {
   using Target = std::variant<DeviceRegister, DeviceReading, HeatingWriteRequest>;
   /// What is written. A register goes through HeaterController::send_heating_command() and, with @ref read_back,
   /// is read again through HeaterController::read_heating_register(). A reading goes through
-  /// HeaterController::write_value(), the one door for a water heater's values (ADR 0110), which judges the row's
-  /// guard, may send a duration register and an EXECUTE, and reads the row back itself. A climate request goes through
-  /// HeaterController::run_write(): the controller reads what the heater runs where the request needs it,
-  /// plans the write on what it then knows and sends it (ADR 0143); the step carries what the user asked for, never a
-  /// plan. A custom preset's name is the profile's own entry, which lives as long as the firmware.
+  /// HeaterController::write_value(), the one door for the values of a row with a write side (a water heater's, a towel
+  /// dryer's durations; ADR 0110), which judges the row's guard, may send a duration register and an EXECUTE, and reads
+  /// the row back itself. A climate request goes through HeaterController::run_write(): the controller reads what the
+  /// heater runs where the request needs it, plans the write on what it then knows and sends it (ADR 0143); the step
+  /// carries what the user asked for, never a plan. A custom preset's name is the profile's own entry, which lives as
+  /// long as the firmware.
   Target target;
   float value{0.0F};  ///< The value, in the units of the register or the reading; unused by a climate request.
   /// Read the register back once every step has been written, so the entity shows what the heater holds. Applies to a

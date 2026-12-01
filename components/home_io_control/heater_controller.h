@@ -349,7 +349,8 @@ class HeaterController {
 
   // === Water heater (device_feature::WATER_HEATER) ===
 
-  /// @brief Write a value of a water heater through the write side of the row its capabilities select (ADR 0110).
+  /// @brief Write a value of a device through the write side of the row its capabilities select (ADR 0110): a water
+  /// heater's target, mode, boost and away, a towel dryer's boost and drying durations.
   ///
   /// The row of `reading` that device_reading_row() selects says how the value is written and plan_value_write()
   /// judges it, in this order: the guard (a reading that has been read and fails it refuses; one not read yet lets the
@@ -361,12 +362,14 @@ class HeaterController {
   /// then holds, and then the read side of each reading the row's write names (ValueWrite::changes, ADR 0142: a water
   /// heater's mode names its target), each the way that reading's own row says; a missed read-back does not undo the
   /// write. The next poll moves to HEATING_POST_WRITE_POLL_DELAY_MS
-  /// from now. Gated on device_feature::WATER_HEATER and on the capability of the selected row: a device that lacks it
-  /// (a model with another register map, boost or away) has no way to write the value, and nothing is sent.
+  /// from now. Gated on the capability of the selected row: a device that lacks it (a heater that is no water heater, a
+  /// model with another register map, boost or away) has no way to write the value, and nothing is sent. A register
+  /// written with the limit the device reported (RegisterWrite::limit) is refused, with a log line, while the device
+  /// has reported none.
   /// @param device_id Target device ID (hex string).
   /// @param reading The reading to write (DeviceReading::HOT_WATER_TARGET, HOT_WATER_MODE, HOT_WATER_BOOST,
-  ///        HOT_WATER_AWAY).
-  /// @param value The value in the reading's natural units (degrees, a mode number, a flag of 0 or 1).
+  ///        HOT_WATER_AWAY, BOOST_DURATION, DRYING_DURATION).
+  /// @param value The value in the reading's natural units (degrees, a mode number, a flag of 0 or 1, minutes).
   /// @return true only if the device accepted the write.
   bool write_value(const std::string &device_id, DeviceReading reading, float value);
 
@@ -595,12 +598,11 @@ class HeaterController {
   /// @return true when the device accepted the EXECUTE.
   bool execute_functional_parameter_(const std::string &device_id, const char *action, uint8_t fp, uint16_t word);
 
-  /// @brief The water heater `device_id` names, or nullptr when it is unknown, the hub is not set up yet,
-  /// or the device is no water heater (that case is logged). The gate of every water heater write.
+  /// @brief The device `device_id` names, or nullptr when it is unknown or the hub is not set up yet. The first gate of
+  /// write_value(); the capability of the reading's row is the second.
   /// @param device_id Target device ID.
-  /// @param operation What is being written, for the rejection log line.
   /// @return The device record, or nullptr.
-  const IoDevice *water_heater_for_write_(const std::string &device_id, const char *operation);
+  [[nodiscard]] const IoDevice *device_for_write_(const std::string &device_id) const;
 
   /// @brief Send one water heater EXECUTE (target or operating mode) through the bare execute operation,
   /// which gates on device_feature::WATER_HEATER and arms the settle poll; on acceptance the next poll

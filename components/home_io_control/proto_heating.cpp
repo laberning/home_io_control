@@ -145,11 +145,24 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
     // panel (issue #202): the minutes left of each run, and the duration set for each with the panel's maximum.
     {"boost_remaining", DeviceRegister::BOOST_REMAINING, 0x3A, HeatingAccess::READ_ONLY, ValueCodec::BOUNDED_BYTE,
      VALUE_BYTE_MAX},
-    {"boost_duration", DeviceRegister::BOOST_DURATION, 0x3B, HeatingAccess::READ_ONLY, ValueCodec::FIRST_BYTE_OF_PAIR},
+    // Written as the new duration then the maximum the dryer reported (an assumption from the shape of the read: no
+    // dryer has been written these registers yet).
+    {.name = "boost_duration",
+     .fn = DeviceRegister::BOOST_DURATION,
+     .register_low = 0x3B,
+     .access = HeatingAccess::READ_WRITE,
+     .codec = ValueCodec::FIRST_BYTE_OF_PAIR,
+     .write_range = ValueRange{HEATING_RUN_DURATION_MIN_MIN, HEATING_BOOST_DURATION_MAX_MIN},
+     .action_value_label = "duration"},
     {"drying_remaining", DeviceRegister::DRYING_REMAINING, 0x3C, HeatingAccess::READ_ONLY, ValueCodec::BOUNDED_BYTE,
      VALUE_BYTE_MAX},
-    {"drying_duration", DeviceRegister::DRYING_DURATION, 0x3D, HeatingAccess::READ_ONLY,
-     ValueCodec::FIRST_BYTE_OF_PAIR},
+    {.name = "drying_duration",
+     .fn = DeviceRegister::DRYING_DURATION,
+     .register_low = 0x3D,
+     .access = HeatingAccess::READ_WRITE,
+     .codec = ValueCodec::FIRST_BYTE_OF_PAIR,
+     .write_range = ValueRange{HEATING_RUN_DURATION_MIN_MIN, HEATING_DRYING_DURATION_MAX_MIN},
+     .action_value_label = "duration"},
     // A towel dryer's presence sensor (issue #263): two bytes, the state then a byte that has only read 0.
     {"room_occupancy", DeviceRegister::ROOM_OCCUPANCY, 0x3F, HeatingAccess::READ_ONLY, ValueCodec::FLAG_FIRST_OF_PAIR},
     // A water heater's registers, family 0x00, read on one Atlantic Calypso Connecte (issue #198). Their names are the
@@ -353,7 +366,8 @@ size_t encode_heating_read(DeviceRegister fn, uint8_t out[PRIVATE_REGISTER_PAYLO
   return PAYLOAD_LEN_HEADER;
 }
 
-size_t encode_heating_write(DeviceRegister fn, float value, uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE]) {
+size_t encode_heating_write(DeviceRegister fn, float value, uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE],
+                            std::optional<uint8_t> limit) {
   const DeviceRegisterRow *d = descriptor_for(fn);
   // A read-only register is never written, whatever the caller asks: the heater's window sensor and
   // its measurements are not settings.
@@ -363,8 +377,8 @@ size_t encode_heating_write(DeviceRegister fn, float value, uint8_t out[PRIVATE_
     return 0;
 
   // The codec judges the value and lays out its bytes; a refused value emits nothing, never a wrapped byte.
-  const size_t value_len =
-      encode_value(form_of(*d), value, std::span<uint8_t>(out + PRIVATE_REGISTER_HEADER_SIZE, PAYLOAD_LEN_VALUE_MAX));
+  const size_t value_len = encode_value(
+      form_of(*d), value, std::span<uint8_t>(out + PRIVATE_REGISTER_HEADER_SIZE, PAYLOAD_LEN_VALUE_MAX), limit);
   if (value_len == 0)
     return 0;
   write_header(*d, PRIVATE_REGISTER_DIRECTION_SET, out);
@@ -432,9 +446,9 @@ const char *heating_action_value_label(DeviceRegister fn) {
   return d != nullptr ? d->action_value_label : nullptr;
 }
 
-bool heating_write_accepts(DeviceRegister fn, float value) {
+bool heating_write_accepts(DeviceRegister fn, float value, std::optional<uint8_t> limit) {
   uint8_t scratch[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE] = {0};
-  return encode_heating_write(fn, value, scratch) != 0;
+  return encode_heating_write(fn, value, scratch, limit) != 0;
 }
 
 std::optional<ValueRange> heating_write_range(DeviceRegister fn) {
@@ -442,11 +456,13 @@ std::optional<ValueRange> heating_write_range(DeviceRegister fn) {
   return d != nullptr && d->access != HeatingAccess::READ_ONLY ? d->write_range : std::nullopt;
 }
 
-size_t encode_heating_payload(DeviceRegister fn, float value, uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE]) {
+size_t encode_heating_payload(DeviceRegister fn, float value, uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE],
+                              std::optional<uint8_t> limit) {
   const DeviceRegisterRow *d = descriptor_for(fn);
   if (d == nullptr)
     return 0;
-  return d->access == HeatingAccess::READ_ONLY ? encode_heating_read(fn, out) : encode_heating_write(fn, value, out);
+  return d->access == HeatingAccess::READ_ONLY ? encode_heating_read(fn, out)
+                                               : encode_heating_write(fn, value, out, limit);
 }
 
 std::optional<std::span<const uint8_t>> register_reply_value(const IoFrame &reply, DeviceRegister fn) {

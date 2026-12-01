@@ -245,17 +245,19 @@ def nested_companion_blocks_inherit_the_parents_sub_device_before_validation():
 
 @case()
 def nested_companion_keys_are_the_mirrors_reading_keys_plus_the_platforms_own():
-    """One list per platform: the reading keys of the mirror (so a new reading is covered without code) plus the
-    platform's extras."""
+    """One list per platform: the reading keys of the mirror and the keys of the numbers that write a reading
+    (`setting_key`; so a new reading is covered without code) plus the platform's extras."""
     from esphome.components.home_io_control import platform_common as pc
 
     water_heater_keys = pc.nested_companion_keys(pc.WATER_HEATER_PLATFORM, ("heating_source", "boost"))
     assert {"energy", "heat_pump_running", "electric_backup_running"} <= set(water_heater_keys), water_heater_keys
     assert water_heater_keys[-2:] == ("heating_source", "boost"), water_heater_keys
+    climate_keys = set(pc.nested_companion_keys(pc.CLIMATE_PLATFORM))
+    assert {"boost_duration_setting", "drying_duration_setting"} <= climate_keys, climate_keys
     for platform in (pc.CLIMATE_PLATFORM, pc.WATER_HEATER_PLATFORM, pc.SENSOR_PLATFORM):
         assert set(pc.nested_companion_keys(platform)) == {
             entry["key"] for _, entry in pc._reading_keys(platform)
-        }, platform
+        } | {entry["setting_key"] for _, entry in pc._reading_setting_keys(platform)}, platform
 
 
 @case("hub_validators.validate_device_type")
@@ -1146,7 +1148,8 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
     `occupancy_detection:` passes on a radiator and a heater with a light (OCCUPANCY), `occupancy:` on those and on a
     towel dryer (ROOM_OCCUPANCY, a presence sensor of its own); `energy:` passes
     on a radiator, a towel dryer and a heater with a light (ENERGY_METER); `remaining_time:`, `boost_duration:` and
-    `drying_duration:` pass on a towel dryer only (RUN_TIMERS). Each is refused
+    `drying_duration:` pass on a towel dryer only (RUN_TIMERS), and so do the numbers that write them
+    (`boost_duration_setting:`, `drying_duration_setting:`). Each is refused
     on every other heater kind, another device and an entry with no declared type, with a message naming the
     kind to declare; an entry without the keys is untouched."""
     import esphome.config_validation as cv
@@ -1173,6 +1176,8 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
         "remaining_time": (dryer,),
         "boost_duration": (dryer,),
         "drying_duration": (dryer,),
+        "boost_duration_setting": (dryer,),
+        "drying_duration_setting": (dryer,),
         "heating_level": (plain, dryer),
     }
     refused = {
@@ -1183,6 +1188,8 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
         "remaining_time": (radiator, with_light, plain, pilot_wire, pump, {}),
         "boost_duration": (radiator, with_light, plain, pilot_wire, pump, {}),
         "drying_duration": (radiator, with_light, plain, pilot_wire, pump, {}),
+        "boost_duration_setting": (radiator, with_light, plain, pilot_wire, pump, {}),
+        "drying_duration_setting": (radiator, with_light, plain, pilot_wire, pump, {}),
         "heating_level": (radiator, with_light, pilot_wire, pump, {}),
     }
     hint = {
@@ -1193,6 +1200,8 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
         "remaining_time": "io_model: towel_dryer",
         "boost_duration": "io_model: towel_dryer",
         "drying_duration": "io_model: towel_dryer",
+        "boost_duration_setting": "io_model: towel_dryer",
+        "drying_duration_setting": "io_model: towel_dryer",
         # A radiator, a heater with a light and a pilot-wire interface are told to drop the key; the others what to
         # declare.
         "heating_level": "heating_level",
@@ -1267,6 +1276,66 @@ def a_key_two_readings_share_is_bound_to_the_reading_of_the_declared_kind():
     ), "a key of one reading is unaffected"
     # A water heater's energy is one reading in C++, a row of its own per model in the mirror.
     assert asyncio.run(emit(guelma, "energy", pc.WATER_HEATER_PLATFORM))[1] == ["HOT_WATER_ENERGY"]
+
+
+@case()
+def a_writable_reading_gets_a_number_beside_its_sensor_and_both_ask_the_hub_for_the_register():
+    """`boost_duration_setting:` and `drying_duration_setting:` build the number that writes the reading, bound to the
+    reading the sensor key shows; the hub is asked to poll its register, and a number declared next to the sensor
+    shows the same reading."""
+    import asyncio
+
+    import esphome.codegen as cg
+    from esphome.components.home_io_control import hub_validators as v
+    from esphome.components.home_io_control import platform_common as pc
+
+    dryer = {
+        "io_device_type": v.DEVICE_TYPE_OPTIONS["electrical_heater"],
+        "io_subtype": 1,
+        "io_model": "towel_dryer",
+    }
+
+    class Recorder:
+        def __init__(self):
+            self.readings = []
+
+        def add_device_reading(self, reading):
+            self.readings.append(str(reading).split("::")[-1])
+
+    class Entity:
+        def __init__(self, bound):
+            self.bound = bound
+
+        def set_reading(self, reading):
+            self.bound.append(str(reading).split("::")[-1])
+
+    async def emit(config):
+        recorder, bound, creators = Recorder(), [], []
+        original_add, original_create = cg.add, pc.create_user_companion
+
+        async def create_entity(*args, new_entity, **kwargs):
+            creators.append(new_entity)
+            return Entity(bound)
+
+        cg.add = lambda expression: None
+        pc.create_user_companion = create_entity
+        try:
+            await pc.reading_keys_to_code(recorder, None, config, pc.CLIMATE_PLATFORM)
+        finally:
+            cg.add, pc.create_user_companion = original_add, original_create
+        return recorder.readings, bound, creators
+
+    for key, reading, low, high in (
+        ("boost_duration_setting", "BOOST_DURATION", 1, 60),
+        ("drying_duration_setting", "DRYING_DURATION", 1, 120),
+    ):
+        readings, bound, creators = asyncio.run(emit({**dryer, key: {}}))
+        assert (readings, bound) == ([reading], [reading]), key
+        # The number is made with the range of the mirror, in whole units.
+        assert [c.keywords for c in creators] == [{"min_value": low, "max_value": high, "step": 1}], key
+    readings, bound, _ = asyncio.run(emit({**dryer, "boost_duration": {}, "boost_duration_setting": {}}))
+    assert bound == ["BOOST_DURATION", "BOOST_DURATION"], "the sensor and the number show one reading"
+    assert asyncio.run(emit(dryer))[:2] == ([], []), "no key, no entity"
 
 
 @case("platform_common.validate_reading_keys")
@@ -1420,9 +1489,22 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         if "companion" in entry:
             assert entry["entity"] in ("sensor", "binary_sensor", "switch", "text_sensor"), name
             assert entry["companion_id"] and (entry["feature"] in v.FEATURES or "opt_in_key" in entry), name
+    # A reading with a write row may also name the key of the number that writes it, with the range the number offers.
+    settings = {name: entry for name, entry in v.DEVICE_READINGS.items() if "setting_key" in entry}
+    assert {entry["setting_key"] for entry in settings.values()} == {
+        "boost_duration_setting",
+        "drying_duration_setting",
+    }
+    for name, entry in settings.items():
+        assert entry["key"] is not None and entry["entity"] == "sensor", f"{name}: the number is beside a sensor"
+        assert entry["platform"] == "climate" and entry["feature"] in v.READING_FEATURE_HINTS, name
+        assert 0 < entry["setting_min"] < entry["setting_max"], name
+        assert entry["setting_key"] != entry["key"], name
     for platform in ("climate", "water_heater", "cover", "sensor"):
         schema_keys = {str(key) for key in pc.reading_keys_schema(platform)}
-        assert schema_keys == {entry["key"] for entry in keyed.values() if entry["platform"] == platform}, platform
+        assert schema_keys == {entry["key"] for entry in keyed.values() if entry["platform"] == platform} | {
+            entry["setting_key"] for entry in settings.values() if entry["platform"] == platform
+        }, platform
     assert {str(key) for key in pc.reading_keys_schema(pc.WATER_HEATER_PLATFORM)} == {
         "energy",
         "heat_pump_running",

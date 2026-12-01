@@ -233,8 +233,16 @@ TEST(DeviceReadings, ARegisterIsOneReadingOrAllPartsAndThePartsDoNotOverlap) {
     }
   }
   for (const auto &[fn, slices] : parts) {
-    EXPECT_FALSE(whole.count(fn)) << device_register_name(fn) << " is read whole and by parts";
-    EXPECT_EQ(device_register_codec(fn), ValueCodec::NONE) << device_register_name(fn) << ": a part has its own codec";
+    // The one register read whole and by parts is a pair of a value and its limit (FIRST_BYTE_OF_PAIR): the whole
+    // reading is the first byte and every part lies after it, so no byte is two readings.
+    const bool pair = device_register_codec(fn) == ValueCodec::FIRST_BYTE_OF_PAIR;
+    EXPECT_TRUE(pair || !whole.count(fn)) << device_register_name(fn) << " is read whole and by parts";
+    EXPECT_TRUE(pair || device_register_codec(fn) == ValueCodec::NONE)
+        << device_register_name(fn) << ": a part has its own codec";
+    if (pair) {
+      for (const RegisterPart &slice : slices)
+        EXPECT_GE(slice.first, 1) << device_register_name(fn) << ": the first byte is the value";
+    }
     for (size_t i = 0; i < slices.size(); i++) {
       for (size_t j = i + 1; j < slices.size(); j++) {
         const bool overlap = slices[i].first < slices[j].first + slices[j].length &&
@@ -315,7 +323,8 @@ TEST(DeviceReadings, EveryKeptRegisterIsTheSourceOfExactlyOneRowOrOnlyOfParts) {
     }
     const bool kept = decodes && fn != DeviceRegister::ECO_SETBACK;
     EXPECT_EQ(whole_readings.size(), kept ? 1u : 0u) << device_register_name(fn);
-    if (part_rows > 0) {
+    // A pair of a value and its limit is the one register that has a value of its own and slices after it.
+    if (part_rows > 0 && device_register_codec(fn) != ValueCodec::FIRST_BYTE_OF_PAIR) {
       EXPECT_FALSE(decodes) << device_register_name(fn) << ": a register with parts has no value of its own";
     }
   }
@@ -356,7 +365,12 @@ TEST(DeviceReadings, TheAskedRowsAreInTheOrderOfTheRegisters) {
     const auto *source = std::get_if<RegisterSource>(&row.source);
     if (source == nullptr || row.poll != ReadingPoll::WHEN_ASKED)
       continue;
-    EXPECT_GT(static_cast<unsigned>(source->fn), previous.value_or(0)) << row.name;
+    // The rows of one register (a value and the slices that follow it) are neighbours with the same register: only a
+    // slice may repeat the register of the row before it.
+    if (source->part)
+      EXPECT_GE(static_cast<unsigned>(source->fn), previous.value_or(0)) << row.name;
+    else
+      EXPECT_GT(static_cast<unsigned>(source->fn), previous.value_or(0)) << row.name;
     previous = static_cast<unsigned>(source->fn);
   }
 }
@@ -374,7 +388,7 @@ TEST(DeviceReadings, TheHubKeepsEveryRegisterItReadsAndTheRowsThatReadThem) {
     }
   }
   EXPECT_EQ(kept.size(), 37u) << "registers the hub keeps";
-  EXPECT_EQ(rows, 42u) << "rows with a register source";
+  EXPECT_EQ(rows, 44u) << "rows with a register source";
   EXPECT_EQ(std::ranges::count_if(device_readings(),
                                   [](const DeviceReadingRow &row) {
                                     const auto *source = std::get_if<RegisterSource>(&row.source);

@@ -18,9 +18,16 @@ class Number {
  public:
   virtual void setup() {}
   virtual void control(float value) = 0;
-  void publish_state(float value) { this->state = value; }
+  void publish_state(float value) {
+    this->state = value;
+    this->has_state_ = true;
+  }
+  bool has_state() const { return this->has_state_; }
   float state{0.0F};  // the last published value, as ESPHome's Number keeps it
   NumberTraits traits;
+
+ protected:
+  bool has_state_{false};
 };
 
 }  // namespace number

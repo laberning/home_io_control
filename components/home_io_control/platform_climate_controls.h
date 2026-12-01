@@ -2,13 +2,14 @@
 
 /// @file platform_climate_controls.h
 /// @brief Generated per-heater auxiliary entities: the heater setting switches (open-window detection, occupancy
-/// detection) and the night light.
+/// detection), the heater setting numbers (a towel dryer's boost and drying durations) and the night light.
 /// @ingroup hioc_platforms
 ///
-/// Both are device-bound companions (DeviceBoundCompanion) that climate.py generates alongside a `climate:` entity: the
+/// All are device-bound companions (DeviceBoundCompanion) that climate.py generates alongside a `climate:` entity: the
 /// open-window detection switch when the device kind has WINDOW_COMPANIONS (made from its reading row, with the window
-/// sensor), the occupancy-detection switch when the YAML asks for it on a kind with OCCUPANCY, and the night light when
-/// the YAML asks for it on a kind with NIGHT_LIGHT. Every other entity that shows a heater reading (the window sensor,
+/// sensor), the occupancy-detection switch when the YAML asks for it on a kind with OCCUPANCY, the duration numbers
+/// when the YAML asks for them on a kind with RUN_TIMERS, and the night light when the YAML asks for it on a kind with
+/// NIGHT_LIGHT. Every other entity that shows a heater reading (the window sensor,
 /// the heating level, central-heating mode, occupancy, energy total, run timers) is a generic entity of
 /// platform_device_readings.h. They show readings the hub's poll already stores in IoDevice::reading_values and add no
 /// radio traffic of their own, except their writes and the read-backs that confirm them.
@@ -19,6 +20,7 @@
 ///       detection off yet ([issue #165](https://github.com/laberning/home_io_control/issues/165)).
 
 #include "esphome/components/light/light_output.h"
+#include "esphome/components/number/number.h"
 #include "esphome/components/switch/switch.h"
 #include "esphome/core/component.h"
 #include "platform_device_readings.h"
@@ -63,6 +65,45 @@ class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, publ
   void on_write_report_(const HeaterWriteReport &report);
 
   HeaterWriteFollower writes_;  ///< The switch's queued writes and their reports.
+};
+
+/// @brief Number for one writable numeric setting of a heater: a towel dryer's boost or drying duration.
+/// @ingroup hioc_platforms
+///
+/// The opt-in `boost_duration_setting:` and `drying_duration_setting:` keys of a towel dryer's climate entry. It shows
+/// a reading (set_reading(), DeviceReading::BOOST_DURATION or DRYING_DURATION) and writes it through the reading's
+/// write row (ADR 0110): a write queues a request for the reading (HubHeatingPort::queue_heater_write()) and returns at
+/// once; the hub sends it when the radio is free, with the maximum the dryer last reported as the register's second
+/// byte, and reads the register back. The number shows what the dryer answered, so it has no state until the first
+/// read, never shows a value the dryer did not confirm (a refused write, or one for a dryer that has reported no
+/// maximum yet, leaves the old value) and follows a change made on the panel at the next poll. The unit is minutes, the
+/// step 1, the range the register's row names (1 to 60 for the boost, 1 to 120 for drying).
+///
+/// \todo Experimental: nobody has written these registers over the radio. That the dryer takes the new duration with
+///       the maximum it reported, keeps it outside a run and does not clamp or refuse it is an assumption from the
+///       shape of the read (issues #202 and #263); confirm on a dryer. The drying register showed the duration of the
+///       last run started, so a written value may show only after the next run.
+class IOHomeHeaterSettingNumber : public number::Number, public Component, public DeviceReadingCompanion {
+ public:
+  /// @brief Subscribe to the device's updates and publish what is already known.
+  void setup() override;
+
+  /// @brief Dump number configuration to the log.
+  void dump_config() override;
+
+  /// @brief Get setup priority so the parent hub is available first.
+  /// @return setup_priority::DATA.
+  [[nodiscard]] float get_setup_priority() const override { return setup_priority::DATA; }
+
+ protected:
+  /// @brief Queue the write of the value; the hub reads the register back afterwards.
+  /// @param value The new duration in minutes.
+  void control(float value) override;
+
+  /// The report of the queued write: a write the heater did not acknowledge is logged.
+  void on_write_report_(const HeaterWriteReport &report);
+
+  HeaterWriteFollower writes_;  ///< The number's queued writes and their reports.
 };
 
 /// @brief Dimmable light for a heater's night light (`night_light:` on a heater with io_model

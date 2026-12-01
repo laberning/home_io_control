@@ -261,6 +261,12 @@ climate:
       name: "Test Towel Dryer Boost Duration"
     drying_duration:
       name: "Test Towel Dryer Drying Duration"
+    # The numbers that write the two durations (experimental: no dryer has been written them); each reads the same
+    # register as the sensor above at every poll.
+    boost_duration_setting:
+      name: "Test Towel Dryer Boost Duration Setting"
+    drying_duration_setting:
+      name: "Test Towel Dryer Drying Duration Setting"
   # A heater with a night light: io_model adds the light's registers, night_light: its light entity.
   - platform: home_io_control
     name: "Test Heater With Light"

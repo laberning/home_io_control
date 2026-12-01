@@ -30,6 +30,11 @@ template<class... Fs> struct Overloaded : Fs... {
 constexpr DeviceRegister RUN_REMAINING_REGISTERS[] = {DeviceRegister::BOOST_REMAINING,
                                                       DeviceRegister::DRYING_REMAINING};
 
+/// The second byte of a towel dryer's boost or drying duration register: the maximum the dryer reports with the
+/// duration, one byte. A write sends it back after the new duration.
+constexpr RegisterPart DURATION_LIMIT_PART{
+    .first = 1, .length = 1, .codec = ValueCodec::BOUNDED_BYTE, .max_value = VALUE_BYTE_MAX};
+
 /// Low byte of a 16-bit main parameter.
 constexpr uint16_t STATUS_VALUE_LOW_BYTE_MASK = 0xFF;
 
@@ -86,9 +91,18 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::BOOST_REMAINING,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::RUN_TIMERS},
+    // The duration is written back with the maximum the dryer reported (the second byte of the register), kept as the
+    // reading that follows (an assumed shape: no dryer has been written these registers yet).
     {.name = "boost_duration",
      .source = RegisterSource{.fn = DeviceRegister::BOOST_DURATION},
      .reading = DeviceReading::BOOST_DURATION,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::RUN_TIMERS,
+     .write = ValueWrite{.target = RegisterWrite{.fn = DeviceRegister::BOOST_DURATION,
+                                                 .limit = DeviceReading::BOOST_DURATION_LIMIT}}},
+    {.name = "boost_duration_limit",
+     .source = RegisterSource{.fn = DeviceRegister::BOOST_DURATION, .part = DURATION_LIMIT_PART},
+     .reading = DeviceReading::BOOST_DURATION_LIMIT,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::RUN_TIMERS},
     {.name = "drying_remaining",
@@ -101,6 +115,13 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
     {.name = "drying_duration",
      .source = RegisterSource{.fn = DeviceRegister::DRYING_DURATION},
      .reading = DeviceReading::DRYING_DURATION,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::RUN_TIMERS,
+     .write = ValueWrite{.target = RegisterWrite{.fn = DeviceRegister::DRYING_DURATION,
+                                                 .limit = DeviceReading::DRYING_DURATION_LIMIT}}},
+    {.name = "drying_duration_limit",
+     .source = RegisterSource{.fn = DeviceRegister::DRYING_DURATION, .part = DURATION_LIMIT_PART},
+     .reading = DeviceReading::DRYING_DURATION_LIMIT,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::RUN_TIMERS},
     // A towel dryer's presence sensor (the first byte of its register, 0 or 1).
@@ -503,7 +524,7 @@ std::optional<float> decode_register_source(const RegisterSource &source, std::s
   // A slice the reply does not hold fully is no value: a cut-off reply says nothing of its last bytes.
   if (static_cast<size_t>(part.first) + part.length > value_bytes.size())
     return std::nullopt;
-  return decode_value(part.codec, value_bytes.subspan(part.first, part.length));
+  return decode_value(part.codec, value_bytes.subspan(part.first, part.length), part.max_value);
 }
 
 /// @brief The minutes left of the timed run a towel dryer is in.
@@ -758,6 +779,23 @@ std::optional<DeviceRegister> reading_register(DeviceReading reading) {
   return std::nullopt;
 }
 
+std::optional<DeviceReading> register_limit_reading(DeviceRegister fn) {
+  for (const DeviceReadingRow &row : active_table) {
+    const auto *target = row.write ? std::get_if<RegisterWrite>(&row.write->target) : nullptr;
+    if (target != nullptr && target->fn == fn && target->limit)
+      return target->limit;
+  }
+  return std::nullopt;
+}
+
+std::optional<uint8_t> register_reported_limit(const IoDevice &dev, DeviceRegister fn) {
+  const std::optional<DeviceReading> reading = register_limit_reading(fn);
+  const std::optional<float> limit = reading ? reading_value(dev, *reading) : std::nullopt;
+  return limit && value_is_bounded_integer(*limit, VALUE_BYTE_MAX)
+             ? std::optional<uint8_t>{static_cast<uint8_t>(*limit)}
+             : std::nullopt;
+}
+
 const DeviceReadingRow *find_register_reading(DeviceRegister fn) {
   for (const DeviceReadingRow &row : active_table) {
     const auto *source = std::get_if<RegisterSource>(&row.source);
@@ -981,7 +1019,13 @@ ValueWritePlan plan_value_write_of_row(const IoDevice &dev, const DeviceReadingR
   }
   if (const auto *target = std::get_if<RegisterWrite>(&write.target)) {
     // The register's own row judges and encodes the value (ADR 0105), so a value the register refuses never leaves.
-    if (!heating_write_accepts(target->fn, written)) {
+    // A register written with the limit the device reported is refused while it has reported none.
+    const std::optional<uint8_t> limit = register_reported_limit(dev, target->fn);
+    if (target->limit && !limit) {
+      plan.refusal = ValueWriteRefusal::LIMIT_UNKNOWN;
+      return plan;
+    }
+    if (!heating_write_accepts(target->fn, written, limit)) {
       plan.refusal = ValueWriteRefusal::REGISTER_RULE;
       return plan;
     }

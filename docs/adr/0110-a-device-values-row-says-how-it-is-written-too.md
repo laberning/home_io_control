@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0110 -->
 
-**Status:** Accepted, amends [ADR 0068](0068-a-domestic-hot-water-device-is-a-water-heater.md), [ADR 0081](0081-a-water-heaters-boost-and-away-travel-in-the-operating-mode-word.md), [ADR 0101](0101-device-readings-are-one-named-table-with-sources-and-one-codec-vocabulary.md), [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md) and [ADR 0106](0106-a-water-heaters-values-are-readings-of-the-same-table.md); amended by [ADR 0142](0142-a-write-names-the-readings-it-changes-and-a-queued-step-can-carry-a-condition.md) (a write side may name the readings its write changes) · **Recorded:** 2026-11
+**Status:** Accepted, amends [ADR 0068](0068-a-domestic-hot-water-device-is-a-water-heater.md), [ADR 0081](0081-a-water-heaters-boost-and-away-travel-in-the-operating-mode-word.md), [ADR 0101](0101-device-readings-are-one-named-table-with-sources-and-one-codec-vocabulary.md), [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md) and [ADR 0106](0106-a-water-heaters-values-are-readings-of-the-same-table.md); amended by [ADR 0142](0142-a-write-names-the-readings-it-changes-and-a-queued-step-can-carry-a-condition.md) (a write side may name the readings its write changes) and in place by decision 11 (a writable reading can be shown as a number; a register write may carry the limit the device reported) · **Recorded:** 2026-11
 
 Builds on [ADR 0067](0067-a-model-below-the-subtype-for-products-that-share-a-wire-type.md) (a model row carries its own
 capabilities) and [ADR 0098](0098-device-capabilities-are-a-named-set.md) (capabilities are names).
@@ -74,6 +74,23 @@ Adding each as code in the controller would repeat the problem the readings tabl
     read-back) is unchanged. Ending boost does not end away by any rule of the hub: the read-back shows what the heater
     did.
 
+11. **A writable reading can be shown as a number, and a register write may carry the limit the device reported.**
+    - A reading whose row has a write side can be offered to Home Assistant as a number that writes it: a number entity
+      bound to the reading, with the unit, whole-unit step and range of the row's write side, declared by a YAML key of
+      its own beside the sensor key of the same reading. It publishes the reading's value from replies only, so it has
+      no state before the first read and never shows a value the device did not confirm; a write is a queued request
+      with one reading step (ADR 0141), and `HeaterController::write_value()` is its one door, gated by the capability
+      of the row's reading.
+    - A register that carries a limit of its own after its value (`ValueCodec::FIRST_BYTE_OF_PAIR`: a duration and the
+      maximum the panel allows, as the Atlantic Adelis boost and drying duration registers `0x013B` and `0x013D` report
+      them, [issue #202](https://github.com/laberning/home_io_control/issues/202) and
+      [issue #263](https://github.com/laberning/home_io_control/issues/263)) is written as the new value followed by
+      the limit the device last reported. That limit is a reading of its own, the second byte of the register
+      (`RegisterWrite::limit`), kept by every read of the register. The hub never invents the second byte: a write is
+      refused, with a log line, while the device has reported no limit, and a value above the limit is refused with the
+      range of the register's row. The shape of this write is an assumption taken from the shape of the read: no device
+      has been written these registers, so the rows are experimental until a tester's report confirms them.
+
 ## Consequences
 
 - A water heater model with another target range, another boost word, flag registers or a stepped target is table
@@ -83,6 +100,9 @@ Adding each as code in the controller would repeat the problem the readings tabl
 - The water heater's target and mode writes go through one function, `HeaterController::write_value()`, which selects
   the device's row, plans the write without sending (`plan_value_write()`, pure, tested without a radio), sends it and
   reads back. The planner is the write twin of the status decode.
+- A number that writes a reading is a mirror entry's `setting_key` and range, built by the codegen from the reading's
+  row; a new writable setting is a write row, its `setting_key` and its range, not new entity code. The limit a register
+  is written with is a reading, not a second store.
 - The card's range and step follow the row through `HubHeatingPort`. A water heater's card shows no target range until
   the hub knows the device.
 - A new capability that selects a row is one `DeviceFeature` enumerator, the member in its group, the rows that carry

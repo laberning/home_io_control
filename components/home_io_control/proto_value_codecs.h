@@ -36,7 +36,9 @@ enum class ValueCodec : uint8_t {
                        ///< first (a counter of a data object, `80 0C BE` = 3262). Any other marker is the device's
                        ///< no-value pattern (`81 FF FF`), which decodes as no value.
   FIRST_BYTE_OF_PAIR,  ///< Two bytes, a value then a limit of its own; the first byte is the value (a duration in
-                       ///< minutes then the panel's maximum).
+                       ///< minutes then the panel's maximum). A write sends the new value then the limit the device
+                       ///< last reported, which the caller hands in (encode_value()'s `pair_limit`): the codec never
+                       ///< makes the second byte up.
   FLAG_FIRST_OF_PAIR,  ///< Two bytes, a flag then a byte of its own; the first byte is the value, 0 or 1 (a presence
                        ///< sensor's state, then a byte that has only been seen as 0). Any other first byte is no
                        ///< value. Read only: it is never encoded.
@@ -155,14 +157,20 @@ bool value_is_bounded_integer(float value, uint16_t max_value);
 ///          whole-unit forms take a whole number inside their bound; TENTHS_U16_OR_ZERO also takes exactly 0,
 ///          the "no value" that cancels. SCALED_U16 and SCALED_BYTE take a value from the first to the last knot of the
 ///          scale and round the register value to the nearest whole one. HUNDREDTHS_S16 never encodes its sensor-fault
-///          pattern. NONE, FIRST_BYTE_OF_PAIR (a value with a limit of its own) and the read-only forms
-///          FLAG_FIRST_OF_PAIR, TENTHS_S16_BE, THOUSANDTHS_U32_BE and ANY_NONZERO are not writable forms.
+///          pattern. FIRST_BYTE_OF_PAIR (a value with a limit of its own) is encoded only when the caller hands in the
+///          limit the device reported: a whole number from 0 to that limit and inside the form's `write_range`, sent
+///          as {value, limit}; without a limit nothing is encoded. NONE and the read-only forms FLAG_FIRST_OF_PAIR,
+///          TENTHS_S16_BE, THOUSANDTHS_U32_BE and ANY_NONZERO are not writable forms.
 /// @param form Codec and the rule of the register.
 /// @param value The value in natural units.
 /// @param out Receives the value bytes, in the order the register reads them back in.
+/// @param pair_limit FIRST_BYTE_OF_PAIR only: the limit byte the device last reported for the register; ignored by
+/// every
+///        other codec.
 /// @return The number of bytes written (value_codec_length()), or 0 when the value is refused or `out` is
 ///         too short.
-size_t encode_value(const ValueForm &form, float value, std::span<uint8_t> out);
+size_t encode_value(const ValueForm &form, float value, std::span<uint8_t> out,
+                    std::optional<uint8_t> pair_limit = std::nullopt);
 
 }  // namespace home_io_control
 }  // namespace esphome
