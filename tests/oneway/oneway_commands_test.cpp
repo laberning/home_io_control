@@ -542,13 +542,13 @@ TEST(OneWayCommands, FavoriteButtonCaptureIsWritePrivateNotExecute) {
       << "dst 00 00 3F is the all-classes broadcast, not a typed one";
 
   const OneWayFrameInfo info = decode_1w_frame(frame);
-  EXPECT_FALSE(info.has_intent) << "decode_1w_frame() only decodes CMD_EXECUTE/CMD_ACTIVATE_MODE payloads — "
-                                   "WRITE_PRIVATE has a different layout and is not read as an intent, let "
-                                   "alone as POS_FAVORITE";
+  EXPECT_FALSE(info.has_intent) << "decode_1w_frame() reads one WRITE_PRIVATE block, a VELUX remote's UP press, as "
+                                   "an intent — this one it does not, let alone as POS_FAVORITE";
 }
 
 namespace {
 
+/// Every press of a VELUX 3UR B01 capture decodes to its intent, with consecutive sequences.
 void expect_velux_presses(const char *capture_id, const std::vector<std::string> &intents, uint16_t first_sequence) {
   const auto *capture = corpus_test::capture_by_id(capture_id);
   ASSERT_NE(capture, nullptr);
@@ -557,8 +557,12 @@ void expect_velux_presses(const char *capture_id, const std::vector<std::string>
     const OneWayFrameInfo info = decode_1w_frame(corpus_test::parse_capture_frame(capture->frames[i]));
     EXPECT_TRUE(info.has_intent) << "frame " << i;
     EXPECT_EQ(std::string(info.intent), intents[i]) << "frame " << i;
-    EXPECT_EQ(info.originator, ORIGINATOR_USER_REMOTE) << "frame " << i;
-    EXPECT_EQ(info.acei_level, ACEI_LEVEL_USER_DEFAULT) << "frame " << i;
+    const bool is_execute = info.cmd == CMD_EXECUTE;
+    EXPECT_EQ(info.has_originator_acei, is_execute) << "frame " << i << ": only the EXECUTE frames carry them";
+    if (is_execute) {
+      EXPECT_EQ(info.originator, ORIGINATOR_USER_REMOTE) << "frame " << i;
+      EXPECT_EQ(info.acei_level, ACEI_LEVEL_USER_DEFAULT) << "frame " << i;
+    }
     EXPECT_TRUE(info.has_sequence) << "frame " << i;
     EXPECT_EQ(info.sequence, first_sequence + i) << "frame " << i;
   }
@@ -586,22 +590,30 @@ TEST(OneWayCommands, VeluxHoldSendsStopOnReleaseForDownAndUpButNotOnTap) {
 }
 
 TEST(OneWayCommands, OtherWritePrivateFramesStayWithoutIntent) {
-  const auto *somfy = corpus_test::capture_by_id("unidentified_1w_remote_oneway_write_private_sx1262");
-  ASSERT_NE(somfy, nullptr);
-  for (int i = 0; i < somfy->frame_count; i++) {
-    const IoFrame frame = corpus_test::parse_capture_frame(somfy->frames[i]);
+  const auto *other = corpus_test::capture_by_id("unidentified_1w_remote_oneway_write_private_sx1262");
+  ASSERT_NE(other, nullptr);
+  for (int i = 0; i < other->frame_count; i++) {
+    const IoFrame frame = corpus_test::parse_capture_frame(other->frames[i]);
     EXPECT_FALSE(decode_1w_frame(frame).has_intent) << "frame " << i;
   }
 
   const auto *velux = corpus_test::capture_by_id("velux_3ur_b01_oneway_up_write_private_sx1262");
   ASSERT_NE(velux, nullptr);
-  IoFrame changed = corpus_test::parse_capture_frame(velux->frames[0]);
-  changed.data[2] = 0x04;
-  EXPECT_FALSE(decode_1w_frame(changed).has_intent);
+  for (size_t i = 0; i < sizeof(ONEWAY_VELUX_PRIVATE_OPEN_PARAMS); i++) {
+    IoFrame changed = corpus_test::parse_capture_frame(velux->frames[0]);
+    changed.data[i] ^= 0x01;
+    const OneWayFrameInfo info = decode_1w_frame(changed);
+    EXPECT_FALSE(info.has_intent) << "parameter byte " << i;
+    EXPECT_FALSE(info.has_sequence) << "parameter byte " << i;
+  }
 
   IoFrame longer = corpus_test::parse_capture_frame(velux->frames[0]);
   longer.data_len++;
   EXPECT_FALSE(decode_1w_frame(longer).has_intent);
+
+  IoFrame shorter = corpus_test::parse_capture_frame(velux->frames[0]);
+  shorter.data_len--;
+  EXPECT_FALSE(decode_1w_frame(shorter).has_intent);
 }
 
 // ========================================================================================

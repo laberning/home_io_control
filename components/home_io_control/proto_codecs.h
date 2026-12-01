@@ -237,14 +237,17 @@ struct OneWayFrameInfo {
   AddressClass address_class{AddressClass::UNKNOWN_BROADCAST};  ///< Classification of the broadcast address.
   DeviceType target_type{DeviceType::UNKNOWN};                  ///< Target device class from broadcast address.
   uint8_t cmd{0};                                               ///< Command ID (e.g., CMD_EXECUTE, CMD_ACTIVATE_MODE).
-  bool has_intent{false};                                       ///< True if originator/ACEI/intent fields were decoded.
-  uint8_t originator{0};                     ///< Command originator byte (e.g., ORIGINATOR_USER_REMOTE).
-  uint8_t acei_level{0};                     ///< ACEI priority level (0–7).
+  bool has_intent{false};           ///< True if a command intent was decoded (intent, main0, main1).
+  bool has_originator_acei{false};  ///< True if the frame carried originator and ACEI.
+  uint8_t originator{0};            ///< Originator byte (has_originator_acei only), e.g. ORIGINATOR_USER_REMOTE.
+  uint8_t acei_level{0};            ///< ACEI priority level 0–7 (has_originator_acei only).
   char intent[ONEWAY_INTENT_BUFFER_SIZE]{};  ///< Human-readable command intent (e.g., "CLOSE").
-  uint8_t main0{0};          ///< Raw first main byte (has_intent only); feeds oneway_intent_to_target().
-  uint8_t main1{0};          ///< Raw second main byte (has_intent only); feeds oneway_intent_to_target().
+  /// First main byte (has_intent only); feeds oneway_intent_to_target(). A frame without main bytes gets those of the
+  /// EXECUTE with the same intent.
+  uint8_t main0{0};
+  uint8_t main1{0};          ///< Second main byte, likewise (has_intent only).
   uint8_t data_len{0};       ///< Raw data length (for commands without decoded intent).
-  bool has_sequence{false};  ///< True if the rolling sequence was read (execute frames long enough to hold one).
+  bool has_sequence{false};  ///< True if the rolling sequence was read (see decode_1w_frame()).
   uint16_t sequence{0};      ///< The sender's rolling sequence; every copy of one press carries the same value.
   OneWayModeSwitch mode_switch{OneWayModeSwitch::NONE};  ///< An A/M switch's reported state, NONE otherwise.
   uint8_t mode_switch_raw{0};                            ///< The raw state byte when mode_switch is not NONE.
@@ -256,6 +259,8 @@ struct OneWayFrameInfo {
 /// commands, also decodes originator, ACEI priority, and position/command intent. An execute frame
 /// also yields its rolling sequence, read from the two bytes in front of the 6-byte MAC at the end of
 /// the payload (a remote's frame carries 6 or 8 parameter bytes, so the end, not a fixed offset, locates it).
+/// One write-private frame is read too: the UP press of a VELUX remote (ONEWAY_VELUX_PRIVATE_OPEN_PARAMS) is an
+/// OPEN with a rolling sequence, without originator and ACEI.
 /// @param frame Parsed IoFrame with CTRL0_PROTOCOL_1W set.
 /// @return Populated OneWayFrameInfo.
 OneWayFrameInfo decode_1w_frame(const IoFrame &frame);

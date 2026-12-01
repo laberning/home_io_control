@@ -998,16 +998,23 @@ static constexpr uint8_t ACEI_LEVEL_AUTO_DEFAULT = 7;       ///< Default automat
 /// @return Null-terminated string such as "user_default" or "protection_sensor".
 const char *acei_level_name(uint8_t level);
 
-/// Rolling sequence width of a 1W execute frame; big-endian on the wire, never part of the signed span.
+/// Rolling sequence width of a signed 1W frame; big-endian on the wire, never part of the signed span.
 /// The sequence sits directly in front of the HMAC_SIZE-byte MAC that ends the payload, so a decoder finds
-/// it from the payload's end (`data_len - ONEWAY_SEQUENCE_SIZE - HMAC_SIZE`), however many parameter bytes
-/// the sender put in front.
+/// it from the payload's end (`data_len - ONEWAY_TRAILER_SIZE`), however many parameter bytes the sender put
+/// in front.
 static constexpr uint8_t ONEWAY_SEQUENCE_SIZE = 2;
 
-/// Parameter block of a VELUX 3UR B01 UP press, sent as a 1W CMD_WRITE_PRIVATE where its DOWN and STOP
-/// are EXECUTE frames (tests/corpus/captures/oneway/velux_3ur_b01_oneway_up_write_private_sx1262.yaml).
-static constexpr uint8_t ONEWAY_VELUX_PRIVATE_OPEN_PARAMS[] = {ORIGINATOR_USER_REMOTE, 0x0E, 0x03};
-static constexpr uint8_t ONEWAY_VELUX_PRIVATE_OPEN_PARAMS_SIZE = sizeof(ONEWAY_VELUX_PRIVATE_OPEN_PARAMS);
+/// Bytes that follow the parameter block of a signed 1W frame: the rolling sequence and the MAC.
+static constexpr uint8_t ONEWAY_TRAILER_SIZE = ONEWAY_SEQUENCE_SIZE + HMAC_SIZE;
+
+/// Parameter block of a VELUX 3UR B01 UP press, sent as a 1W CMD_WRITE_PRIVATE to all devices where its DOWN
+/// and STOP are EXECUTE frames (tests/corpus/captures/oneway/velux_3ur_b01_oneway_up_write_private_sx1262.yaml).
+///
+/// The first byte is read as the manufacturer, by analogy: every captured Somfy block of this command starts
+/// with 02 and every Atlantic one with 0C, their manufacturer ids. What 0E 03 asks of a VELUX product is not
+/// known. That the press means OPEN rests on the button, which completes DOWN and STOP, shares their rolling
+/// sequence and, held, ends with the same STOP; the captured remote was not paired with a product.
+static constexpr uint8_t ONEWAY_VELUX_PRIVATE_OPEN_PARAMS[] = {MANUFACTURER_VELUX, 0x0E, 0x03};
 
 /// @name 1W auto/manual (A/M) switch report
 /// A Somfy Smoove 1 A/M io wall switch reports a flip of its A/M slider as a 1W EXECUTE STOP to all

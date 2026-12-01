@@ -13,6 +13,7 @@ source:
   firmware: null
   date: 2026-11-30
   origin: contributor
+  issue: "https://github.com/laberning/home_io_control/pull/283"
 key: unknown
 frames:
   - dir: rx
@@ -41,5 +42,3 @@ expect:
   oneway:
     intent: OPEN
     target_type: 0
-    originator: 0x01
-    acei: 3

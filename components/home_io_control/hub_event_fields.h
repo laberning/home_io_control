@@ -47,8 +47,8 @@ inline constexpr const char *EVENT_FIELD_TARGET_CLASS = "target_class";  ///< De
 inline constexpr const char *EVENT_FIELD_TARGET_TYPE = "target_type";    ///< Destination device type.
 inline constexpr const char *EVENT_FIELD_CMD = "cmd";                    ///< Command name and byte.
 inline constexpr const char *EVENT_FIELD_INTENT = "intent";              ///< Decoded intent, e.g. "CLOSE".
-inline constexpr const char *EVENT_FIELD_ORIGINATOR = "originator";      ///< Originator of the command.
-inline constexpr const char *EVENT_FIELD_ACEI_LEVEL = "acei_level";      ///< Priority level.
+inline constexpr const char *EVENT_FIELD_ORIGINATOR = "originator";      ///< Originator of the command, when received.
+inline constexpr const char *EVENT_FIELD_ACEI_LEVEL = "acei_level";      ///< Priority level, when received.
 inline constexpr const char *EVENT_FIELD_LINKED = "linked";              ///< "true" when linked to a registered device.
 inline constexpr const char *EVENT_FIELD_AM_STATE = "am_state";  ///< A/M wall switch flip: auto, manual, unknown.
 
@@ -100,7 +100,8 @@ inline std::map<std::string, std::string> build_action_result_data(const Managem
 /// `intent` field is only populated by decode_1w_frame() in that case.
 ///
 /// An A/M wall switch's flip adds `am_state` (`auto`, `manual` or `unknown`); every other frame
-/// leaves the key out, so an automation can tell a flip from an ordinary STOP press by its presence.
+/// leaves the key out, so an automation can tell a flip from an ordinary STOP press by its presence. `originator`
+/// and `acei_level` are left out of a press whose frame carries neither (OneWayFrameInfo::has_originator_acei).
 /// @param info Already-decoded 1W frame info (see decode_1w_frame()).
 /// @param linked True if this sender is linked to at least one registered device.
 /// @return Field map ready for HubEvents::emit().
@@ -111,10 +112,12 @@ inline std::map<std::string, std::string> build_sender_event_data(const OneWayFr
       {EVENT_FIELD_TARGET_TYPE, device_type_name(info.target_type)},
       {EVENT_FIELD_CMD, format_name_and_hex(command_name(info.cmd), info.cmd)},
       {EVENT_FIELD_INTENT, info.intent},
-      {EVENT_FIELD_ORIGINATOR, originator_name(info.originator)},
-      {EVENT_FIELD_ACEI_LEVEL, acei_level_name(info.acei_level)},
       {EVENT_FIELD_LINKED, event_bool(linked)},
   };
+  if (info.has_originator_acei) {
+    data.emplace(EVENT_FIELD_ORIGINATOR, originator_name(info.originator));
+    data.emplace(EVENT_FIELD_ACEI_LEVEL, acei_level_name(info.acei_level));
+  }
   if (info.mode_switch != OneWayModeSwitch::NONE)
     data.emplace(EVENT_FIELD_AM_STATE, oneway_mode_switch_name(info.mode_switch));
   return data;

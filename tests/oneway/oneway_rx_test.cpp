@@ -8,6 +8,8 @@
 
 #include "esphome/components/api/custom_api_device.h"
 
+#include "corpus_generated.h"
+#include "corpus_test_helpers.h"
 #include "log_capture.h"
 #include "recording_event_listener.h"
 #include "test_helpers.h"
@@ -423,9 +425,102 @@ TEST(OnewayRx, RemoteButtonEvent_BurstOfFourYieldsOneEvent) {
   EXPECT_EQ(api_server.events_.size(), 1u) << "dedup window should collapse the 4x burst to one event";
 }
 
+TEST(OnewayRx, RemoteButtonEvent_VeluxPrivateOpenFiresOneOpenWithoutOriginatorAndLevel) {
+  esphome::api::APIServer api_server;
+  esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
+  api_server.reset();
+
+  const auto *capture = corpus_test::capture_by_id("velux_3ur_b01_oneway_up_write_private_sx1262");
+  ASSERT_NE(capture, nullptr);
+  const IoFrame up = corpus_test::parse_capture_frame(capture->frames[0]);
+
+  RxTestableComponent comp;
+  MockRadio radio;
+  setup_component(comp, radio);
+  comp.add_exposed_sender(node_id_to_string(up.src));
+
+  test::LogCapture log;
+  for (int i = 0; i < 4; i++)
+    comp.process_received_packet_(make_rx_packet(up));
+
+  ASSERT_EQ(api_server.events_.size(), 1u) << "the copies of one press are one event";
+  const auto &data = api_server.events_.front().data;
+  EXPECT_EQ(data.at("intent"), "OPEN");
+  EXPECT_EQ(data.at("cmd"), "WRITE_PRIVATE(0x20)");
+  EXPECT_EQ(data.count("originator"), 0u) << "the frame carries none";
+  EXPECT_EQ(data.count("acei_level"), 0u) << "the frame carries none";
+  int press_lines = 0;
+  for (const auto &line : log.lines()) {
+    if (line.format.find("rx 1W remote") == std::string::npos)
+      continue;
+    press_lines++;
+    EXPECT_EQ(line.format.find("originator="), std::string::npos) << "the log shows only what was received";
+    EXPECT_EQ(line.format.find("priority="), std::string::npos) << "the log shows only what was received";
+  }
+  EXPECT_EQ(press_lines, 1);
+}
+
+TEST(OnewayRx, LogLine_AnExecutePressShowsOriginatorAndPriority) {
+  RxTestableComponent comp;
+  MockRadio radio;
+  setup_component(comp, radio);
+
+  test::LogCapture log;
+  comp.process_received_packet_(make_rx_packet(make_1w_execute_with_sequence(POS_STOP, 0x0102)));
+
+  int press_lines = 0;
+  for (const auto &line : log.lines()) {
+    if (line.format.find("rx 1W remote") == std::string::npos)
+      continue;
+    press_lines++;
+    EXPECT_NE(line.format.find("originator=%s priority=%s"), std::string::npos) << line.format;
+  }
+  EXPECT_EQ(press_lines, 1);
+}
+
+TEST(OnewayRx, RemoteButtonEvent_VeluxQuickUpPressesAreTwoEvents) {
+  esphome::api::APIServer api_server;
+  esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
+  api_server.reset();
+
+  const auto *capture = corpus_test::capture_by_id("velux_3ur_b01_oneway_up_write_private_sx1262");
+  ASSERT_NE(capture, nullptr);
+  const IoFrame first = corpus_test::parse_capture_frame(capture->frames[0]);
+  const IoFrame second = corpus_test::parse_capture_frame(capture->frames[1]);
+
+  RxTestableComponent comp;
+  MockRadio radio;
+  setup_component(comp, radio);
+  comp.add_exposed_sender(node_id_to_string(first.src));
+
+  comp.process_received_packet_(make_rx_packet(first));
+  comp.process_received_packet_(make_rx_packet(second));
+
+  EXPECT_EQ(api_server.events_.size(), 2u) << "each press has its own sequence";
+}
+
 // ============================================================================
 // Optimistic state for linked 1W remotes
 // ============================================================================
+
+TEST(OnewayRx, OptimisticState_VeluxPrivateOpenMovesALinkedCoverToOpen) {
+  const auto *capture = corpus_test::capture_by_id("velux_3ur_b01_oneway_up_write_private_sx1262");
+  ASSERT_NE(capture, nullptr);
+  const IoFrame up = corpus_test::parse_capture_frame(capture->frames[0]);
+
+  RxTestableComponent comp;
+  MockRadio radio;
+  setup_component(comp, radio);
+  comp.add_device("112233", {DeviceType::ROLLER_SHUTTER, 0});
+  comp.add_linked_remote(node_id_to_string(up.src), "112233");
+
+  comp.process_received_packet_(make_rx_packet(up));
+
+  const auto *dev = comp.get_device("112233");
+  ASSERT_NE(dev, nullptr);
+  EXPECT_FLOAT_EQ(effective_target(*dev), 0.0f) << "OPEN is IO position 0";
+  EXPECT_FALSE(effective_is_stopped(*dev));
+}
 
 TEST(OnewayRx, OptimisticState_LinkedDeviceGetsTargetFromCloseIntent) {
   RxTestableComponent comp;

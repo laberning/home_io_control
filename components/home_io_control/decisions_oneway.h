@@ -42,8 +42,8 @@ namespace decisions {
 /// Intent-bearing frames keep ignoring the destination: they fire sender events and optimistic
 /// state, where one press must stay one press.
 ///
-/// An execute frame also carries the sender's rolling sequence, and every copy of one press shares it
-/// while the next press counts up. Where both frames have it and go to the same destination, the
+/// A decoded press usually also carries the sender's rolling sequence (see decode_1w_frame()), and every copy of one
+/// press shares it while the next press counts up. Where both frames have it and go to the same destination, the
 /// sequence tells a repeat from a new press exactly, so two quick presses of one button are two
 /// presses. Across destinations the intent key above still decides: a sensor that sends one trigger
 /// to several device classes gives each class frame its own sequence (corpus captures
@@ -52,12 +52,12 @@ namespace decisions {
 struct OneWayDedupState {
   std::string src_id;           ///< Source node ID of the last processed frame; empty before the first.
   uint8_t cmd{0};               ///< Command byte.
-  bool has_intent{false};       ///< Whether main0/main1 were decoded (execute / activate-mode only).
+  bool has_intent{false};       ///< Whether a command intent was decoded.
   uint8_t main0{0};             ///< First main byte — what distinguishes a move from a stop.
   uint8_t main1{0};             ///< Second main byte.
   uint32_t timestamp{0};        ///< millis() when the frame was processed.
   uint8_t dst[NODE_ID_SIZE]{};  ///< Destination address; compared for frames without intent and for the sequence rule.
-  bool has_sequence{false};     ///< Whether the rolling sequence was decoded (execute frames only).
+  bool has_sequence{false};     ///< Whether the rolling sequence was decoded.
   uint16_t sequence{0};         ///< Rolling sequence; the same in every copy of one press.
 };
 
