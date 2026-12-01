@@ -148,6 +148,12 @@ enum class DeviceFeature : uint8_t {
   /// \todo Experimental: read on one Atlantic Alfea Duo Extensa A.I. (issue #244) between 11.4 and 14.7 degrees;
   ///       a value below zero has not been seen yet.
   HEAT_PUMP_OUTDOOR_TEMPERATURE,
+  /// An Atlantic boiler that keeps the temperature of its zone, its three heating targets and its hot-water target in
+  /// entries of its data object (TRANSFER_RECIPE_ATLANTIC_BOILER). Gates the `sensor:` entry's
+  /// `zone_temperature:`, `heating_target:`, `comfort_target:`, `eco_target:` and `hot_water_target:` keys.
+  /// \todo Read on one Atlantic Naia gas boiler (issue #281, corpus
+  ///       `atlantic_naia_probe_read_object_readings_sx1276`); confirm on a second model.
+  BOILER_TEMPERATURES,
   /// A water heater whose target temperature is the main parameter of its status reply over 20 to 62 degrees
   /// (the Atlantic Calypso Connecté, issue #198). A member of the group HOT_WATER_TARGET: the row of the
   /// reading DeviceReading::HOT_WATER_TARGET that it selects holds the range (proto_device_readings.cpp).

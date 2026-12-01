@@ -137,7 +137,12 @@ enum class DeviceReading : uint8_t {
   WEATHER_MIN_TEMPERATURE,
   /// The forecast maximum of a towel dryer's weather display, whole degrees; a writable setting.
   WEATHER_MAX_TEMPERATURE,
-  COUNT,  ///< Number of readings; not a reading.
+  BOILER_ZONE_TEMPERATURE,  ///< The temperature an Atlantic boiler's zone reports, degrees.
+  BOILER_HEATING_TARGET,    ///< The temperature an Atlantic boiler's zone is heating to now, degrees.
+  BOILER_COMFORT_TARGET,    ///< The comfort temperature an Atlantic boiler's zone is set to, degrees.
+  BOILER_ECO_TARGET,        ///< The eco temperature an Atlantic boiler's zone is set to, degrees.
+  BOILER_HOT_WATER_TARGET,  ///< The temperature an Atlantic boiler heats hot water to, whole degrees.
+  COUNT,                    ///< Number of readings; not a reading.
 };
 
 static_assert(static_cast<size_t>(DeviceReading::COUNT) <= DeviceReadingValues::SLOTS,

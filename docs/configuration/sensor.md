@@ -7,11 +7,13 @@ The entry registers the device with the hub and reads the values you list on a s
 shows as a sensor of that device.
 
 Which values a device kind offers is part of the device's support. A kind offers a reading key only
-once its data has been confirmed on hardware, and the page of that device lists them. One kind offers reading
+once its data has been confirmed on hardware, and the page of that device lists them. Two kinds offer reading
 keys so far: the Atlantic heat pump (`io_device_type: heat_pump`, `io_subtype: 1`), with `heating_energy:` and
 `hot_water_energy:`, its energy counters in kWh, and `outdoor_temperature:`
-([Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md)).
-It has no status to read, so it is never sent a status read. A contributor adds a reading as
+([Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md)); and the Atlantic boiler (`io_subtype: 2`),
+with `zone_temperature:`, `heating_target:`, `comfort_target:`, `eco_target:` and `hot_water_target:`, its
+temperatures in degrees ([Atlantic Naia boiler](../devices/atlantic-boiler.md)).
+Neither kind has a status to read, so neither is sent one. A contributor adds a reading as
 described in [Adding a device reading](../contributing.md#adding-a-device-reading).
 
 The keys every entity platform shares (`name`, `io_device_id`, `io_device_type`, `io_subtype`,

@@ -1693,6 +1693,11 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "heating_power",
         "showers_available",
         "showers_target",
+        "zone_temperature",
+        "heating_target",
+        "comfort_target",
+        "eco_target",
+        "hot_water_target",
     }
     # A key belongs to one platform: the heater's `energy:` and the water heater's are two rows of two platforms. Two
     # rows of one platform share a key as the rows of one reading for two models (a water heater's energy, read under
@@ -1791,11 +1796,16 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "showers_available",
         "showers_target",
     }
-    # The data-object readings in production are the Atlantic heat pump's (issue #244).
+    # The data-object readings in production are the Atlantic heat pump's (issue #244) and the boiler's (issue #281).
     assert {str(key) for key in pc.reading_keys_schema(pc.SENSOR_PLATFORM)} == {
         "heating_energy",
         "hot_water_energy",
         "outdoor_temperature",
+        "zone_temperature",
+        "heating_target",
+        "comfort_target",
+        "eco_target",
+        "hot_water_target",
     }
     # The companions are the window sensor and the detection switch, named and IDed from the mirror.
     companions = {
@@ -2590,8 +2600,9 @@ def experimental_kinds_are_marked_in_the_mirror_and_warned_about_once_at_config_
     assert v.kind_is_experimental(t["swinging_shutter"], 58)
     assert not v.kind_is_experimental(t["gate_opener"], 58), "7/58 is reported working by issue #244"
     assert v.kind_is_experimental(t["light"], 1)
-    assert v.kind_is_experimental(t["heat_pump"], 2), "a row with no capability is marked by the flag alone"
+    assert v.kind_is_experimental(t["lock"], 1), "a row with no capability is marked by the flag alone"
     assert not v.kind_is_experimental(t["heat_pump"], 1), "22/1 is confirmed by issue #244"
+    assert not v.kind_is_experimental(t["heat_pump"], 2), "22/2 is confirmed by issue #281"
     assert not v.kind_is_experimental(t["garage_opener"], 58), "5/58 is confirmed by issue #163"
     assert not v.kind_is_experimental(t["gate_opener"])
     assert not v.kind_is_experimental(t["sliding_window"], 9), "a subtype with no row behaves like its type"

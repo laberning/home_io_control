@@ -195,11 +195,12 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
 
     {DeviceType::HEAT_PUMP, 0, NO_MODEL, "heat_pump", CAP_CLIMATE, SELECTABLE_PLATFORM, NO_FEATURES},
     // The two Atlantic profiles use a different private register family from the electrical
-    // heater's, so the heating payloads must not be sent to them: no climate class. The heat pump keeps its
-    // values in a data object and is never sent a status read (issue #244).
+    // heater's, so the heating payloads must not be sent to them: no climate class. Both keep their
+    // values in a data object and are never sent a status read (issue #244, issue #281).
     {DeviceType::HEAT_PUMP, 1, NO_MODEL, "heat pump (Atlantic)", CAP_NONE, STANDALONE_NAME,
      device_feature::HEAT_PUMP_ENERGY | device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE | device_feature::NO_STATUS_READ},
-    {DeviceType::HEAT_PUMP, 2, NO_MODEL, "boiler (Atlantic)", CAP_NONE, EXPERIMENTAL | STANDALONE_NAME, NO_FEATURES},
+    {DeviceType::HEAT_PUMP, 2, NO_MODEL, "boiler (Atlantic)", CAP_NONE, STANDALONE_NAME,
+     device_feature::BOILER_TEMPERATURES | device_feature::NO_STATUS_READ},
 
     {DeviceType::INTRUSION_ALARM, 0, NO_MODEL, "intrusion_alarm", DeviceCapabilityClass::SENSOR, YAML_SELECTABLE,
      NO_FEATURES},

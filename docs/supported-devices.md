@@ -148,6 +148,7 @@ Thermor, Sauter). What each one's card offers in Home Assistant is on
 | **Thermor Interface Cozytouch for pilot-wire heaters** (ref. 450 251) | `io_model: pilot_wire_interface` | ✅ Confirmed | The key of its Cozytouch installation; it cannot be paired on its own | All six orders work; no level is reported back. `low_power: true`. Issue #228. [Thermor Interface Cozytouch](devices/thermor-pilot-wire-interface.md) |
 | **Atlantic Tatou Pilotage Intelligent Connecté** (electric radiator) | — | ❌ Unsupported | Discover & Pair gets no answer | Its key has not been retrieved. Try the experimental [`pairing_discovery_send_channels: all`](configuration/tuning.md#pairing_discovery_send_channels). SX1276 board, issue #199 |
 | **Atlantic Alfea Duo Extensa A.I.** (air-to-water heat pump) | `sensor:` entry | ⚠️ Partial | The key of the installation it belongs to | Reads the heating and hot-water energy counters and, experimentally, the outdoor temperature, alongside the installation's TaHoma; writes nothing. Issue #244. [Atlantic Alfea heat pump](devices/atlantic-heat-pump.md) |
+| **Atlantic Naia** (gas boiler) | `sensor:` entry | ⚠️ Partial | No key: its reads are not authenticated | Reads the zone temperature, the heating target, the comfort and eco targets and the hot-water target, alongside the installation's TaHoma; writes nothing. Issue #281. [Atlantic Naia boiler](devices/atlantic-boiler.md) |
 | **Atlantic Calypso Connecté** (heat-pump water heater) | Water heater | ✅ Confirmed | Discover & Pair | Readings, target, mode, boost and away; takes only its own fixed targets. Issue #198. [Atlantic Calypso Connecté](devices/atlantic-calypso.md) |
 | **Atlantic Explorer V4** (heat-pump water heater) | `io_model: explorer_v4` | ✅ Confirmed | Pairing | Readings, target, mode, boost and away on two units. Pull request #252 and issue #198. [Atlantic Explorer V4](devices/atlantic-explorer-v4.md) |
 | **Sauter Guelma connecté** (electric storage water heater, 80 L) | `io_model: electric_water_heater` | ✅ Confirmed | Not recorded | One heater, issue #247. [Sauter Guelma connecté](devices/sauter-guelma.md) |
@@ -223,6 +224,7 @@ These devices have enough evidence behind them to be worth a page of their own.
 - [Atlantic Explorer V4 water heater](devices/atlantic-explorer-v4.md)
 - [Sauter Guelma connecté water heater](devices/sauter-guelma.md)
 - [Atlantic Alfea heat pump](devices/atlantic-heat-pump.md)
+- [Atlantic Naia gas boiler](devices/atlantic-boiler.md)
 - [Freebox Delta](devices/freebox-delta.md)
 <!-- /doxygen-subpages -->
 
