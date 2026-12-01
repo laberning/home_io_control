@@ -161,6 +161,17 @@ at a later poll:
 `Last Contact` shows when the heater last answered a poll. A pilot-wire interface is never polled, so
 its `Last Contact` moves only when it answers a command.
 
+## Readings that repeat the previous answer
+
+Some towel dryers answer a read of a register they do not have with the answer to the register read just before it.
+The hub does not show such an answer as a reading. When a register answers with the bytes of the one before it, the
+hub reads a register it knows the heater holds and asks again: an answer that follows that read is a repeat, and an
+answer that stays the same is the heater's own value. A repeat on a reading you declare in the YAML (`occupancy:`,
+`energy:` and the like) or on the temperature in force leaves that entity without a state, and the hub logs once that
+the register repeats the previous answer and stops asking for it until the next boot. A real value that equals the one
+before it still shows. The check costs two extra reads for each register whose answer
+equals the one before it, once after each boot; an answer that differs costs nothing.
+
 ## Companion entities of a heater
 
 The usual companion diagnostic sensors (`Device Name`, `Active Issue`, `Last Contact`, `RSSI`,

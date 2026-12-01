@@ -252,6 +252,9 @@ TEST(HubDhw, AModeValueNeverSeenLeavesTheModeAndThePollGoesOn) {
   queue_register(comp, radio, DeviceRegister::DHW_MODE, {0x03});
   queue_register(comp, radio, DeviceRegister::DHW_HEATING, {0x00, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
   queue_register(comp, radio, DeviceRegister::DHW_BOOST_DURATION, {0x00});
+  queue_register(comp, radio, DeviceRegister::DHW_AWAY_DURATION, {0x00});  // the bytes of the boost read before it ...
+  // ... so the poll controls it with the heating register and asks the away duration again (ADR 0104).
+  queue_register(comp, radio, DeviceRegister::DHW_HEATING, {0x00, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
   queue_register(comp, radio, DeviceRegister::DHW_AWAY_DURATION, {0x00});
   queue_register(comp, radio, DeviceRegister::DHW_ENERGY, {0x00, 0x1B, 0xF3, 0x97});
   queue_register(comp, radio, DeviceRegister::DHW_BRAND, {});  // an empty answer: still an answer

@@ -8,6 +8,7 @@
 
 #include "entity_helpers.h"
 #include "decisions_attempts.h"
+#include "decisions_registers.h"
 #include "decisions_status.h"
 #include "log_frame.h"
 #include "proto_commands.h"
@@ -29,7 +30,10 @@
 #include <cstdio>
 #include <iterator>
 #include <optional>
+#include <ranges>
+#include <span>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -409,25 +413,29 @@ bool HeaterController::read_private_register(const std::string &device_id, uint8
              device_id.c_str(), reg_hi, reg_lo, payload_hex);
     return false;
   }
+  this->note_register_reply_(device_id, reg_hi, reg_lo,
+                             std::span<const uint8_t>(response.data + PRIVATE_REGISTER_VALUE_OFFSET,
+                                                      response.data_len - PRIVATE_REGISTER_VALUE_OFFSET));
   return true;
 }
 
 bool HeaterController::read_heating_register(const std::string &device_id, DeviceRegister fn, float *value_out,
-                                             uint8_t max_tries) {
-  return this->read_and_store_heating_register_(device_id, fn, value_out, max_tries, /*follow_override=*/false) ==
-         HeatingRead::VALUE;
+                                             uint8_t max_tries, ReadJudging judging) {
+  return this->read_and_store_heating_register_(device_id, fn, value_out, max_tries, /*follow_override=*/false,
+                                                judging) == HeatingRead::VALUE;
 }
 
 HeaterController::HeatingRead HeaterController::read_back_heating_register_(const std::string &device_id,
                                                                             DeviceRegister fn, float *value_out) {
   return this->read_and_store_heating_register_(device_id, fn, value_out, EXCHANGE_RETRY_COUNT,
-                                                /*follow_override=*/true);
+                                                /*follow_override=*/true, ReadJudging::READ_BACK);
 }
 
 HeaterController::HeatingRead HeaterController::read_and_store_heating_register_(const std::string &device_id,
                                                                                  DeviceRegister fn, float *value_out,
                                                                                  uint8_t max_tries,
-                                                                                 bool follow_override) {
+                                                                                 bool follow_override,
+                                                                                 ReadJudging judging) {
   const IoDevice *gate = this->registry_.get(device_id);
   if (gate == nullptr || !*this->initialized_)
     return HeatingRead::NO_ANSWER;
@@ -451,6 +459,17 @@ HeaterController::HeatingRead HeaterController::read_and_store_heating_register_
                                    max_tries, AckNotify::BY_CALLER))
     return HeatingRead::NO_ANSWER;
 
+  // A value passes the one rule before anything is stored or counted: it is the register's own, not a repeat of the
+  // heater's previous answer (ADR 0104). The judge may run a control read, so it comes before the record is looked up.
+  const auto value_bytes = register_reply_value(response, fn);
+  if (judging == ReadJudging::JUDGED && value_bytes && !value_bytes->empty()) {
+    const HeatingRead verdict = this->judge_register_answer_(device_id, register_high, register_low,
+                                                             device_register_name(fn), *value_bytes, max_tries);
+    if (verdict != HeatingRead::VALUE) {
+      this->registry_.notify(device_id);  // the reply's link health
+      return verdict;
+    }
+  }
   // The exchange blocks and the registry may have been touched by a callback meanwhile, so the record
   // is looked up again.
   IoDevice *dev = this->registry_.get(device_id);
@@ -458,7 +477,6 @@ HeaterController::HeatingRead HeaterController::read_and_store_heating_register_
     return HeatingRead::NO_ANSWER;
   // Every reading that is the register stores its value (or its slice) once; the value this read gives is the one the
   // store now holds. A register no reading is (the eco setback an action reads) has no store: it decodes on the spot.
-  const auto value_bytes = register_reply_value(response, fn);
   const bool stored = value_bytes && store_register_reply(*dev, fn, *value_bytes);
   std::optional<float> read_value;
   if (stored) {
@@ -615,24 +633,125 @@ void HeaterController::run_write(const HeaterWriteRequest &request, const Heater
     if (!reads_back(i))
       continue;
     this->read_heating_register(request.device_id, std::get<DeviceRegister>(request.steps[i].target), nullptr,
-                                EXCHANGE_RETRY_COUNT);
+                                EXCHANGE_RETRY_COUNT, ReadJudging::READ_BACK);
     say({.kind = HeaterWriteReportKind::STEP_OVER, .step = request.steps[i], .result = results[i]});
   }
   say({.kind = HeaterWriteReportKind::DONE});
 }
 
+// === Telling a value from a repeat (ADR 0104) ===
+
+void HeaterController::note_register_reply_(const std::string &device_id, uint8_t reg_hi, uint8_t reg_lo,
+                                            std::span<const uint8_t> value) {
+  RegisterReadState &state = this->register_reads_[device_id];
+  state.previous = std::move(state.last);
+  state.last = {reg_hi, reg_lo, std::vector<uint8_t>(value.begin(), value.end())};
+  // A control read takes the bytes a proven register gave last, so they are refreshed here and never go stale.
+  if (value.empty())
+    return;
+  for (RegisterReply &proven : state.proven) {
+    if (proven.reg_hi == reg_hi && proven.reg_lo == reg_lo)
+      proven.value = state.last.value;
+  }
+}
+
+namespace {
+
+/// The value bytes of a register reply the exchange has accepted as the register's echo.
+std::span<const uint8_t> reply_value_bytes(const IoFrame &reply) {
+  return std::span<const uint8_t>(reply.data + PRIVATE_REGISTER_VALUE_OFFSET,
+                                  reply.data_len - PRIVATE_REGISTER_VALUE_OFFSET);
+}
+
+}  // namespace
+
+void HeaterController::mark_register_proven_(const std::string &device_id, uint8_t reg_hi, uint8_t reg_lo,
+                                             std::span<const uint8_t> value) {
+  std::vector<RegisterReply> &proven = this->register_reads_[device_id].proven;
+  std::erase_if(proven, [reg_hi, reg_lo](const RegisterReply &r) { return r.reg_hi == reg_hi && r.reg_lo == reg_lo; });
+  proven.push_back({reg_hi, reg_lo, std::vector<uint8_t>(value.begin(), value.end())});
+}
+
+HeaterController::HeatingRead HeaterController::judge_register_answer_(const std::string &device_id, uint8_t reg_hi,
+                                                                       uint8_t reg_lo, const char *label,
+                                                                       std::span<const uint8_t> answer,
+                                                                       uint8_t max_tries) {
+  RegisterReadState &state = this->register_reads_[device_id];
+  const bool is_proven = std::ranges::any_of(
+      state.proven, [reg_hi, reg_lo](const RegisterReply &r) { return r.reg_hi == reg_hi && r.reg_lo == reg_lo; });
+  if (is_proven)
+    return HeatingRead::VALUE;
+  if (decisions::classify_register_answer(state.previous.value, answer) == decisions::RegisterAnswerKind::DISTINCT) {
+    this->mark_register_proven_(device_id, reg_hi, reg_lo, answer);
+    return HeatingRead::VALUE;
+  }
+  return this->settle_equal_answer_(device_id, reg_hi, reg_lo, label, answer, max_tries);
+}
+
+HeaterController::HeatingRead HeaterController::settle_equal_answer_(const std::string &device_id, uint8_t reg_hi,
+                                                                     uint8_t reg_lo, const char *label,
+                                                                     std::span<const uint8_t> answer,
+                                                                     uint8_t max_tries) {
+  // The control is the register proven most recently whose bytes differ from the suspect answer's. A copy of the
+  // control's bytes is what separates a repeat from a real value, so a register with the same bytes cannot serve.
+  std::optional<RegisterReply> control;
+  const RegisterReadState &state = this->register_reads_[device_id];
+  for (const RegisterReply &proven : state.proven | std::views::reverse) {
+    if (decisions::classify_register_answer(proven.value, answer) == decisions::RegisterAnswerKind::DISTINCT) {
+      control = proven;
+      break;
+    }
+  }
+  if (!control) {
+    ESP_LOGD(detail::TAG,
+             "Device %s: %s answered with the bytes of the reply before it, and no proven register with "
+             "other bytes can control it yet: asked again at the next poll",
+             device_id.c_str(), label);
+    return HeatingRead::UNSETTLED;
+  }
+  ESP_LOGD(detail::TAG,
+           "Device %s: %s answered with the bytes of the reply before it: reading register 0x%02X%02X as "
+           "control, then asking again",
+           device_id.c_str(), label, control->reg_hi, control->reg_lo);
+  IoFrame control_reply;
+  char control_label[sizeof("control 0x0000")];
+  snprintf(control_label, sizeof(control_label), "control 0x%02X%02X", control->reg_hi, control->reg_lo);
+  if (!this->read_private_register(device_id, control->reg_hi, control->reg_lo, control_label, control_reply,
+                                   max_tries))
+    return HeatingRead::UNSETTLED;
+  IoFrame second_reply;
+  if (!this->read_private_register(device_id, reg_hi, reg_lo, label, second_reply, max_tries))
+    return HeatingRead::UNSETTLED;
+  switch (
+      decisions::classify_control_outcome(answer, reply_value_bytes(control_reply), reply_value_bytes(second_reply))) {
+    case decisions::ControlOutcome::REPEATED:
+      // Logged here for every caller: a core register of the poll fails the poll on a repeat without a line of its
+      // own, so this is where the reason shows.
+      ESP_LOGD(detail::TAG, "Device %s: %s answered the bytes of control register 0x%02X%02X when asked again: a copy",
+               device_id.c_str(), label, control->reg_hi, control->reg_lo);
+      return HeatingRead::REPEATED;
+    case decisions::ControlOutcome::REAL:
+      this->mark_register_proven_(device_id, reg_hi, reg_lo, answer);
+      return HeatingRead::VALUE;
+    case decisions::ControlOutcome::UNSETTLED:
+      break;
+  }
+  return HeatingRead::UNSETTLED;
+}
+
 // === Water heater (device_feature::WATER_HEATER) ===
 
-bool HeaterController::read_dhw_reading(const std::string &device_id, DeviceRegister fn, uint8_t max_tries) {
+bool HeaterController::read_dhw_reading(const std::string &device_id, DeviceRegister fn, uint8_t max_tries,
+                                        ReadJudging judging) {
   const IoDevice *before = this->registry_.get(device_id);
   const bool first_value = before != nullptr && !register_value(*before, fn).has_value();
   float value = NAN;
   const HeatingRead read = this->read_and_store_heating_register_(device_id, fn, &value, max_tries,
-                                                                  /*follow_override=*/false);
+                                                                  /*follow_override=*/false, judging);
   if (read == HeatingRead::VALUE)
     log_dhw_reading(device_id, fn, value, first_value);
-  // A reply that holds no value this register's codec takes is an answer, and the poll goes on: only a heater that
-  // does not answer at all ends it.
+  // A reply that holds no value this register's codec takes (or repeats the previous answer, or equals it where a
+  // control read could not tell) is an answer, and the poll goes on: only a heater that does not answer at all ends it.
   return read != HeatingRead::NO_ANSWER;
 }
 
@@ -759,7 +878,7 @@ void HeaterController::read_back_(const std::string &device_id, const DeviceRead
   // The entity shows what the heater holds, not what was sent: the row's read side is read again. A miss does not
   // undo the write.
   if (const auto *source = std::get_if<RegisterSource>(&row.source)) {
-    this->read_dhw_reading(device_id, source->fn, EXCHANGE_RETRY_COUNT);
+    this->read_dhw_reading(device_id, source->fn, EXCHANGE_RETRY_COUNT, ReadJudging::READ_BACK);
   } else if (reading_is_from_status_reply(row)) {
     this->read_dhw_status(device_id, EXCHANGE_RETRY_COUNT);
   }
@@ -812,7 +931,7 @@ bool HeaterController::write_dhw_register_(const std::string &device_id, DeviceR
   if (!this->send_heating_command(device_id, fn, value))
     return false;
   // The entity shows what the heater holds, not what was sent; the heating state follows later.
-  this->read_dhw_reading(device_id, fn, EXCHANGE_RETRY_COUNT);
+  this->read_dhw_reading(device_id, fn, EXCHANGE_RETRY_COUNT, ReadJudging::READ_BACK);
   return true;
 }
 
@@ -856,6 +975,7 @@ void HeaterController::check_heater_model(const std::string &device_id, uint8_t 
     return;
   bool mode_answered = register_value(*dev, DeviceRegister::TOWEL_MODE).has_value();
   bool mode_has_value = mode_answered;
+  bool mode_unsettled = false;
   uint8_t mode_family = 0;
   uint8_t mode_register = 0;
   const bool mode_has_bytes = device_register_bytes(DeviceRegister::TOWEL_MODE, mode_family, mode_register);
@@ -864,11 +984,20 @@ void HeaterController::check_heater_model(const std::string &device_id, uint8_t 
     mode_answered =
         this->read_private_register(device_id, mode_family, mode_register, "towel_mode", mode_reply, max_tries);
     // An answer that carries the mode byte counts as a value, also one the codec refuses (a byte above 3): the heater
-    // has the register, which is what tells a towel dryer from a radiator.
+    // has the register, which is what tells a towel dryer from a radiator. It passes the rule of every register value
+    // first: a copy of the reply before it is no mode, and an answer the control read cannot settle decides nothing.
     mode_has_value = mode_answered && heating_reply_carries_value(mode_reply, DeviceRegister::TOWEL_MODE);
+    if (mode_has_value) {
+      const auto mode_bytes = register_reply_value(mode_reply, DeviceRegister::TOWEL_MODE);
+      const HeatingRead verdict =
+          this->judge_register_answer_(device_id, mode_family, mode_register, "towel_mode", *mode_bytes, max_tries);
+      mode_has_value = verdict == HeatingRead::VALUE;
+      mode_unsettled = verdict == HeatingRead::UNSETTLED;
+    }
   }
-  // Report only from a run in which both reads were answered; otherwise the next poll tries again.
-  if (!name_read || !mode_answered)
+  // Report only from a run in which both reads were answered and the mode is settled; otherwise the next poll tries
+  // again.
+  if (!name_read || !mode_answered || mode_unsettled)
     return;
   dev = this->registry_.get(device_id);
   if (dev == nullptr)
@@ -887,8 +1016,8 @@ void HeaterController::check_heater_model(const std::string &device_id, uint8_t 
   switch (decisions::classify_heater_model_hint(dev->model, mode_has_value)) {
     case decisions::HeaterModelHint::LOOKS_LIKE_RADIATOR:
       ESP_LOGW(detail::TAG,
-               "Device %s is declared with io_model: %s, but it holds no towel-dryer mode (register %s is "
-               "empty): it looks like a radiator. Remove io_model: from its climate entry",
+               "Device %s is declared with io_model: %s, but it holds no towel-dryer mode (register %s has "
+               "no value of its own): it looks like a radiator. Remove io_model: from its climate entry",
                device_id.c_str(), towel_name, mode_register_text);
       break;
     case decisions::HeaterModelHint::LOOKS_LIKE_TOWEL_DRYER:
@@ -911,8 +1040,9 @@ void HeaterController::poll_temperature_in_force_(const std::string &device_id, 
   const DeviceRegister fn = profile.programme_period->in_force_fn;
   const HeatingRead read =
       this->read_and_store_heating_register_(device_id, fn, nullptr, max_tries, /*follow_override=*/false);
-  // A missed read (no reply) says nothing about the register and leaves what the heater has shown before.
-  if (read == HeatingRead::NO_ANSWER)
+  // A missed read (no reply) says nothing about the register and leaves what the heater has shown before, and neither
+  // does an answer that equals the one before it where the control read could not tell.
+  if (read == HeatingRead::NO_ANSWER || read == HeatingRead::UNSETTLED)
     return;
   IoDevice *current = this->registry_.get(device_id);
   if (current == nullptr)
@@ -926,11 +1056,12 @@ void HeaterController::poll_temperature_in_force_(const std::string &device_id, 
   if (in_force_support(profile, *current) == InForceSupport::REPORTED ||
       empty_answer == InForceEmptyAnswer::CHANGES_NOTHING)
     return;
-  // The heater answered without a value: it has no such register. The read is not repeated until the next boot,
-  // and its targets keep writing the comfort setpoint.
+  // The heater answered without a value, or with the previous answer again: it has no such register. The read is not
+  // repeated until the next boot, and its targets keep writing the comfort setpoint.
   mark_register_reading_absent(*current, fn);
-  ESP_LOGI(detail::TAG, "Device %s reports no temperature in force (%s): its target stays the comfort setpoint",
-           device_id.c_str(), device_register_name(fn));
+  ESP_LOGI(detail::TAG, "Device %s reports no temperature in force (%s %s): its target stays the comfort setpoint",
+           device_id.c_str(), device_register_name(fn),
+           read == HeatingRead::REPEATED ? "repeats the previous answer" : "has no value");
 }
 
 void HeaterController::poll_asked_registers_(const std::string &device_id, uint8_t max_tries) {
@@ -948,15 +1079,24 @@ void HeaterController::poll_asked_registers_(const std::string &device_id, uint8
       clear_register_reading(*dev, fn);
       continue;
     }
-    if (this->read_and_store_heating_register_(device_id, fn, nullptr, max_tries, /*follow_override=*/false) !=
-        HeatingRead::EMPTY)
+    const HeatingRead read =
+        this->read_and_store_heating_register_(device_id, fn, nullptr, max_tries, /*follow_override=*/false);
+    // A value is stored; a missed read or an answer the control read could not settle changes nothing and is asked
+    // again.
+    if (read != HeatingRead::EMPTY && read != HeatingRead::REPEATED)
       continue;
     IoDevice *current = this->registry_.get(device_id);
     if (current == nullptr)
       return;
     mark_register_reading_absent(*current, fn);
-    ESP_LOGI(detail::TAG, "Device %s reports no value for %s: its entity stays without a state", device_id.c_str(),
-             device_register_name(fn));
+    if (read == HeatingRead::REPEATED) {
+      ESP_LOGI(detail::TAG,
+               "Device %s: %s repeats the previous answer, not a value of its own: its entity stays without a state",
+               device_id.c_str(), device_register_name(fn));
+    } else {
+      ESP_LOGI(detail::TAG, "Device %s reports no value for %s: its entity stays without a state", device_id.c_str(),
+               device_register_name(fn));
+    }
   }
 }
 
@@ -996,7 +1136,11 @@ bool HeaterController::read_poll_registers_(const std::string &device_id, const 
   bool ok = true;
   size_t answered = 0;
   for (const DeviceRegister fn : reads_of(ReadingPoll::EVERY_POLL)) {
-    if (!this->read_heating_register(device_id, fn, nullptr, max_tries)) {
+    const HeatingRead read =
+        this->read_and_store_heating_register_(device_id, fn, nullptr, max_tries, /*follow_override=*/false);
+    // An answer that equals the one before it, which no proven register can control yet, stores nothing and is asked
+    // again at the next poll; it is no failure of the link, so it does not stop the poll.
+    if (read != HeatingRead::VALUE && read != HeatingRead::UNSETTLED) {
       ok = false;
       break;
     }

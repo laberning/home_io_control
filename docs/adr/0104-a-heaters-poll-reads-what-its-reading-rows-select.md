@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0104 -->
 
-**Status:** Accepted, amends [ADR 0101](0101-device-readings-are-one-named-table-with-sources-and-one-codec-vocabulary.md), [ADR 0083](0083-heating-and-hot-water-live-in-their-own-collaborator.md), [ADR 0103](0103-every-heater-value-is-a-reading-kept-by-reading.md), [ADR 0091](0091-every-climate-preset-is-a-command-and-the-heating-level-is-a-sensor.md) and [ADR 0055](0055-a-climate-entitys-traits-come-from-the-devices-heating-profile.md); amended by [ADR 0106](0106-a-water-heaters-values-are-readings-of-the-same-table.md) · **Recorded:** 2026-11
+**Status:** Accepted, amends [ADR 0101](0101-device-readings-are-one-named-table-with-sources-and-one-codec-vocabulary.md), [ADR 0083](0083-heating-and-hot-water-live-in-their-own-collaborator.md), [ADR 0103](0103-every-heater-value-is-a-reading-kept-by-reading.md), [ADR 0091](0091-every-climate-preset-is-a-command-and-the-heating-level-is-a-sensor.md) and [ADR 0055](0055-a-climate-entitys-traits-come-from-the-devices-heating-profile.md); amended by [ADR 0106](0106-a-water-heaters-values-are-readings-of-the-same-table.md) and, in the section "A value counts once it is shown not to repeat the previous answer", by itself · **Recorded:** 2026-11
 
 Builds on [ADR 0103](0103-every-heater-value-is-a-reading-kept-by-reading.md): every value the hub keeps from a
 heater is a row of the reading table, and each row already says what it needs. This record lets the row say when it
@@ -92,6 +92,57 @@ with a light and a pilot-wire interface, whose status carries no level (issue #2
   A water heater's registers and a cover's readings joined the table in
   [ADR 0106](0106-a-water-heaters-values-are-readings-of-the-same-table.md) and
   [ADR 0107](0107-a-covers-periodic-readings-and-battery-state-are-reading-rows-on-one-schedule.md).
+
+## A value counts once it is shown not to repeat the previous answer
+
+**Context.** Some heaters answer a read of a register they do not hold with the value bytes of the register read just
+before it, where the rest answer with none. The copy has the header of the register asked for and all value bytes of
+the previous reply, length included, so a check on the value alone does not see it. Two Atlantic Adelis captures
+(`atlantic_adelis_probe_register_01_sweep`, `atlantic_adelis_probe_register_01_sweep_drying`) show register `0x0110`
+answering the eight clock bytes of the `0x010F` read before it, and issue #263 shows a Thermor Symphonik answering
+`0x0101` and `0x0110` with the bytes of `0x0102` and of `0x013D` read before them, while `0x013F` answered its own
+`00 00` straight after `0x0102`, three times. Until then the hub took only an empty answer for "the heater does not
+hold it". A copy that fits the register's codec was stored, shown by an entity or taken as proof that a heater has the
+register; a decode takes at least its length, so a longer copy decodes as well. The wrong-model warning took any value
+byte on the towel dryer's mode register as proof of a towel dryer.
+
+**Decision.**
+
+1. **One rule for every register value.** A register answer with value bytes passes one judge before it is stored,
+   shown or counted as "the heater has this register": the read of a poll, an asked reading, the temperature in force
+   and the mode read of the model check all go through it. A register already shown to answer with its own value on
+   this device in this boot is not judged again. The read-back of a register that was just written is not judged: the
+   reply follows the write.
+2. **Same bytes or not.** An answer whose value bytes differ from the heater's reply to the register read just before
+   it, in length or content, cannot be a copy: it is the register's own and the register counts as proven. An answer
+   with the same bytes is either a copy or a real value that happens to be equal (two on/off registers that both read
+   `00`), and gets a control read.
+3. **The control read.** The hub reads the most recently proven register whose bytes differ from the suspect answer,
+   then asks the register again. A second answer that equals the control's bytes is a repeat: the heater repeats its
+   previous answer for this register. A second answer that kept the first answer's bytes is the register's own value,
+   and the register counts as proven. A missed control or second read, no proven register with other bytes, or a second
+   answer with other bytes settle nothing: nothing is stored and the next poll asks again.
+4. **What a repeat becomes.** The same as an empty answer: the reading is absent for the boot, its entity has no state,
+   the register is not read again until the next boot, and the log says once that the register repeats the previous
+   answer. A towel-dryer mode that is a repeat does not count as a mode, and a model check whose mode answer a control
+   read could not settle is left for the next run. A core register of the poll that comes out as a repeat fails that
+   poll's read like an empty answer; one that could not be settled stores nothing and does not end the poll, so a
+   heater whose first two registers answer equal bytes is still polled.
+5. **Where the rule lives.** The comparison and the outcome of a control read are pure functions in
+   `decisions_registers.h`. `HeaterController` keeps, per device and boot, the last two register replies and the
+   proven registers with their latest bytes; nothing is stored in the device record or persisted.
+
+**Consequences.**
+
+- A heater that answers every register with its own value costs nothing: an answer that differs from the reply before
+  it takes no extra exchange. An answer with the same bytes costs two extra exchanges once for its register and boot.
+  That is common (many one-byte registers read `00` or `01`), so the first poll after a boot of such a heater is a few
+  frames longer.
+- What stays unknown: whether a write acknowledgement or a status reply also becomes "the previous reply" of a heater,
+  whether every unit of a model lacks the same registers, and how often a poll meets a copy. No heater of this kind is
+  on the bench, so the rule rests on the scripted exchanges of the host tests and on reporters.
+- A heater that repeats the previous answer for a register the poll needs on every poll is controlled again on each
+  poll, because a repeat is not remembered for a core register. The repeated registers seen so far are optional ones.
 
 ## Considered options
 

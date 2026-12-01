@@ -71,7 +71,9 @@ TEST(HeaterController, HeaterPollStoresEveryRegisterItReadsAndFollowsAChangeOfTh
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x00, 0x01});        // manual
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x17, 0x02});        // heating
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x0E, 0x01});        // window open
-  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x06, 0x01});        // detection on
+  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x06, 0x01});        // detection on: the bytes of the window read before it
+  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x17, 0x02});        // the control read (the regulator state) ...
+  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x06, 0x01});        // ... and the detection asked again: its own value
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x02, 0x18, 0x01});  // 28.0 C
   // The one-off model check: a model name (synthetic), and the towel-dryer mode register answered empty.
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x19, 'R', 'A', 'D', 'I', 'A', 'T'});
@@ -130,7 +132,7 @@ void queue_towel_dryer_poll(HeaterControllerFixture &fx) {
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x03, 0xC3, 0x00});
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x36, 0x01});
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x3E, 0x00});
-  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x26, 0x00});
+  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x26, 0x05});
 }
 
 /// @return Whether a sent frame of the poll read the central-heating mode (register 0x0153).
@@ -266,13 +268,18 @@ TEST(HeaterController, OccupancyRegistersAreReadAfterTheExtraRegistersAndShowThe
   queue_heater_with_light_poll(fx);
   fx.queue_register_ack(
       {0x0C, 0x60, 0x01, 0x10, 0x01});  // someone walks around the heater (presence first: enum order)
-  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x01, 0x01});  // detection on
+  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x01, 0x01});  // detection on: the bytes of the presence read before it
+  // ... so the poll controls it: the night light brightness is read (other bytes), and the detection asked again.
+  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x42, 0x00, 0x00});
+  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x01, 0x01});
 
   EXPECT_TRUE(fx.controller.poll("ABC123"));
   const auto read = registers_read(fx.radio.get_sent_data());
-  ASSERT_EQ(read.size(), 10u);
+  ASSERT_EQ(read.size(), 12u);
   EXPECT_EQ(read[8], 0x10);
   EXPECT_EQ(read[9], 0x01);
+  EXPECT_EQ(read[10], 0x42) << "the control read";
+  EXPECT_EQ(read[11], 0x01) << "the detection asked again";
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::OCCUPANCY), 1);
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::OCCUPANCY_DETECTION), 1);
 }
@@ -438,9 +445,9 @@ TEST(HeaterController, TheEnergyReadIsRefusedOnAKindWithoutTheCapability) {
 void queue_towel_dryer_poll_in_state(HeaterControllerFixture &fx, uint8_t temporary_state) {
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x15, 0x1B, 0x08});
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x03, 0xC3, 0x00});
-  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x36, 0x01});
+  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x36, 0x03});
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x3E, temporary_state});
-  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x26, 0x00});
+  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x26, 0x05});
 }
 
 /// A towel dryer that asks for the four run-timer readings.
@@ -858,6 +865,7 @@ using PinReplies = std::vector<std::pair<uint8_t, std::vector<uint8_t>>>;
 std::vector<uint8_t> run_pinned_poll(HeaterControllerFixture &fx, const std::vector<uint8_t> &expected,
                                      const PinReplies &replies) {
   const size_t before = fx.radio.get_sent_data().size();
+  std::vector<uint8_t> previous_value;
   for (const uint8_t reg : expected) {
     std::vector<uint8_t> payload = pin_reply_payload(reg);
     for (const auto &[replied_reg, value] : replies) {
@@ -868,6 +876,12 @@ std::vector<uint8_t> run_pinned_poll(HeaterControllerFixture &fx, const std::vec
           return v;
         }();
     }
+    // A register that answers with the bytes of the reply before it would cost a control read (ADR 0104), which is not
+    // what a pinned poll is about: the default value of such a register is flipped, so every answer is its own.
+    const std::vector<uint8_t> value(payload.begin() + 4, payload.end());
+    if (!value.empty() && value == previous_value)
+      payload.back() ^= 0x01;
+    previous_value.assign(payload.begin() + 4, payload.end());
     fx.queue_register_ack(payload);
   }
   EXPECT_TRUE(fx.controller.poll("ABC123"));

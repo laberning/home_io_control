@@ -35,9 +35,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace esphome {
 namespace home_io_control {
@@ -86,6 +88,13 @@ struct HeaterControllerHub {
   std::function<void(const std::string &device_id, bool auth_like)> poll_backoff;
   NumericTimeoutFn set_timeout_by_id;  ///< Arms a numeric, replace-on-same-id timer on the hub's scheduler.
   std::function<void(const std::string &device_id)> queue_status_request;  ///< Queues a status poll of a device.
+};
+
+/// @brief Whether a register read is held to the rule that a value counts once it is shown not to repeat the previous
+/// answer (ADR 0104).
+enum class ReadJudging : uint8_t {
+  JUDGED,     ///< A poll, an action or a check: the answer goes through the rule.
+  READ_BACK,  ///< The read-back of a register that was just written: the reply follows the write and is not judged.
 };
 
 /// @brief Sends the frames of heaters and water heaters and decodes their register answers.
@@ -270,8 +279,12 @@ class HeaterController {
   ///        only the stored reading is wanted.
   /// @param max_tries Transmit-attempt cap: EXCHANGE_RETRY_COUNT for a read the user waits on (the
   ///        action, the read-back of a write), the scheduled-poll band for the background poll.
-  /// @return true only if the device answered and the reply decoded to a value for `fn`.
-  bool read_heating_register(const std::string &device_id, DeviceRegister fn, float *value_out, uint8_t max_tries);
+  /// @param judging JUDGED (the default) holds the answer to the rule of read_and_store_heating_register_();
+  ///        READ_BACK for the read of a register that was just written.
+  /// @return true only if the device answered, the reply decoded to a value for `fn` and the value is not a repeat of
+  ///         the heater's previous answer.
+  bool read_heating_register(const std::string &device_id, DeviceRegister fn, float *value_out, uint8_t max_tries,
+                             ReadJudging judging = ReadJudging::JUDGED);
 
   /// @brief Read one private register raw: build the read request, run the exchange and check that the
   /// reply echoes the register.
@@ -285,7 +298,8 @@ class HeaterController {
   /// @param reg_lo Low byte of the register.
   /// @param label What is read, for the log ("model_name").
   /// @param[out] response The reply; its value bytes start at PRIVATE_REGISTER_VALUE_OFFSET (none for a
-  ///        register the device does not hold).
+  ///        register the device does not hold). Every reply that echoes the register is remembered as the device's
+  ///        last register reply, which judge_register_answer_() compares the next answer with.
   /// @param max_tries Transmit-attempt cap.
   /// @param notify Who notifies the entities of an acknowledged reply that echoes the register: this read
   ///        (AckNotify::NOW), or the caller once it has stored what the reply holds (AckNotify::BY_CALLER), so one read
@@ -378,8 +392,11 @@ class HeaterController {
   /// @param device_id Target device ID.
   /// @param fn A DeviceRegister::DHW_* register.
   /// @param max_tries Transmit-attempt cap.
-  /// @return true when the device answered.
-  bool read_dhw_reading(const std::string &device_id, DeviceRegister fn, uint8_t max_tries);
+  /// @param judging JUDGED (the default), or READ_BACK for the read of a register that was just written.
+  /// @return true when the device answered; a repeat of the heater's previous answer or an answer a control read could
+  ///         not settle is stored nowhere and still counts as an answer.
+  bool read_dhw_reading(const std::string &device_id, DeviceRegister fn, uint8_t max_tries,
+                        ReadJudging judging = ReadJudging::JUDGED);
 
   /// @brief Read a water heater's target, capabilities and boost and away state: the status read
   /// DHW_STATUS_FPI1 / DHW_STATUS_FPI2 (create_status_mp_fp_read()), whose reply the hub's status
@@ -394,8 +411,79 @@ class HeaterController {
   enum class HeatingRead : uint8_t {
     VALUE,      ///< The heater answered with a value, which is stored.
     EMPTY,      ///< The heater answered the register without a value: it does not hold it.
+    REPEATED,   ///< The answer repeats the heater's previous answer (a control read showed it): it does not hold it.
+    UNSETTLED,  ///< The answer equals the previous one and a control read could not tell: nothing is stored.
     NO_ANSWER,  ///< No usable answer (no exchange, a rejected read, no record).
   };
+
+  /// One register reply of a device: the register and the value bytes it answered with.
+  struct RegisterReply {
+    uint8_t reg_hi{0};
+    uint8_t reg_lo{0};
+    std::vector<uint8_t> value;  ///< Empty for a reply without a value, and for "no reply yet".
+  };
+
+  /// What the controller keeps per device and boot to tell a value from a repeat (judge_register_answer_()); nothing
+  /// is persisted.
+  struct RegisterReadState {
+    RegisterReply previous;             ///< The register reply before the last one.
+    RegisterReply last;                 ///< The last register reply.
+    std::vector<RegisterReply> proven;  ///< Registers shown to answer with their own value, the latest bytes each; the
+                                        ///< most recently proven last.
+  };
+
+  /// @brief Remember an answered register read as the device's last reply.
+  /// @details The reply before it becomes the one the judge compares with; a proven register's latest bytes are kept
+  ///          current, so a control read always has the bytes the heater gave last.
+  /// @param device_id Target device ID.
+  /// @param reg_hi High byte of the register read.
+  /// @param reg_lo Low byte of the register read.
+  /// @param value The value bytes of the reply (inside the reply frame); may be empty.
+  void note_register_reply_(const std::string &device_id, uint8_t reg_hi, uint8_t reg_lo,
+                            std::span<const uint8_t> value);
+
+  /// @brief Record a register as shown to answer with its own value: the most recently proven is the last entry.
+  /// @param device_id Target device ID.
+  /// @param reg_hi High byte of the register.
+  /// @param reg_lo Low byte of the register.
+  /// @param value The value bytes it answered with, kept as the bytes a control read may compare with.
+  void mark_register_proven_(const std::string &device_id, uint8_t reg_hi, uint8_t reg_lo,
+                             std::span<const uint8_t> value);
+
+  /// @brief Judge the value bytes a register read has just answered with: a value of the register, or a repeat of the
+  ///        previous answer (decisions_registers.h, ADR 0104).
+  /// @details The one rule every register value passes before it is stored or counted. A register already proven on
+  ///          the device in this boot, and an answer that differs from the reply before it, are the register's own
+  ///          (VALUE, and the register is proven). An answer that equals the reply before it gets a control read: a
+  ///          register proven with other bytes is read, then this register is asked again, with the caller's try cap. A
+  ///          second answer that followed the control is a repeat (REPEATED); one that kept its bytes is real (VALUE,
+  ///          proven). A missed control or second read, no register to control with, or other bytes settle nothing
+  ///          (UNSETTLED, asked again at the next poll).
+  /// @param device_id Target device ID.
+  /// @param reg_hi High byte of the register.
+  /// @param reg_lo Low byte of the register.
+  /// @param label The register's name, for the second read and the log.
+  /// @param answer The value bytes of the answer, not empty; read_private_register() has just recorded them as the last
+  ///        reply.
+  /// @param max_tries Transmit-attempt cap of the control read and the second read.
+  /// @return VALUE, REPEATED or UNSETTLED.
+  HeatingRead judge_register_answer_(const std::string &device_id, uint8_t reg_hi, uint8_t reg_lo, const char *label,
+                                     std::span<const uint8_t> answer, uint8_t max_tries);
+
+  /// @brief The control read of judge_register_answer_(): read a proven register with bytes other than `answer`, ask
+  ///        the register again and decide by decisions::classify_control_outcome().
+  /// @param device_id Target device ID.
+  /// @param reg_hi High byte of the register under suspicion.
+  /// @param reg_lo Low byte of the register under suspicion.
+  /// @param label The register's name.
+  /// @param answer The suspect answer's value bytes.
+  /// @param max_tries Transmit-attempt cap of the two reads.
+  /// @return REPEATED, VALUE (the answer is real) or UNSETTLED.
+  HeatingRead settle_equal_answer_(const std::string &device_id, uint8_t reg_hi, uint8_t reg_lo, const char *label,
+                                   std::span<const uint8_t> answer, uint8_t max_tries);
+
+  /// What each device's register replies have shown so far in this boot, by device ID.
+  std::map<std::string, RegisterReadState> register_reads_;
 
   /// @brief Read back the register a write changed.
   ///
@@ -410,15 +498,25 @@ class HeaterController {
 
   /// @brief The read and store behind read_heating_register(), read_back_heating_register_() and the poll of
   ///        the temperature in force.
+  /// @details Every value the heater answers with passes judge_register_answer_() before it is stored: some towel
+  ///          dryers answer a register they do not hold with the value bytes of the register read before it (register
+  ///          0x0110 answered the eight clock bytes of 0x010F in the corpus captures
+  ///          atlantic_adelis_probe_register_01_sweep and atlantic_adelis_probe_register_01_sweep_drying; issue #263
+  ///          shows the same on a Thermor Symphonik), and a copy that fits the register's codec would otherwise be
+  ///          shown as its reading. An empty answer is the other way a heater says it does not hold a register (EMPTY).
   /// @param device_id Target device ID (hex string).
   /// @param fn Register to read.
   /// @param[out] value_out Decoded value; nullptr when only the stored reading is wanted.
   /// @param max_tries Transmit-attempt cap.
   /// @param follow_override True to carry the temperature in force along with a read of the override register.
+  /// @param judging JUDGED: a value passes judge_register_answer_() before it is stored; nothing is stored from a
+  ///        repeat or an unsettled answer. READ_BACK: the reply follows a write and is stored as it is.
   /// @return VALUE when the device answered and the reply decoded to a value for `fn`; EMPTY when it answered
-  ///         without one.
+  ///         without one; REPEATED or UNSETTLED when the answer equals the reply before it and the control read says it
+  ///         is a repeat or cannot tell.
   HeatingRead read_and_store_heating_register_(const std::string &device_id, DeviceRegister fn, float *value_out,
-                                               uint8_t max_tries, bool follow_override);
+                                               uint8_t max_tries, bool follow_override,
+                                               ReadJudging judging = ReadJudging::JUDGED);
 
   /// @brief The exchange every heating frame shares: run it through HeaterControllerHub::exchange (the
   /// shared bookkeeping, no poll backoff since the heater poll keeps its own), stamp link health of a

@@ -870,6 +870,9 @@ struct TowelPoll {
   std::optional<uint16_t> level_mp;     ///< Main parameter of the status read's answer; none queues no answer.
   std::vector<std::vector<uint8_t>> boot_replies;   ///< Answers to the boot registers (first poll only).
   std::vector<std::vector<uint8_t>> model_replies;  ///< Answers to the model check (first poll only).
+  /// The control read and the second answer of a temporary state that equals the mode's byte (ADR 0104), queued right
+  /// after the state's answer; empty queues none.
+  std::vector<std::vector<uint8_t>> state_control_replies = {};
 };
 
 /// Run one poll of the towel dryer; returns what it sent, in order (a register's low byte, STATUS_READ).
@@ -879,7 +882,9 @@ std::vector<uint8_t> run_towel_poll(TestableComponent &comp, MockRadio &radio, c
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x03, 0xC8, 0x00});  // comfort setpoint 20.0 C
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x36, static_cast<uint8_t>(poll.mode)});
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x3E, static_cast<uint8_t>(poll.state)});
-  queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x26, 0x00});
+  for (const auto &reply : poll.state_control_replies)
+    queue_register_reply(comp, radio, reply);
+  queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x26, 0x05});
   if (!poll.in_force_reply.empty())
     queue_register_reply(comp, radio, poll.in_force_reply);
   for (const auto &reply : poll.boot_replies)
@@ -961,9 +966,12 @@ TEST(HubOperations, ATowelDryerInDryingIsNeverAskedForItsTemperatureAndAStaleVal
   MockRadio radio;
   IoDevice *dev = make_settled_towel_dryer(comp, radio);
   test::store_reading(*dev, DeviceReading::TOWEL_TEMPERATURE_IN_FORCE, 16.5F);  // from an earlier programme run
-  EXPECT_EQ(
-      run_towel_poll(comp, radio, {TowelDryerMode::PROG, HeatingTemporaryState::DRYING, {}, LEVEL_BOOST_MP, {}, {}}),
-      (std::vector<uint8_t>{0x15, 0x03, 0x36, 0x3E, 0x26, STATUS_READ}))
+  // The programme and drying share the byte 02, so the state is controlled with the setpoint: read, then asked again.
+  const std::vector<std::vector<uint8_t>> control = {{0x0C, 0x60, 0x01, 0x03, 0xC8, 0x00},
+                                                     {0x0C, 0x60, 0x01, 0x3E, 0x02}};
+  EXPECT_EQ(run_towel_poll(comp, radio,
+                           {TowelDryerMode::PROG, HeatingTemporaryState::DRYING, {}, LEVEL_BOOST_MP, {}, {}, control}),
+            (std::vector<uint8_t>{0x15, 0x03, 0x36, 0x3E, 0x03, 0x3E, 0x26, STATUS_READ}))
       << "no 0x0137 read while drying";
   EXPECT_FALSE(test::has_reading(*dev, DeviceRegister::TOWEL_TEMPERATURE_IN_FORCE));
 }
@@ -1008,7 +1016,9 @@ void queue_radiator_core(TestableComponent &comp, MockRadio &radio, HeatingMode 
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x15, 0xB7, 0x07});
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x03, 0xC8, 0x00});
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x00, static_cast<uint8_t>(mode)});
-  queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x17, 0x02});
+  // The regulator state differs from the mode's byte, so no control read is needed (ADR 0104).
+  queue_register_reply(comp, radio,
+                       {0x0C, 0x60, 0x01, 0x17, static_cast<uint8_t>(mode == HeatingMode::PROG ? 0x01 : 0x02)});
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x0E, 0x00});
 }
 
@@ -1293,7 +1303,9 @@ TEST(HubOperations, HeaterWithLightPollReadsTheLightAfterTheRadiatorRegisters) {
   EXPECT_TRUE(has_feature(dev->features, device_feature::NIGHT_LIGHT));
   queue_radiator_poll(comp, radio);
   // Values of the issue #222 sweep with the light on.
-  queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x44, 0x01});
+  queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x44, 0x01});  // the bytes of the detection read before it ...
+  queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x0E, 0x00});  // ... so the window is read as control (ADR 0104)
+  queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x44, 0x01});  // and the light asked again: its own value
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x42, 0x64, 0x00});
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x02, 0x18, 0x01});
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x19, 'H', 'E', 'K', 'L', 'A'});
@@ -1301,7 +1313,7 @@ TEST(HubOperations, HeaterWithLightPollReadsTheLightAfterTheRadiatorRegisters) {
 
   EXPECT_TRUE(comp.request_device_status("ABC123"));
 
-  const uint8_t expected_registers[] = {0x15, 0x03, 0x00, 0x17, 0x0E, 0x06, 0x44, 0x42, 0x02, 0x19, 0x36};
+  const uint8_t expected_registers[] = {0x15, 0x03, 0x00, 0x17, 0x0E, 0x06, 0x44, 0x0E, 0x44, 0x42, 0x02, 0x19, 0x36};
   ASSERT_EQ(radio.get_sent_data().size(), std::size(expected_registers));
   for (size_t i = 0; i < std::size(expected_registers); i++)
     EXPECT_EQ(sent_register(radio.get_sent_data()[i]), expected_registers[i]) << "read " << i;
