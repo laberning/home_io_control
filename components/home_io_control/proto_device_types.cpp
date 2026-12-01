@@ -264,10 +264,11 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
     // #202), so it is a model row: the YAML declares it (`io_model: towel_dryer`). It has no window
     // sensor and no open-window detection, and its own heating profile (proto_heating_profiles.cpp).
     // A mixed unit also reports whether its central-heating mode is on (CENTRAL_HEATING_MODE); the YAML asks
-    // for the reading, since the model is the same for the electric unit.
+    // for the reading, since the model is the same for the electric unit. A presence sensor (ROOM_OCCUPANCY) is
+    // offered on every dryer, opt-in: one without it answers empty or with the previous reply and shows no state.
     {DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::TOWEL_DRYER, "towel_dryer", CAP_CLIMATE, SUBTYPE_PLATFORM,
      device_feature::CENTRAL_HEATING_MODE | device_feature::ENERGY_METER | device_feature::RUN_TIMERS |
-         device_feature::REPORTS_HEATING_LEVEL},
+         device_feature::REPORTS_HEATING_LEVEL | device_feature::ROOM_OCCUPANCY},
     // A heater with a night light (a Sauter Hekla, issue #222) reports the same 52/1 as well: everything the
     // radiator has (its heating profile), plus the light's registers, which the NIGHT_LIGHT capability adds to the
     // poll.

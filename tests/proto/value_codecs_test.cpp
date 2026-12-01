@@ -80,6 +80,15 @@ TEST(ValueCodecs, APairShowsItsFirstByteOnly) {
   EXPECT_FLOAT_EQ(*decode(ValueCodec::FIRST_BYTE_OF_PAIR, {0x3C, 0xB4}), 60.0F);
 }
 
+TEST(ValueCodecs, AFlagPairShowsItsFirstByteAsAFlagAndIgnoresTheSecond) {
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::FLAG_FIRST_OF_PAIR, {0x00, 0x00}), 0.0F) << "an empty room";
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::FLAG_FIRST_OF_PAIR, {0x01, 0x00}), 1.0F) << "someone in the room";
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::FLAG_FIRST_OF_PAIR, {0x00, 0x07}), 0.0F) << "the second byte is not read";
+  EXPECT_FALSE(decode(ValueCodec::FLAG_FIRST_OF_PAIR, {0x02, 0x00}).has_value()) << "a flag is 0 or 1";
+  EXPECT_FALSE(decode(ValueCodec::FLAG_FIRST_OF_PAIR, {0x01}).has_value()) << "a short answer is cut off";
+  EXPECT_FALSE(decode(ValueCodec::FLAG_FIRST_OF_PAIR, {}).has_value());
+}
+
 TEST(ValueCodecs, ASignedBigEndianWordIsTenthsOfAUnit) {
   EXPECT_FLOAT_EQ(*decode(ValueCodec::TENTHS_S16_BE, {0x02, 0x45}), 58.1F) << "a water temperature, 581 tenths";
   EXPECT_FLOAT_EQ(*decode(ValueCodec::TENTHS_S16_BE, {0x01, 0xF0}), 49.6F);
@@ -116,7 +125,7 @@ TEST(ValueCodecs, AFlagOverASliceIsOnWhenAnyByteIsNonZero) {
 
 TEST(ValueCodecs, TooFewBytesAreNoValue) {
   for (const ValueCodec codec : {ValueCodec::TENTHS_U16, ValueCodec::HUNDREDTHS_S16, ValueCodec::BOUNDED_U16,
-                                 ValueCodec::U16_BE, ValueCodec::FIRST_BYTE_OF_PAIR}) {
+                                 ValueCodec::U16_BE, ValueCodec::FIRST_BYTE_OF_PAIR, ValueCodec::FLAG_FIRST_OF_PAIR}) {
     EXPECT_FALSE(decode(codec, {0x01}, 0xFFFF).has_value()) << static_cast<int>(codec);
   }
   for (const ValueCodec codec : {ValueCodec::BINARY, ValueCodec::BOUNDED_BYTE})
@@ -150,6 +159,7 @@ TEST(ValueCodecs, EveryCodecReadsAsManyBytesAsItsEncodingHolds) {
       {ValueCodec::SCALED_BYTE, 1},
       {ValueCodec::U16_BE, 2},
       {ValueCodec::FIRST_BYTE_OF_PAIR, 2},
+      {ValueCodec::FLAG_FIRST_OF_PAIR, 2},
       {ValueCodec::TENTHS_S16_BE, 2},
       {ValueCodec::MARKED_U16_BE, 3},
       {ValueCodec::MARKED_TENTHS_S16_BE, 3},
@@ -284,6 +294,7 @@ TEST(ValueCodecsEncode, ASensorFaultPatternIsNotAValue) {
 TEST(ValueCodecsEncode, AFormWithoutAWritableValueEncodesNothing) {
   EXPECT_TRUE(encode({.codec = ValueCodec::NONE}, 1.0F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::FIRST_BYTE_OF_PAIR}, 1.0F).empty()) << "its second byte is a limit";
+  EXPECT_TRUE(encode({.codec = ValueCodec::FLAG_FIRST_OF_PAIR}, 1.0F).empty()) << "a sensor's state, never written";
 }
 
 TEST(ValueCodecsEncode, TheReadOnlyFormsEncodeNothing) {

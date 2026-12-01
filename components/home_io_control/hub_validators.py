@@ -457,6 +457,7 @@ FEATURES = (
     "TEMPERATURE_RANGE",
     "CENTRAL_HEATING_MODE",
     "OCCUPANCY",
+    "ROOM_OCCUPANCY",
     "ENERGY_METER",
     "RUN_TIMERS",
     "REPORTS_HEATING_LEVEL",
@@ -491,7 +492,8 @@ FEATURES = (
 # the YAML "key" under the main entity (None where no key declares it), or, for an entity every device of the
 # capability gets without asking, a "companion" (the suffix of its name after the main entity's), its "companion_id"
 # (the suffix of its ID, after the main entity's) and, optionally, "disabled_by_default". The optional "icon" and
-# "entity_category" complete the entity's metadata. A reading has a key or a companion, never both. A cover's reading
+# "entity_category" complete the entity's metadata. An entry that is not named after its own enumerator (a model's row of a
+# reading that another entry names first) says which in "reading". A reading has a key or a companion, never both. A cover's reading
 # has an "opt_in_key" instead of a capability: the YAML key of the cover whose presence (and, for `battery`, a true
 # value) declares the reading and creates its companion; where the reading is read on a schedule ("event" or
 # "limitation"), the key's value is the interval. A reading with a key or a companion is offered by its platform only, so the two "energy" keys
@@ -510,6 +512,7 @@ DEVICE_READINGS = {
     "ENERGY_TOTAL": {"feature": "ENERGY_METER", "source": "register", "platform": "climate", "registers": ("ENERGY_TOTAL",), "key": "energy", "entity": "sensor", "unit": "kWh", "accuracy": 0, "device_class": "energy", "state_class": "total_increasing"},
     "BOOST_DURATION": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("BOOST_DURATION",), "key": "boost_duration", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration"},
     "DRYING_DURATION": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("DRYING_DURATION",), "key": "drying_duration", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration"},
+    "ROOM_OCCUPANCY": {"feature": "ROOM_OCCUPANCY", "source": "register", "platform": "climate", "registers": ("ROOM_OCCUPANCY",), "key": "occupancy", "entity": "binary_sensor", "device_class": "occupancy"},
     "BOOST_REMAINING": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("BOOST_REMAINING",), "key": None, "entity": None},
     "DRYING_REMAINING": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("DRYING_REMAINING",), "key": None, "entity": None},
     "REMAINING_TIME": {"feature": "RUN_TIMERS", "source": "derived", "platform": "climate", "registers": ("BOOST_REMAINING", "DRYING_REMAINING"), "key": "remaining_time", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration", "state_class": "measurement"},
@@ -553,7 +556,7 @@ DEVICE_READINGS = {
     "HOT_WATER_SHOWERS_AVAILABLE": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_SHOWERS_AVAILABLE",), "key": "showers_available", "entity": "sensor", "accuracy": 0, "state_class": "measurement"},
     "HOT_WATER_SHOWERS_TARGET": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_TARGET_SHOWERS",), "key": "showers_target", "entity": "sensor", "accuracy": 0, "state_class": "measurement"},
     "HOT_WATER_HEATING_POWER": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING_POWER",), "key": "heating_power", "entity": "sensor", "unit": "W", "accuracy": 0, "device_class": "power", "state_class": "measurement"},
-    "HOT_WATER_ENERGY_GUELMA": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_ENERGY",), "key": "energy", "entity": "sensor", "unit": "kWh", "accuracy": 3, "device_class": "energy", "state_class": "total_increasing"},
+    "HOT_WATER_ENERGY_GUELMA": {"reading": "HOT_WATER_ENERGY", "feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_ENERGY",), "key": "energy", "entity": "sensor", "unit": "kWh", "accuracy": 3, "device_class": "energy", "state_class": "total_increasing"},
     "RAIN": {"feature": None, "source": "limitation", "platform": "cover", "registers": (), "key": None, "opt_in_key": "rain_sensor_poll_interval", "min_interval_ms": MIN_READING_POLL_INTERVAL_MS, "entity": "binary_sensor", "device_class": "moisture", "companion": "Rain sensor", "companion_id": "rain_sensor"},
     "SUN_LEVEL": {"feature": None, "source": "event", "platform": "cover", "registers": (), "key": None, "opt_in_key": "sun_level_poll_interval", "min_interval_ms": MIN_READING_POLL_INTERVAL_MS, "entity": "sensor", "unit": "lx", "accuracy": 0, "device_class": "illuminance", "state_class": "measurement", "icon": "mdi:white-balance-sunny", "companion": "Sun level", "companion_id": "sun_level_sensor"},
     "BATTERY_LEVEL": {"feature": None, "source": "event", "platform": "cover", "registers": (), "key": None, "opt_in_key": "battery_level_poll_interval", "min_interval_ms": MIN_READING_POLL_INTERVAL_MS, "entity": "sensor", "unit": "%", "accuracy": 0, "device_class": "battery", "state_class": "measurement", "companion": "Battery level", "companion_id": "battery_level_sensor"},
@@ -571,6 +574,7 @@ READING_FEATURE_HINTS = {
     "HOT_WATER_REGISTERS_GUELMA": "an electric storage water heater: set io_device_type: domestic_hot_water, io_subtype: 0 and io_model: electric_water_heater",
     "CENTRAL_HEATING_MODE": "a towel dryer: set io_device_type: electrical_heater, io_subtype: 1 and io_model: towel_dryer",
     "OCCUPANCY": "a heater with occupancy detection: set io_device_type: electrical_heater, io_subtype: 1 and either no io_model (a radiator) or io_model: heater_with_light",
+    "ROOM_OCCUPANCY": "a towel dryer with a presence sensor: set io_device_type: electrical_heater, io_subtype: 1 and io_model: towel_dryer",
     "ENERGY_METER": "a heater that counts its energy: set io_device_type: electrical_heater, io_subtype: 1 and either no io_model (a radiator), io_model: towel_dryer or io_model: heater_with_light",
     "RUN_TIMERS": "a towel dryer: set io_device_type: electrical_heater, io_subtype: 1 and io_model: towel_dryer",
     "REPORTS_HEATING_LEVEL": "an electrical heater: set io_device_type: electrical_heater and either io_subtype: 0 without io_model (a plain heater) or io_subtype: 1 with io_model: towel_dryer",
@@ -638,7 +642,7 @@ DEVICE_FEATURES = {
     "domestic_hot_water/0/electric_water_heater": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_SHOWER_STEPS", "HOT_WATER_BOOST_FLAG", "HOT_WATER_AWAY_FLAG", "HOT_WATER_REGISTERS_GUELMA"}),
     "electrical_heater": frozenset({"REPORTS_HEATING_LEVEL"}),
     "electrical_heater/1": frozenset({"WINDOW_COMPANIONS", "OCCUPANCY", "ENERGY_METER"}),
-    "electrical_heater/1/towel_dryer": frozenset({"CENTRAL_HEATING_MODE", "ENERGY_METER", "RUN_TIMERS", "REPORTS_HEATING_LEVEL"}),
+    "electrical_heater/1/towel_dryer": frozenset({"CENTRAL_HEATING_MODE", "ENERGY_METER", "RUN_TIMERS", "REPORTS_HEATING_LEVEL", "ROOM_OCCUPANCY"}),
     "electrical_heater/1/heater_with_light": frozenset({"WINDOW_COMPANIONS", "NIGHT_LIGHT", "OCCUPANCY", "ENERGY_METER"}),
     "electrical_heater/0/pilot_wire_interface": frozenset({"NO_STATUS_READ"}),
     "heat_pump/1": frozenset({"HEAT_PUMP_ENERGY", "HEAT_PUMP_OUTDOOR_TEMPERATURE", "NO_STATUS_READ"}),

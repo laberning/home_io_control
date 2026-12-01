@@ -212,7 +212,10 @@ you meet them. The structure behind them is described in the
    after the main entity's name), `companion_id` (the ID suffix) and, if it should start hidden,
    `disabled_by_default`; a row has a key or a companion, never both. A cover's reading has no capability: its
    `opt_in_key` is the key of the cover whose presence declares it (an event or limitation reading reads on the
-   interval that key holds), and its companion is made when the key is set. Add the capability's hint to
+   interval that key holds), and its companion is made when the key is set. Two readings of one platform may
+   share a key when no kind has both capabilities (`occupancy:` is a radiator's presence register and a towel
+   dryer's own sensor): the declared kind decides which reading the entity shows. An entry that is a model's
+   row of a reading another entry names first says that reading in `reading`. Add the capability's hint to
    `READING_FEATURE_HINTS` so the error for a kind without it says what to declare. `tests/sync/device_features_sync_test.cpp`
    fails until both tables agree.
 5. **Give the device kind the capability.** Add the `DeviceFeature` enumerator the reading names (when

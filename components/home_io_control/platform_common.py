@@ -616,6 +616,22 @@ def _reading_key_features(platform, key):
     ]
 
 
+def _reading_of_key(config, platform, key):
+    """(DeviceReading enumerator name, mirror entry) the `key` of an entry shows: the row of `platform` under that key
+    whose capability the declared kind has, else the first. Two readings may share a key (`occupancy:` shows a
+    radiator's presence and a towel dryer's), and a reading's rows for two models share its enumerator (the mirror
+    entry's "reading"), so the kind decides which reading the entity is bound to."""
+    rows = [
+        (name, entry)
+        for name, entry in DEVICE_READINGS.items()
+        if entry["key"] == key and entry["platform"] == platform
+    ]
+    name, entry = next(
+        ((name, entry) for name, entry in rows if declared_has_feature(config, entry["feature"])), rows[0]
+    )
+    return entry.get("reading", name), entry
+
+
 def _reading_companions(platform):
     """[(reading name, mirror entry)] of every reading an entity of `platform` is made for without a key, in table
     order."""
@@ -709,7 +725,9 @@ def validate_reading_keys(config, platform):
         if remove_hint is not None and type_offers_feature(config.get(CONF_DEVICE_TYPE), feature):
             label = _kind_label(config[CONF_DEVICE_TYPE], config.get(CONF_SUBTYPE, 0), config.get(CONF_MODEL))
             raise cv.Invalid(f"{key} is not available on {label}: {remove_hint.format(key=key)}", path=[key])
-        raise cv.Invalid(f"{key} needs {READING_FEATURE_HINTS[feature]}", path=[key])
+        # A key several readings share names the kind of each, one after the other.
+        hints = "; or ".join(READING_FEATURE_HINTS[row_feature] for row_feature in _reading_key_features(platform, key))
+        raise cv.Invalid(f"{key} needs {hints}", path=[key])
     return config
 
 
@@ -768,10 +786,11 @@ async def reading_keys_to_code(var, parent, config, platform):
     the entity), and the entity that shows the reading is created, named after it. A status reading (the heating level)
     is read by the status read, and a water heater's readings by its poll, so the hub is asked nothing.
     """
-    for name, entry in _reading_keys(platform):
-        key = entry["key"]
+    for _, key_entry in _reading_keys(platform):
+        key = key_entry["key"]
         if key not in config:
             continue
+        name, entry = _reading_of_key(config, platform, key)
         reading = getattr(DeviceReading, name)
         if entry["source"] == "data_object":
             cg.add(var.add_scheduled_reading(reading, entry["update_interval_ms"]))

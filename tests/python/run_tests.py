@@ -1143,7 +1143,8 @@ def heating_level_is_accepted_only_where_the_heater_reports_a_level():
 @case()
 def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
     """`central_heating_mode:` passes on a towel dryer (the CENTRAL_HEATING_MODE capability of its row);
-    `occupancy_detection:` and `occupancy:` pass on a radiator and a heater with a light (OCCUPANCY); `energy:` passes
+    `occupancy_detection:` passes on a radiator and a heater with a light (OCCUPANCY), `occupancy:` on those and on a
+    towel dryer (ROOM_OCCUPANCY, a presence sensor of its own); `energy:` passes
     on a radiator, a towel dryer and a heater with a light (ENERGY_METER); `remaining_time:`, `boost_duration:` and
     `drying_duration:` pass on a towel dryer only (RUN_TIMERS). Each is refused
     on every other heater kind, another device and an entry with no declared type, with a message naming the
@@ -1167,7 +1168,7 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
     accepted = {
         "central_heating_mode": (dryer,),
         "occupancy_detection": (radiator, with_light),
-        "occupancy": (radiator, with_light),
+        "occupancy": (radiator, with_light, dryer),
         "energy": (radiator, dryer, with_light),
         "remaining_time": (dryer,),
         "boost_duration": (dryer,),
@@ -1177,7 +1178,7 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
     refused = {
         "central_heating_mode": (radiator, with_light, plain, pilot_wire, pump, {}),
         "occupancy_detection": (dryer, plain, pilot_wire, pump, {}),
-        "occupancy": (dryer, plain, pilot_wire, pump, {}),
+        "occupancy": (plain, pilot_wire, pump, {}),
         "energy": (plain, pilot_wire, pump, {}),
         "remaining_time": (radiator, with_light, plain, pilot_wire, pump, {}),
         "boost_duration": (radiator, with_light, plain, pilot_wire, pump, {}),
@@ -1209,6 +1210,63 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
                 assert hint[key] in str(err) and str(err).startswith(key), (key, kind, str(err))
             else:
                 raise AssertionError(f"accepted {key} on {kind}")
+
+
+@case()
+def a_key_two_readings_share_is_bound_to_the_reading_of_the_declared_kind():
+    """`occupancy:` shows the radiator's presence register (OCCUPANCY) and the towel dryer's own sensor
+    (ROOM_OCCUPANCY): the emitted code asks the hub to read the reading of the declared kind, and a water heater's
+    `energy:` stays the one reading its two models' rows share."""
+    import asyncio
+
+    import esphome.codegen as cg
+    from esphome.components.home_io_control import hub_validators as v
+    from esphome.components.home_io_control import platform_common as pc
+
+    heater = v.DEVICE_TYPE_OPTIONS["electrical_heater"]
+    radiator = {"io_device_type": heater, "io_subtype": 1}
+    dryer = {**radiator, "io_model": "towel_dryer"}
+    with_light = {**radiator, "io_model": "heater_with_light"}
+    guelma = {"io_device_type": v.DEVICE_TYPE_OPTIONS["domestic_hot_water"], "io_subtype": 0, "io_model": "electric_water_heater"}
+
+    class Recorder:
+        def __init__(self):
+            self.readings = []
+
+        def add_device_reading(self, reading):
+            self.readings.append(str(reading).split("::")[-1])
+
+    class Entity:
+        def __init__(self, bound):
+            self.bound = bound
+
+        def set_reading(self, reading):
+            self.bound.append(str(reading).split("::")[-1])
+
+    async def emit(kind, key, platform):
+        recorder, bound = Recorder(), []
+        original_add, original_create = cg.add, pc.create_user_companion
+
+        async def create_entity(*args, **kwargs):
+            return Entity(bound)
+
+        cg.add = lambda expression: None
+        pc.create_user_companion = create_entity
+        try:
+            await pc.reading_keys_to_code(recorder, None, {**kind, key: {}}, platform)
+        finally:
+            cg.add, pc.create_user_companion = original_add, original_create
+        return recorder.readings, bound
+
+    for kind, reading in ((radiator, "OCCUPANCY"), (with_light, "OCCUPANCY"), (dryer, "ROOM_OCCUPANCY")):
+        assert asyncio.run(emit(kind, "occupancy", pc.CLIMATE_PLATFORM)) == ([reading], [reading]), kind
+    assert asyncio.run(emit({}, "occupancy", pc.CLIMATE_PLATFORM)) == (["OCCUPANCY"], ["OCCUPANCY"]), "no declared kind"
+    assert asyncio.run(emit(dryer, "occupancy_detection", pc.CLIMATE_PLATFORM)) == (
+        ["OCCUPANCY_DETECTION"],
+        ["OCCUPANCY_DETECTION"],
+    ), "a key of one reading is unaffected"
+    # A water heater's energy is one reading in C++, a row of its own per model in the mirror.
+    assert asyncio.run(emit(guelma, "energy", pc.WATER_HEATER_PLATFORM))[1] == ["HOT_WATER_ENERGY"]
 
 
 @case("platform_common.validate_reading_keys")
@@ -1309,15 +1367,19 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "showers_target",
     }
     # A key belongs to one platform: the heater's `energy:` and the water heater's are two rows of two platforms. Two
-    # rows of one platform share a key only as the rows of one reading for two models (a water heater's energy, read
-    # under the Calypso's register map and the Guelma's), so they build the same entity.
+    # rows of one platform share a key as the rows of one reading for two models (a water heater's energy, read under
+    # the Calypso's register map and the Guelma's) or as two readings of kinds apart (`occupancy:`, a radiator's
+    # presence and a towel dryer's own sensor). They build the same entity, and no kind has the capabilities of two of
+    # them, so the declared kind binds the key to one row (platform_common._reading_of_key()).
     by_platform_key = {}
     for name, entry in keyed.items():
         by_platform_key.setdefault((entry["platform"], entry["key"]), []).append(entry)
     for platform_key, entries in by_platform_key.items():
-        entity = [{k: e[k] for k in e if k not in ("feature", "registers")} for e in entries]
+        entity = [{k: e[k] for k in e if k not in ("feature", "registers", "reading")} for e in entries]
         assert all(e == entity[0] for e in entity), platform_key
         assert len({e["feature"] for e in entries}) == len(entries), platform_key
+        for kind, features in v.DEVICE_FEATURES.items():
+            assert len(features & {e["feature"] for e in entries}) <= 1, (platform_key, kind)
     water_heater_features = set().union(*(f for f in v.DEVICE_FEATURES.values() if "WATER_HEATER" in f))
     water_heater_features -= set().union(*(f for f in v.DEVICE_FEATURES.values() if "WATER_HEATER" not in f))
     for name, entry in v.DEVICE_READINGS.items():

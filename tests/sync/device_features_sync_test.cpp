@@ -58,6 +58,7 @@ const std::map<std::string, DeviceFeature> CPP_FEATURES = {
     {"TEMPERATURE_RANGE", device_feature::TEMPERATURE_RANGE},
     {"CENTRAL_HEATING_MODE", device_feature::CENTRAL_HEATING_MODE},
     {"OCCUPANCY", device_feature::OCCUPANCY},
+    {"ROOM_OCCUPANCY", device_feature::ROOM_OCCUPANCY},
     {"ENERGY_METER", device_feature::ENERGY_METER},
     {"RUN_TIMERS", device_feature::RUN_TIMERS},
     {"REPORTS_HEATING_LEVEL", device_feature::REPORTS_HEATING_LEVEL},
@@ -483,6 +484,12 @@ TEST(DeviceFeaturesSync, EveryRowIsNamedAfterItsEnumeratorAndTheMirrorKeepsTheRu
     const std::string &entry = by_name.at(name);
     const std::vector<std::string> entity = test::quoted_strings_of(field_text(entry, "entity"));
     const bool keyed = field_text(entry, "key") != "None";
+    if (keyed) {
+      // The codegen binds a key's entity to the enumerator the entry names: its own name, or for a model's row of a
+      // reading another row names first (a water heater's energy), the mirror's "reading". Either is the row's.
+      const std::vector<std::string> bound = test::quoted_strings_of(field_text(entry, "reading"));
+      EXPECT_EQ(bound.empty() ? name : bound.front(), readings.at(static_cast<size_t>(row.reading))) << name;
+    }
 
     if (!entity.empty() && entity.front() == "switch") {
       // A switch writes the setting: its register must be one a write may reach.

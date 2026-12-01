@@ -1,0 +1,14 @@
+# expect-error: occupancy needs a heater with occupancy detection: set io_device_type: electrical_heater, io_subtype: 1 and either no io_model (a radiator) or io_model: heater_with_light; or a towel dryer with a presence sensor: set io_device_type: electrical_heater, io_subtype: 1 and io_model: towel_dryer
+# covers: platform_common.validate_reading_keys
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v2.yaml
+
+climate:
+  - platform: home_io_control
+    name: "Plain Heater"
+    io_device_id: "4D5E6F"
+    io_device_type: electrical_heater
+    io_subtype: 0
+    occupancy:
+      name: "Occupancy"

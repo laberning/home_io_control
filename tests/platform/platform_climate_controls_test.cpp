@@ -785,6 +785,38 @@ TEST(PlatformOccupancySensor, LosesItsStateWhenTheHeaterAnswersWithoutAValue) {
   EXPECT_FALSE(sensor.has_state());
 }
 
+// --- A towel dryer's presence sensor: the same binary sensor, bound to the reading of register 0x013F ---
+
+TEST(PlatformRoomOccupancySensor, HasNoStateUntilTheDryerHasReportedItAndNeverShowsTheRadiatorsPresence) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  RegisterSensor sensor(DeviceReading::ROOM_OCCUPANCY);
+  sensor.set_parent(&hub);
+  sensor.set_device_id("ABC123");
+  sensor.setup();
+  EXPECT_FALSE(sensor.has_state());
+
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::OCCUPANCY, 1); });
+  EXPECT_FALSE(sensor.has_state()) << "register 0x0110 is another reading";
+}
+
+TEST(PlatformRoomOccupancySensor, ShowsOnAndOffAsTheDryerReportsThemAndLosesTheStateWithoutAValue) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  RegisterSensor sensor(DeviceReading::ROOM_OCCUPANCY);
+  sensor.set_parent(&hub);
+  sensor.set_device_id("ABC123");
+  sensor.setup();
+
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::ROOM_OCCUPANCY, 0); });
+  ASSERT_TRUE(sensor.has_state());
+  EXPECT_FALSE(sensor.state) << "an empty room";
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::ROOM_OCCUPANCY, 1); });
+  EXPECT_TRUE(sensor.state) << "someone in the room";
+  hub.deliver([](IoDevice &r) { test::clear_reading(r, DeviceRegister::ROOM_OCCUPANCY); });
+  EXPECT_FALSE(sensor.has_state());
+}
+
 // --- Energy sensor: the numeric register sensor (register 0x0116, whole kWh) ---
 
 TEST(PlatformEnergySensor, HasNoStateUntilTheHeaterHasReportedATotal) {

@@ -373,8 +373,8 @@ TEST(DeviceReadings, TheHubKeepsEveryRegisterItReadsAndTheRowsThatReadThem) {
       kept.insert(source->fn);
     }
   }
-  EXPECT_EQ(kept.size(), 36u) << "registers the hub keeps";
-  EXPECT_EQ(rows, 41u) << "rows with a register source";
+  EXPECT_EQ(kept.size(), 37u) << "registers the hub keeps";
+  EXPECT_EQ(rows, 42u) << "rows with a register source";
   EXPECT_EQ(std::ranges::count_if(device_readings(),
                                   [](const DeviceReadingRow &row) {
                                     const auto *source = std::get_if<RegisterSource>(&row.source);
@@ -541,6 +541,7 @@ TEST(DeviceReadings, AReadingsValueKindFollowsItsCodecOrNames) {
                              : source->part    ? source->part->codec
                                                : device_register_codec(source->fn);
     const bool flag = codec == ValueCodec::BINARY || codec == ValueCodec::ANY_NONZERO ||
+                      codec == ValueCodec::FLAG_FIRST_OF_PAIR ||
                       (parameter != nullptr && parameter->form == StatusParameterForm::FIELD_EQUALS) ||
                       (main != nullptr && main->form == StatusValueForm::EQUALS) ||
                       (derived != nullptr && derived->codec == ValueCodec::BINARY) ||
@@ -612,6 +613,59 @@ TEST(DeviceReadings, ARegisterReadingPollsItsRegisterAndADerivedOneThoseItNames)
       << "the reading's name is not its register's";
   EXPECT_EQ(polled(DeviceReading::REMAINING_TIME),
             (std::vector<DeviceRegister>{DeviceRegister::BOOST_REMAINING, DeviceRegister::DRYING_REMAINING}));
+}
+
+TEST(DeviceReadings, TheDryersPresenceReadingIsItsOwnRowOnItsOwnRegisterAndCapability) {
+  const DeviceReadingRow *row = find_device_reading(DeviceReading::ROOM_OCCUPANCY);
+  ASSERT_NE(row, nullptr);
+  EXPECT_EQ(row->poll, ReadingPoll::WHEN_ASKED) << "an opt-in reading";
+  EXPECT_EQ(row->feature, std::optional(DeviceFeature::ROOM_OCCUPANCY));
+  EXPECT_EQ(reading_register(DeviceReading::ROOM_OCCUPANCY), DeviceRegister::ROOM_OCCUPANCY);
+  EXPECT_EQ(reading_value_kind(*row), ReadingValueKind::FLAG) << "a binary sensor";
+  // The radiator's presence reading is another row, of the register it had before.
+  EXPECT_EQ(reading_register(DeviceReading::OCCUPANCY), DeviceRegister::PRESENCE);
+  EXPECT_EQ(find_device_reading(DeviceReading::OCCUPANCY)->feature, std::optional(DeviceFeature::OCCUPANCY));
+}
+
+TEST(DeviceReadings, TheDryersPresenceIsPolledOnlyWhereAskedAndOnlyForTheCapability) {
+  IoDevice towel_dryer;
+  test::set_kind(towel_dryer, DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::TOWEL_DRYER);
+  IoDevice radiator;
+  test::set_kind(radiator, DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::NONE);
+  const auto polled = [](const IoDevice &dev, ReadingPoll policy) {
+    const HeaterPollList reads = device_poll_reads(dev, policy);
+    return std::count(reads.begin(), reads.end(), DeviceRegister::ROOM_OCCUPANCY);
+  };
+
+  EXPECT_EQ(polled(towel_dryer, ReadingPoll::WHEN_ASKED), 0) << "nothing asked for it";
+  ask_register_reading(towel_dryer, DeviceRegister::ROOM_OCCUPANCY);
+  ask_register_reading(radiator, DeviceRegister::ROOM_OCCUPANCY);
+  EXPECT_EQ(polled(towel_dryer, ReadingPoll::WHEN_ASKED), 1);
+  EXPECT_EQ(polled(radiator, ReadingPoll::WHEN_ASKED), 0) << "a radiator has no such sensor, asked or not";
+  for (const ReadingPoll policy :
+       {ReadingPoll::EVERY_POLL, ReadingPoll::EVERY_POLL_MAY_MISS, ReadingPoll::ONCE_AFTER_BOOT}) {
+    EXPECT_EQ(polled(towel_dryer, policy), 0);
+  }
+}
+
+TEST(DeviceReadings, TheDryersPresenceIsTheFirstByteOfItsAnswerAndAShortAnswerIsNoState) {
+  IoDevice dev;
+  const auto answer = [&dev](std::vector<uint8_t> bytes) {
+    return store_register_reply(dev, DeviceRegister::ROOM_OCCUPANCY, bytes);
+  };
+
+  EXPECT_TRUE(answer({0x00, 0x00}));
+  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::ROOM_OCCUPANCY), 0.0F) << "an empty room";
+  EXPECT_TRUE(answer({0x01, 0x00}));
+  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::ROOM_OCCUPANCY), 1.0F) << "someone in the room";
+  EXPECT_TRUE(answer({0x00, 0x00}));
+  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::ROOM_OCCUPANCY), 0.0F);
+
+  EXPECT_FALSE(answer({0x01})) << "a cut-off answer";
+  EXPECT_FALSE(answer({})) << "an empty answer";
+  EXPECT_FALSE(answer({0x02, 0x00})) << "not a flag";
+  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::ROOM_OCCUPANCY), 0.0F) << "nothing but a value replaces a state";
+  EXPECT_FALSE(reading_value(dev, DeviceReading::OCCUPANCY).has_value()) << "the radiator's reading is another one";
 }
 
 TEST(DeviceReadings, ASettingIsTheRegisterItWrites) {

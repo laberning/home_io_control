@@ -155,6 +155,14 @@ enum class DeviceRegister : uint8_t {
                            ///< until the next run starts (checked twice, issue #202). Only the first byte is read.
                            ///< \todo Experimental: nobody has written it, so how the dryer takes a new
                            ///<       duration is not known.
+  ROOM_OCCUPANCY,          ///< Register 0x013F, read-only: whether a towel dryer's presence sensor sees someone in
+                           ///< the room. Two bytes, of which the first is the state (1 occupied, 0 not) and the
+                           ///< second has only been seen as 0; the hub reads the first. A Thermor Symphonik answered
+                           ///< `00 00` three times in an empty room, and its own spontaneous frames carry `01 00`
+                           ///< on motion and `00 00` once its hold time has run out (issue #263). Not the
+                           ///< radiators' presence register (PRESENCE).
+                           ///< \todo Experimental: no read of `01` by the hub while someone is in the room has been
+                           ///<       reported yet (issue #263); confirm it from Home Assistant on real hardware.
   DHW_WATER_TEMPERATURE,   ///< Family 0x00, register 0x17, read-only: a water heater's water temperature, signed
                            ///< big-endian tenths of a degree in the first two value bytes. Four more bytes
                            ///< follow that never changed; they are not read.

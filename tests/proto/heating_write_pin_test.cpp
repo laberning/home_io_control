@@ -63,6 +63,7 @@ TEST(HeatingWritePin, ARegisterThatIsReadOnlyNeverEncodesAWrite) {
       DeviceRegister::CENTRAL_HEATING_MODE, DeviceRegister::ENERGY_TOTAL,
       DeviceRegister::BOOST_REMAINING,      DeviceRegister::BOOST_DURATION,
       DeviceRegister::DRYING_REMAINING,     DeviceRegister::DRYING_DURATION,
+      DeviceRegister::ROOM_OCCUPANCY,
   };
   for (const DeviceRegister fn : read_only) {
     EXPECT_FALSE(device_register_is_writable(fn)) << device_register_name(fn);
@@ -417,6 +418,7 @@ TEST(HeatingRegisterPin, EveryRegisterKeepsItsNumberItsLabelAndItsPlaceInTheActi
       {DeviceRegister::BOOST_DURATION, H, 0x3B, "boost_duration", false},
       {DeviceRegister::DRYING_REMAINING, H, 0x3C, "drying_remaining", false},
       {DeviceRegister::DRYING_DURATION, H, 0x3D, "drying_duration", false},
+      {DeviceRegister::ROOM_OCCUPANCY, H, 0x3F, "room_occupancy", false},
       {DeviceRegister::DHW_WATER_TEMPERATURE, D, 0x17, "dhw_water_temperature", false},
       {DeviceRegister::DHW_MODE, D, 0x06, "dhw_mode", false},
       {DeviceRegister::DHW_HEATING, D, 0x21, "dhw_heating", false},

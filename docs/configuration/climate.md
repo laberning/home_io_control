@@ -52,8 +52,9 @@ The keys every entity platform shares (`name`, `io_device_id`, `io_device_type`,
   on a Sauter Hekla. Accepted on a radiator or `io_model: heater_with_light` only. See the section
   "Occupancy detection" below.
 - `occupancy` (Optional): A binary sensor, on while the heater sees someone in the room. Experimental,
-  except on a Sauter Hekla and a Thermor EMOTION 3 H. Accepted on the same kinds. See the section
-  "Occupancy detection" below.
+  except on a Sauter Hekla and a Thermor EMOTION 3 H. Accepted on the same kinds and on
+  `io_model: towel_dryer`, where it shows the dryer's own presence sensor (experimental). See the sections
+  "Occupancy detection" and "Presence sensor of a towel dryer" below.
 - `energy` (Optional): A sensor with the energy the heater has used, in kWh, for the energy dashboard.
   Confirmed on a Sauter Tahual, Hekla and Alutu, experimental on other heaters. Accepted on a radiator,
   `io_model: towel_dryer` or `io_model: heater_with_light` only. See the section "Energy sensor" below.
@@ -140,7 +141,7 @@ at a later poll:
 | Heater kind | One poll reads | The first poll also reads |
 |---|---|---|
 | Radiator with a setpoint | Five registers: room temperature, setpoint, mode, regulator state, window sensor. While its program runs, also the temperature in force. Then the open-window-detection setting, and with `io_model: heater_with_light` the light's state and brightness; a read of these that gets no answer leaves the entity as it was and is asked again at the next poll. With an `occupancy_detection:`, `occupancy:` or `energy:` block, one more register each, read after these on the same terms | The maximum setpoint, and for the declaration check the model name and the towel dryer's mode register |
-| Towel dryer | Five registers: room temperature, setpoint, mode, temporary state, working rate. While its program runs with no boost or drying, also the temperature in force. Then one status read, which names the level the dryer applies, in every mode and whether or not a `heating_level:` sensor is configured. With a `central_heating_mode:`, `energy:`, `boost_duration:` or `drying_duration:` sensor, one more register each, read before the status read; with `remaining_time:`, one more register while a boost or drying run is on | The maximum setpoint and the model name |
+| Towel dryer | Five registers: room temperature, setpoint, mode, temporary state, working rate. While its program runs with no boost or drying, also the temperature in force. Then one status read, which names the level the dryer applies, in every mode and whether or not a `heating_level:` sensor is configured. With a `central_heating_mode:`, `occupancy:`, `energy:`, `boost_duration:` or `drying_duration:` sensor, one more register each, read before the status read; with `remaining_time:`, one more register while a boost or drying run is on | The maximum setpoint and the model name |
 | Plain electrical heater | One status read | |
 | Pilot-wire interface | Nothing: the hub sends it commands only, and `status_poll_interval` has no effect | |
 | Thermostat, heat pump | One status read | |
@@ -185,7 +186,7 @@ generated as for the other platforms.
 | Night light | An entry with a `night_light:` block | See the section "Heaters with a night light" below |
 | `Heating level` text sensor | An entry with a `heating_level:` block, on a plain electrical heater or a towel dryer | See the section "Heating level sensor" below |
 | Central heating mode binary sensor | An entry with a `central_heating_mode:` block | Experimental. See the section "Central-heating mode sensor" below |
-| `Occupancy detection` switch, `Occupancy` binary sensor | An entry with an `occupancy_detection:` or `occupancy:` block | See the section "Occupancy detection" below |
+| `Occupancy detection` switch, `Occupancy` binary sensor | An entry with an `occupancy_detection:` or `occupancy:` block | See the sections "Occupancy detection" and "Presence sensor of a towel dryer" below |
 | Energy sensor | An entry with an `energy:` block | See the section "Energy sensor" below |
 | Remaining time, boost duration and drying duration sensors | An entry with a `remaining_time:`, `boost_duration:` or `drying_duration:` block | Experimental. See the section "Boost and drying times" below |
 
@@ -338,9 +339,10 @@ climate:
   that answers a read without a value leaves that entity without a state; the hub logs that once and
   stops asking for that register until the next boot.
 - Both keys are accepted on a radiator (`io_subtype: 1` with no `io_model`) and on
-  `io_model: heater_with_light`, and rejected on a towel dryer, a pilot-wire interface and every other
-  device. A heater declared without `io_device_type` is rejected as well, because nothing says it has
-  the registers.
+  `io_model: heater_with_light`. The `occupancy_detection:` switch is rejected on a towel dryer, a pilot-wire
+  interface and every other device, and the `occupancy:` sensor on a pilot-wire interface and every other device
+  except a towel dryer (next section). A heater declared without `io_device_type` is rejected as well, because
+  nothing says it has the registers.
 - The `set_presence` function of the `heating_control` action (section "The `heating_control` action"
   below) is unchanged: it tells the heater that someone is there, and writes the same register the
   sensor reads.
@@ -349,6 +351,41 @@ climate:
 > The switch is experimental on a radiator: the Hekla is the only heater that has answered both registers.
 > A Thermor EMOTION 3 H answers the presence register; its switch has not been tried. An AGILIA IO may
 > answer them differently, or not at all. Please report your heater's result.
+
+## Presence sensor of a towel dryer
+
+Some towel dryers have a presence sensor and heat to comfort while someone is in the bathroom. The `occupancy:`
+block of a towel dryer shows that sensor as a binary sensor with the device class occupancy, which can drive an
+automation such as a fan or a light. A Thermor Symphonik reports it
+([issue #263](https://github.com/laberning/home_io_control/issues/263)).
+
+```yaml
+climate:
+  - platform: home_io_control
+    name: "Bathroom towel dryer"
+    io_device_id: "5E6F71"
+    io_device_type: "electrical_heater"
+    io_subtype: 1
+    io_model: towel_dryer
+    status_poll_interval: 60s
+    occupancy:
+      name: "Bathroom occupancy"
+```
+
+- **The sensor** shows register `0x013F`: on while its first byte reads 1, off while it reads 0, and no state until
+  the dryer has answered. The register has a second byte that has only been seen as 0; the hub ignores it.
+- **The dryer holds "occupied" for a while.** A Symphonik reported motion for about 6.5 minutes after a short
+  visit and about 30 minutes after a long one (issue #263), so the hub catches a visit at the next poll. Choose a
+  `status_poll_interval` of one or two minutes (60 s is the shortest); at the default of five minutes a short
+  visit can pass between two polls.
+- The block costs one register read per poll. A dryer without the sensor answers the read without a value or with
+  the answer to the read before it; the sensor then stays without a state, and the hub logs that once and stops
+  asking until the next boot. See [Readings that repeat the previous answer](#readings-that-repeat-the-previous-answer).
+- The sensor shows what a read of the register returns, never the presence messages the dryer sends on its own.
+
+> [!NOTE]
+> Experimental. The register's meaning rests on the reports in issue #263, which read it in an empty room. A read of
+> `1` while someone is in the room, from Home Assistant, is not reported yet. Please report your dryer's result.
 
 ## Energy sensor
 

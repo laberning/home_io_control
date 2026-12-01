@@ -37,6 +37,9 @@ enum class ValueCodec : uint8_t {
                        ///< no-value pattern (`81 FF FF`), which decodes as no value.
   FIRST_BYTE_OF_PAIR,  ///< Two bytes, a value then a limit of its own; the first byte is the value (a duration in
                        ///< minutes then the panel's maximum).
+  FLAG_FIRST_OF_PAIR,  ///< Two bytes, a flag then a byte of its own; the first byte is the value, 0 or 1 (a presence
+                       ///< sensor's state, then a byte that has only been seen as 0). Any other first byte is no
+                       ///< value. Read only: it is never encoded.
   SCALED_U16,          ///< Unsigned 16-bit little-endian register value from 0 to the row's `max_value`, shown on a
                        ///< scale of its own: the row's knots (ValueForm::scale) map register values to natural units
                        ///< (a brightness register to percent), linear between two knots.
@@ -152,8 +155,8 @@ bool value_is_bounded_integer(float value, uint16_t max_value);
 ///          whole-unit forms take a whole number inside their bound; TENTHS_U16_OR_ZERO also takes exactly 0,
 ///          the "no value" that cancels. SCALED_U16 and SCALED_BYTE take a value from the first to the last knot of the
 ///          scale and round the register value to the nearest whole one. HUNDREDTHS_S16 never encodes its sensor-fault
-///          pattern. NONE, FIRST_BYTE_OF_PAIR (a value with a limit of its own) and the read-only forms TENTHS_S16_BE,
-///          THOUSANDTHS_U32_BE and ANY_NONZERO are not writable forms.
+///          pattern. NONE, FIRST_BYTE_OF_PAIR (a value with a limit of its own) and the read-only forms
+///          FLAG_FIRST_OF_PAIR, TENTHS_S16_BE, THOUSANDTHS_U32_BE and ANY_NONZERO are not writable forms.
 /// @param form Codec and the rule of the register.
 /// @param value The value in natural units.
 /// @param out Receives the value bytes, in the order the register reads them back in.

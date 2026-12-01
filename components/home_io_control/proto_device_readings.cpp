@@ -103,6 +103,12 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::DRYING_DURATION,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::RUN_TIMERS},
+    // A towel dryer's presence sensor (the first byte of its register, 0 or 1).
+    {.name = "room_occupancy",
+     .source = RegisterSource{.fn = DeviceRegister::ROOM_OCCUPANCY},
+     .reading = DeviceReading::ROOM_OCCUPANCY,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::ROOM_OCCUPANCY},
     {.name = "remaining_time",
      .source = DerivedSource{.value = remaining_time_of_active_run, .polls = RUN_REMAINING_REGISTERS},
      .reading = DeviceReading::REMAINING_TIME,
@@ -576,8 +582,9 @@ ReadingValueKind reading_value_kind(const DeviceReadingRow &row) {
   if (row.value_name != nullptr)
     return ReadingValueKind::NAMED;
   const ValueCodec codec = reading_codec(row);
-  return codec == ValueCodec::BINARY || codec == ValueCodec::ANY_NONZERO ? ReadingValueKind::FLAG
-                                                                         : ReadingValueKind::NUMBER;
+  return codec == ValueCodec::BINARY || codec == ValueCodec::ANY_NONZERO || codec == ValueCodec::FLAG_FIRST_OF_PAIR
+             ? ReadingValueKind::FLAG
+             : ReadingValueKind::NUMBER;
 }
 
 bool reading_logs_unchanged(const DeviceReadingRow &row) { return reading_value_kind(row) != ReadingValueKind::FLAG; }

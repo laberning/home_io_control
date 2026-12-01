@@ -86,6 +86,12 @@ enum class DeviceFeature : uint8_t {
   /// \todo Experimental except on the Sauter Hekla (issue #222): an EMOTION 3 H reports presence in 0x0110
   ///       (issue #228), 0x0101 is untried there; confirm on an AGILIA IO that it answers both registers.
   OCCUPANCY,
+  /// A towel dryer whose presence sensor reports in register 0x013F whether it sees someone in the room
+  /// (proto_heating.h, DeviceRegister::ROOM_OCCUPANCY). Gates the same `occupancy:` binary sensor as OCCUPANCY on a
+  /// radiator, bound to this register; the dryer has no `occupancy_detection:` switch.
+  /// \todo Experimental: a read of `01` by the hub while someone is in the room has not been reported yet (issue
+  ///       #263); a dryer without the sensor shows no state, since it answers empty or with the previous reply.
+  ROOM_OCCUPANCY,
   /// A heater that counts the energy it has used, in whole kilowatt-hours, in register 0x0116
   /// (proto_heating.h). Gates the climate entry's `energy:` sensor.
   /// \todo Experimental except on the Sauter Tahual (PR #238), Hekla (issue #222) and Alutu (issue #262): compare

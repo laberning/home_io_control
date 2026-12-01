@@ -74,6 +74,7 @@ enum class DeviceReading : uint8_t {
   CENTRAL_HEATING_MODE,        ///< 1 while a mixed towel dryer runs on central heating (its element stays off).
   OCCUPANCY_DETECTION,         ///< The heater's occupancy detection setting; a writable setting.
   OCCUPANCY,                   ///< Someone detected in the room.
+  ROOM_OCCUPANCY,              ///< A towel dryer's presence sensor sees someone in the room.
   OPEN_WINDOW_DETECTION,       ///< The heater's open-window detection setting; a writable setting.
   ENERGY_TOTAL,                ///< The energy the heater has counted, whole kWh.
   BOOST_DURATION,              ///< The boost duration set on a towel dryer, minutes.

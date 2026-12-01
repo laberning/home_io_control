@@ -629,6 +629,23 @@ TEST(DeviceTypesTable, OccupancyIsOnTheRadiatorAndTheHeaterWithLightOnly) {
   EXPECT_FALSE(occupancy(DeviceType::ROLLER_SHUTTER, 0, DeviceModel::NONE));
 }
 
+TEST(DeviceTypesTable, TheDryersPresenceSensorIsOnTheTowelDryerOnlyAndItsOccupancyDetectionIsNot) {
+  const auto room_occupancy = [](DeviceType type, uint8_t subtype, DeviceModel model) {
+    return has_feature(device_features(type, subtype, model), device_feature::ROOM_OCCUPANCY);
+  };
+  EXPECT_TRUE(room_occupancy(DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::TOWEL_DRYER));
+  EXPECT_FALSE(room_occupancy(DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::NONE)) << "a radiator has 0x0110";
+  EXPECT_FALSE(room_occupancy(DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::HEATER_WITH_LIGHT));
+  EXPECT_FALSE(room_occupancy(DeviceType::ELECTRICAL_HEATER, 0, DeviceModel::PILOT_WIRE_INTERFACE));
+  EXPECT_FALSE(room_occupancy(DeviceType::ROLLER_SHUTTER, 0, DeviceModel::NONE));
+  // Each of the two presence capabilities is on its own kinds: no kind has both, so the one YAML key shows one reading.
+  test::for_each_model_row([](const DeviceTypeInfo &model) {
+    EXPECT_FALSE(has_feature(model.features, device_feature::ROOM_OCCUPANCY) &&
+                 has_feature(model.features, device_feature::OCCUPANCY))
+        << model.name;
+  });
+}
+
 TEST(DeviceTypesTable, TheEnergyMeterIsOnTheRadiatorTheTowelDryerAndTheHeaterWithLightOnly) {
   const auto energy_meter = [](DeviceType type, uint8_t subtype, DeviceModel model) {
     return has_feature(device_features(type, subtype, model), device_feature::ENERGY_METER);

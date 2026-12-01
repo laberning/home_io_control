@@ -150,6 +150,8 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      VALUE_BYTE_MAX},
     {"drying_duration", DeviceRegister::DRYING_DURATION, 0x3D, HeatingAccess::READ_ONLY,
      ValueCodec::FIRST_BYTE_OF_PAIR},
+    // A towel dryer's presence sensor (issue #263): two bytes, the state then a byte that has only read 0.
+    {"room_occupancy", DeviceRegister::ROOM_OCCUPANCY, 0x3F, HeatingAccess::READ_ONLY, ValueCodec::FLAG_FIRST_OF_PAIR},
     // A water heater's registers, family 0x00, read on one Atlantic Calypso Connecte (issue #198). Their names are the
     // log labels of the reads. The mode write and the duration writes are confirmed by the owner of that heater.
     {.name = "dhw_water_temperature",

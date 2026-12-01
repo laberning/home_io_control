@@ -8,7 +8,8 @@
 ## DEVICE_READINGS (hub_validators.py), built by platform_common.py: the window sensor and the Open Window Detection
 ## switch of a heater with a window sensor (companions of their readings), and the opt-in keys: `heating_level:` on a
 ## plain heater or a towel dryer, `central_heating_mode:` on a towel dryer,
-## `occupancy_detection:` and `occupancy:` on a radiator or a heater with a light, `energy:` on a radiator, a towel
+## `occupancy_detection:` on a radiator or a heater with a light, `occupancy:` on those and on a towel dryer (its own
+## presence sensor), `energy:` on a radiator, a towel
 ## dryer or a heater with a light, and `remaining_time:`, `boost_duration:` and `drying_duration:` on a towel dryer.
 ## The heater is polled (default every five minutes); `status_poll_interval` sets the cadence. Shared device-binding
 ## logic lives in platform_common.py; only climate-specific entity construction/registration stays here.

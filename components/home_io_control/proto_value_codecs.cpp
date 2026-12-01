@@ -131,6 +131,7 @@ size_t value_codec_length(ValueCodec codec) {
     case ValueCodec::SCALED_U16:
     case ValueCodec::U16_BE:
     case ValueCodec::FIRST_BYTE_OF_PAIR:
+    case ValueCodec::FLAG_FIRST_OF_PAIR:
     case ValueCodec::TENTHS_S16_BE:
       return 2;
     case ValueCodec::MARKED_U16_BE:
@@ -207,6 +208,10 @@ std::optional<float> decode_value(const ValueForm &form, std::span<const uint8_t
       // The second byte (the panel's maximum) is not read.
       return static_cast<float>(bytes[0]);
 
+    case ValueCodec::FLAG_FIRST_OF_PAIR:
+      // The second byte is not read; the first is a flag as for BINARY.
+      return bytes[0] > 1 ? std::nullopt : std::optional<float>{static_cast<float>(bytes[0])};
+
     case ValueCodec::TENTHS_S16_BE:
       return static_cast<float>(static_cast<int16_t>(read_u16_be(bytes.data()))) / VALUE_TENTHS_PER_UNIT;
 
@@ -232,9 +237,9 @@ std::optional<float> decode_value(const ValueForm &form, std::span<const uint8_t
 size_t encode_value(const ValueForm &form, float value, std::span<uint8_t> out) {
   // NONE, a pair with a limit of its own and the read-only forms carry no value a write may send.
   if (form.codec == ValueCodec::NONE || form.codec == ValueCodec::FIRST_BYTE_OF_PAIR ||
-      form.codec == ValueCodec::TENTHS_S16_BE || form.codec == ValueCodec::THOUSANDTHS_U32_BE ||
-      form.codec == ValueCodec::ANY_NONZERO || form.codec == ValueCodec::MARKED_TENTHS_S16_BE ||
-      out.size() < value_codec_length(form.codec))
+      form.codec == ValueCodec::FLAG_FIRST_OF_PAIR || form.codec == ValueCodec::TENTHS_S16_BE ||
+      form.codec == ValueCodec::THOUSANDTHS_U32_BE || form.codec == ValueCodec::ANY_NONZERO ||
+      form.codec == ValueCodec::MARKED_TENTHS_S16_BE || out.size() < value_codec_length(form.codec))
     return 0;
 
   switch (form.codec) {
@@ -297,6 +302,7 @@ size_t encode_value(const ValueForm &form, float value, std::span<uint8_t> out) 
 
     case ValueCodec::NONE:
     case ValueCodec::FIRST_BYTE_OF_PAIR:
+    case ValueCodec::FLAG_FIRST_OF_PAIR:
     case ValueCodec::TENTHS_S16_BE:
     case ValueCodec::THOUSANDTHS_U32_BE:
     case ValueCodec::ANY_NONZERO:
