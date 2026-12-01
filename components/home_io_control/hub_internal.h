@@ -208,10 +208,16 @@ inline void log_1w_remote_frame(const OneWayFrameInfo &info, const std::vector<s
     return;
   }
 
-  if (info.has_intent) {
+  if (info.has_intent && info.has_originator_acei) {
     ESP_LOGD(TAG, "rx 1W remote %s dst-class=%s: %s(0x%02X) %s originator=%s priority=%s%s", src_id.c_str(),
              target_label, command_name(info.cmd), info.cmd, info.intent, originator_name(info.originator),
              acei_level_name(info.acei_level), suffix.c_str());
+    return;
+  }
+
+  if (info.has_intent) {
+    ESP_LOGD(TAG, "rx 1W remote %s dst-class=%s: %s(0x%02X) %s%s", src_id.c_str(), target_label, command_name(info.cmd),
+             info.cmd, info.intent, suffix.c_str());
     return;
   }
 

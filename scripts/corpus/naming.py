@@ -33,8 +33,8 @@ SUBJECTS = frozenset({
     "somfy_oximo40", "somfy_pergola_louver", "somfy_rs100", "somfy_smoove", "somfy_smoove_am", "somfy_sunilus",
     "somfy_tahoma",
     "synthetic", "thermor_pilot_wire_interface", "tilt_cover", "unenrolled_window_opener", "unidentified_1w_remote",
-    "velux_kig300", "velux_kli310", "velux_kli313", "velux_klf200", "velux_klr200", "velux_klr300", "velux_kux100",
-    "velux_sml", "velux_skylight_blind", "velux_ssl",
+    "velux_3ur_b01", "velux_kig300", "velux_kli310", "velux_kli313", "velux_klf200", "velux_klr200", "velux_klr300",
+    "velux_kux100", "velux_sml", "velux_skylight_blind", "velux_ssl",
     "velux_window", "wisniowski_moto1000",
 })
 

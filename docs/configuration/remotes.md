@@ -126,8 +126,8 @@ hub's polls that followed a press (a device that does not answer is read once mo
 | `1W remote XXXXXX` | The remote's 6-character node ID |
 | `dst-class=all` / `dst-class=vertical_exterior_awning` | The broadcast device-type class the frame is addressed to. Remotes often send the same press to a class and to `all`, so this does not tell you what the remote drives |
 | `EXECUTE(0x00) CLOSE` | The command: OPEN, CLOSE, STOP, FAVORITE, VENT, or a numeric position |
-| `originator=user_remote` | Who triggered the command (user, wind sensor, rain sensor, timer, etc.) |
-| `priority=user_high` | The ACEI priority level of the command |
+| `originator=user_remote` | Who triggered the command (user, wind sensor, rain sensor, timer, etc.). Missing when the frame carries no originator and no priority |
+| `priority=user_high` | The ACEI priority level of the command. Missing together with `originator` |
 | `(linked → 30E1F2)` | Shown when the remote is already configured — confirms the link is active |
 
 
@@ -176,8 +176,8 @@ The event is a Home Assistant event, so it needs `api:` and a connected client. 
 | `target_type` | The broadcast device-type class the sender addresses (e.g. `vertical_exterior_awning`, or `unknown` for an all-devices broadcast) |
 | `cmd` | The command name and hex code, e.g. `execute(0x00)` |
 | `intent` | The decoded command: `OPEN`, `CLOSE`, `STOP`, `FAVORITE`, `VENT`, or a numeric position |
-| `originator` | Who triggered the command (`user_remote`, `wind_sensor`, `rain_sensor`, `timer`, etc.) |
-| `acei_level` | The ACEI priority level of the command |
+| `originator` | Who triggered the command (`user_remote`, `wind_sensor`, `rain_sensor`, `timer`, etc.). The key is missing when the frame carries none, as the UP press of a VELUX 3UR B01 does |
+| `acei_level` | The ACEI priority level of the command. Missing together with `originator` |
 | `linked` | `"true"` if this sender is also in some entity's `linked_remotes` list, `"false"` otherwise |
 | `am_state` | Only on the frame an auto/manual (A/M) wall switch sends when its slider is flipped: `auto`, `manual`, or `unknown` for a state byte not seen before. Every other frame, an ordinary STOP press included, has no `am_state` key. See [Auto/manual switches](#automanual-switches) |
 
@@ -234,9 +234,9 @@ If nothing appears, check the ESPHome DEBUG log (`logger: level: DEBUG`) for one
 | `1W sender XXXXXX has intent but this build has no api:, skipping ...` | The configuration has no `api:` and no `on_sender_event:`, so nothing would receive the event. |
 | *(no line at all, only the `rx 1W remote ...` decode)* | This particular frame carried no decodable command intent — see below. |
 
-**Not every button press fires the event.** Only frames decoded as `CMD_EXECUTE` or `CMD_ACTIVATE_MODE` carry a command intent (`OPEN`/`CLOSE`/`STOP`/etc.); other 1W traffic from the same remote — for example a `WRITE_PRIVATE(0x20)` frame, which some remotes send as part of the same button press — is still DEBUG-logged but never fires the event, because there is nothing decodable to put in `intent`. If you only ever see `WRITE_PRIVATE` lines and never an `EXECUTE` line for a press that should have moved something, the `EXECUTE` frame itself was likely never received (radio timing/contention), not silently dropped by this component.
+**Not every button press fires the event.** Frames decoded as `CMD_EXECUTE` or `CMD_ACTIVATE_MODE` carry a command intent (`OPEN`/`CLOSE`/`STOP`/etc.), and so does one `WRITE_PRIVATE(0x20)` frame: the UP press of a VELUX 3UR B01, which the hub reads as `OPEN` (`tests/corpus/captures/oneway/velux_3ur_b01_oneway_up_write_private_sx1262.yaml`). Other 1W traffic from the same remote — for example any other `WRITE_PRIVATE(0x20)` frame, which some remotes send as part of the same button press — is still DEBUG-logged but never fires the event, because there is nothing decodable to put in `intent`. If you only ever see `WRITE_PRIVATE` lines without an intent and never an `EXECUTE` line for a press that should have moved something, the `EXECUTE` frame itself was likely never received (radio timing/contention), not silently dropped by this component.
 
-**Each press is one event.** A remote sends every press several times, and the hub counts the copies as one press by the rolling number each copy carries, so two quick presses of the same button fire two events, even 200 ms apart. A held button on a Somfy Smoove sends a command when you press it and a stop when you release it, and fires two events (for example `OPEN`, then `STOP`); in `tests/corpus/captures/oneway/somfy_smoove_oneway_hold_to_dim_sx1276.yaml` the stream of `WRITE_PRIVATE` frames between the two carries no command and fires nothing. Frames without a rolling number, such as those `WRITE_PRIVATE` frames, count as one press when sender, command, destination and the next two seconds match. A sensor that sends one trigger to several device classes gives each class its own rolling number; within two seconds those frames still fire one event, because they carry the same command.
+**Each press is one event.** A remote sends every press several times, and the hub counts the copies as one press by the rolling number each copy carries, so two quick presses of the same button fire two events, even 200 ms apart. A held button on a Somfy Smoove sends a command when you press it and a stop when you release it, and fires two events (for example `OPEN`, then `STOP`); in `tests/corpus/captures/oneway/somfy_smoove_oneway_hold_to_dim_sx1276.yaml` the stream of `WRITE_PRIVATE` frames between the two carries no command and fires nothing. Frames whose rolling number the hub does not read, such as those `WRITE_PRIVATE` frames, count as one press when sender, command, destination and the next two seconds match. A sensor that sends one trigger to several device classes gives each class its own rolling number; within two seconds those frames still fire one event, because they carry the same command.
 
 ### Reacting to a press in the device's own automations
 

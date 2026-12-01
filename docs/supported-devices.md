@@ -187,6 +187,8 @@ or to `exposed_senders:` to fire Home Assistant events; see
 | **VELUX KLI 310 universal wall remote** | 🔍 Traffic captured only | Corpus `velux_kli310_discovery_alt_sweep` |
 | **VELUX KLI 313 remote** (ships with the SML roller shutter) | 🔍 Traffic captured only | 3 corpus captures |
 | **VELUX KLI 312 interior-blind remote** | 📣 Reported | Its Gear press is reported from a log; no corpus capture |
+| **VELUX 3UR B01 WW remote** (type 860963) | ✅ Confirmed | OPEN, CLOSE and STOP fire sender events; UP is a `WRITE_PRIVATE` frame that is read as OPEN. Holding a button sends STOP on release. Tested with a remote that was not paired with a VELUX product. 4 corpus captures, pull request #283 |
+| **VELUX 3LI D11 WW wall remote** | 📣 Reported | OPEN, CLOSE and STOP decode and fire sender events; STOP is sent twice per press, with two sequence numbers. Tested with a remote that was not paired with a VELUX product. Pull request #283 |
 
 ### Other manufacturers
 

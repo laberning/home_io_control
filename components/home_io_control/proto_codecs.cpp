@@ -379,8 +379,7 @@ const char *oneway_mode_switch_name(OneWayModeSwitch state) {
 /// Every part of the captured layout must match: the exact length, ACEI service type 3, STOP, an
 /// empty FPI1/FPI2 and the FF markers. Anything else, an ordinary remote press included, is NONE.
 static void decode_1w_mode_switch(const IoFrame &frame, OneWayFrameInfo &info) {
-  constexpr uint8_t trailer = ONEWAY_SEQUENCE_SIZE + HMAC_SIZE;
-  if (frame.cmd != CMD_EXECUTE || frame.data_len != ONEWAY_MODE_SWITCH_PARAM_LEN + trailer)
+  if (frame.cmd != CMD_EXECUTE || frame.data_len != ONEWAY_MODE_SWITCH_PARAM_LEN + ONEWAY_TRAILER_SIZE)
     return;
   const uint8_t *d = frame.data;
   const uint8_t service = (d[1] & ACEI_SERVICE_MASK) >> ACEI_SERVICE_SHIFT;
@@ -401,6 +400,32 @@ static void decode_1w_mode_switch(const IoFrame &frame, OneWayFrameInfo &info) {
   }
 }
 
+/// @brief Read a frame's rolling sequence: the two bytes in front of the MAC that ends the payload.
+/// @param frame Frame of at least ONEWAY_TRAILER_SIZE data bytes.
+/// @param info Receives the sequence.
+static void read_1w_sequence(const IoFrame &frame, OneWayFrameInfo &info) {
+  const uint8_t at = frame.data_len - ONEWAY_TRAILER_SIZE;
+  info.has_sequence = true;
+  info.sequence = static_cast<uint16_t>((frame.data[at] << BITS_PER_BYTE) | frame.data[at + 1]);
+}
+
+/// @brief Read a VELUX remote's UP press (see ONEWAY_VELUX_PRIVATE_OPEN_PARAMS) out of a WRITE_PRIVATE frame.
+///
+/// The exact parameter block and length must match; every other WRITE_PRIVATE frame stays undecoded. The frame
+/// carries no originator and no ACEI, so has_originator_acei stays false. The intent is OPEN in the main bytes an
+/// EXECUTE would use, which is what everything that follows a press reads.
+static void decode_1w_velux_private_open(const IoFrame &frame, OneWayFrameInfo &info) {
+  constexpr size_t params_size = sizeof(ONEWAY_VELUX_PRIVATE_OPEN_PARAMS);
+  if (frame.cmd != CMD_WRITE_PRIVATE || frame.data_len != params_size + ONEWAY_TRAILER_SIZE ||
+      memcmp(frame.data, ONEWAY_VELUX_PRIVATE_OPEN_PARAMS, params_size) != 0)
+    return;
+  info.has_intent = true;
+  info.main0 = 0;  // Wire position 0 % closed: fully open.
+  info.main1 = 0;
+  decode_1w_main_intent(info.main0, info.main1, info.intent, sizeof(info.intent));
+  read_1w_sequence(frame, info);
+}
+
 OneWayFrameInfo decode_1w_frame(const IoFrame &frame) {
   OneWayFrameInfo info{};
   memcpy(info.src, frame.src, NODE_ID_SIZE);
@@ -410,10 +435,10 @@ OneWayFrameInfo decode_1w_frame(const IoFrame &frame) {
   info.data_len = frame.data_len;
 
   // CMD 0x00 (execute) and 0x01 (activate mode) share the same initial payload layout:
-  // originator(1) + ACEI(1) + main[2]. CMD 0x20 (write private) has a different layout
-  // (register-based) and is not decoded here.
+  // originator(1) + ACEI(1) + main[2]. CMD 0x20 (write private) has a different layout.
   if ((frame.cmd == CMD_EXECUTE || frame.cmd == CMD_ACTIVATE_MODE) && frame.data_len >= ONEWAY_EXECUTE_MIN_DATA_LEN) {
     info.has_intent = true;
+    info.has_originator_acei = true;
     info.originator = frame.data[0];
     info.acei_level = (frame.data[1] & ACEI_LEVEL_MASK) >> ACEI_LEVEL_SHIFT;
     info.main0 = frame.data[2];
@@ -423,14 +448,11 @@ OneWayFrameInfo decode_1w_frame(const IoFrame &frame) {
 
   // The execute payload ends with sequence(2) + MAC(6) behind a parameter block whose length varies by
   // sender, so the sequence is located from the end.
-  constexpr uint8_t trailer = ONEWAY_SEQUENCE_SIZE + HMAC_SIZE;
-  if (frame.cmd == CMD_EXECUTE && frame.data_len >= ONEWAY_EXECUTE_MIN_DATA_LEN + trailer) {
-    const uint8_t at = frame.data_len - trailer;
-    info.has_sequence = true;
-    info.sequence = static_cast<uint16_t>((frame.data[at] << BITS_PER_BYTE) | frame.data[at + 1]);
-  }
+  if (frame.cmd == CMD_EXECUTE && frame.data_len >= ONEWAY_EXECUTE_MIN_DATA_LEN + ONEWAY_TRAILER_SIZE)
+    read_1w_sequence(frame, info);
 
   decode_1w_mode_switch(frame, info);
+  decode_1w_velux_private_open(frame, info);
   return info;
 }
 
