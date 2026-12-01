@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <vector>
 
 using namespace esphome::home_io_control;
 
@@ -177,6 +178,39 @@ TEST_P(CorpusDecode, ExpectationsMatchDecodedFrames) {
 
 INSTANTIATE_TEST_SUITE_P(CorpusDecode, CorpusDecode, ::testing::ValuesIn(corpus_test::all_captures()),
                          corpus_test::capture_name_generator);
+
+TEST(CorpusSkylightBlindMove, TheStatusReadsOfAMoveReadExecutingUntilTheBlindRestsAtItsTarget) {
+  const auto *capture = corpus_test::capture_by_id("velux_skylight_blind_exchange_move_to_half_2g4");
+  ASSERT_NE(capture, nullptr);
+  // The current position of the four reads during the move and the one at rest, in whole percent closed.
+  const std::vector<long> expected = {8, 20, 30, 41, 50};
+  std::vector<long> positions;
+  uint8_t last_request = CMD_EXECUTE;
+  for (uint8_t i = 0; i < capture->frame_count; i++) {
+    const corpus::CorpusFrame &cf = capture->frames[i];
+    const IoFrame frame = corpus_test::parse_capture_frame(cf);
+    if (cf.tx) {
+      last_request = frame.cmd;
+      continue;
+    }
+    // The 0x04 that answers the EXECUTE has another layout; the answer to a status read is a 14-byte one.
+    if (frame.cmd != CMD_PRIVATE_RESP || last_request != CMD_PRIVATE)
+      continue;
+    ASSERT_GT(frame.data_len, PRIVATE_RESP_CURRENT_OFFSET + 1);
+    const bool at_rest = positions.size() + 1 == expected.size();
+    EXPECT_EQ(execution_state_of(frame.data[0]), at_rest ? ExecutionState::DONE : ExecutionState::EXECUTING);
+    const auto read = [&frame](size_t at) {
+      return static_cast<uint16_t>((static_cast<uint16_t>(frame.data[at]) << 8) | frame.data[at + 1]);
+    };
+    float target = 0.0F;
+    float position = 0.0F;
+    decode_position_report(read(PRIVATE_RESP_TARGET_OFFSET), read(PRIVATE_RESP_CURRENT_OFFSET), at_rest, target,
+                           position);
+    EXPECT_FLOAT_EQ(target, 50.0F);
+    positions.push_back(std::lround(position));
+  }
+  EXPECT_EQ(positions, expected);
+}
 
 // STATUS_UPDATE_ORIGINATOR_OFFSET is the codec constant (proto_codecs.h). hub_status_test.cpp
 // covers the production call site (detail::describe_status_update_originator); what this test adds

@@ -289,9 +289,9 @@ template<class OnAnswer> void for_each_execute_answer(const corpus::CorpusCaptur
 /// Count the answers to an EXECUTE in every real 868 MHz device capture by frame shape and result code.
 /// Synthetic captures are hand-written and say nothing about a device. An answer to the speed block counts
 /// as expected when it carries code 0 in a capture of ACCEPTS_SPEED_BLOCK_CAPTURES and code 5 in any other.
-/// The 2.4 GHz captures stay out: the skylight blind answers an EXECUTE with a first byte of 0x54 (code 10,
-/// state 4), which no 868 MHz device returns and no capture explains, so the 868 MHz result-code split does
-/// not describe it; TheSkylightBlindAnswersEveryExecuteOn2g4WithCodeTen pins that exception.
+/// The 2.4 GHz captures stay out: the skylight blind answers the 8-byte form with a first byte of 0x54 (code 10,
+/// state 4), which no 868 MHz device returns, so the 868 MHz result-code split does not describe it;
+/// TheSkylightBlindAnswersTheLongExecuteOn2g4WithCodeTenAndTheShortOneWithCodeZero pins that exception.
 ExecuteAnswerTally tally_execute_answers() {
   ExecuteAnswerTally tally;
   for (const corpus::CorpusCapture *capture : corpus_test::all_captures()) {
@@ -332,22 +332,25 @@ TEST(CorpusResultCode, EveryRealDeviceAnswersTheShortFrameWithCodeZero) {
   EXPECT_EQ(tally.without_speed_block_code_zero, tally.without_speed_block);
 }
 
-/// The answers the 868 MHz sweep leaves out: every answer to an EXECUTE on 2.4 GHz carries code 10 with
-/// state 4 (executing). A 2.4 GHz capture with another code makes this fail, so the exclusion above cannot
-/// hide it.
-TEST(CorpusResultCode, TheSkylightBlindAnswersEveryExecuteOn2g4WithCodeTen) {
-  size_t answers = 0;
+/// The answers the 868 MHz sweep leaves out: on 2.4 GHz the 8-byte EXECUTE is answered with code 10 and the 6-byte
+/// one with code 0, both with state 4 (executing). A 2.4 GHz capture with another code makes this fail, so the
+/// exclusion above cannot hide it.
+TEST(CorpusResultCode, TheSkylightBlindAnswersTheLongExecuteOn2g4WithCodeTenAndTheShortOneWithCodeZero) {
+  size_t long_answers = 0;
+  size_t short_answers = 0;
   for (const corpus::CorpusCapture *capture : corpus_test::all_captures()) {
     if (capture->phy != corpus::Phy::IO_2G4)
       continue;
     SCOPED_TRACE(capture->id);
-    for_each_execute_answer(*capture, [&](const IoFrame &, const IoFrame &answer) {
-      answers++;
-      EXPECT_EQ(result_code_of(answer.data[0]), 10u);
+    for_each_execute_answer(*capture, [&](const IoFrame &request, const IoFrame &answer) {
+      const bool long_form = execute_carries_speed_block(request);
+      (long_form ? long_answers : short_answers)++;
+      EXPECT_EQ(result_code_of(answer.data[0]), long_form ? 10u : 0u);
       EXPECT_EQ(execution_state_of(answer.data[0]), ExecutionState::EXECUTING);
     });
   }
-  EXPECT_GE(answers, 2u) << "the KLR 200 and the hub's own EXECUTE to the skylight blind";
+  EXPECT_GE(long_answers, 2u) << "the KLR 200 and a bench tool to the skylight blind";
+  EXPECT_GE(short_answers, 2u) << "the hub's stop and its move to 50 %";
 }
 
 namespace {

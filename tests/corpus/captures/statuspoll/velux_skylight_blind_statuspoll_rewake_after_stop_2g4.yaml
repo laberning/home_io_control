@@ -1,0 +1,45 @@
+id: velux_skylight_blind_statuspoll_rewake_after_stop_2g4
+description: >
+  The hub's status read about a second after it stopped a VELUX skylight blind. Behind a short train of 8 wake frames, on the frequency of the stop, it draws no reply; the next try, on another frequency and behind the long train, is answered: stopped (flags 05), target D200 (STOP), current A89E (84.3 %), remaining travel 0 s, commander C0FFEE. The requests and trains are the commanded ones, the reply is received.
+source:
+  device: "The Home IO Control hub, sending as node C0FFEE through a Bridle co-processor (an nRF52840 running Kite 0.10.0), and a VELUX skylight blind D86C56 on 2.4 GHz"
+  captured_with: other
+  firmware: null
+  date: 2026-11-30
+  origin: contributor
+  issue: null
+key: unknown
+phy: io_2g4
+psdu_header: "01 69 6F"
+t_us_stamp: {at: sfd, resolution_us: 1}
+frames:
+  - dir: tx
+    t_us: 8036
+    wake_train: {frames_captured: 8, first_counter: 7, last_counter: 0, first_t_us: 0, last_t_us: 7000}
+    freq: 2425000000
+    hex: "4B 20 D8 6C 56 C0 FF EE 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03)"
+  - dir: tx
+    t_us: 630041
+    wake_train: {frames_captured: 510, first_counter: 509, last_counter: 0, first_t_us: 120005, last_t_us: 629005}
+    freq: 2475000000
+    hex: "4B 20 D8 6C 56 C0 FF EE 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03)"
+  - dir: rx
+    t_us: 633351
+    freq: 2475000000
+    hex: "96 00 C0 FF EE D8 6C 56 04 05 60 D2 00 A8 9E 00 00 C0 FF EE 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04)"
+expect:
+  exchange:
+    kind: status_poll
+    outcome: success
+  frames:
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w, classification: COMPLETE_DIRECT}
+  device:
+    reported_position: 84

@@ -58,10 +58,13 @@ class DeviceReadingCompanion : public DeviceBoundCompanion {
 /// and a device that answers without a value all leave the sensor without a state (NaN), never at 0. It publishes the
 /// first update it sees and then only a changed value.
 ///
-/// \todo Experimental except on a Sauter Tahual: the energy total equals that radiator's display (PR #238); compare
-///       it with the display of an EMOTION 3 H, an Adelis and a Hekla.
-/// \todo Experimental: the run timers are read on Atlantic Adelis units only (issue #202); `drying_duration:` is the
-///       duration of the last drying run started, which a change on the panel alone does not update.
+/// The energy total equals the display of a Sauter Tahual (PR #238) and a Sauter Alutu (issue #262) and is reported to
+/// read correctly on three Sauter Heklas (issue #222). The run timers are read on Atlantic Adelis units (issue #202), a
+/// Sauter Alutu (issue #262) and, the durations, a Thermor Symphonik (issue #263); `drying_duration:` is the duration
+/// of the last drying run started, which a change on an Adelis panel alone does not update.
+///
+/// \todo Experimental on other heaters: compare the energy total with the display of an EMOTION 3 H, an Adelis and a
+///       Symphonik.
 class IOHomeDeviceReadingSensor : public sensor::Sensor, public Component, public DeviceReadingCompanion {
  public:
   /// @brief Subscribe to the device's updates and publish what is already known.
@@ -90,15 +93,13 @@ class IOHomeDeviceReadingSensor : public sensor::Sensor, public Component, publi
 /// While a mixed towel dryer runs on central heating its electric element stays off, so the card shows idle and
 /// Boost and Drying do nothing; `occupancy:` is on while the heater sees someone in the room.
 ///
-/// The window sensor reads register 0x010E.
+/// The window sensor reads register 0x010E. An AGILIA IO radiator answers it with 0 while no window is open
+/// (tests/corpus/captures/exchange/atlantic_agilia_exchange_status_read.yaml); the sensor is reported to turn on there
+/// when a window near the radiator is opened, and to work on a Sauter Hekla (issue #222).
 ///
-/// \todo Experimental: the meaning of register 0x010E (window sensor) is unconfirmed on hardware. An AGILIA IO
-///       radiator answers the read (window 0,
-///       tests/corpus/captures/exchange/atlantic_agilia_exchange_status_read.yaml), but no report has opened a window
-///       yet ([issue #165](https://github.com/laberning/home_io_control/issues/165)).
 /// \todo Experimental: the central-heating mode is read on one Atlantic Adelis mixed unit over four panel
 ///       toggles (issue #243); confirm on a second unit. The occupancy is confirmed on a Sauter Hekla, with
-///       the detection on and off (issue #222); no other heater has answered it yet.
+///       the detection on and off (issue #222), and on two Thermor EMOTION 3 H (issue #228).
 class IOHomeDeviceReadingBinarySensor : public binary_sensor::BinarySensor,
                                         public Component,
                                         public DeviceReadingCompanion {
@@ -129,8 +130,9 @@ class IOHomeDeviceReadingBinarySensor : public binary_sensor::BinarySensor,
 /// report a level (HeatingProgrammePeriod::reports_level). Nothing read means no state, never a guessed name; a value
 /// with no name keeps the name shown, and a name is published only when it changes.
 ///
-/// \todo Experimental on a towel dryer: its status read is captured on one unit in comfort, eco and boost, not yet
-///       during a drying run or a temporary override.
+/// \todo Experimental on a towel dryer: its status read is captured on one unit in comfort, eco and boost. That the
+///       level is eco during a drying run in an eco period and stays as it was during a temporary override is reported
+///       for that unit (issue #202); confirm on a second one.
 class IOHomeDeviceReadingTextSensor : public text_sensor::TextSensor, public Component, public DeviceReadingCompanion {
  public:
   /// @brief Subscribe to the device's updates and publish what is already known.

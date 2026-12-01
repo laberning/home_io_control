@@ -8,7 +8,7 @@ and hubs that make good key sources, the wired bridges, and the products control
 
 | Device | Status |
 |---|---|
-| INTEGRA roof-window actuator | ✅ Confirmed — open, close, position, ventilation. A second installation of five type 4/1 windows (factory name "Window operator") answers keyed roll-calls and commands under a key copied from a KLR 100, reported with another controller (issue #242) |
+| INTEGRA roof-window actuator | ✅ Confirmed — open, close, position, ventilation. A second installation of five type 4/1 windows (factory name "Window operator") answers keyed roll-calls and commands under a key copied from a KLR 100, reported with another controller. This component found all five in one Scan Paired Devices run, read their positions and moved one (issue #242) |
 | INTEGRA roller shutter, mains-wired | 📣 Reported — a 230 V installation of two window actuators and their shutters, driven alongside two KLR 200s (issue #57) |
 | INTEGRA CVP flat roof window (060090), two-way | 📣 Reported (one reporter, Heltec V3, SX1262) — the key pulled from a KLR 200; open, close and set position, with position feedback, and the rain sensor read. A real rain event is not tested yet (issue #272) |
 | INTEGRA CVP roof window (060090) behind a KLI 311 wall switch, 1W enrollment | 📣 Reported — the windows moved on Enroll (two windows, Heltec Wireless Paper V1.2, SX1262, issue #249); commands afterwards not reported yet. Discover & Pair got no answer (`rf_silent`) |
@@ -25,7 +25,9 @@ and hubs that make good key sources, the wired bridges, and the products control
 | SML electric roller shutter, 1W enrollment + control | ✅ Confirmed — Gear on the KLI, wait for the ready sequence, then Enroll, `low_power: false`. A one-way cover with a `timed` slider is reported on shutters behind a KUX 110 (issue #74) |
 | SML electric roller shutter, two-way | 📣 Reported (one reporter) — Discover & Pair after Gear, with a short discovery preamble; open, close, stop mid-travel, set position and status |
 | Interior blinds behind a KLI 312, 1W enrollment + control | ✅ Confirmed — `enrollment_classes: [vertical_interior_blind, interior_venetian_blind]`, `low_power: true` |
-| DSL solar blackout blind (MK04), two-way | 📣 Reported (one reporter, four blinds, Heltec V4.3) — Discover & Pair after Gear on the KLI 312, `vertical_interior_blind`, `low_power: true`; position at the end of travel and battery level. One paired only after a full reset and pairing it with its KLI 312 again (issue #57) |
+| DSL solar blackout blind (MK04), two-way | ✅ Confirmed (one reporter, four blinds, Heltec V4.3) — Discover & Pair after Gear on the KLI 312, `vertical_interior_blind`, `low_power: true`; position during the move and at its end, battery level. One paired only after a full reset and pairing it with its KLI 312 again (issue #57) |
+| SSS solar blackout awning, two-way | 📣 Reported (one reporter, SX1262) — Gear on the KLI 313, then Discover & Pair with `pairing_discovery_preamble_ms: 7`, no reset; it reports itself as `roller_shutter`. Open, close, set position, status and battery level; the KLI keeps working. `stop` mid-travel not reported (issue #74) |
+| SSS solar blackout awning, 1W enrollment + control | 📣 Reported (one reporter, SX1262) — `vertical_exterior_awning`, `manufacturer: velux`, `execute_broadcast: all`, `low_power: true`; open, close, stop, and a one-way cover follows the KLI 313 (issue #74) |
 | FSC solar pleated blind, 1W enrollment + control | 📣 Reported (one reporter) — reset, pair the KLI, Gear, wait for the ready sequence, then Enroll; `enrollment_classes: [vertical_interior_blind, interior_venetian_blind]`, `low_power: true`. Discover & Pair got no answer. A one-way cover with a `timed` slider showed 48 % for 50 % (issue #74) |
 
 ## Onboarding routes
@@ -346,9 +348,12 @@ with the long preamble ignored and the short one answered; a set-position ack; a
 polls that go unanswered while it moves).
 One more capture holds five type 4/1 windows answering keyed roll-calls, received with another controller's
 receiver (issue #242).
+On the same installation this component read position and limitation status from all five windows. One
+moved from 39 % open to 31 % and back, and the window reported stopped at each target (issue #242).
+One capture holds the status polls of a whole close of a DSL blind (`velux_dsl_statuspoll_close_with_remaining_time_predicted_end_read_sx1262`, issue #57).
 
-Field reports: #17 (SML discovery), #74 (SML roller shutter, KLI 312 blind and FSC pleated blind 1W enrollment), #80 (KLR 200 extraction), #87 (roll-call preamble), #95 (MSU
-screen stop), #98 (INTEGRA probes), #112 and #114 (SSL solar roller shutter), #195 (KLF 200 extraction), #205 (roof window travel speed), #57 (mains-wired roller shutters, four DSL solar blackout blinds two-way), #230 (SML two-way pairing, shutters queued on one KUX 110), #240 (two SSL shutters behind a KLR 200 key), #241 (identify on a type 4/1 window), #242 (KLR 100 Copy system, five type 4/1 windows), #249 (CVP roof windows behind a KLI 311), #272 (a CVP flat roof window two-way under a KLR 200 key).
+Field reports: #17 (SML discovery), #74 (SML roller shutter, KLI 312 blind and FSC pleated blind 1W enrollment, SSS awning over 1W and two-way), #80 (KLR 200 extraction), #87 (roll-call preamble), #95 (MSU
+screen stop), #98 (INTEGRA probes), #112 and #114 (SSL solar roller shutter), #195 (KLF 200 extraction), #205 (roof window travel speed), #57 (mains-wired roller shutters, four DSL solar blackout blinds two-way), #230 (SML two-way pairing, shutters queued on one KUX 110), #240 (two SSL shutters behind a KLR 200 key), #241 (identify on a type 4/1 window), #242 (KLR 100 Copy system, five type 4/1 windows driven by this component), #249 (CVP roof windows behind a KLI 311), #272 (a CVP flat roof window two-way under a KLR 200 key).
 
 ## See also
 

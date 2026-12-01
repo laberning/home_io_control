@@ -95,14 +95,18 @@ enum class DeviceRegister : uint8_t {
                            ///< during a panel override read 16.5 here (0 otherwise).
                            ///< A write from the hub behaves the same on a towel dryer: taken and held in an eco
                            ///< period, cancelled by 0, acknowledged and ignored (reads back 0) in a comfort period
-                           ///< (issue #202). A Thermor EMOTION 3 H radiator ignores it as well (issue #228).
-                           ///< \todo Confirm on a radiator that takes it that a write holds the temperature until
-                           ///<       the programme's next change and that a write of 0 cancels it.
+                           ///< (issue #202). A Thermor EMOTION 3 H radiator does the same: taken in an eco period
+                           ///< of PROG, cancelled by 0, ignored in AUTO and in a comfort period (issue #228). A
+                           ///< Sauter Hekla ignored it in AUTO while it held its comfort temperature (issue #222).
+                           ///< \todo Confirm on a radiator that the override ends at the programme's next change;
+                           ///<       the EMOTION 3 H's display announces it. Not tried on an AGILIA.
   TEMPERATURE_IN_FORCE,    ///< Register 0x012A, read-only: the temperature a heater with an adjustable setpoint
                            ///< (AGILIA, Hekla, EMOTION 3 H) holds right now, tenths of a degree. The same value
                            ///< as TOWEL_TEMPERATURE_IN_FORCE on the towel dryer, whose sweep read it in both.
-                           ///< \todo Read on a radiator: no AGILIA, Hekla or EMOTION 3 H has answered it yet. A
-                           ///<       heater that answers it empty keeps the comfort-setpoint write.
+                           ///< An EMOTION 3 H answered 16.0 in AUTO and 13.0 in an eco period of PROG (issue #228),
+                           ///< a Hekla 21.0 in AUTO (issue #222).
+                           ///< \todo Read on an AGILIA, which has not answered it yet. A heater that answers it
+                           ///<       empty keeps the comfort-setpoint write.
   CENTRAL_HEATING_MODE,    ///< Register 0x0153, read-only: 1 while a mixed towel dryer runs on the house's
                            ///< central heating (its electric element stays off), 0 while it uses the element.
                            ///< An electric unit is expected to answer without a value.
@@ -121,16 +125,18 @@ enum class DeviceRegister : uint8_t {
                            ///< Two Sauter Tahual radiators answered `0D 5E` (3422 kWh) and `01 08` (264 kWh),
                            ///< equal to their displays (PR #238, corpus `sauter_tahual_probe_energy_register`);
                            ///< two Thermor EMOTION 3 H answered `0C BE` and `0F A5` (issue #228) and two Atlantic
-                           ///< Adelis units `02 3F` and `03 B2`, whose displays were not compared.
-                           ///< \todo Experimental except on the Sauter Tahual: compare with the display on
-                           ///<       an EMOTION 3 H, an Adelis and a Hekla.
+                           ///< Adelis units `02 3F` and `03 B2`, whose displays were not compared. Reported to
+                           ///< read correctly on three Sauter Heklas (issue #222) and to equal the display of a
+                           ///< Sauter Alutu towel dryer (issue #262).
+                           ///< \todo Experimental except on the Sauter Tahual, Hekla and Alutu: compare with the
+                           ///<       display on an EMOTION 3 H, an Adelis and a Symphonik.
   BOOST_REMAINING,         ///< Register 0x013A, read-only: the minutes left of a running boost, rounded up; one
                            ///< byte. Read on an Atlantic Adelis during a one-hour boost: `3C` (60) a moment
                            ///< after the start and `37` (55) five minutes later, matching the display's
                            ///< countdown (issue #202, corpus `atlantic_adelis_probe_boost_remaining`). A second
                            ///< unit read `1C` (28) during a boost, and `00` was read during a drying run; no
                            ///< read while nothing runs exists, so the hub reads it during a boost only.
-                           ///< \todo Experimental: read on Atlantic Adelis units only; confirm on another dryer.
+                           ///< The time left of a boost is reported to count down on a Sauter Alutu (issue #262).
   BOOST_DURATION,          ///< Register 0x013B, read-only here: the boost duration set on the panel, minutes. Two
                            ///< bytes, the duration then the panel's maximum: `3C 3C` (60, 60) with a one-hour
                            ///< boost set, `0F 3C` (15) and `1E 3C` (30) after the panel was set to those, and
@@ -141,7 +147,8 @@ enum class DeviceRegister : uint8_t {
   DRYING_REMAINING,        ///< Register 0x013C, read-only: the minutes left of a running drying run; one byte,
                            ///< `1C` (28) with the display between 30 and 27 minutes left (issue #202, corpus
                            ///< `atlantic_adelis_probe_register_01_sweep_drying`), `00` while none runs.
-                           ///< \todo Experimental: read on Atlantic Adelis units only; confirm on another dryer.
+                           ///< The time left of a drying run is reported to count down on a Sauter Alutu
+                           ///< (issue #262).
   DRYING_DURATION,         ///< Register 0x013D, read-only here: the duration of the last drying run that was
                            ///< started, minutes. Two bytes, the duration then the panel's maximum: `1E 78`
                            ///< (30, 120) after a run of 30 minutes. A change on the panel alone does not show

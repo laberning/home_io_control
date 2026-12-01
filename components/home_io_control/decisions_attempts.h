@@ -341,7 +341,8 @@ struct AttemptRequest {
   /// @brief Mark the read as aimed at the moment the receiver has just come to rest: to a low-power
   /// target every attempt sends the wake-up preamble, which a resting receiver hears, whatever the
   /// wake belief says (ADR 0077). Without effect for a target that is not low-power.
-  /// \todo Untested on hardware: needs a low-power cover that reports a remaining time.
+  /// Answered on the first try by a VELUX DSL solar blind, at rest on its target
+  /// (tests/corpus/captures/statuspoll/velux_dsl_statuspoll_close_with_remaining_time_predicted_end_read_sx1262.yaml).
   [[nodiscard]] AttemptRequest with_wake_preamble_first() const {
     AttemptRequest request = *this;
     request.wake_preamble_first = true;
@@ -438,7 +439,8 @@ struct TargetEvidence {
 /// True while the remaining time the receiver last reported has not run out: by its own account it
 /// is still travelling, so a silent exchange is not evidence that it has come to rest. False when no
 /// remaining time is known (0). Wrap-safe.
-/// \todo Untested on hardware: needs a low-power cover that reports a remaining time (ADR 0077).
+/// \todo Untested on hardware: needs a low-power cover that reports a remaining time and leaves a poll unanswered
+///       before it has run out (ADR 0077).
 /// @param evidence Stamps for the target device.
 /// @param now      Current millis().
 [[nodiscard]] inline bool moving_until_holds(const TargetEvidence &evidence, uint32_t now) {

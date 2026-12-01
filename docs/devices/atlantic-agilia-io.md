@@ -17,7 +17,7 @@ platform; see [Heating and climate](../configuration/climate.md) for every optio
 | Heating / idle | ✅ Confirmed; follows a change from Home Assistant at the poll 45 seconds later, other changes at the regular poll (every 5 minutes by default) |
 | Maximum setpoint | ✅ Confirmed — the radiator reports 28.0 °C |
 | `Window` sensor | ✅ Confirmed — turns on when a window near the radiator is opened |
-| Target set in `auto` (temporary override) | ⚠️ Experimental: the registers it uses have not been read or written on a radiator yet; a radiator without them keeps writing the comfort temperature |
+| Target set in `auto` (temporary override) | ⚠️ Experimental: the registers it uses have not been read or written on an AGILIA IO yet; a radiator without them keeps writing the comfort temperature |
 | `Open Window Detection` switch | ⚠️ Reads back the radiator's setting; switching detection off from Home Assistant is not tested yet |
 | Occupancy detection (`occupancy_detection:` switch, `occupancy:` sensor) | ⚠️ Experimental: not tested on an AGILIA IO; a Sauter Hekla answers the registers ([Occupancy detection](../configuration/climate.md#occupancy-detection)) |
 | Energy total (`energy:` sensor) | ⚠️ Experimental: not tested on an AGILIA IO; a Sauter Tahual's total equals its display ([Energy sensor](../configuration/climate.md#energy-sensor)) |

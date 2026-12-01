@@ -186,9 +186,18 @@ CLANG_TIDY_FRAME_LOG_CONFIG := config/tests/test-esp32-sx1262-fem.yaml
 # The third pass analyzes the bridge sources (IOHOME_BRIDLE) in a bridge build, which also has the frame log on, so
 # the trace's frame-log code is analyzed with them.
 CLANG_TIDY_BRIDLE_CONFIG := config/tests/test-esp32-bridle.yaml
+# CI runs the default pass in two shards and the two switch passes in a job of their own (the `tidy` matrix in
+# ci.yml): every pass needs a firmware build for its compile database, so each job builds only what it analyzes.
+# One after the other, also under -j: the passes write the same compile database.
 clang-tidy:
+	@$(MAKE) --no-print-directory clang-tidy-default
+	@$(MAKE) --no-print-directory clang-tidy-switches
+
+clang-tidy-default:
 	@echo "Running clang-tidy..."
 	@scripts/run-clang-tidy.sh
+
+clang-tidy-switches:
 	@echo "Running clang-tidy on a frame-log build..."
 	@CLANG_TIDY_ONLY_FILES_WITH='IOHOME_FRAME_LOG|IOHOME_HELD_LOG' scripts/run-clang-tidy.sh $(CLANG_TIDY_FRAME_LOG_CONFIG)
 	@echo "Running clang-tidy on the Bridle sources in a frame-log build..."
@@ -301,22 +310,23 @@ clean-test-cache:
 # it is the only config that downloads firmware images at build time, so keeping it out of this
 # loop keeps `make check` runnable without network access.
 #
-# CI splits the compile across two parallel jobs (the `test-compile` matrix in ci.yml), one per
+# CI splits the compile across four parallel jobs (the `test-compile` matrix in ci.yml), one per
 # group below. The groups are balanced by the compile time each config takes in the CI job log;
-# a new config joins the group that finishes sooner. The two FEM configs share a group so the
-# second compiles warm. Every other
-# config/tests/test-*.yaml must be in exactly one group — firmware-test-groups-check fails
+# a new config joins the group that finishes sooner. The first config of a chip and framework in a job
+# is the slow one (toolchain install, cold compiler cache), so the ESP32-S3 configs share a group; the
+# ESP32 ones are too many for one. The two FEM configs share a group so the second compiles warm.
+# Every other config/tests/test-*.yaml must be in exactly one group — firmware-test-groups-check fails
 # otherwise, so a new config can never silently drop out of CI.
-FIRMWARE_TEST_GROUP_1 := test-esp32-arduino.yaml test-esp32-esp-idf-tuning.yaml test-esp32-lr1121.yaml \
-                         test-esp32-mqtt.yaml test-esp32c3-bridle-supermini.yaml
-FIRMWARE_TEST_GROUP_2 := test-esp32-bridle.yaml test-esp32-bridle-868.yaml test-esp32-esp-idf.yaml \
-                         test-esp32-mqtt-no-api.yaml \
-                         test-esp32-sx1262-fem-xy16p35.yaml test-esp32-sx1262-fem.yaml
+FIRMWARE_TEST_GROUP_1 := test-esp32-arduino.yaml test-esp32-esp-idf-tuning.yaml
+FIRMWARE_TEST_GROUP_2 := test-esp32-bridle.yaml test-esp32-bridle-868.yaml test-esp32-esp-idf.yaml test-esp32-mqtt.yaml
+FIRMWARE_TEST_GROUP_3 := test-esp32-lr1121.yaml test-esp32-sx1262-fem-xy16p35.yaml test-esp32-sx1262-fem.yaml
+FIRMWARE_TEST_GROUP_4 := test-esp32c3-bridle-supermini.yaml test-esp32-mqtt-no-api.yaml
+FIRMWARE_TEST_GROUPS := $(FIRMWARE_TEST_GROUP_1) $(FIRMWARE_TEST_GROUP_2) $(FIRMWARE_TEST_GROUP_3) $(FIRMWARE_TEST_GROUP_4)
 FIRMWARE_TEST_EXCLUDED := test-esp32-lr1121-fwupdate.yaml
 
 # Configs compiled by firmware-test; override to compile a subset, e.g.
 # `make firmware-test FIRMWARE_TEST_CONFIGS="$(FIRMWARE_TEST_GROUP_1)"`.
-FIRMWARE_TEST_CONFIGS ?= $(FIRMWARE_TEST_GROUP_1) $(FIRMWARE_TEST_GROUP_2)
+FIRMWARE_TEST_CONFIGS ?= $(FIRMWARE_TEST_GROUPS)
 
 firmware-test: firmware-test-groups-check
 	@$(SLOW_RUN) $(MAKE) --no-print-directory firmware-test-run FIRMWARE_TEST_CONFIGS="$(FIRMWARE_TEST_CONFIGS)"
@@ -330,21 +340,18 @@ firmware-test-run:
 	  docker compose run --rm esphome compile "/config/tests/$$name" || exit 1; \
 	done
 
-firmware-test-group-1:
-	@$(MAKE) --no-print-directory firmware-test FIRMWARE_TEST_CONFIGS="$(FIRMWARE_TEST_GROUP_1)"
-
-firmware-test-group-2:
-	@$(MAKE) --no-print-directory firmware-test FIRMWARE_TEST_CONFIGS="$(FIRMWARE_TEST_GROUP_2)"
+firmware-test-group-1 firmware-test-group-2 firmware-test-group-3 firmware-test-group-4: firmware-test-group-%:
+	@$(MAKE) --no-print-directory firmware-test FIRMWARE_TEST_CONFIGS="$(FIRMWARE_TEST_GROUP_$*)"
 
 # Every config/tests/test-*.yaml must appear exactly once across the groups + exclusion list.
 firmware-test-groups-check:
 	@status=0; \
-	listed=" $(FIRMWARE_TEST_GROUP_1) $(FIRMWARE_TEST_GROUP_2) $(FIRMWARE_TEST_EXCLUDED) "; \
+	listed=" $(FIRMWARE_TEST_GROUPS) $(FIRMWARE_TEST_EXCLUDED) "; \
 	for cfg in config/tests/test-*.yaml; do \
 	  name=$$(basename "$$cfg"); \
 	  count=$$(printf '%s\n' $$listed | grep -cx "$$name"); \
 	  if [ "$$count" -ne 1 ]; then \
-	    echo "ERROR: $$name appears $$count times in FIRMWARE_TEST_GROUP_1/_2/EXCLUDED (Makefile); expected exactly 1"; \
+	    echo "ERROR: $$name appears $$count times in FIRMWARE_TEST_GROUP_*/EXCLUDED (Makefile); expected exactly 1"; \
 	    status=1; \
 	  fi; \
 	done; \
@@ -513,6 +520,8 @@ HOST_VARIANT ?= default
 HOST_BUILD_DIR := build/host/$(HOST_VARIANT)
 HOST_OBJ_DIR := $(HOST_BUILD_DIR)/obj
 HOST_EXTRA_FLAGS ?=
+# Extra flags for the component's own sources, not the tests.
+HOST_COMPONENT_FLAGS ?=
 # -Wno-unused-variable / -Wno-unused-but-set-variable are deliberately ABSENT here — do not
 # re-add them. tests/include/esphome/core/log.h's ESP_LOG* stubs name their arguments in a
 # dead branch, so values only computed for logging still read as "used" on host. If a wave of
@@ -544,11 +553,11 @@ HOST_FLAGS_STAMP := $(HOST_BUILD_DIR)/cxxflags
 
 $(HOST_FLAGS_STAMP): FORCE
 	@mkdir -p $(dir $@)
-	@echo '$(HOST_CXXFLAGS)' | cmp -s - $@ || echo '$(HOST_CXXFLAGS)' > $@
+	@echo '$(HOST_CXXFLAGS) $(HOST_COMPONENT_FLAGS)' | cmp -s - $@ || echo '$(HOST_CXXFLAGS) $(HOST_COMPONENT_FLAGS)' > $@
 
 $(HOST_OBJ_DIR)/%.o: %.cpp $(HOST_FLAGS_STAMP)
 	@mkdir -p $(dir $@)
-	g++ $(HOST_CXXFLAGS) -MMD -MP -c $< -o $@
+	g++ $(HOST_CXXFLAGS) $(if $(filter components/%,$<),$(HOST_COMPONENT_FLAGS)) -MMD -MP -c $< -o $@
 
 $(HOST_TEST_BIN): $(HOST_OBJS)
 	g++ $(HOST_CXXFLAGS) $^ -lgtest -lgtest_main -pthread -o $@
@@ -598,12 +607,15 @@ unit-test: corpus-gen bridle-gen
 # ASan/UBSan variant: same sources and rules as unit-test, built into a fully separate object
 # tree (build/host/asan/) so the two variants never poison each other. Uninstrumented system
 # libgtest is fine to link against — ASan intercepts allocation globally.
-ASAN_HOST_FLAGS := -fsanitize=address,undefined -fno-sanitize-recover=all -g -O1 -fno-omit-frame-pointer
+# The component is built with -O1, so GCC's flow-based warnings (with -Werror) see the shipped code; the tests are not
+# optimized, which takes a third to a half less time to compile and runs as fast. -g1 keeps file and line in the reports.
+ASAN_HOST_FLAGS := -fsanitize=address,undefined -fno-sanitize-recover=all -g1 -fno-omit-frame-pointer
+ASAN_COMPONENT_FLAGS := -O1
 
 unit-test-asan: corpus-gen bridle-gen
 	@echo "Building Google Test unit tests for home_io_control (ASan/UBSan)..."
 	@$(SLOW_RUN) $(MAKE) --no-print-directory -j$(shell nproc) \
-		HOST_VARIANT=asan HOST_EXTRA_FLAGS="$(ASAN_HOST_FLAGS)" host-run
+		HOST_VARIANT=asan HOST_EXTRA_FLAGS="$(ASAN_HOST_FLAGS)" HOST_COMPONENT_FLAGS="$(ASAN_COMPONENT_FLAGS)" host-run
 
 # Frame-log variant: a bridge build with `-DIOHOME_FRAME_LOG`, whose hold also takes the frame log's own lines (48).
 # Built into its own object tree (build/host/framelog/) from the component and the tests that cover what the frame log
@@ -710,14 +722,14 @@ test-unit: unit-test
 # === Phony declarations ========================================================
 
 .PHONY: dashboard \
-		format format-check yamllint clang-tidy tidy tuning-sync corpus-validate corpus-gen \
+		format format-check yamllint clang-tidy clang-tidy-default clang-tidy-switches tidy tuning-sync corpus-validate corpus-gen \
 		docs-link-check corpus-citation-check \
 		include-graph stub-sync \
 		docs-prose-check \
 		key-material-scan private-path-check slow-run-check \
 		fullstack fullstack-build fullstack-bin fullstack-run bridle-sessions-regen \
 		fuzz-frame fuzz-soft-phy fuzz-bridle-codec fuzz-io2g4-unwrap bridle-check bridle-session-check bridle-trace-check bridle-gen tools \
-		firmware-test firmware-test-run firmware-test-group-1 firmware-test-group-2 firmware-test-groups-check firmware-test-minimum \
+		firmware-test firmware-test-run firmware-test-group-1 firmware-test-group-2 firmware-test-group-3 firmware-test-group-4 firmware-test-groups-check firmware-test-minimum \
 		unit-test unit-test-asan unit-test-framelog unit-test-noapi py-test host-run host-component-objs clean-host lint test check FORCE \
 		test-compile test-unit \
 		doxygen clean-docs clean-test-cache

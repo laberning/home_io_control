@@ -40,7 +40,7 @@ Two causes account for most reports, and neither is fixed by radio tuning:
 What to try, in order:
 
 1. **Check the advisor codes** in the "Last Pairing Result" sensor, and the WARN lines in the log.
-   `1w_traffic` means a remote's PROG gesture was heard and no device answered. It says nothing
+   `1w_traffic` means a remote's PROG gesture, or an ordinary press that looks the same, was heard and no device answered. It says nothing
    about the device's state on its own; the advisor codes list what to check. `rf_silent` means
    nothing was heard during the attempt. It points at the antenna or the pins only if the rest of
    the log shows no IO-Homecontrol traffic at all. See
@@ -216,7 +216,8 @@ durably reserved, because reusing one is unrecoverable. This is a storage failur
    that it takes an already-enrolled identity off
    ([details](configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller)).
 5. **Wrong burst shape.** A solar or battery receiver sleeps between listening windows and needs
-   the long wake-up copy: set `low_power: true`. Unset `low_power:` sends four short copies for every manufacturer
+   the long wake-up copy: set `low_power: true`. A sign that points to it (issue #279): stop and a change of direction work on the first
+   press, because a moving receiver is awake, while a start from rest takes several presses. Unset `low_power:` sends four short copies for every manufacturer
    ([ADR 0122](adr/0122-an-unset-one-way-low-power-sends-four-short-copies.md)), which a mains-powered receiver obeys and a sleeping one misses. If a battery or solar device stopped obeying after an update and its identity leaves `low_power:` unset, set `low_power: true`: before this default an unset key gave every manufacturer but VELUX the wake-up copy. An awake VELUX receiver ignores a frame that
    arrives behind the long wake-up, so a mains-powered one keeps `low_power:` unset or `false`. The TX line in the log lists the preamble of each copy in milliseconds, for
    example `preamble 515/10/10/10 ms` for the wake-up on the first copy only, and the boot log names

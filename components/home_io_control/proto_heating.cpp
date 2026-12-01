@@ -69,7 +69,8 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .max_value = HEATING_MODE_MAX,
      .refuses = refuses_unwritable_mode,
      .action_value_label = "mode"},
-    // 0x0110 is written by a controller to say someone is there; a Sauter Hekla reports detected presence in it.
+    // 0x0110 is written by a controller to say someone is there; a Sauter Hekla and a Thermor EMOTION
+    // 3 H report detected presence in it.
     {.name = "presence",
      .fn = DeviceRegister::PRESENCE,
      .register_low = 0x10,
@@ -137,7 +138,8 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
     {"central_heating_mode", DeviceRegister::CENTRAL_HEATING_MODE, 0x53, HeatingAccess::READ_ONLY, ValueCodec::BINARY},
     // Read and written on a Sauter Hekla (issue #222): 1 with its occupancy detection on, 0 with it off.
     {"occupancy_detection", DeviceRegister::OCCUPANCY_DETECTION, 0x01, HeatingAccess::READ_WRITE, ValueCodec::BINARY},
-    // Read on two Sauter Tahual radiators, equal to their displays (PR #238), and on an EMOTION 3 H and two Adelis.
+    // Read on two Sauter Tahual radiators, equal to their displays (PR #238), on three Sauter Heklas (issue
+    // #222), a Sauter Alutu, equal to its display (issue #262), two EMOTION 3 H and two Adelis.
     {"energy_total", DeviceRegister::ENERGY_TOTAL, 0x16, HeatingAccess::READ_ONLY, ValueCodec::U16_BE},
     // Read on Atlantic Adelis towel dryers during a boost and a drying run, and with the durations changed on the
     // panel (issue #202): the minutes left of each run, and the duration set for each with the panel's maximum.

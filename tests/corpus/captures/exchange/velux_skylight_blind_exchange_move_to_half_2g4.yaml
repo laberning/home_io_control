@@ -1,0 +1,121 @@
+id: velux_skylight_blind_exchange_move_to_half_2g4
+description: >
+  The hub moves a VELUX skylight blind from fully open to 50 %: an authenticated EXECUTE with main parameter 0x6400 behind the long wake train, whose 0x04 carries the position before the move (0000), four status reads behind short trains while it moves (7.7, 20.4, 30.5 and 40.9 % current, 13, 9, 6 and 3 s to go), and one behind the long train at rest (flags 05, target 6400, current 6434). Each reply comes on the first try. The requests, the 0x3D and the trains are the commanded ones, the replies are received.
+source:
+  device: "The Home IO Control hub, sending as node C0FFEE through a Bridle co-processor (an nRF52840 running Kite 0.10.0), and a VELUX skylight blind D86C56 on 2.4 GHz"
+  captured_with: other
+  firmware: null
+  date: 2026-11-30
+  origin: contributor
+  issue: null
+key: corpus
+phy: io_2g4
+psdu_header: "01 69 6F"
+t_us_stamp: {at: sfd, resolution_us: 1}
+frames:
+  - dir: tx
+    t_us: 510036
+    wake_train: {frames_captured: 510, first_counter: 509, last_counter: 0, first_t_us: 0, last_t_us: 509000}
+    freq: 2425000000
+    hex: "4E 20 D8 6C 56 C0 FF EE 00 01 63 64 00 00 00"
+    crc: absent
+    note: "cmd=EXECUTE(0x00)"
+  - dir: rx
+    t_us: 513335
+    freq: 2425000000
+    hex: "0E 00 C0 FF EE D8 6C 56 3C 93 40 80 B6 3A AF"
+    crc: absent
+    note: "cmd=CHALLENGE_REQ(0x3C)"
+  - dir: tx
+    t_us: 516361
+    freq: 2425000000
+    hex: "0E 20 D8 6C 56 C0 FF EE 3D 1D 07 88 20 D1 0B"
+    crc: absent
+    note: "cmd=CHALLENGE_RESP(0x3D)"
+  - dir: rx
+    t_us: 519375
+    freq: 2425000000
+    hex: "8E 00 C0 FF EE D8 6C 56 04 04 60 00 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04)"
+  - dir: tx
+    t_us: 3598014
+    wake_train: {frames_captured: 8, first_counter: 7, last_counter: 0, first_t_us: 3589978, last_t_us: 3596978}
+    freq: 2475000000
+    hex: "4B 20 D8 6C 56 C0 FF EE 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03)"
+  - dir: rx
+    t_us: 3601776
+    freq: 2475000000
+    hex: "96 00 C0 FF EE D8 6C 56 04 04 60 64 00 0F 55 00 0D C0 FF EE 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04)"
+  - dir: tx
+    t_us: 6666996
+    wake_train: {frames_captured: 8, first_counter: 7, last_counter: 0, first_t_us: 6658960, last_t_us: 6665960}
+    freq: 2425000000
+    hex: "4B 20 D8 6C 56 C0 FF EE 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03)"
+  - dir: rx
+    t_us: 6670490
+    freq: 2425000000
+    hex: "96 00 C0 FF EE D8 6C 56 04 04 60 64 00 27 DB 00 09 C0 FF EE 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04)"
+  - dir: tx
+    t_us: 9733049
+    wake_train: {frames_captured: 8, first_counter: 7, last_counter: 0, first_t_us: 9725013, last_t_us: 9732013}
+    freq: 2475000000
+    hex: "4B 20 D8 6C 56 C0 FF EE 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03)"
+  - dir: rx
+    t_us: 9736377
+    freq: 2475000000
+    hex: "96 00 C0 FF EE D8 6C 56 04 04 60 64 00 3C D7 00 06 C0 FF EE 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04)"
+  - dir: tx
+    t_us: 12789054
+    wake_train: {frames_captured: 8, first_counter: 7, last_counter: 0, first_t_us: 12781018, last_t_us: 12788018}
+    freq: 2475000000
+    hex: "4B 20 D8 6C 56 C0 FF EE 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03)"
+  - dir: rx
+    t_us: 12792930
+    freq: 2475000000
+    hex: "96 00 C0 FF EE D8 6C 56 04 04 60 64 00 51 D2 00 03 C0 FF EE 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04)"
+  - dir: tx
+    t_us: 17342046
+    wake_train: {frames_captured: 510, first_counter: 509, last_counter: 0, first_t_us: 16832010, last_t_us: 17341010}
+    freq: 2425000000
+    hex: "4B 20 D8 6C 56 C0 FF EE 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03)"
+  - dir: rx
+    t_us: 17345406
+    freq: 2425000000
+    hex: "96 00 C0 FF EE D8 6C 56 04 05 60 64 00 64 34 00 01 C0 FF EE 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04)"
+expect:
+  frames:
+    - {cmd: 0x00, start: true, end: false, protocol: 2w}
+    - {cmd: 0x3C, start: false, end: false, protocol: 2w, classification: REQUIRE_AUTH}
+    - {cmd: 0x3D, start: false, end: false, protocol: 2w, hmac_valid: true}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}

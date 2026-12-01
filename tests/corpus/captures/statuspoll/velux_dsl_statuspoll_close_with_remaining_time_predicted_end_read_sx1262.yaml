@@ -1,0 +1,121 @@
+id: velux_dsl_statuspoll_close_with_remaining_time_predicted_end_read_sx1262
+description: >
+  The status polls of a whole close of a VELUX DSL MK04 solar blackout blind, a low-power cover that
+  counts down its remaining time (bytes 15..16 of the 23-byte reply: 16, 13, 10, 7, 4, 1, 0 s). While
+  the blind moves the hub polls every 3 s behind the short preamble (48 bytes); all six polls are
+  answered on the first try. The read at the predicted end, 2 s planned after the report that said 1 s
+  left, leads with the long wake-up preamble (2472 bytes) and is answered on the first try too, by a
+  blind at rest on its target (state 0x05, current = target = 0xC800). Every reply carries battery
+  full (0x60). Issue #57 (@EBME2), logged by the reporter's hub 094567 (Heltec V4.3, IOHOME_FRAME_LOG).
+  The EXECUTE before the polls and its masked challenge exchange are left out. t_ms are from the log
+  line timestamps, relative to the first poll's; the frame log holds its lines back, so they order the
+  frames and show the 3 s cadence but not the air time.
+source:
+  device: "VELUX DSL MK04 solar blackout blind 63E313, paired two-way to the reporter's hub 094567"
+  captured_with: sx1262
+  firmware: null
+  date: 2026-11-30
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/57"
+key: unknown
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 868950000
+    hex: "4B 20 63 E3 13 09 45 67 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03), progress poll, preamble 48 bytes"
+  - dir: rx
+    t_ms: 0
+    freq: 868950000
+    hex: "96 00 09 45 67 63 E3 13 04 04 60 C8 00 1B 67 00 10 09 45 67 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04), moving, current raw 0x1B67, remaining time 16 s, battery full"
+  - dir: tx
+    t_ms: 3068
+    freq: 868950000
+    hex: "4B 20 63 E3 13 09 45 67 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03), progress poll, preamble 48 bytes"
+  - dir: rx
+    t_ms: 3068
+    freq: 868950000
+    hex: "96 00 09 45 67 63 E3 13 04 04 60 C8 00 3D 3E 00 0D 09 45 67 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04), moving, current raw 0x3D3E, remaining time 13 s, battery full"
+  - dir: tx
+    t_ms: 6080
+    freq: 868950000
+    hex: "4B 20 63 E3 13 09 45 67 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03), progress poll, preamble 48 bytes"
+  - dir: rx
+    t_ms: 6088
+    freq: 868950000
+    hex: "96 00 09 45 67 63 E3 13 04 04 60 C8 00 5F 15 00 0A 09 45 67 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04), moving, current raw 0x5F15, remaining time 10 s, battery full"
+  - dir: tx
+    t_ms: 9140
+    freq: 868950000
+    hex: "4B 20 63 E3 13 09 45 67 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03), progress poll, preamble 48 bytes"
+  - dir: rx
+    t_ms: 9151
+    freq: 868950000
+    hex: "96 00 09 45 67 63 E3 13 04 04 60 C8 00 80 EC 00 07 09 45 67 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04), moving, current raw 0x80EC, remaining time 7 s, battery full"
+  - dir: tx
+    t_ms: 12196
+    freq: 868950000
+    hex: "4B 20 63 E3 13 09 45 67 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03), progress poll, preamble 48 bytes"
+  - dir: rx
+    t_ms: 12202
+    freq: 868950000
+    hex: "96 00 09 45 67 63 E3 13 04 04 60 C8 00 A2 C3 00 04 09 45 67 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04), moving, current raw 0xA2C3, remaining time 4 s, battery full"
+  - dir: tx
+    t_ms: 15269
+    freq: 868950000
+    hex: "4B 20 63 E3 13 09 45 67 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03), progress poll, preamble 48 bytes"
+  - dir: rx
+    t_ms: 15278
+    freq: 868950000
+    hex: "96 00 09 45 67 63 E3 13 04 04 60 C8 00 C3 3A 00 01 09 45 67 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04), moving, current raw 0xC33A, remaining time 1 s, battery full"
+  - dir: tx
+    t_ms: 17826
+    freq: 868950000
+    hex: "4B 20 63 E3 13 09 45 67 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03), the read at the predicted end, preamble 2472 bytes"
+  - dir: rx
+    t_ms: 17833
+    freq: 868950000
+    hex: "96 00 09 45 67 63 E3 13 04 05 60 C8 00 C8 00 00 00 09 45 67 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04), at rest (state 0x05) on the target, current raw 0xC800, remaining time 0 s, battery full"
+expect:
+  frames:
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}

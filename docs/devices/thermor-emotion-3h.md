@@ -13,7 +13,7 @@ a LilyGO T3 V1.6.1 (SX1276) in issue #228.
 | Target temperature in `heat` | ✅ Confirmed on the display |
 | Occupancy (`occupancy:` binary sensor) | ✅ Confirmed on both radiators |
 | Energy total (`energy:` sensor) | ⚠️ Experimental — both radiators answer; nobody has compared the value with the display |
-| A target set while the program runs (`auto`, PROG) | ❌ Refused: the write is acknowledged and the register reads back 0 |
+| A target set while the program runs (`auto`) | ⚠️ Partial: taken as a temporary override in an eco period of PROG; refused in a comfort period of PROG and in AUTO, where the write is acknowledged and the register reads back 0 |
 
 ## Onboarding route that worked
 
@@ -44,8 +44,10 @@ The options are on [Heating and climate](../configuration/climate.md); what the 
 
 ## Known quirks
 
-- **Set a target in `heat`.** While the radiator runs its program, in `auto` and in PROG, it
-  refuses a target: the write is acknowledged and the register reads back 0 (issue #228).
+- **Set a target in `heat`.** In AUTO and in a comfort period of PROG the radiator refuses a target:
+  the write is acknowledged and the register reads back 0. In an eco period of PROG it takes the
+  target as a temporary override: the display shows "Dérogation" with the time of the program's next
+  change, and `set_derogated_setpoint` with `0` ends it (issue #228).
 - **Frost protection is 7.0 °C.** A target of 8.0 °C is answered with 7.0 °C, the value the
   radiator keeps. The Cozytouch cannot set 8.0 °C either.
 - **A detection lasts only a short time.** A short visit between two polls of the `occupancy:`
