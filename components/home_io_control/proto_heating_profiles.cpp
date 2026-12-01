@@ -274,8 +274,10 @@ constexpr float TEMPERATURE_VISUAL_MAX_C = 30.0F;  ///< Highest target the card 
 
 /// The programme of a radiator runs while its mode shows as auto, in PROG and in AUTO alike; it has no timed run
 /// on top. The temperature in force is register 0x012A, a target set meanwhile goes to the override register.
-/// \todo Experimental: neither 0x012A nor 0x011D has been read or written on an AGILIA, Hekla or EMOTION 3 H.
-///       Confirm both on a radiator. A heater that answers the read empty keeps the comfort-setpoint write.
+/// A Thermor EMOTION 3 H answers 0x012A and takes a write of 0x011D in an eco period of PROG, not in AUTO or in a
+/// comfort period (issue #228); a Sauter Hekla answers 0x012A and did not take the write in AUTO (issue #222).
+/// A heater that answers the read empty keeps the comfort-setpoint write.
+/// \todo Experimental: confirm both registers on an AGILIA, and the override on a Hekla in an eco period.
 constexpr HeatingProgrammePeriod SETPOINT_HEATER_PROGRAMME_PERIOD = {
     .in_force_fn = DeviceRegister::TEMPERATURE_IN_FORCE,
     .derogation_fn = DeviceRegister::DEROGATED_SETPOINT,

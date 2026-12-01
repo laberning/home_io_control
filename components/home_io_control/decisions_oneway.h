@@ -143,6 +143,11 @@ inline bool defer_background_poll_for_1w_activity(bool next_op_is_background, ui
 /// invisible to the advisor purely because of when the discovery telemetry window happened to
 /// open — see PairingTelemetry::record_recent_one_way_sighting().
 ///
+/// The shape is not proof of a pairing gesture: 0x20 to the broadcast address is also what some ordinary presses
+/// send, such as the My press of a Somfy Smoove (corpus `somfy_smoove_oneway_favorite_sx1276`), its short press
+/// (corpus `somfy_smoove_oneway_short_press_on_air`) and the UP press of a VELUX 3UR B01 (corpus
+/// `velux_3ur_b01_oneway_up_write_private_sx1262`).
+///
 /// @param oneway CTRL0 1W-protocol bit.
 /// @param dst    Frame destination node ID.
 /// @param cmd    Frame command byte.

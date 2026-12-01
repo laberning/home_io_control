@@ -83,27 +83,29 @@ enum class DeviceFeature : uint8_t {
   /// empty: register 0x0101 switches the detection on (1) or off (0) and register 0x0110 reports whether it
   /// sees someone (proto_heating.h). Gates the climate entry's `occupancy_detection:` switch and
   /// `occupancy:` binary sensor.
-  /// \todo Experimental except on the Sauter Hekla (issue #222): confirm on an AGILIA IO and an EMOTION 3 H
-  ///       that they answer both registers.
+  /// \todo Experimental except on the Sauter Hekla (issue #222): an EMOTION 3 H reports presence in 0x0110
+  ///       (issue #228), 0x0101 is untried there; confirm on an AGILIA IO that it answers both registers.
   OCCUPANCY,
   /// A heater that counts the energy it has used, in whole kilowatt-hours, in register 0x0116
   /// (proto_heating.h). Gates the climate entry's `energy:` sensor.
-  /// \todo Experimental except on the Sauter Tahual (PR #238): compare with the display on an EMOTION 3 H and an
-  ///       Adelis, which answer the register, and check that a Hekla answers it.
+  /// \todo Experimental except on the Sauter Tahual (PR #238), Hekla (issue #222) and Alutu (issue #262): compare
+  ///       with the display on an EMOTION 3 H, an Adelis and a Symphonik, which answer the register.
   ENERGY_METER,
   /// A towel dryer whose boost and drying runs the hub can show: the minutes left of the running run
   /// (registers 0x013A and 0x013C) and the durations set for them (0x013B and 0x013D, proto_heating.h). Gates the
   /// climate entry's `remaining_time:`, `boost_duration:` and `drying_duration:` sensors.
-  /// \todo Experimental: read on Atlantic Adelis units (issue #202); confirm on a second model and check
-  ///       that a dryer without the registers answers them empty.
+  /// Read on Atlantic Adelis units (issue #202), a Sauter Alutu (issue #262) and, the durations, a Thermor Symphonik
+  /// (issue #263).
+  /// \todo Check that a dryer without the registers answers them empty.
   RUN_TIMERS,
   /// A heater whose status reply reports the heating level it applies now (comfort, eco, frost protection, ...):
   /// a plain heater, which is commanded with levels, and a towel dryer, whose programme the hub follows through the
   /// level. Set exactly on the kinds whose heating profile reports a level (device_types_table_test.cpp). Gates the
   /// climate entry's `heating_level:` text sensor; the hub reads no level from a radiator or a heater with a light,
   /// and a pilot-wire interface's status carries none, so the key is rejected there.
-  /// \todo Experimental on a towel dryer: its status read is captured on one unit in comfort, eco and boost, not yet
-  ///       during a drying run or a temporary override.
+  /// \todo Experimental on a towel dryer: its status read is captured on one unit in comfort, eco and boost. That the
+  ///       level is eco during a drying run in an eco period and stays as it was during a temporary override is
+  ///       reported for that unit (issue #202); confirm on a second one.
   REPORTS_HEATING_LEVEL,
   /// A device kind that answers no status read: a device that keeps its values in data objects and has no state to
   /// poll for. The hub never arms or queues a status poll for it (the request after boot, a refresh, a poll

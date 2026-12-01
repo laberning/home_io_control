@@ -119,8 +119,8 @@ static constexpr uint32_t STOP_SETTLE_POLL_CAP_MS = 1000;
 /// The aim, the dropped progress read and the final-position read at count + 1 s are confirmed on a
 /// Somfy Sunea io awning
 /// (tests/corpus/captures/statuspoll/somfy_awning_statuspoll_close_with_remaining_time_predicted_end_read_sx1262.yaml).
-/// \todo Experimental: a battery-powered cover's read at the end of its count has not run on one
-///       (ADR 0076).
+/// On a low-power cover the read at the end of the count is confirmed on a VELUX DSL solar blind
+/// (tests/corpus/captures/statuspoll/velux_dsl_statuspoll_close_with_remaining_time_predicted_end_read_sx1262.yaml).
 /// @{
 /// The predicted-end read is aimed this long after the remaining time has run out. The motor takes up
 /// to about a second after its count reaches zero to stop and switch its load.

@@ -15,7 +15,7 @@ stalls, and one motor has refused two-way altogether.
 |---|---|
 | Open, close, stop | ✅ Confirmed |
 | Position feedback | ✅ Confirmed |
-| Mains motor without `low_power:` | ✅ Confirmed on seven RS100 IO |
+| Mains motor without `low_power:` | ✅ Confirmed on eight RS100 IO |
 | Stored My position | ✅ Read and written on five mains motors |
 | Discover & Pair | ⚠️ Partial — often first try; the key exchange can stall and need a retry |
 | Status poll while driven by another hub | 🔍 Captured, from a KIG 300 installation |

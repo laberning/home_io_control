@@ -234,9 +234,12 @@ Each code names what the hub overheard and what to do about it.
 
 A 1W remote was seen performing 1W pairing (a broadcast to `00003F` with a 1W pairing command
 byte). The broadcast does not identify a target, so this fires on any 1W pairing gesture in range.
+Some ordinary presses use the same command byte, such as the My press of a Somfy Smoove or UP on a
+VELUX 3UR B01, so a press on such a remote fires it as well.
 
-A remote's PROG gesture was heard, and no device answered. That shows a gesture happened, **not**
-what state the device is in: the same frames have come just before a successful pairing, too.
+A remote's PROG gesture, or such a press, was heard, and no device answered. That shows a remote
+was used, **not** what state the device is in: the same frames have come just before a successful
+pairing, too.
 Check in order:
 
 1. If a **two-way** hub already controls the device (a TaHoma, KLF 200, KLR 200, KIG 300, and
