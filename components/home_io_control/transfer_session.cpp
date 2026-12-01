@@ -43,7 +43,8 @@ bool TransferSession::next_request(const uint8_t *own, const uint8_t *dst, bool 
   switch (this->phase_) {
     case Phase::OPEN: {
       const TransferObject &object = this->recipe_->opens[this->step_].object;
-      if (!create_transfer_open(request, own, dst, object, this->offset_, low_power, this->allowlist_)) {
+      if (!transfer_recipe_allows_offset(*this->recipe_, this->offset_) ||
+          !create_transfer_open(request, own, dst, object, this->offset_, low_power, this->allowlist_)) {
         this->finish_(TransferOutcome::REFUSED);
         return false;
       }

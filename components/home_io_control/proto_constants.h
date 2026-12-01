@@ -382,21 +382,21 @@ static constexpr TransferOpenStep TRANSFER_PROBE_STEPS[] = {
 /// Number of one-step recipes in TRANSFER_RECIPES that TRANSFER_PROBE_STEPS gives rise to.
 static constexpr size_t TRANSFER_PROBE_RECIPE_COUNT = std::size(TRANSFER_PROBE_STEPS);
 
-/// @name Atlantic heat pump data objects (node type 0x16, subtype 1)
+/// @name Atlantic heat pump and boiler data objects (node type 0x16, subtypes 1 and 2)
 /// Seen on air between a TaHoma Switch and an Atlantic Alfea Duo Extensa A.I. (issue #244).
 /// @{
-/// Object class of the heat pump's data objects. The TaHoma opens both objects below with this class.
+/// Object class of these data objects. The TaHoma opens both objects below with this class.
 static constexpr uint8_t TRANSFER_OBJECT_CLASS_ATLANTIC = 0x0C;
 /// Opened first at every offset and answered empty (status accepted, length 0): 91 of the TaHoma's 96 captured
 /// opens and every open of the hub's own. It only prepares the open of TRANSFER_OBJECT_ATLANTIC_DATA. What it is for
 /// is unknown: the TaHoma sends it, so the recipe does too.
 static constexpr uint16_t TRANSFER_OBJECT_ATLANTIC_PREPARE = 0x1001;
-/// The heat pump's entry table, opened at the offset of one entry; the answer is that entry, for example
+/// The appliance's entry table, opened at the offset of one entry; the answer is that entry, for example
 /// `80 24 AC` (a marker byte, then 9388 kWh big-endian) at offset 0x0025.
 static constexpr uint16_t TRANSFER_OBJECT_ATLANTIC_DATA = 0x1002;
 /// @}
 
-/// @brief The opens of an Atlantic heat pump entry read: the empty prepare open, then the data open (issue #244).
+/// @brief The opens of an Atlantic entry read: the empty prepare open, then the data open (issue #244).
 static constexpr TransferOpenStep TRANSFER_ATLANTIC_STEPS[] = {
     {{TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_PREPARE}, /*expect_empty=*/true},
     {{TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_DATA}},
@@ -411,8 +411,13 @@ static constexpr uint16_t TRANSFER_ATLANTIC_OFFSETS[] = {
     0x013F, 0x0140, 0x0141, 0x0142, 0x0143, 0x0154, 0x0171, 0x0172, 0x0173, 0x0175, 0x0177, 0x0178,
     0x0189, 0x019B, 0x019F, 0x01A6, 0x01BB, 0x01CC, 0x01DD, 0x02D8, 0x02DA, 0x02DD, 0x03C2};
 
+/// @brief The offsets that an Atlantic boiler's readings are read from, ascending.
+static constexpr uint16_t TRANSFER_BOILER_OFFSETS[] = {0x0089, 0x009A, 0x00F1, 0x0104, 0x018A};
+
 /// Row of TRANSFER_RECIPES that reads an Atlantic heat pump entry; also its `read_object` probe index.
 static constexpr uint8_t TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP = TRANSFER_PROBE_RECIPE_COUNT;
+/// Row of TRANSFER_RECIPES that reads an Atlantic boiler entry; also its `read_object` probe index.
+static constexpr uint8_t TRANSFER_RECIPE_ATLANTIC_BOILER = TRANSFER_PROBE_RECIPE_COUNT + 1;
 
 namespace transfer_detail {
 /// One recipe per step of @p steps: that single open, offset 0, the probe's size cap, no retry.
@@ -438,12 +443,19 @@ consteval std::array<TransferRecipe, N + M> probe_rows_then(const TransferOpenSt
 }  // namespace transfer_detail
 
 /// @brief The recipes for scheduled reads, appended behind the probe rows; append only, never reorder.
-static constexpr std::array<TransferRecipe, 1> TRANSFER_APPENDED_RECIPES = {{
+static constexpr std::array<TransferRecipe, 2> TRANSFER_APPENDED_RECIPES = {{
     // Row TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP: one entry, 3 bytes in the captures, so a single block is enough.
     // About one in three of the TaHoma's data opens carried no data (94 of 249) on the capturing installation, so
     // an empty answer is tried once more from the prepare open.
     {.opens = TRANSFER_ATLANTIC_STEPS,
      .offsets = TRANSFER_ATLANTIC_OFFSETS,
+     .max_bytes = TRANSFER_BLOCK_SIZE,
+     .retry_empty_open = true},
+    // Row TRANSFER_RECIPE_ATLANTIC_BOILER: the appliance answers a data open sent less than 400 ms after the prepare
+    // open with a length of 0xFFFF, which TRANSFER_STEP_GAP_MS (650 ms) avoids. The two rows name the same objects,
+    // so create_transfer_open() accepts either row's offsets on both appliances.
+    {.opens = TRANSFER_ATLANTIC_STEPS,
+     .offsets = TRANSFER_BOILER_OFFSETS,
      .max_bytes = TRANSFER_BLOCK_SIZE,
      .retry_empty_open = true},
 }};
@@ -455,7 +467,7 @@ static constexpr std::array<TransferRecipe, 1> TRANSFER_APPENDED_RECIPES = {{
 /// probe index is the row. create_transfer_open() refuses any class, id and offset that no row names.
 static constexpr std::array<TransferRecipe, TRANSFER_PROBE_RECIPE_COUNT + TRANSFER_APPENDED_RECIPES.size()>
     TRANSFER_RECIPES = transfer_detail::probe_rows_then(TRANSFER_PROBE_STEPS, TRANSFER_APPENDED_RECIPES);
-static_assert(TRANSFER_RECIPES.size() > TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP);
+static_assert(TRANSFER_RECIPES.size() > TRANSFER_RECIPE_ATLANTIC_BOILER);
 
 // Device info commands
 static constexpr uint8_t CMD_GET_NAME = 0x50;       ///< Request device name

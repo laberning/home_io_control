@@ -568,11 +568,38 @@ TEST(ProtoCommandsProbeBuilders, AtlanticHeatPumpOpensMatchTheCapturedTahomaPayl
   EXPECT_EQ(0, std::memcmp(frame.data, data, sizeof(data)));
 }
 
-TEST(ProtoCommandsProbeBuilders, AtlanticHeatPumpOpenRefusesAnOffsetNotSeenOnAir) {
+TEST(ProtoCommandsProbeBuilders, AtlanticBoilerRecipeOpensTheSameObjectsAtItsOwnOffsets) {
+  ASSERT_EQ(TRANSFER_RECIPE_ATLANTIC_BOILER, 31u) << "the row behind the heat pump's";
+  const TransferRecipe &recipe = TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_BOILER];
+  EXPECT_EQ(recipe.opens.data(), TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP].opens.data())
+      << "the same two opens as the heat pump's";
+  EXPECT_EQ(recipe.max_bytes, TRANSFER_BLOCK_SIZE) << "a table entry is 2 or 3 bytes";
+  EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x018A)) << "zone temperature";
+  EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x0104)) << "hot-water target";
+  EXPECT_FALSE(transfer_recipe_allows_offset(recipe, 0x0189)) << "the table, not its entry";
+  EXPECT_FALSE(transfer_recipe_allows_offset(recipe, 0x0023)) << "a heat pump offset";
+  EXPECT_TRUE(std::ranges::is_sorted(recipe.offsets));
+  EXPECT_EQ(std::ranges::adjacent_find(recipe.offsets), recipe.offsets.end()) << "no offset twice";
+}
+
+TEST(ProtoCommandsProbeBuilders, AtlanticBoilerOpensMatchTheCapturedPayload) {
+  const TransferRecipe &recipe = TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_BOILER];
+  const uint8_t prepare[TRANSFER_OPEN_DATA_SIZE] = {0x08, 0x0C, 0x00, 0x10, 0x01, 0x01, 0x8A, 0x00, 0x00};
+  const uint8_t data[TRANSFER_OPEN_DATA_SIZE] = {0x08, 0x0C, 0x00, 0x10, 0x02, 0x01, 0x8A, 0x00, 0x00};
+  IoFrame frame{};
+  ASSERT_TRUE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, recipe.opens[0].object, 0x018A, false));
+  ASSERT_EQ(frame.data_len, TRANSFER_OPEN_DATA_SIZE);
+  EXPECT_EQ(0, std::memcmp(frame.data, prepare, sizeof(prepare)));
+  ASSERT_TRUE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, recipe.opens[1].object, 0x018A, false));
+  ASSERT_EQ(frame.data_len, TRANSFER_OPEN_DATA_SIZE);
+  EXPECT_EQ(0, std::memcmp(frame.data, data, sizeof(data)));
+}
+
+TEST(ProtoCommandsProbeBuilders, AtlanticOpenRefusesAnOffsetNotSeenOnAir) {
   IoFrame frame{};
   const TransferRecipe &recipe = TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP];
   for (const TransferOpenStep &step : recipe.opens)
-    for (uint16_t offset : {0x0000, 0x0005, 0x0022, 0x0024, 0x018A, 0xFFFF}) {
+    for (uint16_t offset : {0x0000, 0x0005, 0x0022, 0x0024, 0x0090, 0xFFFF}) {
       EXPECT_FALSE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, step.object, offset, false))
           << std::hex << step.object.id << " @" << offset;
     }

@@ -509,6 +509,22 @@ TEST(TransferSession, ReplaysTheCapturedAtlanticHeatPumpOutdoorTemperatureRead) 
   EXPECT_FLOAT_EQ(*value, 11.9F);
 }
 
+TEST(TransferSession, RefusesOffsetsThatBelongOnlyToAnotherRecipeWithTheSameOpens) {
+  // The heat pump and boiler rows share TRANSFER_ATLANTIC_STEPS, so create_transfer_open() takes either row's offsets.
+  {
+    TransferSession session(TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP], 0x018A);
+    EXPECT_TRUE(next(session).empty());
+    EXPECT_TRUE(session.done());
+    EXPECT_EQ(session.outcome(), TransferOutcome::REFUSED);
+  }
+  {
+    TransferSession session(TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_BOILER], 0x0023);
+    EXPECT_TRUE(next(session).empty());
+    EXPECT_TRUE(session.done());
+    EXPECT_EQ(session.outcome(), TransferOutcome::REFUSED);
+  }
+}
+
 TEST(TransferSession, OutcomesHaveNames) {
   for (const TransferOutcome outcome :
        {TransferOutcome::READ, TransferOutcome::EMPTY, TransferOutcome::DECLINED, TransferOutcome::NO_SUCH_OBJECT,

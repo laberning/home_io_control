@@ -59,7 +59,7 @@ enum class TransferOutcome : uint8_t {
 class TransferSession {
  public:
   /// @param recipe The recipe to follow; its opens must not be empty.
-  /// @param offset The offset to open every step at; the open builder refuses one the recipe does not allow.
+  /// @param offset The offset to open every step at. The session refuses one the recipe does not list.
   /// @param allowlist What create_transfer_open() accepts. Production code leaves the default, TRANSFER_RECIPES; a
   ///        test passes the table its recipe is in.
   TransferSession(const TransferRecipe &recipe, uint16_t offset,
