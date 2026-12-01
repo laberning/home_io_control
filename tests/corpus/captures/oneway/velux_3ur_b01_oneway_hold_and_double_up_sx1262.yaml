@@ -1,0 +1,32 @@
+id: velux_3ur_b01_oneway_hold_and_double_up_sx1262
+description: >
+  The VELUX 3UR B01 WW remote (node D23602) on a Heemol LoRa V3 (SX1262): UP held and released,
+  then UP pressed twice 0.59 s apart, then STOP. The held UP sends WRITE_PRIVATE 01 0E 03 on press
+  and an EXECUTE STOP on release, 1.25 s later, with the next sequence; nothing is sent while the
+  button is held. The two quick UP presses carry their own sequences (01 71, 01 72). Sequences run
+  01 6F to 01 73. One copy of each press is kept (each arrived three or four times).
+source:
+  device: "VELUX 3UR B01 WW remote (type 860963), not paired"
+  captured_with: sx1262
+  firmware: null
+  date: 2026-11-30
+  origin: contributor
+key: unknown
+frames:
+  - {dir: rx, t_ms: 0, freq: 868950000, crc: absent, note: "UP held: press, sequence 01 6F",
+     hex: "F3 00 00 00 3F D2 36 02 20 01 0E 03 01 6F 26 5B 9C A8 0A CB"}
+  - {dir: rx, t_ms: 1251, freq: 868950000, crc: absent, note: "UP held: release sends STOP, sequence 01 70",
+     hex: "F6 00 00 00 3F D2 36 02 00 01 61 D2 00 00 00 01 70 DC E2 B3 C6 83 78"}
+  - {dir: rx, t_ms: 2957, freq: 868950000, crc: absent, note: "UP double press 1, sequence 01 71",
+     hex: "F3 00 00 00 3F D2 36 02 20 01 0E 03 01 71 95 27 6F CB 31 D7"}
+  - {dir: rx, t_ms: 3543, freq: 868950000, crc: absent, note: "UP double press 2, 0.59 s later, sequence 01 72",
+     hex: "F3 00 00 00 3F D2 36 02 20 01 0E 03 01 72 3F B3 E9 47 5A 99"}
+  - {dir: rx, t_ms: 4994, freq: 868950000, crc: absent, note: "STOP, sequence 01 73",
+     hex: "F6 00 00 00 3F D2 36 02 00 01 61 D2 00 00 00 01 73 F1 52 C8 A3 A2 6B"}
+expect:
+  frames:
+    - {cmd: 0x20, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x20, start: true, end: true, protocol: 1w}
+    - {cmd: 0x20, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}

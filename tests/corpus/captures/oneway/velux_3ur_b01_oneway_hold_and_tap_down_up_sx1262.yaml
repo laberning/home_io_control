@@ -1,0 +1,36 @@
+id: velux_3ur_b01_oneway_hold_and_tap_down_up_sx1262
+description: >
+  The VELUX 3UR B01 WW remote (node D23602) on a Heemol LoRa V3 (SX1262), driving two roller
+  blinds through Home Assistant: DOWN held 2.9 s, DOWN tapped, UP held 5.3 s, UP tapped. A held
+  button sends its command on press and an EXECUTE STOP on release, for DOWN (EXECUTE CLOSE) and
+  UP (WRITE_PRIVATE 01 0E 03) alike and whatever the hold time; a tap sends the command only. The
+  blinds stopped part-way after each hold and travelled fully after each tap. Sequences run 01 74
+  to 01 79. One copy of each press is kept.
+source:
+  device: "VELUX 3UR B01 WW remote (type 860963), not paired"
+  captured_with: sx1262
+  firmware: null
+  date: 2026-11-30
+  origin: contributor
+key: unknown
+frames:
+  - {dir: rx, t_ms: 0, freq: 868950000, crc: absent, note: "DOWN held: press, sequence 01 74",
+     hex: "F6 00 00 00 3F D2 36 02 00 01 61 C8 00 00 00 01 74 61 2B E6 2A E8 2D"}
+  - {dir: rx, t_ms: 2973, freq: 868950000, crc: absent, note: "DOWN held: release sends STOP, sequence 01 75",
+     hex: "F6 00 00 00 3F D2 36 02 00 01 61 D2 00 00 00 01 75 9B 09 5F C3 A8 B5"}
+  - {dir: rx, t_ms: 9875, freq: 868950000, crc: absent, note: "DOWN tapped, sequence 01 76",
+     hex: "F6 00 00 00 3F D2 36 02 00 01 61 C8 00 00 00 01 76 9F 2F F4 93 1F 19"}
+  - {dir: rx, t_ms: 32907, freq: 868950000, crc: absent, note: "UP held: press, sequence 01 77",
+     hex: "F3 00 00 00 3F D2 36 02 20 01 0E 03 01 77 B4 3A FD 25 74 91"}
+  - {dir: rx, t_ms: 38212, freq: 868950000, crc: absent, note: "UP held: release sends STOP, sequence 01 78",
+     hex: "F6 00 00 00 3F D2 36 02 00 01 61 D2 00 00 00 01 78 9F 5D 30 36 6B 32"}
+  - {dir: rx, t_ms: 41599, freq: 868950000, crc: absent, note: "UP tapped, sequence 01 79",
+     hex: "F3 00 00 00 3F D2 36 02 20 01 0E 03 01 79 AE 75 C5 EF C9 74"}
+expect:
+  frames:
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x20, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x20, start: true, end: true, protocol: 1w}

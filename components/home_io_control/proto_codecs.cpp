@@ -401,6 +401,12 @@ static void decode_1w_mode_switch(const IoFrame &frame, OneWayFrameInfo &info) {
   }
 }
 
+static bool is_velux_private_open(const IoFrame &frame) {
+  constexpr uint8_t trailer = ONEWAY_SEQUENCE_SIZE + HMAC_SIZE;
+  return frame.cmd == CMD_WRITE_PRIVATE && frame.data_len == ONEWAY_VELUX_PRIVATE_OPEN_PARAMS_SIZE + trailer &&
+         memcmp(frame.data, ONEWAY_VELUX_PRIVATE_OPEN_PARAMS, ONEWAY_VELUX_PRIVATE_OPEN_PARAMS_SIZE) == 0;
+}
+
 OneWayFrameInfo decode_1w_frame(const IoFrame &frame) {
   OneWayFrameInfo info{};
   memcpy(info.src, frame.src, NODE_ID_SIZE);
@@ -411,7 +417,7 @@ OneWayFrameInfo decode_1w_frame(const IoFrame &frame) {
 
   // CMD 0x00 (execute) and 0x01 (activate mode) share the same initial payload layout:
   // originator(1) + ACEI(1) + main[2]. CMD 0x20 (write private) has a different layout
-  // (register-based) and is not decoded here.
+  // (register-based) and is not decoded here, except the VELUX private open below.
   if ((frame.cmd == CMD_EXECUTE || frame.cmd == CMD_ACTIVATE_MODE) && frame.data_len >= ONEWAY_EXECUTE_MIN_DATA_LEN) {
     info.has_intent = true;
     info.originator = frame.data[0];
@@ -419,12 +425,21 @@ OneWayFrameInfo decode_1w_frame(const IoFrame &frame) {
     info.main0 = frame.data[2];
     info.main1 = frame.data[3];
     decode_1w_main_intent(frame.data[2], frame.data[3], info.intent, sizeof(info.intent));
+  } else if (is_velux_private_open(frame)) {
+    // No ACEI or main parameter on the wire: decode it as the EXECUTE OPEN this remote would send.
+    info.has_intent = true;
+    info.originator = frame.data[0];
+    info.acei_level = ACEI_LEVEL_USER_DEFAULT;
+    info.main0 = 0;
+    info.main1 = 0;
+    decode_1w_main_intent(info.main0, info.main1, info.intent, sizeof(info.intent));
   }
 
   // The execute payload ends with sequence(2) + MAC(6) behind a parameter block whose length varies by
   // sender, so the sequence is located from the end.
   constexpr uint8_t trailer = ONEWAY_SEQUENCE_SIZE + HMAC_SIZE;
-  if (frame.cmd == CMD_EXECUTE && frame.data_len >= ONEWAY_EXECUTE_MIN_DATA_LEN + trailer) {
+  if ((frame.cmd == CMD_EXECUTE && frame.data_len >= ONEWAY_EXECUTE_MIN_DATA_LEN + trailer) ||
+      is_velux_private_open(frame)) {
     const uint8_t at = frame.data_len - trailer;
     info.has_sequence = true;
     info.sequence = static_cast<uint16_t>((frame.data[at] << BITS_PER_BYTE) | frame.data[at + 1]);

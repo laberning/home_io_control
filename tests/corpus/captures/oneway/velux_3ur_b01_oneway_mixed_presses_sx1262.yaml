@@ -1,0 +1,44 @@
+id: velux_3ur_b01_oneway_mixed_presses_sx1262
+description: >
+  Nine consecutive presses of the VELUX 3UR B01 WW remote (node D23602) on a Heemol LoRa V3
+  (SX1262): DOWN, STOP, UP, STOP, UP, DOWN, UP, STOP, UP. DOWN and STOP are EXECUTE CLOSE and
+  STOP, UP is WRITE_PRIVATE 01 0E 03, and the rolling sequence runs 01 66 to 01 6E without a gap
+  across both commands. The UP at 18.2 s and the STOP at 18.9 s are 0.65 s apart. One copy of
+  each press is kept (each arrived four times).
+source:
+  device: "VELUX 3UR B01 WW remote (type 860963), not paired"
+  captured_with: sx1262
+  firmware: null
+  date: 2026-11-30
+  origin: contributor
+key: unknown
+frames:
+  - {dir: rx, t_ms: 0, freq: 868950000, crc: absent, note: "DOWN, sequence 01 66",
+     hex: "F6 00 00 00 3F D2 36 02 00 01 61 C8 00 00 00 01 66 7A CD 54 1C 3A BA"}
+  - {dir: rx, t_ms: 3782, freq: 868950000, crc: absent, note: "STOP, sequence 01 67",
+     hex: "F6 00 00 00 3F D2 36 02 00 01 61 D2 00 00 00 01 67 87 0E 74 0B 51 DE"}
+  - {dir: rx, t_ms: 5644, freq: 868950000, crc: absent, note: "UP, sequence 01 68",
+     hex: "F3 00 00 00 3F D2 36 02 20 01 0E 03 01 68 6F 5E DA 14 00 83"}
+  - {dir: rx, t_ms: 8172, freq: 868950000, crc: absent, note: "STOP, sequence 01 69",
+     hex: "F6 00 00 00 3F D2 36 02 00 01 61 D2 00 00 00 01 69 87 29 BF D3 85 25"}
+  - {dir: rx, t_ms: 12927, freq: 868950000, crc: absent, note: "UP, sequence 01 6A",
+     hex: "F3 00 00 00 3F D2 36 02 20 01 0E 03 01 6A 38 89 25 ED E7 F0"}
+  - {dir: rx, t_ms: 18061, freq: 868950000, crc: absent, note: "DOWN, sequence 01 6B",
+     hex: "F6 00 00 00 3F D2 36 02 00 01 61 C8 00 00 00 01 6B 73 20 A7 E2 39 EC"}
+  - {dir: rx, t_ms: 21232, freq: 868950000, crc: absent, note: "UP, sequence 01 6C",
+     hex: "F3 00 00 00 3F D2 36 02 20 01 0E 03 01 6C 10 8F 5C 26 8B DA"}
+  - {dir: rx, t_ms: 21881, freq: 868950000, crc: absent, note: "STOP 0.65 s after UP, sequence 01 6D",
+     hex: "F6 00 00 00 3F D2 36 02 00 01 61 D2 00 00 00 01 6D F1 1F 52 B7 60 8E"}
+  - {dir: rx, t_ms: 26702, freq: 868950000, crc: absent, note: "UP, sequence 01 6E",
+     hex: "F3 00 00 00 3F D2 36 02 20 01 0E 03 01 6E AE 52 F6 FD 33 76"}
+expect:
+  frames:
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x20, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x20, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x20, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x20, start: true, end: true, protocol: 1w}
