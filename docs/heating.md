@@ -116,8 +116,8 @@ The display words below are the AGILIA IO's, from its
 | Radiator display | Mode | Preset | What a target sets |
 |---|---|---|---|
 | BASIC: holds the set temperature, smart functions off | `heat` | | The comfort temperature |
-| PROG: follows the radiator's weekly program | `auto` | `Program` | A temporary override (experimental; the EMOTION 3 H takes it in an eco period only) |
-| AUTO: learns when the room is used and adjusts the temperature | `auto` | `Auto` | A temporary override (experimental; refused on an EMOTION 3 H and a Sauter Hekla) |
+| PROG: follows the radiator's weekly program | `auto` | `Program` | In a comfort period the comfort temperature, in an eco period a temporary override (experimental: the split follows the EMOTION 3 H's results) |
+| AUTO: learns when the room is used and adjusts the temperature | `auto` | `Auto` | The comfort temperature (experimental; the radiator refuses an override in AUTO) |
 | Off | `off` | | The comfort temperature |
 
 - Select `Program` or `Auto` to switch between the two automatic modes. Selecting `auto` on the card
@@ -141,14 +141,15 @@ three AGILIA IO radiators, each read back (issue #165). The target and the room 
 confirmed on a Sauter Hekla (issue #222) and the target on a Thermor EMOTION 3 H (issue #228). On the
 EMOTION 3 H the temperature in force reads correctly (register `0x012A`: the comfort temperature in
 AUTO, the eco temperature in an eco period of PROG). It takes the temporary override in an eco period
-of PROG, and `0` ends it. It refuses the override in AUTO and in a comfort period of PROG: the write
-is acknowledged and the register reads back 0, the card keeps the value in force and the log has a
-warning. There a target changes nothing: change the comfort temperature in `heat` and switch back to `auto`.
-The override is experimental on the AGILIA IO and the Sauter Hekla. A Hekla in AUTO refused it
-(issue #222) and its eco period in PROG has not been tried; on an AGILIA IO the two registers have not
-been read. A radiator without them keeps writing the comfort temperature in every mode. If you run
-one of these in `auto`, please [open an issue](https://github.com/laberning/home_io_control/issues)
-with what the card does after a target.
+of PROG, and `0` ends it. It refuses the override in AUTO and in a comfort period of PROG, so the hub
+writes the comfort temperature there; see
+[A target set while the heater's program runs](#a-target-set-while-the-heaters-program-runs). That
+rule follows the EMOTION 3 H's results and is experimental on every radiator until one confirms it. A
+Hekla in AUTO refused the override (issue #222) and its eco period in PROG has not been tried; on an
+AGILIA IO the registers have not been read. A radiator without the temperature in force keeps writing
+the comfort temperature in every mode. If you run one of these in `auto`, please
+[open an issue](https://github.com/laberning/home_io_control/issues) with what the card does after a
+target.
 
 ## Towel dryers
 
@@ -277,7 +278,7 @@ check it.
 
 ## A target set while the heater's program runs
 
-*Confirmed on a towel dryer (issue #202) and, in an eco period, on a Thermor EMOTION 3 H radiator (issue #228); both refuse the override in a comfort period. Experimental on other heaters.*
+*Both a towel dryer (issue #202) and a Thermor EMOTION 3 H radiator (issue #228) refuse the override in a comfort period. The towel dryer's rule is confirmed; the radiator's rule follows the EMOTION 3 H's results and is experimental until it runs on one, and on other radiators.*
 
 A heater with its own weekly program shows `auto` while that program runs: PROG on a towel dryer,
 PROG and AUTO on a radiator with a setpoint. A target you set then is a temporary override of the
@@ -286,13 +287,17 @@ program. *Dérogation* is the French word for such an exception, which is where 
 
 - **While the program runs** a target is written to the heater's override register (`0x011D`) and
   read back. If the heater takes it, it holds until the program's next change. The program's comfort
-  temperature is not touched. A towel dryer does this in an eco period only; see the next item.
-- **A towel dryer in a comfort period** ignores the override, as its own panel changes the comfort
-  temperature there. So a target you set while the dryer's program is in a comfort period is written
+  temperature is not touched. A towel dryer and a radiator do this in an eco period only; see the
+  next item.
+- **A towel dryer or a radiator in a comfort period** ignores the override, as its own panel changes the
+  comfort temperature there. So a target you set while the program is in a comfort period is written
   as the new comfort temperature, and it stays until you change it again. The same gesture is
-  temporary in an eco period and lasting in a comfort period. The hub asks the dryer for its level
-  just before the write to know which period it is in. During a boost or a drying run the target is
-  the comfort temperature too.
+  temporary in an eco period and lasting in a comfort period. The hub works out the period just before
+  the write. A towel dryer reports it as its level. A radiator does not, so the hub reads its override,
+  its temperature in force and its comfort temperature: a running override or a temperature in force
+  below the comfort temperature is an eco period, a temperature in force equal to it is a comfort
+  period. AUTO counts as a comfort period, which is what both radiators showed there. During a boost
+  or a drying run the target is the comfort temperature too.
 - **In `heat`** a target is the comfort temperature, as on the heater's own display. So is a target
   set while a towel dryer runs a boost or a drying run on top of its program.
 - **The card's target in `auto`** is the temperature the heater holds right now, read at every poll
@@ -304,11 +309,12 @@ program. *Dérogation* is the French word for such an exception, which is where 
   panel, or a boost or drying run ends on its timer. So before it writes, the hub reads the heater's
   mode and, on a towel dryer in its program, whether a boost or drying run is on top. While the
   program runs and the heater has not reported a temperature in force since the restart, the hub
-  reads that too. A towel dryer in its program is then asked for its level, which tells a comfort
-  from an eco period. The card shows what these reads found. Presets and mode changes are sent
-  without a read.
-- **If the heater does not answer these reads**, or a towel dryer in its program gives no comfort or
-  eco level, the hub changes nothing and logs a warning with the device id. The target in Home
+  reads that too. A towel dryer in its program is then asked for its level, and a radiator for its
+  override, temperature in force and comfort temperature, which tell a comfort from an eco period. The
+  card shows what these reads found. Presets and mode changes are sent without a read.
+- **If the heater does not answer these reads**, a towel dryer in its program gives no comfort or
+  eco level, or a radiator's values fit neither period (a temperature in force above the comfort
+  temperature), the hub changes nothing and logs a warning with the device id. The target in Home
   Assistant stays the previous one, although an open card can show your value until you open it
   again. Set the target again when the heater is in range. The hub never falls back to the comfort
   temperature here, because that would change the program for good.
@@ -319,9 +325,9 @@ program. *Dérogation* is the French word for such an exception, which is where 
   register gets no reply or no value.
 - **A heater that refuses the override** is logged as a warning with the device id, the value asked
   for and what the register holds. Nothing else is written, and the card shows the heater's own
-  target again at once. A Thermor EMOTION 3 H radiator does this in a comfort period and in AUTO: the
-  write is acknowledged and the register reads back 0 (issue #228). A target you set then does nothing
-  on that radiator; change the comfort temperature in `heat` instead, as described below.
+  target again at once. A Thermor EMOTION 3 H radiator refuses it in a comfort period and in AUTO: the
+  write is acknowledged and the register reads back 0 (issue #228), which is why the hub writes the
+  comfort temperature there.
 - **To end an override early**, call the
   [`heating_control` action](configuration/climate.md#the-heating_control-action) with
   `set_derogated_setpoint` and `0`. An override also ends by itself, as the heater decides. Home Assistant

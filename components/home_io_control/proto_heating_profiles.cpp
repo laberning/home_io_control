@@ -134,6 +134,7 @@ constexpr HeatingProgrammePeriod TOWEL_DRYER_PROGRAMME_PERIOD = {
     .derogation_fn = DeviceRegister::DEROGATED_SETPOINT,
     .reports_level = true,
     .override_in_eco_only = true,
+    .period_source = PeriodSource::STATUS_LEVEL,
     .idle_preset_state = static_cast<uint8_t>(HeatingTemporaryState::NONE),
 };
 
@@ -276,11 +277,17 @@ constexpr float TEMPERATURE_VISUAL_MAX_C = 30.0F;  ///< Highest target the card 
 /// on top. The temperature in force is register 0x012A, a target set meanwhile goes to the override register.
 /// A Thermor EMOTION 3 H answers 0x012A and takes a write of 0x011D in an eco period of PROG, not in AUTO or in a
 /// comfort period (issue #228); a Sauter Hekla answers 0x012A and did not take the write in AUTO (issue #222).
-/// A heater that answers the read empty keeps the comfort-setpoint write.
-/// \todo Experimental: confirm both registers on an AGILIA, and the override on a Hekla in an eco period.
+/// So the radiator takes the override in an eco period only (ADR 0092), like the towel dryer. It reports no
+/// heating level, so the period comes from its registers (period_from_registers(), ADR 0094). A heater that
+/// answers the read of the temperature in force empty keeps the comfort-setpoint write.
+/// \todo Experimental: the split rests on the results of a Thermor EMOTION 3 H (issue #228) and has not run on one.
+///       Also unconfirmed: the override in an eco period of a Sauter Hekla (issue #222), and the three registers on an
+///       AGILIA IO.
 constexpr HeatingProgrammePeriod SETPOINT_HEATER_PROGRAMME_PERIOD = {
     .in_force_fn = DeviceRegister::TEMPERATURE_IN_FORCE,
     .derogation_fn = DeviceRegister::DEROGATED_SETPOINT,
+    .override_in_eco_only = true,
+    .period_source = PeriodSource::REGISTERS,
 };
 
 /// The electrical heater with an adjustable setpoint (52/1), the AGILIA radiator, and the profile of the models
@@ -428,17 +435,22 @@ constexpr bool level_presets_are_commands() {
 
 static_assert(level_presets_are_commands(), "a level preset sends a command: the secured level is reported, never set");
 
-/// @return Whether every programme period whose override applies in an eco period only also reports its level:
-///         the period a target is planned from is the level of the heater's status read (ADR 0094).
-constexpr bool eco_only_override_reports_level() {
+/// @return Whether every programme period whose override applies in an eco period only names where its period comes
+///         from (ADR 0094), and a period read from the status level belongs to a heater that reports one.
+constexpr bool eco_only_override_has_period_source() {
   return std::ranges::all_of(HEATING_PROFILES, [](const HeatingProfile &profile) {
-    return profile.programme_period == nullptr || !profile.programme_period->override_in_eco_only ||
-           profile.programme_period->reports_level;
+    const HeatingProgrammePeriod *period = profile.programme_period;
+    if (period == nullptr)
+      return true;
+    if (period->override_in_eco_only && period->period_source == PeriodSource::NONE)
+      return false;
+    return period->period_source != PeriodSource::STATUS_LEVEL || period->reports_level;
   });
 }
 
-static_assert(eco_only_override_reports_level(),
-              "an override taken in an eco period only needs the level of the status read to know the period");
+static_assert(eco_only_override_has_period_source(),
+              "an override taken in an eco period only needs a period source, and a level source needs a heater that "
+              "reports its level");
 
 const HeatingProfile *find_exact_profile(DeviceType type, uint8_t subtype, DeviceModel model) {
   for (const HeatingProfile &profile : HEATING_PROFILES) {
@@ -857,7 +869,27 @@ HeatingPeriod period_of_level(int level) {
 }
 }  // namespace
 
-HeatingDeviceFacts heating_device_facts(const IoDevice *dev, bool programme_state_answered) {
+namespace {
+/// The registers hold tenths of a degree.
+constexpr float TENTHS_PER_DEGREE = 10.0F;
+}  // namespace
+
+HeatingPeriod period_from_registers(const ProgrammeRegisterReads &reads) {
+  if (!reads.override_c || !reads.in_force_c || !reads.comfort_c)
+    return HeatingPeriod::UNKNOWN;
+  // The registers hold tenths of a degree: compare those, never the floats they decode to.
+  const auto tenths = [](float degrees) { return static_cast<int32_t>(std::lround(degrees * TENTHS_PER_DEGREE)); };
+  if (tenths(*reads.override_c) != 0)
+    return HeatingPeriod::ECO;  // the radiator holds an override only in an eco period
+  const int32_t in_force = tenths(*reads.in_force_c);
+  const int32_t comfort = tenths(*reads.comfort_c);
+  if (in_force == comfort)
+    return HeatingPeriod::COMFORT;
+  return in_force < comfort ? HeatingPeriod::ECO : HeatingPeriod::UNKNOWN;
+}
+
+HeatingDeviceFacts heating_device_facts(const IoDevice *dev, bool programme_state_answered,
+                                        const ProgrammeRegisterReads &registers) {
   HeatingDeviceFacts facts;
   facts.programme_state_answered = programme_state_answered;
   if (dev == nullptr)
@@ -876,8 +908,18 @@ HeatingDeviceFacts heating_device_facts(const IoDevice *dev, bool programme_stat
   facts.in_force_unresolved = programme_shown && support == InForceSupport::UNKNOWN;
   // The stored level is the one the read made for this request refreshed (the read the heater controller makes for a
   // climate target).
-  if (profile != nullptr && profile->programme_period != nullptr && profile->programme_period->override_in_eco_only)
-    facts.period = period_of_level(reading_wire(*dev, DeviceReading::HEATING_LEVEL));
+  if (profile != nullptr && profile->programme_period != nullptr && profile->programme_period->override_in_eco_only) {
+    switch (profile->programme_period->period_source) {
+      case PeriodSource::STATUS_LEVEL:
+        facts.period = period_of_level(reading_wire(*dev, DeviceReading::HEATING_LEVEL));
+        break;
+      case PeriodSource::REGISTERS:
+        facts.period = period_from_registers(registers);
+        break;
+      case PeriodSource::NONE:
+        break;
+    }
+  }
   return facts;
 }
 

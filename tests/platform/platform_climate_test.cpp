@@ -51,9 +51,13 @@ class MockHubClimate : public test::DevicePortDouble, public test::HeatingPortDo
     const IoDevice *dev = this->registry_.get("ABC123");
     const HeatingProfile *profile = dev != nullptr ? find_heating_profile(*dev) : nullptr;
     const auto &request = std::get<HeatingWriteRequest>(this->heater_writes.at(ticket - 1).steps.at(step).target);
-    return profile != nullptr ? plan_heating_write(*profile, request, heating_device_facts(dev, true))
-                              : HeatingWritePlan{};
+    return profile != nullptr
+               ? plan_heating_write(*profile, request, heating_device_facts(dev, true, this->period_registers))
+               : HeatingWritePlan{};
   }
+
+  /// The registers the heater answered for its period: an eco period of a radiator with a comfort setpoint of 19.0.
+  ProgrammeRegisterReads period_registers = {.override_c = 0.0F, .in_force_c = 17.5F, .comfort_c = 19.0F};
 
   /// The heater accepted the write of a step: its STEP report, then the edits the read-back makes, then its
   /// STEP_OVER report.

@@ -225,7 +225,7 @@ void HeaterController::show_temperature_in_force_after_write_(const std::string 
   this->poll_temperature_in_force_(device_id, *profile, EXCHANGE_RETRY_COUNT, InForceEmptyAnswer::CHANGES_NOTHING);
 }
 
-bool HeaterController::read_programme_state(const std::string &device_id) {
+bool HeaterController::read_programme_state(const std::string &device_id, ProgrammeRegisterReads *registers) {
   const IoDevice *dev = this->registry_.get(device_id);
   const HeatingProfile *profile = dev != nullptr ? find_heating_profile(*dev) : nullptr;
   if (profile == nullptr || profile->programme_period == nullptr || !profile->mode_fn)
@@ -249,21 +249,50 @@ bool HeaterController::read_programme_state(const std::string &device_id) {
   dev = this->registry_.get(device_id);
   if (dev != nullptr && in_force_support(*profile, *dev) == InForceSupport::UNKNOWN)
     this->poll_temperature_in_force_(device_id, *profile, EXCHANGE_RETRY_COUNT, InForceEmptyAnswer::MARKS_ABSENT);
-  this->read_period_for_target_(device_id, *profile);
+  this->read_period_for_target_(device_id, *profile, registers);
   return true;
 }
 
-void HeaterController::read_period_for_target_(const std::string &device_id, const HeatingProfile &profile) {
+void HeaterController::read_period_for_target_(const std::string &device_id, const HeatingProfile &profile,
+                                               ProgrammeRegisterReads *registers) {
   IoDevice *dev = this->registry_.get(device_id);
   // The period decides only where a target goes while the programme runs on a heater that takes the override in
-  // an eco period only; every other target needs no level.
+  // an eco period only; every other target needs no period.
   if (dev == nullptr || !profile.programme_period->override_in_eco_only ||
       in_force_support(profile, *dev) != InForceSupport::REPORTED || !programme_period_active(profile, *dev))
     return;
-  // The stored level may be one or two polls old, and an unanswered read leaves it as it was, so forget it first:
-  // a level that is there afterwards came from this read.
-  clear_reading(*dev, DeviceReading::HEATING_LEVEL);
-  this->read_heating_level_(device_id, EXCHANGE_RETRY_COUNT);
+  switch (profile.programme_period->period_source) {
+    case PeriodSource::STATUS_LEVEL:
+      // The stored level may be one or two polls old, and an unanswered read leaves it as it was, so forget it
+      // first: a level that is there afterwards came from this read.
+      clear_reading(*dev, DeviceReading::HEATING_LEVEL);
+      this->read_heating_level_(device_id, EXCHANGE_RETRY_COUNT);
+      break;
+    case PeriodSource::REGISTERS:
+      if (registers != nullptr)
+        this->read_period_registers_(device_id, profile, *registers);
+      break;
+    case PeriodSource::NONE:
+      break;
+  }
+}
+
+void HeaterController::read_period_registers_(const std::string &device_id, const HeatingProfile &profile,
+                                              ProgrammeRegisterReads &registers) {
+  // Each register is read for this request and judged like every register value (ADR 0104): in a comfort period the
+  // temperature in force and the comfort setpoint carry the same bytes, which may be taken for a repeat until the
+  // control read has settled it. A read that gives no value leaves its field empty, and the period unknown, so the
+  // reads after it are not made (like the mode read of read_programme_state()).
+  const auto read = [&](DeviceRegister fn, std::optional<float> &out) {
+    float value = NAN;
+    if (this->read_and_store_heating_register_(device_id, fn, &value, EXCHANGE_RETRY_COUNT,
+                                               /*follow_override=*/false) == HeatingRead::VALUE)
+      out = value;
+    return out.has_value();
+  };
+  if (read(profile.programme_period->derogation_fn, registers.override_c) &&
+      read(profile.programme_period->in_force_fn, registers.in_force_c))
+    read(DeviceRegister::COMFORT_SETPOINT, registers.comfort_c);
 }
 
 void HeaterController::set_device_temperature_range(const std::string &device_id, float min_c, float max_c) {
@@ -571,9 +600,10 @@ HeaterWriteStepResult HeaterController::run_climate_step_(const std::string &dev
     // A target on a heater with a programme asks the heater what it runs first: the heater may have changed since the
     // last poll (its panel, a boost that ended), and the card's state is no input. Every other request is planned
     // without a read.
+    ProgrammeRegisterReads registers;
     const bool state_answered =
-        heating_request_reads_programme_state(*profile, request) && this->read_programme_state(device_id);
-    const HeatingDeviceFacts facts = heating_device_facts(this->registry_.get(device_id), state_answered);
+        heating_request_reads_programme_state(*profile, request) && this->read_programme_state(device_id, &registers);
+    const HeatingDeviceFacts facts = heating_device_facts(this->registry_.get(device_id), state_answered, registers);
     plan = plan_heating_write(*profile, request, facts);
     if (plan.is_write()) {
       // The step is reported as accepted at the moment the heater acknowledged the write, before the read-back, so an

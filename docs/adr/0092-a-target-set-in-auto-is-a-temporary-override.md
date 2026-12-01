@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0092 -->
 
-**Status:** Accepted, amended by [ADR 0094](0094-a-towel-dryer-target-in-a-comfort-period-changes-the-comfort-temperature.md) (a towel dryer target in a comfort period changes the comfort temperature) · **Recorded:** 2026-11
+**Status:** Accepted, amended by [ADR 0094](0094-a-towel-dryer-target-in-a-comfort-period-changes-the-comfort-temperature.md) (a target in a comfort period changes the comfort temperature, on the towel dryer and on the radiator family) · **Recorded:** 2026-11
 
 ## Context
 
@@ -42,8 +42,9 @@ Thermor EMOTION 3 H) has been read for `0x011D` or `0x012A`.
 - **While the programme runs, the card's target is the temperature in force**, where the heater reports
   one.
 - **The rule applies to every register heater whose profile names its programme registers**: the towel
-  dryer (`0x0137`, `0x011D`) and the heater with an adjustable setpoint (`0x012A`, `0x011D`). The second is
-  experimental until a radiator confirms it.
+  dryer (`0x0137`, `0x011D`) and the heater with an adjustable setpoint (`0x012A`, `0x011D`). Neither takes
+  the override in a comfort period: both follow the split of ADR 0094, and the override is written in an
+  eco period only.
 - **A heater that answers the temperature-in-force read without a value keeps the comfort-setpoint
   write.** An empty answer marks the device until the next boot: the read is not repeated, the card's
   target stays the comfort setpoint and a target writes it.
@@ -73,9 +74,9 @@ Thermor EMOTION 3 H) has been read for `0x011D` or `0x012A`.
 - The card behaves the same on every register heater and at every time of day.
 - A target costs one to three register reads before its write (the mode, a towel dryer's timed run, and
   the temperature in force on first use) on every register heater with a programme.
-- The write is unconfirmed on hardware in a comfort period, and on every radiator. If a heater refuses the
-  override in a comfort period, the card falls back to the heater's reading at the next poll, and the rule
-  for that heater kind returns to the panel's split (see the first considered option) in a new record.
+- Both heater kinds refused the override in a comfort period on hardware (a towel dryer, issue #202; a
+  Thermor EMOTION 3 H, issue #228), so each returned to the panel's split (see the first considered option)
+  in ADR 0094. A heater kind whose override in a comfort period works would keep the rule above.
 - Writing 0 to end an override rests on the register reading 0 when none runs; it is unconfirmed.
 - The docs and the Doxygen mark the behaviour experimental until an owner confirms it.
 

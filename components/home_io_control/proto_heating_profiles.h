@@ -173,6 +173,15 @@ struct HeatingProfileFeatures {
                              ///< last command (nothing reads it back).
 };
 
+/// @brief Where a heater's programme period (comfort or eco) comes from, for a heater that takes the temporary
+///        override in an eco period only.
+enum class PeriodSource : uint8_t {
+  NONE,          ///< The period is not known: the profile has no eco-only override.
+  STATUS_LEVEL,  ///< The heating level of a status read made for the request (towel dryer, ADR 0094).
+  REGISTERS,     ///< The override, the temperature in force and the comfort setpoint, read for the request
+                 ///< (period_from_registers(), radiator family, ADR 0092).
+};
+
 /// @brief How a heater's own weekly programme shows that it runs, and the temperature it heats to.
 /// @details The programme runs while the heater's mode shows as `auto`: the mode register reads a value the profile's
 ///          observed table maps to HVAC auto (PROG on a towel dryer, PROG and AUTO on a radiator) and, where
@@ -193,10 +202,13 @@ struct HeatingProgrammePeriod {
   bool reports_level{false};
   /// The heater takes the override only in an eco period; in a comfort period it acknowledges the write and
   /// ignores it, as its own panel changes the comfort temperature there (ADR 0094). A target while the
-  /// programme runs is then planned from the period the heater reports (HeatingDeviceFacts::period): the
-  /// override in an eco period, the comfort setpoint in a comfort period. Needs `reports_level`, which is
-  /// where the period comes from (checked at build time).
+  /// programme runs is then planned from the period the hub works out for the request (HeatingDeviceFacts::period):
+  /// the override in an eco period, the comfort setpoint in a comfort period. Needs a `period_source`
+  /// (checked at build time).
   bool override_in_eco_only{false};
+  /// Where the period of an eco-only override comes from; NONE for a profile without one. STATUS_LEVEL needs
+  /// `reports_level` (checked at build time).
+  PeriodSource period_source{PeriodSource::NONE};
   /// Value of HeatingProfile::preset_fn with no timed run on top; read only by a profile that has
   /// `preset_observed`.
   uint8_t idle_preset_state{0};
@@ -524,6 +536,28 @@ enum class HeatingPeriod : uint8_t {
   ECO,      ///< The level is eco.
 };
 
+/// @brief The registers a request read to work out a radiator's period (PeriodSource::REGISTERS), each read for
+///        that request; a register that was not read or gave no value stays empty.
+struct ProgrammeRegisterReads {
+  // NOLINTBEGIN(readability-redundant-member-init): an optional's own default is empty, but g++'s
+  // -Wmissing-field-initializers still wants the member initializer before a caller may leave a field out.
+  std::optional<float> override_c{};  ///< The temporary override (0x011D), 0 while none runs.
+  std::optional<float> in_force_c{};  ///< The temperature in force (0x012A).
+  std::optional<float> comfort_c{};   ///< The comfort setpoint (0x0103).
+  // NOLINTEND(readability-redundant-member-init)
+};
+
+/// @brief The period of a radiator's programme from the registers read for a request.
+/// @details A radiator reports no heating level, but its registers show the period: it holds a temporary override
+///          only in an eco period, and in a comfort period (and in AUTO) the temperature in force equals the comfort
+///          setpoint, while in an eco period it is lower (issues #228 and #222). So: ECO when the override reads
+///          non-zero; otherwise COMFORT when the temperature in force equals the comfort setpoint, ECO when it is
+///          below it; UNKNOWN when it is above it or a value is missing. Values compare in the registers' own
+///          tenths of a degree, not as floats.
+/// @param reads The registers read for the request.
+/// @return COMFORT, ECO or UNKNOWN.
+HeatingPeriod period_from_registers(const ProgrammeRegisterReads &reads);
+
 /// @brief What the hub knows about the device a request goes to.
 struct HeatingDeviceFacts {
   bool has_record{false};                              ///< The hub has a record of the device.
@@ -542,9 +576,10 @@ struct HeatingDeviceFacts {
   /// timed run where it matters), made for this request. Only a target on a profile with a programme period
   /// looks at it: without it the heater did not say what it runs.
   bool programme_state_answered{false};
-  /// The period the heater reported in the status read made for this request. Only a target on a profile
-  /// whose override applies in an eco period only (HeatingProgrammePeriod::override_in_eco_only) looks at it,
-  /// while the programme runs; UNKNOWN for every other heater.
+  /// The period worked out from the reads made for this request (HeatingProgrammePeriod::period_source: the
+  /// status level or the registers). Only a target on a profile whose override applies in an eco period only
+  /// (HeatingProgrammePeriod::override_in_eco_only) looks at it, while the programme runs; UNKNOWN for every
+  /// other heater.
   HeatingPeriod period{HeatingPeriod::UNKNOWN};
 };
 
@@ -610,9 +645,13 @@ bool heating_request_reads_programme_state(const HeatingProfile &profile, const 
 /// @param dev The device record, or nullptr when the hub has none.
 /// @param programme_state_answered Whether the read of the programme-state registers made for this request was
 ///        answered (HeatingDeviceFacts::programme_state_answered); false when no read was made. When it was, the
-///        device's stored heating level is the one that read just refreshed and gives the period.
+///        device's stored heating level is the one that read just refreshed and gives the period of a
+///        PeriodSource::STATUS_LEVEL profile.
+/// @param registers The registers read for this request, which give the period of a PeriodSource::REGISTERS profile;
+///        empty when none were read.
 /// @return The facts; `has_record` false for nullptr.
-HeatingDeviceFacts heating_device_facts(const IoDevice *dev, bool programme_state_answered);
+HeatingDeviceFacts heating_device_facts(const IoDevice *dev, bool programme_state_answered,
+                                        const ProgrammeRegisterReads &registers = {});
 
 /// @brief Decide what one climate request writes to a heater.
 /// @details The single place that turns a mode, preset or target into a register write, a heating level or a
@@ -629,9 +668,10 @@ HeatingDeviceFacts heating_device_facts(const IoDevice *dev, bool programme_stat
 ///          A target set while the programme runs (HeatingDeviceFacts::programme_runs: the heater's mode shows
 ///          `auto`, no timed run is on top, and it has reported a temperature in force in this boot) is a temporary
 ///          override: it is planned as a write of HeatingProgrammePeriod::derogation_fn with a read-back of that
-///          register (HeatingWritePlan::temporary_override), and the comfort setpoint is not touched, in every period
-///          (ADR 0092). On a heater that takes the override in an eco period only
-///          (HeatingProgrammePeriod::override_in_eco_only, ADR 0094) that holds in an eco period; in a comfort period
+///          register (HeatingWritePlan::temporary_override), and the comfort setpoint is not touched (ADR 0092). On a
+///          heater that takes the override in an eco period only
+///          (HeatingProgrammePeriod::override_in_eco_only, ADR 0094; the towel dryer and the radiator family) that
+///          holds in an eco period; in a comfort period
 ///          the target is the comfort setpoint, as on the heater's panel, and a period that is not known
 ///          (HeatingDeviceFacts::period) is refused with HeatingRefusal::PERIOD_UNKNOWN.
 ///          In any other mode, and on a heater that answered the read of its temperature in force without a

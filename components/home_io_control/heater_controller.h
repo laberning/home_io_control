@@ -239,18 +239,21 @@ class HeaterController {
   ///          from. Stops at the first register that gets no reply or an answer without a value.
   ///
   ///          A heater that takes the override in an eco period only
-  ///          (HeatingProgrammePeriod::override_in_eco_only, ADR 0094) is then asked for its heating level by a
-  ///          status read, while the programme runs and the temperature in force is reported. The stored level is
-  ///          forgotten first, so the level in the record afterwards is the one this read returned or none; the
-  ///          plan refuses a target without one (HeatingRefusal::PERIOD_UNKNOWN). Like the temperature in
-  ///          force, a silent level read does not make this return false.
+  ///          (HeatingProgrammePeriod::override_in_eco_only, ADR 0094) is then asked for its period while the
+  ///          programme runs and the temperature in force is reported, from its profile's PeriodSource. A
+  ///          STATUS_LEVEL heater is asked for its heating level by a status read; the stored level is forgotten
+  ///          first, so the level in the record afterwards is the one this read returned or none. A REGISTERS heater
+  ///          is asked for the override, the temperature in force and the comfort setpoint, which go to
+  ///          `registers`. The plan refuses a target without a period (HeatingRefusal::PERIOD_UNKNOWN). Like the
+  ///          temperature in force, a silent period read does not make this return false.
   /// @param device_id Target device ID.
+  /// @param[out] registers The registers a REGISTERS period was worked out from; nullptr when the caller wants none.
   /// @return true when the mode, and the timed run where it matters, were answered with a value. false when
   ///         the heater did not say, and for a device without a programme period (nothing is read). The
   ///         temperature in force does not count: a silent heater leaves it UNKNOWN, which the plan refuses
   ///         (HeatingRefusal::IN_FORCE_UNKNOWN).
   /// @note Public for the same reason as execute_heating_plan().
-  bool read_programme_state(const std::string &device_id);
+  bool read_programme_state(const std::string &device_id, ProgrammeRegisterReads *registers = nullptr);
 
   /// @brief Set the temperature encoding range of a heater that carries a temperature in its main
   /// parameter (YAML `min_temperature:` / `max_temperature:`).
@@ -698,9 +701,22 @@ class HeaterController {
   void show_temperature_in_force_after_write_(const std::string &device_id, const HeatingWritePlan &plan);
 
   /// @brief The status read that gives a heater's period, made for a target (see read_programme_state()).
+  /// @details Reads what the profile's PeriodSource says, and only while the programme runs on a heater that takes
+  ///          the override in an eco period only.
   /// @param device_id Target device ID.
   /// @param profile The device's profile; has a programme period.
-  void read_period_for_target_(const std::string &device_id, const HeatingProfile &profile);
+  /// @param[out] registers PeriodSource::REGISTERS: the registers read for this request; nullptr reads none.
+  void read_period_for_target_(const std::string &device_id, const HeatingProfile &profile,
+                               ProgrammeRegisterReads *registers);
+
+  /// @brief Read the override, the temperature in force and the comfort setpoint of a radiator for its period
+  ///        (period_from_registers()).
+  /// @param device_id Target device ID.
+  /// @param profile The device's profile; its programme period names the two registers.
+  /// @param[out] registers Each register's value; a field stays empty when its read gave no value, and so do the
+  ///        fields after it, whose reads are not made.
+  void read_period_registers_(const std::string &device_id, const HeatingProfile &profile,
+                              ProgrammeRegisterReads &registers);
 
   /// @brief Read the heating level a heater applies now: the status read of the main parameter, whose reply
   ///        the hub's status decoder keeps as DeviceReading::HEATING_LEVEL (apply_register_heater_status_reply()).

@@ -638,6 +638,21 @@ void seed_thermostat(Rig &rig, float setpoint_c) {
   rig.deliver([setpoint_c](IoDevice &dev) { test::store_reading(dev, DeviceReading::STATUS_SETPOINT, setpoint_c); });
 }
 
+/// The reads a radiator's target makes for its period: no override, 17.5 C in force against the comfort setpoint of
+/// 19.0 C, which is an eco period.
+std::vector<Frame> radiator_eco_period_reads() {
+  return {heater_read_answered(REG_OVERRIDE, {0x00, 0x00}), heater_read_answered(REG_IN_FORCE, {0xAF, 0x00}),
+          heater_read_answered(REG_COMFORT, {0xBE, 0x00})};
+}
+
+/// The frames of @p parts, one after the other.
+std::vector<Frame> in_sequence(std::initializer_list<std::vector<Frame>> parts) {
+  std::vector<Frame> all;
+  for (const std::vector<Frame> &part : parts)
+    all.insert(all.end(), part.begin(), part.end());
+  return all;
+}
+
 std::function<void(Rig &)> radiator_in(HeatingMode mode) {
   return [mode](Rig &rig) { seed_radiator(rig, mode); };
 }
@@ -1015,8 +1030,10 @@ std::vector<Case> all_cases() {
              rig.deliver([](IoDevice &dev) { test::store_reading(dev, DeviceReading::TEMPERATURE_IN_FORCE, 17.5F); });
            },
        .call = set_target(20.0F),
-       .frames = {heater_read_answered(REG_MODE, {MODE_PROG}), heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}),
-                  heater_read_answered(REG_OVERRIDE, {0xC8, 0x00})},
+       .frames = in_sequence(
+           {{heater_read_answered(REG_MODE, {MODE_PROG})},
+            radiator_eco_period_reads(),
+            {heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}), heater_read_answered(REG_OVERRIDE, {0xC8, 0x00})}}),
        .shown = {"mode=auto preset=Program target=20.0"}});
   cases.push_back(
       {.name = "ClimateTowelDryerBoostPresetAccepted",
@@ -1091,8 +1108,10 @@ std::vector<Case> all_cases() {
        .entity = Entity::CLIMATE,
        .seed = [](Rig &rig) { seed_radiator(rig, HeatingMode::PROG, InForceSupport::UNKNOWN); },
        .call = set_target(20.0F),
-       .frames = {heater_read_answered(REG_MODE, {MODE_PROG}), heater_read_answered(REG_IN_FORCE, {0xAF, 0x00}),
-                  heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}), heater_read_answered(REG_OVERRIDE, {0xC8, 0x00})},
+       .frames = in_sequence(
+           {{heater_read_answered(REG_MODE, {MODE_PROG}), heater_read_answered(REG_IN_FORCE, {0xAF, 0x00})},
+            radiator_eco_period_reads(),
+            {heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}), heater_read_answered(REG_OVERRIDE, {0xC8, 0x00})}}),
        .shown = {"mode=auto preset=Program target=17.5", "mode=auto preset=Program target=20.0"}});
   cases.push_back(
       {.name = "ClimateTargetInTheProgrammeWhoseTemperatureInForceIsAnsweredEmptyWritesTheComfortSetpoint",
@@ -1108,28 +1127,33 @@ std::vector<Case> all_cases() {
                    .call = set_target(20.0F),
                    .frames = {heater_read_answered(REG_MODE, {MODE_PROG}), heater_read_unanswered(REG_IN_FORCE)},
                    .shown = {}});
-  cases.push_back(
-      {.name = "ClimateOverrideTheHeaterDidNotTakeShowsTheValueItHolds",
-       .entity = Entity::CLIMATE,
-       .seed = seed_programme_radiator,
-       .call = set_target(20.0F),
-       .frames = {heater_read_answered(REG_MODE, {MODE_PROG}), heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}),
-                  heater_read_answered(REG_OVERRIDE, {0xB9, 0x00})},
-       .shown = {"mode=auto preset=Program target=18.5"}});
+  cases.push_back({.name = "ClimateOverrideTheHeaterDidNotTakeShowsTheValueItHolds",
+                   .entity = Entity::CLIMATE,
+                   .seed = seed_programme_radiator,
+                   .call = set_target(20.0F),
+                   .frames = in_sequence({{heater_read_answered(REG_MODE, {MODE_PROG})},
+                                          radiator_eco_period_reads(),
+                                          {heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}),
+                                           heater_read_answered(REG_OVERRIDE, {0xB9, 0x00})}}),
+                   .shown = {"mode=auto preset=Program target=18.5"}});
   cases.push_back({.name = "ClimateOverrideWhoseReadBackIsEmptyShowsTheValueTheHeaterHeld",
                    .entity = Entity::CLIMATE,
                    .seed = seed_programme_radiator,
                    .call = set_target(20.0F),
-                   .frames = {heater_read_answered(REG_MODE, {MODE_PROG}),
-                              heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}), heater_read_answered_empty(REG_OVERRIDE)},
+                   .frames = in_sequence(
+                       {{heater_read_answered(REG_MODE, {MODE_PROG})},
+                        radiator_eco_period_reads(),
+                        {heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}), heater_read_answered_empty(REG_OVERRIDE)}}),
                    .shown = {}});
-  cases.push_back({.name = "ClimateOverrideWhoseReadBackIsNotAnsweredShowsTheValueTheHeaterHeld",
-                   .entity = Entity::CLIMATE,
-                   .seed = seed_programme_radiator,
-                   .call = set_target(20.0F),
-                   .frames = {heater_read_answered(REG_MODE, {MODE_PROG}),
-                              heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}), heater_read_unanswered(REG_OVERRIDE)},
-                   .shown = {}});
+  cases.push_back(
+      {.name = "ClimateOverrideWhoseReadBackIsNotAnsweredShowsTheValueTheHeaterHeld",
+       .entity = Entity::CLIMATE,
+       .seed = seed_programme_radiator,
+       .call = set_target(20.0F),
+       .frames = in_sequence({{heater_read_answered(REG_MODE, {MODE_PROG})},
+                              radiator_eco_period_reads(),
+                              {heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}), heater_read_unanswered(REG_OVERRIDE)}}),
+       .shown = {}});
   cases.push_back(
       {.name = "ClimateTowelDryerTargetWhoseTimedRunIsNotAnsweredIsNotSent",
        .entity = Entity::TOWEL_DRYER_CLIMATE,

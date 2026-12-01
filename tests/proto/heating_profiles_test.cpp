@@ -379,6 +379,11 @@ TEST(HeatingProfilesProgramme, TheRadiatorFamilyNamesItsOwnRegistersAndTheModels
   EXPECT_EQ(radiator->programme_period->derogation_fn, DeviceRegister::DEROGATED_SETPOINT);
   EXPECT_FALSE(radiator->programme_period->reports_level)
       << "no radiator has answered the status read with a level, so none is asked";
+  EXPECT_TRUE(radiator->programme_period->override_in_eco_only)
+      << "the radiator refuses the override in a comfort period";
+  EXPECT_EQ(radiator->programme_period->period_source, PeriodSource::REGISTERS)
+      << "without a level, its period comes from its registers";
+  EXPECT_EQ(test::towel_dryer_profile().programme_period->period_source, PeriodSource::STATUS_LEVEL);
   EXPECT_EQ(find_heating_profile(DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::HEATER_WITH_LIGHT)->programme_period,
             radiator->programme_period);
   EXPECT_NE(radiator->programme_period, test::towel_dryer_profile().programme_period);

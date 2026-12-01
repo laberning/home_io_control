@@ -115,4 +115,29 @@ constexpr uint8_t DRYER_PROGRAMME = static_cast<uint8_t>(TowelDryerMode::PROG);
 constexpr uint8_t NO_TIMED_RUN = static_cast<uint8_t>(HeatingTemporaryState::NONE);
 constexpr uint8_t TIMED_BOOST = static_cast<uint8_t>(HeatingTemporaryState::BOOST);
 
+/// Queue the reads a radiator's target makes for its period, in an eco period: no override (`00 00`), 13.0 C in force,
+/// comfort setpoint 19.0 C (value bytes are tenths of a degree, little endian).
+inline void queue_radiator_eco_period(HeaterControllerFixture &fx) {
+  queue_read_reply(fx, OVERRIDE_REGISTER, {0x00, 0x00});
+  queue_read_reply(fx, RADIATOR_IN_FORCE, {0x82, 0x00});
+  queue_read_reply(fx, COMFORT_REGISTER, {0xBE, 0x00});
+}
+
+/// Queue the reads a radiator's target makes for its period, in a comfort period: no override, and 19.0 C in force
+/// equal to the comfort setpoint of 19.0 C. The comfort answer carries the bytes of the reply before it, so a heater
+/// whose comfort register is not proven yet gets the control read of ADR 0104 (the override register, then the
+/// comfort setpoint again); @p with_control queues those two replies.
+inline void queue_radiator_comfort_period(HeaterControllerFixture &fx, bool with_control = true) {
+  queue_read_reply(fx, OVERRIDE_REGISTER, {0x00, 0x00});
+  queue_read_reply(fx, RADIATOR_IN_FORCE, {0xBE, 0x00});
+  queue_read_reply(fx, COMFORT_REGISTER, {0xBE, 0x00});
+  if (with_control) {
+    queue_read_reply(fx, OVERRIDE_REGISTER, {0x00, 0x00});
+    queue_read_reply(fx, COMFORT_REGISTER, {0xBE, 0x00});
+  }
+}
+
+/// The registers a radiator's target reads for its period, in order, in an eco period.
+inline const std::vector<uint8_t> RADIATOR_ECO_PERIOD_READS = {OVERRIDE_REGISTER, RADIATOR_IN_FORCE, COMFORT_REGISTER};
+
 }  // namespace heater_controller_test

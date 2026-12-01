@@ -127,6 +127,9 @@ HeatingDeviceFacts programme_facts(bool runs) {
   return facts;
 }
 
+/// The registers of a radiator in an eco period: no override, 17.0 held against a comfort setpoint of 20.0.
+constexpr ProgrammeRegisterReads ECO_REGISTERS = {.override_c = 0.0F, .in_force_c = 17.0F, .comfort_c = 20.0F};
+
 /// A heater with an adjustable setpoint or a towel dryer, by model.
 const HeatingProfile &programme_profile(DeviceModel model) {
   return test::profile_of(DeviceType::ELECTRICAL_HEATER, 1, model);
@@ -189,19 +192,33 @@ TEST(HeatingWritePlan, ATowelDryerTargetInAutoWithNoPeriodIsRefusedAndWritesNoth
   EXPECT_EQ(plan.refusal, HeatingRefusal::PERIOD_UNKNOWN);
 }
 
-TEST(HeatingWritePlan, ThePeriodDecidesNothingOutsideTheProgrammeOrOnARadiator) {
-  for (const HeatingPeriod period : {HeatingPeriod::UNKNOWN, HeatingPeriod::COMFORT, HeatingPeriod::ECO}) {
+TEST(HeatingWritePlan, ARadiatorTargetFollowsThePeriodLikeATowelDryerOnEveryModelOfTheFamily) {
+  for (const DeviceModel model : {DeviceModel::NONE, DeviceModel::HEATER_WITH_LIGHT}) {
     HeatingDeviceFacts facts = programme_facts(true);
+    facts.period = HeatingPeriod::ECO;
+    EXPECT_EQ(plan_heating_write(programme_profile(model), target_request(21.0F), facts).register_fn,
+              DeviceRegister::DEROGATED_SETPOINT)
+        << "an eco period: the override";
+    facts.period = HeatingPeriod::COMFORT;
+    const HeatingWritePlan comfort = plan_heating_write(programme_profile(model), target_request(21.0F), facts);
+    EXPECT_EQ(comfort.register_fn, DeviceRegister::COMFORT_SETPOINT) << "a comfort period: the comfort setpoint";
+    EXPECT_FALSE(comfort.temporary_override);
+    facts.period = HeatingPeriod::UNKNOWN;
+    const HeatingWritePlan unknown = plan_heating_write(programme_profile(model), target_request(21.0F), facts);
+    EXPECT_FALSE(unknown.is_write()) << "no period, no write";
+    EXPECT_EQ(unknown.refusal, HeatingRefusal::PERIOD_UNKNOWN);
+  }
+}
+
+TEST(HeatingWritePlan, ThePeriodDecidesNothingOutsideTheProgramme) {
+  for (const HeatingPeriod period : {HeatingPeriod::UNKNOWN, HeatingPeriod::COMFORT, HeatingPeriod::ECO}) {
+    HeatingDeviceFacts facts = programme_facts(false);
     facts.period = period;
-    for (const DeviceModel model : {DeviceModel::NONE, DeviceModel::HEATER_WITH_LIGHT}) {
-      const HeatingWritePlan plan = plan_heating_write(programme_profile(model), target_request(21.0F), facts);
-      EXPECT_EQ(plan.register_fn, DeviceRegister::DEROGATED_SETPOINT)
-          << "a radiator keeps the override in every period, " << static_cast<int>(period);
+    for (const DeviceModel model : {DeviceModel::TOWEL_DRYER, DeviceModel::NONE}) {
+      EXPECT_EQ(plan_heating_write(programme_profile(model), target_request(21.0F), facts).register_fn,
+                DeviceRegister::COMFORT_SETPOINT)
+          << "heat, or a timed run on top: the comfort setpoint without any period";
     }
-    facts.programme_runs = false;
-    EXPECT_EQ(plan_heating_write(programme_profile(DeviceModel::TOWEL_DRYER), target_request(21.0F), facts).register_fn,
-              DeviceRegister::COMFORT_SETPOINT)
-        << "heat, or a timed run on top: the comfort setpoint without any period";
   }
 }
 
@@ -373,7 +390,59 @@ TEST(HeatingWritePlan, DeviceFactsNameThePeriodFromTheHeatingLevelOnAProfileThat
   }
   IoDevice radiator = heater_record(DeviceModel::NONE, static_cast<int16_t>(HeatingMode::PROG), 17.0F);
   test::store_reading(radiator, DeviceReading::HEATING_LEVEL, heating_level::ECO);
-  EXPECT_EQ(heating_device_facts(&radiator, true).period, HeatingPeriod::UNKNOWN) << "a radiator needs no period";
+  EXPECT_EQ(heating_device_facts(&radiator, true).period, HeatingPeriod::UNKNOWN)
+      << "a radiator reports no level: its period comes from the registers read for the request";
+}
+
+TEST(HeatingWritePlan, DeviceFactsNameTheRadiatorsPeriodFromTheRegistersReadForTheRequest) {
+  IoDevice radiator = heater_record(DeviceModel::NONE, static_cast<int16_t>(HeatingMode::PROG), 17.0F);
+  EXPECT_EQ(heating_device_facts(&radiator, true, ECO_REGISTERS).period, HeatingPeriod::ECO);
+  EXPECT_EQ(heating_device_facts(&radiator, true, {.override_c = 0.0F, .in_force_c = 20.0F, .comfort_c = 20.0F}).period,
+            HeatingPeriod::COMFORT);
+  EXPECT_EQ(heating_device_facts(&radiator, true, {.override_c = 0.0F, .in_force_c = 20.0F}).period,
+            HeatingPeriod::UNKNOWN)
+      << "a register that was not read leaves no period";
+  IoDevice dryer = heater_record(DeviceModel::TOWEL_DRYER, static_cast<int16_t>(TowelDryerMode::PROG), 17.0F);
+  EXPECT_EQ(heating_device_facts(&dryer, true, ECO_REGISTERS).period, HeatingPeriod::UNKNOWN)
+      << "a dryer's period is its level, never its registers";
+}
+
+TEST(HeatingPeriodFromRegisters, ARadiatorInAComfortPeriodHoldsTheComfortSetpoint) {
+  EXPECT_EQ(period_from_registers({.override_c = 0.0F, .in_force_c = 16.0F, .comfort_c = 16.0F}),
+            HeatingPeriod::COMFORT);
+  EXPECT_EQ(period_from_registers({.override_c = 0.0F, .in_force_c = 7.0F, .comfort_c = 7.0F}), HeatingPeriod::COMFORT);
+  EXPECT_EQ(period_from_registers({.override_c = 0.0F, .in_force_c = 21.0F, .comfort_c = 21.0F}),
+            HeatingPeriod::COMFORT);
+}
+
+TEST(HeatingPeriodFromRegisters, ARadiatorInAnEcoPeriodHoldsLessThanTheComfortSetpoint) {
+  EXPECT_EQ(period_from_registers({.override_c = 0.0F, .in_force_c = 13.0F, .comfort_c = 16.0F}), HeatingPeriod::ECO);
+  EXPECT_EQ(period_from_registers({.override_c = 0.0F, .in_force_c = 19.0F, .comfort_c = 21.0F}), HeatingPeriod::ECO);
+  EXPECT_EQ(period_from_registers({.override_c = 0.0F, .in_force_c = 20.5F, .comfort_c = 21.0F}), HeatingPeriod::ECO)
+      << "half a degree is a difference";
+}
+
+TEST(HeatingPeriodFromRegisters, ARunningOverrideIsAnEcoPeriodWhateverItIsComparedWith) {
+  for (const float in_force : {15.0F, 16.0F, 17.0F}) {  // below, at and above the comfort temperature of 16.0
+    EXPECT_EQ(period_from_registers({.override_c = 15.0F, .in_force_c = in_force, .comfort_c = 16.0F}),
+              HeatingPeriod::ECO)
+        << in_force;
+  }
+}
+
+TEST(HeatingPeriodFromRegisters, ValuesThatFitNeitherPeriodAreNoPeriod) {
+  EXPECT_EQ(period_from_registers({.override_c = 0.0F, .in_force_c = 17.0F, .comfort_c = 16.0F}),
+            HeatingPeriod::UNKNOWN)
+      << "above the comfort setpoint with no override";
+}
+
+TEST(HeatingPeriodFromRegisters, AMissingValueIsNoPeriod) {
+  EXPECT_EQ(period_from_registers({}), HeatingPeriod::UNKNOWN);
+  EXPECT_EQ(period_from_registers({.in_force_c = 13.0F, .comfort_c = 16.0F}), HeatingPeriod::UNKNOWN) << "no override";
+  EXPECT_EQ(period_from_registers({.override_c = 0.0F, .comfort_c = 16.0F}), HeatingPeriod::UNKNOWN) << "no in force";
+  EXPECT_EQ(period_from_registers({.override_c = 0.0F, .in_force_c = 13.0F}), HeatingPeriod::UNKNOWN) << "no comfort";
+  EXPECT_EQ(period_from_registers({.override_c = 15.0F}), HeatingPeriod::UNKNOWN)
+      << "a running override alone is not enough: every read of the request must have been answered";
 }
 
 TEST(HeatingWritePlan, DeviceFactsCarryWhetherTheProgrammeStateReadWasAnswered) {
@@ -387,8 +456,10 @@ TEST(HeatingWritePlan, DeviceFactsCarryWhetherTheProgrammeStateReadWasAnswered) 
 namespace {
 
 /// The one-step rule from a record: a target on @p dev, planned from the facts of a read that was answered.
-HeatingWritePlan plan_target_from_record(const IoDevice &dev, float target_c = 21.0F) {
-  return plan_heating_write(*find_heating_profile(dev), target_request(target_c), heating_device_facts(&dev, true));
+HeatingWritePlan plan_target_from_record(const IoDevice &dev, float target_c = 21.0F,
+                                         const ProgrammeRegisterReads &registers = {}) {
+  return plan_heating_write(*find_heating_profile(dev), target_request(target_c),
+                            heating_device_facts(&dev, true, registers));
 }
 
 }  // namespace
@@ -416,7 +487,7 @@ TEST(HeatingWritePlan, ATargetOnAProgrammeHeaterGoesWhereWhatTheHeaterJustSaidSe
     // an eco period; in a comfort period it is the comfort setpoint, tested on its own).
     IoDevice reported = heater_record(family.model, family.programme_mode, 17.0F);
     test::store_reading(reported, DeviceReading::HEATING_LEVEL, heating_level::ECO);
-    const HeatingWritePlan override_plan = plan_target_from_record(reported);
+    const HeatingWritePlan override_plan = plan_target_from_record(reported, 21.0F, ECO_REGISTERS);
     EXPECT_EQ(override_plan.register_fn, DeviceRegister::DEROGATED_SETPOINT) << m;
     EXPECT_TRUE(override_plan.temporary_override);
     EXPECT_TRUE(override_plan.read_back);

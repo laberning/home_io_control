@@ -243,8 +243,9 @@ TEST(HubHeaterWriteOrder, TargetPresetTargetRunInThatOrderAndTheSecondTargetMeet
   rig.script({register_read(REG_MODE, {MODE_MANUAL}), register_write(REG_COMFORT, {0xC8, 0x00}),
               register_read(REG_COMFORT, {0xC8, 0x00}), register_write(REG_MODE, {MODE_PROG}),
               register_read(REG_MODE, {MODE_PROG}), register_read(REG_IN_FORCE, {0xAF, 0x00}),
-              register_read(REG_MODE, {MODE_PROG}), register_write(REG_OVERRIDE, {0xDC, 0x00}),
-              register_read(REG_OVERRIDE, {0xDC, 0x00})});
+              register_read(REG_MODE, {MODE_PROG}), register_read(REG_OVERRIDE, {0x00, 0x00}),
+              register_read(REG_IN_FORCE, {0xAF, 0x00}), register_read(REG_COMFORT, {0xC8, 0x00}),
+              register_write(REG_OVERRIDE, {0xDC, 0x00}), register_read(REG_OVERRIDE, {0xDC, 0x00})});
 
   rig.hub.queue_heater_write(RadiatorRig::target(20.0F));
   rig.hub.queue_heater_write(RadiatorRig::program());
@@ -253,11 +254,12 @@ TEST(HubHeaterWriteOrder, TargetPresetTargetRunInThatOrderAndTheSecondTargetMeet
   rig.run_all();
 
   const std::vector<Bytes> expected = {
-      register_read(REG_MODE, {MODE_MANUAL}).wire,   register_write(REG_COMFORT, {0xC8, 0x00}).wire,
-      register_read(REG_COMFORT, {0xC8, 0x00}).wire, register_write(REG_MODE, {MODE_PROG}).wire,
-      register_read(REG_MODE, {MODE_PROG}).wire,     register_read(REG_IN_FORCE, {0xAF, 0x00}).wire,
-      register_read(REG_MODE, {MODE_PROG}).wire,     register_write(REG_OVERRIDE, {0xDC, 0x00}).wire,
-      register_read(REG_OVERRIDE, {0xDC, 0x00}).wire};
+      register_read(REG_MODE, {MODE_MANUAL}).wire,     register_write(REG_COMFORT, {0xC8, 0x00}).wire,
+      register_read(REG_COMFORT, {0xC8, 0x00}).wire,   register_write(REG_MODE, {MODE_PROG}).wire,
+      register_read(REG_MODE, {MODE_PROG}).wire,       register_read(REG_IN_FORCE, {0xAF, 0x00}).wire,
+      register_read(REG_MODE, {MODE_PROG}).wire,       register_read(REG_OVERRIDE, {0x00, 0x00}).wire,
+      register_read(REG_IN_FORCE, {0xAF, 0x00}).wire,  register_read(REG_COMFORT, {0xC8, 0x00}).wire,
+      register_write(REG_OVERRIDE, {0xDC, 0x00}).wire, register_read(REG_OVERRIDE, {0xDC, 0x00}).wire};
   EXPECT_EQ(rig.sent(), expected) << "comfort 20, then the programme, then an override of 22";
   for (const HeaterWriteReport &report : rig.reports)
     EXPECT_NE(report.kind, HeaterWriteReportKind::DROPPED);

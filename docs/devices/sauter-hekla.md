@@ -20,7 +20,7 @@ the night light. Three heaters that were already paired with a Sauter Cozytouch 
 | Night light: on and off, read and switched from Home Assistant | ✅ Confirmed |
 | Night light: brightness | ✅ Confirmed: the light dims with the brightness set in Home Assistant |
 | Off, Heat, Auto and the presets | ⚠️ Not confirmed on a Hekla yet |
-| Target set in `auto` (temporary override) | ⚠️ Experimental: one Hekla in AUTO, holding its comfort temperature, refused it (the write is acknowledged and the register reads back 0, issue #222); an eco period in PROG has not been tried |
+| Target set in `auto` | ⚠️ Experimental: in a comfort period and in AUTO the target changes the comfort temperature, in an eco period of PROG it is a temporary override. One Hekla in AUTO refused the override (the write is acknowledged and the register reads back 0, issue #222), which is why the comfort temperature is written there; an eco period in PROG has not been tried |
 | Level the heater applies (`heating_level:` sensor) | ❌ Not available: the hub reads no level from a Hekla, so a `heating_level:` block on it is a configuration error and has to be removed |
 | Occupancy detection: switch (`occupancy_detection:`) and sensor (`occupancy:`) | ✅ Confirmed: the switch turns the detection on and off, and the sensor shows presence whether the detection is on or off. With the detection on, the heater goes to its comfort temperature when it sees someone and back to eco a few minutes after it sees no one; with it off, it ignores presence |
 | Energy total (`energy:` sensor) | ✅ Confirmed: the total reads correctly on three Heklas ([issue #222](https://github.com/laberning/home_io_control/issues/222)); see [Energy sensor](../configuration/climate.md#energy-sensor) |
