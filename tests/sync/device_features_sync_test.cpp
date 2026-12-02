@@ -512,35 +512,55 @@ TEST(DeviceFeaturesSync, EveryRowIsNamedAfterItsEnumeratorAndTheMirrorKeepsTheRu
   }
 }
 
-TEST(DeviceFeaturesSync, ANumberThatWritesAReadingNeedsAWriteRowAndTakesItsRange) {
-  // A reading's mirror entry may name the key of a number that writes it ("setting_key"), with the range the number
-  // offers; the number can write only a reading whose row says how, and offers the range that row takes.
+TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesItsRange) {
+  // A reading's mirror entry may name the key of an entity that writes it ("setting_key") and its kind
+  // ("setting_entity"). A number can write only a reading whose row says how, and offers the range that row takes; a
+  // switch writes the register of a flag, which the register's own rule must take as 0 and 1.
   const auto python = test::parse_python_ordered_dict(VALIDATORS, "DEVICE_READINGS");
   ASSERT_FALSE(python.empty()) << "DEVICE_READINGS not parsed from hub_validators.py";
   const std::map<std::string, std::string> by_name(python.begin(), python.end());
   size_t numbers = 0;
+  size_t switches = 0;
   for (const DeviceReadingRow &row : device_readings()) {
     const std::string name = upper(row.name);
     ASSERT_TRUE(by_name.count(name)) << name << " is missing from DEVICE_READINGS";
     const std::string &entry = by_name.at(name);
     const std::vector<std::string> setting_key = test::quoted_strings_of(field_text(entry, "setting_key"));
     if (setting_key.empty()) {
+      EXPECT_EQ(field_text(entry, "setting_entity"), "") << name << ": an entity kind without a key";
       EXPECT_EQ(field_text(entry, "setting_min"), "") << name << ": a range without a number";
       continue;
     }
-    numbers++;
-    ASSERT_TRUE(row.write.has_value()) << name << ": a number needs a write row";
-    EXPECT_EQ(reading_value_kind(row), ReadingValueKind::NUMBER) << name;
     EXPECT_TRUE(row.feature.has_value()) << name << ": the key needs a capability to be valid on";
     EXPECT_EQ(test::quoted_strings_of(field_text(entry, "platform")), std::vector<std::string>{"climate"}) << name;
-    const std::optional<ValueRange> range = value_write_range(row);
-    ASSERT_TRUE(range.has_value()) << name;
-    EXPECT_EQ(std::stof(field_text(entry, "setting_min")), range->min) << name;
-    EXPECT_EQ(std::stof(field_text(entry, "setting_max")), range->max) << name;
     EXPECT_NE(setting_key.front(), test::quoted_strings_of(field_text(entry, "key")).front())
-        << name << ": the number has a key of its own, beside the sensor's";
+        << name << ": the entity has a key of its own, beside the reading's";
+    const std::vector<std::string> kind = test::quoted_strings_of(field_text(entry, "setting_entity"));
+    ASSERT_EQ(kind.size(), 1u) << name << ": a setting key names the kind of its entity";
+    if (kind.front() == "number") {
+      numbers++;
+      ASSERT_TRUE(row.write.has_value()) << name << ": a number needs a write row";
+      EXPECT_EQ(reading_value_kind(row), ReadingValueKind::NUMBER) << name;
+      const std::optional<ValueRange> range = value_write_range(row);
+      ASSERT_TRUE(range.has_value()) << name;
+      EXPECT_EQ(std::stof(field_text(entry, "setting_min")), range->min) << name;
+      EXPECT_EQ(std::stof(field_text(entry, "setting_max")), range->max) << name;
+    } else {
+      switches++;
+      EXPECT_EQ(kind.front(), "switch") << name << ": the kinds are number and switch";
+      EXPECT_EQ(field_text(entry, "setting_min"), "") << name << ": a switch has no range";
+      // IOHomeHeaterSettingSwitch writes the register itself (reading_register()), so a write row would be bypassed.
+      EXPECT_FALSE(row.write.has_value()) << name << ": a switch writes its register, not a write row";
+      const std::optional<DeviceRegister> fn = reading_register(row.reading);
+      ASSERT_TRUE(fn.has_value()) << name << ": a switch writes a register";
+      EXPECT_TRUE(device_register_is_writable(*fn)) << name;
+      EXPECT_TRUE(heating_write_accepts(*fn, 0.0F)) << name;
+      EXPECT_TRUE(heating_write_accepts(*fn, 1.0F)) << name;
+      EXPECT_FALSE(heating_write_accepts(*fn, 2.0F)) << name << ": a switch writes 0 or 1";
+    }
   }
   EXPECT_EQ(numbers, 2u) << "the boost and the drying duration of a towel dryer";
+  EXPECT_EQ(switches, 1u) << "the central-heating mode of a towel dryer";
 }
 
 TEST(DeviceFeaturesSync, TheFiveMinuteFloorOfADataObjectReadIsTheSameInBothLanguages) {

@@ -101,6 +101,7 @@ constexpr const char *OUT_OF_RANGE = "temperature must be between 7.0 and 28.0";
 constexpr const char *MODE_MESSAGE = "mode must be one of auto, manual, prog, off";
 constexpr const char *PRESENCE_MESSAGE = "presence must be 'on' or 'off'";
 constexpr const char *DETECTION_MESSAGE = "open-window detection must be 'on' or 'off'";
+constexpr const char *CENTRAL_HEATING_MESSAGE = "central-heating mode must be 'on' or 'off'";
 
 }  // namespace
 
@@ -127,6 +128,8 @@ TEST(HeatingControlPin, EveryFunctionSendsItsExactFrameForAGoodValue) {
       {"set_presence", "off", {0x0C, 0x61, 0x01, 0x10, 0x00}},
       {"set_open_window_detection", "on", {0x0C, 0x61, 0x01, 0x06, 0x01}},
       {"set_open_window_detection", "off", {0x0C, 0x61, 0x01, 0x06, 0x00}},
+      {"set_central_heating_mode", "on", {0x0C, 0x61, 0x01, 0x53, 0x01}},
+      {"set_central_heating_mode", "off", {0x0C, 0x61, 0x01, 0x53, 0x00}},
   };
   for (const Accepted &c : cases) {
     const ActionRun run = run_action(c.function, c.value);
@@ -225,6 +228,9 @@ TEST(HeatingControlPin, ANamedValueIsCaseFoldedAndTrimmedAndAnythingElseIsRefuse
       {"set_open_window_detection", "1", DETECTION_MESSAGE},
       {"set_open_window_detection", "ajar", DETECTION_MESSAGE},
       {"set_open_window_detection", "yes", DETECTION_MESSAGE},
+      {"set_central_heating_mode", "", CENTRAL_HEATING_MESSAGE},
+      {"set_central_heating_mode", "1", CENTRAL_HEATING_MESSAGE},
+      {"set_central_heating_mode", "electric", CENTRAL_HEATING_MESSAGE},
   };
   for (const Refused &c : refused) {
     const ActionRun run = run_action(c.function, c.value);

@@ -402,7 +402,9 @@ Fields: `device_id`, `function` and `value` (all required).
 Sends one heating function to a climate device; `value` is ignored by the functions that read. Which
 functions exist and what values they take is described in [Heating and climate](climate.md). A towel
 dryer's boost and drying durations are the experimental functions `set_boost_duration` and
-`set_drying_duration`, which take whole minutes ([Setting the durations](climate.md#setting-the-durations)).
+`set_drying_duration`, which take whole minutes ([Setting the durations](climate.md#setting-the-durations)), and a
+mixed towel dryer's central-heating mode is the experimental function `set_central_heating_mode`, which takes `on` or
+`off` ([Central-heating mode sensor and switch](climate.md#central-heating-mode-sensor-and-switch)).
 
 ```yaml
 action: esphome.hioc_heltec_v2_heating_control

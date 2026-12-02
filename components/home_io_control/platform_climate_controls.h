@@ -35,15 +35,20 @@ namespace home_io_control {
 /// @ingroup hioc_platforms
 ///
 /// Used for the open-window detection (register 0x0106, created automatically on a heater with window
-/// companions) and the opt-in `occupancy_detection:` key (register 0x0101). It shows a reading
-/// (set_reading(), DeviceReading::OPEN_WINDOW_DETECTION or OCCUPANCY_DETECTION) and writes the register that
-/// reading is (reading_register()). A write queues a request for the register (HubHeatingPort::queue_heater_write())
-/// and returns at once; the hub sends it when the radio is free and reads the register back. The switch shows what the
-/// heater answered, so it has no state until the first read (the boot poll), never shows a command the heater did not
-/// confirm, and shows a new one a moment after the command, once the heater has accepted it. A change made from the
-/// vendor app or on the heater shows at the next poll, or soon after the hub hears the vendor's controller write it.
-/// The generated switches restore nothing and the open-window one is disabled by default, in the config entity
-/// category.
+/// companions), the opt-in `occupancy_detection:` key (register 0x0101) and the opt-in `central_heating_mode_switch:`
+/// key of a mixed towel dryer (register 0x0153). It shows a reading
+/// (set_reading(), DeviceReading::OPEN_WINDOW_DETECTION, OCCUPANCY_DETECTION or CENTRAL_HEATING_MODE) and writes the
+/// register that reading is (reading_register()). A write queues a request for the register
+/// (HubHeatingPort::queue_heater_write()) and returns at once; the hub sends it when the radio is free and reads the
+/// register back. The switch shows what the heater answered, so it has no state until the first read (the boot poll),
+/// never shows a command the heater did not confirm, and shows a new one a moment after the command, once the heater
+/// has accepted it. A change made from the vendor app or on the heater shows at the next poll, or soon after the hub
+/// hears the vendor's controller write it. The generated switches restore nothing and the open-window one is disabled
+/// by default, in the config entity category.
+///
+/// \todo Experimental for the central-heating mode: nobody has written register 0x0153 over the radio (it has only been
+///       read, issue #243). That the dryer takes the one byte, that its panel follows and what it does during a drying
+///       run (drying needs the mode off, issue #202) are assumptions; confirm on a dryer.
 class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, public DeviceReadingCompanion {
  public:
   /// @brief Subscribe to the device's updates and publish what is already known.

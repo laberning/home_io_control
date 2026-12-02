@@ -1,13 +1,13 @@
 /// @file heater_write_sequences_test.cpp
 /// @brief The frames and the shown states of every heater entity write, through the real hub (ADR 0141).
 ///
-/// Each of the six entities that write to a heater (the climate entity, the water heater entity, its boost switch, a
-/// heater setting switch, a towel dryer's duration number and the night light) is driven through a real hub on a
-/// scripted MockRadio: one table row per case holds the entity call, the frames the hub is expected to send in order
-/// (command, register, value, channel), the heater's answer to each, and the states the entity shows afterwards. Every
-/// case ends with one helper that lets the hub finish its queued work, so the suite holds however the hub runs a write:
-/// the same frames in the same order, and the same states, whether the entity's call runs the exchange itself or the
-/// hub runs it from its queue.
+/// Each of the seven entities that write to a heater (the climate entity, the water heater entity, its boost switch, a
+/// heater setting switch, a towel dryer's central-heating-mode switch and duration number, and the night light) is
+/// driven through a real hub on a scripted MockRadio: one table row per case holds the entity call, the frames the hub
+/// is expected to send in order (command, register, value, channel), the heater's answer to each, and the states the
+/// entity shows afterwards. Every case ends with one helper that lets the hub finish its queued work, so the suite
+/// holds however the hub runs a write: the same frames in the same order, and the same states, whether the entity's
+/// call runs the exchange itself or the hub runs it from its queue.
 ///
 /// The answers are the shapes the controller and hub tests script from captures of real heaters (an Atlantic radiator,
 /// a Sauter Hekla and an Atlantic Calypso water heater); the values written are the ones their encoders produce.
@@ -233,6 +233,7 @@ enum class Entity : uint8_t {
   WATER_HEATER,
   BOOST_SWITCH,
   SETTING_SWITCH,
+  CENTRAL_HEATING_SWITCH,
   DURATION_NUMBER,
   NIGHT_LIGHT
 };
@@ -345,6 +346,14 @@ class Rig {
         this->setting->set_device_id("ABC123");
         this->setting->setup();
         break;
+      case Entity::CENTRAL_HEATING_SWITCH:
+        this->heater = std::make_shared<IOHomeClimate>();
+        this->bind_heater_(*this->heater, DeviceModel::TOWEL_DRYER);
+        this->setting = std::make_shared<TestableSettingSwitch>(DeviceReading::CENTRAL_HEATING_MODE);
+        this->setting->set_parent(&this->hub);
+        this->setting->set_device_id("ABC123");
+        this->setting->setup();
+        break;
       case Entity::DURATION_NUMBER:
         this->heater = std::make_shared<IOHomeClimate>();
         this->bind_heater_(*this->heater, DeviceModel::TOWEL_DRYER);
@@ -410,6 +419,8 @@ class Rig {
         return this->boost->get_state() ? "boost on" : "boost off";
       case Entity::SETTING_SWITCH:
         return this->setting->get_state() ? "detection on" : "detection off";
+      case Entity::CENTRAL_HEATING_SWITCH:
+        return this->setting->get_state() ? "central heating on" : "central heating off";
       case Entity::DURATION_NUMBER:
         std::snprintf(text, sizeof(text), "boost duration %s",
                       this->duration->has_state() ? number_text(this->duration->state).c_str() : "-");
@@ -594,6 +605,7 @@ constexpr uint8_t REG_OVERRIDE = 0x1D;
 constexpr uint8_t REG_TEMPORARY_STATE = 0x3E;
 constexpr uint8_t REG_WINDOW_DETECTION = 0x06;
 constexpr uint8_t REG_BOOST_DURATION = 0x3B;
+constexpr uint8_t REG_CENTRAL_HEATING_MODE = 0x53;
 constexpr uint8_t REG_NIGHT_LIGHT = 0x44;
 constexpr uint8_t REG_NIGHT_LIGHT_BRIGHTNESS = 0x42;
 constexpr uint8_t REG_DHW_MODE = 0x06;
@@ -745,6 +757,56 @@ std::vector<Case> all_cases() {
        .call = [](Rig &rig) { rig.setting->write_state(true); },
        .frames = {heater_write_acked(REG_WINDOW_DETECTION, {0x01}), heater_read_unanswered(REG_WINDOW_DETECTION)},
        .shown = {}});
+
+  // --- A mixed towel dryer's central-heating-mode switch: one byte, then the read-back. The write is assumed from the
+  // shape of the read; no dryer has been written the register yet. ---
+  const auto dryer_runs_central_heating = [](bool central) {
+    return [central](Rig &rig) {
+      rig.deliver([central](IoDevice &dev) {
+        test::store_reading(dev, DeviceReading::CENTRAL_HEATING_MODE, central ? 1.0F : 0.0F);
+      });
+    };
+  };
+  cases.push_back({.name = "CentralHeatingSwitchOnAccepted",
+                   .entity = Entity::CENTRAL_HEATING_SWITCH,
+                   .seed = dryer_runs_central_heating(false),
+                   .call = [](Rig &rig) { rig.setting->write_state(true); },
+                   .frames = {heater_write_acked(REG_CENTRAL_HEATING_MODE, {0x01}),
+                              heater_read_answered(REG_CENTRAL_HEATING_MODE, {0x01})},
+                   .shown = {"central heating on"}});
+  cases.push_back({.name = "CentralHeatingSwitchOffAccepted",
+                   .entity = Entity::CENTRAL_HEATING_SWITCH,
+                   .seed = dryer_runs_central_heating(true),
+                   .call = [](Rig &rig) { rig.setting->write_state(false); },
+                   .frames = {heater_write_acked(REG_CENTRAL_HEATING_MODE, {0x00}),
+                              heater_read_answered(REG_CENTRAL_HEATING_MODE, {0x00})},
+                   .shown = {"central heating off"}});
+  cases.push_back({.name = "CentralHeatingSwitchTheDryerKeepsItsModeAndShowsIt",
+                   .entity = Entity::CENTRAL_HEATING_SWITCH,
+                   .seed = dryer_runs_central_heating(true),
+                   .call = [](Rig &rig) { rig.setting->write_state(false); },
+                   .frames = {heater_write_acked(REG_CENTRAL_HEATING_MODE, {0x00}),
+                              heater_read_answered(REG_CENTRAL_HEATING_MODE, {0x01})},
+                   .shown = {}});
+  cases.push_back({.name = "CentralHeatingSwitchRefused",
+                   .entity = Entity::CENTRAL_HEATING_SWITCH,
+                   .seed = dryer_runs_central_heating(true),
+                   .call = [](Rig &rig) { rig.setting->write_state(false); },
+                   .frames = {heater_write_refused(REG_CENTRAL_HEATING_MODE, {0x00})},
+                   .shown = {}});
+  cases.push_back({.name = "CentralHeatingSwitchUnanswered",
+                   .entity = Entity::CENTRAL_HEATING_SWITCH,
+                   .seed = dryer_runs_central_heating(true),
+                   .call = [](Rig &rig) { rig.setting->write_state(false); },
+                   .frames = {heater_write_unanswered(REG_CENTRAL_HEATING_MODE, {0x00})},
+                   .shown = {}});
+  cases.push_back({.name = "CentralHeatingSwitchReadBackUnanswered",
+                   .entity = Entity::CENTRAL_HEATING_SWITCH,
+                   .seed = dryer_runs_central_heating(true),
+                   .call = [](Rig &rig) { rig.setting->write_state(false); },
+                   .frames = {heater_write_acked(REG_CENTRAL_HEATING_MODE, {0x00}),
+                              heater_read_unanswered(REG_CENTRAL_HEATING_MODE)},
+                   .shown = {}});
 
   // --- A towel dryer's duration number: the new minutes then the maximum the dryer reported, then the read-back. The
   // shape of the write is assumed from the shape of the read; no dryer has been written the register yet. ---

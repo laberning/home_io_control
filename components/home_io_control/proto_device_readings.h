@@ -71,7 +71,8 @@ namespace home_io_control {
 /// @brief One named reading. Adding one is an enumerator before COUNT, its row in the table and its entry in the
 /// codegen mirror.
 enum class DeviceReading : uint8_t {
-  CENTRAL_HEATING_MODE,   ///< 1 while a mixed towel dryer runs on central heating (its element stays off).
+  CENTRAL_HEATING_MODE,   ///< 1 while a mixed towel dryer runs on central heating (its element stays off); a writable
+                          ///< setting.
   OCCUPANCY_DETECTION,    ///< The heater's occupancy detection setting; a writable setting.
   OCCUPANCY,              ///< Someone detected in the room.
   ROOM_OCCUPANCY,         ///< A towel dryer's presence sensor sees someone in the room.

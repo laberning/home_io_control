@@ -109,12 +109,14 @@ enum class DeviceRegister : uint8_t {
                            ///< a Hekla 21.0 in AUTO (issue #222).
                            ///< \todo Read on an AGILIA, which has not answered it yet. A heater that answers it
                            ///<       empty keeps the comfort-setpoint write.
-  CENTRAL_HEATING_MODE,    ///< Register 0x0153, read-only: 1 while a mixed towel dryer runs on the house's
+  CENTRAL_HEATING_MODE,    ///< Register 0x0153, read/write: 1 while a mixed towel dryer runs on the house's
                            ///< central heating (its electric element stays off), 0 while it uses the element.
-                           ///< An electric unit is expected to answer without a value.
+                           ///< An electric unit is expected to answer without a value. A write sends the one byte.
                            ///< \todo Experimental: read on one Atlantic Adelis mixed unit over four panel
-                           ///<       toggles (issue #243), never written. Confirm on a second unit, and on
-                           ///<       an electric one what the read returns.
+                           ///<       toggles (issue #243), never written. That the dryer takes a write of the one byte,
+                           ///<       that its panel follows and what it does during a drying run (drying needs the
+                           ///<       mode off, issue #202) are assumptions; confirm on a dryer. Confirm the read on a
+                           ///<       second unit, and on an electric one what it returns.
   OCCUPANCY_DETECTION,     ///< Register 0x0101, read/write: the heater's occupancy detection on (1) or off (0).
                            ///< On a Sauter Hekla it reads 1 with the detection switched on and 0 with it off,
                            ///< and the vendor app writes it (issue #222); the detected presence shows in
@@ -476,7 +478,7 @@ uint8_t device_register_family(DeviceRegister fn);
 ///     a 16-bit little-endian value in tenths of a degree, round-half-away-from-zero(10 * value).
 ///   - DEROGATED_SETPOINT: as COMFORT_SETPOINT, or 0 (`00 00`) to cancel the override.
 ///   - OPERATING_MODE: a HeatingMode value widened to float that heating_mode_is_writable() accepts.
-///   - PRESENCE, OPEN_WINDOW_DETECTION, OCCUPANCY_DETECTION: 0 or 1.
+///   - PRESENCE, OPEN_WINDOW_DETECTION, OCCUPANCY_DETECTION, CENTRAL_HEATING_MODE: 0 or 1.
 ///   - TOWEL_MODE: a TowelDryerMode value widened to float (0-3).
 ///   - TEMPORARY_STATE: a HeatingTemporaryState value widened to float (0-2).
 ///   - NIGHT_LIGHT: 0 or 1.

@@ -440,6 +440,14 @@ TEST(ProtoHeatingCentralHeatingMode, DecodesCentralHeatingAndElectric) {
   EXPECT_FLOAT_EQ(value, 0.0F);
 }
 
+TEST(ProtoHeatingCentralHeatingMode, IsWrittenAsOneByteZeroOrOne) {
+  // Assumed from the shape of the read: nobody has written the register yet.
+  EXPECT_EQ(encode(DeviceRegister::CENTRAL_HEATING_MODE, 1.0F), (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x53, 0x01}));
+  EXPECT_EQ(encode(DeviceRegister::CENTRAL_HEATING_MODE, 0.0F), (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x53, 0x00}));
+  for (const float refused : {2.0F, -1.0F, 0.5F, 255.0F})
+    EXPECT_TRUE(encode(DeviceRegister::CENTRAL_HEATING_MODE, refused).empty()) << refused;
+}
+
 TEST(ProtoHeatingCentralHeatingMode, EmptyAndUnknownRepliesAreNoValue) {
   float value = -1.0F;
   EXPECT_FALSE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x53}),
