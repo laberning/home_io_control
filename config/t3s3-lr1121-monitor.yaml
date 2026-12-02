@@ -1,3 +1,4 @@
+# Development config of this project, not standalone (it needs files of this repository). To start your own hub, copy a starter from config/examples/.
 substitutions:
   device_name: hioc-t3s3-lr1121
   device_friendly_name: Home IO Control LilyGo T3-S3 (LR1121) Monitor

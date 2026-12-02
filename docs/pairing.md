@@ -54,14 +54,16 @@ and stop, and no position feedback. [Supported devices](supported-devices.md) ma
 
 ## Discover & Pair
 
-A flag in the `home_io_control:` block adds a Home Assistant button that starts discovery and
-pairing:
+A flag in the `home_io_control:` block adds a button that starts discovery and pairing:
 
 ```yaml
 home_io_control:
   # ...
   discover_and_pair_button: true
 ```
+
+It is an ordinary ESPHome button. [Where the buttons are](getting-started.md#where-the-buttons-are)
+lists the places to press it: Home Assistant, an MQTT topic and the device's web page.
 
 It adds two entities: the "Discover & Pair" button (`config` entity category) and its companion
 "Last Pairing Result" diagnostic sensor, the machine-readable outcome of the most recent attempt.
@@ -83,8 +85,8 @@ flashing this flag. From there:
    - Give each attempt **one** PROG press. On a remote that is already registered, a PROG press is
      also the add/remove step, so pressing it again while the device is still in pairing mode can
      close the window the first press opened.
-2. Press **Discover & Pair** in Home Assistant straight away. Some devices close their pairing
-   window after a few seconds.
+2. Press **Discover & Pair** straight away ([where the buttons are](getting-started.md#where-the-buttons-are)).
+   Some devices close their pairing window after a few seconds.
 3. Watch the ESPHome log. On success it prints a ready-to-paste YAML snippet with `io_device_id`,
    `io_device_type` and `io_subtype`; otherwise a follow-up message says why no snippet could be
    generated.
@@ -92,7 +94,7 @@ flashing this flag. From there:
    type such as `0x11`, keep that exact value. Don't add
    device entries with made-up IDs such as `000000` ahead of pairing. The hub polls every device
    in the YAML, so a placeholder only produces failed exchanges in the log.
-5. Reflash. The entity appears in Home Assistant and the hub starts polling the device for status.
+5. Reflash. The entity appears, and the hub starts polling the device for status.
 6. If the log says the type is unsupported or the discovery metadata was incomplete, follow its
    guidance and open a GitHub issue with the raw type/subtype, the device model and the pairing
    log.
@@ -168,7 +170,7 @@ has the radiator's menu steps. Each device gets a paste-ready block that include
 
 Paste the block into your YAML, move the key into `secrets.yaml` (`system_key: !secret ...`), and
 flash. Until you reboot the hub already controls the registered devices with that key. The key
-appears in the device log only: the Last Pairing Result sensor and the Home Assistant events show
+appears in the device log only: the Last Pairing Result sensor and the action results show
 the key check value at most, so it is safe to share those. Remove the key from any log you post.
 Pair each radiator in turn: an AGILIA IO has a key of its own, while the heaters of a Cozytouch
 installation all hand over that installation's key.

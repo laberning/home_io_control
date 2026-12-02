@@ -1,3 +1,4 @@
+# Development config of this project, not standalone (it needs files of this repository). To start your own hub, copy a starter from config/examples/.
 ## Radio Turnaround Test — V2 (SX1276) Echo/Reply
 ## Listens for trigger frames from V3, waits a variable delay, then sends a known reply.
 ## Simulates the device sending 0x3C challenge after receiving 0x31.

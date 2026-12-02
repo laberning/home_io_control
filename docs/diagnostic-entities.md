@@ -42,7 +42,7 @@ afterwards so this sensor stays correct.
 ## Active Issue
 
 Enabled by default because it turns a silent "nothing happened" into an explanation: pressing
-"open" on an awning during high wind surfaces `LIMITATION_BY_WIND` in Home Assistant, not only in
+"open" on an awning during high wind surfaces `LIMITATION_BY_WIND` on the sensor, not only in
 the log.
 
 It is not a per-command result. It is set only while an issue is outstanding:
@@ -55,7 +55,7 @@ It is not a per-command result. It is set only while an issue is outstanding:
   poll or command successfully. A limitation from an hour ago is worse than none, so it does not
   linger once the device is confirmed working.
 - Both an unsolicited report (a device announcing a limitation on its own, after a wind gust) and a
-  refusal in direct reply to a Home Assistant command are recorded.
+  refusal in direct reply to a command from the hub are recorded.
 - **A cover's execution state shows while it lasts.** `NODE_WAITING_FOR_POWER` while a cover waits
   for power (a VELUX shutter queued behind another one on a shared KUX 110), `NOT_EXECUTING` after
   it reported that it cannot run its command under the current conditions, `EXECUTION_ERROR` after
@@ -182,7 +182,7 @@ Their limits:
 - The originator decode is field-validated on roller shutters only, where it is a clean
   remote-versus-motor-button split. Other device classes (a mains gate, so far) have shown
   originator bytes with no defined name, which is what `unknown(0xXX)` is for.
-- The record is **not** read from the immediate reply to a Home Assistant command, whose payload
+- The record is **not** read from the immediate reply to a command from the hub, whose payload
   layout depends on the request. It updates on the settle poll a second or two later.
 
 ## See also

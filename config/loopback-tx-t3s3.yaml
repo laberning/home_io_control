@@ -1,3 +1,4 @@
+# Development config of this project, not standalone (it needs files of this repository). To start your own hub, copy a starter from config/examples/.
 ## Radio Loopback Test — T3-S3 (LR1121) TX
 ## Transmits known test frames on CH2 (868.95 MHz) with varying preamble lengths.
 ## Flash this on the T3-S3, then flash loopback-rx-v2.yaml on the V2.

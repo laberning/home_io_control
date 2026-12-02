@@ -30,7 +30,7 @@ home_io_control:
     ui_controls: true
 ```
 
-`ui_controls: true` exposes every parameter as a Home Assistant `number` or `select` entity,
+`ui_controls: true` exposes every parameter as a `number` or `select` entity,
 so you can **change values live from the UI without reflashing** for each experiment. The
 entities appear under the device's **Configuration** section, grouped into `Radio …` and
 `Pairing …` names.
@@ -251,7 +251,7 @@ board. A `low_power_wake_preamble` value that gives less than 300 ms on your rad
 so. A response key written for another radio than your board's has no effect. Setting a byte key
 and the duration key that replaces it together is an error. Each old key keeps the byte range it had.
 
-With `ui_controls: true` the preamble numbers in Home Assistant show milliseconds. The three
+With `ui_controls: true` the preamble numbers show milliseconds. The three
 per-radio response numbers become one, `Radio Response Preamble`, and `Radio Normal Start Preamble`
 becomes `Radio Start Preamble`, so a dashboard card or automation that uses one of the old entities
 needs the new one.
@@ -474,7 +474,7 @@ value, please report the result either way.
 Write the values in hex: `0xDC`, or quoted as `"DC"` or `"01 80"` (quoted text is always read as
 hex). A bare number without `0x`, such as `10`, is read as decimal (0x0A), the way the Home
 Assistant entity shows it. With `ui_controls: true`, the
-two Home Assistant number entities show the same values in decimal (`0xDC` is 220, `0x0180` is 384),
+two number entities show the same values in decimal (`0xDC` is 220, `0x0180` is 384),
 so you can try another value without reflashing.
 
 ```yaml
@@ -640,7 +640,7 @@ when it is first known and when it changes by 3 dB or more. If a channel idles s
 room is left below -75 dBm, the log warns once per boot and names the channel and its level.
 
 Set `lbt_rssi_threshold_dbm` to fix the limit yourself: the hub then uses exactly that value and
-learns nothing, and the tuning number in Home Assistant shows a value only then. If the log shows
+learns nothing, and the tuning number shows a value only then. If the log shows
 `Try N ended: channel busy` while nothing else sends, the debug log names the level of every busy
 check (`Channel busy (RSSI -88 dBm on …)`); set the limit a few dB above it.
 
@@ -741,7 +741,7 @@ a moving cover hears, then the wake-up attempts a resting one hears (see
 *Observations:* it costs one read per linked device per burst, and nothing while nobody touches a
 remote. That suits `low_power` covers, where
 [`status_refresh_interval`](cover.md#refreshing-the-status-at-rest) wakes the motor at every
-interval. A few seconds, `5000` to `10000`, catch a cover while it still moves, so Home Assistant
+interval. A few seconds, `5000` to `10000`, catch a cover while it still moves, so the cover
 shows the move as it happens; a value longer than the covers' travel time reads them once at rest
 instead. A press the hub missed without hearing any other press before it opens no burst, so
 `status_refresh_interval` remains the answer for that
@@ -777,7 +777,7 @@ a Velux KLR200/KUX100 pair both went unanswered (see the `CMD_DISCOVER_ALT_REQ` 
 result). It only draws a response when *addressed* directly to an already-known node ID, which is
 no help for first-contact pairing where the node ID is exactly what you don't have yet. Real
 full-featured controllers (Tahoma) are seen broadcasting both `0x28` and `0x2E` during pairing,
-which is why the combined preset (`0x28,0x2E`) still exists in the Home Assistant selector — but
+which is why the combined preset (`0x28,0x2E`) still exists in the tuning select — but
 on the evidence gathered so far, that's the controller hedging its bets, not `0x2E` actually
 reaching a device `0x28` couldn't. Don't reach for `0x2E` as a fix for a stuck device; see
 [A tuning plan](../troubleshooting.md#a-tuning-plan) for what to try instead.
@@ -851,7 +851,7 @@ tuning:
   pairing_discovery_preamble_ms: 300   # a wake-up burst; 2 goes the other way
 ```
 
-A value written through the Home Assistant number stays set until the next restart. While nothing
+A value written through the number entity stays set until the next restart. While nothing
 is set, the number shows the length discovery uses at boot; discovery follows a later change of
 `start_preamble_ms` or `pairing_discovery_low_power` at once, the number only after a restart.
 The log line `Tuning overrides active` names this setting only when it was set.
@@ -1021,7 +1021,7 @@ What happens next depends on that check:
   with a paste-ready block per device that includes `system_key:`. The attempt ends as `paired` when
   at least one device was registered. With no device registered it ends as `key_received`, the log
   prints the key once, and the advisor reports `pulled_key_received`. The key appears in the device
-  log only, never in the Last Pairing Result sensor or a Home Assistant event.
+  log only, never in the Last Pairing Result sensor or an action result.
 - The device sent a key and never answered the challenge: the hub runs a roll-call under that key.
   Devices that answer it prove the key, and the hub registers and reports them as for a proven key.
   When none answers, the hub prints no key, the attempt ends as `key_exchange_failed`, and the advisor

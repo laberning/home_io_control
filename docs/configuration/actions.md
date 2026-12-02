@@ -486,8 +486,8 @@ data:
 The result is one of:
 
 - **Proven.** The controller sent a key that differs from the hub's and proved it holds it. The key
-  is printed once in the device log with its check value, and the result and the Home Assistant
-  event carry the check value and the advice, never the key. Nothing is registered and nothing more
+  is printed once in the device log with its check value, and the result carries the check value
+  and the advice, never the key. Nothing is registered and nothing more
   is sent. Put the key into the `system_key:` of each device that controller operates, kept in
   `secrets.yaml`.
 - **Already this hub's key.** The controller already shares the key of this hub. The result is a

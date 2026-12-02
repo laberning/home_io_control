@@ -1,3 +1,4 @@
+# Development config of this project, not standalone (it needs files of this repository). To start your own hub, copy a starter from config/examples/.
 ## Radio Loopback Test — V3 (SX1262) TX
 ## Transmits known test frames on CH2 (868.95 MHz) with varying preamble lengths.
 ## Flash this on the Heltec V3, then flash loopback-rx-v2.yaml on the V2.

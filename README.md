@@ -49,7 +49,7 @@ What it controls:
 
 How a device gets onto the hub:
 
-- **Discover & Pair** from a Home Assistant button, with a plain-language advisor when an attempt
+- **Discover & Pair** from a button of the hub, with a plain-language advisor when an attempt
   fails. See [Pairing](docs/pairing.md).
 - **Key extraction** from a hub you already own, so every device stays paired as it is and the
   vendor hub keeps working alongside. See [Key extraction](docs/key-extraction.md).
@@ -59,7 +59,7 @@ How a device gets onto the hub:
 And around that:
 
 - **Remote and sensor events** — presses of your wall remotes and wind or rain sensor triggers keep
-  entity state fresh and can fire Home Assistant automations. See
+  entity state fresh and can start your automations. See
   [Linked remotes and sender events](docs/configuration/remotes.md).
 - **Three radio chips** — SX1276, SX1262 and LR1121, all validated on real devices.
 - **2.4 GHz devices (experimental)** — VELUX products sold outside Europe speak the same protocol on
@@ -67,9 +67,16 @@ And around that:
   skylight blinds; pairing through the hub is not tested there. See
   [Controlling 2.4 GHz devices](docs/2-4-ghz.md).
 
-## Installation
+## Start here
 
-Add to your ESPHome YAML configuration:
+New to ESPHome? [Setting up ESPHome](docs/setup.md) tells you which tool to install (the ESPHome
+app in Home Assistant OS, the ESPHome desktop app, ESPHome's Docker container or its command line)
+and which two files you write. You do not need to clone this repository, and you do not need Home Assistant.
+Then pick the starter config of your board from
+[config/examples/](https://github.com/laberning/home_io_control/tree/main/config/examples) and
+follow [Getting started](docs/getting-started.md).
+
+If ESPHome already builds for you, the whole installation is these two lines in your config:
 
 ```yaml
 external_components:
@@ -83,7 +90,7 @@ happen on `esp-idf`.
 
 | If you want to… | Go to |
 |---|---|
-| Get it working for the first time | [Getting started](docs/getting-started.md) · [Hardware](docs/hardware.md) · [Supported devices](docs/supported-devices.md) |
+| Get it working for the first time | [Setting up ESPHome](docs/setup.md) · [Getting started](docs/getting-started.md) · [Hardware](docs/hardware.md) · [Supported devices](docs/supported-devices.md) |
 | Get a device onto the hub | [Pairing](docs/pairing.md) · [Key extraction](docs/key-extraction.md) |
 | Control 2.4 GHz devices (VELUX outside Europe) | [Controlling 2.4 GHz devices](docs/2-4-ghz.md) · [Hardware for 2.4 GHz](docs/hardware-2-4-ghz.md) |
 | Look up a YAML option | [Configuration reference](docs/configuration/index.md) |
@@ -112,7 +119,7 @@ This would be a much smaller project without the people who contributed to it �
 - [iown-homecontrol-esp32sx1276](https://github.com/cridp/iown-homecontrol-esp32sx1276) —
   an IO-Homecontrol implementation for the ESP32 and SX1276.
 - [ESPHome](https://esphome.io/) — the framework this component is built on, and what makes
-  the devices show up in Home Assistant as native entities.
+  the devices show up as native entities in Home Assistant or over MQTT.
 
 ## Disclaimer & License
 

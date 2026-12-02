@@ -1,3 +1,4 @@
+# Development config of this project, not standalone (it needs files of this repository). To start your own hub, copy a starter from config/examples/.
 substitutions:
   device_name: hioc-esp32c3-868-phantom
   device_friendly_name: Home IO Control ESP32-C3 SuperMini (Bridle 868 phantom bench)

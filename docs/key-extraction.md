@@ -41,8 +41,9 @@ The switch always boots off (`restore_mode: ALWAYS_OFF`), so a reboot can never 
 ## Workflow
 
 1. Flash with `accept_foreign_pairing: true` in your `home_io_control:` block.
-2. Turn the **Recover System Key** switch on in Home Assistant. The hub arms for **10 minutes**
-   and logs the throwaway node ID it will advertise.
+2. Turn the **Recover System Key** switch on
+   ([where the buttons are](getting-started.md#where-the-buttons-are)). The hub arms for
+   **10 minutes** and logs the throwaway node ID it will advertise.
 3. Put your **existing** hub into its own "add device" mode, the same way you would pair a new
    shutter to it. On a Somfy TaHoma or Connectivity Kit the wizard's choice of control point
    matters: a "Smoove"-type control point makes the hub send a real discovery broadcast at once,

@@ -19,6 +19,10 @@ for is on [Heat-pump water heaters](../heating.md#heat-pump-water-heaters). The 
 [ADR 0068](../adr/0068-a-domestic-hot-water-device-is-a-water-heater.md); boost and away follow
 [ADR 0081](../adr/0081-a-water-heaters-boost-and-away-travel-in-the-operating-mode-word.md).
 
+ESPHome has no MQTT part for the `water_heater:` entity, so the entity itself is not on an MQTT
+broker. Its companion sensors and switches are, like every other entity; see
+[Using the hub over MQTT](../mqtt.md#adding-mqtt).
+
 The keys every entity platform shares (`name`, `io_device_id`, `io_subtype`, `low_power`,
 `system_key`, `linked_remotes`, `home_io_control_id`) are documented in
 [the configuration reference](index.md), along with the companion diagnostic sensors every entity

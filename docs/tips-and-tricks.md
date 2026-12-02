@@ -68,8 +68,8 @@ cover:
     has_built_in_endstop: true
 ```
 
-The position is an estimate. A press on the physical remote moves the device without telling Home
-Assistant, so the estimate drifts until the next full open or close re-synchronises it.
+The position is an estimate. A press on the physical remote moves the device without telling the
+hub, so the estimate drifts until the next full open or close re-synchronises it.
 
 ## Following the wall remote with a time-based cover
 

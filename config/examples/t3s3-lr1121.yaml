@@ -1,0 +1,68 @@
+# Starter config: LilyGO T3-S3 with the LR1121 radio (ESP32-S3).
+#
+# Copy this whole file into a new ESPHome device and change two things:
+#   1. `node_id` below: six hex characters you invent (step 1 of "Getting started").
+#   2. Your `secrets.yaml`: add the names that this file reads with `!secret`, with your own values. The list is in
+#      https://github.com/laberning/home_io_control/blob/main/config/examples/secrets.yaml.example
+#      `io_system_key` is the 32 hex characters you invent in the same step. Each name may appear only once.
+# Then continue with step 2 of https://github.com/laberning/home_io_control/blob/main/docs/getting-started.md: flash it.
+#
+# Everything else stays as it is. ESPHome downloads the component from GitHub itself; do not clone the repository.
+# The commented `mqtt:` block below `api:` is for a setup without Home Assistant.
+
+esphome:
+  name: io-homecontrol
+
+esp32:
+  variant: esp32s3
+  framework:
+    type: esp-idf
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+logger:
+  level: DEBUG
+
+# Later builds go to the board over Wi-Fi, so only the first flash needs the USB cable.
+ota:
+  - platform: esphome
+
+# Home Assistant talks to the hub through `api:`.
+api:
+
+# No Home Assistant: delete `api:` above. Then remove the `# ` (hash and one space) at the start of the four lines
+# below. Put in the address of your own MQTT broker. If the broker needs no login, delete the two `!secret` lines.
+# mqtt:
+#   broker: 192.168.1.10
+#   username: !secret mqtt_user
+#   password: !secret mqtt_password
+
+external_components:
+  - source: github://laberning/home_io_control
+
+spi:
+  clk_pin: 5
+  mosi_pin: 6
+  miso_pin:
+    number: 3
+    # GPIO3 is a strapping pin on the ESP32-S3; it is only ever driven as SPI MISO here.
+    ignore_strapping_warning: true
+
+home_io_control:
+  cs_pin: 7
+  rst_pin: 8
+  busy_pin: 34
+  dio1_pin: 36  # LR1121 DIO9 — reuses the dio1_pin key
+  radio_type: lr1121
+  tcxo_voltage: 3_0V
+
+  node_id: "A1B2C3"                  # yours, from step 1
+  system_key: !secret io_system_key  # yours, from step 1
+
+  # Onboarding helpers for 2W devices (Routes A and B in step 3). A 1W-only device (Route C) needs none of them.
+  # Remove them once your devices are set up.
+  discover_and_pair_button: true     # "Discover & Pair" button, for Route A, plus its "Last Pairing Result" sensor
+  accept_foreign_pairing: true       # "Recover System Key" switch, for Route B
+  scan_paired_devices_button: true   # "Scan Paired Devices" button, lists devices that already trust your key

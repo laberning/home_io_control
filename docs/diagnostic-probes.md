@@ -23,7 +23,7 @@ marked as such below.
 > battery on the reports it then sends. Use it on one device and one event at a time, start with
 > `index` 1, and read the table rows below before you run it.
 
-`home_io_control.diagnostic_probes: true` enables two Home Assistant actions, `probe_device` and
+`home_io_control.diagnostic_probes: true` enables two hub actions, `probe_device` and
 `probe_sweep`, for sending a handful of opcodes this project has observed on the wire but never
 fully decoded, and for reading back the raw, uninterpreted reply. This is protocol-research
 tooling for closing exactly that kind of open question on hardware you own — see
@@ -185,8 +185,8 @@ them 24 bytes to a line. The message also shows the raw answer to the open (`hex
 twice, such as row `30`, that is the answer to the last open the device answered: normally the second open,
 the one that gives the data, and the empty answer to the first open only when the second goes unanswered.
 The probe stops without reading when the device answers with an error, refuses the open, reports a length
-of 0, or announces more than 432 bytes. It never writes to the device and never changes the device's state
-in Home Assistant.
+of 0, or announces more than 432 bytes. It never writes to the device and never changes the state any entity
+shows.
 
 A device serves one transfer at a time. While the hub is reading a data object of the same device on its
 schedule, the probe refuses with `a scheduled read of this device is in progress, try again in a moment` and
@@ -388,7 +388,7 @@ has been raised — up to 16 indices, each up to 3 retries at the configured res
 plus a spacing delay between indices. This is
 accepted deliberately for this maintainer-triggered, explicitly-opted-in diagnostic rather than
 restructured into scheduled steps — expect a warning about a long-blocking operation, and expect
-other Home Assistant traffic against this device to stall for the duration. `probe_device` (a
+other commands to this device to stall for the duration. `probe_device` (a
 single index) does not have this problem; reach for `probe_sweep` only when you actually need the
 range in one gesture.
 

@@ -52,7 +52,7 @@ light:
 
 ## Locks
 
-Use the lock platform for IO-Homecontrol lock devices that should appear in Home Assistant as
+Use the lock platform for IO-Homecontrol lock devices that should appear as
 native ESPHome locks.
 
 > [!NOTE]

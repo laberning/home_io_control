@@ -4,7 +4,7 @@
 Some devices have nothing to switch or set: they only keep values in their data objects, such as an
 energy counter. They have no cover, light or climate entry to declare them, so a `sensor:` entry does it.
 The entry registers the device with the hub and reads the values you list on a schedule; each value
-shows in Home Assistant as a sensor of that device.
+shows as a sensor of that device.
 
 Which values a device kind offers is part of the device's support. A kind offers a reading key only
 once its data has been confirmed on hardware, and the page of that device lists them. One kind offers reading
@@ -33,7 +33,7 @@ sensor:
       name: "Heat pump hot water energy"
 ```
 
-The entry's own sensor has no state and is not shown in Home Assistant. Its `name` names the device:
+The entry's own sensor has no state and is not shown. Its `name` names the device:
 the companion diagnostic sensors are named after it, and a reading key needs a `name` of its own.
 
 ## Configuration variables:

@@ -158,13 +158,13 @@ a 1W enrollment of the same shutter keep working. Discover & Pair found nothing 
 ran with a discovery preamble of about 213 ms (1024 bytes).
 
 Once paired, the shutter answers status reads while it moves, with the time left to its target,
-so the position in Home Assistant follows the move. Stop mid-travel works, set position lands
+so the cover's position follows the move. Stop mid-travel works, set position lands
 within a few percent, and a press on a linked KLI shows up as described in
 [Linked remotes](../configuration/remotes.md).
 
 **Several shutters on one KUX 110 run one at a time.** A shutter commanded while another one on
 the same KUX 110 moves accepts the command and starts when the first has finished. While it waits,
-it reports that it waits for power, and the hub follows it: Home Assistant shows the cover opening
+it reports that it waits for power, and the hub follows it: the cover shows opening
 or closing toward its target, `Active Issue` reads `NODE_WAITING_FOR_POWER` from the first status
 read, and the position follows once the motor runs. The shutter says "waiting for power" in the
 answer to every command, also when nothing else moves, so the hub shows the waiting state only from

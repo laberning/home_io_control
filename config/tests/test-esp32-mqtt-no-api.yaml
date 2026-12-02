@@ -23,6 +23,11 @@ esp32:
 packages:
   mqtt_actions: !include ../examples/mqtt-actions.yaml
 
+# The device's own web page, a place for the hub's buttons and switches when neither Home Assistant nor an MQTT client
+# is at hand (docs/getting-started.md names it).
+web_server:
+  port: 80
+
 mqtt:
   broker: 10.0.0.1
   # The automation action as the docs show it, next to the example file's.

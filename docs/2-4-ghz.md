@@ -23,7 +23,7 @@ about them. The 2.4 GHz variant is the same protocol on another radio, and needs
 
 ```mermaid
 flowchart LR
-    HA["Home Assistant"]
+    HA["Home Assistant<br/>or MQTT broker"]
     HUB["Hub<br/>ESP32 board<br/>runs Home IO Control"]
     COP["Co-processor<br/>nRF52840 board<br/>runs Kite"]
     DEV["Your 2.4 GHz devices"]
@@ -168,7 +168,7 @@ Not tried, or not supported:
 - **Pairing and key transfer** through the hub: not tried, see [Get the system key](#get-the-system-key).
 - **A press while another controller wakes a device**: while a KLF 200 or another controller wakes a blind, the
   co-processor stays on that controller's channel for up to about half a second. A remote press or a device report
-  on one of the other two channels in that time can be missed, so Home Assistant may not follow that press.
+  on one of the other two channels in that time can be missed, so the entity may not follow that press.
 - **Any other device**: nobody has reported one. Yours may work; please report it either way.
 - **One-way (1W) control**: `oneway_controllers:` and `recover_oneway_key:` are refused at validation, because no
   one-way frame has been seen on 2.4 GHz.
