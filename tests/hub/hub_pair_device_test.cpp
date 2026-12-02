@@ -95,13 +95,13 @@ TEST(HubPairDevice, ARefusalPublishesNoPairingResultButAnAttemptDoes) {
   component.set_pairing_result_callback([&published] { ++published; });
 
   // Not declared: refused before anything is sent.
-  EXPECT_FALSE(component.pair_declared_device(node_id_to_string(DEVICE_ID)).attempted());
+  EXPECT_FALSE(component.pair_declared_device_(node_id_to_string(DEVICE_ID)).attempted());
   EXPECT_EQ(published, 0);
   EXPECT_EQ(component.last_pairing_end_ms_, 0U);
 
   // Declared but the device never answers: an attempt ran, so its telemetry is published.
   declare_cover(component);
-  const auto result = component.pair_declared_device(node_id_to_string(DEVICE_ID));
+  const auto result = component.pair_declared_device_(node_id_to_string(DEVICE_ID));
   EXPECT_TRUE(result.attempted());
   EXPECT_FALSE(result.confirmed);
   EXPECT_EQ(published, 1);

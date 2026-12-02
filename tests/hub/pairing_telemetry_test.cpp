@@ -18,7 +18,7 @@ namespace {
 
 class TestableComponent : public IOHomeControlComponent {
  public:
-  using IOHomeControlComponent::discover_and_pair;
+  using IOHomeControlComponent::discover_and_pair_;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::radio_;
   using IOHomeControlComponent::node_id_;
@@ -330,7 +330,7 @@ TEST(PairingTelemetry, ResultStringEndsWithTheProvenKeyCheckValueAndBeginClearsI
 }
 
 // ============================================================================
-// End-to-end: discover_and_pair() populates telemetry correctly
+// End-to-end: discover_and_pair_() populates telemetry correctly
 // ============================================================================
 
 TEST(PairingTelemetry, HappyPathReportsPairedOutcomeAndPairedDevice) {
@@ -353,7 +353,7 @@ TEST(PairingTelemetry, HappyPathReportsPairedOutcomeAndPairedDevice) {
   radio.queue_rx(frame_to_rx_packet(build_key_confirm(device_bytes, comp.node_id_)));
   radio.queue_rx(frame_to_rx_packet(build_set_config1_resp(device_bytes, comp.node_id_)));
 
-  ASSERT_TRUE(comp.discover_and_pair());
+  ASSERT_TRUE(comp.discover_and_pair_());
 
   const PairingTelemetry &telemetry = comp.pairing_telemetry();
   EXPECT_EQ(telemetry.outcome(), PairingOutcome::PAIRED);
@@ -374,7 +374,7 @@ TEST(PairingTelemetry, DiscoveryTimeoutReportsNoResponseOutcome) {
   comp.radio_ = &radio;
   memcpy(comp.node_id_, test::OWN_ID, NODE_ID_SIZE);
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   const PairingTelemetry &telemetry = comp.pairing_telemetry();
   EXPECT_EQ(telemetry.outcome(), PairingOutcome::NO_RESPONSE);
@@ -384,7 +384,7 @@ TEST(PairingTelemetry, DiscoveryTimeoutReportsNoResponseOutcome) {
 
 TEST(PairingTelemetry, RecentOneWaySightingSeedsDiscoveryTelemetryAndSuppressesRfSilent) {
   // End-to-end regression test for issue #27 (miljaar): a 1W pairing gesture overheard shortly
-  // before discover_and_pair() is called must still show up as heard/1w_traffic, not rf_silent,
+  // before discover_and_pair_() is called must still show up as heard/1w_traffic, not rf_silent,
   // even though nothing answers the discovery broadcast itself.
   TestableComponent comp;
   comp.initialized_ = true;
@@ -403,7 +403,7 @@ TEST(PairingTelemetry, RecentOneWaySightingSeedsDiscoveryTelemetryAndSuppressesR
   // Nothing queued for the discovery attempt itself — it times out with NO_RESPONSE, same as
   // DiscoveryTimeoutReportsNoResponseOutcome below, but the pre-window sighting should still
   // register.
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   const PairingTelemetry &telemetry = comp.pairing_telemetry();
   EXPECT_EQ(telemetry.outcome(), PairingOutcome::NO_RESPONSE);
@@ -442,7 +442,7 @@ TEST(PairingTelemetry, StaleOneWaySightingOutsideWindowIsIgnored) {
   // even under that bug, since it's not itself past WINDOW + 1.
   esphome::test_clock::advance_ms(PAIRING_RECENT_ONE_WAY_SIGHTING_WINDOW_MS);
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   const PairingTelemetry &telemetry = comp.pairing_telemetry();
   EXPECT_EQ(telemetry.heard_count(), 0u) << "a sighting exactly at the window boundary must not be seeded";
@@ -469,7 +469,7 @@ TEST(PairingTelemetry, OneWaySightingJustInsideTheWindowStillSeeds) {
 
   esphome::test_clock::advance_ms(PAIRING_RECENT_ONE_WAY_SIGHTING_WINDOW_MS - 1);
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   const PairingTelemetry &telemetry = comp.pairing_telemetry();
   EXPECT_GT(telemetry.heard_count(), 0u) << "a sighting one millisecond inside the window must still be seeded";
@@ -496,7 +496,7 @@ TEST(PairingTelemetry, OrdinaryOneWayTrafficDoesNotSeedDiscoveryTelemetry) {
   set_cmd(ordinary, CMD_EXECUTE, nullptr, 0);
   comp.process_received_packet_(frame_to_rx_packet(ordinary));
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   const PairingTelemetry &telemetry = comp.pairing_telemetry();
   EXPECT_EQ(telemetry.heard_count(), 0u) << "a non-gesture 1W frame must not seed telemetry";
@@ -518,7 +518,7 @@ TEST(PairingTelemetry, TrafficWithNoValidDiscoveryResponseReportsInvalidResponse
   for (int i = 0; i < 5; i++)
     radio.queue_rx(frame_to_rx_packet(garbage));
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   const PairingTelemetry &telemetry = comp.pairing_telemetry();
   EXPECT_EQ(telemetry.outcome(), PairingOutcome::INVALID_RESPONSE);
@@ -545,7 +545,7 @@ TEST(PairingTelemetry, MissingSetConfig1ResponseStillReportsPairedAndSendsItOnce
   radio.queue_rx(frame_to_rx_packet(build_key_confirm(device_bytes, comp.node_id_)));
   // No SetConfig1 response queued — finalize_pairing_configuration_() times out.
 
-  ASSERT_TRUE(comp.discover_and_pair()) << "key exchange succeeded, so pairing reports success";
+  ASSERT_TRUE(comp.discover_and_pair_()) << "key exchange succeeded, so pairing reports success";
 
   const PairingTelemetry &telemetry = comp.pairing_telemetry();
   EXPECT_EQ(telemetry.outcome(), PairingOutcome::PAIRED) << "the optional 0x6F never decides the outcome";
@@ -572,7 +572,7 @@ TEST(PairingTelemetry, KeyExchangeFailureReportsKeyExchangeFailedOutcome) {
   radio.queue_rx(frame_to_rx_packet(build_discovery_response(device_bytes, comp.node_id_)));
   // No key challenge queued — key exchange phase will time out.
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   const PairingTelemetry &telemetry = comp.pairing_telemetry();
   EXPECT_EQ(telemetry.outcome(), PairingOutcome::KEY_EXCHANGE_FAILED);

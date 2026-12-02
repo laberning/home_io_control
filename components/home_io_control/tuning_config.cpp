@@ -360,7 +360,7 @@ void append_changed_numbers(std::string &result, const TuningConfig &cfg, const 
   // and `make tuning-sync` use (tuning_registry.cpp) — not a second, independently-maintained list
   // of field names. A hand-written per-field if-chain here once let a real, shipped knob
   // (`pairing_discovery_preamble_ms`) go completely missing from this exact diagnostic line — the one
-  // `discover_and_pair()` logs at the start of every attempt specifically so a user's bug report
+  // `PairingEngine::discover_and_pair()` logs at the start of every attempt specifically so a user's bug report
   // records which knobs were actually in effect — while still working everywhere else (HA entity,
   // YAML, `make tuning-sync`). Table-driven means a new numeric knob can't repeat that: it either
   // has a NUMBER_PARAMS row (and is covered) or it doesn't (and can't be set from HA at all).

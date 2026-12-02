@@ -20,8 +20,8 @@ namespace {
 
 class TestableComponent : public IOHomeControlComponent {
  public:
-  using IOHomeControlComponent::set_device_position;
-  using IOHomeControlComponent::set_device_position_automatic;
+  using IOHomeControlComponent::set_device_position_;
+  using IOHomeControlComponent::set_device_position_automatic_;
   using IOHomeControlComponent::execute_device_command_;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::node_id_;
@@ -74,7 +74,7 @@ TEST(HubDeviceFeatures, GarageOpener5_58RefusesFiftyPercentWithoutTransmittingAn
   comp.apply_optimistic_target("ABC123", 50.0f);
   ASSERT_EQ(effective_target(*comp.get_device("ABC123")), 50.0f);
 
-  EXPECT_FALSE(comp.set_device_position("ABC123", 50));
+  EXPECT_FALSE(comp.set_device_position_("ABC123", 50));
 
   EXPECT_TRUE(radio.get_sent_data().empty()) << "the opener answers a percent position with FE 28, so none is sent";
   EXPECT_EQ(effective_target(*comp.get_device("ABC123")), UNKNOWN_POSITION)
@@ -85,13 +85,13 @@ TEST(HubDeviceFeatures, GarageOpener5_58TakesOnlyOpenAndCloseAtAutomationPriorit
   TestableComponent refused;
   MockRadio refused_radio;
   setup_kind(refused, refused_radio, DeviceType::GARAGE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY);
-  EXPECT_FALSE(refused.set_device_position_automatic("ABC123", 50));
+  EXPECT_FALSE(refused.set_device_position_automatic_("ABC123", 50));
   EXPECT_TRUE(refused_radio.get_sent_data().empty()) << "no percent position at any priority";
 
   TestableComponent closing;
   MockRadio radio;
   setup_kind(closing, radio, DeviceType::GARAGE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY);
-  closing.set_device_position_automatic("ABC123", 100);  // no reply queued: only the transmitted frame matters
+  closing.set_device_position_automatic_("ABC123", 100);  // no reply queued: only the transmitted frame matters
   EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0xE7, 0xC8, 0x00, 0x00, 0x00}));
 }
 
@@ -102,7 +102,7 @@ TEST(HubDeviceFeatures, GarageOpener5_58SendsOpenCloseAndStopAsTheShortFrame) {
     MockRadio radio;
     setup_kind(comp, radio, DeviceType::GARAGE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY);
 
-    comp.set_device_position("ABC123", position);  // no reply queued: only the transmitted frame matters
+    comp.set_device_position_("ABC123", position);  // no reply queued: only the transmitted frame matters
 
     EXPECT_EQ(first_sent_payload(radio), expected) << +position;
   }
@@ -130,7 +130,7 @@ TEST(HubDeviceFeatures, GarageOpener5_0KeepsPercentPositionsButHasNoFavourite) {
   MockRadio radio;
   setup_kind(comp, radio, DeviceType::GARAGE_OPENER, 0);
 
-  comp.set_device_position("ABC123", 50);
+  comp.set_device_position_("ABC123", 50);
   EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, 0x64, 0x00, 0x00, 0x00}));
 
   MockRadio favourite_radio;
@@ -150,7 +150,7 @@ TEST(HubDeviceFeatures, SwingingShutter24_58RefusesFiftyPercentButSendsTheFavour
   MockRadio radio;
   setup_kind(comp, radio, DeviceType::SWINGING_SHUTTER, SUBTYPE_MAIN_PARAMETER_ONLY);
 
-  EXPECT_FALSE(comp.set_device_position("ABC123", 50));
+  EXPECT_FALSE(comp.set_device_position_("ABC123", 50));
   EXPECT_TRUE(radio.get_sent_data().empty());
 
   comp.execute_device_command_("ABC123", CoverCommand::FAVORITE);
@@ -163,7 +163,7 @@ TEST(HubDeviceFeatures, GateOpener7_58SendsTheFavouriteAndRefusesIntermediatePos
   MockRadio radio;
   setup_kind(comp, radio, DeviceType::GATE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY);
 
-  EXPECT_FALSE(comp.set_device_position("ABC123", 50));
+  EXPECT_FALSE(comp.set_device_position_("ABC123", 50));
   EXPECT_TRUE(radio.get_sent_data().empty());
 
   comp.execute_device_command_("ABC123", CoverCommand::FAVORITE);
@@ -231,7 +231,7 @@ TEST(HubDeviceFeatures, ARollerShutterKeepsItsSliderAndItsFavourite) {
   MockRadio radio;
   setup_kind(comp, radio, DeviceType::ROLLER_SHUTTER, 0);
 
-  comp.set_device_position("ABC123", 50);
+  comp.set_device_position_("ABC123", 50);
   EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, 0x64, 0x00, 0x00, 0x00}));
 
   MockRadio favourite_radio;

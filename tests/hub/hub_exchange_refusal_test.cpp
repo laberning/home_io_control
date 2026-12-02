@@ -213,7 +213,7 @@ TEST(HubExchangeRefusal, ARefusedHeaterPollIsNoMissAndStartsNoBackoff) {
   const IoDevice *dev = rig.hub.registry_.get("ABC123");
   const uint16_t timeouts_before = dev->exchange_timeout_count;
 
-  const bool polled = rig.hub.request_device_status("ABC123");
+  const bool polled = rig.hub.request_device_status_("ABC123");
 
   EXPECT_FALSE(polled);
   EXPECT_TRUE(rig.radio.get_tx_configs().empty());
@@ -245,7 +245,7 @@ TEST(HubExchangeRefusal, ARefusedCommandSendsNothingAndStartsNoBackoff) {
   Rig rig;
   rig.hub.busy_ = true;
 
-  const bool sent = rig.hub.set_switch_state("ABC123", true);
+  const bool sent = rig.hub.set_switch_state_("ABC123", true);
 
   EXPECT_FALSE(sent);
   EXPECT_TRUE(rig.radio.get_tx_configs().empty());
@@ -265,7 +265,7 @@ TEST(HubExchangeRefusal, ARefusedCommandLeavesTheWindowAnEarlierCommandOpenedAsI
   ASSERT_NE(next_update, 0u);
   rig.hub.busy_ = true;  // other radio work is running: the next command is refused
 
-  EXPECT_FALSE(rig.hub.set_device_position("ABC123", 40));
+  EXPECT_FALSE(rig.hub.set_device_position_("ABC123", 40));
 
   EXPECT_TRUE(rig.radio.get_tx_configs().empty()) << "nothing went out";
   EXPECT_TRUE(rig.hub.poll_policy_.is_tracking_active("ABC123", esphome::millis()))
@@ -301,7 +301,7 @@ TEST(HubExchangeRefusal, ARefusedCommandOpensNoWindowWhereThereWasNone) {
   test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ROLLER_SHUTTER);
   rig.hub.busy_ = true;
 
-  EXPECT_FALSE(rig.hub.set_device_position("ABC123", 40));
+  EXPECT_FALSE(rig.hub.set_device_position_("ABC123", 40));
 
   EXPECT_FALSE(rig.hub.poll_policy_.is_tracking_active("ABC123", esphome::millis()));
   EXPECT_EQ(rig.hub.poll_policy_.get_poll_deadline("ABC123"), 0u);
@@ -332,7 +332,7 @@ TEST(HubExchangeRefusal, ARefusedAutomaticMoveKeepsTheAutomationLockAndStartsNoB
     const uint32_t timeouts_before = dev->exchange_timeout_count;
     rig.hub.busy_ = true;
 
-    EXPECT_FALSE(rig.hub.set_device_position_automatic("ABC123", 0));
+    EXPECT_FALSE(rig.hub.set_device_position_automatic_("ABC123", 0));
 
     EXPECT_TRUE(rig.radio.get_tx_configs().empty());
     EXPECT_EQ(dev->automation_lock, lock);

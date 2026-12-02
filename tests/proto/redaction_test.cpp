@@ -22,7 +22,7 @@ namespace {
 
 class TestableComponent : public IOHomeControlComponent {
  public:
-  using IOHomeControlComponent::discover_and_pair;
+  using IOHomeControlComponent::discover_and_pair_;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::radio_;
   using IOHomeControlComponent::node_id_;
@@ -228,7 +228,7 @@ TEST(Redaction, FullPairingExchange_KeyTransferFrameNeverExposesSystemKey) {
 
   radio.queue_rx(frame_to_rx_packet(build_key_confirm(device_bytes, comp.node_id_)));
 
-  ASSERT_TRUE(comp.discover_and_pair()) << "full happy-path pairing flow should succeed";
+  ASSERT_TRUE(comp.discover_and_pair_()) << "full happy-path pairing flow should succeed";
 
   // Find the CMD_KEY_TRANSFER (0x32) frame among everything transmitted during pairing and
   // confirm its rendered frame-log text never exposes the plaintext system key.
@@ -275,7 +275,7 @@ TEST(Redaction, PairingTelemetryResultStringNeverExposesSystemKey) {
   radio.queue_rx(frame_to_rx_packet(build_key_challenge(device_bytes, comp.node_id_, challenge)));
   radio.queue_rx(frame_to_rx_packet(build_key_confirm(device_bytes, comp.node_id_)));
 
-  ASSERT_TRUE(comp.discover_and_pair());
+  ASSERT_TRUE(comp.discover_and_pair_());
 
   // PairingTelemetry only ever records cmd/src/rssi/phase metadata — never frame payload
   // bytes — so the real system key cannot appear in its output by construction. This test

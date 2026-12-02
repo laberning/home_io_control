@@ -272,7 +272,7 @@ constexpr bool device_accepts_main_parameter(DeviceFeatures features, uint16_t m
   return false;
 }
 
-/// @brief The main parameter set_device_position() sends for a percent position or the POS_STOP sentinel.
+/// @brief The main parameter set_device_position_() sends for a percent position or the POS_STOP sentinel.
 /// @details The position guard converts with this and never compares a percent against wire values.
 /// @param position Percent 0-100 (IO scale), or POS_STOP.
 /// @return POS_STOP gives MAIN_PARAMETER_STOP; 0-100 gives the percent on the doubled wire scale;

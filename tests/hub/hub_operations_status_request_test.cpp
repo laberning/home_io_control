@@ -1,5 +1,5 @@
 /// @file hub_operations_status_request_test.cpp
-/// @brief Tests for request_device_status() of hub_operations.cpp: the reply it decodes, the tries and backoff of a
+/// @brief Tests for request_device_status_() of hub_operations.cpp: the reply it decodes, the tries and backoff of a
 /// poll, the link health a failure stamps, and the polling a command arms.
 
 #include "hub_core.h"
@@ -26,7 +26,7 @@ using namespace esphome::home_io_control;
 using namespace hub_operations_test;
 
 // ========================================================================================
-// request_device_status tests
+// request_device_status_() tests
 // ========================================================================================
 
 TEST(HubOperations, RequestDeviceStatusSuccess) {
@@ -43,8 +43,8 @@ TEST(HubOperations, RequestDeviceStatusSuccess) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  bool ok = comp.request_device_status("ABC123");
-  EXPECT_TRUE(ok) << "request_device_status should succeed for cover device";
+  bool ok = comp.request_device_status_("ABC123");
+  EXPECT_TRUE(ok) << "request_device_status_() should succeed for cover device";
 }
 
 TEST(HubOperations, RequestDeviceNameSuccessStoresDecodedUtf8Name) {
@@ -62,7 +62,7 @@ TEST(HubOperations, RequestDeviceNameSuccessStoresDecodedUtf8Name) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.request_device_name("ABC123")) << "request_device_name should succeed with a valid response";
+  EXPECT_TRUE(comp.request_device_name_("ABC123")) << "request_device_name_() should succeed with a valid response";
 
   auto *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);
@@ -119,7 +119,8 @@ TEST(HubOperations, SetDevicePositionFailsOnExplicitErrorResponse) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_FALSE(comp.set_device_position("ABC123", 50)) << "explicit device refusals should fail the high-level command";
+  EXPECT_FALSE(comp.set_device_position_("ABC123", 50))
+      << "explicit device refusals should fail the high-level command";
 }
 
 TEST(HubOperations, SetDevicePositionErrorResponseRecordsLastResultCode) {
@@ -136,7 +137,7 @@ TEST(HubOperations, SetDevicePositionErrorResponseRecordsLastResultCode) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_FALSE(comp.set_device_position("ABC123", 50));
+  EXPECT_FALSE(comp.set_device_position_("ABC123", 50));
 
   auto *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);
@@ -165,7 +166,7 @@ TEST(HubOperations, SetDevicePositionSuccessClearsPriorLastResultCode) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.set_device_position("ABC123", 50))
+  EXPECT_TRUE(comp.set_device_position_("ABC123", 50))
       << "a normal position response should still succeed the high-level command";
   EXPECT_EQ(dev->last_result_code, 0u) << "a following successful EXECUTE reply should clear a stale result reason";
   EXPECT_EQ(dev->last_result_at_ms, 0u) << "clearing the result code should also clear its timestamp";
@@ -192,7 +193,7 @@ TEST(HubOperations, SetDevicePositionEmptyErrorPayloadDoesNotRecordLastResultCod
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_FALSE(comp.set_device_position("ABC123", 50));
+  EXPECT_FALSE(comp.set_device_position_("ABC123", 50));
   EXPECT_EQ(dev->last_result_code, 0u)
       << "an empty CMD_ERROR_RESP payload must keep hitting the existing rejection path unchanged";
 }
@@ -214,7 +215,7 @@ TEST(HubOperations, RequestDeviceStatusExplicitErrorBacksOffTrackedPolling) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"))
+  EXPECT_FALSE(comp.request_device_status_("ABC123"))
       << "tracked status polls should treat explicit device errors as failures";
 
   ASSERT_NE(comp.get_device("ABC123"), nullptr);
@@ -229,8 +230,8 @@ TEST(HubOperations, RequestDeviceStatusRejectsUnknownDevice) {
   MockRadio radio;
   setup_cover_component(comp, radio);
 
-  bool ok = comp.request_device_status("000000");
-  EXPECT_FALSE(ok) << "request_device_status should fail for unregistered device";
+  bool ok = comp.request_device_status_("000000");
+  EXPECT_FALSE(ok) << "request_device_status_() should fail for unregistered device";
 }
 
 TEST(HubOperations, RequestDeviceStatusAcceptsLockDevice) {
@@ -250,7 +251,7 @@ TEST(HubOperations, RequestDeviceStatusAcceptsLockDevice) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.request_device_status("ABC123")) << "lock devices should allow the normal status request flow";
+  EXPECT_TRUE(comp.request_device_status_("ABC123")) << "lock devices should allow the normal status request flow";
 }
 
 TEST(HubOperations, RequestDeviceStatusOneShotFailureDoesNotArmRetries) {
@@ -258,8 +259,8 @@ TEST(HubOperations, RequestDeviceStatusOneShotFailureDoesNotArmRetries) {
   MockRadio radio;
   setup_cover_component(comp, radio);
 
-  bool ok = comp.request_device_status("ABC123");
-  EXPECT_FALSE(ok) << "one-shot request_device_status should fail when the device stays silent";
+  bool ok = comp.request_device_status_("ABC123");
+  EXPECT_FALSE(ok) << "one-shot request_device_status_() should fail when the device stays silent";
 
   ASSERT_NE(comp.get_device("ABC123"), nullptr);
   EXPECT_EQ(comp.poll_policy_.get_next_update("ABC123"), 0u)
@@ -280,8 +281,8 @@ TEST(HubOperations, RequestDeviceStatusTimeoutBackoffEscalatesDuringTrackedPolli
   comp.set_device_status_poll_interval("ABC123", 2000);
   comp.begin_status_poll_tracking_("ABC123", 2000);
 
-  bool ok = comp.request_device_status("ABC123");
-  EXPECT_FALSE(ok) << "tracked request_device_status should fail when the device stays silent";
+  bool ok = comp.request_device_status_("ABC123");
+  EXPECT_FALSE(ok) << "tracked request_device_status_() should fail when the device stays silent";
 
   ASSERT_NE(comp.get_device("ABC123"), nullptr);
   uint32_t delay1 = comp.poll_policy_.get_next_update("ABC123") - esphome::millis();
@@ -292,7 +293,7 @@ TEST(HubOperations, RequestDeviceStatusTimeoutBackoffEscalatesDuringTrackedPolli
   EXPECT_EQ(comp.poll_policy_.get_auth_poll_failures("ABC123"), 0u)
       << "silent failure should not count as an auth-shaped failure";
 
-  ok = comp.request_device_status("ABC123");
+  ok = comp.request_device_status_("ABC123");
   EXPECT_FALSE(ok) << "second silent request should also fail without a queued response";
 
   uint32_t delay2 = comp.poll_policy_.get_next_update("ABC123") - esphome::millis();
@@ -320,7 +321,7 @@ TEST(HubOperations, TrackedStatusPollUsesASingleExchangeTry) {
   for (int i = 0; i < EXCHANGE_RETRY_COUNT; ++i)
     radio.queue_tx_result(false);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(radio.get_send_count(), 1)
       << "the *first* slot (no recorded failures yet, i.e. the settle poll) transmits once; the "
          "5/15/30 s backoff ladder is its retry mechanism";
@@ -337,7 +338,7 @@ TEST(HubOperations, TrackedStatusPollRegainsRetriesAfterTheFirstMissedSlot) {
   for (size_t i = 0; i < EXCHANGE_MAX_ATTEMPTS; ++i)
     radio.queue_tx_result(false);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(static_cast<size_t>(radio.get_send_count()), planned_settling_attempts(comp))
       << "the slot just after the first missed poll is the recovery-defining one — it must get the "
          "full retry budget back";
@@ -354,7 +355,7 @@ TEST(HubOperations, TrackedStatusPollDropsBackToOneTryOnceTheDeviceLooksDead) {
 
   radio.queue_tx_result(false);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(radio.get_send_count(), 1)
       << "four consecutive misses means unreachable, not merely duty-cycled — back to a single try";
 }
@@ -370,7 +371,7 @@ TEST(HubOperations, TrackedStatusPollWithAnAuthShapedStreakStaysSingleTry) {
 
   radio.queue_tx_result(false);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(radio.get_send_count(), 1)
       << "a device that answered with a 0x3C challenge is already awake; retries cannot buy a "
          "wake-up, and the naive status_poll_failures-only gate would wrongly grant this the band";
@@ -390,7 +391,7 @@ TEST(HubOperations, GraceBandReopensAfterASuccessfulReply) {
   for (size_t i = 0; i < EXCHANGE_MAX_ATTEMPTS; ++i)
     radio.queue_tx_result(false);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(static_cast<size_t>(radio.get_send_count()), planned_settling_attempts(comp))
       << "a device that replied resets the streak; its next miss is worth the same grace as a fresh one";
 }
@@ -404,7 +405,7 @@ TEST(HubOperations, OneShotStatusPollIsASettlingRead) {
   for (size_t i = 0; i < EXCHANGE_MAX_ATTEMPTS; ++i)
     radio.queue_tx_result(false);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(static_cast<size_t>(radio.get_send_count()), planned_settling_attempts(comp));
 }
 
@@ -417,7 +418,7 @@ TEST(HubOperations, PollAfterAnAcceptedStopIsASettlingRead) {
   for (size_t i = 0; i < EXCHANGE_MAX_ATTEMPTS; ++i)
     radio.queue_tx_result(false);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
 
   EXPECT_EQ(static_cast<size_t>(radio.get_send_count()), planned_settling_attempts(comp));
   EXPECT_GT(planned_settling_attempts(comp), static_cast<size_t>(EXCHANGE_RETRY_COUNT))
@@ -433,7 +434,7 @@ TEST(HubOperations, PollConfirmingAStopOffTargetIsASettlingRead) {
   for (size_t i = 0; i < EXCHANGE_MAX_ATTEMPTS; ++i)
     radio.queue_tx_result(false);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
 
   EXPECT_EQ(static_cast<size_t>(radio.get_send_count()), planned_settling_attempts(comp));
   EXPECT_FALSE(comp.poll_policy_.take_confirm_stopped("ABC123")) << "the poll consumed the mark";
@@ -450,7 +451,7 @@ TEST(HubOperations, PollAfterTheBandAndWithoutAMarkStaysASingleTry) {
   for (size_t i = 0; i < EXCHANGE_MAX_ATTEMPTS; ++i)
     radio.queue_tx_result(false);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
 
   EXPECT_EQ(radio.get_send_count(), 1) << "progress reads stay single tries: the ladder is their retry";
 }
@@ -467,12 +468,12 @@ TEST(HubOperations, HeaterPollKeepsThreeTriesInTheBandAndOneOutsideIt) {
   for (size_t i = 0; i < EXCHANGE_MAX_ATTEMPTS * 2; ++i)
     radio.queue_tx_result(false);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(radio.get_send_count(), 1) << "the first slot after a start is a single try";
 
   const int before = radio.get_send_count();
   ASSERT_GE(comp.poll_policy_.get_status_poll_failures("ABC123"), 1u);
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(radio.get_send_count() - before, static_cast<int>(EXCHANGE_RETRY_COUNT))
       << "heater band stays 3: a heater is not a position-settling cover";
 }
@@ -489,7 +490,7 @@ TEST(HubOperations, SettlingReadThatLosesAnAttemptSucceedsOnTheNext) {
   radio.queue_rx_hold_until_sent(2);
   radio.queue_rx(test::make_rx_packet(build_status_response(comp.node_id_)));
 
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
 
   EXPECT_EQ(radio.get_send_count(), 2) << "attempt 1 lost, attempt 2 answered, no further attempt";
 }
@@ -504,7 +505,7 @@ TEST(HubOperations, ProgressReadThatLosesItsOnlyAttemptFails) {
   radio.queue_rx_hold_until_sent(2);
   radio.queue_rx(test::make_rx_packet(build_status_response(comp.node_id_)));
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
 
   EXPECT_EQ(radio.get_send_count(), 1);
 }
@@ -527,7 +528,7 @@ TEST(HubOperations, ThreeCoversSettlingTogetherEachStayInsideTheBudget) {
 
   for (const char *id : ids) {
     const uint32_t start = esphome::test_clock::peek_ms();
-    EXPECT_FALSE(comp.request_device_status(id));
+    EXPECT_FALSE(comp.request_device_status_(id));
     const uint32_t blocked_ms = esphome::test_clock::peek_ms() - start;
     EXPECT_LT(blocked_ms, comp.tuning_.exchange_total_budget_ms) << "device " << id << " blocked the loop too long";
   }
@@ -585,7 +586,7 @@ TEST(HubOperations, RepeatSafeCommandToASilentMainsCoverMakesTheCommandPlansAtte
   MockRadio radio;
   setup_cover_component(comp, radio);
 
-  EXPECT_FALSE(comp.set_device_position("ABC123", 40));
+  EXPECT_FALSE(comp.set_device_position_("ABC123", 40));
 
   EXPECT_EQ(radio.get_send_count(), EXCHANGE_MAX_ATTEMPTS) << "an absolute position is harmless to repeat";
 }
@@ -612,7 +613,7 @@ TEST(HubOperations, ExchangeTimeoutIncrementsFailureCountersOnce) {
   EXPECT_EQ(dev->exchange_attempt_count, 0u);
 
   // No queued RX at all: send_and_receive_ times out with no valid response.
-  EXPECT_FALSE(comp.request_device_status("ABC123")) << "a silent device should fail the high-level command";
+  EXPECT_FALSE(comp.request_device_status_("ABC123")) << "a silent device should fail the high-level command";
 
   const uint8_t tries = comp.exchange_engine_.get_debug().tries;
   EXPECT_EQ(dev->exchange_timeout_count, 1u)
@@ -621,7 +622,7 @@ TEST(HubOperations, ExchangeTimeoutIncrementsFailureCountersOnce) {
       << "the attempt counter should accumulate this exchange's attempt count";
 
   // A second timeout should accumulate rather than reset.
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(dev->exchange_timeout_count, 2u) << "a second timeout should increment the counter again";
   EXPECT_EQ(dev->exchange_attempt_count, static_cast<uint16_t>(tries * 2))
       << "attempts from both timed-out exchanges should accumulate";
@@ -642,13 +643,13 @@ TEST(HubOperations, RequestDeviceStatusMissWhileMovingKeepsTheConfiguredInterval
   dev->is_stopped = false;  // the last report said moving
 
   for (uint8_t miss = 1; miss <= MOVING_POLL_MISSES_SKIPPED; miss++) {
-    EXPECT_FALSE(comp.request_device_status("ABC123"));
+    EXPECT_FALSE(comp.request_device_status_("ABC123"));
     EXPECT_NEAR(comp.poll_policy_.get_next_update("ABC123") - esphome::millis(), 2000u, 100u) << "miss " << +miss;
     EXPECT_EQ(comp.poll_policy_.get_status_poll_failures("ABC123"), 0u)
         << "a skipped miss is not a ladder failure, so the next poll stays a single try";
   }
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   const uint32_t delay = comp.poll_policy_.get_next_update("ABC123") - esphome::millis();
   EXPECT_GE(delay, STATUS_RETRY_AFTER_FAIL_MS - 1000) << "the third miss in a row enters the ladder";
   EXPECT_LE(delay, STATUS_RETRY_AFTER_FAIL_MS + 1000);
@@ -668,8 +669,8 @@ TEST(HubOperations, RequestDeviceStatusAfterSkippedMissesIsASingleTryAndAnAnswer
   dev->is_stopped = false;
 
   for (uint8_t miss = 1; miss <= MOVING_POLL_MISSES_SKIPPED; miss++)
-    EXPECT_FALSE(comp.request_device_status("ABC123"));
-  EXPECT_FALSE(comp.request_device_status("ABC123"));  // the third poll
+    EXPECT_FALSE(comp.request_device_status_("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));  // the third poll
   EXPECT_EQ(comp.exchange_engine_.get_debug().max_tries, SCHEDULED_POLL_MAX_TRIES)
       << "skipped misses are not ladder failures, so the poll after them stays a single try";
 
@@ -686,7 +687,7 @@ TEST(HubOperations, RequestDeviceStatusMissAtRestTakesTheLadder) {
   comp.begin_status_poll_tracking_("ABC123", 2000);
   ASSERT_TRUE(comp.get_device("ABC123")->is_stopped);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(comp.poll_policy_.get_moving_poll_misses("ABC123"), 0u);
   EXPECT_EQ(comp.poll_policy_.get_status_poll_failures("ABC123"), 1u);
 }
@@ -705,7 +706,7 @@ TEST(HubOperations, RequestDeviceStatusMissWhileSettlingTakesTheLadder) {
   dev->stop_candidate.target = 100.0f;
   dev->stop_candidate.position = 40.0f;
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(comp.poll_policy_.get_moving_poll_misses("ABC123"), 0u);
   EXPECT_EQ(comp.poll_policy_.get_status_poll_failures("ABC123"), 1u);
 }
@@ -723,7 +724,7 @@ TEST(HubOperations, RequestDeviceStatusStopSettleMissTakesTheLadder) {
   ASSERT_NE(dev, nullptr);
   dev->is_stopped = false;
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(comp.poll_policy_.get_moving_poll_misses("ABC123"), 0u);
   EXPECT_EQ(comp.poll_policy_.get_status_poll_failures("ABC123"), 1u);
 }
@@ -740,7 +741,7 @@ TEST(HubOperations, RequestDeviceStatusMissOfADeviceWithoutMotionTakesTheLadder)
   comp.begin_status_poll_tracking_("ABC123", 2000);
   dev->is_stopped = false;
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(comp.poll_policy_.get_moving_poll_misses("ABC123"), 0u);
 }
 
@@ -764,7 +765,7 @@ TEST(HubOperations, RequestDeviceStatusRefusalWhileMovingTakesTheLadder) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(comp.poll_policy_.get_moving_poll_misses("ABC123"), 0u);
   EXPECT_EQ(comp.poll_policy_.get_status_poll_failures("ABC123"), 1u);
 }
@@ -789,7 +790,7 @@ TEST(HubOperations, RequestDeviceStatusChallengedMissWhileMovingKeepsTheConfigur
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_TRUE(comp.exchange_engine_.get_debug().saw_challenge);
   EXPECT_NEAR(comp.poll_policy_.get_next_update("ABC123") - esphome::millis(), 2000u, 100u)
       << "a lost closing reply mid-travel keeps the cadence too";
@@ -816,7 +817,7 @@ TEST(HubOperations, RequestDeviceStatusAuthFailureTakesTheAuthBackoff) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  bool ok = comp.request_device_status("ABC123");
+  bool ok = comp.request_device_status_("ABC123");
   EXPECT_FALSE(ok) << "missing final response after a challenge should fail the status request";
 
   uint32_t delay = comp.poll_policy_.get_next_update("ABC123") - esphome::millis();
@@ -854,7 +855,7 @@ TEST(HubOperations, RequestDeviceStatusUnconfirmedAcceptStillReturnsFalse) {
   radio.queue_rx(pkt);
   // No final response queued on any try.
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"))
+  EXPECT_FALSE(comp.request_device_status_("ABC123"))
       << "a status poll ending SUCCESS_UNCONFIRMED must still be reported as a failure to the caller";
 }
 
@@ -881,7 +882,7 @@ TEST(HubOperations, SawChallengeFailureStampsLinkHealth) {
   radio.queue_rx(pkt);
   // Only the challenge is queued -- no final response on any try, so the poll fails.
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   ASSERT_TRUE(comp.exchange_engine_.get_debug().saw_challenge);
   EXPECT_NE(dev->last_seen_ms, 0u)
       << "a device that answered with a 0x3C challenge is reachable, even on a failed exchange";
@@ -897,7 +898,7 @@ TEST(HubOperations, SilentFailureDoesNotStampLinkHealth) {
   auto *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123")) << "nothing queued -> silent timeout";
+  EXPECT_FALSE(comp.request_device_status_("ABC123")) << "nothing queued -> silent timeout";
   EXPECT_FALSE(comp.exchange_engine_.get_debug().saw_challenge);
   EXPECT_EQ(dev->last_seen_ms, 0u) << "a silent failure is not a frame from the device";
 }
@@ -917,7 +918,7 @@ TEST(HubOperations, SetDevicePositionArmsTrackedPollingWhenConfigured) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.set_device_position("ABC123", 50));
+  EXPECT_TRUE(comp.set_device_position_("ABC123", 50));
 
   auto *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);
@@ -941,7 +942,7 @@ TEST(HubOperations, SetDevicePositionWithoutConfiguredIntervalUsesTrackedSettleP
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.set_device_position("ABC123", 50));
+  EXPECT_TRUE(comp.set_device_position_("ABC123", 50));
 
   auto *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);
@@ -1014,7 +1015,7 @@ TEST(HubOperations, StopCommandWithMovingReplySchedulesShortSettlePoll) {
 }
 
 TEST(HubOperations, MoveWithStoppedAckSchedulesConfirmingPollWithoutConfiguredInterval) {
-  // The bug class is broader than STOP: set_device_position() used to re-arm only when a poll
+  // The bug class is broader than STOP: set_device_position_() used to re-arm only when a poll
   // interval was configured, so an interval-less device hit the same dead end on an ordinary move
   // whenever its untrusted execute ack happened to claim is_stopped=true.
   TestableComponent comp;
@@ -1031,7 +1032,7 @@ TEST(HubOperations, MoveWithStoppedAckSchedulesConfirmingPollWithoutConfiguredIn
   radio.queue_rx(pkt);
 
   uint32_t const before_ms = esphome::millis();
-  EXPECT_TRUE(comp.set_device_position("ABC123", 50));
+  EXPECT_TRUE(comp.set_device_position_("ABC123", 50));
 
   uint32_t const next_update = comp.poll_policy_.get_next_update("ABC123");
   EXPECT_NE(next_update, 0u) << "a move must schedule a confirming poll even without a configured interval";
@@ -1068,7 +1069,7 @@ TEST(HubOperations, ConfirmingPollStopsOnceATrustedReplyReportsStopped) {
   pkt2.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt2);
 
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
 
   EXPECT_EQ(comp.poll_policy_.get_next_update("ABC123"), 0u)
       << "a trusted stopped reply must stop the confirming poll from repeating — one extra poll, not a loop";
@@ -1097,13 +1098,13 @@ TEST(HubOperations, ACoverThatAnswersTheSpeedBlockWithCodeFiveIsNotedOnce) {
   ASSERT_FALSE(comp.get_device("ABC123")->speed_block_warned);
 
   queue_execute_answer(radio, comp.node_id_, 0x2C);  // code 5 over state 4, as a Somfy motor answers
-  EXPECT_TRUE(comp.set_device_position("ABC123", 100));
+  EXPECT_TRUE(comp.set_device_position_("ABC123", 100));
   EXPECT_TRUE(comp.get_device("ABC123")->speed_block_warned) << "the first refusal is logged and remembered";
   EXPECT_EQ(comp.get_device("ABC123")->last_result_code, 0)
       << "the Last Result Code sensor keeps the meaning of a 0xFE result";
 
   queue_execute_answer(radio, comp.node_id_, 0x2C);
-  EXPECT_TRUE(comp.set_device_position("ABC123", 0));
+  EXPECT_TRUE(comp.set_device_position_("ABC123", 0));
   EXPECT_TRUE(comp.get_device("ABC123")->speed_block_warned) << "later refusals add nothing";
 }
 
@@ -1153,7 +1154,7 @@ TEST(HubOperations, TheShortFrameAnsweredCleanlyLogsNothing) {
   setup_cover_component(comp, radio);
 
   queue_execute_answer(radio, comp.node_id_, 0x04);
-  EXPECT_TRUE(comp.set_device_position("ABC123", 100));
+  EXPECT_TRUE(comp.set_device_position_("ABC123", 100));
   EXPECT_FALSE(comp.get_device("ABC123")->speed_block_warned);
   EXPECT_EQ(comp.get_device("ABC123")->last_result_code, 0);
 }
@@ -1164,7 +1165,7 @@ TEST(HubOperations, CodeFiveAfterTheShortFrameDoesNotCountAsASpeedBlockRefusal) 
   setup_cover_component(comp, radio);  // default speed: the 6-byte frame
 
   queue_execute_answer(radio, comp.node_id_, 0x2C);
-  EXPECT_TRUE(comp.set_device_position("ABC123", 100));
+  EXPECT_TRUE(comp.set_device_position_("ABC123", 100));
   EXPECT_FALSE(comp.get_device("ABC123")->speed_block_warned);
 }
 
@@ -1191,7 +1192,7 @@ TEST(HubOperations, ACoverStatusReadAnsweredWithCodeFiveAppliesItsValuesAndNotes
   MockRadio plain_radio;
   setup_cover_component(plain_comp, plain_radio);
   queue_status_answer(plain_radio, plain_comp.node_id_, 0x05);
-  ASSERT_TRUE(plain_comp.request_device_status("ABC123"));
+  ASSERT_TRUE(plain_comp.request_device_status_("ABC123"));
   const IoDevice *plain = plain_comp.get_device("ABC123");
 
   TestableComponent comp;
@@ -1199,7 +1200,7 @@ TEST(HubOperations, ACoverStatusReadAnsweredWithCodeFiveAppliesItsValuesAndNotes
   setup_cover_component(comp, radio);
   test::LogCapture log(/*with_text=*/true);
   queue_status_answer(radio, comp.node_id_, 0x2D);  // code 5 over state 5, as an FP1-FP7 read is answered
-  ASSERT_TRUE(comp.request_device_status("ABC123"));
+  ASSERT_TRUE(comp.request_device_status_("ABC123"));
   const IoDevice *dev = comp.get_device("ABC123");
 
   EXPECT_EQ(dev->position, plain->position) << "code 5 changes no value the answer carries";
@@ -1215,7 +1216,7 @@ TEST(HubOperations, ACoverStatusReadAnsweredWithCodeFiveAppliesItsValuesAndNotes
 
   log.clear();
   queue_status_answer(radio, comp.node_id_, 0x2D);
-  ASSERT_TRUE(comp.request_device_status("ABC123"));
+  ASSERT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(status_read_code_lines(log, 'I'), 0u);
   EXPECT_EQ(status_read_code_lines(log, 'W'), 0u);
   EXPECT_EQ(status_read_code_lines(log, 'D'), 1u) << "a repeat is still in the DEBUG log";
@@ -1232,14 +1233,14 @@ TEST(HubOperations, ACoverStatusReadAnsweredWithAnotherCodeWarnsOnceAndAppliesIt
   MockRadio plain_radio;
   setup_cover_component(plain_comp, plain_radio);
   queue_status_answer(plain_radio, plain_comp.node_id_, 0x05);
-  ASSERT_TRUE(plain_comp.request_device_status("ABC123"));
+  ASSERT_TRUE(plain_comp.request_device_status_("ABC123"));
 
   TestableComponent comp;
   MockRadio radio;
   setup_cover_component(comp, radio);
   test::LogCapture log(/*with_text=*/true);
   queue_status_answer(radio, comp.node_id_, 0x4D);  // code 9 over state 5
-  ASSERT_TRUE(comp.request_device_status("ABC123"));
+  ASSERT_TRUE(comp.request_device_status_("ABC123"));
   const IoDevice *dev = comp.get_device("ABC123");
 
   EXPECT_EQ(dev->position, plain_comp.get_device("ABC123")->position);
@@ -1249,7 +1250,7 @@ TEST(HubOperations, ACoverStatusReadAnsweredWithAnotherCodeWarnsOnceAndAppliesIt
 
   log.clear();
   queue_status_answer(radio, comp.node_id_, 0x4D);
-  ASSERT_TRUE(comp.request_device_status("ABC123"));
+  ASSERT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(status_read_code_lines(log, 'W'), 0u);
   EXPECT_EQ(status_read_code_lines(log, 'D'), 1u);
 }
@@ -1339,7 +1340,7 @@ TEST(HubOperations, ExchangeFailureOnCommandSchedulesBackoffRetry) {
   setup_cover_component(comp, radio);
 
   // No response queued — exchange will fail
-  EXPECT_FALSE(comp.set_device_position("ABC123", 50));
+  EXPECT_FALSE(comp.set_device_position_("ABC123", 50));
 
   EXPECT_NE(comp.poll_policy_.get_next_update("ABC123"), 0u)
       << "exchange failure (device may have received the command) should schedule a backoff retry poll";
@@ -1364,7 +1365,7 @@ TEST(HubOperations, ShortPrivateResponseSixBytesIsAcceptedAndSchedulesSettlePoll
   radio.queue_rx(pkt);
 
   uint32_t const before_ms = esphome::millis();
-  EXPECT_TRUE(comp.set_device_position("ABC123", 50));
+  EXPECT_TRUE(comp.set_device_position_("ABC123", 50));
 
   auto *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);
@@ -1406,7 +1407,7 @@ TEST(HubOperations, ExecuteReplyDoesNotOverwriteTargetOrPositionWithStaleValues)
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.set_device_position("ABC123", 50));
+  EXPECT_TRUE(comp.set_device_position_("ABC123", 50));
 
   EXPECT_FLOAT_EQ(dev->target, 77.0F) << "EXECUTE's own reply must not overwrite target with stale data";
   EXPECT_FLOAT_EQ(dev->position, 88.0F) << "EXECUTE's own reply must not overwrite position with stale data";
@@ -1443,7 +1444,7 @@ TEST(HubOperations, TiltExecuteReplyTiltBlockIsNotDecodedAsPosition) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.set_device_tilt("ABC123", 83));
+  EXPECT_TRUE(comp.set_device_tilt_("ABC123", 83));
 
   EXPECT_FLOAT_EQ(dev->position, 88.0F)
       << "the tilt selector byte must not be decoded as the current-position MSB (would read 16%)";
@@ -1454,8 +1455,8 @@ TEST(HubOperations, TiltExecuteReplyTiltBlockIsNotDecodedAsPosition) {
 }
 
 TEST(HubOperations, StatusPollReplyStillTrustsTargetAndPosition) {
-  // Contrast with the test above: a reply to our own status poll (request_device_status(), not
-  // set_device_position()) must still be trusted for target/position as before — only the
+  // Contrast with the test above: a reply to our own status poll (request_device_status_(), not
+  // set_device_position_()) must still be trusted for target/position as before — only the
   // EXECUTE command's own reply is suspect.
   TestableComponent comp;
   MockRadio radio;
@@ -1475,7 +1476,7 @@ TEST(HubOperations, StatusPollReplyStillTrustsTargetAndPosition) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
 
   EXPECT_FLOAT_EQ(dev->target, 0.0F) << "a status-poll reply must still be trusted for target";
   EXPECT_FLOAT_EQ(dev->position, 50.0F) << "a status-poll reply must still be trusted for position";
@@ -1508,6 +1509,6 @@ TEST(HubOperations, HotWaterDeclaredAsSwitchQueuesNoStatusRequestAndCountsNoFail
   comp.queue_request_device_status("ABC123");
 
   EXPECT_TRUE(comp.op_queue_.empty());
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_TRUE(radio.get_sent_data().empty()) << "nothing is transmitted, so no exchange can fail";
 }

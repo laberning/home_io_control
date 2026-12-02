@@ -59,7 +59,7 @@ int run_due_poll_against_silence(TestableComponent &comp, MockRadio &radio) {
   const int before = radio.get_send_count();
   for (size_t i = 0; i < EXCHANGE_MAX_ATTEMPTS; ++i)
     radio.queue_tx_result(false);
-  EXPECT_FALSE(comp.request_device_status(*due));
+  EXPECT_FALSE(comp.request_device_status_(*due));
   return radio.get_send_count() - before;
 }
 
@@ -139,7 +139,7 @@ TEST(HubOperations, MissedShortTryMidMoveKeepsTheShortPreambleUntilTheCountRunsO
   sent = radio.get_tx_configs().size();
   for (size_t i = 0; i < EXCHANGE_MAX_ATTEMPTS; ++i)
     radio.queue_tx_result(false);
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   ASSERT_FALSE(preambles_since(radio, sent).empty());
   EXPECT_EQ(preambles_since(radio, sent).front(), short_preamble) << "the belief still leads short...";
   EXPECT_EQ(dev->last_moving_evidence_ms, 0u) << "...and a silent try after the count spends the evidence";

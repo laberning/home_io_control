@@ -35,7 +35,7 @@ TEST(HubOperations, LowPowerDeviceExecuteUsesLongPreambleAndSetsLowPowerBit) {
   MockRadio radio;
   setup_low_power_cover(comp, radio, /*low_power=*/true);
 
-  comp.set_device_position("ABC123", 50);
+  comp.set_device_position_("ABC123", 50);
 
   ASSERT_GE(radio.get_tx_configs().size(), 1u) << "the EXECUTE start frame should have been transmitted";
   EXPECT_EQ(radio.get_tx_configs()[0].preamble_len, MOCK_WAKE_PREAMBLE)
@@ -50,7 +50,7 @@ TEST(HubOperations, DefaultDeviceExecuteUsesNormalStartPreambleAndClearsLowPower
   MockRadio radio;
   setup_low_power_cover(comp, radio, /*low_power=*/false);
 
-  comp.set_device_position("ABC123", 50);
+  comp.set_device_position_("ABC123", 50);
 
   ASSERT_GE(radio.get_tx_configs().size(), 1u) << "the EXECUTE start frame should have been transmitted";
   EXPECT_EQ(radio.get_tx_configs()[0].preamble_len, mock_preamble_bytes(comp.tuning_.start_preamble_ms))
@@ -93,7 +93,7 @@ TEST(HubOperations, LowPowerDeviceStatusPollUsesLongPreambleAndSetsLowPowerBit) 
   MockRadio radio;
   setup_low_power_cover(comp, radio, /*low_power=*/true);
 
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
 
   ASSERT_GE(radio.get_tx_configs().size(), 2u) << "the status poll start frames should have been transmitted";
   EXPECT_EQ(radio.get_tx_configs()[0].preamble_len, mock_preamble_bytes(comp.tuning_.start_preamble_ms))
@@ -136,7 +136,7 @@ TEST(HubOperations, AcceptedMoveWithoutAckStampsMovingEvidenceEvenWithoutAnOptim
   dev->optimistic_state = false;  // no overlay: the accept itself is the only signal of a move
   queue_frame(radio, build_challenge_request(dev->node_id, comp.node_id_));  // authenticated, never closed
 
-  ASSERT_TRUE(comp.set_device_position("ABC123", 40)) << "an authenticated command is accepted";
+  ASSERT_TRUE(comp.set_device_position_("ABC123", 40)) << "an authenticated command is accepted";
 
   EXPECT_NE(dev->last_moving_evidence_ms, 0u);
 }
@@ -150,7 +150,7 @@ TEST(HubOperations, FailedMoveDoesNotStampMovingEvidence) {
   ASSERT_NE(dev, nullptr);
   dev->optimistic_state = false;
 
-  ASSERT_FALSE(comp.set_device_position("ABC123", 40)) << "no reply at all: the command failed";
+  ASSERT_FALSE(comp.set_device_position_("ABC123", 40)) << "no reply at all: the command failed";
 
   EXPECT_EQ(dev->last_moving_evidence_ms, 0u) << "a command the device never accepted proves nothing";
 }
@@ -191,7 +191,7 @@ TEST(HubOperations, StopAckThatReportsMovingKeepsTheSettlePollShortFirst) {
 
   esphome::test_clock::advance_ms(STOP_SETTLE_POLL_CAP_MS);
   const size_t before = radio.get_tx_configs().size();
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
 
   ASSERT_EQ(radio.get_tx_configs().size() - before, static_cast<size_t>(LOW_POWER_SETTLING_ATTEMPTS));
   EXPECT_EQ(preamble_of_tx(radio, before), mock_preamble_bytes(comp.tuning_.start_preamble_ms));
@@ -243,15 +243,15 @@ TEST(HubOperations, DecodedStatusTracksMovingEvidence) {
   ASSERT_NE(dev, nullptr);
 
   queue_frame(radio, build_status_response(comp.node_id_));  // stopped
-  ASSERT_TRUE(comp.request_device_status("ABC123"));
+  ASSERT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(dev->last_moving_evidence_ms, 0u);
 
   queue_frame(radio, build_moving_status_response(comp.node_id_, /*remaining_s=*/5));
-  ASSERT_TRUE(comp.request_device_status("ABC123"));
+  ASSERT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_NE(dev->last_moving_evidence_ms, 0u) << "a decoded 'not stopped' status is evidence of travel";
 
   queue_frame(radio, build_status_response(comp.node_id_));  // it arrived and stopped
-  ASSERT_TRUE(comp.request_device_status("ABC123"));
+  ASSERT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(dev->last_moving_evidence_ms, 0u) << "a decoded 'stopped' status spends the evidence";
 }
 
@@ -267,7 +267,7 @@ TEST(HubOperations, HaMoveToARestingLowPowerDeviceLeadsWithTheWakeUpPreamble) {
   setup_low_power_cover(comp, radio, /*low_power=*/true);
   ASSERT_TRUE(comp.apply_optimistic_target("ABC123", 40.0f));
 
-  comp.set_device_position("ABC123", 40);
+  comp.set_device_position_("ABC123", 40);
 
   EXPECT_EQ(preamble_of_tx(radio, 0), MOCK_WAKE_PREAMBLE);
 }
@@ -295,13 +295,13 @@ TEST(HubOperations, SettlePollAfterAnAcceptedMoveIsASingleTryLeadingWithTheShort
   auto *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);
   queue_frame(radio, build_challenge_request(dev->node_id, comp.node_id_));
-  ASSERT_TRUE(comp.set_device_position("ABC123", 40));
+  ASSERT_TRUE(comp.set_device_position_("ABC123", 40));
   ASSERT_NE(dev->last_moving_evidence_ms, 0u) << "precondition: the belief would be AWAKE";
   esphome::test_clock::advance_ms(3000);
   comp.begin_status_poll_tracking_("ABC123", 0);
   const size_t before = radio.get_tx_configs().size();
 
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
 
   ASSERT_EQ(radio.get_tx_configs().size() - before, 1u) << "scheduler-owned poll: a single try";
   EXPECT_EQ(preamble_of_tx(radio, before), mock_preamble_bytes(comp.tuning_.start_preamble_ms));
@@ -326,7 +326,7 @@ TEST(HubOperations, SettlePollAfterAnAcceptedStopLeadsShortThenGetsEveryTryOnThe
   esphome::test_clock::advance_ms(STOP_SETTLE_POLL_CAP_MS);
   const size_t before = radio.get_tx_configs().size();
 
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
 
   ASSERT_EQ(radio.get_tx_configs().size() - before, static_cast<size_t>(LOW_POWER_SETTLING_ATTEMPTS) + 1);
   EXPECT_EQ(preamble_of_tx(radio, before), mock_preamble_bytes(comp.tuning_.start_preamble_ms));
@@ -345,12 +345,12 @@ TEST(HubOperations, OnlyTheFirstPollAfterAStopGetsTheStopBudget) {
   queue_frame(radio, build_challenge_request(dev->node_id, comp.node_id_));
   ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
   esphome::test_clock::advance_ms(STOP_SETTLE_POLL_CAP_MS);
-  comp.request_device_status("ABC123");  // the post-STOP poll, all tries miss
+  comp.request_device_status_("ABC123");  // the post-STOP poll, all tries miss
   // Reset the streak so the ladder's own grace band cannot hand the next poll three tries either.
   comp.poll_policy_.clear_failure_streaks("ABC123");
   const size_t before = radio.get_tx_configs().size();
 
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
 
   EXPECT_EQ(radio.get_tx_configs().size() - before, static_cast<size_t>(SCHEDULED_POLL_MAX_TRIES));
 }
@@ -380,7 +380,7 @@ TEST(HubOperations, LadderSlotWithFullRetriesLeadsWithTheShortPreambleWhileBelie
   comp.poll_policy_.on_exchange_failed("ABC123", /*auth_like=*/false, esphome::millis());
   ASSERT_EQ(comp.poll_policy_.get_status_poll_failures("ABC123"), 1u);
 
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
 
   ASSERT_EQ(radio.get_tx_configs().size(), 3u);
   EXPECT_EQ(preamble_of_tx(radio, 0), mock_preamble_bytes(comp.tuning_.start_preamble_ms));
@@ -400,13 +400,13 @@ TEST(HubOperations, SilentPollWhileBelievedMovingSpendsTheMovingEvidence) {
   ASSERT_NE(dev, nullptr);
   note_moving_evidence(*dev, esphome::millis());
 
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
   EXPECT_EQ(preamble_of_tx(radio, 0), mock_preamble_bytes(comp.tuning_.start_preamble_ms));
   EXPECT_EQ(dev->last_moving_evidence_ms, 0u) << "silence while believed moving spends the evidence";
 
   const size_t before = radio.get_tx_configs().size();
   esphome::test_clock::advance_ms(1000);
-  comp.set_device_position("ABC123", 40);
+  comp.set_device_position_("ABC123", 40);
   EXPECT_EQ(preamble_of_tx(radio, before), MOCK_WAKE_PREAMBLE);
 }
 
@@ -425,13 +425,13 @@ TEST(HubOperations, SpentEvidenceStaysSpentUntilMovementIsStampedAgain) {
   ASSERT_NE(dev, nullptr);
   note_moving_evidence(*dev, esphome::millis());
 
-  comp.request_device_status("ABC123");  // silent: spends the evidence
+  comp.request_device_status_("ABC123");  // silent: spends the evidence
   ASSERT_EQ(dev->last_moving_evidence_ms, 0u);
 
   for (int poll = 0; poll < 2; poll++) {
     const size_t before = radio.get_tx_configs().size();
     esphome::test_clock::advance_ms(1000);
-    comp.request_device_status("ABC123");
+    comp.request_device_status_("ABC123");
     EXPECT_EQ(preamble_of_tx(radio, before), mock_preamble_bytes(comp.tuning_.start_preamble_ms))
         << "poll " << poll << " after the evidence was spent: the short lead";
     EXPECT_EQ(preamble_of_tx(radio, before + 1), MOCK_WAKE_PREAMBLE)
@@ -441,7 +441,7 @@ TEST(HubOperations, SpentEvidenceStaysSpentUntilMovementIsStampedAgain) {
 
   note_moving_evidence(*dev, esphome::millis());  // what a decoded moving status or accepted move does
   const size_t before = radio.get_tx_configs().size();
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
   EXPECT_EQ(preamble_of_tx(radio, before), mock_preamble_bytes(comp.tuning_.start_preamble_ms))
       << "fresh movement evidence leads short again";
 }
@@ -456,13 +456,13 @@ TEST(HubOperations, MovingEvidenceExpiresAfterMaxTravel) {
   note_moving_evidence(*dev, esphome::millis());
 
   esphome::test_clock::advance_ms(LOW_POWER_MAX_TRAVEL_MS - 1000);
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
   EXPECT_EQ(preamble_of_tx(radio, 0), mock_preamble_bytes(comp.tuning_.start_preamble_ms))
       << "still inside the travel window";
 
   const size_t before = radio.get_tx_configs().size();
   esphome::test_clock::advance_ms(2000);  // now past LOW_POWER_MAX_TRAVEL_MS since the move
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
   EXPECT_EQ(preamble_of_tx(radio, before), mock_preamble_bytes(comp.tuning_.start_preamble_ms))
       << "no news since the move and the window is over: its state is unknown, so the read leads short";
   EXPECT_EQ(preamble_of_tx(radio, before + 1), MOCK_WAKE_PREAMBLE)
@@ -475,11 +475,11 @@ TEST(HubOperations, RecentReplyAloneKeepsTheWakeUpPreamble) {
   MockRadio radio;
   setup_low_power_cover(comp, radio, /*low_power=*/true);
   queue_frame(radio, build_status_response(comp.node_id_));
-  ASSERT_TRUE(comp.request_device_status("ABC123")) << "a real reply: stamps last_seen_ms";
+  ASSERT_TRUE(comp.request_device_status_("ABC123")) << "a real reply: stamps last_seen_ms";
   const size_t after_reply = radio.get_tx_configs().size();
 
   esphome::test_clock::advance_ms(100);
-  comp.request_device_status("ABC123");  // heard from 100 ms ago, reported stopped
+  comp.request_device_status_("ABC123");  // heard from 100 ms ago, reported stopped
   EXPECT_EQ(preamble_of_tx(radio, after_reply), MOCK_WAKE_PREAMBLE)
       << "a resting receiver ignores the short preamble even right after it answered";
 }
@@ -508,7 +508,7 @@ TEST(HubOperations, AlwaysAliveDeviceKeepsTheNormalStartPreambleOnEveryTryDespit
   setup_low_power_cover(comp, radio, /*low_power=*/false);
   note_moving_evidence(*comp.get_device("ABC123"), esphome::millis());
 
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
 
   ASSERT_EQ(radio.get_tx_configs().size(), planned_settling_attempts(comp));
   for (const auto &config : radio.get_tx_configs())
@@ -523,7 +523,7 @@ TEST(HubOperations, WakeBeliefSwitchOffRestoresTheWakeUpPreambleForALowPowerDevi
   comp.tuning_.low_power_wake_belief = false;
   note_moving_evidence(*comp.get_device("ABC123"), esphome::millis());
 
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
 
   ASSERT_EQ(radio.get_tx_configs().size(), 3u);
   for (const auto &config : radio.get_tx_configs())

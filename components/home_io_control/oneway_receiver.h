@@ -66,7 +66,7 @@ struct KeptOneWayFrame {
 /// - the **burst window**: when the current burst of 1W traffic started and when it last advanced,
 ///   which gates background polls (see defers_background_poll());
 /// - the **duplicate filter**: one logical press arrives as many repeats (is_new_press());
-/// - the **pairing-gesture sighting** a later discover_and_pair() attempt seeds its telemetry with
+/// - the **pairing-gesture sighting** a later PairingEngine::discover_and_pair() attempt seeds its telemetry with
 ///   (recent_pairing_sighting());
 /// - the **sender allowlist** that decides which senders may reach Home Assistant as an event;
 /// - the **kept frames**: 1W frames an exchange wait heard and ignored, held until the exchange has

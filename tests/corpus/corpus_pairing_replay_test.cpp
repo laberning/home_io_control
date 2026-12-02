@@ -1,6 +1,6 @@
 /// @file corpus_pairing_replay_test.cpp
 /// @brief Full-pairing replay through PairingEngine —
-/// scripts the real `IOHomeControlComponent::discover_and_pair()` state machine with a capture's
+/// scripts the real `IOHomeControlComponent::discover_and_pair_()` state machine with a capture's
 /// `rx` frames and asserts what it actually transmits, plus the resulting device registration.
 ///
 /// Scope: only `kind: pairing`, `outcome: success`, **own-hardware** captures are replayed here.
@@ -175,7 +175,7 @@ TEST_P(CorpusPairingReplay, EngineReproducesCapturedPairing) {
       corpus_test::queue_timed_rx(*radio, *capture, corpus_test::ReplayAnchor::FIRST_MATCHING_SEND);
   ASSERT_TRUE(error.empty()) << error;
 
-  const bool ok = comp.discover_and_pair();
+  const bool ok = comp.discover_and_pair_();
   EXPECT_TRUE(ok) << "expected the replayed pairing to succeed, matching expect.exchange.outcome";
 
   const DedupedSends deduped = dedup_sends(*radio);
@@ -223,7 +223,7 @@ TEST_P(CorpusPairingReplay, EngineReproducesCapturedPairing) {
   PairingEngine::parse_device_from_discovery(discover_resp, expected_device, expected_device_id);
 
   const IoDevice *registered = comp.get_device(expected_device_id);
-  ASSERT_NE(registered, nullptr) << "paired device should be registered after discover_and_pair()";
+  ASSERT_NE(registered, nullptr) << "paired device should be registered after discover_and_pair_()";
   EXPECT_EQ(registered->type, expected_device.type) << "registered device type should match DISCOVER_RESP";
   EXPECT_EQ(registered->subtype, expected_device.subtype) << "registered device subtype should match DISCOVER_RESP";
 }

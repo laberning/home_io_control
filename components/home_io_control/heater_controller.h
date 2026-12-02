@@ -148,7 +148,7 @@ class HeaterController {
   /// status read itself. Whatever the poll finds, or whether it could run at all (the hub is not initialised yet), the
   /// next regular poll is armed one interval out (the device's `status_poll_interval`, else
   /// HEATING_POLL_DEFAULT_INTERVAL_MS, see heater_poll_interval_ms()). A device that is not registered
-  /// arms no timer. Called by the hub's request_device_status() for a device polls() accepts.
+  /// arms no timer. Called by the hub's request_device_status_() for a device polls() accepts.
   /// @param device_id Target device ID (hex string).
   /// @return true when every read of the poll was answered; false when it could not run.
   bool poll(const std::string &device_id);

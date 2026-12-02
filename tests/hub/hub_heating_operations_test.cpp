@@ -152,7 +152,7 @@ TEST(HubOperations, HeaterCadenceTimerHasItsOwnIdAndARemotePollDoesNotCancelIt) 
   MockRadio radio;
   make_heater(comp, radio);
   // A failed poll still re-arms the cadence.
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(comp.last_timeout_id_, decisions::heating_poll_timer_id(node));
 
   // A linked remote's poll uses the other id, so the pending cadence timer is a different timer.
@@ -169,7 +169,7 @@ TEST(HubOperations, ARegisterHeaterPollBeforeTheHubIsInitialisedStillArmsTheNext
   const IoDevice *dev = make_heater(comp, radio);
   comp.initialized_ = false;
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(comp.last_timeout_id_, decisions::heating_poll_timer_id(dev->node_id));
   EXPECT_EQ(comp.last_timeout_ms_, HEATING_POLL_DEFAULT_INTERVAL_MS);
   EXPECT_TRUE(radio.get_sent_data().empty()) << "nothing is sent while the hub is not initialised";
@@ -228,7 +228,7 @@ TEST(HubOperations, ALevelHeaterIsPolledWithTheStatusReadAndItsLevelIsStored) {
   radio.queue_rx(test::make_rx_packet(
       build_level_status_response(comp.node_id_, heating_level_main_parameter(heating_level::ECO))));
 
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
 
   ASSERT_EQ(radio.get_sent_data().size(), 1u);
   EXPECT_EQ(radio.get_sent_data().front()[8], CMD_PRIVATE) << "the ordinary 0x03 status read, not a register read";
@@ -242,7 +242,7 @@ TEST(HubOperations, AStatusMainParameterThatIsNotALevelLeavesTheLevelUnread) {
   auto *dev = make_level_heater(comp, radio);
   radio.queue_rx(test::make_rx_packet(build_level_status_response(comp.node_id_, 0xC800)));
 
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::HEATING_LEVEL), -1);
 }
 
@@ -251,7 +251,7 @@ TEST(HubOperations, AFailedLevelHeaterPollMovesOntoTheRetryLadder) {
   MockRadio radio;
   make_level_heater(comp, radio);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(comp.poll_policy_.get_status_poll_failures("ABC123"), 1u);
   EXPECT_NE(comp.poll_policy_.get_next_update("ABC123"), 0u);
 }
@@ -262,7 +262,7 @@ TEST(HubOperations, ALevelHeaterPollBeforeTheHubIsInitialisedStillArmsTheNextPol
   const IoDevice *dev = make_level_heater(comp, radio);
   comp.initialized_ = false;
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(comp.last_timeout_id_, decisions::heating_poll_timer_id(dev->node_id));
   EXPECT_EQ(comp.last_timeout_ms_, HEATING_POLL_DEFAULT_INTERVAL_MS);
   EXPECT_TRUE(radio.get_sent_data().empty());
@@ -273,7 +273,7 @@ TEST(HubOperations, ALevelHeaterPollOfAnUnregisteredDeviceArmsNoTimer) {
   MockRadio radio;
   make_level_heater(comp, radio);
 
-  EXPECT_FALSE(comp.request_device_status("DEF456"));
+  EXPECT_FALSE(comp.request_device_status_("DEF456"));
   EXPECT_EQ(comp.last_timeout_id_, 0u);
 }
 
@@ -285,7 +285,7 @@ TEST(HubOperations, ALevelHeaterPollArmsTheNextPollWhetherItSucceedsOrFails) {
     make_level_heater(comp, radio);
     radio.queue_rx(test::make_rx_packet(
         build_level_status_response(comp.node_id_, heating_level_main_parameter(heating_level::ECO))));
-    EXPECT_TRUE(comp.request_device_status("ABC123"));
+    EXPECT_TRUE(comp.request_device_status_("ABC123"));
     EXPECT_EQ(comp.last_timeout_id_, decisions::heating_poll_timer_id(node));
     EXPECT_EQ(comp.last_timeout_ms_, HEATING_POLL_DEFAULT_INTERVAL_MS);
   }
@@ -293,7 +293,7 @@ TEST(HubOperations, ALevelHeaterPollArmsTheNextPollWhetherItSucceedsOrFails) {
     TestableComponent comp;
     MockRadio radio;
     make_level_heater(comp, radio);
-    EXPECT_FALSE(comp.request_device_status("ABC123"));
+    EXPECT_FALSE(comp.request_device_status_("ABC123"));
     EXPECT_EQ(comp.last_timeout_id_, decisions::heating_poll_timer_id(node));
     EXPECT_EQ(comp.last_timeout_ms_, HEATING_POLL_DEFAULT_INTERVAL_MS);
   }
@@ -332,7 +332,7 @@ TEST(HubOperations, ALevelHeaterIsNeverInTheMovementSettleLoop) {
 
   radio.queue_rx(
       test::make_rx_packet(build_level_status_response(comp.node_id_, mp, /*flags=*/test::STATUS_BYTE_MOVING)));
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::HEATING_LEVEL), heating_level::COMFORT);
   EXPECT_EQ(comp.poll_policy_.get_next_update("ABC123"), 0u) << "the read-back ends the settle loop";
   EXPECT_FALSE(comp.poll_policy_.is_tracking_active("ABC123", esphome::millis()));
@@ -363,7 +363,7 @@ TEST(HubOperations, APilotWireInterfaceIsSentNoStatusReadFromAnyEntryPoint) {
 
   comp.queue_request_device_status("ABC123");  // the read after boot and the heater's regular poll
   EXPECT_TRUE(comp.op_queue_.empty());
-  EXPECT_FALSE(comp.request_device_status("ABC123"));  // a refresh
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));  // a refresh
   // The Cozytouch bridge commanding the interface, and the interface answering the bridge's challenge.
   comp.act_on_foreign_frame_("ABC123", ForeignFrameKind::REQUEST_TO_DEVICE, "8F5BA3", CMD_EXECUTE);
   comp.act_on_foreign_frame_("ABC123", ForeignFrameKind::DEVICE_CHALLENGE_TO_OTHER, "8F5BA3", CMD_CHALLENGE_REQ);
@@ -471,7 +471,7 @@ TEST(HubOperations, ExteriorHeatingHeatLevelTravelsAsTheInvertedPosition) {
     radio.queue_rx(
         test::make_rx_packet(build_position_status_response(comp.node_id_, tc.position, test::STATUS_BYTE_AT_REST)));
 
-    EXPECT_TRUE(comp.set_fan_position("ABC123", tc.position)) << +tc.heat;
+    EXPECT_TRUE(comp.set_fan_position_("ABC123", tc.position)) << +tc.heat;
 
     ASSERT_GE(radio.get_sent_data().size(), 1u);
     const auto &tx = radio.get_sent_data().front();
@@ -488,7 +488,7 @@ TEST(HubOperations, EveryExteriorHeaterIsSentTheMainParameterOnly) {
     make_exterior_heater(comp, radio, subtype);
     radio.queue_rx(test::make_rx_packet(build_position_status_response(comp.node_id_, 0, test::STATUS_BYTE_AT_REST)));
 
-    EXPECT_TRUE(comp.set_fan_position("ABC123", 0)) << +subtype;
+    EXPECT_TRUE(comp.set_fan_position_("ABC123", 0)) << +subtype;
 
     const auto &tx = radio.get_sent_data().front();
     EXPECT_EQ(tx[8], CMD_EXECUTE);
@@ -506,12 +506,12 @@ TEST(HubOperations, SetFanPositionRefusesWhatIsNotAnExteriorHeater) {
   TestableComponent cover;
   MockRadio cover_radio;
   setup_cover_component(cover, cover_radio);  // ROLLER_SHUTTER
-  EXPECT_FALSE(cover.set_fan_position("ABC123", 0));
+  EXPECT_FALSE(cover.set_fan_position_("ABC123", 0));
 
   TestableComponent heater;
   MockRadio heater_radio;
   make_heater(heater, heater_radio);  // 52/1 climate
-  EXPECT_FALSE(heater.set_fan_position("ABC123", 0));
+  EXPECT_FALSE(heater.set_fan_position_("ABC123", 0));
   EXPECT_TRUE(cover_radio.get_sent_data().empty());
   EXPECT_TRUE(heater_radio.get_sent_data().empty());
 }
@@ -533,7 +533,7 @@ TEST(HubOperations, ExteriorHeatingIsPolledWithTheStatusReadAndDecodedLikeALight
   auto *dev = make_exterior_heater(comp, radio, 0);
   radio.queue_rx(test::make_rx_packet(build_position_status_response(comp.node_id_, 30, test::STATUS_BYTE_AT_REST)));
 
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
 
   ASSERT_EQ(radio.get_sent_data().size(), 1u);
   EXPECT_EQ(radio.get_sent_data().front()[8], CMD_PRIVATE) << "the ordinary 0x03 status read";
@@ -547,13 +547,13 @@ TEST(HubOperations, ExteriorHeatingReplyThatSaysMovingGetsOneFollowUpPollNotASer
   radio.queue_rx(
       test::make_rx_packet(build_position_status_response(comp.node_id_, 0, /*flags=*/test::STATUS_BYTE_MOVING)));
 
-  EXPECT_TRUE(comp.set_fan_position("ABC123", 0));
+  EXPECT_TRUE(comp.set_fan_position_("ABC123", 0));
   EXPECT_TRUE(dev->is_stopped) << "an exterior heater has no motion, whatever its flags byte says";
   EXPECT_NE(comp.poll_policy_.get_next_update("ABC123"), 0u) << "one read-back poll is scheduled";
 
   radio.queue_rx(
       test::make_rx_packet(build_position_status_response(comp.node_id_, 0, /*flags=*/test::STATUS_BYTE_MOVING)));
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(comp.poll_policy_.get_next_update("ABC123"), 0u) << "the read-back ends the settle loop";
   EXPECT_FALSE(comp.poll_policy_.is_tracking_active("ABC123", esphome::millis()));
 }
@@ -674,16 +674,16 @@ TEST(HubOperations, ATemperatureStatusReplyIsDecodedOverTheDevicesRange) {
   MockRadio radio;
   auto *dev = make_temperature_heater(comp, radio, DeviceType::HEATING_TEMPERATURE_INTERFACE);
   radio.queue_rx(test::make_rx_packet(build_level_status_response(comp.node_id_, 25600)));  // half way
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_NEAR(test::number_read(*dev, DeviceReading::STATUS_SETPOINT), 20.0F, 0.003F) << "default range -40..80";
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::HEATING_LEVEL), -1);
 
   comp.set_device_temperature_range("ABC123", 10.0F, 30.0F);
   radio.queue_rx(test::make_rx_packet(build_level_status_response(comp.node_id_, 25600)));
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_NEAR(test::number_read(*dev, DeviceReading::STATUS_SETPOINT), 20.0F, 0.003F);
   radio.queue_rx(test::make_rx_packet(build_level_status_response(comp.node_id_, 12800)));
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_NEAR(test::number_read(*dev, DeviceReading::STATUS_SETPOINT), 15.0F, 0.003F) << "a quarter of 10..30";
 }
 
@@ -693,14 +693,14 @@ TEST(HubOperations, AnAliasStatusReplyIsKeptAsAnAliasNotATemperature) {
   auto *dev = make_temperature_heater(comp, radio, DeviceType::HEAT_PUMP);
   test::store_reading(*dev, DeviceReading::STATUS_SETPOINT, 19.0F);
   radio.queue_rx(test::make_rx_packet(build_level_status_response(comp.node_id_, 0xD80E)));
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::HEATING_LEVEL), heating_alias::HEAT_PUMP_SETBACK);
   EXPECT_FLOAT_EQ(test::number_read(*dev, DeviceReading::STATUS_SETPOINT), 19.0F)
       << "an alias says nothing about the temperature";
 
   // A plain temperature afterwards clears the alias.
   radio.queue_rx(test::make_rx_packet(build_level_status_response(comp.node_id_, 25600)));
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::HEATING_LEVEL), -1);
 }
 
@@ -718,7 +718,7 @@ TEST(HubOperations, ATemperatureHeaterReplyThatSaysMovingGetsOneFollowUpPoll) {
 
   radio.queue_rx(
       test::make_rx_packet(build_level_status_response(comp.node_id_, 25600, /*flags=*/test::STATUS_BYTE_MOVING)));
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(comp.poll_policy_.get_next_update("ABC123"), 0u);
   EXPECT_FALSE(comp.poll_policy_.is_tracking_active("ABC123", esphome::millis()));
 }
@@ -730,7 +730,7 @@ TEST(HubOperations, ATemperatureHeaterPollIsTheGenericStatusReadOnTheHeaterCaden
       MockRadio radio;
       const IoDevice *dev = make_temperature_heater(comp, radio, type);
       comp.initialized_ = false;
-      EXPECT_FALSE(comp.request_device_status("ABC123"));
+      EXPECT_FALSE(comp.request_device_status_("ABC123"));
       EXPECT_EQ(comp.last_timeout_id_, decisions::heating_poll_timer_id(dev->node_id))
           << "the cadence continues before the hub is initialised";
       EXPECT_EQ(comp.last_timeout_ms_, HEATING_POLL_DEFAULT_INTERVAL_MS);
@@ -741,7 +741,7 @@ TEST(HubOperations, ATemperatureHeaterPollIsTheGenericStatusReadOnTheHeaterCaden
       MockRadio radio;
       const IoDevice *dev = make_temperature_heater(comp, radio, type);
       // Nothing queued: the read fails, and the cadence continues all the same.
-      EXPECT_FALSE(comp.request_device_status("ABC123"));
+      EXPECT_FALSE(comp.request_device_status_("ABC123"));
       EXPECT_EQ(comp.last_timeout_id_, decisions::heating_poll_timer_id(dev->node_id));
 
       IoFrame generic{};
@@ -834,7 +834,7 @@ TEST(HubOperations, TowelDryerPollReadsItsOwnRegistersThenTheBootRegisterTheLeve
   radio.queue_rx(test::make_rx_packet(build_towel_status_response(comp.node_id_, LEVEL_BOOST_MP)));
   queue_register_reply(comp, radio, corpus_test::adelis_name_reply());
 
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
 
   const uint8_t expected_steps[] = {0x15, 0x03, 0x36, 0x3E, 0x26, 0x02, STATUS_READ, 0x19};
   ASSERT_EQ(radio.get_sent_data().size(), std::size(expected_steps))
@@ -858,7 +858,7 @@ TEST(HubOperations, TowelDryerPollReadsItsOwnRegistersThenTheBootRegisterTheLeve
   EXPECT_TRUE(dev->model_checked);
 
   const size_t sent_before = radio.get_sent_data().size();
-  EXPECT_FALSE(comp.request_device_status("ABC123"));  // nothing queued: only the first register is tried
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));  // nothing queued: only the first register is tried
   for (size_t i = sent_before; i < radio.get_sent_data().size(); i++)
     EXPECT_EQ(sent_register(radio.get_sent_data()[i]), 0x15);
 }
@@ -897,7 +897,7 @@ std::vector<uint8_t> run_towel_poll(TestableComponent &comp, MockRadio &radio, c
     radio.queue_rx(test::make_rx_packet(build_towel_status_response(comp.node_id_, *poll.level_mp)));
   for (const auto &reply : poll.model_replies)
     queue_register_reply(comp, radio, reply);
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
   std::vector<uint8_t> steps;
   for (size_t i = before; i < radio.get_sent_data().size(); i++)
     steps.push_back(sent_step(radio.get_sent_data()[i]));
@@ -1050,7 +1050,7 @@ TEST(HubOperations, ARadiatorPollReadsRegister012AOnlyWhileTheProgrammeRunsAndAs
     queue_radiator_core(comp, radio, mode);
     queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x2A, 0xAF, 0x00});  // 17.5 C
     queue_radiator_detection(comp, radio);
-    EXPECT_TRUE(comp.request_device_status("ABC123"));
+    EXPECT_TRUE(comp.request_device_status_("ABC123"));
     EXPECT_EQ(sent_steps_since(radio, before), (std::vector<uint8_t>{0x15, 0x03, 0x00, 0x17, 0x0E, 0x2A, 0x06}))
         << "no status read: no radiator is known to report a level";
     EXPECT_FLOAT_EQ(test::number_read(*dev, DeviceReading::TEMPERATURE_IN_FORCE), 17.5F);
@@ -1060,7 +1060,7 @@ TEST(HubOperations, ARadiatorPollReadsRegister012AOnlyWhileTheProgrammeRunsAndAs
   const size_t before = radio.get_sent_data().size();
   queue_radiator_core(comp, radio, HeatingMode::MANUAL);
   queue_radiator_detection(comp, radio);
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(sent_steps_since(radio, before), (std::vector<uint8_t>{0x15, 0x03, 0x00, 0x17, 0x0E, 0x06}))
       << "heat: the temperature in force is not asked";
   EXPECT_FALSE(test::has_reading(*dev, DeviceRegister::TEMPERATURE_IN_FORCE)) << "and the earlier value is dropped";
@@ -1075,7 +1075,7 @@ TEST(HubOperations, ARadiatorThatAnswers012AEmptyIsNotAskedAgain) {
   queue_radiator_core(comp, radio, HeatingMode::PROG);
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x2A});  // answered, no value
   queue_radiator_detection(comp, radio);
-  EXPECT_TRUE(comp.request_device_status("ABC123")) << "an empty answer is no poll failure";
+  EXPECT_TRUE(comp.request_device_status_("ABC123")) << "an empty answer is no poll failure";
   EXPECT_EQ(sent_steps_since(radio, before), (std::vector<uint8_t>{0x15, 0x03, 0x00, 0x17, 0x0E, 0x2A, 0x06}));
   EXPECT_EQ(test::in_force_of(*dev), InForceSupport::ABSENT);
   EXPECT_FALSE(heating_device_facts(dev, true).programme_runs) << "no temperature in force to override";
@@ -1084,7 +1084,7 @@ TEST(HubOperations, ARadiatorThatAnswers012AEmptyIsNotAskedAgain) {
   before = radio.get_sent_data().size();
   queue_radiator_core(comp, radio, HeatingMode::PROG);
   queue_radiator_detection(comp, radio);
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(sent_steps_since(radio, before), (std::vector<uint8_t>{0x15, 0x03, 0x00, 0x17, 0x0E, 0x06}))
       << "the read is not repeated until the next boot";
 }
@@ -1097,13 +1097,13 @@ TEST(HubOperations, ARadiatorThatReported012AKeepsReadingItAfterAnEmptyAnswer) {
   queue_radiator_core(comp, radio, HeatingMode::PROG);
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x2A, 0xAF, 0x00});  // 17.5 C
   queue_radiator_detection(comp, radio);
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   ASSERT_EQ(test::in_force_of(*dev), InForceSupport::REPORTED);
 
   queue_radiator_core(comp, radio, HeatingMode::PROG);
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x2A});  // answered, no value
   queue_radiator_detection(comp, radio);
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(test::in_force_of(*dev), InForceSupport::REPORTED) << "a heater that has shown the register still has it";
   EXPECT_TRUE(heating_device_facts(dev, true).programme_runs);
 
@@ -1111,7 +1111,7 @@ TEST(HubOperations, ARadiatorThatReported012AKeepsReadingItAfterAnEmptyAnswer) {
   queue_radiator_core(comp, radio, HeatingMode::PROG);
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x2A, 0xB4, 0x00});  // 18.0 C
   queue_radiator_detection(comp, radio);
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(sent_steps_since(radio, before), (std::vector<uint8_t>{0x15, 0x03, 0x00, 0x17, 0x0E, 0x2A, 0x06}))
       << "the next poll asks again";
   EXPECT_FLOAT_EQ(test::number_read(*dev, DeviceReading::TEMPERATURE_IN_FORCE), 18.0F);
@@ -1123,7 +1123,7 @@ TEST(HubOperations, AnUnansweredRead012AIsRetriedAtTheNextPollNotMarkedMissing) 
   IoDevice *dev = make_settled_radiator(comp, radio);
   queue_radiator_core(comp, radio, HeatingMode::PROG);  // no answer to 0x2A: the exchange times out
 
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
 
   EXPECT_EQ(test::in_force_of(*dev), InForceSupport::UNKNOWN) << "no answer at all says nothing about the register";
 }
@@ -1136,15 +1136,15 @@ TEST(HubOperations, ARadiatorThatReported012AKeepsTheOverrideRuleWhenALaterReadI
   queue_radiator_core(comp, radio, HeatingMode::PROG);
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x2A, 0xAF, 0x00});  // 17.5 C
   queue_radiator_detection(comp, radio);
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(test::in_force_of(*dev), InForceSupport::REPORTED);
 
   // Heat drops the value; back in the programme (set on the radiator) the read of 0x012A gets no reply.
   queue_radiator_core(comp, radio, HeatingMode::MANUAL);
   queue_radiator_detection(comp, radio);
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   queue_radiator_core(comp, radio, HeatingMode::AUTO);
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
   ASSERT_FALSE(test::has_reading(*dev, DeviceRegister::TEMPERATURE_IN_FORCE));
   EXPECT_EQ(test::in_force_of(*dev), InForceSupport::REPORTED) << "a missed read changes nothing";
 
@@ -1266,7 +1266,7 @@ TEST(HubOperations, ATowelDryerDeclaredOnARadiatorStillGetsTheModelCheck) {
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x19, 'R', 'A', 'D'});
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x36});
 
-  EXPECT_FALSE(comp.request_device_status("ABC123")) << "the poll fails at the empty mode register";
+  EXPECT_FALSE(comp.request_device_status_("ABC123")) << "the poll fails at the empty mode register";
 
   const uint8_t expected_registers[] = {0x15, 0x03, 0x36, 0x19, 0x36};
   ASSERT_EQ(radio.get_sent_data().size(), std::size(expected_registers));
@@ -1316,7 +1316,7 @@ TEST(HubOperations, HeaterWithLightPollReadsTheLightAfterTheRadiatorRegisters) {
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x19, 'H', 'E', 'K', 'L', 'A'});
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x36});
 
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
 
   const uint8_t expected_registers[] = {0x15, 0x03, 0x00, 0x17, 0x0E, 0x06, 0x44, 0x03, 0x44, 0x42, 0x02, 0x19, 0x36};
   ASSERT_EQ(radio.get_sent_data().size(), std::size(expected_registers));
@@ -1334,7 +1334,7 @@ TEST(HubOperations, HeaterWithLightPollReadsTheLightAfterTheRadiatorRegisters) {
   queue_radiator_poll(comp, radio);
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x44, 0x00});
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x42, 0x64, 0x00});
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(radio.get_sent_data().size() - sent_before, 8u);
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::NIGHT_LIGHT), 0);
 }
@@ -1351,7 +1351,7 @@ TEST(HubOperations, AHeaterWithoutTheLightDoesNotFailItsPoll) {
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x44});  // no light: answered without a value
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x42});
 
-  EXPECT_TRUE(comp.request_device_status("ABC123")) << "a missing light costs a read, not the poll";
+  EXPECT_TRUE(comp.request_device_status_("ABC123")) << "a missing light costs a read, not the poll";
 
   EXPECT_EQ(radio.get_sent_data().size(), 8u);
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::NIGHT_LIGHT), -1);
@@ -1365,7 +1365,7 @@ TEST(HubOperations, AFailedHeaterPollDoesNotGoOnToTheLight) {
   make_heater_with_light(comp, radio);
   // Nothing queued: the room temperature never answers.
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
 
   ASSERT_FALSE(radio.get_sent_data().empty());
   for (const auto &tx : radio.get_sent_data())

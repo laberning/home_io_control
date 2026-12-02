@@ -25,7 +25,7 @@ constexpr uint32_t POLL_INTERVAL_MS = 15 * 60 * 1000;
 
 class TestableRainPollComponent : public IOHomeControlComponent {
  public:
-  using IOHomeControlComponent::request_device_reading;
+  using IOHomeControlComponent::request_device_reading_;
   using IOHomeControlComponent::busy_;
   using IOHomeControlComponent::device_reading_key;
   using IOHomeControlComponent::device_reading_poll_policy_;
@@ -86,17 +86,17 @@ class RainPollHub : public ::testing::Test {
   /// Poll once with a reply queued, expecting the exchange to complete.
   void poll_with_reply(uint16_t value_raw, uint8_t originator = 0, uint8_t time_raw = 0) {
     queue_limitation_reply(value_raw, originator, time_raw);
-    ASSERT_TRUE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+    ASSERT_TRUE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
   }
 
   /// One scheduled poll the device leaves unanswered, then its retry, unanswered too: one counted
   /// miss. Both are popped from the schedule the way loop() would.
   void miss_poll_and_retry() {
     pop_due();
-    EXPECT_FALSE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+    EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
     ASSERT_TRUE(comp.device_reading_poll_policy_.retry_armed(rain_key()));
     pop_due();
-    EXPECT_FALSE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+    EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
   }
 
   /// Take the device's next poll off the schedule, as loop() does before it queues the poll.
@@ -149,12 +149,12 @@ TEST_F(RainPollHub, TheCapturedWindowRepliesReadDryThenRain) {
   constexpr const char *CAPTURE = "velux_window_probe_limitation_rain_sx1262";
   radio.queue_rx(
       test::make_rx_packet(corpus_test::readdressed_capture_frame(CAPTURE, 0, DEVICE_NODE_ID, comp.node_id_)));
-  ASSERT_TRUE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+  ASSERT_TRUE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
   EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), DRY);
 
   radio.queue_rx(
       test::make_rx_packet(corpus_test::readdressed_capture_frame(CAPTURE, 2, DEVICE_NODE_ID, comp.node_id_)));
-  ASSERT_TRUE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+  ASSERT_TRUE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
   EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), RAIN);
 }
 
@@ -184,7 +184,7 @@ TEST_F(RainPollHub, LowPowerDeviceGetsTheLowPowerFlag) {
   add_cover("ABC124", /*low_power=*/true);
   comp.set_device_reading_poll_interval("ABC124", DeviceReading::RAIN, POLL_INTERVAL_MS);
 
-  comp.request_device_reading("ABC124", DeviceReading::RAIN);
+  comp.request_device_reading_("ABC124", DeviceReading::RAIN);
 
   ASSERT_FALSE(radio.get_sent_data().empty());
   EXPECT_NE(radio.get_sent_data().front()[1] & CTRL1_LOW_POWER, 0);
@@ -212,9 +212,9 @@ TEST_F(RainPollHub, ThePollIsIndependentOfTheDerivedRainFlag) {
 }
 
 TEST_F(RainPollHub, UnknownDeviceAndUninitializedHubReadNothing) {
-  EXPECT_FALSE(comp.request_device_reading("000000", DeviceReading::RAIN));
+  EXPECT_FALSE(comp.request_device_reading_("000000", DeviceReading::RAIN));
   comp.initialized_ = false;
-  EXPECT_FALSE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
   EXPECT_TRUE(radio.get_sent_data().empty());
 }
 
@@ -227,7 +227,7 @@ TEST_F(RainPollHub, AnUnansweredPollIsAskedAgainAfterAMinuteBeforeItCounts) {
 
   pop_due();
   const uint32_t before = esphome::millis();
-  EXPECT_FALSE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN))
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN))
       << "nothing queued: the device stays silent";
 
   EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), RAIN);
@@ -261,8 +261,8 @@ TEST_F(RainPollHub, ThreeMissesInARowMakeTheReadingUnknown) {
 }
 
 TEST_F(RainPollHub, AnAnswerAfterMissesSetsTheStateAndClearsTheCount) {
-  EXPECT_FALSE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
-  EXPECT_FALSE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
 
   poll_with_reply(0x0000);
 
@@ -274,7 +274,7 @@ TEST_F(RainPollHub, AMissLeavesTheStatusPollLadderAlone) {
   comp.set_device_status_poll_interval(DEVICE_ID, 2000);
   const uint32_t next_update = comp.poll_policy_.get_next_update(DEVICE_ID);
 
-  EXPECT_FALSE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
 
   EXPECT_EQ(comp.poll_policy_.get_status_poll_failures(DEVICE_ID), 0u);
   EXPECT_EQ(comp.poll_policy_.get_auth_poll_failures(DEVICE_ID), 0u);
@@ -284,7 +284,7 @@ TEST_F(RainPollHub, AMissLeavesTheStatusPollLadderAlone) {
 TEST_F(RainPollHub, AMissCountsInTheExchangeFailureDiagnostics) {
   ASSERT_EQ(device().exchange_timeout_count, 0u);
 
-  EXPECT_FALSE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
 
   EXPECT_EQ(device().exchange_timeout_count, 1u) << "a missed rain poll is an unanswered request like any other";
 }
@@ -298,7 +298,7 @@ TEST_F(RainPollHub, AnErrorReplyIsAMissAndIsRecorded) {
   set_cmd(error, CMD_ERROR_RESP, payload, sizeof(payload));
   radio.queue_rx(test::make_rx_packet(error));
 
-  EXPECT_FALSE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
 
   EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), NO_VALUE);
   EXPECT_EQ(comp.device_reading_poll_policy_.get_failures(rain_key()), 1u);
@@ -316,7 +316,7 @@ TEST_F(RainPollHub, AnotherCommandAnswersAsAMissAndIsNeverAppliedAsStatus) {
   set_cmd(status, CMD_PRIVATE_RESP, payload, sizeof(payload));
   radio.queue_rx(test::make_rx_packet(status));
 
-  EXPECT_FALSE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
 
   EXPECT_EQ(comp.device_reading_poll_policy_.get_failures(rain_key()), 1u);
   EXPECT_EQ(device().position, 40.0f) << "a limitation read's reply is never parsed as a status";
@@ -331,7 +331,7 @@ TEST_F(RainPollHub, AnotherCommandAnswerIsAQuietMissThatKeepsTheErrorWarning) {
   set_cmd(status, CMD_PRIVATE_RESP, payload, sizeof(payload));
   radio.queue_rx(test::make_rx_packet(status));
 
-  EXPECT_FALSE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
 
   EXPECT_TRUE(comp.device_reading_poll_policy_.first_error_reply(rain_key()))
       << "an answer of another shape is logged at debug only; the one warning stays for an error reply";
@@ -354,7 +354,7 @@ TEST_F(RainPollHub, ALimitationReplyWithANonZeroResultCodeIsAMissAndIsLogged) {
       test::make_rx_packet(test::make_limitation_reply(comp.node_id_, DEVICE_NODE_ID, 0xBA00, 0x02, 0x1D, 0x2D)));
   const test::LogCapture log;
 
-  EXPECT_FALSE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
 
   EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), NO_VALUE);
   EXPECT_EQ(comp.device_reading_poll_policy_.get_failures(rain_key()), 1u);
@@ -367,7 +367,7 @@ TEST_F(RainPollHub, AReplyWithResultCodeZeroAndAnotherStateReadsDry) {
       test::make_rx_packet(test::make_limitation_reply(comp.node_id_, DEVICE_NODE_ID, 0x0000, 0x00, 0x00, 0x05)));
   const test::LogCapture log;
 
-  ASSERT_TRUE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+  ASSERT_TRUE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
 
   EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), DRY);
   EXPECT_EQ(result_code_lines(log), 0u);
@@ -385,7 +385,7 @@ TEST_F(RainPollHub, AMovingDeviceIsNotAskedAndTheNextPollMovesForward) {
   device().is_stopped = false;
   const uint32_t now = esphome::millis();
 
-  EXPECT_FALSE(comp.request_device_reading(DEVICE_ID, DeviceReading::RAIN));
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
 
   EXPECT_TRUE(radio.get_sent_data().empty()) << "nothing is transmitted to a moving device";
   EXPECT_EQ(comp.device_reading_poll_policy_.get_next_poll(rain_key()), now + PERIODIC_POLL_MOVING_RETRY_MS);

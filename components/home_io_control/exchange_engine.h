@@ -453,7 +453,7 @@ class ExchangeEngine {
 
   /// Attach the observer transmit_frame() reports LBT deferrals and sent frames to. One slot:
   /// attaching replaces the previous observer. PairingEngine attaches its PairingTelemetry for
-  /// the duration of a `discover_and_pair()` attempt and detaches it afterwards; outside that,
+  /// the duration of a `PairingEngine::discover_and_pair()` attempt and detaches it afterwards; outside that,
   /// the slot is empty and reporting is a no-op.
   /// @param observer Non-owning pointer, or nullptr to detach.
   void set_transmit_observer(TransmitObserver *observer) { this->transmit_observer_ = observer; }

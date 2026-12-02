@@ -28,26 +28,26 @@ static constexpr uint8_t BINARY_ENTITY_OFF_POSITION = 100;
 
 /// @brief Discriminator for entries in the pending-operation deque.
 enum class PendingOperationType : uint8_t {
-  SET_POSITION,            ///< set_device_position call (position 0–100 or special values).
-  SET_POSITION_AUTOMATIC,  ///< set_device_position_automatic call: a position move at automation priority (level 7).
-  SET_TILT,                ///< set_device_tilt call (tilt percentage 0–100).
-  SET_POSITION_AND_TILT,   ///< Combined set_device_position_and_tilt call.
+  SET_POSITION,            ///< set_device_position_() call (position 0–100 or special values).
+  SET_POSITION_AUTOMATIC,  ///< set_device_position_automatic_() call: a position move at automation priority (level 7).
+  SET_TILT,                ///< set_device_tilt_() call (tilt percentage 0–100).
+  SET_POSITION_AND_TILT,   ///< Combined set_device_position_and_tilt_() call.
   DEVICE_COMMAND,          ///< Named device command (STOP, FAVORITE, VENT).
-  SET_FAVORITE_POSITION,   ///< set_favorite_position call: store a position as the device's "My".
-  SET_LIGHT_STATE,         ///< set_light_position call (binary extremes or a dimmed position).
-  SET_LOCK_STATE,          ///< set_lock_state call (locked/unlocked).
-  SET_SWITCH_STATE,        ///< set_switch_state call (binary on/off).
-  SET_FAN_POSITION,        ///< set_fan_position call (heat level of an exterior heater as an IO position).
+  SET_FAVORITE_POSITION,   ///< set_favorite_position_() call: store a position as the device's "My".
+  SET_LIGHT_STATE,         ///< set_light_position_() call (binary extremes or a dimmed position).
+  SET_LOCK_STATE,          ///< set_lock_state_() call (locked/unlocked).
+  SET_SWITCH_STATE,        ///< set_switch_state_() call (binary on/off).
+  SET_FAN_POSITION,        ///< set_fan_position_() call (heat level of an exterior heater as an IO position).
   ONEWAY_COMMAND,          ///< 1W named command sent as a controller identity.
   ONEWAY_POSITION,         ///< 1W numeric position sent as a controller identity.
   ONEWAY_ENROLL,           ///< 1W add-controller (0x30) registering an identity.
   ONEWAY_UNENROLL,         ///< 1W remove-controller (0x39) un-registering an identity.
   HEATER_WRITE,            ///< A heater entity's write request (register or reading steps), run by HeaterController.
-  REQUEST_STATUS,          ///< request_device_status call (poll for current position).
-  REQUEST_NAME,            ///< request_device_name call (poll for stored device name).
-  REQUEST_DEVICE_READING,  ///< request_device_reading call (the scheduled read of one named reading: a data object, an
-                           ///< event or a limitation).
-  DISCOVER_AND_PAIR,       ///< discover_and_pair call (starts 3-phase pairing flow).
+  REQUEST_STATUS,          ///< request_device_status_() call (poll for current position).
+  REQUEST_NAME,            ///< request_device_name_() call (poll for stored device name).
+  REQUEST_DEVICE_READING,  ///< request_device_reading_() call (the scheduled read of one named reading: a data object,
+                           ///< an event or a limitation).
+  DISCOVER_AND_PAIR,       ///< discover_and_pair_() call (starts 3-phase pairing flow).
 };
 
 /// @brief A single queued operation to be dispatched from loop().

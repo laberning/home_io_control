@@ -172,9 +172,9 @@ class TestablePairingEngine : public PairingEngine {
 /// All promoted members/methods remain protected in the production hub.
 class TestableHubComponent : public IOHomeControlComponent {
  public:
-  using IOHomeControlComponent::discover_and_pair;
-  using IOHomeControlComponent::request_device_reading;
-  using IOHomeControlComponent::set_device_position;
+  using IOHomeControlComponent::discover_and_pair_;
+  using IOHomeControlComponent::request_device_reading_;
+  using IOHomeControlComponent::set_device_position_;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::busy_;
   using IOHomeControlComponent::radio_;
@@ -215,7 +215,7 @@ class TestableHubComponent : public IOHomeControlComponent {
   using IOHomeControlComponent::apply_device_reading_answer_;
   using IOHomeControlComponent::device_reading_key;
   using IOHomeControlComponent::act_on_foreign_frame_;
-  using IOHomeControlComponent::request_device_status;
+  using IOHomeControlComponent::request_device_status_;
 #ifdef IOHOME_LR1121_FIRMWARE_UPDATE
   // The LR1121 feature moved to the Lr1121FirmwareUpdateController collaborator (F5). Its state
   // and describe_*/debug_lines are reached through comp.lr1121_firmware_update_.<x>; the hub keeps

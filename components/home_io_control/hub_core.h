@@ -510,7 +510,7 @@ class IOHomeControlComponent : public Component,
     return this->pairing_telemetry_.result_sensor_string();
   }
 
-  /// Register a callback invoked once, right after every `discover_and_pair()` attempt
+  /// Register a callback invoked once, right after every `discover_and_pair_()` attempt
   /// completes — used by the "Last Pairing Result" text sensor to publish a fresh value.
   /// Single-slot: only one platform instance is expected per hub.
   /// @param cb Callable with no arguments.
@@ -639,7 +639,7 @@ class IOHomeControlComponent : public Component,
   /// @brief The periodic polls, each with its own opt-in schedule (PeriodicPollPolicy).
   ///
   /// STATUS_REFRESH reads nothing of its own and queues an ordinary status request; DEVICE_READING reads one
-  /// reading of the reading table (a data object, an event or a limitation: see request_device_reading()), one
+  /// reading of the reading table (a data object, an event or a limitation: see request_device_reading_()), one
   /// schedule per device and reading.
   enum class PeriodicPoll : uint8_t {
     STATUS_REFRESH,  ///< A status read for a device that reported nothing for a whole interval.
@@ -730,7 +730,7 @@ class IOHomeControlComponent : public Component,
   /// @return true if the hub is initialized, the device is registered, and the command matches
   ///         its capability class (so the command was enqueued); false otherwise.
   bool queue_device_command(const std::string &device_id, CoverCommand cmd) override;
-  /// @brief Queue a position move at automation priority (set_device_position_automatic()); returns immediately,
+  /// @brief Queue a position move at automation priority (set_device_position_automatic_()); returns immediately,
   /// executed in loop(). Called by the management action only (through ManagementActionsHub), so it is not part of
   /// HubDevicePort.
   /// @param device_id Target device ID.
@@ -738,7 +738,7 @@ class IOHomeControlComponent : public Component,
   /// @return True when queued: the hub is running and the device is a declared cover.
   bool queue_set_device_position_automatic(const std::string &device_id, uint8_t position);
   /// @brief Queue an async favorite-position write; returns immediately, executed in loop()
-  /// through set_favorite_position().
+  /// through set_favorite_position_().
   /// @param device_id Target device ID.
   /// @param position Position to store, 0-100 on the IO scale (0 = fully open, 100 = fully closed).
   /// @return true if the hub is initialized, the device is registered and it has a favorite
@@ -797,12 +797,12 @@ class IOHomeControlComponent : public Component,
   void run_management_action(const std::string &name, const std::vector<std::string> &args) override;
   /// Attach a listener to the hub's event exit (HubControlPort).
   void add_event_listener(HubEventListener &listener) override { this->hub_events_.add_listener(listener); }
-  /// Queue a light position; the loop sends it through the direct set_light_position(), so radio work stays
+  /// Queue a light position; the loop sends it through the direct set_light_position_(), so radio work stays
   /// serialized on the main loop. queue_set_light_state() is a thin binary-position wrapper around this.
   /// @param device_id Target device ID.
   /// @param position Desired IO position (0-100).
   void queue_set_light_position(const std::string &device_id, uint8_t position) override;
-  /// Queue a heat level for an exterior heater (set_fan_position() runs it from the loop).
+  /// Queue a heat level for an exterior heater (set_fan_position_() runs it from the loop).
   /// @param device_id Target device ID.
   /// @param position Desired IO position (0-100).
   void queue_set_fan_position(const std::string &device_id, uint8_t position) override;
@@ -810,11 +810,11 @@ class IOHomeControlComponent : public Component,
   /// @param device_id Target device ID.
   /// @param on Desired on/off state.
   void queue_set_light_state(const std::string &device_id, bool on) override;
-  /// Queue a switch state (set_switch_state() runs it from the loop).
+  /// Queue a switch state (set_switch_state_() runs it from the loop).
   /// @param device_id Target device ID.
   /// @param on Desired on/off state.
   void queue_set_switch_state(const std::string &device_id, bool on) override;
-  /// Queue a lock state (set_lock_state() runs it from the loop).
+  /// Queue a lock state (set_lock_state_() runs it from the loop).
   /// @param device_id Target device ID.
   /// @param locked Desired locked/unlocked state.
   void queue_set_lock_state(const std::string &device_id, bool locked) override;
@@ -857,12 +857,7 @@ class IOHomeControlComponent : public Component,
   // from loop(), and the calls the hub builds for its collaborators (make_management_actions_hub_(), the heater
   // controller's, the transfer reader's) reach the ones an action or a reader needs the result of. A caller that
   // only wants a command sent uses the queue_* form, which is public. tests/hub/hub_public_surface_test.cpp holds
-  // this list.
-  // NOLINTBEGIN(readability-identifier-naming): these keep their names without the trailing underscore the lint asks
-  // of protected methods. The queue's dispatcher, the collaborator calls and the tests' exposing subclasses (a `using`
-  // line each) call them by these names, and the pairing engine, the heater controller and the management actions
-  // have methods of the same names, so a rename across the tests' calls could not be a plain search and replace;
-  // access control, not the name, is what keeps them out of the public part.
+  // this list. Access control keeps them out of the public part.
   /// Send a position command to a device.
   /// @param device_id Target device ID.
   /// @param position Desired position, 0–100 (open→closed). Named commands (STOP, FAVORITE,
@@ -870,36 +865,36 @@ class IOHomeControlComponent : public Component,
   /// @return true if device acknowledged; false on timeout or radio error, or when the device's
   ///         features do not accept the value (an intermediate position on a device without
   ///         device_feature::LEVELS): nothing is sent and the optimistic target is withdrawn.
-  bool set_device_position(const std::string &device_id, uint8_t position);
+  bool set_device_position_(const std::string &device_id, uint8_t position);
   /// Send a position move at automation priority (AUTOMATIC_EXECUTE_ACEI) and record the motor's answer in
   /// IoDevice::automation_lock (decisions::automation_lock_after()). A refusal withdraws nothing on the device and
   /// shows on the Active Issue sensor, like any refused command.
   /// @param device_id Target device ID.
   /// @param position Desired position, 0–100 (IO scale: 0 = open).
   /// @return true if the command counts as delivered (CommandAnswer::accepted()); false otherwise, including a
-  ///         position the device's features do not accept (nothing is sent, as in set_device_position()).
-  bool set_device_position_automatic(const std::string &device_id, uint8_t position);
+  ///         position the device's features do not accept (nothing is sent, as in set_device_position_()).
+  bool set_device_position_automatic_(const std::string &device_id, uint8_t position);
   /// Store a position as the device's favorite ("My") position, with CMD_SET_STORED_POSITION.
   /// @param device_id Target device ID.
   /// @param position Position to store, 0-100 on the IO scale (0 = fully open, 100 = fully closed).
   /// @return true when the device acknowledged the write. False when it is not a cover with a
   ///         favorite position, the frame could not be built, or the exchange failed.
-  bool set_favorite_position(const std::string &device_id, uint8_t position);
+  bool set_favorite_position_(const std::string &device_id, uint8_t position);
   /// Send a tilt command to a tilt‑capable cover.
   /// @param device_id Target device ID.
   /// @param tilt_percent Desired tilt (0–100).
   /// @return true if device acknowledged; false otherwise.
-  bool set_device_tilt(const std::string &device_id, uint8_t tilt_percent);
+  bool set_device_tilt_(const std::string &device_id, uint8_t tilt_percent);
   /// Set both position and tilt of a tilt-capable cover in one atomic command.
   /// @param device_id Target device ID.
   /// @param position Desired position (0–100, open→closed).
   /// @param tilt_percent Desired tilt (0–100).
   /// @return true if device acknowledged; false otherwise.
-  bool set_device_position_and_tilt(const std::string &device_id, uint8_t position, uint8_t tilt_percent);
+  bool set_device_position_and_tilt_(const std::string &device_id, uint8_t position, uint8_t tilt_percent);
   /// Request current status from a device.
   /// @param device_id Target device ID.
   /// @return true if status frame was received and processed.
-  bool request_device_status(const std::string &device_id);
+  bool request_device_status_(const std::string &device_id);
   /// Read one reading that is a scheduled read: defer while the device moves, then ask for it by its source.
   ///
   /// A data-object reading queues a transfer read of its recipe; the answer arrives later, from the loop, and is
@@ -911,24 +906,24 @@ class IOHomeControlComponent : public Component,
   /// @param reading A reading with a DataObjectSource, EventSource or LimitationSource.
   /// A data-object reading whose last read is still queued or running is not queued again (ADR 0108).
   /// @return true if a data-object read was queued or an answer of the captured shape arrived and was applied.
-  bool request_device_reading(const std::string &device_id, DeviceReading reading);
+  bool request_device_reading_(const std::string &device_id, DeviceReading reading);
   /// Request the stored device name from a device.
   /// @param device_id Target device ID.
   /// @return true if a name response frame was received and processed.
-  bool request_device_name(const std::string &device_id);
+  bool request_device_name_(const std::string &device_id);
   /// Discover and pair a device that is in pairing mode.
   /// @return true if pairing completed successfully; false otherwise.
-  bool discover_and_pair();
+  bool discover_and_pair_();
   /// Pair a device the YAML declares, by address, with no discovery. See
   /// PairingEngine::pair_declared_device().
   /// @param device_id Target device ID.
   /// @return The refusal before anything was sent, or whether the device confirmed the key.
-  DeclaredPairingResult pair_declared_device(const std::string &device_id);
+  DeclaredPairingResult pair_declared_device_(const std::string &device_id);
   /// Pull the key from the controller with the given node ID, with no discovery. See PairingEngine::pull_key_from().
-  /// Holds the busy flag, stamps the pairing end and fires the pairing-result callback, as discover_and_pair() does.
+  /// Holds the busy flag, stamps the pairing end and fires the pairing-result callback, as discover_and_pair_() does.
   /// @param controller Node ID of the controller (NODE_ID_SIZE bytes).
   /// @return The refusal before anything was sent, or how the pull ended.
-  PullKeyResult pull_key_from(const uint8_t controller[NODE_ID_SIZE]);
+  PullKeyResult pull_key_from_(const uint8_t controller[NODE_ID_SIZE]);
   /// Send an arbitrary IO position (0-100) to a light entity. Internally mapped to the shared
   /// execute path; a binary light sends the two extremes through queue_set_light_state(), a dimmable
   /// one anything in between through queue_set_light_position().
@@ -936,24 +931,24 @@ class IOHomeControlComponent : public Component,
   /// @param position Desired IO position (0-100); this device family's convention maps 0 to full
   ///        brightness and 100 to off, the same 0-100 scale platform_cover.cpp uses.
   /// @return true if device acknowledged.
-  bool set_light_position(const std::string &device_id, uint8_t position);
+  bool set_light_position_(const std::string &device_id, uint8_t position);
   /// Send a heat level to an exterior heater (a fan entity) as an IO position. Mapped to the shared
-  /// execute path, like set_light_position().
+  /// execute path, like set_light_position_().
   /// @param device_id Target device ID.
   /// @param position Desired IO position (0-100): 0 = full heat, 100 = off (the KLF 200 exterior
   ///        heating mapping, MP = position x 0x200).
   /// @return true if device acknowledged.
-  bool set_fan_position(const std::string &device_id, uint8_t position);
+  bool set_fan_position_(const std::string &device_id, uint8_t position);
   /// Semantic binary helper for switch entities. Internally mapped to the shared execute path.
   /// @param device_id Target device ID.
   /// @param on Desired on/off state.
   /// @return true if device acknowledged.
-  bool set_switch_state(const std::string &device_id, bool on);
+  bool set_switch_state_(const std::string &device_id, bool on);
   /// Semantic lock helper for lock entities. Internally mapped to the shared execute path.
   /// @param device_id Target device ID.
   /// @param locked Desired locked/unlocked state.
   /// @return true if device acknowledged.
-  bool set_lock_state(const std::string &device_id, bool locked);
+  bool set_lock_state_(const std::string &device_id, bool locked);
 
   /// Run one authenticated request/answer exchange on the command channel with the shared exchange bookkeeping
   /// (exchange counters, link health of every ending, result code of an error reply, device event reports) and
@@ -963,12 +958,7 @@ class IOHomeControlComponent : public Component,
   /// @param[out] response The device's reply.
   /// @return REPLY when a reply frame, an error reply included, is in @p response; otherwise whether the device at
   ///         least accepted the request (ACCEPTED_NO_REPLY) or stayed silent (SILENT).
-  RecordedAnswer exchange_recorded(const std::string &device_id, const IoFrame &request, IoFrame &response);
-
-  /// @return The 1W transmit collaborator, whose send methods transmit with no queue and without asking whether radio
-  ///         work runs. Not public so nothing outside the hub can send through it; a test subclass exposes it.
-  [[nodiscard]] OneWayTransmitter &oneway_transmitter() { return this->oneway_transmitter_; }
-  // NOLINTEND(readability-identifier-naming)
+  RecordedAnswer exchange_recorded_(const std::string &device_id, const IoFrame &request, IoFrame &response);
 
   // --- Protocol-level operations ---
   /// Transmit a raw IoFrame on the current frequency with given preamble length.
@@ -1147,7 +1137,7 @@ class IOHomeControlComponent : public Component,
   /// @param cmd Command of the heard frame.
   void act_on_foreign_frame_(const std::string &device_id, ForeignFrameKind kind, const std::string &controller,
                              uint8_t cmd);
-  /// Record that a pairing attempt ran (discover_and_pair(), pair_declared_device(), pull_key_from()): stamp
+  /// Record that a pairing attempt ran (discover_and_pair_(), pair_declared_device_(), pull_key_from_()): stamp
   /// `last_pairing_end_ms_` (never 0) and fire the pairing-result callback, so "Last Pairing Result" republishes.
   /// Not called for a request refused before anything was sent.
   void note_pairing_attempt_ended_();
@@ -1699,6 +1689,8 @@ class IOHomeControlComponent : public Component,
   /// Owns the 1W controller identities, their rolling-sequence counters and the transmit burst.
   /// The third collaborator that drives the radio (ADR 0004), and the only one that awaits
   /// nothing — 1W has no reply to wait for.
+  /// Its send methods transmit with no queue and without asking whether radio work runs, so the hub hands it out
+  /// to nothing: a test subclass exposes the member.
   OneWayTransmitter oneway_transmitter_;
   /// Opt-in, receive-only 1W controller-key adoption listener (oneway_key_adoption.cpp). Armed via
   /// the "Recover 1W Controller Key" switch; observes an overheard CMD_ONEWAY_ADD_CONTROLLER and

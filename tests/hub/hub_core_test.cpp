@@ -824,7 +824,7 @@ namespace {
 
 class LBTTestableComponent : public IOHomeControlComponent {
  public:
-  using IOHomeControlComponent::oneway_transmitter;
+  using IOHomeControlComponent::oneway_transmitter_;
   using IOHomeControlComponent::transmit_frame_;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::radio_;
@@ -953,10 +953,10 @@ TEST(HubCore, OneWaySendReadsTheHubsLiveTuningForAnAlwaysAliveIdentity) {
   memset(identity.system_key, 0x11, AES_KEY_SIZE);
   identity.io_device_type = DeviceType::VERTICAL_EXTERIOR_AWNING;
   identity.power_class = OneWayPowerClass::ALWAYS_ALIVE;
-  comp.oneway_transmitter().add_identity(identity);
-  comp.oneway_transmitter().setup();
+  comp.oneway_transmitter_.add_identity(identity);
+  comp.oneway_transmitter_.setup();
 
-  ASSERT_TRUE(comp.oneway_transmitter().send_command("awning", CoverCommand::STOP));
+  ASSERT_TRUE(comp.oneway_transmitter_.send_command("awning", CoverCommand::STOP));
 
   const auto &tx_configs = radio.get_tx_configs();
   ASSERT_EQ(tx_configs.size(), ONEWAY_BURST_REPEATS);
@@ -1446,7 +1446,7 @@ TEST(HubCore, RemoteActivityTimestampIsRecordedEvenForSuppressedRepeats) {
 
 TEST(HubCore, APairingGestureIsRememberedWithTheCaptureRssi) {
   // The receive path hands the radio's capture RSSI to the one-way receiver, so a later
-  // discover_and_pair() attempt can report how strongly the PROG press was heard.
+  // PairingEngine::discover_and_pair() attempt can report how strongly the PROG press was heard.
   esphome::test_clock::ManualClock clock(50000);
   RxTestableComponent comp;
   MockRadio radio;

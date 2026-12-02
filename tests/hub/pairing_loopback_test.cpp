@@ -229,7 +229,7 @@ class PairingLoopback : public ::testing::TestWithParam<HubChip> {
 
 /// Default `send`: the full sequence, with the responder acknowledging the discover-confirm.
 TEST_P(PairingLoopback, DefaultModeCompletesFullSequenceAndResponderRecoversHubKey) {
-  ASSERT_TRUE(hub_.discover_and_pair()) << "pairing to the responder should succeed";
+  ASSERT_TRUE(hub_.discover_and_pair_()) << "pairing to the responder should succeed";
 
   const std::vector<uint8_t> hub_cmds = sent_cmds(*hub_radio_);
   ASSERT_GE(hub_cmds.size(), 4u);
@@ -252,7 +252,7 @@ TEST_P(PairingLoopback, DiscoverConfirmFollowsTheResponderAdvertisedPowerClass) 
   device_.tuning_.key_extraction_multi_info = 0xDD;
   hub_.tuning_.pairing_discovery_preamble_ms = mock_preamble_ms(TEST_LONG_PREAMBLE_BYTES);
   hub_.tuning_.pairing_discovery_preamble_set = true;
-  ASSERT_TRUE(hub_.discover_and_pair());
+  ASSERT_TRUE(hub_.discover_and_pair_());
 
   const IoFrame confirm = first_discover_confirm_sent();
   EXPECT_EQ(confirm.ctrl1, CTRL1_LOW_POWER);
@@ -273,7 +273,7 @@ TEST_P(PairingLoopback, SendWithAckSendsTheSameFrameToALowPowerTarget) {
   device_.tuning_.key_extraction_multi_info = 0xDD;
   hub_.tuning_.pairing_discover_confirm = DiscoverConfirmMode::SEND_WITH_ACK;
 
-  ASSERT_TRUE(hub_.discover_and_pair());
+  ASSERT_TRUE(hub_.discover_and_pair_());
 
   EXPECT_EQ(first_discover_confirm_sent().ctrl1, CTRL1_LOW_POWER) << "no CTRL1_ACK for a low-power target";
   expect_hub_key_extracted();
@@ -283,7 +283,7 @@ TEST_P(PairingLoopback, SendWithAckSendsTheSameFrameToALowPowerTarget) {
 TEST_P(PairingLoopback, SkipModeGoesStraightToKeyInitAndResponderStillExtracts) {
   hub_.tuning_.pairing_discover_confirm = DiscoverConfirmMode::SKIP;
 
-  ASSERT_TRUE(hub_.discover_and_pair());
+  ASSERT_TRUE(hub_.discover_and_pair_());
 
   const std::vector<uint8_t> hub_cmds = sent_cmds(*hub_radio_);
   EXPECT_EQ(count_cmd(hub_cmds, CMD_DISCOVER_CONFIRM), 0);
@@ -300,7 +300,7 @@ TEST_P(PairingLoopback, SkipModeGoesStraightToKeyInitAndResponderStillExtracts) 
 TEST_P(PairingLoopback, DeviceMissesFirstDiscoverConfirmSecondTryIsAnswered) {
   drop_to_device()[CMD_DISCOVER_CONFIRM] = 1;
 
-  ASSERT_TRUE(hub_.discover_and_pair());
+  ASSERT_TRUE(hub_.discover_and_pair_());
 
   EXPECT_EQ(count_cmd(sent_cmds(*hub_radio_), CMD_DISCOVER_CONFIRM), 2);
   EXPECT_EQ(count_cmd(sent_cmds(device_radio_), CMD_DISCOVER_CONFIRM_ACK), 1) << "answered exactly once";
@@ -312,7 +312,7 @@ TEST_P(PairingLoopback, DeviceMissesFirstDiscoverConfirmSecondTryIsAnswered) {
 TEST_P(PairingLoopback, HubMissesTheAckAndResponderAcknowledgesTheRetry) {
   drop_to_hub()[CMD_DISCOVER_CONFIRM_ACK] = 1;  // the one copy, sent on the 0x2C's channel
 
-  ASSERT_TRUE(hub_.discover_and_pair());
+  ASSERT_TRUE(hub_.discover_and_pair_());
 
   EXPECT_EQ(count_cmd(sent_cmds(*hub_radio_), CMD_DISCOVER_CONFIRM), 2);
   EXPECT_EQ(count_cmd(sent_cmds(device_radio_), CMD_DISCOVER_CONFIRM_ACK), 2) << "one 0x2D per 0x2C";
@@ -324,7 +324,7 @@ TEST_P(PairingLoopback, HubMissesTheAckAndResponderAcknowledgesTheRetry) {
 TEST_P(PairingLoopback, DeviceNeverHearsDiscoverConfirmAndPairingStillCompletes) {
   drop_to_device()[CMD_DISCOVER_CONFIRM] = PAIRING_DISCOVER_CONFIRM_TRIES;
 
-  ASSERT_TRUE(hub_.discover_and_pair()) << "the confirm step must never fail the pairing";
+  ASSERT_TRUE(hub_.discover_and_pair_()) << "the confirm step must never fail the pairing";
 
   const std::vector<uint8_t> hub_cmds = sent_cmds(*hub_radio_);
   EXPECT_EQ(count_cmd(hub_cmds, CMD_DISCOVER_CONFIRM), PAIRING_DISCOVER_CONFIRM_TRIES);
@@ -341,7 +341,7 @@ TEST_P(PairingLoopback, DeviceNeverHearsDiscoverConfirmAndPairingStillCompletes)
 TEST_P(PairingLoopback, HubMissesKeyConfirmResponderKeepsTheKeyHubPairingFails) {
   drop_to_hub()[CMD_KEY_CONFIRM] = 1;  // the one copy, sent on the 0x32's channel
 
-  EXPECT_FALSE(hub_.discover_and_pair()) << "a responder holding the key does not re-confirm a retried 0x32 or 0x31";
+  EXPECT_FALSE(hub_.discover_and_pair_()) << "a responder holding the key does not re-confirm a retried 0x32 or 0x31";
 
   expect_hub_key_extracted();
   EXPECT_EQ(count_cmd(sent_cmds(device_radio_), CMD_KEY_CONFIRM), 1) << "the responder confirmed exactly once";

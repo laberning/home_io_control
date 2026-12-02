@@ -74,7 +74,7 @@ MoveRun replay_move(const corpus::CorpusCapture &capture) {
   comp.get_device(id)->travel_speed = TravelSpeed::FAST;
 
   MoveRun run;
-  EXPECT_TRUE(comp.set_device_position(id, 0)) << "the command exchange of the capture succeeds";
+  EXPECT_TRUE(comp.set_device_position_(id, 0)) << "the command exchange of the capture succeeds";
 
   // The scheduler's job: sleep until the earliest planned read, then take it. The cap only stops a
   // policy that never runs dry from looping for ever.
@@ -91,7 +91,7 @@ MoveRun replay_move(const corpus::CorpusCapture &capture) {
     if (!due.has_value())
       continue;
     const size_t frames_before = radio.get_sent_data().size();
-    if (!comp.request_device_status(*due))
+    if (!comp.request_device_status_(*due))
       break;
     run.read_send_ms.push_back(radio.send_times_ms()[frames_before]);
     run.report_done_ms.push_back(esphome::millis());

@@ -400,11 +400,11 @@ TEST(HubPublicSurfaceSync, EveryPublicMemberOfTheHubIsClassifiedAndEveryClassifi
 TEST(HubPublicSurfaceSync, TheDirectOperationsAreNotAmongThePublicMembers) {
   const std::set<std::string> in_header = public_member_names(read_file(HUB_HEADER), HUB_CLASS);
   for (const char *direct :
-       {"set_device_position", "set_device_position_automatic", "set_favorite_position", "set_device_tilt",
-        "set_device_position_and_tilt", "set_light_position", "set_fan_position", "set_switch_state", "set_lock_state",
-        "request_device_status", "request_device_reading", "request_device_name", "discover_and_pair",
-        "pair_declared_device", "pull_key_from", "exchange_recorded", "oneway_transmitter", "send_heating_command",
-        "read_heating_register"}) {
+       {"set_device_position_", "set_device_position_automatic_", "set_favorite_position_", "set_device_tilt_",
+        "set_device_position_and_tilt_", "set_light_position_", "set_fan_position_", "set_switch_state_",
+        "set_lock_state_", "request_device_status_", "request_device_reading_", "request_device_name_",
+        "discover_and_pair_", "pair_declared_device_", "pull_key_from_", "exchange_recorded_", "oneway_transmitter_",
+        "send_heating_command", "read_heating_register"}) {
     EXPECT_FALSE(in_header.contains(direct)) << "`" << direct << "` is public again";
   }
 }

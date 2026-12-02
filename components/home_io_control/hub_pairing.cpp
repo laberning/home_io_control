@@ -3,7 +3,7 @@
 /// @ingroup hioc_hub
 ///
 /// All pairing implementation lives in pairing_engine.cpp. This file provides
-/// only the IOHomeControlComponent::discover_and_pair(), pair_declared_device() and pull_key_from()
+/// only the IOHomeControlComponent::discover_and_pair_(), pair_declared_device_() and pull_key_from_()
 /// implementations, which manage the hub's busy_ flag and delegate to pairing_engine_.
 
 #include "hub_pairing.h"
@@ -19,7 +19,7 @@ namespace home_io_control {
 /// The hub wrapper manages the busy_ flag so loop() stops hopping and polling
 /// while the blocking pairing exchange is in progress. All protocol logic is
 /// in PairingEngine::discover_and_pair().
-bool IOHomeControlComponent::discover_and_pair() {
+bool IOHomeControlComponent::discover_and_pair_() {
   if (!this->initialized_)
     return false;
   this->busy_ = true;
@@ -32,9 +32,9 @@ bool IOHomeControlComponent::discover_and_pair() {
 }
 
 /// Holds busy_ and stamps the attempt around PairingEngine::pair_declared_device(),
-/// as discover_and_pair() does. A request refused before anything was sent stamps and publishes
+/// as discover_and_pair_() does. A request refused before anything was sent stamps and publishes
 /// nothing, so "Last Pairing Result" keeps the previous attempt's telemetry.
-DeclaredPairingResult IOHomeControlComponent::pair_declared_device(const std::string &device_id) {
+DeclaredPairingResult IOHomeControlComponent::pair_declared_device_(const std::string &device_id) {
   if (!this->initialized_)
     return {.refusal = "hub is not initialized"};
   this->busy_ = true;
@@ -46,9 +46,9 @@ DeclaredPairingResult IOHomeControlComponent::pair_declared_device(const std::st
   return result;
 }
 
-/// Holds busy_ and stamps the attempt around PairingEngine::pull_key_from(), as pair_declared_device() does:
+/// Holds busy_ and stamps the attempt around PairingEngine::pull_key_from(), as pair_declared_device_() does:
 /// a refused request stamps and publishes nothing.
-PullKeyResult IOHomeControlComponent::pull_key_from(const uint8_t controller[NODE_ID_SIZE]) {
+PullKeyResult IOHomeControlComponent::pull_key_from_(const uint8_t controller[NODE_ID_SIZE]) {
   if (!this->initialized_)
     return PullKeyResult::refused("hub is not initialized");
   this->busy_ = true;

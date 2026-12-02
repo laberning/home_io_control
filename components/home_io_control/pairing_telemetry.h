@@ -7,7 +7,7 @@
 /// PairingTelemetry is a fixed-size recorder owned by the hub and shared by reference with
 /// PairingEngine, which also attaches it to ExchangeEngine as its TransmitObserver for the length
 /// of an attempt (that is how TX and LBT events reach it). It records every radio-visible event
-/// during a `discover_and_pair()` attempt — TX, RX (accepted and rejected), LBT defers, and
+/// during a `PairingEngine::discover_and_pair()` attempt — TX, RX (accepted and rejected), LBT defers, and
 /// hop/phase transitions — so a single attempt can be summarized as a human-readable log block and
 /// a frozen, machine-readable "Last Pairing Result" string.
 ///
@@ -63,7 +63,7 @@ struct PairingTelemetryEvent {
 };
 
 /// @brief A 1W pairing-gesture frame observed on the hub's normal passive RX path, remembered so
-/// a fresh `discover_and_pair()` attempt can seed its telemetry with it (issue #27/#65: the
+/// a fresh `PairingEngine::discover_and_pair()` attempt can seed its telemetry with it (issue #27/#65: the
 /// discovery telemetry window only starts recording at `PairingTelemetry::begin()`, so a PROG
 /// press completed just before "Discover & Pair" is pressed could otherwise be invisible to the
 /// pairing advisor even though the radio heard it just fine). `seen_ms == 0` means none has been
@@ -95,7 +95,7 @@ enum class PairingOutcome : uint8_t {
 /// @brief Fixed-size per-attempt telemetry recorder for the pairing flow.
 /// @ingroup hioc_hub
 ///
-/// Owned by the hub, reset at the start of every `discover_and_pair()` call. Not thread-safe —
+/// Owned by the hub, reset at the start of every `PairingEngine::discover_and_pair()` call. Not thread-safe —
 /// pairing is a single blocking call on the main loop, matching the rest of this component.
 class PairingTelemetry : public TransmitObserver {
  public:
@@ -106,7 +106,7 @@ class PairingTelemetry : public TransmitObserver {
   /// TransmitObserver: records an LBT_DEFER event (see record_lbt_defer()).
   void on_lbt_defer(int16_t rssi_dbm) override { this->record_lbt_defer(rssi_dbm); }
 
-  /// Reset all state and start a new attempt. Call once at `discover_and_pair()` entry.
+  /// Reset all state and start a new attempt. Call once at `PairingEngine::discover_and_pair()` entry.
   void begin();
 
   /// Record that we transmitted a frame.

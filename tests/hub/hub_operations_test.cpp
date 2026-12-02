@@ -1,5 +1,5 @@
 /// @file hub_operations_test.cpp
-/// @brief Tests for the position commands of hub_operations.cpp: set_device_position, the frame a command sends
+/// @brief Tests for the position commands of hub_operations.cpp: set_device_position_(), the frame a command sends
 /// (garage opener, extended position frame, speed block) and the capability gating.
 ///
 /// The other subjects are in the hub_operations_*_test.cpp files, the heater commands in
@@ -28,7 +28,7 @@ using namespace esphome::home_io_control;
 using namespace hub_operations_test;
 
 // ========================================================================================
-// set_device_position tests
+// set_device_position_() tests
 // ========================================================================================
 
 TEST(HubOperations, SetDevicePositionSuccess) {
@@ -46,8 +46,8 @@ TEST(HubOperations, SetDevicePositionSuccess) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  bool ok = comp.set_device_position("ABC123", 50);
-  EXPECT_TRUE(ok) << "set_device_position should succeed with valid response";
+  bool ok = comp.set_device_position_("ABC123", 50);
+  EXPECT_TRUE(ok) << "set_device_position_() should succeed with valid response";
 }
 
 TEST(HubOperations, SetDevicePositionRejectsUnknownDevice) {
@@ -55,8 +55,8 @@ TEST(HubOperations, SetDevicePositionRejectsUnknownDevice) {
   MockRadio radio;
   setup_cover_component(comp, radio);
 
-  bool ok = comp.set_device_position("000000", 50);
-  EXPECT_FALSE(ok) << "set_device_position should fail for unregistered device";
+  bool ok = comp.set_device_position_("000000", 50);
+  EXPECT_FALSE(ok) << "set_device_position_() should fail for unregistered device";
 }
 
 TEST(HubOperations, SetDevicePositionRejectedForLight) {
@@ -67,8 +67,8 @@ TEST(HubOperations, SetDevicePositionRejectedForLight) {
   ASSERT_NE(dev, nullptr);
   test::set_kind(*dev, DeviceType::LIGHT);
 
-  bool ok = comp.set_device_position("ABC123", 50);
-  EXPECT_FALSE(ok) << "set_device_position should reject mid position for light device";
+  bool ok = comp.set_device_position_("ABC123", 50);
+  EXPECT_FALSE(ok) << "set_device_position_() should reject mid position for light device";
 }
 
 TEST(HubOperations, LightBinaryPositionExchangeFails) {
@@ -79,8 +79,8 @@ TEST(HubOperations, LightBinaryPositionExchangeFails) {
   ASSERT_NE(dev, nullptr);
   test::set_kind(*dev, DeviceType::LIGHT);
 
-  bool ok = comp.set_device_position("ABC123", 0);
-  EXPECT_FALSE(ok) << "set_device_position fails because send_and_receive_ gets no response";
+  bool ok = comp.set_device_position_("ABC123", 0);
+  EXPECT_FALSE(ok) << "set_device_position_() fails because send_and_receive_ gets no response";
 }
 
 TEST(HubOperations, SetLockStateSuccess) {
@@ -100,7 +100,7 @@ TEST(HubOperations, SetLockStateSuccess) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.set_lock_state("ABC123", true))
+  EXPECT_TRUE(comp.set_lock_state_("ABC123", true))
       << "lock devices should support lock commands via shared execute path";
 }
 
@@ -112,7 +112,7 @@ TEST(HubOperations, SetLockStateRejectsLightDevice) {
   ASSERT_NE(dev, nullptr);
   test::set_kind(*dev, DeviceType::LIGHT);
 
-  EXPECT_FALSE(comp.set_lock_state("ABC123", true)) << "non-lock devices should be rejected by lock entity gating";
+  EXPECT_FALSE(comp.set_lock_state_("ABC123", true)) << "non-lock devices should be rejected by lock entity gating";
 }
 
 TEST(HubOperations, SetLockStateRejectsTheCarControllerSubtypeOfTheLockType) {
@@ -125,7 +125,7 @@ TEST(HubOperations, SetLockStateRejectsTheCarControllerSubtypeOfTheLockType) {
   ASSERT_NE(dev, nullptr);
   test::set_kind(*dev, DeviceType::LOCK, 2);
 
-  EXPECT_FALSE(comp.set_lock_state("ABC123", true));
+  EXPECT_FALSE(comp.set_lock_state_("ABC123", true));
   EXPECT_TRUE(radio.get_tx_configs().empty()) << "a refused command puts no frame on air";
 }
 
@@ -147,7 +147,7 @@ TEST(HubOperations, SetLockStateAcceptsTheWindowLockSubtypeOfTheLockType) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.set_lock_state("ABC123", true));
+  EXPECT_TRUE(comp.set_lock_state_("ABC123", true));
   EXPECT_FALSE(radio.get_tx_configs().empty());
 }
 
@@ -160,7 +160,7 @@ TEST(HubOperations, StatusRequestIsRefusedForTheCarControllerSubtypeOfTheLockTyp
   ASSERT_NE(dev, nullptr);
   test::set_kind(*dev, DeviceType::LOCK, 2);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_TRUE(radio.get_tx_configs().empty()) << "a refused status request puts no frame on air";
 }
 
@@ -174,7 +174,7 @@ TEST(HubOperations, SilentDeviceSendsTheSilentExecutePayload) {
   ASSERT_NE(dev, nullptr);
   dev->travel_speed = TravelSpeed::SILENT;
 
-  comp.set_device_position("ABC123", 100);
+  comp.set_device_position_("ABC123", 100);
 
   ASSERT_FALSE(radio.get_sent_data().empty());
   const auto &frame = radio.get_sent_data().front();
@@ -192,7 +192,7 @@ TEST(HubOperations, ACoverWithoutAChosenSpeedSendsTheShortFrame) {
   ASSERT_NE(dev, nullptr);
   ASSERT_EQ(dev->travel_speed, TravelSpeed::MOTOR_DEFAULT) << "a speed block is opt-in";
 
-  comp.set_device_position("ABC123", 100);
+  comp.set_device_position_("ABC123", 100);
 
   ASSERT_FALSE(radio.get_sent_data().empty());
   EXPECT_EQ(radio.get_sent_data().front().size(), 15u) << "9 header bytes plus the 6-byte main-parameter payload";
@@ -204,7 +204,7 @@ TEST(HubOperations, AFastCoverSendsTheSpeedBlockWithTheFastProfile) {
   setup_cover_component(comp, radio);
   comp.get_device("ABC123")->travel_speed = TravelSpeed::FAST;
 
-  comp.set_device_position("ABC123", 100);
+  comp.set_device_position_("ABC123", 100);
 
   const auto &frame = radio.get_sent_data().front();
   ASSERT_GE(frame.size(), 17u) << "an execute frame is 9 header bytes plus an 8-byte payload";
@@ -240,7 +240,7 @@ TEST(HubOperations, GarageOpenerPositionSendsMainParameterOnly) {
   MockRadio radio;
   make_garage(comp, radio);
 
-  comp.set_device_position("ABC123", 100);  // no reply queued: only the transmitted frame matters
+  comp.set_device_position_("ABC123", 100);  // no reply queued: only the transmitted frame matters
 
   ASSERT_FALSE(radio.get_sent_data().empty());
   EXPECT_EQ(radio.get_sent_data()[0][WIRE_DATA_OFFSET - 1], CMD_EXECUTE);
@@ -254,7 +254,7 @@ TEST(HubOperations, RollerShutterPositionAtFastSpeedCarriesTheExtendedBlock) {
   setup_cover_component(comp, radio);
   comp.get_device("ABC123")->travel_speed = TravelSpeed::FAST;
 
-  comp.set_device_position("ABC123", 0);
+  comp.set_device_position_("ABC123", 0);
 
   EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, 0x00, 0x00, 0x80, 0xD8, 0x06, 0x00}));
 }
@@ -305,7 +305,7 @@ TEST(HubOperations, AnUndeclaredCoverKeepsTheSliderTheSpeedBlockOnRequestAndTheF
   ASSERT_NE(dev, nullptr);
   EXPECT_EQ(dev->type, DeviceType::UNKNOWN);
 
-  comp.set_device_position("ABC123", 50);
+  comp.set_device_position_("ABC123", 50);
   EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, 0x64, 0x00, 0x00, 0x00}))
       << "a cover that has not learned its type still gets a slider position, in the short form";
 
@@ -313,7 +313,7 @@ TEST(HubOperations, AnUndeclaredCoverKeepsTheSliderTheSpeedBlockOnRequestAndTheF
   TestableComponent fast_comp;
   setup_declared_component(fast_comp, fast_radio,
                            {.entity_class = DeviceCapabilityClass::COVER, .travel_speed = TravelSpeed::FAST});
-  fast_comp.set_device_position("ABC123", 50);
+  fast_comp.set_device_position_("ABC123", 50);
   EXPECT_EQ(first_sent_payload(fast_radio), (std::vector<uint8_t>{0x01, 0x63, 0x64, 0x00, 0x80, 0xD8, 0x06, 0x00}))
       << "a chosen speed puts the speed block on the frame";
 
@@ -333,7 +333,7 @@ TEST(HubOperations, ALightSwitchOrLockSendsZeroAndHundredInTheShortFrameWhatever
       MockRadio radio;
       setup_declared_component(comp, radio, {.entity_class = entity_class, .travel_speed = speed});
 
-      comp.set_device_position("ABC123", 100);
+      comp.set_device_position_("ABC123", 100);
       EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, 0xC8, 0x00, 0x00, 0x00}))
           << static_cast<unsigned>(entity_class) << " " << travel_speed_name(speed);
     }
@@ -363,7 +363,7 @@ TEST(HubOperations, ASubtype58CoverHasNoTiltBecauseItTakesTheMainParameterOnly) 
     MockRadio radio;
     setup_declared_component(comp, radio, {.type = type, .subtype = SUBTYPE_MAIN_PARAMETER_ONLY});
 
-    EXPECT_FALSE(comp.set_device_tilt("ABC123", 50)) << static_cast<unsigned>(type);
+    EXPECT_FALSE(comp.set_device_tilt_("ABC123", 50)) << static_cast<unsigned>(type);
     EXPECT_TRUE(radio.get_sent_data().empty());
   }
 }
@@ -373,7 +373,7 @@ TEST(HubOperations, ASilentMoveToAnUnsilentableKindUsesTheShortFrame) {
   MockRadio radio;
   setup_declared_component(comp, radio, {.type = DeviceType::GARAGE_OPENER, .travel_speed = TravelSpeed::SILENT});
 
-  comp.set_device_position("ABC123", 0);
+  comp.set_device_position_("ABC123", 0);
   EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, 0x00, 0x00, 0x00, 0x00}))
       << "the silent profile is a functional parameter, which a main-parameter-only device does not take";
 }
@@ -386,7 +386,7 @@ TEST(HubOperations, InteriorVenetianAndDualShutterPositionsUseTheShortFrameEvenW
     MockRadio radio;
     setup_declared_component(comp, radio, {.type = type, .travel_speed = TravelSpeed::SILENT});
 
-    comp.set_device_position("ABC123", 50);
+    comp.set_device_position_("ABC123", 50);
     EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, 0x64, 0x00, 0x00, 0x00}))
         << static_cast<unsigned>(type);
   }
@@ -409,7 +409,7 @@ TEST(HubOperations, ARollerShutterAtFastSpeedStillSendsTheEightByteFrame) {
   MockRadio radio;
   setup_declared_component(comp, radio, {.type = DeviceType::ROLLER_SHUTTER, .travel_speed = TravelSpeed::FAST});
 
-  comp.set_device_position("ABC123", 50);
+  comp.set_device_position_("ABC123", 50);
   EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, 0x64, 0x00, 0x80, 0xD8, 0x06, 0x00}));
 }
 
@@ -426,7 +426,7 @@ TEST(HubOperations, EachTravelSpeedSendsItsOwnPositionFrame) {
     MockRadio radio;
     setup_declared_component(comp, radio, {.type = DeviceType::WINDOW_OPENER, .travel_speed = speed});
 
-    comp.set_device_position("ABC123", 50);
+    comp.set_device_position_("ABC123", 50);
     EXPECT_EQ(first_sent_payload(radio), payload) << travel_speed_name(speed);
   }
 }
@@ -437,7 +437,7 @@ TEST(HubOperations, ASpeedSetAtRuntimeShapesTheNextMove) {
   setup_declared_component(comp, radio, {.type = DeviceType::WINDOW_OPENER});
 
   comp.set_device_travel_speed("ABC123", TravelSpeed::MOTOR_DEFAULT);
-  comp.set_device_position("ABC123", 100);
+  comp.set_device_position_("ABC123", 100);
   EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, 0xC8, 0x00, 0x00, 0x00}))
       << "the select changes what the next move sends";
 }
@@ -464,7 +464,7 @@ TEST(HubOperations, AnInteriorVenetianBlindKeepsTheTiltFrameOnFunctionalParamete
   MockRadio radio;
   setup_declared_component(comp, radio, {.type = DeviceType::INTERIOR_VENETIAN_BLIND});
 
-  comp.set_device_tilt("ABC123", 25);  // no device answers; the sent frame is what is asserted
+  comp.set_device_tilt_("ABC123", 25);  // no device answers; the sent frame is what is asserted
   const std::vector<uint8_t> payload = first_sent_payload(radio);
   ASSERT_EQ(payload.size(), 8u);
   EXPECT_EQ(payload[2], POS_UNKNOWN) << "tilt leaves the main position alone";
@@ -478,12 +478,12 @@ TEST(HubOperations, AVerticalInteriorBlindHasNoTilt) {
   MockRadio radio;
   setup_declared_component(comp, radio, {.type = DeviceType::VERTICAL_INTERIOR_BLIND});
 
-  EXPECT_FALSE(comp.set_device_tilt("ABC123", 50));
+  EXPECT_FALSE(comp.set_device_tilt_("ABC123", 50));
   EXPECT_TRUE(radio.get_sent_data().empty());
 }
 
 // ========================================================================================
-// set_favorite_position tests
+// set_favorite_position_() tests
 // ========================================================================================
 
 TEST(HubOperations, SetFavoritePositionSendsTheSelectorAndThePositionToStore) {
@@ -491,7 +491,7 @@ TEST(HubOperations, SetFavoritePositionSendsTheSelectorAndThePositionToStore) {
   MockRadio radio;
   setup_cover_component(comp, radio);
 
-  comp.set_favorite_position("ABC123", 50);
+  comp.set_favorite_position_("ABC123", 50);
 
   EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, POS_FAVORITE, 0x00, 0x64, 0x00, 0x00, 0x00}));
 }
@@ -502,7 +502,7 @@ TEST(HubOperations, SetFavoritePositionIsRefusedForADeviceWithoutAFavorite) {
   MockRadio radio;
   make_garage(comp, radio);
 
-  EXPECT_FALSE(comp.set_favorite_position("ABC123", 50));
+  EXPECT_FALSE(comp.set_favorite_position_("ABC123", 50));
   EXPECT_FALSE(comp.queue_set_favorite_position("ABC123", 50));
   EXPECT_TRUE(radio.get_sent_data().empty()) << "a device without a favourite is refused before transmitting";
 }
@@ -519,7 +519,7 @@ TEST(HubOperations, SetFavoritePositionDoesNotMarkTheCoverAsTravelling) {
   memcpy(pkt.data, raw, raw_len);
   radio.queue_rx(pkt);
 
-  ASSERT_TRUE(comp.set_favorite_position("ABC123", 25));
+  ASSERT_TRUE(comp.set_favorite_position_("ABC123", 25));
 
   const auto *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);

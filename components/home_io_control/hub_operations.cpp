@@ -128,7 +128,7 @@ const char *position_rejection_profile(const IoDevice &dev, uint8_t position) {
 /// `queue_*` method with a guard that is NOT a row here is `queue_device_command`: it returns
 /// bool and uses the command name as its rejection noun, so it keeps its guard inline (see there).
 /// NOTE the asymmetry `queue_set_device_position` carries a COVER guard that `set_device_position`
-/// deliberately does *not* — light/switch/lock all funnel through `set_device_position`, so an
+/// deliberately does *not* — light/switch/lock all funnel through `set_device_position_`, so an
 /// entity-class guard there would break them; at queue time each entity has its own method.
 struct QueueGuard {
   bool (*accepts)(const IoDevice &dev);  ///< false → reject this operation for this device.
@@ -456,7 +456,7 @@ CommandAnswer IOHomeControlComponent::try_execute_operation_(
   return answer;
 }
 
-bool IOHomeControlComponent::set_device_position(const std::string &device_id, uint8_t position) {
+bool IOHomeControlComponent::set_device_position_(const std::string &device_id, uint8_t position) {
   const auto *dev = this->get_device(device_id);
   if (dev == nullptr)
     return false;
@@ -505,7 +505,7 @@ bool IOHomeControlComponent::execute_device_command_(const std::string &device_i
   return answer.accepted();
 }
 
-bool IOHomeControlComponent::set_device_position_automatic(const std::string &device_id, uint8_t position) {
+bool IOHomeControlComponent::set_device_position_automatic_(const std::string &device_id, uint8_t position) {
   const IoDevice *target = this->get_device(device_id);
   if (target == nullptr)
     return false;
@@ -535,7 +535,7 @@ void IOHomeControlComponent::set_automation_lock_(const std::string &device_id, 
   this->notify_device_update_(device_id);
 }
 
-bool IOHomeControlComponent::set_favorite_position(const std::string &device_id, uint8_t position) {
+bool IOHomeControlComponent::set_favorite_position_(const std::string &device_id, uint8_t position) {
   char action[EXECUTE_ACTION_BUF_SIZE];
   snprintf(action, sizeof(action), "store favorite position=%u%%", position);
   // Not run_execute_operation_(): its rollback and moving evidence only apply to a movement.
@@ -547,7 +547,7 @@ bool IOHomeControlComponent::set_favorite_position(const std::string &device_id,
   return answer.accepted();
 }
 
-bool IOHomeControlComponent::set_device_tilt(const std::string &device_id, uint8_t tilt_percent) {
+bool IOHomeControlComponent::set_device_tilt_(const std::string &device_id, uint8_t tilt_percent) {
   char action[EXECUTE_ACTION_BUF_SIZE];
   snprintf(action, sizeof(action), "tilt=%u%%", tilt_percent);
   const CommandAnswer answer = this->run_execute_operation_(
@@ -559,8 +559,8 @@ bool IOHomeControlComponent::set_device_tilt(const std::string &device_id, uint8
   return answer.accepted();
 }
 
-bool IOHomeControlComponent::set_device_position_and_tilt(const std::string &device_id, uint8_t position,
-                                                          uint8_t tilt_percent) {
+bool IOHomeControlComponent::set_device_position_and_tilt_(const std::string &device_id, uint8_t position,
+                                                           uint8_t tilt_percent) {
   char action[EXECUTE_ACTION_BUF_SIZE];
   snprintf(action, sizeof(action), "position=%u%% tilt=%u%%", position, tilt_percent);
   const CommandAnswer answer = this->run_execute_operation_(
@@ -592,7 +592,7 @@ decisions::AttemptRequest IOHomeControlComponent::cover_poll_attempts_(const std
   return predicted_end ? attempts.with_wake_preamble_first() : attempts;
 }
 
-bool IOHomeControlComponent::request_device_status(const std::string &device_id) {
+bool IOHomeControlComponent::request_device_status_(const std::string &device_id) {
   auto *dev = this->get_device(device_id);
   if (dev == nullptr || !detail::device_reads_status(*dev))
     return false;
@@ -844,7 +844,7 @@ void IOHomeControlComponent::apply_periodic_reading_(const std::string &device_i
 // A data-object reading is not one exchange: the transfer reader walks the object's open, blocks and close between
 // loop passes, so the poll only starts the read and the answer arrives through apply_device_reading_answer_(). An
 // event or limitation reading is one exchange, and its answer is applied at once.
-bool IOHomeControlComponent::request_device_reading(const std::string &device_id, DeviceReading reading) {
+bool IOHomeControlComponent::request_device_reading_(const std::string &device_id, DeviceReading reading) {
   const IoDevice *dev = this->registry_.get(device_id);
   const DeviceReadingRow *row = find_device_reading(reading);
   if (dev == nullptr || row == nullptr || !reading_is_scheduled(*row) || !this->initialized_ ||
@@ -931,7 +931,7 @@ void IOHomeControlComponent::apply_device_reading_answer_(const std::string &dev
   }
 }
 
-bool IOHomeControlComponent::request_device_name(const std::string &device_id) {
+bool IOHomeControlComponent::request_device_name_(const std::string &device_id) {
   auto *dev = this->get_device(device_id);
   if (dev == nullptr || !this->initialized_)
     return false;
@@ -942,7 +942,7 @@ bool IOHomeControlComponent::request_device_name(const std::string &device_id) {
   return this->execute_request_and_update_(device_id, request, false, 0);
 }
 
-bool IOHomeControlComponent::set_light_position(const std::string &device_id, uint8_t position) {
+bool IOHomeControlComponent::set_light_position_(const std::string &device_id, uint8_t position) {
   auto *dev = this->get_device(device_id);
   if (dev == nullptr || !this->initialized_)
     return false;
@@ -954,10 +954,10 @@ bool IOHomeControlComponent::set_light_position(const std::string &device_id, ui
 
   // Light entities reuse the controller's existing execute path — the same position encoding
   // covers use, confirmed on real dimmable hardware (see the somfy_izymo_dimmer_* captures).
-  return this->set_device_position(device_id, position);
+  return this->set_device_position_(device_id, position);
 }
 
-bool IOHomeControlComponent::set_fan_position(const std::string &device_id, uint8_t position) {
+bool IOHomeControlComponent::set_fan_position_(const std::string &device_id, uint8_t position) {
   auto *dev = this->get_device(device_id);
   if (dev == nullptr || !this->initialized_)
     return false;
@@ -969,10 +969,10 @@ bool IOHomeControlComponent::set_fan_position(const std::string &device_id, uint
 
   // An exterior heater takes the same position execute as a dimmable light; the heat level is the
   // IO position (0 = full heat), see platform_fan.cpp.
-  return this->set_device_position(device_id, position);
+  return this->set_device_position_(device_id, position);
 }
 
-bool IOHomeControlComponent::set_switch_state(const std::string &device_id, bool on) {
+bool IOHomeControlComponent::set_switch_state_(const std::string &device_id, bool on) {
   auto *dev = this->get_device(device_id);
   if (dev == nullptr || !this->initialized_)
     return false;
@@ -983,10 +983,10 @@ bool IOHomeControlComponent::set_switch_state(const std::string &device_id, bool
   }
 
   // Switches share the same transport-level representation as binary lights.
-  return this->set_device_position(device_id, on ? BINARY_ENTITY_ON_POSITION : BINARY_ENTITY_OFF_POSITION);
+  return this->set_device_position_(device_id, on ? BINARY_ENTITY_ON_POSITION : BINARY_ENTITY_OFF_POSITION);
 }
 
-bool IOHomeControlComponent::set_lock_state(const std::string &device_id, bool locked) {
+bool IOHomeControlComponent::set_lock_state_(const std::string &device_id, bool locked) {
   auto *dev = this->get_device(device_id);
   if (dev == nullptr || !this->initialized_)
     return false;
@@ -998,7 +998,7 @@ bool IOHomeControlComponent::set_lock_state(const std::string &device_id, bool l
 
   // Lock entities currently reuse the protocol's proven binary execute encoding:
   // unlock maps to 0 and lock maps to 100.
-  return this->set_device_position(device_id, locked ? BINARY_ENTITY_OFF_POSITION : BINARY_ENTITY_ON_POSITION);
+  return this->set_device_position_(device_id, locked ? BINARY_ENTITY_OFF_POSITION : BINARY_ENTITY_ON_POSITION);
 }
 
 void IOHomeControlComponent::queue_set_device_position(const std::string &device_id, uint8_t position) {
@@ -1241,37 +1241,37 @@ void IOHomeControlComponent::process_pending_operation_() {
 
   switch (operation.type) {
     case PendingOperationType::SET_POSITION:
-      this->set_device_position(operation.device_id, operation.position);
+      this->set_device_position_(operation.device_id, operation.position);
       break;
     case PendingOperationType::SET_POSITION_AUTOMATIC:
-      this->set_device_position_automatic(operation.device_id, operation.position);
+      this->set_device_position_automatic_(operation.device_id, operation.position);
       break;
     case PendingOperationType::SET_TILT:
-      this->set_device_tilt(operation.device_id, operation.position);
+      this->set_device_tilt_(operation.device_id, operation.position);
       break;
     case PendingOperationType::SET_POSITION_AND_TILT:
-      this->set_device_position_and_tilt(operation.device_id, operation.position, operation.tilt);
+      this->set_device_position_and_tilt_(operation.device_id, operation.position, operation.tilt);
       break;
     case PendingOperationType::DEVICE_COMMAND:
       this->execute_device_command_(operation.device_id, operation.command);
       break;
     case PendingOperationType::SET_FAVORITE_POSITION:
-      this->set_favorite_position(operation.device_id, operation.position);
+      this->set_favorite_position_(operation.device_id, operation.position);
       break;
     case PendingOperationType::SET_LIGHT_STATE:
       // operation.position already carries the target IO position (0-100) regardless of whether
       // it was enqueued via queue_set_light_state() (binary extremes) or
       // queue_set_light_position() (dimmable) — see enqueue_set_light_state()'s thin-wrapper doc.
-      this->set_light_position(operation.device_id, operation.position);
+      this->set_light_position_(operation.device_id, operation.position);
       break;
     case PendingOperationType::SET_FAN_POSITION:
-      this->set_fan_position(operation.device_id, operation.position);
+      this->set_fan_position_(operation.device_id, operation.position);
       break;
     case PendingOperationType::SET_LOCK_STATE:
-      this->set_lock_state(operation.device_id, operation.position == BINARY_ENTITY_OFF_POSITION);
+      this->set_lock_state_(operation.device_id, operation.position == BINARY_ENTITY_OFF_POSITION);
       break;
     case PendingOperationType::SET_SWITCH_STATE:
-      this->set_switch_state(operation.device_id, operation.position == BINARY_ENTITY_ON_POSITION);
+      this->set_switch_state_(operation.device_id, operation.position == BINARY_ENTITY_ON_POSITION);
       break;
     case PendingOperationType::ONEWAY_COMMAND:
       // device_id carries the controller-identity handle for 1W ops — see PendingOperation.
@@ -1290,16 +1290,16 @@ void IOHomeControlComponent::process_pending_operation_() {
       this->run_heater_write_(operation);
       break;
     case PendingOperationType::REQUEST_STATUS:
-      this->request_device_status(operation.device_id);
+      this->request_device_status_(operation.device_id);
       break;
     case PendingOperationType::REQUEST_NAME:
-      this->request_device_name(operation.device_id);
+      this->request_device_name_(operation.device_id);
       break;
     case PendingOperationType::REQUEST_DEVICE_READING:
-      this->request_device_reading(operation.device_id, static_cast<DeviceReading>(operation.reading));
+      this->request_device_reading_(operation.device_id, static_cast<DeviceReading>(operation.reading));
       break;
     case PendingOperationType::DISCOVER_AND_PAIR:
-      this->discover_and_pair();
+      this->discover_and_pair_();
       break;
   }
   // Every operation blocks on the radio, so a press that started during it was not heard. While a

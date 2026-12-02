@@ -2104,12 +2104,12 @@ void add_sequence_identity(TestableManagementComponent &component, uint16_t init
   identity.io_device_type = DeviceType::VERTICAL_EXTERIOR_AWNING;
   identity.initial_sequence = initial_sequence;
   component.add_oneway_controller(identity);
-  component.oneway_transmitter().setup();
+  component.oneway_transmitter_.setup();
 }
 
 uint16_t next_sequence(TestableManagementComponent &component) {
   uint16_t value = 0;
-  EXPECT_TRUE(component.oneway_transmitter().peek_sequence("awning_remote", value));
+  EXPECT_TRUE(component.oneway_transmitter_.peek_sequence("awning_remote", value));
   return value;
 }
 
@@ -2311,7 +2311,7 @@ TEST(HubManagement, TheCommandAfterOneWaySetSequenceCarriesTheNewNumber) {
   add_sequence_identity(component, 100);
   run_set_sequence(component, api_server, "awning_remote", "4242", "");
 
-  ASSERT_TRUE(component.oneway_transmitter().send_command("awning_remote", CoverCommand::STOP));
+  ASSERT_TRUE(component.oneway_transmitter_.send_command("awning_remote", CoverCommand::STOP));
 
   ASSERT_FALSE(radio.get_sent_data().empty());
   IoFrame frame{};
@@ -2383,7 +2383,7 @@ TEST(HubManagement, AutomaticPositionRefusedWithPriorityLockedSetsTheAutomationL
   setup_component(component, radio);
   radio.queue_rx(frame_to_packet(make_error_response(component.node_id_, RESULT_PRIORITY_LOCKED)));
 
-  EXPECT_FALSE(component.set_device_position_automatic("ABC123", 100));
+  EXPECT_FALSE(component.set_device_position_automatic_("ABC123", 100));
   EXPECT_EQ(first_sent_acei(radio), AUTOMATIC_EXECUTE_ACEI);
   EXPECT_EQ(component.get_device("ABC123")->automation_lock, AutomationLock::LOCKED);
 }
@@ -2395,7 +2395,7 @@ TEST(HubManagement, AutomaticPositionTakenClearsTheAutomationLock) {
   component.get_device("ABC123")->automation_lock = AutomationLock::LOCKED;
   radio.queue_rx(frame_to_packet(make_resting_status_reply(component.node_id_)));
 
-  EXPECT_TRUE(component.set_device_position_automatic("ABC123", 0));
+  EXPECT_TRUE(component.set_device_position_automatic_("ABC123", 0));
   EXPECT_EQ(component.get_device("ABC123")->automation_lock, AutomationLock::FREE);
 }
 
@@ -2416,7 +2416,7 @@ TEST(HubManagement, AutomaticPositionAcceptedWithoutAClosingReplyKeepsTheAutomat
   set_cmd(challenge, CMD_CHALLENGE_REQ, challenge_bytes, sizeof(challenge_bytes));
   radio.queue_rx(frame_to_packet(challenge));
 
-  EXPECT_TRUE(component.set_device_position_automatic("ABC123", 0)) << "an unconfirmed EXECUTE still counts as taken";
+  EXPECT_TRUE(component.set_device_position_automatic_("ABC123", 0)) << "an unconfirmed EXECUTE still counts as taken";
   EXPECT_EQ(dev->exchange_unconfirmed_count, 1u);
   EXPECT_EQ(dev->automation_lock, AutomationLock::LOCKED);
 }
@@ -2427,7 +2427,7 @@ TEST(HubManagement, AutomaticPositionRefusedForAnotherReasonKeepsTheAutomationLo
   setup_component(component, radio);
   radio.queue_rx(frame_to_packet(make_error_response(component.node_id_, RESULT_COMMAND_UNKNOWN)));
 
-  EXPECT_FALSE(component.set_device_position_automatic("ABC123", 0));
+  EXPECT_FALSE(component.set_device_position_automatic_("ABC123", 0));
   EXPECT_EQ(component.get_device("ABC123")->automation_lock, AutomationLock::UNKNOWN);
 }
 
@@ -2441,6 +2441,6 @@ TEST(HubManagement, AutomaticPositionWithoutAnAnswerKeepsTheAutomationLockAndIts
   dev->last_result_code = RESULT_PRIORITY_LOCKED;
   dev->automation_lock = AutomationLock::FREE;
 
-  EXPECT_FALSE(component.set_device_position_automatic("ABC123", 0));
+  EXPECT_FALSE(component.set_device_position_automatic_("ABC123", 0));
   EXPECT_EQ(dev->automation_lock, AutomationLock::FREE);
 }

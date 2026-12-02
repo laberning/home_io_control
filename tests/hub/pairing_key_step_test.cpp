@@ -32,7 +32,7 @@ namespace {
 
 class TestableComponent : public IOHomeControlComponent {
  public:
-  using IOHomeControlComponent::discover_and_pair;
+  using IOHomeControlComponent::discover_and_pair_;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::radio_;
   using IOHomeControlComponent::node_id_;
@@ -154,7 +154,7 @@ TEST(PairingKeyStep, AtlanticFlowWithAForcedPushEndsRefusedWithPullAdvice) {
   radio.queue_rx(to_packet(error_frame(comp.node_id_, RESULT_COMMAND_UNKNOWN)));
   // The key-held check's name read then gets no answer.
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   const PairingTelemetry &telemetry = comp.pairing_telemetry();
   EXPECT_EQ(telemetry.outcome(), PairingOutcome::KEY_TRANSFER_REFUSED);
@@ -250,7 +250,7 @@ TEST(PairingQuietWindow, EveryTransmitAndReplyOfAWholePairingAttemptSitsInAHeldW
   radio.queue_rx(to_packet(challenge_frame(comp.node_id_)));
   radio.queue_rx(to_packet(error_frame(comp.node_id_, RESULT_COMMAND_UNKNOWN)));
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   EXPECT_GE(seam.depth_at_send.size(), 4u) << "0x28, 0x2C, 0x31, 0x32 and the key-held check's reads";
   EXPECT_EQ(seam.depth_at_deliver.size(), 4u) << "discovery reply, 0x2D, 0x3C, the refusal";
@@ -419,7 +419,7 @@ TEST(PairingKeyStep, UnconfirmedKeyExchangeIsRescuedByKeyHeldCheck) {
   radio.queue_rx(to_packet(challenge_frame(comp.node_id_)));  // to the key-held check's 0x50
   radio.queue_rx(to_packet(name_reply(comp.node_id_)));
 
-  EXPECT_TRUE(comp.discover_and_pair()) << "a device that answers with our key is paired, confirm or not";
+  EXPECT_TRUE(comp.discover_and_pair_()) << "a device that answers with our key is paired, confirm or not";
   EXPECT_NE(comp.get_device(node_id_to_string(device_bytes)), nullptr);
   EXPECT_EQ(comp.pairing_telemetry().outcome(), PairingOutcome::PAIRED);
 }
@@ -447,7 +447,7 @@ TEST(PairingKeyDirection, AutoPushesToAnActuatorAndNeverFallsBackToAPull) {
   radio.queue_rx(to_packet(challenge_frame(comp.node_id_)));
   radio.queue_rx(to_packet(error_frame(comp.node_id_, RESULT_COMMAND_UNKNOWN)));
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
   const std::vector<uint8_t> cmds = sent_commands(radio);
   EXPECT_NE(std::find(cmds.begin(), cmds.end(), CMD_KEY_INIT), cmds.end()) << "an actuator is pushed a key";
   EXPECT_EQ(std::find(cmds.begin(), cmds.end(), CMD_LAUNCH_KEY_TRANSFER), cmds.end())
@@ -531,7 +531,7 @@ TEST(PairingKeyPullFlow, ARemoteControllerThatRefusesThePullNeverGetsThePushSugg
   radio.queue_rx(to_packet(ack));
   radio.queue_rx(to_packet(error_frame(comp.node_id_, RESULT_COMMAND_UNKNOWN)));
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   const std::string result = comp.pairing_telemetry().result_sensor_string();
   EXPECT_NE(result.find("key_pull_not_offered"), std::string::npos) << result;
@@ -546,7 +546,7 @@ TEST(PairingKeyPullFlow, AutoPullsAnAgiliaThenRegistersTheHeaterWithItsKey) {
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
   queue_roll_call_reply_after_probe(radio, comp.node_id_, /*foreign_key=*/true);
 
-  EXPECT_TRUE(comp.discover_and_pair());
+  EXPECT_TRUE(comp.discover_and_pair_());
 
   const IoDevice *heater = comp.get_device("B6BDFC");
   ASSERT_NE(heater, nullptr) << "the responder, not the pairing node, is registered";
@@ -572,7 +572,7 @@ TEST(PairingKeyPullFlow, TheRollCallIsSignedWithThePulledKey) {
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
 
-  comp.discover_and_pair();
+  comp.discover_and_pair_();
 
   size_t checked = 0;
   for (const auto &raw : radio.get_sent_data()) {
@@ -596,7 +596,7 @@ TEST(PairingKeyPullFlow, LastPairingResultCarriesNoKey) {
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
   queue_roll_call_reply_after_probe(radio, comp.node_id_, /*foreign_key=*/true);
 
-  ASSERT_TRUE(comp.discover_and_pair());
+  ASSERT_TRUE(comp.discover_and_pair_());
 
   const std::string result = comp.pairing_telemetry().result_sensor_string();
   EXPECT_EQ(result.find(key_hex(OTHER_KEY)), std::string::npos) << result;
@@ -613,7 +613,7 @@ TEST(PairingKeyPullFlow, NoResponderEndsAsKeyReceivedAndRegistersNothing) {
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   EXPECT_EQ(comp.pairing_telemetry().outcome(), PairingOutcome::KEY_RECEIVED);
   const std::string result = comp.pairing_telemetry().result_sensor_string();
@@ -634,7 +634,7 @@ TEST(PairingKeyPullFlow, AnUnprovenKeyIsProvenByADeviceThatAnswersTheRollCall) {
   queue_unproven_pull(radio, comp.node_id_, OTHER_KEY);
   queue_rx_after_sends(radio, SENDS_BEFORE_ROLL_CALL_UNPROVEN, heater_roll_call_reply(comp.node_id_));
 
-  EXPECT_TRUE(comp.discover_and_pair());
+  EXPECT_TRUE(comp.discover_and_pair_());
 
   EXPECT_EQ(sent_frames_of(radio, CMD_CHALLENGE_REQ).size(), 3u);
   const IoDevice *heater = comp.get_device("B6BDFC");
@@ -656,7 +656,7 @@ TEST(PairingKeyPullFlow, AnUnprovenKeyWithNoDeviceAnsweringFailsAndRegistersNoth
   setup(comp, radio);
   queue_unproven_pull(radio, comp.node_id_, OTHER_KEY);
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   EXPECT_EQ(sent_frames_of(radio, CMD_DISCOVER_SPE_REQ).size(), 6u) << "the roll-call ran under the candidate key";
   EXPECT_EQ(comp.pairing_telemetry().outcome(), PairingOutcome::KEY_EXCHANGE_FAILED);
@@ -678,7 +678,7 @@ TEST(PairingKeyPullFlow, ARollCallAnswerToAnotherControllerDoesNotProveAnUnprove
   const uint8_t other_controller[NODE_ID_SIZE] = {0x12, 0x34, 0x56};
   queue_rx_after_sends(radio, SENDS_BEFORE_ROLL_CALL_UNPROVEN, heater_roll_call_reply(other_controller));
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   EXPECT_EQ(comp.pairing_telemetry().outcome(), PairingOutcome::KEY_EXCHANGE_FAILED);
   EXPECT_EQ(comp.get_device("B6BDFC"), nullptr);
@@ -695,7 +695,7 @@ TEST(PairingKeyPullFlow, AnUnprovenKeyIsProvenByTheHeaterProbe) {
   radio.queue_rx_hold_until_sent(SENDS_BEFORE_PROBE_UNPROVEN + 1);
   queue_heater_answers_probe(radio, comp.node_id_);
 
-  EXPECT_TRUE(comp.discover_and_pair());
+  EXPECT_TRUE(comp.discover_and_pair_());
 
   EXPECT_EQ(comp.pairing_telemetry().outcome(), PairingOutcome::PAIRED);
   const IoDevice *heater = comp.get_device("B6BDFC");
@@ -715,7 +715,7 @@ TEST(PairingKeyPullFlow, AnUnprovenKeyAnsweredOnlyByADeviceWithoutAPlatformEndsA
   queue_unproven_pull(radio, comp.node_id_, OTHER_KEY);
   queue_rx_after_sends(radio, SENDS_BEFORE_ROLL_CALL_UNPROVEN, heater_roll_call_reply(comp.node_id_, 0x05, 0x81));
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   EXPECT_EQ(comp.pairing_telemetry().outcome(), PairingOutcome::KEY_RECEIVED);
   EXPECT_EQ(comp.get_device("B6BDFC"), nullptr);
@@ -732,7 +732,7 @@ TEST(PairingKeyPullFlow, AResponderOfATypeWithoutAPlatformIsNotRegistered) {
   // the next address finds nothing, so the reply waits for the roll-call.
   queue_rx_after_sends(radio, SENDS_BEFORE_ROLL_CALL_PROVEN, heater_roll_call_reply(comp.node_id_, 0x05, 0x81));
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
   EXPECT_EQ(comp.pairing_telemetry().outcome(), PairingOutcome::KEY_RECEIVED);
   EXPECT_EQ(comp.get_device("B6BDFC"), nullptr);
 }
@@ -749,7 +749,7 @@ TEST(PairingKeyPullFlow, AResponderTheRegistryAlreadyKnowsKeepsItsRecord) {
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
   radio.queue_rx(to_packet(heater_roll_call_reply(comp.node_id_)));
 
-  EXPECT_FALSE(comp.discover_and_pair()) << "nothing new was registered";
+  EXPECT_FALSE(comp.discover_and_pair_()) << "nothing new was registered";
   EXPECT_FALSE(comp.get_device("B6BDFC")->has_system_key) << "the YAML record is left alone";
   EXPECT_TRUE(sent_frames_of(radio, CMD_WRITE_PRIVATE).empty()) << "a device the YAML declares is not probed";
 }
@@ -766,7 +766,7 @@ TEST(PairingKeyPullFlow, AnAgiliaHeaterThatAnswersTheProbeIsRegisteredWithoutARo
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
   queue_heater_answers_probe(radio, comp.node_id_);
 
-  EXPECT_TRUE(comp.discover_and_pair());
+  EXPECT_TRUE(comp.discover_and_pair_());
 
   EXPECT_EQ(comp.pairing_telemetry().outcome(), PairingOutcome::PAIRED);
   const IoDevice *heater = comp.get_device("B6BDFC");
@@ -802,7 +802,7 @@ TEST(PairingKeyPullFlow, AHeaterThatDoesNotAnswerTheProbeLeavesTheRegistryUntouc
   std::vector<size_t> sizes_during_read;
   radio.on_probe_read = [&]() { sizes_during_read.push_back(comp.registry_.size()); };
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   EXPECT_EQ(sent_frames_of(radio, CMD_WRITE_PRIVATE).size(), 3u) << "sanity: the probe ran, three tries, unanswered";
   EXPECT_EQ(sizes_during_read, (std::vector<size_t>{0, 0, 0})) << "no candidate record is planted for the read";
@@ -833,7 +833,7 @@ TEST(PairingKeyPullFlow, AnUnansweredProbeKeepsTheRecordAnEarlierPairingLeft) {
       reads_with_earlier_key++;
   };
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
 
   EXPECT_EQ(sent_frames_of(radio, CMD_WRITE_PRIVATE).size(), 3u) << "sanity: the probe ran, unanswered";
   EXPECT_EQ(reads_with_earlier_key, 3) << "the earlier record is not replaced for the read";
@@ -857,7 +857,7 @@ TEST(PairingKeyPullFlow, AHeaterAwayFromTheNextAddressIsFoundByTheRollCall) {
   memcpy(reply.data + 2, MOVED_HEATER, NODE_ID_SIZE);  // the backbone repeats the source
   queue_roll_call_reply_after_probe(radio, reply);
 
-  EXPECT_TRUE(comp.discover_and_pair());
+  EXPECT_TRUE(comp.discover_and_pair_());
 
   EXPECT_EQ(comp.pairing_telemetry().outcome(), PairingOutcome::PAIRED);
   const IoDevice *heater = comp.get_device("F519DD");
@@ -878,7 +878,7 @@ TEST(PairingKeyPullFlow, AHubKeyPullFindsTheHeaterByTheProbe) {
   queue_proven_pull(radio, comp.node_id_, test::TEST_SYSTEM_KEY);
   queue_heater_answers_probe(radio, comp.node_id_);
 
-  EXPECT_TRUE(comp.discover_and_pair());
+  EXPECT_TRUE(comp.discover_and_pair_());
 
   EXPECT_EQ(comp.pairing_telemetry().outcome(), PairingOutcome::PAIRED);
   const IoDevice *heater = comp.get_device("B6BDFC");
@@ -908,7 +908,7 @@ TEST(PairingKeyPullFlow, ARemoteControllerOfAnotherMakerIsNotProbed) {
   radio.queue_rx(to_packet(key_reply));
   radio.queue_rx(to_packet(proof_frame(comp.node_id_, key_reply, OTHER_KEY)));
 
-  comp.discover_and_pair();
+  comp.discover_and_pair_();
 
   EXPECT_TRUE(sent_frames_of(radio, CMD_WRITE_PRIVATE).empty());
   EXPECT_EQ(sent_frames_of(radio, CMD_DISCOVER_SPE_REQ).size(), 6u) << "the roll-call is the only search";
@@ -922,7 +922,7 @@ TEST(PairingKeyPullFlow, AHubKeyPullFromARemoteControllerRollCallsForTheDevicesH
   queue_proven_pull(radio, comp.node_id_, test::TEST_SYSTEM_KEY);
   queue_roll_call_reply_after_probe(radio, comp.node_id_, /*foreign_key=*/false);
 
-  EXPECT_TRUE(comp.discover_and_pair());
+  EXPECT_TRUE(comp.discover_and_pair_());
 
   const IoDevice *heater = comp.get_device("B6BDFC");
   ASSERT_NE(heater, nullptr) << "the heater behind the remote-controller node is registered";
@@ -953,7 +953,7 @@ TEST(PairingKeyPullFlow, AHubKeyPullWithNothingAnsweringRegistersNothingAndSaysT
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, test::TEST_SYSTEM_KEY);
 
-  EXPECT_FALSE(comp.discover_and_pair());
+  EXPECT_FALSE(comp.discover_and_pair_());
   EXPECT_EQ(comp.pairing_telemetry().outcome(), PairingOutcome::HUB_KEY_RETURNED);
   EXPECT_EQ(comp.get_device("B6BDFB"), nullptr) << "the pairing node cannot be controlled, so it is not registered";
   EXPECT_EQ(comp.get_device("B6BDFC"), nullptr);
@@ -981,7 +981,7 @@ TEST(PairingKeyPullFlow, ADeviceAnEarlierPairingRegisteredIsRegisteredAgain) {
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
   queue_roll_call_reply_after_probe(radio, comp.node_id_, /*foreign_key=*/true);
 
-  EXPECT_TRUE(comp.discover_and_pair());
+  EXPECT_TRUE(comp.discover_and_pair_());
   EXPECT_EQ(comp.pairing_telemetry().outcome(), PairingOutcome::PAIRED);
   const IoDevice *heater = comp.get_device("B6BDFC");
   ASSERT_NE(heater, nullptr);
@@ -1010,7 +1010,7 @@ TEST(PairingKeyPullFlow, AHubKeyPullFromAnActuatorTakesThePairedPathWithoutARoll
   radio.queue_rx(to_packet(ack));
   radio.queue_rx(to_packet(pulled_key_frame(comp.node_id_, test::TEST_SYSTEM_KEY)));
 
-  EXPECT_TRUE(comp.discover_and_pair());
+  EXPECT_TRUE(comp.discover_and_pair_());
   const std::vector<uint8_t> cmds = sent_commands(radio);
   EXPECT_EQ(std::count(cmds.begin(), cmds.end(), CMD_DISCOVER_SPE_REQ), 0);
 }

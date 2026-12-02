@@ -37,7 +37,7 @@ constexpr uint16_t TUNED_START_PREAMBLE = 40;
 
 class OneWayDispatchHub : public IOHomeControlComponent {
  public:
-  using IOHomeControlComponent::oneway_transmitter;
+  using IOHomeControlComponent::oneway_transmitter_;
   using IOHomeControlComponent::busy_;
   using IOHomeControlComponent::defer_background_poll_;
   using IOHomeControlComponent::initialized_;
@@ -75,7 +75,7 @@ class OneWayDispatch : public ::testing::Test {
     identity.initial_sequence = FIRST_SEQUENCE;
     identity.power_class = power_class;
     hub.add_oneway_controller(identity);
-    hub.oneway_transmitter().setup();
+    hub.oneway_transmitter_.setup();
   }
 
   /// The identity's key, as add_identity() gave it.
@@ -190,7 +190,7 @@ TEST_F(OneWayDispatch, AnIdentityWithoutLowPowerSetBurstsFourShortCopies) {
   identity.io_device_type = DeviceType::VERTICAL_EXTERIOR_AWNING;
   identity.initial_sequence = FIRST_SEQUENCE;
   hub.add_oneway_controller(identity);
-  hub.oneway_transmitter().setup();
+  hub.oneway_transmitter_.setup();
   hub.send_oneway_command(CONTROLLER, CoverCommand::STOP);
 
   hub.loop();

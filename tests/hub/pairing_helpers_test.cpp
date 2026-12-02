@@ -30,7 +30,7 @@ namespace {
 // --- Testable component exposing protected helpers ---------------------------
 class TestableComponent : public IOHomeControlComponent {
  public:
-  using IOHomeControlComponent::discover_and_pair;
+  using IOHomeControlComponent::discover_and_pair_;
   using IOHomeControlComponent::queue_discover_and_pair;
   using IOHomeControlComponent::op_queue_;
   using IOHomeControlComponent::initialized_;
@@ -50,7 +50,7 @@ class TestableComponent : public IOHomeControlComponent {
 
   // Shadow the base pairing_engine_ with a TestablePairingEngine connected to the
   // same hub state via the same pointers. Tests that script individual phases use
-  // this member; discover_and_pair() internally uses the base-class member (both
+  // this member; discover_and_pair_() internally uses the base-class member (both
   // share the same radio/registry/node_id via shared pointers/references).
   test::TestablePairingEngine pairing_engine_{
       &radio_,          node_id_,  system_key_,        &tuning_,
@@ -914,7 +914,7 @@ TEST(PairingHelpers, QueueDiscoverAndPair_DropsAPressMadeDuringTheLastAttempt) {
 }
 
 // ============================================================================
-// discover_and_pair() end-to-end flow (pinning tests)
+// discover_and_pair_() end-to-end flow (pinning tests)
 // ============================================================================
 
 namespace {
@@ -944,7 +944,7 @@ TEST(DiscoverAndPair, NotInitializedReturnsFalse) {
   // comp.initialized_ stays false
   MockRadio radio;
   comp.radio_ = &radio;
-  EXPECT_FALSE(comp.discover_and_pair()) << "should return false when hub is not initialized";
+  EXPECT_FALSE(comp.discover_and_pair_()) << "should return false when hub is not initialized";
 }
 
 TEST(DiscoverAndPair, DiscoveryTimeoutReturnsFalse) {
@@ -954,7 +954,7 @@ TEST(DiscoverAndPair, DiscoveryTimeoutReturnsFalse) {
   comp.radio_ = &radio;
   memcpy(comp.node_id_, test::OWN_ID, NODE_ID_SIZE);
   // No packets queued — discovery times out immediately (MockRadio returns false on every wait_for_packet)
-  EXPECT_FALSE(comp.discover_and_pair()) << "should return false when discovery receives no response";
+  EXPECT_FALSE(comp.discover_and_pair_()) << "should return false when discovery receives no response";
 }
 
 TEST(DiscoverAndPair, KeyExchangeNoChallenge_ReturnsFalse) {
@@ -970,7 +970,7 @@ TEST(DiscoverAndPair, KeyExchangeNoChallenge_ReturnsFalse) {
   radio.queue_rx(
       frame_to_rx_packet(build_discovery_response(device_bytes, comp.node_id_, DeviceType::ROLLER_SHUTTER, 1)));
 
-  EXPECT_FALSE(comp.discover_and_pair()) << "should return false when key challenge is never received";
+  EXPECT_FALSE(comp.discover_and_pair_()) << "should return false when key challenge is never received";
 }
 
 TEST(DiscoverAndPair, HappyPath_RegistersDevice) {
@@ -1004,11 +1004,11 @@ TEST(DiscoverAndPair, HappyPath_RegistersDevice) {
 
   // 4. finalize_pairing_configuration (0x6F) ignores its exchange result — no response needed.
 
-  EXPECT_TRUE(comp.discover_and_pair()) << "full happy-path pairing flow should succeed";
+  EXPECT_TRUE(comp.discover_and_pair_()) << "full happy-path pairing flow should succeed";
 
   // Device must appear in the registry after successful pairing.
   const IoDevice *paired = comp.get_device(node_id_to_string(device_bytes));
-  ASSERT_NE(paired, nullptr) << "paired device should be registered after discover_and_pair";
+  ASSERT_NE(paired, nullptr) << "paired device should be registered after discover_and_pair_()";
   // It just sent its 0x33, so it counts as heard from: the follow-up exchanges start from a "maybe
   // awake" wake belief instead of "asleep".
   EXPECT_NE(paired->last_seen_ms, 0u) << "a freshly paired device must be stamped as seen";
@@ -1409,7 +1409,7 @@ TEST(PairingHelpers, DiscoverConfirm_AckOnFirstTry) {
     radio.queue_rx(frame_to_rx_packet(build_key_challenge(device_bytes, comp.node_id_, challenge)));
     radio.queue_rx(frame_to_rx_packet(build_key_confirm(device_bytes, comp.node_id_)));
 
-    EXPECT_TRUE(comp.discover_and_pair());
+    EXPECT_TRUE(comp.discover_and_pair_());
 
     const std::vector<uint8_t> expected_prefix = {CMD_DISCOVER_REQ, CMD_DISCOVER_CONFIRM, CMD_KEY_INIT};
     const auto actual = sent_command_bytes(radio);
@@ -1449,7 +1449,7 @@ TEST(PairingHelpers, DiscoverConfirm_SilenceRetriesThenContinues) {
   radio.queue_rx(frame_to_rx_packet(build_key_challenge(device_bytes, comp.node_id_, challenge)));
   radio.queue_rx(frame_to_rx_packet(build_key_confirm(device_bytes, comp.node_id_)));
 
-  EXPECT_TRUE(comp.discover_and_pair()) << "the discover-confirm step must never fail the pairing attempt";
+  EXPECT_TRUE(comp.discover_and_pair_()) << "the discover-confirm step must never fail the pairing attempt";
 
   const std::vector<uint8_t> expected = {CMD_DISCOVER_REQ, CMD_DISCOVER_CONFIRM, CMD_DISCOVER_CONFIRM,
                                          CMD_DISCOVER_CONFIRM, CMD_KEY_INIT};
@@ -1627,7 +1627,7 @@ TEST(PairingHelpers, DiscoverConfirm_SetsPhaseOncePerStateNotPerTry) {
   comp.radio_ = &radio;
   memcpy(comp.node_id_, test::OWN_ID, NODE_ID_SIZE);
   // Wires ExchangeEngine::transmit_frame()'s TX-recording hook to the same PairingTelemetry
-  // object the shadow pairing_engine_ below shares with it, exactly as discover_and_pair() does
+  // object the shadow pairing_engine_ below shares with it, exactly as PairingEngine::discover_and_pair() does
   // for the real hub member -- record_tx() only fires when this is set.
   comp.exchange_engine_.set_transmit_observer(&comp.pairing_telemetry_);
 
@@ -1766,7 +1766,7 @@ PairingPreambles pair_low_power_device(TestableComponent &comp, MockRadio &radio
   memcpy(comp.node_id_, test::OWN_ID, NODE_ID_SIZE);
   memcpy(comp.system_key_, test::TEST_SYSTEM_KEY, AES_KEY_SIZE);
   queue_low_power_device_pairing(radio, comp.node_id_, test::DST_ID);
-  EXPECT_TRUE(comp.discover_and_pair());
+  EXPECT_TRUE(comp.discover_and_pair_());
   return {tx_preambles_for(radio, CMD_DISCOVER_REQ), tx_preambles_for(radio, CMD_DISCOVER_CONFIRM),
           tx_preambles_for(radio, CMD_KEY_INIT), tx_preambles_for(radio, CMD_SET_CONFIG1)};
 }
@@ -1838,7 +1838,7 @@ TEST(PairingHelpers, DirectedStartFramesUseShorterDiscoveryPreamble) {
   comp.tuning_.pairing_discovery_preamble_set = true;
   queue_low_power_device_pairing(radio, comp.node_id_, test::DST_ID);
 
-  ASSERT_TRUE(comp.discover_and_pair());
+  ASSERT_TRUE(comp.discover_and_pair_());
 
   EXPECT_EQ(tx_preambles_for(radio, CMD_DISCOVER_REQ), (std::vector<uint16_t>{32}));
   EXPECT_EQ(tx_preambles_for(radio, CMD_DISCOVER_CONFIRM), (std::vector<uint16_t>{32}))

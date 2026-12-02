@@ -33,7 +33,7 @@ namespace {
 
 class TestableComponent : public IOHomeControlComponent {
  public:
-  using IOHomeControlComponent::request_device_status;
+  using IOHomeControlComponent::request_device_status_;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::node_id_;
   using IOHomeControlComponent::poll_policy_;
@@ -126,7 +126,7 @@ TEST(HubDhw, ThePollReadsTheOperatingStatusThenTheRegistersThenTheBrandOnce) {
   ASSERT_TRUE(has_feature(dev->features, device_feature::WATER_HEATER));
   queue_full_poll(comp, radio, /*with_brand=*/true);
 
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
 
   const auto &sent = radio.get_sent_data();
   ASSERT_EQ(sent.size(), 8u);
@@ -170,7 +170,7 @@ TEST(HubDhw, ThePollReadsTheOperatingStatusThenTheRegistersThenTheBrandOnce) {
   // The brand is read once: the next poll asks for the status and the six registers only.
   const size_t before = sent.size();
   queue_full_poll(comp, radio, /*with_brand=*/false);
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
   EXPECT_EQ(radio.get_sent_data().size() - before, 7u);
 }
 
@@ -182,7 +182,7 @@ TEST(HubDhw, AStatusReplyChangesOnlyTheWaterHeaterReadings) {
   // would read as a position: neither may reach the cover state.
   queue_full_poll(comp, radio, /*with_brand=*/true, /*status_flags=*/0x00);
 
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
 
   EXPECT_EQ(dev->position, UNKNOWN_POSITION) << "no position is decoded from a water heater";
   EXPECT_EQ(dev->target, UNKNOWN_POSITION);
@@ -205,7 +205,7 @@ TEST(HubDhw, AStatusReadAnsweredWithCodeFiveStoresTheTargetAndNotesItOnce) {
   test::LogCapture log(/*with_text=*/true);
   queue_status(comp, radio, 0xA1E8, /*flags=*/0x2D);  // code 5 over state 5
 
-  comp.request_device_status("ABC123");  // the registers are not answered; only the status reply matters here
+  comp.request_device_status_("ABC123");  // the registers are not answered; only the status reply matters here
 
   EXPECT_FLOAT_EQ(test::water_heater_values(*dev).target_c, 54.0F) << "the values of a code-5 answer are applied";
   EXPECT_EQ(dev->last_result_code, 0);
@@ -223,7 +223,7 @@ TEST(HubDhw, AMainParameterThatIsNotATemperatureLeavesTheTargetUnknown) {
   test::seed_water_heater(*dev, {.target_c = 54.0F});
   queue_status(comp, radio, 0xD812);
 
-  comp.request_device_status("ABC123");  // the registers are not answered; only the status reply matters here
+  comp.request_device_status_("ABC123");  // the registers are not answered; only the status reply matters here
 
   EXPECT_TRUE(std::isnan(test::water_heater_values(*dev).target_c));
 }
@@ -233,7 +233,7 @@ TEST(HubDhw, AnUnansweredStatusReadFailsThePollAndMovesItOntoTheLadder) {
   MockRadio radio;
   IoDevice *dev = make_water_heater(comp, radio);
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
 
   ASSERT_FALSE(radio.get_sent_data().empty());
   for (const auto &tx : radio.get_sent_data())
@@ -252,7 +252,7 @@ TEST(HubDhw, AMissedRegisterStopsThePollAndKeepsWhatWasRead) {
   queue_register(comp, radio, DeviceRegister::DHW_WATER_TEMPERATURE, {0x01, 0xF0});
   // The mode register never answers.
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
 
   EXPECT_FLOAT_EQ(test::water_heater_values(*dev).target_c, 62.0F);
   EXPECT_FLOAT_EQ(test::water_heater_values(*dev).water_c, 49.6F);
@@ -280,7 +280,7 @@ TEST(HubDhw, AModeValueNeverSeenLeavesTheModeAndThePollGoesOn) {
   queue_register(comp, radio, DeviceRegister::DHW_ENERGY, {0x00, 0x1B, 0xF3, 0x97});
   queue_register(comp, radio, DeviceRegister::DHW_BRAND, {});  // an empty answer: still an answer
 
-  EXPECT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
 
   EXPECT_EQ(test::water_heater_values(*dev).mode, static_cast<int16_t>(DhwMode::AUTO));
   EXPECT_EQ(test::water_heater_values(*dev).heating, 0);
@@ -299,7 +299,7 @@ TEST(HubDhw, AWaterHeaterDeclaredOnAnotherPlatformGetsNoneOfIt) {
   EXPECT_FALSE(has_feature(dev->features, device_feature::HOT_WATER_OPERATING_MODE_WORD));
   EXPECT_FALSE(device_has_status_reading(*dev)) << "the capability word (FP15) is the water heater's status read";
 
-  EXPECT_FALSE(comp.request_device_status("ABC123"));
+  EXPECT_FALSE(comp.request_device_status_("ABC123"));
   EXPECT_FALSE(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F));
   EXPECT_FALSE(heater_controller_test::write_water_heater_mode(comp.heater_controller_, "ABC123", DhwMode::AUTO));
   EXPECT_FALSE(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F));
@@ -526,7 +526,7 @@ TEST(HubDhw, AStatusReplyWithoutTheOperatingWordsKeepsBoostAndAway) {
   test::seed_water_heater(*dev, {.away = 1});
   queue_status(comp, radio, 0xA1E8);  // the plain FP1-FP7-shaped reply
 
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
 
   EXPECT_FLOAT_EQ(test::water_heater_values(*dev).target_c, 54.0F);
   EXPECT_EQ(test::water_heater_values(*dev).boost, 1);
@@ -538,12 +538,12 @@ TEST(HubDhw, ABoostOrHolidayStartedOnTheDisplayShowsWithinOnePoll) {
   MockRadio radio;
   IoDevice *dev = make_water_heater(comp, radio);
   queue_full_poll(comp, radio, /*with_brand=*/false, 0x05, DHW_OPERATING_MODE_AWAY_ON);
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
   EXPECT_EQ(test::water_heater_values(*dev).away, 1);
   EXPECT_EQ(test::water_heater_values(*dev).boost, 0);
 
   queue_full_poll(comp, radio, /*with_brand=*/false, 0x05, DHW_OPERATING_MODE_BOOST_ON);
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
   EXPECT_EQ(test::water_heater_values(*dev).away, 0);
   EXPECT_EQ(test::water_heater_values(*dev).boost, 1);
 }
@@ -557,7 +557,7 @@ TEST(HubDhw, AStatusReplyWithFp16AndNoFp15ShowsBoostAndAwayAndLeavesTheCapabilit
         {0x05, 0x00, 0xA1, 0xE8, 0x00, 0x01, static_cast<uint8_t>(DHW_OPERATING_MODE_BOOST_ON >> 8U),
          static_cast<uint8_t>(DHW_OPERATING_MODE_BOOST_ON & 0xFFU)});
 
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
 
   const test::WaterHeaterValues values = test::water_heater_values(*dev);
   EXPECT_EQ(values.boost, 1) << "the boost switch shows the word that came";
@@ -573,11 +573,11 @@ TEST(HubDhw, AShortStatusReplyAndAnotherCommandLeaveTheTargetAsItWas) {
   test::seed_water_heater(*dev, {.target_c = 54.0F});
 
   queue(comp, radio, CMD_PRIVATE_RESP, {0x2D, 0x00, 0xC8});  // a main parameter cut off after its first byte
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
   EXPECT_FLOAT_EQ(test::water_heater_values(*dev).target_c, 54.0F) << "a short reply carries no target";
 
   queue(comp, radio, CMD_WRITE_PRIVATE_ACK, {0x2D, 0x00, 0xC8, 0x00});  // the acknowledgement of a write
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
   EXPECT_FLOAT_EQ(test::water_heater_values(*dev).target_c, 54.0F) << "an acknowledgement is no status reply";
 }
 
@@ -588,7 +588,7 @@ TEST(HubDhw, AHeaterInAwayModeThatReportsNoTargetShowsItUnknown) {
   test::seed_water_heater(*dev, {.target_c = 54.0F});
   queue_operating_status(comp, radio, 0xD812, DHW_OPERATING_MODE_AWAY_ON);
 
-  comp.request_device_status("ABC123");
+  comp.request_device_status_("ABC123");
 
   EXPECT_TRUE(std::isnan(test::water_heater_values(*dev).target_c));
   EXPECT_EQ(test::water_heater_values(*dev).away, 1);

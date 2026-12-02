@@ -25,23 +25,23 @@ namespace {
 /// checks below only ask whether a call compiles.
 class ExposingHub : public IOHomeControlComponent {
  public:
-  using IOHomeControlComponent::discover_and_pair;
-  using IOHomeControlComponent::exchange_recorded;
-  using IOHomeControlComponent::oneway_transmitter;
-  using IOHomeControlComponent::pair_declared_device;
-  using IOHomeControlComponent::pull_key_from;
-  using IOHomeControlComponent::request_device_name;
-  using IOHomeControlComponent::request_device_reading;
-  using IOHomeControlComponent::request_device_status;
-  using IOHomeControlComponent::set_device_position;
-  using IOHomeControlComponent::set_device_position_and_tilt;
-  using IOHomeControlComponent::set_device_position_automatic;
-  using IOHomeControlComponent::set_device_tilt;
-  using IOHomeControlComponent::set_fan_position;
-  using IOHomeControlComponent::set_favorite_position;
-  using IOHomeControlComponent::set_light_position;
-  using IOHomeControlComponent::set_lock_state;
-  using IOHomeControlComponent::set_switch_state;
+  using IOHomeControlComponent::discover_and_pair_;
+  using IOHomeControlComponent::exchange_recorded_;
+  using IOHomeControlComponent::oneway_transmitter_;
+  using IOHomeControlComponent::pair_declared_device_;
+  using IOHomeControlComponent::pull_key_from_;
+  using IOHomeControlComponent::request_device_name_;
+  using IOHomeControlComponent::request_device_reading_;
+  using IOHomeControlComponent::request_device_status_;
+  using IOHomeControlComponent::set_device_position_;
+  using IOHomeControlComponent::set_device_position_and_tilt_;
+  using IOHomeControlComponent::set_device_position_automatic_;
+  using IOHomeControlComponent::set_device_tilt_;
+  using IOHomeControlComponent::set_fan_position_;
+  using IOHomeControlComponent::set_favorite_position_;
+  using IOHomeControlComponent::set_light_position_;
+  using IOHomeControlComponent::set_lock_state_;
+  using IOHomeControlComponent::set_switch_state_;
 };
 
 /// Defines the concept @p name: whether the expression @p call is well-formed on a hub-like object `h`.
@@ -52,23 +52,23 @@ class ExposingHub : public IOHomeControlComponent {
       requires(Hub &h, const std::string &id, uint8_t u8, bool flag, DeviceReading reading, const uint8_t *controller, \
                const IoFrame &request, IoFrame &response, CoverCommand cmd, DeviceRegister fn) { call; }
 
-HUB_CALL_CONCEPT(CanSetDevicePosition, h.set_device_position(id, u8));
-HUB_CALL_CONCEPT(CanSetDevicePositionAutomatic, h.set_device_position_automatic(id, u8));
-HUB_CALL_CONCEPT(CanSetFavoritePosition, h.set_favorite_position(id, u8));
-HUB_CALL_CONCEPT(CanSetDeviceTilt, h.set_device_tilt(id, u8));
-HUB_CALL_CONCEPT(CanSetDevicePositionAndTilt, h.set_device_position_and_tilt(id, u8, u8));
-HUB_CALL_CONCEPT(CanSetLightPosition, h.set_light_position(id, u8));
-HUB_CALL_CONCEPT(CanSetFanPosition, h.set_fan_position(id, u8));
-HUB_CALL_CONCEPT(CanSetSwitchState, h.set_switch_state(id, flag));
-HUB_CALL_CONCEPT(CanSetLockState, h.set_lock_state(id, flag));
-HUB_CALL_CONCEPT(CanRequestDeviceStatus, h.request_device_status(id));
-HUB_CALL_CONCEPT(CanRequestDeviceReading, h.request_device_reading(id, reading));
-HUB_CALL_CONCEPT(CanRequestDeviceName, h.request_device_name(id));
-HUB_CALL_CONCEPT(CanDiscoverAndPair, h.discover_and_pair());
-HUB_CALL_CONCEPT(CanPairDeclaredDevice, h.pair_declared_device(id));
-HUB_CALL_CONCEPT(CanPullKeyFrom, h.pull_key_from(controller));
-HUB_CALL_CONCEPT(CanExchangeRecorded, h.exchange_recorded(id, request, response));
-HUB_CALL_CONCEPT(CanReachOneWayTransmitter, h.oneway_transmitter());
+HUB_CALL_CONCEPT(CanSetDevicePosition, h.set_device_position_(id, u8));
+HUB_CALL_CONCEPT(CanSetDevicePositionAutomatic, h.set_device_position_automatic_(id, u8));
+HUB_CALL_CONCEPT(CanSetFavoritePosition, h.set_favorite_position_(id, u8));
+HUB_CALL_CONCEPT(CanSetDeviceTilt, h.set_device_tilt_(id, u8));
+HUB_CALL_CONCEPT(CanSetDevicePositionAndTilt, h.set_device_position_and_tilt_(id, u8, u8));
+HUB_CALL_CONCEPT(CanSetLightPosition, h.set_light_position_(id, u8));
+HUB_CALL_CONCEPT(CanSetFanPosition, h.set_fan_position_(id, u8));
+HUB_CALL_CONCEPT(CanSetSwitchState, h.set_switch_state_(id, flag));
+HUB_CALL_CONCEPT(CanSetLockState, h.set_lock_state_(id, flag));
+HUB_CALL_CONCEPT(CanRequestDeviceStatus, h.request_device_status_(id));
+HUB_CALL_CONCEPT(CanRequestDeviceReading, h.request_device_reading_(id, reading));
+HUB_CALL_CONCEPT(CanRequestDeviceName, h.request_device_name_(id));
+HUB_CALL_CONCEPT(CanDiscoverAndPair, h.discover_and_pair_());
+HUB_CALL_CONCEPT(CanPairDeclaredDevice, h.pair_declared_device_(id));
+HUB_CALL_CONCEPT(CanPullKeyFrom, h.pull_key_from_(controller));
+HUB_CALL_CONCEPT(CanExchangeRecorded, h.exchange_recorded_(id, request, response));
+HUB_CALL_CONCEPT(CanReachOneWayTransmitter, h.oneway_transmitter_);
 
 // The two heating forwarders are gone from the hub: a heater register is written and read through the heater
 // controller, which the hub does not hand out.

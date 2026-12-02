@@ -516,10 +516,10 @@ ManagementActionsHub IOHomeControlComponent::make_management_actions_hub_() {
   hub.probes.radio = [this]() { return this->get_radio(); };
   hub.probes.record_reply_event = [this](const IoFrame &reply) { return this->record_probe_reply_event(reply); };
   hub.probes.exchange = [this](const std::string &device_id, const IoFrame &request, IoFrame &response) {
-    return this->exchange_recorded(device_id, request, response);
+    return this->exchange_recorded_(device_id, request, response);
   };
   hub.probes.transfer_open_to = [this](const std::string &device_id) { return this->transfer_open_to(device_id); };
-  hub.read_device_name = [this](const std::string &device_id) { return this->request_device_name(device_id); };
+  hub.read_device_name = [this](const std::string &device_id) { return this->request_device_name_(device_id); };
   // The heater controller is the one place that runs a register write or read (ADR 0143).
   hub.write_heating_register = [this](const std::string &device_id, DeviceRegister fn, float value) {
     return this->heater_controller_.send_heating_command(device_id, fn, value);
@@ -528,8 +528,8 @@ ManagementActionsHub IOHomeControlComponent::make_management_actions_hub_() {
                                      uint8_t max_tries) {
     return this->heater_controller_.read_heating_register(device_id, fn, value_out, max_tries);
   };
-  hub.pair_declared_device = [this](const std::string &device_id) { return this->pair_declared_device(device_id); };
-  hub.pull_key_from = [this](const uint8_t *controller) { return this->pull_key_from(controller); };
+  hub.pair_declared_device = [this](const std::string &device_id) { return this->pair_declared_device_(device_id); };
+  hub.pull_key_from = [this](const uint8_t *controller) { return this->pull_key_from_(controller); };
   hub.queue_set_device_position_automatic = [this](const std::string &device_id, uint8_t position) {
     return this->queue_set_device_position_automatic(device_id, position);
   };
@@ -562,13 +562,13 @@ TransferReaderHub IOHomeControlComponent::make_transfer_reader_hub_() {
   hub.background_radio_allowed = [this]() { return this->background_radio_allowed_(); };
   hub.find_device = [this](const std::string &device_id) -> const IoDevice * { return this->get_device(device_id); };
   hub.exchange = [this](const std::string &device_id, const IoFrame &request, IoFrame &response) {
-    return this->exchange_recorded(device_id, request, response);
+    return this->exchange_recorded_(device_id, request, response);
   };
   return hub;
 }
 
-RecordedAnswer IOHomeControlComponent::exchange_recorded(const std::string &device_id, const IoFrame &request,
-                                                         IoFrame &response) {
+RecordedAnswer IOHomeControlComponent::exchange_recorded_(const std::string &device_id, const IoFrame &request,
+                                                          IoFrame &response) {
   const RequestResult result =
       this->exchange_and_record_(device_id, request, response, {false, 0, EXCHANGE_RETRY_COUNT});
   if (result == RequestResult::REPLY) {
