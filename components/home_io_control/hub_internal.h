@@ -529,6 +529,44 @@ inline void log_execute_result_code(IoDevice &dev, const std::string &id, const 
   }
 }
 
+/// @brief Log the result code in the reply to a status read, when it is not 0.
+///
+/// The reply's values are applied by the caller whatever the code. Code 5 (the device lacks a parameter the read
+/// asked for) is noted at INFO the first time a device answers with it, any other non-zero code warns the first
+/// time, and a repeat of either is logged at DEBUG (IoDevice::reported_status_read_codes). The Last Result Code and
+/// Active Issue sensors keep the meaning of a 0xFE result.
+/// @param dev Device that replied (its reported status read codes are set).
+/// @param id Device ID (for the log line).
+/// @param status_byte Byte 0 of the reply's payload.
+inline void log_status_read_result_code(IoDevice &dev, const std::string &id, uint8_t status_byte) {
+  const uint8_t code = result_code_of(status_byte);
+  const decisions::StatusReadResultCodeReport report =
+      decisions::classify_status_read_result_code(status_byte, dev.reported_status_read_codes);
+  if (report == decisions::StatusReadResultCodeReport::NONE)
+    return;
+  dev.reported_status_read_codes |= decisions::result_code_bit(code);
+  // The report picks the level; the code picks the wording, so a repeat reads like its first report.
+  const char *meaning = code == error_resp_code(RESULT_PARAMETER_UNKNOWN)
+                            ? ": the device lacks a parameter the read asked for; the values it sent are applied"
+                            : "";
+  switch (report) {
+    case decisions::StatusReadResultCodeReport::NONE:
+      return;
+    case decisions::StatusReadResultCodeReport::PARAMETER_UNKNOWN:
+      ESP_LOGI(TAG, "Device %s: status read answered with result code %u %s (reply byte 0x%02X)%s", id.c_str(), code,
+               result_code_name(code), status_byte, meaning);
+      return;
+    case decisions::StatusReadResultCodeReport::OTHER_CODE:
+      ESP_LOGW(TAG, "Device %s: status read answered with result code %u %s (reply byte 0x%02X)%s", id.c_str(), code,
+               result_code_name(code), status_byte, meaning);
+      return;
+    case decisions::StatusReadResultCodeReport::REPEATED:
+      ESP_LOGD(TAG, "Device %s: status read answered with result code %u %s (reply byte 0x%02X)%s", id.c_str(), code,
+               result_code_name(code), status_byte, meaning);
+      return;
+  }
+}
+
 }  // namespace detail
 }  // namespace home_io_control
 }  // namespace esphome

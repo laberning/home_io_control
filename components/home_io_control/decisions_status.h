@@ -406,6 +406,13 @@ static_assert(error_resp_code(UINT8_MAX) == RESULT_CODE_MASK, "every result code
 /// @param code A result code, 0..31 (result_code_of()).
 [[nodiscard]] constexpr uint32_t result_code_bit(uint8_t code) { return uint32_t{1} << (code & RESULT_CODE_MASK); }
 
+/// @brief True when a result code is already in a device's set of reported codes.
+/// @param reported_codes The device's codes already reported in this boot, one result_code_bit() each.
+/// @param code A result code, 0..31 (result_code_of()).
+[[nodiscard]] constexpr bool result_code_reported(uint32_t reported_codes, uint8_t code) {
+  return (reported_codes & result_code_bit(code)) != 0;
+}
+
 /// @brief Classify the result code of a reply to an EXECUTE.
 ///
 /// The state in the same byte is unaffected: a device that answers `2C` (code 5, state 4) is running the
@@ -435,9 +442,47 @@ static_assert(error_resp_code(UINT8_MAX) == RESULT_CODE_MASK, "every result code
     return ExecuteResultCodeReport::SPEED_BLOCK_UNKNOWN;
   if (code == error_resp_code(RESULT_PARAMETER_INCOHERENCE_ADJUSTMENT))
     return ExecuteResultCodeReport::VALUE_ADJUSTED;
-  if ((reported_codes & result_code_bit(code)) != 0)
+  if (result_code_reported(reported_codes, code))
     return ExecuteResultCodeReport::OTHER_CODE_REPEATED;
   return ExecuteResultCodeReport::OTHER_CODE;
+}
+
+// === Result code of a status read's reply ===
+
+/// @brief What the hub does about the result code in the reply to a status read.
+enum class StatusReadResultCodeReport : uint8_t {
+  NONE,               ///< Code 0: nothing to report.
+  PARAMETER_UNKNOWN,  ///< Code 5, the first time this device answers a status read with it: logged at INFO.
+  OTHER_CODE,         ///< Any other non-zero code, the first time this device answers a status read with it: a warning.
+  REPEATED,           ///< A non-zero code this device already answered a status read with in this boot: DEBUG.
+};
+
+/// @brief Classify the result code of a reply to a status read.
+///
+/// The values the reply carries are applied whatever the code. Code 5 says the device lacks a parameter the read
+/// asked for, and every captured answer with it still carries the main parameter: nine VELUX devices polled by
+/// their own KLF 200 (corpus `velux_klf200_statuspoll_roundrobin_868_sx1262`), a VELUX SML
+/// (`velux_sml_probe_status_mp_fp_waiting_for_power`), an Atlantic Adelis towel dryer
+/// (`atlantic_adelis_probe_status_mp_fp`), an Atlantic Calypso water heater
+/// (`atlantic_calypso_probe_status_mp_fp`) and a Sauter Guelma (`sauter_guelma_probe_status_fp_high`) all answer
+/// the read of functional parameters 1 to 7 with `2D`. The hub chooses that read itself for a register heater, so
+/// code 5 is noted once per device and boot at INFO; any other code warns once per device and code, because no
+/// capture shows one and the warning brings the capture that decides what it means. A repeat is logged at DEBUG.
+///
+/// The set of reported codes is the device's own for status reads, separate from the one of its EXECUTE replies,
+/// so an EXECUTE's code does not silence a read's.
+/// @param status_byte Byte 0 of the reply's payload.
+/// @param reported_codes The device's codes already reported for status reads in this boot, one result_code_bit()
+///        each.
+[[nodiscard]] inline StatusReadResultCodeReport classify_status_read_result_code(uint8_t status_byte,
+                                                                                 uint32_t reported_codes) {
+  const uint8_t code = result_code_of(status_byte);
+  if (code == 0)
+    return StatusReadResultCodeReport::NONE;
+  if (result_code_reported(reported_codes, code))
+    return StatusReadResultCodeReport::REPEATED;
+  return code == error_resp_code(RESULT_PARAMETER_UNKNOWN) ? StatusReadResultCodeReport::PARAMETER_UNKNOWN
+                                                           : StatusReadResultCodeReport::OTHER_CODE;
 }
 
 // === Stopped reports ===

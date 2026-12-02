@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0079 -->
 
-**Status:** Accepted, amended by [ADR 0095](0095-a-resting-battery-device-gets-a-2048-byte-wake-up-and-three-attempts.md) · **Recorded:** 2026-11
+**Status:** Accepted, amended by [ADR 0095](0095-a-resting-battery-device-gets-a-2048-byte-wake-up-and-three-attempts.md), point 1 revised in place to read the result code of a status read's answer · **Recorded:** 2026-11
 
 Amended by [ADR 0080](0080-linked-remote-activity-is-followed-by-an-opt-in-catch-up-read.md) (a catch-up read after
 linked-remote activity treats a low-power cover's state as unknown even after a recent report) and by
@@ -46,7 +46,12 @@ A resting one needs it.
 
 1. **Byte 0 is the execution state.** `execution_state_of()` decodes it with the error reply's state
    mask. States 2, 3 and 4 read as moving; 0, 1 and 5 as not moving. The undefined 6 and 7 fall back
-   to bit 0 with a warning. The raw byte stays in the log.
+   to bit 0 with a warning. The raw byte stays in the log. The code above the state is read on the
+   answer to a status read too, and its values are applied in every case. Code 5 says the device
+   lacks a parameter the read asked for (the register heaters' read of functional parameters 1 to 7,
+   answered with `2D` by every device in the corpus, the main parameter included) and is noted at
+   INFO once per device and boot; any other non-zero code warns once per device and code; repeats
+   go to DEBUG. The code stays out of Last Result Code and Active Issue.
 2. **A waiting cover is followed.** State 3 (and 2) keeps the follow-up window and the
    predicted-end read as a moving report does, and the cover is shown moving toward its target;
    Active Issue shows `NODE_WAITING_FOR_POWER` while it lasts. States 0 and 1 settle the cover like

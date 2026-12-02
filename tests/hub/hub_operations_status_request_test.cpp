@@ -13,6 +13,7 @@
 #include "reading_store.h"
 #include "stubs/radio_test_common.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <functional>
@@ -1165,6 +1166,117 @@ TEST(HubOperations, CodeFiveAfterTheShortFrameDoesNotCountAsASpeedBlockRefusal) 
   queue_execute_answer(radio, comp.node_id_, 0x2C);
   EXPECT_TRUE(comp.set_device_position("ABC123", 100));
   EXPECT_FALSE(comp.get_device("ABC123")->speed_block_warned);
+}
+
+// === Result code of a status read's reply ===
+
+namespace {
+
+/// A CMD_PRIVATE_RESP from ABC123 answering a status read, with @p result_byte as byte 0.
+void queue_status_answer(MockRadio &radio, const uint8_t dst[3], uint8_t result_byte) {
+  queue_execute_answer(radio, dst, result_byte);
+}
+
+/// The lines of @p log that report a status read's result code, at @p level.
+size_t status_read_code_lines(const test::LogCapture &log, char level) {
+  return static_cast<size_t>(std::count_if(log.lines().begin(), log.lines().end(), [level](const auto &line) {
+    return line.level == level && line.text.find("status read answered with result code") != std::string::npos;
+  }));
+}
+
+}  // namespace
+
+TEST(HubOperations, ACoverStatusReadAnsweredWithCodeFiveAppliesItsValuesAndNotesItOnce) {
+  TestableComponent plain_comp;
+  MockRadio plain_radio;
+  setup_cover_component(plain_comp, plain_radio);
+  queue_status_answer(plain_radio, plain_comp.node_id_, 0x05);
+  ASSERT_TRUE(plain_comp.request_device_status("ABC123"));
+  const IoDevice *plain = plain_comp.get_device("ABC123");
+
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  test::LogCapture log(/*with_text=*/true);
+  queue_status_answer(radio, comp.node_id_, 0x2D);  // code 5 over state 5, as an FP1-FP7 read is answered
+  ASSERT_TRUE(comp.request_device_status("ABC123"));
+  const IoDevice *dev = comp.get_device("ABC123");
+
+  EXPECT_EQ(dev->position, plain->position) << "code 5 changes no value the answer carries";
+  EXPECT_EQ(dev->target, plain->target);
+  EXPECT_EQ(dev->execution_state, plain->execution_state);
+  EXPECT_EQ(dev->last_result_code, 0) << "the Last Result Code sensor keeps the meaning of a 0xFE result";
+  ASSERT_EQ(status_read_code_lines(log, 'I'), 1u);
+  const auto line = std::find_if(log.lines().begin(), log.lines().end(), [](const auto &l) {
+    return l.level == 'I' && l.text.find("status read answered") != std::string::npos;
+  });
+  EXPECT_NE(line->text.find("ABC123"), std::string::npos);
+  EXPECT_NE(line->text.find("result code 5 PARAMETER_UNKNOWN"), std::string::npos);
+
+  log.clear();
+  queue_status_answer(radio, comp.node_id_, 0x2D);
+  ASSERT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_EQ(status_read_code_lines(log, 'I'), 0u);
+  EXPECT_EQ(status_read_code_lines(log, 'W'), 0u);
+  EXPECT_EQ(status_read_code_lines(log, 'D'), 1u) << "a repeat is still in the DEBUG log";
+  const auto repeat = std::find_if(log.lines().begin(), log.lines().end(), [](const auto &l) {
+    return l.level == 'D' && l.text.find("status read answered") != std::string::npos;
+  });
+  ASSERT_NE(repeat, log.lines().end());
+  EXPECT_NE(repeat->text.find("the device lacks a parameter the read asked for"), std::string::npos)
+      << "a repeat reads like its first report";
+}
+
+TEST(HubOperations, ACoverStatusReadAnsweredWithAnotherCodeWarnsOnceAndAppliesItsValues) {
+  TestableComponent plain_comp;
+  MockRadio plain_radio;
+  setup_cover_component(plain_comp, plain_radio);
+  queue_status_answer(plain_radio, plain_comp.node_id_, 0x05);
+  ASSERT_TRUE(plain_comp.request_device_status("ABC123"));
+
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  test::LogCapture log(/*with_text=*/true);
+  queue_status_answer(radio, comp.node_id_, 0x4D);  // code 9 over state 5
+  ASSERT_TRUE(comp.request_device_status("ABC123"));
+  const IoDevice *dev = comp.get_device("ABC123");
+
+  EXPECT_EQ(dev->position, plain_comp.get_device("ABC123")->position);
+  EXPECT_EQ(dev->target, plain_comp.get_device("ABC123")->target);
+  EXPECT_EQ(dev->last_result_code, 0);
+  EXPECT_EQ(status_read_code_lines(log, 'W'), 1u);
+
+  log.clear();
+  queue_status_answer(radio, comp.node_id_, 0x4D);
+  ASSERT_TRUE(comp.request_device_status("ABC123"));
+  EXPECT_EQ(status_read_code_lines(log, 'W'), 0u);
+  EXPECT_EQ(status_read_code_lines(log, 'D'), 1u);
+}
+
+TEST(HubOperations, AStatusReadResultCodeIsNotedOncePerDeviceAndKeptApartFromAnExecutesCode) {
+  IoDevice first;
+  IoDevice second;
+  test::LogCapture log;
+
+  detail::log_status_read_result_code(first, "ABC123", 0x2D);
+  EXPECT_EQ(log.count('I'), 1u);
+  detail::log_status_read_result_code(second, "DEF456", 0x2D);
+  EXPECT_EQ(log.count('I'), 2u) << "another device is noted on its own";
+
+  // A code already reported for an EXECUTE is still reported the first time a status read draws it.
+  IoDevice dev;
+  const IoFrame request = test::make_execute(50);
+  detail::log_execute_result_code(dev, "ABC123", request, 0x4C);  // code 9
+  log.clear();
+  detail::log_status_read_result_code(dev, "ABC123", 0x4D);  // code 9
+  EXPECT_EQ(log.count('W'), 1u);
+  EXPECT_EQ(dev.reported_result_codes, decisions::result_code_bit(9));
+  EXPECT_EQ(dev.reported_status_read_codes, decisions::result_code_bit(9));
+
+  log.clear();
+  detail::log_status_read_result_code(dev, "ABC123", 0x05);  // code 0
+  EXPECT_EQ(log.lines().size(), 0u);
 }
 
 TEST(HubOperations, ForceOpenSendsPositionZeroForNonInvertedDevice) {

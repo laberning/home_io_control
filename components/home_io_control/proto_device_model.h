@@ -140,10 +140,11 @@ enum class ExecutionState : uint8_t {
 /// @return The state, or ExecutionState::UNDEFINED when bits [2:0] hold 6 or 7.
 ExecutionState execution_state_of(uint8_t status_byte);
 
-/// @brief Read the result code out of byte 0 of a reply to an EXECUTE.
+/// @brief Read the result code out of byte 0 of a reply to an EXECUTE or a status read.
 ///
 /// The same byte as execution_state_of() reads, bits [7:3]: 0 for a command taken without complaint,
-/// otherwise a code named by result_code_name() (5 says a parameter of the request is unknown).
+/// otherwise a code named by result_code_name() (5 says a parameter of the request is unknown; a status read's
+/// reply still carries the values the device has).
 /// @param status_byte Byte 0 of the reply's payload.
 /// @return Code 0..31.
 uint8_t result_code_of(uint8_t status_byte);
@@ -404,6 +405,10 @@ struct IoDevice {
                                               ///< answered an EXECUTE with in this boot, one
                                               ///< decisions::result_code_bit() each: the first warns, a repeat logs at
                                               ///< DEBUG. Run-time only, never persisted.
+  uint32_t reported_status_read_codes{0};     ///< The non-zero result codes this device has answered a status read
+                                              ///< with in this boot, one decisions::result_code_bit() each, kept
+                                              ///< apart from reported_result_codes so an EXECUTE's code does not
+                                              ///< silence a read's. Run-time only, never persisted.
   uint8_t last_commander[NODE_ID_SIZE]{};     ///< Node ID of the controller that last commanded this device, as
                                               ///< reported verbatim by the device in its own status payload. All
                                               ///< zeroes until a status reply carrying the record has been decoded

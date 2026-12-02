@@ -338,9 +338,14 @@ CommandAnswer IOHomeControlComponent::exchange_and_update_(const std::string &de
   // update_device_status_()'s trust_position doc comment. Every other request we send
   // (status poll, get name, ...) keeps trusting its reply as before.
   this->update_device_status_(response, request.cmd != CMD_EXECUTE);
-  if (request.cmd == CMD_EXECUTE && response.data_len > 0) {
-    if (IoDevice *dev = this->registry_.get(device_id); dev != nullptr)
-      detail::log_execute_result_code(*dev, device_id, request, response.data[0]);
+  if (response.data_len > 0) {
+    if (IoDevice *dev = this->registry_.get(device_id); dev != nullptr) {
+      if (request.cmd == CMD_EXECUTE) {
+        detail::log_execute_result_code(*dev, device_id, request, response.data[0]);
+      } else if (request.cmd == CMD_PRIVATE && response.cmd == CMD_PRIVATE_RESP) {
+        detail::log_status_read_result_code(*dev, device_id, response.data[0]);
+      }
+    }
   }
   return {CommandAnswer::Kind::TAKEN};
 }

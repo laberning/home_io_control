@@ -229,6 +229,8 @@ uint32_t compute_status_update_delay_ms(const IoDevice &dev, const StatusPollPol
 /// STATUS_STOPPED and is logged. A change of state is logged with the raw byte. A waiting state in the
 /// acknowledgement of the hub's own command reads as moving but is recorded as executing
 /// (decisions::shown_execution_state()).
+/// Only the state is read here. The result code above it is read by the caller that knows the request
+/// (detail::log_status_read_result_code(), detail::log_execute_result_code()).
 /// @param id Device ID for the log lines.
 /// @param dev Device the reply came from; its `execution_state` is updated.
 /// @param flags The reply's byte 0.

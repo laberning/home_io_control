@@ -15,11 +15,13 @@
 #include "status_poll_policy.h"
 
 #include "heater_controller_helpers.h"
+#include "log_capture.h"
 #include "test_helpers.h"
 #include "water_heater_values.h"
 #include "reading_store.h"
 #include "stubs/radio_test_common.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -193,6 +195,24 @@ TEST(HubDhw, AStatusReplyChangesOnlyTheWaterHeaterReadings) {
       << "a water heater's target is the setpoint its status reply reports";
   EXPECT_FALSE(reading_value(*dev, DeviceReading::HEATING_LEVEL).has_value());
   EXPECT_EQ(comp.poll_policy_.get_next_update("ABC123"), 0u) << "no follow-up poll for a 'moving' report";
+}
+
+TEST(HubDhw, AStatusReadAnsweredWithCodeFiveStoresTheTargetAndNotesItOnce) {
+  TestableComponent comp;
+  MockRadio radio;
+  IoDevice *dev = make_water_heater(comp, radio);
+  test::LogCapture log(/*with_text=*/true);
+  queue_status(comp, radio, 0xA1E8, /*flags=*/0x2D);  // code 5 over state 5
+
+  comp.request_device_status("ABC123");  // the registers are not answered; only the status reply matters here
+
+  EXPECT_FLOAT_EQ(test::water_heater_values(*dev).target_c, 54.0F) << "the values of a code-5 answer are applied";
+  EXPECT_EQ(dev->last_result_code, 0);
+  EXPECT_EQ(dev->reported_status_read_codes, decisions::result_code_bit(5));
+  const auto noted = std::count_if(log.lines().begin(), log.lines().end(), [](const auto &line) {
+    return line.level == 'I' && line.text.find("PARAMETER_UNKNOWN") != std::string::npos;
+  });
+  EXPECT_EQ(noted, 1);
 }
 
 TEST(HubDhw, AMainParameterThatIsNotATemperatureLeavesTheTargetUnknown) {

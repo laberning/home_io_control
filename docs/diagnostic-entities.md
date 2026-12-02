@@ -77,6 +77,12 @@ It is not a per-command result. It is set only while an issue is outstanding:
   boot (typically a BUSY timeout), every device's Active Issue reads `RADIO_STOPPED_RESPONDING` and
   stays so until the board is rebooted: no command reaches any device until then. See
   [The radio does not start](troubleshooting.md#the-radio-does-not-start).
+- **The result code of a status answer is logged, not shown.** A device that lacks a parameter the
+  hub's status read asks for answers with result code 5 and still sends the values it has, which the
+  hub applies. The first such answer of a device is noted in the log at INFO level, once per boot
+  (`status read answered with result code 5 PARAMETER_UNKNOWN`); any other non-zero code warns once
+  per device and code. Neither sets Active Issue or Last Result Code, which keep the meaning of a
+  refusal.
 
 A refused command also reverts the entity to the device's last reported state — see
 [Position and state](configuration/cover.md#position-and-state).

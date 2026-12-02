@@ -357,6 +357,44 @@ TEST(Decisions, AnotherCodeWarnsTheFirstTimeAndIsRepeatedAfterwards) {
       << "code 7 is not code 9";
 }
 
+// ========================================================================================
+// Result code of a status read's reply
+// ========================================================================================
+
+TEST(Decisions, AStatusReadReplyWithCodeZeroIsNotReported) {
+  // 0x03, 0x04, 0x05: the states of the corpus answers to the plain read; 0x00: non-executing.
+  for (const uint8_t byte : {0x03, 0x04, 0x05, 0x00}) {
+    EXPECT_EQ(decisions::classify_status_read_result_code(byte, 0), decisions::StatusReadResultCodeReport::NONE)
+        << byte;
+  }
+}
+
+TEST(Decisions, CodeFiveInAStatusReadReplyIsNotedTheFirstTimeAndRepeatedAfterwards) {
+  // 0x2D, 0x2C, 0x2B: code 5 over state 5, 4 and 3, the answers to the FP1-FP7 read.
+  for (const uint8_t byte : {0x2D, 0x2C, 0x2B}) {
+    EXPECT_EQ(decisions::classify_status_read_result_code(byte, 0),
+              decisions::StatusReadResultCodeReport::PARAMETER_UNKNOWN)
+        << static_cast<int>(byte);
+    EXPECT_EQ(decisions::classify_status_read_result_code(byte, decisions::result_code_bit(5)),
+              decisions::StatusReadResultCodeReport::REPEATED)
+        << static_cast<int>(byte);
+  }
+}
+
+TEST(Decisions, AnotherCodeInAStatusReadReplyWarnsTheFirstTimeAndIsRepeatedAfterwards) {
+  const uint32_t code_nine = decisions::result_code_bit(9);
+  EXPECT_EQ(decisions::classify_status_read_result_code(0x4D, 0), decisions::StatusReadResultCodeReport::OTHER_CODE);
+  EXPECT_EQ(decisions::classify_status_read_result_code(0x4D, code_nine),
+            decisions::StatusReadResultCodeReport::REPEATED);
+}
+
+TEST(Decisions, OneReportedCodeDoesNotSilenceAnotherInAStatusReadReply) {
+  EXPECT_EQ(decisions::classify_status_read_result_code(0x4D, decisions::result_code_bit(5)),
+            decisions::StatusReadResultCodeReport::OTHER_CODE);
+  EXPECT_EQ(decisions::classify_status_read_result_code(0x2D, decisions::result_code_bit(9)),
+            decisions::StatusReadResultCodeReport::PARAMETER_UNKNOWN);
+}
+
 TEST(Decisions, CodeTenIsAnAdjustedValueNotAComplaint) {
   // 0x54: code 10 over state 4, what a VELUX skylight blind answers its own remote's open with
   // (corpus velux_klr200_exchange_execute_open_2g4); 0x55: the same code over state 5.

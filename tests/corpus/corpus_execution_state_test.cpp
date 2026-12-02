@@ -264,23 +264,25 @@ struct ExecuteAnswerTally {
   size_t without_speed_block_code_zero{0};
 };
 
-/// Call @p on_answer(request, answer) for every EXECUTE of @p capture and the CMD_PRIVATE_RESP with a
-/// payload that answers it (the next one before the following EXECUTE).
-template<class OnAnswer> void for_each_execute_answer(const corpus::CorpusCapture &capture, OnAnswer on_answer) {
-  const corpus::CorpusFrame *execute = nullptr;
+/// Call @p on_answer(request, answer) for every request with command @p request_cmd the hub itself sent in
+/// @p capture and the CMD_PRIVATE_RESP with a payload that answers it (the next one before the following such
+/// request). Overheard requests of another controller are not paired.
+template<class OnAnswer>
+void for_each_answer_to(const corpus::CorpusCapture &capture, uint8_t request_cmd, OnAnswer on_answer) {
+  const corpus::CorpusFrame *pending = nullptr;
   for (uint8_t i = 0; i < capture.frame_count; i++) {
     const corpus::CorpusFrame &cf = capture.frames[i];
     if (!cf.has_cmd)
       continue;
-    if (cf.tx && cf.cmd == CMD_EXECUTE) {
-      execute = &cf;
+    if (cf.tx && cf.cmd == request_cmd) {
+      pending = &cf;
       continue;
     }
-    if (cf.tx || cf.cmd != CMD_PRIVATE_RESP || execute == nullptr)
+    if (cf.tx || cf.cmd != CMD_PRIVATE_RESP || pending == nullptr)
       continue;
-    const IoFrame request = corpus_test::parse_capture_frame(*execute);
+    const IoFrame request = corpus_test::parse_capture_frame(*pending);
     const IoFrame answer = corpus_test::parse_capture_frame(cf);
-    execute = nullptr;
+    pending = nullptr;
     if (answer.data_len > 0)
       on_answer(request, answer);
   }
@@ -298,7 +300,7 @@ ExecuteAnswerTally tally_execute_answers() {
     if (std::strncmp(capture->id, "synthetic_", 10) == 0 || capture->phy == corpus::Phy::IO_2G4)
       continue;
     const uint8_t speed_block_code = accepts_speed_block(capture->id) ? 0 : 5;
-    for_each_execute_answer(*capture, [&](const IoFrame &request, const IoFrame &answer) {
+    for_each_answer_to(*capture, CMD_EXECUTE, [&](const IoFrame &request, const IoFrame &answer) {
       const uint8_t code = result_code_of(answer.data[0]);
       if (execute_carries_speed_block(request)) {
         tally.with_speed_block++;
@@ -307,6 +309,35 @@ ExecuteAnswerTally tally_execute_answers() {
       } else {
         tally.without_speed_block++;
         tally.without_speed_block_code_zero += code == 0 ? 1 : 0;
+      }
+    });
+  }
+  return tally;
+}
+
+/// How many answers to the hub's status reads the real-device captures hold, by request shape and result code.
+struct StatusReadAnswerTally {
+  size_t plain_reads{0};            ///< Answers to the plain read `03 00 00`.
+  size_t plain_reads_code_zero{0};  ///< Of those, the ones that carry code 0.
+  size_t non_zero_code{0};          ///< Answers to any status read with a non-zero code.
+  size_t non_zero_code_five{0};     ///< Of those, the ones that carry code 5.
+};
+
+StatusReadAnswerTally tally_status_read_answers() {
+  StatusReadAnswerTally tally;
+  for (const corpus::CorpusCapture *capture : corpus_test::all_captures()) {
+    if (std::strncmp(capture->id, "synthetic_", 10) == 0)
+      continue;
+    for_each_answer_to(*capture, CMD_PRIVATE, [&](const IoFrame &request, const IoFrame &answer) {
+      const uint8_t code = result_code_of(answer.data[0]);
+      if (request.data_len == 3 && request.data[0] == PRIVATE_GET_POSITION_STATUS && request.data[1] == 0x00 &&
+          request.data[2] == 0x00) {
+        tally.plain_reads++;
+        tally.plain_reads_code_zero += code == 0 ? 1 : 0;
+      }
+      if (code != 0) {
+        tally.non_zero_code++;
+        tally.non_zero_code_five += code == 5 ? 1 : 0;
       }
     });
   }
@@ -332,6 +363,19 @@ TEST(CorpusResultCode, EveryRealDeviceAnswersTheShortFrameWithCodeZero) {
   EXPECT_EQ(tally.without_speed_block_code_zero, tally.without_speed_block);
 }
 
+TEST(CorpusResultCode, EveryRealDeviceAnswersThePlainStatusReadWithCodeZero) {
+  const StatusReadAnswerTally tally = tally_status_read_answers();
+  EXPECT_GE(tally.plain_reads, 40u) << "the sweep found too few answers to mean anything";
+  EXPECT_EQ(tally.plain_reads_code_zero, tally.plain_reads);
+}
+
+TEST(CorpusResultCode, EveryNonZeroCodeInAStatusReadAnswerIsCodeFive) {
+  const StatusReadAnswerTally tally = tally_status_read_answers();
+  EXPECT_GE(tally.non_zero_code, 5u) << "the answers to the FP1-FP7 read";
+  EXPECT_EQ(tally.non_zero_code_five, tally.non_zero_code)
+      << "a device that answers a status read with another code is a capture that decides what the hub does";
+}
+
 /// The answers the 868 MHz sweep leaves out: on 2.4 GHz the 8-byte EXECUTE is answered with code 10 and the 6-byte
 /// one with code 0, both with state 4 (executing). A 2.4 GHz capture with another code makes this fail, so the
 /// exclusion above cannot hide it.
@@ -342,7 +386,7 @@ TEST(CorpusResultCode, TheSkylightBlindAnswersTheLongExecuteOn2g4WithCodeTenAndT
     if (capture->phy != corpus::Phy::IO_2G4)
       continue;
     SCOPED_TRACE(capture->id);
-    for_each_execute_answer(*capture, [&](const IoFrame &request, const IoFrame &answer) {
+    for_each_answer_to(*capture, CMD_EXECUTE, [&](const IoFrame &request, const IoFrame &answer) {
       const bool long_form = execute_carries_speed_block(request);
       (long_form ? long_answers : short_answers)++;
       EXPECT_EQ(result_code_of(answer.data[0]), long_form ? 10u : 0u);
