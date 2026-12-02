@@ -15,7 +15,10 @@ home_io_control:
 ```
 
 The button and the `scan_paired_devices` action run the same roll-call. The action is always
-available; the button saves a trip to Developer Tools.
+available; the button saves a trip to Developer Tools. Without Home Assistant, the button has an
+MQTT command topic ([Where the buttons are](getting-started.md#where-the-buttons-are)), and the
+action is [`home_io_control.scan_paired_devices`](configuration/actions.md#calling-an-action-from-the-devices-own-automations)
+in the device's own automations.
 
 ## The `scan_paired_devices` action
 
@@ -101,12 +104,12 @@ Unknown:
 ## The Scan Paired Devices button
 
 - The button defaults to the `config` entity category.
-- There is no companion result sensor. Output goes to the log and to the
-  `esphome.home_io_control_action_result` event, exactly like the action.
+- There is no companion result sensor. Output goes to the log, to the
+  `esphome.home_io_control_action_result` event and to `on_action_result:`, exactly like the action.
 - The button shows as pending in Home Assistant for the duration of the scan.
 - A press is ignored if a radio exchange is already in flight. That can only happen from an ESPHome
-  automation pressing the button inside another entity's callback, never from a tap in the Home
-  Assistant UI. The result event still fires with `success: false`, so an automation sees the
+  automation pressing the button inside another entity's callback, never from a press in Home
+  Assistant or over MQTT. The result event still fires with `success: false`, so an automation sees the
   rejection.
 
 ## See also

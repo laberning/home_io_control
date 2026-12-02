@@ -412,8 +412,10 @@ fixed (not configurable). The two features are independent — arming one never 
 ### Workflow
 
 1. Flash the firmware with `recover_oneway_key: true` set in your `home_io_control:` block.
-2. Turn the **"Recover 1W Controller Key"** switch on in Home Assistant. The hub arms for
-   **10 minutes** and logs that it is listening. Nothing is transmitted.
+2. Turn the **"Recover 1W Controller Key"** switch on, in Home Assistant or over MQTT as
+   [Where the buttons are](../getting-started.md#where-the-buttons-are) shows for the other
+   switches. The hub arms for **10 minutes** and logs that it is listening. Nothing is
+   transmitted.
 3. Trigger the **key-copy gesture on your existing 1W remote** — the remote-to-remote copy mode
    described in its manual, the one you would use to teach a second remote the same network.
    Do this near the hub.
@@ -535,7 +537,7 @@ is unchanged: this does not reroute `cover.stop` over 1W.
 
 ## A cover for the identity
 
-An identity of a cover kind can show up in Home Assistant as one cover: one card with the usual open,
+An identity of a cover kind can show up as one cover entity: in Home Assistant one card with the usual open,
 close and stop arrows, usable in scenes and voice assistants. Name it with `cover:`
 ([ADR 0117](../adr/0117-a-one-way-controller-can-show-an-assumed-state-cover.md)):
 
@@ -596,7 +598,7 @@ open until the first command or press arrives, whatever the awning really does.
 
 Add `open_duration:` and `close_duration:` to the identity and the cover shows where it is: the hub
 works the position out from the time a full run takes and from the commands and presses it knows of
-([ADR 0127](../adr/0127-a-one-way-cover-shows-a-position-from-its-travel-time.md)). Home Assistant shows
+([ADR 0127](../adr/0127-a-one-way-cover-shows-a-position-from-its-travel-time.md)). The cover shows
 the percentage, and "opening" or "closing" while the cover moves. The position updates about once a
 second and again when the cover starts, stops, turns around or arrives. It follows the wall remote of a
 `follows:` entry the same way.
@@ -649,7 +651,7 @@ A value reaches the device in one of two ways, chosen with `set_position:`:
   that is already going passes the value before the command reaches the radio, the hub sends a stop or the way back
   instead. The stop goes out as a burst of four copies, and it waits behind any command still in the queue, so the cover stops a little
   past the value; the shown position freezes when the burst is out and includes that lag. **A stop the motor misses
-  runs the cover to its end**, while Home Assistant shows it stopped at the value: the hub cannot tell. The shown
+  runs the cover to its end**, while the cover shows it stopped at the value: the hub cannot tell. The shown
   position stays wrong until the next run to an end.
 - **`frame`** sends one position frame with the percentage, and no stop. A device that ignores a position frame does
   nothing with `set_position: frame`, so try `timed` first on a cover nobody has tried it on. The cover shows the position travelling to the value at the travel rate, like any position it hears,
@@ -686,8 +688,8 @@ moved together, or a script of yours around each command: its actions are any ES
 
 ## A light for the identity
 
-An identity of a light kind can show up in Home Assistant as one light: on and off, and with
-`dimmable: true` a brightness slider, usable in scenes and voice assistants. Name it with `light:`
+An identity of a light kind can show up as one light entity: on and off, and with
+`dimmable: true` a brightness slider in Home Assistant, usable in scenes and voice assistants. Name it with `light:`
 ([ADR 0128](../adr/0128-a-one-way-light-shows-an-estimated-level-and-a-slider-value-is-a-timed-stop-or-a-position-frame.md)):
 
 ```yaml
@@ -709,7 +711,7 @@ open and off is its close. It shows what the hub heard of, like [the cover](#a-c
 follows the presses of the remotes under `follows:` the same way. Without `dimmable:` it is an on and off light;
 with `dimmable:` and no durations a slider value goes out as on or off, whichever end it is nearer.
 
-**A dimmer fades, so the level is an estimate.** Home Assistant's transition stays off (length 0): the device
+**A dimmer fades, so the level is an estimate.** The light's default transition stays off (length 0): the device
 fades by itself, and the light shows that fade. A transition you ask for anyway, for example in a scene, sends only
 its end value. With `on_duration:` and `off_duration:` the hub works the level out from the time a full fade takes,
 as the cover does from its travel time ([A position from the travel time](#a-position-from-the-travel-time)): on

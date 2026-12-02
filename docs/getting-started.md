@@ -1,8 +1,8 @@
 # Getting started
 <!-- doxygen-label: getting_started -->
 
-From a board in your hand to a blind moving in Home Assistant. Allow about an hour the first time,
-most of which is flashing and waiting.
+From a board in your hand to a blind moving from your home automation system. Allow about an hour
+the first time, most of which is flashing and waiting.
 
 ## Before you start
 
@@ -11,15 +11,18 @@ for them. VELUX products sold outside Europe use 2.4 GHz, which needs other hard
 experimental: start at [Controlling 2.4 GHz devices](2-4-ghz.md), which hands back to the steps
 below.
 
-You need three things:
+You need these:
 
 - **A supported board.** An ESP32 with an SX1276, SX1262 or LR1121 radio at 868 MHz. If you have
   not bought one yet see [Hardware for 868 MHz](hardware.md) for some recommendations.
-- **A working ESPHome setup**, version 2026.6.0 or newer, with Home Assistant already adopting
-  ESPHome devices. An older ESPHome stops at the config check with a message naming the version to
-  update to ([ADR 0134](adr/0134-the-component-supports-esphome-2026-6-and-newer.md)). If ESPHome is
-  new to you, follow [their getting-started guide](https://esphome.io/guides/getting_started_hassio.html)
-  first and come back once you can flash a blank node.
+- **A working ESPHome setup**, version 2026.6.0 or newer. An older ESPHome stops at the config
+  check with a message naming the version to update to
+  ([ADR 0134](adr/0134-the-component-supports-esphome-2026-6-and-newer.md)). If ESPHome is new to
+  you, [Setting up ESPHome](setup.md) tells you which tool to install and which two files you write.
+- **Home Assistant, or any system with an MQTT broker.** Home Assistant adopts the hub through its
+  native connection. A system such as FHEM, openHAB or ioBroker reaches it over MQTT, see
+  [Using the hub over MQTT](mqtt.md). Either gives you the hub's buttons, and
+  [Where the buttons are](#where-the-buttons-are) lists the places to press them.
 - **An IO-Homecontrol device within radio range**, and either a way to put it into pairing mode or
   an existing hub that already controls it. Which one you have decides your route in step 3.
 
@@ -52,8 +55,9 @@ Two things worth knowing before you pick:
 This config gives you a working radio and the entities you need to find your devices. It has no
 `cover:` or `light:` entries yet: your devices' addresses come in step 3.
 
-The pin block is for a **Heltec WiFi LoRa 32 (V3)**. For any other board, swap in its pins from
-[Hardware](hardware.md#all-supported-boards).
+The pin block is for a **Heltec WiFi LoRa 32 (V3)**. For the other boards with a starter config,
+copy the starter instead: [Setting up ESPHome](setup.md#start-from-a-starter-config) lists them. For
+any other board, swap in its pins from [Hardware](hardware.md#all-supported-boards).
 
 <!-- board-pinout: heltec-v3 -->
 ```yaml
@@ -71,6 +75,9 @@ wifi:
 
 logger:
   level: DEBUG
+
+ota:
+  - platform: esphome
 
 api:
 
@@ -102,10 +109,10 @@ home_io_control:
                                     # already trust your key
 ```
 
-The three `!secret` lines read their values from `secrets.yaml`, one file that all your ESPHome
-devices share. In the ESPHome Device Builder you open it with **Secrets** at the top right of the
-dashboard; on the command line it sits next to your device YAML. Add the three keys this config
-uses:
+The three `!secret` lines read their values from `secrets.yaml`, the file in the same folder as
+your device YAML. [Setting up ESPHome](setup.md#the-two-config-files-you-need) says where it is in each tool.
+Add the lines that are missing there. If ESPHome's web interface asked for your Wi-Fi, the two
+`wifi_` lines are already in the file; do not add them a second time.
 
 ```yaml
 wifi_ssid: "MyNetwork"
@@ -118,7 +125,12 @@ every config you paste into an issue.
 
 `logger:` at `DEBUG` matters here: every route below reads its result out of the log.
 
-Flash it and check two things in the log:
+Flash it. The first flash goes over the USB cable, as in ESPHome's
+[first-device guide](https://esphome.io/install/getting-started/). The `ota:` block lets every later
+flash go over Wi-Fi. After the flash ESPHome shows the device's log. On the command line,
+`esphome logs io-homecontrol.yaml` opens it again.
+
+Check two things in the log:
 
 1. **The radio starts.** A boot block names your chip and its version. If it is missing or reports
    errors, the SPI, reset or BUSY pins are wrong.
@@ -130,7 +142,52 @@ Flash it and check two things in the log:
 
 Don't go on to step 3 until both work.
 
+With Home Assistant, the hub appears as a discovered device after its first start. Add it, and its
+entities appear on its device page.
+
+## Where the buttons are
+
+The routes in step 3 ask you to press **Discover & Pair**, turn on **Recover System Key**, press
+**Scan Paired Devices** or press **Enroll 1W Controller**. The hub makes them as ordinary ESPHome
+entities, so you press them wherever your system shows the hub's entities:
+
+| Control | Home Assistant | MQTT topic and payload |
+|---|---|---|
+| **Discover & Pair** | Press the button on the device's page | `io-homecontrol/button/discover___pair/command`, payload `PRESS` |
+| **Recover System Key** | Turn the switch on | `io-homecontrol/switch/recover_system_key/command`, payload `ON` |
+| **Scan Paired Devices** | Press the button | `io-homecontrol/button/scan_paired_devices/command`, payload `PRESS` |
+| **Enroll 1W Controller** | Press the button | `io-homecontrol/button/<id>_enroll_1w_controller/command`, payload `PRESS`, with `<id>` the `id:` of the `oneway_controllers:` entry in lower case |
+
+The topics exist only when the config has an `mqtt:` block. Each starter config has one, ready to
+switch on, and [Using the hub over MQTT](mqtt.md) explains it. The first part of a topic is the
+`name:` under `esphome:`, here `io-homecontrol`. The rest comes from the entity name: ESPHome writes
+it in lower case and turns every character other than a letter, a digit or `-` into `_`. So the `&`
+and the two spaces of Discover & Pair become three underscores.
+
+**The device's own web page** is a third place. Add these lines to the config and flash again:
+
+```yaml
+web_server:
+  port: 80
+```
+
+Then open `http://io-homecontrol.local/` in a browser on the same network, or the device's IP
+address. The page lists the hub's entities, and you can press its buttons and switch its switches
+there. Anyone on your network can use that page. To require a login, set the `auth:` key of
+[`web_server:`](https://esphome.io/components/web_server/).
+
 ## 3. Get your devices onto the hub
+
+### Which route
+
+| What controls the device today | Route |
+|---|---|
+| Nothing: it is new, factory reset, or only wall remotes drive it | [Route A](#route-a--no-hub-has-claimed-it), Discover & Pair |
+| A VELUX KLF 200 (or a KLR 100, KLR 200, KLR 300, KIG 300) | [Route B](#route-b--a-hub-already-controls-it), key extraction, without a reset |
+| A Somfy TaHoma, Connexoon or Connectivity Kit | [Route B](#route-b--a-hub-already-controls-it), key extraction, without a reset |
+| A device that only takes 1W commands, such as the VELUX SML roller shutter | [Route C](#route-c--a-1w-only-device) |
+
+The two dialects behind this table are explained next.
 
 ### First, 1W and 2W
 
@@ -141,8 +198,8 @@ IO-Homecontrol devices speak two dialects:
 - **2W (two-way)** is what a hub uses. Commands are authenticated with the system key, and the
   device replies with its real position and state.
 
-This component speaks both. 2W gives you position feedback in Home Assistant, and it is what
-pairing sets up. Two questions pick your route:
+This component speaks both. 2W gives you position feedback, and it is what pairing sets up. Two
+questions pick your route:
 
 1. **Does the device speak 2W at all?** Most do. Some only take 1W commands, for example the VELUX
    SML roller shutter. [Supported devices](supported-devices.md) marks them `1W`. Those take
@@ -161,7 +218,8 @@ For a device that is new, factory reset, or has only ever been driven by wall re
    anything else the same remote drives. A Double Power Cut is a reset step, not a pairing
    gesture. After one, register the device's local remote again, if it has one, as its manual
    describes, then use the remote gesture.
-2. Press **Discover & Pair** in Home Assistant within a few seconds of that.
+2. Press **Discover & Pair** within a few seconds of that, in one of
+   [the places the buttons are](#where-the-buttons-are).
 3. Read the log. On success it prints a ready-to-paste block with the device's `io_device_id`,
    `io_device_type` and `io_subtype`.
 
@@ -189,11 +247,13 @@ ways forward.
 
 Try this first: nothing gets reset, and every device stays paired exactly as it is.
 
-1. Turn on the **Recover System Key** switch in Home Assistant. The hub arms for 10 minutes.
+1. Turn on the **Recover System Key** switch, see [Where the buttons are](#where-the-buttons-are).
+   The hub arms for 10 minutes.
 2. Put your existing hub into its own "add a device" mode — the same wizard you would use to add a
    new shutter to it. Your hub pairs to this component as though it were a new device.
 3. The log prints your installation's real `node_id` and `system_key`.
-4. Paste both into your YAML, replacing the values you made up in step 1, and reflash.
+4. Replace the values you made up in step 1: the `node_id` in your device YAML, and the
+   `system_key` as `io_system_key` in `secrets.yaml`. Then flash again.
 5. Press **Scan Paired Devices**. Every device that trusts that key answers with its own
    ready-to-paste block.
 
@@ -222,7 +282,7 @@ if you name one, but no position feedback, because a 1W device never answers.
 1. Add a `oneway_controllers:` entry with `enrollment: true`.
 2. Put the device into its learn mode with a remote it already obeys. The gesture depends on the
    vendor.
-3. Press **Enroll 1W Controller** in Home Assistant.
+3. Press **Enroll 1W Controller**, see [Where the buttons are](#where-the-buttons-are).
 
 [Sending 1W commands](configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller) has
 the YAML, the gesture per vendor, and how to tell that it worked.
@@ -261,12 +321,13 @@ Two options are worth knowing from the start:
 
 The rest are in [Covers](configuration/cover.md), and on each platform's own page.
 
-Reflash with the updated YAML.
+Reflash with the updated YAML. A device is an entry in this YAML, so adding one later means
+flashing again.
 
 ## 5. Check it works
 
-Your devices appear in Home Assistant as native entities. Operate one — open a cover, toggle a
-light, set a radiator's target.
+Your devices appear in Home Assistant as native entities, or on your MQTT broker when the hub runs
+with `mqtt:`. Operate one — open a cover, toggle a light, set a radiator's target.
 
 What success looks like: the entity responds immediately (that is the optimistic state), the device
 itself moves or switches, and a second or two later the entity settles to what the device actually
@@ -307,6 +368,9 @@ wifi:
 logger:
   level: DEBUG
 
+ota:
+  - platform: esphome
+
 api:
 
 external_components:
@@ -336,19 +400,16 @@ cover:
     io_subtype: 0                                # from the log
 ```
 
-Home Assistant talks to the hub through `api:`, so the hub needs no MQTT. `api:` is optional: a hub
-without it builds and runs, and a system other than Home Assistant reaches it through ESPHome's
-`mqtt:` block; see [Using the hub over MQTT](mqtt.md). Without `api:` Home Assistant has no
-connection to the hub. The [hub actions](configuration/actions.md) and the remote-press events stay
-available to the device's own automations, which is how the example in that page pulls a key, pairs
-a device by its ID or renames one over MQTT.
+Home Assistant talks to the hub through `api:`. For a setup without Home Assistant, replace `api:`
+with an `mqtt:` block, as the commented one in each starter config shows;
+[Using the hub over MQTT](mqtt.md) has the rest.
 
 ## Next steps
 
 - **Group the entities** so a cover and its companion buttons appear as one device in Home
   Assistant, using ESPHome's `device_id:` — see [Tips and tricks](tips-and-tricks.md).
 - **Wire up your existing remotes** so a physical press keeps the entity's state fresh, or
-  fires a Home Assistant automation — see
+  starts an automation — see
   [Linked remotes](configuration/remotes.md#linked-remotes).
 - **Read the full reference** at [Configuration](configuration/index.md) for every option.
 - **Pick up a fix as soon as it lands.** ESPHome downloads the component from GitHub at most once a

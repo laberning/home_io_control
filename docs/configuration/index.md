@@ -91,7 +91,7 @@ home_io_control:
 Every entity platform binds an entity to one device on the hub, so they all take the same set of
 keys. Platform-specific options are documented on each platform's own page.
 
-- `name` (Required): The entity's name in Home Assistant. ESPHome's device-name idiom (`name: ""`,
+- `name` (Required): The entity's name. ESPHome's device-name idiom (`name: ""`,
   or the literal `name: None`) is supported, but an entity using it must also declare an explicit
   `id:` — otherwise the companion entity IDs below cannot be derived uniquely.
 - `home_io_control_id` (Optional): Which hub this entity attaches to. Only needed when more than
@@ -232,25 +232,41 @@ button automatically; which companion buttons a cover gets is listed under
 
 ## Working configs in this repo
 
-`config/tests/test-*.yaml` compile in CI on every commit; the board-specific configs below are
-validated with `esphome config` by hand whenever they change, so they parse correctly but are not
-individually compiled in CI. For an SX1276 or LR1121 board, start from the matching one rather than
-adapting the example above by hand.
+**Start from a starter.** Each starter in
+[config/examples/](https://github.com/laberning/home_io_control/tree/main/config/examples), listed
+below, is one complete config for one 868 MHz board and reads no other file. Copy its content
+into a new ESPHome device, as [Setting up ESPHome](../setup.md#start-from-a-starter-config)
+describes. Each starter holds the board's pins, `api:`, `ota:` and the three onboarding buttons,
+with a commented `mqtt:` block for a setup without Home Assistant. It has no devices yet:
+[Getting started](../getting-started.md) adds them.
+
+| Starter | Board and radio |
+|---|---|
+| [heltec-v2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v2.yaml) | Heltec LoRa32 V2, SX1276 |
+| [heltec-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v3.yaml) | Heltec WiFi LoRa32 V3/V3.2, SX1262 |
+| [heltec-v4-2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-2.yaml) | Heltec WiFi LoRa32 V4.2, SX1262 + GC1109 FEM, `tx_power: 1` |
+| [heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml) | Heltec WiFi LoRa32 V4.3, SX1262 + KCT8103L FEM, `tx_power: 1`. Validated on real hardware; its front end hears further than a V3 — see [Hardware](../hardware.md#recommended-board) |
+| [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml) | LilyGO T3-S3, LR1121 |
+
+The
+[example of the hub's actions over MQTT](https://github.com/laberning/home_io_control/blob/main/config/examples/mqtt-actions.yaml)
+is a package you include next to these; [Using the hub over MQTT](../mqtt.md) describes it.
+
+**The development configs are not standalone.** The other files in
+[config/](https://github.com/laberning/home_io_control/tree/main/config/) are the project's own,
+for building and testing on its boards. Each pulls its board's SPI bus and radio pin assignment
+from a package, and the first line of each says so. `config/tests/test-*.yaml` compile in CI on
+every commit; the board-specific ones below are validated with `esphome config` by hand whenever
+they change.
 
 | Config | Board and radio | What it contains |
 |---|---|---|
-| [heltec-wifi-lora-32-v2.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v2.yaml) | Heltec LoRa32 V2, SX1276 | One awning cover, Discover & Pair, and an OLED status display |
-| [heltec-wifi-lora-32-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v3.yaml) | Heltec WiFi LoRa32 V3/V3.2, SX1262 | The same without the OLED display, with the V3 pinout and TCXO settings |
-| [heltec-wifi-lora-32-v4-2.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v4-2.yaml) | Heltec WiFi LoRa32 V4.2, SX1262 + GC1109 FEM | The same, with `fem: gc1109` and a conservative `tx_power` |
-| [heltec-wifi-lora-32-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v4-3.yaml) | Heltec WiFi LoRa32 V4.3, SX1262 + KCT8103L FEM | The same, with `fem: kct8103l` and the low `tx_power` this board needs. A good starting point: the V4.3 is validated on real hardware and its front end hears further than a V3 — see [Hardware](../hardware.md#recommended-board) |
-| [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/t3s3-lr1121.yaml) | LilyGO T3-S3, LR1121 | The same, for the LR1121 |
 | [esp32c3-supermini-bridle.yaml](https://github.com/laberning/home_io_control/blob/main/config/esp32c3-supermini-bridle.yaml) | ESP32-C3 SuperMini with a radio co-processor, 2.4 GHz | A hub over a UART (`radio_type: bridle`, `bridle_band: io_2g4`) with one awning and one light |
 | [esp32c3-supermini-bridle-868.yaml](https://github.com/laberning/home_io_control/blob/main/config/esp32c3-supermini-bridle-868.yaml) | ESP32-C3 SuperMini with a radio co-processor, 868 MHz | The same on `bridle_band: io_868` |
 | [heltec-wifi-lora-32-v2-all-types.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v2-all-types.yaml) | Heltec LoRa32 V2, SX1276 | Every supported device-bound platform — cover, light, lock, switch — with dummy device IDs ready to replace, plus `discover_and_pair_button: true` |
 | [heltec-wifi-lora-32-v3-monitor.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v3-monitor.yaml) | Heltec WiFi LoRa32 V3/V3.2, SX1262 | A passive monitor: keeps the radio in RX, enables `IOHOME_FRAME_LOG`, creates no entities and no pairing button |
 
-**These files are not standalone.** Each pulls its board's SPI bus and radio pin assignment from a
-package:
+Each development config of an 868 MHz board names its package like this:
 
 ```yaml
 packages:
@@ -259,10 +275,9 @@ packages:
 
 The per-board pinouts live once in
 [config/boards/](https://github.com/laberning/home_io_control/tree/main/config/boards) —
-`heltec-v2.yaml`, `heltec-v3.yaml`, `heltec-v4-2.yaml`, `heltec-v4-3.yaml`, `t3s3.yaml`. To reuse
-one of the configs above, copy the whole `config/` directory (or at least the matching
-`config/boards/*.yaml` alongside the file you took), or replace the `packages:` line with the
-inline pin values from the worked example above.
+`heltec-v2.yaml`, `heltec-v3.yaml`, `heltec-v4-2.yaml`, `heltec-v4-3.yaml`, `t3s3.yaml`. To reuse a
+development config, copy the whole `config/` directory, or take the starter of your board and add
+what you need from the config.
 
 <!-- doxygen-subpages -->
 - [Covers](cover.md)

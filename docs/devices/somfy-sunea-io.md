@@ -59,7 +59,7 @@ For a roller-shutter variant use `io_device_type: "roller_shutter"` and drop `in
 - **Solar variants need `low_power: true`.** The Sunea itself is mains-powered, but the RS100 and
   Oximo solar motors in the same catalogue are not — see [Somfy RS100](somfy-rs100.md).
 - **A status read while the motor runs is sometimes missed.** In the reported cases the next
-  poll caught up, so the position in Home Assistant lagged by one poll (issue #196).
+  poll caught up, so the cover's position lagged by one poll (issue #196).
 - **The Rain sensor reads dry, and a wet reading is experimental.** With `rain_sensor_poll_interval:` set, the awning
   answers the limitation read and the sensor shows "off". No capture shows the awning under a rain or wind lock, so
   whether the sensor turns on in that state is unconfirmed. See

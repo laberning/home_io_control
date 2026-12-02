@@ -49,7 +49,7 @@ The keys every entity platform shares (`name`, `io_device_id`, `io_device_type`,
   heating. Experimental. Accepted on `io_model: towel_dryer` only. See the section "Central-heating
   mode sensor" below.
 - `central_heating_mode_switch` (Optional): A switch that sets the central-heating mode of a mixed towel
-  dryer from Home Assistant. Experimental: nobody has written this register yet. Accepted on
+  dryer. Experimental: nobody has written this register yet. Accepted on
   `io_model: towel_dryer` only. See the same section.
 - `occupancy_detection` (Optional): A switch for the heater's occupancy detection. Experimental, except
   on a Sauter Hekla. Accepted on a radiator or `io_model: heater_with_light` only. See the section
@@ -68,7 +68,7 @@ The keys every entity platform shares (`name`, `io_device_id`, `io_device_type`,
   duration of the last drying run started, in minutes. Experimental. Accepted on the same kind. See the
   same section.
 - `boost_duration_setting`, `drying_duration_setting` (Optional): Numbers that set the boost and the drying
-  duration from Home Assistant, in minutes. Experimental: nobody has written these registers yet. Accepted on the
+  duration, in minutes. Experimental: nobody has written these registers yet. Accepted on the
   same kind. See the section "Setting the durations" below.
 - `weather_min_temperature`, `weather_max_temperature` (Optional): Numbers for the forecast minimum and maximum
   a towel dryer's weather display shows, in whole degrees. Reported on a Thermor Allure 3 G, experimental on every
@@ -168,9 +168,9 @@ at a later poll:
   seconds later, so `heating` / `idle` follows the change without waiting a whole poll interval.
 - After a level write to a plain heater, the next status read shows the level when the heater reports
   one.
-- A mode, preset or target you set goes out a moment later, when the radio is free, and the card shows it
-  once the heater has accepted the write; until then Home Assistant shows the previous value. A target
-  the hub does not write is logged as a warning that names the reason, and the card stays as it was.
+- A mode, preset or target you set goes out a moment later, when the radio is free, and the entity shows it
+  once the heater has accepted the write; until then it shows the previous value. A target
+  the hub does not write is logged as a warning that names the reason, and the entity stays as it was.
 - A target on a radiator or a towel dryer costs one to three more reads before the write, because
   the hub first asks what the heater runs; see
   [A target set while the heater's program runs](../heating.md#a-target-set-while-the-heaters-program-runs).
@@ -198,7 +198,7 @@ generated as for the other platforms.
 | Entity | Generated for | Notes |
 |---|---|---|
 | `Window` binary sensor (`device_class: window`) | `io_device_type: "electrical_heater"` with `io_subtype: 1`, without `io_model: towel_dryer` | The heater's own window sensor. Reported to work on an AGILIA IO and on a Sauter Hekla (issue #222) |
-| `Open Window Detection` switch | The same entries | Experimental, disabled by default. The setting is read on every poll, so a change made at the heater's panel or in the vendor app appears at the next poll (issue #222). A poll that misses the setting keeps the switch as it was. A change from Home Assistant shows a moment after the command, once the heater has accepted it and the hub has read the setting back |
+| `Open Window Detection` switch | The same entries | Experimental, disabled by default. The setting is read on every poll, so a change made at the heater's panel or in the vendor app appears at the next poll (issue #222). A poll that misses the setting keeps the switch as it was. A change made with the switch shows a moment after the command, once the heater has accepted it and the hub has read the setting back |
 | Night light | An entry with a `night_light:` block | See the section "Heaters with a night light" below |
 | `Heating level` text sensor | An entry with a `heating_level:` block, on a plain electrical heater or a towel dryer | See the section "Heating level sensor" below |
 | Central heating mode binary sensor, central heating mode switch | An entry with a `central_heating_mode:` or `central_heating_mode_switch:` block | Experimental. See the section "Central-heating mode sensor and switch" below |
@@ -247,10 +247,10 @@ on a Hekla (issue #222).
   Cozytouch app: 33 % is 1000, 66 % is 2000 and 100 % is 10000, evenly spaced in between (issue
   #222). Most of the visible change happens below 2000, so it takes two thirds of the slider. The
   [Sauter Hekla](../devices/sauter-hekla.md) page lists the levels its panel offers and what is known
-  about the values in between. Switching on at the brightness Home Assistant already shows sends only
+  about the values in between. Switching on at the brightness the light already shows sends only
   the on command.
 - Each poll reads the light's state and brightness after the heater's own registers, so a light
-  switched from the Cozytouch app or at the heater shows in Home Assistant at the next poll. A
+  switched from the Cozytouch app or at the heater shows at the next poll. A
   heater that has no night light answers these reads empty; the rest of its poll still counts as
   good.
 - The light changes at once: `default_transition_length` is 0 s, because each step of a fade would
@@ -339,7 +339,7 @@ sensor, once per poll for both. Declare it next to the sensor or alone. The same
 ## Occupancy detection
 
 Some electric heaters notice when someone is in the room and lower their temperature while the room is
-empty. Two optional blocks show that in Home Assistant: a switch that turns the detection on or off,
+empty. Two optional blocks show that: a switch that turns the detection on or off,
 and a binary sensor that is on while the heater sees someone. Both are confirmed on a Sauter Hekla
 ([issue #222](https://github.com/laberning/home_io_control/issues/222)): with the detection on, the Hekla goes
 to its comfort temperature when it sees someone and back to eco a few minutes after it sees no one.
@@ -420,13 +420,13 @@ climate:
 
 > [!NOTE]
 > Experimental. The register's meaning rests on the reports in issue #263, which read it in an empty room. A read of
-> `1` while someone is in the room, from Home Assistant, is not reported yet. Please report your dryer's result.
+> `1` while someone is in the room is not reported yet. Please report your dryer's result.
 
 ## Energy sensor
 
 Many electric heaters count the energy they have used, in whole kilowatt-hours, and show the total on
-their display. The optional `energy:` block shows that counter in Home Assistant, so the heater
-appears in the energy dashboard. The total matches the display of two Sauter Tahual radiators
+their display. The optional `energy:` block shows that counter as a sensor, so in Home Assistant the
+heater appears in the energy dashboard. The total matches the display of two Sauter Tahual radiators
 ([pull request 238](https://github.com/laberning/home_io_control/pull/238), corpus capture
 `sauter_tahual_probe_energy_register`), reads correctly on three Sauter Hekla heaters
 ([issue #222](https://github.com/laberning/home_io_control/issues/222)), and matches the display of two
@@ -472,7 +472,7 @@ climate:
 
 A towel dryer runs a boost or a drying run for the time set on its panel (a boost of up to an hour, a drying run of
 up to two hours). Three optional sensors show the
-times in Home Assistant, all in minutes.
+times, all in minutes.
 
 ```yaml
 climate:
@@ -492,7 +492,7 @@ climate:
 
 - **`remaining_time:`** shows the minutes left of the run in progress: the boost's while a boost runs,
   rounded up to the minute, and the drying run's while drying runs. It shows 0 while neither runs. Right
-  after you start or end a run from Home Assistant it has no value until the next poll, about 45 seconds
+  after you start or end a run from the hub it has no value until the next poll, about 45 seconds
   later, so the time left of an earlier run never shows as the new one's. The dryer reports the two in separate registers, so the hub reads the one that matches
   its temporary state, only while a run is on: an idle dryer costs no extra read. The sensor follows
   the poll, so the time left moves in steps of the `status_poll_interval`. With the default of 5 minutes
@@ -508,7 +508,7 @@ climate:
   accepted on `io_model: towel_dryer` only, and rejected on every other device and on an entry without
   `io_device_type`. A dryer that answers a read without a value leaves that sensor without a state; the
   hub logs that once and stops asking for the register until the next boot.
-- The sensors only show the times. A boost or drying run started from Home Assistant lasts as long as the
+- The sensors only show the times. A boost or drying run started from the hub lasts as long as the
   duration the dryer holds; the numbers in the next section set it.
 
 > [!NOTE]
@@ -565,9 +565,9 @@ climate:
 To test a dryer, in this order:
 
 1. Note the value a number shows and what the panel shows for that duration.
-2. Set another value in Home Assistant and look at the log for the line that says the write was acknowledged,
+2. Set another value with the number and look at the log for the line that says the write was acknowledged,
    and at the value the number shows afterwards.
-3. Check whether the panel shows the new duration, and start a boost or a drying run from Home Assistant: does it
+3. Check whether the panel shows the new duration, and start a boost or a drying run from the hub: does it
    last as long as the value you set?
 4. Set the old value again.
 
@@ -582,7 +582,7 @@ Report the model, the value you set, what the log said and what the panel and th
 > shows no state for them. Please report your dryer's model and what its display did.
 
 Some towel dryers show a small weather block on their display: the day's lowest and highest temperature and one
-weather icon. Their vendor's bridge fills it. Three optional entities let Home Assistant fill it instead, from any
+weather icon. Their vendor's bridge fills it. Three optional entities let you fill it instead, from any
 forecast you choose.
 
 ```yaml
@@ -624,7 +624,7 @@ climate:
   stops asking until the next boot. See
   [Readings that repeat the previous answer](#readings-that-repeat-the-previous-answer).
 - **A running vendor bridge overwrites the values.** The bridge writes its own forecast about every three hours, and
-  after a change of location in its app. The bridge's next send replaces whatever Home Assistant wrote, and the
+  after a change of location in its app. The bridge's next send replaces whatever the hub wrote, and the
   entities show the bridge's values at the next poll. The entities are most useful without the bridge,
   or for a forecast the bridge does not have.
 - The entities take every [number](https://esphome.io/components/number/) or
@@ -711,6 +711,8 @@ climate:
     io_model: towel_dryer
     sync_clock: true
 ```
+
+Without Home Assistant, use `platform: sntp` in place of `homeassistant`.
 
 > [!WARNING]
 > The heater gets the local time of the `time:` entry, so its `timezone:` decides what the heater shows and when its

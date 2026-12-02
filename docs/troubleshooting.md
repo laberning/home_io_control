@@ -11,14 +11,44 @@ Indexed by what you see, not by which subsystem is responsible.
 | Scan Paired Devices does not list a device you expect | [A device is missing from the scan](#a-device-is-missing-from-the-scan) |
 | Pairing succeeded, but the device will not move | [Pairing succeeds but nothing moves](#pairing-succeeds-but-nothing-moves) |
 | The cover shows no position, or a stale one | [Position is unknown or state is stale](#position-is-unknown-or-state-is-stale) |
-| Commands from Home Assistant arrive late, or several at once | [Commands arrive late or in bursts](#commands-arrive-late-or-in-bursts) |
+| Commands to the hub arrive late, or several at once | [Commands arrive late or in bursts](#commands-arrive-late-or-in-bursts) |
 | `stop` does nothing while the device is moving | [Commands are ignored mid-motion](#commands-are-ignored-mid-motion) |
 | A 1W button press does nothing | [1W commands do nothing](#1w-commands-do-nothing) |
 | The log says `home_io_control is marked FAILED`, `Radio setup failed:`, `Radio failed after setup:` or `Radio stopped responding:`, or an Active Issue sensor shows `RADIO_STOPPED_RESPONDING` | [The radio does not start](#the-radio-does-not-start) |
 | The boot log shows `XOSC_START_ERR` on an SX1262 board, or `HF_XOSC_START_ERR` on an LR1121 board | [`XOSC_START_ERR` at boot](#xosc_start_err-at-boot) |
 | A 2.4 GHz hub says `the co-processor never answered`, `the co-processor speaks Bridle`, `link_in_use` or `messages arrive faster`, or the log names a Wi-Fi channel close to an io channel | [The co-processor does not start or does not answer](#the-co-processor-does-not-start-or-does-not-answer) |
+| The first build of a new config stops with an error about Git, a secret, a file it cannot read or an option | [The first build fails](#the-first-build-fails) |
 | The hub resets, or works differently on another USB port or cable | [Random resets or an unreliable link on USB power](#random-resets-or-an-unreliable-link-on-usb-power) |
 | Pairing works some of the time, or the link is unreliable | [A tuning plan](#a-tuning-plan) |
+
+## The first build fails
+
+The build stops before it compiles anything, with one of these messages. Each one is about the
+files you own, not about the radio. [Setting up ESPHome](setup.md) describes the two files.
+
+- **`git is not installed`.** ESPHome downloads this component from GitHub and needs Git for it.
+  This happens only on macOS and Linux, with the ESPHome desktop app or the command line: both use
+  the Git installed on your computer, and there is none. Install [Git](https://git-scm.com/downloads)
+  and build again. Restart the desktop app first, because it looks for Git only when it starts.
+- **`Secret 'wifi_ssid' not defined`** (or another name). The device YAML reads a value with
+  `!secret`, and your `secrets.yaml` has no line with that name. Add the line. The names a
+  starter config reads are listed in
+  [secrets.yaml.example](https://github.com/laberning/home_io_control/blob/main/config/examples/secrets.yaml.example),
+  and `secrets.yaml` must sit in the same folder as the device YAML.
+- **`Duplicate key "wifi_ssid"`** (or another name) in `secrets.yaml`. A name appears twice in the
+  file, often because ESPHome's web interface had already written the Wi-Fi lines. Delete one of the
+  two lines.
+- **`Error reading file`** followed by a path that ends in `common/base.yaml` or another file name.
+  The config you copied reads a file you do not have. Some configs from forums or from an AI
+  assistant read files that exist only on their author's computer. This repository has no
+  `common/base.yaml`. Start again from the starter config of your board, which reads no other file.
+  If the path ends in `secrets.yaml`, ESPHome found no secrets file next to the device YAML: create
+  it there.
+- **`[...] is an invalid option`** for an option that the documentation names. ESPHome downloads
+  the component at most once a day, so its copy can be older than the page you read. Add
+  `refresh: always` to the `external_components:` entry and build again. The last section of
+  [Getting started](getting-started.md) shows the line. Remove it afterwards, because with it every
+  build waits for the download.
 
 ## The device is never found
 
@@ -124,7 +154,7 @@ Pairing reported `paired`, the entity exists, and commands do nothing.
   traffic the hub hears, such as a move from a VELUX pad (issue #207) or a window its rain sensor
   closed, set `status_refresh_interval` on the cover so the hub reads it at rest — see
   [Refreshing the status at rest](configuration/cover.md#refreshing-the-status-at-rest).
-- **If a wall remote moves the device and Home Assistant does not notice**, the hub is not
+- **If a wall remote moves the device and the entity does not follow**, the hub is not
   listening for that remote. Add it to `linked_remotes:` — see
   [Linked remotes](configuration/remotes.md#linked-remotes).
 - **If a linked remote's press is sometimes not noticed**, it probably arrived while the hub was
@@ -134,7 +164,7 @@ Pairing reported `paired`, the entity exists, and commands do nothing.
 
 ## Commands arrive late or in bursts
 
-A command from Home Assistant reaches the hub late, or several identical commands arrive within a
+A command reaches the hub late, or several identical commands arrive within a
 few milliseconds: the log shows the same line, such as `optimistic stop`, several times in a row.
 The usual cause is the ESP32's Wi-Fi power saving holding back network traffic, not the radio. Turn
 it off in your YAML:
@@ -357,7 +387,7 @@ you connected to the log after the boot.
   at the chip, its wiring or its power. The component is not marked failed in that case, but
   nothing the radio does works any more. When it happens the log also shows a one-time
   `Radio stopped responding: <reason>; reboot the board` error, and the component sets ESPHome's
-  warning status, which makes a configured `status_led` blink. In Home Assistant, every device's
+  warning status, which makes a configured `status_led` blink. Every device's
   Active Issue sensor shows `RADIO_STOPPED_RESPONDING` until the board is rebooted. Use the same
   table, and reset the board.
 

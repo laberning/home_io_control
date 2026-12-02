@@ -3191,6 +3191,38 @@ def a_generated_entity_without_an_mqtt_part_or_first_state_is_reported_by_kind_a
         raise AssertionError("a generated binary sensor without its first state was accepted")
 
 
+STARTER_SOURCE_LINE = "  - source: github://laberning/home_io_control\n"
+
+
+@case()
+def every_starter_config_validates_with_the_example_secrets_against_the_working_tree():
+    """Each starter in config/examples/, copied next to the example secrets with its GitHub source swapped for this
+    tree's `components/`, passes `esphome config`. The swap is the only difference from the file a newcomer copies, so
+    a starter that stops validating (a renamed key, a new required key, a secret the example file lacks) fails here."""
+    import shutil
+    import tempfile
+
+    starters = sorted(path for path in (REPO / "config" / "examples").glob("*.yaml") if path.name != "mqtt-actions.yaml")
+    assert len(starters) == 5, f"expected one starter per 868 MHz SPI board package, found {[p.name for p in starters]}"
+    local_source = f"  - source:\n      type: local\n      path: {COMPONENT_DIR.parent}\n"
+    for starter in starters:
+        text = starter.read_text(encoding="utf-8")
+        assert STARTER_SOURCE_LINE in text, f"{starter.name}: no GitHub component source to swap"
+        with tempfile.TemporaryDirectory() as workdir:
+            (Path(workdir) / starter.name).write_text(text.replace(STARTER_SOURCE_LINE, local_source), encoding="utf-8")
+            shutil.copy(REPO / "config" / "examples" / "secrets.yaml.example", Path(workdir) / "secrets.yaml")
+            result = subprocess.run(
+                [sys.executable, "-m", "esphome", "config", starter.name],
+                capture_output=True,
+                text=True,
+                cwd=workdir,
+                timeout=300,
+                check=False,
+            )
+        output = result.stdout + result.stderr
+        assert result.returncode == 0 and "Configuration is valid!" in output, f"{starter.name}:\n{output[-2000:]}"
+
+
 # =============================================================================================
 # Fixture cases
 @case()

@@ -3,7 +3,7 @@
 
 The Freebox Delta is an internet box from Free with a built-in IO-Homecontrol home-automation hub.
 It works as a key source: the hub obtains the installation's key from it, and the devices stay
-shared between Home Assistant and the Freebox app. One installation is confirmed on an SX1276
+shared between the hub and the Freebox app. One installation is confirmed on an SX1276
 board in issue #215.
 
 ## What works

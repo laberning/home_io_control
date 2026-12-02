@@ -32,7 +32,7 @@ its own, so you open its pairing window from that transmitter, then run Discover
 
 1. Power down any other shutters that share the transmitter, so only one motor reacts.
 2. Hold **PROG** on the BHz transmitter and **let go at the first jog** of the motor.
-3. Press **Discover & Pair** in Home Assistant straight away.
+3. Press **Discover & Pair** straight away.
 
 This is the route that paired the first motor. Holding PROG past the first jog can remove the
 transmitter from the motor instead. Give each attempt one PROG press.
@@ -45,7 +45,7 @@ transmitter:
 1. Hold **UP + DOWN** until the motor does its first back-and-forth jog, then release.
 2. Straight away, hold **UP + DOWN + FAVORITE (My)** until the second jog, then release.
 3. Straight away, hold **PROG** on the back of the transmitter until the third jog, then release.
-4. Press **Discover & Pair** in Home Assistant immediately.
+4. Press **Discover & Pair** immediately.
 
 Try route 1 first. The same user paired a motor with route 1 alone, so the first two steps of
 route 2 may not be needed, and nobody has compared the two on the same motor yet. If route 1 finds

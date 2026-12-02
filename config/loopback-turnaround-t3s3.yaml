@@ -1,3 +1,4 @@
+# Development config of this project, not standalone (it needs files of this repository). To start your own hub, copy a starter from config/examples/.
 ## Radio Turnaround Test — T3-S3 (LR1121) TX→RX
 ## Transmits a trigger frame, then immediately switches to RX and waits for a reply.
 ## Tests whether LR1121 receives correctly after a TX operation (tight turnaround).

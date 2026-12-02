@@ -36,9 +36,11 @@ identity, plus one entity per device.
 
 ## Getting it working
 
-From a board in hand to a moving blind, and the ways of getting a device onto the hub.
+From a board in hand to a moving blind, and the ways of getting a device onto the hub. New to
+ESPHome? Start with [Setting up ESPHome](setup.md).
 
 <!-- doxygen-subpages -->
+- [Setting up ESPHome](setup.md)
 - [Getting started](getting-started.md)
 - [Hardware for 868 MHz](hardware.md)
 - [Controlling 2.4 GHz devices](2-4-ghz.md)

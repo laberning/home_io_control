@@ -9,7 +9,7 @@
 > level are all useful.
 
 Exterior heating (node type 21, `exterior_heating`) is a heater with a heat level rather than a
-setpoint. It appears in Home Assistant as a fan: on or off, and a speed from 1 to 100 % that is the
+setpoint. It appears as a fan: on or off, and a speed from 1 to 100 % that is the
 heat level. Subtype 58 is on/off, so its fan has no speed. Every exterior heater is sent the main
 parameter only, without a functional-parameter block, which is valid on any device.
 

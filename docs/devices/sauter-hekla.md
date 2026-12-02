@@ -76,7 +76,7 @@ described in [Occupancy detection](../configuration/climate.md#occupancy-detecti
 - **A change made in the Cozytouch app shows at the next poll**, every `status_poll_interval`, or
   shortly after the hub hears the Cozytouch command the heater. A change made on the heater's panel
   shows at the next poll.
-- **A change made in Home Assistant reaches the Cozytouch app late.** The app shows it the next time
+- **A change made through the hub reaches the Cozytouch app late.** The app shows it the next time
   the Cozytouch reads the heater, which can take tens of minutes; the hub cannot change that
   (issue #222).
 - **The panel has four brightness levels.** It writes 100, 1000, 2000 and 10000 to the brightness

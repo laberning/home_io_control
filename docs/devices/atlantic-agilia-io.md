@@ -14,11 +14,11 @@ platform; see [Heating and climate](../configuration/climate.md) for every optio
 | Target temperature | ✅ Confirmed — the display follows, and the hub reads the value back |
 | Off, Heat, Auto and the `Program` preset | ✅ Confirmed — the display follows, and the hub reads the mode back |
 | Room temperature | ✅ Confirmed |
-| Heating / idle | ✅ Confirmed; follows a change from Home Assistant at the poll 45 seconds later, other changes at the regular poll (every 5 minutes by default) |
+| Heating / idle | ✅ Confirmed; follows a change from the hub at the poll 45 seconds later, other changes at the regular poll (every 5 minutes by default) |
 | Maximum setpoint | ✅ Confirmed — the radiator reports 28.0 °C |
 | `Window` sensor | ✅ Confirmed — turns on when a window near the radiator is opened |
 | Target set in `auto` | ⚠️ Experimental: the registers it uses have not been read or written on an AGILIA IO yet. A target is the comfort temperature in a comfort period and a temporary override in an eco period; a radiator without the registers keeps writing the comfort temperature |
-| `Open Window Detection` switch | ⚠️ Reads back the radiator's setting; switching detection off from Home Assistant is not tested yet |
+| `Open Window Detection` switch | ⚠️ Reads back the radiator's setting; switching detection off is not tested yet |
 | Occupancy detection (`occupancy_detection:` switch, `occupancy:` sensor) | ⚠️ Experimental: not tested on an AGILIA IO; a Sauter Hekla answers the registers ([Occupancy detection](../configuration/climate.md#occupancy-detection)) |
 | Energy total (`energy:` sensor) | ⚠️ Experimental: not tested on an AGILIA IO; a Sauter Tahual's total equals its display ([Energy sensor](../configuration/climate.md#energy-sensor)) |
 
@@ -61,7 +61,7 @@ Pair one radiator at a time. The menus are in French.
 2. Scroll down to **Paramètres** and press the round button.
 3. Choose **Connectivité** and press the round button.
 4. Choose **Connexion** and press the round button. The radiator shows an hourglass while it waits.
-5. In Home Assistant, press **Discover & Pair** on the hub.
+5. Press **Discover & Pair** on the hub ([Where the buttons are](../getting-started.md#where-the-buttons-are)).
 
 The pairing takes a few seconds, or about 15 seconds when the hub has to fall back to a roll-call to
 find the heater. The radiator then reports that the device was added ("Appareil ajouté avec
@@ -116,7 +116,7 @@ the AGILIA IO and is set up like it; see [Thermor EMOTION 3 H](thermor-emotion-3
 ## Known quirks
 
 - **Heating / idle trails the radiator.** The hub reads the regulator when it polls: 45 seconds after
-  a change from Home Assistant, and every `status_poll_interval` otherwise. A change made at the
+  a change from the hub, and every `status_poll_interval` otherwise. A change made at the
   radiator, or a failed poll, can leave the card behind until the next poll.
 - **A radiator far from the hub misses some replies.** A radiator received at about -60 dBm lost
   several replies to the hub's challenge answer, so its Unconfirmed Exchanges counter rose and a

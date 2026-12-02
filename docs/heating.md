@@ -4,7 +4,9 @@
 This page says what the Home Assistant card of each heater offers and what each choice does on the
 heater. To write the YAML entry, see [Heating and climate](configuration/climate.md) and
 [Water heaters](configuration/water-heater.md). For one product's pairing, quirks and evidence, see its
-page under [Supported devices](supported-devices.md).
+page under [Supported devices](supported-devices.md). Over MQTT, a climate entity has the same
+modes and presets under the same names; a water heater entity has no MQTT part
+([Using the hub over MQTT](mqtt.md#adding-mqtt)).
 
 Read the rules once, then find your heater in the table "What each heater kind offers" and read the
 section of its kind. Two things that several kinds share have sections of their own after the kinds: a
@@ -56,15 +58,15 @@ program, is a separate sensor (section "The level a heater applies" below).
   Until that first read succeeds, the card shows the mode, target or preset you last sent that the heater
   accepted.
 - **A climate mode, preset or target, a heater setting, the night light or any water heater control**
-  that you change in Home Assistant goes out a moment later, when the radio is free, and shows once the
-  heater has accepted it. Until then Home Assistant shows the previous value.
-- **A change made outside Home Assistant**, on the heater's panel or in the vendor's app, shows at the
+  that you change goes out a moment later, when the radio is free, and shows once the
+  heater has accepted it. Until then the entity shows the previous value.
+- **A change made outside the hub**, on the heater's panel or in the vendor's app, shows at the
   next poll. The poll interval is the entry's
   [`status_poll_interval`](configuration/climate.md#polling-and-read-back).
 - **`heating`, `idle` and `off`** under the mode are the heater's own report: `heating` while its
   regulator or element runs, `idle` while it does not, `off` while the mode is off. A room-temperature
   sensor fault leaves the room temperature empty.
-- **A heater that reports nothing** shows the mode or preset last sent from Home Assistant, and `off`
+- **A heater that reports nothing** shows the mode or preset last sent from the hub, and `off`
   after a restart until the first command. A change made at the heater or in the vendor's app does
   not show. The [Thermor pilot-wire interface](devices/thermor-pilot-wire-interface.md) is such a
   heater (issue #228).
@@ -123,7 +125,7 @@ The display words below are the AGILIA IO's, from its
 - Select `Program` or `Auto` to switch between the two automatic modes. Selecting `auto` on the card
   starts AUTO. `heat` or `off` leaves both.
 - A radiator whose setpoint comes from another controller reports a mode of its own, which the card
-  shows as `heat`. Home Assistant cannot select it.
+  shows as `heat`. That mode cannot be selected.
 - The target runs from 7.0 °C to the radiator's own maximum (28.0 °C until it reports one) in steps
   of 0.5 °C. The [setpoint range](configuration/climate.md#setpoint-range-of-a-radiator-or-towel-dryer)
   explains the band below 12 °C.
@@ -210,7 +212,7 @@ that wire carries.
   one, so its card does not offer it. All five presets and `off` are confirmed on the heater's
   display behind a [Thermor Interface Cozytouch](devices/thermor-pilot-wire-interface.md)
   (issue #228), whose page lists what the display shows for each. The interface reports no level, so
-  the card shows what Home Assistant last sent.
+  the card shows what the hub last sent.
 - **A level heater without `io_model:`** keeps the `boost` preset. Boost is untested, and no heater
   that reports its level back has been seen. One that reports `secured` shows `heat` with no preset
   on the card and `secured` on the `heating_level:` sensor.
@@ -314,9 +316,9 @@ program. *Dérogation* is the French word for such an exception, which is where 
   card shows what these reads found. Presets and mode changes are sent without a read.
 - **If the heater does not answer these reads**, a towel dryer in its program gives no comfort or
   eco level, or a radiator's values fit neither period (a temperature in force above the comfort
-  temperature), the hub changes nothing and logs a warning with the device id. The target in Home
-  Assistant stays the previous one, although an open card can show your value until you open it
-  again. Set the target again when the heater is in range. The hub never falls back to the comfort
+  temperature), the hub changes nothing and logs a warning with the device id. The entity's
+  target stays the previous one, although an open Home Assistant card can show your value until
+  you open it again. Set the target again when the heater is in range. The hub never falls back to the comfort
   temperature here, because that would change the program for good.
 - **A heater that does not hold the register** answers the temperature-in-force read without a
   value. The hub then stops asking until the next restart, the card's target stays the comfort
@@ -335,9 +337,9 @@ program. *Dérogation* is the French word for such an exception, which is where 
   end it.
 
 To change a program's comfort temperature, select `heat`, set the target there and select `auto`
-again, or change it on the heater. The weekly program itself is edited on the heater; Home Assistant
-cannot change it. To schedule from Home Assistant instead, use `heat` and change the target or the
-mode from an automation.
+again, or change it on the heater. The weekly program itself is edited on the heater; the hub
+cannot change it. To schedule from your home automation system instead, use `heat` and change the
+target or the mode from an automation.
 
 The rule and the reasons for it are recorded in
 [ADR 0092](adr/0092-a-target-set-in-auto-is-a-temporary-override.md).

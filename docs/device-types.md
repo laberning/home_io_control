@@ -3,7 +3,7 @@
 
 The names and numbers this component uses for IO-Homecontrol device types, their subtypes and the
 manufacturers: what `io_device_type`, `io_subtype`, `io_model` and `manufacturer` accept, and what
-each type becomes in Home Assistant. For which products have been run on real hardware, see
+entity each type becomes. For which products have been run on real hardware, see
 [Supported devices](supported-devices.md).
 
 ## Named device types
@@ -31,7 +31,7 @@ A device type not in this table can still be declared as a raw hex ID, in either
 `io_device_type: 0x14` or `linked_remotes: ["class:0x14"]`. Named and raw-hex entries can be mixed
 freely within the same `linked_remotes` list.
 
-**Finding your device's type:** the surest way is to pair it through Home Assistant and check the
+**Finding your device's type:** the surest way is to pair it with Discover & Pair and check the
 "Last Pairing Result" diagnostic sensor — its `type=` field reports the device's actual type name,
 e.g. `type=vertical_exterior_awning`. If you already know what the device is (say, a Somfy awning), use the matching
 name from the table above.

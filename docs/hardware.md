@@ -17,9 +17,9 @@ Reasons why it is the easiest first build:
 
 - It is the board this project is developed and tested on most, so support is well tested.
 - It is widely stocked and inexpensive.
-- The on-board OLED gives you a status display without extra wiring. The V3 example config has no
-  display block; the
-  [V2 example](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v2.yaml)
+- The on-board OLED gives you a status display without extra wiring. The V3 starter config has no
+  display block; the project's own
+  [V2 development config](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v2.yaml)
   has one you can adapt to the V3's pins, including the pin that switches the display's supply (Vext).
 - You can get a nice case for it, which makes the whole device look very clean.
 
@@ -52,8 +52,8 @@ the V3.
 IO-Homecontrol hardware, and its front-end module gives it noticeably better receive sensitivity
 than the V3 — a measured 25 dB of extra gain, which is what you want if the device you are
 controlling is far away or behind a wall. Start from
-[heltec-wifi-lora-32-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v4-3.yaml),
-which brings in the board package for you.
+[its starter config](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml),
+which holds the whole pin block.
 
 The V3 stays the recommendation for a first build for one reason: that same front-end module also
 amplifies transmission, so `tx_power` on a V4.3 means something different from `tx_power`
@@ -70,14 +70,14 @@ bus and for the `home_io_control:` block.
 These boards have run against real IO-Homecontrol devices here. The Heltec V2, V3, V4.3 and the
 LilyGO T3-S3 LR1121 are the boards the project is developed on.
 
-| Board | Radio | `spi:` pins | `home_io_control:` pins | Settings and example config |
+| Board | Radio | `spi:` pins | `home_io_control:` pins | Settings and starter config |
 |-------|-------|-------------|-------------------------|-----------------------------|
-| Heltec WiFi LoRa32 v2 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 14`, `dio0_pin: 26` | [heltec-wifi-lora-32-v2.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v2.yaml), a cover example with OLED status display |
-| Heltec WiFi LoRa32 V3 / V3.2 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`. [heltec-wifi-lora-32-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v3.yaml), a cover example |
+| Heltec WiFi LoRa32 v2 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 14`, `dio0_pin: 26` | Starter: [heltec-v2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v2.yaml) |
+| Heltec WiFi LoRa32 V3 / V3.2 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`. Starter: [heltec-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v3.yaml) |
 | Heltec Wireless Stick Lite V3.1 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`. Same pins as the V3 |
-| Heltec WiFi LoRa32 V4.3 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`, `fem: kct8103l` and the FEM pins; also covers the `heltec_v4_r8` variant. [heltec-wifi-lora-32-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v4-3.yaml) |
+| Heltec WiFi LoRa32 V4.3 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`, `fem: kct8103l` and the FEM pins; also covers the `heltec_v4_r8` variant. Starter: [heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml) |
 | LilyGO T3-S3 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 6`, `miso_pin: 3` | `cs_pin: 7`, `rst_pin: 8`, `dio0_pin: 9` | |
-| LilyGO T3-S3 LR1121 | LR1121 | `clk_pin: 5`, `mosi_pin: 6`, `miso_pin: 3` | `cs_pin: 7`, `rst_pin: 8`, `dio1_pin: 36`, `busy_pin: 34` | `tcxo_voltage: 3_0V`; `dio1_pin` carries the LR1121's DIO9 interrupt line. The same silkscreen and form factor as the other T3-S3 boards, with a different radio chip. [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/t3s3-lr1121.yaml) |
+| LilyGO T3-S3 LR1121 | LR1121 | `clk_pin: 5`, `mosi_pin: 6`, `miso_pin: 3` | `cs_pin: 7`, `rst_pin: 8`, `dio1_pin: 36`, `busy_pin: 34` | `tcxo_voltage: 3_0V`; `dio1_pin` carries the LR1121's DIO9 interrupt line. The same silkscreen and form factor as the other T3-S3 boards, with a different radio chip. Starter: [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml) |
 
 ### Boards reported by users
 
@@ -85,7 +85,7 @@ Someone running the board says it works. It has not been tested here.
 
 | Board | Radio | `spi:` pins | `home_io_control:` pins | Settings | Report |
 |-------|-------|-------------|-------------------------|----------|--------|
-| Heltec WiFi LoRa32 V4.2 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`, `fem: gc1109` and the FEM pins. [heltec-wifi-lora-32-v4-2.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v4-2.yaml) | 1W only: a VELUX FSC solar pleated blind (issue #74) |
+| Heltec WiFi LoRa32 V4.2 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`, `fem: gc1109` and the FEM pins. Starter: [heltec-v4-2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-2.yaml) | 1W only: a VELUX FSC solar pleated blind (issue #74) |
 | Heemol LoRa V3 (a Heltec V3 clone, ESP32-S3) | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`. Same pins as the Heltec V3 | Two Sauter Alutu towel dryers, two-way (issue #262); a Somfy RS100 IO roller shutter, two-way (issue #274). See the notes below |
 | Heltec Wireless Paper V1.2 | SX1262 | Not reported | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V` | 1W only: two VELUX roof windows (issue #249) |
 | LilyGO T-ETH-Elite (ESP32-S3) + LoRa shield SX1276 | SX1276 | `clk_pin: 10`, `mosi_pin: 11`, `miso_pin: 9` | `cs_pin: 40`, `rst_pin: 46`, `dio0_pin: 8` | See the notes below | Key extraction from a VELUX KLF 200 (issue #195) |
@@ -149,15 +149,16 @@ GPIO5 (`clk_pin` on the classic-ESP32 boards above) and GPIO3 (`miso_pin` on the
 boards) are hardware strapping pins. ESPHome refuses to reuse a strapping pin as a plain GPIO
 unless `ignore_strapping_warning: true` is set on that pin's expanded schema, e.g.
 `clk_pin: {number: 5, ignore_strapping_warning: true}` — see
-[heltec-wifi-lora-32-v2.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v2.yaml)
-or [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/t3s3-lr1121.yaml)
+the [V2 starter](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v2.yaml)
+or the [T3-S3 starter](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml)
 for the pattern.
 
-The `config/*.yaml` files linked in the table are **not standalone**: each pulls its board's `spi:`
-bus and radio pins from a package under
-[config/boards/](https://github.com/laberning/home_io_control/tree/main/config/boards). To reuse
-one, copy the matching `config/boards/*.yaml` alongside it or inline the pins from the table above
-— see [Working configs in this repo](configuration/index.md#working-configs-in-this-repo).
+The starters in
+[config/examples/](https://github.com/laberning/home_io_control/tree/main/config/examples) are
+standalone: each is one file with its board's pins, and you copy it as it is. The other
+`config/*.yaml` files are the project's development configs and need the board packages in
+[config/boards/](https://github.com/laberning/home_io_control/tree/main/config/boards) next to them;
+see [Working configs in this repo](configuration/index.md#working-configs-in-this-repo).
 
 ## Radio pin requirements
 
@@ -199,7 +200,7 @@ only there, and a V4.3 also looks much like a V3. A wrong pick gives no error: a
 the V3 pin block boots normally, but its front-end module is never switched, so it sends and
 listens through an unpowered amplifier. Replies go missing and listen-before-talk reads the channel
 as busy (issue #196). On a V4.3, use
-[heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/boards/heltec-v4-3.yaml)
+[the V4.3 starter](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml)
 as it is.
 
 **Radiated power: keep `tx_power: 1` on a V4 board.** Each FEM's PA turns `tx_power` into much more
@@ -207,8 +208,8 @@ antenna-port power than a bare SX1262 would produce — roughly +11 dB (GC1109) 
 at low drive, uncertain by several dB without a real measurement; roughly +14 dB (XY16P35), from
 LilyGO's own measured figures, a sparser but more directly-measured evidence base than the other
 two.
-[heltec-v4-2.yaml](https://github.com/laberning/home_io_control/blob/main/config/boards/heltec-v4-2.yaml)
-and [heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/boards/heltec-v4-3.yaml)
+[The V4.2 starter](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-2.yaml)
+and [the V4.3 starter](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml)
 ship `tx_power: 1`, not the SX1262 default of `17`. Raising it without a spectrum analyser risks
 exceeding your region's 868 MHz SRD limit, whatever your radio range. The driver logs its own
 estimate (and uncertainty) at boot and repeats it in the config dump that `esphome logs` requests

@@ -32,6 +32,40 @@ roof window from FHEM over MQTT ([issue #272](https://github.com/laberning/home_
 openHAB and ioBroker are not tried yet. The water heater entity is the one entity that is not on the
 broker: [Adding MQTT](mqtt.md#adding-mqtt) says what that means.
 
+## Do I download or clone the repository?
+
+No. ESPHome downloads the component from GitHub itself when you build, because your config contains
+`- source: github://laberning/home_io_control`. You write one device YAML and one
+`secrets.yaml`; [Setting up ESPHome](setup.md) says where they are and gives a starter config for
+each board. The repository's own `config/` folder holds the developer's working files, which need
+files next to them that you do not have.
+
+## Do I need to install Git?
+
+Only on macOS or Linux, and only with the ESPHome desktop app or the `esphome` command line.
+ESPHome downloads this component from GitHub with [Git](https://git-scm.com/downloads), and on
+these systems both use the Git installed on your computer. Install Git before your first build.
+The desktop app looks for Git only when it starts, and shows a notification when it finds none,
+so restart it after you install Git. The ESPHome app in Home Assistant OS, ESPHome's Docker
+container and the desktop app on Windows bring their own Git.
+Without Git the build stops with `git is not installed`; see
+[The first build fails](troubleshooting.md#the-first-build-fails).
+
+## A guide tells me to use files that are not in the repository. What now?
+
+Use the starter config of your board from
+[config/examples/](https://github.com/laberning/home_io_control/tree/main/config/examples). A file
+such as `common/base.yaml` is not part of this project: it comes from someone else's own layout,
+or an AI assistant invented it. If a build stops with `Error reading file`, see
+[The first build fails](troubleshooting.md#the-first-build-fails).
+
+## Is my change overwritten when ESPHome refreshes the component?
+
+Not your device YAML: ESPHome never touches it. The refresh replaces only its own downloaded copy
+of the component, at most once a day. Keep every change in your device YAML and never edit the
+downloaded copy. A fix to the component arrives with a rebuild;
+[Getting started](getting-started.md) shows how to fetch it immediately.
+
 ## Which board should I buy?
 
 For devices on 868 MHz, which is everything sold in Europe: a Heltec WiFi LoRa 32 (V3). It is cheap, easy to find, has an OLED for status, and is the board
@@ -63,7 +97,7 @@ Yes, one-way. The hub can transmit 1W commands, but it has to be enrolled into t
 and 1W has no reply frames so nothing is confirmed. See
 [Sending 1W commands](configuration/oneway-transmit.md).
 
-## My wall remote moves the device but Home Assistant does not notice.
+## My wall remote moves the device but the entity does not follow.
 
 Add the remote to that entity's `linked_remotes:`. The hub then overhears the press and polls the
 device for its new position. See [Linked remotes](configuration/remotes.md#linked-remotes).

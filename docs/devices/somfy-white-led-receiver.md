@@ -21,7 +21,7 @@ output pairs as a separate device, and an SX1262 board needs a wider receive fil
 ## Each output is its own device
 
 The receiver has four outputs, and each one answers pairing under its own node ID. A command to one
-node ID switches only that output. Home Assistant therefore needs one `light:` entry per output you
+node ID switches only that output. Your config therefore needs one `light:` entry per output you
 want to control.
 
 This matters because every output behaves like a working light over the air, including an output
@@ -57,10 +57,10 @@ an LR1121 or an SX1276 board. If its replies go missing there, widen the filter 
 1. On the Situo, select the channel that switches the LED strip you want to pair.
 2. Hold its PROG button for about 2 seconds, until the LED strip flashes briefly. The flash shows
    that output is in programming mode.
-3. Press **Discover & Pair** in Home Assistant within a few seconds.
+3. Press **Discover & Pair** within a few seconds.
 4. The hub finds a `LightVar_Wh_io` device and logs a YAML snippet with its node ID. Add it as a
    `light:` entry (see below).
-5. Switch it on from Home Assistant and check that the right strip lights up.
+5. Switch its light entity on and check that the right strip lights up.
 
 Repeat for each output you use, selecting that output's Situo channel each time. An output that is
 already paired doesn't answer pairing again, so each run finds a new one.

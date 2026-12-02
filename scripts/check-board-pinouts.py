@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Cross-source sync check for board pinouts documented in the published Markdown (``README.md``
-and ``docs/**``) against the single source of truth in ``config/boards/*.yaml``.
+and ``docs/**``) and repeated in the starter configs (``config/examples/``) against the single
+source of truth in ``config/boards/*.yaml``.
 
 Board pinouts are the one duplicated dataset in this repo that is factual and safety-relevant: a
 wrong ``clk_pin`` / ``cs_pin`` / ``dio1_pin`` does not fail a test, it produces a board that
 silently does not transmit -- the exact failure mode the radio-robustness work spent weeks
 distinguishing from protocol problems. ``config/boards/heltec-v2.yaml`` / ``heltec-v3.yaml`` /
 ``t3s3.yaml`` are now that dataset's home, consumed by every ``config/*.yaml`` via ``packages:``.
-The docs still carry example copies for users to paste, and nothing else keeps those honest.
+The docs and the starter configs still carry copies for users to paste, and nothing else keeps
+those honest.
 
 Same problem shape as ``scripts/check-yaml-emitters.py``: parse the source of truth, parse the
-markdown copies with a regex, then diff.
+markdown copies with a regex (the starters with a YAML loader), then diff.
 
-Two kinds of markdown copy are checked:
+Three kinds of copy are checked:
 
 * **Fenced ````yaml```` blocks** carrying an explicit ``<!-- board-pinout: <stem> -->`` marker on
   the line(s) immediately above the opening fence. The marker names the ``config/boards/`` file
@@ -26,12 +28,19 @@ Two kinds of markdown copy are checked:
   pin set inline in backticks and are the most-read copy in the repo. The other table rows --
   untested boards, "any other ESP32" -- are skipped because there is no package to check them
   against.
+* **The starter configs** in ``config/examples/`` (see ``STARTERS``): every key of the board
+  package's ``esp32:``, ``spi:`` and ``home_io_control:`` blocks must be present and equal in the
+  starter, and a starter must stand alone, because a newcomer copies the one file into a new
+  device: no ``!include``, no ``packages:``, a ``github://`` component source and no local one, and
+  no ``!secret`` name that ``config/examples/secrets.yaml.example`` lacks (commented lines count
+  for the secrets, since the commented ``mqtt:`` block is meant to be switched on).
 
-The set of files scanned comes from ``stage-docs.py``'s ``SOURCE_GLOBS``, so a marker is checked
-wherever it ends up and moving a doc never touches this script.
+The set of Markdown files scanned comes from ``stage-docs.py``'s ``SOURCE_GLOBS``, so a marker is
+checked wherever it ends up and moving a doc never touches this script.
 
-Every pin/setting key a checked block or row names must match the resolved board file. Keys it
-does not name are not required.
+Every pin/setting key a checked Markdown block or row names must match the resolved board file;
+keys it does not name are not required. A starter, by contrast, must carry every key of its
+package.
 
 Run via ``make board-pinout-sync``; it is part of the ``lint`` composite target.
 """
@@ -40,6 +49,8 @@ import re
 import importlib.util
 import sys
 from pathlib import Path
+
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BOARDS_DIR = REPO_ROOT / "config" / "boards"
@@ -105,6 +116,21 @@ SHIPPED_TABLE_ROWS = [
     ("Heltec WiFi LoRa32 V3", "heltec-v3"),
     ("LilyGO T3-S3 LR1121", "t3s3"),
 ]
+
+# The starter configs: file in config/examples/ -> the board package (stem in config/boards/) it must
+# agree with. Every 868 MHz SPI board with a package has one; the radio co-processor boards do not.
+STARTERS = {
+    "heltec-v2.yaml": "heltec-v2",
+    "heltec-v3.yaml": "heltec-v3",
+    "heltec-v4-2.yaml": "heltec-v4-2",
+    "heltec-v4-3.yaml": "heltec-v4-3",
+    "t3s3-lr1121.yaml": "t3s3",
+}
+EXAMPLES_DIR = REPO_ROOT / "config" / "examples"
+SECRETS_EXAMPLE = EXAMPLES_DIR / "secrets.yaml.example"
+# The board package blocks a starter repeats whole.
+STARTER_BLOCKS = ("esp32", "spi", "home_io_control")
+SECRET_RE = re.compile(r"!secret\s+([A-Za-z0-9_]+)")
 
 # <!-- board-pinout: heltec-v3 --> immediately above a fenced block.
 BOARD_MARKER_RE = re.compile(r"<!--\s*board-pinout:\s*([a-z0-9-]+)\s*-->")
@@ -227,6 +253,63 @@ def _compare(found: dict, board_name: str, boards: dict, doc: Path, lineno: int)
     return errors
 
 
+class _TolerantLoader(yaml.SafeLoader):
+    """Loads a config that uses ESPHome's tags (``!secret``, ``!include``, ...) as plain text."""
+
+
+_TolerantLoader.add_multi_constructor("!", lambda loader, suffix, node: f"!{suffix}")
+
+
+def _code_lines(text: str) -> list[tuple[int, str]]:
+    """(line number, text) of every line that is not a pure comment: a commented-out block is documentation."""
+    return [(n, line) for n, line in enumerate(text.splitlines(), start=1) if not line.lstrip().startswith("#")]
+
+
+def check_starters(boards_dir: Path = BOARDS_DIR, examples_dir: Path = EXAMPLES_DIR) -> list:
+    """Errors for the starter configs: agreement with the board package, and standing alone."""
+    errors = []
+    secrets_file = examples_dir / SECRETS_EXAMPLE.name
+    known_secrets = set(yaml.safe_load(secrets_file.read_text()) or {}) if secrets_file.exists() else set()
+    if not known_secrets:
+        errors.append(f"{secrets_file.relative_to(REPO_ROOT)}: missing or empty")
+    for name, stem in sorted(STARTERS.items()):
+        path = examples_dir / name
+        rel = path.relative_to(REPO_ROOT)
+        if not path.exists():
+            errors.append(f"{rel}: missing; the board package {stem} needs a starter")
+            continue
+        text = path.read_text()
+        # Secrets are read from the whole file: a commented block (the MQTT login) must find its names too.
+        for secret in sorted(set(SECRET_RE.findall(text)) - known_secrets):
+            errors.append(f"{rel}: uses !secret {secret}, which {SECRETS_EXAMPLE.name} does not list")
+        for lineno, line in _code_lines(text):
+            if "!include" in line:
+                errors.append(f"{rel}:{lineno}: a starter stands alone and cannot use !include")
+            if re.match(r"^packages:", line):
+                errors.append(f"{rel}:{lineno}: a starter stands alone and cannot use packages:")
+            if re.search(r"type:\s*local\b", line):
+                errors.append(f"{rel}:{lineno}: a starter takes the component from GitHub, not a local path")
+        try:
+            loaded = yaml.load(text, Loader=_TolerantLoader)
+        except yaml.YAMLError as err:
+            errors.append(f"{rel}: not valid YAML: {err}")
+            continue
+        sources = [
+            entry.get("source") if isinstance(entry, dict) else None for entry in loaded.get("external_components", [])
+        ]
+        if not any(isinstance(s, str) and s.startswith("github://") for s in sources):
+            errors.append(f"{rel}: external_components must name a github:// source")
+        package = yaml.load((boards_dir / f"{stem}.yaml").read_text(), Loader=_TolerantLoader)
+        for block in STARTER_BLOCKS:
+            for key, value in package.get(block, {}).items():
+                found = (loaded.get(block) or {}).get(key, "<missing>")
+                if found != value:
+                    errors.append(
+                        f"{rel}: {block}.{key} is {found!r}, but config/boards/{stem}.yaml has {value!r}"
+                    )
+    return errors
+
+
 def main() -> int:
     boards = load_board_files()
     missing = SHIPPED_BOARDS - boards.keys()
@@ -265,13 +348,17 @@ def main() -> int:
                 checked += 1
                 errors.extend(_compare(found, stem, boards, doc, lineno))
 
+    starter_errors = check_starters()
+    errors.extend(starter_errors)
+    checked += len(STARTERS)
+
     if errors:
-        print("Board pinout drift between docs and config/boards/:\n", file=sys.stderr)
+        print("Board pinout drift between the docs, the starters and config/boards/:\n", file=sys.stderr)
         for e in errors:
             print(f"  {e}", file=sys.stderr)
         return 1
 
-    print(f"board-pinout-sync: {checked} documented pinout block(s)/row(s) match config/boards/")
+    print(f"board-pinout-sync: {checked} documented pinout block(s)/row(s) and starter(s) match config/boards/")
     return 0
 
 

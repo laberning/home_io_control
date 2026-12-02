@@ -3,7 +3,7 @@
 
 Two ways to make the hub react to a physical 1W remote or sensor: **linked remotes** keep an
 entity's state fresh when someone presses a wall switch, and **sender events** turn a press into a
-Home Assistant trigger. Both are receive-only — see [Sending 1W commands](oneway-transmit.md) for
+trigger for your automations. Both are receive-only — see [Sending 1W commands](oneway-transmit.md) for
 the transmit side. The hub's own one-way identities do not use `linked_remotes`: a device follows them
 through [`drives:`](oneway-transmit.md#following-a-device-the-identity-drives).
 
@@ -92,10 +92,10 @@ cover:
 
 ### Optimistic state
 
-By default (`optimistic_state: true`), a linked remote's press — like a Home Assistant command — shows the requested direction immediately, before the confirming poll arrives. The prediction never overwrites the device's last reported values, and the poll supersedes it with real data. Set `optimistic_state: false` to fall back to polling only.
+By default (`optimistic_state: true`), a linked remote's press — like a command to the entity — shows the requested direction immediately, before the confirming poll arrives. The prediction never overwrites the device's last reported values, and the poll supersedes it with real data. Set `optimistic_state: false` to fall back to polling only.
 
 Notes:
-- **A failed HA command reverts the prediction.** If the command never reaches the device — a silent timeout, or an explicit refusal such as `LIMITATION_BY_WIND` — the entity drops the assumed movement and goes back to the last position the device actually reported, instead of animating indefinitely. A linked-remote press has no such failure to detect and is only ever settled by the follow-up poll.
+- **A failed command reverts the prediction.** If the command never reaches the device — a silent timeout, or an explicit refusal such as `LIMITATION_BY_WIND` — the entity drops the assumed movement and goes back to the last position the device actually reported, instead of animating indefinitely. A linked-remote press has no such failure to detect and is only ever settled by the follow-up poll.
 - **Tilt-only commands are not optimistic.** Setting only a tilt value (no position) queues the command normally but does not show an optimistic state change, since tilt has no equivalent "direction" concept in the cover UI. A combined position+tilt command *does* apply the optimistic position target.
 - **Class-linked devices are safety-filtered.** When a typed broadcast (e.g. "all awnings") also fans out to `class:`-linked devices, a device is only optimistically moved if its own declared `io_device_type` matches the broadcast's target type — it is never skipped for polling, only for the optimistic nudge. This prevents an "all awnings" press from optimistically moving a device you've linked to that class but declared as a different type.
 
@@ -113,7 +113,7 @@ does not cover a remote's press, and a press that arrives during that wait is ha
 still be missed when it begins while the hub is already transmitting: the hub polls the linked devices
 for a while after a press, and a second press on another remote a few seconds later can fall into the
 hub's own transmissions. Then the device does not move, because the remote's frame never reached it,
-and the entity keeps its old state until the next press the hub hears, a Home Assistant command, or
+and the entity keeps its old state until the next press the hub hears, a command to the entity, or
 another controller's traffic to the device. Low-power devices make it likelier, because each wake-up
 preamble keeps the transmitter busy for about 0.2 s. See
 [issue #209](https://github.com/laberning/home_io_control/issues/209). On a cover,
@@ -137,18 +137,18 @@ hub's polls that followed a press (a device that does not answer is read once mo
 
 ## Sender events (remote buttons and sensors)
 
-Every decoded 1W transmission is DEBUG-logged (see "Linked remotes" above), regardless of configuration. Additionally, senders on the `exposed_senders` allowlist fire an `esphome.home_io_control_sender_event` event to Home Assistant, so you can trigger automations directly from a physical remote press — including a remote that doesn't control any device you own an entity for (e.g. a spare remote you want to repurpose as an HA trigger).
+Every decoded 1W transmission is DEBUG-logged (see "Linked remotes" above), regardless of configuration. Additionally, senders on the `exposed_senders` allowlist fire an `esphome.home_io_control_sender_event` event to Home Assistant and run [`on_sender_event:`](#reacting-to-a-press-in-the-devices-own-automations) on the device, so you can trigger automations directly from a physical remote press — including a remote that doesn't control any device you own an entity for (e.g. a spare remote you want to repurpose as a trigger).
 
 "Sender" is deliberately not "remote": handheld/wall remotes and wind/rain sensors use the exact same 1W broadcast mechanism and the same node-ID addressing — a wind sensor is another device that broadcasts a command (e.g. "close due to wind") with `originator=wind_sensor` instead of `originator=user_remote`. From the radio's perspective they're indistinguishable except for that one payload byte, so `exposed_senders` (like `linked_remotes`) works identically for either: a wind or rain sensor's node ID can go in this list the same way a handheld remote's can.
 
 ### Why this is opt-in
 
-1W frames are unencrypted broadcasts to a type-class address (e.g., "all awning devices") — there is no ownership marker on the radio protocol. Your controller can overhear a neighbor's remote (or sensor) as easily as your own if it's in range. Firing an event to Home Assistant for every overheard transmission could mean HA sees a neighbor's button presses, so `exposed_senders` defaults to an **empty list**: nothing fires an event until you explicitly add its node ID.
+1W frames are unencrypted broadcasts to a type-class address (e.g., "all awning devices") — there is no ownership marker on the radio protocol. Your controller can overhear a neighbor's remote (or sensor) as easily as your own if it's in range. Firing an event for every overheard transmission could mean your automations see a neighbor's button presses, so `exposed_senders` defaults to an **empty list**: nothing fires an event until you explicitly add its node ID.
 
 This is a separate mechanism from `linked_remotes` (which drives optimistic status polling for a device you own):
 
-- A sender can be in `exposed_senders` without being linked to any device — useful for a remote or sensor you want purely as an HA trigger.
-- A sender can be linked to a device without being in `exposed_senders` — linking still triggers a status poll, but the transmission does **not** reach Home Assistant as an event.
+- A sender can be in `exposed_senders` without being linked to any device — useful for a remote or sensor you want purely as a trigger.
+- A sender can be linked to a device without being in `exposed_senders` — linking still triggers a status poll, but the transmission does **not** fire an event.
 - A sender can be in both lists at once.
 
 ### Configuring exposed senders

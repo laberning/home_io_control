@@ -1,3 +1,4 @@
+# Development config of this project, not standalone (it needs files of this repository). To start your own hub, copy a starter from config/examples/.
 ## 868 MHz bench reference radio — a Heltec WiFi LoRa32 V3 (SX1262) driven over the ESPHome native API.
 ##
 ## Used by scripts/bench/ref868.py against the 868 MHz bridge co-processor on the bench: it sends

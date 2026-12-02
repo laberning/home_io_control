@@ -145,5 +145,6 @@ available to the device's own automations, as
 written to the device log in either case.
 
 Entities that start the same operations, such as the Discover & Pair and Scan Paired Devices
-buttons, work over MQTT. The result of a pairing attempt is also published by the Last Pairing
-Result text sensor.
+buttons, work over MQTT; their command topics are in
+[Where the buttons are](getting-started.md#where-the-buttons-are). The result of a pairing attempt
+is also published by the Last Pairing Result text sensor.

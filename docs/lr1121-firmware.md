@@ -41,7 +41,7 @@ deliberate, one-way operation that you opt into separately, and it is gated behi
 you cannot trigger it by accident. Both are described below.
 
 Whichever you do, the single most useful precaution is boring: **stable power throughout.** A flash
-blocks the device for a few seconds and it will go briefly unavailable in Home Assistant — that's
+blocks the device for a few seconds and it will go briefly unavailable — that's
 normal, and reaching for the plug at that moment is the one reliable way to turn a safe operation
 into a broken chip.
 
@@ -50,7 +50,7 @@ bootloader update.
 
 ## Flashing transceiver firmware
 
-Triggered from a Home Assistant button, straight from your existing build — no extra hardware, no
+Triggered from a button of the hub, straight from your existing build — no extra hardware, no
 vendor tooling.
 
 <!-- board-pinout: t3s3 -->
@@ -162,7 +162,7 @@ on the hub, defaulting **off** and never auto-arming after a reboot. The existin
 performs the three-stage rewrite only while that switch is on **and** the cached verdict says the
 upgrade applies; with the switch off, a press refuses immediately without touching the chip. There
 is no separate two-press confirmation for this path — the switch **is** the confirmation, and it's
-visible in Home Assistant so "is this armed?" is answerable by looking rather than remembering.
+an entity you can see, so "is this armed?" is answerable by looking rather than remembering.
 
 A completed (or failed) rewrite always ends in an ESP32 reboot, which clears the switch again — the
 window is armed-until-next-flash, not indefinitely armed. Once the bootloader is `0x2101`, the
