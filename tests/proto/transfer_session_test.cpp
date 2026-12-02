@@ -533,16 +533,25 @@ TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerHotWaterTargetRead) {
   EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HOT_WATER_TARGET, data), 65.0F);
 }
 
+TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerGasEnergyRead) {
+  // Issue #281: the total gas energy counter, offset 0x0022, read with the longer open-gap recipe.
+  const std::vector<uint8_t> data = replay_capture("atlantic_naia_probe_read_object_gas_energy_sx1276",
+                                                   TRANSFER_RECIPE_ATLANTIC_BOILER_ENERGY, 0x0022);
+  ASSERT_EQ(data, (std::vector<uint8_t>{0x80, 0x0C, 0x86}));
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_TOTAL_ENERGY, data), 3206.0F);
+}
+
 TEST(TransferSession, RefusesOffsetsThatBelongOnlyToAnotherRecipeWithTheSameOpens) {
-  // The heat pump and boiler rows share TRANSFER_ATLANTIC_STEPS, so create_transfer_open() takes either row's offsets.
-  {
-    TransferSession session(TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP], 0x018A);
-    EXPECT_TRUE(next(session).empty());
-    EXPECT_TRUE(session.done());
-    EXPECT_EQ(session.outcome(), TransferOutcome::REFUSED);
-  }
-  {
-    TransferSession session(TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_BOILER], 0x0023);
+  // The heat pump, boiler temperature and boiler gas-counter rows share TRANSFER_ATLANTIC_STEPS, so
+  // create_transfer_open() takes any row's offsets.
+  for (const auto &[recipe_index, foreign_offset] :
+       std::initializer_list<std::pair<uint8_t, uint16_t>>{{TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, 0x018A},
+                                                           {TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, 0x0022},
+                                                           {TRANSFER_RECIPE_ATLANTIC_BOILER, 0x0023},
+                                                           {TRANSFER_RECIPE_ATLANTIC_BOILER, 0x0022},
+                                                           {TRANSFER_RECIPE_ATLANTIC_BOILER_ENERGY, 0x018A},
+                                                           {TRANSFER_RECIPE_ATLANTIC_BOILER_ENERGY, 0x0023}}) {
+    TransferSession session(TRANSFER_RECIPES[recipe_index], foreign_offset);
     EXPECT_TRUE(next(session).empty());
     EXPECT_TRUE(session.done());
     EXPECT_EQ(session.outcome(), TransferOutcome::REFUSED);

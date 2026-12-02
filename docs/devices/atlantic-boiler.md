@@ -4,10 +4,11 @@
 A gas boiler sold by Atlantic, with a heating zone and instantaneous hot water, that a TaHoma Switch
 and a Navilink room thermostat drive over io-homecontrol (node type `0x16`, subtype 2). The hub
 reads the temperature of its zone, the target that zone is heating to, the comfort and eco targets
-it is set to and the temperature it heats hot water to, and it sets the heating mode, the comfort and eco
-targets and the two hot-water targets from Home Assistant. One Atlantic Naia with one zone in use is
-confirmed on an SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/281)); the
-writes are experimental until a write from the hub has been confirmed on hardware.
+it is set to, the temperature it heats hot water to and its three gas consumption counters, and it
+sets the heating mode, the comfort and eco targets and the two hot-water targets from Home
+Assistant. One Atlantic Naia with one zone in use is confirmed on an SX1276 board
+([issue #281](https://github.com/laberning/home_io_control/issues/281)); the writes are experimental
+until a write from the hub has been confirmed on hardware.
 
 ## What works
 
@@ -17,8 +18,9 @@ writes are experimental until a write from the hub has been confirmed on hardwar
 | Heating target | ✅ Read as the target of the period the appliance's schedule is in, 17.0 °C in eco and 20.0 in comfort. While heating is stopped the boiler reports 0.0, which shows as no value |
 | Comfort and eco targets | ✅ Read as 20.0 and 17.0 °C, the two values the installation is set to |
 | Hot-water target | ✅ Read as 65 °C, the value the vendor app reports. `0x0104` is the target in force and refuses a write; the comfort and eco settings behind it are `0x0101` and `0x0102` |
+| Gas consumption counters | ✅ Total, heating and hot-water counters read in whole kWh (`0x0022`, `0x0024`, `0x0026`) with 2.5 s between the two opens |
 | Reading alongside a TaHoma | ✅ The hub waits while the TaHoma or the room thermostat uses the boiler's data transport |
-| Hot-water mode, derogation, gas counters | ❌ Not offered: entries that decode but are not readings yet |
+| Hot-water mode, derogation | ❌ Not offered: entries that decode but are not readings yet |
 | Heating mode | 🧪 Experimental: a select of comfort, eco, scheduling and stop, written to the first zone. The owner of the boiler wrote the mode from the hub's own node id and read it back; the hub's own write and its read of the mode entry are not confirmed yet |
 | Comfort and eco targets | 🧪 Experimental: numbers from 5.0 to 35.0 °C in steps of 0.5, written to the first zone |
 | Hot-water comfort and eco targets | 🧪 Experimental: numbers from 30 to 65 °C in whole degrees. Their read form is the one the owner reported (`80 41` is 65 °C); the hub's read of them is not confirmed yet |
@@ -47,6 +49,12 @@ sensor:
       name: "Boiler eco target"
     hot_water_target:
       name: "Boiler hot water target"
+    gas_total_energy:
+      name: "Boiler gas total energy"
+    gas_heating_energy:
+      name: "Boiler gas heating energy"
+    gas_hot_water_energy:
+      name: "Boiler gas hot water energy"
 ```
 
 ## Setting the mode and the targets
@@ -101,11 +109,12 @@ targets and as two bytes of signed tenths, high byte first, for the comfort and 
 `n` keeps its entries `n - 1` places after the first zone's; the hub writes the first zone only.
 
 The zone temperature, the heating target and the heating mode are read every 10 minutes, the comfort
-and eco targets and the three hot-water targets once an hour, unless the entry sets `update_interval` (at least 5
-minutes), which then applies to every reading of the entry. A read opens the entry, reads one block
-and closes it, about 2 seconds of radio traffic. The boiler is never sent a status read. After
-repeated missed reads the zone temperature and the heating target show no value rather than an old
-one; the mode and the targets keep their last value.
+and eco targets, the three hot-water targets and the three gas consumption counters once an hour,
+unless the entry sets `update_interval` (at least 5 minutes), which then applies to every reading of
+the entry. A read opens the entry, reads one block and closes it, about 2 seconds of radio traffic.
+A gas counter read waits 2.5 s between its two opens, about 4 seconds in all. The boiler is never
+sent a status read. After repeated missed reads the zone temperature and the heating target show no
+value rather than an old one, and the mode, the targets and the gas counters keep their last value.
 
 ## How a reading is read
 
@@ -129,6 +138,9 @@ nothing for a temperature, and entries 3 to 16 read absent:
 
 | Reading | Offset | Table |
 |---|---|---|
+| Gas total energy | `0x0022` | none: whole-boiler counter (`80 <u16>` in kWh) |
+| Gas heating energy | `0x0024` | none: whole-boiler counter (`80 <u16>` in kWh) |
+| Gas hot-water energy | `0x0026` | none: whole-boiler counter (`80 <u16>` in kWh) |
 | Heating mode | `0x002F` | `0x002E` |
 | Comfort target | `0x0089` | `0x0088` |
 | Eco target | `0x009A` | `0x0099` |
@@ -140,18 +152,21 @@ nothing for a temperature, and entries 3 to 16 read absent:
 
 An entry the appliance has nothing for answers one byte, which is not a value: offsets no controller
 opens here answer a single `95`, and so does `0x019B`, the heat pump's outdoor temperature, because
-`0x019A` reports no outside sensor on this appliance. An entry
+`0x019A` reports no outside sensor on this appliance. A temperature entry
 read within 400 ms of its prepare open answers a length of `0xFFFF`, which the 650 ms between a
-transfer's requests already avoids. The reads are in the corpus as
-`tests/corpus/captures/probe/atlantic_naia_probe_read_object_readings_sx1276.yaml`.
-
-The [`read_object` probe](../diagnostic-probes.md#reading-a-device-object) reads the offsets
-above at index `31`. Index `30` reads the offsets this appliance shares with the heat pump, up to
-one block (18 bytes), among them the heating mode table (`0x002E`), the heating profile table
-(`0x0062`), the hot-water mode (`0x005C`), heating and hot water on/off (`0x01BB`, `0x01DD`) and the
-error state (`0x02DA`). The single-zone entries missing from the heat pump's offset list (`0x002F`,
-`0x0063`, `0x01BC`) and the gas counters (`0x0022`, `0x0024`, `0x0026`) are in neither allowlist
-yet. A gas counter is also slower than the other offsets: the prepare open is what makes the
+transfer's requests already avoids. A gas counter is slower: the prepare open is what makes the
 appliance fetch the value, which is ready about two seconds later and stays available about eleven,
-so a data open at 650 ms answers a `0x81` marker and `FF FF` and a read about two seconds after the
-prepare open answers the value, whole kWh in two bytes.
+so a data open at 650 to 1500 ms answers `81 FF FF` and a read 2.5 s after the prepare open answers
+the counter in whole kWh (`80 0C 86` is 3206 kWh). The three counter readings use a recipe row of
+their own that waits 2.5 s between the two opens. One read in 362 answered a count nine below the
+true one, with its low nibble zeroed, and the next read answered the true count again. The reads are
+in the corpus as
+`tests/corpus/captures/probe/atlantic_naia_probe_read_object_readings_sx1276.yaml` and
+`tests/corpus/captures/probe/atlantic_naia_probe_read_object_gas_energy_sx1276.yaml`.
+
+The [`read_object` probe](../diagnostic-probes.md#reading-a-device-object) reads the other offsets
+above at index `31` and the three gas counter offsets (`0x0022`, `0x0024`, `0x0026`) at index `32`.
+Index `30` reads the offsets this appliance shares with the heat pump, up to one block (18 bytes),
+among them the heating mode table (`0x002E`), the heating profile table (`0x0062`), the hot-water mode
+(`0x005C`), heating and hot water on/off (`0x01BB`, `0x01DD`) and the error state (`0x02DA`). The
+single-zone entries `0x0063` and `0x01BC` are in no allowlist yet.

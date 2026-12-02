@@ -200,7 +200,7 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
     {DeviceType::HEAT_PUMP, 1, NO_MODEL, "heat pump (Atlantic)", CAP_NONE, STANDALONE_NAME,
      device_feature::HEAT_PUMP_ENERGY | device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE | device_feature::NO_STATUS_READ},
     {DeviceType::HEAT_PUMP, 2, NO_MODEL, "boiler (Atlantic)", CAP_NONE, STANDALONE_NAME,
-     device_feature::BOILER_TEMPERATURES | device_feature::NO_STATUS_READ},
+     device_feature::BOILER_TEMPERATURES | device_feature::BOILER_ENERGY | device_feature::NO_STATUS_READ},
 
     {DeviceType::INTRUSION_ALARM, 0, NO_MODEL, "intrusion_alarm", DeviceCapabilityClass::SENSOR, YAML_SELECTABLE,
      NO_FEATURES},

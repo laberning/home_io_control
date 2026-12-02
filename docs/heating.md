@@ -246,7 +246,7 @@ of the device's own named setpoints.
 - There is no cooling.
 - The Atlantic heat pump and boiler subtypes (22/1, 22/2) use a different protocol and have no card.
   Both are read through a `sensor:` entry instead, the heat pump's energy counters and outdoor
-  temperature and the boiler's temperatures, see [Atlantic Alfea heat pump](devices/atlantic-heat-pump.md)
+  temperature and the boiler's temperatures and gas counters, see [Atlantic Alfea heat pump](devices/atlantic-heat-pump.md)
   and [Atlantic Naia boiler](devices/atlantic-boiler.md).
 
 ## Heat-pump water heaters

@@ -150,6 +150,9 @@ enum class DeviceReading : uint8_t {
                                     ///< writable setting.
   BOILER_HOT_WATER_ECO_TARGET,      ///< The eco temperature an Atlantic boiler heats hot water to, whole degrees; a
                                     ///< writable setting.
+  BOILER_TOTAL_ENERGY,              ///< The total gas energy an Atlantic boiler has counted, whole kWh.
+  BOILER_HEATING_ENERGY,            ///< The gas energy an Atlantic boiler has counted for heating, whole kWh.
+  BOILER_HOT_WATER_ENERGY,          ///< The gas energy an Atlantic boiler has counted for hot water, whole kWh.
   COUNT,                            ///< Number of readings; not a reading.
 };
 

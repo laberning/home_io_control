@@ -12,7 +12,8 @@ keys so far: the Atlantic heat pump (`io_device_type: heat_pump`, `io_subtype: 1
 `hot_water_energy:`, its energy counters in kWh, and `outdoor_temperature:`
 ([Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md)); and the Atlantic boiler (`io_subtype: 2`),
 with `zone_temperature:`, `heating_target:`, `comfort_target:`, `eco_target:` and `hot_water_target:`, its
-temperatures in degrees, and the keys `heating_mode:`, `comfort_target_setting:`, `eco_target_setting:`,
+temperatures in degrees, `gas_total_energy:`, `gas_heating_energy:` and `gas_hot_water_energy:`, its gas
+consumption counters in kWh, and the keys `heating_mode:`, `comfort_target_setting:`, `eco_target_setting:`,
 `hot_water_comfort_target:` and `hot_water_eco_target:`, which build the select and the numbers that write its
 settings ([Atlantic Naia boiler](../devices/atlantic-boiler.md#setting-the-mode-and-the-targets)).
 Neither kind has a status to read, so neither is sent one. A contributor adds a reading as
