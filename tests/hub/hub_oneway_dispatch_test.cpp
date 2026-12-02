@@ -37,6 +37,7 @@ constexpr uint16_t TUNED_START_PREAMBLE = 40;
 
 class OneWayDispatchHub : public IOHomeControlComponent {
  public:
+  using IOHomeControlComponent::oneway_transmitter;
   using IOHomeControlComponent::busy_;
   using IOHomeControlComponent::defer_background_poll_;
   using IOHomeControlComponent::initialized_;

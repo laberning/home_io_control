@@ -10,9 +10,10 @@
 
 #include "decisions_oneway.h"
 #include "entity_helpers.h"
-#include "hub_core.h"
 #include "hub_event_fields.h"
 #include "log_helpers.h"
+#include "oneway_controller.h"
+#include "pairing_engine.h"
 #include "proto_commands.h"
 #include "proto_device_kinds.h"
 #include "proto_device_readings.h"
@@ -192,7 +193,7 @@ static std::string heating_deprecation_notice(const char *replaced_name, DeviceR
 
 ManagementActions::ManagementActions(const uint8_t *node_id, const uint8_t *system_key, const TuningConfig *tuning,
                                      ExchangeEngine &engine, DeviceRegistry &registry, const bool *initialized,
-                                     HubEvents &events, IOHomeControlComponent *hub)
+                                     HubEvents &events, ManagementActionsHub hub)
     : node_id_(node_id),
       system_key_(system_key),
       tuning_(tuning),
@@ -200,16 +201,19 @@ ManagementActions::ManagementActions(const uint8_t *node_id, const uint8_t *syst
       registry_(registry),
       initialized_(initialized),
       events_(events),
-      hub_(hub),
-      probes_(node_id, engine, registry, initialized,
-              DiagnosticProbesHub{
-                  [hub]() { return hub->diagnostic_probes_enabled(); }, [hub]() { return hub->get_radio(); },
-                  [hub](const IoFrame &reply) { return hub->record_probe_reply_event(reply); },
-                  [hub, this](const std::string &device_id, const IoFrame &request, IoFrame &response) {
-                    return this->call_hub_([&] { return hub->exchange_recorded(device_id, request, response); });
-                  },
-                  [hub](const std::string &device_id) { return hub->transfer_open_to(device_id); }}) {
+      hub_(std::move(hub)),
+      probes_(node_id, engine, registry, initialized, this->make_probes_hub_()) {
   this->build_table_();
+}
+
+DiagnosticProbesHub ManagementActions::make_probes_hub_() {
+  DiagnosticProbesHub probes = this->hub_.probes;
+  // The `read_object` probe's exchange runs through the hub's exchange path, so the action's own radio work must not
+  // count while it runs (call_hub_()); the other probes exchange through the engine and stay raw.
+  probes.exchange = [this](const std::string &device_id, const IoFrame &request, IoFrame &response) {
+    return this->call_hub_([&] { return this->hub_.probes.exchange(device_id, request, response); });
+  };
+  return probes;
 }
 
 void ManagementActions::build_table_() {
@@ -280,7 +284,7 @@ void ManagementActions::build_table_() {
   };
 }
 
-bool ManagementActions::probes_enabled() const { return this->hub_->diagnostic_probes_enabled(); }
+bool ManagementActions::probes_enabled() const { return this->hub_.probes.probes_enabled(); }
 
 ManagementActionResult ManagementActions::run(const std::string &name, const ManagementArgs &args) {
   ManagementActionResult result = this->dispatch_(name, args);
@@ -307,7 +311,7 @@ ManagementActionResult ManagementActions::dispatch_(const std::string &name, con
   // One radio exchange at a time (ADR 0013): see run() for how an action can be started from inside one. Checked for
   // every action, so all of them answer the same way, also those that only queue. An action's own operation counts as
   // running here for its whole run, also inside call_hub_().
-  if (this->operation_running_ || this->hub_->radio_work_running()) {
+  if (this->operation_running_ || this->hub_.radio_work_running()) {
     ManagementActionResult result = make_management_result(name, device_id);
     result.message = RADIO_BUSY_MESSAGE;
     return result;
@@ -389,7 +393,7 @@ ManagementActionResult ManagementActions::rename_device(const std::string &devic
   result.success = true;
   result.message = "rename acknowledged by device";
 
-  if (!this->call_hub_([&] { return hub_->request_device_name(result.device_id); })) {
+  if (!this->call_hub_([&] { return hub_.read_device_name(result.device_id); })) {
     result.message = "rename acknowledged but verification readback failed";
     return result;
   }
@@ -478,7 +482,7 @@ ManagementActionResult ManagementActions::set_position_automatic(const std::stri
   // its inversion are the cover entity's conversion.
   const uint8_t io_position = detail::io_from_fraction(
       static_cast<float>(percent_open) / static_cast<float>(ACTION_POSITION_MAX), dev->inverted);
-  if (!hub_->queue_set_device_position_automatic(result.device_id, io_position)) {
+  if (!hub_.queue_set_device_position_automatic(result.device_id, io_position)) {
     result.message = "device does not accept cover commands";
     return result;
   }
@@ -504,7 +508,7 @@ ManagementActionResult ManagementActions::set_favorite_position(const std::strin
   const uint8_t io_position = detail::io_from_fraction(
       static_cast<float>(percent_open) / static_cast<float>(ACTION_POSITION_MAX), dev->inverted);
 
-  if (!hub_->queue_set_favorite_position(result.device_id, io_position)) {
+  if (!hub_.queue_set_favorite_position(result.device_id, io_position)) {
     result.message = "device is not a cover with a favorite position";
     return result;
   }
@@ -522,7 +526,7 @@ ManagementActionResult ManagementActions::force_open_device(const std::string &d
 
   // Delegate to the hub's normal cover-command dispatch path (capability gating, poll tracking,
   // settle handling, backoff already live there) instead of talking to the radio directly.
-  if (!hub_->queue_device_command(result.device_id, CoverCommand::FORCE_OPEN)) {
+  if (!hub_.queue_device_command(result.device_id, CoverCommand::FORCE_OPEN)) {
     result.message = "device does not accept cover commands";
     return result;
   }
@@ -601,8 +605,8 @@ void ManagementActions::run_heating_function_(const IoDevice &dev, DeviceRegiste
   float read_value = 0.0F;
   const bool read_with_value = device_register_action_shows_value(fn);
   const bool acknowledged = this->call_hub_([&] {
-    return read_with_value ? hub_->read_heating_register(result.device_id, fn, &read_value, EXCHANGE_RETRY_COUNT)
-                           : hub_->send_heating_command(result.device_id, fn, encoded_value);
+    return read_with_value ? hub_.read_heating_register(result.device_id, fn, &read_value, EXCHANGE_RETRY_COUNT)
+                           : hub_.write_heating_register(result.device_id, fn, encoded_value);
   });
   if (!acknowledged) {
     result.message = std::string("device did not acknowledge the ") + device_register_name(fn) + " command";
@@ -629,12 +633,12 @@ void ManagementActions::run_heating_function_(const IoDevice &dev, DeviceRegiste
 }
 
 ManagementActionResult ManagementActions::oneway_set_position(const std::string &controller_id,
-                                                              const std::string &position) {
+                                                              const std::string &position) const {
   // device_id carries the controller-identity handle: 1W addresses a class, so there is no device
   // to name, and the identity is what the caller actually chose.
   ManagementActionResult result = make_management_result(MANAGEMENT_ACTION_ONEWAY_SET_POSITION, controller_id);
 
-  if (hub_->oneway_controllers().get(controller_id) == nullptr) {
+  if (hub_.oneway_identities().get(controller_id) == nullptr) {
     result.message = "no oneway_controllers identity with that id";
     return result;
   }
@@ -648,7 +652,7 @@ ManagementActionResult ManagementActions::oneway_set_position(const std::string 
     return result;
   }
 
-  hub_->send_oneway_position(controller_id, parsed);
+  hub_.send_oneway_position(controller_id, parsed);
   result.success = true;
   // Deliberately "queued", not "sent" or "applied": 1W reports nothing back, and neither should
   // this. See the "Last 1W Command" sensor for what was actually transmitted.
@@ -656,16 +660,16 @@ ManagementActionResult ManagementActions::oneway_set_position(const std::string 
   return result;
 }
 
-ManagementActionResult ManagementActions::oneway_remove_controller(const std::string &controller_id) {
+ManagementActionResult ManagementActions::oneway_remove_controller(const std::string &controller_id) const {
   // device_id carries the controller-identity handle, same convention as oneway_set_position().
   ManagementActionResult result = make_management_result(MANAGEMENT_ACTION_ONEWAY_REMOVE_CONTROLLER, controller_id);
 
-  if (hub_->oneway_controllers().get(controller_id) == nullptr) {
+  if (hub_.oneway_identities().get(controller_id) == nullptr) {
     result.message = "no oneway_controllers identity with that id";
     return result;
   }
 
-  hub_->send_oneway_unenroll(controller_id);
+  hub_.send_oneway_unenroll(controller_id);
   result.success = true;
   // "Queued", not "removed": 1W has no reply, so nothing here can ever confirm a device actually
   // forgot this identity — same framing as every other 1W action result.
@@ -675,14 +679,13 @@ ManagementActionResult ManagementActions::oneway_remove_controller(const std::st
 
 ManagementActionResult ManagementActions::oneway_set_sequence(const std::string &controller_id,
                                                               const std::string &sequence,
-                                                              const std::string &allow_lower) {
+                                                              const std::string &allow_lower) const {
   // device_id carries the controller-identity handle, same convention as oneway_set_position().
   ManagementActionResult result = make_management_result(MANAGEMENT_ACTION_ONEWAY_SET_SEQUENCE, controller_id);
-  OneWayTransmitter &transmitter = hub_->oneway_transmitter();
 
-  const OneWayControllerIdentity *identity = transmitter.identities().get(controller_id);
+  const OneWayControllerIdentity *identity = hub_.oneway_identities().get(controller_id);
   uint16_t current = 0;
-  if (identity == nullptr || !transmitter.peek_sequence(controller_id, current)) {
+  if (identity == nullptr || !hub_.peek_oneway_sequence(controller_id, current)) {
     result.message = "no oneway_controllers identity with that id";
     return result;
   }
@@ -712,7 +715,7 @@ ManagementActionResult ManagementActions::oneway_set_sequence(const std::string 
   }
 
   // seed() persists before it returns, so success is never reported for a value a reboot would lose.
-  if (!transmitter.seed_sequence(controller_id, requested)) {
+  if (!hub_.seed_oneway_sequence(controller_id, requested)) {
     result.message = "could not persist the new sequence";
     return result;
   }
@@ -735,7 +738,7 @@ ManagementActionResult ManagementActions::pair_device(const std::string &device_
   if (resolve_device_(MANAGEMENT_ACTION_PAIR_DEVICE, device_id, result) == nullptr)
     return result;
 
-  const DeclaredPairingResult pairing = hub_->pair_declared_device(result.device_id);
+  const DeclaredPairingResult pairing = hub_.pair_declared_device(result.device_id);
   result.success = pairing.confirmed;
   if (!pairing.attempted()) {
     result.message = pairing.refusal;
@@ -755,7 +758,7 @@ ManagementActionResult ManagementActions::pull_key(const std::string &controller
     return result;
   }
 
-  const PullKeyResult pulled = hub_->pull_key_from(controller);
+  const PullKeyResult pulled = hub_.pull_key_from(controller);
   if (!pulled.attempted()) {
     result.message = pulled.refusal;
     return result;

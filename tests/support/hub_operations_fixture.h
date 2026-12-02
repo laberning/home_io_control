@@ -20,6 +20,13 @@ using namespace esphome::home_io_control;
 
 class TestableComponent : public IOHomeControlComponent {
  public:
+  using IOHomeControlComponent::request_device_name;
+  using IOHomeControlComponent::request_device_status;
+  using IOHomeControlComponent::set_device_position;
+  using IOHomeControlComponent::set_device_tilt;
+  using IOHomeControlComponent::set_favorite_position;
+  using IOHomeControlComponent::set_lock_state;
+  using IOHomeControlComponent::set_fan_position;
   using IOHomeControlComponent::begin_status_poll_tracking_;
   using IOHomeControlComponent::act_on_foreign_frame_;
   using IOHomeControlComponent::update_device_status_;

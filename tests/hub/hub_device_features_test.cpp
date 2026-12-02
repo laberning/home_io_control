@@ -20,6 +20,8 @@ namespace {
 
 class TestableComponent : public IOHomeControlComponent {
  public:
+  using IOHomeControlComponent::set_device_position;
+  using IOHomeControlComponent::set_device_position_automatic;
   using IOHomeControlComponent::execute_device_command_;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::node_id_;

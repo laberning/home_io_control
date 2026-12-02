@@ -172,6 +172,9 @@ class TestablePairingEngine : public PairingEngine {
 /// All promoted members/methods remain protected in the production hub.
 class TestableHubComponent : public IOHomeControlComponent {
  public:
+  using IOHomeControlComponent::discover_and_pair;
+  using IOHomeControlComponent::request_device_reading;
+  using IOHomeControlComponent::set_device_position;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::busy_;
   using IOHomeControlComponent::radio_;

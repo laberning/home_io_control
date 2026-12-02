@@ -824,6 +824,7 @@ namespace {
 
 class LBTTestableComponent : public IOHomeControlComponent {
  public:
+  using IOHomeControlComponent::oneway_transmitter;
   using IOHomeControlComponent::transmit_frame_;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::radio_;

@@ -23,7 +23,14 @@ using namespace esphome::home_io_control;
 
 class TestableManagementComponent : public IOHomeControlComponent {
  public:
+  using IOHomeControlComponent::oneway_transmitter;
+  using IOHomeControlComponent::pair_declared_device;
+  using IOHomeControlComponent::request_device_status;
+  using IOHomeControlComponent::set_device_position;
+  using IOHomeControlComponent::set_device_position_automatic;
+  using IOHomeControlComponent::set_switch_state;
   using IOHomeControlComponent::busy_;
+  using IOHomeControlComponent::heater_controller_;
   using IOHomeControlComponent::hub_events_;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::key_extraction_;

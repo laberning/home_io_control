@@ -70,8 +70,32 @@ flowchart LR
 
 - An entity has one way of sending a device command: it queues, and the hub sends when the radio
   is free. A new entity cannot send by itself, because the port offers nothing to send with. The
-  hub's own public command methods, which a YAML lambda can call, still run their exchange
-  directly; the refusal stays the net for them.
+  hub's methods that run an exchange at once (setting a position, switching a light, a switch or a
+  lock, reading a status, a reading or a name, pairing, pulling a key, the recorded exchange of the
+  `read_object` probe, the one-way transmitter) are not public: the operation queue's dispatcher
+  and the calls the hub builds for its collaborators are their only callers, and the queued forms
+  (`queue_*`, `send_oneway_*`) are the public way in. The hub has no `send_heating_command()` and
+  no `read_heating_register()`; the `heating_control` action calls the heater controller through
+  the hub's calls. A compile-time test holds each direct method out of the public part, and a
+  second test lists every public method of the hub with what it may do (set up from the
+  configuration, read, change state, queue, start radio work behind the busy question, bench
+  tooling) and fails for one that is not listed.
+- The management actions hold no pointer to the hub. The hub hands them a struct of calls
+  (`ManagementActionsHub`), as it does the heater controller, the transfer reader and the probes,
+  and the include check keeps `management_actions.cpp` away from `hub_core.h`. An action that
+  needs an exchange's result for its own result event (the rename's read-back, `heating_control`,
+  `pair_device`, `pull_key`, the `read_object` probe) runs it through these calls inside the
+  action, which is its own radio work and is not refused as nested.
+- A YAML lambda that calls one of the direct methods stops compiling, with the compiler naming the
+  method. These calls were never documented. Each has a queued form or an action to use instead:
+  `queue_set_device_position()` and its siblings for a command, `queue_request_device_status()`,
+  `queue_request_device_reading()` and `queue_request_device_name()` for a read,
+  `queue_discover_and_pair()` for pairing, `send_oneway_*()` for a 1W command, and the actions
+  `pair_device`, `pull_key`, `heating_control` and `oneway_set_sequence` for the rest.
+  `get_radio()` and `set_radio_test_mode()` stay public as bench tooling for a hub whose loop is
+  suspended (the loopback and bench configurations); they are not a device command.
+- The refusal of [ADR 0141](0141-radio-work-is-never-nested-and-a-heater-write-is-a-queued-request.md)
+  stays as the net for the calls the hub makes itself and for an action's own exchanges.
 - The frames a climate command sends do not change: the same reads and writes in the same order
   for every profile, held by the frame-sequence suite, which was extended on the earlier code for
   every branch of the climate write path before any of it moved. This holds as long as the device

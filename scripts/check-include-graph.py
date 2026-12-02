@@ -50,7 +50,6 @@ HUB_CORE_ALLOWLIST = [
     ("hub_internal.h", "the hub's private helpers"),
     ("hub_*.cpp", "the hub's own implementation files"),
     ("tuning_entities.cpp", "the tuning entities call the hub's tuning API"),
-    ("management_actions.cpp", "drives hub-level operations through IOHomeControlComponent *"),
 ]
 
 # The only files that may include an ESPHome API header or name ``api::`` (R5).

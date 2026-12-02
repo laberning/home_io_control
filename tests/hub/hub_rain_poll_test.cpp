@@ -25,6 +25,7 @@ constexpr uint32_t POLL_INTERVAL_MS = 15 * 60 * 1000;
 
 class TestableRainPollComponent : public IOHomeControlComponent {
  public:
+  using IOHomeControlComponent::request_device_reading;
   using IOHomeControlComponent::busy_;
   using IOHomeControlComponent::device_reading_key;
   using IOHomeControlComponent::device_reading_poll_policy_;

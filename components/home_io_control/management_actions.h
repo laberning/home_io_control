@@ -16,6 +16,9 @@
 /// automation actions of automation.h start a row by name. A probe action started without `diagnostic_probes: true`
 /// is refused by the probe operation itself (DiagnosticProbes), so every caller gets the same failed result. The
 /// operations are public so tests can call one directly and get its result without publishing it.
+///
+/// The operations reach the hub only through the calls it hands the constructor (ManagementActionsHub): no hub
+/// pointer, no hub header, so the hub's own exchange methods need not be public.
 
 #include "device_registry.h"
 #include "diagnostic_probes.h"
@@ -23,6 +26,7 @@
 #include "hub_events.h"
 #include "management_helpers.h"
 #include "proto_constants.h"
+#include "proto_heating.h"
 
 #include <cstdint>
 #include <functional>
@@ -32,9 +36,14 @@
 namespace esphome {
 namespace home_io_control {
 
-// Forward declarations — full definitions included only in management_actions.cpp.
-class IOHomeControlComponent;
+// Forward declarations — the full definitions are included only where ManagementActionsHub's calls are used
+// (management_actions.cpp, hub_core.h). Keeping their headers out of this one keeps the generated documentation's
+// included-by graphs under their node limit (proto_device_kinds.h's is at it).
 struct TuningConfig;
+struct DeclaredPairingResult;
+struct PullKeyResult;
+class OneWayControllerRegistry;
+enum class CoverCommand : uint8_t;
 
 // === Action names ===
 
@@ -65,10 +74,55 @@ struct ManagementActionRow {
   std::function<ManagementActionResult(const ManagementArgs &)> call;  ///< Runs the operation; never publishes.
 };
 
+/// @brief The calls the hub hands to ManagementActions: everything an operation needs from it.
+///
+/// The hub builds one (IOHomeControlComponent::make_management_actions_hub_()); the lambdas capture only the hub, so
+/// they may be built before the hub's members exist and are called only after construction. The calls that run an
+/// exchange (the name read-back, the heater register write and read, pairing a declared device, pulling a key, the
+/// recorded exchange of the `read_object` probe) are not public methods of the hub: this struct is how an action
+/// runs one and gets its result for the action's own result event. ManagementActions runs the ones that go through
+/// the hub's exchange path inside call_hub_(), so the action's own radio work is not refused as nested. The queued
+/// commands and the one-way sends only queue.
+/// @ingroup hioc_hub
+struct ManagementActionsHub {
+  /// True while radio work runs (the hub's busy state, or an action's own); every action is refused then.
+  std::function<bool()> radio_work_running;
+  /// The calls of the diagnostic probes (diagnostic_probes.h); `exchange` is run inside call_hub_().
+  DiagnosticProbesHub probes;
+  /// Read the stored name of a device and keep it in the registry (the rename's read-back). True if answered.
+  std::function<bool(const std::string &device_id)> read_device_name;
+  /// Write one heater register through the heater controller (HeaterController::send_heating_command()).
+  std::function<bool(const std::string &device_id, DeviceRegister fn, float value)> write_heating_register;
+  /// Read one heater register through the heater controller (HeaterController::read_heating_register()).
+  std::function<bool(const std::string &device_id, DeviceRegister fn, float *value_out, uint8_t max_tries)>
+      read_heating_register;
+  /// Pair a device the YAML declares, with no discovery (the hub holds busy and stamps the attempt).
+  std::function<DeclaredPairingResult(const std::string &device_id)> pair_declared_device;
+  /// Pull the key from a controller (NODE_ID_SIZE bytes), with no discovery.
+  std::function<PullKeyResult(const uint8_t *controller)> pull_key_from;
+  /// Queue a position move at automation priority. True when queued.
+  std::function<bool(const std::string &device_id, uint8_t position)> queue_set_device_position_automatic;
+  /// Queue a favorite-position write. True when queued.
+  std::function<bool(const std::string &device_id, uint8_t position)> queue_set_favorite_position;
+  /// Queue a named cover command. True when queued.
+  std::function<bool(const std::string &device_id, CoverCommand cmd)> queue_device_command;
+  /// The configured 1W controller identities.
+  std::function<const OneWayControllerRegistry &()> oneway_identities;
+  /// Queue a 1W position send as a controller identity.
+  std::function<void(const std::string &controller_id, uint8_t position)> send_oneway_position;
+  /// Queue a 1W remove-controller send as a controller identity.
+  std::function<void(const std::string &controller_id)> send_oneway_unenroll;
+  /// The next sequence of a controller identity's counter, without consuming it. False for an unknown identity.
+  std::function<bool(const std::string &controller_id, uint16_t &out)> peek_oneway_sequence;
+  /// Set the next sequence of a controller identity's counter and persist it. False if it could not be persisted.
+  std::function<bool(const std::string &controller_id, uint16_t value)> seed_oneway_sequence;
+};
+
 /// Encapsulates hub-level management operations behind one table and one entry point (run()).
 ///
 /// ManagementActions is constructed once by IOHomeControlComponent. It stores pointers
-/// and references into hub members; it is non-copyable for the same reason as ExchangeEngine.
+/// and references into hub members and the hub's calls (ManagementActionsHub); it is non-copyable for the same reason
+/// as ExchangeEngine.
 /// @ingroup hioc_hub
 class ManagementActions {
  public:
@@ -87,10 +141,10 @@ class ManagementActions {
   /// @param registry     Device registry for device lookups.
   /// @param initialized  Pointer to the hub's initialized flag.
   /// @param events       The hub's event exit; every result is emitted through it (see run()).
-  /// @param hub          Hub pointer for the public hub methods the operations call.
+  /// @param hub          The calls into the hub the operations use (ManagementActionsHub).
   ManagementActions(const uint8_t *node_id, const uint8_t *system_key, const TuningConfig *tuning,
                     ExchangeEngine &engine, DeviceRegistry &registry, const bool *initialized, HubEvents &events,
-                    IOHomeControlComponent *hub);
+                    ManagementActionsHub hub);
 
   /// Non-copyable — stores references and pointers into hub member addresses.
   ManagementActions(const ManagementActions &) = delete;
@@ -207,7 +261,8 @@ class ManagementActions {
   /// @param controller_id Controller-identity handle from `oneway_controllers:`.
   /// @param position Target position 0-100 as a decimal string.
   /// @return Structured result; `device_id` carries the controller-identity handle.
-  ManagementActionResult oneway_set_position(const std::string &controller_id, const std::string &position);
+  [[nodiscard]] ManagementActionResult oneway_set_position(const std::string &controller_id,
+                                                           const std::string &position) const;
 
   /// @brief Queue a standalone 1W un-enrollment (remove-controller, CMD
   /// 0x39) for a controller identity.
@@ -224,7 +279,7 @@ class ManagementActions {
   /// nothing, and the hub keeps controlling the Izymo. Other receivers are untested.
   /// @param controller_id Controller-identity handle from `oneway_controllers:`.
   /// @return Structured result; `device_id` carries the controller-identity handle.
-  ManagementActionResult oneway_remove_controller(const std::string &controller_id);
+  [[nodiscard]] ManagementActionResult oneway_remove_controller(const std::string &controller_id) const;
 
   /// @brief Set the sequence a controller identity's next command carries.
   ///
@@ -238,8 +293,9 @@ class ManagementActions {
   /// @param allow_lower "true" to accept a value that is not above the current one; "false" or empty otherwise
   ///        (any letter case, since Home Assistant sends an unquoted YAML boolean as "True").
   /// @return Structured result; `device_id` carries the controller-identity handle.
-  ManagementActionResult oneway_set_sequence(const std::string &controller_id, const std::string &sequence,
-                                             const std::string &allow_lower);
+  [[nodiscard]] ManagementActionResult oneway_set_sequence(const std::string &controller_id,
+                                                           const std::string &sequence,
+                                                           const std::string &allow_lower) const;
 
   /// @brief Pair one device the YAML declares, with no discovery.
   /// See PairingEngine::pair_declared_device().
@@ -364,8 +420,8 @@ class ManagementActions {
   /// `window_open` still work until January 2027 (ADR 0109); a call that uses one logs a warning and ends its
   /// result message with the same sentence.
   ///
-  /// Delegates to IOHomeControlComponent::send_heating_command() (and, for `read_window_open`,
-  /// read_heating_register()) so the entity and the action share one transmit path. `verified` is
+  /// Delegates to HeaterController::send_heating_command() (and, for `read_window_open`,
+  /// HeaterController::read_heating_register()) so the entity and the action share one transmit path. `verified` is
   /// always false: an acknowledged write is not the device showing the new value. `read_window_open`
   /// reports the heater's window sensor in the result message; `read_paired_devices` and
   /// `read_setpoint_block` log their ACK payload at DEBUG.
@@ -444,7 +500,9 @@ class ManagementActions {
   DeviceRegistry &registry_;
   const bool *initialized_;
   HubEvents &events_;
-  IOHomeControlComponent *hub_;
+  ManagementActionsHub hub_;  ///< The calls into the hub.
+  /// The probes' calls: the hub's, with the `read_object` exchange run inside call_hub_().
+  DiagnosticProbesHub make_probes_hub_();
   std::vector<ManagementActionRow> table_;  ///< The action table (actions()).
   /// Run @p call, a call into the hub's own exchange path (a heater read or write, a name read, a recorded exchange).
   /// The hub marks itself busy for every exchange there and refuses one that starts inside it, so while the call runs

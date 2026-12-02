@@ -508,6 +508,50 @@ HeaterControllerHub IOHomeControlComponent::make_heater_controller_hub_() {
   return hub;
 }
 
+ManagementActionsHub IOHomeControlComponent::make_management_actions_hub_() {
+  ManagementActionsHub hub;
+  hub.radio_work_running = [this]() { return this->radio_work_running(); };
+  hub.probes.probes_enabled = [this]() { return this->diagnostic_probes_enabled(); };
+  hub.probes.radio = [this]() { return this->get_radio(); };
+  hub.probes.record_reply_event = [this](const IoFrame &reply) { return this->record_probe_reply_event(reply); };
+  hub.probes.exchange = [this](const std::string &device_id, const IoFrame &request, IoFrame &response) {
+    return this->exchange_recorded(device_id, request, response);
+  };
+  hub.probes.transfer_open_to = [this](const std::string &device_id) { return this->transfer_open_to(device_id); };
+  hub.read_device_name = [this](const std::string &device_id) { return this->request_device_name(device_id); };
+  // The heater controller is the one place that runs a register write or read (ADR 0143).
+  hub.write_heating_register = [this](const std::string &device_id, DeviceRegister fn, float value) {
+    return this->heater_controller_.send_heating_command(device_id, fn, value);
+  };
+  hub.read_heating_register = [this](const std::string &device_id, DeviceRegister fn, float *value_out,
+                                     uint8_t max_tries) {
+    return this->heater_controller_.read_heating_register(device_id, fn, value_out, max_tries);
+  };
+  hub.pair_declared_device = [this](const std::string &device_id) { return this->pair_declared_device(device_id); };
+  hub.pull_key_from = [this](const uint8_t *controller) { return this->pull_key_from(controller); };
+  hub.queue_set_device_position_automatic = [this](const std::string &device_id, uint8_t position) {
+    return this->queue_set_device_position_automatic(device_id, position);
+  };
+  hub.queue_set_favorite_position = [this](const std::string &device_id, uint8_t position) {
+    return this->queue_set_favorite_position(device_id, position);
+  };
+  hub.queue_device_command = [this](const std::string &device_id, CoverCommand cmd) {
+    return this->queue_device_command(device_id, cmd);
+  };
+  hub.oneway_identities = [this]() -> const OneWayControllerRegistry & { return this->oneway_controllers(); };
+  hub.send_oneway_position = [this](const std::string &controller_id, uint8_t position) {
+    this->send_oneway_position(controller_id, position);
+  };
+  hub.send_oneway_unenroll = [this](const std::string &controller_id) { this->send_oneway_unenroll(controller_id); };
+  hub.peek_oneway_sequence = [this](const std::string &controller_id, uint16_t &out) {
+    return this->oneway_transmitter_.peek_sequence(controller_id, out);
+  };
+  hub.seed_oneway_sequence = [this](const std::string &controller_id, uint16_t value) {
+    return this->oneway_transmitter_.seed_sequence(controller_id, value);
+  };
+  return hub;
+}
+
 TransferReaderHub IOHomeControlComponent::make_transfer_reader_hub_() {
   TransferReaderHub hub;
   // set_timeout() is protected on the real ESPHome Component, so the lambda defined here is the legitimate caller.

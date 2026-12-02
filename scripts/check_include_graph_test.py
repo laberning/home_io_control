@@ -84,8 +84,14 @@ def test_r2_transitive_reach_is_caught_with_its_chain() -> None:
 
 
 def test_r2_allowlist_admits_listed_files() -> None:
-    violations, _, _ = run({**BASE, "management_actions.cpp": ["hub_core.h"], "tuning_entities.cpp": ["hub_core.h"]})
+    violations, _, _ = run({**BASE, "tuning_entities.cpp": ["hub_core.h"], "hub_pairing.cpp": ["hub_core.h"]})
     check(violations == [], f"R2 allowlist: unexpected violations {violations}")
+
+
+def test_r2_management_actions_may_not_reach_the_hub() -> None:
+    # The actions reach the hub through the calls it hands them (ManagementActionsHub), never its header.
+    violations, _, _ = run({**BASE, "management_actions.cpp": ["hub_core.h"]})
+    check(rules(violations) == ["R2 management_actions.cpp"], f"R2: management_actions.cpp must be refused, got {violations}")
 
 
 def test_r2_entity_file_including_the_hub_directly_is_caught() -> None:
@@ -102,9 +108,9 @@ def test_r2_entity_file_reaching_the_hub_through_the_entity_base_is_caught() -> 
 
 
 def test_r2_stale_allowlist_entry_warns_without_failing() -> None:
-    violations, warnings, _ = run({**BASE, "management_actions.cpp": ["log_helpers.h"]})
+    violations, warnings, _ = run({**BASE, "tuning_entities.cpp": ["log_helpers.h"]})
     check(violations == [], f"stale allowlist: must not fail, got {violations}")
-    check(any("management_actions.cpp" in w for w in warnings), f"stale allowlist: no warning in {warnings}")
+    check(any("tuning_entities.cpp" in w for w in warnings), f"stale allowlist: no warning in {warnings}")
 
 
 def test_r3_protocol_file_including_another_layer() -> None:

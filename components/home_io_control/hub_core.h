@@ -130,7 +130,7 @@ class IOHomeControlComponent : public Component,
         pairing_engine_(&radio_, node_id_, system_key_, &tuning_, exchange_engine_, registry_, pairing_telemetry_,
                         oneway_receiver_.recent_pairing_sighting()),
         management_actions_(node_id_, system_key_, &tuning_, exchange_engine_, registry_, &initialized_, hub_events_,
-                            this),
+                            this->make_management_actions_hub_()),
         native_api_link_(management_actions_, hub_events_),
         heater_controller_(node_id_, &initialized_, &radio_, registry_, poll_policy_, exchange_engine_,
                            this->make_heater_controller_hub_()),
@@ -481,9 +481,6 @@ class IOHomeControlComponent : public Component,
     return identity != nullptr && effective_inverted(*identity);
   }
 
-  /// @return The 1W transmit collaborator, for diagnostics and the sequence-resync path.
-  [[nodiscard]] OneWayTransmitter &oneway_transmitter() { return this->oneway_transmitter_; }
-
   /// @return The telemetry recorded for the most recent (or in-progress) pairing attempt.
   [[nodiscard]] const PairingTelemetry &pairing_telemetry() const { return this->pairing_telemetry_; }
 
@@ -514,16 +511,6 @@ class IOHomeControlComponent : public Component,
   /// @param reply The probe's reply frame.
   /// @return true when it was recorded.
   bool record_probe_reply_event(const IoFrame &reply);
-
-  /// Run one authenticated request/answer exchange on the command channel with the shared exchange bookkeeping
-  /// (exchange counters, link health of every ending, result code of an error reply, device event reports) and
-  /// no poll backoff. The path of the `read_object` probe and of the transfer reader.
-  /// @param device_id Target device ID.
-  /// @param request Request frame to send.
-  /// @param[out] response The device's reply.
-  /// @return REPLY when a reply frame, an error reply included, is in @p response; otherwise whether the device at
-  ///         least accepted the request (ACCEPTED_NO_REPLY) or stayed silent (SILENT).
-  RecordedAnswer exchange_recorded(const std::string &device_id, const IoFrame &request, IoFrame &response);
 
   /// True while the transfer reader holds a transfer open to @p device_id (TransferReader::transfer_open_to()); the
   /// `read_object` probe refuses then.
@@ -659,7 +646,197 @@ class IOHomeControlComponent : public Component,
   void set_device_reading_poll_interval(const std::string &device_id, DeviceReading reading,
                                         uint32_t interval_ms) override;
 
-  // --- High-level operations ---
+  // --- Heating and hot water: one-line forwarders to HeaterController (ADR 0083) ---
+  // The contracts are documented on the HeaterController methods.
+
+  /// @brief Queue a heater write request: the entity's one way to write a register or a water heater's value.
+  /// @details The request waits in the operation queue as a control operation (ahead of polls; it replaces the
+  ///          device's last waiting request when it writes everything that one writes, otherwise it queues behind) and
+  ///          runs from loop() through HeaterController::run_write(); every step and the end are reported to the
+  ///          subscribers with the ticket returned here and the request's origin. A request that replaces another
+  ///          reports the replaced one as dropped at once.
+  /// @see HeaterController::run_write()
+  uint32_t queue_heater_write(const HeaterWriteRequest &request) override;
+  /// @brief Subscribe to the reports of queued heater writes. @see queue_heater_write()
+  void add_heater_write_report_callback(HeaterWriteReportFn callback) override {
+    this->heater_write_report_callbacks_.push_back(std::move(callback));
+  }
+  /// @brief The range a water heater's target is encoded over. @see HeaterController::water_heater_target_range()
+  [[nodiscard]] HeatingCardRange water_heater_target_range(const std::string &device_id) const override {
+    return this->heater_controller_.water_heater_target_range(device_id);
+  }
+  /// @brief The step a water heater's target is offered in. @see HeaterController::water_heater_target_step()
+  [[nodiscard]] std::optional<float> water_heater_target_step(const std::string &device_id) const override {
+    return this->heater_controller_.water_heater_target_step(device_id);
+  }
+  /// @brief The name a water heater's mode row gives a mode. @see HeaterController::water_heater_mode_name()
+  [[nodiscard]] const char *water_heater_mode_name(const std::string &device_id, DhwMode mode) const override {
+    return this->heater_controller_.water_heater_mode_name(device_id, mode);
+  }
+  /// @brief Set the temperature encoding range of a heater (YAML `min_temperature:` / `max_temperature:`).
+  /// @see HeaterController::set_device_temperature_range()
+  void set_device_temperature_range(const std::string &device_id, float min_c, float max_c) override {
+    this->heater_controller_.set_device_temperature_range(device_id, min_c, max_c);
+  }
+  /// @brief Have every poll of a heater read the registers of one more reading.
+  /// @see HeaterController::enable_device_reading()
+  void enable_device_reading(const std::string &device_id, DeviceReading reading) override {
+    this->heater_controller_.enable_device_reading(device_id, reading);
+  }
+  /// @brief Queue an async position update; returns immediately, executed in loop().
+  ///
+  /// If a pending SET_TILT operation for the same device is already in the queue, the two are
+  /// coalesced into a single SET_POSITION_AND_TILT command to avoid two radio exchanges.
+  /// This transparently handles Home Assistant sending cover.set_cover_position and
+  /// cover.set_cover_tilt_position as separate rapid calls.
+  /// @param device_id Target device ID.
+  /// @param position Desired position (0–100).
+  void queue_set_device_position(const std::string &device_id, uint8_t position) override;
+  /// @brief Queue an async named command (STOP, FAVORITE, VENT, PARTIAL, PEDESTRIAN, FORCE_OPEN);
+  /// returns immediately, executed in loop(). PEDESTRIAN is experimental.
+  ///
+  /// Existing entity/button callers (cover, favorite, vent, partial and pedestrian buttons) intentionally ignore
+  /// the return value — they always target a known, already-registered device. It exists so
+  /// force_open_device() can report enqueue rejection distinctly from a queued-but-not-yet-run
+  /// command.
+  /// @param device_id Target device ID.
+  /// @param cmd Named command to send.
+  /// @return true if the hub is initialized, the device is registered, and the command matches
+  ///         its capability class (so the command was enqueued); false otherwise.
+  bool queue_device_command(const std::string &device_id, CoverCommand cmd) override;
+  /// @brief Queue a position move at automation priority (set_device_position_automatic()); returns immediately,
+  /// executed in loop(). Called by the management action only (through ManagementActionsHub), so it is not part of
+  /// HubDevicePort.
+  /// @param device_id Target device ID.
+  /// @param position Target position, 0–100 (IO scale: 0 = open).
+  /// @return True when queued: the hub is running and the device is a declared cover.
+  bool queue_set_device_position_automatic(const std::string &device_id, uint8_t position);
+  /// @brief Queue an async favorite-position write; returns immediately, executed in loop()
+  /// through set_favorite_position().
+  /// @param device_id Target device ID.
+  /// @param position Position to store, 0-100 on the IO scale (0 = fully open, 100 = fully closed).
+  /// @return true if the hub is initialized, the device is registered and it has a favorite
+  ///         position to write, so the write was enqueued.
+  bool queue_set_favorite_position(const std::string &device_id, uint8_t position);
+  /// @brief Queue an async tilt update; returns immediately, executed in loop().
+  ///
+  /// If a pending SET_POSITION operation for the same device is already in the queue, the two are
+  /// coalesced into a single SET_POSITION_AND_TILT command to avoid two radio exchanges.
+  /// This transparently handles Home Assistant sending cover.set_cover_position and
+  /// cover.set_cover_tilt_position as separate rapid calls.
+  /// @param device_id Target device ID.
+  /// @param tilt_percent Desired tilt (0–100).
+  void queue_set_device_tilt(const std::string &device_id, uint8_t tilt_percent) override;
+  /// Queue an async combined position+tilt update; returns immediately, executed in loop().
+  /// @param device_id Target device ID.
+  /// @param position Desired position (0–100).
+  /// @param tilt_percent Desired tilt (0–100).
+  void queue_set_device_position_and_tilt(const std::string &device_id, uint8_t position,
+                                          uint8_t tilt_percent) override;
+  /// Queue an async status request; returns immediately, executed in loop().
+  /// @param device_id Target device ID.
+  void queue_request_device_status(const std::string &device_id) override;
+  /// Queue the scheduled read of one reading; executed in loop() as a background operation (yields to commands and
+  /// 1W activity).
+  /// @param key Key of the schedule entry (device and reading), as the DEVICE_READING policy holds it.
+  void queue_request_device_reading(const std::string &key);
+  /// Queue an async device-name request; returns immediately, executed in loop(). Drops the request for a device the
+  /// hub does not read the name of after boot (detail::device_reads_name_after_boot()).
+  /// @param device_id Target device ID.
+  void queue_request_device_name(const std::string &device_id) override;
+  /// Queue a pairing operation; executed in loop() when radio idle.
+  ///
+  /// A press handled within PAIRING_STALE_PRESS_MS of the end of an attempt is dropped with a log
+  /// line: pairing blocks loop(), so a press made while it ran is only handled once it ends, when the
+  /// device has usually left its pairing mode.
+  void queue_discover_and_pair() override;
+  /// @brief Entry point for the "Scan Paired Devices" button: run the roll-call and publish its
+  /// report to the log and the result event, exactly as the `scan_paired_devices` action does (it starts through
+  /// ManagementActions::run()).
+  ///
+  /// Deliberately not queued through OperationQueue, unlike queue_discover_and_pair(): the
+  /// roll-call has no priority, coalescing or dedup semantics to preserve, and it already runs
+  /// this way from the native API action. A press is reachable from an ESPHome automation, which can fire
+  /// from inside a blocking exchange (an entity callback -> on_value: -> button.press: chain) and would
+  /// otherwise re-enter ExchangeEngine mid-exchange; ManagementActions::run() refuses every action while
+  /// the hub is in an exchange, so such a press publishes a failed result like every other rejected
+  /// management action rather than going silent. See ADR 0013 for why one blocking radio operation at a
+  /// time is the whole concurrency model.
+  ///
+  /// Blocks the ESPHome loop for up to roughly 6 × `pairing_discovery_wait_ms` (both power-class
+  /// passes, three channels each; fewer if `scan_power_classes` narrows the sweep) and will log the
+  /// "operation took a long time" warning, same as the action — see docs/pairing.md.
+  void trigger_scan_paired_devices() override;
+  /// Start a management action by name (HubControlPort): ManagementActions::run().
+  void run_management_action(const std::string &name, const std::vector<std::string> &args) override;
+  /// Attach a listener to the hub's event exit (HubControlPort).
+  void add_event_listener(HubEventListener &listener) override { this->hub_events_.add_listener(listener); }
+  /// Queue a light position; the loop sends it through the direct set_light_position(), so radio work stays
+  /// serialized on the main loop. queue_set_light_state() is a thin binary-position wrapper around this.
+  /// @param device_id Target device ID.
+  /// @param position Desired IO position (0-100).
+  void queue_set_light_position(const std::string &device_id, uint8_t position) override;
+  /// Queue a heat level for an exterior heater (set_fan_position() runs it from the loop).
+  /// @param device_id Target device ID.
+  /// @param position Desired IO position (0-100).
+  void queue_set_fan_position(const std::string &device_id, uint8_t position) override;
+  /// Queue a binary on/off light command; the loop sends it as one of the two extreme positions.
+  /// @param device_id Target device ID.
+  /// @param on Desired on/off state.
+  void queue_set_light_state(const std::string &device_id, bool on) override;
+  /// Queue a switch state (set_switch_state() runs it from the loop).
+  /// @param device_id Target device ID.
+  /// @param on Desired on/off state.
+  void queue_set_switch_state(const std::string &device_id, bool on) override;
+  /// Queue a lock state (set_lock_state() runs it from the loop).
+  /// @param device_id Target device ID.
+  /// @param locked Desired locked/unlocked state.
+  void queue_set_lock_state(const std::string &device_id, bool locked) override;
+
+#ifdef IOHOME_LR1121_FIRMWARE_UPDATE
+  /// @brief Entry point for the "Flash LR1121 Radio Firmware" button. Forwards to the
+  /// Lr1121FirmwareUpdateController collaborator (lr1121_firmware_update_controller.h).
+  ///
+  /// Only exists when a `lr1121_firmware_update:` block is configured. See
+  /// lr1121_firmware_update_controller.cpp for the full contract, including the safety invariant
+  /// that every bootloader excursion this triggers must end in either radio_->init() or
+  /// App.safe_reboot() — there is no third option.
+  ///
+  /// A press while radio work runs is ignored here, before the collaborator sees it (ADR 0141). The
+  /// collaborator's own guard knows only `busy_`; radio_work_running() also holds while a hub action
+  /// talks to the radio itself, and an automation fired from inside that work can press the button.
+  void trigger_lr1121_firmware_update() override;
+
+#ifdef IOHOME_LR1121_BOOTLOADER_UPDATE
+  /// @brief Set by the "Allow LR1121 Bootloader Rewrite (Irreversible)" switch's write_state().
+  /// Thin forwarder to the Lr1121FirmwareUpdateController collaborator.
+  ///
+  /// A permission, not an override: this can only convert a cached
+  /// BootloaderUpgradePath::AVAILABLE verdict into "run the three-stage sequence" (bootloader
+  /// ADR 0021) -- it never affects REJECT_WRONG_CHIP, the post-entry sanity
+  /// check, the busy_ guard, or any other verdict. Read once, at button-press time
+  /// (trigger_lr1121_firmware_update()); the ESPHome loop is blocked for the whole three-stage
+  /// sequence once it starts, so the switch cannot change mid-flash. Deliberately not named
+  /// anything with "armed" -- lr1121_flash_confirmation_armed_ already means the two-press window
+  /// this switch *replaces* for its own path, and a reader must never have to guess which is meant.
+  void set_bootloader_rewrite_allowed(bool allowed) override {
+    this->lr1121_firmware_update_.set_bootloader_rewrite_allowed(allowed);
+  }
+#endif
+#endif
+
+ protected:
+  // === Direct operations: not public ===
+  // Each of these runs its exchange at once. Nothing outside the hub starts one: the queue's dispatcher calls them
+  // from loop(), and the calls the hub builds for its collaborators (make_management_actions_hub_(), the heater
+  // controller's, the transfer reader's) reach the ones an action or a reader needs the result of. A caller that
+  // only wants a command sent uses the queue_* form, which is public. tests/hub/hub_public_surface_test.cpp holds
+  // this list.
+  // NOLINTBEGIN(readability-identifier-naming): these keep their names without the trailing underscore the lint asks
+  // of protected methods. The queue's dispatcher, the collaborator calls and the tests' exposing subclasses (a `using`
+  // line each) call them by these names, and the pairing engine, the heater controller and the management actions
+  // have methods of the same names, so a rename across the tests' calls could not be a plain search and replace;
+  // access control, not the name, is what keeps them out of the public part.
   /// Send a position command to a device.
   /// @param device_id Target device ID.
   /// @param position Desired position, 0–100 (open→closed). Named commands (STOP, FAVORITE,
@@ -751,196 +928,22 @@ class IOHomeControlComponent : public Component,
   /// @param locked Desired locked/unlocked state.
   /// @return true if device acknowledged.
   bool set_lock_state(const std::string &device_id, bool locked);
-  // --- Heating and hot water: one-line forwarders to HeaterController (ADR 0083) ---
-  // The contracts are documented on the HeaterController methods.
 
-  /// @brief Run one heating function on the heater's private register protocol (a write for a settable
-  /// register, a read for a read-only one). The `heating_control` action calls this.
-  /// @see HeaterController::send_heating_command()
-  bool send_heating_command(const std::string &device_id, DeviceRegister fn, float value) {
-    return this->heater_controller_.send_heating_command(device_id, fn, value);
-  }
-  /// @brief Queue a heater write request: the entity's one way to write a register or a water heater's value.
-  /// @details The request waits in the operation queue as a control operation (ahead of polls; it replaces the
-  ///          device's last waiting request when it writes everything that one writes, otherwise it queues behind) and
-  ///          runs from loop() through HeaterController::run_write(); every step and the end are reported to the
-  ///          subscribers with the ticket returned here and the request's origin. A request that replaces another
-  ///          reports the replaced one as dropped at once.
-  /// @see HeaterController::run_write()
-  uint32_t queue_heater_write(const HeaterWriteRequest &request) override;
-  /// @brief Subscribe to the reports of queued heater writes. @see queue_heater_write()
-  void add_heater_write_report_callback(HeaterWriteReportFn callback) override {
-    this->heater_write_report_callbacks_.push_back(std::move(callback));
-  }
-  /// @brief The range a water heater's target is encoded over. @see HeaterController::water_heater_target_range()
-  [[nodiscard]] HeatingCardRange water_heater_target_range(const std::string &device_id) const override {
-    return this->heater_controller_.water_heater_target_range(device_id);
-  }
-  /// @brief The step a water heater's target is offered in. @see HeaterController::water_heater_target_step()
-  [[nodiscard]] std::optional<float> water_heater_target_step(const std::string &device_id) const override {
-    return this->heater_controller_.water_heater_target_step(device_id);
-  }
-  /// @brief The name a water heater's mode row gives a mode. @see HeaterController::water_heater_mode_name()
-  [[nodiscard]] const char *water_heater_mode_name(const std::string &device_id, DhwMode mode) const override {
-    return this->heater_controller_.water_heater_mode_name(device_id, mode);
-  }
-  /// @brief Set the temperature encoding range of a heater (YAML `min_temperature:` / `max_temperature:`).
-  /// @see HeaterController::set_device_temperature_range()
-  void set_device_temperature_range(const std::string &device_id, float min_c, float max_c) override {
-    this->heater_controller_.set_device_temperature_range(device_id, min_c, max_c);
-  }
-  /// @brief Have every poll of a heater read the registers of one more reading.
-  /// @see HeaterController::enable_device_reading()
-  void enable_device_reading(const std::string &device_id, DeviceReading reading) override {
-    this->heater_controller_.enable_device_reading(device_id, reading);
-  }
-  /// @brief Read one register of a heater and keep the decoded value in the device's readings.
-  /// @see HeaterController::read_heating_register()
-  bool read_heating_register(const std::string &device_id, DeviceRegister fn, float *value_out, uint8_t max_tries) {
-    return this->heater_controller_.read_heating_register(device_id, fn, value_out, max_tries);
-  }
-  /// @brief Queue an async position update; returns immediately, executed in loop().
-  ///
-  /// If a pending SET_TILT operation for the same device is already in the queue, the two are
-  /// coalesced into a single SET_POSITION_AND_TILT command to avoid two radio exchanges.
-  /// This transparently handles Home Assistant sending cover.set_cover_position and
-  /// cover.set_cover_tilt_position as separate rapid calls.
+  /// Run one authenticated request/answer exchange on the command channel with the shared exchange bookkeeping
+  /// (exchange counters, link health of every ending, result code of an error reply, device event reports) and
+  /// no poll backoff. The path of the `read_object` probe and of the transfer reader.
   /// @param device_id Target device ID.
-  /// @param position Desired position (0–100).
-  void queue_set_device_position(const std::string &device_id, uint8_t position) override;
-  /// @brief Queue an async named command (STOP, FAVORITE, VENT, PARTIAL, PEDESTRIAN, FORCE_OPEN);
-  /// returns immediately, executed in loop(). PEDESTRIAN is experimental.
-  ///
-  /// Existing entity/button callers (cover, favorite, vent, partial and pedestrian buttons) intentionally ignore
-  /// the return value — they always target a known, already-registered device. It exists so
-  /// force_open_device() can report enqueue rejection distinctly from a queued-but-not-yet-run
-  /// command.
-  /// @param device_id Target device ID.
-  /// @param cmd Named command to send.
-  /// @return true if the hub is initialized, the device is registered, and the command matches
-  ///         its capability class (so the command was enqueued); false otherwise.
-  bool queue_device_command(const std::string &device_id, CoverCommand cmd) override;
-  /// @brief Queue a position move at automation priority (set_device_position_automatic()); returns immediately,
-  /// executed in loop(). Called by the management action only, so it is not part of HubDevicePort.
-  /// @param device_id Target device ID.
-  /// @param position Target position, 0–100 (IO scale: 0 = open).
-  /// @return True when queued: the hub is running and the device is a declared cover.
-  bool queue_set_device_position_automatic(const std::string &device_id, uint8_t position);
-  /// @brief Queue an async favorite-position write; returns immediately, executed in loop()
-  /// through set_favorite_position().
-  /// @param device_id Target device ID.
-  /// @param position Position to store, 0-100 on the IO scale (0 = fully open, 100 = fully closed).
-  /// @return true if the hub is initialized, the device is registered and it has a favorite
-  ///         position to write, so the write was enqueued.
-  bool queue_set_favorite_position(const std::string &device_id, uint8_t position);
-  /// @brief Queue an async tilt update; returns immediately, executed in loop().
-  ///
-  /// If a pending SET_POSITION operation for the same device is already in the queue, the two are
-  /// coalesced into a single SET_POSITION_AND_TILT command to avoid two radio exchanges.
-  /// This transparently handles Home Assistant sending cover.set_cover_position and
-  /// cover.set_cover_tilt_position as separate rapid calls.
-  /// @param device_id Target device ID.
-  /// @param tilt_percent Desired tilt (0–100).
-  void queue_set_device_tilt(const std::string &device_id, uint8_t tilt_percent) override;
-  /// Queue an async combined position+tilt update; returns immediately, executed in loop().
-  /// @param device_id Target device ID.
-  /// @param position Desired position (0–100).
-  /// @param tilt_percent Desired tilt (0–100).
-  void queue_set_device_position_and_tilt(const std::string &device_id, uint8_t position,
-                                          uint8_t tilt_percent) override;
-  /// Queue an async status request; returns immediately, executed in loop().
-  /// @param device_id Target device ID.
-  void queue_request_device_status(const std::string &device_id) override;
-  /// Queue the scheduled read of one reading; executed in loop() as a background operation (yields to commands and
-  /// 1W activity).
-  /// @param key Key of the schedule entry (device and reading), as the DEVICE_READING policy holds it.
-  void queue_request_device_reading(const std::string &key);
-  /// Queue an async device-name request; returns immediately, executed in loop(). Drops the request for a device the
-  /// hub does not read the name of after boot (detail::device_reads_name_after_boot()).
-  /// @param device_id Target device ID.
-  void queue_request_device_name(const std::string &device_id) override;
-  /// Queue a pairing operation; executed in loop() when radio idle.
-  ///
-  /// A press handled within PAIRING_STALE_PRESS_MS of the end of an attempt is dropped with a log
-  /// line: pairing blocks loop(), so a press made while it ran is only handled once it ends, when the
-  /// device has usually left its pairing mode.
-  void queue_discover_and_pair() override;
-  /// @brief Entry point for the "Scan Paired Devices" button: run the roll-call and publish its
-  /// report to the log and the result event, exactly as the `scan_paired_devices` action does (it starts through
-  /// ManagementActions::run()).
-  ///
-  /// Deliberately not queued through OperationQueue, unlike queue_discover_and_pair(): the
-  /// roll-call has no priority, coalescing or dedup semantics to preserve, and it already runs
-  /// this way from the native API action. A press is reachable from an ESPHome automation, which can fire
-  /// from inside a blocking exchange (an entity callback -> on_value: -> button.press: chain) and would
-  /// otherwise re-enter ExchangeEngine mid-exchange; ManagementActions::run() refuses every action while
-  /// the hub is in an exchange, so such a press publishes a failed result like every other rejected
-  /// management action rather than going silent. See ADR 0013 for why one blocking radio operation at a
-  /// time is the whole concurrency model.
-  ///
-  /// Blocks the ESPHome loop for up to roughly 6 × `pairing_discovery_wait_ms` (both power-class
-  /// passes, three channels each; fewer if `scan_power_classes` narrows the sweep) and will log the
-  /// "operation took a long time" warning, same as the action — see docs/pairing.md.
-  void trigger_scan_paired_devices() override;
-  /// Start a management action by name (HubControlPort): ManagementActions::run().
-  void run_management_action(const std::string &name, const std::vector<std::string> &args) override;
-  /// Attach a listener to the hub's event exit (HubControlPort).
-  void add_event_listener(HubEventListener &listener) override { this->hub_events_.add_listener(listener); }
-  /// Async form of set_light_position() that keeps radio work serialized on the main loop.
-  /// queue_set_light_state() is a thin binary-position wrapper around this.
-  /// @param device_id Target device ID.
-  /// @param position Desired IO position (0-100).
-  void queue_set_light_position(const std::string &device_id, uint8_t position) override;
-  /// Async form of set_fan_position() that keeps radio work serialized on the main loop.
-  /// @param device_id Target device ID.
-  /// @param position Desired IO position (0-100).
-  void queue_set_fan_position(const std::string &device_id, uint8_t position) override;
-  /// Async binary on/off form of the light command that keeps radio work serialized on the main loop.
-  /// @param device_id Target device ID.
-  /// @param on Desired on/off state.
-  void queue_set_light_state(const std::string &device_id, bool on) override;
-  /// Async form of set_switch_state() that keeps radio work serialized on the main loop.
-  /// @param device_id Target device ID.
-  /// @param on Desired on/off state.
-  void queue_set_switch_state(const std::string &device_id, bool on) override;
-  /// Async form of set_lock_state() that keeps radio work serialized on the main loop.
-  /// @param device_id Target device ID.
-  /// @param locked Desired locked/unlocked state.
-  void queue_set_lock_state(const std::string &device_id, bool locked) override;
+  /// @param request Request frame to send.
+  /// @param[out] response The device's reply.
+  /// @return REPLY when a reply frame, an error reply included, is in @p response; otherwise whether the device at
+  ///         least accepted the request (ACCEPTED_NO_REPLY) or stayed silent (SILENT).
+  RecordedAnswer exchange_recorded(const std::string &device_id, const IoFrame &request, IoFrame &response);
 
-#ifdef IOHOME_LR1121_FIRMWARE_UPDATE
-  /// @brief Entry point for the "Flash LR1121 Radio Firmware" button. Forwards to the
-  /// Lr1121FirmwareUpdateController collaborator (lr1121_firmware_update_controller.h).
-  ///
-  /// Only exists when a `lr1121_firmware_update:` block is configured. See
-  /// lr1121_firmware_update_controller.cpp for the full contract, including the safety invariant
-  /// that every bootloader excursion this triggers must end in either radio_->init() or
-  /// App.safe_reboot() — there is no third option.
-  ///
-  /// A press while radio work runs is ignored here, before the collaborator sees it (ADR 0141). The
-  /// collaborator's own guard knows only `busy_`; radio_work_running() also holds while a hub action
-  /// talks to the radio itself, and an automation fired from inside that work can press the button.
-  void trigger_lr1121_firmware_update() override;
+  /// @return The 1W transmit collaborator, whose send methods transmit with no queue and without asking whether radio
+  ///         work runs. Not public so nothing outside the hub can send through it; a test subclass exposes it.
+  [[nodiscard]] OneWayTransmitter &oneway_transmitter() { return this->oneway_transmitter_; }
+  // NOLINTEND(readability-identifier-naming)
 
-#ifdef IOHOME_LR1121_BOOTLOADER_UPDATE
-  /// @brief Set by the "Allow LR1121 Bootloader Rewrite (Irreversible)" switch's write_state().
-  /// Thin forwarder to the Lr1121FirmwareUpdateController collaborator.
-  ///
-  /// A permission, not an override: this can only convert a cached
-  /// BootloaderUpgradePath::AVAILABLE verdict into "run the three-stage sequence" (bootloader
-  /// ADR 0021) -- it never affects REJECT_WRONG_CHIP, the post-entry sanity
-  /// check, the busy_ guard, or any other verdict. Read once, at button-press time
-  /// (trigger_lr1121_firmware_update()); the ESPHome loop is blocked for the whole three-stage
-  /// sequence once it starts, so the switch cannot change mid-flash. Deliberately not named
-  /// anything with "armed" -- lr1121_flash_confirmation_armed_ already means the two-press window
-  /// this switch *replaces* for its own path, and a reader must never have to guess which is meant.
-  void set_bootloader_rewrite_allowed(bool allowed) override {
-    this->lr1121_firmware_update_.set_bootloader_rewrite_allowed(allowed);
-  }
-#endif
-#endif
-
- protected:
   // --- Protocol-level operations ---
   /// Transmit a raw IoFrame on the current frequency with given preamble length.
   /// @param frame IoFrame to transmit.
@@ -1432,6 +1435,13 @@ class IOHomeControlComponent : public Component,
   /// exchange and execute helpers; called from the initializer list, so every lambda only captures `this`.
   /// @return The injected calls.
   HeaterControllerHub make_heater_controller_hub_();
+  /// @brief Build the calls the management actions reach the hub through (ADR 0143).
+  ///
+  /// Lives on the hub for the same reasons as make_heater_controller_hub_(): the calls need the direct operations
+  /// above, the heater controller and the one-way transmitter, which are not public. Called from the initializer
+  /// list, so every lambda only captures `this`.
+  /// @return The injected calls.
+  ManagementActionsHub make_management_actions_hub_();
   /// @brief Build the calls the transfer reader reaches the hub through (ADR 0099).
   ///
   /// Lives on the hub for the same reasons as make_heater_controller_hub_(): the calls need protected access

@@ -33,6 +33,7 @@ namespace {
 
 class TestableComponent : public IOHomeControlComponent {
  public:
+  using IOHomeControlComponent::request_device_status;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::node_id_;
   using IOHomeControlComponent::poll_policy_;

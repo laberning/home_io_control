@@ -30,6 +30,7 @@ constexpr uint8_t CAPTURED_BATTERY_LEVEL = 100;  ///< battery capture, frame 0
 
 class TestableEventPollComponent : public IOHomeControlComponent {
  public:
+  using IOHomeControlComponent::request_device_reading;
   using IOHomeControlComponent::busy_;
   using IOHomeControlComponent::device_reading_key;
   using IOHomeControlComponent::device_reading_poll_policy_;
