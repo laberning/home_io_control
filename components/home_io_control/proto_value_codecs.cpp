@@ -77,6 +77,15 @@ std::pair<ValueScaleKnot, ValueScaleKnot> scale_segment(std::span<const ValueSca
   return {scale[scale.size() - 2], scale.back()};
 }
 
+/// Encode a value of SIGNED_BYTE: whole numbers only (a fraction is refused, never rounded), inside the byte and the
+/// form's write range.
+size_t encode_signed_byte(const ValueForm &form, float value, std::span<uint8_t> out) {
+  if (!within_write_range(form, value, {VALUE_SIGNED_BYTE_MIN, VALUE_SIGNED_BYTE_MAX}) || value != std::floor(value))
+    return 0;
+  out[0] = static_cast<uint8_t>(static_cast<int8_t>(value));
+  return 1;
+}
+
 /// The natural value of a register value on the scale, unrounded.
 float scaled_natural_from_raw(std::span<const ValueScaleKnot> scale, uint16_t raw) {
   const auto [lo, hi] = scale_segment(scale, static_cast<float>(raw), [](const ValueScaleKnot &k) { return k.raw; });
@@ -142,6 +151,7 @@ size_t value_codec_length(ValueCodec codec) {
     case ValueCodec::BINARY:
     case ValueCodec::BOUNDED_BYTE:
     case ValueCodec::SCALED_BYTE:
+    case ValueCodec::SIGNED_BYTE:
     case ValueCodec::ANY_NONZERO:
       return 1;
   }
@@ -178,6 +188,10 @@ std::optional<float> decode_value(const ValueForm &form, std::span<const uint8_t
       const uint16_t raw = little_endian_u16(bytes);
       return raw > max_value ? std::nullopt : std::optional<float>{static_cast<float>(raw)};
     }
+
+    case ValueCodec::SIGNED_BYTE:
+      // Two's complement; every byte is a value, 0xFF is -1.
+      return static_cast<float>(static_cast<int8_t>(bytes[0]));
 
     case ValueCodec::SCALED_U16: {
       const uint16_t raw = little_endian_u16(bytes);
@@ -289,6 +303,9 @@ size_t encode_value(const ValueForm &form, float value, std::span<uint8_t> out, 
         return 0;
       put_little_endian_u16(static_cast<uint16_t>(value), out);
       return 2;
+
+    case ValueCodec::SIGNED_BYTE:
+      return encode_signed_byte(form, value, out);
 
     case ValueCodec::SCALED_U16:
     case ValueCodec::SCALED_BYTE:

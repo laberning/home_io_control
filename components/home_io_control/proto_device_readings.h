@@ -62,6 +62,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -128,7 +129,13 @@ enum class DeviceReading : uint8_t {
   HOT_WATER_HEATING_POWER,        ///< The power an electric storage water heater draws now, watts.
   HOT_WATER_SHOWERS_AVAILABLE,    ///< The showers of hot water an electric storage water heater holds now.
   HOT_WATER_SHOWERS_TARGET,       ///< The showers an electric storage water heater heats for.
-  COUNT,                          ///< Number of readings; not a reading.
+  /// The icon code of a towel dryer's weather display, 0-20; a named, writable setting.
+  WEATHER_CONDITION,
+  /// The forecast minimum of a towel dryer's weather display, whole degrees; a writable setting.
+  WEATHER_MIN_TEMPERATURE,
+  /// The forecast maximum of a towel dryer's weather display, whole degrees; a writable setting.
+  WEATHER_MAX_TEMPERATURE,
+  COUNT,  ///< Number of readings; not a reading.
 };
 
 static_assert(static_cast<size_t>(DeviceReading::COUNT) <= DeviceReadingValues::SLOTS,
@@ -397,6 +404,11 @@ struct DeviceReadingRow {
   const char *(*value_name)(uint8_t value) =
       nullptr;  ///< The name of each value a NAMED reading takes (nullptr for a value that has none); unset for the
                 ///< other kinds. The entity that shows the reading publishes the name, never the number.
+  /// The inverse of `value_name` for a named reading an entity writes by name: the value a name writes (a name that
+  /// several values share writes one of them), or nullopt for a name the reading does not have. Unset for a named
+  /// reading that is only read and for every reading that is not named. The select that writes the reading offers
+  /// exactly the names this function knows.
+  std::optional<uint8_t> (*value_for_name)(std::string_view name) = nullptr;
   CardUse card{CardUse::NONE};  ///< The role the climate card gives the reading; read by heating_profile_reads().
   ReadingStale stale{ReadingStale::KEEP};  ///< What a scheduled reading's value becomes after repeated misses; the
                                            ///< other kinds never consult it.

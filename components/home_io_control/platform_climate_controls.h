@@ -2,13 +2,15 @@
 
 /// @file platform_climate_controls.h
 /// @brief Generated per-heater auxiliary entities: the heater setting switches (open-window detection, occupancy
-/// detection), the heater setting numbers (a towel dryer's boost and drying durations) and the night light.
+/// detection), the heater setting numbers (a towel dryer's boost and drying durations and its weather display's
+/// forecast temperatures), the heater setting select (the weather display's icon) and the night light.
 /// @ingroup hioc_platforms
 ///
 /// All are device-bound companions (DeviceBoundCompanion) that climate.py generates alongside a `climate:` entity: the
 /// open-window detection switch when the device kind has WINDOW_COMPANIONS (made from its reading row, with the window
 /// sensor), the occupancy-detection switch when the YAML asks for it on a kind with OCCUPANCY, the duration numbers
-/// when the YAML asks for them on a kind with RUN_TIMERS, and the night light when the YAML asks for it on a kind with
+/// when the YAML asks for them on a kind with RUN_TIMERS, the weather display's numbers and select when the YAML asks
+/// for them on a kind with WEATHER_DISPLAY, and the night light when the YAML asks for it on a kind with
 /// NIGHT_LIGHT. Every other entity that shows a heater reading (the window sensor,
 /// the heating level, central-heating mode, occupancy, energy total, run timers) is a generic entity of
 /// platform_device_readings.h. They show readings the hub's poll already stores in IoDevice::reading_values and add no
@@ -21,12 +23,15 @@
 
 #include "esphome/components/light/light_output.h"
 #include "esphome/components/number/number.h"
+#include "esphome/components/select/select.h"
 #include "esphome/components/switch/switch.h"
 #include "esphome/core/component.h"
 #include "platform_device_readings.h"
 #include "platform_entity_base.h"
 #include "platform_light.h"
 #include "proto_device_model.h"
+
+#include <string>
 
 namespace esphome {
 namespace home_io_control {
@@ -72,22 +77,27 @@ class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, publ
   HeaterWriteFollower writes_;  ///< The switch's queued writes and their reports.
 };
 
-/// @brief Number for one writable numeric setting of a heater: a towel dryer's boost or drying duration.
+/// @brief Number for one writable numeric setting of a heater: a towel dryer's boost or drying duration, or the
+/// forecast temperature of its weather display.
 /// @ingroup hioc_platforms
 ///
-/// The opt-in `boost_duration_setting:` and `drying_duration_setting:` keys of a towel dryer's climate entry. It shows
-/// a reading (set_reading(), DeviceReading::BOOST_DURATION or DRYING_DURATION) and writes it through the reading's
+/// The opt-in `boost_duration_setting:`, `drying_duration_setting:`, `weather_min_temperature:` and
+/// `weather_max_temperature:` keys of a towel dryer's climate entry. It shows
+/// a reading (set_reading(), DeviceReading::BOOST_DURATION, DRYING_DURATION, WEATHER_MIN_TEMPERATURE or
+/// WEATHER_MAX_TEMPERATURE) and writes it through the reading's
 /// write row (ADR 0110): a write queues a request for the reading (HubHeatingPort::queue_heater_write()) and returns at
 /// once; the hub sends it when the radio is free, with the maximum the dryer last reported as the register's second
 /// byte, and reads the register back. The number shows what the dryer answered, so it has no state until the first
 /// read, never shows a value the dryer did not confirm (a refused write, or one for a dryer that has reported no
-/// maximum yet, leaves the old value) and follows a change made on the panel at the next poll. The unit is minutes, the
-/// step 1, the range the register's row names (1 to 60 for the boost, 1 to 120 for drying).
+/// maximum yet, leaves the old value) and follows a change made on the panel at the next poll. The step is 1 and the
+/// range the register's row names: minutes from 1 to 60 for the boost and 1 to 120 for drying, whole degrees from -128
+/// to 127 for the weather display (a negative temperature, -1 included, shows and writes as the number it is).
 ///
-/// \todo Experimental: nobody has written these registers over the radio. That the dryer takes the new duration with
-///       the maximum it reported, keeps it outside a run and does not clamp or refuse it is an assumption from the
+/// \todo Experimental: nobody has written the duration registers over the radio. That the dryer takes the new duration
+///       with the maximum it reported, keeps it outside a run and does not clamp or refuse it is an assumption from the
 ///       shape of the read (issues #202 and #263); confirm on a dryer. The drying register showed the duration of the
-///       last run started, so a written value may show only after the next run.
+///       last run started, so a written value may show only after the next run. The weather display's registers are
+///       written and read back on one Thermor Allure 3 G (issue #285); other dryers are unconfirmed.
 class IOHomeHeaterSettingNumber : public number::Number, public Component, public DeviceReadingCompanion {
  public:
   /// @brief Subscribe to the device's updates and publish what is already known.
@@ -109,6 +119,44 @@ class IOHomeHeaterSettingNumber : public number::Number, public Component, publi
   void on_write_report_(const HeaterWriteReport &report);
 
   HeaterWriteFollower writes_;  ///< The number's queued writes and their reports.
+};
+
+/// @brief Select for one writable named setting of a heater: the icon of a towel dryer's weather display.
+/// @ingroup hioc_platforms
+///
+/// The opt-in `weather_condition:` key of a towel dryer's climate entry. It shows a named reading (set_reading(),
+/// DeviceReading::WEATHER_CONDITION) and writes it by name: control() asks the reading's row for the value the option
+/// writes (DeviceReadingRow::value_for_name) and queues one request with one reading step
+/// (HubHeatingPort::queue_heater_write()), which the hub sends when the radio is free and reads back. The select shows
+/// what the dryer answered, as the name the row gives the code it holds (DeviceReadingRow::value_name): it has no state
+/// until the first read, either code of an icon's pair shows the icon's name, a code the row does not name leaves the
+/// state as it was, and a write the dryer does not acknowledge is logged and leaves the old state. A change made by the
+/// vendor's bridge shows at the next poll.
+///
+/// \todo Experimental: written and read back on one Thermor Allure 3 G (issue #285). Which other dryers have the
+///       display, what the second code of a pair shows and what the option `none` does beyond hiding the icon are
+///       unconfirmed.
+class IOHomeHeaterSettingSelect : public select::Select, public Component, public DeviceReadingCompanion {
+ public:
+  /// @brief Subscribe to the device's updates and publish what is already known.
+  void setup() override;
+
+  /// @brief Dump select configuration to the log.
+  void dump_config() override;
+
+  /// @brief Get setup priority so the parent hub is available first.
+  /// @return setup_priority::DATA.
+  [[nodiscard]] float get_setup_priority() const override { return setup_priority::DATA; }
+
+ protected:
+  /// @brief Queue the write of the option's value; the hub reads the register back afterwards.
+  /// @param value An option of the select (a name the reading's row knows).
+  void control(const std::string &value) override;
+
+  /// The report of the queued write: a write the heater did not acknowledge is logged.
+  void on_write_report_(const HeaterWriteReport &report);
+
+  HeaterWriteFollower writes_;  ///< The select's queued writes and their reports.
 };
 
 /// @brief Dimmable light for a heater's night light (`night_light:` on a heater with io_model

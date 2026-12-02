@@ -458,6 +458,7 @@ FEATURES = (
     "CENTRAL_HEATING_MODE",
     "OCCUPANCY",
     "ROOM_OCCUPANCY",
+    "WEATHER_DISPLAY",
     "ENERGY_METER",
     "RUN_TIMERS",
     "REPORTS_HEATING_LEVEL",
@@ -497,8 +498,10 @@ FEATURES = (
 # reading that another entry names first) says which in "reading". A reading that can be written (a towel dryer's
 # durations, ADR 0110; its central-heating mode, a register of its own) can also name a "setting_key": the YAML key of
 # the entity that writes it, whose kind "setting_entity" names: a "number", with its range ("setting_min",
-# "setting_max"; whole units, so the step is 1) and the entry's "unit" and "device_class", or a "switch" for a 0/1
-# register. A reading has a key or a companion, never both. A cover's reading
+# "setting_max"; whole units, so the step is 1) and the entry's "unit" and "device_class", a "switch" for a 0/1
+# register, or a "select" for a named reading, with its "setting_options" (the names the C++ row's value_name gives, each
+# one the row's value_for_name knows). A setting entity needs no "key": a reading that only the entity that writes it
+# shows has "key": None. A reading has a key or a companion, never both. A cover's reading
 # has an "opt_in_key" instead of a capability: the YAML key of the cover whose presence (and, for `battery`, a true
 # value) declares the reading and creates its companion; where the reading is read on a schedule ("event" or
 # "limitation"), the key's value is the interval. A reading with a key or a companion is offered by its platform only, so the two "energy" keys
@@ -520,6 +523,9 @@ DEVICE_READINGS = {
     "DRYING_DURATION": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("DRYING_DURATION",), "key": "drying_duration", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration", "setting_key": "drying_duration_setting", "setting_entity": "number", "setting_min": 1, "setting_max": 120},
     "DRYING_DURATION_LIMIT": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("DRYING_DURATION",), "key": None, "entity": None},
     "ROOM_OCCUPANCY": {"feature": "ROOM_OCCUPANCY", "source": "register", "platform": "climate", "registers": ("ROOM_OCCUPANCY",), "key": "occupancy", "entity": "binary_sensor", "device_class": "occupancy"},
+    "WEATHER_CONDITION": {"feature": "WEATHER_DISPLAY", "source": "register", "platform": "climate", "registers": ("WEATHER_CONDITION",), "key": None, "entity": None, "setting_key": "weather_condition", "setting_entity": "select", "setting_options": ("none", "sun", "sun_cloud", "cloud", "sun_cloud_snow", "sun_cloud_lightning", "cloud_rain", "sun_cloud_rain", "cloud_storm", "cloud_snow", "frost")},
+    "WEATHER_MIN_TEMPERATURE": {"feature": "WEATHER_DISPLAY", "source": "register", "platform": "climate", "registers": ("WEATHER_MIN_TEMPERATURE",), "key": None, "entity": None, "unit": "°C", "device_class": "temperature", "setting_key": "weather_min_temperature", "setting_entity": "number", "setting_min": -128, "setting_max": 127},
+    "WEATHER_MAX_TEMPERATURE": {"feature": "WEATHER_DISPLAY", "source": "register", "platform": "climate", "registers": ("WEATHER_MAX_TEMPERATURE",), "key": None, "entity": None, "unit": "°C", "device_class": "temperature", "setting_key": "weather_max_temperature", "setting_entity": "number", "setting_min": -128, "setting_max": 127},
     "BOOST_REMAINING": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("BOOST_REMAINING",), "key": None, "entity": None},
     "DRYING_REMAINING": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("DRYING_REMAINING",), "key": None, "entity": None},
     "REMAINING_TIME": {"feature": "RUN_TIMERS", "source": "derived", "platform": "climate", "registers": ("BOOST_REMAINING", "DRYING_REMAINING"), "key": "remaining_time", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration", "state_class": "measurement"},
@@ -582,6 +588,7 @@ READING_FEATURE_HINTS = {
     "CENTRAL_HEATING_MODE": "a towel dryer: set io_device_type: electrical_heater, io_subtype: 1 and io_model: towel_dryer",
     "OCCUPANCY": "a heater with occupancy detection: set io_device_type: electrical_heater, io_subtype: 1 and either no io_model (a radiator) or io_model: heater_with_light",
     "ROOM_OCCUPANCY": "a towel dryer with a presence sensor: set io_device_type: electrical_heater, io_subtype: 1 and io_model: towel_dryer",
+    "WEATHER_DISPLAY": "a towel dryer with a weather display: set io_device_type: electrical_heater, io_subtype: 1 and io_model: towel_dryer",
     "ENERGY_METER": "a heater that counts its energy: set io_device_type: electrical_heater, io_subtype: 1 and either no io_model (a radiator), io_model: towel_dryer or io_model: heater_with_light",
     "RUN_TIMERS": "a towel dryer: set io_device_type: electrical_heater, io_subtype: 1 and io_model: towel_dryer",
     "REPORTS_HEATING_LEVEL": "an electrical heater: set io_device_type: electrical_heater and either io_subtype: 0 without io_model (a plain heater) or io_subtype: 1 with io_model: towel_dryer",
@@ -649,7 +656,7 @@ DEVICE_FEATURES = {
     "domestic_hot_water/0/electric_water_heater": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_SHOWER_STEPS", "HOT_WATER_BOOST_FLAG", "HOT_WATER_AWAY_FLAG", "HOT_WATER_REGISTERS_GUELMA"}),
     "electrical_heater": frozenset({"REPORTS_HEATING_LEVEL"}),
     "electrical_heater/1": frozenset({"WINDOW_COMPANIONS", "OCCUPANCY", "ENERGY_METER"}),
-    "electrical_heater/1/towel_dryer": frozenset({"CENTRAL_HEATING_MODE", "ENERGY_METER", "RUN_TIMERS", "REPORTS_HEATING_LEVEL", "ROOM_OCCUPANCY"}),
+    "electrical_heater/1/towel_dryer": frozenset({"CENTRAL_HEATING_MODE", "ENERGY_METER", "RUN_TIMERS", "REPORTS_HEATING_LEVEL", "ROOM_OCCUPANCY", "WEATHER_DISPLAY"}),
     "electrical_heater/1/heater_with_light": frozenset({"WINDOW_COMPANIONS", "NIGHT_LIGHT", "OCCUPANCY", "ENERGY_METER"}),
     "electrical_heater/0/pilot_wire_interface": frozenset({"NO_STATUS_READ"}),
     "heat_pump/1": frozenset({"HEAT_PUMP_ENERGY", "HEAT_PUMP_OUTDOOR_TEMPERATURE", "NO_STATUS_READ"}),

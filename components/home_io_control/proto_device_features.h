@@ -94,6 +94,13 @@ enum class DeviceFeature : uint8_t {
   /// \todo Experimental: a read of `01` by the hub while someone is in the room has not been reported yet (issue
   ///       #263); a dryer without the sensor shows no state, since it answers empty or with the previous reply.
   ROOM_OCCUPANCY,
+  /// A towel dryer with a weather display: registers 0x0149, 0x0150 and 0x0151 hold the icon and the forecast minimum
+  /// and maximum it shows (proto_heating.h, DeviceRegister::WEATHER_CONDITION, WEATHER_MIN_TEMPERATURE and
+  /// WEATHER_MAX_TEMPERATURE). Gates the climate entry's `weather_condition:`, `weather_min_temperature:` and
+  /// `weather_max_temperature:` entities, opt-in on every towel dryer.
+  /// \todo Experimental except on the Thermor Allure 3 G (issue #285): which other dryers have the display is
+  ///       unknown; a dryer without the registers shows no state, since it answers empty or with the previous reply.
+  WEATHER_DISPLAY,
   /// A heater that counts the energy it has used, in whole kilowatt-hours, in register 0x0116
   /// (proto_heating.h). Gates the climate entry's `energy:` sensor.
   /// \todo Experimental except on the Sauter Tahual (PR #238), Hekla (issue #222) and Alutu (issue #262): compare

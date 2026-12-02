@@ -1,6 +1,7 @@
 /// @file platform_climate_controls.cpp
 /// @brief Generated per-heater auxiliary entities: the heater setting switches (open-window detection, occupancy
-/// detection), the heater setting numbers (a towel dryer's boost and drying durations) and the night light.
+/// detection), the heater setting numbers (a towel dryer's boost and drying durations and its weather display's
+/// forecast temperatures), the heater setting select (the weather display's icon) and the night light.
 /// @ingroup hioc_platforms
 
 #include "platform_climate_controls.h"
@@ -11,6 +12,7 @@
 #include "proto_heating_profiles.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <optional>
 #include <variant>
 
@@ -79,12 +81,64 @@ void IOHomeHeaterSettingNumber::control(float value) {
 void IOHomeHeaterSettingNumber::on_write_report_(const HeaterWriteReport &report) {
   if (report.kind != HeaterWriteReportKind::STEP || report.result == HeaterWriteStepResult::ACCEPTED)
     return;
-  ESP_LOGW(TAG_SETTING, "Device %s: %s %.0f was not written", this->device_id_.c_str(), this->reading_name_(),
+  // %g: a value the row refused for its fraction shows as asked (-2.5), and a whole value without decimals.
+  ESP_LOGW(TAG_SETTING, "Device %s: %s %g was not written", this->device_id_.c_str(), this->reading_name_(),
            static_cast<double>(report.step.value));
 }
 
 void IOHomeHeaterSettingNumber::dump_config() {
   ESP_LOGCONFIG(TAG_SETTING, "IO-Homecontrol Heater Setting Number:");
+  ESP_LOGCONFIG(TAG_SETTING, "  Device ID: %s", this->device_id_.c_str());
+  ESP_LOGCONFIG(TAG_SETTING, "  Reading: %s", this->reading_name_());
+}
+
+void IOHomeHeaterSettingSelect::setup() {
+  this->register_companion_binding_([this](const IoDevice &dev) {
+    // Shown only from a reply, as the name the row gives the code the heater holds; a select with no reading yet keeps
+    // its unknown state, and a code the row does not name leaves the state as it was.
+    const DeviceReadingRow *row = find_device_reading(this->reading_);
+    const std::optional<float> value = this->reading_value_(dev);
+    if (row == nullptr || row->value_name == nullptr || !value || !value_is_bounded_integer(*value, UINT8_MAX))
+      return;
+    if (const char *name = row->value_name(static_cast<uint8_t>(*value)); name != nullptr)
+      this->publish_state(name);
+  });
+  this->writes_.follow(this->heating_port_,
+                       [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
+}
+
+void IOHomeHeaterSettingSelect::control(const std::string &value) {
+  if (this->heating_port_ == nullptr)
+    return;
+  const DeviceReadingRow *row = find_device_reading(this->reading_);
+  const std::optional<uint8_t> code =
+      row != nullptr && row->value_for_name != nullptr ? row->value_for_name(value) : std::nullopt;
+  if (!code) {
+    ESP_LOGW(TAG_SETTING, "Device %s: %s has no option '%s'", this->device_id_.c_str(), this->reading_name_(),
+             value.c_str());
+    return;
+  }
+  // The reading's write row judges the code and the hub reads the register back after an acknowledged write; the
+  // read-back updates the device's readings, and the companion binding above publishes it. Nothing is published here:
+  // the select never shows an icon the heater did not confirm.
+  this->writes_.queue(*this->heating_port_,
+                      {this->device_id_, {{.target = this->reading_, .value = static_cast<float>(*code)}}});
+}
+
+void IOHomeHeaterSettingSelect::on_write_report_(const HeaterWriteReport &report) {
+  if (report.kind != HeaterWriteReportKind::STEP || report.result == HeaterWriteStepResult::ACCEPTED)
+    return;
+  const DeviceReadingRow *row = find_device_reading(this->reading_);
+  const char *name =
+      row != nullptr && row->value_name != nullptr && value_is_bounded_integer(report.step.value, UINT8_MAX)
+          ? row->value_name(static_cast<uint8_t>(report.step.value))
+          : nullptr;
+  ESP_LOGW(TAG_SETTING, "Device %s: %s %s was not written", this->device_id_.c_str(), this->reading_name_(),
+           name != nullptr ? name : "value");
+}
+
+void IOHomeHeaterSettingSelect::dump_config() {
+  ESP_LOGCONFIG(TAG_SETTING, "IO-Homecontrol Heater Setting Select:");
   ESP_LOGCONFIG(TAG_SETTING, "  Device ID: %s", this->device_id_.c_str());
   ESP_LOGCONFIG(TAG_SETTING, "  Reading: %s", this->reading_name_());
 }

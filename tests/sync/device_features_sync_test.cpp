@@ -59,6 +59,7 @@ const std::map<std::string, DeviceFeature> CPP_FEATURES = {
     {"CENTRAL_HEATING_MODE", device_feature::CENTRAL_HEATING_MODE},
     {"OCCUPANCY", device_feature::OCCUPANCY},
     {"ROOM_OCCUPANCY", device_feature::ROOM_OCCUPANCY},
+    {"WEATHER_DISPLAY", device_feature::WEATHER_DISPLAY},
     {"ENERGY_METER", device_feature::ENERGY_METER},
     {"RUN_TIMERS", device_feature::RUN_TIMERS},
     {"REPORTS_HEATING_LEVEL", device_feature::REPORTS_HEATING_LEVEL},
@@ -515,11 +516,13 @@ TEST(DeviceFeaturesSync, EveryRowIsNamedAfterItsEnumeratorAndTheMirrorKeepsTheRu
 TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesItsRange) {
   // A reading's mirror entry may name the key of an entity that writes it ("setting_key") and its kind
   // ("setting_entity"). A number can write only a reading whose row says how, and offers the range that row takes; a
-  // switch writes the register of a flag, which the register's own rule must take as 0 and 1.
+  // select writes a named reading by name; a switch writes the register of a flag, which the register's own rule must
+  // take as 0 and 1.
   const auto python = test::parse_python_ordered_dict(VALIDATORS, "DEVICE_READINGS");
   ASSERT_FALSE(python.empty()) << "DEVICE_READINGS not parsed from hub_validators.py";
   const std::map<std::string, std::string> by_name(python.begin(), python.end());
   size_t numbers = 0;
+  size_t selects = 0;
   size_t switches = 0;
   for (const DeviceReadingRow &row : device_readings()) {
     const std::string name = upper(row.name);
@@ -533,8 +536,14 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
     }
     EXPECT_TRUE(row.feature.has_value()) << name << ": the key needs a capability to be valid on";
     EXPECT_EQ(test::quoted_strings_of(field_text(entry, "platform")), std::vector<std::string>{"climate"}) << name;
-    EXPECT_NE(setting_key.front(), test::quoted_strings_of(field_text(entry, "key")).front())
-        << name << ": the entity has a key of its own, beside the reading's";
+    // A reading that only its setting entity shows has no key of its own ("key": None); one that has a key keeps the
+    // two apart.
+    const std::vector<std::string> shown_key = test::quoted_strings_of(field_text(entry, "key"));
+    if (shown_key.empty())
+      EXPECT_EQ(field_text(entry, "key"), "None") << name;
+    else
+      EXPECT_NE(setting_key.front(), shown_key.front())
+          << name << ": the entity has a key of its own, beside the reading's";
     const std::vector<std::string> kind = test::quoted_strings_of(field_text(entry, "setting_entity"));
     ASSERT_EQ(kind.size(), 1u) << name << ": a setting key names the kind of its entity";
     if (kind.front() == "number") {
@@ -545,9 +554,35 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
       ASSERT_TRUE(range.has_value()) << name;
       EXPECT_EQ(std::stof(field_text(entry, "setting_min")), range->min) << name;
       EXPECT_EQ(std::stof(field_text(entry, "setting_max")), range->max) << name;
+    } else if (kind.front() == "select") {
+      selects++;
+      // A select writes a named reading by name: its row says how it is written, names its values and knows the value
+      // each name writes, and the options are exactly the names the row gives, each one writing a value of that name.
+      ASSERT_TRUE(row.write.has_value()) << name << ": a select needs a write row";
+      EXPECT_EQ(reading_value_kind(row), ReadingValueKind::NAMED) << name;
+      EXPECT_EQ(field_text(entry, "setting_min"), "") << name << ": a select has no range";
+      ASSERT_NE(row.value_name, nullptr) << name;
+      ASSERT_NE(row.value_for_name, nullptr) << name << ": a select needs the value a name writes";
+      std::vector<std::string> names;
+      for (unsigned value = 0; value <= UINT8_MAX; value++) {
+        const char *named = row.value_name(static_cast<uint8_t>(value));
+        if (named != nullptr && std::ranges::find(names, std::string(named)) == names.end())
+          names.emplace_back(named);
+      }
+      EXPECT_EQ(test::quoted_strings_of(field_text(entry, "setting_options")), names)
+          << name << ": the options are the names of the row, in the order of their values";
+      for (const std::string &option : names) {
+        const std::optional<uint8_t> written = row.value_for_name(option);
+        ASSERT_TRUE(written.has_value()) << name << ": " << option << " writes nothing";
+        ASSERT_NE(row.value_name(*written), nullptr) << name << ": " << option;
+        EXPECT_EQ(std::string(row.value_name(*written)), option) << name << ": the value an option writes has its name";
+        EXPECT_TRUE(plan_value_write(IoDevice{}, row, static_cast<float>(*written)).refusal == ValueWriteRefusal::NONE)
+            << name << ": " << option << " is a value the write row takes";
+      }
+      EXPECT_FALSE(row.value_for_name("no such option").has_value()) << name;
     } else {
       switches++;
-      EXPECT_EQ(kind.front(), "switch") << name << ": the kinds are number and switch";
+      EXPECT_EQ(kind.front(), "switch") << name << ": the kinds are number, select and switch";
       EXPECT_EQ(field_text(entry, "setting_min"), "") << name << ": a switch has no range";
       // IOHomeHeaterSettingSwitch writes the register itself (reading_register()), so a write row would be bypassed.
       EXPECT_FALSE(row.write.has_value()) << name << ": a switch writes its register, not a write row";
@@ -559,7 +594,8 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
       EXPECT_FALSE(heating_write_accepts(*fn, 2.0F)) << name << ": a switch writes 0 or 1";
     }
   }
-  EXPECT_EQ(numbers, 2u) << "the boost and the drying duration of a towel dryer";
+  EXPECT_EQ(numbers, 4u) << "the boost and the drying duration and the weather forecast's two temperatures";
+  EXPECT_EQ(selects, 1u) << "the icon of a towel dryer's weather display";
   EXPECT_EQ(switches, 1u) << "the central-heating mode of a towel dryer";
 }
 

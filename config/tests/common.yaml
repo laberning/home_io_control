@@ -271,6 +271,15 @@ climate:
       name: "Test Towel Dryer Boost Duration Setting"
     drying_duration_setting:
       name: "Test Towel Dryer Drying Duration Setting"
+    # The forecast of the dryer's weather display (a Thermor Allure 3 G shows it; experimental on any other dryer): two
+    # numbers for the minimum and maximum temperature and a select for the icon, each writing and reading its own
+    # register at every poll.
+    weather_min_temperature:
+      name: "Test Towel Dryer Weather Minimum"
+    weather_max_temperature:
+      name: "Test Towel Dryer Weather Maximum"
+    weather_condition:
+      name: "Test Towel Dryer Weather Icon"
   # A heater with a night light: io_model adds the light's registers, night_light: its light entity.
   - platform: home_io_control
     name: "Test Heater With Light"

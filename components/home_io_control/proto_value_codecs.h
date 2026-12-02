@@ -59,6 +59,9 @@ enum class ValueCodec : uint8_t {
   MARKED_TENTHS_S16_BE,  ///< Three bytes: a value marker, then signed 16-bit tenths of a unit, most significant byte
                          ///< first (a temperature entry of a data object, `80 00 77` = 11.9). Any other marker is
                          ///< the no-value pattern, as for MARKED_U16_BE. Read only: it is never encoded.
+  SIGNED_BYTE,           ///< One byte, two's complement, whole units from -128 to 127 (`FD` = -3, `FF` = -1). Every
+                         ///< byte is a value, so no byte is "no value"; a write takes only a whole number inside the
+                         ///< byte and the row's `write_range`, and never rounds.
 };
 
 /// @brief The leading byte of a MARKED_U16_BE or MARKED_TENTHS_S16_BE value that carries a number.
@@ -69,6 +72,12 @@ constexpr float VALUE_TENTHS_PER_UNIT = 10.0F;
 
 /// @brief Scale of THOUSANDTHS_U32_BE: the wire value is a thousand times the unit.
 constexpr float VALUE_THOUSANDTHS_PER_UNIT = 1000.0F;
+
+/// @brief The lowest whole number a SIGNED_BYTE holds.
+constexpr float VALUE_SIGNED_BYTE_MIN = -128.0F;
+
+/// @brief The highest whole number a SIGNED_BYTE holds.
+constexpr float VALUE_SIGNED_BYTE_MAX = 127.0F;
 
 /// @brief Raw value of HUNDREDTHS_S16 that reports a sensor fault.
 constexpr int16_t VALUE_HUNDREDTHS_FAULT_RAW = -1;
@@ -110,8 +119,8 @@ constexpr bool value_scale_rises(std::span<const ValueScaleKnot> scale) {
 struct ValueForm {
   ValueCodec codec{ValueCodec::NONE};  ///< How the value maps onto the bytes.
   uint16_t max_value{0};               ///< BOUNDED_BYTE, BOUNDED_U16, SCALED_U16, SCALED_BYTE: highest value.
-  /// TENTHS_U16, TENTHS_U16_OR_ZERO, HUNDREDTHS_S16: the values a write may carry, narrowing the span the bytes
-  /// hold (a range wider than the bytes never widens it); without it a write may carry any value the bytes hold.
+  /// TENTHS_U16, TENTHS_U16_OR_ZERO, HUNDREDTHS_S16, SIGNED_BYTE: the values a write may carry, narrowing the span the
+  /// bytes hold (a range wider than the bytes never widens it); without it a write may carry any value the bytes hold.
   // NOLINTBEGIN(readability-redundant-member-init): g++'s -Wmissing-field-initializers wants the member
   // initializer before a designated form may leave the field out.
   std::optional<ValueRange> write_range{};
@@ -154,7 +163,8 @@ bool value_is_bounded_integer(float value, uint16_t max_value);
 /// @details A value the register does not take is refused, never rounded into range or truncated: the tenths
 ///          forms accept a finite value inside the codec's own span and the form's `write_range` and
 ///          round to the nearest tenth, half away from zero; BINARY takes 0 or 1; the bounded forms and the
-///          whole-unit forms take a whole number inside their bound; TENTHS_U16_OR_ZERO also takes exactly 0,
+///          whole-unit forms take a whole number inside their bound (SIGNED_BYTE: from -128 to 127 and inside the
+///          form's `write_range`, so -1 is the byte `FF` and no "no value"); TENTHS_U16_OR_ZERO also takes exactly 0,
 ///          the "no value" that cancels. SCALED_U16 and SCALED_BYTE take a value from the first to the last knot of the
 ///          scale and round the register value to the nearest whole one. HUNDREDTHS_S16 never encodes its sensor-fault
 ///          pattern. FIRST_BYTE_OF_PAIR (a value with a limit of its own) is encoded only when the caller hands in the

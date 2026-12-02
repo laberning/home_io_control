@@ -70,6 +70,12 @@ The keys every entity platform shares (`name`, `io_device_id`, `io_device_type`,
 - `boost_duration_setting`, `drying_duration_setting` (Optional): Numbers that set the boost and the drying
   duration from Home Assistant, in minutes. Experimental: nobody has written these registers yet. Accepted on the
   same kind. See the section "Setting the durations" below.
+- `weather_min_temperature`, `weather_max_temperature` (Optional): Numbers for the forecast minimum and maximum
+  a towel dryer's weather display shows, in whole degrees. Reported on a Thermor Allure 3 G, experimental on every
+  other towel dryer. Accepted on `io_model: towel_dryer` only. See the section "Weather display of a towel dryer"
+  below.
+- `weather_condition` (Optional): A select for the icon of that display. Accepted on the same kind. See the same
+  section.
 - `night_light` (Optional): A light entity for the heater's night light. Accepted on
   `io_model: heater_with_light` only. See the section "Heaters with a night light" below.
 - `min_temperature`, `max_temperature` (Optional): The range a thermostat encodes its temperature
@@ -147,7 +153,7 @@ at a later poll:
 | Heater kind | One poll reads | The first poll also reads |
 |---|---|---|
 | Radiator with a setpoint | Five registers: room temperature, setpoint, mode, regulator state, window sensor. While its program runs, also the temperature in force. Then the open-window-detection setting, and with `io_model: heater_with_light` the light's state and brightness; a read of these that gets no answer leaves the entity as it was and is asked again at the next poll. With an `occupancy_detection:`, `occupancy:` or `energy:` block, one more register each, read after these on the same terms | The maximum setpoint, and for the declaration check the model name and the towel dryer's mode register |
-| Towel dryer | Five registers: room temperature, setpoint, mode, temporary state, working rate. While its program runs with no boost or drying, also the temperature in force. Then one status read, which names the level the dryer applies, in every mode and whether or not a `heating_level:` sensor is configured. With a `central_heating_mode:` sensor or `central_heating_mode_switch:` switch (which share one register), `occupancy:`, `energy:`, `boost_duration:` or `drying_duration:` sensor, or a `boost_duration_setting:` or `drying_duration_setting:` number, one more register each (the sensor and the number of one duration share it), read before the status read; with `remaining_time:`, one more register while a boost or drying run is on | The maximum setpoint and the model name |
+| Towel dryer | Five registers: room temperature, setpoint, mode, temporary state, working rate. While its program runs with no boost or drying, also the temperature in force. Then one status read, which names the level the dryer applies, in every mode and whether or not a `heating_level:` sensor is configured. With a `central_heating_mode:` sensor or `central_heating_mode_switch:` switch (which share one register), `occupancy:`, `energy:`, `boost_duration:` or `drying_duration:` sensor, or a `boost_duration_setting:` or `drying_duration_setting:` number, one more register each (the sensor and the number of one duration share it), or a `weather_min_temperature:`, `weather_max_temperature:` or `weather_condition:` entity, one more register each, read before the status read; with `remaining_time:`, one more register while a boost or drying run is on | The maximum setpoint and the model name |
 | Plain electrical heater | One status read | |
 | Pilot-wire interface | Nothing: the hub sends it commands only, and `status_poll_interval` has no effect | |
 | Thermostat, heat pump | One status read | |
@@ -196,6 +202,7 @@ generated as for the other platforms.
 | Energy sensor | An entry with an `energy:` block | See the section "Energy sensor" below |
 | Remaining time, boost duration and drying duration sensors | An entry with a `remaining_time:`, `boost_duration:` or `drying_duration:` block | Experimental. See the section "Boost and drying times" below |
 | Boost duration and drying duration numbers | An entry with a `boost_duration_setting:` or `drying_duration_setting:` block | Experimental. See the section "Setting the durations" below |
+| Weather minimum and maximum numbers, weather icon select | An entry with a `weather_min_temperature:`, `weather_max_temperature:` or `weather_condition:` block | Experimental except on a Thermor Allure 3 G. See the section "Weather display of a towel dryer" below |
 
 A towel dryer has no window function, so it gets neither window entity. A heater declared without
 `io_device_type` gets none either, because nothing in the YAML says what it is.
@@ -560,6 +567,110 @@ To test a dryer, in this order:
 4. Set the old value again.
 
 Report the model, the value you set, what the log said and what the panel and the run did.
+
+## Weather display of a towel dryer
+
+> [!NOTE]
+> Reported on a Thermor Allure 3 G ([issue #285](https://github.com/laberning/home_io_control/issues/285)), where
+> the three registers below were written and read back and the display followed. Which other towel dryers have
+> the display is not known, so the entities are experimental on every other dryer. A dryer without the display
+> shows no state for them. Please report your dryer's model and what its display did.
+
+Some towel dryers show a small weather block on their display: the day's lowest and highest temperature and one
+weather icon. Their vendor's bridge fills it. Three optional entities let Home Assistant fill it instead, from any
+forecast you choose.
+
+```yaml
+climate:
+  - platform: home_io_control
+    name: "Bathroom towel dryer"
+    io_device_id: "495D02"
+    io_device_type: "electrical_heater"
+    io_subtype: 1
+    io_model: towel_dryer
+    weather_min_temperature:
+      name: "Bathroom forecast minimum"
+    weather_max_temperature:
+      name: "Bathroom forecast maximum"
+    weather_condition:
+      name: "Bathroom forecast icon"
+```
+
+- **Each key is optional and writes only its own register.** `weather_min_temperature:` writes register `0x0150`,
+  `weather_max_temperature:` register `0x0151` and `weather_condition:` register `0x0149`. On the Allure 3 G a
+  maximum written alone and an icon written alone were displayed as sent. The keys are accepted on `io_model: towel_dryer` only,
+  and are rejected on every other device and on an entry without `io_device_type`.
+- **The two numbers take whole degrees Celsius** from -128 to 127, the span of the signed byte the register holds.
+  A value with a fraction or outside that span is refused before anything is sent, with one log line. The hub
+  sets no limit of its own: only forecasts from -6 to 20 degrees have been seen on a display. A maximum below the
+  minimum is sent as it is and the display shows it as sent. Round the forecast to whole degrees before you write
+  it.
+- **The select offers the icons of the table below.** An option sends one code, shown in the last column; no other
+  code can be written. Each icon is reached by two consecutive codes. The hub sends the code the vendor bridge was
+  seen sending for the four icons the bridge sent (`sun`, `sun_cloud`, `cloud` and `sun_cloud_rain`), and the first
+  code of the pair for the others. What the second code of a pair does differently, if anything, is not known.
+- **The entities show what the dryer answers.** Each has no state until the first read, shows the value the dryer
+  reads back after an acknowledged write, and shows a value another controller wrote at the next poll. Either code
+  of a pair shows the pair's name. A code above 20 leaves the select showing the name it had, and the hub stops
+  reading that register until the next boot. A write the dryer does not acknowledge leaves the old value and is
+  logged.
+- **Each entity costs one register read per poll.** A dryer without these registers answers the read without a value
+  or with the answer to the read before it; the entity then stays without a state, and the hub logs that once and
+  stops asking until the next boot. See
+  [Readings that repeat the previous answer](#readings-that-repeat-the-previous-answer).
+- **A running vendor bridge overwrites the values.** The bridge writes its own forecast about every three hours, and
+  after a change of location in its app. The bridge's next send replaces whatever Home Assistant wrote, and the
+  entities show the bridge's values at the next poll. The entities are most useful without the bridge,
+  or for a forecast the bridge does not have.
+- The entities take every [number](https://esphome.io/components/number/) or
+  [select](https://esphome.io/components/select/) option. The registers are not functions of the
+  [`heating_control`](#the-heating_control-action) action.
+
+| Option | Icon on the display | Codes | Code sent |
+|---|---|---|---|
+| `none` | `---`, the temperatures are hidden | 0 | 0 |
+| `sun` | Sun | 1, 2 | 1 |
+| `sun_cloud` | Sun behind a cloud | 3, 4 | 4 |
+| `cloud` | Cloud | 5, 6 | 6 |
+| `sun_cloud_snow` | Sun behind a cloud, snowflake | 7, 8 | 7 |
+| `sun_cloud_lightning` | Sun behind a cloud, lightning | 9, 10 | 9 |
+| `cloud_rain` | Cloud, rain | 11, 12 | 11 |
+| `sun_cloud_rain` | Sun behind a cloud, rain | 13, 14 | 13 |
+| `cloud_storm` | Cloud, storm | 15, 16 | 15 |
+| `cloud_snow` | Cloud, snowflake | 17, 18 | 17 |
+| `frost` | Frost | 19, 20 | 19 |
+
+Every code in the table was written to the Allure 3 G one by one and its icon read from the display (issue #285).
+A code above 20 kept the previous icon while the temperatures changed.
+
+### Feeding the display from a forecast
+
+The display has one icon for the whole day, so feed it the condition of the day's forecast and not the current
+condition of the weather entity. An automation that runs at the interval you like (every three hours matches the
+vendor bridge) does four things: it asks the weather integration for today's daily forecast, writes the lowest
+temperature, rounded to whole degrees, to the minimum number, writes the highest to the maximum number, and
+selects the option for the forecast's condition in the icon select. The Home Assistant documentation of the
+[weather integration](https://www.home-assistant.io/integrations/weather/) describes how an automation reads a
+forecast, and the numbers and the select are set with the standard `number.set_value` and `select.select_option`
+actions of Home Assistant.
+
+The table maps Home Assistant's weather conditions to the options. The first six rows are the mapping the reporter
+of issue #285 used on an Allure 3 G; the rows marked as a suggestion are not tested.
+
+| Weather condition | Option | |
+|---|---|---|
+| `sunny` | `sun` | Used in issue #285 |
+| `partlycloudy` | `sun_cloud` | Used in issue #285 |
+| `cloudy` | `cloud` | Used in issue #285 |
+| `rainy`, `pouring` | `cloud_rain` | Used in issue #285 |
+| `lightning` | `cloud_storm` | Used in issue #285 |
+| `snowy` | `cloud_snow` | Used in issue #285 |
+| `lightning-rainy` | `cloud_storm` | Suggestion |
+| `snowy-rainy` | `cloud_snow` | Suggestion |
+| `fog` | `cloud` | Suggestion |
+
+The options `sun_cloud_rain`, `sun_cloud_snow`, `sun_cloud_lightning` and `frost` have no condition in the table; use
+them where they suit your forecast. Choose `none` to hide the weather block.
 
 ## Setpoint range of a radiator or towel dryer
 

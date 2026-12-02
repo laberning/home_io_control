@@ -245,15 +245,22 @@ def nested_companion_blocks_inherit_the_parents_sub_device_before_validation():
 
 @case()
 def nested_companion_keys_are_the_mirrors_reading_keys_plus_the_platforms_own():
-    """One list per platform: the reading keys of the mirror and the keys of the numbers and switches that write a
-    reading (`setting_key`; so a new reading is covered without code) plus the platform's extras."""
+    """One list per platform: the reading keys of the mirror and the keys of the numbers, selects and switches that
+    write a reading (`setting_key`; so a new reading is covered without code) plus the platform's extras."""
     from esphome.components.home_io_control import platform_common as pc
 
     water_heater_keys = pc.nested_companion_keys(pc.WATER_HEATER_PLATFORM, ("heating_source", "boost"))
     assert {"energy", "heat_pump_running", "electric_backup_running"} <= set(water_heater_keys), water_heater_keys
     assert water_heater_keys[-2:] == ("heating_source", "boost"), water_heater_keys
     climate_keys = set(pc.nested_companion_keys(pc.CLIMATE_PLATFORM))
-    assert {"boost_duration_setting", "drying_duration_setting", "central_heating_mode_switch"} <= climate_keys, climate_keys
+    assert {
+        "boost_duration_setting",
+        "drying_duration_setting",
+        "central_heating_mode_switch",
+        "weather_condition",
+        "weather_min_temperature",
+        "weather_max_temperature",
+    } <= climate_keys, climate_keys
     for platform in (pc.CLIMATE_PLATFORM, pc.WATER_HEATER_PLATFORM, pc.SENSOR_PLATFORM):
         assert set(pc.nested_companion_keys(platform)) == {
             entry["key"] for _, entry in pc._reading_keys(platform)
@@ -1150,7 +1157,8 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
     on a radiator, a towel dryer and a heater with a light (ENERGY_METER); `remaining_time:`, `boost_duration:` and
     `drying_duration:` pass on a towel dryer only (RUN_TIMERS), and so do the numbers that write them
     (`boost_duration_setting:`, `drying_duration_setting:`) and the switch that writes the central-heating mode
-    (`central_heating_mode_switch:`, CENTRAL_HEATING_MODE). Each is refused
+    (`central_heating_mode_switch:`, CENTRAL_HEATING_MODE); `weather_condition:`, `weather_min_temperature:` and
+    `weather_max_temperature:` pass on a towel dryer only (WEATHER_DISPLAY). Each is refused
     on every other heater kind, another device and an entry with no declared type, with a message naming the
     kind to declare; an entry without the keys is untouched."""
     import esphome.config_validation as cv
@@ -1180,6 +1188,9 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
         "drying_duration": (dryer,),
         "boost_duration_setting": (dryer,),
         "drying_duration_setting": (dryer,),
+        "weather_condition": (dryer,),
+        "weather_min_temperature": (dryer,),
+        "weather_max_temperature": (dryer,),
         "heating_level": (plain, dryer),
     }
     refused = {
@@ -1193,6 +1204,9 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
         "drying_duration": (radiator, with_light, plain, pilot_wire, pump, {}),
         "boost_duration_setting": (radiator, with_light, plain, pilot_wire, pump, {}),
         "drying_duration_setting": (radiator, with_light, plain, pilot_wire, pump, {}),
+        "weather_condition": (radiator, with_light, plain, pilot_wire, pump, {}),
+        "weather_min_temperature": (radiator, with_light, plain, pilot_wire, pump, {}),
+        "weather_max_temperature": (radiator, with_light, plain, pilot_wire, pump, {}),
         "heating_level": (radiator, with_light, pilot_wire, pump, {}),
     }
     hint = {
@@ -1206,6 +1220,9 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
         "drying_duration": "io_model: towel_dryer",
         "boost_duration_setting": "io_model: towel_dryer",
         "drying_duration_setting": "io_model: towel_dryer",
+        "weather_condition": "io_model: towel_dryer",
+        "weather_min_temperature": "io_model: towel_dryer",
+        "weather_max_temperature": "io_model: towel_dryer",
         # A radiator, a heater with a light and a pilot-wire interface are told to drop the key; the others what to
         # declare.
         "heating_level": "heating_level",
@@ -1350,6 +1367,102 @@ def a_writable_reading_gets_a_number_or_switch_beside_its_sensor_and_both_ask_th
     )
     assert bound == ["CENTRAL_HEATING_MODE", "CENTRAL_HEATING_MODE"], "the sensor and the switch show one reading"
     assert asyncio.run(emit(dryer))[:2] == ([], []), "no key, no entity"
+
+
+@case()
+def the_weather_display_gets_two_numbers_and_a_select_that_each_ask_the_hub_for_their_own_register():
+    """`weather_min_temperature:` and `weather_max_temperature:` build a number over the whole degrees of a signed byte,
+    `weather_condition:` a select over the icon names of the mirror, each bound to its own reading with the hub asked
+    to poll its register; none needs a sensor key beside it, and a key alone writes only its own register."""
+    import asyncio
+
+    import esphome.codegen as cg
+    from esphome.components.home_io_control import hub_validators as v
+    from esphome.components.home_io_control import platform_common as pc
+
+    dryer = {
+        "io_device_type": v.DEVICE_TYPE_OPTIONS["electrical_heater"],
+        "io_subtype": 1,
+        "io_model": "towel_dryer",
+    }
+
+    class Recorder:
+        def __init__(self):
+            self.readings = []
+
+        def add_device_reading(self, reading):
+            self.readings.append(str(reading).split("::")[-1])
+
+    class Entity:
+        def __init__(self, bound):
+            self.bound = bound
+
+        def set_reading(self, reading):
+            self.bound.append(str(reading).split("::")[-1])
+
+    async def emit(config):
+        recorder, bound, creators = Recorder(), [], []
+        original_add, original_create = cg.add, pc.create_user_companion
+
+        async def create_entity(*args, new_entity, **kwargs):
+            creators.append(new_entity)
+            return Entity(bound)
+
+        cg.add = lambda expression: None
+        pc.create_user_companion = create_entity
+        try:
+            await pc.reading_keys_to_code(recorder, None, config, pc.CLIMATE_PLATFORM)
+        finally:
+            cg.add, pc.create_user_companion = original_add, original_create
+        return recorder.readings, bound, creators
+
+    for key, reading in (
+        ("weather_min_temperature", "WEATHER_MIN_TEMPERATURE"),
+        ("weather_max_temperature", "WEATHER_MAX_TEMPERATURE"),
+    ):
+        readings, bound, creators = asyncio.run(emit({**dryer, key: {}}))
+        assert (readings, bound) == ([reading], [reading]), key
+        assert [c.keywords for c in creators] == [{"min_value": -128, "max_value": 127, "step": 1}], key
+    readings, bound, creators = asyncio.run(emit({**dryer, "weather_condition": {}}))
+    assert (readings, bound) == (["WEATHER_CONDITION"], ["WEATHER_CONDITION"])
+    from esphome.components import select
+
+    assert [(c.func, c.keywords) for c in creators] == [
+        (
+            select.new_select,
+            {
+                "options": [
+                    "none",
+                    "sun",
+                    "sun_cloud",
+                    "cloud",
+                    "sun_cloud_snow",
+                    "sun_cloud_lightning",
+                    "cloud_rain",
+                    "sun_cloud_rain",
+                    "cloud_storm",
+                    "cloud_snow",
+                    "frost",
+                ]
+            },
+        )
+    ], "the select offers the mirror's icon names in the order of their codes"
+    readings, bound, _ = asyncio.run(
+        emit(
+            {
+                **dryer,
+                "weather_condition": {},
+                "weather_min_temperature": {},
+                "weather_max_temperature": {},
+            }
+        )
+    )
+    assert sorted(readings) == sorted(bound) == [
+        "WEATHER_CONDITION",
+        "WEATHER_MAX_TEMPERATURE",
+        "WEATHER_MIN_TEMPERATURE",
+    ], "each entity is bound to its own register"
+    assert asyncio.run(emit({**dryer, "weather_condition": {}}))[0] == ["WEATHER_CONDITION"], "a key writes only its own"
 
 
 @case("platform_common.validate_reading_keys")
@@ -1510,17 +1623,29 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "boost_duration_setting",
         "drying_duration_setting",
         "central_heating_mode_switch",
+        "weather_condition",
+        "weather_min_temperature",
+        "weather_max_temperature",
     }
     for name, entry in settings.items():
-        assert entry["key"] is not None, f"{name}: the entity that writes it is beside a reading entity"
         assert entry["platform"] == "climate" and entry["feature"] in v.READING_FEATURE_HINTS, name
-        assert entry["setting_entity"] in ("number", "switch"), name
-        assert entry["setting_key"] != entry["key"], name
+        assert entry["setting_entity"] in ("number", "select", "switch"), name
+        if entry["key"] is None:
+            # A reading only its own entity shows: no sensor key beside it, and nothing else builds for it.
+            assert entry["entity"] is None and "companion" not in entry, name
+        else:
+            assert entry["setting_key"] != entry["key"], name
         if entry["setting_entity"] == "number":
-            assert entry["entity"] == "sensor", f"{name}: the number is beside a sensor"
-            assert 0 < entry["setting_min"] < entry["setting_max"], name
+            assert entry["entity"] in ("sensor", None), f"{name}: the number is beside a sensor, or alone"
+            assert entry["setting_min"] < entry["setting_max"], name
+            assert entry["unit"] and entry["device_class"], name
+        elif entry["setting_entity"] == "select":
+            options = entry["setting_options"]
+            assert len(options) == len(set(options)) > 1 and all(isinstance(o, str) and o for o in options), name
+            assert "setting_min" not in entry and "setting_max" not in entry, f"{name}: a select has no range"
         else:
             assert "setting_min" not in entry and "setting_max" not in entry, f"{name}: a switch has no range"
+            assert "setting_options" not in entry, f"{name}: a switch has no options"
     for platform in ("climate", "water_heater", "cover", "sensor"):
         schema_keys = {str(key) for key in pc.reading_keys_schema(platform)}
         assert schema_keys == {entry["key"] for entry in keyed.values() if entry["platform"] == platform} | {

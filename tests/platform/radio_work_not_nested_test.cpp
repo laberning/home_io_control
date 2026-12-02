@@ -55,6 +55,12 @@ struct TestableSwitch : IOHomeSwitch {
 struct TestableSettingSwitch : IOHomeHeaterSettingSwitch {
   using IOHomeHeaterSettingSwitch::write_state;
 };
+struct TestableSettingNumber : IOHomeHeaterSettingNumber {
+  using IOHomeHeaterSettingNumber::control;
+};
+struct TestableSettingSelect : IOHomeHeaterSettingSelect {
+  using IOHomeHeaterSettingSelect::control;
+};
 struct TestableBoostSwitch : IOHomeDhwBoostSwitch {
   using IOHomeDhwBoostSwitch::write_state;
 };
@@ -173,6 +179,22 @@ const std::vector<EntityKind> &entity_kinds() {
          auto sw = bind_companion<TestableSettingSwitch>(hub, id);
          sw->set_reading(DeviceReading::OPEN_WINDOW_DETECTION);
          return [heater, sw] { sw->write_state(true); };
+       },
+       true},
+      {"heater setting number", "platform_climate_controls.h",
+       [](NestingHub &hub, const std::string &id) {
+         auto heater = bind<IOHomeClimate>(hub, id, DeviceType::ELECTRICAL_HEATER);
+         auto number = bind_companion<TestableSettingNumber>(hub, id);
+         number->set_reading(DeviceReading::WEATHER_MAX_TEMPERATURE);
+         return [heater, number] { number->control(14.0F); };
+       },
+       true},
+      {"heater setting select", "platform_climate_controls.h",
+       [](NestingHub &hub, const std::string &id) {
+         auto heater = bind<IOHomeClimate>(hub, id, DeviceType::ELECTRICAL_HEATER);
+         auto select = bind_companion<TestableSettingSelect>(hub, id);
+         select->set_reading(DeviceReading::WEATHER_CONDITION);
+         return [heater, select] { select->control("cloud"); };
        },
        true},
       {"heater night light", "platform_climate_controls.h",

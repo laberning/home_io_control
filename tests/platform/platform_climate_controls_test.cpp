@@ -104,6 +104,13 @@ class TestableDurationNumber : public IOHomeHeaterSettingNumber {
   void trigger_write(float minutes) { this->control(minutes); }
 };
 
+/// The select of a climate entry's `weather_condition:` key.
+class WeatherConditionSelect : public IOHomeHeaterSettingSelect {
+ public:
+  WeatherConditionSelect() { this->set_reading(DeviceReading::WEATHER_CONDITION); }
+  void trigger_write(const std::string &option) { this->control(option); }
+};
+
 /// A numeric reading sensor on `reading`.
 class NumberSensor : public IOHomeDeviceReadingSensor {
  public:
@@ -1295,4 +1302,262 @@ TEST(PlatformHeaterSettingNumber, WithoutAHeatingPortNothingIsQueuedAndNothingBr
   number.trigger_write(20.0F);
 
   EXPECT_FALSE(number.has_state());
+}
+
+// === The numbers that write a towel dryer's weather display ===
+
+TEST(PlatformHeaterSettingNumber, AForecastOfMinusOneDegreeIsShownAsMinusOneAndANegativeReadBackReplacesTheValue) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  TestableDurationNumber number(DeviceReading::WEATHER_MIN_TEMPERATURE);
+  number.set_parent(&hub);
+  number.set_device_id("ABC123");
+  number.setup();
+  EXPECT_FALSE(number.has_state()) << "nothing is shown before the first read";
+
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MIN_TEMPERATURE, -1); });
+  ASSERT_TRUE(number.has_state()) << "-1 is a value, not the wire helpers' no value";
+  EXPECT_FLOAT_EQ(number.state, -1.0F);
+
+  number.trigger_write(-3.0F);
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::WEATHER_MIN_TEMPERATURE);
+  EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, -3.0F) << "the row turns it into the byte FD";
+  EXPECT_FLOAT_EQ(number.state, -1.0F) << "the old value shows until the dryer has read it back";
+  hub.report_heater_step(1, 0);
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MIN_TEMPERATURE, -3); });
+  EXPECT_FLOAT_EQ(number.state, -3.0F);
+}
+
+TEST(PlatformHeaterSettingNumber, TheWeatherNumbersShowOnlyTheirOwnRegisterAndFollowTheBridge) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  TestableDurationNumber maximum(DeviceReading::WEATHER_MAX_TEMPERATURE);
+  maximum.set_parent(&hub);
+  maximum.set_device_id("ABC123");
+  maximum.setup();
+
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MIN_TEMPERATURE, -3); });
+  EXPECT_FALSE(maximum.has_state()) << "the minimum is not the maximum";
+
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MAX_TEMPERATURE, 14); });
+  EXPECT_FLOAT_EQ(maximum.state, 14.0F);
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MAX_TEMPERATURE, 5); });
+  EXPECT_FLOAT_EQ(maximum.state, 5.0F) << "a value the vendor's bridge wrote shows at the next poll";
+}
+
+TEST(PlatformHeaterSettingNumber, ARefusedWeatherWriteKeepsTheOldValueAndLogsTheNegativeValue) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MIN_TEMPERATURE, 2); });
+  TestableDurationNumber number(DeviceReading::WEATHER_MIN_TEMPERATURE);
+  number.set_parent(&hub);
+  number.set_device_id("ABC123");
+  number.setup();
+  test::LogCapture log(true);
+
+  number.trigger_write(-3.0F);
+  hub.report_heater_step(1, 0, HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+
+  ASSERT_EQ(log.count('W'), 1u);
+  EXPECT_NE(log.lines().back().text.find("-3"), std::string::npos) << "the line says which value was not written";
+  EXPECT_FLOAT_EQ(number.state, 2.0F);
+}
+
+TEST(PlatformHeaterSettingNumber, AWriteWithAFractionThatWasNotWrittenIsLoggedWithItsFraction) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  TestableDurationNumber number(DeviceReading::WEATHER_MIN_TEMPERATURE);
+  number.set_parent(&hub);
+  number.set_device_id("ABC123");
+  number.setup();
+  test::LogCapture log(true);
+
+  number.trigger_write(-2.5F);
+  hub.report_heater_step(1, 0, HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+
+  ASSERT_EQ(log.count('W'), 1u);
+  EXPECT_NE(log.lines().back().text.find("-2.5 was not written"), std::string::npos)
+      << "the value as asked, not rounded to a whole number it never was: " << log.lines().back().text;
+}
+
+// === The select that writes a towel dryer's weather icon ===
+
+TEST(PlatformHeaterSettingSelect, HasNoStateUntilTheDryerHasReportedACode) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  WeatherConditionSelect select;
+  select.set_parent(&hub);
+  select.set_device_id("ABC123");
+  select.setup();
+
+  EXPECT_TRUE(select.get_state().empty()) << "no restored guess: nothing shows until a reply";
+
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_CONDITION, 6); });
+  EXPECT_EQ(select.get_state(), "cloud");
+}
+
+TEST(PlatformHeaterSettingSelect, EitherCodeOfAPairShowsTheNameOfTheIconAndCodeZeroShowsNone) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  WeatherConditionSelect select;
+  select.set_parent(&hub);
+  select.set_device_id("ABC123");
+  select.setup();
+
+  for (const auto &[code, name] : std::vector<std::pair<int, const char *>>{{0, "none"},
+                                                                            {1, "sun"},
+                                                                            {2, "sun"},
+                                                                            {3, "sun_cloud"},
+                                                                            {4, "sun_cloud"},
+                                                                            {13, "sun_cloud_rain"},
+                                                                            {14, "sun_cloud_rain"},
+                                                                            {19, "frost"},
+                                                                            {20, "frost"}}) {
+    hub.deliver([code = code](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_CONDITION, code); });
+    EXPECT_EQ(select.get_state(), name) << code;
+  }
+}
+
+TEST(PlatformHeaterSettingSelect, ACodeThatHasNoNameLeavesTheStateAsItWas) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  WeatherConditionSelect select;
+  select.set_parent(&hub);
+  select.set_device_id("ABC123");
+  select.setup();
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_CONDITION, 4); });
+
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_CONDITION, 21); });
+
+  EXPECT_EQ(select.get_state(), "sun_cloud");
+}
+
+TEST(PlatformHeaterSettingSelect, PublishesWhatIsAlreadyKnownAtSetup) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_CONDITION, 11); });
+  WeatherConditionSelect select;
+  select.set_parent(&hub);
+  select.set_device_id("ABC123");
+  select.setup();
+
+  EXPECT_EQ(select.get_state(), "cloud_rain");
+}
+
+TEST(PlatformHeaterSettingSelect, ShowsOnlyItsOwnReading) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  WeatherConditionSelect select;
+  select.set_parent(&hub);
+  select.set_device_id("ABC123");
+  select.setup();
+
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MAX_TEMPERATURE, 14); });
+
+  EXPECT_TRUE(select.get_state().empty());
+}
+
+TEST(PlatformHeaterSettingSelect, QueuesTheValueOfTheOptionAndShowsTheNameTheDryerReadsBack) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_CONDITION, 1); });
+  WeatherConditionSelect select;
+  select.set_parent(&hub);
+  select.set_device_id("ABC123");
+  select.setup();
+
+  select.trigger_write("cloud");
+
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  EXPECT_EQ(hub.heater_writes[0].device_id, "ABC123");
+  ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
+  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::WEATHER_CONDITION);
+  EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, 6.0F) << "the code the bridge sends for a cloud";
+  EXPECT_EQ(select.get_state(), "sun") << "the old icon shows until the dryer has read the new one back";
+
+  hub.report_heater_step(1, 0);
+  EXPECT_EQ(select.get_state(), "sun") << "an accepted write is not a confirmed icon";
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_CONDITION, 6); });
+  EXPECT_EQ(select.get_state(), "cloud");
+}
+
+TEST(PlatformHeaterSettingSelect, EveryOptionQueuesTheCodeOfItsPairAndTheNamedValueShowsBack) {
+  for (const WeatherIcon &icon : weather_icons()) {
+    ClimateControlsHub hub;
+    hub.add_heater();
+    WeatherConditionSelect select;
+    select.set_parent(&hub);
+    select.set_device_id("ABC123");
+    select.setup();
+
+    select.trigger_write(icon.name);
+
+    ASSERT_EQ(hub.heater_writes.size(), 1u) << icon.name;
+    EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, static_cast<float>(icon.written_code)) << icon.name;
+    hub.deliver([&icon](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_CONDITION, icon.written_code); });
+    EXPECT_EQ(select.get_state(), icon.name);
+  }
+}
+
+TEST(PlatformHeaterSettingSelect, AnOptionTheRowDoesNotKnowQueuesNothingAndIsLogged) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  WeatherConditionSelect select;
+  select.set_parent(&hub);
+  select.set_device_id("ABC123");
+  select.setup();
+  test::LogCapture log;
+
+  select.trigger_write("hail");
+
+  EXPECT_TRUE(hub.heater_writes.empty());
+  EXPECT_EQ(log.count('W'), 1u);
+}
+
+TEST(PlatformHeaterSettingSelect, ARefusedWriteKeepsTheOldIconAndIsLogged) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_CONDITION, 1); });
+  WeatherConditionSelect select;
+  select.set_parent(&hub);
+  select.set_device_id("ABC123");
+  select.setup();
+  test::LogCapture log;
+
+  select.trigger_write("cloud");
+  hub.report_heater_step(1, 0, HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+  hub.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DONE});
+
+  EXPECT_EQ(log.count('W'), 1u) << "the line that says the icon was not written";
+  EXPECT_EQ(select.get_state(), "sun");
+}
+
+TEST(PlatformHeaterSettingSelect, TheReportsOfAnotherRequestAreNotItsOwn) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  WeatherConditionSelect select;
+  select.set_parent(&hub);
+  select.set_device_id("ABC123");
+  select.setup();
+  test::LogCapture log;
+
+  hub.report_heater_write({.ticket = 99,
+                           .kind = HeaterWriteReportKind::STEP,
+                           .step = {.target = DeviceReading::WEATHER_CONDITION},
+                           .result = HeaterWriteStepResult::NOT_ACKNOWLEDGED});
+
+  EXPECT_EQ(log.count('W'), 0u);
+}
+
+TEST(PlatformHeaterSettingSelect, WithoutAHeatingPortNothingIsQueuedAndNothingBreaks) {
+  test::DevicePortDouble device_only;
+  WeatherConditionSelect select;
+  select.set_parent(&device_only);
+  select.set_device_id("ABC123");
+  select.setup();
+
+  select.trigger_write("cloud");
+
+  EXPECT_TRUE(select.get_state().empty());
 }

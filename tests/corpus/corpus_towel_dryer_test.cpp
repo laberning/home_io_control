@@ -21,6 +21,9 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstring>
+#include <optional>
+#include <span>
 #include <string>
 
 using namespace esphome::home_io_control;
@@ -79,7 +82,105 @@ HeatingWritePlan plan_target_from(IoDevice dev) {
                             heating_device_facts(&dev, true));
 }
 
+/// The value a captured write (CMD_WRITE_PRIVATE) of `fn` carries, decoded through the register's row; nullopt when the
+/// frame is no write of that register.
+template<size_t N> std::optional<float> written_value(const uint8_t (&bytes)[N], DeviceRegister fn) {
+  const IoFrame frame = corpus_test::frame_of(bytes);
+  uint8_t request[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE];
+  if (frame.cmd != CMD_WRITE_PRIVATE || encode_heating_read(fn, request) != PRIVATE_REGISTER_HEADER_SIZE ||
+      frame.data_len <= PRIVATE_REGISTER_HEADER_SIZE || frame.data[1] != PRIVATE_REGISTER_DIRECTION_SET ||
+      frame.data[0] != request[0] || frame.data[2] != request[2] || frame.data[3] != request[3])
+    return std::nullopt;
+  return decode_register_value(fn, std::span<const uint8_t>(frame.data + PRIVATE_REGISTER_HEADER_SIZE,
+                                                            frame.data_len - PRIVATE_REGISTER_HEADER_SIZE));
+}
+
+/// Whether the encoder builds exactly the payload of a captured write of `value` to `fn`.
+template<size_t N> bool encoder_builds_the_write(const uint8_t (&bytes)[N], DeviceRegister fn, float value) {
+  const IoFrame frame = corpus_test::frame_of(bytes);
+  uint8_t encoded[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE];
+  const size_t length = encode_heating_write(fn, value, encoded);
+  return length == frame.data_len && frame.cmd == CMD_WRITE_PRIVATE && memcmp(encoded, frame.data, length) == 0;
+}
+
+/// Whether a captured acknowledgement (CMD_WRITE_PRIVATE_ACK) echoes the captured write before it.
+template<size_t N, size_t M> bool acknowledges(const uint8_t (&write)[N], const uint8_t (&ack)[M]) {
+  const IoFrame request = corpus_test::frame_of(write);
+  const IoFrame reply = corpus_test::frame_of(ack);
+  return reply.cmd == CMD_WRITE_PRIVATE_ACK && reply.data_len == request.data_len &&
+         memcmp(reply.data, request.data, request.data_len) == 0;
+}
+
 }  // namespace
+
+// === A towel dryer's weather display (issue #285) ===
+
+TEST(CorpusTowelDryer, TheBridgesWeatherWritesAreWhatTheEncoderBuildsForTheSameValues) {
+  using namespace corpus;
+  // One set: the maximum 10, the minimum 5 and the condition code 13, each as its register's row decodes the write.
+  EXPECT_EQ(written_value(thermor_allure_exchange_weather_forecast_write_frame0_bytes,
+                          DeviceRegister::WEATHER_MAX_TEMPERATURE),
+            std::optional<float>(10.0F));
+  EXPECT_EQ(written_value(thermor_allure_exchange_weather_forecast_write_frame2_bytes,
+                          DeviceRegister::WEATHER_MIN_TEMPERATURE),
+            std::optional<float>(5.0F));
+  EXPECT_EQ(
+      written_value(thermor_allure_exchange_weather_forecast_write_frame3_bytes, DeviceRegister::WEATHER_CONDITION),
+      std::optional<float>(13.0F));
+  EXPECT_TRUE(encoder_builds_the_write(thermor_allure_exchange_weather_forecast_write_frame0_bytes,
+                                       DeviceRegister::WEATHER_MAX_TEMPERATURE, 10.0F));
+  EXPECT_TRUE(encoder_builds_the_write(thermor_allure_exchange_weather_forecast_write_frame2_bytes,
+                                       DeviceRegister::WEATHER_MIN_TEMPERATURE, 5.0F));
+  EXPECT_TRUE(encoder_builds_the_write(thermor_allure_exchange_weather_forecast_write_frame3_bytes,
+                                       DeviceRegister::WEATHER_CONDITION,
+                                       weather_condition_code("sun_cloud_rain").value()));
+  // A condition code is a write of the name's code: 13 is the code the hub sends for the icon the bridge sent it for.
+  EXPECT_STREQ(weather_condition_name(13), "sun_cloud_rain");
+}
+
+TEST(CorpusTowelDryer, ANegativeMinimumIsATwosComplementByteTheEncoderReproduces) {
+  using namespace corpus;
+  EXPECT_EQ(written_value(thermor_allure_exchange_weather_forecast_write_negative_minimum_frame0_bytes,
+                          DeviceRegister::WEATHER_MAX_TEMPERATURE),
+            std::optional<float>(5.0F));
+  EXPECT_EQ(written_value(thermor_allure_exchange_weather_forecast_write_negative_minimum_frame1_bytes,
+                          DeviceRegister::WEATHER_MIN_TEMPERATURE),
+            std::optional<float>(-3.0F))
+      << "FD is -3";
+  EXPECT_EQ(written_value(thermor_allure_exchange_weather_forecast_write_negative_minimum_frame3_bytes,
+                          DeviceRegister::WEATHER_CONDITION),
+            std::optional<float>(6.0F));
+  EXPECT_TRUE(encoder_builds_the_write(thermor_allure_exchange_weather_forecast_write_negative_minimum_frame0_bytes,
+                                       DeviceRegister::WEATHER_MAX_TEMPERATURE, 5.0F));
+  EXPECT_TRUE(encoder_builds_the_write(thermor_allure_exchange_weather_forecast_write_negative_minimum_frame1_bytes,
+                                       DeviceRegister::WEATHER_MIN_TEMPERATURE, -3.0F));
+  EXPECT_TRUE(encoder_builds_the_write(thermor_allure_exchange_weather_forecast_write_negative_minimum_frame3_bytes,
+                                       DeviceRegister::WEATHER_CONDITION, weather_condition_code("cloud").value()));
+}
+
+TEST(CorpusTowelDryer, TheDryerEchoesEachWeatherWriteItAcknowledgesAndTheEchoDecodesAsTheValue) {
+  using namespace corpus;
+  EXPECT_TRUE(acknowledges(thermor_allure_exchange_weather_forecast_write_frame0_bytes,
+                           thermor_allure_exchange_weather_forecast_write_frame1_bytes));
+  EXPECT_TRUE(acknowledges(thermor_allure_exchange_weather_forecast_write_frame3_bytes,
+                           thermor_allure_exchange_weather_forecast_write_frame4_bytes));
+  EXPECT_TRUE(acknowledges(thermor_allure_exchange_weather_forecast_write_negative_minimum_frame1_bytes,
+                           thermor_allure_exchange_weather_forecast_write_negative_minimum_frame2_bytes));
+  EXPECT_TRUE(acknowledges(thermor_allure_exchange_weather_forecast_write_negative_minimum_frame3_bytes,
+                           thermor_allure_exchange_weather_forecast_write_negative_minimum_frame4_bytes));
+  EXPECT_FLOAT_EQ(corpus_test::value_of(thermor_allure_exchange_weather_forecast_write_frame1_bytes,
+                                        DeviceRegister::WEATHER_MAX_TEMPERATURE),
+                  10.0F);
+  EXPECT_FLOAT_EQ(corpus_test::value_of(thermor_allure_exchange_weather_forecast_write_frame4_bytes,
+                                        DeviceRegister::WEATHER_CONDITION),
+                  13.0F);
+  EXPECT_FLOAT_EQ(corpus_test::value_of(thermor_allure_exchange_weather_forecast_write_negative_minimum_frame2_bytes,
+                                        DeviceRegister::WEATHER_MIN_TEMPERATURE),
+                  -3.0F);
+  EXPECT_FLOAT_EQ(corpus_test::value_of(thermor_allure_exchange_weather_forecast_write_negative_minimum_frame4_bytes,
+                                        DeviceRegister::WEATHER_CONDITION),
+                  6.0F);
+}
 
 TEST(CorpusTowelDryer, TheStatusReadNamesTheProgrammePeriodAsAHeatingLevel) {
   EXPECT_EQ(status_level(corpus::atlantic_adelis_probe_status_mp_fp_programme_frame0_bytes), heating_level::COMFORT);

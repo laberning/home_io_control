@@ -45,7 +45,7 @@ TEST(HeatingWriteRule, ARegisterThatCannotBeWrittenAcceptsNothing) {
   }
 }
 
-TEST(HeatingWriteRule, OnlyAWritableTenthsRegisterHasARangeAndItLiesInsideTheCodecsSpan) {
+TEST(HeatingWriteRule, OnlyAWritableTenthsOrSignedByteRegisterHasARangeAndItLiesInsideTheCodecsSpan) {
   for (const DeviceRegister fn : all_functions()) {
     const std::optional<ValueRange> range = heating_write_range(fn);
     if (!range)
@@ -55,10 +55,17 @@ TEST(HeatingWriteRule, OnlyAWritableTenthsRegisterHasARangeAndItLiesInsideTheCod
     // A duration register's range is whole minutes and its write needs the limit the device reported: its own test.
     if (codec == ValueCodec::FIRST_BYTE_OF_PAIR)
       continue;
-    EXPECT_TRUE(codec == ValueCodec::TENTHS_U16 || codec == ValueCodec::TENTHS_U16_OR_ZERO) << device_register_name(fn);
+    if (codec == ValueCodec::SIGNED_BYTE) {
+      // Whole units in a signed byte (a weather display's forecast temperatures; their values in their own test).
+      EXPECT_GE(range->min, VALUE_SIGNED_BYTE_MIN) << device_register_name(fn);
+      EXPECT_LE(range->max, VALUE_SIGNED_BYTE_MAX) << device_register_name(fn);
+    } else {
+      EXPECT_TRUE(codec == ValueCodec::TENTHS_U16 || codec == ValueCodec::TENTHS_U16_OR_ZERO)
+          << device_register_name(fn);
+      EXPECT_GE(range->min, 0.0F) << device_register_name(fn);
+      EXPECT_LE(range->max, 6553.5F) << device_register_name(fn);
+    }
     EXPECT_LT(range->min, range->max) << device_register_name(fn);
-    EXPECT_GE(range->min, 0.0F) << device_register_name(fn);
-    EXPECT_LE(range->max, 6553.5F) << device_register_name(fn);
     EXPECT_TRUE(heating_write_accepts(fn, range->min)) << device_register_name(fn);
     EXPECT_TRUE(heating_write_accepts(fn, range->max)) << device_register_name(fn);
     EXPECT_FALSE(heating_write_accepts(fn, std::nextafter(range->min, -INFINITY))) << device_register_name(fn);
@@ -91,6 +98,25 @@ TEST(HeatingWriteRule, ADurationRegisterTakesWholeMinutesInItsRangeAndNotAboveTh
     for (const float value : probe_values())
       EXPECT_FALSE(heating_write_accepts(duration.fn, value)) << name << " value " << value << " without a limit";
   }
+}
+
+TEST(HeatingWriteRule, TheWeatherDisplaysRegistersTakeWholeDegreesInASignedByteAndAnIconCodeUpToTwenty) {
+  for (const DeviceRegister fn : {DeviceRegister::WEATHER_MIN_TEMPERATURE, DeviceRegister::WEATHER_MAX_TEMPERATURE}) {
+    const std::string name = device_register_name(fn);
+    const std::optional<ValueRange> range = heating_write_range(fn);
+    ASSERT_TRUE(range.has_value()) << name;
+    EXPECT_FLOAT_EQ(range->min, -128.0F) << name << ": the span of the byte, no bound of our own";
+    EXPECT_FLOAT_EQ(range->max, 127.0F) << name;
+    for (const float accepted : {-128.0F, -6.0F, -3.0F, -1.0F, 0.0F, 14.0F, 20.0F, 127.0F})
+      EXPECT_TRUE(heating_write_accepts(fn, accepted)) << name << " " << accepted;
+    for (const float refused : {-129.0F, 128.0F, 0.5F, -2.5F, 14.1F, NAN, INFINITY, -INFINITY})
+      EXPECT_FALSE(heating_write_accepts(fn, refused)) << name << " " << refused;
+  }
+  for (int code = 0; code <= HEATING_WEATHER_CONDITION_MAX; code++)
+    EXPECT_TRUE(heating_write_accepts(DeviceRegister::WEATHER_CONDITION, static_cast<float>(code))) << code;
+  for (const float refused : {21.0F, 255.0F, -1.0F, 6.5F, NAN, INFINITY})
+    EXPECT_FALSE(heating_write_accepts(DeviceRegister::WEATHER_CONDITION, refused)) << refused;
+  EXPECT_FALSE(heating_write_range(DeviceRegister::WEATHER_CONDITION).has_value()) << "the bound is the codec's";
 }
 
 TEST(HeatingWriteRule, TheWaterHeaterRegistersFollowTheSameRule) {

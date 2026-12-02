@@ -77,6 +77,21 @@ TEST(ValueCodecs, AMarkedTenthsWordIsSignedAndCarriesANumberOnlyBehindThePresent
   EXPECT_FALSE(decode(ValueCodec::MARKED_TENTHS_S16_BE, {0x80, 0x00}).has_value()) << "a cut-off value";
 }
 
+TEST(ValueCodecs, ASignedByteIsTwosComplementAndEveryByteIsAValue) {
+  // The forecast temperatures of a towel dryer's weather display (issue #285): FD is -3 and FE is -2.
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::SIGNED_BYTE, {0xFD}), -3.0F);
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::SIGNED_BYTE, {0xFE}), -2.0F);
+  const std::optional<float> minus_one = decode(ValueCodec::SIGNED_BYTE, {0xFF});
+  ASSERT_TRUE(minus_one.has_value()) << "a byte of FF is -1 degrees, not the wire helpers' \"no value\"";
+  EXPECT_FLOAT_EQ(*minus_one, -1.0F);
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::SIGNED_BYTE, {0x00}), 0.0F);
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::SIGNED_BYTE, {0x0E}), 14.0F);
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::SIGNED_BYTE, {0x7F}), 127.0F);
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::SIGNED_BYTE, {0x80}), -128.0F);
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::SIGNED_BYTE, {0x05, 0xAA}), 5.0F) << "bytes beyond the value are ignored";
+  EXPECT_FALSE(decode(ValueCodec::SIGNED_BYTE, {}).has_value()) << "an empty answer is no value";
+}
+
 TEST(ValueCodecs, APairShowsItsFirstByteOnly) {
   EXPECT_FLOAT_EQ(*decode(ValueCodec::FIRST_BYTE_OF_PAIR, {0x3C, 0xB4}), 60.0F);
 }
@@ -158,6 +173,7 @@ TEST(ValueCodecs, EveryCodecReadsAsManyBytesAsItsEncodingHolds) {
       {ValueCodec::BOUNDED_U16, 2},
       {ValueCodec::SCALED_U16, 2},
       {ValueCodec::SCALED_BYTE, 1},
+      {ValueCodec::SIGNED_BYTE, 1},
       {ValueCodec::U16_BE, 2},
       {ValueCodec::FIRST_BYTE_OF_PAIR, 2},
       {ValueCodec::FLAG_FIRST_OF_PAIR, 2},
@@ -204,6 +220,9 @@ TEST(ValueCodecsEncode, EveryWritableFormDecodesBackToTheValueItEncoded) {
       {{.codec = ValueCodec::U16_BE}, 3422.0F},
       {{.codec = ValueCodec::U16_BE}, 65535.0F},
       {{.codec = ValueCodec::MARKED_U16_BE}, 3262.0F},
+      {{.codec = ValueCodec::SIGNED_BYTE}, -128.0F},
+      {{.codec = ValueCodec::SIGNED_BYTE}, -1.0F},
+      {{.codec = ValueCodec::SIGNED_BYTE}, 127.0F},
   };
   for (const auto &c : cases) {
     const std::vector<uint8_t> bytes = encode(c.form, c.value);
@@ -224,6 +243,29 @@ TEST(ValueCodecsEncode, TheBytesAreInTheOrderTheRegisterReadsBackIn) {
   EXPECT_EQ(encode({.codec = ValueCodec::U16_BE}, 3422.0F), (std::vector<uint8_t>{0x0D, 0x5E}))
       << "the one most-significant-byte-first word";
   EXPECT_EQ(encode({.codec = ValueCodec::MARKED_U16_BE}, 3262.0F), (std::vector<uint8_t>{0x80, 0x0C, 0xBE}));
+}
+
+TEST(ValueCodecsEncode, ASignedByteIsEncodedInTwosComplementAndAFractionIsNeverRounded) {
+  const ValueForm form = {.codec = ValueCodec::SIGNED_BYTE};
+  EXPECT_EQ(encode(form, -3.0F), (std::vector<uint8_t>{0xFD})) << "the minimum of issue #285";
+  EXPECT_EQ(encode(form, -1.0F), (std::vector<uint8_t>{0xFF})) << "-1 degrees is the byte FF";
+  EXPECT_EQ(encode(form, 0.0F), (std::vector<uint8_t>{0x00}));
+  EXPECT_EQ(encode(form, 14.0F), (std::vector<uint8_t>{0x0E})) << "the maximum of issue #285";
+  EXPECT_EQ(encode(form, 127.0F), (std::vector<uint8_t>{0x7F}));
+  EXPECT_EQ(encode(form, -128.0F), (std::vector<uint8_t>{0x80}));
+  for (const float value : {0.5F, -0.5F, 127.5F, -3.1F, 128.0F, -129.0F, NAN, INFINITY, -INFINITY})
+    EXPECT_TRUE(encode(form, value).empty()) << value;
+}
+
+TEST(ValueCodecsEncode, ASignedBytesWriteRangeNarrowsTheByteAndNeverWidensIt) {
+  const ValueForm narrow = {.codec = ValueCodec::SIGNED_BYTE, .write_range = ValueRange{-10.0F, 20.0F}};
+  EXPECT_EQ(encode(narrow, -10.0F), (std::vector<uint8_t>{0xF6}));
+  EXPECT_EQ(encode(narrow, 20.0F), (std::vector<uint8_t>{0x14}));
+  EXPECT_TRUE(encode(narrow, -11.0F).empty());
+  EXPECT_TRUE(encode(narrow, 21.0F).empty());
+  const ValueForm too_wide = {.codec = ValueCodec::SIGNED_BYTE, .write_range = ValueRange{-1000.0F, 1000.0F}};
+  EXPECT_TRUE(encode(too_wide, 128.0F).empty()) << "a range wider than the byte never widens it";
+  EXPECT_TRUE(encode(too_wide, -129.0F).empty());
 }
 
 TEST(ValueCodecsEncode, AValueOutsideTheFormIsRefusedNeverRoundedIntoRange) {

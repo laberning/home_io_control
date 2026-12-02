@@ -321,7 +321,10 @@ TEST(DeviceValueWrite, OnlyTheRowsThatSayHowAreWritable) {
       continue;
     EXPECT_TRUE(row.reading == DeviceReading::HOT_WATER_MODE || row.reading == DeviceReading::HOT_WATER_TARGET ||
                 row.reading == DeviceReading::HOT_WATER_BOOST || row.reading == DeviceReading::HOT_WATER_AWAY ||
-                row.reading == DeviceReading::BOOST_DURATION || row.reading == DeviceReading::DRYING_DURATION)
+                row.reading == DeviceReading::BOOST_DURATION || row.reading == DeviceReading::DRYING_DURATION ||
+                row.reading == DeviceReading::WEATHER_CONDITION ||
+                row.reading == DeviceReading::WEATHER_MIN_TEMPERATURE ||
+                row.reading == DeviceReading::WEATHER_MAX_TEMPERATURE)
         << row.name << ": a write side is a deliberate addition";
   }
 }

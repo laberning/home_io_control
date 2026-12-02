@@ -1,0 +1,58 @@
+id: thermor_allure_exchange_weather_forecast_write
+description: >
+  The forecast a Cozytouch bridge (0151F5) writes to a Thermor Allure 3 G towel dryer's weather display
+  (heater 495D02, type 52 subtype 1), overheard by the reporter's hub. The bridge sends three authenticated
+  CMD_WRITE_PRIVATE (0x20) writes of one byte each, always in this order about 0.12 s apart: the forecast
+  maximum (register 0x0151, 10), the forecast minimum (register 0x0150, 5) and the condition code (register
+  0x0149, 13, a sun behind a cloud with rain on the display). The dryer acknowledges a write with a
+  CMD_WRITE_PRIVATE_ACK (0x21) echoing it; the log holds the acknowledgements of the maximum and of the
+  condition and none of the minimum's. The bridge repeats such a set about every three hours.
+
+  The challenge frames (0x3C from the dryer, 0x3D from the bridge) were masked in the reporter's log and are
+  omitted. The log gives times of day and no dates, so the capture date is the day the issue was opened.
+source:
+  device: "Thermor Allure 3 G towel dryer (model register ALLURE 3 G), heater 495D02, written by a Cozytouch bridge 0151F5"
+  captured_with: sx1262
+  firmware: "Heltec WiFi LoRa32 V3, overhearing the bridge"
+  date: 2026-12-02
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/285"
+key: unknown
+frames:
+  - dir: rx
+    t_ms: 0
+    freq: 869850000
+    hex: "4D 00 49 5D 02 01 51 F5 20 0C 61 01 51 0A"
+    crc: absent
+    note: "cmd=WRITE_PRIVATE(0x20) from the bridge, write register 0x0151 (forecast maximum) = 10"
+  - dir: rx
+    t_ms: 29
+    freq: 869850000
+    hex: "8D 00 01 51 F5 49 5D 02 21 0C 61 01 51 0A"
+    crc: absent
+    note: "cmd=WRITE_PRIVATE_ACK(0x21) from the dryer, echoes the write"
+  - dir: rx
+    t_ms: 128
+    freq: 868950000
+    hex: "4D 00 49 5D 02 01 51 F5 20 0C 61 01 50 05"
+    crc: absent
+    note: "write register 0x0150 (forecast minimum) = 5; its acknowledgement was not overheard"
+  - dir: rx
+    t_ms: 250
+    freq: 869850000
+    hex: "4D 00 49 5D 02 01 51 F5 20 0C 61 01 49 0D"
+    crc: absent
+    note: "write register 0x0149 (condition code) = 13, a sun behind a cloud with rain"
+  - dir: rx
+    t_ms: 282
+    freq: 869850000
+    hex: "8D 00 01 51 F5 49 5D 02 21 0C 61 01 49 0D"
+    crc: absent
+    note: "ack echoes the write"
+expect:
+  frames:
+    - {cmd: 0x20, start: true, end: false, protocol: 2w}
+    - {cmd: 0x21, start: false, end: true, protocol: 2w}
+    - {cmd: 0x20, start: true, end: false, protocol: 2w}
+    - {cmd: 0x20, start: true, end: false, protocol: 2w}
+    - {cmd: 0x21, start: false, end: true, protocol: 2w}

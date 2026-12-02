@@ -1,13 +1,14 @@
 /// @file heater_write_sequences_test.cpp
 /// @brief The frames and the shown states of every heater entity write, through the real hub (ADR 0141).
 ///
-/// Each of the seven entities that write to a heater (the climate entity, the water heater entity, its boost switch, a
-/// heater setting switch, a towel dryer's central-heating-mode switch and duration number, and the night light) is
-/// driven through a real hub on a scripted MockRadio: one table row per case holds the entity call, the frames the hub
-/// is expected to send in order (command, register, value, channel), the heater's answer to each, and the states the
-/// entity shows afterwards. Every case ends with one helper that lets the hub finish its queued work, so the suite
-/// holds however the hub runs a write: the same frames in the same order, and the same states, whether the entity's
-/// call runs the exchange itself or the hub runs it from its queue.
+/// Each of the ten entities that write to a heater (the climate entity, the water heater entity, its boost switch, a
+/// heater setting switch, a towel dryer's central-heating-mode switch and duration number, the weather display's two
+/// temperature numbers and its icon select, and the night light) is driven through a real hub on a scripted MockRadio:
+/// one table row per case holds the entity call, the frames the hub is expected to send in order (command, register,
+/// value, channel), the heater's answer to each, and the states the entity shows afterwards. Every case ends with one
+/// helper that lets the hub finish its queued work, so the suite holds however the hub runs a write: the same frames in
+/// the same order, and the same states, whether the entity's call runs the exchange itself or the hub runs it from its
+/// queue.
 ///
 /// The answers are the shapes the controller and hub tests script from captures of real heaters (an Atlantic radiator,
 /// a Sauter Hekla and an Atlantic Calypso water heater); the values written are the ones their encoders produce.
@@ -235,6 +236,9 @@ enum class Entity : uint8_t {
   SETTING_SWITCH,
   CENTRAL_HEATING_SWITCH,
   DURATION_NUMBER,
+  WEATHER_MIN_NUMBER,
+  WEATHER_MAX_NUMBER,
+  WEATHER_SELECT,
   NIGHT_LIGHT
 };
 
@@ -250,6 +254,10 @@ struct TestableSettingSwitch : IOHomeHeaterSettingSwitch {
 struct TestableDurationNumber : IOHomeHeaterSettingNumber {
   explicit TestableDurationNumber(DeviceReading reading) { this->set_reading(reading); }
   using IOHomeHeaterSettingNumber::control;
+};
+struct TestableWeatherSelect : IOHomeHeaterSettingSelect {
+  TestableWeatherSelect() { this->set_reading(DeviceReading::WEATHER_CONDITION); }
+  using IOHomeHeaterSettingSelect::control;
 };
 struct TestableBoostSwitch : IOHomeDhwBoostSwitch {
   using IOHomeDhwBoostSwitch::write_state;
@@ -362,6 +370,25 @@ class Rig {
         this->duration->set_device_id("ABC123");
         this->duration->setup();
         break;
+      case Entity::WEATHER_MIN_NUMBER:
+      case Entity::WEATHER_MAX_NUMBER:
+        this->heater = std::make_shared<IOHomeClimate>();
+        this->bind_heater_(*this->heater, DeviceModel::TOWEL_DRYER);
+        this->weather_number = std::make_shared<TestableDurationNumber>(entity == Entity::WEATHER_MIN_NUMBER
+                                                                            ? DeviceReading::WEATHER_MIN_TEMPERATURE
+                                                                            : DeviceReading::WEATHER_MAX_TEMPERATURE);
+        this->weather_number->set_parent(&this->hub);
+        this->weather_number->set_device_id("ABC123");
+        this->weather_number->setup();
+        break;
+      case Entity::WEATHER_SELECT:
+        this->heater = std::make_shared<IOHomeClimate>();
+        this->bind_heater_(*this->heater, DeviceModel::TOWEL_DRYER);
+        this->weather_select = std::make_shared<TestableWeatherSelect>();
+        this->weather_select->set_parent(&this->hub);
+        this->weather_select->set_device_id("ABC123");
+        this->weather_select->setup();
+        break;
       case Entity::NIGHT_LIGHT:
         this->heater = std::make_shared<IOHomeClimate>();
         this->bind_heater_(*this->heater, DeviceModel::HEATER_WITH_LIGHT);
@@ -425,6 +452,15 @@ class Rig {
         std::snprintf(text, sizeof(text), "boost duration %s",
                       this->duration->has_state() ? number_text(this->duration->state).c_str() : "-");
         break;
+      case Entity::WEATHER_MIN_NUMBER:
+      case Entity::WEATHER_MAX_NUMBER:
+        std::snprintf(text, sizeof(text), "weather %s %s", this->entity_ == Entity::WEATHER_MIN_NUMBER ? "min" : "max",
+                      this->weather_number->has_state() ? number_text(this->weather_number->state).c_str() : "-");
+        break;
+      case Entity::WEATHER_SELECT:
+        std::snprintf(text, sizeof(text), "weather icon %s",
+                      this->weather_select->get_state().empty() ? "-" : this->weather_select->get_state().c_str());
+        break;
       case Entity::NIGHT_LIGHT:
         std::snprintf(text, sizeof(text), "%s %.0f%%", this->light_state->current_values.is_on() ? "on" : "off",
                       static_cast<double>(this->light_state->current_values.get_brightness()) * 100.0);
@@ -460,6 +496,8 @@ class Rig {
   std::shared_ptr<IOHomeClimate> heater;   ///< The heater a companion belongs to.
   std::shared_ptr<TestableSettingSwitch> setting;
   std::shared_ptr<TestableDurationNumber> duration;
+  std::shared_ptr<TestableDurationNumber> weather_number;  ///< The weather display's minimum or maximum.
+  std::shared_ptr<TestableWeatherSelect> weather_select;
   std::shared_ptr<IOHomeHeaterNightLight> light;
   std::shared_ptr<esphome::light::LightState> light_state;
   std::shared_ptr<IOHomeWaterHeater> water_heater;
@@ -606,6 +644,9 @@ constexpr uint8_t REG_TEMPORARY_STATE = 0x3E;
 constexpr uint8_t REG_WINDOW_DETECTION = 0x06;
 constexpr uint8_t REG_BOOST_DURATION = 0x3B;
 constexpr uint8_t REG_CENTRAL_HEATING_MODE = 0x53;
+constexpr uint8_t REG_WEATHER_CONDITION = 0x49;
+constexpr uint8_t REG_WEATHER_MINIMUM = 0x50;
+constexpr uint8_t REG_WEATHER_MAXIMUM = 0x51;
 constexpr uint8_t REG_NIGHT_LIGHT = 0x44;
 constexpr uint8_t REG_NIGHT_LIGHT_BRIGHTNESS = 0x42;
 constexpr uint8_t REG_DHW_MODE = 0x06;
@@ -861,6 +902,119 @@ std::vector<Case> all_cases() {
                    .entity = Entity::DURATION_NUMBER,
                    .seed = dryer_reports_boost(15.0F, 35.0F),
                    .call = [](Rig &rig) { rig.duration->control(36.0F); },
+                   .frames = {},
+                   .shown = {}});
+
+  // --- A towel dryer's weather display (issue #285): each register is written on its own, as the vendor bridge writes
+  // it, and read back. The frames are the bridge's: -3 is FD, 14 is 0E, the icon `cloud` is code 6. ---
+  const auto dryer_shows_forecast = [](DeviceReading reading, float value) {
+    return [reading, value](Rig &rig) {
+      rig.deliver([reading, value](IoDevice &dev) { test::store_reading(dev, reading, value); });
+    };
+  };
+  cases.push_back(
+      {.name = "WeatherMinimumBelowZeroAccepted",
+       .entity = Entity::WEATHER_MIN_NUMBER,
+       .seed = dryer_shows_forecast(DeviceReading::WEATHER_MIN_TEMPERATURE, 2.0F),
+       .call = [](Rig &rig) { rig.weather_number->control(-3.0F); },
+       .frames = {heater_write_acked(REG_WEATHER_MINIMUM, {0xFD}), heater_read_answered(REG_WEATHER_MINIMUM, {0xFD})},
+       .shown = {"weather min -3.0"}});
+  cases.push_back(
+      {.name = "WeatherMinimumOfMinusOneIsTheByteFFAndShownAsMinusOne",
+       .entity = Entity::WEATHER_MIN_NUMBER,
+       .seed = dryer_shows_forecast(DeviceReading::WEATHER_MIN_TEMPERATURE, 2.0F),
+       .call = [](Rig &rig) { rig.weather_number->control(-1.0F); },
+       .frames = {heater_write_acked(REG_WEATHER_MINIMUM, {0xFF}), heater_read_answered(REG_WEATHER_MINIMUM, {0xFF})},
+       .shown = {"weather min -1.0"}});
+  cases.push_back(
+      {.name = "WeatherMaximumAccepted",
+       .entity = Entity::WEATHER_MAX_NUMBER,
+       .seed = nullptr,
+       .call = [](Rig &rig) { rig.weather_number->control(14.0F); },
+       .frames = {heater_write_acked(REG_WEATHER_MAXIMUM, {0x0E}), heater_read_answered(REG_WEATHER_MAXIMUM, {0x0E})},
+       .shown = {"weather max 14.0"}});
+  cases.push_back(
+      {.name = "WeatherMaximumTheDryerKeepsAnotherValueAndShowsIt",
+       .entity = Entity::WEATHER_MAX_NUMBER,
+       .seed = dryer_shows_forecast(DeviceReading::WEATHER_MAX_TEMPERATURE, 8.0F),
+       .call = [](Rig &rig) { rig.weather_number->control(14.0F); },
+       .frames = {heater_write_acked(REG_WEATHER_MAXIMUM, {0x0E}), heater_read_answered(REG_WEATHER_MAXIMUM, {0x09})},
+       .shown = {"weather max 9.0"}});
+  cases.push_back({.name = "WeatherMaximumRefused",
+                   .entity = Entity::WEATHER_MAX_NUMBER,
+                   .seed = dryer_shows_forecast(DeviceReading::WEATHER_MAX_TEMPERATURE, 8.0F),
+                   .call = [](Rig &rig) { rig.weather_number->control(14.0F); },
+                   .frames = {heater_write_refused(REG_WEATHER_MAXIMUM, {0x0E})},
+                   .shown = {}});
+  cases.push_back({.name = "WeatherMaximumUnanswered",
+                   .entity = Entity::WEATHER_MAX_NUMBER,
+                   .seed = dryer_shows_forecast(DeviceReading::WEATHER_MAX_TEMPERATURE, 8.0F),
+                   .call = [](Rig &rig) { rig.weather_number->control(14.0F); },
+                   .frames = {heater_write_unanswered(REG_WEATHER_MAXIMUM, {0x0E})},
+                   .shown = {}});
+  cases.push_back(
+      {.name = "WeatherMaximumReadBackUnanswered",
+       .entity = Entity::WEATHER_MAX_NUMBER,
+       .seed = dryer_shows_forecast(DeviceReading::WEATHER_MAX_TEMPERATURE, 8.0F),
+       .call = [](Rig &rig) { rig.weather_number->control(14.0F); },
+       .frames = {heater_write_acked(REG_WEATHER_MAXIMUM, {0x0E}), heater_read_unanswered(REG_WEATHER_MAXIMUM)},
+       .shown = {}});
+  cases.push_back({.name = "WeatherMinimumWithAFractionSendsNothing",
+                   .entity = Entity::WEATHER_MIN_NUMBER,
+                   .seed = nullptr,
+                   .call = [](Rig &rig) { rig.weather_number->control(-2.5F); },
+                   .frames = {},
+                   .shown = {}});
+  cases.push_back({.name = "WeatherMaximumOutsideTheByteSendsNothing",
+                   .entity = Entity::WEATHER_MAX_NUMBER,
+                   .seed = nullptr,
+                   .call = [](Rig &rig) { rig.weather_number->control(128.0F); },
+                   .frames = {},
+                   .shown = {}});
+  cases.push_back({.name = "WeatherIconCloudSendsTheCodeTheBridgeSendsAndShowsTheName",
+                   .entity = Entity::WEATHER_SELECT,
+                   .seed = dryer_shows_forecast(DeviceReading::WEATHER_CONDITION, 1.0F),
+                   .call = [](Rig &rig) { rig.weather_select->control("cloud"); },
+                   .frames = {heater_write_acked(REG_WEATHER_CONDITION, {0x06}),
+                              heater_read_answered(REG_WEATHER_CONDITION, {0x06})},
+                   .shown = {"weather icon cloud"}});
+  cases.push_back({.name = "WeatherIconWithoutAnIconSendsCodeZero",
+                   .entity = Entity::WEATHER_SELECT,
+                   .seed = dryer_shows_forecast(DeviceReading::WEATHER_CONDITION, 6.0F),
+                   .call = [](Rig &rig) { rig.weather_select->control("none"); },
+                   .frames = {heater_write_acked(REG_WEATHER_CONDITION, {0x00}),
+                              heater_read_answered(REG_WEATHER_CONDITION, {0x00})},
+                   .shown = {"weather icon none"}});
+  cases.push_back({.name = "WeatherIconAnIconOfAPairSendsItsFirstCodeAndShowsTheSecondOneAsTheSameName",
+                   .entity = Entity::WEATHER_SELECT,
+                   .seed = nullptr,
+                   .call = [](Rig &rig) { rig.weather_select->control("cloud_storm"); },
+                   .frames = {heater_write_acked(REG_WEATHER_CONDITION, {0x0F}),
+                              heater_read_answered(REG_WEATHER_CONDITION, {0x10})},
+                   .shown = {"weather icon cloud_storm"}});
+  cases.push_back({.name = "WeatherIconReadBackWithACodeAboveTwentyKeepsTheStateShown",
+                   .entity = Entity::WEATHER_SELECT,
+                   .seed = dryer_shows_forecast(DeviceReading::WEATHER_CONDITION, 1.0F),
+                   .call = [](Rig &rig) { rig.weather_select->control("cloud"); },
+                   .frames = {heater_write_acked(REG_WEATHER_CONDITION, {0x06}),
+                              heater_read_answered(REG_WEATHER_CONDITION, {0x15})},
+                   .shown = {}});
+  cases.push_back({.name = "WeatherIconRefused",
+                   .entity = Entity::WEATHER_SELECT,
+                   .seed = dryer_shows_forecast(DeviceReading::WEATHER_CONDITION, 1.0F),
+                   .call = [](Rig &rig) { rig.weather_select->control("cloud"); },
+                   .frames = {heater_write_refused(REG_WEATHER_CONDITION, {0x06})},
+                   .shown = {}});
+  cases.push_back({.name = "WeatherIconUnanswered",
+                   .entity = Entity::WEATHER_SELECT,
+                   .seed = dryer_shows_forecast(DeviceReading::WEATHER_CONDITION, 1.0F),
+                   .call = [](Rig &rig) { rig.weather_select->control("cloud"); },
+                   .frames = {heater_write_unanswered(REG_WEATHER_CONDITION, {0x06})},
+                   .shown = {}});
+  cases.push_back({.name = "WeatherIconAnOptionTheRowDoesNotKnowSendsNothing",
+                   .entity = Entity::WEATHER_SELECT,
+                   .seed = dryer_shows_forecast(DeviceReading::WEATHER_CONDITION, 1.0F),
+                   .call = [](Rig &rig) { rig.weather_select->control("hail"); },
                    .frames = {},
                    .shown = {}});
 

@@ -106,6 +106,12 @@ climate:
       name: "Towel Dryer Boost Duration Setting"
     drying_duration_setting:
       name: "Towel Dryer Drying Duration Setting"
+    weather_condition:
+      name: "Towel Dryer Weather Icon"
+    weather_min_temperature:
+      name: "Towel Dryer Weather Minimum"
+    weather_max_temperature:
+      name: "Towel Dryer Weather Maximum"
     occupancy:
       name: "Towel Dryer Occupancy"
   # A heater with a night light: the radiator plus a dimmable light companion.

@@ -11,6 +11,9 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <iterator>
+#include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -603,4 +606,112 @@ TEST(ProtoHeatingRunTimers, AnEmptyTruncatedOrForeignReplyIsNoValue) {
                                     DeviceRegister::BOOST_REMAINING, value))
       << "the reply of another register";
   EXPECT_FLOAT_EQ(value, -1.0F);
+}
+
+// --- A towel dryer's weather display (issue #285) ---
+
+TEST(ProtoHeatingWeatherDisplay, ReadsAddressTheThreeRegisters) {
+  EXPECT_EQ(encode_read(DeviceRegister::WEATHER_CONDITION), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x49}));
+  EXPECT_EQ(encode_read(DeviceRegister::WEATHER_MIN_TEMPERATURE), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x50}));
+  EXPECT_EQ(encode_read(DeviceRegister::WEATHER_MAX_TEMPERATURE), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x51}));
+}
+
+TEST(ProtoHeatingWeatherDisplay, TheWritesAreTheFramesOfIssue285) {
+  EXPECT_EQ(encode(DeviceRegister::WEATHER_MIN_TEMPERATURE, -3.0F),
+            (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x50, 0xFD}));
+  EXPECT_EQ(encode(DeviceRegister::WEATHER_MIN_TEMPERATURE, -2.0F),
+            (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x50, 0xFE}));
+  EXPECT_EQ(encode(DeviceRegister::WEATHER_MAX_TEMPERATURE, 14.0F),
+            (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x51, 0x0E}));
+  EXPECT_EQ(encode(DeviceRegister::WEATHER_MAX_TEMPERATURE, 10.0F),
+            (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x51, 0x0A}));
+  EXPECT_EQ(encode(DeviceRegister::WEATHER_CONDITION, 6.0F), (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x49, 0x06}));
+  EXPECT_EQ(encode(DeviceRegister::WEATHER_CONDITION, 13.0F), (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x49, 0x0D}));
+}
+
+TEST(ProtoHeatingWeatherDisplay, AForecastOfMinusOneDegreeIsTheByteFFAndReadsBackAsMinusOne) {
+  EXPECT_EQ(encode(DeviceRegister::WEATHER_MIN_TEMPERATURE, -1.0F),
+            (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x50, 0xFF}));
+  float value = 99.0F;
+  ASSERT_TRUE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x50, 0xFF}),
+                                   DeviceRegister::WEATHER_MIN_TEMPERATURE, value))
+      << "FF is a value, not an empty answer";
+  EXPECT_FLOAT_EQ(value, -1.0F);
+}
+
+TEST(ProtoHeatingWeatherDisplay, TheRepliesDecodeAsTheDryerHoldsThem) {
+  float value = 99.0F;
+  ASSERT_TRUE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x61, 0x01, 0x50, 0xFD}),
+                                   DeviceRegister::WEATHER_MIN_TEMPERATURE, value))
+      << "the acknowledgement echoes the write";
+  EXPECT_FLOAT_EQ(value, -3.0F);
+  ASSERT_TRUE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x51, 0x09}),
+                                   DeviceRegister::WEATHER_MAX_TEMPERATURE, value));
+  EXPECT_FLOAT_EQ(value, 9.0F);
+  ASSERT_TRUE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x49, 0x06}),
+                                   DeviceRegister::WEATHER_CONDITION, value));
+  EXPECT_FLOAT_EQ(value, 6.0F);
+  EXPECT_FALSE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x49, 0x15}),
+                                    DeviceRegister::WEATHER_CONDITION, value))
+      << "a code above 20 is no icon";
+  EXPECT_FALSE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x50}),
+                                    DeviceRegister::WEATHER_MIN_TEMPERATURE, value))
+      << "a dryer without the display answers without a value";
+}
+
+TEST(ProtoHeatingWeatherDisplay, ACodeAboveTwentyAndAFractionAreNeverEncoded) {
+  EXPECT_TRUE(encode(DeviceRegister::WEATHER_CONDITION, 21.0F).empty());
+  EXPECT_TRUE(encode(DeviceRegister::WEATHER_CONDITION, 255.0F).empty());
+  EXPECT_TRUE(encode(DeviceRegister::WEATHER_CONDITION, 4.5F).empty());
+  EXPECT_FALSE(encode(DeviceRegister::WEATHER_CONDITION, 20.0F).empty());
+  EXPECT_FALSE(encode(DeviceRegister::WEATHER_CONDITION, 0.0F).empty()) << "none";
+  EXPECT_TRUE(encode(DeviceRegister::WEATHER_MIN_TEMPERATURE, 0.5F).empty());
+  EXPECT_TRUE(encode(DeviceRegister::WEATHER_MAX_TEMPERATURE, 128.0F).empty());
+  EXPECT_TRUE(encode(DeviceRegister::WEATHER_MIN_TEMPERATURE, -129.0F).empty());
+  EXPECT_TRUE(encode(DeviceRegister::WEATHER_MIN_TEMPERATURE, std::nanf("")).empty());
+}
+
+TEST(ProtoHeatingWeatherDisplay, TheRegistersAreNotFunctionsOfTheHeatingControlAction) {
+  for (const DeviceRegister fn : {DeviceRegister::WEATHER_CONDITION, DeviceRegister::WEATHER_MIN_TEMPERATURE,
+                                  DeviceRegister::WEATHER_MAX_TEMPERATURE})
+    EXPECT_TRUE(heating_action_function_name(fn).empty()) << device_register_name(fn);
+}
+
+TEST(ProtoHeatingWeatherDisplay, EveryIconNamesItsPairOfCodesAndWritesOneOfThem) {
+  struct Expected {
+    const char *name;
+    uint8_t first;
+    uint8_t last;
+    uint8_t written;
+  };
+  // The icons read by eye on one Allure 3 G, each code written one by one (issue #285); the bridge was seen sending
+  // 1, 4, 6 and 13.
+  const Expected expected[] = {
+      {"none", 0, 0, 0},           {"sun", 1, 2, 1},
+      {"sun_cloud", 3, 4, 4},      {"cloud", 5, 6, 6},
+      {"sun_cloud_snow", 7, 8, 7}, {"sun_cloud_lightning", 9, 10, 9},
+      {"cloud_rain", 11, 12, 11},  {"sun_cloud_rain", 13, 14, 13},
+      {"cloud_storm", 15, 16, 15}, {"cloud_snow", 17, 18, 17},
+      {"frost", 19, 20, 19},
+  };
+  const std::span<const WeatherIcon> icons = weather_icons();
+  ASSERT_EQ(icons.size(), std::size(expected));
+  for (size_t i = 0; i < icons.size(); i++) {
+    EXPECT_STREQ(icons[i].name, expected[i].name);
+    EXPECT_EQ(icons[i].first_code, expected[i].first) << expected[i].name;
+    EXPECT_EQ(icons[i].last_code, expected[i].last) << expected[i].name;
+    EXPECT_EQ(icons[i].written_code, expected[i].written) << expected[i].name;
+    EXPECT_EQ(weather_condition_code(expected[i].name), std::optional<uint8_t>(expected[i].written))
+        << expected[i].name;
+    for (unsigned code = expected[i].first; code <= expected[i].last; code++)
+      EXPECT_STREQ(weather_condition_name(static_cast<uint8_t>(code)), expected[i].name) << code;
+    EXPECT_TRUE(heating_write_accepts(DeviceRegister::WEATHER_CONDITION, static_cast<float>(expected[i].written)));
+  }
+}
+
+TEST(ProtoHeatingWeatherDisplay, ACodeAboveTwentyAndAnUnknownNameHaveNoIcon) {
+  for (const unsigned code : {21U, 22U, 100U, 255U})
+    EXPECT_EQ(weather_condition_name(static_cast<uint8_t>(code)), nullptr) << code;
+  for (const char *name : {"", "None", "sunny", "rain", "sun cloud"})
+    EXPECT_FALSE(weather_condition_code(name).has_value()) << name;
 }

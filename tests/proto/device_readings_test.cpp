@@ -404,8 +404,8 @@ TEST(DeviceReadings, TheHubKeepsEveryRegisterItReadsAndTheRowsThatReadThem) {
       kept.insert(source->fn);
     }
   }
-  EXPECT_EQ(kept.size(), 37u) << "registers the hub keeps";
-  EXPECT_EQ(rows, 44u) << "rows with a register source";
+  EXPECT_EQ(kept.size(), 40u) << "registers the hub keeps";
+  EXPECT_EQ(rows, 47u) << "rows with a register source";
   EXPECT_EQ(std::ranges::count_if(device_readings(),
                                   [](const DeviceReadingRow &row) {
                                     const auto *source = std::get_if<RegisterSource>(&row.source);
@@ -609,12 +609,14 @@ TEST(DeviceReadings, ADataObjectReadingOfAFlagCodecIsAFlag) {
   EXPECT_EQ(reading_value_kind(row), ReadingValueKind::FLAG);
 }
 
-TEST(DeviceReadings, OnlyTheHeatingLevelTheWaterHeaterModeAndTheBatteryStateHaveValueNames) {
+TEST(DeviceReadings, OnlyTheHeatingLevelTheWaterHeaterModeTheBatteryStateAndTheWeatherIconHaveValueNames) {
   for (const DeviceReadingRow &row : device_readings()) {
-    EXPECT_EQ(row.value_name != nullptr, row.reading == DeviceReading::HEATING_LEVEL ||
-                                             row.reading == DeviceReading::HOT_WATER_MODE ||
-                                             row.reading == DeviceReading::BATTERY_STATE)
+    EXPECT_EQ(row.value_name != nullptr,
+              row.reading == DeviceReading::HEATING_LEVEL || row.reading == DeviceReading::HOT_WATER_MODE ||
+                  row.reading == DeviceReading::BATTERY_STATE || row.reading == DeviceReading::WEATHER_CONDITION)
         << row.name;
+    // The name of a value is written by name only where an entity asks for it: the weather icon is the one.
+    EXPECT_EQ(row.value_for_name != nullptr, row.reading == DeviceReading::WEATHER_CONDITION) << row.name;
   }
   const DeviceReadingRow *battery = find_device_reading(DeviceReading::BATTERY_STATE);
   ASSERT_NE(battery, nullptr);

@@ -171,6 +171,26 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .action_value_label = "duration"},
     // A towel dryer's presence sensor (issue #263): two bytes, the state then a byte that has only read 0.
     {"room_occupancy", DeviceRegister::ROOM_OCCUPANCY, 0x3F, HeatingAccess::READ_ONLY, ValueCodec::FLAG_FIRST_OF_PAIR},
+    // A towel dryer's weather display (issue #285): the icon code, then the forecast minimum and maximum as signed
+    // bytes in whole degrees. Written one at a time, each acknowledged and read back as written.
+    {.name = "weather_condition",
+     .fn = DeviceRegister::WEATHER_CONDITION,
+     .register_low = 0x49,
+     .access = HeatingAccess::READ_WRITE,
+     .codec = ValueCodec::BOUNDED_BYTE,
+     .max_value = HEATING_WEATHER_CONDITION_MAX},
+    {.name = "weather_min_temperature",
+     .fn = DeviceRegister::WEATHER_MIN_TEMPERATURE,
+     .register_low = 0x50,
+     .access = HeatingAccess::READ_WRITE,
+     .codec = ValueCodec::SIGNED_BYTE,
+     .write_range = ValueRange{HEATING_WEATHER_TEMPERATURE_MIN_C, HEATING_WEATHER_TEMPERATURE_MAX_C}},
+    {.name = "weather_max_temperature",
+     .fn = DeviceRegister::WEATHER_MAX_TEMPERATURE,
+     .register_low = 0x51,
+     .access = HeatingAccess::READ_WRITE,
+     .codec = ValueCodec::SIGNED_BYTE,
+     .write_range = ValueRange{HEATING_WEATHER_TEMPERATURE_MIN_C, HEATING_WEATHER_TEMPERATURE_MAX_C}},
     // A water heater's registers, family 0x00, read on one Atlantic Calypso Connecte (issue #198). Their names are the
     // log labels of the reads. The mode write and the duration writes are confirmed by the owner of that heater.
     {.name = "dhw_water_temperature",
@@ -271,6 +291,37 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .register_high = DHW_REGISTER_HIGH_BYTE},
 };
 
+/// The icons of a towel dryer's weather display (issue #285), in the order of their codes: a pair of codes shows one
+/// icon, and a write sends the code the vendor bridge was seen sending (1, 4, 6 and 13) or else the first of the pair.
+constexpr WeatherIcon WEATHER_ICONS[] = {
+    {.name = "none", .first_code = 0, .last_code = 0, .written_code = 0},
+    {.name = "sun", .first_code = 1, .last_code = 2, .written_code = 1},
+    {.name = "sun_cloud", .first_code = 3, .last_code = 4, .written_code = 4},
+    {.name = "cloud", .first_code = 5, .last_code = 6, .written_code = 6},
+    {.name = "sun_cloud_snow", .first_code = 7, .last_code = 8, .written_code = 7},
+    {.name = "sun_cloud_lightning", .first_code = 9, .last_code = 10, .written_code = 9},
+    {.name = "cloud_rain", .first_code = 11, .last_code = 12, .written_code = 11},
+    {.name = "sun_cloud_rain", .first_code = 13, .last_code = 14, .written_code = 13},
+    {.name = "cloud_storm", .first_code = 15, .last_code = 16, .written_code = 15},
+    {.name = "cloud_snow", .first_code = 17, .last_code = 18, .written_code = 17},
+    {.name = "frost", .first_code = 19, .last_code = 20, .written_code = 19},
+};
+
+/// Whether the icons cover every code from 0 to HEATING_WEATHER_CONDITION_MAX exactly once, in order, and each icon
+/// writes a code of its own pair.
+constexpr bool weather_icons_tile_the_codes() {
+  uint8_t next = 0;
+  for (const WeatherIcon &icon : WEATHER_ICONS) {
+    if (icon.first_code != next || icon.last_code < icon.first_code || icon.written_code < icon.first_code ||
+        icon.written_code > icon.last_code)
+      return false;
+    next = static_cast<uint8_t>(icon.last_code + 1);
+  }
+  return next == HEATING_WEATHER_CONDITION_MAX + 1;
+}
+static_assert(weather_icons_tile_the_codes(),
+              "the weather icons must cover the codes 0-20 once each, and each writes a code of its own pair");
+
 /// @brief A function name the `heating_control` action still accepts for a function it now offers under another.
 struct DeprecatedHeatingFunction {
   const char *old_name;  ///< The retired function name.
@@ -313,6 +364,24 @@ ValueForm form_of(const DeviceRegisterRow &d) {
 }
 
 }  // namespace
+
+std::span<const WeatherIcon> weather_icons() { return WEATHER_ICONS; }
+
+const char *weather_condition_name(uint8_t code) {
+  for (const WeatherIcon &icon : WEATHER_ICONS) {
+    if (code >= icon.first_code && code <= icon.last_code)
+      return icon.name;
+  }
+  return nullptr;
+}
+
+std::optional<uint8_t> weather_condition_code(std::string_view name) {
+  for (const WeatherIcon &icon : WEATHER_ICONS) {
+    if (name == icon.name)
+      return icon.written_code;
+  }
+  return std::nullopt;
+}
 
 ScopedRegisterTable::ScopedRegisterTable(std::span<const DeviceRegisterRow> rows) : previous_(active_registers) {
   active_registers = rows;

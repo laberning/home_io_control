@@ -212,7 +212,23 @@ enum class DeviceRegister : uint8_t {
                            ///< absence (the flag reads 0 back).
   DHW_AWAY_FLAG,           ///< Family 0x00, register 0x53, read/write: a Sauter Guelma's absence, 0 or 1, written
                            ///< and read as the boost flag is.
-  COUNT,                   ///< Not a function: the number of registers, for a table or loop over all of them.
+  /// Register 0x0149, read/write: the weather icon of a towel dryer's display, one byte, 1-20 (ten icons, two codes
+  /// each) and 0 for none (WeatherIcon). A Thermor Allure 3 G shows the icon its vendor bridge writes there and reads
+  /// it back (issue #285, corpus `thermor_allure_exchange_weather_forecast_write` and
+  /// `thermor_allure_exchange_weather_forecast_write_negative_minimum`). The bridge was seen sending 1, 4, 6 and 13;
+  /// the hub sends the first code of a pair otherwise.
+  /// \todo Experimental: seen on one Allure 3 G only. That another dryer has the display, what the second code of each
+  ///       pair shows and what a code of 0 hides beyond the icon are unconfirmed.
+  WEATHER_CONDITION,
+  /// Register 0x0150, read/write: the forecast minimum of the weather display, whole degrees, one signed byte in two's
+  /// complement (`FD` = -3, `FE` = -2; issue #285).
+  /// \todo Experimental: only -6 to 20 has been seen on a display; confirm on another dryer.
+  WEATHER_MIN_TEMPERATURE,
+  /// Register 0x0151, read/write: the forecast maximum of the weather display, encoded as WEATHER_MIN_TEMPERATURE
+  /// (`0E` = 14, `0A` = 10; issue #285).
+  /// \todo Experimental: as WEATHER_MIN_TEMPERATURE.
+  WEATHER_MAX_TEMPERATURE,
+  COUNT,  ///< Not a function: the number of registers, for a table or loop over all of them.
 };
 
 /// @brief Operating modes of the mode register (DeviceRegister::OPERATING_MODE).
@@ -316,6 +332,19 @@ constexpr uint8_t HEATING_DRYING_DURATION_MAX_MIN = 120;
 /// @brief Lowest duration a write of a boost or drying duration may carry, minutes; 0 is no duration.
 constexpr uint8_t HEATING_RUN_DURATION_MIN_MIN = 1;
 
+/// @brief Lowest forecast temperature a write to the weather display may carry, degrees: the low end of the signed
+/// byte the register holds. Only -6 to 20 has been seen on a display (issue #285), so the display's own limit is not
+/// known and the hub applies none of its own.
+constexpr float HEATING_WEATHER_TEMPERATURE_MIN_C = VALUE_SIGNED_BYTE_MIN;
+
+/// @brief Highest forecast temperature a write to the weather display may carry, degrees: the high end of the signed
+/// byte the register holds (see HEATING_WEATHER_TEMPERATURE_MIN_C).
+constexpr float HEATING_WEATHER_TEMPERATURE_MAX_C = VALUE_SIGNED_BYTE_MAX;
+
+/// @brief Highest code of the weather condition register (DeviceRegister::WEATHER_CONDITION): ten icons with two codes
+/// each, 1 to 20 (issue #285).
+constexpr uint8_t HEATING_WEATHER_CONDITION_MAX = 20;
+
 /// @brief Highest brightness percentage of a Home Assistant light.
 constexpr uint8_t HEATING_NIGHT_LIGHT_PERCENT_MAX = 100;
 
@@ -336,6 +365,35 @@ static_assert(value_scale_rises(HEATING_NIGHT_LIGHT_SCALE), "the scale divides b
 /// Atlantic Adelis, corpus atlantic_adelis_probe_register_01_sweep). Read raw for a log line; no
 /// DeviceRegister decodes it.
 constexpr uint8_t HEATING_REGISTER_MODEL_NAME = 0x19;
+
+// === The weather display's icons ===
+
+/// @brief One icon of a towel dryer's weather display and the register codes that show it.
+/// @details The weather condition register takes 1 to 20, two codes for each of ten icons, and 0 for no icon (the
+///          display shows `---` and hides the temperatures). The bridge of the vendor was seen sending one code of a
+///          pair for four icons (issue #285); what the other code of a pair shows differently is unknown, so the hub
+///          writes one code per icon and reads either code as the icon's name.
+struct WeatherIcon {
+  const char *name;      ///< The option name Home Assistant shows and the YAML uses.
+  uint8_t first_code;    ///< Lowest code of the pair that shows this icon (0 for `none`).
+  uint8_t last_code;     ///< Highest code of the pair (0 for `none`).
+  uint8_t written_code;  ///< The code a write sends: the one the vendor bridge was seen sending, else `first_code`.
+};
+
+/// @brief The weather display's icons in the order of their codes, `none` first.
+/// @return The table (static storage); its names are the options of the select that writes the condition.
+std::span<const WeatherIcon> weather_icons();
+
+/// @brief The icon a weather condition code shows.
+/// @param code A value of the weather condition register.
+/// @return The icon's name; `none` for 0 and nullptr for a code above HEATING_WEATHER_CONDITION_MAX. Either code of a
+///         pair names the same icon.
+const char *weather_condition_name(uint8_t code);
+
+/// @brief The code a write of an icon sends.
+/// @param name An icon's name (WeatherIcon::name).
+/// @return The code (WeatherIcon::written_code), or nullopt for a name no icon has.
+std::optional<uint8_t> weather_condition_code(std::string_view name);
 
 /// @brief Who may do what with a register.
 enum class HeatingAccess : uint8_t {
@@ -487,6 +545,9 @@ uint8_t device_register_family(DeviceRegister fn);
 ///   - BOOST_DURATION, DRYING_DURATION: a whole number of minutes from HEATING_RUN_DURATION_MIN_MIN to the register's
 ///     maximum (HEATING_BOOST_DURATION_MAX_MIN, HEATING_DRYING_DURATION_MAX_MIN) and not above `limit`, sent as the
 ///     value then `limit`; without a limit nothing is encoded.
+///   - WEATHER_CONDITION: a whole number 0-HEATING_WEATHER_CONDITION_MAX.
+///   - WEATHER_MIN_TEMPERATURE, WEATHER_MAX_TEMPERATURE: a whole number of degrees from
+///     HEATING_WEATHER_TEMPERATURE_MIN_C to HEATING_WEATHER_TEMPERATURE_MAX_C, encoded as a signed byte.
 ///   - NIGHT_LIGHT_BRIGHTNESS: a percentage 0-100, encoded on HEATING_NIGHT_LIGHT_SCALE as a 16-bit
 ///   little-endian register value (0-HEATING_NIGHT_LIGHT_BRIGHTNESS_MAX), rounded to the nearest whole value.
 /// A read-only register (including PAIRED_DEVICES, SETPOINT_BLOCK and the measurement registers) is never

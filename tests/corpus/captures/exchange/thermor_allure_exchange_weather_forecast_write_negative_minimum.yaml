@@ -1,0 +1,56 @@
+id: thermor_allure_exchange_weather_forecast_write_negative_minimum
+description: >
+  A forecast with a negative minimum, written by a Cozytouch bridge (0151F5) to a Thermor Allure 3 G towel
+  dryer's weather display (heater 495D02), overheard by the reporter's hub: the forecast maximum (register
+  0x0151, 5), the forecast minimum (register 0x0150, `FD` = -3 in two's complement) and the condition code
+  (register 0x0149, 6, a cloud). The dryer acknowledges the minimum and the condition with a
+  CMD_WRITE_PRIVATE_ACK (0x21) echoing the write; the maximum's acknowledgement was not overheard.
+
+  The challenge frames (0x3C from the dryer, 0x3D from the bridge) were masked in the reporter's log and are
+  omitted. The log gives times of day and no dates, so the capture date is the day the issue was opened.
+source:
+  device: "Thermor Allure 3 G towel dryer (model register ALLURE 3 G), heater 495D02, written by a Cozytouch bridge 0151F5"
+  captured_with: sx1262
+  firmware: "Heltec WiFi LoRa32 V3, overhearing the bridge"
+  date: 2026-12-02
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/285"
+key: unknown
+frames:
+  - dir: rx
+    t_ms: 0
+    freq: 869850000
+    hex: "4D 00 49 5D 02 01 51 F5 20 0C 61 01 51 05"
+    crc: absent
+    note: "cmd=WRITE_PRIVATE(0x20) from the bridge, write register 0x0151 (forecast maximum) = 5; no acknowledgement was overheard"
+  - dir: rx
+    t_ms: 170
+    freq: 868950000
+    hex: "4D 00 49 5D 02 01 51 F5 20 0C 61 01 50 FD"
+    crc: absent
+    note: "write register 0x0150 (forecast minimum) = FD, -3 in two's complement"
+  - dir: rx
+    t_ms: 200
+    freq: 868950000
+    hex: "8D 00 01 51 F5 49 5D 02 21 0C 61 01 50 FD"
+    crc: absent
+    note: "cmd=WRITE_PRIVATE_ACK(0x21) from the dryer, echoes the write"
+  - dir: rx
+    t_ms: 343
+    freq: 869850000
+    hex: "4D 00 49 5D 02 01 51 F5 20 0C 61 01 49 06"
+    crc: absent
+    note: "write register 0x0149 (condition code) = 6, a cloud"
+  - dir: rx
+    t_ms: 372
+    freq: 869850000
+    hex: "8D 00 01 51 F5 49 5D 02 21 0C 61 01 49 06"
+    crc: absent
+    note: "ack echoes the write"
+expect:
+  frames:
+    - {cmd: 0x20, start: true, end: false, protocol: 2w}
+    - {cmd: 0x20, start: true, end: false, protocol: 2w}
+    - {cmd: 0x21, start: false, end: true, protocol: 2w}
+    - {cmd: 0x20, start: true, end: false, protocol: 2w}
+    - {cmd: 0x21, start: false, end: true, protocol: 2w}

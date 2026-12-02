@@ -19,7 +19,7 @@ import logging
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import binary_sensor, number, sensor, switch, text_sensor
+from esphome.components import binary_sensor, number, select, sensor, switch, text_sensor
 from esphome.const import (
     CONF_DISABLED_BY_DEFAULT,
     CONF_ID,
@@ -118,6 +118,9 @@ IOHomeHeaterSettingSwitch = home_io_control_ns.class_(
 )
 IOHomeHeaterSettingNumber = home_io_control_ns.class_(
     "IOHomeHeaterSettingNumber", number.Number, cg.Component
+)
+IOHomeHeaterSettingSelect = home_io_control_ns.class_(
+    "IOHomeHeaterSettingSelect", select.Select, cg.Component
 )
 DeviceReading = home_io_control_ns.enum("DeviceReading", is_class=True)
 
@@ -637,8 +640,8 @@ def _reading_of_key(config, platform, key):
 
 def _reading_setting_keys(platform):
     """[(reading name, mirror entry)] of every reading of `platform` that an entity can write (the mirror's
-    "setting_key" and "setting_entity", a number or a switch; the reading's write row: ADR 0110, or the register's
-    own write rule), in table order."""
+    "setting_key" and "setting_entity", a number, a select or a switch; the reading's write row: ADR 0110, or the
+    register's own write rule), in table order."""
     return [
         (name, entry)
         for name, entry in DEVICE_READINGS.items()
@@ -713,10 +716,14 @@ def _setting_switch_schema():
 
 
 def _setting_entity_schema(entry):
-    """The schema of the entity that writes a reading (the entry's "setting_entity"): a switch, or a number in the
-    entry's unit over the range it names, both config entities like the heater's setting switches."""
+    """The schema of the entity that writes a reading (the entry's "setting_entity"): a switch, a select, or a number
+    in the entry's unit over the range it names, all config entities like the heater's setting switches."""
     if entry["setting_entity"] == "switch":
         return _setting_switch_schema().extend(cv.COMPONENT_SCHEMA)
+    if entry["setting_entity"] == "select":
+        return select.select_schema(
+            IOHomeHeaterSettingSelect, entity_category=ENTITY_CATEGORY_CONFIG
+        ).extend(cv.COMPONENT_SCHEMA)
     return number.number_schema(
         IOHomeHeaterSettingNumber,
         unit_of_measurement=entry["unit"],
@@ -726,10 +733,12 @@ def _setting_entity_schema(entry):
 
 
 def _setting_entity_creator(entry):
-    """The function that builds the entity that writes a reading: a switch, or a number over the entry's range with
-    a step of 1 (whole units)."""
+    """The function that builds the entity that writes a reading: a switch, a select over the entry's options, or a
+    number over the entry's range with a step of 1 (whole units)."""
     if entry["setting_entity"] == "switch":
         return switch.new_switch
+    if entry["setting_entity"] == "select":
+        return functools.partial(select.new_select, options=list(entry["setting_options"]))
     return functools.partial(
         number.new_number, min_value=entry["setting_min"], max_value=entry["setting_max"], step=1
     )
