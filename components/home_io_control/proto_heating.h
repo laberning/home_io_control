@@ -216,7 +216,8 @@ enum class DeviceRegister : uint8_t {
   /// each) and 0 for none (WeatherIcon). A Thermor Allure 3 G shows the icon its vendor bridge writes there and reads
   /// it back (issue #285, corpus `thermor_allure_exchange_weather_forecast_write` and
   /// `thermor_allure_exchange_weather_forecast_write_negative_minimum`). The bridge was seen sending 1, 4, 6 and 13;
-  /// the hub sends the first code of a pair otherwise.
+  /// the hub sends the first code of a pair otherwise. A code above 20 is read as the value it is and has no icon
+  /// (weather_condition_name()); it is never written.
   /// \todo Experimental: seen on one Allure 3 G only. That another dryer has the display, what the second code of each
   ///       pair shows and what a code of 0 hides beyond the icon are unconfirmed.
   WEATHER_CONDITION,
@@ -341,8 +342,8 @@ constexpr float HEATING_WEATHER_TEMPERATURE_MIN_C = VALUE_SIGNED_BYTE_MIN;
 /// byte the register holds (see HEATING_WEATHER_TEMPERATURE_MIN_C).
 constexpr float HEATING_WEATHER_TEMPERATURE_MAX_C = VALUE_SIGNED_BYTE_MAX;
 
-/// @brief Highest code of the weather condition register (DeviceRegister::WEATHER_CONDITION): ten icons with two codes
-/// each, 1 to 20 (issue #285).
+/// @brief Highest code of the weather condition register (DeviceRegister::WEATHER_CONDITION) that shows an icon and
+/// the highest a write may carry: ten icons with two codes each, 1 to 20 (issue #285).
 constexpr uint8_t HEATING_WEATHER_CONDITION_MAX = 20;
 
 /// @brief Highest brightness percentage of a Home Assistant light.

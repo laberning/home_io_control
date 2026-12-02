@@ -47,6 +47,11 @@ bool refuses_unwritable_mode(float value) {
          !heating_mode_is_writable(static_cast<HeatingMode>(static_cast<uint8_t>(value)));
 }
 
+/// @brief The weather condition register refuses a code that shows no icon (above HEATING_WEATHER_CONDITION_MAX).
+/// @details The register is read as any byte, so a code another controller left there is a value and the register
+///          stays read; only the codes of the icon table are ever written.
+bool refuses_code_without_icon(float value) { return value > HEATING_WEATHER_CONDITION_MAX; }
+
 constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
     {.name = "paired_devices",
      .fn = DeviceRegister::PAIRED_DEVICES,
@@ -178,7 +183,8 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .register_low = 0x49,
      .access = HeatingAccess::READ_WRITE,
      .codec = ValueCodec::BOUNDED_BYTE,
-     .max_value = HEATING_WEATHER_CONDITION_MAX},
+     .max_value = VALUE_BYTE_MAX,
+     .refuses = refuses_code_without_icon},
     {.name = "weather_min_temperature",
      .fn = DeviceRegister::WEATHER_MIN_TEMPERATURE,
      .register_low = 0x50,

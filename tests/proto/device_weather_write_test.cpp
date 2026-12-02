@@ -99,14 +99,15 @@ TEST(WeatherReadings, ABytePerRegisterDecodesToItsOwnReading) {
   EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::WEATHER_CONDITION), 6.0F);
 }
 
-TEST(WeatherReadings, ACodeAboveTwentyKeepsTheCodeTheReadingHeld) {
+TEST(WeatherReadings, ACodeAboveTwentyIsHeldAsReadAndHasNoName) {
   IoDevice dev = towel_dryer();
   EXPECT_TRUE(store_register_reply(dev, DeviceRegister::WEATHER_CONDITION, std::vector<uint8_t>{0x04}));
 
-  EXPECT_FALSE(store_register_reply(dev, DeviceRegister::WEATHER_CONDITION, std::vector<uint8_t>{0x15}))
-      << "no icon: the reply carries no value";
+  EXPECT_TRUE(store_register_reply(dev, DeviceRegister::WEATHER_CONDITION, std::vector<uint8_t>{0x15}))
+      << "the reply carries a value, so the register stays read";
 
-  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::WEATHER_CONDITION), 4.0F);
+  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::WEATHER_CONDITION), 21.0F);
+  EXPECT_EQ(row_of(DeviceReading::WEATHER_CONDITION).value_name(21), nullptr) << "no icon to show";
 }
 
 // === The write plans ===

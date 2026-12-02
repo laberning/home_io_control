@@ -399,6 +399,70 @@ TEST(HeaterClockSync, ATimeSourceThatJumpedAnHourBackSetsTheHeaterOnceToo) {
   EXPECT_EQ(clock_writes(fx), 1u) << "in step after the one write";
 }
 
+// === A clock that does not stay set is given up ===
+
+namespace {
+
+/// One hourly check that finds the heater ten minutes behind @p hub_now and sets it, the write holding.
+void run_check_that_sets(HeaterControllerFixture &fx, const HeaterClock &hub_now) {
+  fx.wall_clock_now = hub_now;
+  queue_clock_read(fx, later(hub_now, -600));
+  queue_clock_write_ack(fx);
+  queue_clock_read(fx, hub_now);
+  fx.controller.check_heater_clock("ABC123", ONE_TRY);
+  esphome::test_clock::advance_ms(HOUR_MS);
+}
+
+}  // namespace
+
+TEST(HeaterClockSync, AClockThatIsOffAgainAfterThreeSetsInARowWarnsOnceAndIsNotWrittenAgainThisBoot) {
+  esphome::test_clock::ManualClock clock;
+  HeaterControllerFixture fx;
+  make_asking_heater(fx);
+  test::LogCapture log(/*with_text=*/true);
+  for (int hour = 0; hour < 3; hour++)
+    run_check_that_sets(fx, later(HUB_TIME, hour * 3600));
+  ASSERT_EQ(clock_writes(fx), 3u);
+  ASSERT_EQ(lines_saying(log, 'W', "does not stay set"), 0u);
+
+  // The fourth check finds it off again: one read, one warning with both times, no write.
+  fx.wall_clock_now = later(HUB_TIME, 3 * 3600);
+  queue_clock_read(fx, later(HUB_TIME, 3 * 3600 - 600));
+  fx.controller.check_heater_clock("ABC123", ONE_TRY);
+
+  EXPECT_EQ(clock_writes(fx), 3u);
+  EXPECT_EQ(lines_saying(log, 'W', "does not stay set"), 1u);
+  EXPECT_EQ(lines_saying(log, 'W', "2026-11-29 12:00:01"), 1u) << "the heater's time as read";
+  EXPECT_EQ(lines_saying(log, 'W', "2026-11-29 12:10:01"), 1u) << "the hub's time";
+  const size_t sent = fx.radio.get_sent_data().size();
+
+  esphome::test_clock::advance_ms(HOUR_MS * 3);
+  fx.controller.check_heater_clock("ABC123", ONE_TRY);
+  EXPECT_EQ(fx.radio.get_sent_data().size(), sent) << "no further clock frame in this boot";
+  EXPECT_EQ(lines_saying(log, 'W', "does not stay set"), 1u);
+}
+
+TEST(HeaterClockSync, ACheckThatFindsTheClockInStepStartsTheCountOfSetsAgain) {
+  esphome::test_clock::ManualClock clock;
+  HeaterControllerFixture fx;
+  make_asking_heater(fx);
+  test::LogCapture log(/*with_text=*/true);
+  run_check_that_sets(fx, HUB_TIME);
+  run_check_that_sets(fx, later(HUB_TIME, 3600));
+
+  // In step for one check: the two sets before it no longer count.
+  fx.wall_clock_now = later(HUB_TIME, 2 * 3600);
+  queue_clock_read(fx, later(HUB_TIME, 2 * 3600));
+  fx.controller.check_heater_clock("ABC123", ONE_TRY);
+  esphome::test_clock::advance_ms(HOUR_MS);
+
+  for (int hour = 3; hour < 6; hour++)
+    run_check_that_sets(fx, later(HUB_TIME, hour * 3600));
+
+  EXPECT_EQ(clock_writes(fx), 5u) << "two sets, a check in step, three more";
+  EXPECT_EQ(lines_saying(log, 'W', "does not stay set"), 0u);
+}
+
 // === A write that does not hold is not repeated ===
 
 TEST(HeaterClockSync, AWriteTheHeaterDoesNotAcknowledgeWarnsOnceAndStopsTheWritesForTheBoot) {

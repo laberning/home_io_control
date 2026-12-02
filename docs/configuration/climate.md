@@ -616,9 +616,9 @@ climate:
   code of the pair for the others. What the second code of a pair does differently, if anything, is not known.
 - **The entities show what the dryer answers.** Each has no state until the first read, shows the value the dryer
   reads back after an acknowledged write, and shows a value another controller wrote at the next poll. Either code
-  of a pair shows the pair's name. A code above 20 leaves the select showing the name it had, and the hub stops
-  reading that register until the next boot. A write the dryer does not acknowledge leaves the old value and is
-  logged.
+  of a pair shows the pair's name. A code above 20 has no icon: the select keeps the name it had, as the dryer's
+  display keeps its icon, and follows again when the register holds a code of the table. A write the dryer does not
+  acknowledge leaves the old value and is logged.
 - **Each entity costs one register read per poll.** A dryer without these registers answers the read without a value
   or with the answer to the read before it; the entity then stays without a state, and the hub logs that once and
   stops asking until the next boot. See
@@ -714,10 +714,9 @@ climate:
 
 Without Home Assistant, use `platform: sntp` in place of `homeassistant`.
 
-> [!WARNING]
-> The heater gets the local time of the `time:` entry, so its `timezone:` decides what the heater shows and when its
-> programme switches. Set `timezone:` explicitly. When it is missing, ESPHome takes the time zone of the machine that
-> builds the firmware, which on a build container is often UTC, and every heater would be set one or two hours wrong.
+Set `timezone:` explicitly. The heater gets the local time of the `time:` entry, so its `timezone:` decides what the
+heater shows and when its programme switches. When it is missing, ESPHome takes the time zone of the machine that
+builds the firmware, which on a build container is often UTC, and every heater would be set one or two hours wrong.
 
 `sync_clock:` is accepted on a radiator, `io_model: towel_dryer` and `io_model: heater_with_light`; it needs
 `time_id:` on `home_io_control:`, and the configuration is refused without it. A heater without the key is never
@@ -736,10 +735,15 @@ has a valid time:
    within ten seconds of the hub's time logs at INFO that the clock was set, with the old and the new time.
 4. A write the heater does not acknowledge, or a read-back that is still off or silent, logs one warning that names the
    heater and both times, and the hub sends that heater no further clock write until the next boot.
+5. A clock that is off again after three checks in a row each set it does not stay set: the hub logs one warning with
+   the heater's time and its own and sends that heater no further clock write until the next boot. A check that finds
+   the clock in step starts the count again.
 
 The write does not start the short poll that a setting write does. A vendor bridge that is still running sets the same
-register and may overwrite the hub's value; the hub's next hourly read finds that and sets it again. There is no
-entity and no `heating_control` function for the clock, and a water heater's clock is not covered.
+register and may overwrite the hub's value; the hub's next hourly read finds that and sets it again. A bridge that
+sets another time before every hourly check ends the hub's writes after three sets (step 5), so give both the same
+time zone. There is no entity and no `heating_control` function for the clock, and a water heater's clock is not
+covered.
 
 ## Setpoint range of a radiator or towel dryer
 

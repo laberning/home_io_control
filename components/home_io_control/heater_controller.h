@@ -167,16 +167,18 @@ class HeaterController {
   /// @brief Keep a register heater's clock in step with the hub's wall clock, for a heater that asked for it
   /// (enable_clock_sync()): the clock step of the register poll (ADR 0144).
   /// @details Sends nothing unless all of these hold: the heater asked, its record has device_feature::HEATER_CLOCK,
-  ///          the hub has a valid time, the heater has not been found without a clock or with a write that did not
-  ///          hold, and the next check is due (the first poll that answered, then once an hour).
-  ///          The step reads register 0x010F. An answer without value bytes, of another length than eight, or one
-  ///          that decisions_registers.h calls a copy of the previous reply, means the heater has no clock: it is
-  ///          logged once at INFO and the heater is left alone for the boot. A missing or unsettled answer changes
-  ///          nothing and is asked again at the next poll. A clock within decisions::HEATER_CLOCK_TOLERANCE_S of
-  ///          the hub's time and with the weekday of its own date is left alone (DEBUG log); any other is written
+  ///          the hub has a valid time, the heater has not been found without a clock, with a write that did not
+  ///          hold or with a clock that does not stay set, and the next check is due (the first poll that answered,
+  ///          then once an hour). The step reads register 0x010F. An answer without value bytes, of another length than
+  ///          eight, or one that decisions_registers.h calls a copy of the previous reply, means the heater has no
+  ///          clock: it is logged once at INFO and the heater is left alone for the boot. A missing or unsettled answer
+  ///          changes nothing and is asked again at the next poll. A clock within decisions::HEATER_CLOCK_TOLERANCE_S
+  ///          of the hub's time and with the weekday of its own date is left alone (DEBUG log); any other is written
   ///          with the hub's local time, then read back, which must be within
   ///          decisions::HEATER_CLOCK_CONFIRM_TOLERANCE_S. A write the heater does not acknowledge, or a read-back
   ///          that is off or silent, is logged once at WARN and the heater is sent no further clock frame in this boot.
+  ///          The same holds for a clock that is off again after decisions::HEATER_CLOCK_MAX_SETS_IN_A_ROW checks in
+  ///          a row each set it and saw the write hold: it is not written again, with one WARN.
   ///          The write arms no post-write poll, and the step has no return value: it never fails the poll it runs
   ///          in.
   /// \todo Experimental: no heater has been shown to take the write from the hub (issue #285 shows a vendor bridge's).
@@ -528,9 +530,12 @@ class HeaterController {
   /// What the clock step knows of a heater that asked for it, per device and boot; nothing is persisted.
   struct ClockSyncState {
     std::optional<uint32_t>
-        next_check_ms;         ///< The hub's millisecond counter when the next check is due; empty: due now.
-    bool no_clock{false};      ///< The heater answered the clock read as one without the register.
-    bool write_failed{false};  ///< A write did not hold: no further clock frame in this boot.
+        next_check_ms;          ///< The hub's millisecond counter when the next check is due; empty: due now.
+    bool no_clock{false};       ///< The heater answered the clock read as one without the register.
+    bool write_failed{false};   ///< A write did not hold: no further clock frame in this boot.
+    bool does_not_stay{false};  ///< Set decisions::HEATER_CLOCK_MAX_SETS_IN_A_ROW times in a row and off again: no
+                                ///< further clock frame in this boot (ADR 0144).
+    uint8_t sets_in_a_row{0};   ///< Checks directly before now that each ended in a write that held.
   };
 
   /// The heaters that asked for their clock. A heater without an entry is never sent a clock frame.
@@ -564,7 +569,8 @@ class HeaterController {
 
   /// @brief Write the hub's time to a heater whose clock is off, read it back and log the outcome.
   /// @param device_id Target device ID.
-  /// @param state The heater's clock state; receives the next check, or the stop after a write that did not hold.
+  /// @param state The heater's clock state; receives the next check and one more set in a row, or the stop after a
+  ///        write that did not hold.
   /// @param before The heater's clock as it was read.
   void set_heater_clock_(const std::string &device_id, ClockSyncState &state, const DecodedHeaterClock &before);
 

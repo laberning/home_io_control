@@ -58,15 +58,25 @@ row. And the hub has no source of the time of day.
 4. **A write that does not hold stops.** A write the heater does not acknowledge, or a read-back that is still off or
    silent, logs one warning that names the device and both times, and the hub sends that heater no further clock frame
    until the next boot. Nothing is persisted.
-5. **Local time, weekday from the date.** The heater gets the local time of the `time:` entry, so its `timezone:`
+5. **A clock that does not stay set is given up after three sets in a row.** A heater can take every write, show the
+   new time at the read-back and be off again at the next hourly check: it falls back to its own time, or a second
+   controller sets the register from another time zone. Neither has been observed. The hub counts, per heater and boot,
+   the checks directly before the present one that each ended in a write that held; a check that finds the clock in
+   step starts the count again. When a check finds the clock off and the count is three, the hub does not write: it
+   logs one warning that names the heater, the heater's time and its own, and sends that heater no further clock frame
+   until the next boot. Three is the hub's own choice, one above what ordinary operation needs: a clock that was never
+   set is set at the first check after a boot, a change between summer and winter time is one more set, and only when
+   that change falls in the hour after a boot do the two come in a row. The limit and the question "may this clock be
+   set once more" live with the other clock rules.
+6. **Local time, weekday from the date.** The heater gets the local time of the `time:` entry, so its `timezone:`
    decides what the heater shows; the docs say to set it explicitly, because ESPHome otherwise takes the time zone of
    the machine that builds the firmware. The weekday byte is worked out from the date (Monday = 0), never taken from the
    time source, which numbers its days from Sunday.
-6. **The time source sits behind one seam.** The hub takes the clock object in a template method that the generated code
+7. **The time source sits behind one seam.** The hub takes the clock object in a template method that the generated code
    instantiates, and hands the heater controller a function that returns the local fields or nothing while the time is
    not valid. No component file includes ESPHome's time component, so a build without a `time:` entry compiles
    unchanged.
-7. **The clock is a register value outside the register table.** Its layout, its write payload, its weekday and the
+8. **The clock is a register value outside the register table.** Its layout, its write payload, its weekday and the
    distance of two clocks are a protocol module of their own, and the rules for when to read and when to set it are a pure
    decision header. The register table's one-number rule of
    [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md) does not apply to it; the module's
@@ -79,13 +89,17 @@ row. And the hub has no source of the time of day.
   warn about it.
 - A heater that is in step costs one extra exchange an hour. A heater that has no clock costs one read per boot.
 - The hub now writes to a device on its own. The two opt-ins, the read before every write and the stop after a write that
-  did not hold keep that to one heater at a time and one failed write per boot at most. Only a heater that answered
-  its clock as its own value is ever written.
+  did not hold keep that to one heater at a time and one failed write per boot at most. A clock the hub cannot keep
+  costs three writes and seven reads per boot (four checks and three read-backs), and its one warning names both
+  times, which shows a time zone difference at a glance. A third ordinary set in a row has no known cause; if one
+  exists, that heater's clock is left as it is until the next boot. Only a heater that answered its clock as its own
+  value is ever written.
 - Whether a heater accepts the write is untested: the capability, the keys and the docs are marked experimental until a
   tester's log shows a write that held and a display that followed.
 - The hub reads the time of its time source whenever a heater that asked is polled, and takes the source's own notion of
   validity: until the source has a valid time nothing is sent, and the step asks again at the next poll.
 - A bridge that is still running sets the same register and may overwrite the hub's write; with both running the
-  clock is in step anyway, and the hub's hourly read finds it so.
+  clock is in step anyway, and the hub's hourly read finds it so. A bridge that sets another time before every
+  hourly check ends with its own time on the heater, not the hub's; the docs say to give both the same time zone.
 - Water heaters hold a similar register (family `0x00`, weekday `FF` in issue #198); they are not covered, because
   nobody has seen it written.

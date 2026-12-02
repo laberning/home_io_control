@@ -651,9 +651,11 @@ TEST(ProtoHeatingWeatherDisplay, TheRepliesDecodeAsTheDryerHoldsThem) {
   ASSERT_TRUE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x49, 0x06}),
                                    DeviceRegister::WEATHER_CONDITION, value));
   EXPECT_FLOAT_EQ(value, 6.0F);
-  EXPECT_FALSE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x49, 0x15}),
-                                    DeviceRegister::WEATHER_CONDITION, value))
-      << "a code above 20 is no icon";
+  ASSERT_TRUE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x49, 0x15}),
+                                   DeviceRegister::WEATHER_CONDITION, value))
+      << "a code above 20 is a value: it has no icon, and the register is still read";
+  EXPECT_FLOAT_EQ(value, 21.0F);
+  EXPECT_EQ(weather_condition_name(21), nullptr);
   EXPECT_FALSE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x50}),
                                     DeviceRegister::WEATHER_MIN_TEMPERATURE, value))
       << "a dryer without the display answers without a value";

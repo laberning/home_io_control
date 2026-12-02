@@ -1140,7 +1140,7 @@ void HeaterController::check_heater_clock(const std::string &device_id, uint8_t 
   if (entry == this->clock_sync_.end() || !this->hub_.wall_clock)
     return;
   ClockSyncState &state = entry->second;
-  if (state.no_clock || state.write_failed)
+  if (state.no_clock || state.write_failed || state.does_not_stay)
     return;
   const IoDevice *dev = this->registry_.get(device_id);
   if (dev == nullptr || !has_feature(dev->features, device_feature::HEATER_CLOCK))
@@ -1174,6 +1174,17 @@ void HeaterController::check_heater_clock(const std::string &device_id, uint8_t 
     ESP_LOGD(detail::TAG, "Device %s: clock %s is in step with the hub's %s", device_id.c_str(),
              format_heater_clock(heater.clock).c_str(), format_heater_clock(*hub_now).c_str());
     state.next_check_ms = millis() + decisions::HEATER_CLOCK_CHECK_INTERVAL_MS;
+    state.sets_in_a_row = 0;
+    return;
+  }
+  if (!decisions::clock_set_allowed(state.sets_in_a_row)) {
+    // Every write held and the clock is off again each time: writing once an hour for the whole boot helps nobody.
+    state.does_not_stay = true;
+    ESP_LOGW(detail::TAG,
+             "Device %s: its clock does not stay set: the hub set it at each of the last %u checks and it is off "
+             "again (it reads %s, the hub's time is %s). No further clock write to this device until the next boot",
+             device_id.c_str(), decisions::HEATER_CLOCK_MAX_SETS_IN_A_ROW, format_heater_clock(heater.clock).c_str(),
+             format_heater_clock(*hub_now).c_str());
     return;
   }
   this->set_heater_clock_(device_id, state, heater);
@@ -1225,6 +1236,7 @@ void HeaterController::set_heater_clock_(const std::string &device_id, ClockSync
   ESP_LOGI(detail::TAG, "Device %s: clock set from %s to %s", device_id.c_str(),
            format_heater_clock(before.clock).c_str(), format_heater_clock(after.clock).c_str());
   state.next_check_ms = millis() + decisions::HEATER_CLOCK_CHECK_INTERVAL_MS;
+  state.sets_in_a_row++;
 }
 
 void HeaterController::poll_temperature_in_force_(const std::string &device_id, const HeatingProfile &profile,

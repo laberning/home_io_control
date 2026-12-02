@@ -162,7 +162,7 @@ TEST(WeatherPoll, AForecastOfMinusOneDegreeIsAnAnswerAndShowsAsMinusOne) {
   EXPECT_EQ(test::read_state(*dev, DeviceRegister::WEATHER_MIN_TEMPERATURE), test::ReadState::ASKED);
 }
 
-TEST(WeatherPoll, ACodeAboveTwentyIsNoIconAndDropsTheReadingLikeAnyValueOutsideItsRegistersRange) {
+TEST(WeatherPoll, ACodeAboveTwentyIsHeldAsReadAndTheRegisterIsReadAgainAtTheNextPoll) {
   HeaterControllerFixture fx;
   IoDevice *dev = make_settled_towel_dryer(fx);
   fx.controller.enable_device_reading("ABC123", DeviceReading::WEATHER_CONDITION);
@@ -174,9 +174,15 @@ TEST(WeatherPoll, ACodeAboveTwentyIsNoIconAndDropsTheReadingLikeAnyValueOutsideI
   queue_read_reply(fx, CONDITION_REGISTER, {0x15});
   EXPECT_TRUE(fx.controller.poll("ABC123")) << "no failure of the link";
 
-  EXPECT_FALSE(shown(*dev, DeviceReading::WEATHER_CONDITION).has_value()) << "no icon is stored for a code above 20";
-  EXPECT_EQ(test::read_state(*dev, DeviceRegister::WEATHER_CONDITION), test::ReadState::ABSENT)
-      << "the poll does not ask again until the next boot; the select keeps the name it showed";
+  EXPECT_EQ(shown(*dev, DeviceReading::WEATHER_CONDITION), std::optional<float>(21.0F))
+      << "the code is a value without an icon; the select keeps the name it showed";
+  EXPECT_EQ(test::read_state(*dev, DeviceRegister::WEATHER_CONDITION), test::ReadState::ASKED);
+
+  // The next poll reads the register again and follows the dryer back to an icon.
+  queue_core_registers(fx);
+  queue_read_reply(fx, CONDITION_REGISTER, {0x06});
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+  EXPECT_EQ(shown(*dev, DeviceReading::WEATHER_CONDITION), std::optional<float>(6.0F));
 }
 
 TEST(WeatherPoll, ADryerThatAnswersOneRegisterWithoutAValueShowsNoStateForItAndIsNotAskedAgainThisBoot) {

@@ -109,4 +109,15 @@ TEST(DecisionsClock, TheLimitsAreTheDocumentedOnes) {
   EXPECT_EQ(decisions::HEATER_CLOCK_TOLERANCE_S, 60u);
   EXPECT_EQ(decisions::HEATER_CLOCK_CONFIRM_TOLERANCE_S, 10u);
   EXPECT_EQ(decisions::HEATER_CLOCK_CHECK_INTERVAL_MS, 3600000u);
+  EXPECT_EQ(decisions::HEATER_CLOCK_MAX_SETS_IN_A_ROW, 3u);
+}
+
+// === Giving up on a clock that does not stay ===
+
+TEST(DecisionsClock, AClockMayBeSetUntilItWasSetThreeTimesInARow) {
+  EXPECT_TRUE(decisions::clock_set_allowed(0));
+  EXPECT_TRUE(decisions::clock_set_allowed(1));
+  EXPECT_TRUE(decisions::clock_set_allowed(2));
+  EXPECT_FALSE(decisions::clock_set_allowed(3));
+  EXPECT_FALSE(decisions::clock_set_allowed(255));
 }

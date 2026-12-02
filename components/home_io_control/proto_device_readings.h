@@ -129,7 +129,8 @@ enum class DeviceReading : uint8_t {
   HOT_WATER_HEATING_POWER,        ///< The power an electric storage water heater draws now, watts.
   HOT_WATER_SHOWERS_AVAILABLE,    ///< The showers of hot water an electric storage water heater holds now.
   HOT_WATER_SHOWERS_TARGET,       ///< The showers an electric storage water heater heats for.
-  /// The icon code of a towel dryer's weather display, 0-20; a named, writable setting.
+  /// The icon code of a towel dryer's weather display, 0-20 where it names an icon (a higher code is held as read
+  /// and has no name); a named, writable setting.
   WEATHER_CONDITION,
   /// The forecast minimum of a towel dryer's weather display, whole degrees; a writable setting.
   WEATHER_MIN_TEMPERATURE,
