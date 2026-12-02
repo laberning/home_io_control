@@ -310,6 +310,25 @@ void IOHomeControlComponent::convert_legacy_preamble_bytes_() {
   }
 }
 
+/// Warn when `low_power_wake_ms` is longer than a Somfy one-way receiver was seen to obey.
+///
+/// See the declaration in hub_core.h. The first identity in declaration order that qualifies is named, so a setup
+/// with several gets one line, not one per identity.
+void IOHomeControlComponent::warn_if_wake_too_long_for_oneway_() const {
+  const float wake_ms = this->tuning_.low_power_wake_ms;
+  for (const OneWayControllerIdentity &identity : this->oneway_controllers().all()) {
+    if (!decisions::wake_up_too_long_for(identity, wake_ms))
+      continue;
+    ESP_LOGW(detail::TAG,
+             "low_power_wake_ms %.0f ms: one-way identity '%s' sends a wake-up copy that long, and a Somfy one-way "
+             "receiver ignored %.0f ms and more in a bench run. Set low_power_wake_ms to %.0f or less, or "
+             "low_power: false for a mains-powered receiver",
+             static_cast<double>(wake_ms), identity.id.c_str(), static_cast<double>(ONEWAY_WAKE_IGNORED_FROM_MS),
+             static_cast<double>(LOW_POWER_WAKE_MS));
+    return;
+  }
+}
+
 /// Update a numeric tuning parameter from a Home Assistant `number` entity.
 ///
 /// Parses the parameter name and applies the new value to the in-memory tuning
@@ -331,6 +350,8 @@ bool IOHomeControlComponent::update_tuning_number(const std::string &name, float
   if (param->applies_to_radio)
     this->apply_tuning_to_radio_();
   ESP_LOGI(detail::TAG, "%s", tuning_update_log_line(name, format_tuning_number(value)).c_str());
+  if (name == "low_power_wake_ms")
+    this->warn_if_wake_too_long_for_oneway_();
   return true;
 }
 
@@ -891,6 +912,7 @@ void IOHomeControlComponent::dump_config() {
     ESP_LOGCONFIG(detail::TAG, "  Response preamble: %g ms (%u bytes)",
                   static_cast<double>(this->tuning_.response_preamble_ms), this->radio_->response_preamble());
   }
+  this->warn_if_wake_too_long_for_oneway_();
   ESP_LOGCONFIG(detail::TAG, "  Discovery preamble: %g ms (%s)",
                 static_cast<double>(effective_discovery_preamble_ms(this->tuning_)),
                 this->tuning_.pairing_discovery_preamble_set

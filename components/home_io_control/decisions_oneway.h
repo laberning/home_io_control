@@ -10,8 +10,10 @@
 
 #include "proto_codecs.h"
 #include "proto_constants.h"
+#include "oneway_controller.h"
 #include "oneway_sequence_store.h"
 #include "proto_frame.h"
+#include "proto_timing.h"
 
 #include <algorithm>
 #include <cmath>
@@ -88,6 +90,20 @@ inline bool is_duplicate_1w_frame(const OneWayDedupState &last, const OneWayDedu
     return false;
   // Unsigned arithmetic makes this correct across the millis() wrap.
   return (incoming.timestamp - last.timestamp) < window_ms;
+}
+
+/// Whether the hub's wake-up setting is longer than a one-way identity's receiver was seen to obey.
+///
+/// True for an identity whose resolved wire profile is Somfy's (an unset manufacturer included, ADR 0119) that
+/// sends the wake-up copy (`low_power: true`) when @p wake_ms is at least ONEWAY_WAKE_IGNORED_FROM_MS, the shortest
+/// wake-up a Somfy one-way receiver was seen to ignore (ADR 0118). Advice only: the caller warns, nothing is
+/// rejected or shortened. A VELUX identity never qualifies, and neither does an identity without the wake-up copy.
+/// @param identity The one-way controller identity.
+/// @param wake_ms  The `low_power_wake_ms` setting.
+[[nodiscard]] inline bool wake_up_too_long_for(const OneWayControllerIdentity &identity, float wake_ms) {
+  const OneWayWireProfile profile = resolve_oneway_wire_profile(identity.manufacturer);
+  return profile.enroll_gesture == EnrollGesture::SOMFY && identity.power_class == OneWayPowerClass::LOW_POWER &&
+         wake_ms >= ONEWAY_WAKE_IGNORED_FROM_MS;
 }
 
 /// Whether a frame an exchange wait ignored is kept for the one-way remote handling: only a 1W

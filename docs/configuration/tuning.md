@@ -527,9 +527,18 @@ listens less often than every 213 ms; a longer preamble spans more of its sleep 
 resting SSL saw 12 of 16 tries answered at 427 ms
 ([issue #151](https://github.com/laberning/home_io_control/issues/151)), against 8 of 17 at 213 ms
 ([issue #114](https://github.com/laberning/home_io_control/issues/114)). Compare how often a try
-at rest is answered (`Try N answered … preamble=`); lower it toward `300` for a shorter wake-up, or
-raise it toward `1000` if a device still needs more. A resting SSL has been tested at 600 ms and
-above, not at 515 ms; set `600` if its commands need a second press. Reports of what works are welcome.
+at rest is answered (`Try N answered … preamble=`); lower it toward `300` for a shorter wake-up.
+
+A Somfy one-way receiver has an upper limit as well: the Izymo obeyed a wake-up of 300, 450 and 515 ms
+and ignored 560 and 600 ms ([ADR 0118](../adr/0118-the-wake-up-preamble-defaults-to-515-ms.md)).
+What lies between 515 and 560 ms is untested, and so is a battery Somfy receiver or a two-way Somfy
+device. Keep `515` for Somfy devices. A resting VELUX SSL has been tested at 600 ms and above, not at
+515 ms; set `600` only if its commands need a second press. The setting is one value for the whole
+hub, so a hub that drives both kinds keeps `515`; a VELUX device that then needs a second press needs a
+hub of its own with `600`. The hub logs a warning, at boot and when you change the setting, when it is
+`560` or more and a one-way identity with `low_power: true` transmits with the Somfy profile (an unset
+`manufacturer:` included). The warning is advice: the value is still used. Reports of what works are
+welcome.
 
 A longer preamble makes every try at rest longer: at 515 ms a try takes about 1.1 s. A `low_power:`
 target keeps its three tries anyway, so a silent device holds the hub for about 3.2 s instead of the

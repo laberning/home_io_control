@@ -64,6 +64,14 @@ static constexpr float WAKE_PREAMBLE_MIN_MS = 300.0F;
 /// setting (ADR 0097). The same duration is 2472 bytes on a raw-stream radio and 1978 on the SX1276.
 static constexpr float LOW_POWER_WAKE_MS = 515.0F;
 
+/// The shortest wake-up a mains Somfy one-way receiver was seen to ignore: a Somfy Izymo dimmer obeyed a one-way
+/// burst (one wake-up copy, then three short copies) with a wake-up of 300, 450 and 515 ms and ignored it at 560 and
+/// 600 ms (ADR 0118). The hub warns about a `low_power: true` Somfy-profile identity at or above this duration
+/// (decisions::wake_up_too_long_for()); it never rejects or shortens the setting.
+/// \todo The edge between 515 and 560 ms is not measured, and neither is a two-way Somfy device or a battery Somfy
+/// receiver; a finer bench sweep would turn this into a measured edge.
+static constexpr float ONEWAY_WAKE_IGNORED_FROM_MS = 560.0F;
+
 /// Default for `TuningConfig::cold_broadcast_reply_preamble_ms` — preamble for a *broadcast* reply
 /// to a frame the peer caught via a rotating/hopping listen (currently: only the key-extraction
 /// responder's 0x29, the sole `start=true` frame any device-role builder in this codebase

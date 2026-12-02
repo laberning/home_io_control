@@ -662,3 +662,44 @@ TEST(DecisionsSlider, APlanAcrossTheMillisWrapUsesTheElapsedTime) {
   EXPECT_EQ(plan.send, Send::OPEN);
   EXPECT_EQ(plan.stop_after_ms.value_or(0), 4000u) << "at 0.4 after 8 s; 0.2 more takes 4 s";
 }
+
+// ============================================================================
+// Wake-up advice for a Somfy one-way receiver — wake_up_too_long_for()
+// ============================================================================
+// ADR 0118: a Somfy Izymo obeyed 300, 450 and 515 ms and ignored 560 and 600 ms.
+
+namespace {
+
+OneWayControllerIdentity wake_identity(uint8_t manufacturer, OneWayPowerClass power_class) {
+  OneWayControllerIdentity identity{};
+  identity.manufacturer = manufacturer;
+  identity.power_class = power_class;
+  return identity;
+}
+
+}  // namespace
+
+TEST(Decisions, WakeUpUnderTheIgnoredLengthIsQuietForASomfyLowPowerIdentity) {
+  const auto identity = wake_identity(MANUFACTURER_SOMFY, OneWayPowerClass::LOW_POWER);
+  EXPECT_FALSE(decisions::wake_up_too_long_for(identity, 515.0F));
+  EXPECT_FALSE(decisions::wake_up_too_long_for(identity, 555.0F));
+}
+
+TEST(Decisions, WakeUpAtOrAboveTheIgnoredLengthWarnsForASomfyLowPowerIdentity) {
+  const auto identity = wake_identity(MANUFACTURER_SOMFY, OneWayPowerClass::LOW_POWER);
+  EXPECT_TRUE(decisions::wake_up_too_long_for(identity, 560.0F));
+  EXPECT_TRUE(decisions::wake_up_too_long_for(identity, 600.0F));
+}
+
+TEST(Decisions, WakeUpAdviceCoversAnUnsetManufacturerBecauseItTransmitsWithTheSomfyProfile) {
+  EXPECT_TRUE(decisions::wake_up_too_long_for(wake_identity(UNSET_MANUFACTURER, OneWayPowerClass::LOW_POWER), 600.0F));
+}
+
+TEST(Decisions, WakeUpAdviceIsNeverGivenForAVeluxIdentity) {
+  EXPECT_FALSE(decisions::wake_up_too_long_for(wake_identity(MANUFACTURER_VELUX, OneWayPowerClass::LOW_POWER), 600.0F));
+}
+
+TEST(Decisions, WakeUpAdviceIsNeverGivenWithoutTheWakeUpCopy) {
+  EXPECT_FALSE(
+      decisions::wake_up_too_long_for(wake_identity(MANUFACTURER_SOMFY, OneWayPowerClass::ALWAYS_ALIVE), 1000.0F));
+}

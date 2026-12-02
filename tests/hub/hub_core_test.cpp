@@ -587,6 +587,76 @@ TEST(HubCore, DumpConfigPrintsNoLinkedRemotesSectionWhenOnlyIdentitiesDriveDevic
   EXPECT_EQ(config_lines_with(log, "      drives device %s"), 1u);
 }
 
+namespace {
+
+/// Number of warning lines about `low_power_wake_ms` the capture holds.
+size_t wake_warnings(const test::LogCapture &log) {
+  return static_cast<size_t>(std::count_if(log.lines().begin(), log.lines().end(), [](const auto &line) {
+    return line.level == 'W' && line.format.find("low_power_wake_ms") != std::string::npos;
+  }));
+}
+
+/// Adds a one-way identity with the given handle, manufacturer and power class.
+void add_wake_identity(TestableHubComponent &comp, const char *id, uint8_t manufacturer, OneWayPowerClass power_class) {
+  OneWayControllerIdentity identity{};
+  identity.id = id;
+  identity.manufacturer = manufacturer;
+  identity.power_class = power_class;
+  comp.add_oneway_controller(identity);
+}
+
+}  // namespace
+
+// The wake-up advice (ADR 0118): one warning at boot for a Somfy low-power identity when the wake-up is long, none
+// at the default, none for a VELUX-only setup, and one more after a run-time change.
+TEST(HubCore, DumpConfigWarnsOnceWhenTheWakeUpIsTooLongForASomfyLowPowerIdentity) {
+  TestableHubComponent comp;
+  add_wake_identity(comp, "awning", MANUFACTURER_SOMFY, OneWayPowerClass::LOW_POWER);
+  add_wake_identity(comp, "blind", MANUFACTURER_SOMFY, OneWayPowerClass::LOW_POWER);
+  comp.tuning_.low_power_wake_ms = 600.0F;
+
+  test::LogCapture log;
+  comp.dump_config();
+
+  EXPECT_EQ(wake_warnings(log), 1u) << "one line for the setup, not one per identity";
+}
+
+TEST(HubCore, DumpConfigDoesNotWarnAboutTheDefaultWakeUp) {
+  TestableHubComponent comp;
+  add_wake_identity(comp, "awning", MANUFACTURER_SOMFY, OneWayPowerClass::LOW_POWER);
+
+  test::LogCapture log;
+  comp.dump_config();
+
+  EXPECT_EQ(wake_warnings(log), 0u);
+}
+
+TEST(HubCore, DumpConfigDoesNotWarnAboutALongWakeUpForAVeluxOnlySetup) {
+  TestableHubComponent comp;
+  add_wake_identity(comp, "roof", MANUFACTURER_VELUX, OneWayPowerClass::LOW_POWER);
+  comp.tuning_.low_power_wake_ms = 600.0F;
+
+  test::LogCapture log;
+  comp.dump_config();
+
+  EXPECT_EQ(wake_warnings(log), 0u);
+}
+
+TEST(HubCore, ChangingTheWakeUpAtRunTimeWarnsAgainOnlyWhenItIsTooLong) {
+  TestableHubComponent comp;
+  MockRadio radio;
+  comp.radio_ = &radio;
+  add_wake_identity(comp, "awning", MANUFACTURER_SOMFY, OneWayPowerClass::LOW_POWER);
+
+  test::LogCapture log;
+  comp.update_tuning_number("low_power_wake_ms", 515.0F);
+  EXPECT_EQ(wake_warnings(log), 0u);
+  comp.update_tuning_number("low_power_wake_ms", 600.0F);
+  EXPECT_EQ(wake_warnings(log), 1u);
+  comp.update_tuning_number("start_preamble_ms", 12.0F);
+  EXPECT_EQ(wake_warnings(log), 1u) << "another setting does not repeat the advice";
+}
+
 // The boot log names the start reply window in effect and, per device, where its `low_power` value comes from
 // (ADR 0132). The band is invented (tests/support/test_bands.h).
 TEST(HubCore, DumpConfigNamesTheStartReplyWindowAndWhereEachDevicesLowPowerComesFrom) {

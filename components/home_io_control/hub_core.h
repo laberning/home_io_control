@@ -1467,6 +1467,11 @@ class IOHomeControlComponent : public Component,
   // --- Tuning ---
   /// Apply the current tuning configuration to the active radio driver.
   void apply_tuning_to_radio_();
+  /// @brief Warn once when `low_power_wake_ms` is longer than a one-way receiver was seen to obey.
+  ///
+  /// Names the setting, its value and the first affected identity (decisions::wake_up_too_long_for()). Advice only:
+  /// nothing is rejected or shortened. Called from dump_config() and after a run-time change of the setting.
+  void warn_if_wake_too_long_for_oneway_() const;
   /// @brief Convert the deprecated byte-denominated preamble keys to durations on this radio (ADR 0097).
   void convert_legacy_preamble_bytes_();
   /// @brief The part of setup() that follows a successful radio init(): convert the legacy preamble keys, ask the

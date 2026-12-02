@@ -35,6 +35,11 @@ on the first try with it; it left a shorter default such as 500 ms open until te
   about 0.72 s.
 - A resting SSL is untested at 515 ms; the first-try rate seen at 600 ms is not shown for it. A user whose resting
   device needs a second press sets `600`.
+- The hub warns, once in its configuration summary at boot and once after a run-time change of the setting, when
+  `low_power_wake_ms` is 560 ms or more (the shortest wake-up the bench run showed ignored) and a one-way identity
+  with `low_power: true` transmits with the Somfy wire profile, an unset manufacturer included. Nothing is rejected
+  or shortened, the range stays 300 to 1000 ms, and two-way devices are not warned: none has been measured against
+  a long wake-up.
 - A user who set `low_power_wake_ms` keeps their value. A one-way receiver that needs a longer wake-up than the Izymo
   tolerates would need a hub of its own with a longer setting; none is known.
 
