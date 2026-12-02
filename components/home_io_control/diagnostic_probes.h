@@ -133,10 +133,12 @@ class DiagnosticProbes {
   ///     (0x8003, there to prove the flow before the other two are trusted), 3 = general info 1 (0x8001),
   ///     4 = general info 2 (0x8002), 5 to 29 = further class-0 and Somfy manufacturer objects, 30 = an Atlantic heat
   ///     pump entry (TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, a prepare open then the data open), 31 = an Atlantic boiler
-  ///     entry (TRANSFER_RECIPE_ATLANTIC_BOILER, the same two opens at the boiler's reading offsets). The offset
-  ///     (decimal or `0x`-prefixed hex, 0 when left out) names where in the object the read opens; it must be one the
-  ///     row allows, which for rows 0 to 29 is 0 only, for row 30 one of TRANSFER_ATLANTIC_OFFSETS and for row 31 one
-  ///     of TRANSFER_BOILER_OFFSETS. One call runs a
+  ///     entry (TRANSFER_RECIPE_ATLANTIC_BOILER, the same two opens at the boiler's temperature offsets), 32 = an
+  ///     Atlantic boiler gas counter entry (TRANSFER_RECIPE_ATLANTIC_BOILER_ENERGY, the same two opens 2.5 s apart at
+  ///     the boiler's gas counter offsets). The offset (decimal or `0x`-prefixed hex, 0 when left out)
+  ///     names where in the object the read opens; it must be one the row allows, which for rows 0 to 29 is 0 only, for
+  ///     row 30 one of TRANSFER_ATLANTIC_OFFSETS, for row 31 one of TRANSFER_BOILER_OFFSETS and for row 32 one of
+  ///     TRANSFER_BOILER_ENERGY_OFFSETS. One call runs a
   ///     TransferSession: it opens the object (CMD_TRANSFER_OPEN), pulls its blocks (CMD_UNKNOWN4A_REQ, counting down)
   ///     and closes it, through the hub's exchange, so the exchanges count in link health. The bytes are reported raw
   ///     in `response_hex` and logged, never interpreted or applied to the device record. An object announced longer

@@ -32,10 +32,16 @@ constexpr TransferOpenStep PREPARE_AND_DATA[] = {{.object = {0x0C, 0x1001}, .exp
                                                  {.object = {0x0C, 0x1002}}};
 constexpr TransferOpenStep PLAIN_STEP[] = {{.object = {0x00, 0x8003}}};
 constexpr uint16_t OFFSETS[] = {0x0010, 0x0020};
-/// Row 0: a plain one-step recipe; row 1: prepare and data open at listed offsets.
+/// Row 0: a plain one-step recipe; row 1: prepare and data open at listed offsets. Row 2 is row 1 with an open gap.
+constexpr uint32_t OPEN_GAP_MS = 2500;
 constexpr TransferRecipe RECIPES[] = {
     {.opens = PLAIN_STEP, .offsets = {}, .max_bytes = 40},
     {.opens = PREPARE_AND_DATA, .offsets = OFFSETS, .max_bytes = 40, .retry_empty_open = true},
+    {.opens = PREPARE_AND_DATA,
+     .offsets = OFFSETS,
+     .max_bytes = 40,
+     .retry_empty_open = true,
+     .open_gap_ms = OPEN_GAP_MS},
 };
 
 const uint8_t NODE_ID[NODE_ID_SIZE] = {0xC0, 0xFF, 0xEE};
@@ -265,6 +271,20 @@ TEST(TransferReader, ARecipeWithAPrepareStepAndAnOffsetRunsBothOpens) {
   EXPECT_EQ(rig.sent[1].payload[5], 0x00);
   EXPECT_EQ(rig.sent[1].payload[6], 0x20) << "the offset in payload bytes 5-6";
   EXPECT_EQ(rig.sent[1].at_ms - rig.sent[0].at_ms, TRANSFER_STEP_GAP_MS);
+}
+
+TEST(TransferReader, ARecipeWithAnOpenGapWaitsItOnlyBeforeItsSecondOpen) {
+  Rig rig;
+  rig.read("ABC123", 2, 0x0020);
+  rig.run_for(30000);
+
+  ASSERT_EQ(rig.ended.size(), 1u);
+  EXPECT_EQ(rig.ended[0].outcome, TransferOutcome::READ);
+  ASSERT_GE(rig.sent.size(), 3u);
+  EXPECT_EQ(rig.sent[1].payload[4], 0x02) << "the data open (id 0x1002)";
+  EXPECT_EQ(rig.sent[1].at_ms - rig.sent[0].at_ms, OPEN_GAP_MS);
+  for (size_t i = 2; i < rig.sent.size(); i++)
+    EXPECT_EQ(rig.sent[i].at_ms - rig.sent[i - 1].at_ms, TRANSFER_STEP_GAP_MS) << "block or close " << i;
 }
 
 TEST(TransferReader, WaitsWhileTheHubHoldsTheRadioAndRetriesEveryHundredMilliseconds) {

@@ -477,8 +477,12 @@ static constexpr uint16_t PAIRING_KEY_INIT_DELAY_MS = 300;
 /// Pause before each request of a transfer read after the first, counted from the device's last answer. An RS100
 /// Solar io missed every block request sent right after its previous answer and answered every re-send, which left
 /// about 650 ms after that answer (issue #156). Waiting that long first saves one long-preamble transmission per
-/// request. The `read_object` probe and the queued transfer reader both use it.
+/// request. The `read_object` probe and the queued transfer reader both use it, and a recipe can wait longer before
+/// its opens (TransferRecipe::open_gap_ms).
 static constexpr uint32_t TRANSFER_STEP_GAP_MS = 650;
+/// Open gap of an Atlantic boiler's gas-counter recipe: the appliance answers the data open with its no-value
+/// sentinel (`81 FF FF`) when opened within 1500 ms of the prepare open, and answers the counter at 2500 ms.
+static constexpr uint32_t TRANSFER_BOILER_COUNTER_OPEN_GAP_MS = 2500;
 /// Re-check delay of a transfer step that found the radio held by other hub work (a command, pairing, a key
 /// extraction, a one-way burst).
 static constexpr uint32_t TRANSFER_RADIO_HELD_RETRY_MS = 100;

@@ -49,7 +49,8 @@ the companion diagnostic sensors are named after it, and a reading key needs a `
   only on a kind that has the capability the reading needs, and the error names the kind to declare.
 - `update_interval` (Optional): How often the device's readings are read. The minimum is 5 minutes:
   a read opens an object, asks for it block by block and closes it, with a pause of about 650 ms
-  between requests, and the device also serves other controllers. Without the key every reading is
+  between requests (2.5 s between the two opens of an Atlantic boiler's gas counter), and the device
+  also serves other controllers. Without the key every reading is
   read at its own default.
 - The reading keys of the device's kind. Each takes every
   [sensor](https://esphome.io/components/sensor/) option, and its unit, device class and state class

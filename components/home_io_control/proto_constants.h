@@ -10,6 +10,7 @@
 /// frame container (proto_frame.h) and the device model (proto_device_model.h).
 
 #include "proto_sizes.h"
+#include "proto_timing.h"
 #include "proto_value_codecs.h"
 
 #include <algorithm>
@@ -342,6 +343,8 @@ struct TransferRecipe {
   /// True when an open that comes back empty (status accepted or nothing to read, length 0) is tried once more from
   /// the first step, for a device that answers an open empty now and then.
   bool retry_empty_open{false};
+  /// Pause before each open after the first, in milliseconds. Blocks and the close wait TRANSFER_STEP_GAP_MS.
+  uint32_t open_gap_ms{TRANSFER_STEP_GAP_MS};
 };
 
 /// @brief True when a read of @p recipe may be opened at @p offset: any listed offset, or 0 when none is listed.
@@ -432,10 +435,15 @@ static constexpr uint16_t TRANSFER_ATLANTIC_OFFSETS[] = {
 /// two hot-water targets (0x0101 comfort, 0x0102 eco) are the entries the hub also writes (TRANSFER_WRITE_ENTRIES).
 static constexpr uint16_t TRANSFER_BOILER_OFFSETS[] = {0x002F, 0x0089, 0x009A, 0x00F1, 0x0101, 0x0102, 0x0104, 0x018A};
 
+/// @brief The offsets that an Atlantic boiler's gas consumption counters are read from, ascending.
+static constexpr uint16_t TRANSFER_BOILER_ENERGY_OFFSETS[] = {0x0022, 0x0024, 0x0026};
+
 /// Row of TRANSFER_RECIPES that reads an Atlantic heat pump entry; also its `read_object` probe index.
 static constexpr uint8_t TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP = TRANSFER_PROBE_RECIPE_COUNT;
 /// Row of TRANSFER_RECIPES that reads an Atlantic boiler entry; also its `read_object` probe index.
 static constexpr uint8_t TRANSFER_RECIPE_ATLANTIC_BOILER = TRANSFER_PROBE_RECIPE_COUNT + 1;
+/// Row of TRANSFER_RECIPES that reads an Atlantic boiler gas counter entry; also its `read_object` probe index.
+static constexpr uint8_t TRANSFER_RECIPE_ATLANTIC_BOILER_ENERGY = TRANSFER_PROBE_RECIPE_COUNT + 2;
 
 namespace transfer_detail {
 /// One recipe per step of @p steps: that single open, offset 0, the probe's size cap, no retry.
@@ -461,7 +469,7 @@ consteval std::array<TransferRecipe, N + M> probe_rows_then(const TransferOpenSt
 }  // namespace transfer_detail
 
 /// @brief The recipes for scheduled reads, appended behind the probe rows; append only, never reorder.
-static constexpr std::array<TransferRecipe, 2> TRANSFER_APPENDED_RECIPES = {{
+static constexpr std::array<TransferRecipe, 3> TRANSFER_APPENDED_RECIPES = {{
     // Row TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP: one entry, 3 bytes in the captures, so a single block is enough.
     // About one in three of the TaHoma's data opens carried no data (94 of 249) on the capturing installation, so
     // an empty answer is tried once more from the prepare open.
@@ -470,12 +478,19 @@ static constexpr std::array<TransferRecipe, 2> TRANSFER_APPENDED_RECIPES = {{
      .max_bytes = TRANSFER_BLOCK_SIZE,
      .retry_empty_open = true},
     // Row TRANSFER_RECIPE_ATLANTIC_BOILER: the appliance answers a data open sent less than 400 ms after the prepare
-    // open with a length of 0xFFFF, which TRANSFER_STEP_GAP_MS (650 ms) avoids. The two rows name the same objects,
-    // so create_transfer_open() accepts either row's offsets on both appliances.
+    // open with a length of 0xFFFF, which TRANSFER_STEP_GAP_MS (650 ms) avoids. The Atlantic rows name the same
+    // objects, so create_transfer_open() accepts any of their offsets on both appliances.
     {.opens = TRANSFER_ATLANTIC_STEPS,
      .offsets = TRANSFER_BOILER_OFFSETS,
      .max_bytes = TRANSFER_BLOCK_SIZE,
      .retry_empty_open = true},
+    // Row TRANSFER_RECIPE_ATLANTIC_BOILER_ENERGY: the appliance needs about 2 s after the prepare open before a gas
+    // counter entry is ready.
+    {.opens = TRANSFER_ATLANTIC_STEPS,
+     .offsets = TRANSFER_BOILER_ENERGY_OFFSETS,
+     .max_bytes = TRANSFER_BLOCK_SIZE,
+     .retry_empty_open = true,
+     .open_gap_ms = TRANSFER_BOILER_COUNTER_OPEN_GAP_MS},
 }};
 
 /// @brief Every recipe a transfer read can follow, and the read allowlist (ADR 0062, ADR 0099).
@@ -485,7 +500,7 @@ static constexpr std::array<TransferRecipe, 2> TRANSFER_APPENDED_RECIPES = {{
 /// probe index is the row. create_transfer_open() refuses any class, id and offset that no row names.
 static constexpr std::array<TransferRecipe, TRANSFER_PROBE_RECIPE_COUNT + TRANSFER_APPENDED_RECIPES.size()>
     TRANSFER_RECIPES = transfer_detail::probe_rows_then(TRANSFER_PROBE_STEPS, TRANSFER_APPENDED_RECIPES);
-static_assert(TRANSFER_RECIPES.size() > TRANSFER_RECIPE_ATLANTIC_BOILER);
+static_assert(TRANSFER_RECIPES.size() > TRANSFER_RECIPE_ATLANTIC_BOILER_ENERGY);
 
 // === The write table (ADR 0152) ===
 

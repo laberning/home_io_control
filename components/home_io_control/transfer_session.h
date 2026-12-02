@@ -52,8 +52,8 @@ enum class TransferOutcome : uint8_t {
 
 /// @brief The state of one read of one recipe at one offset.
 ///
-/// Usage: build, then repeat `next_request()`, perform the exchange, `on_answer()` until `done()`. A runner
-/// spaces the requests TRANSFER_STEP_GAP_MS apart (proto_timing.h), none before the first. The recipe must
+/// Usage: build, then repeat `next_request()`, perform the exchange, `on_answer()` until `done()`. A runner waits
+/// gap_before_request_ms() after the device's last answer before each request but the first. The recipe must
 /// outlive the session.
 /// @ingroup hioc_hub
 class TransferSession {
@@ -90,6 +90,11 @@ class TransferSession {
   /// keeps the ending it already has, READ included) or once done().
   void abandon();
 
+  /// The pause before the next request, or the one next_request() just built: the recipe's open gap before an open,
+  /// TRANSFER_STEP_GAP_MS before a block request or the close.
+  [[nodiscard]] uint32_t gap_before_request_ms() const {
+    return this->phase_ == Phase::OPEN ? this->recipe_->open_gap_ms : TRANSFER_STEP_GAP_MS;
+  }
   /// True once the read ended and no request is left; outcome() and data() are final.
   [[nodiscard]] bool done() const { return phase_ == Phase::DONE; }
   /// True from the first request until done(): the device may be holding a handle or a half-open exchange.
