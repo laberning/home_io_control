@@ -38,6 +38,15 @@ enum class ControlOutcome : uint8_t {
   UNSETTLED,  ///< The control read cannot tell (no usable control, a missed read, other bytes): decide nothing.
 };
 
+/// How well a proven register serves as the control of a suspect answer.
+enum class ControlFit : uint8_t {
+  NONE,          ///< No value, or the suspect answer's bytes: a copy and a real value would look alike.
+  OTHER_BYTES,   ///< The suspect answer's length with other content: it separates the two, but a value that changes
+                 ///< to the control's bytes between the two asks would pass for a copy.
+  OTHER_LENGTH,  ///< Another length: a register answers its own value in its own length, so a second answer of the
+                 ///< control's length can only be a copy.
+};
+
 /// Compare a register's answer with the heater's reply to the register read before it.
 /// @param previous_reply Value bytes of the previous register reply of the device; empty when there is none.
 /// @param answer Value bytes of the answer, not empty (an empty answer is a register the device does not hold).
@@ -51,6 +60,17 @@ inline RegisterAnswerKind classify_register_answer(std::span<const uint8_t> prev
       return RegisterAnswerKind::DISTINCT;
   }
   return RegisterAnswerKind::SAME;
+}
+
+/// Rank a proven register as the control of a suspect answer. The controller takes a register of another length
+/// where the heater has one, and one of other bytes only when it has none.
+/// @param first Value bytes of the suspect answer, not empty.
+/// @param candidate Value bytes the proven register answered last; empty when it has none.
+/// @return The fit; see ControlFit.
+inline ControlFit classify_control_fit(std::span<const uint8_t> first, std::span<const uint8_t> candidate) {
+  if (candidate.empty() || classify_register_answer(first, candidate) == RegisterAnswerKind::SAME)
+    return ControlFit::NONE;
+  return candidate.size() != first.size() ? ControlFit::OTHER_LENGTH : ControlFit::OTHER_BYTES;
 }
 
 /// Settle a suspect answer with a control read: the register is asked again after a register the heater is known to

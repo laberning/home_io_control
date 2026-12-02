@@ -15,6 +15,7 @@
 #include "log_helpers.h"
 #include "proto_commands.h"
 #include "proto_device_kinds.h"
+#include "proto_device_readings.h"
 #include "proto_device_types.h"
 #include "proto_heating.h"
 #include "proto_heating_profiles.h"
@@ -579,6 +580,14 @@ void ManagementActions::run_heating_function_(const IoDevice &dev, DeviceRegiste
       result.message = std::string("device has no programme, so ") + device_register_name(fn) + " does not apply";
       return;
     }
+  }
+
+  // A register that is a reading of a capability (a towel dryer's durations, a mixed dryer's central-heating mode, a
+  // radiator's window and presence settings) exists only on a device kind with that capability. The same rule keeps
+  // the reading's YAML key off other kinds, so the action cannot write a register the entity would not.
+  if (!device_can_have_register(dev, fn)) {
+    result.message = std::string("this kind of device has no ") + device_register_name(fn);
+    return;
   }
 
   // Snapshot any pre-existing CMD_ERROR_RESP code so a stale one (e.g. an old wind lockout from a

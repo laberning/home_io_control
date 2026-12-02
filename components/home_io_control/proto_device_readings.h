@@ -618,6 +618,14 @@ const DeviceReadingRow *find_register_reading(DeviceRegister fn);
 /// @return false only when the row names a capability the device lacks.
 [[nodiscard]] bool device_can_have_reading(const IoDevice &dev, const DeviceReadingRow &row);
 
+/// @brief Can a device hold a register: does a reading that is the register apply to it?
+/// @details A register several rows name for kinds that differ by model (a water heater's mode register) is held by a
+///          device one of those rows applies to, not only the first row's.
+/// @param dev The device record (its resolved features).
+/// @param fn A register.
+/// @return true when no reading is the register, or when device_can_have_reading() holds for one that is.
+[[nodiscard]] bool device_can_have_register(const IoDevice &dev, DeviceRegister fn);
+
 /// @brief Does a device have the capability an entity needs to ask for a reading?
 /// @param dev The device record (its resolved features).
 /// @param row The reading's row.

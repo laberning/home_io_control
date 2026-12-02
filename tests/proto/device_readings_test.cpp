@@ -281,6 +281,23 @@ TEST(DeviceReadings, TheRunTimersNeedTheRunTimersCapability) {
   }
 }
 
+TEST(DeviceReadings, ADeviceHoldsARegisterWhenAnyRowOfTheRegisterAppliesToIt) {
+  IoDevice guelma;
+  test::set_kind(guelma, DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::ELECTRIC_WATER_HEATER);
+  IoDevice radiator;
+  test::set_kind(radiator, DeviceType::ELECTRICAL_HEATER, 1);
+  IoDevice dryer;
+  test::set_kind(dryer, DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::TOWEL_DRYER);
+
+  EXPECT_TRUE(device_can_have_register(guelma, DeviceRegister::DHW_MODE))
+      << "the mode register's first row is another model's; the electric water heater's own row applies";
+  EXPECT_FALSE(device_can_have_register(radiator, DeviceRegister::CENTRAL_HEATING_MODE));
+  EXPECT_TRUE(device_can_have_register(dryer, DeviceRegister::CENTRAL_HEATING_MODE));
+  EXPECT_FALSE(device_can_have_register(dryer, DeviceRegister::OPEN_WINDOW_DETECTION));
+  EXPECT_TRUE(device_can_have_register(dryer, DeviceRegister::DEROGATED_SETPOINT)) << "a row without a capability";
+  EXPECT_TRUE(device_can_have_register(radiator, DeviceRegister::PAIRED_DEVICES)) << "no reading is the register";
+}
+
 namespace {
 
 /// A reply to a read of `fn` that carries the value 1 in the register's own byte layout.

@@ -478,6 +478,8 @@ class HeaterController {
 
   /// @brief The control read of judge_register_answer_(): read a proven register with bytes other than `answer`, ask
   ///        the register again and decide by decisions::classify_control_outcome().
+  /// @details The control is the most recently proven register whose answer has another length than `answer`, else the
+  ///          most recently proven one with other bytes (decisions::classify_control_fit()).
   /// @param device_id Target device ID.
   /// @param reg_hi High byte of the register under suspicion.
   /// @param reg_lo Low byte of the register under suspicion.

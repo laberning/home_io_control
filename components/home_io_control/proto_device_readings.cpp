@@ -825,6 +825,16 @@ bool device_can_have_reading(const IoDevice &dev, const DeviceReadingRow &row) {
   return !row.feature.has_value() || has_feature(dev.features, *row.feature);
 }
 
+bool device_can_have_register(const IoDevice &dev, DeviceRegister fn) {
+  bool named = false;
+  bool held = false;
+  for_each_register_reading(fn, [&](const DeviceReadingRow &row, const RegisterSource &) {
+    named = true;
+    held = held || device_can_have_reading(dev, row);
+  });
+  return !named || held;
+}
+
 bool device_has_reading_capability(const IoDevice &dev, const DeviceReadingRow &row) {
   return row.feature.has_value() && has_feature(dev.features, *row.feature);
 }

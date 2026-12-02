@@ -729,15 +729,20 @@ HeaterController::HeatingRead HeaterController::settle_equal_answer_(const std::
                                                                      uint8_t reg_lo, const char *label,
                                                                      std::span<const uint8_t> answer,
                                                                      uint8_t max_tries) {
-  // The control is the register proven most recently whose bytes differ from the suspect answer's. A copy of the
-  // control's bytes is what separates a repeat from a real value, so a register with the same bytes cannot serve.
+  // A copy of the control's bytes is what separates a repeat from a real value, so a register with the suspect
+  // answer's bytes cannot serve. The control is the register proven most recently whose answer has another length:
+  // no value of the register asked can take that length, so a reading that changes between the two asks is never
+  // taken for a copy. Where the heater has proven none, the most recent one with other bytes serves.
   std::optional<RegisterReply> control;
   const RegisterReadState &state = this->register_reads_[device_id];
   for (const RegisterReply &proven : state.proven | std::views::reverse) {
-    if (decisions::classify_register_answer(proven.value, answer) == decisions::RegisterAnswerKind::DISTINCT) {
+    const decisions::ControlFit fit = decisions::classify_control_fit(answer, proven.value);
+    if (fit == decisions::ControlFit::OTHER_LENGTH) {
       control = proven;
       break;
     }
+    if (fit == decisions::ControlFit::OTHER_BYTES && !control)
+      control = proven;
   }
   if (!control) {
     ESP_LOGD(detail::TAG,

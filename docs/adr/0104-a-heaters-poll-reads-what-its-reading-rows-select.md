@@ -117,20 +117,25 @@ byte on the towel dryer's mode register as proof of a towel dryer.
    it, in length or content, cannot be a copy: it is the register's own and the register counts as proven. An answer
    with the same bytes is either a copy or a real value that happens to be equal (two on/off registers that both read
    `00`), and gets a control read.
-3. **The control read.** The hub reads the most recently proven register whose bytes differ from the suspect answer,
-   then asks the register again. A second answer that equals the control's bytes is a repeat: the heater repeats its
-   previous answer for this register. A second answer that kept the first answer's bytes is the register's own value,
-   and the register counts as proven. A missed control or second read, no proven register with other bytes, or a second
-   answer with other bytes settle nothing: nothing is stored and the next poll asks again.
+3. **The control read.** The hub reads a proven register whose bytes differ from the suspect answer, then asks the
+   register again. It takes the most recently proven register whose answer has another length than the suspect
+   answer: a register answers its own value in its own length, so a second answer of the control's length can only
+   be a copy, and a reading that changes between the two asks is never taken for one. Where the heater has proven no
+   register of another length, the most recently proven one with other bytes serves; there a one-byte reading that
+   changes to the control's bytes between the two asks would pass for a copy until the next boot. A second answer
+   that equals the control's bytes is a repeat: the heater repeats its previous answer for this register. A second
+   answer that kept the first answer's bytes is the register's own value, and the register counts as proven. A missed
+   control or second read, no proven register with other bytes, or a second answer with other bytes settle nothing:
+   nothing is stored and the next poll asks again.
 4. **What a repeat becomes.** The same as an empty answer: the reading is absent for the boot, its entity has no state,
    the register is not read again until the next boot, and the log says once that the register repeats the previous
    answer. A towel-dryer mode that is a repeat does not count as a mode, and a model check whose mode answer a control
    read could not settle is left for the next run. A core register of the poll that comes out as a repeat fails that
    poll's read like an empty answer; one that could not be settled stores nothing and does not end the poll, so a
    heater whose first two registers answer equal bytes is still polled.
-5. **Where the rule lives.** The comparison and the outcome of a control read are pure functions in
-   `decisions_registers.h`. `HeaterController` keeps, per device and boot, the last two register replies and the
-   proven registers with their latest bytes; nothing is stored in the device record or persisted.
+5. **Where the rule lives.** The comparison, the choice of the control and the outcome of a control read are pure
+   functions in `decisions_registers.h`. `HeaterController` keeps, per device and boot, the last two register replies
+   and the proven registers with their latest bytes; nothing is stored in the device record or persisted.
 
 **Consequences.**
 

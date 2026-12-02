@@ -405,6 +405,9 @@ dryer's boost and drying durations are the experimental functions `set_boost_dur
 `set_drying_duration`, which take whole minutes ([Setting the durations](climate.md#setting-the-durations)), and a
 mixed towel dryer's central-heating mode is the experimental function `set_central_heating_mode`, which takes `on` or
 `off` ([Central-heating mode sensor and switch](climate.md#central-heating-mode-sensor-and-switch)).
+A function for a part the kind of heater lacks is refused and nothing is sent: the durations and the
+central-heating mode on any heater but a towel dryer, presence, open-window detection and the window
+sensor on a towel dryer ([The `heating_control` action](climate.md#the-heating_control-action)).
 
 ```yaml
 action: esphome.hioc_heltec_v2_heating_control

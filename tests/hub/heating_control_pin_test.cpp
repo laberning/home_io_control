@@ -50,8 +50,7 @@ ActionRun run_action(const std::string &function, const std::string &value, Rig 
       test::set_kind(*dev, DeviceType::ELECTRICAL_HEATER, 1);
       break;
     case Rig::TOWEL_DRYER:
-      test::set_kind(*dev, DeviceType::ELECTRICAL_HEATER, 1);
-      dev->model = DeviceModel::TOWEL_DRYER;
+      test::set_kind(*dev, DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::TOWEL_DRYER);
       break;
     case Rig::LEVELS:
       test::set_kind(*dev, DeviceType::ELECTRICAL_HEATER, 0);
@@ -128,8 +127,6 @@ TEST(HeatingControlPin, EveryFunctionSendsItsExactFrameForAGoodValue) {
       {"set_presence", "off", {0x0C, 0x61, 0x01, 0x10, 0x00}},
       {"set_open_window_detection", "on", {0x0C, 0x61, 0x01, 0x06, 0x01}},
       {"set_open_window_detection", "off", {0x0C, 0x61, 0x01, 0x06, 0x00}},
-      {"set_central_heating_mode", "on", {0x0C, 0x61, 0x01, 0x53, 0x01}},
-      {"set_central_heating_mode", "off", {0x0C, 0x61, 0x01, 0x53, 0x00}},
   };
   for (const Accepted &c : cases) {
     const ActionRun run = run_action(c.function, c.value);
@@ -139,6 +136,35 @@ TEST(HeatingControlPin, EveryFunctionSendsItsExactFrameForAGoodValue) {
     EXPECT_EQ(run.frames_sent, 1u) << c.function << " " << c.value;
     EXPECT_EQ(run.command, CMD_WRITE_PRIVATE) << c.function << " " << c.value;
     EXPECT_EQ(run.payload, c.payload) << c.function << " " << c.value;
+  }
+}
+
+TEST(HeatingControlPin, ATowelDryersCentralHeatingModeIsWrittenOnATowelDryer) {
+  for (const auto &[value, byte] : {std::pair<const char *, uint8_t>{"on", 0x01}, {"off", 0x00}}) {
+    const ActionRun run = run_action("set_central_heating_mode", value, Rig::TOWEL_DRYER);
+    EXPECT_TRUE(run.result.success) << value << ": " << run.result.message;
+    EXPECT_EQ(run.result.message, "heating central_heating_mode acknowledged by device");
+    ASSERT_EQ(run.frames_sent, 1u) << value;
+    EXPECT_EQ(run.payload, (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x53, byte}));
+  }
+}
+
+TEST(HeatingControlPin, ARegisterOfACapabilityIsRefusedOnAKindWithoutItAndNothingIsSent) {
+  // A register that is a reading of a capability exists only on a kind that has the capability: the towel dryer's
+  // settings are no radiator's, and a radiator's window and presence settings are no towel dryer's.
+  struct Case {
+    const char *function;
+    const char *value;
+    Rig rig;
+  };
+  for (const Case &c :
+       {Case{"set_central_heating_mode", "on", Rig::RADIATOR}, Case{"set_boost_duration", "30", Rig::RADIATOR},
+        Case{"set_drying_duration", "60", Rig::RADIATOR}, Case{"set_presence", "on", Rig::TOWEL_DRYER},
+        Case{"set_open_window_detection", "on", Rig::TOWEL_DRYER}, Case{"read_window_open", "", Rig::TOWEL_DRYER}}) {
+    const ActionRun run = run_action(c.function, c.value, c.rig);
+    EXPECT_FALSE(run.result.success) << c.function;
+    EXPECT_EQ(run.result.message, "this kind of device has no " + register_name_of(c.function)) << c.function;
+    EXPECT_EQ(run.frames_sent, 0u) << c.function;
   }
 }
 

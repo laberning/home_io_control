@@ -125,14 +125,16 @@ inline void queue_radiator_eco_period(HeaterControllerFixture &fx) {
 
 /// Queue the reads a radiator's target makes for its period, in a comfort period: no override, and 19.0 C in force
 /// equal to the comfort setpoint of 19.0 C. The comfort answer carries the bytes of the reply before it, so a heater
-/// whose comfort register is not proven yet gets the control read of ADR 0104 (the override register, then the
-/// comfort setpoint again); @p with_control queues those two replies.
-inline void queue_radiator_comfort_period(HeaterControllerFixture &fx, bool with_control = true) {
+/// whose comfort register is not proven yet gets the control read of ADR 0104 (the mode register, whose answer has
+/// another length, then the comfort setpoint again); @p control_mode is the mode that control read answers, and
+/// without it neither reply is queued.
+inline void queue_radiator_comfort_period(HeaterControllerFixture &fx,
+                                          std::optional<uint8_t> control_mode = RADIATOR_PROGRAMME) {
   queue_read_reply(fx, OVERRIDE_REGISTER, {0x00, 0x00});
   queue_read_reply(fx, RADIATOR_IN_FORCE, {0xBE, 0x00});
   queue_read_reply(fx, COMFORT_REGISTER, {0xBE, 0x00});
-  if (with_control) {
-    queue_read_reply(fx, OVERRIDE_REGISTER, {0x00, 0x00});
+  if (control_mode) {
+    queue_read_reply(fx, RADIATOR_MODE, {*control_mode});
     queue_read_reply(fx, COMFORT_REGISTER, {0xBE, 0x00});
   }
 }

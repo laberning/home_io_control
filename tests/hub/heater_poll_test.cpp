@@ -72,7 +72,7 @@ TEST(HeaterController, HeaterPollStoresEveryRegisterItReadsAndFollowsAChangeOfTh
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x17, 0x02});        // heating
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x0E, 0x01});        // window open
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x06, 0x01});        // detection on: the bytes of the window read before it
-  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x17, 0x02});        // the control read (the regulator state) ...
+  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x03, 0xC3, 0x00});  // the control read (the setpoint: another length) ...
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x06, 0x01});        // ... and the detection asked again: its own value
   fx.queue_register_ack({0x0C, 0x60, 0x01, 0x02, 0x18, 0x01});  // 28.0 C
   // The one-off model check: a model name (synthetic), and the towel-dryer mode register answered empty.

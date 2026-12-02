@@ -366,9 +366,9 @@ climate:
   interface and every other device, and the `occupancy:` sensor on a pilot-wire interface and every other device
   except a towel dryer (next section). A heater declared without `io_device_type` is rejected as well, because
   nothing says it has the registers.
-- The `set_presence` function of the `heating_control` action (section "The `heating_control` action"
-  below) is unchanged: it tells the heater that someone is there, and writes the same register the
-  sensor reads.
+- The `set_presence` function of the [`heating_control` action](#the-heating_control-action) tells
+  the heater that someone is there and writes the same register the sensor reads. It is refused on a
+  towel dryer, like the switch.
 
 > [!NOTE]
 > The switch is experimental on a radiator: the Hekla is the only heater that has answered both registers.
@@ -599,8 +599,12 @@ climate:
 
 Takes `device_id`, `function`, and `value`. It reaches heaters that use the private register protocol
 (`io_subtype: 1`); a plain heater is commanded through the `climate:` entity only. Each function
-writes what it is told, whatever the heater runs. A bare `set_comfort_setpoint` takes effect without a
-prior mode write (confirmed on an AGILIA IO). `verified` is always `false`: an
+writes what it is told, whatever the heater runs. A function for a part only some heaters have is
+refused on a kind of heater without that part, and nothing is sent: the durations and the
+central-heating mode exist on `io_model: towel_dryer` only, and presence, open-window detection and
+the window sensor on every other heater with a setpoint, not on a towel dryer. These are the kinds
+that accept the matching YAML keys. A bare `set_comfort_setpoint` takes effect without a prior mode
+write (confirmed on an AGILIA IO). `verified` is always `false`: an
 acknowledged write means the heater took the frame, and the climate entity reads the register back to
 show the result.
 

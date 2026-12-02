@@ -111,6 +111,40 @@ TEST(RegisterRepeat, AnAnswerThatKeptItsBytesAfterTheControlIsARealValueAndIsSto
       << "a real value that equals the one before it still counts";
 }
 
+TEST(RegisterRepeat, TheControlIsARegisterOfAnotherLengthEvenWhenAOneByteRegisterWasProvenLater) {
+  HeaterControllerFixture fx;
+  const IoDevice *dev = make_settled_radiator(fx);
+  // Proven in this order: the room temperature (two bytes), the regulator state (02), the window sensor (01).
+  queue_answers(fx, {{0x15, {0x1B, 0x08}}, {0x17, {0x02}}, {0x0E, {0x01}}, {0x06, {0x01}}});
+  ASSERT_TRUE(read(fx, DeviceRegister::ROOM_TEMPERATURE));
+  ASSERT_TRUE(read(fx, DeviceRegister::REGULATOR_STATE));
+  ASSERT_TRUE(read(fx, DeviceRegister::WINDOW_OPEN));
+  // The detection setting answers the window's 01. Between the two asks it really changes to 00: with the regulator
+  // state as control that could not be told from a copy had it changed to 02; the room temperature leaves no doubt.
+  queue_answers(fx, {{0x15, {0x1B, 0x08}}, {0x06, {0x00}}});
+
+  EXPECT_FALSE(read(fx, DeviceRegister::OPEN_WINDOW_DETECTION)) << "neither answer is stored yet";
+
+  EXPECT_EQ(sent_registers(fx), (std::vector<uint8_t>{0x15, 0x17, 0x0E, 0x06, 0x15, 0x06}))
+      << "the control is the room temperature, not the regulator state proven after it";
+  EXPECT_FALSE(reading_absent(*dev, DeviceReading::OPEN_WINDOW_DETECTION))
+      << "a value that changed between the asks is no repeat: the next poll asks again";
+}
+
+TEST(RegisterRepeat, WithNoProvenRegisterOfAnotherLengthOneOfOtherBytesIsTheControl) {
+  HeaterControllerFixture fx;
+  const IoDevice *dev = make_settled_radiator(fx);
+  queue_answers(fx, {{0x0E, {0x01}}, {0x17, {0x02}}, {0x00, {0x02}}});
+  ASSERT_TRUE(read(fx, DeviceRegister::WINDOW_OPEN));
+  ASSERT_TRUE(read(fx, DeviceRegister::REGULATOR_STATE));
+  queue_answers(fx, {{0x0E, {0x01}}, {0x00, {0x02}}});
+
+  EXPECT_TRUE(read(fx, DeviceRegister::OPERATING_MODE));
+
+  EXPECT_EQ(sent_registers(fx), (std::vector<uint8_t>{0x0E, 0x17, 0x00, 0x0E, 0x00}));
+  EXPECT_EQ(stored(*dev, DeviceRegister::OPERATING_MODE), 2);
+}
+
 TEST(RegisterRepeat, AProvenRegisterIsNotCheckedAgainInThisBoot) {
   HeaterControllerFixture fx;
   make_settled_radiator(fx);

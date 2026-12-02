@@ -900,9 +900,9 @@ TEST(HeaterControllerRadiatorPeriod, ATargetInAComfortPeriodIsTheComfortSetpoint
   EXPECT_FALSE(outcome.plan.temporary_override);
   EXPECT_EQ(written_registers(fx), std::vector<uint8_t>{COMFORT_REGISTER});
   EXPECT_EQ(sent_registers(fx),
-            (std::vector<uint8_t>{RADIATOR_MODE, OVERRIDE_REGISTER, RADIATOR_IN_FORCE, COMFORT_REGISTER,
-                                  OVERRIDE_REGISTER, COMFORT_REGISTER, COMFORT_REGISTER, COMFORT_REGISTER}))
-      << "the control read of the override register and the second comfort read come before the write";
+            (std::vector<uint8_t>{RADIATOR_MODE, OVERRIDE_REGISTER, RADIATOR_IN_FORCE, COMFORT_REGISTER, RADIATOR_MODE,
+                                  COMFORT_REGISTER, COMFORT_REGISTER, COMFORT_REGISTER}))
+      << "the control read of the mode register and the second comfort read come before the write";
   EXPECT_FLOAT_EQ(test::number_read(*dev, DeviceReading::SETPOINT), 21.0F);
 }
 
@@ -912,7 +912,7 @@ TEST(HeaterControllerRadiatorPeriod, ATargetInAutoWhereTheRadiatorHoldsItsComfor
   HeaterControllerFixture fx;
   IoDevice *dev = make_radiator_in_programme(fx, HeatingMode::AUTO, 19.0F);
   queue_read_reply(fx, RADIATOR_MODE, {static_cast<uint8_t>(HeatingMode::AUTO)});
-  queue_radiator_comfort_period(fx);
+  queue_radiator_comfort_period(fx, static_cast<uint8_t>(HeatingMode::AUTO));
   queue_register_write_and_read_back(fx, COMFORT_REGISTER, 0xD2, 0xD2);
 
   const TargetOutcome outcome = set_target(fx, 21.0F);
@@ -929,7 +929,7 @@ TEST(HeaterControllerRadiatorPeriod, AComfortPeriodWhoseComfortRegisterTheContro
   HeaterControllerFixture fx;
   make_radiator_in_programme(fx, HeatingMode::PROG, 19.0F);
   queue_read_reply(fx, RADIATOR_MODE, {RADIATOR_PROGRAMME});
-  queue_radiator_comfort_period(fx, /*with_control=*/false);
+  queue_radiator_comfort_period(fx, /*control_mode=*/std::nullopt);
 
   const TargetOutcome outcome = set_target(fx, 21.0F);
 
@@ -947,7 +947,7 @@ TEST(HeaterControllerRadiatorPeriod, ATargetInAComfortPeriodWithAProvenComfortRe
       fx.controller.read_heating_register("ABC123", DeviceRegister::COMFORT_SETPOINT, nullptr, EXCHANGE_RETRY_COUNT));
   const size_t before = fx.radio.get_sent_data().size();
   queue_read_reply(fx, RADIATOR_MODE, {RADIATOR_PROGRAMME});
-  queue_radiator_comfort_period(fx, /*with_control=*/false);
+  queue_radiator_comfort_period(fx, /*control_mode=*/std::nullopt);
   queue_register_write_and_read_back(fx, COMFORT_REGISTER, 0xD2, 0xD2);
 
   EXPECT_TRUE(set_target(fx, 21.0F).sent);

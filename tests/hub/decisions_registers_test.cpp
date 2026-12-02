@@ -12,8 +12,10 @@
 #include <vector>
 
 using namespace esphome::home_io_control;
+using decisions::classify_control_fit;
 using decisions::classify_control_outcome;
 using decisions::classify_register_answer;
+using decisions::ControlFit;
 using decisions::ControlOutcome;
 using decisions::RegisterAnswerKind;
 
@@ -65,6 +67,27 @@ TEST(DecisionsRegisters, TheAdelisClockRegisterAndTheRegisterAfterItAreSame) {
       value_of_capture(corpus_test::frame_of(corpus::atlantic_adelis_probe_register_01_sweep_frame48_bytes));
   ASSERT_EQ(clock.size(), 8u);
   EXPECT_EQ(kind_of(clock, after), RegisterAnswerKind::SAME);
+}
+
+// === Which proven register serves as the control ===
+
+TEST(DecisionsRegisters, ARegisterOfAnotherLengthIsTheControlNoValueCanBeTakenFor) {
+  const Bytes flag = {0x00};
+  const Bytes temperature = {0x1B, 0x08};
+  EXPECT_EQ(classify_control_fit(flag, temperature), ControlFit::OTHER_LENGTH);
+  EXPECT_EQ(classify_control_fit(temperature, flag), ControlFit::OTHER_LENGTH);
+}
+
+TEST(DecisionsRegisters, ARegisterOfTheSameLengthWithOtherBytesServesOnlyAsASecondChoice) {
+  const Bytes off = {0x00};
+  const Bytes on = {0x01};
+  EXPECT_EQ(classify_control_fit(off, on), ControlFit::OTHER_BYTES) << "a flag that turns on between the asks reads 01";
+}
+
+TEST(DecisionsRegisters, ARegisterWithTheSuspectBytesOrWithoutAValueIsNoControl) {
+  const Bytes flag = {0x01};
+  EXPECT_EQ(classify_control_fit(flag, flag), ControlFit::NONE);
+  EXPECT_EQ(classify_control_fit(flag, Bytes{}), ControlFit::NONE);
 }
 
 // === What the control read says ===

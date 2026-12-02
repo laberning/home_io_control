@@ -1304,7 +1304,8 @@ TEST(HubOperations, HeaterWithLightPollReadsTheLightAfterTheRadiatorRegisters) {
   queue_radiator_poll(comp, radio);
   // Values of the issue #222 sweep with the light on.
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x44, 0x01});  // the bytes of the detection read before it ...
-  queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x0E, 0x00});  // ... so the window is read as control (ADR 0104)
+  queue_register_reply(comp, radio,
+                       {0x0C, 0x60, 0x01, 0x03, 0xC3, 0x00});         // ... so the setpoint is the control (ADR 0104)
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x44, 0x01});  // and the light asked again: its own value
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x42, 0x64, 0x00});
   queue_register_reply(comp, radio, {0x0C, 0x60, 0x01, 0x02, 0x18, 0x01});
@@ -1313,7 +1314,7 @@ TEST(HubOperations, HeaterWithLightPollReadsTheLightAfterTheRadiatorRegisters) {
 
   EXPECT_TRUE(comp.request_device_status("ABC123"));
 
-  const uint8_t expected_registers[] = {0x15, 0x03, 0x00, 0x17, 0x0E, 0x06, 0x44, 0x0E, 0x44, 0x42, 0x02, 0x19, 0x36};
+  const uint8_t expected_registers[] = {0x15, 0x03, 0x00, 0x17, 0x0E, 0x06, 0x44, 0x03, 0x44, 0x42, 0x02, 0x19, 0x36};
   ASSERT_EQ(radio.get_sent_data().size(), std::size(expected_registers));
   for (size_t i = 0; i < std::size(expected_registers); i++)
     EXPECT_EQ(sent_register(radio.get_sent_data()[i]), expected_registers[i]) << "read " << i;

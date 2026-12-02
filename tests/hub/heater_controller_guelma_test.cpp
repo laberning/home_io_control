@@ -80,7 +80,7 @@ TEST(GuelmaHeater, ThePollReadsItsRegistersInOrderAndSendsNoStatusRead) {
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x00});                    // absence off, its own value
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x46, 0x02});                    // two showers available
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x4A, 0x02});                    // two showers aimed for: the same bytes
-  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x00});                    // control: the absence again
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x49, 0x02, 0xBC});              // control: the target again
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x4A, 0x02});                    // two showers aimed for, its own value
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x32, 0x05, 0xDC});              // 1500 W
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x04, 0x00, 0xEA, 0x94, 0x74});  // 15 373 428 Wh
@@ -90,8 +90,9 @@ TEST(GuelmaHeater, ThePollReadsItsRegistersInOrderAndSendsNoStatusRead) {
   EXPECT_TRUE(fx.status_reads.empty()) << "no row of the heater reads from a status reply";
   EXPECT_TRUE(fx.executes.empty());
   const auto &sent = fx.radio.get_sent_data();
-  // Two registers answer with the bytes of the one before them, so each is controlled once (ADR 0104).
-  const std::vector<uint8_t> order = {0x17, 0x06, 0x49, 0x52, 0x53, 0x49, 0x53, 0x46, 0x4A, 0x53, 0x4A, 0x32, 0x04};
+  // Two registers answer with the bytes of the one before them, so each is controlled once, with the latest proven
+  // register of another length (the target; ADR 0104).
+  const std::vector<uint8_t> order = {0x17, 0x06, 0x49, 0x52, 0x53, 0x49, 0x53, 0x46, 0x4A, 0x49, 0x4A, 0x32, 0x04};
   ASSERT_EQ(sent.size(), order.size()) << "none of the Calypso's registers (0x00, 0x05, 0x07, 0x21)";
   for (size_t i = 0; i < order.size(); i++)
     EXPECT_EQ(sent_payload(sent[i], 4), read_payload(order[i])) << i;
