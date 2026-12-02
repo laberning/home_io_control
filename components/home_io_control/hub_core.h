@@ -1167,7 +1167,8 @@ class IOHomeControlComponent : public Component,
   /// React to a deduplicated 1W press from a remote: apply the optimistic state to the devices it
   /// controls (resolve_1w_target_devices_()), schedule their status polls (at once after a STOP,
   /// otherwise after `remote_activity_poll_delay_ms`) and, when switched on, open the catch-up burst
-  /// (StatusPollPolicy::on_linked_remote_activity(), ADR 0080). No-op for a remote that controls none.
+  /// (StatusPollPolicy::on_linked_remote_activity(), ADR 0080). No-op for a remote that controls none, and for a
+  /// frame that is a known report (decisions::follow_for_linked_remote_frame()): nothing of this runs after it.
   /// @param info Already-decoded 1W frame info (see decode_1w_frame()).
   /// @param src_id Sender's node ID as a string (already computed by the caller).
   void follow_linked_remote_press_(const OneWayFrameInfo &info, const std::string &src_id);

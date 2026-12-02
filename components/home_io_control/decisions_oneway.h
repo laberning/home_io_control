@@ -28,6 +28,24 @@ namespace decisions {
 
 // == One-way (1W) remote frame handling ==
 
+/// @brief What the hub does with the devices linked to a remote after one of that remote's 1W frames.
+enum class LinkedRemoteFollow : uint8_t {
+  READ,     ///< Follow the frame: poll the linked devices (ADR 0080).
+  NOTHING,  ///< The frame is a known report that moves nothing; leave the linked devices alone.
+};
+
+/// @brief Decide whether a linked remote's 1W frame is followed by a read of the devices linked to it.
+///
+/// Unknown means read. A frame without a decoded command can still be a press: the Somfy My press is a
+/// WRITE_PRIVATE without one and moves the cover (corpus capture somfy_smoove_oneway_favorite_sx1276). Only a frame the
+/// decoder marked as a known report (OneWayReport) is left without a read, and only when it carries no command. A
+/// new report row needs public evidence that the frame moves nothing.
+/// @param info Decoded frame (see decode_1w_frame()).
+/// @return NOTHING for a known report, READ for every other frame.
+inline LinkedRemoteFollow follow_for_linked_remote_frame(const OneWayFrameInfo &info) {
+  return !info.has_intent && info.report != OneWayReport::NONE ? LinkedRemoteFollow::NOTHING : LinkedRemoteFollow::READ;
+}
+
 /// @brief Key fields of the last processed 1W frame, used to collapse a remote's repeat burst.
 ///
 /// 1W remotes repeat each command 4×, a few milliseconds apart, for reliability, and a held button keeps

@@ -124,6 +124,23 @@ TEST_F(OverheardOneWayHub, APressHeardDuringAPollIsHandledAfterTheExchange) {
   EXPECT_EQ(comp.op_queue_.front().device_id, LINKED_DEVICE);
 }
 
+TEST_F(OverheardOneWayHub, AReportHeardDuringAPollStartsNoReadNoEventAndNoShownState) {
+  // The linked remote is exposed: a press of it would fire a sender event and move the shown state.
+  ASSERT_TRUE(comp.op_queue_.enqueue_request_status(POLLED_DEVICE));
+  radio.queue_rx(test::make_rx_packet(test::make_oneway_temperature_report(REMOTE_ID)));
+  radio.queue_rx(test::make_rx_packet(status_reply()));
+  comp.process_pending_operation_();
+  ASSERT_TRUE(comp.oneway_receiver_.has_kept()) << "the report is kept like any 1W frame heard inside an exchange";
+
+  loop_pass();
+  esphome::test_scheduler::run_until(esphome::millis() + MAX_TRACKED_STATUS_POLL_WINDOW_MS);
+
+  EXPECT_FALSE(comp.oneway_receiver_.has_kept());
+  EXPECT_TRUE(api_server.events_.empty()) << "no sender event";
+  EXPECT_TRUE(comp.op_queue_.empty()) << "no status read of the linked shutter";
+  EXPECT_EQ(comp.get_device(LINKED_DEVICE)->optimistic.motion, OptimisticState::Motion::NONE) << "no shown state";
+}
+
 TEST_F(OverheardOneWayHub, CopiesHeardDuringAndAfterTheExchangeGiveOneEvent) {
   poll_hearing_press(2);
   loop_pass();

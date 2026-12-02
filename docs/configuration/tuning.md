@@ -706,7 +706,7 @@ The radio cannot listen while the hub transmits, so a press that starts during o
 own polls is lost (see [When a press is missed](remotes.md#when-a-press-is-missed)). These two
 parameters change what the hub does after a press on a remote in a device's `linked_remotes`
 ([ADR 0080](../adr/0080-linked-remote-activity-is-followed-by-an-opt-in-catch-up-read.md)). Their
-defaults keep the behaviour without them.
+defaults keep the behaviour without them. A frame of a linked remote that is a known report moving nothing, such as an Amy wall switch's temperature report, is followed by neither read: see [Which frames are followed by a read](remotes.md#which-frames-are-followed-by-a-read).
 
 #### `remote_activity_poll_delay_ms`
 

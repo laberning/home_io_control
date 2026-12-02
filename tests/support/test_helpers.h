@@ -96,6 +96,28 @@ inline IoFrame make_frame(const uint8_t src[3], const uint8_t dst[3], uint8_t cm
   return frame;
 }
 
+/// A remote's 1W frame to all devices: @p cmd with the parameter block @p params, then a rolling sequence and a
+/// placeholder MAC (nothing on the receive path checks it), so the data length is params + ONEWAY_TRAILER_SIZE.
+inline IoFrame make_oneway_signed_frame(const uint8_t src[3], uint8_t cmd, const std::vector<uint8_t> &params,
+                                        uint16_t sequence = 0x1234) {
+  static constexpr uint8_t ALL_DEVICES[NODE_ID_SIZE] = {0x00, 0x00, 0x3F};
+  IoFrame frame{};
+  init_frame(frame, /*is_2w=*/false, /*start=*/true, /*end=*/true, /*low_power=*/false);
+  set_src(frame, src);
+  set_dst(frame, ALL_DEVICES);
+  std::vector<uint8_t> data = params;
+  data.push_back(static_cast<uint8_t>(sequence >> 8));
+  data.push_back(static_cast<uint8_t>(sequence & 0xFF));
+  data.insert(data.end(), HMAC_SIZE, 0xA5);
+  EXPECT_TRUE(set_cmd(frame, cmd, data.data(), static_cast<uint8_t>(data.size())));
+  return frame;
+}
+
+/// The temperature report of the layout in issue #282: command 0x80, `D1 7F 01 0F tt tt`, sequence, MAC.
+inline IoFrame make_oneway_temperature_report(const uint8_t src[3], uint16_t sequence = 0x1234) {
+  return make_oneway_signed_frame(src, ONEWAY_TEMPERATURE_REPORT_CMD, {0xD1, 0x7F, 0x01, 0x0F, 0x00, 0xD2}, sequence);
+}
+
 // Build a CMD_LIMITATION_STATUS_RESP from `device` to `dst`, carrying the assumed data layout
 // `[status] [value hi] [value lo] [originator] [time]` (see LimitationStatus in proto_codecs.h).
 inline IoFrame make_limitation_reply(const uint8_t dst[3], const uint8_t device[3], uint16_t value_raw,

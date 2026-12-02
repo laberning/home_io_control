@@ -581,6 +581,14 @@ void IOHomeControlComponent::follow_linked_remote_press_(const OneWayFrameInfo &
   // Id-linked devices plus, for a typed broadcast, class-linked devices — deduplicated so a
   // device linked both ways is only touched once per press.
   const std::vector<std::string> devices = this->resolve_1w_target_devices_(info, src_id);
+  // A known report moves nothing: reading the motors after it would only wake them (ADR 0080). Every other frame,
+  // including one the hub does not know, is followed as a possible press. The log line names only a report that
+  // reaches linked devices, so an unlinked remote's reports stay out of the log beyond the frame line.
+  if (decisions::follow_for_linked_remote_frame(info) == decisions::LinkedRemoteFollow::NOTHING) {
+    if (!devices.empty())
+      ESP_LOGD(detail::TAG, "1W %s: report, linked devices are not read", src_id.c_str());
+    return;
+  }
   this->follow_press_on_devices_(info, devices);
   this->apply_mode_switch_(info, devices);
 }

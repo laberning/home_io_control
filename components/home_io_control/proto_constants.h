@@ -1036,6 +1036,22 @@ static constexpr uint8_t ONEWAY_MODE_SWITCH_AUTO = 0x55;       ///< State byte: 
 static constexpr uint8_t ONEWAY_MODE_SWITCH_MANUAL = 0x00;     ///< State byte: the slider is on M (manual).
 /// @}
 
+/// @name 1W temperature report
+/// A Somfy Amy 1 Modes io wall switch with temperature feedback switched on broadcasts the room temperature by itself,
+/// without any press, as a 1W frame with command 0x80 to all devices: the data bytes `D1 7F 01 0F tt tt`, the 2-byte
+/// rolling sequence and the 6-byte MAC (14 bytes in all). The first four bytes were the same in all 25 reports from
+/// four switches in about 9 hours that a user logged (GitHub issue #282); the two `tt` bytes carry the measured value
+/// and are not decoded. The report asks nothing of a receiver.
+/// The command has no name in the opcode table: what else it can carry is not known.
+/// \todo Add a corpus capture of a temperature report with real node ids; the layout rests on the issue's log lines.
+/// @{
+static constexpr uint8_t ONEWAY_TEMPERATURE_REPORT_CMD = 0x80;  ///< Command byte of the report.
+/// The four fixed leading data bytes of the report.
+static constexpr uint8_t ONEWAY_TEMPERATURE_REPORT_FIXED[] = {0xD1, 0x7F, 0x01, 0x0F};
+/// Bytes of the measured value behind the fixed ones.
+static constexpr uint8_t ONEWAY_TEMPERATURE_REPORT_VALUE_LEN = 2;
+/// @}
+
 /// @brief ACEI byte for a 1W CMD_EXECUTE frame — the Somfy-shaped default.
 ///
 /// Level 2 (user_high), extended-info bit set. The 2W EXECUTE_ACEI (proto_commands.cpp) pins

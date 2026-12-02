@@ -182,6 +182,110 @@ TEST(HubStatus, RemoteActivity_LinkedRemote_TriggersDelayedPoll) {
   EXPECT_EQ(comp.op_queue_.front().device_id, "054E17");
 }
 
+// ============================================================================
+// Reports that move nothing (issue #282): a linked remote's temperature report is not followed by a read
+// ============================================================================
+
+namespace {
+
+constexpr uint8_t REPORTING_REMOTE[3] = {0x9D, 0x60, 0x85};
+
+/// A hub with the remote REPORTING_REMOTE linked to device 054E17.
+void link_reporting_remote(RxTestableComponent &comp, MockRadio &radio) {
+  setup_rx_test_component(comp, radio);
+  comp.add_linked_remote("9D6085", "054E17");
+}
+
+/// The Somfy My press as the remote sends it: a WRITE_PRIVATE without a decoded command.
+IoFrame my_press(uint16_t sequence) {
+  return test::make_oneway_signed_frame(REPORTING_REMOTE, CMD_WRITE_PRIVATE,
+                                        {0x02, 0xFF, 0x01, 0x43, 0x02, 0x05, 0xFF, 0x00}, sequence);
+}
+
+}  // namespace
+
+TEST(HubStatusReport, ATemperatureReportFromALinkedRemoteReadsNothing) {
+  esphome::test_clock::ManualClock clock;
+  const uint32_t t0 = esphome::test_clock::peek_ms();
+  RxTestableComponent comp;
+  MockRadio radio;
+  link_reporting_remote(comp, radio);
+
+  comp.process_received_packet_(make_rx_packet(test::make_oneway_temperature_report(REPORTING_REMOTE)));
+
+  EXPECT_TRUE(comp.last_timeout_name_.empty()) << "no status read is scheduled";
+  EXPECT_EQ(esphome::test_scheduler::pending_count(), 0u);
+  EXPECT_EQ(comp.poll_policy_.get_poll_deadline("054E17"), 0u) << "no poll tracking starts";
+  EXPECT_EQ(esphome::test_scheduler::run_until(t0 + MAX_TRACKED_STATUS_POLL_WINDOW_MS), 0u);
+  EXPECT_TRUE(comp.op_queue_.empty()) << "no operation is queued";
+}
+
+TEST(HubStatusReport, AReportStillCountsAsOneWayActivityForBackgroundPolls) {
+  esphome::test_clock::ManualClock clock;
+  RxTestableComponent comp;
+  MockRadio radio;
+  link_reporting_remote(comp, radio);
+  esphome::test_clock::advance_ms(10000);
+
+  comp.process_received_packet_(make_rx_packet(test::make_oneway_temperature_report(REPORTING_REMOTE)));
+
+  EXPECT_TRUE(comp.oneway_receiver_.defers_background_poll(true, esphome::millis()))
+      << "a queued background poll waits out the quiet period as after any one-way frame";
+}
+
+TEST(HubStatusReport, AReportWhileARealPressReadIsPendingLeavesThatReadAtItsDueTime) {
+  esphome::test_clock::ManualClock clock;
+  const uint32_t t0 = esphome::test_clock::peek_ms();
+  RxTestableComponent comp;
+  MockRadio radio;
+  link_reporting_remote(comp, radio);
+
+  comp.process_received_packet_(make_rx_packet(my_press(0x0001)));
+  ASSERT_EQ(esphome::test_scheduler::pending_count(), 1u) << "the press schedules its read";
+
+  esphome::test_clock::advance_ms(REMOTE_ACTIVITY_STATUS_POLL_DELAY_MS / 2);
+  comp.process_received_packet_(make_rx_packet(test::make_oneway_temperature_report(REPORTING_REMOTE, 0x0002)));
+
+  ASSERT_EQ(esphome::test_scheduler::pending_count(), 1u) << "the report adds no read";
+  EXPECT_EQ(esphome::test_scheduler::run_until(t0 + REMOTE_ACTIVITY_STATUS_POLL_DELAY_MS - 1), 0u);
+  EXPECT_EQ(esphome::test_scheduler::run_until(t0 + REMOTE_ACTIVITY_STATUS_POLL_DELAY_MS), 1u)
+      << "the press's read runs at its original due time, neither cancelled nor delayed";
+  ASSERT_EQ(comp.op_queue_.size(), 1u);
+  EXPECT_EQ(comp.op_queue_.front().device_id, "054E17");
+}
+
+TEST(HubStatusReport, TheMyPressWithoutADecodedCommandIsStillRead) {
+  esphome::test_clock::ManualClock clock;
+  const uint32_t t0 = esphome::test_clock::peek_ms();
+  RxTestableComponent comp;
+  MockRadio radio;
+  link_reporting_remote(comp, radio);
+
+  comp.process_received_packet_(make_rx_packet(my_press(0x0001)));
+
+  EXPECT_EQ(esphome::test_scheduler::run_until(t0 + REMOTE_ACTIVITY_STATUS_POLL_DELAY_MS), 1u);
+  ASSERT_EQ(comp.op_queue_.size(), 1u);
+  EXPECT_EQ(comp.op_queue_.front().type, PendingOperationType::REQUEST_STATUS);
+}
+
+TEST(HubStatusReport, AFrameOfAnUnknownCommandIsStillRead) {
+  esphome::test_clock::ManualClock clock;
+  const uint32_t t0 = esphome::test_clock::peek_ms();
+  RxTestableComponent comp;
+  MockRadio radio;
+  link_reporting_remote(comp, radio);
+
+  // Command 0x62 and a near miss of the report (same bytes, other command) are not reports.
+  comp.process_received_packet_(
+      make_rx_packet(test::make_oneway_signed_frame(REPORTING_REMOTE, 0x62, {0x01, 0x02}, 0x0001)));
+  comp.process_received_packet_(make_rx_packet(
+      test::make_oneway_signed_frame(REPORTING_REMOTE, 0x81, {0xD1, 0x7F, 0x01, 0x0F, 0x00, 0xD2}, 0x0002)));
+
+  EXPECT_EQ(esphome::test_scheduler::run_until(t0 + REMOTE_ACTIVITY_STATUS_POLL_DELAY_MS), 1u)
+      << "one read, re-armed by the second frame";
+  EXPECT_EQ(comp.op_queue_.size(), 1u);
+}
+
 // Regression coverage for the WP1 registry itself, not reachable with the old "most-recent-call"
 // stub: two devices' remote-activity polls pending at once, where re-triggering one device only
 // pushes *its own* deadline back out and the other still fires on its original schedule.

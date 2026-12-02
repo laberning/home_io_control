@@ -183,7 +183,7 @@ or to `exposed_senders:` to fire Home Assistant events; see
 | **Somfy Situo 1 io Pure II** | 📣 Reported | Its EXECUTE frames decode (open and stop, issue #270). As a linked remote it refreshes a MAESTRIA+ io screen (issue #270), an Izymo on/off receiver (issue #57) and exterior venetian blinds (issue #244) |
 | **Somfy Situo 5 io Pure II** | ✅ Confirmed | Its PROG hold and EXECUTE frames decode, and a Somfy awning paired from that gesture |
 | **Somfy KeyGo io** (4-button remote) | 📣 Reported | Each button has its own sender address. Issue #244 |
-| **Somfy Amy 1 Modes io wall switch** (5157855B) | 📣 Reported | OPEN, CLOSE and STOP fire one sender event per press, and as a linked remote it refreshes a WireFree io shutter. The `WRITE_PRIVATE` frames after a press are not decoded. Issue #282 |
+| **Somfy Amy 1 Modes io wall switch** (5157855B) | 📣 Reported | OPEN, CLOSE and STOP fire one sender event per press, and as a linked remote it refreshes a WireFree io shutter. The `WRITE_PRIVATE` frames after a press are not decoded. Its room-temperature reports are recognised and do not trigger a read of the linked shutter; the value is not decoded yet. Issue #282 |
 | **Somfy combined wind/rain protection station** | ✅ Confirmed | 2 corpus captures |
 | **Somfy Eolis 3D WireFree IO wind sensor** | 📣 Reported | A standalone wind sensor that links directly to its awning motor |
 | **SIMU BHz wall transmitter** (1 channel) | ✅ Confirmed | Its PROG press decodes as an add-controller frame and opens the motor's two-way pairing window |

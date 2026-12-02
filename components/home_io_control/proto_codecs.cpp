@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 #include <optional>
+#include <span>
 #include <string>
 
 namespace esphome {
@@ -426,6 +427,38 @@ static void decode_1w_velux_private_open(const IoFrame &frame, OneWayFrameInfo &
   read_1w_sequence(frame, info);
 }
 
+/// @brief One layout of a report a remote sends by itself (see OneWayReport).
+struct OneWayReportLayout {
+  uint8_t cmd;                     ///< Command byte.
+  std::span<const uint8_t> fixed;  ///< Leading data bytes every report of this kind carries.
+  uint8_t value_len;               ///< Bytes of the measured value behind the fixed ones.
+  OneWayReport kind;               ///< What a match is marked as.
+};
+
+/// The known reports. A row is added only with public evidence of the exact layout and of the frame moving nothing.
+static constexpr OneWayReportLayout ONEWAY_REPORT_LAYOUTS[] = {
+    {.cmd = ONEWAY_TEMPERATURE_REPORT_CMD,
+     .fixed = ONEWAY_TEMPERATURE_REPORT_FIXED,
+     .value_len = ONEWAY_TEMPERATURE_REPORT_VALUE_LEN,
+     .kind = OneWayReport::TEMPERATURE},
+};
+
+/// @brief Mark a frame that matches a known report layout exactly.
+///
+/// The command, the exact data length (fixed bytes + value + ONEWAY_TRAILER_SIZE) and every fixed byte must match.
+/// A frame whose command was decoded as a press is never a report.
+static void decode_1w_report(const IoFrame &frame, OneWayFrameInfo &info) {
+  if (info.has_intent)
+    return;
+  for (const OneWayReportLayout &layout : ONEWAY_REPORT_LAYOUTS) {
+    if (frame.cmd != layout.cmd || frame.data_len != layout.fixed.size() + layout.value_len + ONEWAY_TRAILER_SIZE ||
+        memcmp(frame.data, layout.fixed.data(), layout.fixed.size()) != 0)
+      continue;
+    info.report = layout.kind;
+    return;
+  }
+}
+
 OneWayFrameInfo decode_1w_frame(const IoFrame &frame) {
   OneWayFrameInfo info{};
   memcpy(info.src, frame.src, NODE_ID_SIZE);
@@ -453,6 +486,7 @@ OneWayFrameInfo decode_1w_frame(const IoFrame &frame) {
 
   decode_1w_mode_switch(frame, info);
   decode_1w_velux_private_open(frame, info);
+  decode_1w_report(frame, info);
   return info;
 }
 

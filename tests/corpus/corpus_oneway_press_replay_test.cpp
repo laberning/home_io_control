@@ -6,6 +6,7 @@
 /// how many presses the hub counts, on the timeline the remote used.
 /// @ingroup hioc_hub
 
+#include "decisions_oneway.h"
 #include "oneway_receiver.h"
 #include "proto_codecs.h"
 #include "proto_frame.h"
@@ -69,4 +70,20 @@ TEST(CorpusOneWayPress, TheRepeatsOfAShortPressAreOnePress) {
   const ReplayResult result = replay_presses("unidentified_1w_remote_oneway_execute_open_and_stop_acei_61_sx1276");
 
   EXPECT_EQ(result.command_sequences, (std::vector<uint16_t>{0x1F44, 0x1F47}));
+}
+
+// The corpus guard: a later row of the report table that swallows a captured press fails here.
+TEST(CorpusOneWayPress, NoCapturedFrameIsLeftWithoutARead) {
+  size_t oneway_frames = 0;
+  for (const corpus::CorpusCapture *capture : corpus_test::all_captures()) {
+    for (uint8_t i = 0; i < capture->frame_count; i++) {
+      const IoFrame frame = corpus_test::parse_capture_frame(capture->frames[i]);
+      if ((frame.ctrl0 & CTRL0_PROTOCOL_1W) == 0)
+        continue;
+      oneway_frames++;
+      EXPECT_EQ(decisions::follow_for_linked_remote_frame(decode_1w_frame(frame)), decisions::LinkedRemoteFollow::READ)
+          << capture->id << " frame " << static_cast<unsigned>(i);
+    }
+  }
+  EXPECT_GT(oneway_frames, 0u) << "the guard must see one-way captures";
 }

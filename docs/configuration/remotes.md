@@ -99,6 +99,10 @@ Notes:
 - **Tilt-only commands are not optimistic.** Setting only a tilt value (no position) queues the command normally but does not show an optimistic state change, since tilt has no equivalent "direction" concept in the cover UI. A combined position+tilt command *does* apply the optimistic position target.
 - **Class-linked devices are safety-filtered.** When a typed broadcast (e.g. "all awnings") also fans out to `class:`-linked devices, a device is only optimistically moved if its own declared `io_device_type` matches the broadcast's target type — it is never skipped for polling, only for the optimistic nudge. This prevents an "all awnings" press from optimistically moving a device you've linked to that class but declared as a different type.
 
+### Which frames are followed by a read
+
+After a frame from a linked remote the hub reads the linked devices, whatever the frame is: a press with a command, a Somfy My press, the frames a remote sends during a hold, and every frame the hub does not know, because any of them can have moved the device. The one exception is a report that carries a measured value and moves nothing. Today that is the room-temperature report of a Somfy Amy 1 Modes io wall switch with temperature feedback switched on (command `0x80`, data `D1 7F 01 0F` and two value bytes). The hub logs it and leaves the linked devices alone, so a battery-powered shutter is not woken for every report. The report still counts as remote activity, so background polls wait out the quiet period as after any other frame. A new frame joins the exception only when public evidence shows it moves nothing ([ADR 0080](../adr/0080-linked-remote-activity-is-followed-by-an-opt-in-catch-up-read.md)).
+
 ### When a press is missed
 
 The radio cannot listen while the hub transmits, so a remote press that falls inside the hub's own

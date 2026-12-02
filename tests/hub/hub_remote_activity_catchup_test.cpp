@@ -160,6 +160,18 @@ TEST_F(RemoteActivityCatchupHub, TheFirstPollWaitsTheConfiguredDelay) {
   EXPECT_EQ(queued_status_reads(), std::vector<std::string>{PRESSED_DEVICE});
 }
 
+TEST_F(RemoteActivityCatchupHub, ATemperatureReportOpensNoCatchupBurst) {
+  esphome::test_clock::ManualClock clock;
+  comp.tuning_.remote_activity_catchup_poll_ms = CATCHUP_MS;
+
+  comp.process_received_packet_(test::make_rx_packet(test::make_oneway_temperature_report(PRESSED_REMOTE)));
+  // An exchange of the hub's own ends: it moves a burst's catch-up out, and there is none to move.
+  comp.poll_policy_.on_exchange_ended(esphome::millis(), CATCHUP_MS);
+
+  EXPECT_FALSE(comp.poll_policy_.take_due_catchup(esphome::millis() + CATCHUP_MS));
+  EXPECT_EQ(esphome::test_scheduler::pending_count(), 0u) << "no status read is scheduled either";
+}
+
 // ============================================================================
 // Catch-up read
 // ============================================================================

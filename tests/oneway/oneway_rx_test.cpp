@@ -129,6 +129,37 @@ IoFrame make_1w_non_intent_frame() {
 }  // namespace
 
 // ============================================================================
+// Temperature report: decode_1w_frame() marks exactly the layout of issue #282
+// ============================================================================
+
+TEST(OnewayRx, TemperatureReport_IsMarkedWhenCommandLengthAndFixedBytesMatch) {
+  const OneWayFrameInfo info = decode_1w_frame(test::make_oneway_temperature_report(REMOTE_ID));
+  EXPECT_EQ(info.report, OneWayReport::TEMPERATURE);
+  EXPECT_FALSE(info.has_intent) << "a report carries no command";
+}
+
+TEST(OnewayRx, TemperatureReport_NearMissesAreNotMarked) {
+  const auto report_of = [](uint8_t cmd, std::vector<uint8_t> params) {
+    return decode_1w_frame(test::make_oneway_signed_frame(REMOTE_ID, cmd, params)).report;
+  };
+  EXPECT_EQ(report_of(0x80, {0xD1, 0x7F, 0x01, 0x0F, 0x00, 0xD2}), OneWayReport::TEMPERATURE);
+  EXPECT_EQ(report_of(0x81, {0xD1, 0x7F, 0x01, 0x0F, 0x00, 0xD2}), OneWayReport::NONE) << "other command";
+  EXPECT_EQ(report_of(CMD_WRITE_PRIVATE, {0xD1, 0x7F, 0x01, 0x0F, 0x00, 0xD2}), OneWayReport::NONE);
+  EXPECT_EQ(report_of(0x80, {0xD1, 0x7F, 0x01, 0x0F, 0x00}), OneWayReport::NONE) << "value one byte short";
+  EXPECT_EQ(report_of(0x80, {0xD1, 0x7F, 0x01, 0x0F, 0x00, 0xD2, 0x00}), OneWayReport::NONE) << "value one byte long";
+  EXPECT_EQ(report_of(0x80, {}), OneWayReport::NONE) << "nothing but the trailer";
+  EXPECT_EQ(report_of(0x80, {0xD0, 0x7F, 0x01, 0x0F, 0x00, 0xD2}), OneWayReport::NONE) << "first fixed byte";
+  EXPECT_EQ(report_of(0x80, {0xD1, 0x7E, 0x01, 0x0F, 0x00, 0xD2}), OneWayReport::NONE) << "second fixed byte";
+  EXPECT_EQ(report_of(0x80, {0xD1, 0x7F, 0x00, 0x0F, 0x00, 0xD2}), OneWayReport::NONE) << "third fixed byte";
+  EXPECT_EQ(report_of(0x80, {0xD1, 0x7F, 0x01, 0x0E, 0x00, 0xD2}), OneWayReport::NONE) << "fourth fixed byte";
+}
+
+TEST(OnewayRx, TemperatureReport_AFrameWithADecodedCommandIsNeverMarked) {
+  EXPECT_EQ(decode_1w_frame(make_1w_execute_with_sequence(0xC8, 0x1F44)).report, OneWayReport::NONE);
+  EXPECT_EQ(decode_1w_frame(make_1w_mode_switch(0x55)).report, OneWayReport::NONE);
+}
+
+// ============================================================================
 // build_sender_event_data() — pure mapping from decoded info to event data
 // ============================================================================
 

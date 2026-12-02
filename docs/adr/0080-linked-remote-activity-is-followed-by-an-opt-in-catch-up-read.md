@@ -68,6 +68,25 @@ rest and send only wake-up attempts.
 - The schedule is pure logic in `StatusPollPolicy` with injected timestamps; `loop()` asks it for a
   due catch-up.
 
+## Amendment: a known report is not followed by a read
+
+A linked remote's frame is followed by a read of its devices unless it is a known report that moves nothing.
+Unknown means read: a frame without a decoded command can still be a press, as the Somfy My press shows (a
+`WRITE_PRIVATE` without a decoded command that sends the cover to its favourite position, corpus capture
+`somfy_smoove_oneway_favorite_sx1276`). A report is recognised by its command, its exact length and its fixed
+bytes, and the decision is one pure rule over the decoded frame (`decisions::follow_for_linked_remote_frame()`).
+
+- **The one report today** is the Somfy Amy 1 Modes io room-temperature report: command `0x80`, data
+  `D1 7F 01 0F` plus two value bytes, sent without any press (GitHub issue #282, 25 reports from four switches in
+  about 9 hours). Each one used to wake the linked battery-powered shutter for nothing. The command keeps no name in
+  the opcode table, and a corpus capture with real node ids is still to be added.
+- **A report starts nothing:** no status read, no poll tracking, no catch-up burst, since it causes no polls to
+  catch up on. It still counts as one-way activity, so background polls wait out the quiet period, and a read already
+  pending after a real press keeps its due time.
+- **A new report row needs public evidence** that the frame moves nothing, and every captured one-way frame must
+  still need a read (a test replays the corpus). If a read is skipped wrongly, the next heard press, the status
+  refresh at rest (ADR 0066) and the catch-up of the next burst correct the state.
+
 ## Consequences
 
 - **A missed press is corrected within the catch-up delay** after the burst's last exchange. A

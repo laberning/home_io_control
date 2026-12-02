@@ -228,6 +228,16 @@ enum class OneWayModeSwitch : uint8_t { NONE, AUTO, MANUAL, UNKNOWN };
 /// @return `"auto"`, `"manual"`, `"unknown"`, or `""` for NONE.
 const char *oneway_mode_switch_name(OneWayModeSwitch state);
 
+/// @brief A 1W frame a remote sends by itself that carries a measured value and asks nothing of a receiver.
+///
+/// NONE for every frame that is not a known report. A frame is a report only when its layout matches a row of the
+/// report table in decode_1w_frame()'s implementation exactly; a frame that is merely similar stays NONE, so
+/// anything the hub does not know is treated as the press it might be.
+enum class OneWayReport : uint8_t {
+  NONE,         ///< Not a known report.
+  TEMPERATURE,  ///< A room-temperature report (layout at ONEWAY_TEMPERATURE_REPORT_FIXED in proto_constants.h).
+};
+
 /// @brief Decoded representation of a 1W remote frame.
 ///
 /// Captures all fields extractable from a 1W broadcast frame in a structured form
@@ -251,6 +261,7 @@ struct OneWayFrameInfo {
   uint16_t sequence{0};      ///< The sender's rolling sequence; every copy of one press carries the same value.
   OneWayModeSwitch mode_switch{OneWayModeSwitch::NONE};  ///< An A/M switch's reported state, NONE otherwise.
   uint8_t mode_switch_raw{0};                            ///< The raw state byte when mode_switch is not NONE.
+  OneWayReport report{OneWayReport::NONE};               ///< A known report that moves nothing, NONE otherwise.
 };
 
 /// @brief Decode a parsed 1W frame into a structured OneWayFrameInfo.
@@ -260,7 +271,8 @@ struct OneWayFrameInfo {
 /// also yields its rolling sequence, read from the two bytes in front of the 6-byte MAC at the end of
 /// the payload (a remote's frame carries 6 or 8 parameter bytes, so the end, not a fixed offset, locates it).
 /// One write-private frame is read too: the UP press of a VELUX remote (ONEWAY_VELUX_PRIVATE_OPEN_PARAMS) is an
-/// OPEN with a rolling sequence, without originator and ACEI.
+/// OPEN with a rolling sequence, without originator and ACEI. A frame whose command, length and fixed bytes match a
+/// known report layout (OneWayReport) is marked in `report`; it never carries a decoded command.
 /// @param frame Parsed IoFrame with CTRL0_PROTOCOL_1W set.
 /// @return Populated OneWayFrameInfo.
 OneWayFrameInfo decode_1w_frame(const IoFrame &frame);

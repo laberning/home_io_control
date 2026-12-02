@@ -703,3 +703,55 @@ TEST(Decisions, WakeUpAdviceIsNeverGivenWithoutTheWakeUpCopy) {
   EXPECT_FALSE(
       decisions::wake_up_too_long_for(wake_identity(MANUFACTURER_SOMFY, OneWayPowerClass::ALWAYS_ALIVE), 1000.0F));
 }
+
+// ============================================================================
+// What follows a linked remote's frame — follow_for_linked_remote_frame()
+// ============================================================================
+// Unknown means read: only the temperature report of issue #282 is left without one.
+
+namespace {
+
+constexpr uint8_t LINKED_REMOTE[NODE_ID_SIZE] = {0x9D, 0x60, 0x85};
+
+decisions::LinkedRemoteFollow follow_of(uint8_t cmd, const std::vector<uint8_t> &params) {
+  return decisions::follow_for_linked_remote_frame(
+      decode_1w_frame(make_oneway_signed_frame(LINKED_REMOTE, cmd, params)));
+}
+
+}  // namespace
+
+TEST(DecisionsLinkedRemoteFollow, ATemperatureReportIsNotFollowed) {
+  EXPECT_EQ(decisions::follow_for_linked_remote_frame(decode_1w_frame(make_oneway_temperature_report(LINKED_REMOTE))),
+            decisions::LinkedRemoteFollow::NOTHING);
+}
+
+TEST(DecisionsLinkedRemoteFollow, EveryOtherFrameIsFollowed) {
+  using decisions::LinkedRemoteFollow;
+  // EXECUTE open, close and stop (originator, ACEI, main parameter 2 bytes, FPI1, FPI2).
+  EXPECT_EQ(follow_of(CMD_EXECUTE, {ORIGINATOR_USER_REMOTE, 0x41, 0x00, 0x00, 0x00, 0x00}), LinkedRemoteFollow::READ);
+  EXPECT_EQ(follow_of(CMD_EXECUTE, {ORIGINATOR_USER_REMOTE, 0x41, 0xC8, 0x00, 0x00, 0x00}), LinkedRemoteFollow::READ);
+  EXPECT_EQ(follow_of(CMD_EXECUTE, {ORIGINATOR_USER_REMOTE, 0x41, POS_STOP, 0x00, 0x00, 0x00}),
+            LinkedRemoteFollow::READ);
+  // The UP press of a VELUX 3UR B01 (decoded as OPEN).
+  EXPECT_EQ(follow_of(CMD_WRITE_PRIVATE, {MANUFACTURER_VELUX, 0x0E, 0x03}), LinkedRemoteFollow::READ);
+  // The Somfy My press: a WRITE_PRIVATE without a decoded command that moves the cover.
+  EXPECT_EQ(follow_of(CMD_WRITE_PRIVATE, {0x02, 0xFF, 0x01, 0x43, 0x02, 0x05, 0xFF, 0x00}), LinkedRemoteFollow::READ);
+  // A beacon during a hold, and an IDENTIFY after an A/M flip (data 01 00).
+  EXPECT_EQ(follow_of(CMD_WRITE_PRIVATE, {0x02, 0xFF, 0x01, 0x43, 0x01}), LinkedRemoteFollow::READ);
+  EXPECT_EQ(follow_of(CMD_IDENTIFY, {0x01, 0x00}), LinkedRemoteFollow::READ);
+  // The PROG gesture commands.
+  EXPECT_EQ(follow_of(CMD_ONEWAY_REMOVE, {0x01, 0x00}), LinkedRemoteFollow::READ);
+  EXPECT_EQ(follow_of(CMD_ONEWAY_ADD_CONTROLLER, {0x01, 0x00}), LinkedRemoteFollow::READ);
+  EXPECT_EQ(follow_of(CMD_DISCOVER_ALT_REQ, {0x01, 0x00}), LinkedRemoteFollow::READ);
+  // The three 0x62 frames an Amy sends when its temperature feedback is switched on (issue #282), and the one it
+  // sends when it is switched off, then the report's own bytes under 0x62.
+  EXPECT_EQ(follow_of(0x62, {0x43, 0x00, 0x00, 0xC8, 0xA1, 0x00, 0x02}), LinkedRemoteFollow::READ);
+  EXPECT_EQ(follow_of(0x62, {0x43, 0x00, 0x00, 0xC9, 0xA1, 0x00, 0x18, 0x00}), LinkedRemoteFollow::READ);
+  EXPECT_EQ(follow_of(0x62, {0x43, 0x00, 0x00, 0xD0, 0x48, 0x07, 0x0A, 0xAC, 0x0C, 0x8D, 0xFF, 0x01, 0xFF}),
+            LinkedRemoteFollow::READ);
+  EXPECT_EQ(follow_of(0x62, {0x43, 0x00, 0x00, 0xC9, 0xA1, 0x00, 0x18, 0x80}), LinkedRemoteFollow::READ);
+  EXPECT_EQ(follow_of(0x62, {0xD1, 0x7F, 0x01, 0x0F, 0x00, 0xD2}), LinkedRemoteFollow::READ);
+  // A command nobody knows, and the report's own bytes under another command.
+  EXPECT_EQ(follow_of(0x77, {0x01, 0x02, 0x03}), LinkedRemoteFollow::READ);
+  EXPECT_EQ(follow_of(0x81, {0xD1, 0x7F, 0x01, 0x0F, 0x00, 0xD2}), LinkedRemoteFollow::READ);
+}
