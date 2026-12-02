@@ -1,0 +1,14 @@
+# expect-error: sets sync_clock: true, which needs a time source: add time_id: (the id of a time: entry) to home_io_control:
+# covers: final_validation.final_validate_sync_clock_needs_time_source
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v2.yaml
+
+climate:
+  - platform: home_io_control
+    name: "Towel Dryer"
+    io_device_id: "4D5E6F"
+    io_device_type: electrical_heater
+    io_subtype: 1
+    io_model: towel_dryer
+    sync_clock: true

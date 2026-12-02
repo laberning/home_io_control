@@ -33,6 +33,7 @@
 #include "proto_device_kinds.h"
 #include "proto_device_readings.h"
 #include "proto_frame.h"
+#include "proto_heater_clock.h"
 #include "proto_heating.h"
 #include "proto_heating_profiles.h"
 #include "radio_interface.h"
@@ -267,6 +268,26 @@ class IOHomeControlComponent : public Component,
   void set_tx_power(uint8_t power) { this->tx_power_ = power; }
   /// Set PA boost pin configuration.
   void set_pa_pin(uint8_t pa_pin) { this->pa_pin_ = pa_pin; }
+  /// @brief Hand the hub the time source a heater's clock is set from (`time_id:` in YAML).
+  /// @details A template over the clock type so that no component file includes ESPHome's time component or names
+  ///          `time::`: the generated `main.cpp`, which includes it, instantiates this with the `time:` entry, and a
+  ///          build without one compiles unchanged (ADR 0144). The clock needs `now()` returning a time with
+  ///          `is_valid()`, `year`, `month`, `day_of_month`, `hour`, `minute` and `second` in local time, as ESPHome's
+  ///          `RealTimeClock` does. Only a heater that asked (HubHeatingPort::enable_clock_sync()) uses it.
+  /// @param clock The time source; must outlive the hub.
+  template<typename Clock> void set_time_source(Clock *clock) {
+    this->time_source_ = [clock]() -> std::optional<HeaterClock> {
+      const auto now = clock->now();
+      if (!now.is_valid())
+        return std::nullopt;
+      return HeaterClock{.year = static_cast<uint16_t>(now.year),
+                         .month = static_cast<uint8_t>(now.month),
+                         .day = static_cast<uint8_t>(now.day_of_month),
+                         .hour = static_cast<uint8_t>(now.hour),
+                         .minute = static_cast<uint8_t>(now.minute),
+                         .second = static_cast<uint8_t>(now.second)};
+    };
+  }
 #ifdef IOHOME_BRIDLE
   /// Attach the UART bus a `radio_type: bridle` co-processor is reached over (`uart_id:` in YAML).
   void set_uart_parent(uart::UARTComponent *parent) { this->uart_stream_.set_uart_parent(parent); }
@@ -682,6 +703,11 @@ class IOHomeControlComponent : public Component,
   /// @see HeaterController::enable_device_reading()
   void enable_device_reading(const std::string &device_id, DeviceReading reading) override {
     this->heater_controller_.enable_device_reading(device_id, reading);
+  }
+  /// @brief Mark a heater as one whose clock the hub keeps in step (YAML `sync_clock: true`).
+  /// @see HeaterController::enable_clock_sync()
+  void enable_clock_sync(const std::string &device_id) override {
+    this->heater_controller_.enable_clock_sync(device_id);
   }
   /// @brief Queue an async position update; returns immediately, executed in loop().
   ///
@@ -1664,6 +1690,9 @@ class IOHomeControlComponent : public Component,
   /// initialized_, node_id_ and exchange_engine_, which it references, so member-init order matches the
   /// initializer list.
   HeaterController heater_controller_;
+  /// The local time of the `time:` entry `time_id:` names; empty without one (set_time_source()). Read through
+  /// HeaterControllerHub::wall_clock, only for a heater that asked for its clock.
+  std::function<std::optional<HeaterClock>()> time_source_;
   /// Owns the queued, non-blocking reads of device data objects (ADR 0099). Declared after node_id_ and
   /// heater_controller_ so member-init order matches the initializer list.
   TransferReader transfer_reader_;

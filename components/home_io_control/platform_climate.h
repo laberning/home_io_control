@@ -101,6 +101,11 @@ class IOHomeClimate : public climate::Climate, public Component, public DeviceBo
   /// @param reading The reading the entity shows.
   void add_device_reading(DeviceReading reading) { this->device_readings_.push_back(reading); }
 
+  /// @brief Ask the hub to keep this heater's clock in step with its time source (`sync_clock: true`, ADR 0144);
+  /// applied to the device in setup(). Experimental.
+  /// @param enabled true to ask.
+  void set_sync_clock(bool enabled) { this->sync_clock_ = enabled; }
+
  protected:
   /// @brief The device's heating profile: from the declared type, else from the type the hub learned.
   /// @return The profile, or nullptr while the type is unknown.
@@ -133,6 +138,7 @@ class IOHomeClimate : public climate::Climate, public Component, public DeviceBo
   void add_mode_step_(const climate::ClimateCall &call, HeaterWriteRequest &request) const;
   HeatingCardState card_;                               ///< What the card shows; the entity's ESPHome fields follow it.
   std::vector<DeviceReading> device_readings_;          ///< Readings of the opt-in entities the YAML declared.
+  bool sync_clock_{false};                              ///< YAML `sync_clock:`.
   bool has_range_{false};                               ///< YAML overrode the temperature encoding range.
   float range_min_c_{HEATING_TEMPERATURE_RANGE_MIN_C};  ///< YAML `min_temperature:`.
   float range_max_c_{HEATING_TEMPERATURE_RANGE_MAX_C};  ///< YAML `max_temperature:`.

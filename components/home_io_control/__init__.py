@@ -13,6 +13,7 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome import pins
 from esphome.components import spi, uart
+from esphome.components import time as time_component
 from esphome.const import CONF_BUILD_FLAGS, CONF_ESPHOME, CONF_ID, CONF_UART_ID
 from esphome.core import CORE
 
@@ -45,6 +46,7 @@ from .hub_names import (
     CONF_SCAN_PAIRED_DEVICES_BUTTON,
     CONF_SYSTEM_KEY,
     CONF_TCXO_VOLTAGE,
+    CONF_TIME_ID,
     CONF_TX_POWER,
     CONF_VFEM_PIN,
     IOHomeAcceptForeignPairingSwitch,
@@ -179,6 +181,8 @@ CONFIG_SCHEMA = cv.All(
                 ONEWAY_CONTROLLER_SCHEMA
             ),
             cv.Optional(CONF_DIAGNOSTIC_PROBES, default=False): cv.boolean,
+            # The `time:` entry a heater's clock is set from (a climate entry's `sync_clock: true`, ADR 0144).
+            cv.Optional(CONF_TIME_ID): cv.use_id(time_component.RealTimeClock),
             cv.Optional(CONF_LR1121_FIRMWARE_UPDATE): LR1121_FIRMWARE_UPDATE_SCHEMA,
             cv.Optional(tuning_module.CONF_TUNING): tuning_module.TUNING_CONFIG_SCHEMA,
             # on_action_result: and on_sender_event: (hub_automations.py)
@@ -331,6 +335,9 @@ async def to_code(config):
 
     if config[CONF_DISCOVER_AND_PAIR_BUTTON]:
         await create_discover_and_pair_button(config, var)
+
+    if CONF_TIME_ID in config:
+        cg.add(var.set_time_source(await cg.get_variable(config[CONF_TIME_ID])))
 
     cg.add(var.set_diagnostic_probes_enabled(config[CONF_DIAGNOSTIC_PROBES]))
     if config[CONF_DIAGNOSTIC_PROBES]:

@@ -60,6 +60,7 @@ const std::map<std::string, DeviceFeature> CPP_FEATURES = {
     {"OCCUPANCY", device_feature::OCCUPANCY},
     {"ROOM_OCCUPANCY", device_feature::ROOM_OCCUPANCY},
     {"WEATHER_DISPLAY", device_feature::WEATHER_DISPLAY},
+    {"HEATER_CLOCK", device_feature::HEATER_CLOCK},
     {"ENERGY_METER", device_feature::ENERGY_METER},
     {"RUN_TIMERS", device_feature::RUN_TIMERS},
     {"REPORTS_HEATING_LEVEL", device_feature::REPORTS_HEATING_LEVEL},
@@ -611,4 +612,26 @@ TEST(DeviceFeaturesSync, TheFiveMinuteFloorOfADataObjectReadIsTheSameInBothLangu
   ASSERT_TRUE(python_ms.has_value()) << "MIN_DEVICE_READING_INTERVAL_MS not found in hub_names.py";
   EXPECT_EQ(*python_ms, DEVICE_READING_MIN_INTERVAL_MS);
   EXPECT_EQ(DEVICE_READING_MIN_INTERVAL_MS, 5U * 60U * 1000U) << "five minutes";
+}
+
+TEST(DeviceFeaturesSync, TheClockCapabilityIsOnTheThreeRegisterHeaterKindsAndNoOtherKindInBothLanguages) {
+  const auto table = test::parse_python_name_set_dict(VALIDATORS, "DEVICE_FEATURES");
+  const std::set<std::string> with_clock = {"electrical_heater/1", "electrical_heater/1/towel_dryer",
+                                            "electrical_heater/1/heater_with_light"};
+  for (const auto &[key, names] : table)
+    EXPECT_EQ(names.count("HEATER_CLOCK") == 1, with_clock.count(key) == 1) << key;
+
+  EXPECT_TRUE(
+      has_feature(device_features(DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::NONE), device_feature::HEATER_CLOCK))
+      << "a radiator";
+  EXPECT_TRUE(has_feature(device_features(DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::TOWEL_DRYER),
+                          device_feature::HEATER_CLOCK));
+  EXPECT_TRUE(has_feature(device_features(DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::HEATER_WITH_LIGHT),
+                          device_feature::HEATER_CLOCK));
+  EXPECT_FALSE(
+      has_feature(device_features(DeviceType::ELECTRICAL_HEATER, 0, DeviceModel::NONE), device_feature::HEATER_CLOCK))
+      << "a plain heater";
+  EXPECT_FALSE(
+      has_feature(device_features(DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::NONE), device_feature::HEATER_CLOCK))
+      << "a water heater";
 }

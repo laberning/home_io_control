@@ -46,6 +46,13 @@ wifi:
   ssid: "test-ssid"
   password: "test12345"
 
+# The time source a heater's clock is set from (the hub's `time_id:` below and the towel dryer's `sync_clock:`). The time
+# zone is stated, as the docs ask: ESPHome would otherwise take the build machine's.
+time:
+  - platform: sntp
+    id: test_time
+    timezone: Europe/Berlin
+
 # No `api:` here: each test config states whether it has the native API (the hub builds with and without it).
 
 external_components:
@@ -69,6 +76,7 @@ home_io_control:
   radio_type: sx1276
   node_id: C0FFEE
   system_key: 0123456789ABCDEF0123456789ABCDEF
+  time_id: test_time
   accept_foreign_pairing: true
   recover_oneway_key: true
   scan_paired_devices_button: true
@@ -280,6 +288,9 @@ climate:
       name: "Test Towel Dryer Weather Maximum"
     weather_condition:
       name: "Test Towel Dryer Weather Icon"
+    # The hub sets the dryer's clock from the time source above (experimental; a dryer that does not answer a read of
+    # the clock register is left alone).
+    sync_clock: true
   # A heater with a night light: io_model adds the light's registers, night_light: its light entity.
   - platform: home_io_control
     name: "Test Heater With Light"

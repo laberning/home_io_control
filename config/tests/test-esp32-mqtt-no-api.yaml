@@ -39,6 +39,7 @@ home_io_control:
   radio_type: sx1276
   node_id: C0FFEE
   system_key: 0123456789ABCDEF0123456789ABCDEF
+  time_id: test_time
   accept_foreign_pairing: true
   recover_oneway_key: true
   scan_paired_devices_button: true

@@ -208,8 +208,8 @@ class HubDevicePort {
 /// it returned and the request's origin (add_heater_write_report_callback()), so an entity never blocks on the radio
 /// and cannot open an exchange of its own. A climate entity queues what the user asked for and the hub's heater
 /// controller reads what the heater runs, plans and writes. The water heater's card facts (water_heater_target_range(),
-/// water_heater_target_step(), water_heater_mode_name()), set_device_temperature_range() and enable_device_reading()
-/// only read or record a setting and send nothing.
+/// water_heater_target_step(), water_heater_mode_name()), set_device_temperature_range(), enable_device_reading()
+/// and enable_clock_sync() only read or record a setting and send nothing.
 class HubHeatingPort {
  public:
   // === Queued writes ===
@@ -241,6 +241,12 @@ class HubHeatingPort {
   /// @param device_id Hexadecimal node ID string.
   /// @param reading The reading; its registers (reading_polled_registers()) are read at every poll.
   virtual void enable_device_reading(const std::string &device_id, DeviceReading reading) = 0;
+
+  /// @brief Ask the hub to keep a heater's clock in step with its time source (the climate entry's `sync_clock: true`).
+  /// @details Takes effect on a device whose capabilities include device_feature::HEATER_CLOCK; the hub then reads the
+  ///          clock at its polls and sets it when it is off (ADR 0144). Sends nothing itself.
+  /// @param device_id Hexadecimal node ID string.
+  virtual void enable_clock_sync(const std::string &device_id) = 0;
 
   // === A water heater's card ===
 

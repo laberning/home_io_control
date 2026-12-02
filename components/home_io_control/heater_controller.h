@@ -16,8 +16,8 @@
 /// reaches the hub's status decoder: a water heater's status answer is an ordinary status reply.
 ///
 /// The single-register reads (read_private_register(), read_dhw_reading(),
-/// read_dhw_status()), schedule_poll() and check_heater_model() are steps of the polls and writes; the hub
-/// calls none of them. They are public so that their gates, timer keying and bounded runs are tested on
+/// read_dhw_status()), schedule_poll(), check_heater_model() and check_heater_clock() are steps of the polls and
+/// writes; the hub calls none of them. They are public so that their gates, timer keying and bounded runs are tested on
 /// their own.
 
 #include "device_registry.h"
@@ -27,6 +27,7 @@
 #include "proto_device_readings.h"
 #include "proto_dhw.h"
 #include "proto_frame.h"
+#include "proto_heater_clock.h"
 #include "proto_heating.h"
 #include "proto_heating_profiles.h"
 #include "proto_private_registers.h"
@@ -86,6 +87,10 @@ struct HeaterControllerHub {
   /// Schedules the retry of a failed poll on the hub's backoff ladder (StatusPollPolicy::on_exchange_failed()
   /// and its log line); `auth_like` is true when the failed exchange saw a 0x3C challenge.
   std::function<void(const std::string &device_id, bool auth_like)> poll_backoff;
+  /// The hub's wall clock in local time, from the time source the YAML names (`time_id:`), or nothing while there is no
+  /// time source or its time is not valid yet. An empty function is the same as one that returns nothing. The one
+  /// seam through which the controller learns the time (ADR 0144); only a heater that asked for its clock reads it.
+  std::function<std::optional<HeaterClock>()> wall_clock;
   NumericTimeoutFn set_timeout_by_id;  ///< Arms a numeric, replace-on-same-id timer on the hub's scheduler.
   std::function<void(const std::string &device_id)> queue_status_request;  ///< Queues a status poll of a device.
 };
@@ -158,6 +163,33 @@ class HeaterController {
   /// @param device_id Target device ID.
   /// @param max_tries Transmit-attempt cap of each read (the poll's).
   void check_heater_model(const std::string &device_id, uint8_t max_tries);
+
+  /// @brief Keep a register heater's clock in step with the hub's wall clock, for a heater that asked for it
+  /// (enable_clock_sync()): the clock step of the register poll (ADR 0144).
+  /// @details Sends nothing unless all of these hold: the heater asked, its record has device_feature::HEATER_CLOCK,
+  ///          the hub has a valid time, the heater has not been found without a clock or with a write that did not
+  ///          hold, and the next check is due (the first poll that answered, then once an hour).
+  ///          The step reads register 0x010F. An answer without value bytes, of another length than eight, or one
+  ///          that decisions_registers.h calls a copy of the previous reply, means the heater has no clock: it is
+  ///          logged once at INFO and the heater is left alone for the boot. A missing or unsettled answer changes
+  ///          nothing and is asked again at the next poll. A clock within decisions::HEATER_CLOCK_TOLERANCE_S of
+  ///          the hub's time and with the weekday of its own date is left alone (DEBUG log); any other is written
+  ///          with the hub's local time, then read back, which must be within
+  ///          decisions::HEATER_CLOCK_CONFIRM_TOLERANCE_S. A write the heater does not acknowledge, or a read-back
+  ///          that is off or silent, is logged once at WARN and the heater is sent no further clock frame in this boot.
+  ///          The write arms no post-write poll, and the step has no return value: it never fails the poll it runs
+  ///          in.
+  /// \todo Experimental: no heater has been shown to take the write from the hub (issue #285 shows a vendor bridge's).
+  /// @param device_id Target device ID.
+  /// @param max_tries Transmit-attempt cap of the first read (the poll's); the write and its read-back use the full
+  ///        retry budget.
+  void check_heater_clock(const std::string &device_id, uint8_t max_tries);
+
+  /// @brief Mark a heater as one whose clock the hub keeps in step (YAML `sync_clock: true`).
+  /// @details Only a device whose record has device_feature::HEATER_CLOCK is marked; for any other nothing changes.
+  ///          Sends nothing. A heater that was never marked is never read or written by check_heater_clock().
+  /// @param device_id Target device ID.
+  void enable_clock_sync(const std::string &device_id);
 
   // === Register heater ===
 
@@ -492,6 +524,49 @@ class HeaterController {
 
   /// What each device's register replies have shown so far in this boot, by device ID.
   std::map<std::string, RegisterReadState> register_reads_;
+
+  /// What the clock step knows of a heater that asked for it, per device and boot; nothing is persisted.
+  struct ClockSyncState {
+    std::optional<uint32_t>
+        next_check_ms;         ///< The hub's millisecond counter when the next check is due; empty: due now.
+    bool no_clock{false};      ///< The heater answered the clock read as one without the register.
+    bool write_failed{false};  ///< A write did not hold: no further clock frame in this boot.
+  };
+
+  /// The heaters that asked for their clock. A heater without an entry is never sent a clock frame.
+  std::map<std::string, ClockSyncState> clock_sync_;
+
+  /// What a read of the clock register came to.
+  enum class ClockRead : uint8_t {
+    DECODED,    ///< Eight value bytes, which the heater gave as its own.
+    NO_CLOCK,   ///< The heater does not hold the register: no value bytes, another length, or a copy of the reply
+                ///< before.
+    NO_ANSWER,  ///< No usable answer, or one that cannot be told from a copy: nothing is decided.
+  };
+
+  /// @brief The hub's local time from HeaterControllerHub::wall_clock, if it is a date and time the clock rules can
+  /// use (heater_clock_is_valid()).
+  /// @details A time outside that range (a year past HEATER_CLOCK_YEAR_MAX, a leap second) counts as no time: the
+  ///          distance of two clocks is defined only for valid clocks, so such a time would make every heater look in
+  ///          step, and the encoder would refuse to write it.
+  /// @return The time, or nothing while there is no time source or no usable time.
+  [[nodiscard]] std::optional<HeaterClock> hub_time_() const;
+
+  /// @brief Read register 0x010F and decode it.
+  /// @param device_id Target device ID.
+  /// @param max_tries Transmit-attempt cap.
+  /// @param judging JUDGED for the check (the answer must pass the rule of ADR 0104), READ_BACK for the read of a clock
+  ///        that was just written.
+  /// @param[out] clock The decoded clock when DECODED is returned.
+  /// @return What the read came to.
+  ClockRead read_heater_clock_(const std::string &device_id, uint8_t max_tries, ReadJudging judging,
+                               DecodedHeaterClock &clock);
+
+  /// @brief Write the hub's time to a heater whose clock is off, read it back and log the outcome.
+  /// @param device_id Target device ID.
+  /// @param state The heater's clock state; receives the next check, or the stop after a write that did not hold.
+  /// @param before The heater's clock as it was read.
+  void set_heater_clock_(const std::string &device_id, ClockSyncState &state, const DecodedHeaterClock &before);
 
   /// @brief Read back the register a write changed.
   ///

@@ -101,6 +101,14 @@ enum class DeviceFeature : uint8_t {
   /// \todo Experimental except on the Thermor Allure 3 G (issue #285): which other dryers have the display is
   ///       unknown; a dryer without the registers shows no state, since it answers empty or with the previous reply.
   WEATHER_DISPLAY,
+  /// A register heater with a wall clock in register 0x010F (proto_heater_clock.h) that its weekly programme runs on.
+  /// Gates the climate entry's `sync_clock:` key, with which the hub keeps that clock in step with the hub's time
+  /// source (ADR 0144). The capability says which kinds may ask for it; whether one heater holds the register is
+  /// decided by the read.
+  /// \todo Experimental: the register is read on Atlantic Adelis towel dryers (issues #202 and #285) and a Sauter Hekla
+  ///       (issue #222) and written by a vendor bridge (issue #285), but no write by the hub has been confirmed on a
+  ///       heater, and whether the plain radiators hold the register is unknown.
+  HEATER_CLOCK,
   /// A heater that counts the energy it has used, in whole kilowatt-hours, in register 0x0116
   /// (proto_heating.h). Gates the climate entry's `energy:` sensor.
   /// \todo Experimental except on the Sauter Tahual (PR #238), Hekla (issue #222) and Alutu (issue #262): compare

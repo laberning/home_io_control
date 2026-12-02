@@ -1,0 +1,19 @@
+# expect-error: sync_clock needs a heater with a clock: set io_device_type: electrical_heater and io_subtype: 1
+# covers: climate._validate_sync_clock
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v2.yaml
+
+time:
+  - platform: sntp
+    id: house_time
+    timezone: Europe/Berlin
+
+home_io_control:
+  time_id: house_time
+
+climate:
+  - platform: home_io_control
+    name: "Heater"
+    io_device_id: "4D5E6F"
+    sync_clock: true

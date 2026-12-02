@@ -2378,7 +2378,7 @@ def device_features_fall_back_like_the_cpp_lookup():
         assert v.device_features(t[binary_kind]) == frozenset(), binary_kind
         assert "EXTENDED_POSITION_FRAME" not in v.device_features(t[binary_kind], 1), binary_kind
     assert v.device_features(t["light"], 1) == {"LEVELS"}
-    assert v.device_features(t["electrical_heater"], 1) == {"WINDOW_COMPANIONS", "OCCUPANCY", "ENERGY_METER"}
+    assert v.device_features(t["electrical_heater"], 1) == {"WINDOW_COMPANIONS", "OCCUPANCY", "ENERGY_METER", "HEATER_CLOCK"}
     assert v.device_features(t["electrical_heater"], 0) == {"REPORTS_HEATING_LEVEL"}
     assert v.device_features(0x14) == frozenset(), "a raw type with no name has no capabilities"
     assert v.device_features(0x14, 58) == {"MAIN_PARAMETER_ONLY"}
@@ -2431,7 +2431,7 @@ def a_model_row_is_offered_only_by_its_kind_and_replaces_its_word():
     assert v.device_models(t["roller_shutter"]) == []
     assert v.device_models(0x14, 1) == [], "a raw type with no name has no models"
     assert "WINDOW_COMPANIONS" not in v.device_features(t["electrical_heater"], 1, towel)
-    assert v.device_features(t["electrical_heater"], 1) == {"WINDOW_COMPANIONS", "OCCUPANCY", "ENERGY_METER"}, "no model: the radiator"
+    assert v.device_features(t["electrical_heater"], 1) == {"WINDOW_COMPANIONS", "OCCUPANCY", "ENERGY_METER", "HEATER_CLOCK"}, "no model: the radiator"
     assert v.device_features(t["roller_shutter"], 0, towel) == v.device_features(t["roller_shutter"])
     assert not v.kind_is_experimental(t["electrical_heater"], 1)
     assert p.config_model({"io_model": "towel_dryer"}) == towel
@@ -3193,6 +3193,68 @@ def a_generated_entity_without_an_mqtt_part_or_first_state_is_reported_by_kind_a
 
 # =============================================================================================
 # Fixture cases
+@case()
+def sync_clock_is_accepted_on_a_register_heater_kind_and_false_everywhere():
+    """`sync_clock: true` passes on a radiator, a towel dryer and a heater with a light (the HEATER_CLOCK capability of
+    their rows); it is refused on a plain heater, a pilot-wire interface, a heat pump, another device and an entry
+    with no declared kind, with a message that names the key and the kind to declare. `sync_clock: false`, and an
+    entry without the key, pass on every kind and are returned untouched. (The fixtures reach the same rejections
+    through `esphome config`.)"""
+    from esphome.components.home_io_control import climate as c
+    from esphome.components.home_io_control import hub_validators as v
+
+    heater = v.DEVICE_TYPE_OPTIONS["electrical_heater"]
+    radiator = {"io_device_type": heater, "io_subtype": 1}
+    dryer = {**radiator, "io_model": "towel_dryer"}
+    with_light = {**radiator, "io_model": "heater_with_light"}
+    plain = {"io_device_type": heater, "io_subtype": 0}
+    pilot_wire = {**plain, "io_model": "pilot_wire_interface"}
+    pump = {"io_device_type": v.DEVICE_TYPE_OPTIONS["heat_pump"]}
+    water = {"io_device_type": v.DEVICE_TYPE_OPTIONS["domestic_hot_water"]}
+
+    for kind in (radiator, dryer, with_light):
+        cfg = {**kind, "sync_clock": True}
+        assert c._validate_sync_clock(cfg) is cfg, kind
+    for kind in (radiator, dryer, with_light, plain, pilot_wire, pump, water, {}):
+        for cfg in ({**kind, "sync_clock": False}, dict(kind)):
+            assert c._validate_sync_clock(cfg) is cfg, (kind, cfg)
+    for kind in (plain, pilot_wire, pump, water, {}):
+        expect_invalid(
+            c._validate_sync_clock,
+            {**kind, "sync_clock": True},
+            "sync_clock needs a heater with a clock: set io_device_type: electrical_heater and io_subtype: 1",
+        )
+
+
+@case()
+def the_time_source_and_the_clock_opt_in_generate_their_calls_only_where_declared():
+    """With `time_id:` on the hub and `sync_clock: true` on one climate entry, the generated code hands the time source to
+    the hub (`set_time_source(...)`) and sets the opt-in on that one entity (`set_sync_clock(true)`, once, although the
+    configuration has other climate entries); the same configuration without the `time:` entry, `time_id:` and
+    `sync_clock:` generates neither call."""
+    import re
+    import tempfile
+
+    from esphome import yaml_util
+
+    config = yaml_util.load_yaml(REPO / "config" / "tests" / "test-esp32-esp-idf.yaml")
+    assert len(config["climate"]) > 1, "the configuration has climate entries without the key"
+    assert sum(1 for entry in config["climate"] if entry.get("sync_clock")) == 1
+    with tempfile.TemporaryDirectory() as workdir:
+        main_cpp = generated_main_cpp(config, workdir)
+    assert re.search(r"\bset_time_source\(test_time\);", main_cpp), "the time source is not handed to the hub"
+    assert len(re.findall(r"\bset_sync_clock\(true\);", main_cpp)) == 1, "exactly one entity asks for its clock"
+
+    config = yaml_util.load_yaml(REPO / "config" / "tests" / "test-esp32-esp-idf.yaml")
+    config.pop("time")
+    config["home_io_control"].pop("time_id")
+    for entry in config["climate"]:
+        entry.pop("sync_clock", None)
+    with tempfile.TemporaryDirectory() as workdir:
+        main_cpp = generated_main_cpp(config, workdir)
+    assert "set_time_source" not in main_cpp and "set_sync_clock" not in main_cpp, "no time source, no calls"
+
+
 # =============================================================================================
 
 

@@ -75,6 +75,10 @@ home_io_control:
   [Scan Paired Devices](../scan-paired-devices.md).
 - `discover_and_pair_button` (Optional, default: `false`): Adds a "Discover & Pair" button entity that starts discovery and pairing, plus its companion "Last Pairing Result" diagnostic sensor. See
   [Discover & Pair](../pairing.md#discover--pair).
+- `time_id` (Optional): The `time:` entry (`homeassistant`, `sntp`, ...) that gives the hub the local time of day. Only a
+  climate entry with `sync_clock: true` uses it, to set its heater's clock (experimental); without `time_id:` the hub
+  has no time source and `sync_clock: true` is refused. Set `timezone:` on the `time:` entry: the heater is given that
+  local time. See [Setting the clock of a heater](climate.md#setting-the-clock-of-a-heater).
 - `diagnostic_probes` (Optional, default: `false`): Enables the `probe_device`/`probe_sweep` actions for sending opcodes this project hasn't fully decoded yet. See
   [Diagnostic probes](../diagnostic-probes.md#calling-the-actions).
 - `on_action_result` (Optional, [Automation](https://esphome.io/automations/actions.html)): Runs for every result of a hub action, with or without `api:`. Variables: `data`, `action`, `device_id`, `success`. See

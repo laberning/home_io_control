@@ -76,6 +76,10 @@ The keys every entity platform shares (`name`, `io_device_id`, `io_device_type`,
   below.
 - `weather_condition` (Optional): A select for the icon of that display. Accepted on the same kind. See the same
   section.
+- `sync_clock` (Optional, default: `false`): Have the hub set the heater's clock from the time source named by
+  `time_id:` on `home_io_control:`. Experimental: no write by the hub has been confirmed on a heater. Accepted on a
+  radiator, `io_model: towel_dryer` and `io_model: heater_with_light`, and needs `time_id:` on the hub. See
+  [Setting the clock of a heater](#setting-the-clock-of-a-heater).
 - `night_light` (Optional): A light entity for the heater's night light. Accepted on
   `io_model: heater_with_light` only. See the section "Heaters with a night light" below.
 - `min_temperature`, `max_temperature` (Optional): The range a thermostat encodes its temperature
@@ -152,8 +156,8 @@ at a later poll:
 
 | Heater kind | One poll reads | The first poll also reads |
 |---|---|---|
-| Radiator with a setpoint | Five registers: room temperature, setpoint, mode, regulator state, window sensor. While its program runs, also the temperature in force. Then the open-window-detection setting, and with `io_model: heater_with_light` the light's state and brightness; a read of these that gets no answer leaves the entity as it was and is asked again at the next poll. With an `occupancy_detection:`, `occupancy:` or `energy:` block, one more register each, read after these on the same terms | The maximum setpoint, and for the declaration check the model name and the towel dryer's mode register |
-| Towel dryer | Five registers: room temperature, setpoint, mode, temporary state, working rate. While its program runs with no boost or drying, also the temperature in force. Then one status read, which names the level the dryer applies, in every mode and whether or not a `heating_level:` sensor is configured. With a `central_heating_mode:` sensor or `central_heating_mode_switch:` switch (which share one register), `occupancy:`, `energy:`, `boost_duration:` or `drying_duration:` sensor, or a `boost_duration_setting:` or `drying_duration_setting:` number, one more register each (the sensor and the number of one duration share it), or a `weather_min_temperature:`, `weather_max_temperature:` or `weather_condition:` entity, one more register each, read before the status read; with `remaining_time:`, one more register while a boost or drying run is on | The maximum setpoint and the model name |
+| Radiator with a setpoint | Five registers: room temperature, setpoint, mode, regulator state, window sensor. While its program runs, also the temperature in force. Then the open-window-detection setting, and with `io_model: heater_with_light` the light's state and brightness; a read of these that gets no answer leaves the entity as it was and is asked again at the next poll. With an `occupancy_detection:`, `occupancy:` or `energy:` block, one more register each, read after these on the same terms. With `sync_clock: true`, at most once an hour, the clock register (see [Setting the clock of a heater](#setting-the-clock-of-a-heater)) | The maximum setpoint, and for the declaration check the model name and the towel dryer's mode register |
+| Towel dryer | Five registers: room temperature, setpoint, mode, temporary state, working rate. While its program runs with no boost or drying, also the temperature in force. Then one status read, which names the level the dryer applies, in every mode and whether or not a `heating_level:` sensor is configured. With a `central_heating_mode:` sensor or `central_heating_mode_switch:` switch (which share one register), `occupancy:`, `energy:`, `boost_duration:` or `drying_duration:` sensor, or a `boost_duration_setting:` or `drying_duration_setting:` number, one more register each (the sensor and the number of one duration share it), or a `weather_min_temperature:`, `weather_max_temperature:` or `weather_condition:` entity, one more register each, read before the status read; with `remaining_time:`, one more register while a boost or drying run is on. With `sync_clock: true`, at most once an hour, the clock register (see [Setting the clock of a heater](#setting-the-clock-of-a-heater)) | The maximum setpoint and the model name |
 | Plain electrical heater | One status read | |
 | Pilot-wire interface | Nothing: the hub sends it commands only, and `status_poll_interval` has no effect | |
 | Thermostat, heat pump | One status read | |
@@ -202,6 +206,7 @@ generated as for the other platforms.
 | Energy sensor | An entry with an `energy:` block | See the section "Energy sensor" below |
 | Remaining time, boost duration and drying duration sensors | An entry with a `remaining_time:`, `boost_duration:` or `drying_duration:` block | Experimental. See the section "Boost and drying times" below |
 | Boost duration and drying duration numbers | An entry with a `boost_duration_setting:` or `drying_duration_setting:` block | Experimental. See the section "Setting the durations" below |
+| (none: the clock is set in the background) | An entry with `sync_clock: true` | Experimental. The hub reads and, when it is off, sets the heater's clock. See [Setting the clock of a heater](#setting-the-clock-of-a-heater) |
 | Weather minimum and maximum numbers, weather icon select | An entry with a `weather_min_temperature:`, `weather_max_temperature:` or `weather_condition:` block | Experimental except on a Thermor Allure 3 G. See the section "Weather display of a towel dryer" below |
 
 A towel dryer has no window function, so it gets neither window entity. A heater declared without
@@ -672,6 +677,68 @@ of issue #285 used on an Allure 3 G; the rows marked as a suggestion are not tes
 The options `sun_cloud_rain`, `sun_cloud_snow`, `sun_cloud_lightning` and `frost` have no condition in the table; use
 them where they suit your forecast. Choose `none` to hide the weather block.
 
+## Setting the clock of a heater
+
+> [!NOTE]
+> Experimental. The clock register is read on Atlantic Adelis towel dryers and a Sauter Hekla
+> ([issue #202](https://github.com/laberning/home_io_control/issues/202),
+> [issue #222](https://github.com/laberning/home_io_control/issues/222)), and a vendor bridge's write of it is
+> reported on a Thermor Allure 3 G ([issue #285](https://github.com/laberning/home_io_control/issues/285)). No write
+> by the hub has been confirmed on a heater yet. Please report what the log says and whether the heater's display
+> followed.
+
+Atlantic-group heaters keep their own clock, and their weekly programme runs on it. The vendor's bridge sets that
+clock; a heater that is paired with the hub alone is never given the time, so its programme can switch at the wrong
+hours. With `sync_clock: true` on a heater's `climate:` entry and a `time:` entry on the hub, the hub sets the clock
+of that heater to the local time of the `time:` entry:
+
+```yaml
+time:
+  - platform: homeassistant
+    id: house_time
+    timezone: Europe/Berlin
+
+home_io_control:
+  time_id: house_time
+  # ... the rest of the hub's configuration
+
+climate:
+  - platform: home_io_control
+    name: "Towel Dryer"
+    io_device_id: "4D5E6F"
+    io_device_type: electrical_heater
+    io_subtype: 1
+    io_model: towel_dryer
+    sync_clock: true
+```
+
+> [!WARNING]
+> The heater gets the local time of the `time:` entry, so its `timezone:` decides what the heater shows and when its
+> programme switches. Set `timezone:` explicitly. When it is missing, ESPHome takes the time zone of the machine that
+> builds the firmware, which on a build container is often UTC, and every heater would be set one or two hours wrong.
+
+`sync_clock:` is accepted on a radiator, `io_model: towel_dryer` and `io_model: heater_with_light`; it needs
+`time_id:` on `home_io_control:`, and the configuration is refused without it. A heater without the key is never
+read or written for its clock, whatever the hub has.
+
+The hub does this at the heater's poll, once every register of the poll was answered, and only while the time source
+has a valid time:
+
+1. It reads the clock register `0x010F`. A heater that answers without a value, with another length than eight bytes,
+   or with a copy of the register read before it does not hold the register: the log says once at INFO that the heater
+   has no clock, and the hub leaves it alone until the next boot.
+2. A clock within a minute of the hub's time, with the weekday that belongs to its date, is left alone (a DEBUG line
+   shows both times). The next read is an hour later, so a change between summer and winter time is found within
+   the hour.
+3. Any other clock, one that was never set included, is written with the hub's local time, then read back. A read-back
+   within ten seconds of the hub's time logs at INFO that the clock was set, with the old and the new time.
+4. A write the heater does not acknowledge, or a read-back that is still off or silent, logs one warning that names the
+   heater and both times, and the hub sends that heater no further clock write until the next boot.
+
+The write does not start the short poll that a setting write does. A vendor bridge that is still running sets the same
+register and may overwrite the hub's value; the hub's next hourly read finds that and sets it again. There is no
+entity and no `heating_control` function for the clock, and a water heater's clock is not covered.
+
 ## Setpoint range of a radiator or towel dryer
 
 The setpoint goes on the wire as a **16-bit little-endian value in tenths of a degree**
@@ -735,7 +802,7 @@ device log.
 | `set_drying_duration` | whole minutes, `1`–`120` | Sets a towel dryer's drying duration (register `0x013D`) the same way. Experimental. |
 | `set_central_heating_mode` | `on` \| `off` | Switches a mixed towel dryer's central-heating mode on or off (register `0x0153`). Experimental: no dryer has been written this register. See [Central-heating mode sensor and switch](#central-heating-mode-sensor-and-switch). |
 | `read_window_open` | *(ignored)* | Reads the heater's window sensor (register `0x010E`) and reports `window open` or `window closed` in the result `message`. |
-| `read_setpoint_block` | *(ignored)* | Reads register `0x0130` (the comfort/eco/auto setpoint block). The payload is a `0x60` **read**; the device's clock register is `0x010F` and this component never writes it. Provided for protocol exploration; the ACK payload is logged at DEBUG. |
+| `read_setpoint_block` | *(ignored)* | Reads register `0x0130` (the comfort/eco/auto setpoint block). The payload is a `0x60` **read**; the device's clock register is `0x010F`, which the hub writes only for a heater with `sync_clock: true` (see [Setting the clock of a heater](#setting-the-clock-of-a-heater)). Provided for protocol exploration; the ACK payload is logged at DEBUG. |
 
 ```yaml
 action: esphome.hioc_heltec_v2_heating_control

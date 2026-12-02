@@ -67,6 +67,7 @@ const std::map<std::string, Kind> PUBLIC_MEMBERS = {
     {"set_tx_power", Kind::CONFIGURE},
     {"set_pa_pin", Kind::CONFIGURE},
     {"set_uart_parent", Kind::CONFIGURE},
+    {"set_time_source", Kind::CONFIGURE},
     {"set_tx_power_dbm", Kind::CONFIGURE},
     {"set_bridle_trace", Kind::CONFIGURE},
     {"set_bridle_band", Kind::CONFIGURE},
@@ -95,6 +96,7 @@ const std::map<std::string, Kind> PUBLIC_MEMBERS = {
     {"set_device_reading_poll_interval", Kind::CONFIGURE},
     {"set_device_temperature_range", Kind::CONFIGURE},
     {"enable_device_reading", Kind::CONFIGURE},
+    {"enable_clock_sync", Kind::CONFIGURE},
     {"add_heater_write_report_callback", Kind::CONFIGURE},
     {"add_event_listener", Kind::CONFIGURE},
     // --- Read what the hub holds ---

@@ -653,6 +653,26 @@ TEST(PlatformClimate, DeclaredReadingEntitiesAskTheHubToReadTheirReadings) {
   EXPECT_TRUE(not_asked.device_readings.empty()) << "no entity, no extra read";
 }
 
+TEST(PlatformClimate, AnEntityThatAsksForItsClockAsksTheHubOnceAtSetupAndSendsNothing) {
+  MockHubClimate asked;
+  IOHomeClimate with_clock = make_thermostat(asked);
+  with_clock.set_sync_clock(true);
+  with_clock.setup();
+  EXPECT_EQ(asked.clock_syncs, (std::vector<std::string>{"ABC123"}));
+  EXPECT_TRUE(asked.heater_writes.empty()) << "asking is not a write: the port's call sends nothing";
+
+  MockHubClimate not_asked;
+  IOHomeClimate without_clock = make_thermostat(not_asked);
+  without_clock.setup();
+  EXPECT_TRUE(not_asked.clock_syncs.empty()) << "no sync_clock, no ask";
+
+  MockHubClimate declined;
+  IOHomeClimate declined_clock = make_thermostat(declined);
+  declined_clock.set_sync_clock(false);
+  declined_clock.setup();
+  EXPECT_TRUE(declined.clock_syncs.empty());
+}
+
 TEST(PlatformClimate, ObservedAliasAndTemperatureDrivePresetAndTargetNotTheCommandedMode) {
   MockHubClimate hub;
   IOHomeClimate entity = make_thermostat(hub);

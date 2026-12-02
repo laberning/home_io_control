@@ -1,0 +1,102 @@
+#pragma once
+
+/// @file proto_heater_clock.h
+/// @brief A register heater's clock: register 0x010F, its eight value bytes, the weekday and the distance of two
+/// clocks.
+/// @ingroup hioc_protocol
+///
+/// An Atlantic-group heater keeps a wall clock that its weekly programme runs on. Register 0x010F holds it as eight
+/// binary bytes (second, minute, hour, day of the month, weekday, month, year low byte, year high byte), in the local
+/// time of the house, and the weekday counts from Monday = 0. The clock is seven fields, not one number, so it is not a
+/// row of the register table (proto_heating.h); this module owns its layout, the write payload and the arithmetic on
+/// two clocks. It is pure: no device record, no radio and no time source. The hub's own wall clock is a HeaterClock
+/// that the time source hands over; the decisions about when to read or set it are in decisions_clock.h (ADR 0144).
+///
+/// Evidence: the eight bytes of the register read on two Atlantic Adelis towel dryers (corpus captures
+/// `atlantic_adelis_probe_register_01_sweep` and `atlantic_adelis_probe_register_01_sweep_drying`) and a Sauter Hekla
+/// (issue #222); a vendor bridge's write of the register when a Thermor Allure 3 G started (issue #285).
+
+#include "proto_private_registers.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+
+namespace esphome {
+namespace home_io_control {
+
+/// @brief Low byte of the clock register (0x010F); the high byte is the heater family's HEATING_REGISTER_HIGH_BYTE.
+constexpr uint8_t HEATER_CLOCK_REGISTER = 0x0F;
+
+/// @brief Number of value bytes the register holds: second, minute, hour, day, weekday, month, year (two bytes).
+constexpr size_t HEATER_CLOCK_VALUE_SIZE = 8;
+
+/// @brief Length of a clock write payload: the four-byte request header and the eight value bytes.
+constexpr size_t HEATER_CLOCK_PAYLOAD_SIZE = PRIVATE_REGISTER_HEADER_SIZE + HEATER_CLOCK_VALUE_SIZE;
+
+/// @brief The first and last year the hub treats as a plausible clock. The hub's own limits, not the heater's: they
+/// keep a never-set clock (which may read year 0, or the year of a factory date) from being compared as if it were
+/// real.
+constexpr uint16_t HEATER_CLOCK_YEAR_MIN = 2000;
+constexpr uint16_t HEATER_CLOCK_YEAR_MAX = 2099;
+
+/// @brief A date and time to the second, as one clock shows it. No time zone and no epoch: the fields are what a
+/// person reads off the display.
+struct HeaterClock {
+  uint16_t year{0};   ///< Four-digit year.
+  uint8_t month{0};   ///< 1 (January) to 12.
+  uint8_t day{0};     ///< Day of the month, 1 to 31.
+  uint8_t hour{0};    ///< 0 to 23.
+  uint8_t minute{0};  ///< 0 to 59.
+  uint8_t second{0};  ///< 0 to 59.
+};
+
+/// @brief What the eight value bytes of register 0x010F spell.
+struct DecodedHeaterClock {
+  HeaterClock clock;         ///< The date and time fields as read, whether or not they are a real date and time.
+  uint8_t weekday_byte{0};   ///< The weekday byte as read (Monday = 0 on a clock that was set).
+  bool fields_valid{false};  ///< The fields are a real date and time (heater_clock_is_valid()).
+};
+
+/// @brief Is this a real date and time: year in the hub's plausible range, month 1 to 12, a day the month has, hour,
+/// minute and second in range.
+/// @param clock The fields.
+/// @return true when every field is in range.
+[[nodiscard]] bool heater_clock_is_valid(const HeaterClock &clock);
+
+/// @brief The weekday of a date, counted from Monday = 0 (Sunday = 6), the way the register counts it.
+/// @details Worked out from the date alone, so it does not depend on how a time source numbers its days. Proleptic
+///          Gregorian calendar.
+/// @param clock A valid clock; the time of day is ignored.
+/// @return 0 (Monday) to 6 (Sunday); 0 for a clock that is not valid.
+[[nodiscard]] uint8_t heater_clock_weekday(const HeaterClock &clock);
+
+/// @brief Encode the write of the clock: `0C 61 01 0F` and the eight value bytes.
+/// @details The weekday byte is worked out from the date (heater_clock_weekday()), so a payload never carries a weekday
+///          that disagrees with its date. Refuses a clock that is not valid.
+/// @param clock The date and time to set.
+/// @param out Output buffer of HEATER_CLOCK_PAYLOAD_SIZE bytes.
+/// @return HEATER_CLOCK_PAYLOAD_SIZE, or 0 (nothing written) when a field is out of range.
+size_t encode_heater_clock_write(const HeaterClock &clock, uint8_t out[HEATER_CLOCK_PAYLOAD_SIZE]);
+
+/// @brief Decode the value bytes of a read of register 0x010F.
+/// @param value The value bytes of the reply, after the four-byte echo.
+/// @return The fields and the weekday byte; nullopt when there are not exactly HEATER_CLOCK_VALUE_SIZE bytes.
+[[nodiscard]] std::optional<DecodedHeaterClock> decode_heater_clock(std::span<const uint8_t> value);
+
+/// @brief How far apart two clocks are, in seconds, by the arithmetic of their fields alone (no time zone, no epoch).
+/// @details Right across midnight, a month end and a year end. Both clocks must be valid.
+/// @param a One clock.
+/// @param b The other clock.
+/// @return The absolute distance in seconds; 0 when either clock is not valid.
+[[nodiscard]] uint32_t heater_clock_seconds_apart(const HeaterClock &a, const HeaterClock &b);
+
+/// @brief A clock as text for a log line, `2026-11-29 09:10:01`.
+/// @param clock The fields; a field out of range is printed as it is.
+/// @return The text.
+[[nodiscard]] std::string format_heater_clock(const HeaterClock &clock);
+
+}  // namespace home_io_control
+}  // namespace esphome

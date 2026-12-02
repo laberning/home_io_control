@@ -176,6 +176,9 @@ void IOHomeClimate::setup() {
   for (const DeviceReading reading : this->device_readings_)
     this->heating_port_->enable_device_reading(this->device_id_, reading);
 
+  if (this->sync_clock_)
+    this->heating_port_->enable_clock_sync(this->device_id_);
+
   // Custom presets are registered on the entity and referenced by the traits; IO's program mode,
   // the comfort offsets and the secured level have no standard preset.
   if (const HeatingProfile *profile = this->profile_(); profile != nullptr) {

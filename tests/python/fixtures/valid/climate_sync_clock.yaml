@@ -1,0 +1,27 @@
+# expect: valid
+# A towel dryer asks for its clock to be set from the hub's time source; `sync_clock: false` is accepted on any entry.
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+time:
+  - platform: sntp
+    id: house_time
+    timezone: Europe/Berlin
+
+home_io_control:
+  time_id: house_time
+
+climate:
+  - platform: home_io_control
+    name: "Towel Dryer"
+    io_device_id: "4D5E6F"
+    io_device_type: electrical_heater
+    io_subtype: 1
+    io_model: towel_dryer
+    sync_clock: true
+  - platform: home_io_control
+    name: "Plain Heater"
+    io_device_id: "4D5E70"
+    io_device_type: electrical_heater
+    sync_clock: false

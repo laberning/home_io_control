@@ -29,6 +29,7 @@ from esphome.const import (
 )
 
 from . import home_io_control_ns
+from .hub_names import CONF_SYNC_CLOCK
 from .hub_validators import INSTANT_LIGHT_TRANSITION, inherit_device_into_nested
 from .platform_common import (
     CLIMATE_PLATFORM,
@@ -72,6 +73,22 @@ def _validate_night_light(config):
         "night_light needs a heater with a night light: set io_device_type: electrical_heater, "
         "io_subtype: 1 and io_model: heater_with_light",
         path=[CONF_NIGHT_LIGHT],
+    )
+
+
+def _validate_sync_clock(config):
+    """Accept `sync_clock: true` only on a heater kind with a clock (the HEATER_CLOCK capability of its row).
+
+    Like `night_light:`, the key is also rejected when no io_device_type is declared: a clock would otherwise
+    be written to a device nothing says has one. `sync_clock: false` is accepted everywhere. That the hub has a
+    time source (`time_id:`) is a check of the whole YAML (final_validation.py).
+    """
+    if not config.get(CONF_SYNC_CLOCK) or declared_has_feature(config, "HEATER_CLOCK"):
+        return config
+    raise cv.Invalid(
+        "sync_clock needs a heater with a clock: set io_device_type: electrical_heater and io_subtype: 1 "
+        "(a radiator, io_model: towel_dryer or io_model: heater_with_light)",
+        path=[CONF_SYNC_CLOCK],
     )
 
 
@@ -128,6 +145,8 @@ CONFIG_SCHEMA = cv.All(
         {
             cv.Optional(CONF_MIN_TEMPERATURE): cv.temperature,
             cv.Optional(CONF_MAX_TEMPERATURE): cv.temperature,
+            # Experimental: the hub sets the heater's clock from the `time:` entry its `time_id:` names (ADR 0144).
+            cv.Optional(CONF_SYNC_CLOCK, default=False): cv.boolean,
             # A dimmable light; its IDs are declared by the schema's own GenerateIDs.
             cv.Optional(CONF_NIGHT_LIGHT): light.light_schema(
                 IOHomeHeaterNightLight, light.LightType.BRIGHTNESS_ONLY
@@ -145,6 +164,7 @@ CONFIG_SCHEMA = cv.All(
     _validate_temperature_range,
     validate_device_model,
     _validate_night_light,
+    _validate_sync_clock,
     functools.partial(validate_reading_keys, platform=CLIMATE_PLATFORM),
     warn_if_experimental_kind,
     _inject_companion_ids,
@@ -167,6 +187,9 @@ async def to_code(config):
                 config.get(CONF_MAX_TEMPERATURE, DEFAULT_TEMPERATURE_RANGE_C[1]),
             )
         )
+
+    if config[CONF_SYNC_CLOCK]:
+        cg.add(var.set_sync_clock(True))
 
     await reading_companions_to_code(config, parent, CLIMATE_PLATFORM)
     await reading_keys_to_code(var, parent, config, CLIMATE_PLATFORM)

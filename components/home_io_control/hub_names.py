@@ -129,6 +129,10 @@ CONF_LIGHT_GAMMA_TABLE_ID = "light_gamma_table_id"
 # dropped at runtime).
 CONF_ENROLL_BUTTON_ID = "_enroll_button_id"
 CONF_DIAGNOSTIC_PROBES = "diagnostic_probes"
+# The `time:` entry the hub reads the local time from, and the climate key that asks for a heater's clock to be set
+# from it (ADR 0144).
+CONF_TIME_ID = "time_id"
+CONF_SYNC_CLOCK = "sync_clock"
 CONF_LR1121_FIRMWARE_UPDATE = "lr1121_firmware_update"
 CONF_LR1121_BOOTLOADER = "bootloader"
 CONF_CHECKSUM_MD5 = "checksum_md5"

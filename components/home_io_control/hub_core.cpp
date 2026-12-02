@@ -501,6 +501,7 @@ HeaterControllerHub IOHomeControlComponent::make_heater_controller_hub_() {
       return;
     this->schedule_background_poll_backoff_(device_id, auth_like);
   };
+  hub.wall_clock = [this]() { return this->time_source_ ? this->time_source_() : std::optional<HeaterClock>{}; };
   hub.set_timeout_by_id = [this](uint32_t id, uint32_t delay_ms, std::function<void()> callback) {
     this->set_timeout(id, delay_ms, std::move(callback));
   };

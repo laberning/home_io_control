@@ -108,7 +108,8 @@ rather than everyday values, which is why they are disabled by default.
 - **Last Contact** (seconds): time since the last frame from the device. It is an age, not a
   timestamp: it resets to about 0 on every frame, including replies to the hub's own polls, and
   counts up while the device is quiet, republished once a minute so it keeps advancing in Home
-  Assistant between frames. The hub has no wall-clock source, which is why this is not a
+  Assistant between frames. It is an age because the hub takes no time of day from its
+  own clock (an optional `time:` entry is read only to set a heater's clock), so this is not a
   `timestamp`-class sensor. Unavailable until the first frame. A status frame the device sends to
   another controller counts as a frame from the device, and so does its signal strength. Where a
   second two-way controller shares the device, Last Contact and RSSI follow the device's real

@@ -95,7 +95,7 @@ const std::vector<ExpectedRow> EXPECTED_ROWS = {
      feature::WATER_HEATER | feature::HOT_WATER_TARGET_20_62 | feature::HOT_WATER_BOOST_FP16 |
          feature::HOT_WATER_AWAY_FP16 | feature::HOT_WATER_REGISTERS_CALYPSO | feature::HOT_WATER_OPERATING_MODE_WORD},
     {DeviceType::ELECTRICAL_HEATER, 0, feature::REPORTS_HEATING_LEVEL},
-    {DeviceType::ELECTRICAL_HEATER, 1, WIN | feature::OCCUPANCY | feature::ENERGY_METER},
+    {DeviceType::ELECTRICAL_HEATER, 1, WIN | feature::OCCUPANCY | feature::ENERGY_METER | feature::HEATER_CLOCK},
     {DeviceType::HEAT_RECOVERY_VENTILATION, 0, DeviceFeatures{}},
     {DeviceType::CENTRAL_HOUSE_CONTROL, 0, DeviceFeatures{}},
     {DeviceType::TEST_AND_EVALUATION, 0, DeviceFeatures{}},

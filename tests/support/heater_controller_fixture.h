@@ -13,6 +13,7 @@
 ///   - `status_read` records the request and answers with a configured result; it decodes nothing, except that a
 ///     configured `status_reply_level` is stored as the heating level the status decoder would store.
 ///   - `poll_backoff` records the call and moves the real StatusPollPolicy onto its retry ladder, as the hub does.
+///   - `wall_clock` returns `wall_clock_now`, which is empty (no valid time) until a test sets it.
 ///   - the timer and the queued status request are recorded.
 /// A test needs no hub object.
 
@@ -31,6 +32,7 @@
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -67,8 +69,11 @@ struct RecordedTimer {
 /// Hub-free host for a HeaterController; see the file comment.
 class HeaterControllerFixture {
  public:
-  HeaterControllerFixture()
-      : radio_ptr(&radio),
+  /// @param with_time_source False: the hub has no time source at all, so the controller's `wall_clock` is empty (a
+  ///        hub without `time_id:`); true: it is a function that answers `wall_clock_now`.
+  explicit HeaterControllerFixture(bool with_time_source = true)
+      : with_time_source_(with_time_source),
+        radio_ptr(&radio),
         engine(&radio_ptr, node_id, system_key, &tuning),
         controller(node_id, &initialized, &radio_ptr, registry, poll_policy, engine, make_hub()) {}
 
@@ -107,6 +112,7 @@ class HeaterControllerFixture {
   void queue_register_ack(const std::vector<uint8_t> &payload) { queue_reply(CMD_WRITE_PRIVATE_ACK, payload); }
 
   // Declaration order is initialisation order: the engine needs the radio pointer, the controller needs both.
+  const bool with_time_source_;  ///< Read by make_hub(), which the controller's initialiser calls.
   MockRadio radio;
   RadioDriver *radio_ptr;
   TuningConfig tuning{};
@@ -124,6 +130,8 @@ class HeaterControllerFixture {
   /// The heating level the device's reply to a status read carries, stored on its record as the hub's status
   /// decoder does; -1 (the default): the read gets no level, and the record is left as it was.
   int16_t status_reply_level{-1};
+  /// The hub's local time as the time source gives it; empty: the source has no valid time.
+  std::optional<HeaterClock> wall_clock_now;
   std::vector<RecordedExecute> executes;
   std::vector<RecordedStatusRead> status_reads;
   std::vector<RecordedTimer> timers;
@@ -160,6 +168,8 @@ class HeaterControllerFixture {
       backoffs.emplace_back(device_id, auth_like);
       poll_policy.on_exchange_failed(device_id, auth_like, esphome::millis(), false);
     };
+    if (with_time_source_)
+      hub.wall_clock = [this]() { return wall_clock_now; };
     hub.set_timeout_by_id = [this](uint32_t id, uint32_t delay_ms, std::function<void()> callback) {
       timers.push_back({id, delay_ms, std::move(callback)});
     };
