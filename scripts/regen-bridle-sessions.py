@@ -52,8 +52,8 @@ SESSIONS = (
     (
         "bridle_868_exchange_long_preamble",
         "ExchangeOverBridle868.TheStartFrameToALowPowerDeviceGoesOutBehindTheLongPreambleOnly",
-        "The same exchange to a low-power device: the START frame goes out behind a 2472-byte preamble "
-        "(about 515 ms on air) with no strobe, the challenge answer behind the short one.",
+        "The same exchange to a low-power device: the START frame goes out behind a 2448-byte preamble "
+        "(about 510 ms on air) with no strobe, the challenge answer behind the short one.",
     ),
     (
         "bridle_link_unsolicited_ready",

@@ -151,7 +151,7 @@ your device may differ.
 | `key_extraction_type_word` | both | `0x0080` | `0x0000`–`0xFFFF` | Device type the key-extraction responder's discovery reply (0x29) claims, as the reply's two type bytes. Applies to an open search only. See below. |
 | `key_extraction_multi_info` | both | `0xDD` | `0x00`–`0xFF` | The key-extraction responder's discovery reply (0x29) flags byte: reply speed and whether the device sleeps. See below. |
 | `start_preamble_ms` | both | `10` | 1.5–70 ms | Preamble duration for a directed *start* frame to a device **not** declared `low_power:` — an always-alive receiver that does not need the long wake-up burst. Low-power devices lead with [`low_power_wake_ms`](#low_power_wake_ms) unless [`low_power_wake_belief`](#low_power_wake_belief) believes them awake. Also governs the short copies of a 1W `oneway_controllers:` identity; see [Sending 1W commands](oneway-transmit.md#what-one-command-puts-on-the-air). |
-| `low_power_wake_ms` | both | `515` | 300–1000 ms | Wake-up preamble duration on a directed start frame to a `low_power:` device believed at rest. See below. |
+| `low_power_wake_ms` | both | `510` | 300–1000 ms | Wake-up preamble duration on a directed start frame to a `low_power:` device believed at rest. See below. |
 | `pairing_discovery_preamble_ms` | both | follows `start_preamble_ms` | 1.5–300 ms | Preamble duration on the discovery broadcast itself. See [`pairing_discovery_preamble_ms`](#pairing_discovery_preamble_ms). |
 | `low_power_wake_belief` | both | `true` | `true` / `false` | Diagnostic switch. On, a `low_power:` device that was recently moving or heard from gets the short start preamble on its first try; off, every try uses the wake-up preamble. See below. |
 | `lbt_rssi_threshold_dbm` | both | not set (learned) | -95 to -70 dBm | RSSI on a channel at or above which it counts as busy. Not set: the hub learns the limit from how quiet the channels are on your board. See [Channel access](#lbt_rssi_threshold_dbm--lbt_force_when_busy). |
@@ -231,7 +231,7 @@ that print `preamble=` show the programmed bytes the radio was given; the one-wa
 
 | Preamble | Key | Default | On SX1262 / LR1121 | On SX1276 |
 |---|---|---|---|---|
-| Wake-up for a resting `low_power:` device | [`low_power_wake_ms`](#low_power_wake_ms) | 515 ms | 2472 bytes | 1978 bytes |
+| Wake-up for a resting `low_power:` device | [`low_power_wake_ms`](#low_power_wake_ms) | 510 ms | 2448 bytes | 1958 bytes |
 | Start of a request to any other device | [`start_preamble_ms`](#start_preamble_ms) | 10 ms | 48 bytes | 38 bytes |
 | Reply inside a session | [`response_preamble_ms`](#response_preamble_ms) | 3.5 ms | 17 bytes | 13 bytes |
 | Reply to a broadcast discovery | [`cold_broadcast_reply_preamble_ms`](#cold_broadcast_reply_preamble_ms) | 20 ms | 96 bytes | 77 bytes |
@@ -338,7 +338,7 @@ effect as that window.
 Wall-clock ceiling on one whole exchange, including retries. `exchange_start_response_wait_ms` and
 `exchange_response_wait_ms` set how long each try waits; this caps how long *all* of them together
 may run, so a try only starts if it can finish inside the budget. The time already spent, the gap
-before the try, the try's own transmission (about 525 ms with the default 515 ms wake-up preamble,
+before the try, the try's own transmission (about 520 ms with the default 510 ms wake-up preamble,
 [ADR 0044](../adr/0044-chip-neutral-transmit-intent-wake-level-idle-scanning-and-air-time.md)), the
 window the try then listens (about 10 ms of channel check and hop around each transmit are counted too),
 and, when the device has already challenged in this exchange, the wait for its final reply and the
@@ -516,9 +516,9 @@ live tuning knob, bisecting the right value needs no rebuild.
 #### `low_power_wake_ms`
 
 The wake-up preamble, in milliseconds, on a directed start frame to a `low_power:` device believed at rest.
-The default is 515 ms, the same on every board ([ADR 0118](../adr/0118-the-wake-up-preamble-defaults-to-515-ms.md)):
+The default is 510 ms, the same on every board ([ADR 0118](../adr/0118-the-wake-up-preamble-defaults-to-510-ms.md)):
 it stays above the 427 ms that resting battery devices needed, and a mains one-way receiver (a Somfy Izymo
-dimmer) obeys a `low_power: true` command with it, where it ignored a wake-up copy of 560 ms and longer.
+dimmer) obeys a `low_power: true` command with it, where it ignored most commands from 520 ms.
 A VELUX KLI 110 remote sends about 600 ms of wake-up, and with about 600 ms all eight commands to two
 resting VELUX SSL shutters landed on the first try
 ([pull request #240](https://github.com/laberning/home_io_control/pull/240)). A resting VELUX SSL solar
@@ -529,18 +529,18 @@ resting SSL saw 12 of 16 tries answered at 427 ms
 ([issue #114](https://github.com/laberning/home_io_control/issues/114)). Compare how often a try
 at rest is answered (`Try N answered … preamble=`); lower it toward `300` for a shorter wake-up.
 
-A Somfy one-way receiver has an upper limit as well: the Izymo obeyed a wake-up of 300, 450 and 515 ms
-and ignored 560 and 600 ms ([ADR 0118](../adr/0118-the-wake-up-preamble-defaults-to-515-ms.md)).
-What lies between 515 and 560 ms is untested, and so is a battery Somfy receiver or a two-way Somfy
-device. Keep `515` for Somfy devices. A resting VELUX SSL has been tested at 600 ms and above, not at
-515 ms; set `600` only if its commands need a second press. The setting is one value for the whole
-hub, so a hub that drives both kinds keeps `515`; a VELUX device that then needs a second press needs a
-hub of its own with `600`. The hub logs a warning, at boot and when you change the setting, when it is
-`560` or more and a one-way identity with `low_power: true` transmits with the Somfy profile (an unset
-`manufacturer:` included). The warning is advice: the value is still used. Reports of what works are
+A Somfy one-way receiver has an upper limit as well: in a bench run the Izymo obeyed a wake-up of up to
+515 ms, obeyed 11 of 30 commands at 520 ms and 2 of 20 at 525 ms, and ignored every command from 530 to
+600 ms ([ADR 0118](../adr/0118-the-wake-up-preamble-defaults-to-510-ms.md)). A battery Somfy receiver
+and a two-way Somfy device are untested. Keep `510` for Somfy devices. A resting VELUX SSL has been
+tested at 600 ms and above, not at 510 ms; set `600` only if its commands need a second press. The
+setting is one value for the whole hub, so a hub that drives both kinds keeps `510`; a VELUX device
+that then needs a second press needs a hub of its own with `600`. The hub logs a warning, at boot and
+when you change the setting, when it is `520` or more and a one-way identity with `low_power: true`
+transmits with the Somfy profile (an unset `manufacturer:` included). The warning is advice: the value is still used. Reports of what works are
 welcome.
 
-A longer preamble makes every try at rest longer: at 515 ms a try takes about 1.1 s. A `low_power:`
+A longer preamble makes every try at rest longer: at 510 ms a try takes about 1.1 s. A `low_power:`
 target keeps its three tries anyway, so a silent device holds the hub for about 3.2 s instead of the
 2.5 s of [`exchange_total_budget_ms`](#exchange_total_budget_ms), and ESPHome may log that the
 component took a long time. One wake-up to a resting device uses about 14 % of the hour that the EU

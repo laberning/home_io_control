@@ -220,9 +220,9 @@ durably reserved, because reusing one is unrecoverable. This is a storage failur
    press, because a moving receiver is awake, while a start from rest takes several presses. Unset `low_power:` sends four short copies for every manufacturer
    ([ADR 0122](adr/0122-an-unset-one-way-low-power-sends-four-short-copies.md)), which a mains-powered receiver obeys and a sleeping one misses. If a battery or solar device stopped obeying after an update and its identity leaves `low_power:` unset, set `low_power: true`: before this default an unset key gave every manufacturer but VELUX the wake-up copy. An awake VELUX receiver ignores a frame that
    arrives behind the long wake-up, so a mains-powered one keeps `low_power:` unset or `false`. The TX line in the log lists the preamble of each copy in milliseconds, for
-   example `preamble 515/10/10/10 ms` for the wake-up on the first copy only, and the boot log names
+   example `preamble 510/10/10/10 ms` for the wake-up on the first copy only, and the boot log names
    the shape the identity uses. The wake-up length of a `low_power: true` identity is
-   [`low_power_wake_ms`](configuration/tuning.md#low_power_wake_ms): a Somfy receiver ignored a wake-up of 560 ms and longer in a bench run ([ADR 0118](adr/0118-the-wake-up-preamble-defaults-to-515-ms.md)), so do not raise it for one (the boot log warns), and `600` is advice for a resting VELUX device only. How long a burst takes
+   [`low_power_wake_ms`](configuration/tuning.md#low_power_wake_ms): a Somfy receiver ignored most commands with a wake-up of 520 ms or longer in a bench run ([ADR 0118](adr/0118-the-wake-up-preamble-defaults-to-510-ms.md)), so do not raise it for one (the boot log warns), and `600` is advice for a resting VELUX device only. How long a burst takes
    per shape is in [Sending 1W commands](configuration/oneway-transmit.md#what-one-command-puts-on-the-air).
 6. **Wrong manufacturer profile.** `manufacturer:` selects the priority byte of every open, close
    and stop frame: `0x43` for Somfy, `0x61` for VELUX. Press your real remote with DEBUG logging

@@ -666,7 +666,7 @@ TEST(DecisionsSlider, APlanAcrossTheMillisWrapUsesTheElapsedTime) {
 // ============================================================================
 // Wake-up advice for a Somfy one-way receiver — wake_up_too_long_for()
 // ============================================================================
-// ADR 0118: a Somfy Izymo obeyed 300, 450 and 515 ms and ignored 560 and 600 ms.
+// ADR 0118: a Somfy Izymo obeyed a wake-up of up to 515 ms and ignored most at 520 ms and all from 530 ms.
 
 namespace {
 
@@ -681,13 +681,13 @@ OneWayControllerIdentity wake_identity(uint8_t manufacturer, OneWayPowerClass po
 
 TEST(Decisions, WakeUpUnderTheIgnoredLengthIsQuietForASomfyLowPowerIdentity) {
   const auto identity = wake_identity(MANUFACTURER_SOMFY, OneWayPowerClass::LOW_POWER);
+  EXPECT_FALSE(decisions::wake_up_too_long_for(identity, 510.0F));
   EXPECT_FALSE(decisions::wake_up_too_long_for(identity, 515.0F));
-  EXPECT_FALSE(decisions::wake_up_too_long_for(identity, 555.0F));
 }
 
 TEST(Decisions, WakeUpAtOrAboveTheIgnoredLengthWarnsForASomfyLowPowerIdentity) {
   const auto identity = wake_identity(MANUFACTURER_SOMFY, OneWayPowerClass::LOW_POWER);
-  EXPECT_TRUE(decisions::wake_up_too_long_for(identity, 560.0F));
+  EXPECT_TRUE(decisions::wake_up_too_long_for(identity, 520.0F));
   EXPECT_TRUE(decisions::wake_up_too_long_for(identity, 600.0F));
 }
 

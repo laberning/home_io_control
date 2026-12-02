@@ -98,11 +98,11 @@ struct OneWayCopyPreamble {
 /// @ingroup hioc_hub
 OneWayCopyPreamble oneway_copy_preamble(OneWayCopyShape shape, const OneWayPreambleRules &rules);
 
-/// @brief Render the preamble duration of each copy of a burst in milliseconds, e.g. `"515/10/10/10"`.
+/// @brief Render the preamble duration of each copy of a burst in milliseconds, e.g. `"510/10/10/10"`.
 ///
 /// Milliseconds rather than programmed bytes, so a report reads the same on every board (a byte is
 /// 8 or 10 bit periods depending on the radio). Rounded to a tenth of a millisecond, with the decimal
-/// left out of a whole value (`"515/3.5/3.5/3.5"`). Built from
+/// left out of a whole value (`"510/3.5/3.5/3.5"`). Built from
 /// oneway_burst_copy_shape() and oneway_copy_preamble() -- the exact functions send_burst() itself
 /// calls per copy -- so the TX log line can never disagree with what went on air. Pure and
 /// free-standing so it is unit-testable: the host ESP_LOG stub discards its arguments, so a
@@ -217,7 +217,7 @@ class OneWayTransmitter {
   /// setup, 6 to 13 ms on air, three such gaps per burst (measured; see ONEWAY_BURST_REPEATS). The copies' own
   /// airtime depends on `power_class`: `ALWAYS_ALIVE` puts the live `start_preamble_ms` on every copy, about 0.1 s per
   /// burst; `LOW_POWER` adds one wake-up copy of `low_power_wake_ms` in front of three normal ones,
-  /// about 0.6 s with the default 515 ms wake-up on every radio (ADR 0115, ADR 0118). `ALWAYS_ALIVE` is the default for
+  /// about 0.6 s with the default 510 ms wake-up on every radio (ADR 0115, ADR 0118). `ALWAYS_ALIVE` is the default for
   /// an unset or `false` `low_power:` of every manufacturer (ADR 0122). A busy channel adds up to 25 ms per copy. Per
   /// ADR 0013 all radio work happens on the ESPHome loop and the operation queue is the concurrency model; an
   /// authenticated 2W exchange already blocks far longer than this. Scheduling the repeats through a timeout would add

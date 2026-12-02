@@ -544,7 +544,7 @@ TEST(ExchangeOverBridle868, ASilentReadEndsInsideTheBudgetItsPlanWasCutTo) {
   silent_read_ends_inside_its_budget<OverBridle868>();
 }
 
-// The default wake-up (515 ms) keeps each try's air time on the 868 MHz bridge, the command's UART time on top.
+// The default wake-up (510 ms) keeps each try's air time on the 868 MHz bridge, the command's UART time on top.
 TEST(ExchangeOverBridle868, ThreeLongTriesEachTakeTheirModelledAirTime) {
   Rig<OverBridle868> rig;
   IoFrame response{};

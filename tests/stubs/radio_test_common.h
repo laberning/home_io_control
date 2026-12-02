@@ -37,7 +37,7 @@ constexpr float mock_preamble_ms(uint16_t bytes) {
 /// directly (213 ms on a raw-stream radio). The component sets no preamble in bytes (ADR 0119); a
 /// test that needs a wake-up label uses MOCK_WAKE_PREAMBLE instead, which lasts the default wake-up.
 inline constexpr uint16_t TEST_LONG_PREAMBLE_BYTES = 1024;
-/// The default durations as programmed bytes on a raw-stream radio: 2472 / 48 / 17 / 96.
+/// The default durations as programmed bytes on a raw-stream radio: 2448 / 48 / 17 / 96.
 inline constexpr uint16_t MOCK_WAKE_PREAMBLE = mock_preamble_bytes(esphome::home_io_control::LOW_POWER_WAKE_MS);
 inline constexpr uint16_t MOCK_START_PREAMBLE = mock_preamble_bytes(esphome::home_io_control::START_PREAMBLE_MS);
 inline constexpr uint16_t MOCK_RESPONSE_PREAMBLE = mock_preamble_bytes(esphome::home_io_control::RESPONSE_PREAMBLE_MS);

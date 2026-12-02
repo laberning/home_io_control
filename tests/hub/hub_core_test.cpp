@@ -649,7 +649,7 @@ TEST(HubCore, ChangingTheWakeUpAtRunTimeWarnsAgainOnlyWhenItIsTooLong) {
   add_wake_identity(comp, "awning", MANUFACTURER_SOMFY, OneWayPowerClass::LOW_POWER);
 
   test::LogCapture log;
-  comp.update_tuning_number("low_power_wake_ms", 515.0F);
+  comp.update_tuning_number("low_power_wake_ms", 510.0F);
   EXPECT_EQ(wake_warnings(log), 0u);
   comp.update_tuning_number("low_power_wake_ms", 600.0F);
   EXPECT_EQ(wake_warnings(log), 1u);

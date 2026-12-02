@@ -321,7 +321,7 @@ void IOHomeControlComponent::warn_if_wake_too_long_for_oneway_() const {
       continue;
     ESP_LOGW(detail::TAG,
              "low_power_wake_ms %.0f ms: one-way identity '%s' sends a wake-up copy that long, and a Somfy one-way "
-             "receiver ignored %.0f ms and more in a bench run. Set low_power_wake_ms to %.0f or less, or "
+             "receiver ignored most commands from %.0f ms in a bench run. Set low_power_wake_ms to %.0f or less, or "
              "low_power: false for a mains-powered receiver",
              static_cast<double>(wake_ms), identity.id.c_str(), static_cast<double>(ONEWAY_WAKE_IGNORED_FROM_MS),
              static_cast<double>(LOW_POWER_WAKE_MS));

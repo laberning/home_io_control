@@ -25,8 +25,8 @@ header:
 source:
   origin: synthetic-bootstrap
   recorded_by: host test ExchangeOverBridle868.TheStartFrameToALowPowerDeviceGoesOutBehindTheLongPreambleOnly
-  description: 'The same exchange to a low-power device: the START frame goes out behind a 2472-byte preamble
-    (about 515 ms on air) with no strobe, the challenge answer behind the short one.'
+  description: 'The same exchange to a low-power device: the START frame goes out behind a 2448-byte preamble
+    (about 510 ms on air) with no strobe, the challenge answer behind the short one.'
 messages:
 - dir: coproc_to_host
   host_ms: 100020
@@ -233,43 +233,43 @@ messages:
     rssi_dbm: -100
 - dir: host_to_coproc
   host_ms: 100024
-  hex: 060800f01fcb3309a809ab18054091155533511225990050163427004030dcc1004790972ea0
+  hex: 060800f01fcb33099009ab18054091155533511225990050163427004030dcc100479097dd6b
   msg_type: tx
   seq: 8
   fields:
     radio: 0
     freq_hz: 868950000
     then_rx: true
-    preamble_bytes: 2472
+    preamble_bytes: 2448
     cca_threshold_dbm: -85
     payload: 054091155533511225990050163427004030dcc100479097
 - dir: coproc_to_host
-  host_ms: 100545
-  hex: 830808001e40f605cf31fe0500000000124b
+  host_ms: 100540
+  hex: 830808001e40f605471efe05000000003bd7
   msg_type: tx_done
   seq: 8
   fields:
     cmd_seq: 8
     radio: 0
     t_main_start_us: 100024350
-    t_main_end_us: 100544975
+    t_main_end_us: 100539975
     strobe_sent: 0
     strobe_late: 0
 - dir: coproc_to_host
-  host_ms: 100557
-  hex: c10900ff62fe05f01fcb33c4000030384014448966445554cd1e511225991155533429317f88add2f71c41668bb0d5fa1f44698eb3d8fd22476c91b6db00259a7b
+  host_ms: 100552
+  hex: c10900774ffe05f01fcb33c4000030384014448966445554cd1e511225991155533429317f88add2f71c41668bb0d5fa1f44698eb3d8fd22476c91b6db0025511a
   msg_type: rx_frame
   seq: 9
   fields:
     radio: 0
-    t_sync_us: 100557567
+    t_sync_us: 100552567
     freq_hz: 868950000
     rssi_dbm: -60
     lqi: 0
     fcs: not_checked
     payload: 384014448966445554cd1e511225991155533429317f88add2f71c41668bb0d5fa1f44698eb3d8fd22476c91b6db0025
 - dir: host_to_coproc
-  host_ms: 100557
+  host_ms: 100552
   hex: 060900f01fcb3301110016384091155533511225995e46304ce75256d31c417fff64a5
   msg_type: tx
   seq: 9
@@ -280,25 +280,25 @@ messages:
     preamble_bytes: 17
     payload: 384091155533511225995e46304ce75256d31c417fff
 - dir: coproc_to_host
-  host_ms: 100566
-  hex: 830a09005263fe058085fe05000000002463
+  host_ms: 100561
+  hex: 830a0900ca4ffe05f871fe0500000000478f
   msg_type: tx_done
   seq: 10
   fields:
     cmd_seq: 9
     radio: 0
-    t_main_start_us: 100557650
-    t_main_end_us: 100566400
+    t_main_start_us: 100552650
+    t_main_end_us: 100561400
     strobe_sent: 0
     strobe_late: 0
 - dir: coproc_to_host
-  host_ms: 100579
-  hex: c10b00b0b6fe05f01fcb33c400003038c014448966445554cd104010040100401004e933ff88add2f71c41668bb0d5fa1f44698eb3d8fd22476c91b6db0025fb43
+  host_ms: 100574
+  hex: c10b0028a3fe05f01fcb33c400003038c014448966445554cd104010040100401004e933ff88add2f71c41668bb0d5fa1f44698eb3d8fd22476c91b6db0025bd3a
   msg_type: rx_frame
   seq: 11
   fields:
     radio: 0
-    t_sync_us: 100578992
+    t_sync_us: 100573992
     freq_hz: 868950000
     rssi_dbm: -60
     lqi: 0

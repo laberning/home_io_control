@@ -222,8 +222,8 @@ moves the window to its predefined air-exchange opening rather than fully open.
   in four at 427 ms, and all of eight with about 600 ms
   ([issue #114](https://github.com/laberning/home_io_control/issues/114),
   [issue #151](https://github.com/laberning/home_io_control/issues/151)). The hub makes three
-  attempts, so a silent shutter holds it for about 3.2 s. The default wake-up is 515 ms
-  ([ADR 0118](../adr/0118-the-wake-up-preamble-defaults-to-515-ms.md)); if commands to a resting shutter
+  attempts, so a silent shutter holds it for about 3.2 s. The default wake-up is 510 ms
+  ([ADR 0118](../adr/0118-the-wake-up-preamble-defaults-to-510-ms.md)); if commands to a resting shutter
   still often need a second press, try `600` or longer in
   [`low_power_wake_ms`](../configuration/tuning.md#low_power_wake_ms). One owner
   reports that `stop` also lands mid-travel on the MSU solar awning screen (issue #95), with no
@@ -258,7 +258,7 @@ moves the window to its predefined air-exchange opening rather than fully open.
   Enroll: the KLI first, then the hub. Discover & Pair got no answer, not even after a factory reset.
   A command a few seconds after a stop was sometimes ignored while the motor went back to sleep; the
   reporter cured it with a longer wake-up copy. With `low_power: true` the hub's wake-up copy lasts
-  [`low_power_wake_ms`](../configuration/tuning.md#low_power_wake_ms), 515 ms by default, which you
+  [`low_power_wake_ms`](../configuration/tuning.md#low_power_wake_ms), 510 ms by default, which you
   can raise ([ADR 0115](../adr/0115-a-low-power-one-way-wake-up-lasts-the-hubs-wake-up-duration.md)).
   Reported on a Heltec V4.2 (issue #74).
 - **A CVP roof window behind a KLI 311 enrolls after a Gear press of about 1 s.** Hold Gear on the

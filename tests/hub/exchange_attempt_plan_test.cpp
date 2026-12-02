@@ -112,7 +112,7 @@ TEST(Exchange, SettlingReadToASilentLowPowerTargetListensTheLowPowerWindowOnEver
 }
 
 TEST(Exchange, ASettlingReadToASilentLowPowerTargetRunsThreeWakeUpAttemptsPastTheBudgetAtTheDefaultWakeUp) {
-  // ADR 0095, ADR 0097: at the 515 ms default one wake-up attempt and its window take a little over
+  // ADR 0095, ADR 0097: at the 510 ms default one wake-up attempt and its window take a little over
   // a second, so three of them run past the 2500 ms budget, and the exchange ends after the third.
   PlanRig rig;
   ASSERT_EQ(mock_preamble_bytes(rig.tuning.low_power_wake_ms), MOCK_WAKE_PREAMBLE);

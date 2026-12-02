@@ -21,8 +21,8 @@ using esphome::test_clock::ManualClock;
 
 namespace {
 
-/// The default wake-up preamble (515 ms) in programmed bytes of a raw-stream radio, 8 bit times each.
-constexpr uint16_t LONG_PREAMBLE = 2472;
+/// The default wake-up preamble (510 ms) in programmed bytes of a raw-stream radio, 8 bit times each.
+constexpr uint16_t LONG_PREAMBLE = 2448;
 
 /// Everything a driver test needs, wired: clock, stream, fake co-processor, reset line, driver.
 struct Rig {
@@ -1779,7 +1779,7 @@ TEST(RadioBridle868, AConfiguredWakeUpLongerThanTheRadiosPreambleFailsSetupAndNa
 
 TEST(RadioBridle868, TheHubsTuningIsCheckedAfterInitToo) {
   Rig868 rig(gfsk_with_preamble_cap(IO868_MIN_PREAMBLE_CAPACITY_BYTES));
-  rig.start();  // the default tuning: a 515 ms wake-up, 2472 bytes
+  rig.start();  // the default tuning: a 510 ms wake-up, 2448 bytes
   EXPECT_TRUE(rig.radio.accepts_tuning(TuningConfig{}));
   EXPECT_TRUE(rig.radio.accepts_tuning(wake_of(800.0F)));
   test::LogCapture log(true);
