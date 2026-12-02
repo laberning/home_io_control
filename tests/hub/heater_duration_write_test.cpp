@@ -127,7 +127,8 @@ TEST(DurationWrite, TheHeatingControlActionWritesTheSameFrame) {
   test::store_reading(*dev, DeviceReading::BOOST_DURATION_LIMIT, 35);
   fx.queue_register_ack({0x0C, 0x61, 0x01, BOOST_DURATION_REGISTER, 0x0F, 0x23});
 
-  EXPECT_TRUE(fx.controller.send_heating_command("ABC123", DeviceRegister::BOOST_DURATION, 15.0F));
+  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::BOOST_DURATION, 15.0F),
+            HeaterWriteStepResult::ACCEPTED);
 
   ASSERT_EQ(fx.radio.get_sent_data().size(), 1u);
   EXPECT_EQ(payload_of(fx, 0, 6), (std::vector<uint8_t>{0x0C, 0x61, 0x01, BOOST_DURATION_REGISTER, 0x0F, 0x23}))
@@ -155,7 +156,8 @@ TEST(DurationWrite, TheActionToo_NothingIsSentWithoutAReportedMaximum) {
   make_settled_towel_dryer(fx);
   test::LogCapture log(true);
 
-  EXPECT_FALSE(fx.controller.send_heating_command("ABC123", DeviceRegister::DRYING_DURATION, 30.0F));
+  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::DRYING_DURATION, 30.0F),
+            HeaterWriteStepResult::NOT_SENT);
 
   EXPECT_TRUE(fx.radio.get_sent_data().empty());
   EXPECT_GE(log_lines_saying(log, "has not reported its limit"), 1);

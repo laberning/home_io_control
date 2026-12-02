@@ -544,9 +544,11 @@ TEST(HeaterController, ABoostStartedFromHomeAssistantDoesNotShowTheTimeLeftOfThe
   queue_register_write_and_read_back(fx, 0x3E, static_cast<uint8_t>(HeatingTemporaryState::BOOST),
                                      static_cast<uint8_t>(HeatingTemporaryState::BOOST));
 
-  ASSERT_TRUE(fx.controller.execute_heating_plan(
-      "ABC123", register_plan(DeviceRegister::TEMPORARY_STATE, static_cast<float>(HeatingTemporaryState::BOOST)),
-      nullptr));
+  ASSERT_EQ(
+      fx.controller.execute_heating_plan(
+          "ABC123", register_plan(DeviceRegister::TEMPORARY_STATE, static_cast<float>(HeatingTemporaryState::BOOST)),
+          nullptr),
+      HeaterWriteStepResult::ACCEPTED);
 
   EXPECT_TRUE(std::isnan(remaining_minutes(*dev)))
       << "the new boost's time left is unknown until the next poll, not the old boost's 40 minutes";

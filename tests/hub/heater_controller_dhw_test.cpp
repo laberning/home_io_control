@@ -281,14 +281,16 @@ TEST(HeaterController, ARegisterIsWrittenOnlyToADeviceOfTheFamilyThatOwnsIt) {
   {
     HeaterControllerFixture fx;
     fx.add_device_of_kind(DeviceType::ELECTRICAL_HEATER, 1);
-    EXPECT_FALSE(fx.controller.send_heating_command("ABC123", DeviceRegister::DHW_MODE, 1.0F))
+    EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::DHW_MODE, 1.0F),
+              HeaterWriteStepResult::NOT_SENT)
         << "a water heater's register never goes to a radiator";
     EXPECT_TRUE(fx.radio.get_sent_data().empty());
   }
   {
     HeaterControllerFixture fx;
     make_water_heater(fx);
-    EXPECT_FALSE(fx.controller.send_heating_command("ABC123", DeviceRegister::OPERATING_MODE, 1.0F))
+    EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::OPERATING_MODE, 1.0F),
+              HeaterWriteStepResult::NOT_SENT)
         << "a radiator's register never goes to a water heater";
     EXPECT_FALSE(fx.controller.read_heating_register("ABC123", DeviceRegister::ROOM_TEMPERATURE, nullptr, 1));
     EXPECT_TRUE(fx.radio.get_sent_data().empty());

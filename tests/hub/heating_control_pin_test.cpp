@@ -149,6 +149,15 @@ TEST(HeatingControlPin, ATowelDryersCentralHeatingModeIsWrittenOnATowelDryer) {
   }
 }
 
+TEST(HeatingControlPin, ACommandTheHubRefusesIsAnsweredAsNotSentAndNotAsUnacknowledged) {
+  // A towel dryer's duration is written with the limit the dryer reported; none is stored here, so nothing goes out.
+  const ActionRun run = run_action("set_boost_duration", "30", Rig::TOWEL_DRYER);
+
+  EXPECT_FALSE(run.result.success);
+  EXPECT_EQ(run.result.message, "heating boost_duration command not sent; the log says why");
+  EXPECT_EQ(run.frames_sent, 0u);
+}
+
 TEST(HeatingControlPin, ARegisterOfACapabilityIsRefusedOnAKindWithoutItAndNothingIsSent) {
   // A register that is a reading of a capability exists only on a kind that has the capability: the towel dryer's
   // settings are no radiator's, and a radiator's window and presence settings are no towel dryer's.

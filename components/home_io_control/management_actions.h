@@ -23,6 +23,7 @@
 #include "device_registry.h"
 #include "diagnostic_probes.h"
 #include "exchange_engine.h"
+#include "heater_write_request.h"
 #include "hub_events.h"
 #include "management_helpers.h"
 #include "proto_constants.h"
@@ -92,7 +93,8 @@ struct ManagementActionsHub {
   /// Read the stored name of a device and keep it in the registry (the rename's read-back). True if answered.
   std::function<bool(const std::string &device_id)> read_device_name;
   /// Write one heater register through the heater controller (HeaterController::send_heating_command()).
-  std::function<bool(const std::string &device_id, DeviceRegister fn, float value)> write_heating_register;
+  std::function<HeaterWriteStepResult(const std::string &device_id, DeviceRegister fn, float value)>
+      write_heating_register;
   /// Read one heater register through the heater controller (HeaterController::read_heating_register()).
   std::function<bool(const std::string &device_id, DeviceRegister fn, float *value_out, uint8_t max_tries)>
       read_heating_register;

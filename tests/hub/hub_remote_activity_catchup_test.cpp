@@ -410,7 +410,8 @@ TEST_F(RemoteActivityCatchupHub, AHeaterWriteDuringTheBurstMovesTheCatchupOut) {
   esphome::test_clock::advance_ms(CATCHUP_MS / 2);
   const uint8_t ack[] = {0x0C, 0x61, 0x01, 0x03, 0xCD, 0x00};
   radio.queue_rx(test::make_rx_packet(heater_reply(comp.node_id_, CMD_WRITE_PRIVATE_ACK, ack)));
-  ASSERT_TRUE(comp.heater_controller_.send_heating_command(HEATER_DEVICE, DeviceRegister::COMFORT_SETPOINT, 20.5F));
+  ASSERT_EQ(comp.heater_controller_.send_heating_command(HEATER_DEVICE, DeviceRegister::COMFORT_SETPOINT, 20.5F),
+            HeaterWriteStepResult::ACCEPTED);
   const uint32_t written = esphome::millis();
   ASSERT_GT(written, ended);
 

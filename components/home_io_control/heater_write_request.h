@@ -115,7 +115,8 @@ enum class HeaterWriteStepResult : uint8_t {
   NOT_ACKNOWLEDGED,  ///< The write went out and the heater did not acknowledge it. An entity that logs its writes names
                      ///< the value here.
   NOT_SENT,          ///< Nothing was sent: the device is not known to the hub, or the hub is not set up, or the step's
-                     ///< condition failed, or a climate request planned no write, or the step's row refused the value.
+                     ///< condition failed, or a climate request planned no write, or the step's register or row
+                     ///< refused the value (or the device does not take it), or the hub refused the exchange.
                      ///< The controller has logged why, once, so an entity logs nothing for it.
 };
 

@@ -408,6 +408,10 @@ mixed towel dryer's central-heating mode is the experimental function `set_centr
 A function for a part the kind of heater lacks is refused and nothing is sent: the durations and the
 central-heating mode on any heater but a towel dryer, presence, open-window detection and the window
 sensor on a towel dryer ([The `heating_control` action](climate.md#the-heating_control-action)).
+A command the hub refuses after it accepted the arguments (for example a duration before the device has reported its
+limit) answers `success: false` with the message `heating <register> command not sent; the log says why`; a command
+that went out and got no acknowledgement answers `success: false` with
+`device did not acknowledge the <register> command`.
 
 ```yaml
 action: esphome.hioc_heltec_v2_heating_control

@@ -38,7 +38,7 @@ namespace {
 
 /// Run send_heating_command against an electrical heater with an adjustable setpoint with a single reply frame
 /// (`cmd` and `payload`) queued as the device's answer.
-bool run_heating_command_with_reply(uint8_t cmd, const std::vector<uint8_t> &payload) {
+HeaterWriteStepResult run_heating_command_with_reply(uint8_t cmd, const std::vector<uint8_t> &payload) {
   HeaterControllerFixture fx;
   make_heater(fx);
   fx.queue_reply(cmd, payload);
@@ -54,7 +54,8 @@ TEST(HeaterController, SendHeatingCommandAcceptsClimateDeviceAndSendsExactBytes)
   make_heater(fx);
   fx.queue_register_ack({0x0C, 0x61, 0x01, 0x03, 0xCD, 0x00});
 
-  EXPECT_TRUE(fx.controller.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5f));
+  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5f),
+            HeaterWriteStepResult::ACCEPTED);
 
   ASSERT_EQ(fx.radio.get_sent_data().size(), 1u);
   const auto &tx = fx.radio.get_sent_data().front();
@@ -75,7 +76,8 @@ TEST(HeaterController, AnAcknowledgedHeatingWritePollsTheHeaterAgainSoon) {
   const IoDevice *dev = make_heater(fx);
   fx.queue_register_ack({0x0C, 0x61, 0x01, 0x03, 0xCD, 0x00});
 
-  ASSERT_TRUE(fx.controller.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5f));
+  ASSERT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5f),
+            HeaterWriteStepResult::ACCEPTED);
 
   ASSERT_FALSE(fx.timers.empty());
   EXPECT_EQ(fx.timers.back().id, decisions::heating_poll_timer_id(dev->node_id));
@@ -86,7 +88,8 @@ TEST(HeaterController, AnUnacknowledgedHeatingWriteSchedulesNoExtraPoll) {
   HeaterControllerFixture fx;
   const IoDevice *dev = make_heater(fx);
 
-  EXPECT_FALSE(fx.controller.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5f));
+  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5f),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED);
   for (const auto &timer : fx.timers)
     EXPECT_NE(timer.id, decisions::heating_poll_timer_id(dev->node_id));
 }
@@ -95,7 +98,8 @@ TEST(HeaterController, SendHeatingCommandRejectsNonClimateDevice) {
   HeaterControllerFixture fx;
   make_cover(fx);
 
-  EXPECT_FALSE(fx.controller.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5f))
+  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5f),
+            HeaterWriteStepResult::NOT_SENT)
       << "cover devices must be rejected by the climate capability predicate";
   EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "a rejected heating command must not transmit";
 }
@@ -104,7 +108,8 @@ TEST(HeaterController, SendHeatingCommandRejectsOutOfRangeTemperature) {
   HeaterControllerFixture fx;
   make_heater(fx);
 
-  EXPECT_FALSE(fx.controller.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 28.1f));
+  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 28.1f),
+            HeaterWriteStepResult::NOT_SENT);
   EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "an unencodable value must not transmit";
 }
 
@@ -113,16 +118,19 @@ TEST(HeaterController, SendHeatingCommandFailsWithoutAnyReply) {
   make_heater(fx);
 
   // No reply queued -> exchange times out -> not acknowledged.
-  EXPECT_FALSE(fx.controller.send_heating_command("ABC123", DeviceRegister::PAIRED_DEVICES, 0.0f));
+  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::PAIRED_DEVICES, 0.0f),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED);
 }
 
 TEST(HeaterController, SendHeatingCommandFailsBeforeTheHubIsInitialisedAndForAnUnknownDevice) {
   HeaterControllerFixture fx;
   make_heater(fx);
 
-  EXPECT_FALSE(fx.controller.send_heating_command("DEF456", DeviceRegister::COMFORT_SETPOINT, 20.5f));
+  EXPECT_EQ(fx.controller.send_heating_command("DEF456", DeviceRegister::COMFORT_SETPOINT, 20.5f),
+            HeaterWriteStepResult::NOT_SENT);
   fx.initialized = false;
-  EXPECT_FALSE(fx.controller.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5f));
+  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5f),
+            HeaterWriteStepResult::NOT_SENT);
   EXPECT_TRUE(fx.radio.get_sent_data().empty());
 }
 
@@ -131,23 +139,26 @@ TEST(HeaterController, SendHeatingCommandFailsBeforeTheHubIsInitialisedAndForAnU
 // empty-payload ACK to prove the log path handles either without crashing and still returns true.
 TEST(HeaterController, SendHeatingCommandAcceptsReadAckWithPayload) {
   // Stand-in for a 0x0130 setpoint-block read answer (contents not decoded, only logged).
-  EXPECT_TRUE(run_heating_command_with_reply(CMD_WRITE_PRIVATE_ACK,
-                                             {0x0C, 0x60, 0x01, 0x30, 0xC8, 0x00, 0x23, 0x00, 0x28, 0x00}))
+  EXPECT_EQ(run_heating_command_with_reply(CMD_WRITE_PRIVATE_ACK,
+                                           {0x0C, 0x60, 0x01, 0x30, 0xC8, 0x00, 0x23, 0x00, 0x28, 0x00}),
+            HeaterWriteStepResult::ACCEPTED)
       << "a CMD_WRITE_PRIVATE_ACK carrying a read payload is still an acknowledgement";
 }
 
 TEST(HeaterController, SendHeatingCommandAcceptsReadAckWithEmptyPayload) {
-  EXPECT_TRUE(run_heating_command_with_reply(CMD_WRITE_PRIVATE_ACK, {}))
+  EXPECT_EQ(run_heating_command_with_reply(CMD_WRITE_PRIVATE_ACK, {}), HeaterWriteStepResult::ACCEPTED)
       << "an empty-payload ACK must not trip the payload log path";
 }
 
 TEST(HeaterController, SendHeatingCommandFailsOnNonAckReply) {
   // The acknowledged check is `response.cmd == CMD_WRITE_PRIVATE_ACK`; a reply with any other cmd
   // must fail the command.
-  EXPECT_FALSE(run_heating_command_with_reply(CMD_ERROR_RESP, {RESULT_LIMITATION_BY_WIND}))
+  EXPECT_EQ(run_heating_command_with_reply(CMD_ERROR_RESP, {RESULT_LIMITATION_BY_WIND}),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED)
       << "a CMD_ERROR_RESP reply must not count as an acknowledgement";
-  EXPECT_FALSE(run_heating_command_with_reply(CMD_PRIVATE_RESP,
-                                              {test::STATUS_BYTE_AT_REST, 0x00, 0xC8, 0x00, 0xC8, 0x00, 0x00, 0x00}))
+  EXPECT_EQ(run_heating_command_with_reply(CMD_PRIVATE_RESP,
+                                           {test::STATUS_BYTE_AT_REST, 0x00, 0xC8, 0x00, 0xC8, 0x00, 0x00, 0x00}),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED)
       << "a CMD_PRIVATE_RESP reply must not count as an acknowledgement";
 }
 
@@ -155,7 +166,8 @@ TEST(HeaterController, AUserWriteToAHeaterKeepsTheFullRetryBudget) {
   HeaterControllerFixture fx;
   make_heater(fx);
   // No reply: every try is spent.
-  EXPECT_FALSE(fx.controller.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5F));
+  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5F),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED);
   EXPECT_GT(fx.radio.get_sent_data().size(), static_cast<size_t>(SCHEDULED_POLL_MAX_TRIES));
   EXPECT_LE(fx.radio.get_sent_data().size(), static_cast<size_t>(EXCHANGE_RETRY_COUNT));
 }
@@ -164,9 +176,11 @@ TEST(HeaterController, TowelDryerModeAndTemporaryStateWritesSendExactBytes) {
   HeaterControllerFixture fx;
   make_towel_dryer(fx);
   fx.queue_register_ack({0x0C, 0x61, 0x01, 0x36, 0x03});
-  ASSERT_TRUE(fx.controller.send_heating_command("ABC123", DeviceRegister::TOWEL_MODE, 3.0F));
+  ASSERT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::TOWEL_MODE, 3.0F),
+            HeaterWriteStepResult::ACCEPTED);
   fx.queue_register_ack({0x0C, 0x61, 0x01, 0x3E, 0x01});
-  ASSERT_TRUE(fx.controller.send_heating_command("ABC123", DeviceRegister::TEMPORARY_STATE, 1.0F));
+  ASSERT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::TEMPORARY_STATE, 1.0F),
+            HeaterWriteStepResult::ACCEPTED);
 
   ASSERT_EQ(fx.radio.get_sent_data().size(), 2u);
   // The payload starts at wire offset 9; a one-byte write is five bytes.

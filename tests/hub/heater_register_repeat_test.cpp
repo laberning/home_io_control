@@ -215,7 +215,8 @@ TEST(RegisterRepeat, TheReadBackOfAWrittenRegisterIsNotJudged) {
   fx.queue_register_ack({0x0C, 0x61, 0x01, 0x00, 0x01, 0x00});
   queue_answers(fx, {{0x00, {0x01}}});
 
-  EXPECT_TRUE(fx.controller.send_heating_command("ABC123", DeviceRegister::OPERATING_MODE, 1.0F));
+  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::OPERATING_MODE, 1.0F),
+            HeaterWriteStepResult::ACCEPTED);
   EXPECT_TRUE(fx.controller.read_heating_register("ABC123", DeviceRegister::OPERATING_MODE, nullptr, ONE_TRY,
                                                   ReadJudging::READ_BACK));
 

@@ -229,7 +229,8 @@ TEST(HubExchangeRefusal, ARefusedHeaterWriteAndReadSendNothingAndFail) {
   const IoDevice *dev = rig.hub.registry_.get("ABC123");
   const uint16_t timeouts_before = dev->exchange_timeout_count;
 
-  EXPECT_FALSE(rig.hub.heater_controller_.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.0F));
+  EXPECT_EQ(rig.hub.heater_controller_.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.0F),
+            HeaterWriteStepResult::NOT_SENT);
   EXPECT_FALSE(rig.hub.heater_controller_.read_heating_register("ABC123", DeviceRegister::COMFORT_SETPOINT, &value,
                                                                 EXCHANGE_RETRY_COUNT));
 

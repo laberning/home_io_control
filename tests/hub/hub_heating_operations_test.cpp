@@ -78,7 +78,8 @@ TEST(HubOperations, AnErrorReplyToAHeatingWriteRecordsItsResultCode) {
   ASSERT_EQ(dev->last_seen_ms, 0u);
   radio.queue_rx(test::make_rx_packet(build_error_response(comp.node_id_, RESULT_LIMITATION_BY_WIND)));
 
-  EXPECT_FALSE(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5f));
+  EXPECT_EQ(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5f),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED);
 
   EXPECT_EQ(dev->last_result_code, RESULT_LIMITATION_BY_WIND);
   EXPECT_NE(dev->last_seen_ms, 0u) << "a refusal is still a frame from the heater";
@@ -97,7 +98,8 @@ TEST(HubOperations, ADeviceEventDuringAHeatingWriteIsRecordedAndTheWriteAskedAga
   radio.queue_rx(test::make_rx_packet(test::make_device_reply(
       comp.node_id_, CMD_WRITE_PRIVATE_ACK, {0x0C, 0x61, 0x01, 0x03, 0xCD, 0x00}, test::DEVICE_ABC123_ID)));
 
-  EXPECT_TRUE(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5f));
+  EXPECT_EQ(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5f),
+            HeaterWriteStepResult::ACCEPTED);
 
   EXPECT_EQ(comp.device_event_count(), 1u);
   EXPECT_NE(comp.last_device_event().find(" ABC123 0x"), std::string::npos) << comp.last_device_event();
@@ -213,8 +215,10 @@ TEST(HubOperations, ALevelHeaterGetsNoRegisterFrameFromAnyEntryPoint) {
   MockRadio radio;
   make_level_heater(comp, radio);
 
-  EXPECT_FALSE(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5F));
-  EXPECT_FALSE(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::PAIRED_DEVICES, 0.0F));
+  EXPECT_EQ(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5F),
+            HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::PAIRED_DEVICES, 0.0F),
+            HeaterWriteStepResult::NOT_SENT);
   EXPECT_FALSE(comp.heater_controller_.read_heating_register("ABC123", DeviceRegister::ROOM_TEMPERATURE, nullptr,
                                                              EXCHANGE_RETRY_COUNT));
   EXPECT_TRUE(radio.get_sent_data().empty())
@@ -520,7 +524,8 @@ TEST(HubOperations, ExteriorHeatingGetsNoHeatingFrameFromAnyClimateEntryPoint) {
   TestableComponent comp;
   MockRadio radio;
   make_exterior_heater(comp, radio, 0);
-  EXPECT_FALSE(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.0F));
+  EXPECT_EQ(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.0F),
+            HeaterWriteStepResult::NOT_SENT);
   EXPECT_FALSE(comp.heater_controller_.read_heating_register("ABC123", DeviceRegister::ROOM_TEMPERATURE, nullptr,
                                                              EXCHANGE_RETRY_COUNT));
   EXPECT_FALSE(comp.heater_controller_.set_heating_level("ABC123", heating_level::COMFORT));
@@ -600,7 +605,8 @@ TEST(HubOperations, TemperatureHeatersGetNoRegisterFrameFromAnyEntryPoint) {
     TestableComponent comp;
     MockRadio radio;
     make_temperature_heater(comp, radio, type);
-    EXPECT_FALSE(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5F));
+    EXPECT_EQ(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.5F),
+              HeaterWriteStepResult::NOT_SENT);
     EXPECT_FALSE(comp.heater_controller_.read_heating_register("ABC123", DeviceRegister::ROOM_TEMPERATURE, nullptr,
                                                                EXCHANGE_RETRY_COUNT));
     EXPECT_FALSE(comp.heater_controller_.set_heating_level("ABC123", heating_level::COMFORT));
@@ -1378,10 +1384,11 @@ TEST(HubOperations, NightLightWritesSendExactBytes) {
   MockRadio radio;
   make_heater_with_light(comp, radio);
   queue_register_reply(comp, radio, {0x0C, 0x61, 0x01, 0x42, 0x88, 0x13});
-  ASSERT_TRUE(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::NIGHT_LIGHT_BRIGHTNESS,
-                                                           78.75F));  // register value 5000
+  ASSERT_EQ(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, 78.75F),
+            HeaterWriteStepResult::ACCEPTED);  // register value 5000
   queue_register_reply(comp, radio, {0x0C, 0x61, 0x01, 0x44, 0x01});
-  ASSERT_TRUE(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::NIGHT_LIGHT, 1.0F));
+  ASSERT_EQ(comp.heater_controller_.send_heating_command("ABC123", DeviceRegister::NIGHT_LIGHT, 1.0F),
+            HeaterWriteStepResult::ACCEPTED);
 
   ASSERT_EQ(radio.get_sent_data().size(), 2u);
   const auto &brightness = radio.get_sent_data()[0];

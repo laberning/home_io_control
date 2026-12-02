@@ -205,6 +205,23 @@ TEST(HeaterWriteRefusals, ASettingSwitchWriteWhileTheHubIsNotSetUpGivesTheContro
   EXPECT_TRUE(rig.radio.get_sent_data().empty());
 }
 
+TEST(HeaterWriteRefusals, ASettingSwitchOnADeviceThatDoesNotTakeTheRegisterGivesOneWarningAndSendsNothing) {
+  Rig rig;
+  rig.bind_heater(DeviceModel::NONE);
+  TestableSettingSwitch setting(DeviceReading::OPEN_WINDOW_DETECTION);
+  rig.bind(setting);
+  // A water heater's record does not take a radiator's register; the capability gate refuses the write.
+  test::set_kind(*rig.hub.registry_.get("ABC123"), DeviceType::DOMESTIC_HOT_WATER);
+  const test::LogCapture log(true);
+
+  setting.write_state(true);
+  rig.hub.let_finish();
+
+  EXPECT_EQ(log.count('W'), 1u);
+  EXPECT_EQ(entity_lines(log, SETTING_TAG), 0u) << "the entity adds nothing for a write that was not sent";
+  EXPECT_TRUE(rig.radio.get_sent_data().empty());
+}
+
 // === Sent and not acknowledged: the entity says so ===
 
 TEST(HeaterWriteRefusals, ANumberWriteThatWentOutUnansweredStillGetsTheEntitysWarning) {
@@ -217,6 +234,20 @@ TEST(HeaterWriteRefusals, ANumberWriteThatWentOutUnansweredStillGetsTheEntitysWa
   const test::LogCapture log(true);
 
   number.control(20.0F);
+  rig.hub.let_finish();
+
+  EXPECT_FALSE(rig.radio.get_sent_data().empty()) << "the write went out";
+  EXPECT_EQ(entity_lines(log, SETTING_TAG), 1u);
+}
+
+TEST(HeaterWriteRefusals, ASettingSwitchWriteThatWentOutUnansweredStillGetsTheEntitysWarning) {
+  Rig rig;
+  rig.bind_heater(DeviceModel::NONE);
+  TestableSettingSwitch setting(DeviceReading::OPEN_WINDOW_DETECTION);
+  rig.bind(setting);
+  const test::LogCapture log(true);
+
+  setting.write_state(true);
   rig.hub.let_finish();
 
   EXPECT_FALSE(rig.radio.get_sent_data().empty()) << "the write went out";

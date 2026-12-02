@@ -604,11 +604,21 @@ void ManagementActions::run_heating_function_(const IoDevice &dev, DeviceRegiste
   // paths share the hub's exchange helper, and a CMD_ERROR_RESP is recorded on the device record by it.
   float read_value = 0.0F;
   const bool read_with_value = device_register_action_shows_value(fn);
-  const bool acknowledged = this->call_hub_([&] {
-    return read_with_value ? hub_.read_heating_register(result.device_id, fn, &read_value, EXCHANGE_RETRY_COUNT)
-                           : hub_.write_heating_register(result.device_id, fn, encoded_value);
-  });
-  if (!acknowledged) {
+  // A write tells a command that was refused (nothing sent, and the controller has logged why) from one that went
+  // out and was not answered; a read has only the second.
+  HeaterWriteStepResult sent = HeaterWriteStepResult::ACCEPTED;
+  if (read_with_value) {
+    const bool answered = this->call_hub_(
+        [&] { return hub_.read_heating_register(result.device_id, fn, &read_value, EXCHANGE_RETRY_COUNT); });
+    sent = answered ? HeaterWriteStepResult::ACCEPTED : HeaterWriteStepResult::NOT_ACKNOWLEDGED;
+  } else {
+    sent = this->call_hub_([&] { return hub_.write_heating_register(result.device_id, fn, encoded_value); });
+  }
+  if (sent == HeaterWriteStepResult::NOT_SENT) {
+    result.message = std::string("heating ") + device_register_name(fn) + " command not sent; the log says why";
+    return;
+  }
+  if (sent == HeaterWriteStepResult::NOT_ACKNOWLEDGED) {
     result.message = std::string("device did not acknowledge the ") + device_register_name(fn) + " command";
     if (const auto *updated = registry_.get(result.device_id);
         updated != nullptr && updated->last_result_code != 0 &&
