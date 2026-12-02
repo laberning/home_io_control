@@ -42,6 +42,15 @@ the golden-frame corpus, `tests/sync/` checks that C++ and Python tables agree, 
 tests the host stubs themselves. The doubles the suites share are in `tests/support/` (a hub-free `HeaterController` fixture, the hub port doubles, timed replay, a log capture that counts the lines a call logs) and `tests/stubs/` (scripted SPI, the software-PHY test driver); `tests/include/` holds the ESPHome header stubs. Put a new `*_test.cpp` in the directory of the code it tests; the
 Makefile finds it there. Any compiler warning fails the host build.
 
+`make unit-test` runs three binaries, each in its own object tree under `build/host/`: the whole suite, the
+frame-log binary and a build without the native API. The frame-log binary is built with `-DIOHOME_FRAME_LOG` and the
+same AddressSanitizer and UndefinedBehaviorSanitizer flags as `make unit-test-asan`, so the code that only exists with the
+frame log on (the hex dumps and diagnostic lines of the radio drivers and the exchange engine) runs under the
+sanitizers in the fast check. `make unit-test-framelog` runs it alone. A test file joins it by naming
+`IOHOME_FRAME_LOG`: put the expectations on a frame-log line in an `#ifdef IOHOME_FRAME_LOG` block of the test file of
+the code, read the line through `test::LogCapture` in text mode, and the Makefile selects the file by itself. A file that
+joins runs whole in that binary.
+
 `tests/fullstack/` is the exception: its tests need a Bridle simulator, a program that speaks the
 [simulator control channel](https://github.com/laberning/bridle/blob/bridle-v0.10.0/SPECIFICATION.md#111-simulator-control-channel)
 of the Bridle specification and has an 802.15.4 radio. `make fullstack` builds and runs them against the

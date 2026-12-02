@@ -515,7 +515,7 @@ corpus-gen:
 
 # --- Host unit-test build (incremental; objects mirror source paths) ---
 # HOST_VARIANT selects the object/binary tree; "asan" adds sanitizer flags (see unit-test-asan), "framelog" the frame
-# log (see unit-test-framelog), "noapi" the build without the native API (see unit-test-noapi).
+# log, also sanitized (see unit-test-framelog), "noapi" the build without the native API (see unit-test-noapi).
 HOST_VARIANT ?= default
 HOST_BUILD_DIR := build/host/$(HOST_VARIANT)
 HOST_OBJ_DIR := $(HOST_BUILD_DIR)/obj
@@ -566,11 +566,11 @@ $(HOST_TEST_BIN): $(HOST_OBJS)
 
 FORCE:
 
-# Builds $(HOST_TEST_BIN) for the current HOST_VARIANT and runs it. Shared by unit-test and
-# unit-test-asan (invoked as a sub-make with HOST_VARIANT/HOST_EXTRA_FLAGS overridden on the
+# Builds $(HOST_TEST_BIN) for the current HOST_VARIANT and runs it. Shared by every variant
+# (invoked as a sub-make with HOST_VARIANT/HOST_EXTRA_FLAGS overridden on the
 # command line, which is what makes $(HOST_TEST_BIN) resolve to the right variant tree below).
 # The default variant also collects the Bridle traces its stand-ins write (bridle-trace-check lints
-# them); the sanitizer variant writes none.
+# them); the other variants write none.
 BRIDLE_TRACE_DIR := $(CURDIR)/build/bridle/traces
 
 host-run: $(HOST_TEST_BIN)
@@ -597,7 +597,8 @@ bridle-trace-check: unit-test tools
 # Public entry point: corpus-gen runs first (ordering!), then a parallel sub-make builds/links.
 # Parallelism is scoped to this sub-make (not a global -j) so the docker/esphome targets in
 # this Makefile stay serial. A change to HOST_CXXFLAGS rebuilds the variant's objects (HOST_FLAGS_STAMP).
-# The frame-log variant runs with it (unit-test-framelog below).
+# Three binaries run: the default one (whole suite), the frame-log one (the tests that name IOHOME_FRAME_LOG, under the
+# sanitizers; unit-test-framelog below runs it alone) and the no-API one.
 unit-test: corpus-gen bridle-gen
 	@echo "Building Google Test unit tests for home_io_control (host-only)..."
 	@$(MAKE) --no-print-directory -j$(shell nproc) host-run
@@ -618,11 +619,13 @@ unit-test-asan: corpus-gen bridle-gen
 		HOST_VARIANT=asan HOST_EXTRA_FLAGS="$(ASAN_HOST_FLAGS)" HOST_COMPONENT_FLAGS="$(ASAN_COMPONENT_FLAGS)" host-run
 
 # Frame-log variant: a bridge build with `-DIOHOME_FRAME_LOG`, whose hold also takes the frame log's own lines (48).
-# Built into its own object tree (build/host/framelog/) from the component and the tests that cover what the frame log
-# changes on a bridge: its TX and RX lines and the size of the hold with them. The default variant keeps the frame log
-# off, as an SPI build has it.
-FRAME_LOG_TEST_SRCS := tests/radio/radio_bridle_test.cpp tests/hub/exchange_over_bridle_test.cpp
-FRAME_LOG_VARIANT := HOST_VARIANT=framelog HOST_HELD_LOG_LINES=48 HOST_EXTRA_FLAGS=-DIOHOME_FRAME_LOG \
+# Built into its own object tree (build/host/framelog/) from the component and the tests that name the switch, so the
+# code that only exists with the frame log on runs under the same sanitizer flags as unit-test-asan. A test joins by
+# naming IOHOME_FRAME_LOG (an `#ifdef` block with its expectations); there is no list to keep. A file that joins runs
+# whole in this binary. The default variant keeps the frame log off, as an SPI build has it.
+FRAME_LOG_TEST_SRCS := $(shell grep -l IOHOME_FRAME_LOG $(TEST_SRCS))
+FRAME_LOG_VARIANT := HOST_VARIANT=framelog HOST_HELD_LOG_LINES=48 \
+		     HOST_EXTRA_FLAGS="-DIOHOME_FRAME_LOG $(ASAN_HOST_FLAGS)" HOST_COMPONENT_FLAGS="$(ASAN_COMPONENT_FLAGS)" \
 		     HOST_SRCS="$(COMPONENT_SRCS) $(STUB_SRCS) $(FRAME_LOG_TEST_SRCS)"
 
 # No-API variant: the whole component built without the native API (USE_API and its three companions undefined, as in a

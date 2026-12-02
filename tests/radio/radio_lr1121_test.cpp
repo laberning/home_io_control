@@ -8,6 +8,7 @@
 #include "stubs/scripted_spi.h"
 #include "stubs/soft_phy_test_driver.h"
 #include "oneway_wire_frames.h"
+#include "support/log_capture.h"
 
 #include <gtest/gtest.h>
 #include <string>
@@ -101,6 +102,40 @@ TEST(RadioLR1121, ReadIrqStatusRawParsesGetStatusResponse) {
 
   EXPECT_EQ(radio.call_real_read_irq_status_raw(), expected);
 }
+
+#ifdef IOHOME_FRAME_LOG
+// Under -DIOHOME_FRAME_LOG every command's status byte is also logged, whether the chip accepted the command or not;
+// this file then runs in the sanitized frame-log binary.
+TEST(RadioLR1121FrameLog, EveryCommandLogsItsOpcodeAndStatusByteAtVerboseLevel) {
+  ScriptedSpi spi;
+  MockPin rst, irq, busy(false);
+  TestableRadioLR1121 radio(&spi, &rst, &irq, &busy, 0, 0x07);
+  spi.queue_responses({0x04, 0x00, 0x00, 0x00, 0x00, 0x00});  // Stat1 0x04: bits [3:1] = 2, command accepted
+  test::LogCapture log(true);
+
+  (void) radio.call_real_read_irq_status_raw();
+
+  ASSERT_EQ(log.lines().size(), 1u) << "an accepted command logs its status line and no rejection";
+  EXPECT_EQ(log.lines()[0].level, 'V');
+  EXPECT_EQ(log.lines()[0].text, "cmd 0x0100 stat1=0x04");
+}
+
+TEST(RadioLR1121FrameLog, ARejectedCommandIsWarnedAboutAndLoggedWithItsStatusByte) {
+  ScriptedSpi spi;
+  MockPin rst, irq, busy(false);
+  TestableRadioLR1121 radio(&spi, &rst, &irq, &busy, 0, 0x07);
+  spi.queue_responses({0x00, 0x00, 0x00, 0x00, 0x00, 0x00});  // Stat1 0x00: CMD_FAIL
+  test::LogCapture log(true);
+
+  (void) radio.call_real_read_irq_status_raw();
+
+  ASSERT_EQ(log.lines().size(), 2u);
+  EXPECT_EQ(log.lines()[0].level, 'W');
+  EXPECT_EQ(log.lines()[0].text, "cmd 0x0100 rejected: stat1=0x00 (CMD_FAIL)");
+  EXPECT_EQ(log.lines()[1].level, 'V');
+  EXPECT_EQ(log.lines()[1].text, "cmd 0x0100 stat1=0x00");
+}
+#endif  // IOHOME_FRAME_LOG
 
 // ScriptedSpi that models the chip's error register just enough to test init-time capture: a
 // Calibrate command raises `errors_after_calibrate` (a fault found while calibrating), ClearErrors

@@ -6,6 +6,7 @@
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
 #include "oneway_wire_frames.h"
+#include "support/log_capture.h"
 
 #include <functional>
 #include <initializer_list>
@@ -844,6 +845,97 @@ TEST(RadioSX1276, CheckForPacketWithDioAndPayloadReturnsBytes) {
   ASSERT_EQ(packet.len, sizeof(frame));
   EXPECT_TRUE(std::equal(packet.data, packet.data + packet.len, frame));
 }
+
+// ============================================================================
+// Frame log lines (only a build with -DIOHOME_FRAME_LOG writes them; the file then runs in the sanitized
+// frame-log binary)
+// ============================================================================
+
+#ifdef IOHOME_FRAME_LOG
+namespace {
+
+/// The text of the `io_frame` lines @p log holds, in order.
+std::vector<std::string> frame_lines_of(const test::LogCapture &log) {
+  std::vector<std::string> lines;
+  for (const auto &line : log.lines()) {
+    if (line.tag == "io_frame" && line.level == 'I')
+      lines.push_back(line.text);
+  }
+  return lines;
+}
+
+}  // namespace
+
+TEST(RadioSX1276FrameLog, ATransmittedFrameIsLoggedWithItsPreambleBeforeItGoesOut) {
+  RegisterModelSpi spi;
+  MockPin rst, dio0, dio4(false);
+  RadioSX1276 radio(&spi, &rst, &dio0, &dio4, 17, 0x80);
+  const uint8_t payload[] = {0xC8, 0x00, 0xAA, 0xBB, 0xCC, 0xC0, 0xFF, 0xEE, 0x00};
+  RadioTxConfig cfg;
+  cfg.freq_hz = FREQ_CH2;
+  cfg.preamble_len = 291;
+  test::LogCapture log(true);
+
+  (void) radio.send_packet(payload, sizeof(payload), cfg);  // the TX-done wait times out on the host, see above
+
+  const auto lines = frame_lines_of(log);
+  ASSERT_EQ(lines.size(), 1u);
+  EXPECT_EQ(lines[0].rfind("TX [9 bytes] freq=", 0), 0u) << lines[0];
+  EXPECT_NE(lines[0].find(" preamble=291 cmd="), std::string::npos) << lines[0];
+  EXPECT_EQ(lines[0].substr(lines[0].size() - 6), "EE 00 ") << lines[0];
+}
+
+TEST(RadioSX1276FrameLog, AFrameReceivedInABlockingWaitIsLoggedWithItsBytes) {
+  RegisterModelSpi spi;
+  MockPin rst, dio0, dio4(false);
+  RadioSX1276 radio(&spi, &rst, &dio0, &dio4, 17, 0x80);
+  const uint8_t frame[] = {0xDE, 0xAD, 0xBE, 0xEF};
+  spi.seed_rx_fifo(frame, sizeof(frame));
+  spi.set_reg(REG_IRQ_FLAGS2, 0x04);  // PayloadReady
+  test::LogCapture log(true);
+
+  RadioRxPacket packet{};
+  ASSERT_TRUE(radio.wait_for_packet(packet, 100));
+
+  const auto lines = frame_lines_of(log);
+  ASSERT_EQ(lines.size(), 1u);
+  EXPECT_EQ(lines[0].rfind("RX [4 bytes] freq=" + std::to_string(radio.band().air_hz_of(radio.get_current_freq())), 0),
+            0u)
+      << lines[0];
+  EXPECT_EQ(lines[0].substr(lines[0].size() - 12), "DE AD BE EF ") << lines[0];
+}
+
+TEST(RadioSX1276FrameLog, AFrameReceivedInAPolledCheckIsLoggedWithItsBytes) {
+  RegisterModelSpi spi;
+  MockPin rst, dio0, dio4(false);
+  RadioSX1276 radio(&spi, &rst, &dio0, &dio4, 17, 0x80);
+  const uint8_t frame[] = {0x11, 0x22, 0x33};
+  spi.seed_rx_fifo(frame, sizeof(frame));
+  spi.set_reg(REG_IRQ_FLAGS2, 0x04);  // PayloadReady
+  radio.mark_dio_fired_from_isr();
+  test::LogCapture log(true);
+
+  RadioRxPacket packet{};
+  ASSERT_TRUE(radio.check_for_packet(packet));
+
+  const auto lines = frame_lines_of(log);
+  ASSERT_EQ(lines.size(), 1u);
+  EXPECT_EQ(lines[0].rfind("RX [3 bytes] freq=", 0), 0u) << lines[0];
+  EXPECT_EQ(lines[0].substr(lines[0].size() - 9), "11 22 33 ") << lines[0];
+}
+
+TEST(RadioSX1276FrameLog, NothingIsLoggedForAnEmptyReception) {
+  RegisterModelSpi spi;
+  MockPin rst, dio0, dio4(false);
+  RadioSX1276 radio(&spi, &rst, &dio0, &dio4, 17, 0x80);
+  test::LogCapture log(true);
+
+  RadioRxPacket packet{};
+  EXPECT_FALSE(radio.wait_for_packet(packet, 5));
+
+  EXPECT_TRUE(frame_lines_of(log).empty());
+}
+#endif  // IOHOME_FRAME_LOG
 
 // ============================================================================
 // IRQ_FLAGS1 status bits

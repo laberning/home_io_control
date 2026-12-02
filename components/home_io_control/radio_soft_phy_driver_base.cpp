@@ -361,7 +361,9 @@ static void log_rejected_uart_probe(const UartProbeResult &probe, const uint8_t 
     snprintf(hex_buf + (i * 3), 4, "%02X ", rx_buf[i]);
   frame_log_line(FrameLogLevel::WARN, TAG, "UART probe: valid=0 decoded_len=%u raw_probe_len=%u", probe.decoded_len,
                  raw_probe_len);
-  frame_log_line(FrameLogLevel::WARN, TAG, "  raw[0..%u]: %s", dump_len - 1, hex_buf);
+  // Nothing read leaves no bytes to dump (and no range to print: `dump_len - 1` would be -1).
+  if (dump_len > 0)
+    frame_log_line(FrameLogLevel::WARN, TAG, "  raw[0..%u]: %s", dump_len - 1, hex_buf);
   if (probe.decoded_len < FRAME_MIN_SIZE)
     return;
   // FRAME_MAX_WIRE_SIZE, not FRAME_MAX_SIZE: this is the diagnostic that explains *why* a CRC

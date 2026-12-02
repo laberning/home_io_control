@@ -8,6 +8,7 @@
 #include "stubs/radio_test_common.h"
 #include "stubs/scripted_spi.h"
 #include "stubs/soft_phy_test_driver.h"
+#include "support/log_capture.h"
 
 #include <cstdint>
 #include <gtest/gtest.h>
@@ -45,6 +46,7 @@ struct Sx1262Traits {
   static constexpr uint8_t kTxPower = 0;
   static constexpr uint8_t kTcxo = 0;
 
+  static uint32_t tx_done() { return SX1262_IRQ_TX_DONE; }
   static uint32_t rx_done() { return SX1262_IRQ_RX_DONE; }
   static uint32_t sync_valid() { return SX1262_IRQ_SYNC_WORD_VALID; }
   static uint32_t preamble() { return SX1262_IRQ_PREAMBLE_DETECTED; }
@@ -84,6 +86,7 @@ struct Lr1121Traits {
   static constexpr uint8_t kTxPower = 0;
   static constexpr uint8_t kTcxo = kTcxoYamlCode3_3V;
 
+  static uint32_t tx_done() { return LR1121_IRQ_TX_DONE; }
   static uint32_t rx_done() { return LR1121_IRQ_RX_DONE; }
   static uint32_t sync_valid() { return LR1121_IRQ_SYNC_WORD_VALID; }
   static uint32_t preamble() { return LR1121_IRQ_PREAMBLE_DETECTED; }
@@ -1087,3 +1090,220 @@ TYPED_TEST(SoftPhyDriver, TxDoneWaitGivesUpOneGuardAfterTheFrameShouldHaveEnded)
         << "a chip that never reports TX-done costs one guard past the air time (preamble " << preamble << ")";
   }
 }
+
+// ============================================================================
+// Frame log lines of the software-PHY base (only a build with -DIOHOME_FRAME_LOG writes them; the file then runs in
+// the sanitized frame-log binary). Each test asserts the tag, the level and the decisive part of a line, never a
+// timing value.
+// ============================================================================
+
+#ifdef IOHOME_FRAME_LOG
+namespace {
+
+constexpr const char *SOFT_PHY_TAG = "home_io_control.soft_phy";
+
+/// The captured lines of @p tag, as "<level>: <text>", in order.
+std::vector<std::string> lines_tagged(const test::LogCapture &log, const std::string &tag) {
+  std::vector<std::string> lines;
+  for (const auto &line : log.lines()) {
+    if (line.tag == tag)
+      lines.push_back(std::string(1, line.level) + ": " + line.text);
+  }
+  return lines;
+}
+
+/// Whether some line of @p lines starts with @p prefix.
+bool has_line_starting_with(const std::vector<std::string> &lines, const std::string &prefix) {
+  for (const auto &line : lines) {
+    if (line.rfind(prefix, 0) == 0)
+      return true;
+  }
+  return false;
+}
+
+/// A driver that raises TxDone the moment its transmission starts, so send_packet() reaches its success path (the
+/// DIO latch is cleared right before arming, so a flag set beforehand would be discarded).
+template<class Driver> class TxCompletingSoftPhy : public test::TestableSoftPhy<Driver> {
+ public:
+  using test::TestableSoftPhy<Driver>::TestableSoftPhy;
+
+ protected:
+  void start_tx() override {
+    test::TestableSoftPhy<Driver>::start_tx();
+    this->mark_dio_fired_from_isr();
+  }
+};
+
+/// A driver whose receive buffer holds scripted bytes and reports a chosen length, so the real read_rx_packet() runs
+/// on them.
+template<class Driver> class ScriptedBufferSoftPhy : public test::TestableSoftPhy<Driver> {
+ public:
+  using test::TestableSoftPhy<Driver>::TestableSoftPhy;
+
+  /// The chip's buffer holds @p bytes and reports their count as the received length.
+  void load(std::vector<uint8_t> bytes) {
+    reported_len_ = static_cast<uint8_t>(bytes.size());
+    buffer_ = std::move(bytes);
+  }
+  /// The chip reports @p len bytes received although the buffer is empty.
+  void report_length_only(uint8_t len) { reported_len_ = len; }
+  /// Run the real SoftPhyDriverBase::read_rx_packet().
+  bool read_for_test(RadioRxPacket &packet) { return SoftPhyDriverBase::read_rx_packet(packet, true, 0); }
+
+ protected:
+  void get_rx_buffer_status(uint8_t &reported_len, uint8_t &rx_offset) override {
+    reported_len = reported_len_;
+    rx_offset = 0;
+  }
+  void read_rx_buffer(uint8_t, uint8_t *data, uint8_t len) override {
+    for (uint8_t i = 0; i < len; i++)
+      data[i] = i < buffer_.size() ? buffer_[i] : 0x00;
+  }
+
+ private:
+  std::vector<uint8_t> buffer_;
+  uint8_t reported_len_{0};
+};
+
+/// @p frame with a CRC that is wrong (or right, when @p crc_ok), UART-packed as it arrives off air.
+std::vector<uint8_t> uart_packed_with_crc(const std::vector<uint8_t> &frame, bool crc_ok) {
+  std::vector<uint8_t> with_crc = frame;
+  uint16_t crc = crc_ccitt(frame.data(), static_cast<uint8_t>(frame.size()));
+  if (!crc_ok)
+    crc ^= 0xFFFF;
+  with_crc.push_back(static_cast<uint8_t>(crc & 0xFF));
+  with_crc.push_back(static_cast<uint8_t>((crc >> 8) & 0xFF));
+  uint8_t encoded[RADIO_PACKET_BUFFER_SIZE] = {0};
+  const uint8_t encoded_len =
+      uart_encode_packet(with_crc.data(), static_cast<uint8_t>(with_crc.size()), encoded, sizeof(encoded));
+  return std::vector<uint8_t>(encoded, encoded + encoded_len);
+}
+
+/// A 2W frame of the minimum size whose command no known command matches: the probe's plausibility test rejects it
+/// even with a correct CRC.
+const std::vector<uint8_t> kUnknownCommandFrame = {0x08, 0x00, 0xD1, 0xD4, 0xFF, 0x8C, 0x08, 0x3C, 0x7E};
+
+}  // namespace
+
+TYPED_TEST(SoftPhyDriver, ATransmittedFrameIsLoggedAndTheRearmAfterItFollows) {
+  ScriptedSpi spi;
+  MockPin rst, dio1, busy(false);
+  TxCompletingSoftPhy<typename TypeParam::Driver> radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower,
+                                                        TypeParam::kTcxo);
+  radio.set_irq_sequence({TypeParam::tx_done()});
+  const uint8_t frame[] = {0xC8, 0x00, 0xAA, 0xBB, 0xCC, 0xC0, 0xFF, 0xEE, 0x00};
+  RadioTxConfig cfg;
+  cfg.freq_hz = FREQ_CH2;
+  cfg.preamble_len = SHORT_PREAMBLE;
+  test::LogCapture log(true);
+
+  ASSERT_TRUE(radio.send_packet(frame, sizeof(frame), cfg).sent());
+
+  const auto frame_lines = lines_tagged(log, "io_frame");
+  ASSERT_EQ(frame_lines.size(), 1u);
+  EXPECT_EQ(frame_lines[0].rfind("I: TX [9 bytes] freq=", 0), 0u) << frame_lines[0];
+  EXPECT_NE(frame_lines[0].find(" preamble=" + std::to_string(SHORT_PREAMBLE) + " cmd="), std::string::npos)
+      << frame_lines[0];
+  const auto driver_lines = lines_tagged(log, SOFT_PHY_TAG);
+  ASSERT_TRUE(has_line_starting_with(driver_lines, "D: TX->RX re-arm: "));
+  EXPECT_NE(driver_lines.back().find(" us settle)"), std::string::npos) << driver_lines.back();
+}
+
+TYPED_TEST(SoftPhyDriver, AFrameCompletedBeforeRxDoneIsLoggedAsEarlyAndAsReceived) {
+  MockSpi spi;
+  MockPin rst, dio1, busy(false);
+  typename TestFixture::EarlyRx radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower, TypeParam::kTcxo);
+  radio.set_rx_buffer(uart_packed_on_air_bytes(kRs100Challenge));
+  radio.set_irq_sequence({TypeParam::sync_valid()});
+  test::LogCapture log(true);
+
+  RadioRxPacket pkt{};
+  ASSERT_TRUE(radio.wait_for_packet(pkt, 20000));
+
+  const auto driver_lines = lines_tagged(log, SOFT_PHY_TAG);
+  ASSERT_TRUE(has_line_starting_with(driver_lines, "D: Early RX: frame_len=15 raw_len="));
+  const auto frame_lines = lines_tagged(log, "io_frame");
+  ASSERT_EQ(frame_lines.size(), 1u);
+  EXPECT_EQ(frame_lines[0].rfind("I: RX [15 bytes] freq=", 0), 0u) << frame_lines[0];
+  EXPECT_NE(frame_lines[0].find("cmd=" + std::string(command_name(0x3C))), std::string::npos) << frame_lines[0];
+}
+
+TYPED_TEST(SoftPhyDriver, AFrameTheProbeAcceptsIsLoggedWithTheProbeResultAndAsReceived) {
+  ScriptedSpi spi;
+  MockPin rst, dio1, busy(false);
+  ScriptedBufferSoftPhy<typename TypeParam::Driver> radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower,
+                                                          TypeParam::kTcxo);
+  radio.load(uart_packed_on_air_bytes(kRs100Challenge));
+  test::LogCapture log(true);
+
+  RadioRxPacket pkt{};
+  ASSERT_TRUE(radio.read_for_test(pkt));
+
+  const auto driver_lines = lines_tagged(log, SOFT_PHY_TAG);
+  ASSERT_EQ(driver_lines.size(), 1u);
+  EXPECT_EQ(driver_lines[0].rfind("D: UART probe: valid=1 bit_offset=", 0), 0u) << driver_lines[0];
+  EXPECT_NE(driver_lines[0].find(" frame_start=0 frame_len=15 decoded_len=17 rx_offset=0"), std::string::npos)
+      << driver_lines[0];
+  const auto frame_lines = lines_tagged(log, "io_frame");
+  ASSERT_EQ(frame_lines.size(), 1u);
+  EXPECT_EQ(frame_lines[0].rfind("I: RX [15 bytes] freq=", 0), 0u) << frame_lines[0];
+}
+
+TYPED_TEST(SoftPhyDriver, AFrameWithAWrongCrcIsLoggedAsRejectedWithItsRawBytesAndBothCrcs) {
+  ScriptedSpi spi;
+  MockPin rst, dio1, busy(false);
+  ScriptedBufferSoftPhy<typename TypeParam::Driver> radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower,
+                                                          TypeParam::kTcxo);
+  const auto raw = uart_packed_with_crc(kRs100Challenge, /*crc_ok=*/false);
+  radio.load(raw);
+  test::LogCapture log(true);
+
+  RadioRxPacket pkt{};
+  (void) radio.read_for_test(pkt);
+
+  const auto lines = lines_tagged(log, SOFT_PHY_TAG);
+  ASSERT_EQ(lines.size(), 3u);
+  EXPECT_EQ(lines[0].rfind("W: UART probe: valid=0 decoded_len=17 raw_probe_len=", 0), 0u) << lines[0];
+  // The dump covers the first 32 raw bytes: the packed frame, then the zeros the buffer is padded with.
+  char first_byte[4];
+  snprintf(first_byte, sizeof(first_byte), "%02X ", raw[0]);
+  EXPECT_EQ(lines[1].rfind(std::string("W:   raw[0..31]: ") + first_byte, 0), 0u) << lines[1];
+  EXPECT_EQ(lines[2].rfind("W:   CRC check: candidate_len=15 cmd=0x3C crc_computed=0x", 0), 0u) << lines[2];
+  EXPECT_NE(lines[2].find(" MISMATCH"), std::string::npos) << lines[2];
+}
+
+TYPED_TEST(SoftPhyDriver, AFrameTheProbeRejectsDespiteACorrectCrcIsLoggedAsAMatch) {
+  ScriptedSpi spi;
+  MockPin rst, dio1, busy(false);
+  ScriptedBufferSoftPhy<typename TypeParam::Driver> radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower,
+                                                          TypeParam::kTcxo);
+  radio.load(uart_packed_with_crc(kUnknownCommandFrame, /*crc_ok=*/true));
+  test::LogCapture log(true);
+
+  RadioRxPacket pkt{};
+  (void) radio.read_for_test(pkt);
+
+  const auto lines = lines_tagged(log, SOFT_PHY_TAG);
+  ASSERT_EQ(lines.size(), 3u);
+  EXPECT_EQ(lines[0].rfind("W: UART probe: valid=0 decoded_len=11 ", 0), 0u) << lines[0];
+  EXPECT_EQ(lines[2].rfind("W:   CRC check: candidate_len=9 cmd=0x7E ", 0), 0u) << lines[2];
+  EXPECT_NE(lines[2].find(" MATCH"), std::string::npos) << lines[2];
+}
+
+TYPED_TEST(SoftPhyDriver, AReceptionOfZeroBytesIsLoggedAsRejectedWithoutARawRange) {
+  ScriptedSpi spi;
+  MockPin rst, dio1, busy(false);
+  ScriptedBufferSoftPhy<typename TypeParam::Driver> radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower,
+                                                          TypeParam::kTcxo);
+  radio.report_length_only(0);
+  test::LogCapture log(true);
+
+  RadioRxPacket pkt{};
+  EXPECT_FALSE(radio.read_for_test(pkt));
+
+  const auto lines = lines_tagged(log, SOFT_PHY_TAG);
+  ASSERT_EQ(lines.size(), 1u) << "nothing was read, so there is no raw[0..n] line (and no 4294967295)";
+  EXPECT_EQ(lines[0], "W: UART probe: valid=0 decoded_len=0 raw_probe_len=0");
+  EXPECT_TRUE(lines_tagged(log, "io_frame").empty());
+}
+#endif  // IOHOME_FRAME_LOG
