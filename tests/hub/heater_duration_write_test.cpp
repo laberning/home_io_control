@@ -145,7 +145,7 @@ TEST(DurationWrite, ADryerThatHasReportedNoMaximumIsNotWrittenAndKeepsItsValue) 
   const Written written = write_duration(fx, DeviceReading::BOOST_DURATION, 20.0F);
 
   EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "the second byte is never made up";
-  EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_ACKNOWLEDGED}));
+  EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_SENT}));
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::BOOST_DURATION), 60);
   EXPECT_GE(log_lines_saying(log, "has not reported its limit"), 1);
 }
@@ -170,7 +170,7 @@ TEST(DurationWrite, AValueAboveTheReportedMaximumIsNotSent) {
   const Written written = write_duration(fx, DeviceReading::BOOST_DURATION, 36.0F);
 
   EXPECT_TRUE(fx.radio.get_sent_data().empty());
-  EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_ACKNOWLEDGED}));
+  EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_SENT}));
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::BOOST_DURATION), 15);
 }
 
@@ -212,7 +212,7 @@ TEST(DurationWrite, ARadiatorHasNoWayToWriteADurationAndSendsNothing) {
   const Written written = write_duration(fx, DeviceReading::BOOST_DURATION, 20.0F);
 
   EXPECT_TRUE(fx.radio.get_sent_data().empty());
-  EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_ACKNOWLEDGED}));
+  EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_SENT}));
 }
 
 TEST(DurationWrite, ADurationIsNotWrittenToAnUnknownDevice) {

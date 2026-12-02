@@ -370,7 +370,7 @@ class HeaterController {
   /// acknowledge is not read back (the exchange has logged it). Every step is attempted whatever the earlier ones came
   /// to: a refused brightness does not stop the switch that follows it, and a climate step is over, read-back
   /// included, before the next is planned. For a device the hub does not know, or while the hub is not set up, nothing
-  /// is sent and every step reports NOT_SENT.
+  /// is sent, one warning says so, and every step reports NOT_SENT.
   ///
   /// Every step is reported at two moments (HeaterWriteReportKind::STEP and STEP_OVER). STEP comes right after the
   /// step's write, before any read-back of it (a climate step: at the moment the heater acknowledged, carrying the
@@ -391,21 +391,23 @@ class HeaterController {
   /// write try), the steps of the target, the target itself. The before-write, when the row has one for this value,
   /// goes first: a failure is logged and the target is sent anyway. A register write goes through
   /// send_heating_command() (the register's rule, ADR 0105), a main-parameter or functional-parameter EXECUTE through
-  /// the bare operation without the cover's movement bookkeeping. A value the row refuses is logged and never sent.
-  /// After an accepted write the row's read side is read again (read_back_()), so the entity shows what the heater
-  /// then holds, and then the read side of each reading the row's write names (ValueWrite::changes, ADR 0142: a water
-  /// heater's mode names its target), each the way that reading's own row says; a missed read-back does not undo the
-  /// write. The next poll moves to HEATING_POST_WRITE_POLL_DELAY_MS
-  /// from now. Gated on the capability of the selected row: a device that lacks it (a heater that is no water heater, a
-  /// model with another register map, boost or away) has no way to write the value, and nothing is sent. A register
-  /// written with the limit the device reported (RegisterWrite::limit) is refused, with a log line, while the device
-  /// has reported none.
+  /// the bare operation without the cover's movement bookkeeping. A value the row refuses is logged, never sent, and
+  /// returned as NOT_SENT. After an accepted write the row's read side is read again (read_back_()), so the entity
+  /// shows what the heater then holds, and then the read side of each reading the row's write names
+  /// (ValueWrite::changes, ADR 0142: a water heater's mode names its target), each the way that reading's own row says;
+  /// a missed read-back does not undo the write. The next poll moves to HEATING_POST_WRITE_POLL_DELAY_MS from now.
+  /// Gated on the capability of the selected row: a device that lacks it (a heater that is no water heater, a model
+  /// with another register map, boost or away) has no way to write the value, and nothing is sent. A register written
+  /// with the limit the device reported (RegisterWrite::limit) is refused, with a log line, while the device has
+  /// reported none.
   /// @param device_id Target device ID (hex string).
   /// @param reading The reading to write (DeviceReading::HOT_WATER_TARGET, HOT_WATER_MODE, HOT_WATER_BOOST,
   ///        HOT_WATER_AWAY, BOOST_DURATION, DRYING_DURATION).
   /// @param value The value in the reading's natural units (degrees, a mode number, a flag of 0 or 1, minutes).
-  /// @return true only if the device accepted the write.
-  bool write_value(const std::string &device_id, DeviceReading reading, float value);
+  /// @return ACCEPTED when the device accepted the write; NOT_ACKNOWLEDGED when it went out and the device did not
+  ///         acknowledge it; NOT_SENT when the row refused it (the guard, the steps, the range, an unknown limit, no
+  ///         way to write it) or the device is not known to the hub. Every NOT_SENT is logged here with its reason.
+  HeaterWriteStepResult write_value(const std::string &device_id, DeviceReading reading, float value);
 
   /// @brief The range a water heater's target is encoded over, which is the range its card offers.
   /// @param device_id Target device ID (hex string).
@@ -645,8 +647,10 @@ class HeaterController {
   /// @brief Write one step of a queued request through the function its target names.
   /// @param device_id Target device ID.
   /// @param step A register (send_heating_command()) or a reading (write_value()).
-  /// @return true when the device acknowledged the write.
-  bool write_step_(const std::string &device_id, const HeaterWriteStep &step);
+  /// @return How the step ended. A register step is ACCEPTED or NOT_ACKNOWLEDGED: send_heating_command() reports only
+  ///         whether the device acknowledged, so a register's own refusal (logged there) is not told from a missed
+  ///         acknowledgement.
+  HeaterWriteStepResult write_step_(const std::string &device_id, const HeaterWriteStep &step);
 
   /// @brief Write one register of a water heater, then read it back.
   ///
@@ -671,15 +675,15 @@ class HeaterController {
   ///        read. Any other source kind reads nothing.
   void read_back_(const std::string &device_id, const DeviceReadingRow &row);
 
-  /// @brief Send the EXECUTE that sets a functional parameter, keeping the main parameter, through the bare operation.
-  /// @details Only functional parameter 16 (DHW_FP_OPERATING_MODE) has a frame builder; a row that names another is a
-  ///          table fault, logged and never sent.
+  /// @brief Send the EXECUTE that sets functional parameter 16 (DHW_FP_OPERATING_MODE), keeping the main parameter,
+  /// through the bare operation.
+  /// @details It is the only functional parameter with a frame builder; write_value() refuses a row that names another
+  ///          before anything is sent.
   /// @param device_id Target device ID.
   /// @param action Operation name for the logs.
-  /// @param fp The functional parameter.
   /// @param word The word the parameter takes.
   /// @return true when the device accepted the EXECUTE.
-  bool execute_functional_parameter_(const std::string &device_id, const char *action, uint8_t fp, uint16_t word);
+  bool execute_functional_parameter_(const std::string &device_id, const char *action, uint16_t word);
 
   /// @brief The device `device_id` names, or nullptr when it is unknown or the hub is not set up yet. The first gate of
   /// write_value(); the capability of the reading's row is the second.

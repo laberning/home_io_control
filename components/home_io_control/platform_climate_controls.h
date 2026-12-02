@@ -71,7 +71,8 @@ class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, publ
   /// @param state True to switch the setting on.
   void write_state(bool state) override;
 
-  /// The report of the queued write: a write the heater did not acknowledge is logged.
+  /// The report of the queued write: a write that went out and was not acknowledged is logged here; a write that was
+  /// not sent (HeaterWriteStepResult::NOT_SENT) was logged by the controller with its reason, so nothing is added.
   void on_write_report_(const HeaterWriteReport &report);
 
   HeaterWriteFollower writes_;  ///< The switch's queued writes and their reports.
@@ -115,7 +116,8 @@ class IOHomeHeaterSettingNumber : public number::Number, public Component, publi
   /// @param value The new duration in minutes.
   void control(float value) override;
 
-  /// The report of the queued write: a write the heater did not acknowledge is logged.
+  /// The report of the queued write: a write that went out and was not acknowledged is logged here; a write that was
+  /// not sent (HeaterWriteStepResult::NOT_SENT) was logged by the controller with its reason, so nothing is added.
   void on_write_report_(const HeaterWriteReport &report);
 
   HeaterWriteFollower writes_;  ///< The number's queued writes and their reports.
@@ -153,7 +155,8 @@ class IOHomeHeaterSettingSelect : public select::Select, public Component, publi
   /// @param value An option of the select (a name the reading's row knows).
   void control(const std::string &value) override;
 
-  /// The report of the queued write: a write the heater did not acknowledge is logged.
+  /// The report of the queued write: a write that went out and was not acknowledged is logged here; a write that was
+  /// not sent (HeaterWriteStepResult::NOT_SENT) was logged by the controller with its reason, so nothing is added.
   void on_write_report_(const HeaterWriteReport &report);
 
   HeaterWriteFollower writes_;  ///< The select's queued writes and their reports.

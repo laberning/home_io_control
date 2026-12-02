@@ -577,9 +577,12 @@ void HeaterController::schedule_poll(const std::string &device_id, uint32_t dela
 
 // === Queued writes ===
 
-bool HeaterController::write_step_(const std::string &device_id, const HeaterWriteStep &step) {
-  if (const auto *fn = std::get_if<DeviceRegister>(&step.target))
-    return this->send_heating_command(device_id, *fn, step.value);
+HeaterWriteStepResult HeaterController::write_step_(const std::string &device_id, const HeaterWriteStep &step) {
+  if (const auto *fn = std::get_if<DeviceRegister>(&step.target)) {
+    // send_heating_command() tells a refusal of the register's rule from a missed acknowledgement only in its log.
+    return this->send_heating_command(device_id, *fn, step.value) ? HeaterWriteStepResult::ACCEPTED
+                                                                  : HeaterWriteStepResult::NOT_ACKNOWLEDGED;
+  }
   return this->write_value(device_id, std::get<DeviceReading>(step.target), step.value);
 }
 
@@ -652,6 +655,10 @@ void HeaterController::run_write(const HeaterWriteRequest &request, const Heater
       report(message);
   };
   const bool can_run = this->registry_.get(request.device_id) != nullptr && *this->initialized_;
+  if (!can_run) {
+    ESP_LOGW(detail::TAG, "Device %s is not known to the hub, or the hub is not set up: the write is not sent",
+             request.device_id.c_str());
+  }
   std::vector<HeaterWriteStepResult> results(request.steps.size(), HeaterWriteStepResult::NOT_SENT);
   // A register step with a read-back is over after that read-back; every other step is over as soon as it is reported.
   const auto reads_back = [&](size_t i) {
@@ -673,8 +680,7 @@ void HeaterController::run_write(const HeaterWriteRequest &request, const Heater
     }
     // Judged right before the step, so a condition sees what the steps before it and their read-backs stored.
     if (can_run && this->step_refusal_(request, step) == WaterHeaterTargetRefusal::NONE) {
-      results[i] = this->write_step_(request.device_id, step) ? HeaterWriteStepResult::ACCEPTED
-                                                              : HeaterWriteStepResult::NOT_ACKNOWLEDGED;
+      results[i] = this->write_step_(request.device_id, step);
     }
     say({.kind = HeaterWriteReportKind::STEP, .step = step, .result = results[i]});
     if (!reads_back(i))
@@ -840,18 +846,25 @@ std::string write_action_label(const char *row_name, bool flag_off) {
 
 }  // namespace
 
-bool HeaterController::write_value(const std::string &device_id, DeviceReading reading, float value) {
+HeaterWriteStepResult HeaterController::write_value(const std::string &device_id, DeviceReading reading, float value) {
   const DeviceReadingRow *first = find_device_reading(reading);
-  if (first == nullptr)
-    return false;  // not a reading of the table: nothing says how to write it
+  if (first == nullptr) {
+    // Not a reading of the table: nothing says how to write it.
+    ESP_LOGE(detail::TAG, "Device %s: reading %u is not in the table, so nothing says how to write it",
+             device_id.c_str(), static_cast<unsigned>(reading));
+    return HeaterWriteStepResult::NOT_SENT;
+  }
   const char *name = first->name;
   const IoDevice *dev = this->device_for_write_(device_id);
-  if (dev == nullptr)
-    return false;
+  if (dev == nullptr) {
+    ESP_LOGW(detail::TAG, "%s not written: device %s is not known to the hub, or the hub is not set up", name,
+             device_id.c_str());
+    return HeaterWriteStepResult::NOT_SENT;
+  }
   const DeviceReadingRow *row = device_reading_row(*dev, reading);
   if (row == nullptr || !device_can_have_reading(*dev, *row) || !row->write) {
     ESP_LOGW(detail::TAG, "Device %s has no way to write %s", device_id.c_str(), name);
-    return false;
+    return HeaterWriteStepResult::NOT_SENT;
   }
   // A value the row refuses is never sent: the guard, the range, the steps and the register's rule are the row's.
   const ValueWritePlan plan = plan_value_write(*dev, *row, value);
@@ -860,7 +873,7 @@ bool HeaterController::write_value(const std::string &device_id, DeviceReading r
     ESP_LOGW(detail::TAG, "%s for device %s refused: the heater's %s (0x%04X) does not allow it", name,
              device_id.c_str(), guarded != nullptr ? guarded->name : "reading",
              static_cast<unsigned>(std::max(0, reading_wire(*dev, row->write->guard->reading))));
-    return false;
+    return HeaterWriteStepResult::NOT_SENT;
   }
   if (plan.refusal == ValueWriteRefusal::OFF_STEP) {
     std::string accepted_steps;
@@ -871,17 +884,24 @@ bool HeaterController::write_value(const std::string &device_id, DeviceReading r
     }
     ESP_LOGW(detail::TAG, "Device %s: %s %.1f rejected (the heater accepts %s C)", device_id.c_str(), name,
              static_cast<double>(value), accepted_steps.c_str());
-    return false;
+    return HeaterWriteStepResult::NOT_SENT;
   }
   if (plan.refusal == ValueWriteRefusal::LIMIT_UNKNOWN) {
     ESP_LOGW(detail::TAG, "Device %s: %s %.1f not sent: the device has not reported its limit for it yet",
              device_id.c_str(), name, static_cast<double>(value));
-    return false;
+    return HeaterWriteStepResult::NOT_SENT;
   }
   if (plan.refusal != ValueWriteRefusal::NONE) {
     ESP_LOGW(detail::TAG, "Device %s: %s %.1f rejected (the value is outside what the device takes)", device_id.c_str(),
              name, static_cast<double>(value));
-    return false;
+    return HeaterWriteStepResult::NOT_SENT;
+  }
+  // Only FP16 has a frame builder; a row that names another parameter is a table fault, refused before the
+  // before-write so nothing of it goes out.
+  if (plan.functional_parameter && *plan.functional_parameter != DHW_FP_OPERATING_MODE) {
+    ESP_LOGE(detail::TAG, "Device %s: %s names functional parameter %u, which the hub cannot send", device_id.c_str(),
+             name, static_cast<unsigned>(*plan.functional_parameter));
+    return HeaterWriteStepResult::NOT_SENT;
   }
   // The before-write goes first. The heater has been seen to ignore it, and a missed ack is not fatal either: the
   // target below is what changes the state (ADR 0081).
@@ -894,7 +914,7 @@ bool HeaterController::write_value(const std::string &device_id, DeviceReading r
     accepted = this->send_heating_command(device_id, *plan.register_fn, plan.register_value);
   } else if (plan.functional_parameter) {
     accepted = this->execute_functional_parameter_(device_id, write_action_label(name, value == 0.0F).c_str(),
-                                                   *plan.functional_parameter, plan.functional_word);
+                                                   plan.functional_word);
   } else {
     const uint16_t main_parameter = plan.main_parameter;
     accepted = this->execute_dhw_(device_id, write_action_label(name, false).c_str(),
@@ -904,20 +924,13 @@ bool HeaterController::write_value(const std::string &device_id, DeviceReading r
                                   });
   }
   if (!accepted)
-    return false;
+    return HeaterWriteStepResult::NOT_ACKNOWLEDGED;
   this->read_back_(device_id, *row);
   this->read_back_changes_(device_id, *row);
-  return true;
+  return HeaterWriteStepResult::ACCEPTED;
 }
 
-bool HeaterController::execute_functional_parameter_(const std::string &device_id, const char *action, uint8_t fp,
-                                                     uint16_t word) {
-  // Only FP16 has a frame builder; a row that names another parameter is a table fault, never sent.
-  if (fp != DHW_FP_OPERATING_MODE) {
-    ESP_LOGE(detail::TAG, "Device %s: %s names functional parameter %u, which the hub cannot send", device_id.c_str(),
-             action, static_cast<unsigned>(fp));
-    return false;
-  }
+bool HeaterController::execute_functional_parameter_(const std::string &device_id, const char *action, uint16_t word) {
   return this->execute_dhw_(device_id, action, [this, word](IoFrame &request, const IoDevice &d) {
     return create_execute_heating_with_fp16(request, this->node_id_, d.node_id, d.low_power, MAIN_PARAMETER_KEEP, word);
   });

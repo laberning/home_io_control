@@ -300,9 +300,11 @@ TEST(HubDhw, AWaterHeaterDeclaredOnAnotherPlatformGetsNoneOfIt) {
   EXPECT_FALSE(device_has_status_reading(*dev)) << "the capability word (FP15) is the water heater's status read";
 
   EXPECT_FALSE(comp.request_device_status_("ABC123"));
-  EXPECT_FALSE(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F));
+  EXPECT_EQ(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F),
+            HeaterWriteStepResult::NOT_SENT);
   EXPECT_FALSE(heater_controller_test::write_water_heater_mode(comp.heater_controller_, "ABC123", DhwMode::AUTO));
-  EXPECT_FALSE(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F));
+  EXPECT_EQ(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F),
+            HeaterWriteStepResult::NOT_SENT);
   EXPECT_FALSE(comp.heater_controller_.read_dhw_reading("ABC123", DeviceRegister::DHW_MODE, 1));
   EXPECT_TRUE(radio.get_sent_data().empty());
 }
@@ -312,9 +314,11 @@ TEST(HubDhw, ARadiatorAndACoverAreNeverSentAFamilyZeroFrame) {
     TestableComponent comp;
     MockRadio radio;
     make_device(comp, radio, type, DeviceCapabilityClass::UNKNOWN, type == DeviceType::ELECTRICAL_HEATER ? 1 : 0);
-    EXPECT_FALSE(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F));
+    EXPECT_EQ(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F),
+              HeaterWriteStepResult::NOT_SENT);
     EXPECT_FALSE(heater_controller_test::write_water_heater_mode(comp.heater_controller_, "ABC123", DhwMode::AUTO));
-    EXPECT_FALSE(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F));
+    EXPECT_EQ(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F),
+              HeaterWriteStepResult::NOT_SENT);
     EXPECT_FALSE(comp.heater_controller_.read_dhw_reading("ABC123", DeviceRegister::DHW_MODE, 1));
     EXPECT_FALSE(comp.heater_controller_.read_heating_register("ABC123", DeviceRegister::DHW_MODE, nullptr, 1));
     EXPECT_TRUE(radio.get_sent_data().empty()) << static_cast<unsigned>(type);
@@ -330,7 +334,8 @@ TEST(HubDhw, TheTargetIsAMainParameterOnlyExecute) {
   // The ack of an EXECUTE echoes the request; its bytes are not a report and are not decoded.
   queue_status(comp, radio, 0x0000);
 
-  EXPECT_TRUE(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F));
+  EXPECT_EQ(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F),
+            HeaterWriteStepResult::ACCEPTED);
 
   ASSERT_GE(radio.get_sent_data().size(), 1u);
   const auto &tx = radio.get_sent_data().front();
@@ -419,7 +424,8 @@ TEST(HubDhw, BoostOnWritesTheDurationThenTheBoostWordThenReadsTheStatus) {
   IoDevice *dev = make_water_heater(comp, radio);
   queue_on_sequence(comp, radio, DeviceRegister::DHW_BOOST_DURATION, 1, DHW_OPERATING_MODE_BOOST_ON);
 
-  EXPECT_TRUE(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F));
+  EXPECT_EQ(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F),
+            HeaterWriteStepResult::ACCEPTED);
 
   const auto &sent = radio.get_sent_data();
   ASSERT_EQ(sent.size(), 4u);
@@ -443,7 +449,8 @@ TEST(HubDhw, AwayOnWritesTwoFiftyFiveToTheAwayDurationThenTheAwayWord) {
   IoDevice *dev = make_water_heater(comp, radio);
   queue_on_sequence(comp, radio, DeviceRegister::DHW_AWAY_DURATION, 0xFF, DHW_OPERATING_MODE_AWAY_ON);
 
-  EXPECT_TRUE(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 1.0F));
+  EXPECT_EQ(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 1.0F),
+            HeaterWriteStepResult::ACCEPTED);
 
   const auto &sent = radio.get_sent_data();
   ASSERT_EQ(sent.size(), 4u);
@@ -465,8 +472,9 @@ TEST(HubDhw, SwitchingOffSendsTheOffWordOnlyAndReadsTheStatus) {
     queue_status(comp, radio, 0x0000);  // the EXECUTE's ack
     queue_operating_status(comp, radio, 0xA1E8, DHW_OPERATING_MODE_OFF);
 
-    EXPECT_TRUE(boost ? comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 0.0F)
-                      : comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 0.0F));
+    EXPECT_EQ((boost ? comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 0.0F)
+                     : comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 0.0F)),
+              HeaterWriteStepResult::ACCEPTED);
 
     const auto &sent = radio.get_sent_data();
     ASSERT_EQ(sent.size(), 2u) << boost << ": no duration write, no read-back of one";
@@ -485,7 +493,8 @@ TEST(HubDhw, AnUnacknowledgedDurationWriteDoesNotStopTheModeWord) {
   queue_status(comp, radio, 0x0000);                         // the EXECUTE's ack
   queue_operating_status(comp, radio, 0xA1E8, DHW_OPERATING_MODE_BOOST_ON);
 
-  EXPECT_TRUE(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F));
+  EXPECT_EQ(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F),
+            HeaterWriteStepResult::ACCEPTED);
 
   const auto &sent = radio.get_sent_data();
   std::string cmds;
@@ -503,7 +512,8 @@ TEST(HubDhw, BeforeFp15IsReadAWriteIsTried) {
   MockRadio radio;
   IoDevice *dev = make_water_heater(comp, radio);
   ASSERT_EQ(test::water_heater_values(*dev).capabilities, -1);
-  EXPECT_FALSE(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 0.0F))
+  EXPECT_EQ(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 0.0F),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED)
       << "no answer here, but it was tried";
   EXPECT_FALSE(radio.get_sent_data().empty());
 }
@@ -512,7 +522,8 @@ TEST(HubDhw, AnUnacknowledgedModeWordIsNotReadBackAndLeavesTheStateAlone) {
   TestableComponent comp;
   MockRadio radio;
   IoDevice *dev = make_water_heater(comp, radio);
-  EXPECT_FALSE(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 0.0F));
+  EXPECT_EQ(comp.heater_controller_.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 0.0F),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED);
   for (const auto &tx : radio.get_sent_data())
     EXPECT_EQ(tx[8], CMD_EXECUTE) << "only the EXECUTE is tried";
   EXPECT_EQ(test::water_heater_values(*dev).boost, -1);

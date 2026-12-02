@@ -112,10 +112,11 @@ struct HeaterWriteRequest {
 /// @brief How one step ended.
 enum class HeaterWriteStepResult : uint8_t {
   ACCEPTED,          ///< The heater acknowledged the write.
-  NOT_ACKNOWLEDGED,  ///< The write went out (or was refused by a rule of its row) and the heater did not acknowledge
-                     ///< it.
+  NOT_ACKNOWLEDGED,  ///< The write went out and the heater did not acknowledge it. An entity that logs its writes names
+                     ///< the value here.
   NOT_SENT,          ///< Nothing was sent: the device is not known to the hub, or the hub is not set up, or the step's
-                     ///< condition failed, or a climate request planned no write. The controller has logged why.
+                     ///< condition failed, or a climate request planned no write, or the step's row refused the value.
+                     ///< The controller has logged why, once, so an entity logs nothing for it.
 };
 
 /// @brief What a HeaterWriteReport tells.

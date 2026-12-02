@@ -182,7 +182,8 @@ class IOHomeDhwBoostSwitch : public switch_::Switch, public Component, public De
   /// @param state True to start a boost.
   void write_state(bool state) override;
 
-  /// The report of the queued write: a write the heater did not acknowledge is logged.
+  /// The report of the queued write: a write that went out and was not acknowledged is logged here; a write that was
+  /// not sent (HeaterWriteStepResult::NOT_SENT) was logged by the controller with its reason, so nothing is added.
   void on_write_report_(const HeaterWriteReport &report);
 
   HeaterWriteFollower writes_;  ///< The switch's queued writes and their reports.

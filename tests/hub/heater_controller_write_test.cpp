@@ -141,12 +141,47 @@ TEST(HeaterControllerWrite, AStepWithNoReadBackIsOverRightAfterItsReportAndANotS
 
   HeaterControllerFixture unknown;
   Reports not_sent;
+  const test::LogCapture unknown_log;
   unknown.controller.run_write({"ABC123", {{.target = DeviceReading::HOT_WATER_TARGET, .value = 54.0F}}},
                                not_sent.fn());
   ASSERT_EQ(not_sent.all.size(), 3u);
   EXPECT_EQ(not_sent.all[0].result, HeaterWriteStepResult::NOT_SENT);
   EXPECT_EQ(not_sent.all[1].kind, HeaterWriteReportKind::STEP_OVER);
   EXPECT_EQ(not_sent.all[1].result, HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(unknown_log.count('W'), 1u) << "one line for the request, which the entities no longer repeat";
+}
+
+TEST(HeaterControllerWrite, ARequestForAnUnknownDeviceGivesOneWarningHoweverManyStepsItHas) {
+  HeaterControllerFixture fx;
+  Reports reports;
+  const test::LogCapture log;
+
+  fx.controller.run_write({"FFFFFF",
+                           {{.target = DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, .value = 66.0F, .read_back = true},
+                            {.target = DeviceRegister::NIGHT_LIGHT, .value = 1.0F, .read_back = true}}},
+                          reports.fn());
+
+  EXPECT_EQ(reports.step_results(),
+            (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_SENT, HeaterWriteStepResult::NOT_SENT}));
+  EXPECT_EQ(log.count('W'), 1u);
+  EXPECT_TRUE(fx.radio.get_sent_data().empty());
+}
+
+TEST(HeaterControllerWrite, AValueTheRowRefusesIsReportedAsNotSentWithOneWarningAndNothingOnTheAir) {
+  HeaterControllerFixture fx;
+  make_water_heater(fx);
+  Reports reports;
+  const test::LogCapture log;
+
+  fx.controller.run_write({"ABC123", {{.target = DeviceReading::HOT_WATER_TARGET, .value = 19.5F}}}, reports.fn());
+
+  ASSERT_EQ(reports.all.size(), 3u);
+  EXPECT_EQ(reports.all[0].kind, HeaterWriteReportKind::STEP);
+  EXPECT_EQ(reports.all[0].result, HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(reports.all[1].kind, HeaterWriteReportKind::STEP_OVER);
+  EXPECT_EQ(reports.all[1].result, HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(log.count('W'), 1u);
+  EXPECT_TRUE(fx.radio.get_sent_data().empty());
 }
 
 TEST(HeaterControllerWrite, AStepTheHeaterDidNotAcknowledgeIsNotReadBackAndTheNextStepIsStillWritten) {

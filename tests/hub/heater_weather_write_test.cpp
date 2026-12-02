@@ -157,7 +157,7 @@ TEST(WeatherWrite, ARadiatorHasNoWeatherDisplayAndSendsNothing) {
   for (const DeviceReading reading : {DeviceReading::WEATHER_CONDITION, DeviceReading::WEATHER_MIN_TEMPERATURE,
                                       DeviceReading::WEATHER_MAX_TEMPERATURE}) {
     const Written written = write_reading(fx, reading, 4.0F);
-    EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_ACKNOWLEDGED}));
+    EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_SENT}));
   }
 
   EXPECT_TRUE(fx.radio.get_sent_data().empty());

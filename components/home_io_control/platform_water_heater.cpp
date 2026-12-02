@@ -290,7 +290,7 @@ void IOHomeDhwBoostSwitch::write_state(bool state) {
 }
 
 void IOHomeDhwBoostSwitch::on_write_report_(const HeaterWriteReport &report) {
-  if (report.kind != HeaterWriteReportKind::STEP || report.result == HeaterWriteStepResult::ACCEPTED)
+  if (report.kind != HeaterWriteReportKind::STEP || report.result != HeaterWriteStepResult::NOT_ACKNOWLEDGED)
     return;
   ESP_LOGW(TAG, "Device %s: boost %s was not acknowledged", this->device_id_.c_str(),
            report.step.value != 0.0F ? "on" : "off");

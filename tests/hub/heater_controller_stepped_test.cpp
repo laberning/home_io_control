@@ -99,7 +99,8 @@ TEST(SteppedHeater, AStepIsWrittenAsItsShowerCountAndReadBackFromTheTargetRegist
   fx.queue_register_ack({0x0C, 0x61, 0x00, 0x48, 0x04});  // the write's ack
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x49, 0x46});  // the read-back: 70
 
-  EXPECT_TRUE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 70.0F));
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 70.0F),
+            HeaterWriteStepResult::ACCEPTED);
 
   const auto &sent = fx.radio.get_sent_data();
   ASSERT_EQ(sent.size(), 2u);
@@ -116,7 +117,8 @@ TEST(SteppedHeater, EachStepIsItsOwnCount) {
     HeaterControllerFixture fx;
     manual_heater(fx);
     fx.queue_register_ack({0x0C, 0x61, 0x00, 0x48, static_cast<uint8_t>(count)});
-    EXPECT_TRUE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, celsius));
+    EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, celsius),
+              HeaterWriteStepResult::ACCEPTED);
     EXPECT_EQ(sent_payload(fx.radio.get_sent_data().at(0), 5), write_payload(0x48, static_cast<uint8_t>(count)))
         << celsius;
   }
@@ -127,7 +129,9 @@ TEST(SteppedHeater, AValueBetweenTheStepsOrOutsideThemIsRefusedWithoutAFrame) {
   HeaterControllerFixture fx;
   manual_heater(fx);
   for (const float celsius : {55.0F, 65.0F, 49.0F, 71.0F, 20.0F, NAN})
-    EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, celsius)) << celsius;
+    EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, celsius),
+              HeaterWriteStepResult::NOT_SENT)
+        << celsius;
   EXPECT_TRUE(fx.radio.get_sent_data().empty());
   EXPECT_TRUE(fx.executes.empty());
 }
@@ -138,13 +142,16 @@ TEST(SteppedHeater, TheTargetIsRefusedWithoutAFrameOutsideManualModeAndTriedBefo
     HeaterControllerFixture fx;
     IoDevice *dev = make_water_heater(fx);
     test::store_reading(*dev, DeviceReading::HOT_WATER_MODE, static_cast<int>(DhwMode::AUTO));
-    EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 60.0F));
+    EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 60.0F),
+              HeaterWriteStepResult::NOT_SENT);
     EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "automatic mode: the heater chooses its own target";
   }
   {
     HeaterControllerFixture fx;
     make_water_heater(fx);
-    EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 60.0F)) << "no answer here";
+    EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 60.0F),
+              HeaterWriteStepResult::NOT_ACKNOWLEDGED)
+        << "no answer here";
     ASSERT_FALSE(fx.radio.get_sent_data().empty()) << "the mode has not been read: the write is tried";
     EXPECT_EQ(sent_payload(fx.radio.get_sent_data()[0], 5), write_payload(0x48, 3));
   }
@@ -183,8 +190,9 @@ TEST(SteppedHeater, BoostAndAwayAreFlagWritesToTheirRegistersShownFromTheReadBac
       fx.queue_register_ack({0x0C, 0x61, 0x00, feature.register_low, static_cast<uint8_t>(on)});
       fx.queue_register_ack({0x0C, 0x60, 0x00, feature.register_low, static_cast<uint8_t>(on)});
 
-      EXPECT_TRUE(feature.boost ? fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, on ? 1.0F : 0.0F)
-                                : fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, on ? 1.0F : 0.0F));
+      EXPECT_EQ((feature.boost ? fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, on ? 1.0F : 0.0F)
+                               : fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, on ? 1.0F : 0.0F)),
+                HeaterWriteStepResult::ACCEPTED);
 
       const auto &sent = fx.radio.get_sent_data();
       ASSERT_EQ(sent.size(), 2u) << "the flag, then its read-back; no duration write, no EXECUTE";
@@ -206,8 +214,8 @@ TEST(SteppedHeater, BoostAndAwayAreIndependentFlags) {
   fx.queue_register_ack({0x0C, 0x61, 0x00, 0x53, 0x01});
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x01});
 
-  EXPECT_TRUE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F));
-  EXPECT_TRUE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 1.0F));
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F), HeaterWriteStepResult::ACCEPTED);
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 1.0F), HeaterWriteStepResult::ACCEPTED);
 
   EXPECT_EQ(wire(*dev, DeviceReading::HOT_WATER_BOOST), 1) << "away does not end boost on this heater";
   EXPECT_EQ(wire(*dev, DeviceReading::HOT_WATER_AWAY), 1);
@@ -218,7 +226,8 @@ TEST(SteppedHeater, ARefusedStepIsLoggedWithTheStepsTheHeaterAccepts) {
   HeaterControllerFixture fx;
   manual_heater(fx);
   const test::LogCapture log;
-  EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 55.0F));
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 55.0F),
+            HeaterWriteStepResult::NOT_SENT);
   size_t warnings = 0;
   for (const auto &line : log.lines()) {
     if (line.level == 'W' && line.format.find("accepts") != std::string::npos)
@@ -257,8 +266,8 @@ TEST(WaterHeaterRegisterMap, AHeaterWithoutTheCalypsosMembersIsNeverWrittenItsMo
   HeaterControllerFixture fx;
   other_model_heater(fx);
   EXPECT_FALSE(write_water_heater_mode(fx.controller, "ABC123", DhwMode::AUTO));
-  EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F));
-  EXPECT_FALSE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 0.0F));
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 1.0F), HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 0.0F), HeaterWriteStepResult::NOT_SENT);
   EXPECT_TRUE(fx.radio.get_sent_data().empty());
   EXPECT_TRUE(fx.executes.empty());
 }

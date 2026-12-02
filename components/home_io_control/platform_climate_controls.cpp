@@ -47,7 +47,7 @@ void IOHomeHeaterSettingSwitch::write_state(bool state) {
 }
 
 void IOHomeHeaterSettingSwitch::on_write_report_(const HeaterWriteReport &report) {
-  if (report.kind != HeaterWriteReportKind::STEP || report.result == HeaterWriteStepResult::ACCEPTED)
+  if (report.kind != HeaterWriteReportKind::STEP || report.result != HeaterWriteStepResult::NOT_ACKNOWLEDGED)
     return;
   ESP_LOGW(TAG_SETTING, "Device %s: %s %s was not acknowledged", this->device_id_.c_str(), this->reading_name_(),
            report.step.value != 0.0F ? "on" : "off");
@@ -79,9 +79,9 @@ void IOHomeHeaterSettingNumber::control(float value) {
 }
 
 void IOHomeHeaterSettingNumber::on_write_report_(const HeaterWriteReport &report) {
-  if (report.kind != HeaterWriteReportKind::STEP || report.result == HeaterWriteStepResult::ACCEPTED)
+  if (report.kind != HeaterWriteReportKind::STEP || report.result != HeaterWriteStepResult::NOT_ACKNOWLEDGED)
     return;
-  // %g: a value the row refused for its fraction shows as asked (-2.5), and a whole value without decimals.
+  // %g: a fraction shows as asked (-2.5) and a whole value without decimals.
   ESP_LOGW(TAG_SETTING, "Device %s: %s %g was not written", this->device_id_.c_str(), this->reading_name_(),
            static_cast<double>(report.step.value));
 }
@@ -126,7 +126,7 @@ void IOHomeHeaterSettingSelect::control(const std::string &value) {
 }
 
 void IOHomeHeaterSettingSelect::on_write_report_(const HeaterWriteReport &report) {
-  if (report.kind != HeaterWriteReportKind::STEP || report.result == HeaterWriteStepResult::ACCEPTED)
+  if (report.kind != HeaterWriteReportKind::STEP || report.result != HeaterWriteStepResult::NOT_ACKNOWLEDGED)
     return;
   const DeviceReadingRow *row = find_device_reading(this->reading_);
   const char *name =
@@ -171,7 +171,7 @@ void IOHomeHeaterNightLight::on_device_update_(const IoDevice &dev) {
 
 void IOHomeHeaterNightLight::on_write_report_(const HeaterWriteReport &report) {
   if (report.kind == HeaterWriteReportKind::STEP) {
-    if (report.result != HeaterWriteStepResult::ACCEPTED) {
+    if (report.result == HeaterWriteStepResult::NOT_ACKNOWLEDGED) {
       const auto *fn = std::get_if<DeviceRegister>(&report.step.target);
       ESP_LOGW(TAG_NIGHT_LIGHT, "Device %s: %s %.0f%s was not acknowledged", this->device_id_.c_str(),
                fn != nullptr ? device_register_name(*fn) : "write", static_cast<double>(report.step.value),
