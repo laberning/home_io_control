@@ -293,7 +293,7 @@ TEST(HeaterControllerWrite, AReadingStepIsWrittenThroughTheWaterHeatersOneDoorAn
 TEST(HeaterControllerWrite, AReadingStepTheHeaterRefusesIsReportedNotAcknowledged) {
   HeaterControllerFixture fx;
   make_water_heater(fx);
-  fx.execute_result = false;
+  fx.execute_result = HeaterWriteStepResult::NOT_ACKNOWLEDGED;
   Reports reports;
 
   fx.controller.run_write({"ABC123", {{.target = DeviceReading::HOT_WATER_AWAY, .value = 0.0F}}}, reports.fn());

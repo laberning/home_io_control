@@ -310,7 +310,8 @@ TEST(HubOperations, SetHeatingLevelSendsTheLevelInTheMainParameter) {
   radio.queue_rx(test::make_rx_packet(
       build_level_status_response(comp.node_id_, heating_level_main_parameter(heating_level::COMFORT))));
 
-  EXPECT_TRUE(comp.heater_controller_.set_heating_level("ABC123", heating_level::COMFORT));
+  EXPECT_EQ(comp.heater_controller_.set_heating_level("ABC123", heating_level::COMFORT),
+            HeaterWriteStepResult::ACCEPTED);
 
   ASSERT_GE(radio.get_sent_data().size(), 1u);
   const auto &tx = radio.get_sent_data().front();
@@ -330,7 +331,8 @@ TEST(HubOperations, ALevelHeaterIsNeverInTheMovementSettleLoop) {
   radio.queue_rx(
       test::make_rx_packet(build_level_status_response(comp.node_id_, mp, /*flags=*/test::STATUS_BYTE_MOVING)));
 
-  EXPECT_TRUE(comp.heater_controller_.set_heating_level("ABC123", heating_level::COMFORT));
+  EXPECT_EQ(comp.heater_controller_.set_heating_level("ABC123", heating_level::COMFORT),
+            HeaterWriteStepResult::ACCEPTED);
   EXPECT_TRUE(dev->is_stopped) << "the heater is at rest whatever its flags byte says";
   EXPECT_NE(comp.poll_policy_.get_next_update("ABC123"), 0u) << "exactly one read-back poll is scheduled";
 
@@ -422,7 +424,7 @@ TEST(HubOperations, ALevelCommandStillReachesAPilotWireInterfaceWithNoReadBackAf
   radio.queue_rx(test::make_rx_packet(
       build_level_status_response(comp.node_id_, heating_level_main_parameter(heating_level::ECO))));
 
-  EXPECT_TRUE(comp.heater_controller_.set_heating_level("ABC123", heating_level::ECO));
+  EXPECT_EQ(comp.heater_controller_.set_heating_level("ABC123", heating_level::ECO), HeaterWriteStepResult::ACCEPTED);
 
   ASSERT_EQ(radio.get_sent_data().size(), 1u);
   EXPECT_EQ(radio.get_sent_data().front()[8], CMD_EXECUTE);
@@ -528,7 +530,8 @@ TEST(HubOperations, ExteriorHeatingGetsNoHeatingFrameFromAnyClimateEntryPoint) {
             HeaterWriteStepResult::NOT_SENT);
   EXPECT_FALSE(comp.heater_controller_.read_heating_register("ABC123", DeviceRegister::ROOM_TEMPERATURE, nullptr,
                                                              EXCHANGE_RETRY_COUNT));
-  EXPECT_FALSE(comp.heater_controller_.set_heating_level("ABC123", heating_level::COMFORT));
+  EXPECT_EQ(comp.heater_controller_.set_heating_level("ABC123", heating_level::COMFORT),
+            HeaterWriteStepResult::NOT_SENT);
   EXPECT_TRUE(radio.get_sent_data().empty());
 }
 
@@ -609,7 +612,8 @@ TEST(HubOperations, TemperatureHeatersGetNoRegisterFrameFromAnyEntryPoint) {
               HeaterWriteStepResult::NOT_SENT);
     EXPECT_FALSE(comp.heater_controller_.read_heating_register("ABC123", DeviceRegister::ROOM_TEMPERATURE, nullptr,
                                                                EXCHANGE_RETRY_COUNT));
-    EXPECT_FALSE(comp.heater_controller_.set_heating_level("ABC123", heating_level::COMFORT));
+    EXPECT_EQ(comp.heater_controller_.set_heating_level("ABC123", heating_level::COMFORT),
+              HeaterWriteStepResult::NOT_SENT);
     EXPECT_TRUE(radio.get_sent_data().empty())
         << "no CMD_WRITE_PRIVATE frame for a heater that takes the standard EXECUTE";
   }
@@ -620,7 +624,8 @@ TEST(HubOperations, SetHeatingTemperatureSendsTheMainParameterAloneOrWithFp9OrFp
   MockRadio plain_radio;
   make_temperature_heater(plain, plain_radio, DeviceType::HEAT_PUMP);
   plain_radio.queue_rx(test::make_rx_packet(build_level_status_response(plain.node_id_, 25600)));
-  EXPECT_TRUE(plain.heater_controller_.set_heating_temperature("ABC123", 25600, HeatingFp{}));
+  EXPECT_EQ(plain.heater_controller_.set_heating_temperature("ABC123", 25600, HeatingFp{}),
+            HeaterWriteStepResult::ACCEPTED);
   const auto &tx = plain_radio.get_sent_data().front();
   EXPECT_EQ(tx[8], CMD_EXECUTE);
   EXPECT_EQ(tx[11], 0x64);
@@ -630,8 +635,9 @@ TEST(HubOperations, SetHeatingTemperatureSendsTheMainParameterAloneOrWithFp9OrFp
   MockRadio fp9_radio;
   make_temperature_heater(fp9, fp9_radio, DeviceType::HEATING_TEMPERATURE_INTERFACE);
   fp9_radio.queue_rx(test::make_rx_packet(build_level_status_response(fp9.node_id_, 25600)));
-  EXPECT_TRUE(fp9.heater_controller_.set_heating_temperature(
-      "ABC123", 25600, HeatingFp{HeatingFpKind::FP9, heating_mode_flags::MANUAL}));
+  EXPECT_EQ(fp9.heater_controller_.set_heating_temperature("ABC123", 25600,
+                                                           HeatingFp{HeatingFpKind::FP9, heating_mode_flags::MANUAL}),
+            HeaterWriteStepResult::ACCEPTED);
   const auto &tx9 = fp9_radio.get_sent_data().front();
   EXPECT_EQ(tx9.size() - tx.size(), 2u) << "FP9 with both bitmaps and a two-byte value: 8 bytes against 6";
   EXPECT_EQ(tx9[13], 0x00) << "FP1-FP8 bitmap";
@@ -643,8 +649,9 @@ TEST(HubOperations, SetHeatingTemperatureSendsTheMainParameterAloneOrWithFp9OrFp
   MockRadio fp16_radio;
   make_temperature_heater(fp16, fp16_radio, DeviceType::HEAT_PUMP);
   fp16_radio.queue_rx(test::make_rx_packet(build_level_status_response(fp16.node_id_, 0xD80F)));
-  EXPECT_TRUE(fp16.heater_controller_.set_heating_temperature("ABC123", 0xD80F,
-                                                              HeatingFp{HeatingFpKind::FP16, heating_fp16::ON}));
+  EXPECT_EQ(fp16.heater_controller_.set_heating_temperature("ABC123", 0xD80F,
+                                                            HeatingFp{HeatingFpKind::FP16, heating_fp16::ON}),
+            HeaterWriteStepResult::ACCEPTED);
   const auto &tx16 = fp16_radio.get_sent_data().front();
   EXPECT_EQ(tx16.size() - tx.size(), 2u) << "FP16 is two bytes behind the two bitmaps: 8 bytes against 6";
   EXPECT_EQ(tx16[11], 0xD8);
@@ -659,17 +666,20 @@ TEST(HubOperations, SetHeatingTemperatureRefusesEveryOtherKindOfDevice) {
   TestableComponent cover;
   MockRadio cover_radio;
   setup_cover_component(cover, cover_radio);
-  EXPECT_FALSE(cover.heater_controller_.set_heating_temperature("ABC123", 25600, HeatingFp{}));
+  EXPECT_EQ(cover.heater_controller_.set_heating_temperature("ABC123", 25600, HeatingFp{}),
+            HeaterWriteStepResult::NOT_SENT);
 
   TestableComponent level;
   MockRadio level_radio;
   make_level_heater(level, level_radio);
-  EXPECT_FALSE(level.heater_controller_.set_heating_temperature("ABC123", 25600, HeatingFp{}));
+  EXPECT_EQ(level.heater_controller_.set_heating_temperature("ABC123", 25600, HeatingFp{}),
+            HeaterWriteStepResult::NOT_SENT);
 
   TestableComponent registers;
   MockRadio register_radio;
   make_heater(registers, register_radio);
-  EXPECT_FALSE(registers.heater_controller_.set_heating_temperature("ABC123", 25600, HeatingFp{}));
+  EXPECT_EQ(registers.heater_controller_.set_heating_temperature("ABC123", 25600, HeatingFp{}),
+            HeaterWriteStepResult::NOT_SENT);
   EXPECT_TRUE(cover_radio.get_sent_data().empty());
   EXPECT_TRUE(level_radio.get_sent_data().empty());
   EXPECT_TRUE(register_radio.get_sent_data().empty());
@@ -717,8 +727,9 @@ TEST(HubOperations, ATemperatureHeaterReplyThatSaysMovingGetsOneFollowUpPoll) {
   radio.queue_rx(
       test::make_rx_packet(build_level_status_response(comp.node_id_, 25600, /*flags=*/test::STATUS_BYTE_MOVING)));
 
-  EXPECT_TRUE(comp.heater_controller_.set_heating_temperature(
-      "ABC123", 25600, HeatingFp{HeatingFpKind::FP9, heating_mode_flags::MANUAL}));
+  EXPECT_EQ(comp.heater_controller_.set_heating_temperature("ABC123", 25600,
+                                                            HeatingFp{HeatingFpKind::FP9, heating_mode_flags::MANUAL}),
+            HeaterWriteStepResult::ACCEPTED);
   EXPECT_TRUE(dev->is_stopped) << "a thermostat has no motion, whatever its flags byte says";
   EXPECT_NE(comp.poll_policy_.get_next_update("ABC123"), 0u) << "one read-back poll is scheduled";
 
@@ -767,13 +778,15 @@ TEST(HubOperations, SetHeatingLevelRefusesARegisterHeaterAndACover) {
   TestableComponent heater;
   MockRadio heater_radio;
   make_heater(heater, heater_radio);  // 52/1
-  EXPECT_FALSE(heater.heater_controller_.set_heating_level("ABC123", heating_level::COMFORT));
+  EXPECT_EQ(heater.heater_controller_.set_heating_level("ABC123", heating_level::COMFORT),
+            HeaterWriteStepResult::NOT_SENT);
   EXPECT_TRUE(heater_radio.get_sent_data().empty());
 
   TestableComponent cover;
   MockRadio cover_radio;
   setup_cover_component(cover, cover_radio);
-  EXPECT_FALSE(cover.heater_controller_.set_heating_level("ABC123", heating_level::COMFORT));
+  EXPECT_EQ(cover.heater_controller_.set_heating_level("ABC123", heating_level::COMFORT),
+            HeaterWriteStepResult::NOT_SENT);
   EXPECT_TRUE(cover_radio.get_sent_data().empty());
 }
 

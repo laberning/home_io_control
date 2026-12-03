@@ -125,7 +125,8 @@ class HeaterControllerFixture {
   ExchangeEngine engine;
   HeaterController controller;
 
-  bool execute_result{true};      ///< What the fake `execute` answers when it built a frame.
+  /// What the fake `execute` answers when it built a frame; it answers NOT_SENT when the guard or the builder refused.
+  HeaterWriteStepResult execute_result{HeaterWriteStepResult::ACCEPTED};
   bool status_read_result{true};  ///< What the fake `status_read` answers.
   /// The heating level the device's reply to a status read carries, stored on its record as the hub's status
   /// decoder does; -1 (the default): the read gets no level, and the record is left as it was.
@@ -154,7 +155,7 @@ class HeaterControllerFixture {
       if (dev != nullptr && accepts(*dev))
         call.built = build(call.request, *dev);
       executes.push_back(call);
-      return call.built && execute_result;
+      return call.built ? execute_result : HeaterWriteStepResult::NOT_SENT;
     };
     hub.status_read = [this](const std::string &device_id, const IoFrame &request, uint32_t retry_after_fail_ms,
                              uint8_t max_tries) {

@@ -75,9 +75,11 @@ struct HeaterControllerHub {
                                      uint8_t max_tries)>
       exchange;
   /// Runs one EXECUTE through the hub's execute funnel (gate, "Sending ..." log, exchange, settle poll)
-  /// and returns whether the device accepted it.
-  std::function<bool(const std::string &device_id, const char *action, const HeaterExecuteAcceptsFn &accepts,
-                     const char *rejection_profile, const HeaterExecuteBuildFn &build, HeaterExecuteKind kind)>
+  /// and returns how it ended: ACCEPTED, NOT_ACKNOWLEDGED when a frame went out and the device did not accept it, or
+  /// NOT_SENT when the hub sent nothing (decisions::heater_step_result_of()). The hub has logged a refusal.
+  std::function<HeaterWriteStepResult(const std::string &device_id, const char *action,
+                                      const HeaterExecuteAcceptsFn &accepts, const char *rejection_profile,
+                                      const HeaterExecuteBuildFn &build, HeaterExecuteKind kind)>
       execute;
   /// Sends a status request and folds the answer into the device record through the hub's status decoder.
   /// True when the device answered.
@@ -93,6 +95,13 @@ struct HeaterControllerHub {
   std::function<std::optional<HeaterClock>()> wall_clock;
   NumericTimeoutFn set_timeout_by_id;  ///< Arms a numeric, replace-on-same-id timer on the hub's scheduler.
   std::function<void(const std::string &device_id)> queue_status_request;  ///< Queues a status poll of a device.
+};
+
+/// @brief How the exchange of a heating frame ended (HeaterController::exchange_heating_()).
+enum class HeatingExchangeEnd : uint8_t {
+  ACKNOWLEDGED,      ///< The device answered with CMD_WRITE_PRIVATE_ACK.
+  NOT_ACKNOWLEDGED,  ///< The exchange ran and the device sent no acknowledgement (silence or another reply).
+  NOT_SENT,          ///< The hub refused the exchange: nothing was sent, and the hub has logged it.
 };
 
 /// @brief Whether a register read is held to the rule that a value counts once it is shown not to repeat the previous
@@ -232,8 +241,9 @@ class HeaterController {
   /// \todo The Boost level and a level read-back are unconfirmed on hardware.
   /// @param device_id Target device ID (hex string).
   /// @param level Heating level low byte (heating_level::*).
-  /// @return true when the device accepted the command.
-  bool set_heating_level(const std::string &device_id, uint8_t level);
+  /// @return ACCEPTED when the device accepted the command; NOT_ACKNOWLEDGED when it went out and was not accepted;
+  ///         NOT_SENT when the hub sent nothing (the guard, the frame or other radio work refused it; logged there).
+  HeaterWriteStepResult set_heating_level(const std::string &device_id, uint8_t level);
 
   /// @brief Command a heater that carries a temperature or an alias in its main parameter (the heating
   /// temperature interface and the heat pump).
@@ -246,8 +256,9 @@ class HeaterController {
   /// @param main_parameter The 16-bit main parameter (encode_temperature_main_parameter() or an alias).
   /// @param fp The functional parameter that accompanies it, if any (kind NONE sends a
   ///        main-parameter-only EXECUTE).
-  /// @return true when the device accepted the command.
-  bool set_heating_temperature(const std::string &device_id, uint16_t main_parameter, const HeatingFp &fp);
+  /// @return As set_heating_level().
+  HeaterWriteStepResult set_heating_temperature(const std::string &device_id, uint16_t main_parameter,
+                                                const HeatingFp &fp);
 
   /// @brief Send a planned climate write (plan_heating_write()) and read the register back: the write and read-back
   /// of a climate step of run_write().
@@ -263,10 +274,10 @@ class HeaterController {
   /// @param device_id Target device ID (hex string).
   /// @param plan The plan; one with no write (HeatingWritePlan::is_write()) is not sent.
   /// @param on_accepted Called once after an accepted write; may be empty.
-  /// @return ACCEPTED when the device accepted the write. A register plan reports what send_heating_command() does
-  ///         (NOT_ACKNOWLEDGED when the frame went out unanswered, NOT_SENT when it was refused, logged there). A
-  ///         level or temperature plan reports ACCEPTED or NOT_ACKNOWLEDGED, because the hub's execute funnel does not
-  ///         tell a command it refused from one the device left unanswered. A plan that holds no write is NOT_SENT.
+  /// @return ACCEPTED when the device accepted the write. A register plan reports what send_heating_command() does, a
+  ///         level or temperature plan what set_heating_level() or set_heating_temperature() does: NOT_ACKNOWLEDGED
+  ///         when the frame went out unanswered, NOT_SENT when it was refused (logged there). A plan that holds no
+  ///         write is NOT_SENT.
   /// @note Public so that its gates and its read-back are tested on their own, like the other steps of a write; the
   ///       hub calls only run_write().
   HeaterWriteStepResult execute_heating_plan(const std::string &device_id, const HeatingWritePlan &plan,
@@ -627,13 +638,13 @@ class HeaterController {
   /// @param device_id Target device ID.
   /// @param label What was sent, for the log ("comfort_setpoint", "read room_temperature").
   /// @param request The framed CMD_WRITE_PRIVATE request.
-  /// @param[out] response The device's reply; valid when true is returned.
+  /// @param[out] response The device's reply; valid when ACKNOWLEDGED is returned.
   /// @param max_tries Transmit-attempt cap.
   /// @param notify Who notifies the entities of an acknowledged reply (see read_private_register()).
-  /// @param[out] refused Set to true when the hub refused the exchange and sent nothing; may be null.
-  /// @return true only if the reply is a CMD_WRITE_PRIVATE_ACK.
-  bool exchange_heating_(const std::string &device_id, const char *label, const IoFrame &request, IoFrame &response,
-                         uint8_t max_tries, AckNotify notify = AckNotify::NOW, bool *refused = nullptr);
+  /// @return ACKNOWLEDGED only if the reply is a CMD_WRITE_PRIVATE_ACK; NOT_SENT when the hub refused the exchange and
+  ///         sent nothing; NOT_ACKNOWLEDGED for every other end.
+  HeatingExchangeEnd exchange_heating_(const std::string &device_id, const char *label, const IoFrame &request,
+                                       IoFrame &response, uint8_t max_tries, AckNotify notify = AckNotify::NOW);
 
   /// @brief Run one climate step of a queued request: the read of what the heater runs, the plan, the write and its
   /// read-back, reporting both moments of the step.
@@ -700,8 +711,8 @@ class HeaterController {
   /// @param device_id Target device ID.
   /// @param action Operation name for the logs.
   /// @param word The word the parameter takes.
-  /// @return true when the device accepted the EXECUTE.
-  bool execute_functional_parameter_(const std::string &device_id, const char *action, uint16_t word);
+  /// @return How the EXECUTE ended (execute_dhw_()).
+  HeaterWriteStepResult execute_functional_parameter_(const std::string &device_id, const char *action, uint16_t word);
 
   /// @brief The device `device_id` names, or nullptr when it is unknown or the hub is not set up yet. The first gate of
   /// write_value(); the capability of the reading's row is the second.
@@ -715,8 +726,10 @@ class HeaterController {
   /// @param device_id Target device ID.
   /// @param action Operation name for the logs.
   /// @param build Builds the EXECUTE for the device.
-  /// @return true when the device accepted the EXECUTE.
-  bool execute_dhw_(const std::string &device_id, const char *action, const HeaterExecuteBuildFn &build);
+  /// @return ACCEPTED when the device accepted the EXECUTE; NOT_ACKNOWLEDGED when it went out and was not accepted;
+  ///         NOT_SENT when the hub sent nothing (logged there).
+  HeaterWriteStepResult execute_dhw_(const std::string &device_id, const char *action,
+                                     const HeaterExecuteBuildFn &build);
 
   /// @brief What runs inside run_poll_(): the reads of one poll; receives the try cap of each read and
   /// returns true when all were answered.

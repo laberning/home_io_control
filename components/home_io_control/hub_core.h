@@ -1359,7 +1359,7 @@ class IOHomeControlComponent : public Component,
     bool settle_as_stop;  ///< Passed through to arm_execute_confirmation_poll_().
   };
   /// Funnel for the four execute-family operations: runs try_execute_operation_() and, on any
-  /// false return (the command will not reach the device), withdraws the optimistic prediction the
+  /// answer that is not accepted() (the command will not reach the device), withdraws the optimistic prediction the
   /// entity applied at control() time via DeviceRegistry::rollback_optimistic(). Wrapping rather
   /// than inlining the rollback keeps every current and future failure exit covered by one call.
   /// @param device_id Target device ID.
@@ -1367,7 +1367,7 @@ class IOHomeControlComponent : public Component,
   /// @param accepts Capability guard; returns false to reject the operation for this device.
   /// @param rejection_profile Expected-profile label for the rejection log.
   /// @param build Fills the request frame from the resolved device; returns false on failure.
-  /// @return How the command ended; accepted() when the exchange succeeded and the settle poll was armed.
+  /// @return How the command ended, as try_execute_operation_() answers it.
   CommandAnswer run_execute_operation_(const std::string &device_id, const ExecuteRequestSpec &spec,
                                        const std::function<bool(const IoDevice &)> &accepts,
                                        const char *rejection_profile,
@@ -1377,13 +1377,17 @@ class IOHomeControlComponent : public Component,
   /// position+tilt): device lookup + initialized guard, capability guard, poll-tracking start,
   /// "Sending ..." log, frame build, exchange, failure backoff, and the settle poll. The four
   /// public methods supply only their guard predicate, rejection profile label, and frame
-  /// builder. Called only through run_execute_operation_(), which owns the failure rollback.
+  /// builder. A movement goes through run_execute_operation_(), which owns the failure rollback; a command
+  /// with nothing to roll back (a stored favourite, a water heater's command) calls this directly.
   /// @param device_id Target device ID.
   /// @param spec Pre-formatted action phrase and the settle-as-stop flag.
   /// @param accepts Capability guard; returns false to reject the operation for this device.
   /// @param rejection_profile Expected-profile label for the rejection log.
   /// @param build Fills the request frame from the resolved device; returns false on failure.
-  /// @return How the command ended; accepted() when the exchange succeeded and the settle poll was armed.
+  /// @return How the command ended: accepted() when the exchange succeeded and the settle poll was armed;
+  ///         CommandAnswer::Kind::NOT_STARTED when nothing went out (unknown device or hub not set up, a guard
+  ///         rejection or a frame that could not be built, each logged here except the first, or an exchange refused
+  ///         while other radio work ran, logged where it was refused); otherwise the device's answer.
   CommandAnswer try_execute_operation_(const std::string &device_id, const ExecuteRequestSpec &spec,
                                        const std::function<bool(const IoDevice &)> &accepts,
                                        const char *rejection_profile,

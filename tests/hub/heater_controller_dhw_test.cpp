@@ -122,7 +122,7 @@ TEST(HeaterController, TheCardRangeOfAWaterHeaterIsTheRangeOfItsTargetRow) {
 TEST(HeaterController, ARefusedTargetExecuteMovesNoPoll) {
   HeaterControllerFixture fx;
   make_water_heater(fx);
-  fx.execute_result = false;
+  fx.execute_result = HeaterWriteStepResult::NOT_ACKNOWLEDGED;
 
   EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F),
             HeaterWriteStepResult::NOT_ACKNOWLEDGED);
@@ -246,7 +246,7 @@ TEST(HeaterController, SwitchingOffSendsTheOffWordOnlyAndReadsTheStatus) {
 TEST(HeaterController, AnUnacknowledgedModeWordIsNotReadBack) {
   HeaterControllerFixture fx;
   make_water_heater(fx);
-  fx.execute_result = false;
+  fx.execute_result = HeaterWriteStepResult::NOT_ACKNOWLEDGED;
 
   EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_BOOST, 0.0F),
             HeaterWriteStepResult::NOT_ACKNOWLEDGED);

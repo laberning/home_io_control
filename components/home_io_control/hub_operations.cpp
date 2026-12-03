@@ -381,10 +381,10 @@ bool IOHomeControlComponent::handle_error_response_(const std::string &device_id
 CommandAnswer IOHomeControlComponent::run_execute_operation_(
     const std::string &device_id, const ExecuteRequestSpec &spec, const std::function<bool(const IoDevice &)> &accepts,
     const char *rejection_profile, const std::function<bool(IoFrame &, const IoDevice &)> &build) {
-  // Every answer that is not accepted() means this command will not happen: an unregistered or not-yet-initialized
-  // device, a profile guard rejection, a builder failure, an exchange the hub did not start because other radio work
-  // was running (CommandAnswer::Kind::NOT_STARTED), or an exchange that ended with no valid
-  // response or an explicit CMD_ERROR_RESP. In all of them the prediction the entity applied at
+  // Every answer that is not accepted() means this command will not happen: one the hub did not send
+  // (CommandAnswer::Kind::NOT_STARTED: an unregistered or not-yet-initialized device, a profile guard rejection, a
+  // builder failure, or other radio work running), or an exchange that ended with no valid response or an explicit
+  // CMD_ERROR_RESP. In all of them the prediction the entity applied at
   // control() time must be withdrawn, or the Home Assistant cover animates a movement that is not
   // occurring — indefinitely, since only a frame from the device can settle it.
   const CommandAnswer answer = this->try_execute_operation_(device_id, spec, accepts, rejection_profile, build);
@@ -413,14 +413,14 @@ CommandAnswer IOHomeControlComponent::try_execute_operation_(
     const char *rejection_profile, const std::function<bool(IoFrame &, const IoDevice &)> &build) {
   auto *dev = this->get_device(device_id);
   if (dev == nullptr || !this->initialized_)
-    return {};
+    return {CommandAnswer::Kind::NOT_STARTED};
 
   // Once a device family is known, use the profile helpers to reject YAML/entity mismatches
   // before they hit the radio path. Unknown types still pass through so discovery and imported
   // devices keep working as before.
   if (!accepts(*dev)) {
     detail::log_rejected_operation(device_id, *dev, spec.action, rejection_profile);
-    return {};
+    return {CommandAnswer::Kind::NOT_STARTED};
   }
 
   // Opened before the exchange, which follows it; kept so that a command that does not go out (a frame that cannot be
@@ -433,8 +433,9 @@ CommandAnswer IOHomeControlComponent::try_execute_operation_(
 
   IoFrame request;
   if (!build(request, *dev)) {
+    ESP_LOGW(detail::TAG, "Device %s: %s not sent: the frame could not be built", device_id.c_str(), spec.action);
     this->poll_policy_.restore_tracking(device_id, tracking_before);
-    return {};
+    return {CommandAnswer::Kind::NOT_STARTED};
   }
   // A command whose copies have one effect takes the command plan (as many attempts as fit the
   // budget to a mains device); a stored-position or toggle-like command keeps today's three.

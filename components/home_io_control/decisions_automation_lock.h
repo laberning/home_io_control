@@ -1,12 +1,13 @@
 #pragma once
 
 /// @file decisions_automation_lock.h
-/// @brief Pure rules for a cover's automation lock: what the answer to a command at automation priority and the flip
-/// of an A/M switch say about it.
+/// @brief How a command to a device ended (CommandAnswer), and the pure rules that read it: a cover's automation lock
+/// after a command at automation priority or the flip of an A/M switch, and a heater write step's result.
 /// @ingroup hioc_hub
 ///
 /// Inline, stateless helpers, testable without radio hardware or timing.
 
+#include "heater_write_request.h"
 #include "proto_codecs.h"
 #include "proto_constants.h"
 #include "proto_device_model.h"
@@ -20,12 +21,13 @@ namespace home_io_control {
 struct CommandAnswer {
   /// @brief The five ends a command can have.
   enum class Kind : uint8_t {
-    NONE,         ///< Not sent, or sent and not answered.
+    NONE,         ///< Sent and not answered.
     UNCONFIRMED,  ///< The device challenged it and never closed the exchange.
     TAKEN,        ///< The device closed the exchange with a reply.
     REFUSED,      ///< The device refused with CMD_ERROR_RESP.
-    NOT_STARTED,  ///< The hub did not start the exchange, because other radio work was running (ADR 0141): nothing
-                  ///< was sent, and the end says nothing about the device.
+    NOT_STARTED,  ///< The hub did not send the command: the device is unknown or the hub is not set up, the
+                  ///< operation's guard rejected the device, the frame could not be built, or other radio work was
+                  ///< running (ADR 0141). Nothing went out, and the end says nothing about the device.
   };
   Kind kind{Kind::NONE};
   uint8_t result_code{0};  ///< The refusal's result byte; 0 for every other kind and for a refusal without one.
@@ -66,6 +68,17 @@ namespace decisions {
       break;
   }
   return current;
+}
+
+/// @brief How a heater write step that went through the hub's execute operation ended, from the command's answer.
+/// @param answer How the hub's execute operation ended.
+/// @return ACCEPTED for an accepted answer; NOT_SENT when the hub sent nothing (CommandAnswer::Kind::NOT_STARTED);
+///         NOT_ACKNOWLEDGED for every other end (no answer, a refusal by the device).
+[[nodiscard]] inline HeaterWriteStepResult heater_step_result_of(const CommandAnswer &answer) {
+  if (answer.accepted())
+    return HeaterWriteStepResult::ACCEPTED;
+  return answer.kind == CommandAnswer::Kind::NOT_STARTED ? HeaterWriteStepResult::NOT_SENT
+                                                         : HeaterWriteStepResult::NOT_ACKNOWLEDGED;
 }
 
 }  // namespace decisions

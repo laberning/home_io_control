@@ -484,10 +484,10 @@ HeaterControllerHub IOHomeControlComponent::make_heater_controller_hub_() {
   hub.execute = [this](const std::string &device_id, const char *action, const HeaterExecuteAcceptsFn &accepts,
                        const char *rejection_profile, const HeaterExecuteBuildFn &build, HeaterExecuteKind kind) {
     const ExecuteRequestSpec spec{action, false};
-    return (kind == HeaterExecuteKind::WITH_ROLLBACK
-                ? this->run_execute_operation_(device_id, spec, accepts, rejection_profile, build)
-                : this->try_execute_operation_(device_id, spec, accepts, rejection_profile, build))
-        .accepted();
+    return decisions::heater_step_result_of(
+        kind == HeaterExecuteKind::WITH_ROLLBACK
+            ? this->run_execute_operation_(device_id, spec, accepts, rejection_profile, build)
+            : this->try_execute_operation_(device_id, spec, accepts, rejection_profile, build));
   };
   hub.status_read = [this](const std::string &device_id, const IoFrame &request, uint32_t retry_after_fail_ms,
                            uint8_t max_tries) {

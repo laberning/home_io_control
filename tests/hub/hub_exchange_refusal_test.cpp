@@ -323,6 +323,96 @@ TEST(HubExchangeRefusal, ARefusedCommandEndsAsNotStartedNotAsTheDevicesAnswer) {
   EXPECT_TRUE(rig.radio.get_tx_configs().empty());
 }
 
+// A command the hub does not send ends as NOT_STARTED, whatever kept it back, and is logged once.
+TEST(HubExchangeRefusal, ACommandAGuardRejectsEndsAsNotStartedWithOneWarning) {
+  Rig rig;
+  const test::LogCapture log;
+
+  const CommandAnswer answer = rig.hub.try_execute_operation_(
+      "ABC123", {"test command", false}, [](const IoDevice &) { return false; }, "any",
+      [](IoFrame &, const IoDevice &) { return true; });
+
+  EXPECT_EQ(answer.kind, CommandAnswer::Kind::NOT_STARTED);
+  EXPECT_EQ(log.count('W'), 1u) << "the rejection line";
+  EXPECT_TRUE(rig.radio.get_tx_configs().empty());
+}
+
+TEST(HubExchangeRefusal, ACommandWhoseFrameCannotBeBuiltEndsAsNotStartedWithOneWarning) {
+  Rig rig;
+  const test::LogCapture log(true);
+
+  const CommandAnswer answer = rig.hub.try_execute_operation_(
+      "ABC123", {"test command", false}, [](const IoDevice &) { return true; }, "any",
+      [](IoFrame &, const IoDevice &) { return false; });
+
+  EXPECT_EQ(answer.kind, CommandAnswer::Kind::NOT_STARTED);
+  ASSERT_EQ(log.count('W'), 1u);
+  for (const auto &line : log.lines()) {
+    if (line.level == 'W') {
+      EXPECT_NE(line.text.find("ABC123"), std::string::npos) << line.text;
+      EXPECT_NE(line.text.find("test command"), std::string::npos) << line.text;
+      EXPECT_NE(line.text.find("could not be built"), std::string::npos) << line.text;
+    }
+  }
+}
+
+TEST(HubExchangeRefusal, ACommandForAnUnknownDeviceOrAnUnreadyHubEndsAsNotStarted) {
+  Rig rig;
+  const auto accepting = [](const IoDevice &) { return true; };
+  const auto building = [](IoFrame &, const IoDevice &) { return true; };
+
+  EXPECT_EQ(rig.hub.try_execute_operation_("FFFFFF", {"test command", false}, accepting, "any", building).kind,
+            CommandAnswer::Kind::NOT_STARTED);
+  rig.hub.initialized_ = false;
+  EXPECT_EQ(rig.hub.try_execute_operation_("ABC123", {"test command", false}, accepting, "any", building).kind,
+            CommandAnswer::Kind::NOT_STARTED);
+  EXPECT_TRUE(rig.radio.get_tx_configs().empty());
+}
+
+// What the heater controller reports for a level, temperature, target or mode command: NOT_SENT for a refusal with
+// one line, NOT_ACKNOWLEDGED for a command that went out unanswered.
+TEST(HubExchangeRefusal, ARefusedLevelOrTemperatureCommandIsReportedNotSentWithOneWarning) {
+  Rig rig;
+  const test::LogCapture log;
+  rig.hub.busy_ = true;
+  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ELECTRICAL_HEATER, 0);
+  EXPECT_EQ(rig.hub.heater_controller_.set_heating_level("ABC123", heating_level::ECO),
+            HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(log.count('W'), 1u) << "level";
+
+  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::HEAT_PUMP);
+  EXPECT_EQ(rig.hub.heater_controller_.set_heating_temperature("ABC123", 25600, HeatingFp{}),
+            HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(log.count('W'), 2u) << "temperature";
+  EXPECT_TRUE(rig.radio.get_tx_configs().empty());
+}
+
+TEST(HubExchangeRefusal, ARefusedWaterHeaterTargetOrModeIsReportedNotSentWithOneWarning) {
+  Rig rig;
+  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::DOMESTIC_HOT_WATER);
+  rig.hub.busy_ = true;
+  for (const DeviceReading reading : {DeviceReading::HOT_WATER_TARGET, DeviceReading::HOT_WATER_BOOST}) {
+    const test::LogCapture log;
+    EXPECT_EQ(rig.hub.heater_controller_.write_value("ABC123", reading,
+                                                     reading == DeviceReading::HOT_WATER_TARGET ? 54.0F : 0.0F),
+              HeaterWriteStepResult::NOT_SENT);
+    EXPECT_EQ(log.count('W'), 1u) << static_cast<int>(reading);
+  }
+  EXPECT_TRUE(rig.radio.get_tx_configs().empty());
+}
+
+TEST(HubExchangeRefusal, ALevelOrTemperatureCommandThatWentOutUnansweredIsReportedNotAcknowledged) {
+  Rig rig;
+  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ELECTRICAL_HEATER, 0);
+  EXPECT_EQ(rig.hub.heater_controller_.set_heating_level("ABC123", heating_level::ECO),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+  EXPECT_FALSE(rig.radio.get_tx_configs().empty()) << "the frame went out";
+
+  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::HEAT_PUMP);
+  EXPECT_EQ(rig.hub.heater_controller_.set_heating_temperature("ABC123", 25600, HeatingFp{}),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+}
+
 // The automation lock follows only what the motor said. A move at automation priority the hub never sent says nothing.
 TEST(HubExchangeRefusal, ARefusedAutomaticMoveKeepsTheAutomationLockAndStartsNoBackoff) {
   for (const AutomationLock lock : {AutomationLock::LOCKED, AutomationLock::FREE}) {

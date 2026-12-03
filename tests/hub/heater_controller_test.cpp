@@ -325,7 +325,7 @@ TEST(HeaterController, ALevelAndATemperatureHeaterAreCommandedThroughTheCoverSha
   ASSERT_NE(level.add_device_of_kind(DeviceType::ELECTRICAL_HEATER, 0), nullptr);
   ASSERT_TRUE(device_uses_heating_levels(DeviceType::ELECTRICAL_HEATER, 0));
 
-  EXPECT_TRUE(level.controller.set_heating_level("ABC123", heating_level::ECO));
+  EXPECT_EQ(level.controller.set_heating_level("ABC123", heating_level::ECO), HeaterWriteStepResult::ACCEPTED);
 
   ASSERT_EQ(level.executes.size(), 1u);
   EXPECT_EQ(level.executes[0].action, "heating level");
@@ -344,7 +344,8 @@ TEST(HeaterController, ALevelAndATemperatureHeaterAreCommandedThroughTheCoverSha
   HeaterControllerFixture temperature;
   temperature.add_device_of_kind(DeviceType::HEAT_PUMP);
   ASSERT_TRUE(device_uses_heating_temperature(DeviceType::HEAT_PUMP, 0));
-  EXPECT_TRUE(temperature.controller.set_heating_temperature("ABC123", 0x1234, HeatingFp{}));
+  EXPECT_EQ(temperature.controller.set_heating_temperature("ABC123", 0x1234, HeatingFp{}),
+            HeaterWriteStepResult::ACCEPTED);
   ASSERT_EQ(temperature.executes.size(), 1u);
   EXPECT_EQ(temperature.executes[0].action, "heating temperature");
   EXPECT_EQ(temperature.executes[0].kind, HeaterExecuteKind::WITH_ROLLBACK);
@@ -355,7 +356,7 @@ TEST(HeaterController, AHeatingLevelIsNeverBuiltForADeviceTheGuardRefuses) {
   HeaterControllerFixture fx;
   make_heater(fx);  // a register heater, not a level heater
 
-  EXPECT_FALSE(fx.controller.set_heating_level("ABC123", heating_level::ECO));
+  EXPECT_EQ(fx.controller.set_heating_level("ABC123", heating_level::ECO), HeaterWriteStepResult::NOT_SENT);
   ASSERT_EQ(fx.executes.size(), 1u);
   EXPECT_FALSE(fx.executes[0].built);
   EXPECT_TRUE(fx.radio.get_sent_data().empty());

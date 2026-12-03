@@ -56,3 +56,18 @@ TEST(Decisions, OnlyATakenOrUnconfirmedCommandCountsAsAccepted) {
   EXPECT_FALSE(CommandAnswer{Kind::NOT_STARTED}.accepted());
   EXPECT_FALSE(CommandAnswer{}.accepted());
 }
+
+// ============================================================================
+// A heater step from a command's answer.
+// ============================================================================
+
+TEST(Decisions, AHeaterStepEndsAsTheHubsAnswerSaysWhetherAFrameWentOut) {
+  EXPECT_EQ(decisions::heater_step_result_of(CommandAnswer{Kind::TAKEN}), HeaterWriteStepResult::ACCEPTED);
+  EXPECT_EQ(decisions::heater_step_result_of(CommandAnswer{Kind::UNCONFIRMED}), HeaterWriteStepResult::ACCEPTED);
+  EXPECT_EQ(decisions::heater_step_result_of(CommandAnswer{Kind::NOT_STARTED}), HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(decisions::heater_step_result_of(CommandAnswer{}), HeaterWriteStepResult::NOT_ACKNOWLEDGED)
+      << "sent and not answered";
+  EXPECT_EQ(decisions::heater_step_result_of(CommandAnswer{Kind::REFUSED, RESULT_COMMAND_UNKNOWN}),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED)
+      << "the device refused it";
+}
