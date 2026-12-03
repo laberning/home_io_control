@@ -443,7 +443,8 @@ struct IoDevice {
            ///< note_moving_evidence(), clear_moving_evidence()), 0 = never. Hub-side belief, not observation.
   uint32_t moving_until_ms{0};         ///< millis() at which the remaining time of the last trusted moving report has
                                        ///< run out (plus PREDICTED_END_MARGIN_MS), 0 = unknown. Written by
-                                       ///< note_moving_until(); dropped with the moving evidence.
+                                       ///< note_moving_until(); ended by end_moving_until() when a STOP reaches
+                                       ///< the device, and dropped with the moving evidence.
   uint16_t exchange_timeout_count{0};  ///< Cumulative count of outbound exchanges to this device with no valid
                                        ///< response (see detail::record_exchange_timeout() in hub_internal.h).
   uint16_t exchange_attempt_count{0};  ///< Cumulative attempts (`ExchangeEngine::DebugInfo::tries`, 1-based per
@@ -528,9 +529,19 @@ inline void note_moving_evidence(IoDevice &dev, uint32_t now_ms) {
 /// @param until_ms millis() at which the reported remaining time, plus a margin, has run out. Non-zero.
 inline void note_moving_until(IoDevice &dev, uint32_t until_ms) { dev.moving_until_ms = until_ms; }
 
+/// @brief End the remaining-time hold of a device that was told to stop, keeping its moving evidence.
+///
+/// A third writer next to note_moving_until() and clear_moving_evidence(). A STOP the device received
+/// voids the count that note_moving_until() recorded: the device can be at rest long before the
+/// reported remaining time runs out. With the hold gone a silent exchange counts as evidence of rest
+/// again (decisions::moving_until_holds()), so it spends the moving evidence instead of being taken
+/// as a missed frame of a moving receiver. The evidence itself stays: a motor that is winding down
+/// after the STOP may still ignore the wake-up preamble (ADR 0040, ADR 0145).
+/// @param dev Device a STOP reached.
+inline void end_moving_until(IoDevice &dev) { dev.moving_until_ms = 0; }
+
 /// @brief Forget that a device was travelling: it reported itself stopped (including in the ack to a
-/// STOP), a linked remote was heard stopping it, or it stayed silent to an exchange sent while it
-/// was believed moving.
+/// STOP), or it stayed silent to an exchange sent while it was believed moving.
 ///
 /// The counterpart of note_moving_evidence(). Without it a receiver that has demonstrably stopped
 /// would keep reading as "moving" for the rest of LOW_POWER_MAX_TRAVEL_MS, although it goes back to

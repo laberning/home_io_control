@@ -31,6 +31,7 @@ class RxTestableComponent : public IOHomeControlComponent {
   using IOHomeControlComponent::node_id_;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::radio_;
+  using IOHomeControlComponent::poll_policy_;
 };
 
 void setup_component(RxTestableComponent &comp, MockRadio &radio) {
@@ -607,23 +608,28 @@ TEST(OnewayRx, OptimisticState_OneWayPredictionSupersededByStatusObservation) {
 }
 
 // An overheard linked-remote movement is real evidence the receiver is travelling — unlike the hub's
-// own prediction — and counts even where the optimistic overlay is switched off.
-TEST(OnewayRx, LinkedRemoteMoveStampsMovingEvidenceAndStopClearsIt) {
+// own prediction — and counts even where the optimistic overlay is switched off. A STOP follows the
+// one rule of every STOP (ADR 0145): the remaining-time hold ends, the evidence stays and the next
+// poll is a settle read.
+TEST(OnewayRx, LinkedRemoteMoveStampsMovingEvidenceAndStopEndsTheHoldButKeepsIt) {
   esphome::test_clock::ManualClock clock(9000);
   RxTestableComponent comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233", {.type = DeviceType::ROLLER_SHUTTER, .subtype = 0, .optimistic_state = false});
   comp.add_linked_remote(node_id_to_string(REMOTE_ID), "112233");
-  const auto *dev = comp.get_device("112233");
+  auto *dev = comp.get_device("112233");
   ASSERT_NE(dev, nullptr);
 
   comp.process_received_packet_(make_rx_packet(make_1w_execute(0xC8, 0x00)));  // CLOSE
   EXPECT_EQ(dev->last_moving_evidence_ms, 9000u);
+  note_moving_until(*dev, 9000u + 60000u);  // a status report's remaining time
 
   esphome::test_clock::advance_ms(3000);
   comp.process_received_packet_(make_rx_packet(make_1w_execute(POS_STOP, 0x00)));
-  EXPECT_EQ(dev->last_moving_evidence_ms, 0u) << "an overheard STOP spends the moving evidence";
+  EXPECT_EQ(dev->last_moving_evidence_ms, 9000u) << "a STOP keeps the moving evidence (ADR 0145)";
+  EXPECT_EQ(dev->moving_until_ms, 0u) << "the STOP voids the remaining-time hold";
+  EXPECT_TRUE(comp.poll_policy_.take_stop_settle("112233")) << "the next poll is the post-STOP settle read";
 }
 
 TEST(OnewayRx, OptimisticState_StopClearsTargetAndPollsImmediately) {

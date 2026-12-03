@@ -182,7 +182,7 @@ void IOHomeControlComponent::arm_execute_confirmation_poll_(const std::string &d
   if (existing != 0 && existing < millis() + delay_ms)
     this->poll_policy_.set_next_update(device_id, existing);
   if (for_stop)
-    this->poll_policy_.mark_stop_settle(device_id);
+    this->note_stop_reached_(device_id);
 }
 
 // A device event report (decisions::is_device_event_report(): a 0x70, or a 0x71 carrying a

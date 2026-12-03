@@ -1103,6 +1103,15 @@ class IOHomeControlComponent : public Component,
   /// @param for_stop True for STOP (and position POS_STOP), which settles under
   ///        STOP_SETTLE_POLL_CAP_MS instead of the normal settle cadence.
   void arm_execute_confirmation_poll_(const std::string &device_id, bool for_stop);
+  /// The one rule for a STOP that reaches a device, whoever sent it (this hub's accepted STOP, another
+  /// two-way controller's, a linked one-way remote's; ADR 0145): the device's remaining-time hold
+  /// ends (end_moving_until(); its moving evidence stays) and the next status poll is the post-STOP
+  /// settle read. Opens a tracking window only when none is active, so a running poll ladder is not
+  /// reset; the settle mark is set after that, because begin_tracking() drops it. Call after the
+  /// polls the same frame arms. A device whose status is not read is left alone.
+  /// \todo Not yet confirmed on hardware: a remote STOP on a low-power VELUX blind with this change.
+  /// @param device_id Device the STOP reached.
+  void note_stop_reached_(const std::string &device_id);
   /// Schedule status polls for a fixed list of devices (shared by the id-linked and
   /// class-linked 1W paths).
   /// @param device_ids Devices to poll.

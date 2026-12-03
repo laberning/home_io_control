@@ -165,15 +165,18 @@ Works in the tests so far, all of them experimental:
   that also has a KLF 200 and a KLR 200. See [Supported devices](supported-devices.md#velux-on-24-ghz).
 - Reading the status of a resting blind, which the hub wakes first.
 - Following a move started from a KLR 200 remote, with the position reported back.
+- Showing a STOP pressed on a KLR 200 remote. The hub hears the STOP and its next read leads with the short train and
+  then wakes the resting blind, so the entity shows the stop about 5 seconds after the press. This comes from replaying
+  the corpus captures `velux_klr200_exchange_stop_while_moving_2g4` and
+  `velux_skylight_blind_statuspoll_rewake_after_remote_stop_2g4` through the hub; it is not yet re-measured on
+  hardware. If the hub misses the STOP, the entity shows the blind moving until a later read wakes it, about
+  16 seconds in the captured case ([ADR 0145](adr/0145-every-stop-a-device-receives-ends-its-remaining-time-hold.md)).
 - [Key extraction](key-extraction.md) from a KLR 200.
 
 Not tried, or not supported:
 
 - **Pairing and key transfer** through the hub (Discover & Pair, `pairing_key_transfer: pull`): not tried, see
   [Get the system key](#get-the-system-key).
-- **A STOP pressed on a remote** shows on the entity only about 16 seconds later. Until then the entity shows the
-  blind still moving: the hub keeps reading it as a moving blind, which a resting blind does not hear, until it
-  wakes the blind with a long read.
 - **A press while another controller wakes a device**: while a KLF 200 or another controller wakes a blind, the
   co-processor stays on that controller's channel for up to about half a second. A remote press or a device report
   on one of the other two channels in that time can be missed, so the entity may not follow that press.

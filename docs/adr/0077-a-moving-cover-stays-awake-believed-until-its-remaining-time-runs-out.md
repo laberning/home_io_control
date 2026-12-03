@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0077 -->
 
-**Status:** Accepted · **Recorded:** 2026-11
+**Status:** Accepted, amended by [ADR 0145](0145-every-stop-a-device-receives-ends-its-remaining-time-hold.md) (a STOP the device receives ends the hold) · **Recorded:** 2026-11
 
 Amends [ADR 0040](0040-low-power-start-preamble-follows-the-wake-belief.md) (when a silent exchange
 spends the moving evidence, and the preamble of the predicted-end read) and builds on

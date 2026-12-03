@@ -1,5 +1,6 @@
 #include "hub_internal.h"
 
+#include "decisions_attempts.h"
 #include "decisions_exchange.h"
 #include "decisions_oneway.h"
 #include "decisions_status.h"
@@ -150,6 +151,14 @@ void decode_status_fields(IoDevice &dev, const IoFrame &frame, uint8_t target_of
     dev.tilt = decode_tilt_report(tilt_raw);
     dev.optimistic.clear_tilt();
   }
+}
+
+/// @brief Whether a typed 1W frame (an "all awnings" broadcast, say) is meant for another kind of device.
+/// @param info Decoded 1W frame info.
+/// @param dev  Linked device; an unknown type on either side never mismatches.
+/// @return true when both types are known and differ: the device is polled but not moved or stopped by it.
+bool frame_type_mismatches(const OneWayFrameInfo &info, const IoDevice &dev) {
+  return info.target_type != DeviceType::UNKNOWN && dev.type != DeviceType::UNKNOWN && dev.type != info.target_type;
 }
 
 /// @brief Keep the wake belief's moving evidence in step with a status the device just reported.
@@ -490,6 +499,17 @@ void IOHomeControlComponent::schedule_status_poll_(const std::string &device_id,
   });
 }
 
+void IOHomeControlComponent::note_stop_reached_(const std::string &device_id) {
+  IoDevice *dev = this->registry_.get(device_id);
+  if (dev == nullptr || !detail::device_reads_status(*dev))
+    return;
+  end_moving_until(*dev);
+  if (!this->poll_policy_.is_tracking_active(device_id, millis()))
+    this->begin_status_poll_tracking_(device_id, 0);
+  // After any tracking start: begin_tracking() drops the mark.
+  this->poll_policy_.mark_stop_settle(device_id);
+}
+
 void IOHomeControlComponent::schedule_device_polls_(const std::vector<std::string> &device_ids, uint32_t delay_ms) {
   for (const auto &device_id : device_ids) {
     this->begin_status_poll_tracking_(device_id, 0);
@@ -544,6 +564,8 @@ bool IOHomeControlComponent::act_on_overheard_request_(const IoFrame &frame) {
   const std::string dst_id = node_id_to_string(frame.dst);
   if (this->get_device(dst_id) != nullptr && memcmp(frame.src, this->node_id_, NODE_ID_SIZE) != 0) {
     this->act_on_foreign_frame_(dst_id, ForeignFrameKind::REQUEST_TO_DEVICE, node_id_to_string(frame.src), frame.cmd);
+    if (decisions::is_stop_request(frame))
+      this->note_stop_reached_(dst_id);
     return true;
   }
 
@@ -555,8 +577,12 @@ bool IOHomeControlComponent::act_on_overheard_request_(const IoFrame &frame) {
     return false;
   // Copied: the helper may call back into code that touches the registry.
   const std::vector<std::string> devices = *linked;
-  for (const auto &device_id : devices)
+  const bool is_stop = decisions::is_stop_request(frame);
+  for (const auto &device_id : devices) {
     this->act_on_foreign_frame_(device_id, ForeignFrameKind::REQUEST_TO_DEVICE, src_id, frame.cmd);
+    if (is_stop)
+      this->note_stop_reached_(device_id);
+  }
   return true;
 }
 
@@ -608,6 +634,14 @@ void IOHomeControlComponent::follow_press_on_devices_(const OneWayFrameInfo &inf
                                                       const std::vector<std::string> &target_devices) {
   const bool is_stop = this->apply_optimistic_linked_state_(info, target_devices);
   this->schedule_device_polls_(target_devices, is_stop ? 0 : this->tuning_.remote_activity_poll_delay_ms);
+  // After the polls: scheduling them restarts the tracking window, which drops the settle mark.
+  if (is_stop) {
+    for (const auto &device_id : target_devices) {
+      const IoDevice *dev = this->registry_.get(device_id);
+      if (dev != nullptr && !frame_type_mismatches(info, *dev))
+        this->note_stop_reached_(device_id);
+    }
+  }
   // The polls just scheduled make the radio deaf to a press that starts while they run, so a
   // catch-up read of every linked device follows the burst when it is switched on (ADR 0080).
   if (!target_devices.empty() && this->tuning_.remote_activity_catchup_poll_ms != 0)
@@ -634,15 +668,12 @@ bool IOHomeControlComponent::apply_optimistic_linked_state_(const OneWayFrameInf
 
   for (const auto &device_id : device_ids) {
     IoDevice *dev = this->registry_.get(device_id);
-    if (dev != nullptr && info.target_type != DeviceType::UNKNOWN && dev->type != DeviceType::UNKNOWN &&
-        dev->type != info.target_type) {
+    if (dev != nullptr && frame_type_mismatches(info, *dev)) {
       continue;  // Type mismatch: still polled by schedule_device_polls_(), just not moved optimistically.
     }
     // Evidence first: the overlay calls below notify entity callbacks, and `dev` is not touched after
-    // them.
+    // them. A STOP's own evidence rule is note_stop_reached_(), run by the caller after the polls.
     if (is_stop) {
-      if (dev != nullptr)
-        clear_moving_evidence(*dev);
       this->registry_.apply_optimistic_stop(device_id);
     } else if (target.has_value()) {
       // Unlike our own commands, this movement was really started by a remote the device heard, so
