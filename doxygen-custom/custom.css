@@ -208,3 +208,10 @@ html {
         transform: rotate(45deg);
     }
 }
+
+/* The project logo is a square SVG; give it a fixed size that fits the 56px title row. */
+#projectlogo img {
+    width: 44px;
+    height: 44px;
+    max-height: none;
+}

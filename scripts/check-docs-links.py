@@ -286,6 +286,16 @@ def check_published_docs(errors: list[str]) -> None:
                     f"an absolute URL"
                 )
 
+    # --- D2. a logo heading's pictures exist and are committed -----------------
+    # GitHub renders the <picture>; staging replaces the heading with its title, so neither
+    # doxygen nor the Markdown link checks above ever look at these paths.
+    committable = _tracked_paths()
+    for src in sources:
+        for path in stage_docs.logo_heading_sources(src.read_text(encoding="utf-8")):
+            resolved = (src.parent / path).resolve()
+            if not resolved.is_file() or _rel(resolved) not in committable:
+                errors.append(f"{_rel(src)}: logo heading names '{path}', which is not a committed file")
+
     # --- E. subpage-block integrity + every staged page parented exactly once -
     subpaged: dict[str, Path] = {}   # child label -> index file that lists it
     for src in sources:

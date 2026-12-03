@@ -1,4 +1,5 @@
-# Home IO Control
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-lockup-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/images/logo-lockup.svg"><img src="docs/images/logo-lockup.svg" alt="Home IO Control" height="72"></picture></h1>
+
 [![CI](https://github.com/laberning/home_io_control/actions/workflows/ci.yml/badge.svg)](https://github.com/laberning/home_io_control/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/laberning/home_io_control/actions/workflows/codeql.yml/badge.svg)](https://github.com/laberning/home_io_control/actions/workflows/codeql.yml)
 [![Fuzz](https://github.com/laberning/home_io_control/actions/workflows/fuzz.yml/badge.svg)](https://github.com/laberning/home_io_control/actions/workflows/fuzz.yml)

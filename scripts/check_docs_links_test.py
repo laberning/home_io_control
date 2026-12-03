@@ -98,6 +98,43 @@ def test_link_rewrites() -> None:
     check("```\n[a](docs/x.md)\n```" in r and "[b](build/docs/x.md)" in r, "rewrite skips fences")
 
 
+def test_logo_heading_becomes_a_plain_title() -> None:
+    """GitHub shows the picture; the staged page gets the alt text as its H1, on the same line."""
+    logo = (
+        '<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dark.svg">'
+        '<img src="docs/images/light.svg" alt="My Project" height="72"></picture></h1>'
+    )
+    page = f"{logo}\n\nText.\n"
+    check(sd.replace_logo_heading(page) == "# My Project\n\nText.\n", "logo heading -> plain H1")
+    check(
+        sd.logo_heading_sources(page) == ["docs/images/dark.svg", "docs/images/light.svg"],
+        "logo heading names both pictures",
+    )
+    fenced = f"# T\n\n```html\n{logo}\n```\n"
+    check(sd.replace_logo_heading(fenced) == fenced, "a logo heading shown in a fence is left alone")
+    check(sd.logo_heading_sources(fenced) == [], "a fenced logo heading names no pictures")
+    check(sd.replace_logo_heading("# Plain\n") == "# Plain\n", "an ordinary H1 is untouched")
+
+
+def test_logo_heading_pictures_must_be_committed() -> None:
+    """Nothing else reads the paths inside the heading, so a missing picture has to fail here."""
+    readme = (
+        '<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/dark.svg">'
+        '<img src="docs/images/light.svg" alt="Fixture"></picture></h1>\n'
+    )
+    for present, passes in ((("dark.svg", "light.svg"), True), (("light.svg",), False)):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _mini_repo(root)
+            (root / "docs" / "images").mkdir(exist_ok=True)
+            for name in present:
+                (root / "docs" / "images" / name).write_text("<svg/>")
+            (root / "README.md").write_text(readme + (root / "README.md").read_text().split("\n", 1)[1])
+            subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+            errors = _run_checks_in(root)
+            check((errors == []) == passes, f"logo pictures {present}: passes={passes}, got: {errors}")
+
+
 def test_dest_path() -> None:
     R = sd.REPO_ROOT
     check(sd._dest_path(R / "README.md") == sd.DOCS_OUT_DIR / "README.md", "README -> build/docs/README.md")

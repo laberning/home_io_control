@@ -97,6 +97,16 @@ Pictures live in `docs/images/` and are embedded with a relative link and a text
 them, `![The two boards stacked](images/feather_stack_top.jpg)`. The site copies pictures from that
 folder only, and the link check rejects one placed anywhere else.
 
+The project logo lives there too, as `logo-*.svg`: the icon on a teal tile (`logo-icon.svg`, and
+`logo-icon-maskable.svg` with the extra margin a round crop needs), the bare house (`logo-mark.svg`)
+and the house with the name (`logo-lockup.svg`). The `-dark` files are for dark backgrounds. The
+name is set in Rubik and stored as outlines, so no file needs the font. `social-preview.png` is
+the link-preview picture, rendered from `social-preview.svg`.
+
+The first line of `README.md` is a heading that holds the logo as a `<picture>`, so GitHub shows
+the variant that fits the reader's light or dark theme. The site build replaces that line with a
+text heading made from the picture's `alt` text.
+
 Two things that catch people out:
 
 - **Link pages, not repeated headings.** Doxygen numbers duplicate heading anchors site-wide, so a

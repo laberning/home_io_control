@@ -6,6 +6,9 @@
 
 PROJECT_NAME           = "Home IO Control"
 PROJECT_BRIEF          = "ESPHome add-on for IO-Homecontrol devices"
+# Shown in the sidebar header (sized in doxygen-custom/custom.css) and, as the same copied file,
+# used as the browser-tab icon by doxygen-custom/header.html.
+PROJECT_LOGO           = docs/images/logo-icon.svg
 OUTPUT_DIRECTORY       = docs/doxygen
 INPUT                  = components/home_io_control/ \
                           build/docs/
@@ -124,7 +127,8 @@ HTML_EXTRA_FILES        = build/doxygen-resources/doxygen-awesome-darkmode-toggl
                           build/doxygen-resources/mermaid.min.js \
                           doxygen-custom/jquery-shim.js \
                           doxygen-custom/mermaid-lazy.mjs \
-                          doxygen-custom/mobile-nav.js
+                          doxygen-custom/mobile-nav.js \
+                          docs/images/social-preview.png
 
 HTML_HEADER              = doxygen-custom/header.html
 

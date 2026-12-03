@@ -34,7 +34,14 @@ point at the right line of the committed file.
          NOT work: doxygen treats it as an unresolved \ref, so the round trip
          has to go back to \ref, not to a relative path.)
 
-Transforms 2-4 act outside fenced code blocks only.
+  5. Logo-heading replacement -- a first-line heading that holds the logo,
+     `<h1><picture>...<img alt="Title" ...></picture></h1>`, becomes the plain
+     heading `# Title`. GitHub shows the picture, in its light or dark variant;
+     doxygen knows no `<picture>` tag and the site's header carries the logo, so
+     the staged page gets the title as text. Runs before transform 2, which needs
+     the H1.
+
+Transforms 2-5 act outside fenced code blocks only.
 
 Output paths mirror the source tree with a leading `docs/` removed:
   README.md         -> build/docs/README.md
@@ -94,6 +101,12 @@ _SUBPAGES_BLOCK_RE = re.compile(
 )
 _BULLET_RE = re.compile(r"^\s*[-*]\s+\[[^\]]*\]\(([^)#]+\.md)(?:#[^)]*)?\)\s*$")
 _H1_LINE_RE = re.compile(r"^#[ \t]+\S[^\n]*$", re.M)
+# transform 5: a one-line HTML heading whose only content is a <picture>. Group 1 is the whole
+# picture (its src/srcset paths are checked by check-docs-links.py), group 2 the <img> alt text.
+_LOGO_H1_RE = re.compile(
+    r'^<h1>[ \t]*(<picture>.*?<img\b[^>\n]*?\balt="([^"\n]+)"[^>\n]*>.*?</picture>)[ \t]*</h1>[ \t]*$', re.M
+)
+_PICTURE_SOURCE_RE = re.compile(r'\b(?:src|srcset)="([^"\s]+)"')
 
 
 # ---------------------------------------------------------------------------
@@ -243,6 +256,24 @@ def rewrite_links(content: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Transform 5: logo-heading replacement
+# ---------------------------------------------------------------------------
+
+def replace_logo_heading(content: str) -> str:
+    """Turn a heading that holds the logo picture into a plain `# <alt text>` heading."""
+    return sub_outside_fences(_LOGO_H1_RE, lambda m: f"# {m.group(2)}", content)
+
+
+def logo_heading_sources(content: str) -> list[str]:
+    """The image paths (`src` and `srcset`) of every logo heading in *content*."""
+    return [
+        path
+        for m in _LOGO_H1_RE.finditer(strip_fenced_blocks(content))
+        for path in _PICTURE_SOURCE_RE.findall(m.group(1))
+    ]
+
+
+# ---------------------------------------------------------------------------
 # Driver
 # ---------------------------------------------------------------------------
 
@@ -275,6 +306,7 @@ def stage(src: Path) -> str:
     raw = src.read_text(encoding="utf-8")
     staged = raw
     staged = highlight_yaml(staged)
+    staged = replace_logo_heading(staged)
     staged = inject_label(staged, src)
     staged = generate_subpages(staged, src)
     staged = rewrite_links(staged)
