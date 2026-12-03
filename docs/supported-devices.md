@@ -109,13 +109,14 @@ reaches them without any setting; a directed command needs `low_power: true` on 
 
 ### VELUX on 2.4 GHz
 
-The 2.4 GHz variant needs a [co-processor board](2-4-ghz.md); the devices below are the ones tried so far. In every test the hub used a system key that was already known, so no pairing or key
-route through the hub has been tried on 2.4 GHz.
+The 2.4 GHz variant needs a [co-processor board](2-4-ghz.md); the devices below are the ones tried so far. The
+tests ran on a system key that was already known. Key extraction from a KLR 200 worked in a separate test; pairing a
+device to the hub's own key has not been tried on 2.4 GHz.
 
 | Device | Type | Status | Route | Notes |
 |---|---|---|---|---|
-| **VELUX skylight blind** | Not recorded | 🧪 Experimental | Key already known | Open, close, stop and position with the position reported back. Corpus `velux_skylight_blind_exchange_execute_answer_46ms_2g4` and `velux_skylight_blind_exchange_execute_answer_47ms_2g4` (an authenticated open, and the longest answer delay the blind accepts), `velux_skylight_blind_exchange_move_to_half_2g4` (the hub moves the blind to 50 % and follows it to rest), `velux_skylight_blind_exchange_stop_short_train_2g4` (the hub stops it while it opens), `velux_skylight_blind_statuspoll_rewake_after_stop_2g4`, `velux_skylight_blind_statuspoll_hub_request_resting_2g4` and `velux_skylight_blind_statuspoll_hub_request_setting_off_2g4` (the hub's status read) |
-| **KLR 200 remote** | Remote | 🔍 Traffic captured only | — | Drives the same blinds. Corpus `velux_klr200_exchange_execute_open_2g4`, `velux_klr200_probe_status_poll_timed_2g4` |
+| **VELUX skylight blind** | Not recorded | 🧪 Experimental | Key already known | Open, close, stop and position with the position reported back. Corpus `velux_skylight_blind_exchange_execute_answer_46ms_2g4` and `velux_skylight_blind_exchange_execute_answer_47ms_2g4` (an authenticated open, and the longest answer delay the blind accepts), `velux_skylight_blind_exchange_move_to_half_2g4` (the hub moves the blind to 50 % and follows it to rest), `velux_skylight_blind_exchange_stop_short_train_2g4` (the hub stops it while it opens), `velux_skylight_blind_statuspoll_rewake_after_stop_2g4`, `velux_skylight_blind_statuspoll_hub_request_resting_2g4` and `velux_skylight_blind_statuspoll_hub_request_setting_off_2g4` (the hub's status read). A move started from the KLR 200 remote is followed to its end. After a STOP pressed on the remote, the entity shows the stop only once the hub's read wakes the resting blind, about 16 s later: `velux_skylight_blind_statuspoll_rewake_after_remote_stop_2g4` |
+| **KLR 200 remote** | Remote | 🧪 Experimental | Key extraction | Drives the same blinds. Its system key was extracted through the hub twice, and the tester confirmed the key; no capture. Corpus `velux_klr200_exchange_execute_open_2g4`, `velux_klr200_exchange_stop_while_moving_2g4` (a STOP from the remote while the blind moves), `velux_klr200_probe_status_poll_timed_2g4` |
 | **KLF 200 gateway** | Hub | 🔍 Traffic captured only | — | Its traffic is in the corpus: `velux_klf200_probe_status_poll_timed_2g4` |
 
 ### SIMU

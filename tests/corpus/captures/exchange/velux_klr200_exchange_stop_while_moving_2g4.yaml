@@ -1,0 +1,66 @@
+id: velux_klr200_exchange_stop_while_moving_2g4
+description: >
+  A US VELUX KLR 200 (4D84A6) stops a VELUX skylight blind that is closing towards 50 %: an authenticated EXECUTE with main parameter 0xD200 (STOP), START and LOW_POWER; the blind challenges, the remote answers 4.5 ms later. The blind's own acknowledgement was not heard. The remote then reads the blind twice: 0x03 '02 00 00' gets flags 04, 0x03 '01 00 00' 2 s after the STOP gets flags 05 (stopped) at 3C7A (30.2 %). The frames were received by a third node, so the remote's wake trains are not in the capture. The 0x3D verified under the installation's own key and was re-keyed to the public corpus key.
+source:
+  device: "US VELUX KLR 200 (4D84A6) commanding a VELUX skylight blind 516B10 on 2.4 GHz, overheard by the Home IO Control hub through a Bridle co-processor (an nRF52840 running Kite 0.10.0)"
+  captured_with: other
+  firmware: null
+  date: 2026-12-02
+  origin: contributor
+  issue: null
+key: corpus
+phy: io_2g4
+psdu_header: "01 69 6F"
+t_us_stamp: {at: sfd, resolution_us: 1}
+frames:
+  - dir: tx
+    t_us: 0
+    freq: 2450000000
+    hex: "50 20 51 6B 10 4D 84 A6 00 01 63 D2 00 80 00 00 00"
+    crc: absent
+    note: "cmd=EXECUTE(0x00)"
+  - dir: rx
+    t_us: 3457
+    freq: 2450000000
+    hex: "0E 00 4D 84 A6 51 6B 10 3C DF A3 A6 76 A3 4F"
+    crc: absent
+    note: "cmd=CHALLENGE_REQ(0x3C)"
+  - dir: tx
+    t_us: 8005
+    freq: 2450000000
+    hex: "0E 00 51 6B 10 4D 84 A6 3D BF DB 3F B3 42 34"
+    crc: absent
+    note: "cmd=CHALLENGE_RESP(0x3D)"
+  - dir: tx
+    t_us: 525718
+    freq: 2450000000
+    hex: "4B 20 51 6B 10 4D 84 A6 03 02 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03)"
+  - dir: rx
+    t_us: 529340
+    freq: 2450000000
+    hex: "8E 00 4D 84 A6 51 6B 10 04 04 60 00 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04)"
+  - dir: tx
+    t_us: 2037938
+    freq: 2450000000
+    hex: "4B 20 51 6B 10 4D 84 A6 03 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03)"
+  - dir: rx
+    t_us: 2041149
+    freq: 2450000000
+    hex: "8E 00 4D 84 A6 51 6B 10 04 05 60 3C 7A 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04)"
+expect:
+  frames:
+    - {cmd: 0x00, start: true, end: false, protocol: 2w}
+    - {cmd: 0x3C, start: false, end: false, protocol: 2w}
+    - {cmd: 0x3D, start: false, end: false, protocol: 2w, hmac_valid: true}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}

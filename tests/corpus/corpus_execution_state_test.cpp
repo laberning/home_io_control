@@ -264,9 +264,11 @@ struct ExecuteAnswerTally {
   size_t without_speed_block_code_zero{0};
 };
 
-/// Call @p on_answer(request, answer) for every request with command @p request_cmd the hub itself sent in
-/// @p capture and the CMD_PRIVATE_RESP with a payload that answers it (the next one before the following such
-/// request). Overheard requests of another controller are not paired.
+/// Call @p on_answer(request, answer) for every request with command @p request_cmd that the capture's own sender
+/// (its `tx` frames: the hub, or the remote an overheard capture is about) sent in @p capture and the
+/// CMD_PRIVATE_RESP with a payload that answers it (the next one before the sender's next request: a START frame it
+/// sends ends the wait, so a request whose answer was not captured is not paired with the answer to a later request
+/// or command). Requests of another controller (`rx` frames) are not paired.
 template<class OnAnswer>
 void for_each_answer_to(const corpus::CorpusCapture &capture, uint8_t request_cmd, OnAnswer on_answer) {
   const corpus::CorpusFrame *pending = nullptr;
@@ -276,6 +278,10 @@ void for_each_answer_to(const corpus::CorpusCapture &capture, uint8_t request_cm
       continue;
     if (cf.tx && cf.cmd == request_cmd) {
       pending = &cf;
+      continue;
+    }
+    if (cf.tx && is_start(corpus_test::parse_capture_frame(cf))) {
+      pending = nullptr;  // The sender started another exchange: the answer to the pending request was not captured.
       continue;
     }
     if (cf.tx || cf.cmd != CMD_PRIVATE_RESP || pending == nullptr)

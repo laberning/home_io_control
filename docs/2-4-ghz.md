@@ -5,8 +5,9 @@ Some IO-Homecontrol devices talk on 2.4 GHz instead of 868 MHz. Home IO Control 
 second small board that does the radio work. This page takes you from the two boards to a moving blind. It holds only
 what differs from the 868 MHz route.
 
-2.4 GHz support is experimental. It moves real VELUX blinds, but few devices and no pairing route have been tried so
-far: see [What works and what does not](#what-works-and-what-does-not).
+2.4 GHz support is experimental. It moves real VELUX blinds and extracts the key of a KLR 200 remote, but few
+devices have been tried and pairing a device to the hub has not: see
+[What works and what does not](#what-works-and-what-does-not).
 
 ## Do you have the 2.4 GHz variant?
 
@@ -138,10 +139,11 @@ the 868 MHz band, described in [step 3 of Getting started](getting-started.md#3-
 hub makes its own key and [pairs a device](pairing.md) to it, or the key comes from a controller that holds it
 ([key extraction](key-extraction.md)).
 
-Neither route has been tried through the hub on 2.4 GHz. In all tests so far the key was already known: the field
-test runs on a key the tester already had. Discover & Pair, Recover System Key and `pairing_key_transfer: pull` may
-work. If you try one, please open an [issue](https://github.com/laberning/home_io_control/issues) with the log,
-whatever the outcome.
+[Key extraction](key-extraction.md) from a KLR 200 remote has worked through the hub on 2.4 GHz: turn
+**Recover System Key** on, then add a product on the KLR 200, and the hub logs the key. The KLR 200 may then say
+"No products found"; the key is still right. Pairing a device to
+the hub's own key (Discover & Pair) and `pairing_key_transfer: pull` have not been tried on 2.4 GHz. If you try one,
+please open an [issue](https://github.com/laberning/home_io_control/issues) with the log, whatever the outcome.
 
 With the key in place, [steps 4 and 5 of Getting started](getting-started.md#4-add-your-devices-to-the-yaml) add
 your devices and check them.
@@ -162,10 +164,16 @@ Works in the tests so far, all of them experimental:
 - Open, close, stop and position on VELUX skylight blinds, with the position reported back, in an installation
   that also has a KLF 200 and a KLR 200. See [Supported devices](supported-devices.md#velux-on-24-ghz).
 - Reading the status of a resting blind, which the hub wakes first.
+- Following a move started from a KLR 200 remote, with the position reported back.
+- [Key extraction](key-extraction.md) from a KLR 200.
 
 Not tried, or not supported:
 
-- **Pairing and key transfer** through the hub: not tried, see [Get the system key](#get-the-system-key).
+- **Pairing and key transfer** through the hub (Discover & Pair, `pairing_key_transfer: pull`): not tried, see
+  [Get the system key](#get-the-system-key).
+- **A STOP pressed on a remote** shows on the entity only about 16 seconds later. Until then the entity shows the
+  blind still moving: the hub keeps reading it as a moving blind, which a resting blind does not hear, until it
+  wakes the blind with a long read.
 - **A press while another controller wakes a device**: while a KLF 200 or another controller wakes a blind, the
   co-processor stays on that controller's channel for up to about half a second. A remote press or a device report
   on one of the other two channels in that time can be missed, so the entity may not follow that press.
