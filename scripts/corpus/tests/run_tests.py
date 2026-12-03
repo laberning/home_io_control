@@ -1217,6 +1217,26 @@ def test_ingest_2g4_reads_the_hosts_transmissions_with_their_commanded_train() -
     assert len(cut) == 4, "the train and the request, not the reply"
 
 
+def test_ingest_2g4_pairs_each_tx_done_with_the_tx_before_it_when_the_command_number_repeats() -> None:
+    """The 8-bit command number wraps in a long trace: two `tx` commands with the same number, each followed by its
+    own `tx_done`, keep their own trains (3 frames, then 8)."""
+    io_frame = bytes.fromhex("4B 20 51 6B 10 C0 FF EE 03 03 00 00")
+    frame = bridle_module.frame
+    lines = ["[bridle] > 1000 " + frame(bridle_module.MSG_TYPE["hello"], 0, b"")[0].hex()]
+    for n, (count, start_us) in enumerate(((3, 1_000_000), (8, 5_000_000))):
+        strobe = {"count": count, "period_ns": 1_000_000, "main_gap_ns": 1_036_000, "counter_offset": 1,
+                  "counter_width": 2, "counter_unit_ns": 1_000_000, "counter_adjust": -1, "frame_template": "000000"}
+        tx = {"radio": 0, "freq_hz": 2_450_000_000, "then_rx": True, "strobe": strobe,
+              "payload": (protolib.IO_2G4_PSDU_HEADER + io_frame).hex()}
+        done = {"cmd_seq": 6, "radio": 0, "t_main_start_us": start_us, "t_main_end_us": start_us + 900,
+                "strobe_sent": count, "strobe_late": 0}
+        lines.append(f"[bridle] > {2000 + n * 4000} " + frame(bridle_module.MSG_TYPE["tx"], 6, bridle_module.encode_body("tx", tx))[0].hex())
+        lines.append(f"[bridle] < {3000 + n * 4000} " + frame(bridle_module.MSG_TYPE["tx_done"], 4 + n, bridle_module.encode_body("tx_done", done))[0].hex())
+    log = ingest_2g4_module.trace_to_sniffer_log("\n".join(lines) + "\n", with_tx=True).splitlines()
+    assert len(log) == 3 + 1 + 8 + 1, "each transmission with its own train"
+    assert " 20: 00 00 02 " in log[0] and " 20: 00 00 07 " in log[4], "the first train counts from 2, the second from 7"
+
+
 def test_ingest_2g4_refuses_a_train_with_late_strobe_frames() -> None:
     try:
         ingest_2g4_module.trace_to_sniffer_log(_bridle_trace_with_a_transmission(strobe_late=1), with_tx=True)
@@ -1355,6 +1375,7 @@ TESTS = [
     test_ingest_2g4_parses_a_window,
     test_ingest_2g4_window_counts_from_the_first_frame_of_the_trace_even_with_a_bad_fcs,
     test_ingest_2g4_reads_the_hosts_transmissions_with_their_commanded_train,
+    test_ingest_2g4_pairs_each_tx_done_with_the_tx_before_it_when_the_command_number_repeats,
     test_ingest_2g4_refuses_a_train_with_late_strobe_frames,
     test_ieee802154_channel_of_freq_hz_inverts_the_channel_table,
     test_ingest_2g4_keeps_real_key_crypto_out_of_the_repo,

@@ -166,7 +166,9 @@ def trace_to_sniffer_log(text: str, window_s: "tuple[float, float] | None" = Non
     are. Raises SnifferLogError when the trace holds no frame in the window.
     """
     messages = session.from_log(text)["messages"]
-    pending = {m["seq"]: m["fields"] for m in messages if m["msg_type"] == "tx"}
+    # A `tx_done` names its command by the command's 8-bit `seq`, which wraps in a long trace: pair each done with the
+    # latest `tx` of that number read before it, never with one later in the trace.
+    pending: "dict[int, dict]" = {}
     timed, previous, wraps = [], None, 0
     first_us = None  # the earliest frame of the trace, kept or not: what a window counts from
 
@@ -179,7 +181,9 @@ def trace_to_sniffer_log(text: str, window_s: "tuple[float, float] | None" = Non
 
     for message in messages:
         fields = message["fields"]
-        if message["msg_type"] == "rx_frame":
+        if message["msg_type"] == "tx":
+            pending[message["seq"]] = fields
+        elif message["msg_type"] == "rx_frame":
             t_us = unwrapped(fields["t_sync_us"])
             first_us = t_us if first_us is None else min(first_us, t_us)
             if fields["fcs"] == "ok":
