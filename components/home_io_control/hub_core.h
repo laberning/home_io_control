@@ -989,8 +989,10 @@ class IOHomeControlComponent : public Component,
   /// @param freq RF frequency in Hz.
   /// @param attempts A transmit-attempt cap (forwarded to ExchangeEngine::send_and_receive()), or a
   ///        read kind whose plan the engine builds for @p request (the engine builds the plan itself, once).
-  /// @return The outcome. ExchangeOutcome::REFUSED, with one log line naming the device and nothing sent, while
-  ///         radio_work_running() holds (ADR 0141); the busy state found is restored at the end, never cleared.
+  /// @return The outcome. ExchangeOutcome::REFUSED, with one error line naming the device and nothing sent, while
+  ///         radio_work_running() holds (ADR 0141): a fault of the hub, since nothing reaches it in normal operation.
+  ///         exchange_and_record_() ends it as an exchange that got no reply. The busy state found is restored at the
+  ///         end, never cleared.
   ExchangeOutcome send_and_receive_(const IoFrame &request, IoFrame &response, uint32_t freq,
                                     const decisions::AttemptRequest &attempts = EXCHANGE_RETRY_COUNT);
 
@@ -1296,8 +1298,6 @@ class IOHomeControlComponent : public Component,
     UNCONFIRMED,          ///< A CMD_EXECUTE the device accepted but never closed; counted as success, no reply frame.
     ERROR_REPLY,          ///< The device refused with CMD_ERROR_RESP; handle_error_response_() has recorded it.
     REPLY,                ///< The device answered; the caller interprets the reply frame.
-    REFUSED,              ///< Not started: other radio work was running (send_and_receive_()). Nothing was sent or
-                          ///< recorded, and nothing here says anything about the device.
   };
 
   /// @brief Per-request knobs of exchange_and_record_().
@@ -1326,7 +1326,8 @@ class IOHomeControlComponent : public Component,
   /// @param request Outbound request frame.
   /// @param[out] response The device's reply, valid for RequestResult::REPLY and ERROR_REPLY.
   /// @param options See RequestOptions.
-  /// @return What happened, see RequestResult.
+  /// @return What happened, see RequestResult. An exchange refused by send_and_receive_() ends as FAILED, before any
+  ///         bookkeeping.
   RequestResult exchange_and_record_(const std::string &device_id, const IoFrame &request, IoFrame &response,
                                      const RequestOptions &options);
 
@@ -1386,8 +1387,8 @@ class IOHomeControlComponent : public Component,
   /// @param build Fills the request frame from the resolved device; returns false on failure.
   /// @return How the command ended: accepted() when the exchange succeeded and the settle poll was armed;
   ///         CommandAnswer::Kind::NOT_STARTED when nothing went out (unknown device or hub not set up, a guard
-  ///         rejection or a frame that could not be built, each logged here except the first, or an exchange refused
-  ///         while other radio work ran, logged where it was refused); otherwise the device's answer.
+  ///         rejection or a frame that could not be built, each logged here except the first); otherwise the
+  ///         device's answer.
   CommandAnswer try_execute_operation_(const std::string &device_id, const ExecuteRequestSpec &spec,
                                        const std::function<bool(const IoDevice &)> &accepts,
                                        const char *rejection_profile,

@@ -220,10 +220,12 @@ IOHomeControlComponent::RequestResult IOHomeControlComponent::exchange_and_recor
   const bool warn_on_no_response = options.warn_on_no_response;
   const uint32_t retry_after_fail_ms = options.retry_after_fail_ms;
   const ExchangeOutcome outcome = this->exchange_past_device_event_(request, response, options.attempts);
-  // Refused: nothing was sent, so there is nothing to record, no failure to count against the device and no
-  // poll to back off. The refusal itself was logged where it was made.
+  // The one place that knows of a refused exchange (send_and_receive_() made it and logged the fault): nothing was
+  // sent, so nothing is recorded here, no exchange failure or link health is charged to the device and no backoff is
+  // scheduled here. Every caller sees an exchange that got no reply and handles it as one, with its own retry or
+  // backoff.
   if (outcome == ExchangeOutcome::REFUSED)
-    return RequestResult::REFUSED;
+    return RequestResult::FAILED;
   // An unconfirmed acceptance means the device authenticated the request but never closed the
   // exchange. Whether that counts as success depends entirely on what the request was *for*:
   //   - a command (CMD_EXECUTE) is treated as done. The device has it, and most devices that end
@@ -325,8 +327,6 @@ CommandAnswer IOHomeControlComponent::exchange_and_update_(const std::string &de
       return {};
     case RequestResult::ERROR_REPLY:
       return {CommandAnswer::Kind::REFUSED, response.data_len > 0 ? response.data[0] : uint8_t{0}};
-    case RequestResult::REFUSED:
-      return {CommandAnswer::Kind::NOT_STARTED};
     case RequestResult::UNCONFIRMED:
       return {CommandAnswer::Kind::UNCONFIRMED};
     case RequestResult::REPLY:
@@ -382,8 +382,8 @@ CommandAnswer IOHomeControlComponent::run_execute_operation_(
     const std::string &device_id, const ExecuteRequestSpec &spec, const std::function<bool(const IoDevice &)> &accepts,
     const char *rejection_profile, const std::function<bool(IoFrame &, const IoDevice &)> &build) {
   // Every answer that is not accepted() means this command will not happen: one the hub did not send
-  // (CommandAnswer::Kind::NOT_STARTED: an unregistered or not-yet-initialized device, a profile guard rejection, a
-  // builder failure, or other radio work running), or an exchange that ended with no valid response or an explicit
+  // (CommandAnswer::Kind::NOT_STARTED: an unregistered or not-yet-initialized device, a profile guard rejection or a
+  // builder failure), or an exchange that ended with no valid response or an explicit
   // CMD_ERROR_RESP. In all of them the prediction the entity applied at
   // control() time must be withdrawn, or the Home Assistant cover animates a movement that is not
   // occurring — indefinitely, since only a frame from the device can settle it.
@@ -424,7 +424,7 @@ CommandAnswer IOHomeControlComponent::try_execute_operation_(
   }
 
   // Opened before the exchange, which follows it; kept so that a command that does not go out (a frame that cannot be
-  // built, an exchange that is refused) puts back what an earlier command had opened: it changes nothing.
+  // built) puts back what an earlier command had opened: it changes nothing.
   const StatusPollPolicy::TrackingSnapshot tracking_before = this->poll_policy_.snapshot_tracking(device_id);
   this->begin_status_poll_tracking_(device_id, this->poll_policy_.get_interval(device_id));
 
@@ -443,12 +443,6 @@ CommandAnswer IOHomeControlComponent::try_execute_operation_(
                                                  ? decisions::AttemptRequest::of_kind(decisions::ReadKind::COMMAND)
                                                  : decisions::AttemptRequest{};
   const CommandAnswer answer = this->exchange_and_update_(device_id, request, true, 0, attempts);
-  if (answer.kind == CommandAnswer::Kind::NOT_STARTED) {
-    // Nothing went out: the window opened above has nothing to follow, and the device was not silent. The window and
-    // marks of an earlier command stay as they were.
-    this->poll_policy_.restore_tracking(device_id, tracking_before);
-    return answer;
-  }
   if (!answer.accepted()) {
     this->schedule_background_poll_backoff_(device_id, this->exchange_engine_.get_debug().saw_challenge);
     return answer;
@@ -627,8 +621,6 @@ bool IOHomeControlComponent::request_device_status_(const std::string &device_id
   const uint32_t retry_after_fail_ms = scheduler_managed ? STATUS_RETRY_AFTER_FAIL_MS : 0;
   const decisions::AttemptRequest attempts = this->cover_poll_attempts_(device_id, scheduler_managed, state_unknown);
   const CommandAnswer answer = this->exchange_and_update_(device_id, request, false, retry_after_fail_ms, attempts);
-  if (answer.kind == CommandAnswer::Kind::NOT_STARTED)
-    return false;  // never asked: no catch-up verdict, no backoff
   const bool answered = answer.accepted();
   // The mark is set only for a catch-up read (ADR 0080), whose miss is retried once (ADR 0095).
   if (state_unknown && answered) {
@@ -776,8 +768,6 @@ bool IOHomeControlComponent::request_frame_reading_(const std::string &device_id
   IoFrame response;
   const RequestResult result =
       this->exchange_and_record_(device_id, request, response, {false, 0, PERIODIC_POLL_MAX_TRIES});
-  if (result == RequestResult::REFUSED)
-    return false;  // never asked: no miss to count, the schedule asks again
 
   // A reply consumed inside the blocking exchange never reaches the normal receive path.
   dev = this->registry_.get(device_id);

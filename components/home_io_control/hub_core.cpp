@@ -429,11 +429,20 @@ void IOHomeControlComponent::trigger_lr1121_firmware_update() {
 /// Delegate outbound exchange to ExchangeEngine, with busy_ held, and refuse it while other radio work runs.
 ExchangeOutcome IOHomeControlComponent::send_and_receive_(const IoFrame &request, IoFrame &response, uint32_t freq,
                                                           const decisions::AttemptRequest &attempts) {
-  // The one place every hub exchange starts from, so the one place the rule is enforced (ADR 0141): an ESPHome
-  // automation can run in the middle of radio work, and what it starts there must not open a second exchange inside
-  // the first. Nothing is sent and nothing is recorded: the device was never asked.
+  // The one place every hub exchange starts from, so the one place the rule is enforced (ADR 0141): an exchange never
+  // opens inside other radio work. Nothing is sent and nothing is recorded: the device was never asked.
+  //
+  // Nothing reaches this in normal operation, which is why a refusal is a fault of the hub and logged as one. An
+  // exchange starts in two ways only: the loop runs a queued operation or a due poll, or a scheduler timeout runs a
+  // transfer reader's step, each only while the hub is not busy (a hub action runs from start to end inside one call,
+  // so none is open when the loop or the scheduler runs); or a hub action calls into the hub, and
+  // ManagementActions::dispatch_() refuses an action while radio work or another action runs.
+  // An ESPHome automation that fires in the middle of an exchange can only queue a command or start an action, and
+  // the action is refused there. The hub's direct methods are not public (ADR 0143).
   if (this->radio_work_running()) {
-    ESP_LOGW(detail::TAG, "Exchange with device %s refused: other radio work is running, nothing was sent",
+    ESP_LOGE(detail::TAG,
+             "Exchange with device %s refused: other radio work is running, nothing was sent. This is a fault of the "
+             "hub, please report it",
              node_id_to_string(request.dst).c_str());
     return ExchangeOutcome::REFUSED;
   }
@@ -471,8 +480,6 @@ HeaterControllerHub IOHomeControlComponent::make_heater_controller_hub_() {
     switch (this->exchange_and_record_(device_id, request, response, {false, 0, max_tries})) {
       case RequestResult::REPLY:
         return HeaterExchangeResult::REPLY;
-      case RequestResult::REFUSED:
-        return HeaterExchangeResult::REFUSED;
       case RequestResult::FAILED:
       case RequestResult::ACCEPTED_NO_PAYLOAD:
       case RequestResult::UNCONFIRMED:
@@ -495,10 +502,6 @@ HeaterControllerHub IOHomeControlComponent::make_heater_controller_hub_() {
   };
   // set_timeout() is protected on the real ESPHome Component, so the lambda defined here is the legitimate caller.
   hub.poll_backoff = [this](const std::string &device_id, bool auth_like) {
-    // A poll that ends while other radio work runs was refused (send_and_receive_()), never answered: the device was
-    // not silent, so the ladder is left alone. A poll the dispatcher starts runs with the hub idle.
-    if (this->radio_work_running())
-      return;
     this->schedule_background_poll_backoff_(device_id, auth_like);
   };
   hub.wall_clock = [this]() { return this->time_source_ ? this->time_source_() : std::optional<HeaterClock>{}; };
@@ -587,7 +590,6 @@ RecordedAnswer IOHomeControlComponent::exchange_recorded_(const std::string &dev
     case RequestResult::UNCONFIRMED:  // only a CMD_EXECUTE ends so; a read never does
       return RecordedAnswer::ACCEPTED_NO_REPLY;
     case RequestResult::FAILED:
-    case RequestResult::REFUSED:  // never reached from a loop pass, where the transfer reader and probes run
       break;
   }
   return RecordedAnswer::SILENT;

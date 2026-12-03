@@ -76,8 +76,9 @@ enum class ExchangeOutcome : uint8_t {
                           ///< to a device that may confirm — see
                           ///< decisions::retry_after_unconfirmed_accept_is_safe().
   REFUSED,                ///< Not started: other radio work was running, nothing was sent. Only the hub produces it
-                          ///< (IOHomeControlComponent::send_and_receive_()), never the engine; callers treat it as
-                          ///< a failure that says nothing about the device.
+                          ///< (IOHomeControlComponent::send_and_receive_()), never the engine, and only through a
+                          ///< fault of the hub; IOHomeControlComponent::exchange_and_record_() ends it as a failure
+                          ///< that counts nothing against the device.
 };
 
 class ExchangeEngine {

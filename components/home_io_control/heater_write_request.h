@@ -117,7 +117,7 @@ enum class HeaterWriteStepResult : uint8_t {
   NOT_SENT,          ///< Nothing was sent: the device is not known to the hub, or the hub is not set up, or the step's
                      ///< condition failed, or a climate request planned no write, or the step's register or row
                      ///< refused the value (or the device does not take it), or the hub sent nothing (its guard
-                     ///< rejected the device, the frame could not be built, or other radio work was running).
+                     ///< rejected the device or the frame could not be built).
                      ///< The controller or the hub has logged why, once, so an entity logs nothing for it.
 };
 

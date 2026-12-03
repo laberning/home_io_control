@@ -61,8 +61,8 @@ using HeaterExecuteBuildFn = std::function<bool(IoFrame &, const IoDevice &)>;
 /// @brief How a heater's register exchange (HeaterControllerHub::exchange) ended.
 enum class HeaterExchangeResult : uint8_t {
   REPLY,     ///< The device answered with a reply frame, now in the response.
-  NO_REPLY,  ///< The exchange ran and brought no reply frame: silence, an unconfirmed acceptance or an error reply.
-  REFUSED,   ///< Not started: other radio work was running (ADR 0141). Nothing was sent; the hub logged it.
+  NO_REPLY,  ///< The exchange brought no reply frame: silence, an unconfirmed acceptance, an error reply, or an
+             ///< exchange the hub refused (a fault of the hub, logged there).
 };
 
 /// @brief The hub capabilities a HeaterController needs, injected by the hub in its initializer list.
@@ -76,7 +76,8 @@ struct HeaterControllerHub {
       exchange;
   /// Runs one EXECUTE through the hub's execute funnel (gate, "Sending ..." log, exchange, settle poll)
   /// and returns how it ended: ACCEPTED, NOT_ACKNOWLEDGED when a frame went out and the device did not accept it, or
-  /// NOT_SENT when the hub sent nothing (decisions::heater_step_result_of()). The hub has logged a refusal.
+  /// NOT_SENT when the hub sent nothing: an unknown device, a guard rejection or a frame that cannot be built
+  /// (decisions::heater_step_result_of()).
   std::function<HeaterWriteStepResult(const std::string &device_id, const char *action,
                                       const HeaterExecuteAcceptsFn &accepts, const char *rejection_profile,
                                       const HeaterExecuteBuildFn &build, HeaterExecuteKind kind)>
@@ -101,7 +102,6 @@ struct HeaterControllerHub {
 enum class HeatingExchangeEnd : uint8_t {
   ACKNOWLEDGED,      ///< The device answered with CMD_WRITE_PRIVATE_ACK.
   NOT_ACKNOWLEDGED,  ///< The exchange ran and the device sent no acknowledgement (silence or another reply).
-  NOT_SENT,          ///< The hub refused the exchange: nothing was sent, and the hub has logged it.
 };
 
 /// @brief Whether a register read is held to the rule that a value counts once it is shown not to repeat the previous
@@ -227,9 +227,8 @@ class HeaterController {
   /// @return ACCEPTED when the device answered with CMD_WRITE_PRIVATE_ACK; NOT_ACKNOWLEDGED when the frame went out
   ///         and no acknowledgement came; NOT_SENT when nothing went out: the device is not known to the hub or the hub
   ///         is not set up, the device does not take the register, the register's limit is not reported yet, the
-  ///         register's rule refuses the value, the frame could not be built, or the hub refused the exchange because
-  ///         radio work was running. Every NOT_SENT is logged once, here (the refused exchange by the hub), so a
-  ///         caller adds no line for it.
+  ///         register's rule refuses the value, or the frame could not be built. Every NOT_SENT is logged once, here,
+  ///         so a caller adds no line for it.
   HeaterWriteStepResult send_heating_command(const std::string &device_id, DeviceRegister fn, float value);
 
   /// @brief Set the heating level of a heater that is commanded with levels (the plain electrical heater).
@@ -242,7 +241,7 @@ class HeaterController {
   /// @param device_id Target device ID (hex string).
   /// @param level Heating level low byte (heating_level::*).
   /// @return ACCEPTED when the device accepted the command; NOT_ACKNOWLEDGED when it went out and was not accepted;
-  ///         NOT_SENT when the hub sent nothing (the guard, the frame or other radio work refused it; logged there).
+  ///         NOT_SENT when the hub sent nothing (the guard or the frame refused it; logged there).
   HeaterWriteStepResult set_heating_level(const std::string &device_id, uint8_t level);
 
   /// @brief Command a heater that carries a temperature or an alias in its main parameter (the heating
@@ -276,7 +275,7 @@ class HeaterController {
   /// @param on_accepted Called once after an accepted write; may be empty.
   /// @return ACCEPTED when the device accepted the write. A register plan reports what send_heating_command() does, a
   ///         level or temperature plan what set_heating_level() or set_heating_temperature() does: NOT_ACKNOWLEDGED
-  ///         when the frame went out unanswered, NOT_SENT when it was refused (logged there). A plan that holds no
+  ///         when the frame went out unanswered, NOT_SENT when the plan refused it (logged there). A plan that holds no
   ///         write is NOT_SENT.
   /// @note Public so that its gates and its read-back are tested on their own, like the other steps of a write; the
   ///       hub calls only run_write().
@@ -641,8 +640,7 @@ class HeaterController {
   /// @param[out] response The device's reply; valid when ACKNOWLEDGED is returned.
   /// @param max_tries Transmit-attempt cap.
   /// @param notify Who notifies the entities of an acknowledged reply (see read_private_register()).
-  /// @return ACKNOWLEDGED only if the reply is a CMD_WRITE_PRIVATE_ACK; NOT_SENT when the hub refused the exchange and
-  ///         sent nothing; NOT_ACKNOWLEDGED for every other end.
+  /// @return ACKNOWLEDGED only if the reply is a CMD_WRITE_PRIVATE_ACK; NOT_ACKNOWLEDGED for every other end.
   HeatingExchangeEnd exchange_heating_(const std::string &device_id, const char *label, const IoFrame &request,
                                        IoFrame &response, uint8_t max_tries, AckNotify notify = AckNotify::NOW);
 

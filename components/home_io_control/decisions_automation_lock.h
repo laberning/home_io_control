@@ -26,8 +26,8 @@ struct CommandAnswer {
     TAKEN,        ///< The device closed the exchange with a reply.
     REFUSED,      ///< The device refused with CMD_ERROR_RESP.
     NOT_STARTED,  ///< The hub did not send the command: the device is unknown or the hub is not set up, the
-                  ///< operation's guard rejected the device, the frame could not be built, or other radio work was
-                  ///< running (ADR 0141). Nothing went out, and the end says nothing about the device.
+                  ///< operation's guard rejected the device, or the frame could not be built. Nothing went
+                  ///< out, and the end says nothing about the device.
   };
   Kind kind{Kind::NONE};
   uint8_t result_code{0};  ///< The refusal's result byte; 0 for every other kind and for a refusal without one.

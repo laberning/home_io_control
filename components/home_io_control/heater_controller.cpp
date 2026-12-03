@@ -345,9 +345,6 @@ HeatingExchangeEnd HeaterController::exchange_heating_(const std::string &device
   // result code of an error reply, device event reports) runs inside the hub's exchange. The heater
   // poll keeps its own backoff ladder, so the exchange schedules none.
   const HeaterExchangeResult result = this->hub_.exchange(device_id, request, response, max_tries);
-  // Nothing went out, and the hub has said so: no "no acknowledgement" line about a device that was never asked.
-  if (result == HeaterExchangeResult::REFUSED)
-    return HeatingExchangeEnd::NOT_SENT;
   const bool replied = result == HeaterExchangeResult::REPLY;
   IoDevice *dev = this->registry_.get(device_id);
   if (replied && dev != nullptr) {
@@ -418,15 +415,9 @@ HeaterWriteStepResult HeaterController::send_heating_command(const std::string &
 
   IoFrame response;
   // A write is something the user waits on: the full retry budget.
-  // An exchange the hub refused (radio work running) sent nothing, and the hub has logged it.
-  switch (this->exchange_heating_(device_id, device_register_name(fn), request, response, EXCHANGE_RETRY_COUNT)) {
-    case HeatingExchangeEnd::ACKNOWLEDGED:
-      break;
-    case HeatingExchangeEnd::NOT_ACKNOWLEDGED:
-      return HeaterWriteStepResult::NOT_ACKNOWLEDGED;
-    case HeatingExchangeEnd::NOT_SENT:
-      return HeaterWriteStepResult::NOT_SENT;
-  }
+  if (this->exchange_heating_(device_id, device_register_name(fn), request, response, EXCHANGE_RETRY_COUNT) !=
+      HeatingExchangeEnd::ACKNOWLEDGED)
+    return HeaterWriteStepResult::NOT_ACKNOWLEDGED;
   // A device that keeps the value echoes it in the ack; one that ignores the write acks something else (issue #198),
   // so the ack is logged for a field report.
   if (const auto ack_value = register_reply_value(response, fn)) {

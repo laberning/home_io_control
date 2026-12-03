@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0141 -->
 
-**Status:** Accepted, amends [ADR 0013](0013-blocking-exchange-on-the-esphome-loop.md) and [ADR 0083](0083-heating-and-hot-water-live-in-their-own-collaborator.md); amended by [ADR 0142](0142-a-write-names-the-readings-it-changes-and-a-queued-step-can-carry-a-condition.md) (a step may carry a condition; a report carries its step); amended by [ADR 0143](0143-no-entity-runs-radio-work.md) (the last blocking methods leave the heating port; a newer request replaces only the device's last waiting write) · **Recorded:** 2026-11
+**Status:** Accepted, amends [ADR 0013](0013-blocking-exchange-on-the-esphome-loop.md) and [ADR 0083](0083-heating-and-hot-water-live-in-their-own-collaborator.md); amended by [ADR 0142](0142-a-write-names-the-readings-it-changes-and-a-queued-step-can-carry-a-condition.md) (a step may carry a condition; a report carries its step); amended by [ADR 0143](0143-no-entity-runs-radio-work.md) (the last blocking methods leave the heating port; a newer request replaces only the device's last waiting write); the refusal's ending revised in place (a fault of the hub that ends as a failed exchange, handled in one place) · **Recorded:** 2026-11
 
 ## Context
 
@@ -45,10 +45,18 @@ Option 1 as a rule of the hub, and option 4 as the way a heater is written to.
 
 - **Radio work is never nested.** The hub answers one question, "is radio work running": its busy
   state, or a hub action in progress. The function every hub exchange starts from asks it and
-  refuses when the answer is yes: nothing is sent, and the exchange ends as refused, which every
-  caller treats as a failure that says nothing about the device. Its link health is not charged, and
-  one line is logged. It restores the busy state it found. The hub actions and the LR1121 radio
-  firmware update button ask the same question.
+  refuses when the answer is yes: nothing is sent, and one error line is logged. It restores the
+  busy state it found. The hub actions and the LR1121 radio firmware update button ask the same
+  question.
+- **A refusal is a fault of the hub, handled in one place.** Radio work starts in three ways only.
+  The loop runs a queued operation while the hub is not busy. A timer step of a running transfer
+  read asks the same busy state first. A hub action calls into the hub, and an action is itself
+  refused while radio work runs ([ADR 0143](0143-no-entity-runs-radio-work.md)). So no exchange is
+  refused in normal operation, and the check is a safety net. When it does catch one, the hub's
+  shared exchange bookkeeping ends it as a failed exchange before it counts anything: no exchange
+  failure and no link health is charged to the device. Every caller then treats it like an exchange
+  that got no answer, which includes the caller's own retry or poll backoff; no caller has an ending
+  of its own for a refusal.
 - **A heater write is a queued request.** The request is data: the device and the steps to write.
   A step names what it writes, a register of a heater or a reading of a water heater written
   through its row ([ADR 0110](0110-a-device-values-row-says-how-it-is-written-too.md)),
@@ -79,7 +87,9 @@ flowchart LR
 ## Consequences
 
 - An automation that runs inside an exchange cannot start a second one, whatever it calls. A queued
-  command it gives is sent afterwards; an exchange it asks for directly is refused and logged.
+  command it gives is sent afterwards.
+- A refused exchange in a log is a defect to report, and it reads to its caller like silence: a
+  write that was refused is reported as not acknowledged.
 - A heater write waits its turn like a cover command, ahead of polls, and two quick changes of the
   same value send only the last.
 - Home Assistant shows the previous value for the moment between a command and the heater's

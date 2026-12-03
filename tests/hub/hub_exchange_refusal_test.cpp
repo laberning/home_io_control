@@ -1,6 +1,6 @@
 /// @file hub_exchange_refusal_test.cpp
 /// @brief The hub starts no exchange while other radio work runs (ADR 0141): the one refusal in send_and_receive_(),
-/// what a refused exchange leaves behind, and what each caller does with it.
+/// what a refused exchange leaves behind, and why nothing reaches it in normal operation.
 
 #include "heater_controller.h"
 #include "hub_core.h"
@@ -68,7 +68,8 @@ TEST(HubExchangeRefusal, AnExchangeAskedForWhileTheHubIsBusyIsRefusedAndSendsNot
   EXPECT_EQ(outcome, ExchangeOutcome::REFUSED);
   EXPECT_TRUE(rig.radio.get_tx_configs().empty());
   EXPECT_TRUE(rig.hub.busy_) << "the work that holds the busy state keeps it";
-  EXPECT_EQ(log.count('W'), 1u) << "one line names the refusal";
+  EXPECT_EQ(log.count('E'), 1u) << "one error line names the refusal as a fault of the hub";
+  EXPECT_EQ(log.count('W'), 0u);
 }
 
 TEST(HubExchangeRefusal, AnExchangeAskedForInsideAnotherExchangeIsRefusedAndTheOuterOneEndsNormally) {
@@ -158,6 +159,26 @@ TEST(HubExchangeRefusal, AnExchangeInsideTheNextActionIsRefusedAfterAnActionsHub
   EXPECT_EQ(inner, ExchangeOutcome::REFUSED);
 }
 
+// Half of why no exchange is refused in normal operation: the loop starts a queued operation only while the hub is
+// not busy, so it never opens one inside another exchange.
+TEST(HubExchangeRefusal, TheLoopStartsNoQueuedOperationWhileTheHubIsBusy) {
+  Rig rig;
+  rig.hub.queue_request_device_status("ABC123");
+  rig.hub.busy_ = true;
+
+  rig.hub.loop();
+
+  EXPECT_TRUE(rig.radio.get_tx_configs().empty()) << "nothing was sent while the hub was busy";
+
+  rig.hub.busy_ = false;
+  rig.hub.loop();
+
+  EXPECT_FALSE(rig.radio.get_tx_configs().empty()) << "the operation stayed queued and goes out once the hub is idle";
+}
+
+// The other half: an action started in the middle of radio work is refused, so it cannot call into the hub's exchange
+// path from inside an exchange. This is the case of an action's own hub call; an action started inside any exchange of
+// the hub is ManagementRun.EveryActionStartedWhileTheHubIsInARadioExchangeIsRefusedWithAFailedPublishedResult.
 TEST(HubExchangeRefusal, AnActionAskedForInsideAnActionsHubCallIsStillRefused) {
   Rig rig;
   bool asked = false;
@@ -187,8 +208,11 @@ TEST(HubExchangeRefusal, EveryEndingOfAnExchangeLeavesTheBusyStateAsItWas) {
   EXPECT_FALSE(rig.hub.busy_);
 }
 
-TEST(HubExchangeRefusal, ARefusedExchangeIsNoFailureOfTheDevice) {
+// The one place that handles a refused exchange: it ends as an exchange that got no reply, and counts nothing against
+// the device. A heater read, a status poll and a command all see that same ending.
+TEST(HubExchangeRefusal, ARefusedExchangeEndsAsAFailedOneAndCountsNothingAgainstTheDevice) {
   Rig rig;
+  const test::LogCapture log;
   rig.hub.busy_ = true;
   IoFrame response{};
   const IoDevice *dev = rig.hub.registry_.get("ABC123");
@@ -198,7 +222,8 @@ TEST(HubExchangeRefusal, ARefusedExchangeIsNoFailureOfTheDevice) {
 
   const auto result = rig.hub.exchange_and_record_("ABC123", rig.request(), response, {true, 1000, 3});
 
-  EXPECT_EQ(result, RefusalHub::RequestResult::REFUSED);
+  EXPECT_EQ(result, RefusalHub::RequestResult::FAILED);
+  EXPECT_EQ(log.count('E'), 1u) << "the refusal is logged once, where it is made";
   EXPECT_EQ(dev->exchange_timeout_count, timeouts_before);
   EXPECT_EQ(dev->exchange_attempt_count, attempts_before);
   EXPECT_EQ(dev->exchange_unconfirmed_count, unconfirmed_before);
@@ -207,78 +232,8 @@ TEST(HubExchangeRefusal, ARefusedExchangeIsNoFailureOfTheDevice) {
   EXPECT_TRUE(rig.radio.get_tx_configs().empty());
 }
 
-TEST(HubExchangeRefusal, ARefusedHeaterPollIsNoMissAndStartsNoBackoff) {
-  Rig rig;
-  rig.hub.busy_ = true;
-  const IoDevice *dev = rig.hub.registry_.get("ABC123");
-  const uint16_t timeouts_before = dev->exchange_timeout_count;
-
-  const bool polled = rig.hub.request_device_status_("ABC123");
-
-  EXPECT_FALSE(polled);
-  EXPECT_TRUE(rig.radio.get_tx_configs().empty());
-  EXPECT_EQ(dev->exchange_timeout_count, timeouts_before);
-  EXPECT_EQ(rig.hub.poll_policy_.get_status_poll_failures("ABC123"), 0u);
-}
-
-TEST(HubExchangeRefusal, ARefusedHeaterWriteAndReadSendNothingAndFail) {
-  Rig rig;
-  test::LogCapture log;
-  rig.hub.busy_ = true;
-  float value = 0.0F;
-  const IoDevice *dev = rig.hub.registry_.get("ABC123");
-  const uint16_t timeouts_before = dev->exchange_timeout_count;
-
-  EXPECT_EQ(rig.hub.heater_controller_.send_heating_command("ABC123", DeviceRegister::COMFORT_SETPOINT, 20.0F),
-            HeaterWriteStepResult::NOT_SENT);
-  EXPECT_FALSE(rig.hub.heater_controller_.read_heating_register("ABC123", DeviceRegister::COMFORT_SETPOINT, &value,
-                                                                EXCHANGE_RETRY_COUNT));
-
-  EXPECT_TRUE(rig.radio.get_tx_configs().empty());
-  EXPECT_EQ(dev->exchange_timeout_count, timeouts_before);
-  // One refusal line each, and no line that blames the device for an acknowledgement it was never asked for.
-  EXPECT_EQ(log.count('W'), 2u);
-  for (const auto &line : log.lines())
-    EXPECT_EQ(line.format.find("CMD_WRITE_PRIVATE_ACK"), std::string::npos) << line.format;
-}
-
-TEST(HubExchangeRefusal, ARefusedCommandSendsNothingAndStartsNoBackoff) {
-  Rig rig;
-  rig.hub.busy_ = true;
-
-  const bool sent = rig.hub.set_switch_state_("ABC123", true);
-
-  EXPECT_FALSE(sent);
-  EXPECT_TRUE(rig.radio.get_tx_configs().empty());
-  EXPECT_EQ(rig.hub.poll_policy_.get_status_poll_failures("ABC123"), 0u);
-}
-
-TEST(HubExchangeRefusal, ARefusedCommandLeavesTheWindowAnEarlierCommandOpenedAsItWas) {
-  Rig rig;
-  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ROLLER_SHUTTER);
-  rig.hub.poll_policy_.set_interval("ABC123", 7000);
-  // An earlier command opened the follow-up window and marked the next poll as a settling read.
-  rig.hub.poll_policy_.begin_tracking("ABC123", 3000, esphome::millis());
-  rig.hub.poll_policy_.mark_stop_settle("ABC123");
-  const uint32_t deadline = rig.hub.poll_policy_.get_poll_deadline("ABC123");
-  const uint32_t next_update = rig.hub.poll_policy_.get_next_update("ABC123");
-  ASSERT_NE(deadline, 0u);
-  ASSERT_NE(next_update, 0u);
-  rig.hub.busy_ = true;  // other radio work is running: the next command is refused
-
-  EXPECT_FALSE(rig.hub.set_device_position_("ABC123", 40));
-
-  EXPECT_TRUE(rig.radio.get_tx_configs().empty()) << "nothing went out";
-  EXPECT_TRUE(rig.hub.poll_policy_.is_tracking_active("ABC123", esphome::millis()))
-      << "the earlier window is still open";
-  EXPECT_EQ(rig.hub.poll_policy_.get_poll_deadline("ABC123"), deadline);
-  EXPECT_EQ(rig.hub.poll_policy_.get_next_update("ABC123"), next_update);
-  EXPECT_EQ(rig.hub.poll_policy_.get_interval("ABC123"), 7000u) << "the configured interval is untouched";
-  EXPECT_TRUE(rig.hub.poll_policy_.take_stop_settle("ABC123")) << "its marks are still there";
-}
-
 TEST(HubExchangeRefusal, ACommandWhoseFrameCannotBeBuiltLeavesTheEarlierWindowAsItWas) {
-  // Nothing goes out either way, so a frame that cannot be built is treated like a refused exchange.
+  // Nothing goes out, so the window and marks of the earlier command stay as they were.
   Rig rig;
   test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ROLLER_SHUTTER);
   rig.hub.poll_policy_.begin_tracking("ABC123", 3000, esphome::millis());
@@ -295,32 +250,6 @@ TEST(HubExchangeRefusal, ACommandWhoseFrameCannotBeBuiltLeavesTheEarlierWindowAs
   EXPECT_EQ(rig.hub.poll_policy_.get_poll_deadline("ABC123"), deadline) << "the earlier window is still open";
   EXPECT_EQ(rig.hub.poll_policy_.get_next_update("ABC123"), next_update);
   EXPECT_TRUE(rig.hub.poll_policy_.take_stop_settle("ABC123")) << "its marks are still there";
-}
-
-TEST(HubExchangeRefusal, ARefusedCommandOpensNoWindowWhereThereWasNone) {
-  Rig rig;
-  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ROLLER_SHUTTER);
-  rig.hub.busy_ = true;
-
-  EXPECT_FALSE(rig.hub.set_device_position_("ABC123", 40));
-
-  EXPECT_FALSE(rig.hub.poll_policy_.is_tracking_active("ABC123", esphome::millis()));
-  EXPECT_EQ(rig.hub.poll_policy_.get_poll_deadline("ABC123"), 0u);
-}
-
-TEST(HubExchangeRefusal, ARefusedCommandEndsAsNotStartedNotAsTheDevicesAnswer) {
-  Rig rig;
-  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ROLLER_SHUTTER);
-  rig.hub.busy_ = true;
-
-  const CommandAnswer answer = rig.hub.try_execute_operation_(
-      "ABC123", {"test command", false}, [](const IoDevice &) { return true; }, "any",
-      [&rig](IoFrame &request, const IoDevice &d) {
-        return create_execute_position(request, rig.hub.node_id_, d.node_id, d.low_power, 40, false);
-      });
-
-  EXPECT_EQ(answer.kind, CommandAnswer::Kind::NOT_STARTED) << "not NONE (no answer) and not REFUSED (by the device)";
-  EXPECT_TRUE(rig.radio.get_tx_configs().empty());
 }
 
 // A command the hub does not send ends as NOT_STARTED, whatever kept it back, and is logged once.
@@ -369,38 +298,6 @@ TEST(HubExchangeRefusal, ACommandForAnUnknownDeviceOrAnUnreadyHubEndsAsNotStarte
   EXPECT_TRUE(rig.radio.get_tx_configs().empty());
 }
 
-// What the heater controller reports for a level, temperature, target or mode command: NOT_SENT for a refusal with
-// one line, NOT_ACKNOWLEDGED for a command that went out unanswered.
-TEST(HubExchangeRefusal, ARefusedLevelOrTemperatureCommandIsReportedNotSentWithOneWarning) {
-  Rig rig;
-  const test::LogCapture log;
-  rig.hub.busy_ = true;
-  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ELECTRICAL_HEATER, 0);
-  EXPECT_EQ(rig.hub.heater_controller_.set_heating_level("ABC123", heating_level::ECO),
-            HeaterWriteStepResult::NOT_SENT);
-  EXPECT_EQ(log.count('W'), 1u) << "level";
-
-  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::HEAT_PUMP);
-  EXPECT_EQ(rig.hub.heater_controller_.set_heating_temperature("ABC123", 25600, HeatingFp{}),
-            HeaterWriteStepResult::NOT_SENT);
-  EXPECT_EQ(log.count('W'), 2u) << "temperature";
-  EXPECT_TRUE(rig.radio.get_tx_configs().empty());
-}
-
-TEST(HubExchangeRefusal, ARefusedWaterHeaterTargetOrModeIsReportedNotSentWithOneWarning) {
-  Rig rig;
-  test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::DOMESTIC_HOT_WATER);
-  rig.hub.busy_ = true;
-  for (const DeviceReading reading : {DeviceReading::HOT_WATER_TARGET, DeviceReading::HOT_WATER_BOOST}) {
-    const test::LogCapture log;
-    EXPECT_EQ(rig.hub.heater_controller_.write_value("ABC123", reading,
-                                                     reading == DeviceReading::HOT_WATER_TARGET ? 54.0F : 0.0F),
-              HeaterWriteStepResult::NOT_SENT);
-    EXPECT_EQ(log.count('W'), 1u) << static_cast<int>(reading);
-  }
-  EXPECT_TRUE(rig.radio.get_tx_configs().empty());
-}
-
 TEST(HubExchangeRefusal, ALevelOrTemperatureCommandThatWentOutUnansweredIsReportedNotAcknowledged) {
   Rig rig;
   test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ELECTRICAL_HEATER, 0);
@@ -411,26 +308,6 @@ TEST(HubExchangeRefusal, ALevelOrTemperatureCommandThatWentOutUnansweredIsReport
   test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::HEAT_PUMP);
   EXPECT_EQ(rig.hub.heater_controller_.set_heating_temperature("ABC123", 25600, HeatingFp{}),
             HeaterWriteStepResult::NOT_ACKNOWLEDGED);
-}
-
-// The automation lock follows only what the motor said. A move at automation priority the hub never sent says nothing.
-TEST(HubExchangeRefusal, ARefusedAutomaticMoveKeepsTheAutomationLockAndStartsNoBackoff) {
-  for (const AutomationLock lock : {AutomationLock::LOCKED, AutomationLock::FREE}) {
-    Rig rig;
-    IoDevice *dev = rig.hub.get_device("ABC123");
-    test::set_kind(*dev, DeviceType::ROLLER_SHUTTER);
-    dev->automation_lock = lock;
-    const uint32_t timeouts_before = dev->exchange_timeout_count;
-    rig.hub.busy_ = true;
-
-    EXPECT_FALSE(rig.hub.set_device_position_automatic_("ABC123", 0));
-
-    EXPECT_TRUE(rig.radio.get_tx_configs().empty());
-    EXPECT_EQ(dev->automation_lock, lock);
-    EXPECT_EQ(dev->exchange_timeout_count, timeouts_before);
-    EXPECT_EQ(rig.hub.poll_policy_.get_status_poll_failures("ABC123"), 0u);
-    EXPECT_FALSE(rig.hub.poll_policy_.is_tracking_active("ABC123", esphome::millis()));
-  }
 }
 
 // set_position_automatic only queues; the hub's loop sends the move afterwards, outside the action, so the action
