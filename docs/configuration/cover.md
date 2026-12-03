@@ -327,8 +327,13 @@ What to expect:
   ([issue #156](https://github.com/laberning/home_io_control/issues/156)). Only 100 % has been seen
   so far. A device that refuses the request, or answers in another shape, keeps the sensor without
   a state, and the log names its answer once. A solar panel does not mean that the motor reports the
-  sun: on a VELUX DSL solar blind `sun_level_poll_interval` is reported not to work (issue #57). If you
-  try them on another motor, please report the result.
+  sun: a VELUX DSL solar blackout blind
+  ([issue #57](https://github.com/laberning/home_io_control/issues/57)) answers the sun level request
+  with "command unknown", and a VELUX roof window
+  ([issue #242](https://github.com/laberning/home_io_control/issues/242)) answers both requests that
+  way. The hub still asks on every interval, and wakes a `low_power` motor each time, so remove the
+  poll interval of a reading your motor refuses. If you try them on another motor, please report
+  the result.
 - **Each poll writes a subscription into the motor.** The hub asks by subscribing the motor to the
   value, and the motor answers with the value at once. The RS100 accepts a repeated subscription,
   but no way to remove one is known.
