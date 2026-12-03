@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0109 -->
 
-**Status:** Accepted, amends [ADR 0069](0069-a-config-key-is-retired-in-two-stages.md) · **Recorded:** 2026-11
+**Status:** Accepted, amends [ADR 0069](0069-a-config-key-is-retired-in-two-stages.md); stage 3 revised in place (retirements are collected into one change on an announced date) · **Recorded:** 2026-11
 
 ## Context
 
@@ -24,18 +24,20 @@ automation on the next build with no version step in between.
 2. **Warn.** A retired function name keeps working with the same frames. Every call that uses one logs a
    warning and ends the result event's `message` with the same sentence: the name is deprecated, when it
    stops working and the new name. Automation users watch the event, not the device log.
-3. **Retire.** After about two months on `main` the old name is an unknown function. The error names the
-   replacement, from a lookup kept for that purpose, as a renamed value does in ADR 0069.
+3. **Retire.** After at least two months on `main` the old name is an unknown function. Retirements are
+   collected and made together in one change on an announced date, so that users change their automations
+   once; that date is the one the warning names. The error names the replacement, from a lookup kept for
+   that purpose, as a renamed value does in ADR 0069.
 
 The `heating_control` rename is the first case: `power_on`, `set_temperature`, `set_mode`,
 `set_derogation`, `midnight_sync` and `window_open` become `read_paired_devices`,
 `set_comfort_setpoint`, `set_operating_mode`, `set_derogated_setpoint`, `read_setpoint_block` and
-`read_window_open`. They stop working after January 2027.
+`read_window_open`. They stop working after June 2027.
 
 ## Consequences
 
 - No automation breaks now; each call with an old name logs a warning and names the new one in its result.
-- The retired names live in one table beside the register table. At stage 2 the table becomes the lookup
+- The retired names live in one table beside the register table. At the retire stage the table becomes the lookup
   that names the replacement in the error.
 - A register the action offers later gets its function name from its row, with no new name to choose.
 

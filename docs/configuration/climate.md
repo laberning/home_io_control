@@ -828,7 +828,7 @@ hardware.
 ### Old function names
 
 The old names still work and send the same frames. Each call that uses one logs a warning and ends
-the result event's `message` with the new name. The old names stop working after January 2027
+the result event's `message` with the new name. The old names stop working after June 2027
 ([ADR 0109](../adr/0109-an-action-function-is-retired-in-two-stages.md)); change your automations to
 the new ones before then.
 

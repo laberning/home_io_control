@@ -301,7 +301,7 @@ TEST(HeatingControlPin, ARetiredNameSendsTheFrameOfItsReplacementAndNamesTheRepl
   };
   for (const Retired &c : retired) {
     const std::string sentence = std::string("heating_control function '") + c.old_name +
-                                 "' is deprecated and stops working after January 2027; use '" + c.new_name + "'";
+                                 "' is deprecated and stops working after June 2027; use '" + c.new_name + "'";
     const ActionRun run = run_action(c.old_name, c.value);
     EXPECT_TRUE(run.result.success) << c.old_name;
     EXPECT_EQ(run.payload, c.payload) << c.old_name;
@@ -408,5 +408,5 @@ TEST(HeatingControlPin, AnUnansweredRequestIsReportedAsNotAcknowledged) {
   EXPECT_FALSE(retired.success);
   EXPECT_EQ(retired.message,
             "device did not acknowledge the comfort_setpoint command; heating_control function 'set_temperature' is "
-            "deprecated and stops working after January 2027; use 'set_comfort_setpoint'");
+            "deprecated and stops working after June 2027; use 'set_comfort_setpoint'");
 }

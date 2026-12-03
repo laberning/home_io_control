@@ -419,7 +419,7 @@ class ManagementActions {
   /// is reported, never coerced.
   ///
   /// The retired names `power_on`, `set_temperature`, `set_mode`, `set_derogation`, `midnight_sync` and
-  /// `window_open` still work until January 2027 (ADR 0109); a call that uses one logs a warning and ends its
+  /// `window_open` still work until June 2027 (ADR 0109); a call that uses one logs a warning and ends its
   /// result message with the same sentence.
   ///
   /// Delegates to HeaterController::send_heating_command() (and, for `read_window_open`,

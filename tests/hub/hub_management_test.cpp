@@ -806,7 +806,7 @@ TEST(HubManagement, ApiHeatingControlRetiredNameAddsTheNoticeToTheResultEvent) {
   EXPECT_EQ(api_server.events_.front().data.at("success"), "true");
   EXPECT_EQ(api_server.events_.front().data.at("message"),
             "heating operating_mode acknowledged by device; heating_control function 'set_mode' is deprecated and "
-            "stops working after January 2027; use 'set_operating_mode'");
+            "stops working after June 2027; use 'set_operating_mode'");
 }
 
 // A retired name adds exactly one warning (the deprecation notice, ADR 0109) to what the same call under the new

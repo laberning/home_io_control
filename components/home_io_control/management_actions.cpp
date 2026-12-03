@@ -43,7 +43,7 @@ namespace {
 /// Highest `position` an action takes: Home Assistant's fully open.
 constexpr uint8_t ACTION_POSITION_MAX = 100;
 /// Until when the retired `heating_control` function names work (ADR 0109).
-constexpr const char *HEATING_DEPRECATION_END = "January 2027";
+constexpr const char *HEATING_DEPRECATION_END = "June 2027";
 constexpr size_t UNEXPECTED_RESPONSE_MESSAGE_BUFFER_SIZE = 64;
 constexpr size_t HEATING_RANGE_MESSAGE_BUFFER_SIZE = 64;
 
