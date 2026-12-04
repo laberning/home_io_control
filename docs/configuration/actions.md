@@ -294,10 +294,9 @@ button is untested. A device whose kind has no favorite position is refused befo
 sent.
 
 The write replaces the stored position without reading the old one back. The motor's answer to
-the write is logged at INFO with the position it acknowledged. The log uses the IO scale, where
-0 % is open and 100 % is closed, the reverse of `position` on a cover whose position is not
-inverted: a `position` of `49` logs
-`favorite position acknowledged, result 0, state done, stored position 51.0 %`. A result code
+the write is logged at INFO with the position it acknowledged, on the scale `position` takes: a
+`position` of `49` logs
+`favorite position acknowledged, result 0, state done, stored position 49.0 %`. A result code
 other than 0 is logged as a warning with its name. The write
 still counts as delivered either way, and the position in the answer is the one the request carried,
 so it does not say what the motor kept. Only the `private2_short` probe reports what a motor currently

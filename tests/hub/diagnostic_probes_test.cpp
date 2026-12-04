@@ -230,7 +230,7 @@ TEST(HubManagement, ProbeDeviceReportsTheDecodedStoredPositionBesideRawHex) {
   const auto result = component.management_actions_.probe_device("ABC123", "private2_short", "0");
   ASSERT_TRUE(result.success) << result.message;
   EXPECT_EQ(result.response_cmd, CMD_PRIVATE2_RESP);
-  EXPECT_EQ(result.decoded, "result 0, state done, stored position 36.2 %");
+  EXPECT_EQ(result.decoded, "result 0, state done, stored position 36.2 % (IO scale, 0 % = open)");
   EXPECT_NE(result.message.find("(PRIVATE2_RESP) hex="), std::string::npos) << result.message;
   EXPECT_NE(result.message.find("[" + result.decoded + "]"), std::string::npos) << result.message;
 }

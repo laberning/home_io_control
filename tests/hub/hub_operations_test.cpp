@@ -542,7 +542,8 @@ RadioRxPacket stored_position_answer(const uint8_t dst[3], std::initializer_list
 }  // namespace
 
 TEST(HubOperations, SetFavoritePositionLogsThePositionTheMotorAcknowledged) {
-  // somfy_rs100_exchange_set_favorite_position_sx1276: the write of 0x6600 is answered 05 66 00 00 00.
+  // somfy_rs100_exchange_set_favorite_position_sx1276: the write of 0x6600 (51.0 % on the IO scale, so 49 % open) is
+  // answered 05 66 00 00 00. The log speaks the action's scale: 49 in reads 49 back.
   TestableComponent comp;
   MockRadio radio;
   setup_cover_component(comp, radio);
@@ -553,7 +554,7 @@ TEST(HubOperations, SetFavoritePositionLogsThePositionTheMotorAcknowledged) {
 
   size_t acknowledged = 0;
   for (const auto &line : log.lines()) {
-    if (line.text.find("favorite position acknowledged, result 0, state done, stored position 51.0 %") !=
+    if (line.text.find("favorite position acknowledged, result 0, state done, stored position 49.0 %") !=
         std::string::npos) {
       EXPECT_EQ(line.level, 'I');
       acknowledged++;
@@ -561,6 +562,26 @@ TEST(HubOperations, SetFavoritePositionLogsThePositionTheMotorAcknowledged) {
   }
   EXPECT_EQ(acknowledged, 1u);
   EXPECT_EQ(log.count('W'), 0u);
+}
+
+TEST(HubOperations, SetFavoritePositionLogsTheAcknowledgedPositionOnAnInvertedCoversScale) {
+  // An inverted cover's IO scale runs the other way, so 0x6600 (51.0 % IO) is 51 % open for it.
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  comp.get_device("ABC123")->inverted = true;
+  radio.queue_rx(stored_position_answer(comp.node_id_, {0x05, 0x66, 0x00, 0x00, 0x00}));
+  const test::LogCapture log(true);
+
+  ASSERT_TRUE(comp.set_favorite_position_("ABC123", 51));
+
+  size_t acknowledged = 0;
+  for (const auto &line : log.lines()) {
+    if (line.text.find("favorite position acknowledged, result 0, state done, stored position 51.0 %") !=
+        std::string::npos)
+      acknowledged++;
+  }
+  EXPECT_EQ(acknowledged, 1u);
 }
 
 TEST(HubOperations, SetFavoritePositionWarnsWhenTheAnswerCarriesAResultCode) {

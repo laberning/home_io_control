@@ -535,12 +535,14 @@ void IOHomeControlComponent::set_automation_lock_(const std::string &device_id, 
 
 namespace {
 /// Log what a device acknowledged to a favorite position write: INFO for result code 0, WARN with the code's name
-/// otherwise. A reply that is no stored-position answer logs nothing.
-void log_favorite_position_acknowledgement(const std::string &device_id, const IoFrame &reply) {
+/// otherwise. The position is shown on the cover's scale, the one the favorite position action takes. A reply that is
+/// no stored-position answer logs nothing.
+void log_favorite_position_acknowledgement(const std::string &device_id, const IoFrame &reply,
+                                           detail::CoverScale cover) {
   StoredPositionReply decoded;
   if (!decode_stored_position_reply(reply, decoded))
     return;
-  const std::string text = detail::format_stored_position_reply(decoded);
+  const std::string text = detail::format_stored_position_reply(decoded, cover);
   if (decoded.result_code != 0) {
     ESP_LOGW(detail::TAG, "Device %s: favorite position write answered with %s", device_id.c_str(), text.c_str());
     return;
@@ -560,8 +562,9 @@ bool IOHomeControlComponent::set_favorite_position_(const std::string &device_id
         return create_set_stored_position(request, this->node_id_, d.node_id, d.low_power, position);
       },
       &reply);
-  if (answer.kind == CommandAnswer::Kind::TAKEN)
-    log_favorite_position_acknowledgement(device_id, reply);
+  const IoDevice *dev = this->get_device(device_id);
+  if (answer.kind == CommandAnswer::Kind::TAKEN && dev != nullptr)
+    log_favorite_position_acknowledgement(device_id, reply, detail::CoverScale{.inverted = dev->inverted});
   return answer.accepted();
 }
 
@@ -696,8 +699,6 @@ struct FrameReadingKind {
   bool warn_undecoded;
   /// Warn that the device answered the request with an error.
   void (*warn_refused)(const std::string &device_id, const DeviceReadingRow &row);
-  /// The YAML key that declares the poll of @p row, named in the warning that says the poll has stopped.
-  std::string (*poll_interval_key)(const DeviceReadingRow &row);
 };
 
 /// The sun and battery readings: a subscription to the event, whose answer carries the event's current value (ADR
@@ -718,7 +719,6 @@ const FrameReadingKind EVENT_READING_KIND = {
           ESP_LOGW(detail::TAG, "Device %s refuses the %s subscription; its %s stays unknown", device_id.c_str(),
                    row.name, row.name);
         },
-    .poll_interval_key = [](const DeviceReadingRow &row) { return std::string(row.name) + "_poll_interval"; },
 };
 
 /// The rain reading: a read of the device's limitation, whose reply says whether the limit is rain-sized.
@@ -753,7 +753,6 @@ const FrameReadingKind LIMITATION_READING_KIND = {
           ESP_LOGW(detail::TAG, "Device %s answers the limitation read with an error; its rain stays unknown",
                    device_id.c_str());
         },
-    .poll_interval_key = [](const DeviceReadingRow &) { return std::string("rain_sensor_poll_interval"); },
 };
 
 /// The kind of a reading that one frame answers.
@@ -819,7 +818,7 @@ bool IOHomeControlComponent::request_frame_reading_(const std::string &device_id
     }
   } else if (result == RequestResult::ERROR_REPLY) {
     if (decisions::reading_refusal_ends_poll(response)) {
-      this->stop_refused_reading_(device_id, row, kind->poll_interval_key(row));
+      this->stop_refused_reading_(device_id, row, detail::reading_poll_interval_key(row));
       return false;
     }
     if (policy.first_error_reply(key))

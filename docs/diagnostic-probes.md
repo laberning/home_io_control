@@ -331,7 +331,8 @@ reports be decoded.
 The reply command byte is `CMD_PRIVATE2_RESP` (**0x0D**), not `0x04`. The reply data is
 `[status][main value, 2 bytes][bitmap 1][one 2-byte value per bit set in bitmap 1][bitmap 2]`:
 `05 <main value> 00 00` in the short-form replies below. The probe result shows the decode next to
-the raw hex, for example `result 0, state done, stored position 36.2 %`.
+the raw hex, for example `result 0, state done, stored position 36.2 % (IO scale, 0 % = open)`. The probe shows the raw
+value on the IO scale, not the scale of a cover entity.
 
 - **Status byte.** It splits like the first byte of an error answer: bits 7 to 3 are the result
   code, bits 2 to 0 the execution state. `05` is code 0, state 5 (done); `6D` is code 13

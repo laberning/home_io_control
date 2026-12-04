@@ -77,6 +77,18 @@ inline bool device_reads_status(const IoDevice &dev) {
 /// @param dev IoDevice to check.
 inline bool device_reads_name_after_boot(const IoDevice &dev) { return device_reads_status(dev) || !dev.low_power; }
 
+/// @brief The YAML key of a cover that declares the scheduled poll of a frame-read reading, whose value is the poll
+/// interval. The warning that says a poll has stopped names it so the user knows what to remove; the codegen mirror's
+/// `opt_in_key` (hub_validators.py `DEVICE_READINGS`) holds the same name, checked in
+/// tests/sync/reading_poll_interval_key_sync_test.cpp.
+/// @param row A reading whose source is an event or a limitation.
+/// @return `<name>_poll_interval` for an event reading, `rain_sensor_poll_interval` for the rain limitation read.
+inline std::string reading_poll_interval_key(const DeviceReadingRow &row) {
+  if (std::holds_alternative<LimitationSource>(row.source))
+    return "rain_sensor_poll_interval";
+  return std::string(row.name) + "_poll_interval";
+}
+
 /// @brief Does the device support status requests?
 /// UNKNOWN devices pass through.
 /// @param dev IoDevice to check.

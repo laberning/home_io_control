@@ -32,5 +32,6 @@ frames:
       cmd=PRIVATE2_RESP(0x0D), short form (5 data bytes), from an unrelated session/device — no
       adjacent request captured for this particular reply. The same short request/reply
       pair appears in one session in wisniowski_moto1000_probe_private2_partial_position (0C D8 09
-      00 00 -> 0D 05 64 00 00 00): the D4 00 80 block the long-form pair carries is an optional wrapper carried
-      symmetrically on both sides, not a fixed header.
+      00 00 -> 0D 05 64 00 00 00): the D4 00 80 block the long-form pair carries is not a wrapper: D4 00 means no main
+      value and 80 announces functional parameter 1, which follows. The short form carries a main value
+      and no functional parameters.

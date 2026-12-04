@@ -182,7 +182,7 @@ TEST(EntityHelpers, DescribeLimitationReplyReportsUnexpectedLength) {
 TEST(EntityHelpers, DescribeStoredPositionReplyRendersAStoredPosition) {
   EXPECT_EQ(detail::describe_stored_position_reply(
                 test::make_payload_frame(CMD_PRIVATE2_RESP, {0x05, 0x48, 0x78, 0x00, 0x00})),
-            "result 0, state done, stored position 36.2 %");
+            "result 0, state done, stored position 36.2 % (IO scale, 0 % = open)");
 }
 
 TEST(EntityHelpers, DescribeStoredPositionReplyRendersNoValueWithTheResultCodeName) {
@@ -194,7 +194,17 @@ TEST(EntityHelpers, DescribeStoredPositionReplyRendersNoValueWithTheResultCodeNa
 TEST(EntityHelpers, DescribeStoredPositionReplyRendersTheLongFormsFunctionalParameter) {
   EXPECT_EQ(detail::describe_stored_position_reply(
                 test::make_payload_frame(CMD_PRIVATE2_RESP, {0x05, 0xD4, 0x00, 0x80, 0xC8, 0x00, 0x00})),
-            "result 0, state done, no stored value, FP1 = 100.0 %");
+            "result 0, state done, no stored value, FP1 = 100.0 % (IO scale, 0 % = open)");
+}
+
+TEST(EntityHelpers, FormatStoredPositionReplyUsesTheCoversScaleWhenGiven) {
+  StoredPositionReply reply;
+  ASSERT_TRUE(
+      decode_stored_position_reply(test::make_payload_frame(CMD_PRIVATE2_RESP, {0x05, 0x66, 0x00, 0x00, 0x00}), reply));
+  EXPECT_EQ(detail::format_stored_position_reply(reply, detail::CoverScale{.inverted = false}),
+            "result 0, state done, stored position 49.0 %");
+  EXPECT_EQ(detail::format_stored_position_reply(reply, detail::CoverScale{.inverted = true}),
+            "result 0, state done, stored position 51.0 %");
 }
 
 TEST(EntityHelpers, DescribeStoredPositionReplyReportsAnUndecodableAnswer) {
