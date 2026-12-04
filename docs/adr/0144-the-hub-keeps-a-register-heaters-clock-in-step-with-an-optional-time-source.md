@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0144 -->
 
-**Status:** Accepted, amends [ADR 0054](0054-heaters-are-read-back-over-the-private-register-protocol.md) and [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md) · **Recorded:** 2026-12
+**Status:** Accepted, amends [ADR 0054](0054-heaters-are-read-back-over-the-private-register-protocol.md) and [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md); amended by [ADR 0147](0147-the-hubs-clock-write-is-confirmed-on-a-thermor-allure-3-g.md) (the clock write is confirmed on one heater model) · **Recorded:** 2026-12
 
 ## Context
 

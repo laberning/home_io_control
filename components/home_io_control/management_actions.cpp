@@ -552,8 +552,7 @@ ManagementActionResult ManagementActions::force_open_device(const std::string &d
 
   result.success = true;
   result.message =
-      "force open queued (elevated-priority open; wind/rain lock bypass unconfirmed; movement result arrives via "
-      "cover state)";
+      "force open queued at elevated priority; the device's own protection may still hold it back, see the cover state";
   return result;
 }
 

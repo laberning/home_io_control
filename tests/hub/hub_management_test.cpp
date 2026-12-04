@@ -414,9 +414,8 @@ TEST(HubManagement, ForceOpenDeviceEnqueuesForceOpenCommand) {
   const auto result = component.management_actions_.force_open_device("ABC123");
   EXPECT_TRUE(result.success);
   EXPECT_FALSE(result.verified);
-  EXPECT_EQ(result.message,
-            "force open queued (elevated-priority open; wind/rain lock bypass unconfirmed; movement result arrives "
-            "via cover state)");
+  EXPECT_EQ(result.message, "force open queued at elevated priority; the device's own protection may still hold it "
+                            "back, see the cover state");
 
   ASSERT_EQ(component.op_queue_.size(), 1u);
   EXPECT_EQ(component.op_queue_.front().type, PendingOperationType::DEVICE_COMMAND);
@@ -583,9 +582,8 @@ TEST(HubManagement, ApiForceOpenDevicePublishesManagementResultEvent) {
   EXPECT_EQ(event.data.at("device_id"), "ABC123");
   EXPECT_EQ(event.data.at("success"), "true");
   EXPECT_EQ(event.data.at("verified"), "false");
-  EXPECT_EQ(event.data.at("message"),
-            "force open queued (elevated-priority open; wind/rain lock bypass unconfirmed; movement result arrives "
-            "via cover state)");
+  EXPECT_EQ(event.data.at("message"), "force open queued at elevated priority; the device's own protection may still "
+                                      "hold it back, see the cover state");
   EXPECT_EQ(event.data.count("requested_name"), 0u) << "force-open has no name fields";
   EXPECT_EQ(event.data.count("applied_name"), 0u) << "force-open has no name fields";
   EXPECT_EQ(event.data.count("result_code"), 0u) << "force-open's result is asynchronous, no result_code yet";
