@@ -1,0 +1,48 @@
+id: somfy_izymo_dimmer_probe_priority_level_sx1262
+description: >
+  2026-12-04 priority_level probe (CMD_PRIORITY_LEVEL_REQ 0x19, one data byte: the level) against our
+  own mains-powered dimmer with no lock active, at the levels 7 and 2, one request each. The dimmer
+  answered at once (within about 40 ms of the request, no challenge) with CMD_ERROR_RESP (0xFE),
+  data=05, byte-identical at both levels, and sent no CMD_PRIORITY_LEVEL_RESP (0x1A). Split like an
+  error answer's result byte, 05 is result code 0, execution state 5 (done). The dimmer took on and
+  off commands from the hub as before afterwards. What a dimmer with an active lock answers to this
+  request is not captured.
+source:
+  device: "Somfy Izymo dimmer (Dimmable Light, node DBD50E), probed with CMD_PRIORITY_LEVEL_REQ (0x19)"
+  captured_with: sx1262
+  firmware: null
+  date: 2026-12-04
+  origin: own-hardware
+  issue: null
+key: corpus
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 869850000
+    hex: "49 00 DB D5 0E C0 FF EE 19 07"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=07 -- level 7, no lock active (probe priority_level, index 7)."
+  - dir: rx
+    t_ms: 15
+    freq: 869850000
+    hex: "89 00 C0 FF EE DB D5 0E FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- identical at both levels, no PRIORITY_LEVEL_RESP."
+  - dir: tx
+    t_ms: 15989
+    freq: 868950000
+    hex: "49 00 DB D5 0E C0 FF EE 19 02"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=02 -- level 2, no lock active (probe priority_level, index 2)."
+  - dir: rx
+    t_ms: 15995
+    freq: 868950000
+    hex: "89 00 C0 FF EE DB D5 0E FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- identical at both levels, no PRIORITY_LEVEL_RESP."
+expect:
+  frames:
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}

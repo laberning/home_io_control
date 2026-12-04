@@ -81,9 +81,11 @@ TEST(ErrorRespDecoding, PackedCodesUseCodeShiftedByThree) {
 }
 
 TEST(ErrorRespDecoding, BytesWithStateBitsKeepTheRunStatusTable) {
-  // A Somfy awning answers an identify with 0x05 (corpus somfy_awning_identify_wrong_systemkey_sx1276).
+  // A Somfy awning answers an identify with 0x05 (corpus somfy_awning_identify_wrong_systemkey_sx1276), and an
+  // awning and a dimmer answer a priority-level request with it (corpus somfy_awning_probe_priority_level_sx1262):
+  // result code 0, state done, no key error.
   EXPECT_EQ(error_resp_state(0x05), 5u);
-  EXPECT_STREQ(command_result_name(0x05), "WRONG_SYSTEMKEY");
+  EXPECT_STREQ(command_result_name(0x05), "CODE_0_STATE_DONE");
   EXPECT_STREQ(command_result_name(RESULT_LIMITATION_BY_RAIN), "LIMITATION_BY_RAIN");
 }
 

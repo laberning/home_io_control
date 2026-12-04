@@ -178,8 +178,10 @@ bool create_execute_stop_at_priority(IoFrame &f, const uint8_t *own, const uint8
 /// @brief Build a priority-level request (0x19) with one data byte, for the `priority_level` probe.
 ///
 /// A real Somfy TaHoma Switch sends this to a Sunea io screen it owns, with the data byte 2 and then 4 (corpus
-/// `somfy_awning_exchange_priority_level_sx1276`, issue #27). Only the request is on record: no answer
-/// (CMD_PRIORITY_LEVEL_RESP) has been captured, so what the answer carries is not known and nothing decodes it.
+/// `somfy_awning_exchange_priority_level_sx1276`, issue #27). A Somfy awning and a Somfy dimmer
+/// with no lock active answer it with `FE 05` at every level (corpus `somfy_awning_probe_priority_level_sx1262`,
+/// `somfy_izymo_dimmer_probe_priority_level_sx1262`); no CMD_PRIORITY_LEVEL_RESP has been captured, so what it carries
+/// is not known and nothing decodes it.
 /// Framed like the other addressed one-frame requests.
 /// @param f Output frame.
 /// @param own Controller's 3-byte node ID.

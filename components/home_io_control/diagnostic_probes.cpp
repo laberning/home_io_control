@@ -312,8 +312,8 @@ constexpr ProbeDescriptor PROBE_TABLE[] = {
      .index_help = "ACEI priority level 2 (user_high) to 7 (auto_default); 0 and 1 are protection levels",
      .max_index = ACEI_LEVEL_AUTO_DEFAULT,
      .index_valid = probe_priority_level_valid},
-    // A priority-level request (0x19): its one data byte is the level. Not swept: no answer has been captured, so it
-    // is not known to be a pure read.
+    // A priority-level request (0x19): its one data byte is the level. Not swept: only devices with no lock active
+    // have answered it (with an error answer), so it is not known to be a pure read.
     {.name = PROBE_NAME_PRIORITY_LEVEL,
      .builder = build_probe_priority_level,
      .sweepable = false,

@@ -1,12 +1,14 @@
 id: somfy_awning_identify_wrong_systemkey_sx1276
 description: >
   Live identify_device (CMD_IDENTIFY 0x1E) request against the Patio Awning. The device answers
-  directly with CMD_ERROR_RESP/WRONG_SYSTEMKEY, with no challenge round-trip at all: unlike
+  directly with CMD_ERROR_RESP data=05, with no challenge round-trip at all: unlike
   every other authenticated command in this corpus, this exchange completes on the first reply
   (classify_exchange_first_response() sees a non-0x3C frame and treats it as COMPLETE_DIRECT).
   The same system key authenticates rename and force-open moments later in the same session, so
-  this is not a genuine key mismatch — it's the device's stock/quirk error reply to a command it
-  doesn't fully implement. CONFIRMED (2026-07-16, visually observed across three separate
+  this is not a key error. Split like an error answer's result byte, 05 is result code 0,
+  execution state 5 (done); the same byte comes back from this awning and from a dimmer for a
+  priority-level request (somfy_awning_probe_priority_level_sx1262). The file id keeps the name it
+  was recorded under. CONFIRMED (2026-07-16, visually observed across three separate
   identify calls, byte-identical each time): the awning physically jogs despite the error
   reply, validating identify_device's deliberate design choice to treat CMD_ERROR_RESP as
   success for this action.
@@ -30,7 +32,7 @@ frames:
     freq: 868950000
     hex: "89 00 C0 FF EE 30 E1 F2 FE 05"
     crc: absent
-    note: "cmd=ERROR_RESP(0xFE), result_code=0x05 (WRONG_SYSTEMKEY)"
+    note: "cmd=ERROR_RESP(0xFE), data=05: result code 0, execution state 5 (done), not a key error"
 expect:
   exchange:
     kind: direct

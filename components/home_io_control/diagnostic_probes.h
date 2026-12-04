@@ -148,9 +148,10 @@ class DiagnosticProbes {
   ///     untested; `0x01xx` is the one climate support reads.
   ///   - "execute_priority": create_execute_stop_at_priority(), a STOP at the ACEI level given as `index` (2 to 7).
   ///   - "priority_level": create_priority_level_request() (CMD_PRIORITY_LEVEL_REQ 0x19), `index` = the one data
-  ///     byte, a priority level 2 to 7 (0 and 1 are refused, as for "execute_priority"). Not sweepable: no answer
-  ///     has been captured, so it is not known to be a pure read. The answer (CMD_PRIORITY_LEVEL_RESP, an error
-  ///     answer or silence) is reported raw and never decoded or applied to the device record.
+  ///     byte, a priority level 2 to 7 (0 and 1 are refused, as for "execute_priority"). Not sweepable: only
+  ///     devices with no lock active have answered it, with `FE 05`, so it is not known to be a pure read. The answer
+  ///     (CMD_PRIORITY_LEVEL_RESP, an error answer or silence) is reported raw and never decoded or applied to the
+  ///     device record.
   ///
   /// `index` is a string, not an int, because every action argument is a string (the action table in
   /// management_actions.cpp, offered to Home Assistant as string arguments by native_api_link.cpp) — parsed here via

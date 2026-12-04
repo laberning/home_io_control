@@ -60,20 +60,26 @@ static constexpr uint8_t CMD_PRIVATE2_RESP =
 
 // Priority-level and private register commands
 static constexpr uint8_t CMD_PRIORITY_LEVEL_REQ =
-    0x19;  ///< Priority-level (lock) query: a one-byte priority level in, the device's lock state
-           ///< for that level out (CMD_PRIORITY_LEVEL_RESP). io-homecontrol arbitrates control by
+    0x19;  ///< Priority-level (lock) query, read as such: a one-byte priority level in; what a
+           ///< CMD_PRIORITY_LEVEL_RESP carries is not known. io-homecontrol arbitrates control by
            ///< priority level (0-7), and protective functions such as wind protection hold an
            ///< actuator by locking it at a level. The only capture is
            ///< tests/corpus/captures/exchange/somfy_awning_exchange_priority_level_sx1276.yaml
            ///< (issue #27): a real Somfy TaHoma Switch sends 0x02 and then 0x04 to a Sunea io
            ///< screen it owns, ~212 ms apart. That level-by-level walk fits a lock query and fits
            ///< it better than the "inject sensor value" reading this opcode was once filed under.
-           ///< Still a working interpretation: no reply has been captured, so the payload
-           ///< semantics are unconfirmed. create_priority_level_request() builds it for the
-           ///< `priority_level` diagnostic probe; nothing else sends or decodes it.
+           ///< Still a working interpretation. Two Somfy devices with no lock active (a Sunea
+           ///< awning and an Izymo dimmer, corpus `somfy_awning_probe_priority_level_sx1262` and
+           ///< `somfy_izymo_dimmer_probe_priority_level_sx1262`) answered every level tried (2 to 7
+           ///< on the awning, 7 and 2 on the dimmer) with `FE 05` and no CMD_PRIORITY_LEVEL_RESP;
+           ///< what a device with a lock active answers is not on record, so the payload semantics
+           ///< are unconfirmed. create_priority_level_request() builds it for the `priority_level`
+           ///< diagnostic probe; nothing else sends or decodes it.
 static constexpr uint8_t CMD_PRIORITY_LEVEL_RESP = 0x1A;  ///< Reply to CMD_PRIORITY_LEVEL_REQ. Never
-                                                          ///< observed on the wire; the `priority_level` probe
-                                                          ///< reports it raw and nothing decodes it.
+                                                          ///< observed on the wire: the two unlocked devices
+                                                          ///< captured answered with an error reply instead; the
+                                                          ///< `priority_level` probe reports it raw and nothing
+                                                          ///< decodes it.
 
 // Device identification
 static constexpr uint8_t CMD_IDENTIFY = 0x1E;  ///< Device physical identification / jog — requires authentication
@@ -586,9 +592,13 @@ static constexpr uint8_t CMD_ERROR_RESP = 0xFE;  ///< Error response to any comm
 // tilt_cover_exchange_priority_locked_error.yaml). The RESULT_* values below that are multiples
 // of 8 (RESULT_COMMAND_UNKNOWN .. RESULT_ALREADY_CONFIGURED) are those codes already shifted into
 // place. The run-status values with state bits set (0x01-0x24) and the limitation values
-// (0xDF-0xEE) stay as a fallback: one Somfy capture does answer with 0x05
-// (tests/corpus/captures/identify/somfy_awning_identify_wrong_systemkey_sx1276.yaml), so not
-// every device uses the packed form.
+// (0xDF-0xEE) stay as a fallback. The byte 0x05 splits as code 0, state 5 (done): a Somfy awning answers an
+// identify with it, and a Somfy awning and a Somfy dimmer, both holding the hub's key, answer a priority-level
+// request with it at every level (tests/corpus/captures/identify/somfy_awning_identify_wrong_systemkey_sx1276.yaml,
+// tests/corpus/captures/probe/somfy_awning_probe_priority_level_sx1262.yaml,
+// tests/corpus/captures/probe/somfy_izymo_dimmer_probe_priority_level_sx1262.yaml). Each of these devices took
+// authenticated commands with the hub's key in the same session, so the byte is no key error there; what code 0 with
+// state done means to these devices is not known, so RESULT_CODE_0_STATE_DONE names the split and no more.
 static constexpr uint8_t ERROR_RESP_CODE_SHIFT = 3;     ///< Result code sits in bits [7:3] of the 0xFE byte.
 static constexpr uint8_t ERROR_RESP_STATE_MASK = 0x07;  ///< Execution state sits in bits [2:0] of the 0xFE byte.
 static constexpr uint8_t ERROR_RESP_CODE_MAX = 0x11;    ///< Highest named result code (17, "already configured").
@@ -599,7 +609,7 @@ static constexpr uint8_t RESULT_COMMAND_COMPLETED_OK = 0x01;        ///< No erro
 static constexpr uint8_t RESULT_NO_CONTACT = 0x02;                  ///< No communication to node.
 static constexpr uint8_t RESULT_MANUALLY_OPERATED = 0x03;           ///< Manually operated by a user.
 static constexpr uint8_t RESULT_BLOCKED = 0x04;                     ///< Node blocked by an object.
-static constexpr uint8_t RESULT_WRONG_SYSTEMKEY = 0x05;             ///< Node contains the wrong system key.
+static constexpr uint8_t RESULT_CODE_0_STATE_DONE = 0x05;           ///< Result code 0, execution state 5 (done).
 static constexpr uint8_t RESULT_PRIORITY_LEVEL_LOCKED = 0x06;       ///< Node is locked on this priority level.
 static constexpr uint8_t RESULT_REACHED_WRONG_POSITION = 0x07;      ///< Node stopped in another position than expected.
 static constexpr uint8_t RESULT_NO_EXECUTION = 0x09;                ///< Node did not move.

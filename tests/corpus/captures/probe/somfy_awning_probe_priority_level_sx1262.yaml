@@ -1,0 +1,105 @@
+id: somfy_awning_probe_priority_level_sx1262
+description: >
+  2026-12-04 priority_level probe (CMD_PRIORITY_LEVEL_REQ 0x19, one data byte: the level) against our
+  own mains-powered awning with no lock active, at the levels 7, 2, 4, 3, 5 and 6, one request each.
+  Every request drew a 0x3C challenge, the hub answered it with 0x3D, and the motor then sent the
+  CMD_ERROR_RESP (0xFE) below, data=05, within about 40 ms of the request. The answer is
+  byte-identical at every level and no CMD_PRIORITY_LEVEL_RESP (0x1A) came back. The challenge
+  exchange is not recorded here (its bytes are masked in the log). Split like an error answer's
+  result byte, 05 is result code 0, execution state 5 (done). The motor took commands from the hub
+  as before afterwards. What a motor with an active lock answers to this request is not captured.
+source:
+  device: "Somfy Sunea IO awning motor (node 30E1F2), probed with CMD_PRIORITY_LEVEL_REQ (0x19)"
+  captured_with: sx1262
+  firmware: null
+  date: 2026-12-04
+  origin: own-hardware
+  issue: null
+key: corpus
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 869850000
+    hex: "49 00 30 E1 F2 C0 FF EE 19 07"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=07 -- level 7, no lock active (probe priority_level, index 7)."
+  - dir: rx
+    t_ms: 32
+    freq: 869850000
+    hex: "89 00 C0 FF EE 30 E1 F2 FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- identical at every level, no PRIORITY_LEVEL_RESP."
+  - dir: tx
+    t_ms: 15987
+    freq: 869850000
+    hex: "49 00 30 E1 F2 C0 FF EE 19 02"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=02 -- level 2, no lock active (probe priority_level, index 2)."
+  - dir: rx
+    t_ms: 16005
+    freq: 869850000
+    hex: "89 00 C0 FF EE 30 E1 F2 FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- identical at every level, no PRIORITY_LEVEL_RESP."
+  - dir: tx
+    t_ms: 31957
+    freq: 869850000
+    hex: "49 00 30 E1 F2 C0 FF EE 19 04"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=04 -- level 4, no lock active (probe priority_level, index 4)."
+  - dir: rx
+    t_ms: 31980
+    freq: 869850000
+    hex: "89 00 C0 FF EE 30 E1 F2 FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- identical at every level, no PRIORITY_LEVEL_RESP."
+  - dir: tx
+    t_ms: 48022
+    freq: 869850000
+    hex: "49 00 30 E1 F2 C0 FF EE 19 03"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=03 -- level 3, no lock active (probe priority_level, index 3)."
+  - dir: rx
+    t_ms: 48040
+    freq: 869850000
+    hex: "89 00 C0 FF EE 30 E1 F2 FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- identical at every level, no PRIORITY_LEVEL_RESP."
+  - dir: tx
+    t_ms: 63894
+    freq: 868950000
+    hex: "49 00 30 E1 F2 C0 FF EE 19 05"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=05 -- level 5, no lock active (probe priority_level, index 5)."
+  - dir: rx
+    t_ms: 63928
+    freq: 868950000
+    hex: "89 00 C0 FF EE 30 E1 F2 FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- identical at every level, no PRIORITY_LEVEL_RESP."
+  - dir: tx
+    t_ms: 79866
+    freq: 868950000
+    hex: "49 00 30 E1 F2 C0 FF EE 19 06"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=06 -- level 6, no lock active (probe priority_level, index 6)."
+  - dir: rx
+    t_ms: 79898
+    freq: 868950000
+    hex: "89 00 C0 FF EE 30 E1 F2 FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- identical at every level, no PRIORITY_LEVEL_RESP."
+expect:
+  frames:
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}

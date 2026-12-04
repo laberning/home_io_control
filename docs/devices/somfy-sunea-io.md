@@ -64,14 +64,15 @@ For a roller-shutter variant use `io_device_type: "roller_shutter"` and drop `in
   answers the limitation read and the sensor shows "off". No capture shows the awning under a rain or wind lock, so
   whether the sensor turns on in that state is unconfirmed. See
   [Polling for rain](../configuration/cover.md#polling-for-rain).
-- **A wrong system key produces an error reply, not silence.** Captured deliberately, and useful
-  when diagnosing: silence means the device never heard you, an error reply means it did.
+- **An error reply is not silence.** The awning answers an identify and a priority-level request with
+  `ERROR_RESP FE 05` while it holds the hub's key; the byte splits as result code 0, state done. Useful when
+  diagnosing: silence means the device never heard you, an error reply means it did.
 
 ## Evidence
 
 31 corpus captures on the maintainer's own hardware, node `30E1F2` ("Patio Awning"). They cover
 every control command, position feedback, name get/set, identify, favorite, force-open, LBT
-contention, a wrong-key error, and ten probe scenarios, on SX1276, SX1262 and LR1121.
+contention, an identify answered with an error reply, and ten probe scenarios, on SX1276, SX1262 and LR1121.
 
 A reporter's Heltec V4.3 with its board package delivered every two-way command in two logged
 sessions, including stop during travel, and missed 3 of 14 status reads, all while the motor ran

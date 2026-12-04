@@ -316,7 +316,7 @@ TEST(ProtoFrame, CommandResultTableCoversEveryCode) {
       {RESULT_NO_CONTACT, "NO_CONTACT", "no communication to node"},
       {RESULT_MANUALLY_OPERATED, "MANUALLY_OPERATED", "manually operated by a user"},
       {RESULT_BLOCKED, "BLOCKED", "node has been blocked by an object"},
-      {RESULT_WRONG_SYSTEMKEY, "WRONG_SYSTEMKEY", "node contains the wrong system key"},
+      {RESULT_CODE_0_STATE_DONE, "CODE_0_STATE_DONE", "result code 0, execution state done"},
       {RESULT_PRIORITY_LEVEL_LOCKED, "PRIORITY_LEVEL_LOCKED", "node is locked on this priority level"},
       {RESULT_REACHED_WRONG_POSITION, "REACHED_WRONG_POSITION", "node stopped in another position than expected"},
       {RESULT_NO_EXECUTION, "NO_EXECUTION", "no movement of the node parameter"},
