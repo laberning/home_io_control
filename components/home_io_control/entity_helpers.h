@@ -273,7 +273,8 @@ inline std::string format_stored_position_value(const std::optional<uint16_t> &v
 /// @param cover The scale of the cover the answer belongs to, when the caller speaks in it
 ///        (format_stored_position_value()); empty for the raw IO scale, which the text then names at its end, since a
 ///        reader without the cover has no other way to tell.
-/// @return e.g. "result 0, state done, stored position 36.2 % (IO scale, 0 % = open)", "result 13 ALIAS_INCOHERENCE,
+/// @return e.g. "result 0, state done, stored position 36.2 % (IO scale, 0 % = open)", "result 0, state done,
+///         favorite position cleared" for STORED_POSITION_CLEARED, "result 13 ALIAS_INCOHERENCE,
 ///         state done, no stored value" or "result 0, state done, no stored value, FP1 = 100.0 % (IO scale, 0 % =
 ///         open)".
 inline std::string format_stored_position_reply(const StoredPositionReply &reply,
@@ -287,7 +288,11 @@ inline std::string format_stored_position_reply(const StoredPositionReply &reply
     shows_percent = shows_percent || (value && *value <= STATUS_POS_MAX);
     return format_stored_position_value(value, cover);
   };
-  text += reply.main_parameter ? "stored position " + render(reply.main_parameter) : render(std::nullopt);
+  if (reply.favorite_cleared()) {
+    text += "favorite position cleared";
+  } else {
+    text += reply.main_parameter ? "stored position " + render(reply.main_parameter) : render(std::nullopt);
+  }
   for (uint8_t fp = 1; fp <= STORED_POSITION_REPLY_FP_COUNT; fp++) {
     if (const auto value = reply.functional_parameter(fp))
       text += ", FP" + std::to_string(fp) + " = " + render(value);

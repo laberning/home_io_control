@@ -109,6 +109,17 @@ bool create_execute_command(IoFrame &f, const uint8_t *own, const uint8_t *dst, 
 /// @return true on success; false for a position above 100.
 bool create_set_stored_position(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power, uint8_t position);
 
+/// @brief Build the stored-position write (0x0A) that clears the favorite position: the frame of
+/// create_set_stored_position() carrying STORED_POSITION_CLEARED (`D1 00`) in place of a position. No position
+/// value of create_set_stored_position() produces it.
+/// @param f IoFrame to populate.
+/// @param own Controller's 3-byte node ID (source address).
+/// @param dst Target device's 3-byte node ID (destination address).
+/// @param low_power True if target is battery/solar-powered (sets CTRL1_LOW_POWER).
+/// @return true on success.
+/// \todo Experimental on every device but the Somfy Sunea io awning of the capture named at STORED_POSITION_CLEARED.
+bool create_clear_stored_position(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power);
+
 /// @brief Build a force-open execute frame (0x00): move to the device's wire-scale "fully open"
 /// position at elevated ACEI priority (level 0, protection_human) instead of the usual
 /// user_high level — see EXECUTE_ACEI_FORCE_OPEN in proto_commands.cpp for why priority

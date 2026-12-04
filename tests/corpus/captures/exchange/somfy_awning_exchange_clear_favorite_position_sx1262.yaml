@@ -1,0 +1,35 @@
+id: somfy_awning_exchange_clear_favorite_position_sx1262
+description: >
+  The write that clears a favorite position, to a Somfy Sunea io awning that had 40 % stored: CMD_SET_STORED_POSITION
+  (0x0A) with the POS_FAVORITE selector D8 00 and the value D1 00 in place of a position. The motor
+  acknowledged it with 05 D1 00 00 00, result 0, the value of the request. Its effect is in the captures that
+  follow: a private2_short read answers D1 00 unchanged
+  (tests/corpus/captures/probe/somfy_awning_probe_private2_short_favorite_after_clear_sx1262.yaml), and a
+  favorite EXECUTE then moves nothing
+  (tests/corpus/captures/exchange/somfy_awning_exchange_favorite_cleared_at_0_percent_sx1262.yaml and
+  tests/corpus/captures/exchange/somfy_awning_exchange_favorite_cleared_at_10_percent_sx1262.yaml).
+  The hub's status poll 3 s after the write (the awning retracted and stopped) is not kept. The awning challenged
+  the request first; the challenge pair is not kept here, the reply followed the answered challenge.
+source:
+  device: "Somfy Sunea IO awning motor (Patio Awning, node 30E1F2)"
+  captured_with: sx1262
+  firmware: "Heltec WiFi LoRa32 V3, main 148a73fb with diagnostic_probes: true and a bench change that sent D1 00 in place of a position for one set_favorite_position value"
+  date: 2026-12-04
+  origin: own-hardware
+  issue: null
+key: corpus
+frames:
+  - dir: tx
+    freq: 868950000
+    hex: "50 00 30 E1 F2 C0 FF EE 0A 01 63 D8 00 D1 00 00 00"
+    crc: absent
+    note: "cmd=SET_STORED_POSITION(0x0A), 8-byte data: originator 0x01, ACEI 0x63, the POS_FAVORITE selector D8 00, D1 00 in place of a position, 00 00"
+  - dir: rx
+    freq: 868950000
+    hex: "8D 00 C0 FF EE 30 E1 F2 0D 05 D1 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2_RESP(0x0D); 05 then the D1 00 the write carried"
+expect:
+  frames:
+    - {cmd: 0x0A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x0D, start: false, end: true, protocol: 2w}

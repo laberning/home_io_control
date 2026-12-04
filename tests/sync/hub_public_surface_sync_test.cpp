@@ -131,6 +131,7 @@ const std::map<std::string, Kind> PUBLIC_MEMBERS = {
     {"queue_device_command", Kind::QUEUE},
     {"queue_set_device_position_automatic", Kind::QUEUE},
     {"queue_set_favorite_position", Kind::QUEUE},
+    {"queue_clear_favorite_position", Kind::QUEUE},
     {"queue_set_device_tilt", Kind::QUEUE},
     {"queue_set_device_position_and_tilt", Kind::QUEUE},
     {"queue_request_device_status", Kind::QUEUE},
@@ -399,12 +400,16 @@ TEST(HubPublicSurfaceSync, EveryPublicMemberOfTheHubIsClassifiedAndEveryClassifi
 
 TEST(HubPublicSurfaceSync, TheDirectOperationsAreNotAmongThePublicMembers) {
   const std::set<std::string> in_header = public_member_names(read_file(HUB_HEADER), HUB_CLASS);
-  for (const char *direct :
-       {"set_device_position_", "set_device_position_automatic_", "set_favorite_position_", "set_device_tilt_",
-        "set_device_position_and_tilt_", "set_light_position_", "set_fan_position_", "set_switch_state_",
-        "set_lock_state_", "request_device_status_", "request_device_reading_", "request_device_name_",
-        "discover_and_pair_", "pair_declared_device_", "pull_key_from_", "exchange_recorded_", "oneway_transmitter_",
-        "send_heating_command", "read_heating_register"}) {
+  for (const char *direct : {"set_device_position_",   "set_device_position_automatic_",
+                             "set_favorite_position_", "clear_favorite_position_",
+                             "set_device_tilt_",       "set_device_position_and_tilt_",
+                             "set_light_position_",    "set_fan_position_",
+                             "set_switch_state_",      "set_lock_state_",
+                             "request_device_status_", "request_device_reading_",
+                             "request_device_name_",   "discover_and_pair_",
+                             "pair_declared_device_",  "pull_key_from_",
+                             "exchange_recorded_",     "oneway_transmitter_",
+                             "send_heating_command",   "read_heating_register"}) {
     EXPECT_FALSE(in_header.contains(direct)) << "`" << direct << "` is public again";
   }
 }

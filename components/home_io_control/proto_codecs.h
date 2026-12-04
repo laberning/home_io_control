@@ -566,7 +566,9 @@ uint32_t limitation_time_seconds(uint8_t time_raw);
 /// value (`somfy_awning_probe_private2_short_index7_sx1262`, `multi_somfy_probe_private2_short_form`), the write's
 /// `05 66 00 00 00` (`somfy_rs100_exchange_set_favorite_position_sx1276`) and the long read's
 /// `05 D4 00 80 <value> 00` (`multi_somfy_probe_private2_long_form`). A VELUX window answers both forms with byte 0
-/// `00` or `68` (`velux_window_probe_metadata_replies`).
+/// `00` or `68` (`velux_window_probe_metadata_replies`). A Somfy Sunea io awning whose favorite position was cleared
+/// answers `05 D1 00 00 00` (`somfy_awning_probe_private2_short_favorite_after_clear_sx1262`), the value of
+/// STORED_POSITION_CLEARED, which favorite_cleared() names.
 /// \todo Experimental: no capture has a bit set in FPI2 or a functional parameter other than FP1; those parts of
 /// the layout are unconfirmed, and an answer with bytes after FPI2 is refused.
 struct StoredPositionReply {
@@ -576,6 +578,10 @@ struct StoredPositionReply {
   std::array<std::optional<uint16_t>, STORED_POSITION_REPLY_FP_COUNT>
       functional_parameters{};  ///< FP1-FP8, by number - 1.
   uint8_t fpi2{0};              ///< The second bitmap, raw (no value follows it in any capture).
+
+  /// @return True when the stored position is STORED_POSITION_CLEARED, the value that clears the favorite position:
+  ///         the answer to the clearing write and to a read after it.
+  [[nodiscard]] bool favorite_cleared() const { return main_parameter == STORED_POSITION_CLEARED; }
 
   /// @param fp Functional parameter number, 1-8.
   /// @return Its value, or nothing when the answer has none (also for a number outside 1-8).

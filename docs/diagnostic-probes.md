@@ -358,6 +358,14 @@ value on the IO scale, not the scale of a cover entity.
   `somfy_awning_probe_private2_short_favorite_restored_sx1262`. Five mains Somfy RS100 IO each
   answered a different position, and one read back `0x6614` after `0x6600` was written to it
   (`somfy_rs100_probe_private2_short_favorite_five_motors_sx1276`).
+- **Short form, index 0, after a clear.** After the
+  [`clear_favorite_position`](configuration/actions.md#clear_favorite_position) action the Sunea awning
+  answered `05 D1 00 00 00`: it keeps the written value `D1 00`, where an index it holds nothing for
+  answers `D4 00` (`somfy_awning_probe_private2_short_favorite_after_clear_sx1262`). The decode reads
+  `favorite position cleared`. The Favorite Position button then moved nothing
+  (`somfy_awning_exchange_favorite_cleared_at_10_percent_sx1262`). A written position read back as
+  written: 40 % as `05 50 00 00 00` (`somfy_awning_probe_private2_short_favorite_after_set_sx1262`)
+  and 36 % as `05 48 00 00 00` (`somfy_awning_exchange_restore_favorite_position_sx1262`).
 - **Other indices.** On the same awning index 7 and index 9 answered `6D D4 00 00 00`: no stored
   value (`somfy_awning_probe_private2_short_index7_sx1262`,
   `somfy_awning_probe_private2_short_index9_sx1262`). A Somfy garage drive answered index 9 with
@@ -375,7 +383,7 @@ value on the IO scale, not the scale of a cover entity.
   with a value too (`somfy_izymo_dimmer_probe_private2_short_favorite_sx1262`). The dimmer's
   remote was not used, so it is not confirmed that this value is its stored favourite level.
 
-The favourite-position reading is confirmed on the Sunea only. Treat it as experimental on any
+The favourite-position reading, written and cleared, is confirmed on the Sunea only. Treat it as experimental on any
 other device until a second device confirms it. The component does not read it by itself; the probe
 reports the reply, and `set_favorite_position` logs what the motor acknowledged (see
 [`set_favorite_position`](configuration/actions.md#set_favorite_position)).

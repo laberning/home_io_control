@@ -61,6 +61,7 @@ inline constexpr const char *MANAGEMENT_ACTION_PAIR_DEVICE = "pair_device";
 inline constexpr const char *MANAGEMENT_ACTION_PULL_KEY = "pull_key";
 inline constexpr const char *MANAGEMENT_ACTION_SET_POSITION_AUTOMATIC = "set_position_automatic";
 inline constexpr const char *MANAGEMENT_ACTION_SET_FAVORITE_POSITION = "set_favorite_position";
+inline constexpr const char *MANAGEMENT_ACTION_CLEAR_FAVORITE_POSITION = "clear_favorite_position";
 
 /// The arguments of an action as received, in the order of its row's `arg_names`.
 using ManagementArgs = std::vector<std::string>;
@@ -106,6 +107,8 @@ struct ManagementActionsHub {
   std::function<bool(const std::string &device_id, uint8_t position)> queue_set_device_position_automatic;
   /// Queue a favorite-position write. True when queued.
   std::function<bool(const std::string &device_id, uint8_t position)> queue_set_favorite_position;
+  /// Queue the clearing of a favorite position. True when queued.
+  std::function<bool(const std::string &device_id)> queue_clear_favorite_position;
   /// Queue a named cover command. True when queued.
   std::function<bool(const std::string &device_id, CoverCommand cmd)> queue_device_command;
   /// The configured 1W controller identities.
@@ -231,6 +234,15 @@ class ManagementActions {
   /// @param position Percent open as Home Assistant counts it, "0" (closed) to "100" (open).
   /// @return Structured result describing whether the write was queued.
   ManagementActionResult set_favorite_position(const std::string &device_id, const std::string &position);
+
+  /// @brief Queue the clearing of a cover's favorite position, so that its function button no longer moves it.
+  ///
+  /// The write carries STORED_POSITION_CLEARED in place of a position. `verified` is never set, since the write is only
+  /// queued here.
+  /// \todo Experimental: confirmed on a Somfy Sunea io awning only; no other motor is known to take the value.
+  /// @param device_id Target device ID (hex string, case-insensitive).
+  /// @return Structured result describing whether the write was queued.
+  ManagementActionResult clear_favorite_position(const std::string &device_id);
 
   /// @brief Move a registered cover device to fully open at elevated priority.
   ///

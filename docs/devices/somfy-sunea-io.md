@@ -12,6 +12,8 @@ the project's reference actuator; the shutter variants come from field reports.
 | Set position (0–100%) | ✅ Confirmed |
 | Position feedback | ✅ Confirmed |
 | Favorite / My position | ✅ Confirmed |
+| Write the favorite position with [`set_favorite_position`](../configuration/actions.md#set_favorite_position) | ✅ Confirmed on the awning: a write of 40 % read back as 40 % (`somfy_awning_exchange_set_favorite_position_sx1262`) |
+| Clear the favorite position with [`clear_favorite_position`](../configuration/actions.md#clear_favorite_position) | ✅ Confirmed on the awning: the Favorite Position button then moves nothing, also at 10 % (`somfy_awning_exchange_favorite_cleared_at_10_percent_sx1262`) |
 | Force open | ✅ Confirmed to move the device |
 | Read and write the stored device name | ✅ Confirmed |
 | Identify (jog) | ✅ Confirmed |

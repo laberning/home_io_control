@@ -25,6 +25,7 @@ class TestableComponent : public IOHomeControlComponent {
   using IOHomeControlComponent::set_device_position_;
   using IOHomeControlComponent::set_device_tilt_;
   using IOHomeControlComponent::set_favorite_position_;
+  using IOHomeControlComponent::clear_favorite_position_;
   using IOHomeControlComponent::set_lock_state_;
   using IOHomeControlComponent::set_fan_position_;
   using IOHomeControlComponent::begin_status_poll_tracking_;

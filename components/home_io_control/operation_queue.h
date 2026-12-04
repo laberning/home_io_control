@@ -34,20 +34,21 @@ enum class PendingOperationType : uint8_t {
   SET_POSITION_AND_TILT,   ///< Combined set_device_position_and_tilt_() call.
   DEVICE_COMMAND,          ///< Named device command (STOP, FAVORITE, VENT).
   SET_FAVORITE_POSITION,   ///< set_favorite_position_() call: store a position as the device's "My".
-  SET_LIGHT_STATE,         ///< set_light_position_() call (binary extremes or a dimmed position).
-  SET_LOCK_STATE,          ///< set_lock_state_() call (locked/unlocked).
-  SET_SWITCH_STATE,        ///< set_switch_state_() call (binary on/off).
-  SET_FAN_POSITION,        ///< set_fan_position_() call (heat level of an exterior heater as an IO position).
-  ONEWAY_COMMAND,          ///< 1W named command sent as a controller identity.
-  ONEWAY_POSITION,         ///< 1W numeric position sent as a controller identity.
-  ONEWAY_ENROLL,           ///< 1W add-controller (0x30) registering an identity.
-  ONEWAY_UNENROLL,         ///< 1W remove-controller (0x39) un-registering an identity.
-  HEATER_WRITE,            ///< A heater entity's write request (register or reading steps), run by HeaterController.
-  REQUEST_STATUS,          ///< request_device_status_() call (poll for current position).
-  REQUEST_NAME,            ///< request_device_name_() call (poll for stored device name).
-  REQUEST_DEVICE_READING,  ///< request_device_reading_() call (the scheduled read of one named reading: a data object,
-                           ///< an event or a limitation).
-  DISCOVER_AND_PAIR,       ///< discover_and_pair_() call (starts 3-phase pairing flow).
+  CLEAR_FAVORITE_POSITION,  ///< clear_favorite_position_() call: clear the device's "My".
+  SET_LIGHT_STATE,          ///< set_light_position_() call (binary extremes or a dimmed position).
+  SET_LOCK_STATE,           ///< set_lock_state_() call (locked/unlocked).
+  SET_SWITCH_STATE,         ///< set_switch_state_() call (binary on/off).
+  SET_FAN_POSITION,         ///< set_fan_position_() call (heat level of an exterior heater as an IO position).
+  ONEWAY_COMMAND,           ///< 1W named command sent as a controller identity.
+  ONEWAY_POSITION,          ///< 1W numeric position sent as a controller identity.
+  ONEWAY_ENROLL,            ///< 1W add-controller (0x30) registering an identity.
+  ONEWAY_UNENROLL,          ///< 1W remove-controller (0x39) un-registering an identity.
+  HEATER_WRITE,             ///< A heater entity's write request (register or reading steps), run by HeaterController.
+  REQUEST_STATUS,           ///< request_device_status_() call (poll for current position).
+  REQUEST_NAME,             ///< request_device_name_() call (poll for stored device name).
+  REQUEST_DEVICE_READING,   ///< request_device_reading_() call (the scheduled read of one named reading: a data object,
+                            ///< an event or a limitation).
+  DISCOVER_AND_PAIR,        ///< discover_and_pair_() call (starts 3-phase pairing flow).
 };
 
 /// @brief A single queued operation to be dispatched from loop().
@@ -134,6 +135,11 @@ class OperationQueue {
   /// @param device_id Target device ID.
   /// @param position Position to store, 0-100 on the IO scale.
   void enqueue_set_favorite_position(const std::string &device_id, uint8_t position);
+
+  /// Enqueue CLEAR_FAVORITE_POSITION: clear the device's favorite ("My") position. Neither coalesced nor
+  /// deduplicated, like the write above.
+  /// @param device_id Target device ID.
+  void enqueue_clear_favorite_position(const std::string &device_id);
 
   // --- Binary entity commands (no coalescing) ---
   /// Enqueue SET_LIGHT_STATE with an arbitrary IO position (0-100), for dimmable lights.

@@ -74,6 +74,28 @@ TEST(StoredPositionReply, DecodesTheWritesAcknowledgement) {
   EXPECT_EQ(*r.main_parameter, 0x6600);
 }
 
+TEST(StoredPositionReply, DecodesTheClearedFavoriteAsTheClearValue) {
+  // somfy_awning_exchange_clear_favorite_position_sx1262 and
+  // somfy_awning_probe_private2_short_favorite_after_clear_sx1262: 05 D1 00 00 00, the acknowledgement of the clear and
+  // the read after it.
+  StoredPositionReply r;
+  ASSERT_TRUE(decode_stored_position_reply(reply_of({0x05, 0xD1, 0x00, 0x00, 0x00}), r));
+  EXPECT_EQ(r.result_code, 0);
+  EXPECT_EQ(r.state, ExecutionState::DONE);
+  EXPECT_EQ(r.main_parameter, std::optional<uint16_t>(STORED_POSITION_CLEARED));
+  EXPECT_TRUE(r.favorite_cleared());
+}
+
+TEST(StoredPositionReply, OnlyTheClearValueCountsAsClearedAndNoStoredValueDoesNot) {
+  StoredPositionReply r;
+  ASSERT_TRUE(decode_stored_position_reply(reply_of({0x05, 0x48, 0x00, 0x00, 0x00}), r));
+  EXPECT_FALSE(r.favorite_cleared()) << "a stored 36 % is a favorite";
+  ASSERT_TRUE(decode_stored_position_reply(reply_of({0x05, 0xD4, 0x00, 0x00, 0x00}), r));
+  EXPECT_FALSE(r.favorite_cleared()) << "D4 00 is no stored value, not a cleared one";
+  ASSERT_TRUE(decode_stored_position_reply(reply_of({0x05, 0xD1, 0x01, 0x00, 0x00}), r));
+  EXPECT_FALSE(r.favorite_cleared()) << "D1 01 is another value";
+}
+
 TEST(StoredPositionReply, DecodesEveryAnswerOfTheCorpus) {
   // Every CMD_PRIVATE2_RESP the corpus holds, so a new capture that does not fit the layout fails here.
   size_t answers = 0;

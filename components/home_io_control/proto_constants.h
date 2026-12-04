@@ -718,6 +718,19 @@ static constexpr uint8_t EXECUTE_MAIN_BYTE_OFFSET = 2;
 /// to retract an awning or close a shutter to a wind-safe state.
 static constexpr uint8_t POS_SECURED_TARGET = 0xD1;
 
+/// @brief The stored value `D1 00` that a CMD_SET_STORED_POSITION write takes in place of a position to clear the
+/// favorite position.
+///
+/// A Somfy Sunea io awning acknowledged the write, answered a stored-position read with the same `D1 00`, and a
+/// favorite EXECUTE then moved nothing, with the awning retracted and at 10 %
+/// (`somfy_awning_exchange_clear_favorite_position_sx1262`,
+/// `somfy_awning_probe_private2_short_favorite_after_clear_sx1262`,
+/// `somfy_awning_exchange_favorite_cleared_at_0_percent_sx1262`,
+/// `somfy_awning_exchange_favorite_cleared_at_10_percent_sx1262`). The high byte is the one POS_SECURED_TARGET names
+/// in a CMD_EXECUTE; the captures show no more than that the two share it, so the value is not derived from it.
+/// \todo Experimental on every device but that awning: no other motor is known to take or keep this value.
+static constexpr uint16_t STORED_POSITION_CLEARED = 0xD100;
+
 /// @brief Wire value for the default position command.
 ///
 /// Moves the actuator to its factory or user-configured default position.

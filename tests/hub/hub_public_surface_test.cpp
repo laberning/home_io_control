@@ -80,6 +80,7 @@ HUB_CALL_CONCEPT(CanQueueSetDevicePosition, h.queue_set_device_position(id, u8))
 HUB_CALL_CONCEPT(CanQueueDeviceCommand, h.queue_device_command(id, cmd));
 HUB_CALL_CONCEPT(CanQueueSetDevicePositionAutomatic, h.queue_set_device_position_automatic(id, u8));
 HUB_CALL_CONCEPT(CanQueueSetFavoritePosition, h.queue_set_favorite_position(id, u8));
+HUB_CALL_CONCEPT(CanQueueClearFavoritePosition, h.queue_clear_favorite_position(id));
 HUB_CALL_CONCEPT(CanQueueSetDeviceTilt, h.queue_set_device_tilt(id, u8));
 HUB_CALL_CONCEPT(CanQueueSetDevicePositionAndTilt, h.queue_set_device_position_and_tilt(id, u8, u8));
 HUB_CALL_CONCEPT(CanQueueSetLightPosition, h.queue_set_light_position(id, u8));
@@ -151,6 +152,7 @@ TEST(HubPublicSurface, TheQueuedFormsStayCallableFromOutsideTheHub) {
   static_assert(CanQueueDeviceCommand<IOHomeControlComponent>);
   static_assert(CanQueueSetDevicePositionAutomatic<IOHomeControlComponent>);
   static_assert(CanQueueSetFavoritePosition<IOHomeControlComponent>);
+  static_assert(CanQueueClearFavoritePosition<IOHomeControlComponent>);
   static_assert(CanQueueSetDeviceTilt<IOHomeControlComponent>);
   static_assert(CanQueueSetDevicePositionAndTilt<IOHomeControlComponent>);
   static_assert(CanQueueSetLightPosition<IOHomeControlComponent>);

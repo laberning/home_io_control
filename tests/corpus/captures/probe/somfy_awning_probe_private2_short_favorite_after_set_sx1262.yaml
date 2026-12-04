@@ -1,0 +1,30 @@
+id: somfy_awning_probe_private2_short_favorite_after_set_sx1262
+description: >
+  The private2_short read of the favorite position 15 s after the write of 40 % in
+  tests/corpus/captures/exchange/somfy_awning_exchange_set_favorite_position_sx1262.yaml. The reply data
+  05 50 00 00 00 carries 50 00, which is 40 % on the 0x0000-0xC800 scale and equals the stored value.
+  A first try on 868.25 MHz went unanswered and is not kept; the retry below is. The awning challenged it first;
+  the challenge pair is not kept here, the reply followed the answered challenge.
+source:
+  device: "Somfy Sunea IO awning motor (Patio Awning, node 30E1F2)"
+  captured_with: sx1262
+  firmware: "Heltec WiFi LoRa32 V3, main 148a73fb with diagnostic_probes: true and a bench change that sent D1 00 in place of a position for one set_favorite_position value"
+  date: 2026-12-04
+  origin: own-hardware
+  issue: null
+key: corpus
+frames:
+  - dir: tx
+    freq: 868950000
+    hex: "4C 00 30 E1 F2 C0 FF EE 0C D8 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2(0x0C), short form"
+  - dir: rx
+    freq: 868950000
+    hex: "8D 00 C0 FF EE 30 E1 F2 0D 05 50 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2_RESP(0x0D)"
+expect:
+  frames:
+    - {cmd: 0x0C, start: true, end: false, protocol: 2w}
+    - {cmd: 0x0D, start: false, end: true, protocol: 2w}

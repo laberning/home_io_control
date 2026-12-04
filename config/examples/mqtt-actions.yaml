@@ -78,6 +78,10 @@ mqtt:
         - home_io_control.set_favorite_position:
             device_id: !lambda 'return x["device_id"].as<std::string>();'
             position: !lambda 'return x["position"].as<std::string>();'
+    - topic: ${topic_prefix}/action/clear_favorite_position
+      then:
+        - home_io_control.clear_favorite_position:
+            device_id: !lambda 'return x["device_id"].as<std::string>();'
 
 home_io_control:
   on_action_result:

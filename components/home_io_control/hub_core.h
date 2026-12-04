@@ -744,6 +744,12 @@ class IOHomeControlComponent : public Component,
   /// @return true if the hub is initialized, the device is registered and it has a favorite
   ///         position to write, so the write was enqueued.
   bool queue_set_favorite_position(const std::string &device_id, uint8_t position);
+  /// @brief Queue an async clear of the favorite position; returns immediately, executed in loop() through
+  /// clear_favorite_position_().
+  /// @param device_id Target device ID.
+  /// @return true if the hub is initialized, the device is registered and it has a favorite position to clear, so the
+  ///         write was enqueued.
+  bool queue_clear_favorite_position(const std::string &device_id);
   /// @brief Queue an async tilt update; returns immediately, executed in loop().
   ///
   /// If a pending SET_POSITION operation for the same device is already in the queue, the two are
@@ -882,6 +888,26 @@ class IOHomeControlComponent : public Component,
   ///         acknowledged is logged (INFO; WARN with the result code's name when the code is not 0); that log does not
   ///         change the return value.
   bool set_favorite_position_(const std::string &device_id, uint8_t position);
+  /// Clear the device's favorite ("My") position, with the CMD_SET_STORED_POSITION write of
+  /// create_clear_stored_position().
+  /// @param device_id Target device ID.
+  /// @return true when the device acknowledged the write; false when it is not a cover with a favorite position or the
+  ///         exchange failed. The acknowledgement is logged as set_favorite_position_() logs its own.
+  bool clear_favorite_position_(const std::string &device_id);
+  /// The one exchange of set_favorite_position_() and clear_favorite_position_(): a stored-position write to a cover
+  /// that has a favorite position, with the acknowledgement logged.
+  /// @param device_id Target device ID.
+  /// @param action Phrase for the logs, e.g. "clear favorite position".
+  /// @param build_write Fills the write frame from the resolved device; returns false when it cannot be built.
+  /// @return true when the device acknowledged the write.
+  bool write_favorite_position_(const std::string &device_id, const char *action,
+                                const std::function<bool(IoFrame &request, const IoDevice &device)> &build_write);
+  /// The queue-time check of queue_set_favorite_position() and queue_clear_favorite_position(): the hub is running and
+  /// the device is a registered cover with a favorite position. A device that cannot take it is logged as rejected.
+  /// @param device_id Target device ID.
+  /// @param action Phrase for the rejection log, e.g. "clear favorite position".
+  /// @return true when the write may be queued.
+  bool queue_favorite_write_accepted_(const std::string &device_id, const char *action);
   /// Send a tilt command to a tilt‑capable cover.
   /// @param device_id Target device ID.
   /// @param tilt_percent Desired tilt (0–100).

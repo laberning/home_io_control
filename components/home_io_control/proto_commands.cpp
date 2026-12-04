@@ -184,6 +184,22 @@ bool build_main_parameter_execute(IoFrame &f, const uint8_t *own, const uint8_t 
   return set_cmd(f, CMD_EXECUTE, payload, sizeof(payload));
 }
 
+/// Build the CMD_SET_STORED_POSITION frame that stores @p stored, a main-parameter word, under the favorite selector.
+/// The one payload layout of create_set_stored_position() and create_clear_stored_position().
+bool build_stored_position_write(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power, uint16_t stored) {
+  init_request(f, own, dst, low_power);
+  const uint8_t payload[SET_STORED_POSITION_PAYLOAD_SIZE] = {
+      EXECUTE_ORIGINATOR,
+      EXECUTE_ACEI,
+      static_cast<uint8_t>(SET_STORED_POSITION_SELECTOR >> BITS_PER_BYTE),
+      static_cast<uint8_t>(SET_STORED_POSITION_SELECTOR & MAIN_PARAMETER_LOW_BYTE_MASK),
+      static_cast<uint8_t>(stored >> BITS_PER_BYTE),
+      static_cast<uint8_t>(stored & MAIN_PARAMETER_LOW_BYTE_MASK),
+      0x00,
+      0x00};
+  return set_cmd(f, CMD_SET_STORED_POSITION, payload, sizeof(payload));
+}
+
 /// @brief Build the standard 8-byte position payload shared by create_execute_position() and
 /// create_force_open() — identical except for the ACEI byte.
 inline std::array<uint8_t, EXECUTE_PAYLOAD_SIZE> make_position_payload(uint8_t acei, uint8_t position,
@@ -368,18 +384,11 @@ bool create_set_stored_position(IoFrame &f, const uint8_t *own, const uint8_t *d
   // 0xD2 would store "stop" as the device's favorite position.
   if (position > POSITION_PERCENT_MAX)
     return false;
-  const uint16_t stored = position_main_parameter(position);
-  init_request(f, own, dst, low_power);
-  const uint8_t payload[SET_STORED_POSITION_PAYLOAD_SIZE] = {
-      EXECUTE_ORIGINATOR,
-      EXECUTE_ACEI,
-      static_cast<uint8_t>(SET_STORED_POSITION_SELECTOR >> BITS_PER_BYTE),
-      static_cast<uint8_t>(SET_STORED_POSITION_SELECTOR & MAIN_PARAMETER_LOW_BYTE_MASK),
-      static_cast<uint8_t>(stored >> BITS_PER_BYTE),
-      static_cast<uint8_t>(stored & MAIN_PARAMETER_LOW_BYTE_MASK),
-      0x00,
-      0x00};
-  return set_cmd(f, CMD_SET_STORED_POSITION, payload, sizeof(payload));
+  return build_stored_position_write(f, own, dst, low_power, position_main_parameter(position));
+}
+
+bool create_clear_stored_position(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power) {
+  return build_stored_position_write(f, own, dst, low_power, STORED_POSITION_CLEARED);
 }
 
 /// Build a force-open execute frame (0x00): an ordinary position command to the device's

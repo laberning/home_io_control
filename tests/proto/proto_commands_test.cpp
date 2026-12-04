@@ -1,3 +1,5 @@
+#include "corpus_generated.h"
+#include "corpus_test_helpers.h"
 #include "proto_commands.h"
 #include "proto_device_readings.h"
 #include "proto_crypto.h"
@@ -698,6 +700,44 @@ TEST(ProtoCommands, CreateSetStoredPositionStoresBothEndsOfTheScale) {
   EXPECT_EQ(closed_frame.data[4], 0xC8) << "fully closed stores main parameter 0xC800, as a close command does";
   EXPECT_EQ(closed_frame.data[5], 0x00);
   EXPECT_NE(closed_frame.ctrl1 & CTRL1_LOW_POWER, 0) << "low_power must reach the frame, as in every other builder";
+}
+
+TEST(ProtoCommands, CreateClearStoredPositionIsTheCapturedClearWriteByteForByte) {
+  const corpus::CorpusCapture *capture =
+      corpus_test::capture_by_id("somfy_awning_exchange_clear_favorite_position_sx1262");
+  ASSERT_NE(capture, nullptr);
+  const IoFrame captured = corpus_test::parse_capture_frame(capture->frames[0]);
+  ASSERT_EQ(captured.cmd, CMD_SET_STORED_POSITION);
+
+  IoFrame built{};
+  ASSERT_TRUE(create_clear_stored_position(built, captured.src, captured.dst, false));
+
+  uint8_t wire[64];
+  const uint8_t wire_len = serialize(built, wire, sizeof(wire));
+  ASSERT_EQ(wire_len, corpus_test::wire_len(capture->frames[0]));
+  EXPECT_EQ(std::vector<uint8_t>(wire, wire + wire_len),
+            std::vector<uint8_t>(capture->frames[0].bytes, capture->frames[0].bytes + wire_len));
+  EXPECT_EQ(std::vector<uint8_t>(built.data, built.data + built.data_len),
+            (std::vector<uint8_t>{ORIGINATOR_USER_REMOTE, 0x63, POS_FAVORITE, 0x00, 0xD1, 0x00, 0x00, 0x00}));
+}
+
+TEST(ProtoCommands, NoPositionOfTheSetWriteProducesTheClearFrame) {
+  IoFrame cleared{};
+  ASSERT_TRUE(create_clear_stored_position(cleared, test::OWN_ID, test::DST_ID, false));
+  for (unsigned position = 0; position <= 255; position++) {
+    IoFrame frame{};
+    if (!create_set_stored_position(frame, test::OWN_ID, test::DST_ID, false, static_cast<uint8_t>(position)))
+      continue;
+    EXPECT_NE(std::vector<uint8_t>(frame.data, frame.data + frame.data_len),
+              std::vector<uint8_t>(cleared.data, cleared.data + cleared.data_len))
+        << "position " << position;
+  }
+}
+
+TEST(ProtoCommands, CreateClearStoredPositionCarriesLowPower) {
+  IoFrame frame{};
+  ASSERT_TRUE(create_clear_stored_position(frame, test::OWN_ID, test::DST_ID, true));
+  EXPECT_NE(frame.ctrl1 & CTRL1_LOW_POWER, 0);
 }
 
 // Experimental named positions (no public source): the bytes are POS_FAVORITE plus a modifier.

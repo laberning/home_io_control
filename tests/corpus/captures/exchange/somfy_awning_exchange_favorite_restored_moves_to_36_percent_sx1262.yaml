@@ -1,0 +1,55 @@
+id: somfy_awning_exchange_favorite_restored_moves_to_36_percent_sx1262
+description: >
+  The Favorite Position button pressed after the favorite was written again with 36 % (see
+  tests/corpus/captures/exchange/somfy_awning_exchange_restore_favorite_position_sx1262.yaml), the awning fully
+  retracted: the EXECUTE is taken (04 04 80 00 00 00 00) and the awning travels. The first status poll in
+  motion reads current 10 9D, the last one 48 27, 36 %, stopped; the polls between are not kept. Where the
+  cleared favorite moved nothing, a stored value moves the awning to it. The awning challenged each request
+  first; the challenge pairs are not kept here, each reply followed the answered challenge.
+source:
+  device: "Somfy Sunea IO awning motor (Patio Awning, node 30E1F2)"
+  captured_with: sx1262
+  firmware: "Heltec WiFi LoRa32 V3, main 148a73fb with diagnostic_probes: true and a bench change that sent D1 00 in place of a position for one set_favorite_position value"
+  date: 2026-12-04
+  origin: own-hardware
+  issue: null
+key: corpus
+frames:
+  - dir: tx
+    freq: 868950000
+    hex: "4E 00 30 E1 F2 C0 FF EE 00 01 63 D8 00 00 00"
+    crc: absent
+    note: "cmd=EXECUTE(0x00), 6-byte data: originator 0x01, ACEI 0x63, the POS_FAVORITE selector D8 00, 00 00"
+  - dir: rx
+    freq: 868950000
+    hex: "8E 00 C0 FF EE 30 E1 F2 04 04 80 00 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04); quick EXECUTE acknowledgement"
+  - dir: tx
+    freq: 868250000
+    hex: "4B 00 30 E1 F2 C0 FF EE 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03), first status poll"
+  - dir: rx
+    freq: 868250000
+    hex: "96 00 C0 FF EE 30 E1 F2 04 04 00 D8 00 10 9D 00 0A C0 FF EE 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04); moving, target selector D8 00, current 10 9D"
+  - dir: tx
+    freq: 868250000
+    hex: "4B 00 30 E1 F2 C0 FF EE 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03), last status poll"
+  - dir: rx
+    freq: 868250000
+    hex: "96 00 C0 FF EE 30 E1 F2 04 05 00 D8 00 48 27 00 00 C0 FF EE 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04); stopped at 48 27, 36 %"
+expect:
+  frames:
+    - {cmd: 0x00, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}

@@ -273,6 +273,10 @@ void ManagementActions::build_table_() {
        {"device_id", "position"},
        false,  // a real user feature, gated by documentation not by diagnostic_probes:
        [this](const ManagementArgs &a) { return this->set_favorite_position(a[0], a[1]); }},
+      {MANAGEMENT_ACTION_CLEAR_FAVORITE_POSITION,
+       {"device_id"},
+       false,  // a real user feature, gated by documentation not by diagnostic_probes:
+       [this](const ManagementArgs &a) { return this->clear_favorite_position(a[0]); }},
       {MANAGEMENT_ACTION_PROBE_DEVICE,
        {"device_id", "probe", "index"},
        true,
@@ -515,6 +519,21 @@ ManagementActionResult ManagementActions::set_favorite_position(const std::strin
 
   result.success = true;
   result.message = "favorite position write queued";
+  return result;
+}
+
+ManagementActionResult ManagementActions::clear_favorite_position(const std::string &device_id) {
+  ManagementActionResult result;
+  if (resolve_device_(MANAGEMENT_ACTION_CLEAR_FAVORITE_POSITION, device_id, result) == nullptr)
+    return result;
+
+  if (!hub_.queue_clear_favorite_position(result.device_id)) {
+    result.message = "device is not a cover with a favorite position";
+    return result;
+  }
+
+  result.success = true;
+  result.message = "favorite position clear queued";
   return result;
 }
 

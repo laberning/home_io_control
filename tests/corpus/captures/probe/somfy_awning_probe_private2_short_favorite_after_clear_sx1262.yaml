@@ -1,0 +1,30 @@
+id: somfy_awning_probe_private2_short_favorite_after_clear_sx1262
+description: >
+  The private2_short read of the favorite position 15 s after the clearing write in
+  tests/corpus/captures/exchange/somfy_awning_exchange_clear_favorite_position_sx1262.yaml. The motor keeps
+  the value: the reply data 05 D1 00 00 00 carries D1 00, where an index the awning holds nothing for answers
+  D4 00 (tests/corpus/captures/probe/somfy_awning_probe_private2_short_index7_sx1262.yaml).
+  The awning challenged the request first; the challenge pair is not kept here, the reply followed the answered challenge.
+source:
+  device: "Somfy Sunea IO awning motor (Patio Awning, node 30E1F2)"
+  captured_with: sx1262
+  firmware: "Heltec WiFi LoRa32 V3, main 148a73fb with diagnostic_probes: true and a bench change that sent D1 00 in place of a position for one set_favorite_position value"
+  date: 2026-12-04
+  origin: own-hardware
+  issue: null
+key: corpus
+frames:
+  - dir: tx
+    freq: 868250000
+    hex: "4C 00 30 E1 F2 C0 FF EE 0C D8 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2(0x0C), short form"
+  - dir: rx
+    freq: 868250000
+    hex: "8D 00 C0 FF EE 30 E1 F2 0D 05 D1 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE2_RESP(0x0D); D1 00 as written"
+expect:
+  frames:
+    - {cmd: 0x0C, start: true, end: false, protocol: 2w}
+    - {cmd: 0x0D, start: false, end: true, protocol: 2w}

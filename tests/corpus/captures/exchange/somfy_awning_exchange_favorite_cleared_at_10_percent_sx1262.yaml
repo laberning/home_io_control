@@ -1,0 +1,48 @@
+id: somfy_awning_exchange_favorite_cleared_at_10_percent_sx1262
+description: >
+  The Favorite Position button pressed while the favorite is cleared and the awning stands at 10 %. With the
+  awning retracted
+  (tests/corpus/captures/exchange/somfy_awning_exchange_favorite_cleared_at_0_percent_sx1262.yaml) a press that
+  moves nothing cannot tell a cleared favorite from one that points at the retracted position; from 10 % it can.
+  The favorite had been cleared again with the same write as
+  tests/corpus/captures/exchange/somfy_awning_exchange_clear_favorite_position_sx1262.yaml, a private2_short read
+  answered D1 00 again, and the awning moved to 10 % with an ordinary position command; those exchanges are not
+  kept here. The EXECUTE is taken (04 04 80 13 F0 00 00)
+  and the awning stays at 10 %: the status poll 3 s later reads position 13 F0, target D8 00, stopped. The awning
+  challenged each request first; the challenge pairs are not kept here, each reply followed the answered
+  challenge.
+source:
+  device: "Somfy Sunea IO awning motor (Patio Awning, node 30E1F2)"
+  captured_with: sx1262
+  firmware: "Heltec WiFi LoRa32 V3, main 148a73fb with diagnostic_probes: true and a bench change that sent D1 00 in place of a position for one set_favorite_position value"
+  date: 2026-12-04
+  origin: own-hardware
+  issue: null
+key: corpus
+frames:
+  - dir: tx
+    freq: 869850000
+    hex: "4E 00 30 E1 F2 C0 FF EE 00 01 63 D8 00 00 00"
+    crc: absent
+    note: "cmd=EXECUTE(0x00), 6-byte data: originator 0x01, ACEI 0x63, the POS_FAVORITE selector D8 00, 00 00"
+  - dir: rx
+    freq: 869850000
+    hex: "8E 00 C0 FF EE 30 E1 F2 04 04 80 13 F0 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04); quick EXECUTE acknowledgement, current position 13 F0 (10 %)"
+  - dir: tx
+    freq: 869850000
+    hex: "4B 00 30 E1 F2 C0 FF EE 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03), status poll"
+  - dir: rx
+    freq: 869850000
+    hex: "96 00 C0 FF EE 30 E1 F2 04 05 00 D8 00 13 F0 00 00 C0 FF EE 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04); position 13 F0 (10 %), target selector D8 00, stopped"
+expect:
+  frames:
+    - {cmd: 0x00, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}

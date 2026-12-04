@@ -628,6 +628,71 @@ TEST(HubOperations, QueuedFavoritePositionReachesTheWireThroughTheDispatch) {
   EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, POS_FAVORITE, 0x00, 0xC8, 0x00, 0x00, 0x00}));
 }
 
+TEST(HubOperations, ClearFavoritePositionSendsTheCapturedClearWrite) {
+  // somfy_awning_exchange_clear_favorite_position_sx1262: the write that carries D1 00 in place of a position.
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+
+  comp.clear_favorite_position_("ABC123");
+
+  EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, POS_FAVORITE, 0x00, 0xD1, 0x00, 0x00, 0x00}));
+}
+
+TEST(HubOperations, ClearFavoritePositionLogsTheAcknowledgementAsAClearedFavorite) {
+  // The motor answers 05 D1 00 00 00 (somfy_awning_exchange_clear_favorite_position_sx1262).
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  radio.queue_rx(stored_position_answer(comp.node_id_, {0x05, 0xD1, 0x00, 0x00, 0x00}));
+  const test::LogCapture log(true);
+
+  ASSERT_TRUE(comp.clear_favorite_position_("ABC123"));
+
+  size_t acknowledged = 0;
+  for (const auto &line : log.lines()) {
+    if (line.text.find("favorite position acknowledged, result 0, state done, favorite position cleared") !=
+        std::string::npos) {
+      EXPECT_EQ(line.level, 'I');
+      acknowledged++;
+    }
+    EXPECT_EQ(line.text.find("selector 0xD100"), std::string::npos);
+  }
+  EXPECT_EQ(acknowledged, 1u);
+  EXPECT_EQ(log.count('W'), 0u);
+}
+
+TEST(HubOperations, ClearFavoritePositionIsRefusedForADeviceWithoutAFavorite) {
+  TestableComponent comp;
+  MockRadio radio;
+  make_garage(comp, radio);
+
+  EXPECT_FALSE(comp.clear_favorite_position_("ABC123"));
+  EXPECT_FALSE(comp.queue_clear_favorite_position("ABC123"));
+  EXPECT_TRUE(radio.get_sent_data().empty()) << "a device without a favourite is refused before transmitting";
+}
+
+TEST(HubOperations, QueuedClearFavoritePositionReachesTheWireThroughTheDispatch) {
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+
+  ASSERT_TRUE(comp.queue_clear_favorite_position("ABC123"));
+  EXPECT_TRUE(radio.get_sent_data().empty()) << "queued, not sent, until loop() dispatches it";
+  comp.process_pending_operation_();
+
+  EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, POS_FAVORITE, 0x00, 0xD1, 0x00, 0x00, 0x00}));
+}
+
+TEST(HubOperations, QueuedClearFavoritePositionIsRefusedForAnUnknownDevice) {
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+
+  EXPECT_FALSE(comp.queue_clear_favorite_position("FFFFFF"));
+  EXPECT_TRUE(radio.get_sent_data().empty());
+}
+
 TEST(HubOperations, QueuedFavoritePositionIsRefusedForAnUnknownDevice) {
   TestableComponent comp;
   MockRadio radio;

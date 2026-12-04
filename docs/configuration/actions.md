@@ -24,6 +24,7 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 | [`pair_device`](#pair_device) | Pairs one device your YAML already declares, addressed by its ID, with no discovery broadcast. Takes `device_id`. | No — the `0x33` confirm is the device's own, and nothing reads a key back out of a device |
 | [`pull_key`](#pull_key) | Asks a controller you name by its node ID for its system key and proves it, with no discovery broadcast. Takes `controller_id`. | Yes, for a key the controller or the devices under it proved |
 | [`set_favorite_position`](#set_favorite_position) | Stores a position as a cover's favorite position, which its Favorite Position button recalls. Takes `device_id` and `position`. | No — the write is queued, and the device acknowledges the position it was given rather than the one it stored |
+| [`clear_favorite_position`](#clear_favorite_position) ⚠️ *experimental* | Clears a cover's favorite position, so that its Favorite Position button moves nothing. Takes `device_id`. | No — the write is queued, and the device acknowledges the value it was given; only a `private2_short` read shows what it holds |
 
 The actions [`probe_device`](#probe_device) and [`probe_sweep`](#probe_sweep) exist behind a
 separate opt-in (`diagnostic_probes: true`) for sending opcodes this project hasn't fully decoded
@@ -293,8 +294,9 @@ Fields: `device_id` (required), `position` (required, a whole number from `0` = 
 
 Stores `position` as the cover's favorite position, the "My" position of a Somfy motor. Its
 **Favorite Position** button, the `FAVORITE` command and the motor's own remote all recall it.
-Confirmed on mains Somfy RS100 IO motors; every other cover whose kind has a Favorite Position
-button is untested. A device whose kind has no favorite position is refused before anything is
+Confirmed on mains Somfy RS100 IO motors and on a Somfy Sunea io awning (a write of 40 % read back as 40 %,
+`tests/corpus/captures/exchange/somfy_awning_exchange_set_favorite_position_sx1262.yaml`); every other cover whose kind
+has a Favorite Position button is untested. A device whose kind has no favorite position is refused before anything is
 sent.
 
 The write replaces the stored position without reading the old one back. The motor's answer to
@@ -319,6 +321,37 @@ action: esphome.hioc_heltec_v2_set_favorite_position
 data:
   device_id: "FEEB1E"
   position: "40"
+```
+
+## `clear_favorite_position`
+
+⚠️ *Experimental: confirmed on a Somfy Sunea io awning, untested on every other device.*
+
+Fields: `device_id` (required).
+
+Clears the cover's favorite position, the "My" position of a Somfy motor. Its **Favorite Position**
+button then moves nothing, also while the cover stands somewhere else. A Sunea awning that held 40 %
+acknowledged the clear and kept the value it was given: a `private2_short` read answered `05 D1 00 00 00`,
+where an index the awning holds nothing for answers `D4 00`. The button's command was taken and the awning stayed put,
+retracted and at 10 % (`tests/corpus/captures/exchange/somfy_awning_exchange_clear_favorite_position_sx1262.yaml`,
+`tests/corpus/captures/probe/somfy_awning_probe_private2_short_favorite_after_clear_sx1262.yaml`,
+`tests/corpus/captures/exchange/somfy_awning_exchange_favorite_cleared_at_10_percent_sx1262.yaml`). A device whose kind
+has no favorite position is refused before anything is sent.
+
+The motor's answer is logged at INFO as `favorite position acknowledged, result 0, state done, favorite position
+cleared`. The result event confirms the write was **queued**, and the answer repeats the value of the request, so only a
+`private2_short` read shows what the motor holds, with `diagnostic_probes: true` (see
+[Diagnostic probes](../diagnostic-probes.md)).
+
+To set a favorite again, call [`set_favorite_position`](#set_favorite_position) with a position. On the Sunea a write of
+36 % after a clear read back as 36 %, and the button then moved the awning to it
+(`tests/corpus/captures/exchange/somfy_awning_exchange_restore_favorite_position_sx1262.yaml`,
+`tests/corpus/captures/exchange/somfy_awning_exchange_favorite_restored_moves_to_36_percent_sx1262.yaml`).
+
+```yaml
+action: esphome.hioc_heltec_v2_clear_favorite_position
+data:
+  device_id: "30E1F2"
 ```
 
 ## `scan_paired_devices` roll-call

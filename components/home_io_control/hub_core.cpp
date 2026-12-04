@@ -539,6 +539,9 @@ ManagementActionsHub IOHomeControlComponent::make_management_actions_hub_() {
   hub.queue_set_favorite_position = [this](const std::string &device_id, uint8_t position) {
     return this->queue_set_favorite_position(device_id, position);
   };
+  hub.queue_clear_favorite_position = [this](const std::string &device_id) {
+    return this->queue_clear_favorite_position(device_id);
+  };
   hub.queue_device_command = [this](const std::string &device_id, CoverCommand cmd) {
     return this->queue_device_command(device_id, cmd);
   };

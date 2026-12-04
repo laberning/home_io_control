@@ -551,21 +551,32 @@ void log_favorite_position_acknowledgement(const std::string &device_id, const I
 }
 }  // namespace
 
-bool IOHomeControlComponent::set_favorite_position_(const std::string &device_id, uint8_t position) {
-  char action[EXECUTE_ACTION_BUF_SIZE];
-  snprintf(action, sizeof(action), "store favorite position=%u%%", position);
+bool IOHomeControlComponent::write_favorite_position_(
+    const std::string &device_id, const char *action,
+    const std::function<bool(IoFrame &request, const IoDevice &device)> &build_write) {
   // Not run_execute_operation_(): its rollback and moving evidence only apply to a movement.
   IoFrame reply;
-  const CommandAnswer answer = this->try_execute_operation_(
-      device_id, {action, false}, accepts_a_favorite_position, "cover with FAVORITE position",
-      [this, position](IoFrame &request, const IoDevice &d) {
-        return create_set_stored_position(request, this->node_id_, d.node_id, d.low_power, position);
-      },
-      &reply);
+  const CommandAnswer answer = this->try_execute_operation_(device_id, {action, false}, accepts_a_favorite_position,
+                                                            "cover with FAVORITE position", build_write, &reply);
   const IoDevice *dev = this->get_device(device_id);
   if (answer.kind == CommandAnswer::Kind::TAKEN && dev != nullptr)
     log_favorite_position_acknowledgement(device_id, reply, detail::CoverScale{.inverted = dev->inverted});
   return answer.accepted();
+}
+
+bool IOHomeControlComponent::set_favorite_position_(const std::string &device_id, uint8_t position) {
+  char action[EXECUTE_ACTION_BUF_SIZE];
+  snprintf(action, sizeof(action), "store favorite position=%u%%", position);
+  return this->write_favorite_position_(device_id, action, [this, position](IoFrame &request, const IoDevice &d) {
+    return create_set_stored_position(request, this->node_id_, d.node_id, d.low_power, position);
+  });
+}
+
+bool IOHomeControlComponent::clear_favorite_position_(const std::string &device_id) {
+  return this->write_favorite_position_(
+      device_id, "clear favorite position", [this](IoFrame &request, const IoDevice &d) {
+        return create_clear_stored_position(request, this->node_id_, d.node_id, d.low_power);
+      });
 }
 
 bool IOHomeControlComponent::set_device_tilt_(const std::string &device_id, uint8_t tilt_percent) {
@@ -1090,15 +1101,28 @@ bool IOHomeControlComponent::queue_set_device_position_automatic(const std::stri
   return true;
 }
 
-bool IOHomeControlComponent::queue_set_favorite_position(const std::string &device_id, uint8_t position) {
+bool IOHomeControlComponent::queue_favorite_write_accepted_(const std::string &device_id, const char *action) {
   const IoDevice *dev = this->get_device(device_id);
   if (!this->initialized_ || dev == nullptr)
     return false;
   if (!accepts_a_favorite_position(*dev)) {
-    detail::log_rejected_operation(device_id, *dev, "store favorite position", "cover with FAVORITE position");
+    detail::log_rejected_operation(device_id, *dev, action, "cover with FAVORITE position");
     return false;
   }
+  return true;
+}
+
+bool IOHomeControlComponent::queue_set_favorite_position(const std::string &device_id, uint8_t position) {
+  if (!this->queue_favorite_write_accepted_(device_id, "store favorite position"))
+    return false;
   this->op_queue_.enqueue_set_favorite_position(device_id, position);
+  return true;
+}
+
+bool IOHomeControlComponent::queue_clear_favorite_position(const std::string &device_id) {
+  if (!this->queue_favorite_write_accepted_(device_id, "clear favorite position"))
+    return false;
+  this->op_queue_.enqueue_clear_favorite_position(device_id);
   return true;
 }
 
@@ -1293,6 +1317,9 @@ void IOHomeControlComponent::process_pending_operation_() {
       break;
     case PendingOperationType::SET_FAVORITE_POSITION:
       this->set_favorite_position_(operation.device_id, operation.position);
+      break;
+    case PendingOperationType::CLEAR_FAVORITE_POSITION:
+      this->clear_favorite_position_(operation.device_id);
       break;
     case PendingOperationType::SET_LIGHT_STATE:
       // operation.position already carries the target IO position (0-100) regardless of whether

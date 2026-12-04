@@ -185,6 +185,27 @@ TEST(EntityHelpers, DescribeStoredPositionReplyRendersAStoredPosition) {
             "result 0, state done, stored position 36.2 % (IO scale, 0 % = open)");
 }
 
+TEST(EntityHelpers, DescribeStoredPositionReplyRendersTheClearValueAsAClearedFavorite) {
+  // somfy_awning_probe_private2_short_favorite_after_clear_sx1262
+  EXPECT_EQ(detail::describe_stored_position_reply(
+                test::make_payload_frame(CMD_PRIVATE2_RESP, {0x05, 0xD1, 0x00, 0x00, 0x00})),
+            "result 0, state done, favorite position cleared");
+}
+
+TEST(EntityHelpers, FormatStoredPositionReplyShowsTheClearValueAsClearedOnACoversScaleToo) {
+  StoredPositionReply reply;
+  ASSERT_TRUE(
+      decode_stored_position_reply(test::make_payload_frame(CMD_PRIVATE2_RESP, {0x05, 0xD1, 0x00, 0x00, 0x00}), reply));
+  EXPECT_EQ(detail::format_stored_position_reply(reply, detail::CoverScale{.inverted = true}),
+            "result 0, state done, favorite position cleared");
+}
+
+TEST(EntityHelpers, DescribeStoredPositionReplyKeepsAnotherSelectorValueAsASelector) {
+  EXPECT_EQ(detail::describe_stored_position_reply(
+                test::make_payload_frame(CMD_PRIVATE2_RESP, {0x05, 0xD1, 0x01, 0x00, 0x00})),
+            "result 0, state done, stored position selector 0xD101");
+}
+
 TEST(EntityHelpers, DescribeStoredPositionReplyRendersNoValueWithTheResultCodeName) {
   EXPECT_EQ(detail::describe_stored_position_reply(
                 test::make_payload_frame(CMD_PRIVATE2_RESP, {0x6D, 0xD4, 0x00, 0x00, 0x00})),
