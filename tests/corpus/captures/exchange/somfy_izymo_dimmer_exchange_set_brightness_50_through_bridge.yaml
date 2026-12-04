@@ -1,0 +1,48 @@
+id: somfy_izymo_dimmer_exchange_set_brightness_50_through_bridge
+description: >
+  Izymo dimmer set to 50 % brightness in the 6-byte main-parameter EXECUTE form (main parameter 0x6400), sent by a hub whose 868 MHz radio is a Bridle co-processor: the
+  challenge, the answer to it (HMAC re-keyed to the corpus key at ingest) and the execution answer, all on the first try.
+  Own bench, ESP32-C3 hub with a XIAO nRF52840 + Wio-SX1262 as the 868 MHz radio (Bridle co-processor, sx1262). Timestamps are the co-processor's own clock,
+  the start of each burst on air. Frame bytes are the payloads the hub exchanged with the co-processor, so the 0x3C/0x3D bytes that the frame log masks are in them.
+source:
+  device: "Somfy Izymo dimmer (io light actuator)"
+  captured_with: sx1262
+  firmware: "Home IO Control main 01cf8a31 with Kite 0.9.0-dev.3+gda0d5c2 (the sources of Kite 0.10.0)"
+  date: 2026-12-04
+  origin: own-hardware
+  issue: null
+key: corpus
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 869850000
+    hex: "4E 00 DB D5 0E C0 FF EE 00 01 63 64 00 00 00"
+    crc: absent
+    note: "cmd=EXECUTE(0x00), 6-byte data: originator 0x01, ACEI 0x63, main parameter 0x6400 (50 %), 00 00; no speed block"
+  - dir: rx
+    t_ms: 17
+    freq: 869850000
+    hex: "0E 00 C0 FF EE DB D5 0E 3C 78 26 4F 83 24 4B"
+    crc: absent
+    note: "cmd=CHALLENGE_REQ(0x3C)"
+  - dir: tx
+    t_ms: 37
+    freq: 869850000
+    hex: "0E 20 DB D5 0E C0 FF EE 3D 3E 29 AF E4 61 20"
+    crc: absent
+    note: "cmd=CHALLENGE_RESP(0x3D), HMAC re-keyed to the corpus key at ingest"
+  - dir: rx
+    t_ms: 48
+    freq: 869850000
+    hex: "8E 00 C0 FF EE DB D5 0E 04 04 00 C8 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04), EXECUTE answer; byte 0 = 0x04: result code 0, execution state 4"
+expect:
+  exchange:
+    kind: authenticated_command
+    outcome: success
+  frames:
+    - {cmd: 0x00, start: true, end: false, protocol: 2w}
+    - {cmd: 0x3C, start: false, end: false, protocol: 2w, classification: REQUIRE_AUTH}
+    - {cmd: 0x3D, start: false, end: false, protocol: 2w, hmac_valid: true}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w, classification: ACCEPT}

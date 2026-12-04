@@ -1,0 +1,36 @@
+id: somfy_izymo_dimmer_statuspoll_brightness_50_through_bridge
+description: >
+  Status poll (PRIVATE 0x03, no challenge round-trip) of the Izymo dimmer at 50 % brightness, sent by a hub whose 868 MHz radio is a Bridle co-processor.
+  It follows somfy_izymo_dimmer_exchange_set_brightness_50_through_bridge by about 3 s, the hub's own read-back of the command. Answered on the first try.
+  Own bench, ESP32-C3 hub with a XIAO nRF52840 + Wio-SX1262 as the 868 MHz radio (Bridle co-processor, sx1262). Timestamps are the co-processor's own clock,
+  the start of each burst on air. Frame bytes are the payloads the hub exchanged with the co-processor, so the 0x3C/0x3D bytes that the frame log masks are in them.
+source:
+  device: "Somfy Izymo dimmer (io light actuator)"
+  captured_with: sx1262
+  firmware: "Home IO Control main 01cf8a31 with Kite 0.9.0-dev.3+gda0d5c2 (the sources of Kite 0.10.0)"
+  date: 2026-12-04
+  origin: own-hardware
+  issue: null
+key: corpus
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 869850000
+    hex: "4B 00 DB D5 0E C0 FF EE 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03)"
+  - dir: rx
+    t_ms: 16
+    freq: 869850000
+    hex: "96 00 C0 FF EE DB D5 0E 04 05 00 64 00 64 00 00 00 C0 FF EE 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04); target and current position both raw 0x6400, 50 %"
+expect:
+  exchange:
+    kind: status_poll
+    outcome: success
+  frames:
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w, classification: COMPLETE_DIRECT}
+  device:
+    reported_position: 50

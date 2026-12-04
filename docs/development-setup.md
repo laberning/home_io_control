@@ -200,7 +200,8 @@ One of the builds they use is 868 MHz through a co-processor: an ESP32-C3 SuperM
 co-processor that carries an SX1262
 ([boards/esp32c3-supermini-868.yaml](https://github.com/laberning/home_io_control/blob/main/config/boards/esp32c3-supermini-868.yaml),
 [ADR 0048](adr/0048-io-868-over-bridle.md)). It exists for testing and development. On a bench its transmissions
-decode on a Heltec V3 and it receives the V3's frames, but no io-homecontrol device has answered through it. A user
+decode on a Heltec V3 and it receives the V3's frames, and a Somfy Izymo dimmer and a Somfy Sunea io awning have
+answered through it ([ADR 0148](adr/0148-real-devices-answer-through-the-868-mhz-bridge.md)). A user
 with 868 MHz devices takes a board from [Hardware for 868 MHz](hardware.md).
 
 | Config (`make compile-…`) | What it is |

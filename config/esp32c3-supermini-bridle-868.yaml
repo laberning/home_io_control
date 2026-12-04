@@ -39,9 +39,10 @@ external_components:
       type: local
       path: components
 
-## PHANTOM DEVICES ONLY: node ids below are made up and bound to no real device, so nothing in
-## this file can address a real receiver. The real awning and dimmer stay in
-## esp32c3-supermini-bridle.yaml (2.4 GHz) until the 868 bench has been released.
+## This config addresses the real devices named in config/secrets.yaml (the awning and the dimmer),
+## with the hub's own node id and system key: the bridge acts as the controller they are paired with.
+## Flash it only when a real device may be driven. The config with made-up node ids, which no
+## receiver answers, is esp32c3-supermini-bridle-868-phantom.yaml.
 home_io_control:
   node_id: !secret hub_node_id
   system_key: !secret hub_system_key

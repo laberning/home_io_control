@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0048 -->
 
-**Status:** Accepted · **Recorded:** 2026-10
+**Status:** Accepted, amended by [ADR 0148](0148-real-devices-answer-through-the-868-mhz-bridge.md) (a real dimmer and a real awning have answered through the bridge; replaces the last item of its Consequences) · **Recorded:** 2026-10
 
 ## Context
 

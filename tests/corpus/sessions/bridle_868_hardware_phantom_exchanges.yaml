@@ -1,0 +1,2299 @@
+protocol: '0.10'
+header:
+  host_version: null
+  firmware_version: 0.9.0-dev.3+gda0d5c2
+  board: xiao-nrf52840-sx1262
+  mcu: nrf52840
+  proto: '0.10'
+  reset_cause: power_on
+  radios:
+  - radio: 0
+    chip: nrf52840
+    profiles:
+      ieee802154_oqpsk_250k: true
+    band_min_hz: 2405000000
+    band_max_hz: 2480000000
+    tx_power_min_dbm: -40
+    tx_power_max_dbm: 8
+    max_payload_bytes: 125
+    max_preamble_bytes: 0
+    strobe_jitter_us: 5
+    caps:
+      strobe: true
+      at_time: true
+      rx_scan: true
+      cca: true
+    strobe_min_gap_us: 71
+  - radio: 1
+    chip: sx1262
+    profiles:
+      gfsk_raw: true
+    band_min_hz: 863000000
+    band_max_hz: 870000000
+    tx_power_min_dbm: -9
+    tx_power_max_dbm: 22
+    max_payload_bytes: 147
+    max_preamble_bytes: 8191
+    strobe_jitter_us: 0
+    caps:
+      rx_scan: true
+      cca: true
+    strobe_min_gap_us: 0
+source:
+  origin: own-hardware
+  recorded_by: 'Bench 2026-12-04: an ESP32-C3 host (config/esp32c3-supermini-bridle-868-phantom.yaml,
+    Home IO Control main 01cf8a31) over the UART to a XIAO nRF52840 with a Wio-SX1262 (Kite 0.9.0-dev.3+gda0d5c2,
+    the source of Kite 0.10.0)'
+  description: 'Boot of the 868 MHz co-processor and the four exchanges the hub starts at boot to phantom
+    devices that never answer: a name request (three tries) and a status request (nine tries) to an always-alive
+    node behind the 48-byte preamble, a name request (three tries) and a status request (four tries, the
+    first behind the 48-byte preamble) to a low-power node behind the 2448-byte wake-up preamble, each
+    request after the hub''s own channel readings. The recording ends when the hub returns to its idle
+    scan; received frames of other transmitters after that are left out.'
+messages:
+- dir: host_to_coproc
+  host_ms: 69
+  hex: 01015108
+  msg_type: hello
+  seq: 1
+  fields: {}
+- dir: coproc_to_host
+  host_ms: 72
+  hex: 808101000a0100050000000114302e392e302d6465762e332b676461306435633202147869616f2d6e726635323834302d737831323632031a00010001004063598f00ccd193d8087d000005000f0000004700031a0100010200c05570338025db33f71693ff1f00000c000000000004011b0501003f22
+  msg_type: ready
+  seq: 129
+  fields:
+    cmd_seq: 1
+    proto_major: 0
+    proto_minor: 10
+    mcu: nrf52840
+    caps:
+      bootloader: true
+      usb_cdc: true
+    info:
+    - id: fw_version
+      value: 0.9.0-dev.3+gda0d5c2
+    - id: board
+      value: xiao-nrf52840-sx1262
+    - id: radio
+      value:
+        radio: 0
+        chip: nrf52840
+        profiles:
+          ieee802154_oqpsk_250k: true
+        band_min_hz: 2405000000
+        band_max_hz: 2480000000
+        tx_power_min_dbm: -40
+        tx_power_max_dbm: 8
+        max_payload_bytes: 125
+        max_preamble_bytes: 0
+        strobe_jitter_us: 5
+        caps:
+          strobe: true
+          at_time: true
+          rx_scan: true
+          cca: true
+        strobe_min_gap_us: 71
+    - id: radio
+      value:
+        radio: 1
+        chip: sx1262
+        profiles:
+          gfsk_raw: true
+        band_min_hz: 863000000
+        band_max_hz: 870000000
+        tx_power_min_dbm: -9
+        tx_power_max_dbm: 22
+        max_payload_bytes: 147
+        max_preamble_bytes: 8191
+        strobe_jitter_us: 0
+        caps:
+          rx_scan: true
+          cca: true
+        strobe_min_gap_us: 0
+    - id: event_queue_depth
+      value: 27
+    - id: reset_cause
+      value: power_on
+- dir: host_to_coproc
+  host_ms: 79
+  hex: 0202ff03010f47d5
+  msg_type: set_params
+  seq: 2
+  fields:
+    radio: 255
+    params:
+    - id: event_mask
+      value:
+        rx_start: true
+        rx_fcs_bad: true
+        rx_abort: true
+        log: true
+- dir: coproc_to_host
+  host_ms: 80
+  hex: 818202ff03010f2dc9
+  msg_type: params_ack
+  seq: 130
+  fields:
+    cmd_seq: 2
+    radio: 255
+    applied:
+    - id: event_mask
+      value:
+        rx_start: true
+        rx_fcs_bad: true
+        rx_abort: true
+        log: true
+- dir: host_to_coproc
+  host_ms: 81
+  hex: 0203010401010704009600000804004b0000090434ca01000a01040b0357fd990c01300d01100e0490d003000201049b17
+  msg_type: set_params
+  seq: 3
+  fields:
+    radio: 1
+    params:
+    - id: phy_profile
+      value: gfsk_raw
+    - id: bitrate_bps
+      value: 38400
+    - id: fdev_hz
+      value: 19200
+    - id: rx_bw_hz
+      value: 117300
+    - id: pulse_shape
+      value: gaussian_bt_1_0
+    - id: sync_word
+      value: 57fd99
+    - id: rx_capture_bytes
+      value: 48
+    - id: preamble_detect_bits
+      value: 16
+    - id: sync_timeout_us
+      value: 250000
+    - id: tx_power_dbm
+      value: 4
+- dir: coproc_to_host
+  host_ms: 84
+  hex: 818303010401010704009600000804004b0000090434ca01000a01040b0357fd990c01300d01100e0490d00300020104ba9c
+  msg_type: params_ack
+  seq: 131
+  fields:
+    cmd_seq: 3
+    radio: 1
+    applied:
+    - id: phy_profile
+      value: gfsk_raw
+    - id: bitrate_bps
+      value: 38400
+    - id: fdev_hz
+      value: 19200
+    - id: rx_bw_hz
+      value: 117300
+    - id: pulse_shape
+      value: gaussian_bt_1_0
+    - id: sync_word
+      value: 57fd99
+    - id: rx_capture_bytes
+      value: 48
+    - id: preamble_detect_bits
+      value: 16
+    - id: sync_timeout_us
+      value: 250000
+    - id: tx_power_dbm
+      value: 4
+- dir: host_to_coproc
+  host_ms: 158
+  hex: 0404018c0a0000039071c033f01fcb3390dbd833c846
+  msg_type: rx_scan
+  seq: 4
+  fields:
+    radio: 1
+    dwell_us: 2700
+    hold_us: 0
+    freqs_hz:
+    - 868250000
+    - 868950000
+    - 869850000
+- dir: coproc_to_host
+  host_ms: 165
+  hex: 828404dc14
+  msg_type: ack
+  seq: 132
+  fields:
+    cmd_seq: 4
+- dir: host_to_coproc
+  host_ms: 5123
+  hex: 03050190dbd83301aebc
+  msg_type: rx_on
+  seq: 5
+  fields:
+    radio: 1
+    freq_hz: 869850000
+    force: true
+- dir: host_to_coproc
+  host_ms: 5125
+  hex: 0706015cc9
+  msg_type: get_rssi
+  seq: 6
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 5126
+  hex: 8285058d1c
+  msg_type: ack
+  seq: 133
+  fields:
+    cmd_seq: 5
+- dir: coproc_to_host
+  host_ms: 5126
+  hex: 848606019c5550
+  msg_type: rssi
+  seq: 134
+  fields:
+    cmd_seq: 6
+    radio: 1
+    rssi_dbm: -100
+- dir: host_to_coproc
+  host_ms: 5128
+  hex: 07070184d0
+  msg_type: get_rssi
+  seq: 7
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 5128
+  hex: 848707018d3a17
+  msg_type: rssi
+  seq: 135
+  fields:
+    cmd_seq: 7
+    radio: 1
+    rssi_dbm: -115
+- dir: host_to_coproc
+  host_ms: 5130
+  hex: 0708014c53
+  msg_type: get_rssi
+  seq: 8
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 5130
+  hex: '84880801927207'
+  msg_type: rssi
+  seq: 136
+  fields:
+    cmd_seq: 8
+    radio: 1
+    rssi_dbm: -110
+- dir: host_to_coproc
+  host_ms: 5132
+  hex: 070901944a
+  msg_type: get_rssi
+  seq: 9
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 5132
+  hex: 848909018f718a
+  msg_type: rssi
+  seq: 137
+  fields:
+    cmd_seq: 9
+    radio: 1
+    rssi_dbm: -113
+- dir: host_to_coproc
+  host_ms: 5134
+  hex: 060a0190dbd833093000ab0e094013fdaf3c4077fcef055193a76497
+  msg_type: tx
+  seq: 10
+  fields:
+    radio: 1
+    freq_hz: 869850000
+    then_rx: true
+    preamble_bytes: 48
+    cca_threshold_dbm: -85
+    payload: 094013fdaf3c4077fcef055193a7
+- dir: coproc_to_host
+  host_ms: 5150
+  hex: 838a0a01c41e983ea853983e00000000ea00
+  msg_type: tx_done
+  seq: 138
+  fields:
+    cmd_seq: 10
+    radio: 1
+    t_main_start_us: 1050156740
+    t_main_end_us: 1050170280
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 5810
+  hex: 030b019071c033014b07
+  msg_type: rx_on
+  seq: 11
+  fields:
+    radio: 1
+    freq_hz: 868250000
+    force: true
+- dir: host_to_coproc
+  host_ms: 5810
+  hex: 070c012c34
+  msg_type: get_rssi
+  seq: 12
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 5811
+  hex: 828b0be36f
+  msg_type: ack
+  seq: 139
+  fields:
+    cmd_seq: 11
+- dir: coproc_to_host
+  host_ms: 5811
+  hex: 848c0c01992ca8
+  msg_type: rssi
+  seq: 140
+  fields:
+    cmd_seq: 12
+    radio: 1
+    rssi_dbm: -103
+- dir: host_to_coproc
+  host_ms: 5813
+  hex: 070d01f42d
+  msg_type: get_rssi
+  seq: 13
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 5813
+  hex: 848d0d0198c2ff
+  msg_type: rssi
+  seq: 141
+  fields:
+    cmd_seq: 13
+    radio: 1
+    rssi_dbm: -104
+- dir: host_to_coproc
+  host_ms: 5815
+  hex: 070e019c07
+  msg_type: get_rssi
+  seq: 14
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 5815
+  hex: 848e0e019407ff
+  msg_type: rssi
+  seq: 142
+  fields:
+    cmd_seq: 14
+    radio: 1
+    rssi_dbm: -108
+- dir: host_to_coproc
+  host_ms: 5817
+  hex: 070f01441e
+  msg_type: get_rssi
+  seq: 15
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 5817
+  hex: 848f0f0196729a
+  msg_type: rssi
+  seq: 143
+  fields:
+    cmd_seq: 15
+    radio: 1
+    rssi_dbm: -106
+- dir: host_to_coproc
+  host_ms: 5819
+  hex: 0610019071c033093000ab0e094013fdaf3c4077fcef055193a73d87
+  msg_type: tx
+  seq: 16
+  fields:
+    radio: 1
+    freq_hz: 868250000
+    then_rx: true
+    preamble_bytes: 48
+    cca_threshold_dbm: -85
+    payload: 094013fdaf3c4077fcef055193a7
+- dir: coproc_to_host
+  host_ms: 5835
+  hex: 839010018292a23e65c7a23e00000000336e
+  msg_type: tx_done
+  seq: 144
+  fields:
+    cmd_seq: 16
+    radio: 1
+    t_main_start_us: 1050841730
+    t_main_end_us: 1050855269
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 6494
+  hex: 031101f01fcb330166e4
+  msg_type: rx_on
+  seq: 17
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    force: true
+- dir: host_to_coproc
+  host_ms: 6494
+  hex: 071201ad3b
+  msg_type: get_rssi
+  seq: 18
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 6495
+  hex: 829111d9b8
+  msg_type: ack
+  seq: 145
+  fields:
+    cmd_seq: 17
+- dir: coproc_to_host
+  host_ms: 6495
+  hex: 849212018ff625
+  msg_type: rssi
+  seq: 146
+  fields:
+    cmd_seq: 18
+    radio: 1
+    rssi_dbm: -113
+- dir: host_to_coproc
+  host_ms: 6497
+  hex: '0713017522'
+  msg_type: get_rssi
+  seq: 19
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 6497
+  hex: 849313018d8340
+  msg_type: rssi
+  seq: 147
+  fields:
+    cmd_seq: 19
+    radio: 1
+    rssi_dbm: -115
+- dir: host_to_coproc
+  host_ms: 6499
+  hex: 0714017d6f
+  msg_type: get_rssi
+  seq: 20
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 6499
+  hex: 849414019b10ee
+  msg_type: rssi
+  seq: 148
+  fields:
+    cmd_seq: 20
+    radio: 1
+    rssi_dbm: -101
+- dir: host_to_coproc
+  host_ms: 6501
+  hex: 071501a576
+  msg_type: get_rssi
+  seq: 21
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 6501
+  hex: 849515018c49cc
+  msg_type: rssi
+  seq: 149
+  fields:
+    cmd_seq: 21
+    radio: 1
+    rssi_dbm: -116
+- dir: host_to_coproc
+  host_ms: 6503
+  hex: 061601f01fcb33093000ab0e094013fdaf3c4077fcef055193a7eeae
+  msg_type: tx
+  seq: 22
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    then_rx: true
+    preamble_bytes: 48
+    cca_threshold_dbm: -85
+    payload: 094013fdaf3c4077fcef055193a7
+- dir: coproc_to_host
+  host_ms: 6519
+  hex: 839616016402ad3e4837ad3e0000000019e5
+  msg_type: tx_done
+  seq: 150
+  fields:
+    cmd_seq: 22
+    radio: 1
+    t_main_start_us: 1051525732
+    t_main_end_us: 1051539272
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 6931
+  hex: 0417018c0a0000039071c033f01fcb3390dbd8330b87
+  msg_type: rx_scan
+  seq: 23
+  fields:
+    radio: 1
+    dwell_us: 2700
+    hold_us: 0
+    freqs_hz:
+    - 868250000
+    - 868950000
+    - 869850000
+- dir: host_to_coproc
+  host_ms: 6933
+  hex: 031801f01fcb33015fa5
+  msg_type: rx_on
+  seq: 24
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    force: true
+- dir: host_to_coproc
+  host_ms: 6934
+  hex: 07190105df
+  msg_type: get_rssi
+  seq: 25
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 6934
+  hex: 8297173f89
+  msg_type: ack
+  seq: 151
+  fields:
+    cmd_seq: 23
+- dir: coproc_to_host
+  host_ms: 6934
+  hex: 82981800f2
+  msg_type: ack
+  seq: 152
+  fields:
+    cmd_seq: 24
+- dir: coproc_to_host
+  host_ms: 6934
+  hex: 84991901978c50
+  msg_type: rssi
+  seq: 153
+  fields:
+    cmd_seq: 25
+    radio: 1
+    rssi_dbm: -105
+- dir: host_to_coproc
+  host_ms: 6936
+  hex: 071a016df5
+  msg_type: get_rssi
+  seq: 26
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 6936
+  hex: 849a1a0197259a
+  msg_type: rssi
+  seq: 154
+  fields:
+    cmd_seq: 26
+    radio: 1
+    rssi_dbm: -105
+- dir: host_to_coproc
+  host_ms: 6938
+  hex: 071b01b5ec
+  msg_type: get_rssi
+  seq: 27
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 6938
+  hex: 849b1b0198b524
+  msg_type: rssi
+  seq: 155
+  fields:
+    cmd_seq: 27
+    radio: 1
+    rssi_dbm: -104
+- dir: host_to_coproc
+  host_ms: 6940
+  hex: 071c01bda1
+  msg_type: get_rssi
+  seq: 28
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 6940
+  hex: 849c1c01a05a42
+  msg_type: rssi
+  seq: 156
+  fields:
+    cmd_seq: 28
+    radio: 1
+    rssi_dbm: -96
+- dir: host_to_coproc
+  host_ms: 6942
+  hex: 061d01f01fcb33093000ab12694013fdaf3c4077fcef60581004010057ff083d
+  msg_type: tx
+  seq: 29
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    then_rx: true
+    preamble_bytes: 48
+    cca_threshold_dbm: -85
+    payload: 694013fdaf3c4077fcef60581004010057ff
+- dir: coproc_to_host
+  host_ms: 6959
+  hex: 839d1d0174b5b33e99edb33e0000000048f5
+  msg_type: tx_done
+  seq: 157
+  fields:
+    cmd_seq: 29
+    radio: 1
+    t_main_start_us: 1051964788
+    t_main_end_us: 1051979161
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 7168
+  hex: 031e0190dbd83301e57f
+  msg_type: rx_on
+  seq: 30
+  fields:
+    radio: 1
+    freq_hz: 869850000
+    force: true
+- dir: host_to_coproc
+  host_ms: 7169
+  hex: 071f01d58b
+  msg_type: get_rssi
+  seq: 31
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7169
+  hex: 829e1ee6c3
+  msg_type: ack
+  seq: 158
+  fields:
+    cmd_seq: 30
+- dir: coproc_to_host
+  host_ms: 7170
+  hex: 849f1f0197cfcd
+  msg_type: rssi
+  seq: 159
+  fields:
+    cmd_seq: 31
+    radio: 1
+    rssi_dbm: -105
+- dir: host_to_coproc
+  host_ms: 7172
+  hex: 072001bfbe
+  msg_type: get_rssi
+  seq: 32
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7172
+  hex: 84a020019a4824
+  msg_type: rssi
+  seq: 160
+  fields:
+    cmd_seq: 32
+    radio: 1
+    rssi_dbm: -102
+- dir: host_to_coproc
+  host_ms: 7174
+  hex: 07210167a7
+  msg_type: get_rssi
+  seq: 33
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7174
+  hex: 84a1210191fcdc
+  msg_type: rssi
+  seq: 161
+  fields:
+    cmd_seq: 33
+    radio: 1
+    rssi_dbm: -111
+- dir: host_to_coproc
+  host_ms: 7176
+  hex: 0722010f8d
+  msg_type: get_rssi
+  seq: 34
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7176
+  hex: 84a2220194f841
+  msg_type: rssi
+  seq: 162
+  fields:
+    cmd_seq: 34
+    radio: 1
+    rssi_dbm: -108
+- dir: host_to_coproc
+  host_ms: 7178
+  hex: 06230190dbd833093000ab12694013fdaf3c4077fcef60581004010057ffc4f3
+  msg_type: tx
+  seq: 35
+  fields:
+    radio: 1
+    freq_hz: 869850000
+    then_rx: true
+    preamble_bytes: 48
+    cca_threshold_dbm: -85
+    payload: 694013fdaf3c4077fcef60581004010057ff
+- dir: coproc_to_host
+  host_ms: 7195
+  hex: 83a32301364fb73e5b87b73e0000000090a7
+  msg_type: tx_done
+  seq: 163
+  fields:
+    cmd_seq: 35
+    radio: 1
+    t_main_start_us: 1052200758
+    t_main_end_us: 1052215131
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 7405
+  hex: 0324019071c033013c7d
+  msg_type: rx_on
+  seq: 36
+  fields:
+    radio: 1
+    freq_hz: 868250000
+    force: true
+- dir: host_to_coproc
+  host_ms: 7406
+  hex: 07250107c0
+  msg_type: get_rssi
+  seq: 37
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7406
+  hex: 82a424ed16
+  msg_type: ack
+  seq: 164
+  fields:
+    cmd_seq: 36
+- dir: coproc_to_host
+  host_ms: 7407
+  hex: 84a5250198b050
+  msg_type: rssi
+  seq: 165
+  fields:
+    cmd_seq: 37
+    radio: 1
+    rssi_dbm: -104
+- dir: host_to_coproc
+  host_ms: 7409
+  hex: 0726016fea
+  msg_type: get_rssi
+  seq: 38
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7409
+  hex: 84a62601905116
+  msg_type: rssi
+  seq: 166
+  fields:
+    cmd_seq: 38
+    radio: 1
+    rssi_dbm: -112
+- dir: host_to_coproc
+  host_ms: 7411
+  hex: 072701b7f3
+  msg_type: get_rssi
+  seq: 39
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7411
+  hex: 84a7270199f7cd
+  msg_type: rssi
+  seq: 167
+  fields:
+    cmd_seq: 39
+    radio: 1
+    rssi_dbm: -103
+- dir: host_to_coproc
+  host_ms: 7413
+  hex: 0728017f70
+  msg_type: get_rssi
+  seq: 40
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7413
+  hex: 84a8280193939a
+  msg_type: rssi
+  seq: 168
+  fields:
+    cmd_seq: 40
+    radio: 1
+    rssi_dbm: -109
+- dir: host_to_coproc
+  host_ms: 7415
+  hex: 0629019071c033093000ab12694013fdaf3c4077fcef60581004010057ffcbb1
+  msg_type: tx
+  seq: 41
+  fields:
+    radio: 1
+    freq_hz: 868250000
+    then_rx: true
+    preamble_bytes: 48
+    cca_threshold_dbm: -85
+    payload: 694013fdaf3c4077fcef60581004010057ff
+- dir: coproc_to_host
+  host_ms: 7432
+  hex: 83a92901cfecba3ef424bb3e0000000064f7
+  msg_type: tx_done
+  seq: 169
+  fields:
+    cmd_seq: 41
+    radio: 1
+    t_main_start_us: 1052437711
+    t_main_end_us: 1052452084
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 7641
+  hex: 032a01f01fcb3301ae44
+  msg_type: rx_on
+  seq: 42
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    force: true
+- dir: host_to_coproc
+  host_ms: 7641
+  hex: 072b01175a
+  msg_type: get_rssi
+  seq: 43
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7642
+  hex: 82aa2a8365
+  msg_type: ack
+  seq: 170
+  fields:
+    cmd_seq: 42
+- dir: coproc_to_host
+  host_ms: 7642
+  hex: 84ab2b019afbcd
+  msg_type: rssi
+  seq: 171
+  fields:
+    cmd_seq: 43
+    radio: 1
+    rssi_dbm: -102
+- dir: host_to_coproc
+  host_ms: 7644
+  hex: 072c011f17
+  msg_type: get_rssi
+  seq: 44
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7644
+  hex: 84ac2c018de172
+  msg_type: rssi
+  seq: 172
+  fields:
+    cmd_seq: 44
+    radio: 1
+    rssi_dbm: -115
+- dir: host_to_coproc
+  host_ms: 7646
+  hex: 072d01c70e
+  msg_type: get_rssi
+  seq: 45
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7646
+  hex: 84ad2d019ab850
+  msg_type: rssi
+  seq: 173
+  fields:
+    cmd_seq: 45
+    radio: 1
+    rssi_dbm: -102
+- dir: host_to_coproc
+  host_ms: 7648
+  hex: 072e01af24
+  msg_type: get_rssi
+  seq: 46
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7648
+  hex: 84ae2e0193d007
+  msg_type: rssi
+  seq: 174
+  fields:
+    cmd_seq: 46
+    radio: 1
+    rssi_dbm: -109
+- dir: host_to_coproc
+  host_ms: 7650
+  hex: 062f01f01fcb33093000ab12694013fdaf3c4077fcef60581004010057ff5bf3
+  msg_type: tx
+  seq: 47
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    then_rx: true
+    preamble_bytes: 48
+    cca_threshold_dbm: -85
+    payload: 694013fdaf3c4077fcef60581004010057ff
+- dir: coproc_to_host
+  host_ms: 7667
+  hex: 83af2f01e982be3e0ebbbe3e00000000b8e0
+  msg_type: tx_done
+  seq: 175
+  fields:
+    cmd_seq: 47
+    radio: 1
+    t_main_start_us: 1052672745
+    t_main_end_us: 1052687118
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 7876
+  hex: 0330019071c0330183a7
+  msg_type: rx_on
+  seq: 48
+  fields:
+    radio: 1
+    freq_hz: 868250000
+    force: true
+- dir: host_to_coproc
+  host_ms: 7876
+  hex: 073101f632
+  msg_type: get_rssi
+  seq: 49
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7877
+  hex: 82b030b9b2
+  msg_type: ack
+  seq: 176
+  fields:
+    cmd_seq: 48
+- dir: coproc_to_host
+  host_ms: 7877
+  hex: 84b131019677ee
+  msg_type: rssi
+  seq: 177
+  fields:
+    cmd_seq: 49
+    radio: 1
+    rssi_dbm: -106
+- dir: host_to_coproc
+  host_ms: 7879
+  hex: 0732019e18
+  msg_type: get_rssi
+  seq: 50
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7879
+  hex: 84b232018c059b
+  msg_type: rssi
+  seq: 178
+  fields:
+    cmd_seq: 50
+    radio: 1
+    rssi_dbm: -116
+- dir: host_to_coproc
+  host_ms: 7881
+  hex: '0733014601'
+  msg_type: get_rssi
+  seq: 51
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7881
+  hex: 84b3330196b962
+  msg_type: rssi
+  seq: 179
+  fields:
+    cmd_seq: 51
+    radio: 1
+    rssi_dbm: -106
+- dir: host_to_coproc
+  host_ms: 7883
+  hex: 0734014e4c
+  msg_type: get_rssi
+  seq: 52
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 7883
+  hex: 84b43401996a41
+  msg_type: rssi
+  seq: 180
+  fields:
+    cmd_seq: 52
+    radio: 1
+    rssi_dbm: -103
+- dir: host_to_coproc
+  host_ms: 7885
+  hex: 0635019071c033093000ab12694013fdaf3c4077fcef60581004010057ff2c57
+  msg_type: tx
+  seq: 53
+  fields:
+    radio: 1
+    freq_hz: 868250000
+    then_rx: true
+    preamble_bytes: 48
+    cca_threshold_dbm: -85
+    payload: 694013fdaf3c4077fcef60581004010057ff
+- dir: coproc_to_host
+  host_ms: 7902
+  hex: 83b53501ce18c23ef350c23e0000000064b5
+  msg_type: tx_done
+  seq: 181
+  fields:
+    cmd_seq: 53
+    radio: 1
+    t_main_start_us: 1052907726
+    t_main_end_us: 1052922099
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 8111
+  hex: 03360190dbd833018ac2
+  msg_type: rx_on
+  seq: 54
+  fields:
+    radio: 1
+    freq_hz: 869850000
+    force: true
+- dir: host_to_coproc
+  host_ms: 8111
+  hex: '0737012666'
+  msg_type: get_rssi
+  seq: 55
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8112
+  hex: 82b6365f83
+  msg_type: ack
+  seq: 182
+  fields:
+    cmd_seq: 54
+- dir: coproc_to_host
+  host_ms: 8112
+  hex: 84b737018efdef
+  msg_type: rssi
+  seq: 183
+  fields:
+    cmd_seq: 55
+    radio: 1
+    rssi_dbm: -114
+- dir: host_to_coproc
+  host_ms: 8115
+  hex: 073801eee5
+  msg_type: get_rssi
+  seq: 56
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8115
+  hex: 84b838018d5825
+  msg_type: rssi
+  seq: 184
+  fields:
+    cmd_seq: 56
+    radio: 1
+    rssi_dbm: -115
+- dir: host_to_coproc
+  host_ms: 8117
+  hex: 07390136fc
+  msg_type: get_rssi
+  seq: 57
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8118
+  hex: 84b93901947fee
+  msg_type: rssi
+  seq: 185
+  fields:
+    cmd_seq: 57
+    radio: 1
+    rssi_dbm: -108
+- dir: host_to_coproc
+  host_ms: 8120
+  hex: 073a015ed6
+  msg_type: get_rssi
+  seq: 58
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8120
+  hex: 84ba3a019aa8cd
+  msg_type: rssi
+  seq: 186
+  fields:
+    cmd_seq: 58
+    radio: 1
+    rssi_dbm: -102
+- dir: host_to_coproc
+  host_ms: 8122
+  hex: 063b0190dbd833093000ab12694013fdaf3c4077fcef60581004010057ffd4e9
+  msg_type: tx
+  seq: 59
+  fields:
+    radio: 1
+    freq_hz: 869850000
+    then_rx: true
+    preamble_bytes: 48
+    cca_threshold_dbm: -85
+    payload: 694013fdaf3c4077fcef60581004010057ff
+- dir: coproc_to_host
+  host_ms: 8139
+  hex: 83bb3b01a2b6c53ec6eec53e000000004883
+  msg_type: tx_done
+  seq: 187
+  fields:
+    cmd_seq: 59
+    radio: 1
+    t_main_start_us: 1053144738
+    t_main_end_us: 1053159110
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 8349
+  hex: 033c019071c033011916
+  msg_type: rx_on
+  seq: 60
+  fields:
+    radio: 1
+    freq_hz: 868250000
+    force: true
+- dir: host_to_coproc
+  host_ms: 8350
+  hex: 073d01569b
+  msg_type: get_rssi
+  seq: 61
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8350
+  hex: 82bc3c75d1
+  msg_type: ack
+  seq: 188
+  fields:
+    cmd_seq: 60
+- dir: coproc_to_host
+  host_ms: 8351
+  hex: 84bd3d0190d6b9
+  msg_type: rssi
+  seq: 189
+  fields:
+    cmd_seq: 61
+    radio: 1
+    rssi_dbm: -112
+- dir: host_to_coproc
+  host_ms: 8353
+  hex: 073e013eb1
+  msg_type: get_rssi
+  seq: 62
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8354
+  hex: 84be3e01964916
+  msg_type: rssi
+  seq: 190
+  fields:
+    cmd_seq: 62
+    radio: 1
+    rssi_dbm: -106
+- dir: host_to_coproc
+  host_ms: 8356
+  hex: 073f01e6a8
+  msg_type: get_rssi
+  seq: 63
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8356
+  hex: 84bf3f019a429a
+  msg_type: rssi
+  seq: 191
+  fields:
+    cmd_seq: 63
+    radio: 1
+    rssi_dbm: -102
+- dir: host_to_coproc
+  host_ms: 8358
+  hex: 074001eadb
+  msg_type: get_rssi
+  seq: 64
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8358
+  hex: 84c04001913206
+  msg_type: rssi
+  seq: 192
+  fields:
+    cmd_seq: 64
+    radio: 1
+    rssi_dbm: -111
+- dir: host_to_coproc
+  host_ms: 8360
+  hex: 0641019071c033093000ab12694013fdaf3c4077fcef60581004010057ff7428
+  msg_type: tx
+  seq: 65
+  fields:
+    radio: 1
+    freq_hz: 868250000
+    then_rx: true
+    preamble_bytes: 48
+    cca_threshold_dbm: -85
+    payload: 694013fdaf3c4077fcef60581004010057ff
+- dir: coproc_to_host
+  host_ms: 8377
+  hex: 83c14101a158c93ec690c93e00000000da18
+  msg_type: tx_done
+  seq: 193
+  fields:
+    cmd_seq: 65
+    radio: 1
+    t_main_start_us: 1053382817
+    t_main_end_us: 1053397190
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 8586
+  hex: 03420190dbd83301b0bc
+  msg_type: rx_on
+  seq: 66
+  fields:
+    radio: 1
+    freq_hz: 869850000
+    force: true
+- dir: host_to_coproc
+  host_ms: 8586
+  hex: 07430182f1
+  msg_type: get_rssi
+  seq: 67
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8587
+  hex: 82c2425821
+  msg_type: ack
+  seq: 194
+  fields:
+    cmd_seq: 66
+- dir: coproc_to_host
+  host_ms: 8587
+  hex: 84c343019012dd
+  msg_type: rssi
+  seq: 195
+  fields:
+    cmd_seq: 67
+    radio: 1
+    rssi_dbm: -112
+- dir: host_to_coproc
+  host_ms: 8589
+  hex: 0744018abc
+  msg_type: get_rssi
+  seq: 68
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8589
+  hex: 84c444019be5b8
+  msg_type: rssi
+  seq: 196
+  fields:
+    cmd_seq: 68
+    radio: 1
+    rssi_dbm: -101
+- dir: host_to_coproc
+  host_ms: 8591
+  hex: 07450152a5
+  msg_type: get_rssi
+  seq: 69
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8591
+  hex: 84c5450197ee34
+  msg_type: rssi
+  seq: 197
+  fields:
+    cmd_seq: 69
+    radio: 1
+    rssi_dbm: -105
+- dir: host_to_coproc
+  host_ms: 8593
+  hex: 0746013a8f
+  msg_type: get_rssi
+  seq: 70
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8593
+  hex: 84c6460192eaa9
+  msg_type: rssi
+  seq: 198
+  fields:
+    cmd_seq: 70
+    radio: 1
+    rssi_dbm: -110
+- dir: host_to_coproc
+  host_ms: 8595
+  hex: 06470190dbd833093000ab12694013fdaf3c4077fcef60581004010057ff7367
+  msg_type: tx
+  seq: 71
+  fields:
+    radio: 1
+    freq_hz: 869850000
+    then_rx: true
+    preamble_bytes: 48
+    cca_threshold_dbm: -85
+    payload: 694013fdaf3c4077fcef60581004010057ff
+- dir: coproc_to_host
+  host_ms: 8612
+  hex: 83c747014feecc3e7426cd3e00000000402c
+  msg_type: tx_done
+  seq: 199
+  fields:
+    cmd_seq: 71
+    radio: 1
+    t_main_start_us: 1053617743
+    t_main_end_us: 1053632116
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 8821
+  hex: 0348019071c033012368
+  msg_type: rx_on
+  seq: 72
+  fields:
+    radio: 1
+    freq_hz: 868250000
+    force: true
+- dir: host_to_coproc
+  host_ms: 8821
+  hex: 074901f20c
+  msg_type: get_rssi
+  seq: 73
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8821
+  hex: 82c8487273
+  msg_type: ack
+  seq: 200
+  fields:
+    cmd_seq: 72
+- dir: coproc_to_host
+  host_ms: 8822
+  hex: 84c94901935d40
+  msg_type: rssi
+  seq: 201
+  fields:
+    cmd_seq: 73
+    radio: 1
+    rssi_dbm: -109
+- dir: host_to_coproc
+  host_ms: 8824
+  hex: 074a019a26
+  msg_type: get_rssi
+  seq: 74
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8825
+  hex: 84ca4a01927d9b
+  msg_type: rssi
+  seq: 202
+  fields:
+    cmd_seq: 74
+    radio: 1
+    rssi_dbm: -110
+- dir: host_to_coproc
+  host_ms: 8827
+  hex: 074b01423f
+  msg_type: get_rssi
+  seq: 75
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8827
+  hex: 84cb4b018d6c35
+  msg_type: rssi
+  seq: 203
+  fields:
+    cmd_seq: 75
+    radio: 1
+    rssi_dbm: -115
+- dir: host_to_coproc
+  host_ms: 8829
+  hex: 074c014a72
+  msg_type: get_rssi
+  seq: 76
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 8829
+  hex: 84cc4c01923e06
+  msg_type: rssi
+  seq: 204
+  fields:
+    cmd_seq: 76
+    radio: 1
+    rssi_dbm: -110
+- dir: host_to_coproc
+  host_ms: 8831
+  hex: 064d019071c033093000ab12694013fdaf3c4077fcef60581004010057ff7c25
+  msg_type: tx
+  seq: 77
+  fields:
+    radio: 1
+    freq_hz: 868250000
+    then_rx: true
+    preamble_bytes: 48
+    cca_threshold_dbm: -85
+    payload: 694013fdaf3c4077fcef60581004010057ff
+- dir: coproc_to_host
+  host_ms: 8848
+  hex: 83cd4d010488d03e29c0d03e00000000c27d
+  msg_type: tx_done
+  seq: 205
+  fields:
+    cmd_seq: 77
+    radio: 1
+    t_main_start_us: 1053853700
+    t_main_end_us: 1053868073
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 9266
+  hex: 044e018c0a0000039071c033f01fcb3390dbd833722a
+  msg_type: rx_scan
+  seq: 78
+  fields:
+    radio: 1
+    dwell_us: 2700
+    hold_us: 0
+    freqs_hz:
+    - 868250000
+    - 868950000
+    - 869850000
+- dir: coproc_to_host
+  host_ms: 9293
+  hex: 82ce4e9442
+  msg_type: ack
+  seq: 206
+  fields:
+    cmd_seq: 78
+- dir: host_to_coproc
+  host_ms: 9295
+  hex: 034f01f01fcb33018810
+  msg_type: rx_on
+  seq: 79
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    force: true
+- dir: host_to_coproc
+  host_ms: 9296
+  hex: 0750017b4e
+  msg_type: get_rssi
+  seq: 80
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 9296
+  hex: 82cf4fc54a
+  msg_type: ack
+  seq: 207
+  fields:
+    cmd_seq: 79
+- dir: coproc_to_host
+  host_ms: 9297
+  hex: 84d050018ff9b9
+  msg_type: rssi
+  seq: 208
+  fields:
+    cmd_seq: 80
+    radio: 1
+    rssi_dbm: -113
+- dir: host_to_coproc
+  host_ms: 9299
+  hex: 075101a357
+  msg_type: get_rssi
+  seq: 81
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 9299
+  hex: 84d1510196de72
+  msg_type: rssi
+  seq: 209
+  fields:
+    cmd_seq: 81
+    radio: 1
+    rssi_dbm: -106
+- dir: host_to_coproc
+  host_ms: 9301
+  hex: 075201cb7d
+  msg_type: get_rssi
+  seq: 82
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 9301
+  hex: 84d25201998040
+  msg_type: rssi
+  seq: 210
+  fields:
+    cmd_seq: 82
+    radio: 1
+    rssi_dbm: -103
+- dir: host_to_coproc
+  host_ms: 9303
+  hex: '0753011364'
+  msg_type: get_rssi
+  seq: 83
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 9303
+  hex: 84d353019234b8
+  msg_type: rssi
+  seq: 211
+  fields:
+    cmd_seq: 83
+    radio: 1
+    rssi_dbm: -110
+- dir: host_to_coproc
+  host_ms: 9305
+  hex: 065401f01fcb33099009ab0e094093fdaf3a4077fcef054111970b48
+  msg_type: tx
+  seq: 84
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    then_rx: true
+    preamble_bytes: 2448
+    cca_threshold_dbm: -85
+    payload: 094093fdaf3a4077fcef05411197
+- dir: coproc_to_host
+  host_ms: 9821
+  hex: 83d4540172c3d73e7999df3e00000000fa94
+  msg_type: tx_done
+  seq: 212
+  fields:
+    cmd_seq: 84
+    radio: 1
+    t_main_start_us: 1054327666
+    t_main_end_us: 1054841209
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 10481
+  hex: 035501f01fcb3301164c
+  msg_type: rx_on
+  seq: 85
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    force: true
+- dir: host_to_coproc
+  host_ms: 10482
+  hex: 075601ab1a
+  msg_type: get_rssi
+  seq: 86
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 10482
+  hex: 82d555ff9d
+  msg_type: ack
+  seq: 213
+  fields:
+    cmd_seq: 85
+- dir: coproc_to_host
+  host_ms: 10482
+  hex: 84d65601990d51
+  msg_type: rssi
+  seq: 214
+  fields:
+    cmd_seq: 86
+    radio: 1
+    rssi_dbm: -103
+- dir: host_to_coproc
+  host_ms: 10485
+  hex: '0757017303'
+  msg_type: get_rssi
+  seq: 87
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 10485
+  hex: 84d75701948fcc
+  msg_type: rssi
+  seq: 215
+  fields:
+    cmd_seq: 87
+    radio: 1
+    rssi_dbm: -108
+- dir: host_to_coproc
+  host_ms: 10487
+  hex: 075801bb80
+  msg_type: get_rssi
+  seq: 88
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 10487
+  hex: 84d85801928751
+  msg_type: rssi
+  seq: 216
+  fields:
+    cmd_seq: 88
+    radio: 1
+    rssi_dbm: -110
+- dir: host_to_coproc
+  host_ms: 10489
+  hex: 0759016399
+  msg_type: get_rssi
+  seq: 89
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 10489
+  hex: 84d959018f84dc
+  msg_type: rssi
+  seq: 217
+  fields:
+    cmd_seq: 89
+    radio: 1
+    rssi_dbm: -113
+- dir: host_to_coproc
+  host_ms: 10491
+  hex: 065a01f01fcb33099009ab0e094093fdaf3a4077fcef05411197c972
+  msg_type: tx
+  seq: 90
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    then_rx: true
+    preamble_bytes: 2448
+    cca_threshold_dbm: -85
+    payload: 094093fdaf3a4077fcef05411197
+- dir: coproc_to_host
+  host_ms: 11007
+  hex: 83da5a0129dce93e30b2f13e00000000f5a1
+  msg_type: tx_done
+  seq: 218
+  fields:
+    cmd_seq: 90
+    radio: 1
+    t_main_start_us: 1055513641
+    t_main_end_us: 1056027184
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 11668
+  hex: 035b01f01fcb330137ca
+  msg_type: rx_on
+  seq: 91
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    force: true
+- dir: host_to_coproc
+  host_ms: 11668
+  hex: 075c01dbe7
+  msg_type: get_rssi
+  seq: 92
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 11668
+  hex: 82db5b91ee
+  msg_type: ack
+  seq: 219
+  fields:
+    cmd_seq: 91
+- dir: coproc_to_host
+  host_ms: 11669
+  hex: 84dc5c019a42cc
+  msg_type: rssi
+  seq: 220
+  fields:
+    cmd_seq: 92
+    radio: 1
+    rssi_dbm: -102
+- dir: host_to_coproc
+  host_ms: 11671
+  hex: 075d0103fe
+  msg_type: get_rssi
+  seq: 93
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 11671
+  hex: 84dd5d01964940
+  msg_type: rssi
+  seq: 221
+  fields:
+    cmd_seq: 93
+    radio: 1
+    rssi_dbm: -106
+- dir: host_to_coproc
+  host_ms: 11673
+  hex: 075e016bd4
+  msg_type: get_rssi
+  seq: 94
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 11673
+  hex: 84de5e018fa007
+  msg_type: rssi
+  seq: 222
+  fields:
+    cmd_seq: 94
+    radio: 1
+    rssi_dbm: -113
+- dir: host_to_coproc
+  host_ms: 11675
+  hex: 075f01b3cd
+  msg_type: get_rssi
+  seq: 95
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 11675
+  hex: 84df5f019687cc
+  msg_type: rssi
+  seq: 223
+  fields:
+    cmd_seq: 95
+    radio: 1
+    rssi_dbm: -106
+- dir: host_to_coproc
+  host_ms: 11677
+  hex: 066001f01fcb33099009ab0e094093fdaf3a4077fcef054111973791
+  msg_type: tx
+  seq: 96
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    then_rx: true
+    preamble_bytes: 2448
+    cca_threshold_dbm: -85
+    payload: 094093fdaf3a4077fcef05411197
+- dir: coproc_to_host
+  host_ms: 12193
+  hex: 83e06001a3f4fb3eaaca033f00000000c226
+  msg_type: tx_done
+  seq: 224
+  fields:
+    cmd_seq: 96
+    radio: 1
+    t_main_start_us: 1056699555
+    t_main_end_us: 1057213098
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 12606
+  hex: 0461018c0a0000039071c033f01fcb3390dbd833a088
+  msg_type: rx_scan
+  seq: 97
+  fields:
+    radio: 1
+    dwell_us: 2700
+    hold_us: 0
+    freqs_hz:
+    - 868250000
+    - 868950000
+    - 869850000
+- dir: coproc_to_host
+  host_ms: 12642
+  hex: 82e1619a3b
+  msg_type: ack
+  seq: 225
+  fields:
+    cmd_seq: 97
+- dir: host_to_coproc
+  host_ms: 12646
+  hex: 036201f01fcb3301445d
+  msg_type: rx_on
+  seq: 98
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    force: true
+- dir: host_to_coproc
+  host_ms: 12647
+  hex: 076301b1d2
+  msg_type: get_rssi
+  seq: 99
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 12647
+  hex: 82e2626923
+  msg_type: ack
+  seq: 226
+  fields:
+    cmd_seq: 98
+- dir: coproc_to_host
+  host_ms: 12648
+  hex: 84e363018f0cb9
+  msg_type: rssi
+  seq: 227
+  fields:
+    cmd_seq: 99
+    radio: 1
+    rssi_dbm: -113
+- dir: host_to_coproc
+  host_ms: 12650
+  hex: 076401b99f
+  msg_type: get_rssi
+  seq: 100
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 12650
+  hex: 84e46401905e8a
+  msg_type: rssi
+  seq: 228
+  fields:
+    cmd_seq: 100
+    radio: 1
+    rssi_dbm: -112
+- dir: host_to_coproc
+  host_ms: 12652
+  hex: 0765016186
+  msg_type: get_rssi
+  seq: 101
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 12652
+  hex: 84e5650193a2fe
+  msg_type: rssi
+  seq: 229
+  fields:
+    cmd_seq: 101
+    radio: 1
+    rssi_dbm: -109
+- dir: host_to_coproc
+  host_ms: 12654
+  hex: 07660109ac
+  msg_type: get_rssi
+  seq: 102
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 12654
+  hex: 84e66601909006
+  msg_type: rssi
+  seq: 230
+  fields:
+    cmd_seq: 102
+    radio: 1
+    rssi_dbm: -112
+- dir: host_to_coproc
+  host_ms: 12656
+  hex: 066701f01fcb33093000ab12694093fdaf3a4077fcef60581004012049ff6a80
+  msg_type: tx
+  seq: 103
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    then_rx: true
+    preamble_bytes: 48
+    cca_threshold_dbm: -85
+    payload: 694093fdaf3a4077fcef60581004012049ff
+- dir: coproc_to_host
+  host_ms: 12673
+  hex: 83e7670172e50a3f971d0b3f000000000c42
+  msg_type: tx_done
+  seq: 231
+  fields:
+    cmd_seq: 103
+    radio: 1
+    t_main_start_us: 1057678706
+    t_main_end_us: 1057693079
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 12785
+  hex: 036801f01fcb330113b4
+  msg_type: rx_on
+  seq: 104
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    force: true
+- dir: host_to_coproc
+  host_ms: 12785
+  hex: 076901c12f
+  msg_type: get_rssi
+  seq: 105
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 12786
+  hex: 82e8684371
+  msg_type: ack
+  seq: 232
+  fields:
+    cmd_seq: 104
+- dir: coproc_to_host
+  host_ms: 12786
+  hex: 84e9690190aefe
+  msg_type: rssi
+  seq: 233
+  fields:
+    cmd_seq: 105
+    radio: 1
+    rssi_dbm: -112
+- dir: host_to_coproc
+  host_ms: 12788
+  hex: 076a01a905
+  msg_type: get_rssi
+  seq: 106
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 12788
+  hex: 84ea6a01963151
+  msg_type: rssi
+  seq: 234
+  fields:
+    cmd_seq: 106
+    radio: 1
+    rssi_dbm: -106
+- dir: host_to_coproc
+  host_ms: 12790
+  hex: 076b01711c
+  msg_type: get_rssi
+  seq: 107
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 12790
+  hex: 84eb6b0191e963
+  msg_type: rssi
+  seq: 235
+  fields:
+    cmd_seq: 107
+    radio: 1
+    rssi_dbm: -111
+- dir: host_to_coproc
+  host_ms: 12792
+  hex: 076c017951
+  msg_type: get_rssi
+  seq: 108
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 12792
+  hex: 84ec6c0195e9fe
+  msg_type: rssi
+  seq: 236
+  fields:
+    cmd_seq: 108
+    radio: 1
+    rssi_dbm: -107
+- dir: host_to_coproc
+  host_ms: 12794
+  hex: 066d01f01fcb33099009ab12694093fdaf3a4077fcef60581004012049ffa896
+  msg_type: tx
+  seq: 109
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    then_rx: true
+    preamble_bytes: 2448
+    cca_threshold_dbm: -85
+    payload: 694093fdaf3a4077fcef60581004012049ff
+- dir: coproc_to_host
+  host_ms: 13311
+  hex: 83ed6d016b000d3fb3d9143f000000002388
+  msg_type: tx_done
+  seq: 237
+  fields:
+    cmd_seq: 109
+    radio: 1
+    t_main_start_us: 1057816683
+    t_main_end_us: 1058331059
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 13872
+  hex: 036e01f01fcb3301deec
+  msg_type: rx_on
+  seq: 110
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    force: true
+- dir: host_to_coproc
+  host_ms: 13872
+  hex: 076f01117b
+  msg_type: get_rssi
+  seq: 111
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 13873
+  hex: 82ee6ea540
+  msg_type: ack
+  seq: 238
+  fields:
+    cmd_seq: 110
+- dir: coproc_to_host
+  host_ms: 13873
+  hex: 84ef6f0196db06
+  msg_type: rssi
+  seq: 239
+  fields:
+    cmd_seq: 111
+    radio: 1
+    rssi_dbm: -106
+- dir: host_to_coproc
+  host_ms: 13875
+  hex: 077001486d
+  msg_type: get_rssi
+  seq: 112
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 13875
+  hex: 84f0700196d1b8
+  msg_type: rssi
+  seq: 240
+  fields:
+    cmd_seq: 112
+    radio: 1
+    rssi_dbm: -106
+- dir: host_to_coproc
+  host_ms: 13877
+  hex: 0771019074
+  msg_type: get_rssi
+  seq: 113
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 13877
+  hex: 84f1710196b6fe
+  msg_type: rssi
+  seq: 241
+  fields:
+    cmd_seq: 113
+    radio: 1
+    rssi_dbm: -106
+- dir: host_to_coproc
+  host_ms: 13879
+  hex: 077201f85e
+  msg_type: get_rssi
+  seq: 114
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 13879
+  hex: 84f2720193b263
+  msg_type: rssi
+  seq: 242
+  fields:
+    cmd_seq: 114
+    radio: 1
+    rssi_dbm: -109
+- dir: host_to_coproc
+  host_ms: 13881
+  hex: 067301f01fcb33099009ab12694093fdaf3a4077fcef60581004012049ff3c8a
+  msg_type: tx
+  seq: 115
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    then_rx: true
+    preamble_bytes: 2448
+    cca_threshold_dbm: -85
+    payload: 694093fdaf3a4077fcef60581004012049ff
+- dir: coproc_to_host
+  host_ms: 14398
+  hex: 83f3730122961d3f6b6f253f0000000095fb
+  msg_type: tx_done
+  seq: 243
+  fields:
+    cmd_seq: 115
+    radio: 1
+    t_main_start_us: 1058903586
+    t_main_end_us: 1059417963
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 14958
+  hex: 037401f01fcb330140b0
+  msg_type: rx_on
+  seq: 116
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    force: true
+- dir: host_to_coproc
+  host_ms: 14958
+  hex: 077501f013
+  msg_type: get_rssi
+  seq: 117
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 14959
+  hex: 82f4749f97
+  msg_type: ack
+  seq: 244
+  fields:
+    cmd_seq: 116
+- dir: coproc_to_host
+  host_ms: 14959
+  hex: 84f575019a5725
+  msg_type: rssi
+  seq: 245
+  fields:
+    cmd_seq: 117
+    radio: 1
+    rssi_dbm: -102
+- dir: host_to_coproc
+  host_ms: 14961
+  hex: 0776019839
+  msg_type: get_rssi
+  seq: 118
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 14961
+  hex: c0f6013b032e3ff01fcb3301eb98
+  msg_type: rx_start
+  seq: 246
+  fields:
+    radio: 1
+    t_us: 1059980091
+    freq_hz: 868950000
+    stage: preamble
+- dir: coproc_to_host
+  host_ms: 14961
+  hex: 84f776018cf286
+  msg_type: rssi
+  seq: 247
+  fields:
+    cmd_seq: 118
+    radio: 1
+    rssi_dbm: -116
+- dir: host_to_coproc
+  host_ms: 14963
+  hex: '0777014020'
+  msg_type: get_rssi
+  seq: 119
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 14963
+  hex: 84f877018ec54d
+  msg_type: rssi
+  seq: 248
+  fields:
+    cmd_seq: 119
+    radio: 1
+    rssi_dbm: -114
+- dir: host_to_coproc
+  host_ms: 14965
+  hex: 07780188a3
+  msg_type: get_rssi
+  seq: 120
+  fields:
+    radio: 1
+- dir: coproc_to_host
+  host_ms: 14965
+  hex: 84f9780189066f
+  msg_type: rssi
+  seq: 249
+  fields:
+    cmd_seq: 120
+    radio: 1
+    rssi_dbm: -119
+- dir: host_to_coproc
+  host_ms: 14967
+  hex: 067901f01fcb33099009ab12694093fdaf3a4077fcef60581004012049ffb081
+  msg_type: tx
+  seq: 121
+  fields:
+    radio: 1
+    freq_hz: 868950000
+    then_rx: true
+    preamble_bytes: 2448
+    cca_threshold_dbm: -85
+    payload: 694093fdaf3a4077fcef60581004012049ff
+- dir: coproc_to_host
+  host_ms: 14968
+  hex: c2fa017b232e3ff01fcb33032e0b
+  msg_type: rx_abort
+  seq: 250
+  fields:
+    radio: 1
+    t_us: 1059988347
+    freq_hz: 868950000
+    reason: tx_started
+- dir: coproc_to_host
+  host_ms: 15484
+  hex: 83fb7901b2282e3ffa01363f00000000833c
+  msg_type: tx_done
+  seq: 251
+  fields:
+    cmd_seq: 121
+    radio: 1
+    t_main_start_us: 1059989682
+    t_main_end_us: 1060504058
+    strobe_sent: 0
+    strobe_late: 0
+- dir: host_to_coproc
+  host_ms: 16048
+  hex: 047a018c0a0000039071c033f01fcb3390dbd8336ff3
+  msg_type: rx_scan
+  seq: 122
+  fields:
+    radio: 1
+    dwell_us: 2700
+    hold_us: 0
+    freqs_hz:
+    - 868250000
+    - 868950000
+    - 869850000
+- dir: coproc_to_host
+  host_ms: 16068
+  hex: 82fc7a21b0
+  msg_type: ack
+  seq: 252
+  fields:
+    cmd_seq: 122

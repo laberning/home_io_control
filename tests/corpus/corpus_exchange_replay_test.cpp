@@ -41,6 +41,7 @@
 
 #include "corpus_test_helpers.h"
 #include "decisions_attempts.h"
+#include "decisions_channel.h"
 #include "test_helpers.h"
 #include "timed_replay.h"
 #include "stubs/radio_test_common.h"
@@ -50,6 +51,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -81,6 +83,32 @@ const ReplayContext REPLAY_CONTEXTS[] = {
            decisions::scheduled_poll_read_kind(0, 0, /*settles_a_position=*/true));
      }},
 };
+
+/// A random source that makes the engine draw, for each request of a 868 MHz capture, the channel the capture's
+/// controller sent it on (ADR 0132: the hub draws a request's channel itself, leaving the previous attempt's). A band
+/// with one channel for the request (a wake-up) draws nothing, so it consumes no value.
+std::function<uint32_t()> request_channel_draws(const corpus::CorpusCapture &capture, const corpus::CorpusFrame &origin,
+                                                bool low_power) {
+  std::vector<uint32_t> draws;
+  uint32_t previous_freq = 0;
+  const ChannelSet channels = decisions::request_channels(low_power, IO_868_BAND, 0);
+  for (uint8_t i = 0; i < capture.frame_count; i++) {
+    const corpus::CorpusFrame &cf = capture.frames[i];
+    if (!cf.tx || cf.bytes[FRAME_CMD_OFFSET] != origin.bytes[FRAME_CMD_OFFSET])
+      continue;
+    if (channels.count() > 1) {
+      for (uint32_t value = 0; value < channels.count(); value++) {
+        if (decisions::request_channel(channels, previous_freq, value) == cf.freq_hz) {
+          draws.push_back(value);
+          break;
+        }
+      }
+    }
+    previous_freq = cf.freq_hz;
+  }
+  auto next = std::make_shared<size_t>(0);
+  return [draws, next]() -> uint32_t { return *next < draws.size() ? draws[(*next)++] : 0; };
+}
 
 std::string hex_of(const uint8_t *data, size_t len) {
   static constexpr char DIGITS[] = "0123456789ABCDEF";
@@ -174,6 +202,10 @@ TEST_P(CorpusExchangeReplay, EngineReproducesCapturedExchange) {
       radio->queue_rx(packet);
     }
   }
+
+  if (capture->phy != corpus::Phy::IO_2G4)
+    comp.exchange_engine_.set_random_source(
+        request_channel_draws(*capture, *origin_cf, (request.ctrl1 & CTRL1_LOW_POWER) != 0));
 
   IoFrame response{};
   const uint32_t tx_freq =

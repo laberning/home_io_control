@@ -1,0 +1,50 @@
+id: somfy_awning_statuspoll_at_rest_through_bridge
+description: >
+  Status poll (PRIVATE 0x03) of the awning at rest and fully retracted, sent by a hub whose 868 MHz radio is a Bridle co-processor. The awning answers the poll with a challenge;
+  the hub answers it (HMAC re-keyed to the corpus key at ingest) and the 23-byte PRIVATE_RESP follows, reporting execution state 5 and position raw 0x0000.
+  Own bench, ESP32-C3 hub with a XIAO nRF52840 + Wio-SX1262 as the 868 MHz radio (Bridle co-processor, sx1262). Timestamps are the co-processor's own clock,
+  the start of each burst on air. Frame bytes are the payloads the hub exchanged with the co-processor, so the 0x3C/0x3D bytes that the frame log masks are in them.
+source:
+  device: "Somfy Sunea IO awning motor"
+  captured_with: sx1262
+  firmware: "Home IO Control main 01cf8a31 with Kite 0.9.0-dev.3+gda0d5c2 (the sources of Kite 0.10.0)"
+  date: 2026-12-04
+  origin: own-hardware
+  issue: null
+key: corpus
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 868950000
+    hex: "4B 00 30 E1 F2 C0 FF EE 03 03 00 00"
+    crc: absent
+    note: "cmd=PRIVATE(0x03)"
+  - dir: rx
+    t_ms: 17
+    freq: 868950000
+    hex: "0E 00 C0 FF EE 30 E1 F2 3C 7F B0 86 82 59 9F"
+    crc: absent
+    note: "cmd=CHALLENGE_REQ(0x3C)"
+  - dir: tx
+    t_ms: 33
+    freq: 868950000
+    hex: "0E 20 30 E1 F2 C0 FF EE 3D C3 C0 9A 20 65 85"
+    crc: absent
+    note: "cmd=CHALLENGE_RESP(0x3D), HMAC re-keyed to the corpus key at ingest"
+  - dir: rx
+    t_ms: 44
+    freq: 868950000
+    hex: "96 00 C0 FF EE 30 E1 F2 04 05 00 00 00 00 00 00 00 C0 FF EE 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04); status byte 0x05, target and current position raw 0x0000"
+expect:
+  exchange:
+    kind: status_poll
+    outcome: success
+  frames:
+    - {cmd: 0x03, start: true, end: false, protocol: 2w}
+    - {cmd: 0x3C, start: false, end: false, protocol: 2w, classification: REQUIRE_AUTH}
+    - {cmd: 0x3D, start: false, end: false, protocol: 2w, hmac_valid: true}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w, classification: ACCEPT}
+  device:
+    reported_position: 0
