@@ -60,8 +60,8 @@ struct ScanResponder {
 /// found paired devices duty-cycle across all three channels independently of the hub, so a
 /// one-shot broadcast on CH2 alone misses whichever devices are elsewhere in their cycle right
 /// then. Retrying the same request on the other two channels gives every device up to three
-/// chances per pass to be listening when the hub transmits. CH2 first since it is the protocol's
-/// designated TX channel (see FREQ_CH2's doc comment) and therefore the most likely to catch a
+/// chances per pass to be listening when the hub transmits. CH2 first since it is the channel of
+/// one-way frames and low-power requests (see FREQ_CH2's doc comment) and therefore the most likely to catch a
 /// reply on the first attempt.
 ///
 /// This TX retry is a duty-cycle workaround, not a receive-side fix. The hub's listen path

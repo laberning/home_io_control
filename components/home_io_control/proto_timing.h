@@ -13,13 +13,14 @@ namespace home_io_control {
 // Physical Layer — Radio Parameters
 // ============================================================================
 
-/// The protocol uses 3 frequency channels in the 868 MHz ISM band.
-/// IO-Homecontrol uses 3 channels in the 868 MHz SRD band. In 1W (one-way) mode,
-/// only CH2 is used. In 2W (two-way) mode, the controller hops across all three
-/// channels every ~2.7ms when idle. Commands are sent on CH2; responses may arrive
-/// on any channel within the exchange wait window.
+/// IO-Homecontrol uses 3 channels in the 868 MHz SRD band. A one-way (1W) frame goes out on CH2
+/// only. In two-way (2W) mode the controller hops across all three channels every ~2.7ms when
+/// idle. An ordinary 2W request takes a free channel, a different one on every attempt; a request
+/// with the low-power flag stays on the band's wake-up channel (CH2). The wait for a unicast
+/// answer holds the channel the request went out on, while a broadcast's replies may arrive on
+/// any channel.
 static constexpr uint32_t FREQ_CH1 = 868250000;  ///< Channel 1: 868.25 MHz (2W only)
-static constexpr uint32_t FREQ_CH2 = 868950000;  ///< Channel 2: 868.95 MHz (1W and 2W, TX channel)
+static constexpr uint32_t FREQ_CH2 = 868950000;  ///< Channel 2: 868.95 MHz (1W and 2W; one-way and low-power)
 static constexpr uint32_t FREQ_CH3 = 869850000;  ///< Channel 3: 869.85 MHz (2W only)
 
 /// Length of one discovery answer slot. A discovery request opens a window of N such slots; the
@@ -272,9 +273,9 @@ static_assert(UNCONFIRMED_EXECUTE_RESEND_DELAY_MS >= EXCHANGE_RETRY_DELAY_MS,
 static constexpr uint32_t LOW_POWER_MAX_TRAVEL_MS = 120000;
 
 /// Tries for pairing's phase-3 SetConfig1 (0x6F). One: no device on record accepts it (a Somfy
-/// Izymo answers `FE 28`, a VELUX SSL solar roller shutter stays silent) and no real controller
-/// sends it, so a retry only adds 0.7–0.9 s of blocking and a frame of airtime to every pairing
-/// with a silent device. A challenged try still completes its 0x3C/0x3D round within the one try.
+/// Izymo answers `FE 28`, a VELUX SSL solar roller shutter stays silent), so a retry only adds 0.7–0.9 s of blocking
+/// and a frame of airtime to every pairing with a silent device. A challenged try still completes its 0x3C/0x3D round
+/// within the one try.
 static constexpr uint8_t PAIRING_SET_CONFIG1_MAX_TRIES = 1;
 
 /// Exchange tries for a status poll the scheduler owns that only looks at a device that is probably
