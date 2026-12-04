@@ -66,6 +66,14 @@ uint8_t encode_frame_with_crc(const uint8_t *frame, uint8_t frame_len, uint8_t *
 // SPI transport / identity tests (Step 2)
 // ============================================================================
 
+TEST(RadioLR1121, StatesItsMeasuredCostAroundATransmit) {
+  ScriptedSpi spi;
+  MockPin rst, irq, busy(false);
+  TestableRadioLR1121 radio(&spi, &rst, &irq, &busy, 17, TCXO_YAML_CODE_3_3V);
+  EXPECT_EQ(radio.channel_check_ms(), 14u);
+  EXPECT_EQ(radio.tx_setup_ms(), 7u);
+}
+
 TEST(RadioLR1121, GetVersionTransactionBytes) {
   ScriptedSpi spi;
   MockPin rst, irq, busy(false);

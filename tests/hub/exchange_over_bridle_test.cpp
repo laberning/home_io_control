@@ -520,9 +520,10 @@ TEST(ExchangeOverBridle, TheEstimateOfATryNeverFallsShortOfTheTimeTheTrainAndThe
 template<class Kind> void silent_read_ends_inside_its_budget() {
   Rig<Kind> rig;
   const IoFrame request = status_read();
-  // A budget that holds a few tries of this band: each costs its transmit time, the engine's overhead and the window.
+  // A budget that holds a few tries of this band: each costs its transmit time, the radio's cost around a transmit and
+  // the window.
   const uint32_t attempt_ms = rig.engine.tx_time_ms(request, FREQ_CH2, rig.engine.request_preamble_for(request)) +
-                              EXCHANGE_ATTEMPT_OVERHEAD_MS + rig.driver->band().start_reply_window_ms;
+                              rig.engine.attempt_cost().total_ms() + rig.driver->band().start_reply_window_ms;
   rig.tuning.exchange_total_budget_ms = 4 * attempt_ms;
   const decisions::AttemptPlan plan = rig.engine.plan_attempts(decisions::ReadKind::SETTLING, false, request, FREQ_CH2,
                                                                rig.engine.request_preamble_for(request));
@@ -542,6 +543,46 @@ TEST(ExchangeOverBridle, ASilentReadEndsInsideTheBudgetItsPlanWasCutTo) {
 }
 TEST(ExchangeOverBridle868, ASilentReadEndsInsideTheBudgetItsPlanWasCutTo) {
   silent_read_ends_inside_its_budget<OverBridle868>();
+}
+
+// A budget-bound plan to a silent mains target over a bridge whose readings are slow sends every attempt it plans. The
+// plan counts the radio's own channel check and setup (ADR 0149); the 10 ms it counted before is less than the check
+// alone takes here, so a plan cut to the same budget with it promises a last attempt the guard then refuses.
+template<class Kind, class StandIn> void a_budget_bound_plan_sends_every_planned_attempt() {
+  constexpr uint64_t SLOW_READING_US = 2000;  // the co-processor's time to read: a check of four readings is 12 ms
+  constexpr uint8_t PROMISED_BY_TEN_MS = 6;
+  const AttemptCost ten_ms{.channel_check_ms = 4, .setup_ms = 6};
+  Rig<Kind> rig;
+  static_cast<StandIn &>(*rig.radio).coprocessor().set_rssi_reply_delay_us(SLOW_READING_US);
+  const IoFrame request = status_read();
+  const uint16_t preamble = rig.engine.request_preamble_for(request);
+  const uint32_t tx_ms = rig.engine.tx_time_ms(request, FREQ_CH2, preamble);
+  const uint32_t window_ms = decisions::start_reply_window_ms(rig.tuning, rig.driver->band());
+  const uint32_t early_ms = std::min<uint32_t>(rig.tuning.exchange_early_response_wait_ms, window_ms);
+  // The smallest budget in which the 10 ms plan makes PROMISED_BY_TEN_MS attempts.
+  rig.tuning.exchange_total_budget_ms =
+      static_cast<uint16_t>((PROMISED_BY_TEN_MS - 1) * (tx_ms + 10 + early_ms) + tx_ms + 10 + window_ms + 1);
+  const decisions::AttemptPlan old_plan =
+      decisions::attempt_plan(decisions::ReadKind::SETTLING, false, rig.tuning, rig.driver->band(), tx_ms, ten_ms);
+  ASSERT_EQ(old_plan.max_attempts, PROMISED_BY_TEN_MS);
+  const decisions::AttemptPlan plan =
+      rig.engine.plan_attempts(decisions::ReadKind::SETTLING, false, request, FREQ_CH2, preamble);
+  ASSERT_GE(plan.max_attempts, 2);
+  ASSERT_LT(plan.max_attempts, old_plan.max_attempts) << "the radio's own cost is above 10 ms";
+
+  IoFrame response{};
+  EXPECT_EQ(
+      rig.engine.send_and_receive(request, response, FREQ_CH2, exchange_test::read_of(decisions::ReadKind::SETTLING)),
+      ExchangeOutcome::FAILED);
+  EXPECT_EQ(rig.radio->send_count(), plan.max_attempts) << "every planned attempt is sent";
+  EXPECT_LT(rig.radio->send_count(), old_plan.max_attempts) << "the 10 ms plan promised one the guard refuses";
+}
+
+TEST(ExchangeOverBridle868, ABudgetBoundPlanToASilentMainsTargetSendsEveryPlannedAttempt) {
+  a_budget_bound_plan_sends_every_planned_attempt<OverBridle868, BridleStandIn868>();
+}
+TEST(ExchangeOverBridle, ABudgetBoundPlanToASilentMainsTargetSendsEveryPlannedAttempt) {
+  a_budget_bound_plan_sends_every_planned_attempt<OverBridle, BridleStandIn>();
 }
 
 // The default wake-up (510 ms) keeps each try's air time on the 868 MHz bridge, the command's UART time on top.

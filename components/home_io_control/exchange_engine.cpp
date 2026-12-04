@@ -417,9 +417,10 @@ uint32_t ExchangeEngine::draw_request_channel_(const ChannelSet &channels, uint3
 
 uint32_t ExchangeEngine::final_reply_tail_ms_(const IoFrame &request, uint32_t freq) const {
   // The 0x3D answer is not built before the guard runs, so the request stands in for its size (a
-  // 0x3D is no longer than a request); the overhead covers the answer's channel check and SPI.
+  // 0x3D is no longer than a request). The answer is sent without a channel check, so only the
+  // setup around its transmit is counted.
   return this->tuning_->exchange_response_wait_ms +
-         this->tx_time_ms(request, freq, (*this->radio_ptr_)->response_preamble()) + EXCHANGE_ATTEMPT_OVERHEAD_MS;
+         this->tx_time_ms(request, freq, (*this->radio_ptr_)->response_preamble()) + (*this->radio_ptr_)->tx_setup_ms();
 }
 
 uint32_t ExchangeEngine::tx_time_ms(const IoFrame &frame, uint32_t freq, uint16_t preamble) const {
@@ -461,7 +462,8 @@ decisions::AttemptPlan ExchangeEngine::plan_attempts(decisions::ReadKind kind, b
                                                      uint32_t freq, uint16_t preamble, uint16_t last_window_ms,
                                                      bool with_short_lead) const {
   return decisions::attempt_plan(kind, low_power, *this->tuning_, this->band(),
-                                 this->tx_time_ms(request, freq, preamble), last_window_ms, with_short_lead);
+                                 this->tx_time_ms(request, freq, preamble), this->attempt_cost(), last_window_ms,
+                                 with_short_lead);
 }
 
 bool ExchangeEngine::begin_try_(uint8_t tries_started, uint32_t elapsed_ms, uint32_t gap_ms, uint32_t window_ms,
@@ -508,7 +510,7 @@ AttemptRunResult ExchangeEngine::run_attempts(const AttemptRun &run, const TryHa
 
 bool ExchangeEngine::try_fits_budget_(uint32_t elapsed_ms, uint32_t gap_ms, uint32_t tx_ms, uint32_t window_ms,
                                       uint32_t auth_tail_ms) const {
-  return decisions::attempt_fits(elapsed_ms, gap_ms, tx_ms, window_ms, auth_tail_ms,
+  return decisions::attempt_fits(elapsed_ms, gap_ms, tx_ms, this->attempt_cost(), window_ms, auth_tail_ms,
                                  this->tuning_->exchange_total_budget_ms);
 }
 
@@ -615,7 +617,7 @@ void log_auth_challenge(const IoFrame &request, const exchange::OutboundExchange
   ESP_LOGI(TAG,
            "Auth challenge try=%d wait_ms=%" PRIu32
            " req_cmd=0x%02X req_len=%u preamble=%u age_ms=%s answer_us=%" PRIu32,
-           ctx.try_index, ctx.first_response_ms - ctx.try_start_ms, request.cmd, request.data_len, ctx.request_preamble,
+           ctx.try_index, ctx.first_response_ms - ctx.tx_end_ms, request.cmd, request.data_len, ctx.request_preamble,
            age, ctx.answer_us);
   if (decisions::answer_is_late(ctx.answer_us, band)) {
     ESP_LOGW(TAG, "Auth challenge try=%d answered late: answer_us=%" PRIu32 " is above the band's %u ms", ctx.try_index,
@@ -715,8 +717,9 @@ ExchangeOutcome ExchangeEngine::send_and_receive(const IoFrame &request, IoFrame
       announce_resend = false;
     }
 
-    // Stamped after the retry gap, so a try's wait_ms and age_ms measure from its own transmit and
-    // not from the end of the previous try.
+    // Stamped after the retry gap, so a try's age_ms measures from its own attempt and not from the end
+    // of the previous try. wait_ms counts from the end of the transmission (tx_end_ms), which is where
+    // the reply windows open.
     context.try_start_ms = millis();
     context.request_preamble = this->try_preamble_(plan, preamble_plan, context.try_index);
     context.target_last_seen_ms = preamble_plan.last_seen_ms;
@@ -754,7 +757,7 @@ ExchangeOutcome ExchangeEngine::send_and_receive(const IoFrame &request, IoFrame
       char age[TRY_AGE_BUFFER_SIZE];
       format_try_age(context, age);
       ESP_LOGI(TAG, "Try %d answered: cmd=%s(0x%02X) wait_ms=%" PRIu32 " preamble=%u age_ms=%s", context.try_index,
-               command_name(request.cmd), request.cmd, context.first_response_ms - context.try_start_ms,
+               command_name(request.cmd), request.cmd, context.first_response_ms - context.tx_end_ms,
                context.request_preamble, age);
       response = context.rx;
       return ExchangeOutcome::SUCCESS_WITH_RESPONSE;
@@ -940,6 +943,8 @@ decisions::ChannelAccessStatus ExchangeEngine::transmit_request_(const IoFrame &
     sent.freq_hz = freq;
   }
   ctx.request_freq = sent.freq_hz;
+  // send_packet() returns when the transmission is over; the reply windows open here.
+  ctx.tx_end_ms = millis();
   if (sent.status == decisions::ChannelAccessStatus::CHANNEL_BUSY) {
     ctx.state = exchange::OutboundExchangeState::FAILED;
     this->record_debug("channel_busy", ctx.try_index, false);

@@ -227,6 +227,10 @@ class RadioBridle : public RadioDriver {
   /// True: the co-processor's radio returns to receive by itself after a transmission (`then_rx`).
   [[nodiscard]] bool has_fast_tx_rx_turnaround() const override { return true; }
   [[nodiscard]] uint32_t tx_air_time_us(uint8_t len, const RadioTxConfig &cfg) const override;
+  /// The profile's own bound: its readings go over the co-processor link.
+  [[nodiscard]] uint32_t channel_check_ms() const override { return this->phy_.channel_check_ms(); }
+  /// The profile's own bound: the setup includes the link traffic around the transmit.
+  [[nodiscard]] uint32_t tx_setup_ms() const override { return this->phy_.tx_setup_ms(); }
   [[nodiscard]] const char *chip_name() const override { return "bridle"; }
   void dump_debug() override;
 

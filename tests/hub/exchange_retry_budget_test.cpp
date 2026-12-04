@@ -394,14 +394,14 @@ TEST(Exchange, ATryThatWouldEndAtTheBudgetIsNotStarted) {
   // its transmission and overhead, its first-reply window and, the target having challenged, its
   // final-reply window with the 0x3D. That try does not start.
   // The tail is what a challenged try adds: the final-reply window, the 0x3D's air time (the request
-  // stands in for its size) and the overhead.
+  // stands in for its size) and the setup around its transmit (the answer gets no channel check).
   const TuningConfig defaults;
   MockRadio probe;
   const uint32_t answer_tx_ms =
       (io868_tx_air_time_us(probe.response_preamble(), len, SOFT_PHY_PREAMBLE_BITS_PER_BYTE) + 999) / 1000;
-  const uint32_t tail_ms = defaults.exchange_response_wait_ms + answer_tx_ms + EXCHANGE_ATTEMPT_OVERHEAD_MS;
+  const uint32_t tail_ms = defaults.exchange_response_wait_ms + answer_tx_ms + probe.tx_setup_ms();
   const auto edge =
-      static_cast<uint16_t>(third_check_ms + EXCHANGE_RETRY_DELAY_MS + tx_ms + EXCHANGE_ATTEMPT_OVERHEAD_MS +
+      static_cast<uint16_t>(third_check_ms + EXCHANGE_RETRY_DELAY_MS + tx_ms + probe.attempt_cost().total_ms() +
                             decisions::start_reply_window_ms(defaults, IO_868_BAND) + tail_ms);
   const char *stage = nullptr;
   EXPECT_EQ(run_challenged_status_poll(edge, nullptr, &stage), 4);

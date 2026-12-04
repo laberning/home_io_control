@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0075 -->
 
-**Status:** Accepted · **Recorded:** 2026-11
+**Status:** Accepted, amended by [ADR 0149](0149-an-attempt-costs-the-channel-check-and-the-setup-of-the-radio-in-use.md) (an attempt costs the channel check and the setup of the radio in use, not one 10 ms allowance) · **Recorded:** 2026-11
 
 Amends [ADR 0073](0073-a-read-plans-its-attempts-and-an-attempt-must-fit-the-budget-with-its-windows.md)
 (commands take the plan; every attempt costs a measured overhead; the early window),

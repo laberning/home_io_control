@@ -204,7 +204,7 @@ static constexpr uint8_t LOW_POWER_SETTLING_ATTEMPTS = 3;
 /// start frame 41 to 47 ms after it (issue #114), and a resting one does
 /// not answer it at all, so a longer wait is spent on silence. 100 ms is about twice the slowest of
 /// those answers, and keeps the cost of the lead (its transmission, this window and
-/// EXCHANGE_ATTEMPT_OVERHEAD_MS) near 0.12 s.
+/// the radio's AttemptCost) near 0.13 s.
 static constexpr uint16_t LOW_POWER_SHORT_LEAD_WINDOW_MS = 100;
 /// How long a read listens for a low-power receiver's reply after the end of its own transmission,
 /// on every attempt.
@@ -236,13 +236,23 @@ static constexpr uint16_t LOW_POWER_RESPONSE_WAIT_MS = 550;
 /// answer late still gets one full-length listen. Used by decisions::attempt_plan() for mains
 /// targets only (a low-power target keeps one window for every attempt).
 static constexpr uint16_t EXCHANGE_EARLY_RESPONSE_WAIT_MS = 200;
-/// Time an attempt costs beyond its transmission and its listen: the channel-busy check, the
-/// frequency hop and the SPI traffic around each transmit. Measured on the bench boards, one per
-/// radio the hub drives: a read to an address no device answers made attempts 422 ms apart where the
-/// transmit estimate and the 400 ms window add up to 412 ms. The budget guard and the attempt plan
-/// both add it to every attempt (decisions::attempt_fits()), so the plan promises exactly the
-/// attempts the guard admits.
-static constexpr uint32_t EXCHANGE_ATTEMPT_OVERHEAD_MS = 10;
+/// What one attempt of a request costs beyond its transmission and its listen, in two parts a radio
+/// states separately (RadioDriver::attempt_cost()). The budget guard and the attempt plan both add
+/// them to every attempt (decisions::attempt_fits()), so the plan promises exactly the attempts the
+/// guard admits. Both are upper bounds from the bench, rounded up to a whole millisecond (ADR 0149).
+struct AttemptCost {
+  /// The channel check before a request: the hub's own readings (CHANNEL_CHECK_READINGS minus the
+  /// radio's own last one) with their gaps. A frame that is sent without a check (the 0x3D answer to
+  /// a challenge) does not pay it.
+  uint32_t channel_check_ms{0};
+  /// Everything else the radio spends around the transmit: the frequency change, the bus or link
+  /// traffic and its own last reading before the first symbol. The transmit time of the frame itself
+  /// is not part of it.
+  uint32_t setup_ms{0};
+
+  /// What an attempt that starts with a channel check costs.
+  [[nodiscard]] constexpr uint32_t total_ms() const { return channel_check_ms + setup_ms; }
+};
 /// Re-sends allowed for a CMD_EXECUTE the target accepted without a closing reply, within the same
 /// exchange and its retry budget. One: a second silent try says the loss is not a one-off, and a
 /// third copy of a movement command would only lengthen the blocked loop. See
@@ -332,7 +342,8 @@ static constexpr uint32_t REMOTE_ACTIVITY_STATUS_POLL_DELAY_MS = 2000;
 ///
 /// So the attempt count is a maximum, not a promise: an attempt only starts if it can finish inside
 /// the budget. Elapsed time, plus the gap before the attempt, plus the radio's estimate of its
-/// transmit time (`RadioDriver::tx_air_time_us()`), plus the window it then listens, plus the final
+/// transmit time (`RadioDriver::tx_air_time_us()`), plus the radio's cost around a transmit (its channel check
+/// and setup, `RadioDriver::attempt_cost()`), plus the window it then listens, plus the final
 /// reply window when the target has already challenged in this exchange, must stay below the
 /// budget. Counting the window and the final wait keeps a slow listen from running an exchange past
 /// the ceiling; counting the transmission keeps a radio with a long wake-up from starting an

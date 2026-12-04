@@ -152,18 +152,19 @@ struct AttemptPlan {
 ///
 /// Both the engine's guard (ExchangeEngine::try_fits_budget_()) and the plan that counts attempts
 /// (attempts_that_fit()) use it, so a plan never promises an attempt the guard would refuse for a
-/// target that stays silent. The attempt's overhead (EXCHANGE_ATTEMPT_OVERHEAD_MS) is counted here
-/// and nowhere else.
+/// target that stays silent. The attempt's cost around its transmit (AttemptCost, both parts) is
+/// counted here and nowhere else.
 ///
 /// @param elapsed_ms   Time since the exchange began.
 /// @param gap_ms       Wait before the attempt is sent.
 /// @param tx_ms        The attempt's transmit time as the radio estimates it.
+/// @param cost         The radio's cost around a transmit (RadioDriver::attempt_cost()).
 /// @param window_ms    How long the attempt then listens for the first reply.
 /// @param auth_tail_ms The final-reply window a challenged attempt adds, 0 until the target has challenged.
 /// @param budget_ms    `exchange_total_budget_ms`.
-[[nodiscard]] inline bool attempt_fits(uint32_t elapsed_ms, uint32_t gap_ms, uint32_t tx_ms, uint32_t window_ms,
-                                       uint32_t auth_tail_ms, uint32_t budget_ms) {
-  return elapsed_ms + gap_ms + tx_ms + EXCHANGE_ATTEMPT_OVERHEAD_MS + window_ms + auth_tail_ms < budget_ms;
+[[nodiscard]] inline bool attempt_fits(uint32_t elapsed_ms, uint32_t gap_ms, uint32_t tx_ms, const AttemptCost &cost,
+                                       uint32_t window_ms, uint32_t auth_tail_ms, uint32_t budget_ms) {
+  return elapsed_ms + gap_ms + tx_ms + cost.total_ms() + window_ms + auth_tail_ms < budget_ms;
 }
 
 /// @brief Whether the engine's guard applies `exchange_total_budget_ms` to the attempts of @p plan.
@@ -175,19 +176,20 @@ struct AttemptPlan {
 ///
 /// The first `n - 1` attempts listen @p early_window_ms and the last listens @p last_window_ms, and
 /// the last must still pass attempt_fits(), so n is the largest with
-/// `(n - 1) * (tx + overhead + early) + tx + overhead + last < budget`. At least one attempt: the
-/// first always runs. A zero budget is no limit the plan can honour (the engine's guard still
-/// applies), so it yields @p cap.
+/// `(n - 1) * (tx + cost + early) + tx + cost + last < budget`, where cost is AttemptCost::total_ms(). At least one
+/// attempt: the first always runs. A zero budget is no limit the plan can honour (the engine's guard still applies), so
+/// it yields @p cap.
 ///
 /// @param budget_ms        `exchange_total_budget_ms`.
 /// @param attempt_tx_ms    One attempt's transmit time as the radio estimates it.
+/// @param cost             The radio's cost around a transmit (RadioDriver::attempt_cost()).
 /// @param early_window_ms  Listen time of every attempt but the last.
 /// @param last_window_ms   Listen time of the last attempt.
 /// @param cap              Most attempts the caller allows.
-[[nodiscard]] inline uint8_t attempts_that_fit(uint32_t budget_ms, uint32_t attempt_tx_ms, uint32_t early_window_ms,
-                                               uint32_t last_window_ms, uint8_t cap) {
-  const uint32_t early_ms = attempt_tx_ms + EXCHANGE_ATTEMPT_OVERHEAD_MS + early_window_ms;
-  const uint32_t last_ms = attempt_tx_ms + EXCHANGE_ATTEMPT_OVERHEAD_MS + last_window_ms;
+[[nodiscard]] inline uint8_t attempts_that_fit(uint32_t budget_ms, uint32_t attempt_tx_ms, const AttemptCost &cost,
+                                               uint32_t early_window_ms, uint32_t last_window_ms, uint8_t cap) {
+  const uint32_t early_ms = attempt_tx_ms + cost.total_ms() + early_window_ms;
+  const uint32_t last_ms = attempt_tx_ms + cost.total_ms() + last_window_ms;
   if (budget_ms == 0 || early_ms == 0)
     return cap;
   if (last_ms >= budget_ms)
@@ -245,6 +247,7 @@ struct AttemptPlan {
 ///                       start reply window the tuning key may override.
 /// @param attempt_tx_ms  One attempt's transmit time as the radio estimates it (long wake-up
 ///                       preamble for a low-power target); sizes a gapless mains plan's attempt count.
+/// @param cost           The radio's cost around a transmit (RadioDriver::attempt_cost()); sizes it too.
 /// @param last_window_ms Listen time of the last attempt of a mains target, or of every attempt of a
 ///                       gapped plan; 0 for start_reply_window_ms().
 /// @param with_short_lead Set to lead a settling read of a low-power target with one short attempt
@@ -252,8 +255,8 @@ struct AttemptPlan {
 ///                       attempts, which are the same as without it, and the plan counts it in
 ///                       AttemptPlan::max_attempts. No lead for any other read.
 [[nodiscard]] inline AttemptPlan attempt_plan(ReadKind kind, bool low_power, const TuningConfig &tuning,
-                                              const IoBand &band, uint32_t attempt_tx_ms, uint16_t last_window_ms = 0,
-                                              bool with_short_lead = false) {
+                                              const IoBand &band, uint32_t attempt_tx_ms, const AttemptCost &cost,
+                                              uint16_t last_window_ms = 0, bool with_short_lead = false) {
   AttemptPlan plan =
       attempt_plan_for_tries(kind == ReadKind::PROGRESS ? SCHEDULED_POLL_MAX_TRIES : EXCHANGE_RETRY_COUNT,
                              last_window_ms != 0 ? last_window_ms : start_reply_window_ms(tuning, band), band);
@@ -276,7 +279,7 @@ struct AttemptPlan {
     return plan;
   }
   plan.early_window_ms = std::min(tuning.exchange_early_response_wait_ms, plan.window_ms);
-  plan.max_attempts = attempts_that_fit(tuning.exchange_total_budget_ms, attempt_tx_ms, plan.early_window_ms,
+  plan.max_attempts = attempts_that_fit(tuning.exchange_total_budget_ms, attempt_tx_ms, cost, plan.early_window_ms,
                                         plan.window_ms, EXCHANGE_MAX_ATTEMPTS);
   return plan;
 }

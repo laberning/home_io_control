@@ -257,6 +257,11 @@ TEST(RadioIo2g4Phy, TheHopDwellComesFromTheTuningField) {
   EXPECT_EQ(io2g4_phy().hop_dwell_ms(tuning), 9);
 }
 
+TEST(RadioIo2g4Phy, StatesItsMeasuredCostAroundATransmit) {
+  EXPECT_EQ(io2g4_phy().channel_check_ms(), 11u);
+  EXPECT_EQ(io2g4_phy().tx_setup_ms(), 3u);
+}
+
 TEST(RadioIo2g4Phy, AWakeUpIsAStrobeWithOneFixedPreamble) {
   EXPECT_FALSE(io2g4_phy().wake_up_is_preamble());
   EXPECT_EQ(io2g4_phy().preamble_bits_per_byte(), 8) << "802.15.4 has one fixed preamble";

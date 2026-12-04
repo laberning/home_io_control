@@ -410,6 +410,32 @@ class RadioDriver {
   /// @return Transmit time in microseconds.
   [[nodiscard]] virtual uint32_t tx_air_time_us(uint8_t len, const RadioTxConfig &cfg) const = 0;
 
+  /// @brief The longest the hub's own readings of a request's channel check take on this radio, in
+  /// whole milliseconds.
+  ///
+  /// The check is CHANNEL_CHECK_READINGS minus one readings with their gaps, taken before
+  /// send_packet() (ADR 0096); how long one reading takes depends on the radio and on how the hub
+  /// reaches it. The exchange engine counts it against the exchange budget through attempt_cost(),
+  /// so the plan and the guard see the time a check really takes. There is no generic default: a
+  /// radio states what its own bench measurement gave.
+  /// @return Upper bound of the check in milliseconds.
+  [[nodiscard]] virtual uint32_t channel_check_ms() const = 0;
+
+  /// @brief The longest the setup around a transmit takes on this radio, in whole milliseconds,
+  /// beyond tx_air_time_us(): frequency hop, bus or link traffic and the radio's own last reading
+  /// inside send_packet().
+  ///
+  /// Counted against the exchange budget through attempt_cost(); a frame sent without a channel
+  /// check (the 0x3D answer to a challenge) pays this part only. There is no generic default.
+  /// @return Upper bound of the setup in milliseconds.
+  [[nodiscard]] virtual uint32_t tx_setup_ms() const = 0;
+
+  /// @brief The two times above as the value the attempt plan and the budget guard add to every
+  /// attempt (decisions::attempt_fits()).
+  [[nodiscard]] AttemptCost attempt_cost() const {
+    return AttemptCost{.channel_check_ms = this->channel_check_ms(), .setup_ms = this->tx_setup_ms()};
+  }
+
   /// @brief Let the radio scan the hop channels by itself while the hub is idle.
   ///
   /// Called on every idle `loop()` pass. A driver whose radio can scan the hop channels by itself

@@ -79,7 +79,10 @@ struct OutboundExchangeContext {
   OutboundExchangeState state{OutboundExchangeState::IDLE};  ///< Current state machine state.
   uint8_t try_index{0};             ///< Current retry attempt (1‑based within EXCHANGE_RETRY_COUNT).
   bool saw_challenge{false};        ///< True if a 0x3C challenge was received during this exchange.
-  uint32_t try_start_ms{0};         ///< millis() when this try's request transmit began, after any retry gap.
+  uint32_t try_start_ms{0};         ///< millis() when this try began, after any retry gap and before its channel check,
+                                    ///< back-off and transmission; the try's `age_ms=` counts from it.
+  uint32_t tx_end_ms{0};            ///< millis() when this try's request transmission ended; the reply windows open
+                                    ///< here and the try's `wait_ms=` counts from it.
   uint32_t wait_ms{0};              ///< Current timeout window for the active wait (ms).
   uint32_t first_response_ms{0};    ///< Timestamp when the first valid response arrived (for RTT/timing).
   uint32_t first_response_us{0};    ///< micros() at the same moment, for the sub-millisecond challenge-to-0x3D time.

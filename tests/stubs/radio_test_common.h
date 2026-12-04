@@ -2,6 +2,7 @@
 
 #include "radio_interface.h"
 #include "radio_soft_phy.h"  // io868_tx_air_time_us() for the airtime model
+#include "radio_sx1276.h"    // the SX1276 bounds of the generic double
 #include "../support/timed_release.h"
 #include <esphome/core/gpio.h>
 #include <esphome/core/hal.h>
@@ -273,6 +274,15 @@ class MockRadio : public esphome::home_io_control::RadioDriver {
     return esphome::home_io_control::io868_tx_air_time_us(cfg.preamble_len, len,
                                                           esphome::home_io_control::SOFT_PHY_PREAMBLE_BITS_PER_BYTE);
   }
+  /// The SX1276 driver's bounds, like the rest of this reference double; set_attempt_cost_for_test() changes them.
+  uint32_t channel_check_ms() const override { return this->channel_check_ms_; }
+  /// @copydoc channel_check_ms
+  uint32_t tx_setup_ms() const override { return this->tx_setup_ms_; }
+  /// Make the radio state another cost around a transmit, as a slower radio or link would.
+  void set_attempt_cost_for_test(const esphome::home_io_control::AttemptCost &cost) {
+    this->channel_check_ms_ = cost.channel_check_ms;
+    this->tx_setup_ms_ = cost.setup_ms;
+  }
   void set_mode_rx() override {}
   void set_mode_standby() override {}
   bool is_failed() const override { return false; }
@@ -454,6 +464,8 @@ class MockRadio : public esphome::home_io_control::RadioDriver {
   bool model_tx_airtime_{false};
   uint32_t rx_latency_ms_{0};
   bool emulate_capture_lifecycle_{false};
+  uint32_t channel_check_ms_{esphome::home_io_control::SX1276_CHANNEL_CHECK_MS};
+  uint32_t tx_setup_ms_{esphome::home_io_control::SX1276_TX_SETUP_MS};
 };
 
 /// A MockRadio with the SX1276's coder: 10 bit periods per preamble byte instead of a raw stream's 8,

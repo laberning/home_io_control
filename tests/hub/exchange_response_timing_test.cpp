@@ -12,8 +12,10 @@
 
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
+#include "support/log_capture.h"
 
 #include <cstring>
+#include <string>
 
 #include "exchange_fixture.h"
 
@@ -564,4 +566,75 @@ TEST(Exchange, ResponseWindowDefaultsComeFromTheProtocolConstants) {
   EXPECT_EQ(decisions::start_reply_window_ms(tuning, IO_868_BAND), RESPONSE_START_WAIT_MS);
   EXPECT_EQ(tuning.exchange_response_wait_ms, RESPONSE_WAIT_MS);
   EXPECT_EQ(tuning.exchange_total_budget_ms, EXCHANGE_TOTAL_BUDGET_MS);
+}
+
+// ============================================================================
+// What the try lines measure: `wait_ms=` from the end of the transmission, `age_ms=` from the try's start
+// ============================================================================
+
+namespace {
+
+/// The text of the first logged line that contains @p fragment, or an empty string.
+std::string first_line_containing(const test::LogCapture &log, const std::string &fragment) {
+  for (const auto &line : log.lines()) {
+    if (line.text.find(fragment) != std::string::npos)
+      return line.text;
+  }
+  return {};
+}
+
+}  // namespace
+
+TEST(Exchange, AnAnsweredTryCountsWaitMsFromTheEndOfItsTransmissionNotFromBeforeTheChannelCheck) {
+  constexpr uint32_t REPLY_AFTER_TX_MS = 30;
+  constexpr uint32_t HEARD_AGO_MS = 1000;
+  WakeBeliefRig rig;
+  rig.radio.set_model_tx_airtime(true);  // the transmission takes its time on air, after the check's own gaps
+  rig.radio.set_rx_latency_ms(REPLY_AFTER_TX_MS);
+  rig.heard_ago(HEARD_AGO_MS);
+  rig.radio.queue_rx(test::make_rx_packet(build_status_response(test::DST_ID, test::OWN_ID)));
+  IoFrame request{};
+  create_get_status(request, test::OWN_ID, test::DST_ID, /*low_power=*/true);  // age_ms is logged for these
+  const uint32_t begin_ms = esphome::test_clock::peek_ms();
+  test::LogCapture log(/*with_text=*/true);
+
+  IoFrame response{};
+  ASSERT_EQ(rig.engine.send_and_receive(request, response, FREQ_CH2), ExchangeOutcome::SUCCESS_WITH_RESPONSE);
+
+  const uint32_t request_out_ms = esphome::test_clock::peek_ms() - begin_ms - REPLY_AFTER_TX_MS;
+  ASSERT_GT(request_out_ms, REPLY_AFTER_TX_MS / 2) << "the check and the transmission took time before the wait began";
+  const std::string line = first_line_containing(log, "answered");
+  EXPECT_NE(line.find("wait_ms=" + std::to_string(REPLY_AFTER_TX_MS) + " "), std::string::npos) << line;
+  EXPECT_NE(line.find("age_ms=" + std::to_string(HEARD_AGO_MS)), std::string::npos)
+      << "age_ms keeps counting from the start of the try: " << line;
+}
+
+TEST(Exchange, AChallengeCountsWaitMsFromTheEndOfTheTransmissionToo) {
+  constexpr uint32_t CHALLENGE_AFTER_TX_MS = 25;
+  WakeBeliefRig rig;
+  rig.radio.set_model_tx_airtime(true);
+  rig.radio.set_rx_latency_ms(CHALLENGE_AFTER_TX_MS);
+  queue_challenges(rig.radio, 1);
+  rig.radio.queue_rx(test::make_rx_packet(build_status_response(test::DST_ID, test::OWN_ID)));
+  IoFrame request{};
+  create_get_status(request, test::OWN_ID, test::DST_ID, /*low_power=*/false);
+  test::LogCapture log(/*with_text=*/true);
+
+  IoFrame response{};
+  rig.engine.send_and_receive(request, response, FREQ_CH2);
+
+  const std::string line = first_line_containing(log, "Auth challenge");
+  EXPECT_NE(line.find("wait_ms=" + std::to_string(CHALLENGE_AFTER_TX_MS) + " "), std::string::npos) << line;
+}
+
+TEST(Exchange, RealSpiDriversStateTheirMeasuredCostAroundATransmit) {
+  MockSpi spi;
+  MockPin rst, dio0, dio4, dio1, busy;
+  RadioSX1276 sx1276(&spi, &rst, &dio0, &dio4, 17, 0x80);
+  RadioSX1262 sx1262(&spi, &rst, &dio1, &busy, 17, 0x03);
+  EXPECT_EQ(sx1276.channel_check_ms(), 16u);
+  EXPECT_EQ(sx1276.tx_setup_ms(), 7u);
+  EXPECT_EQ(sx1262.channel_check_ms(), 17u);
+  EXPECT_EQ(sx1262.tx_setup_ms(), 10u);
+  EXPECT_EQ(sx1262.attempt_cost().total_ms(), 27u) << "the check and the setup, the two parts the guard adds";
 }

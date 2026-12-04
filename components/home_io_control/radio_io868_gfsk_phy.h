@@ -43,6 +43,17 @@ static constexpr uint8_t IO868_RX_CAPTURE_BYTES = 48;
 /// receiver in a false preamble missed frames; at 16 it reported none in 30 s and received every test frame.
 /// Spec §4 allows 8 or 16 here (fewer bits than the 24-bit sync word).
 static constexpr uint8_t IO868_PREAMBLE_DETECT_BITS = 16;
+
+/// Longest channel check before a request, in ms: the hub's own readings with their gaps
+/// (`RadioDriver::channel_check_ms()`). Bench maximum 11.32 ms over 207 attempts to a silent mains target (median
+/// 9.14 ms), rounded up; measured on a bridge with a Wio-SX1262 co-processor from its board's USB log, with no API log
+/// stream.
+static constexpr uint32_t IO868_CHANNEL_CHECK_MS = 12;
+/// Longest setup around a transmit beyond its air time, in ms (`RadioDriver::tx_setup_ms()`): hop, bus traffic and
+/// the radio's own last reading inside `send_packet()`. Bench maximum 4.36 ms (median 2.73 ms) over the same
+/// attempts, rounded up.
+static constexpr uint32_t IO868_TX_SETUP_MS = 5;
+
 /// How long the radio waits for the sync word after a preamble, in µs. Longer than the 213 ms of a 1024-byte
 /// wake-up preamble, so a genuine wake-up is one reception: a receiver that gives up after 20 ms, hops on in its
 /// idle scan and misses the sync word received 38 of 60 such frames, one that waits 250 ms 59 of 60 (SX1262 bench).
@@ -106,6 +117,10 @@ class Io868GfskPhy : public BridlePhy {
   }
   /// True: a wake-up is a long preamble.
   [[nodiscard]] bool wake_up_is_preamble() const override { return true; }
+  /// `IO868_CHANNEL_CHECK_MS`.
+  [[nodiscard]] uint32_t channel_check_ms() const override { return IO868_CHANNEL_CHECK_MS; }
+  /// `IO868_TX_SETUP_MS`.
+  [[nodiscard]] uint32_t tx_setup_ms() const override { return IO868_TX_SETUP_MS; }
   /// `IO868_PREAMBLE_BITS_PER_BYTE`.
   [[nodiscard]] uint8_t preamble_bits_per_byte() const override { return IO868_PREAMBLE_BITS_PER_BYTE; }
 };

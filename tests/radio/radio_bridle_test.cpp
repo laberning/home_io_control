@@ -1531,6 +1531,8 @@ TEST(RadioBridle, WhatTheHubAsksOfTheDriverComesFromThePhy) {
   Rig rig;
   TuningConfig tuning;
   EXPECT_EQ(rig.radio.hop_dwell_ms(tuning), 2);
+  EXPECT_EQ(rig.radio.channel_check_ms(), io2g4_phy().channel_check_ms());
+  EXPECT_EQ(rig.radio.tx_setup_ms(), io2g4_phy().tx_setup_ms());
   EXPECT_EQ(rig.radio.cca_settle_us(), 0u) << "the co-processor holds the reply until it has read";
   EXPECT_EQ(rig.radio.preamble_bits_per_byte(), io2g4_phy().preamble_bits_per_byte());
   EXPECT_EQ(rig.radio.band().air_hz, IO_2G4_BAND.air_hz);

@@ -57,6 +57,16 @@ static constexpr uint32_t IO2G4_CH3_HZ = 2475000000;
 /// would defer to almost any Wi-Fi traffic in the band. A bridge scans by itself and so never learns a quiet level
 /// of its own; this stays its limit (`lbt_rssi_threshold_dbm` still overrides it).
 static constexpr int16_t IO2G4_BUSY_LIMIT_DBM = -75;
+
+/// Longest channel check before a request, in ms: the hub's own readings with their gaps
+/// (`RadioDriver::channel_check_ms()`). Bench maximum 10.52 ms over 88 attempts to a silent mains target (median
+/// 8.92 ms), rounded up; measured on a bridge with an nRF52840 co-processor from its board's USB log, with no API log
+/// stream.
+static constexpr uint32_t IO2G4_CHANNEL_CHECK_MS = 11;
+/// Longest setup around a transmit beyond its air time, in ms (`RadioDriver::tx_setup_ms()`): hop, bus traffic and
+/// the radio's own last reading inside `send_packet()`. Bench maximum 2.27 ms (median 1.64 ms) over the same
+/// attempts, rounded up.
+static constexpr uint32_t IO2G4_TX_SETUP_MS = 3;
 /// How long a start frame, to a low-power receiver or not, listens for the reply: 60 ms. A 2.4 GHz device answers
 /// on the request's channel within a few milliseconds of the request's last frame (3266 µs from SFD to SFD, 2466 µs
 /// after the request's last bit, in corpus capture `velux_klf200_probe_status_poll_timed_2g4`), so a window of a few
@@ -170,6 +180,10 @@ class Io2g4Phy : public BridlePhy {
   [[nodiscard]] uint16_t hop_dwell_ms(const TuningConfig &tuning) const override { return tuning.io2g4_hop_dwell_ms; }
   /// False: a wake-up is a strobe.
   [[nodiscard]] bool wake_up_is_preamble() const override { return false; }
+  /// `IO2G4_CHANNEL_CHECK_MS`.
+  [[nodiscard]] uint32_t channel_check_ms() const override { return IO2G4_CHANNEL_CHECK_MS; }
+  /// `IO2G4_TX_SETUP_MS`.
+  [[nodiscard]] uint32_t tx_setup_ms() const override { return IO2G4_TX_SETUP_MS; }
   /// The period of the trains (`IO2G4_STROBE_PERIOD_NS`) less the airtime of a strobe frame (`IO2G4_STROBE_TEMPLATE`
   /// with its FCS): 648 µs.
   [[nodiscard]] uint32_t strobe_gap_us() const override;

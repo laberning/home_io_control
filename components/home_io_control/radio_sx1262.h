@@ -24,6 +24,16 @@
 namespace esphome {
 namespace home_io_control {
 
+/// Longest channel check before a request, in ms: the hub's own readings with their gaps
+/// (`RadioDriver::channel_check_ms()`). Bench maximum 16.50 ms over 288 attempts to a silent mains target (median
+/// 10.69 ms), rounded up; measured over the native API log stream at INFO, which adds load to the loop, so the maximum
+/// is a conservative one.
+static constexpr uint32_t SX1262_CHANNEL_CHECK_MS = 17;
+/// Longest setup around a transmit beyond its air time, in ms (`RadioDriver::tx_setup_ms()`): hop, bus traffic and
+/// the radio's own last reading inside `send_packet()`. Bench maximum 9.56 ms (median 3.92 ms) over the same
+/// attempts, rounded up.
+static constexpr uint32_t SX1262_TX_SETUP_MS = 10;
+
 // ============================================================================
 // SX1262 Opcode Constants
 // ============================================================================
@@ -237,6 +247,10 @@ class RadioSX1262 : public SoftPhyDriverBase {
   [[nodiscard]] uint16_t hop_dwell_ms(const TuningConfig &tuning) const override {
     return tuning.sx1262_discovery_hop_slice_ms;
   }
+  /// @copydoc RadioDriver::channel_check_ms
+  [[nodiscard]] uint32_t channel_check_ms() const override { return SX1262_CHANNEL_CHECK_MS; }
+  /// @copydoc RadioDriver::tx_setup_ms
+  [[nodiscard]] uint32_t tx_setup_ms() const override { return SX1262_TX_SETUP_MS; }
   /// @brief TX→RX turnaround capability (SX1262): slow.
   ///
   /// The TX→standby→RX transition plus the post-TX settle delay is too slow to

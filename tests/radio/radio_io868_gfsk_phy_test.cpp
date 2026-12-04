@@ -300,6 +300,11 @@ TEST(RadioIo868GfskPhy, TheHopDwellComesFromTheSx1262TuningField) {
   EXPECT_EQ(io868_gfsk_phy().hop_dwell_ms(tuning), 77);
 }
 
+TEST(RadioIo868GfskPhy, StatesItsMeasuredCostAroundATransmit) {
+  EXPECT_EQ(io868_gfsk_phy().channel_check_ms(), 12u);
+  EXPECT_EQ(io868_gfsk_phy().tx_setup_ms(), 5u);
+}
+
 TEST(RadioIo868GfskPhy, APreambleByteIsEightBitTimes) {
   EXPECT_EQ(io868_gfsk_phy().preamble_bits_per_byte(), SOFT_PHY_PREAMBLE_BITS_PER_BYTE);
 }

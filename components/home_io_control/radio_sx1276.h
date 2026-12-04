@@ -34,6 +34,16 @@ static constexpr uint8_t SX1276_PREAMBLE_BITS_PER_BYTE = 10;
 /// taken after a long dwell on the same channel.
 static constexpr uint32_t SX1276_CCA_SETTLE_US = 250;
 
+/// Longest channel check before a request, in ms: the hub's own readings with their gaps
+/// (`RadioDriver::channel_check_ms()`). Bench maximum 15.47 ms over 270 attempts to a silent mains target (median
+/// 10.59 ms), rounded up; measured over the native API log stream at INFO, which adds load to the loop, so the maximum
+/// is a conservative one.
+static constexpr uint32_t SX1276_CHANNEL_CHECK_MS = 16;
+/// Longest setup around a transmit beyond its air time, in ms (`RadioDriver::tx_setup_ms()`): hop, bus traffic and
+/// the radio's own last reading inside `send_packet()`. Bench maximum 6.70 ms (median 2.17 ms) over the same
+/// attempts, rounded up.
+static constexpr uint32_t SX1276_TX_SETUP_MS = 7;
+
 // ============================================================================
 // SX1276 Register Addresses (subset needed for IO-Homecontrol)
 // Full register map: see Semtech SX1276 datasheet or sx1276Regs-Fsk.h
@@ -201,6 +211,10 @@ class RadioSX1276 : public RadioDriver {
   }
   /// @copydoc RadioDriver::cca_settle_us
   [[nodiscard]] uint32_t cca_settle_us() const override { return SX1276_CCA_SETTLE_US; }
+  /// @copydoc RadioDriver::channel_check_ms
+  [[nodiscard]] uint32_t channel_check_ms() const override { return SX1276_CHANNEL_CHECK_MS; }
+  /// @copydoc RadioDriver::tx_setup_ms
+  [[nodiscard]] uint32_t tx_setup_ms() const override { return SX1276_TX_SETUP_MS; }
   /// @brief TX→RX turnaround capability (SX1276): fast.
   ///
   /// The IoHomeOn TX path returns to RX quickly enough that immediate replies

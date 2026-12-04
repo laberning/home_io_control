@@ -62,10 +62,11 @@ struct PlanRig {
 };
 
 /// An upper bound on the time @p attempts attempts to a silent target take, worked out from the attempts alone
-/// (transmission, overhead, listen window and gap), independent of the guard and the budget it applies.
+/// (transmission, the radio's cost around it, listen window and gap), independent of the guard and the budget it
+/// applies.
 uint32_t silent_attempts_bound_ms(const PlanRig &rig, uint32_t attempts, uint32_t gap_ms, uint32_t window_ms,
                                   bool low_power) {
-  return attempts * (rig.attempt_tx_ms(low_power) + EXCHANGE_ATTEMPT_OVERHEAD_MS + window_ms) +
+  return attempts * (rig.attempt_tx_ms(low_power) + rig.engine.attempt_cost().total_ms() + window_ms) +
          (attempts - 1U) * gap_ms;
 }
 
@@ -189,8 +190,12 @@ TEST(Exchange, ChallengedLowPowerPollKeepsItsThirdTryBecauseItsAttemptCountBound
   EXPECT_STRNE(rig.engine.get_debug().stage, "retry_budget_exhausted");
 }
 
-TEST(Exchange, ChallengedMainsPollStillMakesItsThirdTry) {
+TEST(Exchange, ChallengedMainsPollMakesItsThirdTryWhenTheBudgetHasRoomForTheRadiosCost) {
+  // Each try is challenged and never closed: a try costs its request, the 500 ms final window and the
+  // 0x3D. The third try ends at 2502 ms with the SX1276 bounds this double states, so the default
+  // 2500 ms budget refuses it (next test); 100 ms more admits it.
   PlanRig rig;
+  rig.tuning.exchange_total_budget_ms = EXCHANGE_TOTAL_BUDGET_MS + 100;
   queue_challenges(rig.radio, EXCHANGE_RETRY_COUNT);
   IoFrame request{};
   create_get_status(request, test::OWN_ID, test::DST_ID, /*low_power=*/false);
@@ -199,6 +204,22 @@ TEST(Exchange, ChallengedMainsPollStillMakesItsThirdTry) {
   EXPECT_EQ(rig.engine.send_and_receive(request, response, FREQ_CH2), ExchangeOutcome::SUCCESS_UNCONFIRMED);
 
   EXPECT_EQ(rig.radio.get_send_count(), 2 * EXCHANGE_RETRY_COUNT);
+}
+
+TEST(Exchange, ChallengedMainsPollDropsItsThirdTryAtTheDefaultBudgetOnASlowCheckRadio) {
+  // The guard counts the radio's full cost around a transmit (an SX1276's 16 ms check and 7 ms
+  // setup here, ADR 0149) where it once counted 10 ms: the third try of a poll the target challenges
+  // but never closes would end 2 ms past the budget, so it is not started.
+  PlanRig rig;
+  queue_challenges(rig.radio, EXCHANGE_RETRY_COUNT);
+  IoFrame request{};
+  create_get_status(request, test::OWN_ID, test::DST_ID, /*low_power=*/false);
+  IoFrame response{};
+
+  EXPECT_EQ(rig.engine.send_and_receive(request, response, FREQ_CH2), ExchangeOutcome::SUCCESS_UNCONFIRMED);
+
+  EXPECT_EQ(rig.radio.get_send_count(), 2 * (EXCHANGE_RETRY_COUNT - 1));
+  EXPECT_STREQ(rig.engine.get_debug().stage, "retry_budget_exhausted");
 }
 
 TEST(Exchange, CommandToASilentMainsTargetMakesNineAttemptsListeningShortOnAllButTheLast) {
@@ -604,7 +625,7 @@ TEST(ShortLead, FourAttemptsToASilentTargetRunPastTheDefaultBudgetAndNoFurther) 
   EXPECT_EQ(waits[1], LOW_POWER_RESPONSE_WAIT_MS);
   EXPECT_GT(blocked_ms, rig.tuning.exchange_total_budget_ms) << "the wake-up attempts run past the budget";
   EXPECT_LT(blocked_ms,
-            rig.short_tx_ms() + EXCHANGE_ATTEMPT_OVERHEAD_MS + LOW_POWER_SHORT_LEAD_WINDOW_MS +
+            rig.short_tx_ms() + rig.engine.attempt_cost().total_ms() + LOW_POWER_SHORT_LEAD_WINDOW_MS +
                 silent_attempts_bound_ms(rig, LOW_POWER_SETTLING_ATTEMPTS, 0, LOW_POWER_RESPONSE_WAIT_MS, true))
       << "the lead and the three wake-up attempts take no longer than they need";
 }

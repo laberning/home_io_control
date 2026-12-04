@@ -1,3 +1,7 @@
+#include "radio_io868_gfsk_phy.h"
+#include "radio_lr1121.h"
+#include "radio_sx1262.h"
+#include "radio_sx1276.h"
 #include "decisions_attempts.h"
 #include "decisions_exchange.h"
 
@@ -448,13 +452,16 @@ TEST(Decisions, TargetEvidenceCarriesTheLastStatusReport) {
 // ============================================================================
 
 namespace {
+// The cost around a transmit these cases count: 10 ms in all, split so that a rule that dropped either part fails.
+constexpr AttemptCost TEN_MS_COST{.channel_check_ms = 4, .setup_ms = 6};
 constexpr uint32_t MAINS_TX_MS = 12;       // a status poll behind the default start preamble
 constexpr uint32_t LOW_POWER_TX_MS = 240;  // the same poll behind the 1024-byte wake-up preamble
 }  // namespace
 
 TEST(AttemptPlan, SettlingReadOfAMainsTargetListensShortOnEveryAttemptButTheLast) {
   const TuningConfig tuning;  // 200 ms early window, 400 ms start window, 2500 ms budget
-  const auto plan = decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, MAINS_TX_MS);
+  const auto plan =
+      decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, MAINS_TX_MS, TEN_MS_COST);
 
   EXPECT_EQ(plan.gap_ms, 0) << "silent attempts follow each other";
   EXPECT_EQ(plan.window_ms, decisions::start_reply_window_ms(tuning, IO_868_BAND))
@@ -472,17 +479,20 @@ TEST(AttemptPlan, EarlyWindowIsTheLargestValueThatKeepsNineAttemptsAtTheDefaultB
   // 250 ms does not.
   TuningConfig tuning;
   tuning.exchange_early_response_wait_ms = 250;
-  EXPECT_EQ(decisions::attempt_plan(decisions::ReadKind::COMMAND, false, tuning, IO_868_BAND, MAINS_TX_MS).max_attempts,
+  EXPECT_EQ(decisions::attempt_plan(decisions::ReadKind::COMMAND, false, tuning, IO_868_BAND, MAINS_TX_MS, TEN_MS_COST)
+                .max_attempts,
             8);
   tuning.exchange_early_response_wait_ms = EXCHANGE_EARLY_RESPONSE_WAIT_MS;
-  EXPECT_EQ(decisions::attempt_plan(decisions::ReadKind::COMMAND, false, tuning, IO_868_BAND, MAINS_TX_MS).max_attempts,
+  EXPECT_EQ(decisions::attempt_plan(decisions::ReadKind::COMMAND, false, tuning, IO_868_BAND, MAINS_TX_MS, TEN_MS_COST)
+                .max_attempts,
             9);
 }
 
 TEST(AttemptPlan, EarlyWindowAboveTheStartWindowIsCappedToIt) {
   TuningConfig tuning;
   tuning.exchange_early_response_wait_ms = 1000;
-  const auto plan = decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, MAINS_TX_MS);
+  const auto plan =
+      decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, MAINS_TX_MS, TEN_MS_COST);
   EXPECT_EQ(plan.early_window_ms, decisions::start_reply_window_ms(tuning, IO_868_BAND));
   EXPECT_EQ(plan.max_attempts, 5) << "5 x (12 + 10 + 400) = 2110 ms; a sixth would end at 2532 ms";
 }
@@ -490,17 +500,20 @@ TEST(AttemptPlan, EarlyWindowAboveTheStartWindowIsCappedToIt) {
 TEST(AttemptPlan, AttemptsThatFitCountsTheOverheadAndTheLongLastWindow) {
   // Equal windows reduce to (budget - 1) / attempt: 2499 / 422 = 5, the five attempts 422 ms apart
   // that a silent target drew on the bench boards.
-  EXPECT_EQ(decisions::attempts_that_fit(2500, 12, 400, 400, EXCHANGE_MAX_ATTEMPTS), 5);
-  EXPECT_EQ(decisions::attempts_that_fit(1000, 12, 200, 400, EXCHANGE_MAX_ATTEMPTS), 3);
-  EXPECT_EQ(decisions::attempts_that_fit(2500, 12, 200, 400, 4), 4) << "the cap wins over the budget";
-  EXPECT_EQ(decisions::attempts_that_fit(300, 12, 200, 400, EXCHANGE_MAX_ATTEMPTS), 1) << "the first always runs";
-  EXPECT_EQ(decisions::attempts_that_fit(0, 12, 200, 400, 7), 7) << "no budget is no limit the plan can honour";
+  EXPECT_EQ(decisions::attempts_that_fit(2500, 12, TEN_MS_COST, 400, 400, EXCHANGE_MAX_ATTEMPTS), 5);
+  EXPECT_EQ(decisions::attempts_that_fit(1000, 12, TEN_MS_COST, 200, 400, EXCHANGE_MAX_ATTEMPTS), 3);
+  EXPECT_EQ(decisions::attempts_that_fit(2500, 12, TEN_MS_COST, 200, 400, 4), 4) << "the cap wins over the budget";
+  EXPECT_EQ(decisions::attempts_that_fit(300, 12, TEN_MS_COST, 200, 400, EXCHANGE_MAX_ATTEMPTS), 1)
+      << "the first always runs";
+  EXPECT_EQ(decisions::attempts_that_fit(0, 12, TEN_MS_COST, 200, 400, 7), 7)
+      << "no budget is no limit the plan can honour";
 }
 
 TEST(AttemptPlan, AttemptFitsIsStrictlyBelowTheBudgetAndCountsEveryPart) {
-  constexpr uint32_t part_total = 100 + 50 + 12 + EXCHANGE_ATTEMPT_OVERHEAD_MS + 400 + 520;
-  EXPECT_TRUE(decisions::attempt_fits(100, 50, 12, 400, 520, part_total + 1));
-  EXPECT_FALSE(decisions::attempt_fits(100, 50, 12, 400, 520, part_total)) << "ending at the budget is over it";
+  constexpr uint32_t part_total = 100 + 50 + 12 + TEN_MS_COST.total_ms() + 400 + 520;
+  EXPECT_TRUE(decisions::attempt_fits(100, 50, 12, TEN_MS_COST, 400, 520, part_total + 1));
+  EXPECT_FALSE(decisions::attempt_fits(100, 50, 12, TEN_MS_COST, 400, 520, part_total))
+      << "ending at the budget is over it";
 }
 
 TEST(AttemptPlan, EarlyAttemptsOfAPlanWithoutAnEarlyWindowListenTheWholeWindow) {
@@ -512,7 +525,8 @@ TEST(AttemptPlan, EarlyAttemptsOfAPlanWithoutAnEarlyWindowListenTheWholeWindow) 
 
 TEST(AttemptPlan, SettlingReadOfALowPowerTargetListensTheLowPowerWindowThreeTimes) {
   const TuningConfig tuning;
-  const auto plan = decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, LOW_POWER_TX_MS);
+  const auto plan =
+      decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, LOW_POWER_TX_MS, TEN_MS_COST);
 
   EXPECT_EQ(plan.gap_ms, 0);
   EXPECT_EQ(plan.window_ms, LOW_POWER_RESPONSE_WAIT_MS) << "not the tuned start window";
@@ -525,22 +539,25 @@ TEST(AttemptPlan, SettlingReadOfALowPowerTargetListensTheLowPowerWindowThreeTime
 TEST(AttemptPlan, SettlingReadIsCappedWhateverTheBudget) {
   TuningConfig tuning;
   tuning.exchange_total_budget_ms = 12000;  // the highest the YAML accepts
+  EXPECT_EQ(decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, MAINS_TX_MS, TEN_MS_COST)
+                .max_attempts,
+            EXCHANGE_MAX_ATTEMPTS);
   EXPECT_EQ(
-      decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, MAINS_TX_MS).max_attempts,
-      EXCHANGE_MAX_ATTEMPTS);
-  EXPECT_EQ(
-      decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, LOW_POWER_TX_MS).max_attempts,
+      decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, LOW_POWER_TX_MS, TEN_MS_COST)
+          .max_attempts,
       LOW_POWER_SETTLING_ATTEMPTS);
 }
 
 TEST(AttemptPlan, ABudgetBelowOneAttemptStillAllowsOne) {
   TuningConfig tuning;
   tuning.exchange_total_budget_ms = 300;
-  EXPECT_EQ(
-      decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, MAINS_TX_MS).max_attempts, 1);
+  EXPECT_EQ(decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, MAINS_TX_MS, TEN_MS_COST)
+                .max_attempts,
+            1);
   tuning.exchange_total_budget_ms = 0;
   EXPECT_EQ(
-      decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, LOW_POWER_TX_MS).max_attempts,
+      decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, LOW_POWER_TX_MS, TEN_MS_COST)
+          .max_attempts,
       LOW_POWER_SETTLING_ATTEMPTS)
       << "a zero budget is no limit the plan can honour; the engine's guard still applies";
 }
@@ -549,15 +566,16 @@ TEST(AttemptPlan, LongerWindowFitsFewerAttempts) {
   TuningConfig tuning;
   tuning.exchange_start_response_wait_ms = 1000;
   // 200 ms early, 1000 ms last: 1 + (2499 - 1022) / 222 = 7.
-  EXPECT_EQ(
-      decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, MAINS_TX_MS).max_attempts, 7);
+  EXPECT_EQ(decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, MAINS_TX_MS, TEN_MS_COST)
+                .max_attempts,
+            7);
 }
 
 TEST(AttemptPlan, ProgressReadIsASingleAttempt) {
   const TuningConfig tuning;
   for (const bool low_power : {false, true}) {
-    const auto plan =
-        decisions::attempt_plan(decisions::ReadKind::PROGRESS, low_power, tuning, IO_868_BAND, MAINS_TX_MS);
+    const auto plan = decisions::attempt_plan(decisions::ReadKind::PROGRESS, low_power, tuning, IO_868_BAND,
+                                              MAINS_TX_MS, TEN_MS_COST);
     EXPECT_EQ(plan.max_attempts, SCHEDULED_POLL_MAX_TRIES);
     EXPECT_EQ(plan.gap_ms, EXCHANGE_RETRY_DELAY_MS);
     EXPECT_EQ(plan.window_ms, decisions::start_reply_window_ms(tuning, IO_868_BAND));
@@ -566,7 +584,8 @@ TEST(AttemptPlan, ProgressReadIsASingleAttempt) {
 
 TEST(AttemptPlan, CommandToAMainsTargetTakesTheGaplessPlanWithTheEarlyWindow) {
   const TuningConfig tuning;
-  const auto plan = decisions::attempt_plan(decisions::ReadKind::COMMAND, false, tuning, IO_868_BAND, MAINS_TX_MS);
+  const auto plan =
+      decisions::attempt_plan(decisions::ReadKind::COMMAND, false, tuning, IO_868_BAND, MAINS_TX_MS, TEN_MS_COST);
   EXPECT_EQ(plan.max_attempts, EXCHANGE_MAX_ATTEMPTS);
   EXPECT_EQ(plan.gap_ms, 0);
   EXPECT_EQ(plan.early_window_ms, tuning.exchange_early_response_wait_ms);
@@ -575,7 +594,8 @@ TEST(AttemptPlan, CommandToAMainsTargetTakesTheGaplessPlanWithTheEarlyWindow) {
 
 TEST(AttemptPlan, CommandToALowPowerTargetKeepsTodaysThreeAttemptsWithTheRetryGap) {
   const TuningConfig tuning;
-  const auto plan = decisions::attempt_plan(decisions::ReadKind::COMMAND, true, tuning, IO_868_BAND, LOW_POWER_TX_MS);
+  const auto plan =
+      decisions::attempt_plan(decisions::ReadKind::COMMAND, true, tuning, IO_868_BAND, LOW_POWER_TX_MS, TEN_MS_COST);
   EXPECT_EQ(plan.max_attempts, EXCHANGE_RETRY_COUNT);
   EXPECT_EQ(plan.gap_ms, EXCHANGE_RETRY_DELAY_MS);
   EXPECT_EQ(plan.window_ms, decisions::start_reply_window_ms(tuning, IO_868_BAND));
@@ -586,17 +606,18 @@ namespace {
 
 /// Attempts the engine's guard starts for a silent target: the first always, each later one only
 /// while the plan obeys the time budget and decisions::attempt_fits() passes against it.
-uint8_t attempts_the_guard_starts(const decisions::AttemptPlan &plan, uint32_t budget_ms, uint32_t tx_ms) {
+uint8_t attempts_the_guard_starts(const decisions::AttemptPlan &plan, uint32_t budget_ms, uint32_t tx_ms,
+                                  const AttemptCost &cost = TEN_MS_COST) {
   uint32_t elapsed_ms = 0;
   uint8_t started = 0;
   for (uint8_t attempt = 1; attempt <= plan.max_attempts; attempt++) {
     const uint32_t gap_ms = attempt > 1 ? plan.gap_ms : 0;
     const uint32_t window_ms = plan.window_for_attempt(attempt, plan.max_attempts);
     if (attempt > 1 && decisions::obeys_time_budget(plan) &&
-        !decisions::attempt_fits(elapsed_ms, gap_ms, tx_ms, window_ms, 0, budget_ms))
+        !decisions::attempt_fits(elapsed_ms, gap_ms, tx_ms, cost, window_ms, 0, budget_ms))
       break;
     started++;
-    elapsed_ms += gap_ms + tx_ms + EXCHANGE_ATTEMPT_OVERHEAD_MS + window_ms;
+    elapsed_ms += gap_ms + tx_ms + cost.total_ms() + window_ms;
   }
   return started;
 }
@@ -608,11 +629,69 @@ constexpr uint32_t WAKE_TX_MS_BY_PREAMBLE[][2] = {{1024, 218}, {2048, 432}, {409
 
 }  // namespace
 
+TEST(AttemptPlan, AttemptFitsCountsTheChannelCheckAndTheSetupAlike) {
+  constexpr uint32_t rest = 100 + 50 + 12 + 400 + 520;
+  for (const AttemptCost cost :
+       {AttemptCost{.channel_check_ms = 20, .setup_ms = 0}, AttemptCost{.channel_check_ms = 0, .setup_ms = 20},
+        AttemptCost{.channel_check_ms = 16, .setup_ms = 7}}) {
+    SCOPED_TRACE(::testing::Message() << "check " << cost.channel_check_ms << " ms, setup " << cost.setup_ms << " ms");
+    EXPECT_TRUE(decisions::attempt_fits(100, 50, 12, cost, 400, 520, rest + cost.total_ms() + 1));
+    EXPECT_FALSE(decisions::attempt_fits(100, 50, 12, cost, 400, 520, rest + cost.total_ms()));
+  }
+}
+
+TEST(AttemptPlan, APlanPromisesExactlyTheAttemptsTheGuardStartsForACostWithBothPartsSet) {
+  // The SX1276 and the SX1262 driver's bounds, and a bridge's: costs well above the 10 ms the plan once assumed.
+  for (const AttemptCost cost :
+       {AttemptCost{.channel_check_ms = 16, .setup_ms = 7}, AttemptCost{.channel_check_ms = 17, .setup_ms = 10},
+        AttemptCost{.channel_check_ms = 12, .setup_ms = 5}}) {
+    for (const uint16_t budget_ms : {600, 1000, 1500, 2000, 2500, 3000}) {
+      SCOPED_TRACE(::testing::Message() << "check " << cost.channel_check_ms << " ms, setup " << cost.setup_ms
+                                        << " ms, budget " << budget_ms << " ms");
+      TuningConfig tuning;
+      tuning.exchange_total_budget_ms = budget_ms;
+      const auto plan =
+          decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, MAINS_TX_MS, cost);
+      EXPECT_EQ(attempts_the_guard_starts(plan, budget_ms, MAINS_TX_MS, cost), plan.max_attempts);
+    }
+  }
+}
+
+TEST(AttemptPlan, EveryRadiosMeasuredCostStillFitsTheNineAttemptsOfAMainsPlanAtTheDefaults) {
+  const TuningConfig tuning;
+  const AttemptCost costs[] = {
+      {.channel_check_ms = SX1276_CHANNEL_CHECK_MS, .setup_ms = SX1276_TX_SETUP_MS},
+      {.channel_check_ms = SX1262_CHANNEL_CHECK_MS, .setup_ms = SX1262_TX_SETUP_MS},
+      {.channel_check_ms = LR1121_CHANNEL_CHECK_MS, .setup_ms = LR1121_TX_SETUP_MS},
+      {.channel_check_ms = esphome::home_io_control::bridle::IO868_CHANNEL_CHECK_MS,
+       .setup_ms = esphome::home_io_control::bridle::IO868_TX_SETUP_MS},
+  };
+  for (const AttemptCost &cost : costs) {
+    SCOPED_TRACE(::testing::Message() << "check " << cost.channel_check_ms << " ms, setup " << cost.setup_ms << " ms");
+    const auto plan =
+        decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, MAINS_TX_MS, cost);
+    EXPECT_EQ(plan.max_attempts, EXCHANGE_MAX_ATTEMPTS);
+    EXPECT_EQ(attempts_the_guard_starts(plan, tuning.exchange_total_budget_ms, MAINS_TX_MS, cost),
+              EXCHANGE_MAX_ATTEMPTS);
+  }
+}
+
+TEST(AttemptPlan, ADearerCostFitsFewerAttemptsInTheSameBudget) {
+  TuningConfig tuning;
+  tuning.exchange_total_budget_ms = 1500;
+  const auto cheap = decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, MAINS_TX_MS,
+                                             AttemptCost{.channel_check_ms = 0, .setup_ms = 0});
+  const auto dear = decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, MAINS_TX_MS,
+                                            AttemptCost{.channel_check_ms = 16, .setup_ms = 7});
+  EXPECT_GT(cheap.max_attempts, dear.max_attempts);
+}
+
 TEST(AttemptPlan, ALowPowerSettlingReadKeepsThreeAttemptsAtEveryWakeUpLength) {
   const TuningConfig tuning;
   for (const auto &row : WAKE_TX_MS_BY_PREAMBLE) {
     SCOPED_TRACE(::testing::Message() << "wake-up preamble " << row[0] << " B, " << row[1] << " ms on air");
-    const auto plan = decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, row[1]);
+    const auto plan =
+        decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, row[1], TEN_MS_COST);
     EXPECT_EQ(plan.max_attempts, LOW_POWER_SETTLING_ATTEMPTS);
     EXPECT_TRUE(plan.bounded_by_attempts);
     EXPECT_FALSE(decisions::obeys_time_budget(plan));
@@ -625,7 +704,8 @@ TEST(AttemptPlan, ALowPowerCommandKeepsThreeAttemptsAtEveryWakeUpLength) {
   const TuningConfig tuning;
   for (const auto &row : WAKE_TX_MS_BY_PREAMBLE) {
     SCOPED_TRACE(::testing::Message() << "wake-up preamble " << row[0] << " B, " << row[1] << " ms on air");
-    const auto plan = decisions::attempt_plan(decisions::ReadKind::COMMAND, true, tuning, IO_868_BAND, row[1]);
+    const auto plan =
+        decisions::attempt_plan(decisions::ReadKind::COMMAND, true, tuning, IO_868_BAND, row[1], TEN_MS_COST);
     EXPECT_EQ(plan.max_attempts, EXCHANGE_RETRY_COUNT);
     EXPECT_TRUE(plan.bounded_by_attempts);
     EXPECT_EQ(attempts_the_guard_starts(plan, tuning.exchange_total_budget_ms, row[1]), EXCHANGE_RETRY_COUNT);
@@ -636,7 +716,7 @@ TEST(AttemptPlan, ALowPowerPlanKeepsAllItsAttemptsAtAUserBudgetOfOneSecond) {
   TuningConfig tuning;
   tuning.exchange_total_budget_ms = 1000;
   for (const auto kind : {decisions::ReadKind::SETTLING, decisions::ReadKind::COMMAND}) {
-    const auto plan = decisions::attempt_plan(kind, true, tuning, IO_868_BAND, 432);
+    const auto plan = decisions::attempt_plan(kind, true, tuning, IO_868_BAND, 432, TEN_MS_COST);
     EXPECT_EQ(attempts_the_guard_starts(plan, tuning.exchange_total_budget_ms, 432), plan.max_attempts)
         << "kind=" << static_cast<int>(kind);
   }
@@ -645,9 +725,10 @@ TEST(AttemptPlan, ALowPowerPlanKeepsAllItsAttemptsAtAUserBudgetOfOneSecond) {
 TEST(AttemptPlan, MainsAndProgressPlansObeyTheTimeBudget) {
   const TuningConfig tuning;
   for (const auto kind : {decisions::ReadKind::PROGRESS, decisions::ReadKind::SETTLING, decisions::ReadKind::COMMAND})
-    EXPECT_TRUE(decisions::obeys_time_budget(decisions::attempt_plan(kind, false, tuning, IO_868_BAND, 432)));
+    EXPECT_TRUE(
+        decisions::obeys_time_budget(decisions::attempt_plan(kind, false, tuning, IO_868_BAND, 432, TEN_MS_COST)));
   EXPECT_TRUE(decisions::obeys_time_budget(
-      decisions::attempt_plan(decisions::ReadKind::PROGRESS, true, tuning, IO_868_BAND, 432)))
+      decisions::attempt_plan(decisions::ReadKind::PROGRESS, true, tuning, IO_868_BAND, 432, TEN_MS_COST)))
       << "a mid-travel look is one attempt";
   EXPECT_TRUE(decisions::obeys_time_budget(decisions::attempt_plan_for_tries(EXCHANGE_RETRY_COUNT, 400, IO_868_BAND)));
 }
@@ -659,7 +740,7 @@ TEST(AttemptPlan, ALowPowerPlanNeverHasMoreAttemptsThanTheThreeWakeUpsAndTheLead
     tuning.exchange_total_budget_ms = budget_ms;
     for (const auto kind : {decisions::ReadKind::SETTLING, decisions::ReadKind::COMMAND}) {
       for (const bool lead : {false, true}) {
-        const auto plan = decisions::attempt_plan(kind, true, tuning, IO_868_BAND, 432, 0, lead);
+        const auto plan = decisions::attempt_plan(kind, true, tuning, IO_868_BAND, 432, TEN_MS_COST, 0, lead);
         EXPECT_LE(plan.max_attempts, LOW_POWER_SETTLING_ATTEMPTS + 1u) << "budget=" << budget_ms;
         EXPECT_LE(plan.max_attempts, EXCHANGE_MAX_ATTEMPTS);
       }
@@ -670,11 +751,11 @@ TEST(AttemptPlan, ALowPowerPlanNeverHasMoreAttemptsThanTheThreeWakeUpsAndTheLead
 TEST(AttemptPlan, ExplicitLastWindowReplacesTheTunedStartWindow) {
   const TuningConfig tuning;
   const auto mains =
-      decisions::attempt_plan(decisions::ReadKind::COMMAND, false, tuning, IO_868_BAND, MAINS_TX_MS, 500);
+      decisions::attempt_plan(decisions::ReadKind::COMMAND, false, tuning, IO_868_BAND, MAINS_TX_MS, TEN_MS_COST, 500);
   EXPECT_EQ(mains.window_ms, 500);
   EXPECT_EQ(mains.early_window_ms, tuning.exchange_early_response_wait_ms);
-  const auto low_power =
-      decisions::attempt_plan(decisions::ReadKind::COMMAND, true, tuning, IO_868_BAND, LOW_POWER_TX_MS, 500);
+  const auto low_power = decisions::attempt_plan(decisions::ReadKind::COMMAND, true, tuning, IO_868_BAND,
+                                                 LOW_POWER_TX_MS, TEN_MS_COST, 500);
   EXPECT_EQ(low_power.window_ms, 500);
   EXPECT_EQ(low_power.max_attempts, EXCHANGE_RETRY_COUNT);
 }
@@ -715,8 +796,9 @@ constexpr uint32_t LEAD_WAKE_TX_MS =
 
 TEST(Decisions, ASettlingReadToAnUnknownLowPowerTargetLeadsWithOneShortAttempt) {
   TuningConfig tuning;
-  const auto plan = decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, LEAD_WAKE_TX_MS,
-                                            /*last_window_ms=*/0, /*with_short_lead=*/true);
+  const auto plan =
+      decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, LEAD_WAKE_TX_MS, TEN_MS_COST,
+                              /*last_window_ms=*/0, /*with_short_lead=*/true);
   EXPECT_TRUE(plan.short_lead);
   EXPECT_EQ(plan.max_attempts, LOW_POWER_SETTLING_ATTEMPTS + 1u);
   EXPECT_EQ(plan.window_for_attempt(1, plan.max_attempts), LOW_POWER_SHORT_LEAD_WINDOW_MS);
@@ -729,9 +811,9 @@ TEST(Decisions, ALeadPlanKeepsItsLeadAndEveryWakeUpAttemptWhateverTheBudget) {
     TuningConfig tuning;
     tuning.exchange_total_budget_ms = budget_ms;
     const auto without =
-        decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, LEAD_WAKE_TX_MS);
-    const auto with =
-        decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, LEAD_WAKE_TX_MS, 0, true);
+        decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, LEAD_WAKE_TX_MS, TEN_MS_COST);
+    const auto with = decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, LEAD_WAKE_TX_MS,
+                                              TEN_MS_COST, 0, true);
 
     EXPECT_TRUE(with.short_lead);
     EXPECT_EQ(with.max_attempts, without.max_attempts + 1u) << "no wake-up attempt is dropped; budget=" << budget_ms;
@@ -743,15 +825,15 @@ TEST(Decisions, ALeadPlanKeepsItsLeadAndEveryWakeUpAttemptWhateverTheBudget) {
 TEST(Decisions, NoLeadForAnotherKindOfRead) {
   TuningConfig tuning;
   tuning.exchange_total_budget_ms = EXCHANGE_TOTAL_BUDGET_MS;
-  EXPECT_FALSE(
-      decisions::attempt_plan(decisions::ReadKind::PROGRESS, true, tuning, IO_868_BAND, LEAD_WAKE_TX_MS, 0, true)
-          .short_lead);
-  EXPECT_FALSE(
-      decisions::attempt_plan(decisions::ReadKind::COMMAND, true, tuning, IO_868_BAND, LEAD_WAKE_TX_MS, 0, true)
-          .short_lead);
-  EXPECT_FALSE(
-      decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, LEAD_WAKE_TX_MS, 0, true)
-          .short_lead);
+  EXPECT_FALSE(decisions::attempt_plan(decisions::ReadKind::PROGRESS, true, tuning, IO_868_BAND, LEAD_WAKE_TX_MS,
+                                       TEN_MS_COST, 0, true)
+                   .short_lead);
+  EXPECT_FALSE(decisions::attempt_plan(decisions::ReadKind::COMMAND, true, tuning, IO_868_BAND, LEAD_WAKE_TX_MS,
+                                       TEN_MS_COST, 0, true)
+                   .short_lead);
+  EXPECT_FALSE(decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, IO_868_BAND, LEAD_WAKE_TX_MS,
+                                       TEN_MS_COST, 0, true)
+                   .short_lead);
 }
 
 TEST(AttemptPlan, NoReadKindPowerClassTuningOrTryCountGivesAPlanOutsideTheAttemptBounds) {
@@ -779,7 +861,8 @@ TEST(AttemptPlan, NoReadKindPowerClassTuningOrTryCountGivesAPlanOutsideTheAttemp
                   tuning.exchange_total_budget_ms = budget_ms;
                   tuning.exchange_early_response_wait_ms = early_ms;
                   tuning.exchange_start_response_wait_ms = start_ms;
-                  const auto plan = decisions::attempt_plan(kind, low_power, tuning, IO_868_BAND, tx_ms, last_ms, lead);
+                  const auto plan =
+                      decisions::attempt_plan(kind, low_power, tuning, IO_868_BAND, tx_ms, TEN_MS_COST, last_ms, lead);
                   ASSERT_TRUE(in_bounds(plan))
                       << "kind=" << static_cast<int>(kind) << " low_power=" << low_power << " budget=" << budget_ms
                       << " early=" << early_ms << " start=" << start_ms << " tx=" << tx_ms << " last=" << last_ms
@@ -812,7 +895,8 @@ TEST(AttemptPlan, TheStartReplyWindowIsTheBandsUnlessTheTuningKeyIsSet) {
 TEST(AttemptPlan, ASettlingReadOfALowPowerTargetOnAnotherBandTakesTheBandsWindowAndHasNoGap) {
   const TuningConfig tuning;
   const IoBand band = test_bands::second_band();
-  const auto plan = decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, band, LOW_POWER_TX_MS);
+  const auto plan =
+      decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, band, LOW_POWER_TX_MS, TEN_MS_COST);
 
   EXPECT_EQ(plan.max_attempts, LOW_POWER_SETTLING_ATTEMPTS);
   EXPECT_EQ(plan.window_ms, 70);
@@ -823,8 +907,8 @@ TEST(AttemptPlan, ASettlingReadOfALowPowerTargetOnAnotherBandTakesTheBandsWindow
 
 TEST(AttemptPlan, ACommandToALowPowerTargetOnAnotherBandTakesTheBandsStartWindowAndGap) {
   const TuningConfig tuning;
-  const auto plan =
-      decisions::attempt_plan(decisions::ReadKind::COMMAND, true, tuning, test_bands::second_band(), LOW_POWER_TX_MS);
+  const auto plan = decisions::attempt_plan(decisions::ReadKind::COMMAND, true, tuning, test_bands::second_band(),
+                                            LOW_POWER_TX_MS, TEN_MS_COST);
 
   EXPECT_EQ(plan.max_attempts, EXCHANGE_RETRY_COUNT);
   EXPECT_EQ(plan.window_ms, 80);
@@ -834,8 +918,8 @@ TEST(AttemptPlan, ACommandToALowPowerTargetOnAnotherBandTakesTheBandsStartWindow
 
 TEST(AttemptPlan, AProgressPollOnAnotherBandIsOneAttemptOfTheBandsStartWindow) {
   const TuningConfig tuning;
-  const auto plan =
-      decisions::attempt_plan(decisions::ReadKind::PROGRESS, false, tuning, test_bands::second_band(), MAINS_TX_MS);
+  const auto plan = decisions::attempt_plan(decisions::ReadKind::PROGRESS, false, tuning, test_bands::second_band(),
+                                            MAINS_TX_MS, TEN_MS_COST);
 
   EXPECT_EQ(plan.max_attempts, 1);
   EXPECT_EQ(plan.window_ms, 80);
@@ -843,8 +927,8 @@ TEST(AttemptPlan, AProgressPollOnAnotherBandIsOneAttemptOfTheBandsStartWindow) {
 
 TEST(AttemptPlan, ASettlingReadOfAMainsTargetOnAnotherBandListensTheBandsStartWindowLast) {
   const TuningConfig tuning;
-  const auto plan =
-      decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, test_bands::second_band(), MAINS_TX_MS);
+  const auto plan = decisions::attempt_plan(decisions::ReadKind::SETTLING, false, tuning, test_bands::second_band(),
+                                            MAINS_TX_MS, TEN_MS_COST);
 
   EXPECT_EQ(plan.window_ms, 80);
   EXPECT_EQ(plan.early_window_ms, 80) << "the early window never exceeds the last one";
@@ -856,22 +940,28 @@ TEST(AttemptPlan, TheTuningKeyReplacesTheStartWindowOnAnotherBandAndNotTheLowPow
   tuning.exchange_start_response_wait_ms = 90;
   const IoBand band = test_bands::second_band();
 
-  EXPECT_EQ(decisions::attempt_plan(decisions::ReadKind::COMMAND, true, tuning, band, LOW_POWER_TX_MS).window_ms, 90);
-  EXPECT_EQ(decisions::attempt_plan(decisions::ReadKind::PROGRESS, false, tuning, band, MAINS_TX_MS).window_ms, 90);
-  EXPECT_EQ(decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, band, LOW_POWER_TX_MS).window_ms, 70)
+  EXPECT_EQ(
+      decisions::attempt_plan(decisions::ReadKind::COMMAND, true, tuning, band, LOW_POWER_TX_MS, TEN_MS_COST).window_ms,
+      90);
+  EXPECT_EQ(
+      decisions::attempt_plan(decisions::ReadKind::PROGRESS, false, tuning, band, MAINS_TX_MS, TEN_MS_COST).window_ms,
+      90);
+  EXPECT_EQ(decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, band, LOW_POWER_TX_MS, TEN_MS_COST)
+                .window_ms,
+            70)
       << "the low-power window is the band's alone";
 }
 
 TEST(AttemptPlan, TheShortLeadNeverListensLongerThanTheBandsLowPowerWindow) {
   const TuningConfig tuning;
-  const auto lead868 =
-      decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND, LEAD_WAKE_TX_MS, 0, true);
+  const auto lead868 = decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, IO_868_BAND,
+                                               LEAD_WAKE_TX_MS, TEN_MS_COST, 0, true);
   EXPECT_EQ(lead868.window_for_attempt(1, lead868.max_attempts), LOW_POWER_SHORT_LEAD_WINDOW_MS) << "868 MHz as before";
 
   IoBand short_window = test_bands::second_band();
   short_window.low_power_reply_window_ms = 40;
-  const auto lead =
-      decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, short_window, LEAD_WAKE_TX_MS, 0, true);
+  const auto lead = decisions::attempt_plan(decisions::ReadKind::SETTLING, true, tuning, short_window, LEAD_WAKE_TX_MS,
+                                            TEN_MS_COST, 0, true);
   EXPECT_EQ(lead.window_for_attempt(1, lead.max_attempts), 40);
   EXPECT_EQ(lead.window_for_attempt(2, lead.max_attempts), 40);
 }

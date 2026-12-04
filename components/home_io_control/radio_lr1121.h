@@ -267,6 +267,16 @@ static constexpr uint8_t LR1121_RFSWITCH_WIFI = 0x00;              ///< Unused; 
 /// different boot behavior, not a value that should be unified.
 static constexpr uint32_t LR1121_BUSY_TIMEOUT_MS = 3000;
 
+/// Longest channel check before a request, in ms: the hub's own readings with their gaps
+/// (`RadioDriver::channel_check_ms()`). Bench maximum 13.87 ms over 288 attempts to a silent mains target (median
+/// 11.55 ms), rounded up; measured over the native API log stream at INFO, which adds load to the loop, so the maximum
+/// is a conservative one.
+static constexpr uint32_t LR1121_CHANNEL_CHECK_MS = 14;
+/// Longest setup around a transmit beyond its air time, in ms (`RadioDriver::tx_setup_ms()`): hop, bus traffic and
+/// the radio's own last reading inside `send_packet()`. Bench maximum 6.98 ms (median 4.34 ms) over the same
+/// attempts, rounded up.
+static constexpr uint32_t LR1121_TX_SETUP_MS = 7;
+
 /// LR1121 TCXO voltage on the T3-S3 board — 3.0V, confirmed on real hardware.
 static constexpr uint8_t LR1121_TCXO_STARTUP_DELAY_TICKS_MSB = 0x00;
 static constexpr uint8_t LR1121_TCXO_STARTUP_DELAY_TICKS_MID = 0x01;
@@ -317,6 +327,10 @@ class RadioLR1121 : public SoftPhyDriverBase {
   [[nodiscard]] uint16_t hop_dwell_ms(const TuningConfig &tuning) const override {
     return tuning.lr1121_discovery_hop_slice_ms;
   }
+  /// @copydoc RadioDriver::channel_check_ms
+  [[nodiscard]] uint32_t channel_check_ms() const override { return LR1121_CHANNEL_CHECK_MS; }
+  /// @copydoc RadioDriver::tx_setup_ms
+  [[nodiscard]] uint32_t tx_setup_ms() const override { return LR1121_TX_SETUP_MS; }
   /// @brief TX→RX turnaround capability (LR1121): slow, same as SX1262.
   ///
   /// See @ref RadioSX1262::has_fast_tx_rx_turnaround for the rationale — the LR1121 needs

@@ -122,6 +122,10 @@ class BridlePhy {
 
   /// Per-channel dwell for a rotating listen (see RadioDriver::hop_dwell_ms()).
   [[nodiscard]] virtual uint16_t hop_dwell_ms(const TuningConfig &tuning) const = 0;
+  /// Longest channel check before a request over this profile, in ms (see RadioDriver::channel_check_ms()).
+  [[nodiscard]] virtual uint32_t channel_check_ms() const = 0;
+  /// Longest setup around a transmit beyond its air time over this profile, in ms (see RadioDriver::tx_setup_ms()).
+  [[nodiscard]] virtual uint32_t tx_setup_ms() const = 0;
   /// Whether a wake-up on this band is a long preamble the radio must be able to send (so the wake-up duration has to
   /// fit the radio's `max_preamble_bytes`), as opposed to a strobe, which has no preamble to lengthen.
   [[nodiscard]] virtual bool wake_up_is_preamble() const = 0;
