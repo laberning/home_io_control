@@ -164,7 +164,8 @@ What to expect from the sensor:
   to no state after three polls in a row get no answer, so a window that is out of range does not
   keep showing an old reading. A poll that gets no answer is asked once more a minute later, and
   counts as unanswered only if that retry gets no answer either. A reply that carries a non-zero result code gives no
-  state either. Set `logger: level: DEBUG` to see what each poll received: the log shows the
+  state either. A window that answers the request with "command unknown" is not asked again until
+  the hub restarts, and the log says so once. Set `logger: level: DEBUG` to see what each poll received: the log shows the
   decoded limitation reply, or the raw frame when it does not fit.
 - **Only a VELUX window is validated.** A Somfy Sunea awning answers the request and reads "off" (dry), which is
   the measured case. No capture shows a Somfy device under a rain or wind lock, so whether it shows "on" when it
@@ -331,9 +332,10 @@ What to expect:
   ([issue #57](https://github.com/laberning/home_io_control/issues/57)) answers the sun level request
   with "command unknown", and a VELUX roof window
   ([issue #242](https://github.com/laberning/home_io_control/issues/242)) answers both requests that
-  way. The hub still asks on every interval, and wakes a `low_power` motor each time, so remove the
-  poll interval of a reading your motor refuses. If you try them on another motor, please report
-  the result.
+  way. A motor that answers a poll with "command unknown" is not asked for that reading again until
+  the hub restarts, so it is not woken for it, and the log says which key to remove. Its other
+  readings keep their schedule. Remove the poll interval of a reading your motor refuses, so that
+  the sensor is not created. If you try them on another motor, please report the result.
 - **Each poll writes a subscription into the motor.** The hub asks by subscribing the motor to the
   value, and the motor answers with the value at once. The RS100 accepts a repeated subscription,
   but no way to remove one is known.

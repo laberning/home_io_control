@@ -19,7 +19,7 @@ bool reached(uint32_t now, uint32_t deadline) { return static_cast<int32_t>(now 
 void PeriodicPollPolicy::set_interval(const std::string &device_id, uint32_t interval_ms, uint32_t now,
                                       uint32_t random) {
   if (interval_ms == 0) {
-    entries_.erase(device_id);
+    this->stop(device_id);
     return;
   }
   Entry &e = entries_[device_id];
@@ -29,6 +29,8 @@ void PeriodicPollPolicy::set_interval(const std::string &device_id, uint32_t int
   e.retry_armed = false;
   e.polling_retry = false;
 }
+
+void PeriodicPollPolicy::stop(const std::string &device_id) { entries_.erase(device_id); }
 
 void PeriodicPollPolicy::set_first_poll(const std::string &device_id, uint32_t delay_ms, uint32_t now) {
   const auto it = entries_.find(device_id);

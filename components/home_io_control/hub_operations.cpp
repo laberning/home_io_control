@@ -673,6 +673,8 @@ struct FrameReadingKind {
   bool warn_undecoded;
   /// Warn that the device answered the request with an error.
   void (*warn_refused)(const std::string &device_id, const DeviceReadingRow &row);
+  /// The YAML key that declares the poll of @p row, named in the warning that says the poll has stopped.
+  std::string (*poll_interval_key)(const DeviceReadingRow &row);
 };
 
 /// The sun and battery readings: a subscription to the event, whose answer carries the event's current value (ADR
@@ -693,6 +695,7 @@ const FrameReadingKind EVENT_READING_KIND = {
           ESP_LOGW(detail::TAG, "Device %s refuses the %s subscription; its %s stays unknown", device_id.c_str(),
                    row.name, row.name);
         },
+    .poll_interval_key = [](const DeviceReadingRow &row) { return std::string(row.name) + "_poll_interval"; },
 };
 
 /// The rain reading: a read of the device's limitation, whose reply says whether the limit is rain-sized.
@@ -727,6 +730,7 @@ const FrameReadingKind LIMITATION_READING_KIND = {
           ESP_LOGW(detail::TAG, "Device %s answers the limitation read with an error; its rain stays unknown",
                    device_id.c_str());
         },
+    .poll_interval_key = [](const DeviceReadingRow &) { return std::string("rain_sensor_poll_interval"); },
 };
 
 /// The kind of a reading that one frame answers.
@@ -790,13 +794,32 @@ bool IOHomeControlComponent::request_frame_reading_(const std::string &device_id
                "stays unknown",
                device_id.c_str(), row.name, response.cmd, hex, row.name);
     }
-  } else if (result == RequestResult::ERROR_REPLY && policy.first_error_reply(key)) {
-    kind->warn_refused(device_id, row);
+  } else if (result == RequestResult::ERROR_REPLY) {
+    if (decisions::reading_refusal_ends_poll(response)) {
+      this->stop_refused_reading_(device_id, row, kind->poll_interval_key(row));
+      return false;
+    }
+    if (policy.first_error_reply(key))
+      kind->warn_refused(device_id, row);
   }
 
   this->apply_periodic_reading_(device_id, row.reading, value, detail_text,
                                 result == RequestResult::FAILED || result == RequestResult::ACCEPTED_NO_PAYLOAD);
   return value.has_value();
+}
+
+void IOHomeControlComponent::stop_refused_reading_(const std::string &device_id, const DeviceReadingRow &row,
+                                                   const std::string &yaml_key) {
+  IoDevice *dev = this->registry_.get(device_id);
+  if (dev == nullptr)
+    return;
+  ESP_LOGW(detail::TAG,
+           "Device %s answers the %s request with COMMAND_UNKNOWN; not asking again until restart. Remove %s from "
+           "this cover.",
+           device_id.c_str(), row.name, yaml_key.c_str());
+  mark_reading_absent(*dev, row.reading);  // drops a value held before; request_device_reading_() skips it from now on
+  this->device_reading_poll_policy_.stop(device_reading_key(device_id, row.reading));
+  this->notify_device_update_(device_id);
 }
 
 void IOHomeControlComponent::apply_periodic_reading_(const std::string &device_id, DeviceReading reading,
@@ -897,7 +920,7 @@ void IOHomeControlComponent::apply_device_reading_answer_(const std::string &dev
       ESP_LOGW(detail::TAG, "Device %s: no %s to read (%s); it is not read again until the next boot",
                device_id.c_str(), row->name, transfer_outcome_name(outcome));
       mark_reading_absent(*dev, reading);
-      this->device_reading_poll_policy_.set_interval(key, 0, millis(), 0);
+      this->device_reading_poll_policy_.stop(key);
       this->notify_device_update_(device_id);
       break;
     case TransferOutcome::NO_ANSWER:

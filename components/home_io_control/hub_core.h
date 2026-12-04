@@ -1257,6 +1257,14 @@ class IOHomeControlComponent : public Component,
   /// @return true if an answer of the captured shape arrived and was applied.
   bool request_frame_reading_(const std::string &device_id, const DeviceReadingRow &row);
 
+  /// A scheduled event or limitation reading the device refused with "command unknown" (ADR 0146): warn once, mark
+  /// the reading absent (which drops the stored value), take it off the schedule until the next boot and tell
+  /// subscribers, the way a data object the device does not have ends its poll. Counts no miss.
+  /// @param device_id Target device ID.
+  /// @param row The refused reading's row.
+  /// @param yaml_key The YAML key that declares the reading's poll, named in the warning.
+  void stop_refused_reading_(const std::string &device_id, const DeviceReadingRow &row, const std::string &yaml_key);
+
   /// Fold one scheduled read's outcome into the device record: a value replaces the stored one and clears the miss
   /// count; a miss keeps the last value until PERIODIC_POLL_FAILURES_BEFORE_UNKNOWN, after which a reading with
   /// ReadingStale::DROP loses it. Logs a change at INFO and tells subscribers in every case.

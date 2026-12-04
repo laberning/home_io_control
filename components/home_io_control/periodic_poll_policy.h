@@ -82,6 +82,10 @@ class PeriodicPollPolicy {
   /// Move the first poll of a scheduled device to exactly @p delay_ms after @p now, instead of the random delay
   /// set_interval() chose. No-op for an unscheduled device.
   void set_first_poll(const std::string &device_id, uint32_t delay_ms, uint32_t now);
+  /// Take the device off the schedule for good: the device answered the poll's request in a way that says asking again
+  /// is pointless (ADR 0146). Like set_interval() with 0, and a no-op for an unscheduled device. Nothing in this class
+  /// puts the entry back; only a new set_interval() does, and the hub calls that once, at setup.
+  void stop(const std::string &device_id);
   /// Return the configured interval (0 when the device is not scheduled).
   [[nodiscard]] uint32_t get_interval(const std::string &device_id) const;
 

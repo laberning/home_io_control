@@ -526,3 +526,30 @@ TEST(DecisionsHeardSourceLog, OnlyARequestFromAForeignNodeNamesAController) {
   EXPECT_FALSE(decisions::names_foreign_controller(frame(own, true, false), own, false)) << "our own request";
   EXPECT_FALSE(decisions::names_foreign_controller(frame(foreign, true, false), own, true)) << "a registered device";
 }
+
+// ========================================================================================
+// Reading poll refusal (ADR 0146)
+// ========================================================================================
+
+namespace {
+IoFrame error_reply_with(std::initializer_list<uint8_t> payload) {
+  IoFrame frame{};
+  const std::vector<uint8_t> bytes(payload);
+  set_cmd(frame, CMD_ERROR_RESP, bytes.data(), static_cast<uint8_t>(bytes.size()));
+  return frame;
+}
+}  // namespace
+
+TEST(Decisions, OnlyCommandUnknownEndsAReadingPoll) {
+  EXPECT_TRUE(decisions::reading_refusal_ends_poll(error_reply_with({0x08})));  // FE 08
+  for (const uint8_t code : {0x28, 0x38, 0x70, 0x10, 0x00})
+    EXPECT_FALSE(decisions::reading_refusal_ends_poll(error_reply_with({code}))) << "code byte " << int(code);
+}
+
+TEST(Decisions, AnEmptyErrorReplyOrAnotherCommandDoesNotEndAReadingPoll) {
+  EXPECT_FALSE(decisions::reading_refusal_ends_poll(error_reply_with({})));
+  IoFrame other{};
+  const uint8_t payload[1] = {RESULT_COMMAND_UNKNOWN};
+  set_cmd(other, CMD_PRIVATE_RESP, payload, sizeof(payload));
+  EXPECT_FALSE(decisions::reading_refusal_ends_poll(other));
+}

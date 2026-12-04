@@ -289,12 +289,12 @@ TEST_F(RainPollHub, AMissCountsInTheExchangeFailureDiagnostics) {
   EXPECT_EQ(device().exchange_timeout_count, 1u) << "a missed rain poll is an unanswered request like any other";
 }
 
-TEST_F(RainPollHub, AnErrorReplyIsAMissAndIsRecorded) {
+TEST_F(RainPollHub, AnErrorReplyOtherThanCommandUnknownIsAMissAndIsRecorded) {
   IoFrame error{};
   init_frame(error, true, false, true, false);
   set_dst(error, comp.node_id_);
   set_src(error, DEVICE_NODE_ID);
-  const uint8_t payload[1] = {RESULT_COMMAND_UNKNOWN};
+  const uint8_t payload[1] = {RESULT_PRIORITY_LOCKED};
   set_cmd(error, CMD_ERROR_RESP, payload, sizeof(payload));
   radio.queue_rx(test::make_rx_packet(error));
 
@@ -302,8 +302,34 @@ TEST_F(RainPollHub, AnErrorReplyIsAMissAndIsRecorded) {
 
   EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), NO_VALUE);
   EXPECT_EQ(comp.device_reading_poll_policy_.get_failures(rain_key()), 1u);
-  EXPECT_EQ(device().last_result_code, RESULT_COMMAND_UNKNOWN);
+  EXPECT_EQ(device().last_result_code, RESULT_PRIORITY_LOCKED);
   EXPECT_FALSE(comp.device_reading_poll_policy_.first_error_reply(rain_key())) << "the warning was spent on this reply";
+}
+
+TEST_F(RainPollHub, CommandUnknownStopsTheRainPollAndClearsTheReading) {
+  poll_with_reply(0xBA00);  // rain
+  ASSERT_EQ(reading_value(device(), DeviceReading::RAIN), RAIN);
+  IoFrame error{};
+  init_frame(error, true, false, true, false);
+  set_dst(error, comp.node_id_);
+  set_src(error, DEVICE_NODE_ID);
+  const uint8_t payload[1] = {RESULT_COMMAND_UNKNOWN};
+  set_cmd(error, CMD_ERROR_RESP, payload, sizeof(payload));
+  radio.queue_rx(test::make_rx_packet(error));
+  const test::LogCapture log(/*with_text=*/true);
+
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::RAIN));
+
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), NO_VALUE);
+  EXPECT_EQ(comp.device_reading_poll_policy_.get_interval(rain_key()), 0u);
+  size_t stop_lines = 0;
+  for (const auto &line : log.lines()) {
+    if (line.level == 'W' && line.text.find("not asking again until restart") != std::string::npos) {
+      stop_lines++;
+      EXPECT_NE(line.text.find("Remove rain_sensor_poll_interval"), std::string::npos);
+    }
+  }
+  EXPECT_EQ(stop_lines, 1u);
 }
 
 TEST_F(RainPollHub, AnotherCommandAnswersAsAMissAndIsNeverAppliedAsStatus) {

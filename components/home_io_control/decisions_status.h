@@ -235,6 +235,20 @@ inline std::string format_heater_model_name(const uint8_t *bytes, size_t len) {
   return name;
 }
 
+// === Reading poll refusal ===
+
+/// @brief Whether a device's error reply to a scheduled reading's request ends that poll for good.
+///
+/// Only result code 1 (RESULT_COMMAND_UNKNOWN) does: the device says it does not offer the command at all, and a VELUX
+/// roof window and a VELUX blind answer the sun and battery level requests with it at every interval (issues #57 and
+/// #242). Every other error code can describe a passing state (busy, priority locked), so it stays a missed poll
+/// (ADR 0146).
+/// @param error_reply The device's reply to the reading's request.
+/// @return True for a CMD_ERROR_RESP frame whose first data byte is RESULT_COMMAND_UNKNOWN.
+inline bool reading_refusal_ends_poll(const IoFrame &error_reply) {
+  return error_reply.cmd == CMD_ERROR_RESP && error_reply.data_len > 0 && error_reply.data[0] == RESULT_COMMAND_UNKNOWN;
+}
+
 // === Rain limitation ===
 
 /// @brief Which evidence path labelled a device as limited by rain.

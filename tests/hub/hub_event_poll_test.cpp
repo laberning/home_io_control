@@ -10,6 +10,7 @@
 #include "proto_commands.h"
 
 #include "corpus_test_helpers.h"
+#include "log_capture.h"
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
 
@@ -47,6 +48,17 @@ std::string battery_key() {
   return TestableEventPollComponent::device_reading_key(DEVICE_ID, DeviceReading::BATTERY_LEVEL);
 }
 
+/// The texts of the warnings that say a reading's poll has stopped (the generic line about the error reply itself is
+/// not one of them).
+std::vector<std::string> stop_warnings(const test::LogCapture &log) {
+  std::vector<std::string> texts;
+  for (const auto &line : log.lines()) {
+    if (line.level == 'W' && line.text.find("not asking again until restart") != std::string::npos)
+      texts.push_back(line.text);
+  }
+  return texts;
+}
+
 /// One hub with a low-power roller shutter "ABC123" opted into both polls, and a mock radio that
 /// has nothing queued yet.
 class EventPollHub : public ::testing::Test {
@@ -79,6 +91,15 @@ class EventPollHub : public ::testing::Test {
   }
   void queue_sun_answer() { radio.queue_rx(test::make_rx_packet(captured(DAYLIGHT_CAPTURE, 1))); }
   void queue_battery_answer() { radio.queue_rx(test::make_rx_packet(captured(BATTERY_CAPTURE, 0))); }
+  /// Queue the device's `ERROR_RESP` with one result byte (`FE 08` for "command unknown").
+  void queue_error(uint8_t result) {
+    IoFrame error{};
+    init_frame(error, true, false, true, false);
+    set_dst(error, comp.node_id_);
+    set_src(error, DEVICE_NODE_ID);
+    set_cmd(error, CMD_ERROR_RESP, &result, 1);
+    radio.queue_rx(test::make_rx_packet(error));
+  }
   void queue_challenge() {
     const uint8_t challenge[6] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06};
     IoFrame chal{};
@@ -313,21 +334,98 @@ TEST_F(EventPollHub, AnAnswerOfAnotherShapeIsAMissAndWarnsOnce) {
   EXPECT_FALSE(comp.device_reading_poll_policy_.first_error_reply(sun_key())) << "the warning was spent on this answer";
 }
 
-TEST_F(EventPollHub, AnErrorReplyIsAMiss) {
-  IoFrame error{};
-  init_frame(error, true, false, true, false);
-  set_dst(error, comp.node_id_);
-  set_src(error, DEVICE_NODE_ID);
-  const uint8_t payload[1] = {RESULT_COMMAND_UNKNOWN};
-  set_cmd(error, CMD_ERROR_RESP, payload, sizeof(payload));
-  radio.queue_rx(test::make_rx_packet(error));
+TEST_F(EventPollHub, AnErrorReplyOtherThanCommandUnknownIsAMissAndThePollGoesOn) {
+  for (const uint8_t code : {RESULT_PARAMETER_UNKNOWN, RESULT_PRIORITY_LOCKED, RESULT_SETUP_REQUIRED}) {
+    queue_error(code);
+
+    EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::BATTERY_LEVEL));
+  }
+
+  EXPECT_FALSE(battery().has_value());
+  EXPECT_EQ(comp.device_reading_poll_policy_.get_failures(battery_key()), 3u);
+  EXPECT_FALSE(comp.device_reading_poll_policy_.retry_armed(battery_key())) << "a refusal is not retried";
+  EXPECT_EQ(comp.device_reading_poll_policy_.get_interval(battery_key()), BATTERY_INTERVAL_MS) << "still scheduled";
+  EXPECT_FALSE(comp.device_reading_poll_policy_.first_error_reply(battery_key())) << "the warning was spent";
+}
+
+TEST_F(EventPollHub, CommandUnknownStopsTheSunPollAndNamesTheKeyToRemoveOnce) {
+  const test::LogCapture log(/*with_text=*/true);
+  queue_error(RESULT_COMMAND_UNKNOWN);  // issue #57: FE 08 to the sun level request
+
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::SUN_LEVEL));
+
+  EXPECT_EQ(comp.device_reading_poll_policy_.get_interval(sun_key()), 0u);
+  EXPECT_FALSE(comp.device_reading_poll_policy_.retry_armed(sun_key())) << "no retry follows";
+  const auto stop_lines = stop_warnings(log);
+  ASSERT_EQ(stop_lines.size(), 1u);
+  EXPECT_NE(stop_lines[0].find(DEVICE_ID), std::string::npos);
+  EXPECT_NE(stop_lines[0].find("sun_level request"), std::string::npos);
+  EXPECT_NE(stop_lines[0].find("COMMAND_UNKNOWN"), std::string::npos);
+  EXPECT_NE(stop_lines[0].find("Remove sun_level_poll_interval"), std::string::npos);
+}
+
+TEST_F(EventPollHub, AStoppedReadingIsNeverAskedAgainWhileTheOtherReadingKeepsItsSchedule) {
+  queue_error(RESULT_COMMAND_UNKNOWN);
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::SUN_LEVEL));
+  const size_t sent_after_refusal = radio.get_sent_data().size();
+
+  // Far past every interval: only the battery poll is still due.
+  const uint32_t far = comp.device_reading_poll_policy_.get_next_poll(battery_key()) + 24 * 60 * 60 * 1000;
+  const auto due = comp.device_reading_poll_policy_.pop_due_device(far, 0);
+  ASSERT_TRUE(due.has_value());
+  EXPECT_EQ(*due, battery_key());
+  EXPECT_FALSE(comp.device_reading_poll_policy_.pop_due_device(far, 0).has_value()) << "the sun poll is gone";
+  EXPECT_TRUE(reading_absent(device(), DeviceReading::SUN_LEVEL));
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::SUN_LEVEL)) << "a poll queued before is dropped";
+  EXPECT_EQ(radio.get_sent_data().size(), sent_after_refusal);
+  EXPECT_EQ(comp.device_reading_poll_policy_.get_interval(battery_key()), BATTERY_INTERVAL_MS);
+}
+
+TEST_F(EventPollHub, ARefusedReadingLosesTheValueItHeldAndTheOtherReadingKeepsIts) {
+  queue_battery_answer();
+  ASSERT_TRUE(comp.request_device_reading_(DEVICE_ID, DeviceReading::BATTERY_LEVEL));
+  ASSERT_TRUE(battery().has_value());
+  queue_sun_answer();
+  ASSERT_TRUE(comp.request_device_reading_(DEVICE_ID, DeviceReading::SUN_LEVEL));
+  ASSERT_TRUE(sun().has_value());
+  const int before = notifications;
+  queue_error(RESULT_COMMAND_UNKNOWN);
+
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::SUN_LEVEL));
+
+  EXPECT_FALSE(sun().has_value()) << "the sensor has no state after the refusal";
+  EXPECT_EQ(battery(), std::optional<float>(CAPTURED_BATTERY_LEVEL));
+  EXPECT_GT(notifications, before) << "subscribers hear that the value is gone";
+}
+
+TEST_F(EventPollHub, CommandUnknownToTheBatteryRequestStopsOnlyTheBatteryPollOfThatDevice) {
+  DeviceConfig cfg;
+  cfg.type = DeviceType::ROLLER_SHUTTER;
+  comp.add_device("DEF456", cfg);
+  comp.set_device_reading_poll_interval("DEF456", DeviceReading::BATTERY_LEVEL, BATTERY_INTERVAL_MS);
+  const test::LogCapture log(/*with_text=*/true);
+  queue_error(RESULT_COMMAND_UNKNOWN);
 
   EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::BATTERY_LEVEL));
 
-  EXPECT_FALSE(battery().has_value());
-  EXPECT_EQ(comp.device_reading_poll_policy_.get_failures(battery_key()), 1u);
-  EXPECT_FALSE(comp.device_reading_poll_policy_.retry_armed(battery_key())) << "a refusal is not retried";
-  EXPECT_FALSE(comp.device_reading_poll_policy_.first_error_reply(battery_key()));
+  EXPECT_EQ(comp.device_reading_poll_policy_.get_interval(battery_key()), 0u);
+  EXPECT_EQ(comp.device_reading_poll_policy_.get_interval(sun_key()), SUN_INTERVAL_MS);
+  EXPECT_EQ(comp.device_reading_poll_policy_.get_interval(
+                TestableEventPollComponent::device_reading_key("DEF456", DeviceReading::BATTERY_LEVEL)),
+            BATTERY_INTERVAL_MS);
+  const auto stop_lines = stop_warnings(log);
+  ASSERT_EQ(stop_lines.size(), 1u);
+  EXPECT_NE(stop_lines[0].find("Remove battery_level_poll_interval"), std::string::npos);
+}
+
+TEST_F(EventPollHub, AnUnansweredPollAfterAStoppedOneOfAnotherReadingKeepsItsRetry) {
+  queue_error(RESULT_COMMAND_UNKNOWN);
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::BATTERY_LEVEL));
+
+  pop_due();
+  EXPECT_FALSE(comp.request_device_reading_(DEVICE_ID, DeviceReading::SUN_LEVEL));
+
+  EXPECT_TRUE(comp.device_reading_poll_policy_.retry_armed(sun_key())) << "silence keeps the retry after a minute";
 }
 
 // ============================================================================

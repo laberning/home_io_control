@@ -426,3 +426,22 @@ TEST(PeriodicPollPolicy, ErrorReplyWarningIsGivenOncePerDevice) {
   EXPECT_TRUE(policy.first_error_reply("B")) << "each device gets its own warning";
   EXPECT_FALSE(policy.first_error_reply("UNKNOWN")) << "an unscheduled device is never warned about";
 }
+
+TEST(PeriodicPollPolicy, AStoppedDeviceIsNeverDueAgainAndTheOthersStayScheduled) {
+  PeriodicPollPolicy policy;
+  policy.set_interval("A", INTERVAL, T0, 0);
+  policy.set_interval("B", INTERVAL, T0, 0);
+
+  policy.stop("A");
+
+  EXPECT_EQ(policy.get_interval("A"), 0u);
+  EXPECT_EQ(policy.get_interval("B"), INTERVAL);
+  const uint32_t far = T0 + 100 * INTERVAL;
+  const auto due = policy.pop_due_device(far, 0);
+  ASSERT_TRUE(due.has_value());
+  EXPECT_EQ(*due, "B");
+  policy.defer("A", 1, far);
+  policy.restart_interval("A", far, 0);
+  EXPECT_EQ(policy.get_interval("A"), 0u) << "nothing but set_interval() puts the entry back";
+  policy.stop("NEVER_SCHEDULED");  // a no-op
+}
