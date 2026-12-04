@@ -232,8 +232,7 @@ class ManagementActions {
   /// @return Structured result describing whether the write was queued.
   ManagementActionResult set_favorite_position(const std::string &device_id, const std::string &position);
 
-  /// @brief Move a registered cover device to fully open at elevated priority, intended to
-  /// bypass wind/rain soft locks.
+  /// @brief Move a registered cover device to fully open at elevated priority.
   ///
   /// Safety-sensitive: this deliberately requires an explicit `device_id` (a hub-level action,
   /// not a permanent per-device button) because it can override legitimate environmental
@@ -242,10 +241,10 @@ class ManagementActions {
   /// poll tracking, and backoff — this method does not talk to the radio directly. The result
   /// therefore only confirms that the command was queued; the actual movement outcome arrives
   /// later via the device's normal cover-state/polling pipeline, so `verified` is always false.
-  /// @note The elevated-priority mechanism (see create_force_open() in proto_commands.cpp) is
-  ///       confirmed on real hardware to correctly move a device to fully open, but bypassing
-  ///       an *active* environmental lock is still experimental — only that the device accepts
-  ///       the frame and opens when nothing is locking it has been observed so far.
+  /// @note The elevated-priority mechanism (see EXECUTE_ACEI_FORCE_OPEN in proto_commands.cpp) is
+  ///       confirmed on real hardware to move an unlocked device to fully open. It does not lift
+  ///       the rain protection of a VELUX INTEGRA CVP 060090 window (result code 9, issue #272);
+  ///       whether it gets past a wind lock is unconfirmed.
   /// @param device_id Target device ID (hex string, case-insensitive).
   /// @return Structured result describing whether the command was queued.
   ManagementActionResult force_open_device(const std::string &device_id);

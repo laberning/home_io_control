@@ -218,16 +218,18 @@ enum class DeviceRegister : uint8_t {
   /// `thermor_allure_exchange_weather_forecast_write_negative_minimum`). The bridge was seen sending 1, 4, 6 and 13;
   /// the hub sends the first code of a pair otherwise. A code above 20 is read as the value it is and has no icon
   /// (weather_condition_name()); it is never written.
-  /// \todo Experimental: seen on one Allure 3 G only. That another dryer has the display, what the second code of each
+  /// Confirmed on the Allure 3 G by the hub's own writes with the vendor bridge off (issue #285).
+  /// \todo Experimental on every other dryer. That another dryer has the display, what the second code of each
   ///       pair shows and what a code of 0 hides beyond the icon are unconfirmed.
   WEATHER_CONDITION,
   /// Register 0x0150, read/write: the forecast minimum of the weather display, whole degrees, one signed byte in two's
   /// complement (`FD` = -3, `FE` = -2; issue #285).
-  /// \todo Experimental: only -6 to 20 has been seen on a display; confirm on another dryer.
+  /// Confirmed on the Allure 3 G (issue #285).
+  /// \todo Only -6 to 20 has been seen on a display; confirm on another dryer.
   WEATHER_MIN_TEMPERATURE,
   /// Register 0x0151, read/write: the forecast maximum of the weather display, encoded as WEATHER_MIN_TEMPERATURE
   /// (`0E` = 14, `0A` = 10; issue #285).
-  /// \todo Experimental: as WEATHER_MIN_TEMPERATURE.
+  /// \todo As WEATHER_MIN_TEMPERATURE.
   WEATHER_MAX_TEMPERATURE,
   COUNT,  ///< Not a function: the number of registers, for a table or loop over all of them.
 };

@@ -82,9 +82,12 @@ constexpr uint8_t EXECUTE_ACEI =
 /// (protection_human, the highest level)
 /// Composition: (ACEI_LEVEL_PROTECTION_HUMAN << 5) | (1 << 1) | 1 = 0x03.
 /// @note Real-hardware testing confirmed this correctly moves a device to fully open (see
-///       create_force_open()'s position-inversion note), but elevation to level 0 has not yet
-///       been confirmed to actually override an *active* lock — only that the device accepts
-///       the frame when nothing is locking it.
+///       create_force_open()'s position-inversion note) when nothing is locking it. It does not
+///       override the rain protection of a VELUX INTEGRA CVP 060090 window: six authenticated
+///       tries in rain were each answered with result code 9 (parameter limitation adjustment)
+///       and the window stayed closed (issue #272).
+/// \todo Whether level 0 overrides a wind lock, or a lock on a device of another make, is
+///       unconfirmed.
 constexpr uint8_t EXECUTE_ACEI_FORCE_OPEN =
     (ACEI_LEVEL_PROTECTION_HUMAN << ACEI_LEVEL_SHIFT) | (1 << ACEI_EXTENDED_SHIFT) | ACEI_VALID_BIT;
 

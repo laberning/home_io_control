@@ -1,0 +1,45 @@
+id: thermor_allure_exchange_clock_write_sent_twice
+description: >
+  The clock a Cozytouch bridge (0151F5) writes to a Thermor Allure 3 G towel dryer (heater 495D02), overheard by
+  the reporter's hub, when the bridge sends the same CMD_WRITE_PRIVATE (0x20) twice, 147 ms apart and on two
+  channels (868.95 MHz, then 868.25 MHz). Both writes carry the clock register 0x010F with the same eight bytes:
+  seconds 27, minutes 18, hours 10, day 29, weekday 6, month 11, year 2026 (`EA 07`), Sunday the 29th of November
+  2026, 10:18:27. The dryer acknowledges once, on the channel of the second write, with a CMD_WRITE_PRIVATE_ACK
+  (0x21) echoing the register and the eight bytes.
+
+  The dryer's 0x3C challenges, one heard just before the first write and one after the second, were masked in the
+  reporter's log and are omitted; no 0x3D from the bridge was overheard. The log gives times of day only; the
+  reporter found the bridge's clock writes within 25 s of the log's local time, so the capture date is the date the
+  write carries.
+source:
+  device: "Thermor Allure 3 G towel dryer (model register ALLURE 3 G), heater 495D02, written by a Cozytouch bridge 0151F5"
+  captured_with: sx1262
+  firmware: "Heltec WiFi LoRa32 V3, overhearing the bridge"
+  date: 2026-11-29
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/285"
+key: unknown
+frames:
+  - dir: rx
+    t_ms: 0
+    freq: 868950000
+    hex: "54 00 49 5D 02 01 51 F5 20 0C 61 01 0F 1B 12 0A 1D 06 0B EA 07"
+    crc: absent
+    note: "cmd=WRITE_PRIVATE(0x20) from the bridge, write register 0x010F (clock) = 10:18:27, Sunday 2026-11-29"
+  - dir: rx
+    t_ms: 147
+    freq: 868250000
+    hex: "54 00 49 5D 02 01 51 F5 20 0C 61 01 0F 1B 12 0A 1D 06 0B EA 07"
+    crc: absent
+    note: "the same write again on another channel"
+  - dir: rx
+    t_ms: 178
+    freq: 868250000
+    hex: "94 00 01 51 F5 49 5D 02 21 0C 61 01 0F 1B 12 0A 1D 06 0B EA 07"
+    crc: absent
+    note: "cmd=WRITE_PRIVATE_ACK(0x21) from the dryer, echoes the register and the eight clock bytes"
+expect:
+  frames:
+    - {cmd: 0x20, start: true, end: false, protocol: 2w}
+    - {cmd: 0x20, start: true, end: false, protocol: 2w}
+    - {cmd: 0x21, start: false, end: true, protocol: 2w}

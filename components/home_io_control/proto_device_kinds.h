@@ -132,10 +132,10 @@ enum class CoverCommand : uint8_t {
   STOP = 0,        ///< Stop movement immediately.
   FAVORITE = 1,    ///< Move to stored favorite/"My" position.
   VENT = 2,        ///< Move to ventilation position (window-type devices).
-  FORCE_OPEN = 3,  ///< Move to fully open at elevated priority; intended to bypass soft locks
-                   ///< and environmental limits (confirmed on real hardware to move correctly;
-                   ///< bypassing an active lock is still unconfirmed — see create_force_open()
-                   ///< in proto_commands.cpp).
+  FORCE_OPEN = 3,  ///< Move to fully open at elevated priority (confirmed on real hardware to
+                   ///< move an unlocked device correctly; it does not lift a VELUX window's rain
+                   ///< protection, and a wind lock is untested — see EXECUTE_ACEI_FORCE_OPEN in
+                   ///< proto_commands.cpp).
   PARTIAL = 4,     ///< Move to the stored partial position (garage openers; issue #163).
   PEDESTRIAN = 5,  ///< Move to the pedestrian position (gate openers); experimental.
                    ///< \todo Confirm on a real gate opener that 0xD807 opens it to a pedestrian position.

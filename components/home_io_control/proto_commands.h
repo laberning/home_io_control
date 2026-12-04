@@ -125,8 +125,8 @@ bool create_set_stored_position(IoFrame &f, const uint8_t *own, const uint8_t *d
 ///        to device state. Getting this wrong sends an ordinary, harmless-looking position
 ///        command to the device's already-resting position instead of moving it anywhere.
 /// @return true on success.
-/// @note The elevated-priority override has not yet been confirmed against a real *active*
-///       environmental lock.
+/// @note The elevated priority does not lift a VELUX window's rain protection (see
+///       EXECUTE_ACEI_FORCE_OPEN in proto_commands.cpp); a wind lock is untested.
 bool create_force_open(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power, uint8_t open_position);
 
 /// @brief Build a position execute frame (0x00) that carries the main parameter only: the 6-byte

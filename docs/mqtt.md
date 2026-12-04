@@ -9,8 +9,10 @@ and buttons you declare work there as they do in Home Assistant.
 The test builds compile a configuration with `mqtt:` that holds every kind of entity the component
 creates, with and without `api:`, and the example wiring of the [hub actions and
 events](#hub-actions-and-events-over-mqtt). A reporter drives a VELUX roof window from FHEM over
-MQTT, with `api:` next to it ([issue #272](https://github.com/laberning/home_io_control/issues/272));
-openHAB and ioBroker are not tried yet.
+MQTT, with `api:` next to it, and ran a hub action (`scan_paired_devices`) through a reduced copy of
+that section's example wiring on ESPHome 2026.11.1: the action started from an MQTT message and its result reached
+FHEM ([issue #272](https://github.com/laberning/home_io_control/issues/272)); openHAB and ioBroker
+are not tried yet.
 
 ## Adding MQTT
 

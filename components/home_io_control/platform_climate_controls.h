@@ -98,7 +98,7 @@ class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, publ
 ///       with the maximum it reported, keeps it outside a run and does not clamp or refuse it is an assumption from the
 ///       shape of the read (issues #202 and #263); confirm on a dryer. The drying register showed the duration of the
 ///       last run started, so a written value may show only after the next run. The weather display's registers are
-///       written and read back on one Thermor Allure 3 G (issue #285); other dryers are unconfirmed.
+///       confirmed on a Thermor Allure 3 G (issue #285); other dryers are unconfirmed.
 class IOHomeHeaterSettingNumber : public number::Number, public Component, public DeviceReadingCompanion {
  public:
   /// @brief Subscribe to the device's updates and publish what is already known.
@@ -135,7 +135,8 @@ class IOHomeHeaterSettingNumber : public number::Number, public Component, publi
 /// state as it was, and a write the dryer does not acknowledge is logged and leaves the old state. A change made by the
 /// vendor's bridge shows at the next poll.
 ///
-/// \todo Experimental: written and read back on one Thermor Allure 3 G (issue #285). Which other dryers have the
+/// Confirmed on a Thermor Allure 3 G, written and read back with the vendor bridge off (issue #285).
+/// \todo Experimental on every other dryer. Which other dryers have the
 ///       display, what the second code of a pair shows and what the option `none` does beyond hiding the icon are
 ///       unconfirmed.
 class IOHomeHeaterSettingSelect : public select::Select, public Component, public DeviceReadingCompanion {

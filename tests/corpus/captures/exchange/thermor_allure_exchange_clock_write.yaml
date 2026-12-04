@@ -1,0 +1,37 @@
+id: thermor_allure_exchange_clock_write
+description: >
+  The clock a Cozytouch bridge (0151F5) writes to a Thermor Allure 3 G towel dryer (heater 495D02, type 52
+  subtype 1), overheard by the reporter's hub. The bridge sends one authenticated CMD_WRITE_PRIVATE (0x20) that
+  writes the heater's clock register 0x010F with eight bytes: seconds 1, minutes 10, hours 9, day 29, weekday 6
+  (Monday is 0, so a Sunday), month 11, year 2026 as a little-endian 16-bit value (`EA 07`), that is Sunday the
+  29th of November 2026, 09:10:01. The dryer acknowledges with a CMD_WRITE_PRIVATE_ACK (0x21) that echoes the
+  register and the eight bytes, 32 ms after the write.
+
+  The challenge frames (0x3C from the dryer, 0x3D from the bridge) sat between the write and its acknowledgement
+  and were masked in the reporter's log; they are omitted. The log gives times of day only; the reporter found the
+  bridge's clock writes within 25 s of the log's local time, so the capture date is the date the write carries.
+source:
+  device: "Thermor Allure 3 G towel dryer (model register ALLURE 3 G), heater 495D02, written by a Cozytouch bridge 0151F5"
+  captured_with: sx1262
+  firmware: "Heltec WiFi LoRa32 V3, overhearing the bridge"
+  date: 2026-11-29
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/285"
+key: unknown
+frames:
+  - dir: rx
+    t_ms: 0
+    freq: 869850000
+    hex: "54 00 49 5D 02 01 51 F5 20 0C 61 01 0F 01 0A 09 1D 06 0B EA 07"
+    crc: absent
+    note: "cmd=WRITE_PRIVATE(0x20) from the bridge, write register 0x010F (clock) = 09:10:01, Sunday 2026-11-29"
+  - dir: rx
+    t_ms: 32
+    freq: 869850000
+    hex: "94 00 01 51 F5 49 5D 02 21 0C 61 01 0F 01 0A 09 1D 06 0B EA 07"
+    crc: absent
+    note: "cmd=WRITE_PRIVATE_ACK(0x21) from the dryer, echoes the register and the eight clock bytes"
+expect:
+  frames:
+    - {cmd: 0x20, start: true, end: false, protocol: 2w}
+    - {cmd: 0x21, start: false, end: true, protocol: 2w}

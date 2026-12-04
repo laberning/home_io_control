@@ -71,13 +71,13 @@ The keys every entity platform shares (`name`, `io_device_id`, `io_device_type`,
   duration, in minutes. Experimental: nobody has written these registers yet. Accepted on the
   same kind. See the section "Setting the durations" below.
 - `weather_min_temperature`, `weather_max_temperature` (Optional): Numbers for the forecast minimum and maximum
-  a towel dryer's weather display shows, in whole degrees. Reported on a Thermor Allure 3 G, experimental on every
+  a towel dryer's weather display shows, in whole degrees. Confirmed on a Thermor Allure 3 G, experimental on every
   other towel dryer. Accepted on `io_model: towel_dryer` only. See the section "Weather display of a towel dryer"
   below.
 - `weather_condition` (Optional): A select for the icon of that display. Accepted on the same kind. See the same
   section.
 - `sync_clock` (Optional, default: `false`): Have the hub set the heater's clock from the time source named by
-  `time_id:` on `home_io_control:`. Experimental: no write by the hub has been confirmed on a heater. Accepted on a
+  `time_id:` on `home_io_control:`. Confirmed on a Thermor Allure 3 G, experimental on every other heater. Accepted on a
   radiator, `io_model: towel_dryer` and `io_model: heater_with_light`, and needs `time_id:` on the hub. See
   [Setting the clock of a heater](#setting-the-clock-of-a-heater).
 - `night_light` (Optional): A light entity for the heater's night light. Accepted on
@@ -206,8 +206,8 @@ generated as for the other platforms.
 | Energy sensor | An entry with an `energy:` block | See the section "Energy sensor" below |
 | Remaining time, boost duration and drying duration sensors | An entry with a `remaining_time:`, `boost_duration:` or `drying_duration:` block | Experimental. See the section "Boost and drying times" below |
 | Boost duration and drying duration numbers | An entry with a `boost_duration_setting:` or `drying_duration_setting:` block | Experimental. See the section "Setting the durations" below |
-| (none: the clock is set in the background) | An entry with `sync_clock: true` | Experimental. The hub reads and, when it is off, sets the heater's clock. See [Setting the clock of a heater](#setting-the-clock-of-a-heater) |
-| Weather minimum and maximum numbers, weather icon select | An entry with a `weather_min_temperature:`, `weather_max_temperature:` or `weather_condition:` block | Experimental except on a Thermor Allure 3 G. See the section "Weather display of a towel dryer" below |
+| (none: the clock is set in the background) | An entry with `sync_clock: true` | Confirmed on a Thermor Allure 3 G, experimental on every other heater. The hub reads and, when it is off, sets the heater's clock. See [Setting the clock of a heater](#setting-the-clock-of-a-heater) |
+| Weather minimum and maximum numbers, weather icon select | An entry with a `weather_min_temperature:`, `weather_max_temperature:` or `weather_condition:` block | Confirmed on a Thermor Allure 3 G, experimental on every other towel dryer. See the section "Weather display of a towel dryer" below |
 
 A towel dryer has no window function, so it gets neither window entity. A heater declared without
 `io_device_type` gets none either, because nothing in the YAML says what it is.
@@ -576,9 +576,10 @@ Report the model, the value you set, what the log said and what the panel and th
 ## Weather display of a towel dryer
 
 > [!NOTE]
-> Reported on a Thermor Allure 3 G ([issue #285](https://github.com/laberning/home_io_control/issues/285)), where
-> the three registers below were written and read back and the display followed. Which other towel dryers have
-> the display is not known, so the entities are experimental on every other dryer. A dryer without the display
+> Confirmed on a Thermor Allure 3 G ([issue #285](https://github.com/laberning/home_io_control/issues/285)): with
+> the vendor bridge switched off, the hub's entities wrote the three registers below, read them back and the
+> display followed. Which other towel dryers have the display is not known, so the entities are experimental on
+> every other dryer. A dryer without the display
 > shows no state for them. Please report your dryer's model and what its display did.
 
 Some towel dryers show a small weather block on their display: the day's lowest and highest temperature and one
@@ -680,12 +681,13 @@ them where they suit your forecast. Choose `none` to hide the weather block.
 ## Setting the clock of a heater
 
 > [!NOTE]
-> Experimental. The clock register is read on Atlantic Adelis towel dryers and a Sauter Hekla
+> Confirmed on a Thermor Allure 3 G ([issue #285](https://github.com/laberning/home_io_control/issues/285)), with
+> the vendor bridge switched off: the clock was in step after a boot and the hub wrote nothing; after the clock was
+> set an hour ahead on the dryer's panel, the next hourly check wrote it back and it held for more than 13 hours.
+> The register is also read on Atlantic Adelis towel dryers and a Sauter Hekla
 > ([issue #202](https://github.com/laberning/home_io_control/issues/202),
-> [issue #222](https://github.com/laberning/home_io_control/issues/222)), and a vendor bridge's write of it is
-> reported on a Thermor Allure 3 G ([issue #285](https://github.com/laberning/home_io_control/issues/285)). No write
-> by the hub has been confirmed on a heater yet. Please report what the log says and whether the heater's display
-> followed.
+> [issue #222](https://github.com/laberning/home_io_control/issues/222)). Every other heater is experimental. Please
+> report what the log says and whether the heater's display followed.
 
 Atlantic-group heaters keep their own clock, and their weekly programme runs on it. The vendor's bridge sets that
 clock; a heater that is paired with the hub alone is never given the time, so its programme can switch at the wrong
@@ -740,7 +742,8 @@ has a valid time:
    the clock in step starts the count again.
 
 The write does not start the short poll that a setting write does. A vendor bridge that is still running sets the same
-register and may overwrite the hub's value; the hub's next hourly read finds that and sets it again. A bridge that
+register and may overwrite the hub's value; the hub's next hourly read finds that and sets it again. The vendor bridge
+writes local time too, as measured on the Allure 3 G, so a bridge and a hub with the same time zone agree. A bridge that
 sets another time before every hourly check ends the hub's writes after three sets (step 5), so give both the same
 time zone. There is no entity and no `heating_control` function for the clock, and a water heater's clock is not
 covered.

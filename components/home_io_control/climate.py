@@ -145,7 +145,7 @@ CONFIG_SCHEMA = cv.All(
         {
             cv.Optional(CONF_MIN_TEMPERATURE): cv.temperature,
             cv.Optional(CONF_MAX_TEMPERATURE): cv.temperature,
-            # Experimental: the hub sets the heater's clock from the `time:` entry its `time_id:` names (ADR 0144).
+            # Confirmed on a Thermor Allure 3 G, experimental elsewhere: the hub sets the heater's clock from the `time:` entry its `time_id:` names (ADR 0144).
             cv.Optional(CONF_SYNC_CLOCK, default=False): cv.boolean,
             # A dimmable light; its IDs are declared by the schema's own GenerateIDs.
             cv.Optional(CONF_NIGHT_LIGHT): light.light_schema(

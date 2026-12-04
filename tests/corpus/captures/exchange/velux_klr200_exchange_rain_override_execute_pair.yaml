@@ -1,0 +1,35 @@
+id: velux_klr200_exchange_rain_override_execute_pair
+description: >
+  The two CMD_EXECUTE (0x00) frames a VELUX KLR 200 (D3ABA9) sends to a VELUX INTEGRA CVP 060090 flat roof
+  window with rain sensor (9592D3) in quick succession after the user confirmed the rain warning on the remote,
+  overheard by the hub of the reporter (issue #272). The first carries the data `01 63 D4 00 00 80 03 84`, the
+  second `01 63 64 00 00 00`, a move to the main parameter `64 00`, 50 %; in the reporter's account they
+  follow a plain open from the remote that the window refused. The window's minimum opening limit, read by the hub's rain
+  sensor, read `64 00` after these two frames and went back to `C8 00` later. The reporter's reading of the first
+  frame's fields is a guess and is not asserted here.
+
+  The challenge frames and the window's replies are not in the issue and are omitted. The issue gives the two frames as
+  hexadecimal payloads with log times of day and no frequency; the second follows the first by 50 ms in the log.
+source:
+  device: "VELUX KLR 200 remote D3ABA9 sending to a VELUX INTEGRA CVP 060090 window 9592D3"
+  captured_with: sx1262
+  firmware: "Heltec WiFi LoRa32 V3, overhearing the remote"
+  date: 2026-12-03
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/272"
+key: unknown
+frames:
+  - dir: rx
+    t_ms: 0
+    hex: "50 00 95 92 D3 D3 AB A9 00 01 63 D4 00 00 80 03 84"
+    crc: absent
+    note: "cmd=EXECUTE(0x00) from the KLR 200, data `01 63 D4 00 00 80 03 84`"
+  - dir: rx
+    t_ms: 50
+    hex: "4E 00 95 92 D3 D3 AB A9 00 01 63 64 00 00 00"
+    crc: absent
+    note: "cmd=EXECUTE(0x00) from the KLR 200, data `01 63 64 00 00 00`, main parameter `64 00` (50 %)"
+expect:
+  frames:
+    - {cmd: 0x00, start: true, end: false, protocol: 2w}
+    - {cmd: 0x00, start: true, end: false, protocol: 2w}

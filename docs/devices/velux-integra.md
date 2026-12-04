@@ -306,7 +306,9 @@ cover:
 ```
 
 This is hardware-validated on a VELUX INTEGRA roof-window actuator with a wired rain sensor (issue
-#98). The reading is as fresh as the interval and uses transmit time on a shared band, so pick the
+#98). On a CVP 060090 flat roof window the sensor followed real rain in both directions, the start
+and the end of the rain ([issue #272](https://github.com/laberning/home_io_control/issues/272)).
+The reading is as fresh as the interval and uses transmit time on a shared band, so pick the
 interval with [Polling for rain](../configuration/cover.md#polling-for-rain). VELUX KLF 200 API
 specification v3.18 (section 8.1) describes the same arrangement: a gateway learns of rain only by
 asking the window. Only a VELUX window is validated for this reading; on another manufacturer's device the
@@ -326,7 +328,9 @@ Other signs of a rain closure, without the poll:
 
 - **Last Command Source** shows `rain_sensor(0x02)` after a poll that follows a rain closure.
 - The cover stops at the ventilation position (about 93 % closed on the INTEGRA window that
-  reported this) instead of opening fully.
+  reported this, fully closed on a CVP 060090) instead of opening fully.
+- The action [`force_open_device`](../configuration/actions.md#force_open_device) does not lift
+  the rain protection: a CVP 060090 answered it with result code 9 and stayed closed.
 
 The same read is available once as the `limitation` [diagnostic probe](../diagnostic-probes.md),
 for checking what a window reports without enabling the sensor.

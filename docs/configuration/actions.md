@@ -14,7 +14,7 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 | [`rename_device`](#rename_device) | Renames a paired actuator and reads the name back to confirm the write. | Yes |
 | [`identify_device`](#identify_device) | Makes a device physically identify itself (jog/flash) for its own default time so you can tell which physical motor a device ID belongs to. | No — no readback exists for a jog |
 | [`identify_device_for`](#identify_device_for) ⚠️ *experimental* | Identifies for a number of seconds you choose, or stops a running identify with `0` (the stop is confirmed on a VELUX roof-window actuator). | No — no readback exists for a jog |
-| [`force_open_device`](#force_open_device) ⚠️ *experimental* | Requests a fully-open move at elevated protocol priority, intended to override wind/rain soft locks. | No — the outcome is asynchronous |
+| [`force_open_device`](#force_open_device) ⚠️ *experimental* | Requests a fully-open move at elevated protocol priority. A VELUX INTEGRA window under its rain protection keeps to its rain limit and stays closed. | No — the outcome is asynchronous |
 | [`set_position_automatic`](#set_position_automatic) | Moves a cover at automation priority, which a locked motor (behind a wired A/M switch on M, for example) refuses. | No — the outcome is asynchronous |
 | [`scan_paired_devices`](#scan_paired_devices-roll-call) | Broadcasts a roll-call and reports every already-paired device that answers — no target `device_id`, no arguments at all. Also reachable as a one-tap button via `scan_paired_devices_button: true`. | No — nothing here is read back either |
 | [`oneway_set_position`](#oneway_set_position) | Sends a numeric position as a configured 1W controller identity. Takes `controller_id` and `position`, not a `device_id` — 1W addresses a device class. | No — 1W has no reply at all |
@@ -242,8 +242,12 @@ data:
 Fields: `device_id` (required).
 
 > [!NOTE]
-> This action is experimental. It is confirmed to move the device correctly, but whether it
-> actually overrides an active wind or rain lock is not confirmed. If you can test that safely,
+> This action is experimental. It moves a device that nothing locks, but it does not get past the
+> rain protection of a VELUX window: an INTEGRA CVP 060090 flat roof window with rain sensor
+> authenticated six tries in rain and answered each with result code 9 (parameter limitation
+> adjustment), so it took the command, kept to its rain limit and stayed closed
+> ([issue #272](https://github.com/laberning/home_io_control/issues/272)). Whether the action
+> overrides a wind lock, or a lock of another make, is not confirmed. If you can test that safely,
 > the result is worth an issue.
 
 Queued through the same dispatch path as the cover entity and its buttons (capability gating, poll tracking, settle handling, backoff) rather than sent directly, so a non-cover device is rejected the same way any other cover command would be. The result event only confirms the command was **queued** — the actual movement shows up later through the device's normal cover-state/polling pipeline, the same as any other cover command.
