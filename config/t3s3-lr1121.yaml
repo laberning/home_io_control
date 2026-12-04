@@ -7,13 +7,6 @@ substitutions:
 ## Not to be confused with the plain SX1276/SX1262 "LilyGO T3-S3" boards already in the
 ## README hardware table — same silkscreen/form factor, different radio chip, different
 ## IRQ pin. Pins below are the T3-S3's radio-only SPI bus.
-##
-## This config intentionally omits the board's onboard SSD1306 OLED: the known pin
-## table for this board only documents the I2C bus (SDA=18, SCL=17), not the reset/power-gate pins
-## the Heltec V3 config's display logic depends on, and those must not be guessed
-## (a guessed pin can drive a power-gate or reset line the wrong way, so, as with chip
-## constants, an undocumented board pin is never guessed). Add display support once
-## the pins are verified on hardware.
 
 esphome:
   name: ${device_name}
@@ -21,9 +14,11 @@ esphome:
   build_flags:
     - -DIOHOME_FRAME_LOG
 
-# Board SPI bus + radio pinout — single source of truth in config/boards/.
+# Board SPI bus + radio pinout and the status display — single source of truth in config/boards/ and display-status.yaml.
 packages:
   board: !include boards/t3s3.yaml
+  board_display: !include boards/t3s3-display.yaml
+  display_status: !include display-status.yaml
 
 logger:
   level: DEBUG
@@ -65,6 +60,12 @@ cover:
     invert_position: true
     linked_remotes:
       - !secret example_io_device_linked_remote_id
+    on_opening:
+      - script.execute: display_wake
+    on_closing:
+      - script.execute: display_wake
+    on_idle:
+      - script.execute: display_wake
 
 light:
   - platform: home_io_control
@@ -73,3 +74,16 @@ light:
     io_device_type: "light"
     io_subtype: 0
     dimmable: true
+
+# Status display: the starters' first three rows, with the awning in the fourth row instead of the connection state.
+display:
+  - id: !extend status_display
+    lambda: |-
+      it.printf(0, 0, id(display_font_title), "Home IO Control");
+      it.printf(0, 17, id(display_font_text), "%s", id(display_ssid_row).c_str());
+      it.printf(0, 31, id(display_font_text), "%s", id(display_ip_row).c_str());
+      if (std::isnan(id(patio_awning).position)) {
+        it.printf(0, 45, id(display_font_text), "Awning --");
+      } else {
+        it.printf(0, 45, id(display_font_text), "Awning %.0f%%", id(patio_awning).position * 100.0f);
+      }

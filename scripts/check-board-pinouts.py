@@ -35,6 +35,11 @@ Three kinds of copy are checked:
   no ``!secret`` name that ``config/examples/secrets.yaml.example`` lacks (commented lines count
   for the secrets, since the commented ``mqtt:`` block is meant to be switched on).
 
+* **The status display section** of five starters (see ``DISPLAY_STARTERS``): the text between the
+  ``# --- display: begin ---`` and ``# --- display: end ---`` markers, which must be the end of the file, has to
+  equal the board's display package (``config/boards/<stem>-display.yaml``: pins, supply, panel) merged with the
+  shared rows file (``config/display-status.yaml``), as parsed YAML, so a differing pin or row fails.
+
 The set of Markdown files scanned comes from ``stage-docs.py``'s ``SOURCE_GLOBS``, so a marker is
 checked wherever it ends up and moving a doc never touches this script.
 
@@ -126,6 +131,19 @@ STARTERS = {
     "heltec-v4-3.yaml": "heltec-v4-3",
     "t3s3-lr1121.yaml": "t3s3",
 }
+# The starters that carry a status display section: file in config/examples/ -> display package (stem in
+# config/boards/).
+DISPLAY_STARTERS = {
+    "heltec-v2.yaml": "heltec-v2-display",
+    "heltec-v3.yaml": "heltec-v3-display",
+    "heltec-v4-2.yaml": "heltec-v4-2-display",
+    "heltec-v4-3.yaml": "heltec-v4-3-display",
+    "t3s3-lr1121.yaml": "t3s3-display",
+}
+DISPLAY_SHARED = REPO_ROOT / "config" / "display-status.yaml"
+DISPLAY_BEGIN = "# --- display: begin ---"
+DISPLAY_END = "# --- display: end ---"
+DISPLAY_DOCS_ANCHOR = "docs/hardware.md#status-display"
 EXAMPLES_DIR = REPO_ROOT / "config" / "examples"
 SECRETS_EXAMPLE = EXAMPLES_DIR / "secrets.yaml.example"
 # The board package blocks a starter repeats whole.
@@ -200,6 +218,8 @@ def _parse_row_pairs(row_text: str) -> dict:
 def load_board_files() -> dict:
     boards = {}
     for path in sorted(BOARDS_DIR.glob("*.yaml")):
+        if path.stem.endswith("-display"):
+            continue  # a display package holds no radio pins; check_display_sections reads it
         boards[path.stem] = _parse_pinout_text(path.read_text())
     return boards
 
@@ -310,6 +330,88 @@ def check_starters(boards_dir: Path = BOARDS_DIR, examples_dir: Path = EXAMPLES_
     return errors
 
 
+class _DisplayLoader(_TolerantLoader):
+    """The tolerant loader, reading ``!extend <id>`` as its id (the shared display file extends the board's panel)."""
+
+
+_DisplayLoader.add_constructor("!extend", lambda loader, node: loader.construct_scalar(node))
+
+
+def _entry_id(entry):
+    return entry.get("id") if isinstance(entry, dict) else None
+
+
+def _merge(old, new):
+    """ESPHome's package merge for the keys the display files use: dicts deep-merge; a list entry merges into the
+    entry with the same id (the display files repeat an id only as ``!extend <id>``), any other entry is appended."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        merged = dict(old)
+        for key, value in new.items():
+            merged[key] = _merge(old[key], value) if key in old else value
+        return merged
+    if isinstance(old, list) and isinstance(new, list):
+        merged = list(old)
+        for entry in new:
+            wanted = _entry_id(entry)
+            target = next((i for i, o in enumerate(merged) if wanted is not None and _entry_id(o) == wanted), None)
+            if target is not None:
+                merged[target] = _merge(merged[target], entry)
+            else:
+                merged.append(entry)
+        return merged
+    return new
+
+
+def _first_difference(found, expected, path: str = "") -> str:
+    """Dotted path of the first place where two parsed YAML values differ, with both values."""
+    if isinstance(found, dict) and isinstance(expected, dict):
+        for key in sorted(set(found) | set(expected), key=str):
+            if found.get(key, "<missing>") != expected.get(key, "<missing>"):
+                return _first_difference(found.get(key, "<missing>"), expected.get(key, "<missing>"), f"{path}.{key}")
+    if isinstance(found, list) and isinstance(expected, list) and len(found) == len(expected):
+        for index, (f, e) in enumerate(zip(found, expected)):
+            if f != e:
+                return _first_difference(f, e, f"{path}[{index}]")
+    return f"{path.lstrip('.')} is {found!r}, but the package has {expected!r}"
+
+
+def check_display_sections(
+    boards_dir: Path = BOARDS_DIR,
+    examples_dir: Path = EXAMPLES_DIR,
+    shared_file: Path = DISPLAY_SHARED,
+) -> list:
+    """Errors for the status display section of each starter in DISPLAY_STARTERS."""
+    errors = []
+    shared = yaml.load(shared_file.read_text(), Loader=_DisplayLoader)
+    for name, package_stem in sorted(DISPLAY_STARTERS.items()):
+        path = examples_dir / name
+        rel = path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path
+        text = path.read_text()
+        lines = text.splitlines()
+        begins = [i for i, line in enumerate(lines) if line.strip() == DISPLAY_BEGIN]
+        ends = [i for i, line in enumerate(lines) if line.strip() == DISPLAY_END]
+        if len(begins) != 1 or len(ends) != 1 or begins[0] > ends[0]:
+            errors.append(f"{rel}: needs exactly one '{DISPLAY_BEGIN}' followed by one '{DISPLAY_END}'")
+            continue
+        if any(line.strip() for line in lines[ends[0] + 1 :]):
+            errors.append(f"{rel}: the display section must be the end of the file; text follows '{DISPLAY_END}'")
+        section = "\n".join(lines[begins[0] : ends[0] + 1])
+        if DISPLAY_DOCS_ANCHOR not in section:
+            errors.append(f"{rel}: the display section does not link {DISPLAY_DOCS_ANCHOR}")
+        expected = _merge(yaml.load((boards_dir / f"{package_stem}.yaml").read_text(), Loader=_DisplayLoader), shared)
+        loaded = yaml.load(section, Loader=_DisplayLoader) or {}
+        for key in sorted(set(loaded) - set(expected), key=str):
+            errors.append(f"{rel}: display section has '{key}:', which the display packages do not")
+        for key, value in sorted(expected.items()):
+            found = loaded.get(key, "<missing>")
+            if found != value:
+                errors.append(
+                    f"{rel}: display section, {key}: {_first_difference(found, value)} "
+                    f"(config/boards/{package_stem}.yaml and config/display-status.yaml)"
+                )
+    return errors
+
+
 def main() -> int:
     boards = load_board_files()
     missing = SHIPPED_BOARDS - boards.keys()
@@ -350,6 +452,7 @@ def main() -> int:
 
     starter_errors = check_starters()
     errors.extend(starter_errors)
+    errors.extend(check_display_sections())
     checked += len(STARTERS)
 
     if errors:

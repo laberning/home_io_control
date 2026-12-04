@@ -1,0 +1,24 @@
+# Status display pins — LilyGo T3-S3 (0.96 inch SSD1306 OLED, 128x64).
+#
+# Pins from LilyGo's board definition for the T3-S3 LR1121 (I2C_SDA 18, I2C_SCL 17, no OLED reset pin) and the
+# display address from LilyGo's example code (0x3c):
+#   https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/examples/Factory/utilities.h
+#   https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/examples/Factory/LoRaBoards.cpp
+# The display has no switched supply and no reset line, so this board needs neither. The panel is mounted
+# the other way round than the driver's default, so the picture is turned by 180° (seen on a T3-S3 LR1121:
+# without it the rows are upside down against the board's lettering). Rows and the five-minute
+# timeout: config/display-status.yaml. Consumed by the development configs via `packages:` and repeated in
+# the starter (checked by scripts/check-board-pinouts.py).
+
+i2c:
+  sda: 18
+  scl: 17
+  frequency: 400kHz
+
+display:
+  - platform: ssd1306_i2c
+    id: status_display
+    model: "SSD1306 128x64"
+    address: 0x3C
+    rotation: 180°
+    update_interval: 1s

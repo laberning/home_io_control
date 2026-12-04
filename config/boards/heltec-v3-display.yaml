@@ -1,0 +1,37 @@
+# Status display pins — Heltec WiFi LoRa32 V3 and V3.2 (0.96 inch OLED, 128x64).
+#
+# Pins from Heltec's V3.2 schematic and datasheet (the pin table lists GPIO17 OLED_SDA, GPIO18 OLED_SCL,
+# GPIO21 OLED RST and GPIO36 Vext Ctrl) and from Heltec's Arduino library (OLED address 0x3c; Vext switches on at a LOW level).
+# The schematic switches Vext with a P-channel MOSFET whose gate (Vext_Ctrl) has a pull-up, so a low level switches it on:
+#   https://resource.heltec.cn/download/WiFi_LoRa_32_V3/WiFi_LoRa_32_V3.2_Schematic_Diagram.pdf
+#   https://resource.heltec.cn/download/WiFi_LoRa_32_V3/HTIT-WB32LA_V3.2.pdf
+#   https://github.com/HelTecAutomation/Heltec_ESP32/blob/master/src/heltec.h
+#   https://github.com/HelTecAutomation/Heltec_ESP32/blob/master/src/heltec.cpp
+# Rows and the five-minute timeout: config/display-status.yaml. The display hangs on the switched supply Vext
+# (GPIO36, on at a low level). The `power_supply:` with `enable_on_boot` switches it on before the I2C bus
+# starts (it sets up ahead of the bus; a supply switched on after the bus left a V3 clone with I2C errors, issue
+# #274) and waits 100 ms for the panel to power up. It stays on; the panel itself is turned off by the timeout.
+# Consumed by the development configs via `packages:` and repeated in the starter (checked by
+# scripts/check-board-pinouts.py).
+
+i2c:
+  sda: 17
+  scl: 18
+  scan: false
+  frequency: 400kHz
+
+power_supply:
+  - id: display_supply
+    pin:
+      number: 36
+      inverted: true
+    enable_on_boot: true
+    enable_time: 100ms
+
+display:
+  - platform: ssd1306_i2c
+    id: status_display
+    model: "SSD1306 128x64"
+    address: 0x3C
+    reset_pin: 21
+    update_interval: 1s
