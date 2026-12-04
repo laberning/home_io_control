@@ -244,6 +244,7 @@ include-graph:
 # must match the single source of truth in config/boards/*.yaml -- see scripts/check-board-pinouts.py.
 board-pinout-sync:
 	@echo "Checking board pinout sync (docs <-> config/boards/)..."
+	@python3 scripts/check_board_pinouts_test.py
 	@python3 scripts/check-board-pinouts.py
 
 # Detects (and reports) config/tests/.esphome/build/<env>/ dirs with a stale or

@@ -63,3 +63,100 @@ home_io_control:
   discover_and_pair_button: true     # "Discover & Pair" button, for Route A, plus its "Last Pairing Result" sensor
   accept_foreign_pairing: true       # "Recover System Key" switch, for Route B
   scan_paired_devices_button: true   # "Scan Paired Devices" button, lists devices that already trust your key
+
+# --- display: begin ---
+# Status display of the Heltec WiFi LoRa 32 V3 and V3.2: "Home IO Control", the Wi-Fi network, the IP address and the API/MQTT state.
+# It goes dark five minutes after the last change and lights again on the next one. On a board without a display, delete
+# everything from here to `# --- display: end ---`. Showing a device's state and changing the time:
+# https://github.com/laberning/home_io_control/blob/main/docs/hardware.md#status-display
+i2c:
+  sda: 17
+  scl: 18
+  scan: false
+  frequency: 400kHz
+
+power_supply:
+  - id: display_supply
+    pin:
+      number: 36
+      inverted: true
+    enable_on_boot: true
+    enable_time: 100ms
+
+font:
+  - file: "gfonts://Roboto"
+    id: display_font_title
+    size: 14
+  - file: "gfonts://Roboto"
+    id: display_font_text
+    size: 12
+
+globals:
+  - id: display_ssid_row
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: display_ip_row
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: display_link_row
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+script:
+  - id: display_wake
+    mode: restart
+    then:
+      - lambda: 'id(status_display).turn_on();'
+      - delay: 5min
+      - lambda: 'id(status_display).turn_off();'
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          std::string ssid_row = "Wi-Fi not connected";
+          std::string ip_row = "IP: -";
+          if (wifi::global_wifi_component->is_connected()) {
+            char ssid[wifi::SSID_BUFFER_SIZE];
+            char address[network::IP_ADDRESS_BUFFER_SIZE];
+            ssid_row = wifi::global_wifi_component->wifi_ssid_to(ssid);
+            ip_row = std::string("IP: ") + wifi::global_wifi_component->get_ip_addresses()[0].str_to(address);
+          }
+          // The defines are set only when `api:` or `mqtt:` is in the file, so this builds with either, both or neither.
+          std::string link_row;
+          #ifdef USE_API
+          const bool api_up = api::global_api_server != nullptr && api::global_api_server->is_connected();
+          #endif
+          #ifdef USE_MQTT
+          const bool mqtt_up = mqtt::global_mqtt_client != nullptr && mqtt::global_mqtt_client->is_connected();
+          #endif
+          #if defined(USE_API) && defined(USE_MQTT)
+          link_row = std::string("API ") + (api_up ? "up" : "down") + "  MQTT " + (mqtt_up ? "up" : "down");
+          #elif defined(USE_API)
+          link_row = api_up ? "API: connected" : "API: waiting";
+          #elif defined(USE_MQTT)
+          link_row = mqtt_up ? "MQTT: connected" : "MQTT: waiting";
+          #endif
+          if (ssid_row != id(display_ssid_row) || ip_row != id(display_ip_row) || link_row != id(display_link_row)) {
+            id(display_ssid_row) = ssid_row;
+            id(display_ip_row) = ip_row;
+            id(display_link_row) = link_row;
+            id(display_wake).execute();
+          }
+
+display:
+  - platform: ssd1306_i2c
+    id: status_display
+    model: "SSD1306 128x64"
+    address: 0x3C
+    reset_pin: 21
+    update_interval: 1s
+    lambda: |-
+      it.printf(0, 0, id(display_font_title), "Home IO Control");
+      it.printf(0, 17, id(display_font_text), "%s", id(display_ssid_row).c_str());
+      it.printf(0, 31, id(display_font_text), "%s", id(display_ip_row).c_str());
+      it.printf(0, 45, id(display_font_text), "%s", id(display_link_row).c_str());
+# --- display: end ---
