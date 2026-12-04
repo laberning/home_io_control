@@ -34,24 +34,29 @@ static constexpr uint8_t CMD_SET_STORED_POSITION =
     0x0A;  ///< Writes the favorite position that POS_FAVORITE recalls, called "My" on a Somfy motor. Eight payload
            ///< bytes `<originator> <ACEI> D8 <modifier> <MP hi> <MP lo> 00 00`: CMD_EXECUTE's
            ///< stored-position selector, then the position to store. Requires authentication.
-           ///< Answered with CMD_PRIVATE2_RESP (0x0D) carrying the main parameter the request asked
-           ///< for, so only a CMD_PRIVATE2 read says what the device kept, which it may round onto a
-           ///< grid of its own. Built by create_set_stored_position(), confirmed on a mains Somfy
-           ///< RS100 IO, corpus `somfy_rs100_exchange_set_favorite_position_sx1276`.
+           ///< Answered with CMD_PRIVATE2_RESP (0x0D), decoded by decode_stored_position_reply(): its main
+           ///< parameter is the one the request carried (`05 66 00 00 00` for a write of 0x6600), so only
+           ///< a CMD_PRIVATE2 read says what the device kept, which it may round onto a grid of its own.
+           ///< Built by create_set_stored_position(), confirmed on a mains Somfy RS100 IO, corpus
+           ///< `somfy_rs100_exchange_set_favorite_position_sx1276`.
 static constexpr uint8_t CMD_PRIVATE2 =
     0x0C;  ///< Reads the stored position that CMD_EXECUTE's POS_FAVORITE/POS_VENT_MODIFIER selector
            ///< recalls. The request carries that selector with the execution prefix stripped. Two
            ///< request shapes are captured (create_private2_read()) and are not interchangeable:
            ///< only the short one draws a position from every device tried. Sent by the `private2`
-           ///< and `private2_short` diagnostic probes. No dispatch path decodes the reply.
+           ///< and `private2_short` diagnostic probes, which render the answer through
+           ///< decode_stored_position_reply().
 static constexpr uint8_t CMD_PRIVATE2_RESP =
-    0x0D;  ///< Answers CMD_PRIVATE2 and CMD_SET_STORED_POSITION: the request's own payload with the
-           ///< two selector bytes replaced by a position on the main-parameter scale, behind a leading
-           ///< 0x05. The short read's `D8 <modifier> 00 00` comes back as `05 <MP hi> <MP lo> 00 00`,
-           ///< the long read's `D4 00 80 D8 <modifier> 00` as `05 D4 00 80 <MP hi> <MP lo> 00`.
-           ///< POS_UNKNOWN (0xD4) in the position's high byte means no position is stored. A leading
-           ///< 0x6D in place of the 0x05 marks an answer that carries no position. What that byte
-           ///< means is unknown.
+    0x0D;  ///< Answers CMD_PRIVATE2 and CMD_SET_STORED_POSITION. Data `[status][MP hi][MP lo][FPI1]
+           ///< [one 2-byte value per FPI1 bit][FPI2]`, see StoredPositionReply. Byte 0 splits like the first
+           ///< byte of an error answer: result code in bits 7 to 3, execution state in bits 2 to 0. A Somfy
+           ///< device's `05` is code 0, state 5 (done), and the `6D` that only answers without a position
+           ///< carry is code 13 (RESULT_ALIAS_INCOHERENCE), state 5; a VELUX window answers the same codes
+           ///< with state 0, `00` and `68` (corpus `velux_window_probe_metadata_replies`). The main parameter
+           ///< is the stored position; POS_UNKNOWN (0xD4) in its high byte means none is stored. The short
+           ///< read's `D8 <modifier> 00 00` comes back as `05 <MP hi> <MP lo> 00 00`; the long read's
+           ///< `D4 00 80 D8 <modifier> 00` as `05 D4 00 80 <value> 00`, the position then a functional
+           ///< parameter 1 value (corpus `multi_somfy_probe_private2_long_form`).
 
 // Priority-level and private register commands
 static constexpr uint8_t CMD_PRIORITY_LEVEL_REQ =
@@ -807,6 +812,17 @@ constexpr uint8_t fp_bitmap_bit(uint8_t fp) {
   constexpr unsigned first_parameter_bit = 1U << (BITS_PER_BYTE - 1U);
   return static_cast<uint8_t>(first_parameter_bit >> ((fp - 1U) % BITS_PER_BYTE));
 }
+
+/// @name Answer to a stored-position read or write (CMD_PRIVATE2_RESP)
+/// Layout of the data: `[status][MP hi][MP lo][FPI1][one 2-byte value per FPI1 bit, FP1 first][FPI2]`. Not the
+/// layout of a status reply (CMD_PRIVATE_RESP), whose bitmaps sit further in.
+/// @{
+static constexpr size_t STORED_POSITION_REPLY_MAIN_PARAMETER_OFFSET = 1;  ///< Main parameter, MSB first.
+static constexpr size_t STORED_POSITION_REPLY_FPI1_OFFSET = 3;            ///< Bitmap of the values that follow it.
+static constexpr size_t STORED_POSITION_REPLY_VALUES_OFFSET = 4;          ///< First value, if FPI1 has a bit set.
+static constexpr size_t STORED_POSITION_REPLY_MIN_SIZE = 5;               ///< Status, main parameter, FPI1, FPI2.
+static constexpr size_t STORED_POSITION_REPLY_FP_COUNT = 8;               ///< Parameters FPI1 can announce (FP1-FP8).
+/// @}
 
 /// @name Limitation read (CMD_LIMITATION_STATUS_REQ / CMD_LIMITATION_STATUS_RESP)
 /// The layout is a hypothesis built from frames a VELUX KLF 200 was heard sending (issue #98) and

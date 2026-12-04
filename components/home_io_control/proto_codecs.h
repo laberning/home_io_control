@@ -13,6 +13,7 @@
 #include "proto_device_model.h"
 #include "proto_sizes.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -550,6 +551,45 @@ bool decode_limitation_request(const IoFrame &f, LimitationType &type, uint8_t &
 /// @return `(n + 1) * 30` for codes 0..252, UINT32_MAX for LIMITATION_TIME_UNLIMITED, and 0 for the
 ///         timer-delete codes 254/255, which are not durations.
 uint32_t limitation_time_seconds(uint8_t time_raw);
+
+// ============================================================================
+// Stored-position answer (0x0D)
+// ============================================================================
+
+/// @brief One decoded CMD_PRIVATE2_RESP: the answer to a stored-position read (CMD_PRIVATE2) or write
+/// (CMD_SET_STORED_POSITION).
+///
+/// Layout of the data: `[status][MP hi][MP lo][FPI1][one 2-byte value per FPI1 bit, FP1 first][FPI2]`. Byte 0 is
+/// split like the first byte of an error answer (result_code_of(), execution_state_of()). A value whose high byte is
+/// POS_UNKNOWN reads as "none stored". Captured: the short read's `05 <position> 00 00`
+/// (`somfy_awning_probe_private2_short_favorite_sx1262`), its `6D D4 00 00 00` and `05 D4 00 00 00` with no stored
+/// value (`somfy_awning_probe_private2_short_index7_sx1262`, `multi_somfy_probe_private2_short_form`), the write's
+/// `05 66 00 00 00` (`somfy_rs100_exchange_set_favorite_position_sx1276`) and the long read's
+/// `05 D4 00 80 <value> 00` (`multi_somfy_probe_private2_long_form`). A VELUX window answers both forms with byte 0
+/// `00` or `68` (`velux_window_probe_metadata_replies`).
+/// \todo Experimental: no capture has a bit set in FPI2 or a functional parameter other than FP1; those parts of
+/// the layout are unconfirmed, and an answer with bytes after FPI2 is refused.
+struct StoredPositionReply {
+  uint8_t result_code{0};  ///< Bits 7 to 3 of data[0], see result_code_of(); 0 for no complaint.
+  ExecutionState state{ExecutionState::UNDEFINED};  ///< Bits 2 to 0 of data[0], see execution_state_of().
+  std::optional<uint16_t> main_parameter;  ///< The stored position, main-parameter scale; empty for none stored.
+  std::array<std::optional<uint16_t>, STORED_POSITION_REPLY_FP_COUNT>
+      functional_parameters{};  ///< FP1-FP8, by number - 1.
+  uint8_t fpi2{0};              ///< The second bitmap, raw (no value follows it in any capture).
+
+  /// @param fp Functional parameter number, 1-8.
+  /// @return Its value, or nothing when the answer has none (also for a number outside 1-8).
+  [[nodiscard]] std::optional<uint16_t> functional_parameter(uint8_t fp) const {
+    return fp >= 1 && fp <= functional_parameters.size() ? functional_parameters[fp - 1] : std::nullopt;
+  }
+};
+
+/// @brief Decode a CMD_PRIVATE2_RESP (see StoredPositionReply).
+/// @param f A parsed frame.
+/// @param out Receives the decoded fields on success; untouched on failure.
+/// @return false for another command, an answer shorter than the layout's minimum or than its FPI1 announces, or one
+///         with bytes left over after FPI2.
+bool decode_stored_position_reply(const IoFrame &f, StoredPositionReply &out);
 
 // ============================================================================
 // Temperature main parameter

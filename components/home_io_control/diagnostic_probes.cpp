@@ -715,6 +715,10 @@ ManagementActionResult DiagnosticProbes::probe_device(const std::string &device_
   if (response.cmd == CMD_LIMITATION_STATUS_RESP) {
     result.decoded = detail::describe_limitation_reply(response);
     result.message += " [" + result.decoded + "]";
+  } else if (response.cmd == CMD_PRIVATE2_RESP) {
+    // Rendered beside the raw hex, never applied: the device record is untouched.
+    result.decoded = detail::describe_stored_position_reply(response);
+    result.message += " [" + result.decoded + "]";
   }
   return result;
 }

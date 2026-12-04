@@ -878,7 +878,9 @@ class IOHomeControlComponent : public Component,
   /// @param device_id Target device ID.
   /// @param position Position to store, 0-100 on the IO scale (0 = fully open, 100 = fully closed).
   /// @return true when the device acknowledged the write. False when it is not a cover with a
-  ///         favorite position, the frame could not be built, or the exchange failed.
+  ///         favorite position, the frame could not be built, or the exchange failed. The position the device
+  ///         acknowledged is logged (INFO; WARN with the result code's name when the code is not 0); that log does not
+  ///         change the return value.
   bool set_favorite_position_(const std::string &device_id, uint8_t position);
   /// Send a tilt command to a tilt‑capable cover.
   /// @param device_id Target device ID.
@@ -1350,9 +1352,17 @@ class IOHomeControlComponent : public Component,
 
   /// Shared request/response helper for high-level operations: exchange_and_record_() plus
   /// update_device_status_() on a reply.
-  /// @return How the request ended, see CommandAnswer. The parameters are execute_request_and_update_()'s.
+  /// @param device_id Target device ID.
+  /// @param request Outbound request frame.
+  /// @param warn_on_no_response If true, logs a warning when no response is received.
+  /// @param retry_after_fail_ms If non-zero, schedules next status poll after this delay on failure.
+  /// @param attempts Attempt cap or read kind, forwarded to send_and_receive_().
+  /// @param reply_out If not null, receives the device's reply when the command was taken (CommandAnswer::Kind::TAKEN);
+  ///        left alone for every other end.
+  /// @return How the request ended, see CommandAnswer.
   CommandAnswer exchange_and_update_(const std::string &device_id, const IoFrame &request, bool warn_on_no_response,
-                                     uint32_t retry_after_fail_ms, const decisions::AttemptRequest &attempts);
+                                     uint32_t retry_after_fail_ms, const decisions::AttemptRequest &attempts,
+                                     IoFrame *reply_out = nullptr);
 
   /// exchange_and_update_() for callers that only ask whether the request was answered.
   /// @param device_id Target device ID.
@@ -1402,6 +1412,7 @@ class IOHomeControlComponent : public Component,
   /// @param accepts Capability guard; returns false to reject the operation for this device.
   /// @param rejection_profile Expected-profile label for the rejection log.
   /// @param build Fills the request frame from the resolved device; returns false on failure.
+  /// @param reply_out If not null, receives the device's reply when the command was taken (see exchange_and_update_()).
   /// @return How the command ended: accepted() when the exchange succeeded and the settle poll was armed;
   ///         CommandAnswer::Kind::NOT_STARTED when nothing went out (unknown device or hub not set up, a guard
   ///         rejection or a frame that could not be built, each logged here except the first); otherwise the
@@ -1409,7 +1420,8 @@ class IOHomeControlComponent : public Component,
   CommandAnswer try_execute_operation_(const std::string &device_id, const ExecuteRequestSpec &spec,
                                        const std::function<bool(const IoDevice &)> &accepts,
                                        const char *rejection_profile,
-                                       const std::function<bool(IoFrame &, const IoDevice &)> &build);
+                                       const std::function<bool(IoFrame &, const IoDevice &)> &build,
+                                       IoFrame *reply_out = nullptr);
 
   /// Attempts for a cover's status read: its read kind (a settling read or a look at a busy device,
   /// decisions::scheduled_poll_read_kind()), consuming the poll's STOP and confirming-read marks.

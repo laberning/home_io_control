@@ -205,6 +205,48 @@ TEST(HubManagement, ProbeDeviceReportsDecodedLimitationReplyBesideRawHex) {
   EXPECT_NE(result.message.find("[" + result.decoded + "]"), std::string::npos) << result.message;
 }
 
+namespace {
+/// A CMD_PRIVATE2_RESP from the probe device to `dst` carrying `data`.
+IoFrame make_stored_position_reply(const uint8_t dst[3], std::initializer_list<uint8_t> data) {
+  IoFrame frame{};
+  init_frame(frame, true, false, true, false);
+  set_dst(frame, dst);
+  set_src(frame, PROBE_DEVICE_NODE_ID);
+  const std::vector<uint8_t> payload(data);
+  set_cmd(frame, CMD_PRIVATE2_RESP, payload.data(), payload.size());
+  return frame;
+}
+}  // namespace
+
+TEST(HubManagement, ProbeDeviceReportsTheDecodedStoredPositionBesideRawHex) {
+  // somfy_awning_probe_private2_short_favorite_sx1262: 05 48 78 00 00
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  component.set_diagnostic_probes_enabled(true);
+  radio.queue_rx(frame_to_packet(make_stored_position_reply(component.node_id_, {0x05, 0x48, 0x78, 0x00, 0x00})));
+
+  const auto result = component.management_actions_.probe_device("ABC123", "private2_short", "0");
+  ASSERT_TRUE(result.success) << result.message;
+  EXPECT_EQ(result.response_cmd, CMD_PRIVATE2_RESP);
+  EXPECT_EQ(result.decoded, "result 0, state done, stored position 36.2 %");
+  EXPECT_NE(result.message.find("(PRIVATE2_RESP) hex="), std::string::npos) << result.message;
+  EXPECT_NE(result.message.find("[" + result.decoded + "]"), std::string::npos) << result.message;
+}
+
+TEST(HubManagement, ProbeDeviceReportsAStoredPositionAnswerWithNoValue) {
+  // somfy_awning_probe_private2_short_index7_sx1262: 6D D4 00 00 00
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  component.set_diagnostic_probes_enabled(true);
+  radio.queue_rx(frame_to_packet(make_stored_position_reply(component.node_id_, {0x6D, 0xD4, 0x00, 0x00, 0x00})));
+
+  const auto result = component.management_actions_.probe_device("ABC123", "private2_short", "0");
+  ASSERT_TRUE(result.success) << result.message;
+  EXPECT_EQ(result.decoded, "result 13 ALIAS_INCOHERENCE, state done, no stored value");
+}
+
 TEST(HubManagement, ProbeDeviceNonLimitationReplyHasNoDecodedText) {
   TestableManagementComponent component;
   MockRadio radio;

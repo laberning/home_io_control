@@ -327,12 +327,23 @@ reports be decoded.
 
 ## Reading a `private2` / `private2_short` reply
 
-The reply command byte is `CMD_PRIVATE2_RESP` (**0x0D**), not `0x04`. The reply data is a flags
-byte, a two-byte main value, and further bytes: `05 <main value> 00 00` in the short-form replies
-below. The main value is a stored parameter on the same `0x0000`-`0xC800` scale as a position
-(`0xC800` is 100 %), not a live position reading. `D4 00` in its place (`POS_UNKNOWN`) carries no
-value; the awning answers it at the indices it holds nothing for. It is not an echo of the
-request: the short-form request starts with `D8`.
+The reply command byte is `CMD_PRIVATE2_RESP` (**0x0D**), not `0x04`. The reply data is
+`[status][main value, 2 bytes][bitmap 1][one 2-byte value per bit set in bitmap 1][bitmap 2]`:
+`05 <main value> 00 00` in the short-form replies below. The probe result shows the decode next to
+the raw hex, for example `result 0, state done, stored position 36.2 %`.
+
+- **Status byte.** It splits like the first byte of an error answer: bits 7 to 3 are the result
+  code, bits 2 to 0 the execution state. `05` is code 0, state 5 (done); `6D` is code 13
+  (`ALIAS_INCOHERENCE`), state 5. A VELUX window answers the same codes with state 0: `00` and
+  `68` (`velux_window_probe_metadata_replies`). The decode names a non-zero code.
+- **Main value.** A stored parameter on the same `0x0000`-`0xC800` scale as a position (`0xC800`
+  is 100 %), not a live position reading. `D4 00` in its place (`POS_UNKNOWN`) carries no value;
+  the awning answers it at the indices it holds nothing for, and the decode reads
+  `no stored value`. It is not an echo of the request: the short-form request starts with `D8`.
+- **Bitmaps.** The long form's `80` announces one value, functional parameter 1, shown as
+  `FP1 = ...`. Only that case is captured, so a value for any other parameter is decoded on an
+  unconfirmed layout. An answer that does not fit the layout, for example one with bytes after
+  bitmap 2, shows as `stored position answer: unexpected payload`.
 
 - **Short form, index 0 (`D8 00 00 00`), favourite position.** A Somfy Sunea awning answered
   `05 48 78 00 00` (about 36 %) while it stood at 0 %, so the value is not its current position.
@@ -353,17 +364,19 @@ request: the short-form request starts with `D8`.
 - **Long form (`D4 00 80 D8 <modifier> 00`).** The Sunea awning and the Izymo dimmer answered
   `6D D4 00 00 00` at modifier `0x00` and `0x03`, also after the My position was changed
   (`somfy_awning_probe_private2_favorite_after_reprogram_lr1121`). A real hub's `0x06` modifier
-  draws a longer reply, for example `05 D4 00 80 C8 00 00` for `1F3807`; the bytes after `80`
-  look position-shaped and match the `status_ext` last-command tail. They are not battery or
-  charge telemetry, and they do not vary over a day/night cycle (checked on 17 solar devices).
+  draws a longer reply, for example `05 D4 00 80 C8 00 00` for `1F3807`, which decodes as no
+  main value and functional parameter 1 = `0xC800`; the value looks position-shaped and matches the
+  `status_ext` last-command tail. It is not battery or charge telemetry, and it does not vary over
+  a day/night cycle (checked on 17 solar devices).
   `0x0C` is not a live-telemetry read.
 - **Izymo dimmer.** Its short form at index 0 answered `05 70 00 00 00` (56 %), so a light replies
   with a value too (`somfy_izymo_dimmer_probe_private2_short_favorite_sx1262`). The dimmer's
   remote was not used, so it is not confirmed that this value is its stored favourite level.
 
 The favourite-position reading is confirmed on the Sunea only. Treat it as experimental on any
-other device until a second device confirms it. The component does not read or show it; the probe
-only logs the reply.
+other device until a second device confirms it. The component does not read it by itself; the probe
+reports the reply, and `set_favorite_position` logs what the motor acknowledged (see
+[`set_favorite_position`](configuration/actions.md#set_favorite_position)).
 
 ## Widen carefully
 

@@ -179,6 +179,29 @@ TEST(EntityHelpers, DescribeLimitationReplyReportsUnexpectedLength) {
             "limitation (assumed layout): unexpected length 3");
 }
 
+TEST(EntityHelpers, DescribeStoredPositionReplyRendersAStoredPosition) {
+  EXPECT_EQ(detail::describe_stored_position_reply(
+                test::make_payload_frame(CMD_PRIVATE2_RESP, {0x05, 0x48, 0x78, 0x00, 0x00})),
+            "result 0, state done, stored position 36.2 %");
+}
+
+TEST(EntityHelpers, DescribeStoredPositionReplyRendersNoValueWithTheResultCodeName) {
+  EXPECT_EQ(detail::describe_stored_position_reply(
+                test::make_payload_frame(CMD_PRIVATE2_RESP, {0x6D, 0xD4, 0x00, 0x00, 0x00})),
+            "result 13 ALIAS_INCOHERENCE, state done, no stored value");
+}
+
+TEST(EntityHelpers, DescribeStoredPositionReplyRendersTheLongFormsFunctionalParameter) {
+  EXPECT_EQ(detail::describe_stored_position_reply(
+                test::make_payload_frame(CMD_PRIVATE2_RESP, {0x05, 0xD4, 0x00, 0x80, 0xC8, 0x00, 0x00})),
+            "result 0, state done, no stored value, FP1 = 100.0 %");
+}
+
+TEST(EntityHelpers, DescribeStoredPositionReplyReportsAnUndecodableAnswer) {
+  EXPECT_EQ(detail::describe_stored_position_reply(test::make_payload_frame(CMD_PRIVATE2_RESP, {0x05, 0x48})),
+            "stored position answer: unexpected payload");
+}
+
 TEST(EntityHelpers, LimitationValueShowsSelectorsAndFractionsHonestly) {
   EXPECT_EQ(detail::format_limitation_value(0xD801), "selector (D8 01)")
       << "a selector must never read as a percentage";

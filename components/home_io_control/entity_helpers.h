@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <optional>
 #include <string>
 
 namespace esphome {
@@ -238,6 +239,49 @@ inline std::string describe_limitation_reply(const IoFrame &frame) {
   if (!decode_limitation_status(frame, status))
     return "limitation (assumed layout): unexpected length " + std::to_string(frame.data_len);
   return format_limitation_status(status);
+}
+
+/// @brief Render the value of a stored-position answer: "36.2 %" on the IO position scale (0 % = open), "no stored
+/// value" when the answer holds none, the raw word for a value above STATUS_POS_MAX (a selector, not a position).
+inline std::string format_stored_position_value(const std::optional<uint16_t> &value_raw) {
+  if (!value_raw)
+    return "no stored value";
+  std::array<char, LIMITATION_TEXT_BUFFER_SIZE> buffer{};
+  if (*value_raw > STATUS_POS_MAX) {
+    std::snprintf(buffer.data(), buffer.size(), "selector 0x%04X", static_cast<unsigned>(*value_raw));
+  } else {
+    std::snprintf(buffer.data(), buffer.size(), "%.1f %%", *value_raw * 100.0 / STATUS_POS_MAX);
+  }
+  return std::string(buffer.data());
+}
+
+/// @brief Render a decoded stored-position answer: result code with its name when not 0, execution state, the
+/// stored position, and every functional parameter value the answer holds.
+/// @return e.g. "result 0, state done, stored position 36.2 %", "result 13 ALIAS_INCOHERENCE, state done, no stored
+///         value" or "result 0, state done, no stored value, FP1 = 100.0 %".
+inline std::string format_stored_position_reply(const StoredPositionReply &reply) {
+  std::string text = "result " + std::to_string(reply.result_code);
+  if (reply.result_code != 0)
+    text += std::string(" ") + result_code_name(reply.result_code);
+  text += std::string(", state ") + execution_state_name(reply.state) + ", ";
+  text += reply.main_parameter ? "stored position " + format_stored_position_value(reply.main_parameter)
+                               : format_stored_position_value(std::nullopt);
+  for (uint8_t fp = 1; fp <= STORED_POSITION_REPLY_FP_COUNT; fp++) {
+    if (const auto value = reply.functional_parameter(fp))
+      text += ", FP" + std::to_string(fp) + " = " + format_stored_position_value(value);
+  }
+  return text;
+}
+
+/// @brief Render a CMD_PRIVATE2_RESP frame for a log line or probe report.
+/// @param frame A parsed CMD_PRIVATE2_RESP frame.
+/// @return format_stored_position_reply() of the decode, or "stored position answer: unexpected payload" when the
+///         frame does not decode.
+inline std::string describe_stored_position_reply(const IoFrame &frame) {
+  StoredPositionReply reply;
+  if (!decode_stored_position_reply(frame, reply))
+    return "stored position answer: unexpected payload";
+  return format_stored_position_reply(reply);
 }
 
 /// @brief Render a CMD_LIMITATION_STATUS_REQ frame for a log line.

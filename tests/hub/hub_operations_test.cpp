@@ -12,6 +12,7 @@
 #include "proto_private_registers.h"
 
 #include "corpus_test_helpers.h"
+#include "log_capture.h"
 #include "test_helpers.h"
 #include "reading_store.h"
 #include "stubs/radio_test_common.h"
@@ -524,6 +525,74 @@ TEST(HubOperations, SetFavoritePositionDoesNotMarkTheCoverAsTravelling) {
   const auto *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);
   EXPECT_TRUE(dev->optimistic.empty()) << "no entity predicted this write, so no prediction is left behind";
+}
+
+namespace {
+/// A CMD_PRIVATE2_RESP from the cover "ABC123" to the hub, as the answer to a favorite position write.
+RadioRxPacket stored_position_answer(const uint8_t dst[3], std::initializer_list<uint8_t> data) {
+  IoFrame f{};
+  init_frame(f, true, false, true, false);
+  const uint8_t device_node_id[3] = {0xAB, 0xC1, 0x23};
+  set_dst(f, dst);
+  set_src(f, device_node_id);
+  const std::vector<uint8_t> payload(data);
+  set_cmd(f, CMD_PRIVATE2_RESP, payload.data(), payload.size());
+  return test::make_rx_packet(f);
+}
+}  // namespace
+
+TEST(HubOperations, SetFavoritePositionLogsThePositionTheMotorAcknowledged) {
+  // somfy_rs100_exchange_set_favorite_position_sx1276: the write of 0x6600 is answered 05 66 00 00 00.
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  radio.queue_rx(stored_position_answer(comp.node_id_, {0x05, 0x66, 0x00, 0x00, 0x00}));
+  const test::LogCapture log(true);
+
+  ASSERT_TRUE(comp.set_favorite_position_("ABC123", 51));
+
+  size_t acknowledged = 0;
+  for (const auto &line : log.lines()) {
+    if (line.text.find("favorite position acknowledged, result 0, state done, stored position 51.0 %") !=
+        std::string::npos) {
+      EXPECT_EQ(line.level, 'I');
+      acknowledged++;
+    }
+  }
+  EXPECT_EQ(acknowledged, 1u);
+  EXPECT_EQ(log.count('W'), 0u);
+}
+
+TEST(HubOperations, SetFavoritePositionWarnsWhenTheAnswerCarriesAResultCode) {
+  // somfy_awning_probe_private2_short_index7_sx1262 shows the shape: 6D D4 00 00 00 is result code 13.
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  radio.queue_rx(stored_position_answer(comp.node_id_, {0x6D, 0xD4, 0x00, 0x00, 0x00}));
+  const test::LogCapture log(true);
+
+  EXPECT_TRUE(comp.set_favorite_position_("ABC123", 51)) << "the write still counts as delivered";
+
+  size_t warnings = 0;
+  for (const auto &line : log.lines()) {
+    if (line.level == 'W' && line.text.find("result 13 ALIAS_INCOHERENCE") != std::string::npos)
+      warnings++;
+  }
+  EXPECT_EQ(warnings, 1u);
+}
+
+TEST(HubOperations, SetFavoritePositionLogsNothingNewForAnAnswerOfAnotherShape) {
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  radio.queue_rx(test::make_rx_packet(build_status_response(comp.node_id_)));
+  const test::LogCapture log(true);
+
+  ASSERT_TRUE(comp.set_favorite_position_("ABC123", 51));
+
+  for (const auto &line : log.lines())
+    EXPECT_EQ(line.text.find("favorite position acknowledged"), std::string::npos);
+  EXPECT_EQ(log.count('W'), 0u);
 }
 
 TEST(HubOperations, QueuedFavoritePositionReachesTheWireThroughTheDispatch) {

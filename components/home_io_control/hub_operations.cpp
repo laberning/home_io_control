@@ -318,7 +318,8 @@ IOHomeControlComponent::RequestResult IOHomeControlComponent::exchange_and_recor
 // parser so all state normalization stays in one place.
 CommandAnswer IOHomeControlComponent::exchange_and_update_(const std::string &device_id, const IoFrame &request,
                                                            bool warn_on_no_response, uint32_t retry_after_fail_ms,
-                                                           const decisions::AttemptRequest &attempts) {
+                                                           const decisions::AttemptRequest &attempts,
+                                                           IoFrame *reply_out) {
   IoFrame response;
   switch (
       this->exchange_and_record_(device_id, request, response, {warn_on_no_response, retry_after_fail_ms, attempts})) {
@@ -347,6 +348,8 @@ CommandAnswer IOHomeControlComponent::exchange_and_update_(const std::string &de
       }
     }
   }
+  if (reply_out != nullptr)
+    *reply_out = response;
   return {CommandAnswer::Kind::TAKEN};
 }
 
@@ -410,7 +413,7 @@ CommandAnswer IOHomeControlComponent::run_execute_operation_(
 
 CommandAnswer IOHomeControlComponent::try_execute_operation_(
     const std::string &device_id, const ExecuteRequestSpec &spec, const std::function<bool(const IoDevice &)> &accepts,
-    const char *rejection_profile, const std::function<bool(IoFrame &, const IoDevice &)> &build) {
+    const char *rejection_profile, const std::function<bool(IoFrame &, const IoDevice &)> &build, IoFrame *reply_out) {
   auto *dev = this->get_device(device_id);
   if (dev == nullptr || !this->initialized_)
     return {CommandAnswer::Kind::NOT_STARTED};
@@ -442,7 +445,7 @@ CommandAnswer IOHomeControlComponent::try_execute_operation_(
   const decisions::AttemptRequest attempts = decisions::is_repeat_safe_command(request)
                                                  ? decisions::AttemptRequest::of_kind(decisions::ReadKind::COMMAND)
                                                  : decisions::AttemptRequest{};
-  const CommandAnswer answer = this->exchange_and_update_(device_id, request, true, 0, attempts);
+  const CommandAnswer answer = this->exchange_and_update_(device_id, request, true, 0, attempts, reply_out);
   if (!answer.accepted()) {
     this->schedule_background_poll_backoff_(device_id, this->exchange_engine_.get_debug().saw_challenge);
     return answer;
@@ -530,15 +533,35 @@ void IOHomeControlComponent::set_automation_lock_(const std::string &device_id, 
   this->notify_device_update_(device_id);
 }
 
+namespace {
+/// Log what a device acknowledged to a favorite position write: INFO for result code 0, WARN with the code's name
+/// otherwise. A reply that is no stored-position answer logs nothing.
+void log_favorite_position_acknowledgement(const std::string &device_id, const IoFrame &reply) {
+  StoredPositionReply decoded;
+  if (!decode_stored_position_reply(reply, decoded))
+    return;
+  const std::string text = detail::format_stored_position_reply(decoded);
+  if (decoded.result_code != 0) {
+    ESP_LOGW(detail::TAG, "Device %s: favorite position write answered with %s", device_id.c_str(), text.c_str());
+    return;
+  }
+  ESP_LOGI(detail::TAG, "Device %s: favorite position acknowledged, %s", device_id.c_str(), text.c_str());
+}
+}  // namespace
+
 bool IOHomeControlComponent::set_favorite_position_(const std::string &device_id, uint8_t position) {
   char action[EXECUTE_ACTION_BUF_SIZE];
   snprintf(action, sizeof(action), "store favorite position=%u%%", position);
   // Not run_execute_operation_(): its rollback and moving evidence only apply to a movement.
+  IoFrame reply;
   const CommandAnswer answer = this->try_execute_operation_(
       device_id, {action, false}, accepts_a_favorite_position, "cover with FAVORITE position",
       [this, position](IoFrame &request, const IoDevice &d) {
         return create_set_stored_position(request, this->node_id_, d.node_id, d.low_power, position);
-      });
+      },
+      &reply);
+  if (answer.kind == CommandAnswer::Kind::TAKEN)
+    log_favorite_position_acknowledgement(device_id, reply);
   return answer.accepted();
 }
 
