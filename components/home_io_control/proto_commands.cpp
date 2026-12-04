@@ -415,6 +415,14 @@ bool create_execute_stop_at_priority(IoFrame &f, const uint8_t *own, const uint8
   return build_main_parameter_execute(f, own, dst, low_power, acei, POS_STOP, 0x00);
 }
 
+/// Build a priority-level request (0x19) with one data byte. See proto_commands.h.
+bool create_priority_level_request(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power, uint8_t level) {
+  if (level > ACEI_LEVEL_AUTO_DEFAULT)
+    return false;
+  init_request(f, own, dst, low_power);
+  return set_cmd(f, CMD_PRIORITY_LEVEL_REQ, &level, 1);
+}
+
 /// Build a position execute frame (0x00) at automation priority. See proto_commands.h.
 bool create_execute_position_automatic(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power,
                                        uint8_t position, bool speed_block, bool silent) {

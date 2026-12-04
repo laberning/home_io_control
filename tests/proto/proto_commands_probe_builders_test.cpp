@@ -692,3 +692,46 @@ TEST(ProtoCommandsProbeBuilders, TransferReadCarriesExactlyHandleAndChunk) {
   EXPECT_EQ(frame.data[1], 0x00);
   EXPECT_EQ(frame.data[2], 0x00);
 }
+
+// --- create_priority_level_request(): the request a real gateway sent (issue #27) ---
+
+TEST(ProtoCommandsProbeBuilders, PriorityLevelRequestMatchesCapturedRequestAtLevelFour) {
+  // The capture holds the level 4 request (the level 2 one is not kept, same shape), from a gateway to an
+  // always-alive screen: ctrl1 clear, one data byte.
+  expect_builder_matches_capture("somfy_awning_exchange_priority_level_sx1276", 0,
+                                 [](IoFrame &f, const uint8_t *own, const uint8_t *dst) {
+                                   return create_priority_level_request(f, own, dst, /*low_power=*/false, 4);
+                                 });
+}
+
+TEST(ProtoCommandsProbeBuilders, PriorityLevelRequestLevelTwoDiffersFromTheCapturedOnlyInTheDataByte) {
+  IoFrame level_two{};
+  IoFrame level_four{};
+  ASSERT_TRUE(create_priority_level_request(level_two, test::OWN_ID, test::DST_ID, false, 2));
+  ASSERT_TRUE(create_priority_level_request(level_four, test::OWN_ID, test::DST_ID, false, 4));
+  EXPECT_EQ(level_two.cmd, CMD_PRIORITY_LEVEL_REQ);
+  ASSERT_EQ(level_two.data_len, 1);
+  EXPECT_EQ(level_two.data[0], 2);
+
+  // On the wire the two frames differ only in their last byte, the data byte the capture shows as 04.
+  uint8_t two_bytes[64] = {0};
+  uint8_t four_bytes[64] = {0};
+  const uint8_t two_len = serialize(level_two, two_bytes, sizeof(two_bytes));
+  const uint8_t four_len = serialize(level_four, four_bytes, sizeof(four_bytes));
+  ASSERT_EQ(two_len, four_len);
+  ASSERT_GE(two_len, 2U);
+  EXPECT_EQ(0, std::memcmp(two_bytes, four_bytes, two_len - 1U));
+  EXPECT_EQ(two_bytes[two_len - 1U], 0x02);
+  EXPECT_EQ(four_bytes[four_len - 1U], 0x04);
+}
+
+TEST(ProtoCommandsProbeBuilders, PriorityLevelRequestLowPowerFlagFollowsTheArgumentAndLevelEightIsRefused) {
+  IoFrame mains{};
+  IoFrame low_power{};
+  ASSERT_TRUE(create_priority_level_request(mains, test::OWN_ID, test::DST_ID, false, 7));
+  ASSERT_TRUE(create_priority_level_request(low_power, test::OWN_ID, test::DST_ID, true, 7));
+  EXPECT_EQ(mains.ctrl1 & CTRL1_LOW_POWER, 0);
+  EXPECT_NE(low_power.ctrl1 & CTRL1_LOW_POWER, 0);
+  IoFrame refused{};
+  EXPECT_FALSE(create_priority_level_request(refused, test::OWN_ID, test::DST_ID, false, 8));
+}

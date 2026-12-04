@@ -175,6 +175,20 @@ static constexpr uint8_t PRIORITY_PROBE_ACEI_LOW_BITS = 0x07;
 /// @return true on success; false for a level outside that range.
 bool create_execute_stop_at_priority(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power, uint8_t level);
 
+/// @brief Build a priority-level request (0x19) with one data byte, for the `priority_level` probe.
+///
+/// A real Somfy TaHoma Switch sends this to a Sunea io screen it owns, with the data byte 2 and then 4 (corpus
+/// `somfy_awning_exchange_priority_level_sx1276`, issue #27). Only the request is on record: no answer
+/// (CMD_PRIORITY_LEVEL_RESP) has been captured, so what the answer carries is not known and nothing decodes it.
+/// Framed like the other addressed one-frame requests.
+/// @param f Output frame.
+/// @param own Controller's 3-byte node ID.
+/// @param dst Target device's 3-byte node ID.
+/// @param low_power True if the target is battery/solar-powered.
+/// @param level The data byte: a priority level, 0 to 7.
+/// @return true on success; false for a level above ACEI_LEVEL_AUTO_DEFAULT (7).
+bool create_priority_level_request(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power, uint8_t level);
+
 /// @brief ACEI byte of a command sent at automation priority: level 7 (auto_default), low bits
 /// PRIORITY_PROBE_ACEI_LOW_BITS (`0xE7`). A motor whose wired A/M switch is on M refuses it with PRIORITY_LOCKED
 /// (`FE 38`) and takes one at level 2; the hub's normal moves go out at level 3.

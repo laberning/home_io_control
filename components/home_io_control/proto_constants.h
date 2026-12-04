@@ -69,9 +69,11 @@ static constexpr uint8_t CMD_PRIORITY_LEVEL_REQ =
            ///< screen it owns, ~212 ms apart. That level-by-level walk fits a lock query and fits
            ///< it better than the "inject sensor value" reading this opcode was once filed under.
            ///< Still a working interpretation: no reply has been captured, so the payload
-           ///< semantics are unconfirmed. No builder or dispatch path exists in this codebase.
+           ///< semantics are unconfirmed. create_priority_level_request() builds it for the
+           ///< `priority_level` diagnostic probe; nothing else sends or decodes it.
 static constexpr uint8_t CMD_PRIORITY_LEVEL_RESP = 0x1A;  ///< Reply to CMD_PRIORITY_LEVEL_REQ. Never
-                                                          ///< observed on the wire.
+                                                          ///< observed on the wire; the `priority_level` probe
+                                                          ///< reports it raw and nothing decodes it.
 
 // Device identification
 static constexpr uint8_t CMD_IDENTIFY = 0x1E;  ///< Device physical identification / jog — requires authentication
