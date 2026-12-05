@@ -642,7 +642,8 @@ constexpr uint8_t REG_COMFORT = 0x03;
 constexpr uint8_t REG_OVERRIDE = 0x1D;
 constexpr uint8_t REG_TEMPORARY_STATE = 0x3E;
 constexpr uint8_t REG_WINDOW_DETECTION = 0x06;
-constexpr uint8_t REG_BOOST_DURATION = 0x3B;
+constexpr uint8_t REG_BOOST_DURATION = 0x3B;   ///< The panel setting: read back, never written.
+constexpr uint8_t REG_BOOST_REMAINING = 0x3A;  ///< The register a duration is written to.
 constexpr uint8_t REG_CENTRAL_HEATING_MODE = 0x53;
 constexpr uint8_t REG_WEATHER_CONDITION = 0x49;
 constexpr uint8_t REG_WEATHER_MINIMUM = 0x50;
@@ -849,8 +850,8 @@ std::vector<Case> all_cases() {
                               heater_read_unanswered(REG_CENTRAL_HEATING_MODE)},
                    .shown = {}});
 
-  // --- A towel dryer's duration number: the new minutes then the maximum the dryer reported, then the read-back. The
-  // shape of the write is assumed from the shape of the read; no dryer has been written the register yet. ---
+  // --- A towel dryer's duration number: one byte of minutes to the register that counts the run down (experimental),
+  // then the read-back of the panel setting, which the number shows. The maximum the dryer reported only bounds it. ---
   const auto dryer_reports_boost = [](float minutes, float maximum) {
     return [minutes, maximum](Rig &rig) {
       rig.deliver([minutes, maximum](IoDevice &dev) {
@@ -863,34 +864,34 @@ std::vector<Case> all_cases() {
                    .entity = Entity::DURATION_NUMBER,
                    .seed = dryer_reports_boost(60.0F, 60.0F),
                    .call = [](Rig &rig) { rig.duration->control(20.0F); },
-                   .frames = {heater_write_acked(REG_BOOST_DURATION, {0x14, 0x3C}),
+                   .frames = {heater_write_acked(REG_BOOST_REMAINING, {0x14}),
                               heater_read_answered(REG_BOOST_DURATION, {0x14, 0x3C})},
                    .shown = {"boost duration 20.0"}});
   cases.push_back({.name = "DurationNumberTheDryerKeepsAnotherValueAndShowsIt",
                    .entity = Entity::DURATION_NUMBER,
                    .seed = dryer_reports_boost(60.0F, 60.0F),
                    .call = [](Rig &rig) { rig.duration->control(20.0F); },
-                   .frames = {heater_write_acked(REG_BOOST_DURATION, {0x14, 0x3C}),
+                   .frames = {heater_write_acked(REG_BOOST_REMAINING, {0x14}),
                               heater_read_answered(REG_BOOST_DURATION, {0x3C, 0x3C})},
                    .shown = {}});
   cases.push_back({.name = "DurationNumberRefused",
                    .entity = Entity::DURATION_NUMBER,
                    .seed = dryer_reports_boost(60.0F, 60.0F),
                    .call = [](Rig &rig) { rig.duration->control(20.0F); },
-                   .frames = {heater_write_refused(REG_BOOST_DURATION, {0x14, 0x3C})},
+                   .frames = {heater_write_refused(REG_BOOST_REMAINING, {0x14})},
                    .shown = {}});
   cases.push_back({.name = "DurationNumberUnanswered",
                    .entity = Entity::DURATION_NUMBER,
                    .seed = dryer_reports_boost(60.0F, 60.0F),
                    .call = [](Rig &rig) { rig.duration->control(20.0F); },
-                   .frames = {heater_write_unanswered(REG_BOOST_DURATION, {0x14, 0x3C})},
+                   .frames = {heater_write_unanswered(REG_BOOST_REMAINING, {0x14})},
                    .shown = {}});
   cases.push_back(
       {.name = "DurationNumberReadBackUnanswered",
        .entity = Entity::DURATION_NUMBER,
        .seed = dryer_reports_boost(60.0F, 60.0F),
        .call = [](Rig &rig) { rig.duration->control(20.0F); },
-       .frames = {heater_write_acked(REG_BOOST_DURATION, {0x14, 0x3C}), heater_read_unanswered(REG_BOOST_DURATION)},
+       .frames = {heater_write_acked(REG_BOOST_REMAINING, {0x14}), heater_read_unanswered(REG_BOOST_DURATION)},
        .shown = {}});
   cases.push_back({.name = "DurationNumberWithoutAReportedMaximumSendsNothing",
                    .entity = Entity::DURATION_NUMBER,

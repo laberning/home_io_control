@@ -81,9 +81,10 @@ enum class DeviceReading : uint8_t {
   ENERGY_TOTAL,           ///< The energy the heater has counted, whole kWh.
   BOOST_DURATION,         ///< The boost duration set on a towel dryer, minutes.
   DRYING_DURATION,        ///< The duration of the last drying run a towel dryer started, minutes.
-  BOOST_DURATION_LIMIT,  ///< The maximum a towel dryer reports with its boost duration, minutes; a write sends it back.
-  DRYING_DURATION_LIMIT,  ///< The maximum a towel dryer reports with its drying duration, minutes; a write sends it
-                          ///< back.
+  BOOST_DURATION_LIMIT,   ///< The maximum a towel dryer reports with its boost duration, minutes; a write above it is
+                          ///< refused.
+  DRYING_DURATION_LIMIT,  ///< The maximum a towel dryer reports with its drying duration, minutes; a write above it
+                          ///< is refused.
   BOOST_REMAINING,        ///< Minutes left of a running boost; read only while a boost runs.
   DRYING_REMAINING,       ///< Minutes left of a running drying run; read only while it runs.
   REMAINING_TIME,         ///< Minutes left of whichever run is active, 0 with none (derived).
@@ -307,10 +308,9 @@ enum class CardUse : uint8_t {
 /// @brief A write target that sets a private register; the register's row judges and encodes the value (ADR 0105).
 struct RegisterWrite {
   DeviceRegister fn;  ///< The register written.
-  /// A register that carries a limit of its own after its value (ValueCodec::FIRST_BYTE_OF_PAIR): the reading that
-  /// holds the limit the device last reported (a slice of the same register). The write sends it back as the second
-  /// byte and refuses a value above it; it is refused too while the device has not reported one, never sent with a
-  /// made-up byte.
+  /// The reading that bounds the value: the maximum the device last reported (a slice of the register that shows the
+  /// setting). A value above it is refused, and so is every value while the device has reported none; the bound is
+  /// never sent.
   std::optional<DeviceReading> limit = std::nullopt;
 };
 
@@ -594,13 +594,13 @@ std::span<const DeviceRegister> reading_polled_registers(const DeviceReadingRow 
 ///         or nullopt for a reading of another source kind or COUNT.
 std::optional<DeviceRegister> reading_register(DeviceReading reading);
 
-/// @brief The reading that holds the limit a register is written with, when the register has one.
+/// @brief The reading that bounds the value written to a register, when the register has one.
 /// @param fn A register.
-/// @return The `limit` of the RegisterWrite of the row that writes `fn` (ADR 0110), or nullopt for a register that is
-///         written with its value alone.
+/// @return The `limit` of the RegisterWrite of the row that writes `fn` (ADR 0110), or nullopt for a register whose
+///         values only its own row judges.
 std::optional<DeviceReading> register_limit_reading(DeviceRegister fn);
 
-/// @brief The limit a device last reported for a register that is written with one.
+/// @brief The maximum a device last reported for a register whose writes are bounded by one.
 /// @param dev The device record.
 /// @param fn A register.
 /// @return The limit byte, or nullopt when the register has none (register_limit_reading()) or the device has not
@@ -679,10 +679,19 @@ enum class ValueWriteRefusal : uint8_t {
   UNENCODABLE,    ///< A value that is not a number or a flag, or a row whose read side gives no range to encode over.
   REGISTER_RULE,  ///< The register's own rule refuses the value (heating_write_accepts()).
   OFF_STEP,       ///< A value between the steps of a stepped target under RoundingPolicy::EXACT.
-  LIMIT_UNKNOWN,  ///< The register is written with the limit the device reported, and it has not reported one.
+  LIMIT_UNKNOWN,  ///< The register's writes are bounded by a maximum the device reports, and it has not reported one.
   GUARD,          ///< The guard's reading has been read and fails the guard.
   UNNAMED,        ///< A named reading's value that the row's value names do not name (a mode the heater lacks).
 };
+
+/// @brief Does the maximum a device reported allow a value to be written to a register?
+/// @param dev The device record.
+/// @param fn A register.
+/// @param value The value to write.
+/// @return NONE for a register without a bound or a value inside it, LIMIT_UNKNOWN while the device has reported no
+///         maximum, REGISTER_RULE for a value above it. The register's own row judges the rest
+///         (heating_write_accepts()).
+ValueWriteRefusal register_limit_refusal(const IoDevice &dev, DeviceRegister fn, float value);
 
 /// @brief What writing a value to a reading is: nothing, a register write, or an EXECUTE.
 struct ValueWritePlan {

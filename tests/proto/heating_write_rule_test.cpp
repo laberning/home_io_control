@@ -45,17 +45,18 @@ TEST(HeatingWriteRule, ARegisterThatCannotBeWrittenAcceptsNothing) {
   }
 }
 
-TEST(HeatingWriteRule, OnlyAWritableTenthsOrSignedByteRegisterHasARangeAndItLiesInsideTheCodecsSpan) {
+TEST(HeatingWriteRule, OnlyAWritableRegisterHasARangeAndItLiesInsideTheCodecsSpan) {
   for (const DeviceRegister fn : all_functions()) {
     const std::optional<ValueRange> range = heating_write_range(fn);
     if (!range)
       continue;
     const ValueCodec codec = device_register_codec(fn);
     EXPECT_TRUE(device_register_is_writable(fn)) << device_register_name(fn);
-    // A duration register's range is whole minutes and its write needs the limit the device reported: its own test.
-    if (codec == ValueCodec::FIRST_BYTE_OF_PAIR)
-      continue;
-    if (codec == ValueCodec::SIGNED_BYTE) {
+    if (codec == ValueCodec::BOUNDED_BYTE) {
+      // Whole minutes in one byte (a towel dryer's durations; their values in their own test).
+      EXPECT_GE(range->min, 0.0F) << device_register_name(fn);
+      EXPECT_LE(range->max, static_cast<float>(VALUE_BYTE_MAX)) << device_register_name(fn);
+    } else if (codec == ValueCodec::SIGNED_BYTE) {
       // Whole units in a signed byte (a weather display's forecast temperatures; their values in their own test).
       EXPECT_GE(range->min, VALUE_SIGNED_BYTE_MIN) << device_register_name(fn);
       EXPECT_LE(range->max, VALUE_SIGNED_BYTE_MAX) << device_register_name(fn);
@@ -73,30 +74,32 @@ TEST(HeatingWriteRule, OnlyAWritableTenthsOrSignedByteRegisterHasARangeAndItLies
   }
 }
 
-TEST(HeatingWriteRule, ADurationRegisterTakesWholeMinutesInItsRangeAndNotAboveTheLimitTheDeviceReported) {
+TEST(HeatingWriteRule, ADurationRegisterTakesWholeMinutesInItsRange) {
   struct Duration {
     DeviceRegister fn;
     float max;  ///< The highest duration the row takes.
   };
   for (const Duration &duration :
-       {Duration{DeviceRegister::BOOST_DURATION, 60.0F}, Duration{DeviceRegister::DRYING_DURATION, 120.0F}}) {
+       {Duration{DeviceRegister::BOOST_REMAINING, 60.0F}, Duration{DeviceRegister::DRYING_REMAINING, 120.0F}}) {
     const std::string name = device_register_name(duration.fn);
     const std::optional<ValueRange> range = heating_write_range(duration.fn);
     ASSERT_TRUE(range.has_value()) << name;
     EXPECT_FLOAT_EQ(range->min, 1.0F) << name;
     EXPECT_FLOAT_EQ(range->max, duration.max) << name;
-    const auto limit = static_cast<uint8_t>(duration.max);
-    EXPECT_TRUE(heating_write_accepts(duration.fn, 1.0F, limit)) << name;
-    EXPECT_TRUE(heating_write_accepts(duration.fn, duration.max, limit)) << name;
-    EXPECT_FALSE(heating_write_accepts(duration.fn, 0.0F, limit)) << name << ": no duration";
-    EXPECT_FALSE(heating_write_accepts(duration.fn, duration.max + 1.0F, limit)) << name;
-    EXPECT_FALSE(heating_write_accepts(duration.fn, 30.5F, limit)) << name << ": whole minutes";
-    EXPECT_FALSE(heating_write_accepts(duration.fn, NAN, limit)) << name;
-    // The limit the device reported narrows the range and a missing one refuses every value.
-    EXPECT_FALSE(heating_write_accepts(duration.fn, 16.0F, static_cast<uint8_t>(15))) << name;
-    EXPECT_TRUE(heating_write_accepts(duration.fn, 15.0F, static_cast<uint8_t>(15))) << name;
+    EXPECT_TRUE(heating_write_accepts(duration.fn, 1.0F)) << name;
+    EXPECT_TRUE(heating_write_accepts(duration.fn, duration.max)) << name;
+    EXPECT_FALSE(heating_write_accepts(duration.fn, 0.0F)) << name << ": no duration";
+    EXPECT_FALSE(heating_write_accepts(duration.fn, duration.max + 1.0F)) << name;
+    EXPECT_FALSE(heating_write_accepts(duration.fn, 30.5F)) << name << ": whole minutes";
+    EXPECT_FALSE(heating_write_accepts(duration.fn, NAN)) << name;
+  }
+}
+
+TEST(HeatingWriteRule, ThePanelSettingRegistersOfTheDurationsAreNeverWritten) {
+  for (const DeviceRegister fn : {DeviceRegister::BOOST_DURATION, DeviceRegister::DRYING_DURATION}) {
+    EXPECT_FALSE(device_register_is_writable(fn)) << device_register_name(fn);
     for (const float value : probe_values())
-      EXPECT_FALSE(heating_write_accepts(duration.fn, value)) << name << " value " << value << " without a limit";
+      EXPECT_FALSE(heating_write_accepts(fn, value)) << device_register_name(fn) << " " << value;
   }
 }
 
@@ -225,8 +228,11 @@ TEST(HeatingActionFunctions, AFunctionNameIsSetForAWritableRegisterAndReadForARe
   EXPECT_EQ(heating_action_function_name(DeviceRegister::WINDOW_OPEN), "read_window_open");
   for (const char *name : ACTION_FUNCTION_NAMES) {
     const DeviceRegister fn = heating_action_function(name)->fn;
-    const std::string expected =
-        std::string(device_register_is_writable(fn) ? "set_" : "read_") + device_register_name(fn);
+    // A duration is written to the register that counts the run down, under the name of the setting it sets.
+    const std::string stem = fn == DeviceRegister::BOOST_REMAINING    ? "boost_duration"
+                             : fn == DeviceRegister::DRYING_REMAINING ? "drying_duration"
+                                                                      : device_register_name(fn);
+    const std::string expected = std::string(device_register_is_writable(fn) ? "set_" : "read_") + stem;
     EXPECT_EQ(expected, name);
   }
 }
@@ -248,8 +254,11 @@ TEST(HeatingActionFunctions, ARegisterTheActionDoesNotOfferIsReachableUnderNoNam
       continue;
     const std::string name = device_register_name(fn);
     EXPECT_EQ(heating_action_function_name(fn), "") << name;
-    for (const std::string &candidate : {name, "set_" + name, "read_" + name})
-      EXPECT_FALSE(heating_action_function(candidate).has_value()) << candidate;
+    for (const std::string &candidate : {name, "set_" + name, "read_" + name}) {
+      // A name may reach another register: a duration is set under the name of its setting (`set_boost_duration`).
+      const std::optional<HeatingActionFunction> offered = heating_action_function(candidate);
+      EXPECT_TRUE(!offered.has_value() || offered->fn != fn) << candidate;
+    }
   }
   // Under the wrong verb, or bare, an offered register is no function either.
   for (const char *name : {"", "unknown", "SET_OPERATING_MODE", " set_operating_mode", "set_operating_mode ",
@@ -269,7 +278,9 @@ TEST(HeatingActionFunctions, TheOnlyEnumeratedByteTheActionOffersIsTheMode) {
   // The action reads a bounded byte as a mode word; a second one would need its own words.
   for (const char *name : ACTION_FUNCTION_NAMES) {
     const DeviceRegister fn = heating_action_function(name)->fn;
-    if (device_register_is_writable(fn) && device_register_codec(fn) == ValueCodec::BOUNDED_BYTE) {
+    // A bounded byte with a range of its own is a number of minutes (a towel dryer's duration), not a mode.
+    if (device_register_is_writable(fn) && device_register_codec(fn) == ValueCodec::BOUNDED_BYTE &&
+        !heating_write_range(fn)) {
       EXPECT_EQ(fn, DeviceRegister::OPERATING_MODE) << name;
     }
   }

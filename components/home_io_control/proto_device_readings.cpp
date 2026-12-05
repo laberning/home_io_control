@@ -91,14 +91,14 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::BOOST_REMAINING,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::RUN_TIMERS},
-    // The duration is written back with the maximum the dryer reported (the second byte of the register), kept as the
-    // reading that follows (an assumed shape: no dryer has been written these registers yet).
+    // Shown from the panel-setting register; written to the register that counts the run down (experimental, issue
+    // #243), bounded by the maximum the dryer reported with the setting.
     {.name = "boost_duration",
      .source = RegisterSource{.fn = DeviceRegister::BOOST_DURATION},
      .reading = DeviceReading::BOOST_DURATION,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::RUN_TIMERS,
-     .write = ValueWrite{.target = RegisterWrite{.fn = DeviceRegister::BOOST_DURATION,
+     .write = ValueWrite{.target = RegisterWrite{.fn = DeviceRegister::BOOST_REMAINING,
                                                  .limit = DeviceReading::BOOST_DURATION_LIMIT}}},
     {.name = "boost_duration_limit",
      .source = RegisterSource{.fn = DeviceRegister::BOOST_DURATION, .part = DURATION_LIMIT_PART},
@@ -117,7 +117,7 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::DRYING_DURATION,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::RUN_TIMERS,
-     .write = ValueWrite{.target = RegisterWrite{.fn = DeviceRegister::DRYING_DURATION,
+     .write = ValueWrite{.target = RegisterWrite{.fn = DeviceRegister::DRYING_REMAINING,
                                                  .limit = DeviceReading::DRYING_DURATION_LIMIT}}},
     {.name = "drying_duration_limit",
      .source = RegisterSource{.fn = DeviceRegister::DRYING_DURATION, .part = DURATION_LIMIT_PART},
@@ -819,6 +819,15 @@ std::optional<uint8_t> register_reported_limit(const IoDevice &dev, DeviceRegist
              : std::nullopt;
 }
 
+ValueWriteRefusal register_limit_refusal(const IoDevice &dev, DeviceRegister fn, float value) {
+  if (!register_limit_reading(fn))
+    return ValueWriteRefusal::NONE;
+  const std::optional<uint8_t> limit = register_reported_limit(dev, fn);
+  if (!limit)
+    return ValueWriteRefusal::LIMIT_UNKNOWN;
+  return value > static_cast<float>(*limit) ? ValueWriteRefusal::REGISTER_RULE : ValueWriteRefusal::NONE;
+}
+
 const DeviceReadingRow *find_register_reading(DeviceRegister fn) {
   for (const DeviceReadingRow &row : active_table) {
     const auto *source = std::get_if<RegisterSource>(&row.source);
@@ -1052,13 +1061,13 @@ ValueWritePlan plan_value_write_of_row(const IoDevice &dev, const DeviceReadingR
   }
   if (const auto *target = std::get_if<RegisterWrite>(&write.target)) {
     // The register's own row judges and encodes the value (ADR 0105), so a value the register refuses never leaves.
-    // A register written with the limit the device reported is refused while it has reported none.
-    const std::optional<uint8_t> limit = register_reported_limit(dev, target->fn);
-    if (target->limit && !limit) {
-      plan.refusal = ValueWriteRefusal::LIMIT_UNKNOWN;
+    // A register bounded by a maximum the device reported is refused above it, and while the device has reported none.
+    const ValueWriteRefusal bound = register_limit_refusal(dev, target->fn, written);
+    if (bound != ValueWriteRefusal::NONE) {
+      plan.refusal = bound;
       return plan;
     }
-    if (!heating_write_accepts(target->fn, written, limit)) {
+    if (!heating_write_accepts(target->fn, written)) {
       plan.refusal = ValueWriteRefusal::REGISTER_RULE;
       return plan;
     }

@@ -248,24 +248,15 @@ std::optional<float> decode_value(const ValueForm &form, std::span<const uint8_t
   return std::nullopt;
 }
 
-size_t encode_value(const ValueForm &form, float value, std::span<uint8_t> out, std::optional<uint8_t> pair_limit) {
+size_t encode_value(const ValueForm &form, float value, std::span<uint8_t> out) {
   // NONE and the read-only forms carry no value a write may send.
   if (form.codec == ValueCodec::NONE || form.codec == ValueCodec::FLAG_FIRST_OF_PAIR ||
-      form.codec == ValueCodec::TENTHS_S16_BE || form.codec == ValueCodec::THOUSANDTHS_U32_BE ||
-      form.codec == ValueCodec::ANY_NONZERO || form.codec == ValueCodec::MARKED_TENTHS_S16_BE ||
-      out.size() < value_codec_length(form.codec))
+      form.codec == ValueCodec::FIRST_BYTE_OF_PAIR || form.codec == ValueCodec::TENTHS_S16_BE ||
+      form.codec == ValueCodec::THOUSANDTHS_U32_BE || form.codec == ValueCodec::ANY_NONZERO ||
+      form.codec == ValueCodec::MARKED_TENTHS_S16_BE || out.size() < value_codec_length(form.codec))
     return 0;
 
   switch (form.codec) {
-    case ValueCodec::FIRST_BYTE_OF_PAIR:
-      // The second byte is the limit the device reported, handed in; without one there is nothing to send it back as.
-      if (!pair_limit || !value_is_bounded_integer(value, *pair_limit) ||
-          (form.write_range && (value < form.write_range->min || value > form.write_range->max)))
-        return 0;
-      out[0] = static_cast<uint8_t>(value);
-      out[1] = *pair_limit;
-      return 2;
-
     case ValueCodec::TENTHS_U16_OR_ZERO:
       if (value == 0.0F) {
         put_little_endian_u16(0, out);
@@ -293,7 +284,8 @@ size_t encode_value(const ValueForm &form, float value, std::span<uint8_t> out, 
       return 1;
 
     case ValueCodec::BOUNDED_BYTE:
-      if (!value_is_bounded_integer(value, std::min(form.max_value, VALUE_BYTE_MAX)))
+      if (!value_is_bounded_integer(value, std::min(form.max_value, VALUE_BYTE_MAX)) ||
+          (form.write_range && (value < form.write_range->min || value > form.write_range->max)))
         return 0;
       out[0] = static_cast<uint8_t>(value);
       return 1;
@@ -327,6 +319,7 @@ size_t encode_value(const ValueForm &form, float value, std::span<uint8_t> out, 
       return 3;
 
     case ValueCodec::NONE:
+    case ValueCodec::FIRST_BYTE_OF_PAIR:
     case ValueCodec::FLAG_FIRST_OF_PAIR:
     case ValueCodec::TENTHS_S16_BE:
     case ValueCodec::THOUSANDTHS_U32_BE:

@@ -1,7 +1,8 @@
 #pragma once
 
 /// @file decisions_registers.h
-/// @brief Pure rules that tell a heater's own register value from a repeat of its previous answer.
+/// @brief Pure rules on a heater's register answers: a repeat of the previous answer, and an acknowledgement that does
+/// not carry the value written.
 /// @ingroup hioc_hub
 ///
 /// Some heaters answer a read of a register they do not hold with the value bytes of the register read just before
@@ -16,6 +17,7 @@
 ///
 /// Inline and stateless, testable without radio hardware or timing.
 
+#include <algorithm>
 #include <cstdint>
 #include <span>
 
@@ -91,6 +93,22 @@ inline ControlOutcome classify_control_outcome(std::span<const uint8_t> first, s
   if (classify_register_answer(first, second) == RegisterAnswerKind::SAME)
     return ControlOutcome::REAL;
   return ControlOutcome::UNSETTLED;
+}
+
+// == Acknowledged writes ==
+
+/// Whether a device that acknowledged a register write holds the value that was sent.
+/// @details A device that takes a write echoes the new value bytes in its acknowledgement; one that keeps its own value
+///          acknowledges with those (a towel dryer acknowledged a write of its panel-setting registers and kept the
+///          old duration, issue #243). The acknowledgement says only what the device answered: the register read back
+///          afterwards tells what it keeps.
+/// @param sent Value bytes the request carried; empty for a read, which carries no value to compare.
+/// @param acknowledged Value bytes of the acknowledgement.
+/// @return true for a read, otherwise only when length and content are equal.
+inline bool ack_kept_written_value(std::span<const uint8_t> sent, std::span<const uint8_t> acknowledged) {
+  if (sent.empty())
+    return true;
+  return sent.size() == acknowledged.size() && std::equal(sent.begin(), sent.end(), acknowledged.begin());
 }
 
 }  // namespace decisions

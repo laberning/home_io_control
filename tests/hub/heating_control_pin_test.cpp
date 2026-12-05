@@ -78,8 +78,15 @@ ActionRun run_action(const std::string &function, const std::string &value, Rig 
   return run;
 }
 
-/// The register's name in a function name: "set_comfort_setpoint" is the function of "comfort_setpoint".
-std::string register_name_of(const std::string &function) { return function.substr(function.find('_') + 1); }
+/// The register's name in a function name: "set_comfort_setpoint" is the function of "comfort_setpoint". A duration is
+/// set under the name of its setting and written to the register that counts the run down.
+std::string register_name_of(const std::string &function) {
+  if (function == "set_boost_duration")
+    return "boost_remaining";
+  if (function == "set_drying_duration")
+    return "drying_remaining";
+  return function.substr(function.find('_') + 1);
+}
 
 /// A value the action accepts and the frame it sends for it.
 struct Accepted {
@@ -150,11 +157,11 @@ TEST(HeatingControlPin, ATowelDryersCentralHeatingModeIsWrittenOnATowelDryer) {
 }
 
 TEST(HeatingControlPin, ACommandTheHubRefusesIsAnsweredAsNotSentAndNotAsUnacknowledged) {
-  // A towel dryer's duration is written with the limit the dryer reported; none is stored here, so nothing goes out.
+  // A towel dryer's duration is bounded by the maximum the dryer reported; none is stored here, so nothing goes out.
   const ActionRun run = run_action("set_boost_duration", "30", Rig::TOWEL_DRYER);
 
   EXPECT_FALSE(run.result.success);
-  EXPECT_EQ(run.result.message, "heating boost_duration command not sent; the log says why");
+  EXPECT_EQ(run.result.message, "heating boost_remaining command not sent; the log says why");
   EXPECT_EQ(run.frames_sent, 0u);
 }
 

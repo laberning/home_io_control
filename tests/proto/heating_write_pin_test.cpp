@@ -60,8 +60,8 @@ TEST(HeatingWritePin, ARegisterThatIsReadOnlyNeverEncodesAWrite) {
       DeviceRegister::MAX_SETPOINT,     DeviceRegister::WINDOW_OPEN,
       DeviceRegister::WORKING_RATE,     DeviceRegister::TOWEL_TEMPERATURE_IN_FORCE,
       DeviceRegister::ECO_SETBACK,      DeviceRegister::TEMPERATURE_IN_FORCE,
-      DeviceRegister::ENERGY_TOTAL,     DeviceRegister::BOOST_REMAINING,
-      DeviceRegister::DRYING_REMAINING, DeviceRegister::ROOM_OCCUPANCY,
+      DeviceRegister::ENERGY_TOTAL,     DeviceRegister::BOOST_DURATION,
+      DeviceRegister::DRYING_DURATION,  DeviceRegister::ROOM_OCCUPANCY,
   };
   for (const DeviceRegister fn : read_only) {
     EXPECT_FALSE(device_register_is_writable(fn)) << device_register_name(fn);
@@ -88,8 +88,8 @@ TEST(HeatingWritePin, TheWritableRegistersAreExactlyTheListedOnes) {
       DeviceRegister::DHW_MANUAL_SHOWERS,
       DeviceRegister::DHW_BOOST_FLAG,
       DeviceRegister::DHW_AWAY_FLAG,
-      DeviceRegister::BOOST_DURATION,
-      DeviceRegister::DRYING_DURATION,
+      DeviceRegister::BOOST_REMAINING,
+      DeviceRegister::DRYING_REMAINING,
       DeviceRegister::CENTRAL_HEATING_MODE,
       DeviceRegister::WEATHER_CONDITION,
       DeviceRegister::WEATHER_MIN_TEMPERATURE,
@@ -105,27 +105,21 @@ TEST(HeatingWritePin, TheWritableRegistersAreExactlyTheListedOnes) {
     EXPECT_TRUE(device_register_is_writable(fn)) << device_register_name(fn);
 }
 
-TEST(HeatingWritePin, ADurationIsWrittenAsTheNewMinutesThenTheLimitTheDeviceReported) {
-  // Assumed from the shape of the read, never seen on a dryer: `<minutes> <limit>`, the limit being what the dryer
-  // reported for the register (`3C` for the boost, `78` for drying).
-  const auto write_with_limit = [](DeviceRegister fn, float value, uint8_t limit) {
-    uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE] = {0};
-    const size_t n = encode_heating_write(fn, value, out, limit);
-    return std::vector<uint8_t>(out, out + n);
-  };
-  EXPECT_EQ(write_with_limit(DeviceRegister::BOOST_DURATION, 1.0F, 0x3C), set_request(0x3B, {0x01, 0x3C}));
-  EXPECT_EQ(write_with_limit(DeviceRegister::BOOST_DURATION, 30.0F, 0x3C), set_request(0x3B, {0x1E, 0x3C}));
-  EXPECT_EQ(write_with_limit(DeviceRegister::BOOST_DURATION, 60.0F, 0x3C), set_request(0x3B, {0x3C, 0x3C}));
-  EXPECT_EQ(write_with_limit(DeviceRegister::DRYING_DURATION, 120.0F, 0x78), set_request(0x3D, {0x78, 0x78}));
-  EXPECT_EQ(write_with_limit(DeviceRegister::DRYING_DURATION, 30.0F, 0x78), set_request(0x3D, {0x1E, 0x78}));
-  // The limit is the dryer's, whatever it is: the second byte follows it, and a value above it is refused.
-  EXPECT_EQ(write_with_limit(DeviceRegister::BOOST_DURATION, 15.0F, 0x23), set_request(0x3B, {0x0F, 0x23}));
-  EXPECT_TRUE(write_with_limit(DeviceRegister::BOOST_DURATION, 36.0F, 0x23).empty());
-  EXPECT_TRUE(write_with_limit(DeviceRegister::BOOST_DURATION, 0.0F, 0x3C).empty());
-  EXPECT_TRUE(write_with_limit(DeviceRegister::BOOST_DURATION, 61.0F, 0xFF).empty()) << "the row's own range holds";
-  // Without a limit the second byte would be invented: nothing is encoded.
-  for (const DeviceRegister fn : {DeviceRegister::BOOST_DURATION, DeviceRegister::DRYING_DURATION})
-    expect_cases(fn, {{1.0F, {}}, {30.0F, {}}, {60.0F, {}}});
+TEST(HeatingWritePin, ADurationIsWrittenAsOneByteOfMinutesToTheRegisterThatCountsTheRunDown) {
+  // Experimental (issue #243): the register the dryer counts a run down in, never the panel-setting register.
+  expect_cases(DeviceRegister::BOOST_REMAINING, {{1.0F, set_request(0x3A, {0x01})},
+                                                 {30.0F, set_request(0x3A, {0x1E})},
+                                                 {60.0F, set_request(0x3A, {0x3C})},
+                                                 {0.0F, {}},
+                                                 {61.0F, {}},
+                                                 {30.5F, {}}});
+  expect_cases(DeviceRegister::DRYING_REMAINING, {{1.0F, set_request(0x3C, {0x01})},
+                                                  {90.0F, set_request(0x3C, {0x5A})},
+                                                  {120.0F, set_request(0x3C, {0x78})},
+                                                  {0.0F, {}},
+                                                  {121.0F, {}}});
+  expect_cases(DeviceRegister::BOOST_DURATION, {{30.0F, {}}});
+  expect_cases(DeviceRegister::DRYING_DURATION, {{30.0F, {}}});
 }
 
 TEST(HeatingWritePin, ASetpointIsTenthsOfADegreeFromSevenToTwentyEight) {
@@ -453,10 +447,10 @@ TEST(HeatingRegisterPin, EveryRegisterKeepsItsNumberItsLabelAndItsPlaceInTheActi
       {DeviceRegister::CENTRAL_HEATING_MODE, H, 0x53, "central_heating_mode", true},
       {DeviceRegister::OCCUPANCY_DETECTION, H, 0x01, "occupancy_detection", false},
       {DeviceRegister::ENERGY_TOTAL, H, 0x16, "energy_total", false},
-      {DeviceRegister::BOOST_REMAINING, H, 0x3A, "boost_remaining", false},
-      {DeviceRegister::BOOST_DURATION, H, 0x3B, "boost_duration", true},
-      {DeviceRegister::DRYING_REMAINING, H, 0x3C, "drying_remaining", false},
-      {DeviceRegister::DRYING_DURATION, H, 0x3D, "drying_duration", true},
+      {DeviceRegister::BOOST_REMAINING, H, 0x3A, "boost_remaining", true},
+      {DeviceRegister::BOOST_DURATION, H, 0x3B, "boost_duration", false},
+      {DeviceRegister::DRYING_REMAINING, H, 0x3C, "drying_remaining", true},
+      {DeviceRegister::DRYING_DURATION, H, 0x3D, "drying_duration", false},
       {DeviceRegister::ROOM_OCCUPANCY, H, 0x3F, "room_occupancy", false},
       {DeviceRegister::WEATHER_CONDITION, H, 0x49, "weather_condition", false},
       {DeviceRegister::WEATHER_MIN_TEMPERATURE, H, 0x50, "weather_min_temperature", false},

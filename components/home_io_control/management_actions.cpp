@@ -77,16 +77,16 @@ static std::string heating_refusal_message(DeviceRegister fn, ValueCodec codec) 
   const std::string label = heating_action_value_label(fn);
   if (codec == ValueCodec::BINARY)
     return label + " must be 'on' or 'off'";
-  if (codec == ValueCodec::FIRST_BYTE_OF_PAIR) {
+  if (codec == ValueCodec::BOUNDED_BYTE) {
+    // A byte with a range of its own is whole minutes (a towel dryer's duration); without one it is the mode.
     const std::optional<ValueRange> minutes = heating_write_range(fn);
+    if (!minutes)
+      return label + " must be one of " + heating_writable_mode_names();
     std::array<char, HEATING_RANGE_MESSAGE_BUFFER_SIZE> buffer{};
     std::snprintf(buffer.data(), buffer.size(), " must be a whole number of minutes from %.0f to %.0f",
-                  static_cast<double>(minutes ? minutes->min : 0.0F),
-                  static_cast<double>(minutes ? minutes->max : 0.0F));
+                  static_cast<double>(minutes->min), static_cast<double>(minutes->max));
     return label + buffer.data();
   }
-  if (codec == ValueCodec::BOUNDED_BYTE)
-    return label + " must be one of " + heating_writable_mode_names();
   const std::optional<ValueRange> range = heating_write_range(fn);
   if (!range)
     return label + " is not accepted";
@@ -100,8 +100,9 @@ static std::string heating_refusal_message(DeviceRegister fn, ValueCodec codec) 
 ///
 /// Every action argument is a string, so this
 /// turns the value text into the float encode_heating_payload() expects, by the register's codec: a number of
-/// degrees for the tenths registers, `on` / `off` for a flag, a mode word for the mode register (an enumerated
-/// byte: the only one the action offers). A function that takes no value (a read) ignores the text. The register's
+/// degrees for the tenths registers, `on` / `off` for a flag, a number of minutes for a bounded byte with a range of
+/// its own (a towel dryer's duration), and a mode word for the mode register (the only enumerated byte the action
+/// offers). A function that takes no value (a read) ignores the text. The register's
 /// rule (heating_write_accepts()) decides what is refused, so no bound or list lives here. On a malformed or refused
 /// value it fills `error` with a caller-facing message and returns false rather than coercing. Kept next to the
 /// action because the climate entity receives typed enums from Home Assistant and needs no string parsing.
@@ -127,15 +128,6 @@ static bool parse_heating_value(DeviceRegister fn, const std::string &value, flo
       }
       parsed = true;
       break;
-    case ValueCodec::FIRST_BYTE_OF_PAIR:
-      // A duration in whole minutes. The register is written with the limit the device reported, which only the hub
-      // knows when it sends (the device's record): here the value is judged by the row's own range, as for any limit.
-      if (!parse_heating_number(text, value_out)) {
-        error = std::string(heating_action_value_label(fn)) + " must be a number of minutes";
-        return false;
-      }
-      parsed = true;
-      break;
     case ValueCodec::BINARY: {
       const std::string word = normalize_lower_argument(text);
       parsed = word == "on" || word == "off";
@@ -143,7 +135,14 @@ static bool parse_heating_value(DeviceRegister fn, const std::string &value, flo
       break;
     }
     case ValueCodec::BOUNDED_BYTE:
-      if (const std::optional<HeatingMode> mode = heating_mode_from_name(normalize_lower_argument(text))) {
+      if (heating_write_range(fn)) {
+        // A duration in whole minutes: the row's range judges it below.
+        if (!parse_heating_number(text, value_out)) {
+          error = std::string(heating_action_value_label(fn)) + " must be a number of minutes";
+          return false;
+        }
+        parsed = true;
+      } else if (const std::optional<HeatingMode> mode = heating_mode_from_name(normalize_lower_argument(text))) {
         value_out = static_cast<float>(*mode);
         parsed = true;
       }
@@ -151,9 +150,8 @@ static bool parse_heating_value(DeviceRegister fn, const std::string &value, flo
     default:
       break;  // no other codec is a function of the action
   }
-  // A register with a limit of its own is judged against the highest limit a byte holds here; the device's own limit is
-  // judged when the write is sent.
-  if (parsed && heating_write_accepts(fn, value_out, VALUE_BYTE_MAX))
+  // The maximum a device reported for a duration is judged when the write is sent.
+  if (parsed && heating_write_accepts(fn, value_out))
     return true;
   error = heating_refusal_message(fn, codec);
   return false;

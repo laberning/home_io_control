@@ -391,15 +391,22 @@ HeaterWriteStepResult HeaterController::send_heating_command(const std::string &
     return HeaterWriteStepResult::NOT_SENT;
   }
 
-  // A register written with the limit the device reported sends it back after the value; the hub never makes it up.
-  const std::optional<uint8_t> limit = register_reported_limit(*dev, fn);
-  if (register_limit_reading(fn) && !limit) {
-    ESP_LOGW(detail::TAG, "Heating command %s for device %s not sent: the device has not reported its limit yet",
-             device_register_name(fn), device_id.c_str());
-    return HeaterWriteStepResult::NOT_SENT;
+  // A register bounded by the maximum the device reported is refused above it, and while the device has reported none.
+  switch (register_limit_refusal(*dev, fn, value)) {
+    case ValueWriteRefusal::LIMIT_UNKNOWN:
+      ESP_LOGW(detail::TAG, "Heating command %s for device %s not sent: the device has not reported its limit yet",
+               device_register_name(fn), device_id.c_str());
+      return HeaterWriteStepResult::NOT_SENT;
+    case ValueWriteRefusal::NONE:
+      break;
+    default:
+      ESP_LOGW(detail::TAG,
+               "Heating command %s for device %s rejected: value %.2f is above the maximum the device reports",
+               device_register_name(fn), device_id.c_str(), static_cast<double>(value));
+      return HeaterWriteStepResult::NOT_SENT;
   }
   uint8_t payload[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE];
-  const size_t payload_len = encode_heating_payload(fn, value, payload, limit);
+  const size_t payload_len = encode_heating_payload(fn, value, payload);
   if (payload_len == 0) {
     ESP_LOGW(detail::TAG, "Heating command %s for device %s rejected: value %.2f out of range",
              device_register_name(fn), device_id.c_str(), value);
@@ -419,12 +426,24 @@ HeaterWriteStepResult HeaterController::send_heating_command(const std::string &
       HeatingExchangeEnd::ACKNOWLEDGED)
     return HeaterWriteStepResult::NOT_ACKNOWLEDGED;
   // A device that keeps the value echoes it in the ack; one that ignores the write acks something else (issue #198),
-  // so the ack is logged for a field report.
+  // so the ack is logged for a field report. An ack that carries another value than the one sent is a warning: the
+  // device kept its own, and the read-back (or the next poll) shows what it holds.
   if (const auto ack_value = register_reply_value(response, fn)) {
     char ack_hex[FRAME_LOG_HEX_BUFFER_SIZE];
     bytes_to_hex(ack_value->data(), ack_value->size(), ack_hex, sizeof(ack_hex));
-    ESP_LOGI(detail::TAG, "Device %s: %s write acknowledged with value [%s]", device_id.c_str(),
-             device_register_name(fn), ack_hex);
+    // A read (the action's read functions) is the header alone: no value bytes, nothing to compare.
+    const std::span<const uint8_t> sent_value(payload + PRIVATE_REGISTER_VALUE_OFFSET,
+                                              payload_len - PRIVATE_REGISTER_VALUE_OFFSET);
+    if (decisions::ack_kept_written_value(sent_value, *ack_value)) {
+      ESP_LOGI(detail::TAG, "Device %s: %s write acknowledged with value [%s]", device_id.c_str(),
+               device_register_name(fn), ack_hex);
+    } else {
+      char sent_hex[FRAME_LOG_HEX_BUFFER_SIZE];
+      bytes_to_hex(sent_value.data(), sent_value.size(), sent_hex, sizeof(sent_hex));
+      ESP_LOGW(detail::TAG,
+               "Device %s: %s write acknowledged with [%s], not the value sent [%s]: the device kept its own",
+               device_id.c_str(), device_register_name(fn), ack_hex, sent_hex);
+    }
   }
   // A written temporary state starts or ends a run: the minutes left of an earlier run must not show as the new
   // run's until the next poll reads them. The exchange blocks, so the record is looked up again.

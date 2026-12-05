@@ -1,9 +1,10 @@
 /// @file heater_duration_write_test.cpp
-/// @brief HeaterController: a towel dryer's boost and drying durations are written as the new minutes then the maximum
-/// the dryer last reported, read back, and refused while the dryer has reported no maximum or the value is above it.
+/// @brief HeaterController: a towel dryer's boost and drying durations are written as one byte of minutes to the
+/// register that counts the run down, the setting register is read back, and a write is refused while the dryer has
+/// reported no maximum or the value is above it. An acknowledgement that carries another value than the one sent is a
+/// warning, and the write is still accepted.
 ///
-/// The shape of the write is an assumption taken from the shape of the read; no dryer has been written these
-/// registers, so the frames below are what the hub sends, not what a dryer is known to take.
+/// Experimental (issue #243): no dryer is known to take these writes, so the frames below are what the hub sends.
 
 #include "heater_controller.h"
 #include "proto_device_readings.h"
@@ -22,8 +23,10 @@ using namespace heater_controller_test;
 
 namespace {
 
-constexpr uint8_t BOOST_DURATION_REGISTER = 0x3B;
+constexpr uint8_t BOOST_DURATION_REGISTER = 0x3B;  ///< The panel setting: read, never written.
 constexpr uint8_t DRYING_DURATION_REGISTER = 0x3D;
+constexpr uint8_t BOOST_REMAINING_REGISTER = 0x3A;  ///< The register a duration is written to.
+constexpr uint8_t DRYING_REMAINING_REGISTER = 0x3C;
 
 /// A towel dryer whose boot reads are done.
 IoDevice *make_settled_towel_dryer(HeaterControllerFixture &fx) {
@@ -50,7 +53,7 @@ Written write_duration(HeaterControllerFixture &fx, DeviceReading reading, float
   return written;
 }
 
-/// The payload bytes of the n-th frame sent, a write or a read of a register (six bytes for a write of two).
+/// The payload bytes of the n-th frame sent, a write or a read of a register (five bytes for a write of one byte).
 std::vector<uint8_t> payload_of(const HeaterControllerFixture &fx, size_t n, size_t len) {
   return sent_payload(fx.radio.get_sent_data().at(n), len);
 }
@@ -78,46 +81,46 @@ TEST(DurationWrite, ARegisterReadKeepsTheDurationAndTheMaximumTheDryerReportedWi
   EXPECT_FLOAT_EQ(minutes, 30.0F);
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::BOOST_DURATION), 30);
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::BOOST_DURATION_LIMIT), 60);
-  EXPECT_EQ(register_reported_limit(*dev, DeviceRegister::BOOST_DURATION), std::optional<uint8_t>{60});
-  EXPECT_EQ(register_reported_limit(*dev, DeviceRegister::DRYING_DURATION), std::nullopt)
+  EXPECT_EQ(register_reported_limit(*dev, DeviceRegister::BOOST_REMAINING), std::optional<uint8_t>{60});
+  EXPECT_EQ(register_reported_limit(*dev, DeviceRegister::DRYING_REMAINING), std::nullopt)
       << "the drying register has not been read: its limit is not known";
 }
 
 // === The write ===
 
-TEST(DurationWrite, TheBoostDurationIsSentWithTheReportedMaximumAndReadBack) {
+TEST(DurationWrite, TheBoostDurationIsWrittenAsOneByteToTheRegisterThatCountsTheRunDownAndTheSettingIsReadBack) {
   HeaterControllerFixture fx;
   IoDevice *dev = make_settled_towel_dryer(fx);
   test::store_reading(*dev, DeviceReading::BOOST_DURATION, 60);
   test::store_reading(*dev, DeviceReading::BOOST_DURATION_LIMIT, 60);
-  fx.queue_register_ack({0x0C, 0x61, 0x01, BOOST_DURATION_REGISTER, 0x14, 0x3C});
+  fx.queue_register_ack({0x0C, 0x61, 0x01, BOOST_REMAINING_REGISTER, 0x14});
   queue_read_reply(fx, BOOST_DURATION_REGISTER, {0x14, 0x3C});
 
   const Written written = write_duration(fx, DeviceReading::BOOST_DURATION, 20.0F);
 
   ASSERT_EQ(fx.radio.get_sent_data().size(), 2u);
-  EXPECT_EQ(payload_of(fx, 0, 6), (std::vector<uint8_t>{0x0C, 0x61, 0x01, BOOST_DURATION_REGISTER, 0x14, 0x3C}))
-      << "the new minutes, then the maximum the dryer reported";
+  EXPECT_EQ(payload_of(fx, 0, 5), (std::vector<uint8_t>{0x0C, 0x61, 0x01, BOOST_REMAINING_REGISTER, 0x14}))
+      << "the minutes only: the maximum bounds the value and is never sent";
   EXPECT_EQ(payload_of(fx, 1, 4), (std::vector<uint8_t>{0x0C, 0x60, 0x01, BOOST_DURATION_REGISTER}))
-      << "the register is read back";
+      << "the panel setting is read back, not the register that was written";
   EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::ACCEPTED}));
   EXPECT_EQ(written.kinds.back(), HeaterWriteReportKind::DONE);
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::BOOST_DURATION), 20) << "what the dryer answered";
 }
 
-TEST(DurationWrite, TheDryingDurationIsSentWithItsOwnMaximum) {
+TEST(DurationWrite, TheDryingDurationIsWrittenToItsOwnRegister) {
   HeaterControllerFixture fx;
   IoDevice *dev = make_settled_towel_dryer(fx);
   test::store_reading(*dev, DeviceReading::DRYING_DURATION, 30);
   test::store_reading(*dev, DeviceReading::DRYING_DURATION_LIMIT, 120);
-  test::store_reading(*dev, DeviceReading::BOOST_DURATION_LIMIT, 60);
-  fx.queue_register_ack({0x0C, 0x61, 0x01, DRYING_DURATION_REGISTER, 0x5A, 0x78});
+  fx.queue_register_ack({0x0C, 0x61, 0x01, DRYING_REMAINING_REGISTER, 0x5A});
   queue_read_reply(fx, DRYING_DURATION_REGISTER, {0x5A, 0x78});
 
   write_duration(fx, DeviceReading::DRYING_DURATION, 90.0F);
 
   ASSERT_EQ(fx.radio.get_sent_data().size(), 2u);
-  EXPECT_EQ(payload_of(fx, 0, 6), (std::vector<uint8_t>{0x0C, 0x61, 0x01, DRYING_DURATION_REGISTER, 0x5A, 0x78}));
+  EXPECT_EQ(payload_of(fx, 0, 5), (std::vector<uint8_t>{0x0C, 0x61, 0x01, DRYING_REMAINING_REGISTER, 0x5A}));
+  EXPECT_EQ(payload_of(fx, 1, 4), (std::vector<uint8_t>{0x0C, 0x60, 0x01, DRYING_DURATION_REGISTER}));
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::DRYING_DURATION), 90);
 }
 
@@ -125,14 +128,59 @@ TEST(DurationWrite, TheHeatingControlActionWritesTheSameFrame) {
   HeaterControllerFixture fx;
   IoDevice *dev = make_settled_towel_dryer(fx);
   test::store_reading(*dev, DeviceReading::BOOST_DURATION_LIMIT, 35);
-  fx.queue_register_ack({0x0C, 0x61, 0x01, BOOST_DURATION_REGISTER, 0x0F, 0x23});
+  fx.queue_register_ack({0x0C, 0x61, 0x01, BOOST_REMAINING_REGISTER, 0x0F});
 
-  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::BOOST_DURATION, 15.0F),
+  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::BOOST_REMAINING, 15.0F),
             HeaterWriteStepResult::ACCEPTED);
 
   ASSERT_EQ(fx.radio.get_sent_data().size(), 1u);
-  EXPECT_EQ(payload_of(fx, 0, 6), (std::vector<uint8_t>{0x0C, 0x61, 0x01, BOOST_DURATION_REGISTER, 0x0F, 0x23}))
-      << "the maximum is the dryer's own, 35 here";
+  EXPECT_EQ(payload_of(fx, 0, 5), (std::vector<uint8_t>{0x0C, 0x61, 0x01, BOOST_REMAINING_REGISTER, 0x0F}));
+}
+
+// === What the acknowledgement says ===
+
+TEST(DurationWrite, AnAckWithAnotherValueThanTheOneSentIsAWarningAndTheWriteIsStillAcceptedAndReadBack) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_settled_towel_dryer(fx);
+  test::store_reading(*dev, DeviceReading::BOOST_DURATION, 60);
+  test::store_reading(*dev, DeviceReading::BOOST_DURATION_LIMIT, 60);
+  fx.queue_register_ack({0x0C, 0x61, 0x01, BOOST_REMAINING_REGISTER, 0x3C});  // the dryer keeps its own value
+  queue_read_reply(fx, BOOST_DURATION_REGISTER, {0x3C, 0x3C});
+  test::LogCapture log(true);
+
+  const Written written = write_duration(fx, DeviceReading::BOOST_DURATION, 20.0F);
+
+  EXPECT_GE(log_lines_saying(log, "not the value sent [14 ]: the device kept its own"), 1);
+  EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::ACCEPTED}));
+  EXPECT_EQ(fx.radio.get_sent_data().size(), 2u) << "the read-back still runs";
+  EXPECT_EQ(test::wire_read(*dev, DeviceReading::BOOST_DURATION), 60) << "the number shows what the dryer keeps";
+}
+
+TEST(DurationWrite, AnAckThatEchoesTheValueSentIsNoWarning) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_settled_towel_dryer(fx);
+  test::store_reading(*dev, DeviceReading::BOOST_DURATION_LIMIT, 60);
+  fx.queue_register_ack({0x0C, 0x61, 0x01, BOOST_REMAINING_REGISTER, 0x14});
+  queue_read_reply(fx, BOOST_DURATION_REGISTER, {0x14, 0x3C});
+  test::LogCapture log(true);
+
+  write_duration(fx, DeviceReading::BOOST_DURATION, 20.0F);
+
+  EXPECT_EQ(log_lines_saying(log, "the device kept its own"), 0);
+  EXPECT_GE(log_lines_saying(log, "write acknowledged with value [14 ]"), 1);
+}
+
+TEST(DurationWrite, AReadOfTheActionCarriesNoValueAndItsAnswerIsNoWarning) {
+  HeaterControllerFixture fx;
+  make_settled_towel_dryer(fx);
+  fx.queue_register_ack({0x0C, 0x60, 0x01, 0x30, 0x00, 0xC8, 0x00, 0xB4});  // the setpoint block's answer
+  test::LogCapture log(true);
+
+  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::SETPOINT_BLOCK, 0.0F),
+            HeaterWriteStepResult::ACCEPTED);
+
+  EXPECT_GE(log_lines_saying(log, "acknowledged with value [00 C8 00 B4 ]"), 1) << "the answer reached the comparison";
+  EXPECT_EQ(log_lines_saying(log, "the device kept its own"), 0);
 }
 
 // === Refusals ===
@@ -145,7 +193,7 @@ TEST(DurationWrite, ADryerThatHasReportedNoMaximumIsNotWrittenAndKeepsItsValue) 
 
   const Written written = write_duration(fx, DeviceReading::BOOST_DURATION, 20.0F);
 
-  EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "the second byte is never made up";
+  EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "a write is refused before the dryer's maximum is known";
   EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_SENT}));
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::BOOST_DURATION), 60);
   EXPECT_GE(log_lines_saying(log, "has not reported its limit"), 1);
@@ -156,11 +204,22 @@ TEST(DurationWrite, TheActionToo_NothingIsSentWithoutAReportedMaximum) {
   make_settled_towel_dryer(fx);
   test::LogCapture log(true);
 
-  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::DRYING_DURATION, 30.0F),
+  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::DRYING_REMAINING, 30.0F),
             HeaterWriteStepResult::NOT_SENT);
 
   EXPECT_TRUE(fx.radio.get_sent_data().empty());
   EXPECT_GE(log_lines_saying(log, "has not reported its limit"), 1);
+}
+
+TEST(DurationWrite, TheActionToo_AValueAboveTheReportedMaximumIsNotSent) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_settled_towel_dryer(fx);
+  test::store_reading(*dev, DeviceReading::BOOST_DURATION_LIMIT, 35);
+
+  EXPECT_EQ(fx.controller.send_heating_command("ABC123", DeviceRegister::BOOST_REMAINING, 36.0F),
+            HeaterWriteStepResult::NOT_SENT);
+
+  EXPECT_TRUE(fx.radio.get_sent_data().empty());
 }
 
 TEST(DurationWrite, AValueAboveTheReportedMaximumIsNotSent) {
@@ -199,7 +258,7 @@ TEST(DurationWrite, AWriteTheDryerDoesNotAcknowledgeIsNotReadBackAndKeepsTheValu
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::BOOST_DURATION), 60);
   const auto registers = sent_registers(fx);
   EXPECT_TRUE(
-      std::all_of(registers.begin(), registers.end(), [](uint8_t reg) { return reg == BOOST_DURATION_REGISTER; }));
+      std::all_of(registers.begin(), registers.end(), [](uint8_t reg) { return reg == BOOST_REMAINING_REGISTER; }));
   EXPECT_EQ(
       std::ranges::count_if(fx.radio.get_sent_data(), [](const std::vector<uint8_t> &tx) { return tx.at(10) == 0x60; }),
       0)

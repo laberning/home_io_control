@@ -1,10 +1,10 @@
 /// @file device_duration_write_test.cpp
 /// @brief Tests for a towel dryer's boost and drying durations as writable readings (ADR 0110): the limit the dryer
-/// reports in the second byte of the register is kept as a reading of its own, the write is planned with it, and a
-/// dryer that has reported none, or a value above it, is refused.
+/// reports in the second byte of the setting register is kept as a reading of its own, the write goes to the register
+/// that counts the run down and is planned with the limit as a bound, and a dryer that has reported none, or a value
+/// above it, is refused.
 ///
-/// The shape of the write (the new minutes, then the limit the dryer reported) is an assumption taken from the shape of
-/// the read; no dryer has been written these registers.
+/// Experimental (issue #243): no dryer has been confirmed to take these writes.
 
 #include "proto_device_readings.h"
 #include "proto_heating.h"
@@ -45,7 +45,7 @@ TEST(DurationReadings, OneReadOfTheRegisterKeepsTheDurationAndItsLimit) {
   EXPECT_EQ(test::wire_read(dev, DeviceReading::DRYING_DURATION), 30);
   EXPECT_EQ(test::wire_read(dev, DeviceReading::DRYING_DURATION_LIMIT), 120);
   EXPECT_EQ(test::wire_read(dev, DeviceReading::BOOST_DURATION_LIMIT), -1) << "the other register is not read";
-  EXPECT_EQ(register_reported_limit(dev, DeviceRegister::DRYING_DURATION), std::optional<uint8_t>{120});
+  EXPECT_EQ(register_reported_limit(dev, DeviceRegister::DRYING_REMAINING), std::optional<uint8_t>{120});
 }
 
 TEST(DurationReadings, AReplyOfOneByteKeepsNeitherTheDurationNorALimit) {
@@ -54,13 +54,16 @@ TEST(DurationReadings, AReplyOfOneByteKeepsNeitherTheDurationNorALimit) {
   EXPECT_FALSE(store_register_reply(dev, DeviceRegister::BOOST_DURATION, std::vector<uint8_t>{0x1E}))
       << "a pair of two bytes is the codec's length: a shorter reply carries no value";
   EXPECT_EQ(test::wire_read(dev, DeviceReading::BOOST_DURATION_LIMIT), -1);
-  EXPECT_EQ(register_reported_limit(dev, DeviceRegister::BOOST_DURATION), std::nullopt);
+  EXPECT_EQ(register_reported_limit(dev, DeviceRegister::BOOST_REMAINING), std::nullopt);
 }
 
-TEST(DurationReadings, TheLimitIsOnlyTheOneOfTheRegisterThatNamesIt) {
-  EXPECT_EQ(register_limit_reading(DeviceRegister::BOOST_DURATION), std::optional(DeviceReading::BOOST_DURATION_LIMIT));
-  EXPECT_EQ(register_limit_reading(DeviceRegister::DRYING_DURATION),
+TEST(DurationReadings, TheLimitIsOnlyTheOneOfTheRegisterThatIsWrittenWithIt) {
+  EXPECT_EQ(register_limit_reading(DeviceRegister::BOOST_REMAINING),
+            std::optional(DeviceReading::BOOST_DURATION_LIMIT));
+  EXPECT_EQ(register_limit_reading(DeviceRegister::DRYING_REMAINING),
             std::optional(DeviceReading::DRYING_DURATION_LIMIT));
+  EXPECT_EQ(register_limit_reading(DeviceRegister::BOOST_DURATION), std::nullopt)
+      << "the panel-setting register is only read";
   EXPECT_EQ(register_limit_reading(DeviceRegister::COMFORT_SETPOINT), std::nullopt);
   EXPECT_EQ(register_limit_reading(DeviceRegister::DHW_BOOST_DURATION), std::nullopt)
       << "a water heater's duration is one byte";
@@ -77,7 +80,7 @@ TEST(DurationReadings, TheLimitsAreNeverShownAsAnEntityOrPolledOnTheirOwn) {
   }
 }
 
-TEST(DurationWritePlan, ABoostDurationIsPlannedAsARegisterWriteOfTheWholeMinutes) {
+TEST(DurationWritePlan, ADurationIsPlannedAsAWriteToTheRegisterThatCountsTheRunDown) {
   IoDevice dev = towel_dryer();
   test::store_reading(dev, DeviceReading::BOOST_DURATION_LIMIT, 60);
 
@@ -85,8 +88,23 @@ TEST(DurationWritePlan, ABoostDurationIsPlannedAsARegisterWriteOfTheWholeMinutes
 
   ASSERT_EQ(plan.refusal, ValueWriteRefusal::NONE);
   EXPECT_FALSE(plan.is_execute());
-  EXPECT_EQ(plan.register_fn, DeviceRegister::BOOST_DURATION);
+  EXPECT_EQ(plan.register_fn, DeviceRegister::BOOST_REMAINING);
   EXPECT_FLOAT_EQ(plan.register_value, 20.0F);
+
+  test::store_reading(dev, DeviceReading::DRYING_DURATION_LIMIT, 120);
+  const ValueWritePlan drying = plan_value_write(dev, row_of(DeviceReading::DRYING_DURATION), 90.0F);
+  ASSERT_EQ(drying.refusal, ValueWriteRefusal::NONE);
+  EXPECT_EQ(drying.register_fn, DeviceRegister::DRYING_REMAINING);
+}
+
+TEST(DurationWritePlan, TheLimitRefusalIsOneJudgementForEveryCaller) {
+  IoDevice dev = towel_dryer();
+  EXPECT_EQ(register_limit_refusal(dev, DeviceRegister::BOOST_REMAINING, 20.0F), ValueWriteRefusal::LIMIT_UNKNOWN);
+  test::store_reading(dev, DeviceReading::BOOST_DURATION_LIMIT, 35);
+  EXPECT_EQ(register_limit_refusal(dev, DeviceRegister::BOOST_REMAINING, 35.0F), ValueWriteRefusal::NONE);
+  EXPECT_EQ(register_limit_refusal(dev, DeviceRegister::BOOST_REMAINING, 36.0F), ValueWriteRefusal::REGISTER_RULE);
+  EXPECT_EQ(register_limit_refusal(dev, DeviceRegister::COMFORT_SETPOINT, 500.0F), ValueWriteRefusal::NONE)
+      << "a register without a bound is judged by its own row alone";
 }
 
 TEST(DurationWritePlan, ADryerThatHasReportedNoLimitIsRefusedWhateverTheValue) {
