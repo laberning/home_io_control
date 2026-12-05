@@ -119,6 +119,12 @@ jobs:
       - uses: actions/checkout@v7
       - run: make private-path-check
 
+  makefile-link-check:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: make makefile-link-check
+
   # Four parallel parts of `make firmware-test`; the groups live in the Makefile
   # (FIRMWARE_TEST_GROUP_1 to _4), and firmware-test-groups-check fails if a config is in neither.
   test-compile:

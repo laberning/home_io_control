@@ -40,7 +40,8 @@ Host tests live in one directory per layer: `tests/proto/`, `tests/radio/`, `tes
 `tests/platform/`, `tests/oneway/` and `tests/tuning/` test that layer's code; `tests/corpus/` replays
 the golden-frame corpus, `tests/sync/` checks that C++ and Python tables agree, and `tests/harness/`
 tests the host stubs themselves. The doubles the suites share are in `tests/support/` (a hub-free `HeaterController` fixture, the hub port doubles, timed replay, a log capture that counts the lines a call logs) and `tests/stubs/` (scripted SPI, the software-PHY test driver); `tests/include/` holds the ESPHome header stubs. Put a new `*_test.cpp` in the directory of the code it tests; the
-Makefile finds it there. Any compiler warning fails the host build.
+Makefile finds it there. Any compiler warning fails the host build. Adding, deleting or renaming a test file, or
+changing a compiler flag, makes the next `make unit-test` relink or rebuild by itself; `make clean-host` is not needed.
 
 `make unit-test` runs three binaries, each in its own object tree under `build/host/`: the whole suite, the
 frame-log binary and a build without the native API. The frame-log binary is built with `-DIOHOME_FRAME_LOG` and the
