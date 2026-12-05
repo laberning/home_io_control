@@ -28,6 +28,7 @@ One line per page, so you can find the right one by what you are trying to do. T
 | Recovering a key from an existing hub | [Key extraction](key-extraction.md) |
 | Active Issue, Link Health, Last Command | [Diagnostic entities](diagnostic-entities.md) |
 | Flashing the LR1121's radio firmware | [LR1121 firmware update](lr1121-firmware.md) |
+| Updating the bridge firmware without USB | [Updating the bridge firmware](bridge-firmware-update.md) |
 | Radio timing and discovery parameters | [Radio tuning](configuration/tuning.md) |
 | Sending undecoded opcodes to learn what a device answers | [Diagnostic probes](diagnostic-probes.md) |
 | When something is broken | [Troubleshooting](troubleshooting.md) · [FAQ](faq.md) |

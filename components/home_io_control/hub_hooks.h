@@ -48,6 +48,10 @@ using TransmitFrameFn = std::function<bool(const IoFrame &frame, uint32_t freq_h
 /// `Component`. Wired to a lambda in the hub's initializer list, which has protected access.
 using BeginBlockingExcursionFn = std::function<void()>;
 
+/// Reports how a firmware update ended: whether it succeeded and a sentence for the user. One signature for every
+/// firmware update the hub runs (the LR1121's, the bridge's).
+using FirmwareUpdateReportFn = std::function<void(bool success, const std::string &message)>;
+
 /// @brief How a recorded exchange ended, as far as a caller that needs the device's answer can tell.
 enum class RecordedAnswer : uint8_t {
   REPLY,              ///< A reply frame, an error reply included, is in the response.

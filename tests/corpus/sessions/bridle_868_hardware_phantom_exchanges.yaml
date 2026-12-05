@@ -1,10 +1,10 @@
-protocol: '0.10'
+protocol: '0.11'
 header:
   host_version: null
   firmware_version: 0.9.0-dev.3+gda0d5c2
   board: xiao-nrf52840-sx1262
   mcu: nrf52840
-  proto: '0.10'
+  proto: '0.11'
   reset_cause: power_on
   radios:
   - radio: 0
@@ -50,6 +50,12 @@ source:
     first behind the 48-byte preamble) to a low-power node behind the 2448-byte wake-up preamble, each
     request after the hub''s own channel readings. The recording ends when the hub returns to its idle
     scan; received frames of other transmitters after that are left out.'
+migrated:
+  from: '0.10'
+  steps:
+  - 0.10->0.11
+  tool: bridle-protocol 0.11.0
+  original_sha256: 3df36062c374ab0376a64825da2f1c08b28830681f37f9cbf8cdb4a03d7311a3
 messages:
 - dir: host_to_coproc
   host_ms: 69
@@ -59,13 +65,13 @@ messages:
   fields: {}
 - dir: coproc_to_host
   host_ms: 72
-  hex: 808101000a0100050000000114302e392e302d6465762e332b676461306435633202147869616f2d6e726635323834302d737831323632031a00010001004063598f00ccd193d8087d000005000f0000004700031a0100010200c05570338025db33f71693ff1f00000c000000000004011b0501003f22
+  hex: 808101000b0100050000000114302e392e302d6465762e332b676461306435633202147869616f2d6e726635323834302d737831323632031a00010001004063598f00ccd193d8087d000005000f0000004700031a0100010200c05570338025db33f71693ff1f00000c000000000004011b050100d6e1
   msg_type: ready
   seq: 129
   fields:
     cmd_seq: 1
     proto_major: 0
-    proto_minor: 10
+    proto_minor: 11
     mcu: nrf52840
     caps:
       bootloader: true

@@ -1,10 +1,10 @@
-protocol: '0.10'
+protocol: '0.11'
 header:
   host_version: null
   firmware_version: fake-0.0
   board: fake-board
   mcu: nrf52840
-  proto: '0.10'
+  proto: '0.11'
   reset_cause: pin
   radios:
   - radio: 0
@@ -29,16 +29,22 @@ source:
   recorded_by: host test ExchangeOverBridle.TheStartFrameToALowPowerDeviceGetsTheLongTrainAndItsContinuationsNone
   description: 'The same exchange to a low-power device: the START frame goes out behind a 510-frame strobe
     (about half a second on air), the challenge answer as a plain frame.'
+migrated:
+  from: '0.10'
+  steps:
+  - 0.10->0.11
+  tool: bridle-protocol 0.11.0
+  original_sha256: a9969366a5e5e014d62b5a4abcb60a5dad8419c46b34697c535e087e04cb69c2
 messages:
 - dir: coproc_to_host
   host_ms: 100020
-  hex: 800000000a010000000000010866616b652d302e30020a66616b652d626f617264031a000100010000180d8fe0330794d8087d000002000f00000047000401100501019882
+  hex: 800000000b010000000000010866616b652d302e30020a66616b652d626f617264031a000100010000180d8fe0330794d8087d000002000f00000047000401100501016e16
   msg_type: ready
   seq: 0
   fields:
     cmd_seq: 0
     proto_major: 0
-    proto_minor: 10
+    proto_minor: 11
     mcu: nrf52840
     caps: {}
     info:

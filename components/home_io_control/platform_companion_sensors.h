@@ -176,7 +176,8 @@ inline constexpr const char *ACTIVE_ISSUE_EXECUTION_ERROR = "EXECUTION_ERROR";
 ///
 /// Four sources, in this order:
 ///   1. ACTIVE_ISSUE_RADIO_STOPPED_RESPONDING once the hub's radio latched a failure after setup
-///      (HubDevicePort::radio_stopped_responding()); sticky until a reboot.
+///      (HubDevicePort::radio_stopped_responding()); sticky until a reboot or a firmware update that
+///      makes the radio usable again.
 ///   2. The symbolic name of the device's latest explicit CMD_ERROR_RESP result. Cleared by the
 ///      next successful status/command reply (see detail::clear_command_result()).
 ///   3. "LIMITATION_BY_RAIN" while `IoDevice::limited_by_rain` is set. That flag is derived from

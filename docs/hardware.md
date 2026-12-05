@@ -429,3 +429,4 @@ home_io_control:
 - [Configuration reference](configuration/index.md) — every `home_io_control:` key, including the
   pin names above
 - [LR1121 firmware update](lr1121-firmware.md) — updating the radio firmware on an LR1121 board
+- [Updating the bridge firmware](bridge-firmware-update.md) — updating a bridge from the hub

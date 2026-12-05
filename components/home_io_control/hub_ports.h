@@ -73,7 +73,7 @@ class HubDevicePort {
   virtual void register_device_callback(DeviceUpdateCallback cb) = 0;
 
   /// @brief Hub-wide radio health: true once the hub has seen its radio stop responding after startup.
-  /// Sticky until a reboot.
+  /// Sticky until a reboot, or until the driver takes its failure back (a radio whose firmware update made it usable).
   [[nodiscard]] virtual bool radio_stopped_responding() const = 0;
 
   /// @brief Render a device's "last commanded by" text, naming this hub when it was the commander.
@@ -387,6 +387,16 @@ class HubControlPort {
   /// @brief Register the callback that runs after every recorded device event.
   /// @param cb Called with no arguments.
   virtual void set_device_event_callback(std::function<void()> cb) = 0;
+
+#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
+  // === Bridge update ===
+
+  /// @brief The bridge update button: the first press arms the confirmation, a second within its window runs the
+  /// update. Ignored while radio work runs.
+  virtual void trigger_bridge_firmware_update() = 0;
+  /// @brief One line on the bridge's firmware: the version it runs and whether the carried image differs.
+  [[nodiscard]] virtual std::string bridge_firmware_status() const = 0;
+#endif
 
 #ifdef IOHOME_LR1121_FIRMWARE_UPDATE
   // === LR1121 update ===

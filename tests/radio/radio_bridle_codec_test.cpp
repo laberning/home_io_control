@@ -763,3 +763,153 @@ TEST(RadioBridleVersionRule, ACoprocessorSupportsWhatItsMinorDefines) {
   EXPECT_FALSE(coproc_supports(1, 2, 1, 3));
   EXPECT_FALSE(coproc_supports(2, 9, 1, 3));
 }
+
+// === Loader mode (spec §3.3) ===
+
+namespace {
+
+/// The TLVs of a loader's `ready`; each flag leaves one entry out or damages it.
+struct LoaderTlvs {
+  bool fw_version{true}, board{true}, reset_cause{true}, app_valid{true}, max_reply{true}, app_details{true};
+  uint8_t app_valid_value{1};
+  uint16_t max_reply_ms{200};
+  uint8_t bytes[128]{};
+  size_t size{0};
+
+  ByteSpan build() {
+    TlvWriter w(bytes, sizeof(bytes));
+    const uint8_t text[] = {'a', 'b'};
+    if (fw_version)
+      w.add(static_cast<uint8_t>(InfoId::FW_VERSION), text, sizeof(text));
+    if (board)
+      w.add(static_cast<uint8_t>(InfoId::BOARD), text, sizeof(text));
+    if (reset_cause)
+      w.add_u8(static_cast<uint8_t>(InfoId::RESET_CAUSE), 0);
+    if (app_valid)
+      w.add_u8(static_cast<uint8_t>(InfoId::APP_VALID), app_valid_value);
+    if (app_valid_value != 0 && app_details) {
+      w.add(static_cast<uint8_t>(InfoId::APP_FW_VERSION), text, sizeof(text));
+      const uint8_t proto[2] = {PROTO_MAJOR, PROTO_MINOR};
+      w.add(static_cast<uint8_t>(InfoId::APP_PROTO), proto, sizeof(proto));
+    }
+    if (max_reply)
+      w.add_u16(static_cast<uint8_t>(InfoId::MAX_REPLY_MS), max_reply_ms);
+    size = w.size();
+    return w.span();
+  }
+};
+
+LoaderInfoStatus loader_status(LoaderTlvs &t) {
+  LoaderInfo info;
+  return parse_loader_info(t.build(), info);
+}
+
+}  // namespace
+
+TEST(BridleLoaderInfo, ACompleteLoaderReadyIsRead) {
+  LoaderTlvs t;
+  LoaderInfo info;
+  ASSERT_EQ(parse_loader_info(t.build(), info), LoaderInfoStatus::OK);
+  EXPECT_TRUE(info.app_valid);
+  EXPECT_EQ(info.max_reply_ms, 200);
+  EXPECT_EQ(info.app_proto_major, PROTO_MAJOR);
+  EXPECT_EQ(info.board.size, 2u);
+}
+
+TEST(BridleLoaderInfo, ALoaderWithoutAValidApplicationNeedsNoApplicationDetails) {
+  LoaderTlvs t;
+  t.app_valid_value = 0;
+  EXPECT_EQ(loader_status(t), LoaderInfoStatus::OK);
+}
+
+TEST(BridleLoaderInfo, EveryMissingRequiredEntryIsNamed) {
+  {
+    LoaderTlvs t;
+    t.fw_version = false;
+    EXPECT_EQ(loader_status(t), LoaderInfoStatus::MISSING_FW_VERSION);
+  }
+  {
+    LoaderTlvs t;
+    t.board = false;
+    EXPECT_EQ(loader_status(t), LoaderInfoStatus::MISSING_BOARD);
+  }
+  {
+    LoaderTlvs t;
+    t.reset_cause = false;
+    EXPECT_EQ(loader_status(t), LoaderInfoStatus::MISSING_RESET_CAUSE);
+  }
+  {
+    LoaderTlvs t;
+    t.app_valid = false;
+    EXPECT_EQ(loader_status(t), LoaderInfoStatus::MISSING_APP_VALID);
+  }
+  {
+    LoaderTlvs t;
+    t.max_reply = false;
+    EXPECT_EQ(loader_status(t), LoaderInfoStatus::MISSING_MAX_REPLY_MS);
+  }
+  {
+    LoaderTlvs t;
+    t.app_details = false;
+    EXPECT_EQ(loader_status(t), LoaderInfoStatus::MISSING_APP_DETAILS);
+  }
+}
+
+TEST(BridleLoaderInfo, AReplyLimitOutsideOneToThirtyThousandMillisecondsIsRefused) {
+  for (uint16_t bad : {uint16_t{0}, uint16_t{LOADER_MAX_REPLY_LIMIT_MS + 1}}) {
+    LoaderTlvs t;
+    t.max_reply_ms = bad;
+    EXPECT_EQ(loader_status(t), LoaderInfoStatus::BAD_TLV) << bad;
+  }
+  LoaderTlvs edge;
+  edge.max_reply_ms = LOADER_MAX_REPLY_LIMIT_MS;
+  EXPECT_EQ(loader_status(edge), LoaderInfoStatus::OK);
+}
+
+TEST(BridleLoaderInfo, ALoaderOfAnyRevisionIsAcceptedAndAnApplicationMajorIsNot) {
+  EXPECT_TRUE(loader_accepted(LOADER_PROTO_MAJOR, LOADER_REVISION));
+  EXPECT_TRUE(loader_accepted(LOADER_PROTO_MAJOR, LOADER_REVISION + 5));
+  EXPECT_FALSE(loader_accepted(PROTO_MAJOR, PROTO_MINOR));
+}
+
+TEST(BridleImageHeader, StatusesNameEveryRefusal) {
+  uint8_t file[IMAGE_HEADER_BYTES + 4] = {};
+  ImageHeader h;
+  EXPECT_EQ(read_image_header(file, IMAGE_HEADER_BYTES - 1, h), ImageHeaderStatus::TOO_SHORT);
+  EXPECT_EQ(read_image_header(file, sizeof(file), h), ImageHeaderStatus::BAD_MAGIC);
+  std::memcpy(file, IMAGE_MAGIC, sizeof(IMAGE_MAGIC));
+  file[4] = IMAGE_HEADER_VERSION + 1;
+  EXPECT_EQ(read_image_header(file, sizeof(file), h), ImageHeaderStatus::BAD_VERSION);
+  file[4] = IMAGE_HEADER_VERSION;
+  file[7] = 4;  // body_bytes 4 matches the file
+  file[43] = 'b';
+  EXPECT_EQ(read_image_header(file, sizeof(file), h), ImageHeaderStatus::OK);
+  EXPECT_EQ(h.body_bytes, 4u);
+  EXPECT_STREQ(h.board, "b");
+  EXPECT_EQ(read_image_header(file, sizeof(file) - 1, h), ImageHeaderStatus::BAD_LENGTH);
+}
+
+TEST(BridleLoaderReady, TheApplicationReadyCarriesTheLoaderLinkAndAnOutOfOrderErrorItsOffset) {
+  uint8_t info[96];
+  TlvWriter w(info, sizeof(info));
+  const uint8_t version[] = {'v'};
+  w.add(static_cast<uint8_t>(InfoId::FW_VERSION), version, sizeof(version));
+  w.add_radio(RadioDescriptor{});
+  w.add_u8(static_cast<uint8_t>(InfoId::RESET_CAUSE), 0);
+  w.add_u8(static_cast<uint8_t>(InfoId::LOADER_LINK), 1);
+  ReadyInfo parsed;
+  ASSERT_EQ(parse_ready_info(w.span(), parsed), ReadyInfoStatus::OK);
+  EXPECT_TRUE(parsed.has_loader_link);
+  EXPECT_TRUE(parsed.loader_link);
+
+  Error e;
+  e.cmd_seq = 3;
+  e.code = ErrorCode::OUT_OF_ORDER;
+  e.expected_offset = 0x01020304;
+  uint8_t msg[MAX_MESSAGE_SIZE];
+  size_t const n = encode_message(9, e, msg, sizeof(msg));
+  ASSERT_GT(n, 0u);
+  Message back;
+  ASSERT_EQ(decode_message(msg, n, back), DecodeStatus::OK);
+  EXPECT_EQ(std::get<Error>(back.body).expected_offset, 0x01020304u);
+}

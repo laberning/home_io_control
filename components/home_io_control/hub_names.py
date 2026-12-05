@@ -134,6 +134,13 @@ CONF_DIAGNOSTIC_PROBES = "diagnostic_probes"
 CONF_TIME_ID = "time_id"
 CONF_SYNC_CLOCK = "sync_clock"
 CONF_LR1121_FIRMWARE_UPDATE = "lr1121_firmware_update"
+CONF_BRIDGE_FIRMWARE_UPDATE = "bridge_firmware_update"
+CONF_BOARD = "board"
+CONF_RELEASE = "release"
+CONF_FILE = "file"
+# Internal config keys of the bridge update's companion entity IDs (injected at validation time, as above).
+CONF_BRIDGE_FIRMWARE_UPDATE_BUTTON_ID = "_bridge_firmware_update_button_id"
+CONF_BRIDGE_FIRMWARE_SENSOR_ID = "_bridge_firmware_sensor_id"
 CONF_LR1121_BOOTLOADER = "bootloader"
 CONF_CHECKSUM_MD5 = "checksum_md5"
 CONF_TARGET_VERSION = "target_version"
@@ -205,6 +212,14 @@ IOHomeRecoverOneWayKeySwitch = home_io_control_ns.class_(
 # to, it targets the hub's own radio.
 IOHomeLr1121FirmwareUpdateButton = home_io_control_ns.class_(
     "IOHomeLr1121FirmwareUpdateButton", button_component.Button, cg.Component
+)
+# Hub-level "Update Bridge Firmware" button and "Bridge Firmware" text sensor (bridge_firmware_update_controller.cpp /
+# platform_bridge_update_controls.h), created from the `bridge_firmware_update:` sub-block like the LR1121 button.
+IOHomeBridgeFirmwareUpdateButton = home_io_control_ns.class_(
+    "IOHomeBridgeFirmwareUpdateButton", button_component.Button, cg.Component
+)
+IOHomeBridgeFirmwareTextSensor = home_io_control_ns.class_(
+    "IOHomeBridgeFirmwareTextSensor", text_sensor_component.TextSensor, cg.Component
 )
 # Hub-level "Scan Paired Devices" button (management_actions.cpp / platform_hub_controls.h). An
 # additional trigger for the already-registered `scan_paired_devices` native API action, which is

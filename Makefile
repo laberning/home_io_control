@@ -183,9 +183,10 @@ fuzz-soft-phy: tools
 # or held-log switch or include a header that does (CLANG_TIDY_ONLY_FILES_WITH); the first build has the
 # switch off, so without it the code under IOHOME_FRAME_LOG is never analyzed.
 CLANG_TIDY_FRAME_LOG_CONFIG := config/tests/test-esp32-sx1262-fem.yaml
-# The third pass analyzes the bridge sources (IOHOME_BRIDLE) in a bridge build, which also has the frame log on, so
-# the trace's frame-log code is analyzed with them.
-CLANG_TIDY_BRIDLE_CONFIG := config/tests/test-esp32-bridle.yaml
+# The third pass analyzes the bridge sources (IOHOME_BRIDLE) and the bridge firmware update
+# (IOHOME_BRIDGE_FIRMWARE_UPDATE) in a bridge build that carries an image and has the frame log on, so the trace's
+# frame-log code and the update's controller and entities are analyzed with them.
+CLANG_TIDY_BRIDLE_CONFIG := config/tests/test-esp32-bridle-update.yaml
 # CI runs the default pass in two shards and the two switch passes in a job of their own (the `tidy` matrix in
 # ci.yml): every pass needs a firmware build for its compile database, so each job builds only what it analyzes.
 # One after the other, also under -j: the passes write the same compile database.
@@ -201,7 +202,7 @@ clang-tidy-switches:
 	@echo "Running clang-tidy on a frame-log build..."
 	@CLANG_TIDY_ONLY_FILES_WITH='IOHOME_FRAME_LOG|IOHOME_HELD_LOG' scripts/run-clang-tidy.sh $(CLANG_TIDY_FRAME_LOG_CONFIG)
 	@echo "Running clang-tidy on the Bridle sources in a frame-log build..."
-	@CLANG_TIDY_ONLY_FILES_WITH=IOHOME_BRIDLE scripts/run-clang-tidy.sh $(CLANG_TIDY_BRIDLE_CONFIG)
+	@CLANG_TIDY_ONLY_FILES_WITH='IOHOME_BRIDLE|IOHOME_BRIDGE_FIRMWARE_UPDATE' scripts/run-clang-tidy.sh $(CLANG_TIDY_BRIDLE_CONFIG)
 
 # Cross-language check: tuning parameter names must match between tuning.py and the C++ registry
 tuning-sync:
@@ -321,7 +322,7 @@ clean-test-cache:
 FIRMWARE_TEST_GROUP_1 := test-esp32-arduino.yaml test-esp32-esp-idf-tuning.yaml
 FIRMWARE_TEST_GROUP_2 := test-esp32-bridle.yaml test-esp32-bridle-868.yaml test-esp32-esp-idf.yaml test-esp32-mqtt.yaml
 FIRMWARE_TEST_GROUP_3 := test-esp32-lr1121.yaml test-esp32-sx1262-fem-xy16p35.yaml test-esp32-sx1262-fem.yaml
-FIRMWARE_TEST_GROUP_4 := test-esp32c3-bridle-supermini.yaml test-esp32-mqtt-no-api.yaml
+FIRMWARE_TEST_GROUP_4 := test-esp32c3-bridle-supermini.yaml test-esp32-mqtt-no-api.yaml test-esp32-bridle-update.yaml
 FIRMWARE_TEST_GROUPS := $(FIRMWARE_TEST_GROUP_1) $(FIRMWARE_TEST_GROUP_2) $(FIRMWARE_TEST_GROUP_3) $(FIRMWARE_TEST_GROUP_4)
 FIRMWARE_TEST_EXCLUDED := test-esp32-lr1121-fwupdate.yaml
 
@@ -454,6 +455,7 @@ UNIT_TEST_DEFINES := $(API_DEFINES) \
 			 -DIOHOME_LR1121_FIRMWARE_UPDATE \
 			 -DIOHOME_LR1121_BOOTLOADER_UPDATE \
 			 -DIOHOME_BRIDLE \
+			 -DIOHOME_BRIDGE_FIRMWARE_UPDATE \
 			 -DIOHOME_HELD_LOG \
 			 -DIOHOME_HELD_LOG_LINES=$(HOST_HELD_LOG_LINES) \
 			 -DUSE_WIFI

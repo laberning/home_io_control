@@ -488,6 +488,8 @@ class LatchingRadio : public MockRadio {
  public:
   [[nodiscard]] bool is_failed() const override { return esphome::home_io_control::RadioDriver::is_failed(); }
   void latch(const char *reason) { this->fail_(reason); }
+  /// The driver takes its failure back, as one whose firmware update made it usable again does.
+  void unlatch() { this->clear_failed_(); }
 };
 
 // --- SX1262 mock — inherits MockRadio but overrides chip-specific behavior ----

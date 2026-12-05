@@ -63,6 +63,8 @@ class Component {
     (void) message;
     ++this->status_warning_count_;
   }
+  /// Real ESPHome clears the warning flag; the stub forgets the recorded calls.
+  void status_clear_warning() { this->status_warning_count_ = 0; }
   bool status_has_warning() const { return this->status_warning_count_ > 0; }
   /// Test helper: how many times status_set_warning() was called.
   uint32_t status_warning_count_{0};

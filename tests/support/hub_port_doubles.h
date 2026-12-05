@@ -354,6 +354,10 @@ class ControlPortDouble : public HubControlPort {
   [[nodiscard]] const std::string &last_device_event() const override { return this->device_event; }
   void set_device_event_callback(std::function<void()> cb) override { this->device_event_callback = std::move(cb); }
 
+#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
+  void trigger_bridge_firmware_update() override { ++this->bridge_updates; }
+  [[nodiscard]] std::string bridge_firmware_status() const override { return this->bridge_status; }
+#endif
 #ifdef IOHOME_LR1121_FIRMWARE_UPDATE
   void trigger_lr1121_firmware_update() override { ++this->lr1121_updates; }
 #ifdef IOHOME_LR1121_BOOTLOADER_UPDATE
@@ -383,6 +387,10 @@ class ControlPortDouble : public HubControlPort {
 
   int discover_presses{0};
   int scan_presses{0};
+#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
+  int bridge_updates{0};
+  std::string bridge_status;
+#endif
   int lr1121_updates{0};
   bool key_extraction_armed{false};
   bool oneway_key_adoption_armed{false};

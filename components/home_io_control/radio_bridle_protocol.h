@@ -6,9 +6,9 @@
 
 namespace bridle {
 
-/// Protocol version this header was generated for (`-protocol-version` 0.10).
+/// Protocol version this header was generated for (`-protocol-version` 0.11).
 static constexpr uint8_t PROTO_MAJOR = 0;
-static constexpr uint8_t PROTO_MINOR = 10;
+static constexpr uint8_t PROTO_MINOR = 11;
 
 /// The largest decoded message: msg_type, seq, body and CRC.
 static constexpr size_t MAX_DECODED_BYTES = 255;
@@ -34,6 +34,21 @@ constexpr bool is_known_command(uint8_t type) {
     case 0x08:
     case 0x09:
     case 0x0A:
+    case 0x70:
+      return true;
+    default:
+      return false;
+  }
+}
+/// A command a loader answers (`hello` and the update messages); anything else in the command range is
+/// `unknown_type` there (SPECIFICATION.md section 3.3).
+constexpr bool is_loader_command(uint8_t type) {
+  switch (type) {
+    case 0x01:
+    case 0x71:
+    case 0x72:
+    case 0x73:
+    case 0x74:
       return true;
     default:
       return false;
@@ -62,6 +77,16 @@ constexpr uint8_t reply_type_of(uint8_t command) {
     case 0x09:  // soft_reset
       return 0x82;
     case 0x0A:  // enter_bootloader
+      return 0x82;
+    case 0x70:  // enter_loader
+      return 0x82;
+    case 0x71:  // fw_begin
+      return 0x82;
+    case 0x72:  // fw_data
+      return 0x82;
+    case 0x73:  // fw_end
+      return 0x82;
+    case 0x74:  // loader_exit
       return 0x82;
     default:
       return 0;
@@ -109,6 +134,24 @@ static constexpr uint8_t RESET_AFTER_READ = 0;
 namespace enter_bootloader {
 static constexpr uint8_t MAGIC = 0;
 }  // namespace enter_bootloader
+namespace enter_loader {
+static constexpr uint8_t MAGIC = 0;
+}  // namespace enter_loader
+namespace fw_begin {
+static constexpr uint8_t MAGIC = 0;
+static constexpr uint8_t HEADER_VERSION = 1;
+static constexpr uint8_t APP_PROTO_MAJOR = 2;
+static constexpr uint8_t APP_PROTO_MINOR = 3;
+static constexpr uint8_t BODY_BYTES = 4;
+static constexpr uint8_t SHA256 = 5;
+static constexpr uint8_t BOARD = 6;
+static constexpr uint8_t FW_VERSION = 7;
+static constexpr uint8_t SIGNATURE = 8;
+}  // namespace fw_begin
+namespace fw_data {
+static constexpr uint8_t OFFSET = 0;
+static constexpr uint8_t DATA = 1;
+}  // namespace fw_data
 }  // namespace field
 
 /// What every radio with profile `ieee802154_oqpsk_250k` does (the .ksy keys `-then-rx-turnaround-us`, `-preamble`).
@@ -134,7 +177,7 @@ static constexpr bool PER_PACKET_PREAMBLE = true;
 }  // namespace profile_gfsk_raw
 
 // The always-present bytes of each reply and event body (a payload or text follows).
-static constexpr size_t READY_BODY_FIXED_BYTES = 9;
+static constexpr size_t READY_BODY_FIXED_BYTES = 3;
 static constexpr size_t PARAMS_ACK_BODY_FIXED_BYTES = 2;
 static constexpr size_t ACK_BODY_FIXED_BYTES = 1;
 static constexpr size_t TX_DONE_BODY_FIXED_BYTES = 14;
@@ -148,14 +191,23 @@ static constexpr size_t RX_OVERFLOW_BODY_FIXED_BYTES = 2;
 static constexpr size_t LOG_BODY_FIXED_BYTES = 1;
 /// Bytes of a `radio` info TLV value (.ksy type `radio_descriptor`).
 static constexpr size_t RADIO_DESCRIPTOR_BYTES = 26;
+/// Bytes of a firmware image header, the body of `fw_begin` (SPECIFICATION.md section 3.3).
+static constexpr size_t IMAGE_HEADER_BYTES = 171;
+/// Most data bytes one `fw_data` carries.
+static constexpr size_t FW_DATA_MAX_BYTES = 240;
+/// A loader's `ready` carries this `proto_major`, and `proto_minor` is the loader protocol's revision.
+static constexpr uint8_t LOADER_PROTO_MAJOR = 255;
+static constexpr uint8_t LOADER_REVISION = 1;
 /// Longest `fw_version` info string the spec allows.
 static constexpr size_t INFO_FW_VERSION_MAX_BYTES = 32;
 /// Longest `board` info string the spec allows.
 static constexpr size_t INFO_BOARD_MAX_BYTES = 32;
+/// Longest `app_fw_version` info string the spec allows.
+static constexpr size_t INFO_APP_FW_VERSION_MAX_BYTES = 32;
 
 /// .ksy enum `msg_type`.
 enum class MsgType : uint8_t {
-  HELLO = 0x01,  ///< Ask for `ready`
+  HELLO = 0x01,  ///< Ask for `ready`. Application and loader answer it alike (§3.3)
   SET_PARAMS = 0x02,  ///< Apply settings to one radio, or in device scope with radio `0xFF`, all or nothing (TLV list, §4)
   RX_ON = 0x03,  ///< Receive on a radio on a frequency in Hz; a different frequency is a retune
   RX_SCAN = 0x04,  ///< Receive on a radio while cycling through a frequency list (radio cap `rx_scan`)
@@ -165,6 +217,11 @@ enum class MsgType : uint8_t {
   GET_STATS = 0x08,  ///< Read the device-scope counters
   SOFT_RESET = 0x09,  ///< Reboot the co-processor; it answers `ack` first, then the boot `ready` follows. A boot `ready` with `reset_cause` `soft` confirms a `soft_reset` whether or not its `ack` was seen
   ENTER_BOOTLOADER = 0x0A,  ///< Reboot into the bootloader (device cap `bootloader`); it answers `ack` first. The body is a fixed 4-byte magic, so a corrupted command can't trigger it.
+  ENTER_LOADER = 0x70,  ///< Reboot into the loader (device cap `loader_entry`); it answers `ack` first. The body is a fixed 4-byte magic, so a corrupted command can't trigger it. Only an application answers it, and it refuses it with `unsupported` on a link its loader does not serve (`loader_link`, §3.3).
+  FW_BEGIN = 0x71,  ///< Loader only: start a firmware update with the image header (§3.3). It makes the stored application invalid before anything is erased.
+  FW_DATA = 0x72,  ///< Loader only: one chunk of the application, at an offset, in order (§3.3)
+  FW_END = 0x73,  ///< Loader only: the last chunk has been sent. The loader checks the SHA-256 of what it stored, marks the application valid, answers `ack` and starts it (§3.3)
+  LOADER_EXIT = 0x74,  ///< Loader only: start the stored application, if it is valid; it answers `ack` first (§3.3)
   READY = 0x80,  ///< Identity (`mcu`), protocol version, device capabilities, info TLVs including one `radio` descriptor per radio. Sent unsolicited after every boot (`cmd_seq` 0), and in reply to `hello`. `chip` values are registered in the `.ksy` enum, append-only; a new port requests one through a pull request to this package.
   PARAMS_ACK = 0x81,  ///< The settings as applied (e.g. a clamped TX power, a rounded RX bandwidth)
   ACK = 0x82,  ///< The command was accepted and has nothing to report
@@ -203,6 +260,11 @@ enum class InfoId : uint8_t {
   RADIO = 0x03,  ///< Radio descriptor, one TLV per radio (layout in the table above)
   EVENT_QUEUE_DEPTH = 0x04,  ///< u8, the largest number of event entries (`rx_start`, `rx_frame`, `rx_abort`, `log` and `rx_overflow`) the co-processor keeps; fewer are kept while replies wait unread, each reply waiting unread taking the place of one event, so that every accepted command has a slot for its reply whatever the host leaves unread (§6)
   RESET_CAUSE = 0x05,  ///< u8, why the co-processor last started or was taken over (reset causes, table below)
+  APP_FW_VERSION = 0x06,  ///< ASCII: the firmware version of the application a loader holds. A loader sends it only when the application is valid (§3.3); an application never does
+  APP_PROTO = 0x07,  ///< u8 `proto_major`, u8 `proto_minor`: the protocol version the application a loader holds reports in its `ready`. Sent with `app_fw_version`
+  APP_VALID = 0x08,  ///< u8, loader only: 1 when the loader holds a valid application, else 0. `app_fw_version` and `app_proto` follow exactly when it is 1 (§3.3)
+  MAX_REPLY_MS = 0x09,  ///< u16 LE, loader only: the longest the loader takes to answer any command, in milliseconds, from the last byte of the command, 1 to 30000 (§3.3). A host waits that long for every reply of the loader
+  LOADER_LINK = 0x0A,  ///< u8, application only: 1 when the loader serves the link this `ready` goes out on, else 0. An application sends it exactly when it sets device cap `loader_entry`; a loader never does. Each `ready` describes its own link (§3.3)
 };
 
 /// .ksy enum `phy_profile`.
@@ -267,6 +329,12 @@ enum class ErrorCode : uint8_t {
   LINK_IN_USE = 0x0A,  ///< The command arrived on a link other than the host link (§2.1). `detail`: 0
   CHANNEL_BUSY = 0x0B,  ///< The clear-channel check of a `tx` with `cca` found the channel busy, and nothing was sent. `detail`: the measured level in dBm, as a signed 16-bit value
   NOT_RECEIVING = 0x0C,  ///< `get_rssi` on a configured radio that is neither receiving nor transmitting. `detail`: 0
+  WRONG_BOARD = 0x0D,  ///< `fw_begin` with an image for another board than the loader's (§3.3). `detail`: 0
+  BAD_IMAGE = 0x0E,  ///< `fw_begin` with a header the loader cannot accept: a header version other than 1, or a length of 0 or one that does not fit (§3.3); a wrong magic is `malformed`. `detail`: 0
+  BAD_HASH = 0x0F,  ///< `fw_end` when the SHA-256 of the stored application is not the header's (§3.3); the stored application stays invalid. `detail`: 0
+  OUT_OF_ORDER = 0x10,  ///< `fw_data` at an offset other than the next one, or `fw_data` or `fw_end` with no update begun or before the whole application was sent (§3.3). `detail`: 0; the offset the loader expects follows in `expected_offset`
+  FLASH_FAIL = 0x11,  ///< The loader could not erase or write its flash (§3.3). The stored application stays invalid. `detail`: a chip-specific code
+  NO_APP = 0x12,  ///< `loader_exit` when the loader holds no valid application (§3.3). `detail`: 0
 };
 
 /// .ksy enum `reset_cause`.
@@ -318,6 +386,7 @@ namespace device_caps {
 static constexpr uint32_t BOOTLOADER = uint32_t(1) << 0;  ///< `enter_bootloader` supported
 static constexpr uint32_t CONCURRENT_RADIOS = uint32_t(1) << 1;  ///< Radios can receive at the same time; otherwise a command to one radio idles the others
 static constexpr uint32_t USB_CDC = uint32_t(1) << 2;  ///< The protocol is also answered on a USB CDC-ACM port (§2.1)
+static constexpr uint32_t LOADER_ENTRY = uint32_t(1) << 3;  ///< `enter_loader` supported
 }  // namespace device_caps
 
 /// Bit masks of .ksy `radio_caps` (32 bits; bits not listed are reserved and sent as 0).

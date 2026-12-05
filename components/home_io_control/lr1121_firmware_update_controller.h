@@ -59,11 +59,13 @@ class Lr1121FirmwareUpdateController {
   /// @param busy_pin Double pointer to the hub's radio BUSY pin (set after construction).
   /// @param busy     Pointer to the hub's `busy_` flag (protected; guards every radio action).
   /// @param begin_blocking_excursion  Raises the blocking-warn threshold (see BeginBlockingExcursionFn).
+  /// @param report   Called once with the outcome when an update ends (every end is followed by a reboot).
   /// @param hub      Hub pointer — used ONLY as the self key for App.scheduler.set_timeout(), never
   ///                 to reach a protected hub member.
   Lr1121FirmwareUpdateController(RadioDriver **radio, SpiAccess *spi, InternalGPIOPin **rst_pin,
                                  InternalGPIOPin **busy_pin, bool *busy,
-                                 BeginBlockingExcursionFn begin_blocking_excursion, IOHomeControlComponent *hub);
+                                 BeginBlockingExcursionFn begin_blocking_excursion, IOHomeControlComponent *hub,
+                                 FirmwareUpdateReportFn report);
 
   /// Non-copyable — holds injected callbacks and pointers into hub member addresses.
   Lr1121FirmwareUpdateController(const Lr1121FirmwareUpdateController &) = delete;
@@ -163,6 +165,8 @@ class Lr1121FirmwareUpdateController {
 #endif
 
  private:
+  /// The one way every update ends: report the outcome, then reboot (the invariant of the file header).
+  void end_update_(bool success, const std::string &message);
   /// @brief Arm the two-press confirmation window and schedule its auto-disarm.
   /// Mirrors key_extraction_responder.cpp's KEY_EXTRACTION_AUTO_OFF_MS idiom (named set_timeout,
   /// guard against a stale callback after a fresh press already disarmed).
@@ -181,9 +185,11 @@ class Lr1121FirmwareUpdateController {
   /// after the image is written: log the post-write hash, reboot the chip into the new image, read
   /// its version back and log the verdict. Failures to reboot or read are warnings; the caller
   /// reboots the ESP32 afterwards either way.
+  /// @return nullptr when the chip rebooted into the new image and reads back the expected version; otherwise a
+  /// sentence naming what went wrong, which the caller reports as the failed result.
   /// @param reboot_log_prefix Text that opens the warning when the reboot-to-image command fails.
   /// @param readback_log_prefix Text that opens the warning when the version read-back fails.
-  void finish_image_write_(const char *reboot_log_prefix, const char *readback_log_prefix);
+  const char *finish_image_write_(const char *reboot_log_prefix, const char *readback_log_prefix);
 
 #ifdef IOHOME_LR1121_BOOTLOADER_UPDATE
   /// @brief The three-stage bootloader-rewrite sequence (ADR 0021): write the loader image, reboot
@@ -205,6 +211,7 @@ class Lr1121FirmwareUpdateController {
   InternalGPIOPin **busy_pin_;
   bool *busy_;
   BeginBlockingExcursionFn begin_blocking_excursion_;
+  FirmwareUpdateReportFn report_;  ///< Reports how an update ended, just before the reboot every end leads to.
   IOHomeControlComponent *hub_;
 };
 

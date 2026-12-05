@@ -50,7 +50,7 @@ if [[ "$mode" == "check" ]]; then
   done
   want_pin="bridle-protocol @ https://github.com/$BRIDLE_REPO/releases/download/$(field tag)/"
   # The release names the protocol it carries; the committed header says the same.
-  header_proto="$(sed -n 's/.*PROTO_MAJOR = \([0-9]*\);.*/\1/p' "$REPO_ROOT/$PROTOCOL_DEST").$(sed -n 's/.*PROTO_MINOR = \([0-9]*\);.*/\1/p' "$REPO_ROOT/$PROTOCOL_DEST")"
+  header_proto="$(sed -n 's/^static constexpr uint8_t PROTO_MAJOR = \([0-9]*\);.*/\1/p' "$REPO_ROOT/$PROTOCOL_DEST").$(sed -n 's/^static constexpr uint8_t PROTO_MINOR = \([0-9]*\);.*/\1/p' "$REPO_ROOT/$PROTOCOL_DEST")"
   [[ "$(field protocol)" == "$header_proto" ]] \
     || { echo "bridle-check: BRIDLE_VERSION says protocol $(field protocol), the header $header_proto; run scripts/bridle-update.sh" >&2; status=1; }
   grep -q "^$want_pin.*#sha256=$(field wheel_sha256)\$" "$REQUIREMENTS" \

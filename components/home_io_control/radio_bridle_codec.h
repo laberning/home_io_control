@@ -3,7 +3,7 @@
 /// @ingroup hioc_radio
 ///
 /// Bridle is the protocol between the hub and a radio co-processor
-/// ([specification](https://github.com/laberning/bridle/blob/bridle-v0.10.0/SPECIFICATION.md)). This header is the
+/// ([specification](https://github.com/laberning/bridle/blob/bridle-v0.11.0/SPECIFICATION.md)). This header is the
 /// byte-level half of it: it turns messages into frames and frames into messages, and knows nothing of io-homecontrol,
 /// of any radio or of the transport. Every code (message type, param id, error code, capability bit) comes from the
 /// generated `radio_bridle_protocol.h` (the generated header of a Bridle release, namespace `::bridle`); the link CRC
@@ -56,6 +56,20 @@ static constexpr size_t MAX_RADIOS = 8;
 /// Fixed magic of `enter_bootloader` (`.ksy` `enter_bootloader.magic`), so a corrupted command
 /// cannot reboot the co-processor into its bootloader.
 static constexpr uint8_t ENTER_BOOTLOADER_MAGIC[4] = {0xAD, 0x10, 0x07, 0xB0};
+/// Fixed magic of `enter_loader` (`.ksy` `enter_loader.magic`, "LDR1"), for the same reason.
+static constexpr uint8_t ENTER_LOADER_MAGIC[4] = {0x4C, 0x44, 0x52, 0x31};
+/// The first bytes of a firmware image and of the body of `fw_begin` (`.ksy` `image_header.magic`, "BRIM").
+static constexpr uint8_t IMAGE_MAGIC[4] = {0x42, 0x52, 0x49, 0x4D};
+/// The header layout `fw_begin` carries, the only one this codec reads (spec §3.3).
+static constexpr uint8_t IMAGE_HEADER_VERSION = 1;
+/// Bytes of the SHA-256 in an image header.
+static constexpr size_t IMAGE_SHA256_BYTES = 32;
+/// Bytes of the `board` and the `fw_version` field of an image header (ASCII, padded with 0 bytes).
+static constexpr size_t IMAGE_STRING_BYTES = 32;
+/// Bytes of the reserved signature field of an image header, sent as 0 (spec §3.3).
+static constexpr size_t IMAGE_SIGNATURE_BYTES = 64;
+/// Largest `max_reply_ms` a loader may state (spec §3.3); 1 is the least.
+static constexpr uint16_t LOADER_MAX_REPLY_LIMIT_MS = 30000;
 
 /// A read-only run of bytes inside a buffer owned by someone else.
 struct ByteSpan {
@@ -160,7 +174,42 @@ struct EnterBootloader {
   static constexpr MsgType TYPE = MsgType::ENTER_BOOTLOADER;
 };
 
-/// `ready` (0x80): identity, version, capabilities and info TLVs (see `parse_ready_info`).
+/// `enter_loader` (0x70): reboot into the loader. The body is `ENTER_LOADER_MAGIC`.
+struct EnterLoader {
+  static constexpr MsgType TYPE = MsgType::ENTER_LOADER;
+};
+/// The header of a firmware image file and the body of `fw_begin` (`.ksy` `image_header`, spec §3.3).
+struct ImageHeader {
+  uint8_t header_version{IMAGE_HEADER_VERSION};
+  uint8_t app_proto_major{0};                 ///< The `proto_major` the application in the image reports.
+  uint8_t app_proto_minor{0};                 ///< The `proto_minor` the application in the image reports.
+  uint32_t body_bytes{0};                     ///< Bytes of application after the header.
+  uint8_t sha256[IMAGE_SHA256_BYTES]{};       ///< SHA-256 of the application.
+  char board[IMAGE_STRING_BYTES + 1]{};       ///< The board's name, terminated for use as text.
+  char fw_version[IMAGE_STRING_BYTES + 1]{};  ///< The application's version, terminated for use as text.
+};
+/// `fw_begin` (0x71): start an update with the image header. The loader's, not an application's.
+struct FwBegin {
+  static constexpr MsgType TYPE = MsgType::FW_BEGIN;
+  ImageHeader header{};
+};
+/// `fw_data` (0x72): one chunk of the application, in order. The loader's.
+struct FwData {
+  static constexpr MsgType TYPE = MsgType::FW_DATA;
+  uint32_t offset{0};  ///< Where the chunk starts in the application.
+  ByteSpan data{};     ///< 1 to `FW_DATA_MAX_BYTES` bytes; the receiver judges the length.
+};
+/// `fw_end` (0x73): the whole application was sent. Empty body. The loader's.
+struct FwEnd {
+  static constexpr MsgType TYPE = MsgType::FW_END;
+};
+/// `loader_exit` (0x74): start the stored application. Empty body. The loader's.
+struct LoaderExit {
+  static constexpr MsgType TYPE = MsgType::LOADER_EXIT;
+};
+
+/// `ready` (0x80): identity, version, capabilities and info TLVs (see `parse_ready_info`). A loader's `ready`
+/// (`is_loader()`) has no `mcu` and no `caps`: its info TLVs follow `proto_minor` at once (see `parse_loader_info`).
 struct Ready {
   static constexpr MsgType TYPE = MsgType::READY;
   uint8_t cmd_seq{0};  ///< 0 when unsolicited (after a boot).
@@ -169,6 +218,8 @@ struct Ready {
   uint16_t mcu{0};   ///< A `Chip` value (kept raw so an unknown chip still decodes).
   uint32_t caps{0};  ///< `device_caps` bits.
   ByteSpan info{};   ///< `id · len · value` entries.
+  /// Whether this is a loader's `ready` (spec §3.3): `proto_major` is the marker 255, which no protocol version has.
+  [[nodiscard]] bool is_loader() const { return this->proto_major == LOADER_PROTO_MAJOR; }
 };
 /// `ack` (0x82): the answer to a command that has nothing to report.
 struct Ack {
@@ -253,6 +304,8 @@ struct Error {
   uint8_t cmd_seq{0};
   ErrorCode code{ErrorCode::UNKNOWN_TYPE};
   uint16_t detail{0};  ///< Meaning depends on `code`; see `detail_dbm`.
+  /// Only with `out_of_order` (it is four bytes longer then): the offset the loader expects next.
+  uint32_t expected_offset{0};
   /// `detail` as the signed level of `channel_busy`.
   [[nodiscard]] int16_t detail_dbm() const { return static_cast<int16_t>(detail); }
 };
@@ -276,9 +329,9 @@ struct Unknown {
 };
 
 /// Every message body the codec handles.
-using Body =
-    std::variant<Unknown, Hello, SetParams, RxOn, RxScan, Idle, Tx, GetRssi, GetStats, SoftReset, EnterBootloader,
-                 Ready, ParamsAck, Ack, RxStart, RxFrame, RxAbort, TxDone, Rssi, Stats, Error, Log, RxOverflow>;
+using Body = std::variant<Unknown, Hello, SetParams, RxOn, RxScan, Idle, Tx, GetRssi, GetStats, SoftReset,
+                          EnterBootloader, EnterLoader, FwBegin, FwData, FwEnd, LoaderExit, Ready, ParamsAck, Ack,
+                          RxStart, RxFrame, RxAbort, TxDone, Rssi, Stats, Error, Log, RxOverflow>;
 
 /// One decoded message: the frame header's `seq` plus the typed body.
 struct Message {
@@ -442,6 +495,10 @@ struct ReadyInfo {
   bool has_event_queue_depth{false};
   uint8_t event_queue_depth{0};
   ResetCause reset_cause{ResetCause::POWER_ON};
+  /// An application with device cap `loader_entry` states whether its loader serves the link this `ready` went out on
+  /// (info `loader_link`, spec §3.3); both stay false when the `ready` has none.
+  bool has_loader_link{false};
+  bool loader_link{false};
 };
 
 /// Result of `parse_ready_info`.
@@ -458,6 +515,66 @@ enum class ReadyInfoStatus : uint8_t {
 
 /// @brief Read the info TLVs of a `ready`. Unknown ids are skipped; the first defect is reported.
 [[nodiscard]] ReadyInfoStatus parse_ready_info(ByteSpan info, ReadyInfo &out);
+
+// === A loader's `ready` (spec §3.3) ===
+
+/// What a loader's `ready` says, read from its info TLVs.
+struct LoaderInfo {
+  ByteSpan fw_version{};  ///< The loader's own version.
+  ByteSpan board{};       ///< The board's name, which an image's `board` must equal byte for byte.
+  ResetCause reset_cause{ResetCause::POWER_ON};
+  bool app_valid{false};      ///< The loader holds a valid application.
+  ByteSpan app_fw_version{};  ///< That application's version; empty unless `app_valid`.
+  uint8_t app_proto_major{0};
+  uint8_t app_proto_minor{0};
+  uint16_t max_reply_ms{0};  ///< The longest the loader takes to answer any command.
+};
+
+/// Result of `parse_loader_info`.
+enum class LoaderInfoStatus : uint8_t {
+  OK,
+  BAD_TLV,               ///< A TLV has the wrong length for its id, or `max_reply_ms` is outside 1 to 30000.
+  MISSING_FW_VERSION,    ///< `fw_version` is required.
+  MISSING_BOARD,         ///< `board` is required: a loader always states it.
+  MISSING_RESET_CAUSE,   ///< `reset_cause` is required.
+  MISSING_APP_VALID,     ///< `app_valid` is required.
+  MISSING_MAX_REPLY_MS,  ///< `max_reply_ms` is required: it is how long the host waits for every reply.
+  MISSING_APP_DETAILS,   ///< `app_valid` is 1 but `app_fw_version` or `app_proto` is missing.
+};
+
+/// The TLV a non-OK status names, for log lines.
+[[nodiscard]] const char *loader_info_status_name(LoaderInfoStatus status);
+
+/// @brief Read the info TLVs of a loader's `ready`. Unknown ids are skipped; the first defect is reported.
+[[nodiscard]] LoaderInfoStatus parse_loader_info(ByteSpan info, LoaderInfo &out);
+
+/// Whether a host that knows loader mode accepts a `ready` with this version: a loader of any revision (spec §3.3).
+/// While the protocol is 0.y, `version_accepted()` refuses every other pair, so this is the one exception.
+[[nodiscard]] constexpr bool loader_accepted(uint8_t proto_major, uint8_t proto_minor) {
+  return proto_major == LOADER_PROTO_MAJOR && proto_minor >= LOADER_REVISION;
+}
+
+// === Firmware image files (spec §3.3) ===
+
+/// Result of `read_image_header`.
+enum class ImageHeaderStatus : uint8_t {
+  OK,
+  TOO_SHORT,    ///< Fewer than `IMAGE_HEADER_BYTES` bytes.
+  BAD_MAGIC,    ///< Not a Bridle firmware image.
+  BAD_VERSION,  ///< A header version other than `IMAGE_HEADER_VERSION`.
+  BAD_LENGTH,   ///< The file is not `body_bytes` longer than the header.
+};
+
+/// The reason a non-OK status names, for log lines.
+[[nodiscard]] const char *image_header_status_name(ImageHeaderStatus status);
+
+/// @brief Read the header of a firmware image file and check it against the file's size.
+///
+/// Does not hash the application: the build checks the hash, and the loader checks it again at `fw_end`.
+/// @param file The whole image file, header first.
+/// @param size Its length in bytes.
+/// @param out  Receives the header when the result is OK.
+[[nodiscard]] ImageHeaderStatus read_image_header(const uint8_t *file, size_t size, ImageHeader &out);
 
 /// Whether a `ready` is the answer to a `hello` that took the host link over (`reset_cause` `link_takeover`, spec
 /// §2.1): the co-processor did not reboot, but its protocol state and message counter restarted.

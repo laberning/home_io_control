@@ -75,7 +75,9 @@ It is not a per-command result. It is set only while an issue is outstanding:
 
 - **A radio that stops responding shows on every device.** When the board's radio fails after
   boot (typically a BUSY timeout), every device's Active Issue reads `RADIO_STOPPED_RESPONDING` and
-  stays so until the board is rebooted: no command reaches any device until then. See
+  stays so until the board is rebooted: no command reaches any device until then. A Bridle bridge
+  whose firmware is the cause recovers without a reboot once its firmware is updated
+  ([Updating the bridge firmware](bridge-firmware-update.md#when-the-radio-is-out)). See
   [The radio does not start](troubleshooting.md#the-radio-does-not-start).
 - **The result code of a status answer is logged, not shown.** A device that lacks a parameter the
   hub's status read asks for answers with result code 5 and still sends the values it has, which the

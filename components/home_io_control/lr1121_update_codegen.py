@@ -7,10 +7,7 @@
 ## generated C++ header, together with the update button and, for the ``bootloader:``
 ## sub-block, the loader image and its arming switch.
 
-import hashlib
 import logging
-import urllib.error
-import urllib.request
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -28,7 +25,8 @@ from esphome.const import (
 from esphome.core import CORE
 from esphome.helpers import write_file_if_changed
 
-from . import lr1121_firmware
+from . import firmware_fetch, lr1121_firmware
+from .firmware_fetch import firmware_cache_path  # noqa: F401  (the cache layout the codegen tests read)
 from .generated_entities import create_generated_entity, declare_generated_entity
 from .hub_names import (
     CONF_BUSY_PIN,
@@ -180,52 +178,14 @@ def validate_lr1121_firmware_update(config):
     return _validate_lr1121_bootloader_block(config)
 
 
-def firmware_cache_path(cache_dir, url, expected_hash=None):
-    """The file in `cache_dir` that holds the download of `url` (see _cached_http_fetch() for the key)."""
-    cache_key = hashlib.sha256(f"{url}|{expected_hash or ''}".encode("utf-8")).hexdigest()
-    return cache_dir / cache_key
-
-
 def _cached_http_fetch(cache_dir):
-    """Build a `fetch(url, expected_hash=None) -> bytes` callable for
-    lr1121_firmware.fetch_and_verify(), backed by an on-disk cache so repeat and offline builds
-    don't re-download the same source.
-
-    The cache key incorporates `expected_hash` (the MD5 fetch_and_verify() already resolved from
-    the `.md5` sidecar or `checksum_md5:` before calling this for the `.bin`) rather than being
-    `sha256(url)` alone. With the default `ref: HEAD` the URL never changes, so a plain
-    url-only key means a corrupt/truncated download poisons the cache permanently -- no config
-    change can ever invalidate it, since nothing about the request changes on retry. Folding the
-    expected hash in means correcting a wrong `checksum_md5:` (or a fixed upstream sidecar) misses
-    the poisoned entry and forces a fresh download. The `.md5` sidecar fetch itself has no
-    expected_hash to key on (chicken-and-egg -- it's what supplies one for the .bin) and is cached
-    under the URL alone; a corrupted sidecar is a much smaller/rarer risk than a corrupted 64+ KB
-    binary, and the cache directory below is a manual escape hatch either way.
-
-    Data that fails its own hash check is deliberately never written to the cache (verify-before-store):
-    a transient network corruption then simply retries cleanly on the next build, with no
-    config change needed at all.
-    """
-    cache_dir.mkdir(parents=True, exist_ok=True)
-
-    def fetch(url, expected_hash=None):
-        cache_path = firmware_cache_path(cache_dir, url, expected_hash)
-        if cache_path.exists():
-            return cache_path.read_bytes()
-        try:
-            with urllib.request.urlopen(url, timeout=30) as response:  # noqa: S310
-                data = response.read()
-        except urllib.error.HTTPError as err:
-            if err.code == 404:
-                raise lr1121_firmware.Lr1121FirmwareNotFoundError(url) from err
-            raise lr1121_firmware.Lr1121FirmwareError(f"HTTP {err.code} fetching {url}") from err
-        except urllib.error.URLError as err:
-            raise lr1121_firmware.Lr1121FirmwareError(f"Failed to fetch {url}: {err}") from err
-        if expected_hash is None or hashlib.md5(data).hexdigest() == expected_hash:  # noqa: S324
-            cache_path.write_bytes(data)
-        return data
-
-    return fetch
+    """The shared cached fetch (firmware_fetch.py), with the LR1121 sidecars' MD5 and this module's errors."""
+    return firmware_fetch.cached_http_fetch(
+        cache_dir,
+        hash_name="md5",
+        error=lr1121_firmware.Lr1121FirmwareError,
+        not_found=lr1121_firmware.Lr1121FirmwareNotFoundError,
+    )
 
 
 def _render_lr1121_image_header(image, array_name, words_name, version_name):

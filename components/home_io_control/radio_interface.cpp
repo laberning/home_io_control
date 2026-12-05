@@ -20,6 +20,32 @@ constexpr uint32_t RADIO_RESET_PULSE_DELAY_MS =
 
 }  // namespace
 
+const char *firmware_update_status_name(FirmwareUpdateStatus status) {
+  switch (status) {
+    case FirmwareUpdateStatus::DONE:
+      return "done";
+    case FirmwareUpdateStatus::UNSUPPORTED:
+      return "this radio cannot update its own firmware";
+    case FirmwareUpdateStatus::NOT_UPDATABLE:
+      return "the link does not reach the radio's update stage";
+    case FirmwareUpdateStatus::IMAGE_REFUSED:
+      return "the firmware image was refused before anything was sent";
+    case FirmwareUpdateStatus::NO_LOADER:
+      return "the radio's firmware has no update loader: install it once over USB";
+    case FirmwareUpdateStatus::ENTER_FAILED:
+      return "the radio did not enter its update stage";
+    case FirmwareUpdateStatus::BEGIN_FAILED:
+      return "the radio did not take the image header";
+    case FirmwareUpdateStatus::TRANSFER_FAILED:
+      return "the transfer failed";
+    case FirmwareUpdateStatus::VERIFY_FAILED:
+      return "the radio rejected the stored firmware";
+    case FirmwareUpdateStatus::START_FAILED:
+      return "the radio did not start the new firmware";
+  }
+  return "?";
+}
+
 void RadioDriver::reset_hardware_() {
   if (this->rst_pin_ != nullptr) {
     this->rst_pin_->digital_write(false);

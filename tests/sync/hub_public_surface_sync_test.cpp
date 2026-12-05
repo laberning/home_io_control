@@ -109,6 +109,7 @@ const std::map<std::string, Kind> PUBLIC_MEMBERS = {
     {"pairing_result_text", Kind::READ},
     {"device_event_count", Kind::READ},
     {"last_device_event", Kind::READ},
+    {"bridge_firmware_status", Kind::READ},
     {"transfer_open_to", Kind::READ},
     {"oneway_key_adoption_armed", Kind::READ},
     {"diagnostic_probes_enabled", Kind::READ},
@@ -153,6 +154,7 @@ const std::map<std::string, Kind> PUBLIC_MEMBERS = {
     {"run_management_action", Kind::BUSY_GATED},
     {"trigger_scan_paired_devices", Kind::BUSY_GATED},
     {"trigger_lr1121_firmware_update", Kind::BUSY_GATED},
+    {"trigger_bridge_firmware_update", Kind::BUSY_GATED},
     // --- Bench tooling ---
     {"set_radio_test_mode", Kind::BENCH},
     {"get_radio", Kind::BENCH},

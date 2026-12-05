@@ -52,6 +52,7 @@
 #include "radio_bridle_codec.h"
 #include "radio_bridle_phy.h"
 #include "radio_bridle_trace.h"
+#include "radio_bridle_update.h"
 #include "radio_interface.h"
 
 namespace esphome::home_io_control {
@@ -131,6 +132,8 @@ class RadioBridle : public RadioDriver {
     CONFIG_DEVICE,  ///< Event mask sent, waiting for its acknowledgement.
     CONFIG_RADIO,   ///< Radio parameters sent, waiting for their acknowledgement.
     DOWN,           ///< Repeated resyncs failed: sending fails at once; one attempt every DOWN_RETRY_MS.
+    LOADER,         ///< The co-processor runs its loader (spec §3.3): it is no radio, and nothing is supervised. Only
+                    ///< update_firmware() leaves this state, and a failed update leaves the driver in it.
   };
 
   /// Microseconds one byte takes on a UART at `baud` with 8N1 framing (a start bit, eight data bits
@@ -233,6 +236,20 @@ class RadioBridle : public RadioDriver {
   [[nodiscard]] uint32_t tx_setup_ms() const override { return this->phy_.tx_setup_ms(); }
   [[nodiscard]] const char *chip_name() const override { return "bridle"; }
   void dump_debug() override;
+
+  // === Firmware update (spec §3.3) ===
+
+  /// What the co-processor says about its firmware: the application's version and board, or, while it runs its
+  /// loader, the stored application's. `updatable` when the application has a loader that serves this link and the
+  /// link runs, or when the co-processor is in its loader.
+  [[nodiscard]] RadioFirmwareInfo firmware_info() const override;
+  /// Replaces the co-processor's application with @p image, the file of a Kite release (spec §3.3, §8.7): enters the
+  /// loader (`enter_loader`, unless it is there already), `fw_begin` with the image's header, `fw_data` in order, one
+  /// chunk awaiting its `ack` before the next (a lost reply is sent again, at most `UPDATE_RESEND_LIMIT` times),
+  /// `fw_end`, then the new application's boot `ready`, and configures the radio again. Nothing of it is traced. A
+  /// failure after the loader was entered leaves the driver in `Link::LOADER`: the next call starts over from
+  /// `fw_begin`.
+  FirmwareUpdateResult update_firmware(const uint8_t *image, size_t size) override;
 
   /// Log every message sent and received as a trace line (spec §12.1), the recording format of
   /// session playback. The lines go through the frame log's hold.
@@ -361,6 +378,41 @@ class RadioBridle : public RadioDriver {
   /// the TLV it names.
   bool config_reply_ok_(bool device);
 
+  // === Loader and firmware update ===
+
+  /// What a loader's `ready` said, kept while the co-processor runs its loader.
+  struct LoaderState {
+    char fw_version[TEXT_CAP]{};      ///< The loader's own version.
+    char board[TEXT_CAP]{};           ///< The board an image must name.
+    bool app_valid{false};            ///< The loader holds a valid application.
+    char app_fw_version[TEXT_CAP]{};  ///< That application's version; empty unless `app_valid`.
+    uint8_t app_proto_major{0};
+    uint8_t app_proto_minor{0};
+    uint16_t max_reply_ms{0};  ///< How long the loader takes to answer at most; a host waits that and a margin.
+  };
+  /// The `ready` the start-up handshake got: a loader's, an application whose version is refused, or an acceptable one.
+  bool accept_first_ready_(const bridle::Ready &ready);
+  /// The application's version is refused: remember it, put the driver in `Link::LOADER` and offer only the update.
+  void enter_version_refused_(const bridle::Ready &ready);
+  /// Take a loader's `ready`: remember what it said and put the driver in `Link::LOADER`. A defect latches the
+  /// driver failed only when @p latch_failure (at init).
+  bool accept_loader_ready_(const bridle::Ready &ready, bool latch_failure);
+  /// Wait up to @p timeout_ms for a `ready` nobody asked for (draining, feeding the watchdog) and decode it into
+  /// @p out; false when none came or it does not decode. The decoded message refers to `ready_msg_`.
+  bool await_boot_ready_(uint32_t timeout_ms, bridle::Message &out);
+  /// The update after its checks: the loader, `fw_begin`, the chunks, `fw_end`, the new application. @p body is the
+  /// application behind the image's header.
+  FirmwareUpdateStatus run_update_(const bridle::ImageHeader &header, const uint8_t *body,
+                                   FirmwareUpdateResult &result);
+  /// Send `enter_loader`, wait for its `ack` and the loader's boot `ready`, and accept it. DONE when the loader is up;
+  /// NO_LOADER when the application says it has none; ENTER_FAILED otherwise.
+  FirmwareUpdateStatus enter_loader_();
+  /// One command of the update with its resends, as classify_step_reply() judges the replies.
+  bridle::StepAction run_update_step_(const bridle::Body &body, bridle::UpdateStep step, uint32_t &resends);
+  /// After the last `ack` of `fw_end`, or when it got no reply: take the new application's `ready` and configure the
+  /// radio. @p reply_lost: ask with `hello` first.
+  FirmwareUpdateStatus start_new_application_(bool reply_lost);
+
   // === Resync (non-blocking) ===
 
   /// A lost link: reset the co-processor and configure it again, one step per poll.
@@ -375,7 +427,10 @@ class RadioBridle : public RadioDriver {
   void set_link_(Link state, const char *why);
   void attempt_failed_(const char *why);
   void finish_resync_();
-  [[nodiscard]] bool link_lost_() const { return this->link_ != Link::INIT && this->link_ != Link::RUNNING; }
+  /// A wait cannot go on: the link is resyncing or down. The loader state is no loss, an update waits there.
+  [[nodiscard]] bool link_lost_() const {
+    return this->link_ != Link::INIT && this->link_ != Link::RUNNING && this->link_ != Link::LOADER;
+  }
 
   // === Transmit ===
 
@@ -416,6 +471,16 @@ class RadioBridle : public RadioDriver {
   bridle::ReadyInfo ready_info_{};  ///< The scalars of the last accepted `ready` (its spans are not kept).
   char fw_version_[TEXT_CAP]{};
   char board_[TEXT_CAP]{};
+  bool in_loader_{false};  ///< The last accepted `ready` was a loader's (`loader_` holds it).
+  /// The application's `ready` named a protocol version this hub refuses: only the frozen part of it (spec §10.3) was
+  /// read, and the one thing left is an update through the loader (`enter_loader` is frozen too).
+  bool version_refused_{false};
+  uint8_t refused_major_{0};
+  uint8_t refused_minor_{0};
+  LoaderState loader_{};
+  bool has_loader_entry_{false};  ///< The application's last accepted `ready` set device cap `loader_entry`.
+  bool loader_link_{false};       ///< ...and said its loader serves this link.
+  bool update_running_{false};    ///< update_firmware() runs: its traffic is not traced.
   uint8_t ready_msg_[bridle::MAX_MESSAGE_SIZE]{};  ///< An unsolicited `ready` waiting to be accepted.
   size_t ready_msg_len_{0};
   bool ready_pending_{false};

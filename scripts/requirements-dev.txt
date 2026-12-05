@@ -2,4 +2,4 @@
 # (pinned by scripts/bridle-update.sh, which keeps the other lines), which brings its direct dependencies (pinned),
 # and what the corpus tools import besides.
 cryptography==46.0.5
-bridle-protocol @ https://github.com/laberning/bridle/releases/download/bridle-v0.10.0/bridle_protocol-0.10.0-py3-none-any.whl#sha256=e9ceca72ee1f6635e575c5e993dcaae27b47a41dd15c0d1fb82e935338a04d9e
+bridle-protocol @ https://github.com/laberning/bridle/releases/download/bridle-v0.11.0/bridle_protocol-0.11.0-py3-none-any.whl#sha256=a35743db9a0110daa13812dcd39c91a24ed436d0abee563d2b54828ca8f601da

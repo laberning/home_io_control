@@ -389,7 +389,10 @@ you connected to the log after the boot.
   `Radio stopped responding: <reason>; reboot the board` error, and the component sets ESPHome's
   warning status, which makes a configured `status_led` blink. Every device's
   Active Issue sensor shows `RADIO_STOPPED_RESPONDING` until the board is rebooted. Use the same
-  table, and reset the board.
+  table, and reset the board. On a Bridle bridge the same line can say that the bridge needs a firmware
+  update (it runs its update loader without firmware, or its firmware speaks a protocol this hub does not
+  accept): the line then names the fix, and [Updating the bridge firmware](bridge-firmware-update.md)
+  describes it. No reboot is needed.
 
 | Reason in the log | What to check |
 |---|---|

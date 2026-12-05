@@ -69,7 +69,7 @@ uint8_t RadioBridle::send_command_(const Body &body) {
 void RadioBridle::emit_trace_line(const char *line) { bridle::log_trace_line(line); }
 
 void RadioBridle::trace_message_(TraceDirection direction, const uint8_t *msg, size_t len) {
-  if (!this->trace_)
+  if (!this->trace_ || this->update_running_)
     return;
   char line[bridle::TRACE_LINE_MAX];
   uint32_t const now = millis();
@@ -428,6 +428,17 @@ bool RadioBridle::init() {
     this->set_link_(Link::DOWN, "co-processor busy on another link");
     return true;
   }
+  if (this->version_refused_)
+    return true;  // the radio stays down; update_firmware() is the one way out
+  if (this->in_loader_) {
+    // No valid application: the co-processor starts in its loader and stays there until an update gives it one.
+    // The hub starts with a radio that is down; the update brings it up (firmware_info(), update_firmware()).
+    ESP_LOGW(TAG,
+             "the co-processor runs its loader (%s, loader %s) and holds no valid firmware: the radio is down "
+             "until the firmware is updated",
+             this->loader_.board, this->loader_.fw_version);
+    return true;
+  }
   if (!this->configure_())
     return false;
   this->link_ = Link::RUNNING;
@@ -480,7 +491,7 @@ bool RadioBridle::handshake_() {
         this->fail_("unreadable ready");
         return false;
       }
-      return this->accept_ready_(std::get<Ready>(m.body), true);
+      return this->accept_first_ready_(std::get<Ready>(m.body));
     }
   }
   if (refused && refusal == ErrorCode::LINK_IN_USE) {
@@ -525,6 +536,11 @@ bool RadioBridle::accept_ready_(const Ready &ready, bool latch_failure) {
   }
   this->coproc_major_ = ready.proto_major;
   this->coproc_minor_ = ready.proto_minor;
+  this->in_loader_ = false;
+  this->version_refused_ = false;
+  this->clear_failed_();  // an application the hub accepts: a refusal or a loader state before is over
+  this->has_loader_entry_ = (ready.caps & device_caps::LOADER_ENTRY) != 0;
+  this->loader_link_ = info.has_loader_link && info.loader_link;
   // Every `ready` reports `link_takeover` from a takeover until the co-processor's next reboot (spec §2.1).
   if (info.reset_cause == ResetCause::LINK_TAKEOVER)
     ESP_LOGI(TAG, "the co-processor was taken over from another link since its last reboot; configuring it");
@@ -579,6 +595,84 @@ bool RadioBridle::accept_ready_(const Ready &ready, bool latch_failure) {
   this->max_payload_ = chosen->max_payload_bytes;
   this->applied_tx_power_dbm_ = tx_power_dbm_.value_or(chosen->tx_power_max_dbm);
   ESP_LOGI(TAG, "using radio %u of %s, firmware %s", this->radio_, this->board_, this->fw_version_);
+  return true;
+}
+
+bool RadioBridle::accept_first_ready_(const Ready &ready) {
+  if (ready.is_loader())
+    return this->accept_loader_ready_(ready, true);
+  if (!version_accepted(PROTO_MAJOR, PROTO_MINOR, ready.proto_major, ready.proto_minor)) {
+    this->enter_version_refused_(ready);
+    return true;  // the driver is kept: only an update through the loader is left
+  }
+  return this->accept_ready_(ready, true);
+}
+
+void RadioBridle::enter_version_refused_(const Ready &ready) {
+  // A warning: the hub's one error line for the failed radio follows, with the reason latched below.
+  ESP_LOGW(TAG,
+           "the co-processor speaks Bridle %u.%u, this firmware %u.%u: the radio stays down. The co-processor can be "
+           "updated through its loader if it has one",
+           ready.proto_major, ready.proto_minor, PROTO_MAJOR, PROTO_MINOR);
+  this->version_refused_ = true;
+  this->refused_major_ = ready.proto_major;
+  this->refused_minor_ = ready.proto_minor;
+  this->in_loader_ = false;
+  this->has_loader_entry_ = false;
+  this->loader_link_ = false;
+  this->fw_version_[0] = '\0';
+  this->board_[0] = '\0';
+  this->radio_chosen_ = false;
+  this->pending_count_ = 0;
+  this->hb_pending_ = false;
+  this->set_link_(Link::LOADER, "the co-processor's protocol version is refused");
+  this->clear_failed_();
+  this->fail_("the co-processor's firmware speaks a protocol this firmware refuses: update it from the hub "
+              "(bridge_firmware_update) or install it once over USB");
+}
+
+bool RadioBridle::accept_loader_ready_(const Ready &ready, bool latch_failure) {
+  auto fail = [&](const char *reason) {
+    if (latch_failure)
+      this->fail_(reason);
+  };
+  // A host that knows loaders accepts one of any revision (spec §3.3); a `ready` that is no loader's never gets here.
+  if (!loader_accepted(ready.proto_major, ready.proto_minor)) {
+    ESP_LOGE(TAG, "the co-processor's loader reports revision %u, which this firmware does not know",
+             ready.proto_minor);
+    fail("unknown loader revision");
+    return false;
+  }
+  LoaderInfo info;
+  LoaderInfoStatus const status = parse_loader_info(ready.info, info);
+  if (status != LoaderInfoStatus::OK) {
+    ESP_LOGE(TAG, "the loader's ready lacks or damages: %s", loader_info_status_name(status));
+    fail("loader ready lacks a required field");
+    return false;
+  }
+  copy_text(this->loader_.fw_version, sizeof(this->loader_.fw_version), info.fw_version);
+  copy_text(this->loader_.board, sizeof(this->loader_.board), info.board);
+  copy_text(this->loader_.app_fw_version, sizeof(this->loader_.app_fw_version), info.app_fw_version);
+  this->loader_.app_valid = info.app_valid;
+  this->loader_.app_proto_major = info.app_proto_major;
+  this->loader_.app_proto_minor = info.app_proto_minor;
+  this->loader_.max_reply_ms = info.max_reply_ms;
+  this->in_loader_ = true;
+  this->version_refused_ = false;
+  // No radio is chosen: a loader has none, and the radio state of the application it replaced is gone.
+  this->radio_chosen_ = false;
+  this->pending_count_ = 0;
+  this->rx_on_ = false;
+  this->scanning_ = false;
+  this->frame_arriving_ = false;
+  this->clear_reception_in_progress_();
+  this->fifo_count_ = 0;
+  this->fifo_head_ = 0;
+  this->hb_pending_ = false;
+  this->set_link_(Link::LOADER, "the co-processor runs its loader");
+  this->clear_failed_();
+  this->fail_("the co-processor runs its update loader and holds no usable firmware: update it from the hub "
+              "(bridge_firmware_update) or install it over USB");
   return true;
 }
 
@@ -1065,6 +1159,8 @@ const char *link_name(RadioBridle::Link state) {
       return "configuring the radio";
     case RadioBridle::Link::DOWN:
       return "down";
+    case RadioBridle::Link::LOADER:
+      return "in its loader";
   }
   return "?";
 }
@@ -1166,6 +1262,8 @@ void RadioBridle::supervise_() {
     case Link::DOWN:
       this->supervise_down_();
       return;
+    case Link::LOADER:
+      return;  // a loader sends nothing and wants nothing: only update_firmware() leaves this state
   }
 }
 
@@ -1254,6 +1352,17 @@ void RadioBridle::supervise_wait_ready_() {
   const Ready *ready = decode_message(this->ready_msg_, this->ready_msg_len_, m) == DecodeStatus::OK
                            ? std::get_if<Ready>(&m.body)
                            : nullptr;
+  // A co-processor that came back in its loader (no valid application, or an update the other host began) is no radio,
+  // and is not down either: it waits for an update.
+  if (ready != nullptr && ready->is_loader()) {
+    if (!this->accept_loader_ready_(*ready, false))
+      this->attempt_failed_("the loader's ready was not acceptable");
+    return;
+  }
+  if (ready != nullptr && !version_accepted(PROTO_MAJOR, PROTO_MINOR, ready->proto_major, ready->proto_minor)) {
+    this->enter_version_refused_(*ready);  // flashed with another version meanwhile: only an update is left
+    return;
+  }
   // A co-processor that comes back different (version, radios) is not usable: down, not failed.
   if (ready == nullptr || !this->accept_ready_(*ready, false)) {
     this->attempt_failed_("the ready after the reset was not acceptable");
@@ -1305,6 +1414,21 @@ void RadioBridle::keep_heartbeat_stats_(const Stats &stats) {
 }
 
 void RadioBridle::dump_debug() {
+  if (this->version_refused_) {
+    ESP_LOGCONFIG(TAG, "  Bridle co-processor: protocol %u.%u, which this firmware (%u.%u) refuses",
+                  this->refused_major_, this->refused_minor_, PROTO_MAJOR, PROTO_MINOR);
+    return;
+  }
+  if (this->in_loader_) {
+    ESP_LOGCONFIG(TAG, "  Bridle co-processor: %s in its loader %s, %s", this->loader_.board, this->loader_.fw_version,
+                  this->loader_.app_valid ? "holding a valid firmware" : "holding no valid firmware");
+    if (this->loader_.app_valid) {
+      ESP_LOGCONFIG(TAG, "    Stored firmware %s, protocol %u.%u", this->loader_.app_fw_version,
+                    this->loader_.app_proto_major, this->loader_.app_proto_minor);
+    }
+    ESP_LOGCONFIG(TAG, "    Loader replies within %u ms", this->loader_.max_reply_ms);
+    return;
+  }
   ESP_LOGCONFIG(TAG, "  Bridle co-processor: %s, firmware %s", this->board_, this->fw_version_);
   ESP_LOGCONFIG(TAG, "    Protocol %u.%u, radio %u (chip 0x%04X), payload limit %u, caps 0x%08" PRIX32, PROTO_MAJOR,
                 PROTO_MINOR, this->radio_, this->radio_desc_.chip, this->max_payload_, this->radio_caps_);

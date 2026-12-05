@@ -1,10 +1,10 @@
-protocol: '0.10'
+protocol: '0.11'
 header:
   host_version: null
   firmware_version: fake-0.0
   board: fake-board
   mcu: nrf52840
-  proto: '0.10'
+  proto: '0.11'
   reset_cause: pin
   radios:
   - radio: 0
@@ -27,16 +27,22 @@ source:
   recorded_by: host test ExchangeOverBridle868.TheStartFrameToALowPowerDeviceGoesOutBehindTheLongPreambleOnly
   description: 'The same exchange to a low-power device: the START frame goes out behind a 2448-byte preamble
     (about 510 ms on air) with no strobe, the challenge answer behind the short one.'
+migrated:
+  from: '0.10'
+  steps:
+  - 0.10->0.11
+  tool: bridle-protocol 0.11.0
+  original_sha256: 8c43e391d2d474440998fe566ee2f7eeb471720896161100cca4a0a5e26fa790
 messages:
 - dir: coproc_to_host
   host_ms: 100020
-  hex: 800000000a010000000000010866616b652d302e30020a66616b652d626f617264031a0000010200c05570338025db33f71693ff1f00000c0000000000040110050101b4bd
+  hex: 800000000b010000000000010866616b652d302e30020a66616b652d626f617264031a0000010200c05570338025db33f71693ff1f00000c00000000000401100501014229
   msg_type: ready
   seq: 0
   fields:
     cmd_seq: 0
     proto_major: 0
-    proto_minor: 10
+    proto_minor: 11
     mcu: nrf52840
     caps: {}
     info:

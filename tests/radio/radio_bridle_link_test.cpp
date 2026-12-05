@@ -251,7 +251,7 @@ TEST(RadioBridleLink, ADownLinkTriesOnceAMinuteAndRecoversWhenTheCoprocessorIsBa
   EXPECT_TRUE(rig.radio.send_packet(frame, sizeof(frame), {}).sent());
 }
 
-TEST(RadioBridleLink, ACoprocessorThatComesBackWithAnotherVersionStaysDown) {
+TEST(RadioBridleLink, ACoprocessorThatComesBackWithAnotherVersionWaitsForAnUpdate) {
   Rig rig;
   rig.cp.set_silent(true);
   rig.advance_ms(30100);
@@ -261,9 +261,11 @@ TEST(RadioBridleLink, ACoprocessorThatComesBackWithAnotherVersionStaysDown) {
   // A co-processor re-flashed meanwhile advertises another version.
   rig.cp.set_silent(false);
   rig.cp.set_advertised_minor(PROTO_MINOR + 1);
-  rig.run_until([&] { return rig.down(); }, 60000, 20);
-  EXPECT_TRUE(rig.down());
-  EXPECT_FALSE(rig.radio.is_failed());
+  rig.run_until([&] { return rig.radio.link_state() == Link::LOADER; }, 60000, 20);
+  // Not usable, and not down either: only an update through the loader is left, and the hub is told the radio is out.
+  EXPECT_EQ(rig.radio.link_state(), Link::LOADER);
+  EXPECT_TRUE(rig.radio.is_failed());
+  EXPECT_TRUE(rig.radio.firmware_info().version_refused);
 }
 
 // === Host link claim (spec §2.1, §7) ===

@@ -516,6 +516,138 @@ def linked_remote_entry_takes_a_class_or_an_address():
     expect_invalid(v.validate_linked_remote_entry, "class:awnig", "Unknown device class 'awnig'")
 
 
+def _kite_image(board="xiao-nrf52840", version="1.2.3", body=b"application", proto=(0, 11)):
+    """A Bridle image file as a Kite release ships it (SPECIFICATION §3.3 layout)."""
+    import hashlib
+
+    header = bytearray(171)
+    header[0:4] = b"BRIM"
+    header[4] = 1
+    header[5], header[6] = proto
+    header[7:11] = len(body).to_bytes(4, "little")
+    header[11:43] = hashlib.sha256(body).digest()
+    header[43 : 43 + len(board)] = board.encode()
+    header[75 : 75 + len(version)] = version.encode()
+    return bytes(header) + body
+
+
+@case("bridge_update_codegen.validate_kite_board")
+def kite_board_is_one_of_the_release_environments():
+    from esphome.components.home_io_control import bridge_update_codegen as b
+
+    assert b.validate_kite_board("xiao_nrf52840_sx1262") == "xiao_nrf52840_sx1262"
+    expect_invalid(b.validate_kite_board, "xiao_nrf52832", "unknown board")
+
+
+@case("bridge_update_codegen.validate_kite_release")
+def kite_release_is_a_version_tag():
+    from esphome.components.home_io_control import bridge_update_codegen as b
+
+    assert b.validate_kite_release("v1.2.3") == "v1.2.3"
+    expect_invalid(b.validate_kite_release, "main", "not a Kite release tag")
+
+
+@case("bridge_update_codegen._validate_one_source")
+def bridge_update_needs_exactly_one_source():
+    from esphome.components.home_io_control import bridge_update_codegen as b
+
+    assert b._validate_one_source({"release": "v1.2.3"}) == {"release": "v1.2.3"}
+    expect_invalid(b._validate_one_source, {"board": "xiao_nrf52840"}, "exactly one of release and file")
+    expect_invalid(b._validate_one_source, {"release": "v1.2.3", "file": "a.image"}, "exactly one of release and file")
+
+
+@case("bridge_update_codegen.validate_bridge_firmware_update")
+def bridge_update_needs_a_bridle_radio():
+    from esphome.components.home_io_control import bridge_update_codegen as b
+
+    assert b.validate_bridge_firmware_update({"radio_type": "sx1276"}) == {"radio_type": "sx1276"}
+    expect_invalid(b.validate_bridge_firmware_update, {"bridge_firmware_update": {}, "radio_type": "sx1276"},
+                   "needs radio_type: bridle")
+
+
+@case("bridge_update_codegen.create_bridge_firmware_update")
+def bridge_image_errors_become_validation_errors():
+    """A wrong image in to_code() is reported as a config error naming the block. A local file needs no network."""
+    import tempfile
+
+    import esphome.config_validation as cv
+    from esphome.components.home_io_control import bridge_update_codegen as b
+    from esphome.core import CORE
+
+    original = CORE.config_path
+    CORE.config_path = Path("/tmp/hioc-py-test/fixture.yaml")
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".image") as image:
+            image.write(_kite_image(board="itsybitsy-nrf52840"))
+            image.flush()
+            config = {"bridge_firmware_update": {"board": "xiao_nrf52840", "file": image.name}}
+            try:
+                asyncio.run(b.create_bridge_firmware_update(config, var=None))
+                raise AssertionError("a wrong board was accepted")
+            except cv.Invalid as err:
+                assert str(err).startswith("bridge_firmware_update: the image is for board itsybitsy-nrf52840"), str(err)
+        # An image whose firmware speaks another Bridle version than this hub is refused at build time.
+        with tempfile.NamedTemporaryFile(suffix=".image") as image:
+            from esphome.components.home_io_control import kite_firmware as _k
+
+            image.write(_kite_image(proto=(_k.hub_protocol()[0], _k.hub_protocol()[1] + 1)))
+            image.flush()
+            config = {"bridge_firmware_update": {"board": "xiao_nrf52840", "file": image.name}}
+            try:
+                asyncio.run(b.create_bridge_firmware_update(config, var=None))
+                raise AssertionError("an image of another protocol version was accepted")
+            except cv.Invalid as err:
+                assert "would refuse it" in str(err), str(err)
+    finally:
+        CORE.config_path = original
+
+
+@case()
+def kite_firmware_maps_boards_and_checks_images():
+    import hashlib
+
+    from esphome.components.home_io_control import kite_firmware as k
+
+    # The names Kite's own board headers carry (src/boards/*.h), checked against the one mapping function.
+    assert [k.board_name(e) for e in sorted(k.BOARD_ENVIRONMENTS)] == [
+        "feather-nrf52840", "itsybitsy-nrf52840", "xiao-nrf52840", "xiao-nrf52840-sx1262"]
+    image = k.read_image(_kite_image(), "xiao_nrf52840")
+    assert (image.board, image.version, image.proto, image.body_bytes) == ("xiao-nrf52840", "1.2.3", (0, 11), 11)
+    for bad, fragment in ((b"short", "no image header"), (_kite_image(board="other"), "needs xiao-nrf52840"),
+                          (_kite_image()[:-1], "truncated"),
+                          (_kite_image()[:-1] + b"X", "SHA-256 does not match")):
+        try:
+            k.read_image(bad, "xiao_nrf52840")
+            raise AssertionError(f"accepted: {fragment}")
+        except k.KiteFirmwareError as err:
+            assert fragment in str(err), str(err)
+    # A release: SHA256SUMS names the image, and the image must be the one it names.
+    data = _kite_image()
+    name = k.image_name("v1.2.3", "xiao_nrf52840")
+    sums = f"{hashlib.sha256(data).hexdigest()}  {name}\n".encode()
+    files = {k.asset_url("v1.2.3", "SHA256SUMS"): sums, k.asset_url("v1.2.3", name): data}
+    assert k.fetch_release_image("v1.2.3", "xiao_nrf52840", lambda url, h=None: files[url]).version == "1.2.3"
+    files[k.asset_url("v1.2.3", name)] = data + b"x"
+    try:
+        k.fetch_release_image("v1.2.3", "xiao_nrf52840", lambda url, h=None: files[url])
+        raise AssertionError("a changed image was accepted")
+    except k.KiteFirmwareError as err:
+        assert "SHA-256" in str(err)
+    header = k.render_header(k.read_image(data, "xiao_nrf52840"))
+    # The hub's protocol is the one the C++ compiles with, and the host rule is the spec's (0.y: both numbers equal).
+    major, minor = k.hub_protocol()
+    assert k.version_accepted((major, minor), (major, minor)) and not k.version_accepted((0, 11), (0, 12))
+    assert k.version_accepted((1, 2), (1, 5)) and not k.version_accepted((1, 2), (2, 2))
+    k.check_protocol(k.read_image(_kite_image(proto=(major, minor)), "xiao_nrf52840"))
+    try:
+        k.check_protocol(k.read_image(_kite_image(proto=(major, minor + 1)), "xiao_nrf52840"))
+        raise AssertionError("another protocol version was accepted")
+    except k.KiteFirmwareError as err:
+        assert "would refuse it" in str(err)
+    assert "BRIDGE_FIRMWARE_IMAGE_SIZE = %d" % len(data) in header
+    assert 'BRIDGE_FIRMWARE_IMAGE_VERSION = "1.2.3"' in header
+
+
 @case("lr1121_update_codegen.validate_checksum_md5")
 def checksum_md5_is_thirty_two_hex_characters():
     from esphome.components.home_io_control import lr1121_update_codegen as l

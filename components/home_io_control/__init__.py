@@ -35,6 +35,7 @@ from .hub_names import (
     CONF_FEM,
     CONF_FEM_EN_PIN,
     CONF_FEM_PA_PIN,
+    CONF_BRIDGE_FIRMWARE_UPDATE,
     CONF_LR1121_FIRMWARE_UPDATE,
     CONF_NODE_ID,
     CONF_ONEWAY_CONTROLLERS,
@@ -70,6 +71,11 @@ from .hub_validators import (
     validate_device_id,
     validate_node_id,
     validate_sensitive_system_key,
+)
+from .bridge_update_codegen import (
+    BRIDGE_FIRMWARE_UPDATE_SCHEMA,
+    create_bridge_firmware_update,
+    validate_bridge_firmware_update,
 )
 from .lr1121_update_codegen import (
     LR1121_FIRMWARE_UPDATE_SCHEMA,
@@ -184,6 +190,7 @@ CONFIG_SCHEMA = cv.All(
             # The `time:` entry a heater's clock is set from (a climate entry's `sync_clock: true`, ADR 0144).
             cv.Optional(CONF_TIME_ID): cv.use_id(time_component.RealTimeClock),
             cv.Optional(CONF_LR1121_FIRMWARE_UPDATE): LR1121_FIRMWARE_UPDATE_SCHEMA,
+            cv.Optional(CONF_BRIDGE_FIRMWARE_UPDATE): BRIDGE_FIRMWARE_UPDATE_SCHEMA,
             cv.Optional(tuning_module.CONF_TUNING): tuning_module.TUNING_CONFIG_SCHEMA,
             # on_action_result: and on_sender_event: (hub_automations.py)
             **trigger_schema_entries(),
@@ -199,6 +206,7 @@ CONFIG_SCHEMA = cv.All(
     inject_device_event_sensor_id,
     validate_oneway_controllers,
     validate_lr1121_firmware_update,
+    validate_bridge_firmware_update,
     validate_radio_transport,
     validate_tx_power,
     validate_fem,
@@ -345,6 +353,8 @@ async def to_code(config):
 
     if CONF_LR1121_FIRMWARE_UPDATE in config:
         await create_lr1121_firmware_update(config, var)
+    if CONF_BRIDGE_FIRMWARE_UPDATE in config:
+        await create_bridge_firmware_update(config, var)
 
     await triggers_to_code(config, var)
 

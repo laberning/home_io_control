@@ -102,18 +102,30 @@ std::string lr1121_sanity_failure_reason(Lr1121SanityResult sanity, uint16_t san
 /// supported config when a renamed image's filename carries no version) must not be compared
 /// numerically -- doing so flags a "post-flash version is X, expected unknown" mismatch that is
 /// not real.
-void lr1121_log_post_flash_verify_result(uint16_t new_fw, uint16_t target_fw) {
+/// @return False only for a read-back that differs from a known target: the one failed verdict.
+bool lr1121_log_post_flash_verify_result(uint16_t new_fw, uint16_t target_fw) {
   if (target_fw == 0) {
     ESP_LOGI(detail::TAG,
              "LR1121 firmware update: now running %s; this build had no expected version to compare against",
              format_lr1121_fw_version(new_fw).c_str());
-  } else if (new_fw == target_fw) {
+    return true;
+  }
+  if (new_fw == target_fw) {
     ESP_LOGI(detail::TAG, "LR1121 firmware update: success -- now running %s",
              format_lr1121_fw_version(new_fw).c_str());
-  } else {
-    ESP_LOGW(detail::TAG, "LR1121 firmware update: post-flash version is %s, expected %s",
-             format_lr1121_fw_version(new_fw).c_str(), format_lr1121_fw_version(target_fw).c_str());
+    return true;
   }
+  ESP_LOGW(detail::TAG, "LR1121 firmware update: post-flash version is %s, expected %s",
+           format_lr1121_fw_version(new_fw).c_str(), format_lr1121_fw_version(target_fw).c_str());
+  return false;
+}
+
+/// The part of the success result that says how the write was confirmed: by the version read-back alone (never by
+/// GetHash, see lr1121_log_post_write_hash()), against the expected version when this build names one.
+const char *lr1121_write_confirmation() {
+  return LR1121_FIRMWARE_UPDATE_TARGET_VERSION == 0
+             ? "the chip answers with a version after its restart (this build names no expected version)"
+             : "the chip reads back the expected version after its restart";
 }
 
 /// @brief Read and log GetHash (0x8004) after a successful write, while still in bootloader mode.
@@ -252,11 +264,9 @@ std::string lr1121_needs_confirmation_reason(uint8_t device_type, uint16_t bootl
 
 }  // namespace
 
-Lr1121FirmwareUpdateController::Lr1121FirmwareUpdateController(RadioDriver **radio, SpiAccess *spi,
-                                                               InternalGPIOPin **rst_pin, InternalGPIOPin **busy_pin,
-                                                               bool *busy,
-                                                               BeginBlockingExcursionFn begin_blocking_excursion,
-                                                               IOHomeControlComponent *hub)
+Lr1121FirmwareUpdateController::Lr1121FirmwareUpdateController(
+    RadioDriver **radio, SpiAccess *spi, InternalGPIOPin **rst_pin, InternalGPIOPin **busy_pin, bool *busy,
+    BeginBlockingExcursionFn begin_blocking_excursion, IOHomeControlComponent *hub, FirmwareUpdateReportFn report)
     : lr1121_flash_verdict_(FlashDecision::NEEDS_CONFIRMATION),
       radio_(radio),
       spi_(spi),
@@ -264,6 +274,7 @@ Lr1121FirmwareUpdateController::Lr1121FirmwareUpdateController(RadioDriver **rad
       busy_pin_(busy_pin),
       busy_(busy),
       begin_blocking_excursion_(std::move(begin_blocking_excursion)),
+      report_(std::move(report)),
       hub_(hub) {}
 
 void Lr1121FirmwareUpdateController::run_boot_time_bootloader_read() {
@@ -571,23 +582,31 @@ void Lr1121FirmwareUpdateController::trigger() {
   this->run_flash_sequence_();
 }
 
-void Lr1121FirmwareUpdateController::finish_image_write_(const char *reboot_log_prefix,
-                                                         const char *readback_log_prefix) {
+const char *Lr1121FirmwareUpdateController::finish_image_write_(const char *reboot_log_prefix,
+                                                                const char *readback_log_prefix) {
   // Read while still in bootloader mode, before rebooting into the newly written image -- see
   // lr1121_log_post_write_hash()'s comment for why this is diagnostic-only.
   lr1121_log_post_write_hash(*this->lr1121_firmware_updater_);
 
   if (!this->lr1121_firmware_updater_->reboot(false)) {
     ESP_LOGW(detail::TAG, "%s reboot-to-image command failed to send (BUSY timeout)", reboot_log_prefix);
-  } else {
-    uint8_t device_type = 0, fw_major = 0, fw_minor = 0;
-    if (this->lr1121_firmware_updater_->read_normal_version(device_type, fw_major, fw_minor)) {
-      const uint16_t new_fw = (static_cast<uint16_t>(fw_major) << 8) | fw_minor;
-      lr1121_log_post_flash_verify_result(new_fw, LR1121_FIRMWARE_UPDATE_TARGET_VERSION);
-    } else {
-      ESP_LOGW(detail::TAG, "%s could not read back the post-flash version (BUSY timeout)", readback_log_prefix);
-    }
+    return "the chip did not confirm the reboot into the new image (BUSY timeout)";
   }
+  uint8_t device_type = 0, fw_major = 0, fw_minor = 0;
+  if (!this->lr1121_firmware_updater_->read_normal_version(device_type, fw_major, fw_minor)) {
+    ESP_LOGW(detail::TAG, "%s could not read back the post-flash version (BUSY timeout)", readback_log_prefix);
+    return "the post-flash version could not be read back (BUSY timeout)";
+  }
+  const uint16_t new_fw = (static_cast<uint16_t>(fw_major) << 8) | fw_minor;
+  if (!lr1121_log_post_flash_verify_result(new_fw, LR1121_FIRMWARE_UPDATE_TARGET_VERSION))
+    return "the chip runs another firmware version than the one written (post-flash read-back mismatch)";
+  return nullptr;
+}
+
+void Lr1121FirmwareUpdateController::end_update_(bool success, const std::string &message) {
+  if (this->report_)
+    this->report_(success, message);
+  App.safe_reboot();
 }
 
 void Lr1121FirmwareUpdateController::run_flash_sequence_() {
@@ -612,7 +631,8 @@ void Lr1121FirmwareUpdateController::run_flash_sequence_() {
              "LR1121 firmware update: bootloader entry could not be confirmed (BUSY timeout on the verification "
              "read) -- the entry sequence itself already ran, so the chip may be unconfigured; rebooting to "
              "recover it rather than risking a silently dead radio");
-    App.safe_reboot();
+    this->end_update_(false, "the LR1121 update stopped: the chip's bootloader entry could not be confirmed (BUSY "
+                             "timeout); the hub restarts");
     return;
   }
 
@@ -627,7 +647,8 @@ void Lr1121FirmwareUpdateController::run_flash_sequence_() {
         sanity_reason.c_str(), sanity_type, format_hex16(sanity_bootloader_version).c_str(),
         this->lr1121_bootloader_version_known_ ? format_hex16(this->lr1121_bootloader_version_).c_str() : "unknown");
     this->lr1121_firmware_updater_->reboot(false);
-    App.safe_reboot();
+    this->end_update_(false,
+                      "the LR1121 update stopped before erasing: the bootloader sanity check failed; the hub restarts");
     return;
   }
   if (!this->lr1121_bootloader_version_known_) {
@@ -651,16 +672,21 @@ void Lr1121FirmwareUpdateController::run_flash_sequence_() {
     ESP_LOGE(detail::TAG,
              "LR1121 firmware update: the radio firmware is now incomplete. This is recoverable: after this "
              "reboot, press the button again to re-flash.");
-    App.safe_reboot();
+    this->end_update_(false, "the LR1121 update failed: the erase or write did not finish, so the radio firmware is "
+                             "incomplete; press the button again after the restart");
     return;
   }
 
-  this->finish_image_write_("LR1121 firmware update:", "LR1121 firmware update:");
+  const char *write_problem = this->finish_image_write_("LR1121 firmware update:", "LR1121 firmware update:");
 
   // A clean ESP32 restart is the post-flash path rather than re-running radio_->init() in place:
   // by now init() has long since run and attached a DIO9 interrupt, so re-attachment, stale
   // driver state and partial reconfiguration are all avoided at once.
-  App.safe_reboot();
+  if (write_problem != nullptr)
+    this->end_update_(false, write_problem);
+  else
+    this->end_update_(true, std::string("the LR1121 radio firmware was written and ") + lr1121_write_confirmation() +
+                                "; the hub restarts");
 }
 
 #ifdef IOHOME_LR1121_BOOTLOADER_UPDATE
@@ -683,7 +709,8 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
     ESP_LOGE(detail::TAG,
              "LR1121 bootloader rewrite: Stage 1a bootloader entry could not be confirmed (BUSY timeout) -- "
              "the bootloader itself is untouched, this is recoverable: press the button again to retry.");
-    App.safe_reboot();
+    this->end_update_(false, "the bootloader rewrite stopped at stage 1a: the bootloader entry could not be confirmed "
+                             "(BUSY timeout); nothing was changed");
     return;
   }
 
@@ -696,7 +723,8 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
              "the bootloader is untouched, this is recoverable: press the button again to retry.",
              sanity_reason.c_str());
     this->lr1121_firmware_updater_->reboot(false);
-    App.safe_reboot();
+    this->end_update_(false,
+                      "the bootloader rewrite stopped at stage 1a: the sanity check failed; nothing was changed");
     return;
   }
   // No "adopt an unknown boot-time reading" branch here, unlike run_flash_sequence_()'s
@@ -713,7 +741,9 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
     ESP_LOGE(detail::TAG,
              "LR1121 bootloader rewrite: Stage 1a failed -- the bootloader is untouched, this is recoverable: "
              "press the button again to retry.");
-    App.safe_reboot();
+    this->end_update_(
+        false,
+        "the bootloader rewrite failed at stage 1a: the loader write did not finish; the bootloader is untouched");
     return;
   }
 
@@ -723,7 +753,8 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
     ESP_LOGE(detail::TAG,
              "LR1121 bootloader rewrite: Stage 1b reboot-into-loader command failed to send (BUSY timeout) -- "
              "the bootloader is untouched, this is recoverable: press the button again to retry.");
-    App.safe_reboot();
+    this->end_update_(false, "the bootloader rewrite stopped at stage 1b: the reboot into the loader failed (BUSY "
+                             "timeout); the bootloader is untouched");
     return;
   }
   uint8_t loader_device_type = 0, loader_fw_major = 0, loader_fw_minor = 0;
@@ -735,7 +766,8 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
              "LR1121 bootloader rewrite: Stage 1b checkpoint failed -- could not read the chip's firmware version "
              "after the reboot (BUSY timeout). Aborting before the irreversible write; the bootloader is "
              "untouched, this is recoverable: press the button again to retry.");
-    App.safe_reboot();
+    this->end_update_(false, "the bootloader rewrite stopped at stage 1b: the loader's version could not be read (BUSY "
+                             "timeout); the bootloader is untouched");
     return;
   }
   // The version alone does NOT prove the loader is running: the loader image reports 0x2100, and
@@ -756,7 +788,8 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
              "the button again to retry.",
              loader_device_type, LR1121_UPDATER_LOADER_DEVICE_TYPE,
              still_in_bootloader ? " (0xDF means the chip never left bootloader mode)" : "");
-    App.safe_reboot();
+    this->end_update_(false, "the bootloader rewrite stopped at stage 1b: the chip reports a different type than the "
+                             "loader; the bootloader is untouched");
     return;
   }
   const uint16_t loader_running_fw = (static_cast<uint16_t>(loader_fw_major) << 8) | loader_fw_minor;
@@ -766,7 +799,8 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
              "reboot, expected the loader's %s. Aborting before the irreversible write; the bootloader is "
              "untouched, this is recoverable: press the button again to retry.",
              format_lr1121_fw_version(loader_running_fw).c_str(), format_lr1121_fw_version(LR1121_LOADER_2100).c_str());
-    App.safe_reboot();
+    this->end_update_(false, "the bootloader rewrite stopped at stage 1b: the chip reports a different firmware than "
+                             "the loader; the bootloader is untouched");
     return;
   }
   ESP_LOGI(detail::TAG,
@@ -782,7 +816,8 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
              "LR1121 bootloader rewrite: Stage 2 UpdateBootloader timed out waiting for BUSY -- outcome "
              "unknown, the bootloader may be mid-write. There is no recovery path in this project for this "
              "failure. Rebooting.");
-    App.safe_reboot();
+    this->end_update_(
+        false, "the bootloader rewrite failed at stage 2: the update command timed out (BUSY), the outcome is unknown");
     return;
   }
 
@@ -813,7 +848,9 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
     ESP_LOGE(detail::TAG,
              "LR1121 bootloader rewrite: Stage 2 VerifyBootloader read timed out (BUSY) after the write already "
              "ran -- outcome unknown. There is no recovery path in this project for this failure. Rebooting.");
-    App.safe_reboot();
+    this->end_update_(
+        false,
+        "the bootloader rewrite failed at stage 2: the verification read timed out (BUSY), the outcome is unknown");
     return;
   }
   if (!verification.all_checks_passed()) {
@@ -825,7 +862,7 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
              verification.signature_verified, verification.version_verified, verification.use_case_verified,
              verification.version_major_verified, verification.version_minor_verified,
              verification.anti_rollback_verified);
-    App.safe_reboot();
+    this->end_update_(false, "the bootloader rewrite failed at stage 2: the verification after the write did not pass");
     return;
   }
 
@@ -834,7 +871,8 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
              "LR1121 bootloader rewrite: Stage 2 post-verify reboot command failed to send (BUSY timeout) -- "
              "the write and verification both succeeded, but the chip's resulting state cannot be confirmed. "
              "Rebooting the ESP32.");
-    App.safe_reboot();
+    this->end_update_(false, "the bootloader rewrite stage 2 wrote and verified, but the reboot command failed (BUSY "
+                             "timeout); the chip state is unconfirmed");
     return;
   }
   // Success is INVERTED here: the new bootloader is expected to refuse the loader image (built for
@@ -853,7 +891,8 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
              "image can be written for whichever bootloader it reports -- but do not auto-retry Stage 2. "
              "Rebooting.",
              post_update_read_ok, post_update_type, format_hex16(post_update_bootloader_version).c_str());
-    App.safe_reboot();
+    this->end_update_(false,
+                      "the bootloader rewrite stage 2 wrote, but the chip does not behave as expected afterwards");
     return;
   }
   this->lr1121_bootloader_chip_type_ = post_update_type;
@@ -870,7 +909,8 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
              "LR1121 bootloader rewrite: Stage 3 bootloader entry could not be confirmed (BUSY timeout) -- the "
              "bootloader was already rewritten successfully in Stage 2, so this is recoverable: press the "
              "ordinary flash button again (no switch needed) once power is stable.");
-    App.safe_reboot();
+    this->end_update_(false, "the bootloader was rewritten, but stage 3 stopped: the bootloader entry could not be "
+                             "confirmed (BUSY timeout); press the ordinary flash button");
     return;
   }
   if (!lr1121_is_rewritten_bootloader(stage3_type, stage3_bootloader_version)) {
@@ -879,7 +919,9 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
              "0x2101) -- aborting before erasing the transceiver region. The bootloader was already rewritten "
              "successfully in Stage 2; this is recoverable: press the ordinary flash button again.",
              stage3_type, format_hex16(stage3_bootloader_version).c_str());
-    App.safe_reboot();
+    this->end_update_(
+        false,
+        "the bootloader was rewritten, but stage 3 stopped: the sanity check failed; press the ordinary flash button");
     return;
   }
   this->lr1121_bootloader_chip_type_ = stage3_type;
@@ -892,13 +934,19 @@ void Lr1121FirmwareUpdateController::run_bootloader_upgrade_sequence_() {
              "LR1121 bootloader rewrite: Stage 3 failed -- the bootloader is already on 0x2101 (that part is "
              "done and does not need to be repeated); this is recoverable: after this reboot, the ordinary "
              "flash button (no switch needed) can retry the transceiver write.");
-    App.safe_reboot();
+    this->end_update_(
+        false, "the bootloader was rewritten, but the transceiver write failed; press the ordinary flash button");
     return;
   }
 
-  this->finish_image_write_("LR1121 bootloader rewrite: Stage 3", "LR1121 bootloader rewrite:");
+  const char *write_problem =
+      this->finish_image_write_("LR1121 bootloader rewrite: Stage 3", "LR1121 bootloader rewrite:");
 
-  App.safe_reboot();
+  if (write_problem != nullptr)
+    this->end_update_(false, write_problem);
+  else
+    this->end_update_(true, std::string("the LR1121 bootloader was rewritten, the radio firmware was written and ") +
+                                lr1121_write_confirmation() + "; the hub restarts");
 }
 
 #endif  // IOHOME_LR1121_BOOTLOADER_UPDATE

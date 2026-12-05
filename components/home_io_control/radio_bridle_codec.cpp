@@ -12,6 +12,7 @@
 
 #include "radio_bridle_codec.h"
 
+#include <algorithm>
 #include <cstring>
 #include <type_traits>
 #include <utility>
@@ -264,6 +265,75 @@ bool read(Reader &r, EnterBootloader & /*m*/) {
   return r.done() && std::memcmp(magic.data, ENTER_BOOTLOADER_MAGIC, sizeof(ENTER_BOOTLOADER_MAGIC)) == 0;
 }
 
+void write(Writer &w, const EnterLoader & /*m*/) { w.bytes(ENTER_LOADER_MAGIC, sizeof(ENTER_LOADER_MAGIC)); }
+bool read(Reader &r, EnterLoader & /*m*/) {
+  ByteSpan const magic = r.bytes(sizeof(ENTER_LOADER_MAGIC));
+  return r.done() && std::memcmp(magic.data, ENTER_LOADER_MAGIC, sizeof(ENTER_LOADER_MAGIC)) == 0;
+}
+
+/// A padded text field of an image header (ASCII, 0 bytes after the text) into a terminated string.
+void read_padded_text(Reader &r, char *out) {
+  ByteSpan const field = r.bytes(IMAGE_STRING_BYTES);
+  if (field.size == 0)
+    return;
+  std::memcpy(out, field.data, IMAGE_STRING_BYTES);
+  out[IMAGE_STRING_BYTES] = '\0';
+}
+/// Writes @p text padded with 0 bytes to the field's width; text longer than the field fails the writer.
+void write_padded_text(Writer &w, const char *text) {
+  size_t const n = std::strlen(text);
+  if (n > IMAGE_STRING_BYTES)
+    w.fail();
+  uint8_t field[IMAGE_STRING_BYTES] = {};  // zero-padded to the field's width
+  std::memcpy(field, text, std::min(n, size_t{IMAGE_STRING_BYTES}));
+  w.bytes(field, sizeof(field));
+}
+
+void write(Writer &w, const FwBegin &m) {
+  const ImageHeader &h = m.header;
+  w.bytes(IMAGE_MAGIC, sizeof(IMAGE_MAGIC));
+  w.u8(h.header_version);
+  w.u8(h.app_proto_major);
+  w.u8(h.app_proto_minor);
+  w.u32(h.body_bytes);
+  w.bytes(h.sha256, sizeof(h.sha256));
+  write_padded_text(w, h.board);
+  write_padded_text(w, h.fw_version);
+  for (size_t i = 0; i < IMAGE_SIGNATURE_BYTES; i++)
+    w.u8(0);  // reserved for a signature, sent as 0
+}
+bool read(Reader &r, FwBegin &m) {
+  ImageHeader &h = m.header;
+  ByteSpan const magic = r.bytes(sizeof(IMAGE_MAGIC));
+  h.header_version = r.u8();
+  h.app_proto_major = r.u8();
+  h.app_proto_minor = r.u8();
+  h.body_bytes = r.u32();
+  ByteSpan const hash = r.bytes(sizeof(h.sha256));
+  if (hash.size == sizeof(h.sha256))
+    std::memcpy(h.sha256, hash.data, sizeof(h.sha256));
+  read_padded_text(r, h.board);
+  read_padded_text(r, h.fw_version);
+  r.bytes(IMAGE_SIGNATURE_BYTES);  // reserved: ignored
+  // A wrong magic is part of the layout (spec §3.3): malformed, as for enter_loader.
+  return r.done() && std::memcmp(magic.data, IMAGE_MAGIC, sizeof(IMAGE_MAGIC)) == 0;
+}
+
+void write(Writer &w, const FwData &m) {
+  w.u32(m.offset);
+  w.span(m.data);
+}
+bool read(Reader &r, FwData &m) {
+  m.offset = r.u32();
+  m.data = r.rest();
+  return r.done();
+}
+
+void write(Writer & /*w*/, const FwEnd & /*m*/) {}
+bool read(Reader &r, FwEnd & /*m*/) { return r.done(); }
+void write(Writer & /*w*/, const LoaderExit & /*m*/) {}
+bool read(Reader &r, LoaderExit & /*m*/) { return r.done(); }
+
 void write(Writer &w, const RxScan &m) {
   if (m.num_freqs > MAX_SCAN_FREQS)
     w.fail();
@@ -293,16 +363,20 @@ void write(Writer &w, const Ready &m) {
   w.u8(m.cmd_seq);
   w.u8(m.proto_major);
   w.u8(m.proto_minor);
-  w.u16(m.mcu);
-  w.u32(m.caps);
+  if (!m.is_loader()) {  // a loader's `ready` has neither field (spec §3.3)
+    w.u16(m.mcu);
+    w.u32(m.caps);
+  }
   w.span(m.info);
 }
 bool read(Reader &r, Ready &m) {
   m.cmd_seq = r.u8();
   m.proto_major = r.u8();
   m.proto_minor = r.u8();
-  m.mcu = r.u16();
-  m.caps = r.u32();
+  if (!m.is_loader()) {
+    m.mcu = r.u16();
+    m.caps = r.u32();
+  }
   m.info = r.rest();
   return r.done() && tlv_list_valid(m.info);
 }
@@ -426,11 +500,15 @@ void write(Writer &w, const Error &m) {
   w.u8(m.cmd_seq);
   w.u8(static_cast<uint8_t>(m.code));
   w.u16(m.detail);
+  if (m.code == ErrorCode::OUT_OF_ORDER)
+    w.u32(m.expected_offset);
 }
 bool read(Reader &r, Error &m) {
   m.cmd_seq = r.u8();
   m.code = static_cast<ErrorCode>(r.u8());
   m.detail = r.u16();
+  if (m.code == ErrorCode::OUT_OF_ORDER)
+    m.expected_offset = r.u32();
   return r.done();
 }
 
@@ -590,6 +668,16 @@ DecodeStatus decode_message(const uint8_t *msg, size_t n, Message &out) {
       return decode_as<SoftReset>(r, out.body);
     case MsgType::ENTER_BOOTLOADER:
       return decode_as<EnterBootloader>(r, out.body);
+    case MsgType::ENTER_LOADER:
+      return decode_as<EnterLoader>(r, out.body);
+    case MsgType::FW_BEGIN:
+      return decode_as<FwBegin>(r, out.body);
+    case MsgType::FW_DATA:
+      return decode_as<FwData>(r, out.body);
+    case MsgType::FW_END:
+      return decode_as<FwEnd>(r, out.body);
+    case MsgType::LOADER_EXIT:
+      return decode_as<LoaderExit>(r, out.body);
     case MsgType::READY:
       return decode_as<Ready>(r, out.body);
     case MsgType::PARAMS_ACK:
@@ -760,27 +848,62 @@ const char *ready_info_status_name(ReadyInfoStatus status) {
   return "?";
 }
 
+namespace {
+
+/// The info entries a `ready` and a loader's `ready` share (spec §3.3, §4).
+struct CommonInfo {
+  ByteSpan fw_version{};
+  ByteSpan board{};
+  ResetCause reset_cause{ResetCause::POWER_ON};
+  bool has_fw_version{false};
+  bool has_board{false};
+  bool has_reset_cause{false};
+};
+/// What take_common_tlv() made of an entry.
+enum class TlvTake : uint8_t { OTHER, TAKEN, BAD };
+
+/// Reads the entry @p id into @p c when it is one of the shared ones; OTHER leaves it to the caller.
+TlvTake take_common_tlv(uint8_t id, ByteSpan value, CommonInfo &c) {
+  switch (static_cast<InfoId>(id)) {
+    case InfoId::FW_VERSION:
+      if (value.size > INFO_FW_VERSION_MAX_BYTES)
+        return TlvTake::BAD;
+      c.fw_version = value;
+      c.has_fw_version = true;
+      return TlvTake::TAKEN;
+    case InfoId::BOARD:
+      if (value.size > INFO_BOARD_MAX_BYTES)
+        return TlvTake::BAD;
+      c.board = value;
+      c.has_board = true;
+      return TlvTake::TAKEN;
+    case InfoId::RESET_CAUSE:
+      if (value.size != 1)
+        return TlvTake::BAD;
+      c.reset_cause = static_cast<ResetCause>(value.data[0]);
+      c.has_reset_cause = true;
+      return TlvTake::TAKEN;
+    default:
+      return TlvTake::OTHER;
+  }
+}
+
+}  // namespace
+
 ReadyInfoStatus parse_ready_info(ByteSpan info, ReadyInfo &out) {
   out = ReadyInfo{};
-  bool has_fw_version = false;
-  bool has_reset_cause = false;
+  CommonInfo common;
   TlvReader reader(info);
   uint8_t id;
   ByteSpan value;
   while (reader.next(id, value)) {
+    TlvTake const taken = take_common_tlv(id, value, common);
+    if (taken == TlvTake::BAD)
+      return ReadyInfoStatus::BAD_TLV;
+    if (taken == TlvTake::TAKEN)
+      continue;
     Reader r(value.data, value.size);
     switch (static_cast<InfoId>(id)) {
-      case InfoId::FW_VERSION:
-        if (value.size > INFO_FW_VERSION_MAX_BYTES)
-          return ReadyInfoStatus::BAD_TLV;
-        out.fw_version = value;
-        has_fw_version = true;
-        break;
-      case InfoId::BOARD:
-        if (value.size > INFO_BOARD_MAX_BYTES)
-          return ReadyInfoStatus::BAD_TLV;
-        out.board = value;
-        break;
       case InfoId::RADIO:
         if (value.size != RADIO_DESCRIPTOR_BYTES)
           return ReadyInfoStatus::BAD_TLV;
@@ -793,11 +916,11 @@ ReadyInfoStatus parse_ready_info(ByteSpan info, ReadyInfo &out) {
         out.event_queue_depth = r.u8();
         out.has_event_queue_depth = true;
         break;
-      case InfoId::RESET_CAUSE:
+      case InfoId::LOADER_LINK:
         if (value.size != 1)
           return ReadyInfoStatus::BAD_TLV;
-        out.reset_cause = static_cast<ResetCause>(r.u8());
-        has_reset_cause = true;
+        out.loader_link = r.u8() != 0;
+        out.has_loader_link = true;
         break;
       default:
         break;  // an info TLV this codec does not know is skipped
@@ -805,13 +928,146 @@ ReadyInfoStatus parse_ready_info(ByteSpan info, ReadyInfo &out) {
   }
   if (reader.malformed())
     return ReadyInfoStatus::BAD_TLV;
-  if (!has_fw_version)
+  out.fw_version = common.fw_version;
+  out.board = common.board;
+  out.reset_cause = common.reset_cause;
+  if (!common.has_fw_version)
     return ReadyInfoStatus::MISSING_FW_VERSION;
   if (out.radio_count == 0)
     return ReadyInfoStatus::MISSING_RADIO;
-  if (!has_reset_cause)
+  if (!common.has_reset_cause)
     return ReadyInfoStatus::MISSING_RESET_CAUSE;
   return ReadyInfoStatus::OK;
+}
+
+// === A loader's ready ===
+
+const char *loader_info_status_name(LoaderInfoStatus status) {
+  switch (status) {
+    case LoaderInfoStatus::OK:
+      return "ok";
+    case LoaderInfoStatus::BAD_TLV:
+      return "a malformed info TLV";
+    case LoaderInfoStatus::MISSING_FW_VERSION:
+      return "fw_version";
+    case LoaderInfoStatus::MISSING_BOARD:
+      return "board";
+    case LoaderInfoStatus::MISSING_RESET_CAUSE:
+      return "reset_cause";
+    case LoaderInfoStatus::MISSING_APP_VALID:
+      return "app_valid";
+    case LoaderInfoStatus::MISSING_MAX_REPLY_MS:
+      return "max_reply_ms";
+    case LoaderInfoStatus::MISSING_APP_DETAILS:
+      return "app_fw_version or app_proto";
+  }
+  return "?";
+}
+
+namespace {
+
+/// The entries only a loader's `ready` has, seen so far.
+struct LoaderSeen {
+  bool app_valid{false};
+  bool app_fw_version{false};
+  bool app_proto{false};
+  bool max_reply{false};
+};
+
+/// Reads one of the loader's own entries into @p out; false when it is damaged. Other ids are skipped: a later loader
+/// revision only adds ids.
+bool take_loader_tlv(uint8_t id, ByteSpan value, LoaderInfo &out, LoaderSeen &seen) {
+  Reader r(value.data, value.size);
+  switch (static_cast<InfoId>(id)) {
+    case InfoId::APP_VALID:
+      out.app_valid = r.u8() != 0;
+      seen.app_valid = true;
+      return value.size == 1;
+    case InfoId::APP_FW_VERSION:
+      out.app_fw_version = value;
+      seen.app_fw_version = true;
+      return value.size <= INFO_APP_FW_VERSION_MAX_BYTES;
+    case InfoId::APP_PROTO:
+      out.app_proto_major = r.u8();
+      out.app_proto_minor = r.u8();
+      seen.app_proto = true;
+      return value.size == 2;
+    case InfoId::MAX_REPLY_MS:
+      out.max_reply_ms = r.u16();
+      seen.max_reply = true;
+      return value.size == 2 && out.max_reply_ms >= 1 && out.max_reply_ms <= LOADER_MAX_REPLY_LIMIT_MS;
+    default:
+      return true;
+  }
+}
+
+}  // namespace
+
+LoaderInfoStatus parse_loader_info(ByteSpan info, LoaderInfo &out) {
+  out = LoaderInfo{};
+  CommonInfo common;
+  LoaderSeen seen;
+  TlvReader reader(info);
+  uint8_t id;
+  ByteSpan value;
+  while (reader.next(id, value)) {
+    TlvTake const taken = take_common_tlv(id, value, common);
+    if (taken == TlvTake::BAD || (taken == TlvTake::OTHER && !take_loader_tlv(id, value, out, seen)))
+      return LoaderInfoStatus::BAD_TLV;
+  }
+  if (reader.malformed())
+    return LoaderInfoStatus::BAD_TLV;
+  out.fw_version = common.fw_version;
+  out.board = common.board;
+  out.reset_cause = common.reset_cause;
+  if (!common.has_fw_version)
+    return LoaderInfoStatus::MISSING_FW_VERSION;
+  if (!common.has_board)
+    return LoaderInfoStatus::MISSING_BOARD;
+  if (!common.has_reset_cause)
+    return LoaderInfoStatus::MISSING_RESET_CAUSE;
+  if (!seen.app_valid)
+    return LoaderInfoStatus::MISSING_APP_VALID;
+  if (!seen.max_reply)
+    return LoaderInfoStatus::MISSING_MAX_REPLY_MS;
+  // The application's version and protocol are there exactly when the loader holds a valid application.
+  if (out.app_valid != (seen.app_fw_version && seen.app_proto))
+    return LoaderInfoStatus::MISSING_APP_DETAILS;
+  return LoaderInfoStatus::OK;
+}
+
+// === Firmware image files ===
+
+const char *image_header_status_name(ImageHeaderStatus status) {
+  switch (status) {
+    case ImageHeaderStatus::OK:
+      return "ok";
+    case ImageHeaderStatus::TOO_SHORT:
+      return "the file is shorter than an image header";
+    case ImageHeaderStatus::BAD_MAGIC:
+      return "not a Bridle firmware image";
+    case ImageHeaderStatus::BAD_VERSION:
+      return "an image header version this codec does not read";
+    case ImageHeaderStatus::BAD_LENGTH:
+      return "the file is not as long as its header says";
+  }
+  return "?";
+}
+
+ImageHeaderStatus read_image_header(const uint8_t *file, size_t size, ImageHeader &out) {
+  if (size < IMAGE_HEADER_BYTES)
+    return ImageHeaderStatus::TOO_SHORT;
+  Reader r(file, IMAGE_HEADER_BYTES);
+  FwBegin begin;
+  // The reader checks the magic as part of the layout; a version is judged here, as a loader does (`bad_image`).
+  if (!read(r, begin))
+    return ImageHeaderStatus::BAD_MAGIC;
+  if (begin.header.header_version != IMAGE_HEADER_VERSION)
+    return ImageHeaderStatus::BAD_VERSION;
+  if (begin.header.body_bytes != size - IMAGE_HEADER_BYTES)
+    return ImageHeaderStatus::BAD_LENGTH;
+  out = begin.header;
+  return ImageHeaderStatus::OK;
 }
 
 bool is_link_takeover(const Ready &ready) {

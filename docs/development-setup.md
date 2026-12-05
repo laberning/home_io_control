@@ -52,7 +52,7 @@ the code, read the line through `test::LogCapture` in text mode, and the Makefil
 joins runs whole in that binary.
 
 `tests/fullstack/` is the exception: its tests need a Bridle simulator, a program that speaks the
-[simulator control channel](https://github.com/laberning/bridle/blob/bridle-v0.10.0/SPECIFICATION.md#111-simulator-control-channel)
+[simulator control channel](https://github.com/laberning/bridle/blob/bridle-v0.11.0/SPECIFICATION.md#111-simulator-control-channel)
 of the Bridle specification and has an 802.15.4 radio. `make fullstack` builds and runs them against the
 simulator that `BRIDLE_SIM` names, and `make unit-test` does not build them.
 

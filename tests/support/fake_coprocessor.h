@@ -51,6 +51,11 @@ class FakeCoprocessor {
     /// 868 MHz exchange replays this way; the 2.4 GHz captures stamp the main frame's start.
     bool anchor_replies_at_tx_end{false};
     esphome::home_io_control::bridle::ResetCause reset_cause{esphome::home_io_control::bridle::ResetCause::PIN};
+    /// The application has a loader (device cap `loader_entry`) and its `ready` says whether it serves this link.
+    bool loader_entry{false};
+    bool loader_serves_link{true};
+    std::string loader_version{"fake-loader-1"};
+    uint16_t loader_max_reply_ms{200};  ///< `max_reply_ms` of the loader's `ready`.
   };
 
   /// A host command the fake received.
@@ -101,6 +106,31 @@ class FakeCoprocessor {
   /// Take the next `hello` as a takeover of the host link: the protocol state restarts without a reboot and the
   /// `ready` that answers carries message counter 0 and `reset_cause` `link_takeover` (spec §2.1).
   void take_over_on_next_hello() { take_over_on_hello_ = true; }
+  // === Loader mode (spec §3.3) ===
+
+  /// Boot into the loader, holding a valid application or none (a board whose last update was cut off).
+  void start_in_loader(bool app_valid);
+  /// Make the next `fw_end` fail the hash check: `bad_hash`, the stored application stays invalid.
+  void fail_next_hash_check() { fail_hash_ = true; }
+  /// The loader answers `flash_fail` to the next `fw_data`.
+  void fail_next_flash_write() { fail_flash_ = true; }
+  /// Lose the application's boot `ready` after the next successful `fw_end` (its `ack` still goes out), so a host has
+  /// to ask with `hello`.
+  void lose_boot_ready_after_fw_end() { lose_boot_ready_ = true; }
+  /// Swallow the `ack` that answers the next command of `type`; the command itself is handled.
+  void drop_next_ack_of(esphome::home_io_control::bridle::MsgType type) { drop_ack_of_ = static_cast<int>(type); }
+  /// Called with the type of every command the fake receives, before it handles it: a test scripts a fault at a
+  /// precise step (a reboot between two chunks).
+  void set_command_hook(std::function<void(esphome::home_io_control::bridle::MsgType)> hook) {
+    command_hook_ = std::move(hook);
+  }
+  [[nodiscard]] bool in_loader() const { return in_loader_; }
+  [[nodiscard]] bool app_valid() const { return app_valid_; }
+  /// The application bytes the loader holds so far (a whole image's body after a successful `fw_end`).
+  [[nodiscard]] const std::vector<uint8_t> &stored_app() const { return stored_app_; }
+  /// `fw_data` commands the loader received, repeats included.
+  [[nodiscard]] size_t fw_data_received() const { return fw_data_received_; }
+
   /// Stop answering (and emitting anything); commands are still recorded.
   void set_silent(bool silent) { silent_ = silent; }
   /// A co-processor still starting: silent (commands are recorded, none answered) until @p delay_us from now, then
@@ -264,6 +294,10 @@ class FakeCoprocessor {
               uint64_t delay_us = 0);
   void queue_(const esphome::home_io_control::bridle::Body &body, uint64_t due_us);
   void queue_ready_(uint8_t cmd_seq, uint64_t due_us);
+  void queue_loader_ready_(uint8_t cmd_seq, uint64_t due_us);
+  /// What a loader does with a command (spec §3.3).
+  void handle_loader_(const esphome::home_io_control::bridle::Message &msg);
+  void error_out_of_order_(uint8_t cmd_seq);
   void reset_state_();
   /// Whether `r` has every param its profile requires before `tx` and `rx_on` (spec §4).
   [[nodiscard]] static bool configured_(const RadioState &r);
@@ -302,6 +336,22 @@ class FakeCoprocessor {
   bool in_handler_{false};
   bool corrupt_next_{false};
   bool drop_next_ack_{false};
+  bool in_loader_{false};
+  bool app_valid_{true};
+  bool update_begun_{false};
+  bool fail_hash_{false};
+  bool fail_flash_{false};
+  bool lose_boot_ready_{false};
+  bool lost_boot_{false};
+  int drop_ack_of_{-1};   ///< drop_next_ack_of(): the type whose next ack is lost, or -1.
+  int current_type_{-1};  ///< Type of the command being handled.
+  std::function<void(esphome::home_io_control::bridle::MsgType)> command_hook_;
+  esphome::home_io_control::bridle::ImageHeader image_header_{};
+  std::vector<uint8_t> stored_app_;
+  size_t fw_data_received_{0};
+  std::string stored_fw_version_;  ///< The valid application's version once an image was stored.
+  uint8_t stored_proto_major_{0};
+  uint8_t stored_proto_minor_{0};
   bool reboot_after_drain_{false};  ///< A soft reset waits until the `ack` and everything due before it is out.
   uint32_t errors_sent_[16]{};
   int16_t channel_level_dbm_{-100};

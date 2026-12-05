@@ -735,6 +735,33 @@ TEST(HubCore, LoopReportsARadioThatFailsAfterSetupOnce) {
   comp.radio_ = nullptr;
 }
 
+TEST(HubCore, LoopClearsTheReportWhenTheRadioTakesItsFailureBack) {
+  // A bridge in its loader is reported as a failed radio; the update that brings it back clears the
+  // warning and the devices' Active Issue without a reboot, and a later failure is reported again.
+  TestableHubComponent comp;
+  auto *radio = new LatchingRadio();
+  comp.radio_ = radio;
+  comp.initialized_ = true;
+
+  radio->latch("loader without firmware");
+  comp.loop();
+  ASSERT_TRUE(comp.radio_stopped_responding());
+  ASSERT_TRUE(comp.status_has_warning());
+
+  radio->unlatch();
+  comp.loop();
+  EXPECT_FALSE(comp.radio_stopped_responding());
+  EXPECT_FALSE(comp.status_has_warning());
+
+  radio->latch("loader without firmware");
+  comp.loop();
+  comp.loop();
+  EXPECT_TRUE(comp.radio_stopped_responding());
+  EXPECT_EQ(comp.status_warning_count_, 1u) << "reported again, once";
+  delete comp.radio_;
+  comp.radio_ = nullptr;
+}
+
 TEST(HubCore, DumpConfigSurvivesAFailedSetupWithNoRadio) {
   TestableHubComponent comp;
   configure_hub_for_setup(comp, "not_a_chip");

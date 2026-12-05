@@ -12,6 +12,8 @@
 /// in dedicated translation units so this file remains the place to understand how the
 /// component is brought up and driven over time.
 
+#include "hub_event_fields.h"
+#include "esphome/core/application.h"
 #include "hub_internal.h"
 #include "decisions_channel.h"
 #include "decisions_exchange.h"
@@ -416,6 +418,54 @@ bool IOHomeControlComponent::radio_work_running() const {
   return this->busy_ || this->management_actions_.operation_owns_radio();
 }
 
+#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
+void IOHomeControlComponent::trigger_bridge_firmware_update() {
+  if (this->radio_work_running()) {
+    ESP_LOGW(detail::TAG, "Bridge firmware update: radio work is running, ignoring press");
+    return;
+  }
+  this->bridge_firmware_update_.press();
+}
+
+#endif
+
+#if defined(IOHOME_BRIDGE_FIRMWARE_UPDATE) || defined(IOHOME_LR1121_FIRMWARE_UPDATE)
+void IOHomeControlComponent::publish_firmware_update_result_(const char *action, bool success,
+                                                             const std::string &message) {
+  if (success) {
+    ESP_LOGI(detail::TAG, "%s: %s", action, message.c_str());
+  } else {
+    ESP_LOGE(detail::TAG, "%s failed: %s", action, message.c_str());
+  }
+  if (!this->hub_events_.wanted(HubEventKind::ACTION_RESULT))
+    return;
+  ManagementActionResult result;
+  result.action = action;
+  result.success = success;
+  result.message = message;
+  this->hub_events_.emit(HubEventKind::ACTION_RESULT, detail::build_action_result_data(result));
+}
+#endif
+
+#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
+BridgeFirmwareUpdateHub IOHomeControlComponent::make_bridge_firmware_update_hub_() {
+  BridgeFirmwareUpdateHub hub;
+  hub.radio = [this]() { return this->radio_; };
+  hub.radio_work_running = [this]() { return this->radio_work_running(); };
+  hub.with_busy = [this](const std::function<void()> &work) { this->with_busy_(work); };
+  // The controller is the self key of the scheduler timeout (its own, apart from the hub's); the controller guards a
+  // stale expiry itself.
+  hub.arm_timeout = [this](uint32_t ms, std::function<void()> on_expiry) {
+    App.scheduler.set_timeout(static_cast<const void *>(&this->bridge_firmware_update_), ms, std::move(on_expiry));
+  };
+  hub.report = [this](bool success, const std::string &message) {
+    this->publish_firmware_update_result_(ACTION_UPDATE_BRIDGE_FIRMWARE, success, message);
+  };
+
+  return hub;
+}
+#endif
+
 #ifdef IOHOME_LR1121_FIRMWARE_UPDATE
 void IOHomeControlComponent::trigger_lr1121_firmware_update() {
   if (this->radio_work_running()) {
@@ -743,11 +793,7 @@ bool IOHomeControlComponent::log_wifi_coexistence_hint_() {
   return true;
 }
 
-void IOHomeControlComponent::loop() {
-  if (!this->initialized_)
-    return;
-  if (!this->wifi_hint_done_)
-    this->log_wifi_coexistence_hint_();
+void IOHomeControlComponent::report_radio_failure_change_() {
   // A driver that latches a failure after setup (a runtime BUSY timeout) short-circuits every later
   // command while the component keeps running. Say so once, when it happens: an error line, ESPHome's
   // warning status (which drives a configured status_led) and every device's Active Issue sensor,
@@ -755,12 +801,28 @@ void IOHomeControlComponent::loop() {
   if (!this->radio_failure_reported_ && this->radio_->is_failed()) {
     this->radio_failure_reported_ = true;
     const char *const reason = this->radio_->failure_reason();
-    ESP_LOGE(TAG, "Radio stopped responding: %s; reboot the board", reason != nullptr ? reason : "no recorded cause");
+    // A bridge that an update can bring back names that in its reason; any other failure needs a reboot.
+    const char *const hint = this->radio_->firmware_info().updatable ? "" : "; reboot the board";
+    ESP_LOGE(TAG, "Radio stopped responding: %s%s", reason != nullptr ? reason : "no recorded cause", hint);
     this->status_set_warning("radio stopped responding");
     // Every device's Active Issue sensor shows it: a dead radio breaks every device.
     for (const auto &entry : this->registry_)
       this->notify_device_update_(entry.first);
+  } else if (this->radio_failure_reported_ && !this->radio_->is_failed()) {
+    // A bridge that was updated is a radio again.
+    this->radio_failure_reported_ = false;
+    this->status_clear_warning();
+    for (const auto &entry : this->registry_)
+      this->notify_device_update_(entry.first);
   }
+}
+
+void IOHomeControlComponent::loop() {
+  if (!this->initialized_)
+    return;
+  if (!this->wifi_hint_done_)
+    this->log_wifi_coexistence_hint_();
+  this->report_radio_failure_change_();
   this->update_idle_loop_request_();
   if (this->radio_test_mode_)
     return;

@@ -5,6 +5,8 @@
 #include "esphome/core/application.h"
 
 #include "test_helpers.h"
+#include "recording_event_listener.h"
+#include "hub_event_fields.h"
 #include "stubs/radio_test_common.h"
 #include "stubs/scripted_spi.h"
 
@@ -29,6 +31,25 @@ namespace {
 void queue_version_response(ScriptedSpi &spi, uint8_t byte1, uint8_t byte2, uint8_t byte3) {
   spi.queue_responses({0x00, 0x01, byte1, byte2, byte3});
 }
+
+// Queue what the post-write GetHash read consumes (Stat1 and the 16 hash bytes), so a version response queued after it
+// is the one the read-back gets. The hash bytes are @p fill: GetHash is logged only and gates nothing, so any value
+// must lead to the same result.
+void queue_hash_response(ScriptedSpi &spi, uint8_t fill = 0x00) {
+  spi.queue_response(0x00);  // Stat1
+  for (size_t i = 0; i < LR1121_UPDATER_HASH_LENGTH; i++)
+    spi.queue_response(fill);
+}
+
+/// Records, with each event, how many reboots had been asked for when it arrived.
+class RebootCountingListener : public test::RecordingEventListener {
+ public:
+  void on_event(HubEventKind kind, const HubEventFields &fields) override {
+    reboots_at_event.push_back(esphome::App.safe_reboot_calls);
+    test::RecordingEventListener::on_event(kind, fields);
+  }
+  std::vector<uint32_t> reboots_at_event;
+};
 
 #ifdef IOHOME_LR1121_BOOTLOADER_UPDATE
 // Queue a VerifyBootloader-shaped response: [stat1, check_byte, use_case, version_major, version_minor].
@@ -951,4 +972,92 @@ TEST(HubLr1121FirmwareUpdate, Stage1bRejectsAnyTypeOtherThanTheLoadersEvenWhenIt
       << "an unrecognised type byte must abort before the irreversible write";
   EXPECT_EQ(count_opcode(spi, LR1121_UPDATER_CMD_ERASE_FLASH), 1u) << "only Stage 1a's erase, never Stage 3's";
   EXPECT_EQ(esphome::App.safe_reboot_calls, reboots_before + 1);
+}
+
+// === The result of an update reaches HubEvents as an action result ===
+
+TEST(HubLr1121FirmwareUpdate, ASuccessfulUpdateIsReportedAsAnActionResultBeforeTheReboot) {
+  // Success rests on the version read-back alone: a degenerate GetHash answer (all zero) and an arbitrary one end
+  // alike.
+  for (const uint8_t hash_fill : {uint8_t{0x00}, uint8_t{0xA5}}) {
+    SCOPED_TRACE(hash_fill);
+    ScriptedSpi spi;
+    MockPin rst, busy;
+    Lr1121FirmwareUpdater updater(&spi, &rst, &busy);
+    queue_version_response(spi, LR1121_UPDATER_BOOTLOADER_TYPE, 0x21, 0x00);
+    queue_hash_response(spi, hash_fill);
+    queue_version_response(spi, LR1121_DEVICE_TYPE_FOR_FIRMWARE_DECISIONS, 0x01, 0x04);
+    TestableHubComponent hub;
+    hub.radio_ = nullptr;
+    hub.lr1121_firmware_update_.lr1121_firmware_updater_ = &updater;
+    hub.lr1121_firmware_update_.lr1121_flash_verdict_known_ = true;
+    hub.lr1121_firmware_update_.lr1121_flash_verdict_ = FlashDecision::PROCEED;
+    hub.lr1121_firmware_update_.lr1121_bootloader_version_known_ = true;
+    hub.lr1121_firmware_update_.lr1121_bootloader_chip_type_ = LR1121_UPDATER_BOOTLOADER_TYPE;
+    hub.lr1121_firmware_update_.lr1121_bootloader_version_ = 0x2100;
+    RebootCountingListener listener;
+    hub.add_event_listener(listener);
+    const uint32_t reboots_before = esphome::App.safe_reboot_calls;
+
+    hub.trigger_lr1121_firmware_update();
+
+    ASSERT_EQ(listener.count(HubEventKind::ACTION_RESULT), 1u);
+    const HubEventFields &fields = listener.received.back().fields;
+    EXPECT_EQ(fields.at(detail::EVENT_FIELD_ACTION), "update_lr1121_firmware");
+    EXPECT_EQ(fields.at(detail::EVENT_FIELD_SUCCESS), "true") << fields.at(detail::EVENT_FIELD_MESSAGE);
+    EXPECT_EQ(listener.reboots_at_event.back(), reboots_before) << "reported before the reboot";
+    EXPECT_EQ(esphome::App.safe_reboot_calls, reboots_before + 1);
+  }
+}
+
+TEST(HubLr1121FirmwareUpdate, AnAbortedUpdateIsReportedAsAFailedActionResult) {
+  ScriptedSpi spi;
+  MockPin rst, busy;
+  Lr1121FirmwareUpdater updater(&spi, &rst, &busy);
+  queue_version_response(spi, LR1121_UPDATER_BOOTLOADER_TYPE, 0x21, 0x01);  // a bootloader other than boot recorded
+  TestableHubComponent hub;
+  hub.lr1121_firmware_update_.lr1121_firmware_updater_ = &updater;
+  hub.lr1121_firmware_update_.lr1121_flash_verdict_known_ = true;
+  hub.lr1121_firmware_update_.lr1121_flash_verdict_ = FlashDecision::PROCEED;
+  hub.lr1121_firmware_update_.lr1121_bootloader_version_known_ = true;
+  hub.lr1121_firmware_update_.lr1121_bootloader_chip_type_ = LR1121_UPDATER_BOOTLOADER_TYPE;
+  hub.lr1121_firmware_update_.lr1121_bootloader_version_ = 0x2100;
+  test::RecordingEventListener listener;
+  hub.add_event_listener(listener);
+
+  hub.trigger_lr1121_firmware_update();
+
+  ASSERT_EQ(listener.count(HubEventKind::ACTION_RESULT), 1u);
+  const HubEventFields &fields = listener.received.back().fields;
+  EXPECT_EQ(fields.at(detail::EVENT_FIELD_ACTION), "update_lr1121_firmware");
+  EXPECT_EQ(fields.at(detail::EVENT_FIELD_SUCCESS), "false");
+}
+
+TEST(HubLr1121FirmwareUpdate, AFlashThatReadsBackAnotherVersionIsReportedAsFailureNotSuccess) {
+  ScriptedSpi spi;
+  MockPin rst, busy;
+  Lr1121FirmwareUpdater updater(&spi, &rst, &busy);
+  queue_version_response(spi, LR1121_UPDATER_BOOTLOADER_TYPE, 0x21, 0x00);
+  // The read-back after the write says firmware 0.1, not the target this build wrote.
+  queue_hash_response(spi);
+  queue_version_response(spi, LR1121_DEVICE_TYPE_FOR_FIRMWARE_DECISIONS, 0x00, 0x01);
+  TestableHubComponent hub;
+  hub.radio_ = nullptr;
+  hub.lr1121_firmware_update_.lr1121_firmware_updater_ = &updater;
+  hub.lr1121_firmware_update_.lr1121_flash_verdict_known_ = true;
+  hub.lr1121_firmware_update_.lr1121_flash_verdict_ = FlashDecision::PROCEED;
+  hub.lr1121_firmware_update_.lr1121_bootloader_version_known_ = true;
+  hub.lr1121_firmware_update_.lr1121_bootloader_chip_type_ = LR1121_UPDATER_BOOTLOADER_TYPE;
+  hub.lr1121_firmware_update_.lr1121_bootloader_version_ = 0x2100;
+  test::RecordingEventListener listener;
+  hub.add_event_listener(listener);
+  const uint32_t reboots_before = esphome::App.safe_reboot_calls;
+
+  hub.trigger_lr1121_firmware_update();
+
+  ASSERT_EQ(listener.count(HubEventKind::ACTION_RESULT), 1u);
+  EXPECT_EQ(listener.received.back().fields.at(detail::EVENT_FIELD_SUCCESS), "false");
+  EXPECT_NE(listener.received.back().fields.at(detail::EVENT_FIELD_MESSAGE).find("read-back mismatch"),
+            std::string::npos);
+  EXPECT_EQ(esphome::App.safe_reboot_calls, reboots_before + 1) << "the reboot stays";
 }

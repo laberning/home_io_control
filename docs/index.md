@@ -81,6 +81,7 @@ answers, and flashing the LR1121's own radio firmware.
 <!-- doxygen-subpages -->
 - [Diagnostic probes](diagnostic-probes.md)
 - [LR1121 firmware update](lr1121-firmware.md)
+- [Updating the bridge firmware](bridge-firmware-update.md)
 <!-- /doxygen-subpages -->
 
 ## For contributors

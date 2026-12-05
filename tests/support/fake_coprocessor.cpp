@@ -113,7 +113,28 @@ void FakeCoprocessor::reset_state_() {
 
 void FakeCoprocessor::boot() {
   reset_state_();
+  // A board whose update was cut off holds no valid application and starts in its loader.
+  if (!app_valid_)
+    in_loader_ = true;
+  if (in_loader_)
+    update_begun_ = false;  // the loader keeps nothing of an update across a restart (spec §3.3)
+  if (in_loader_) {
+    queue_loader_ready_(0, now_us());
+    return;
+  }
   queue_ready_(0, now_us());
+}
+
+void FakeCoprocessor::start_in_loader(bool app_valid) {
+  in_loader_ = true;
+  app_valid_ = app_valid;
+  update_begun_ = false;
+  if (app_valid) {
+    stored_fw_version_ = config_.fw_version;
+    stored_proto_major_ = config_.proto_major;
+    stored_proto_minor_ = config_.proto_minor;
+  }
+  boot();
 }
 
 void FakeCoprocessor::reboot(ResetCause cause) {
@@ -399,6 +420,10 @@ void FakeCoprocessor::release_timed_() {
 }
 
 void FakeCoprocessor::ack_(uint8_t seq) {
+  if (drop_ack_of_ >= 0 && drop_ack_of_ == current_type_) {
+    drop_ack_of_ = -1;
+    return;
+  }
   if (drop_next_ack_) {
     drop_next_ack_ = false;
     return;
@@ -420,6 +445,10 @@ void FakeCoprocessor::pump_() {
     // The `ack` of a soft reset and everything due before it are out: the reboot follows (spec §3.1).
     reboot_after_drain_ = false;
     boot();
+    if (lost_boot_) {
+      lost_boot_ = false;
+      pending_.clear();  // the application's boot `ready` never reaches the host
+    }
     drain_due_();
   }
   if (playback_active_)
@@ -482,7 +511,7 @@ void FakeCoprocessor::on_host_bytes_(const uint8_t *data, size_t n) {
     Message msg;
     if (link_in_use_) {
       error_(rec.seq, ErrorCode::LINK_IN_USE);
-    } else if (!is_known_command(rec.type)) {
+    } else if (in_loader_ ? !is_loader_command(rec.type) : !is_known_command(rec.type)) {
       error_(rec.seq, ErrorCode::UNKNOWN_TYPE);
     } else if (decode_message(rec.message.data(), rec.message.size(), msg) != DecodeStatus::OK) {
       error_(rec.seq, ErrorCode::MALFORMED);
@@ -506,6 +535,9 @@ void FakeCoprocessor::on_host_bytes_(const uint8_t *data, size_t n) {
 
 void FakeCoprocessor::handle_(const Message &msg) {
   uint8_t const seq = msg.seq;
+  current_type_ = msg_type_of(msg.body);
+  if (command_hook_)
+    command_hook_(static_cast<MsgType>(current_type_));
   // Host commands carry a radio index first; answer no_such_radio before anything else about it.
   auto radio_of = [&](uint8_t index) -> RadioState * {
     if (radio_(index) == nullptr) {
@@ -514,6 +546,26 @@ void FakeCoprocessor::handle_(const Message &msg) {
     }
     return &radios_[index];
   };
+  if (in_loader_) {
+    handle_loader_(msg);
+    return;
+  }
+  if (std::holds_alternative<EnterLoader>(msg.body)) {
+    if (!config_.loader_entry || !config_.loader_serves_link) {
+      // A firmware older than the loader does not know the message; one whose loader serves another link refuses it.
+      error_(seq, config_.loader_entry ? ErrorCode::UNSUPPORTED : ErrorCode::UNKNOWN_TYPE);
+      return;
+    }
+    ack_(seq);
+    in_loader_ = true;
+    update_begun_ = false;
+    stored_fw_version_ = config_.fw_version;
+    stored_proto_major_ = config_.proto_major;
+    stored_proto_minor_ = config_.proto_minor;
+    config_.reset_cause = ResetCause::SOFT;
+    reboot_after_drain_ = true;
+    return;
+  }
   if (std::holds_alternative<Hello>(msg.body)) {
     if (take_over_on_hello_) {
       take_over_on_hello_ = false;
@@ -839,6 +891,111 @@ void FakeCoprocessor::handle_tx_(const Tx &cmd, uint8_t seq) {
     tx_observer_(std::vector<uint8_t>(cmd.payload.data, cmd.payload.data + cmd.payload.size), start, end);
 }
 
+void FakeCoprocessor::error_out_of_order_(uint8_t cmd_seq) {
+  errors_sent_[static_cast<uint8_t>(ErrorCode::OUT_OF_ORDER) & 0x0F]++;
+  Error e;
+  e.cmd_seq = cmd_seq;
+  e.code = ErrorCode::OUT_OF_ORDER;
+  e.expected_offset = update_begun_ ? static_cast<uint32_t>(stored_app_.size()) : 0;
+  queue_(e, now_us());
+}
+
+void FakeCoprocessor::handle_loader_(const Message &msg) {
+  uint8_t const seq = msg.seq;
+  if (std::holds_alternative<Hello>(msg.body)) {
+    queue_loader_ready_(seq, now_us());
+  } else if (const auto *begin = std::get_if<FwBegin>(&msg.body)) {
+    const ImageHeader &h = begin->header;
+    if (std::strcmp(h.board, config_.board.c_str()) != 0) {
+      error_(seq, ErrorCode::WRONG_BOARD);
+    } else if (h.header_version != IMAGE_HEADER_VERSION || h.body_bytes == 0) {
+      error_(seq, ErrorCode::BAD_IMAGE);
+    } else {
+      // The stored application is invalid from here on, whatever happens next.
+      app_valid_ = false;
+      update_begun_ = true;
+      image_header_ = h;
+      stored_app_.clear();
+      ack_(seq);
+    }
+  } else if (const auto *data = std::get_if<FwData>(&msg.body)) {
+    fw_data_received_++;
+    uint32_t const have = static_cast<uint32_t>(stored_app_.size());
+    if (!update_begun_) {
+      error_out_of_order_(seq);
+    } else if (data->offset + data->data.size == have && data->offset < have) {
+      ack_(seq);  // the chunk just stored, sent again: acknowledged, stored once
+    } else if (data->offset != have) {
+      error_out_of_order_(seq);
+    } else if (fail_flash_) {
+      fail_flash_ = false;
+      error_(seq, ErrorCode::FLASH_FAIL, 7);
+    } else {
+      stored_app_.insert(stored_app_.end(), data->data.data, data->data.data + data->data.size);
+      ack_(seq);
+    }
+  } else if (std::holds_alternative<FwEnd>(msg.body)) {
+    if (!update_begun_ || stored_app_.size() != image_header_.body_bytes) {
+      error_out_of_order_(seq);
+    } else if (fail_hash_) {
+      fail_hash_ = false;
+      error_(seq, ErrorCode::BAD_HASH);
+    } else {
+      // The hash is the build's and the loader's to check; the fake takes the bytes as they are.
+      app_valid_ = true;
+      stored_fw_version_ = image_header_.fw_version;
+      stored_proto_major_ = image_header_.app_proto_major;
+      stored_proto_minor_ = image_header_.app_proto_minor;
+      in_loader_ = false;
+      update_begun_ = false;
+      config_.fw_version = stored_fw_version_;
+      config_.proto_major = stored_proto_major_;
+      config_.proto_minor = stored_proto_minor_;
+      config_.reset_cause = ResetCause::SOFT;
+      ack_(seq);
+      if (lose_boot_ready_) {
+        lose_boot_ready_ = false;
+        lost_boot_ = true;
+      }
+      reboot_after_drain_ = true;
+    }
+  } else if (std::holds_alternative<LoaderExit>(msg.body)) {
+    if (!app_valid_) {
+      error_(seq, ErrorCode::NO_APP);
+    } else {
+      ack_(seq);
+      in_loader_ = false;
+      reboot_after_drain_ = true;
+    }
+  } else {
+    error_(seq, ErrorCode::UNKNOWN_TYPE);
+  }
+}
+
+void FakeCoprocessor::queue_loader_ready_(uint8_t cmd_seq, uint64_t due_us) {
+  uint8_t info[TLV_BUFFER];
+  TlvWriter w(info, sizeof(info));
+  w.add(static_cast<uint8_t>(InfoId::FW_VERSION), reinterpret_cast<const uint8_t *>(config_.loader_version.data()),
+        config_.loader_version.size());
+  w.add(static_cast<uint8_t>(InfoId::BOARD), reinterpret_cast<const uint8_t *>(config_.board.data()),
+        config_.board.size());
+  w.add_u8(static_cast<uint8_t>(InfoId::RESET_CAUSE), static_cast<uint8_t>(config_.reset_cause));
+  w.add_u8(static_cast<uint8_t>(InfoId::APP_VALID), app_valid_ ? 1 : 0);
+  if (app_valid_) {
+    w.add(static_cast<uint8_t>(InfoId::APP_FW_VERSION), reinterpret_cast<const uint8_t *>(stored_fw_version_.data()),
+          stored_fw_version_.size());
+    const uint8_t proto[2] = {stored_proto_major_, stored_proto_minor_};
+    w.add(static_cast<uint8_t>(InfoId::APP_PROTO), proto, sizeof(proto));
+  }
+  w.add_u16(static_cast<uint8_t>(InfoId::MAX_REPLY_MS), config_.loader_max_reply_ms);
+  Ready ready;
+  ready.cmd_seq = cmd_seq;
+  ready.proto_major = LOADER_PROTO_MAJOR;
+  ready.proto_minor = LOADER_REVISION;
+  ready.info = w.span();
+  queue_(ready, due_us);
+}
+
 void FakeCoprocessor::queue_ready_(uint8_t cmd_seq, uint64_t due_us) {
   uint8_t info[TLV_BUFFER];
   TlvWriter w(info, sizeof(info));
@@ -855,12 +1012,14 @@ void FakeCoprocessor::queue_ready_(uint8_t cmd_seq, uint64_t due_us) {
     w.add_u8(static_cast<uint8_t>(InfoId::EVENT_QUEUE_DEPTH), 16);
   if (config_.with_reset_cause)
     w.add_u8(static_cast<uint8_t>(InfoId::RESET_CAUSE), static_cast<uint8_t>(config_.reset_cause));
+  if (config_.loader_entry)
+    w.add_u8(static_cast<uint8_t>(InfoId::LOADER_LINK), config_.loader_serves_link ? 1 : 0);
   Ready ready;
   ready.cmd_seq = cmd_seq;
   ready.proto_major = config_.proto_major;
   ready.proto_minor = config_.proto_minor;
   ready.mcu = config_.mcu;
-  ready.caps = 0;
+  ready.caps = config_.loader_entry ? device_caps::LOADER_ENTRY : 0;
   ready.info = w.span();
   queue_(ready, due_us);
 }

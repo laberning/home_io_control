@@ -131,5 +131,6 @@ driver for it yet. If you design PCBs and would like to build such a board, plea
 
 - [Controlling 2.4 GHz devices](2-4-ghz.md): the whole setup, from flashing the co-processor to a moving blind
 - [Hardware for 868 MHz](hardware.md): the boards for devices sold in Europe
+- [Updating the bridge firmware](bridge-firmware-update.md): replace the co-processor firmware from the hub, without USB
 - [Configuration reference](configuration/index.md): every key of `radio_type: bridle`
 - [Kite's board page](https://github.com/laberning/kite/blob/main/docs/boards.md): the pins of each co-processor board

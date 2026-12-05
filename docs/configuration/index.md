@@ -69,6 +69,10 @@ home_io_control:
 - `tcxo_voltage` (Optional, default: `1_8V`): SX1262/LR1121 TCXO control voltage. Valid values are `1_6V`, `1_7V`, `1_8V`, `2_2V`, `2_4V`, `2_7V`, `3_0V`, `3_3V`, and `none`. Use `none` only on a board that has a bare crystal instead of a TCXO — the driver then skips all TCXO programming and calibrates off the crystal.
 - `exposed_senders` (Optional, default: empty list): List of 1W sender node IDs (6 hex characters each — remotes *or* sensors) allowed to fire the `esphome.home_io_control_sender_event` event to Home Assistant and to run `on_sender_event:`. Empty by default — see [Why this is opt-in](remotes.md#why-this-is-opt-in), and
   [Linked remotes](remotes.md#linked-remotes) for how this differs from `linked_remotes`.
+- `bridge_firmware_update` (Optional, `radio_type: bridle` only): The Kite firmware the hub carries for its bridge, and the entities that install it: a "Bridge Firmware" text sensor and an "Update Bridge Firmware" button (two presses within 15 seconds). See [Updating the bridge firmware](../bridge-firmware-update.md).
+  - `board` (Required): The bridge's board: `feather_nrf52840`, `itsybitsy_nrf52840`, `xiao_nrf52840` or `xiao_nrf52840_sx1262`.
+  - `release` (Optional): A Kite release tag such as `v0.11.0`. The build fetches the board's image and checks it against the release's `SHA256SUMS`.
+  - `file` (Optional): A local Kite `.image` file instead of a release. Set exactly one of `release` and `file`.
 - `tuning` (Optional): Diagnostics block for pairing/radio parameters. See [Radio tuning](tuning.md).
 - `accept_foreign_pairing` (Optional, default: `false`): Adds a "Recover System Key" switch entity for pulling a device's system key from another controller. See [Key extraction](../key-extraction.md).
 - `scan_paired_devices_button` (Optional, default: `false`): Adds a "Scan Paired Devices" button entity — a one-tap trigger for the `scan_paired_devices` action. See

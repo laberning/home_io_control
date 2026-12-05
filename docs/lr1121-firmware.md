@@ -213,6 +213,12 @@ a `1.3` image this takes a few seconds total. The ESP32 reboots on its own once 
 finishes, including after a failure. **A failed erase or write is recoverable**: press the button
 again after the reboot to retry.
 
+Just before that reboot the hub reports how the update ended as an action result named `update_lr1121_firmware`. `success`
+is true only when the flash finished and the chip reads back the expected firmware version (on a build that knows no target
+version, when the chip answers with a version after its restart); an aborted flash, a failed
+bootloader step or a read-back that differs is `false`, and `message` names the reason, to `on_action_result` and to Home Assistant; see
+[Reacting to a result](configuration/actions.md#reacting-to-a-result). The log lines above still say which stage failed.
+
 
 ## See also
 

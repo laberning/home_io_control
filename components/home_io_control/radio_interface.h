@@ -182,6 +182,59 @@ struct TxResult {
   [[nodiscard]] static TxResult no_reading() { return {Status::NO_READING, 0}; }
 };
 
+/// Bytes of a firmware version or board name in RadioFirmwareInfo, terminator included.
+inline constexpr size_t RADIO_FIRMWARE_TEXT_BYTES = 40;
+
+/// What a radio that can replace its own firmware reports about it (RadioDriver::firmware_info()).
+///
+/// Chip-neutral: the hub compares these fields with the firmware it carries and never asks which protocol the radio
+/// speaks. Text fields are terminated and cut to the driver's own limit.
+struct RadioFirmwareInfo {
+  /// The radio has a firmware this hub can replace: the driver knows how, and the link to the radio reaches the part
+  /// that takes a new one.
+  bool updatable{false};
+  /// The radio runs the small stage that takes a new firmware, not the firmware itself (it is not a radio now).
+  bool in_loader{false};
+  /// The radio's firmware speaks a protocol version this hub refuses: nothing else of it is known (version and board
+  /// stay empty), and an update through the loader is the one way out; whether a loader exists the update finds out.
+  bool version_refused{false};
+  /// The firmware stored on the radio is valid and would start. False only in the loader after an update that did not
+  /// finish.
+  bool firmware_valid{true};
+  /// Version of the running firmware (stored firmware while in the loader); empty when there is none.
+  char version[RADIO_FIRMWARE_TEXT_BYTES]{};
+  /// The board's name as the radio states it; empty when the radio states none.
+  char board[RADIO_FIRMWARE_TEXT_BYTES]{};
+};
+
+/// How RadioDriver::update_firmware() ended.
+enum class FirmwareUpdateStatus : uint8_t {
+  DONE,             ///< The new firmware runs and the radio is configured again.
+  UNSUPPORTED,      ///< The radio cannot update itself (the default of a driver without the capability).
+  NOT_UPDATABLE,    ///< The link does not reach the update stage, or the radio is not in a state to start one.
+  IMAGE_REFUSED,    ///< The hub's own check of the image failed: no header, another board, a protocol this
+                    ///< hub would not accept afterwards.
+  NO_LOADER,        ///< The radio's firmware says it has no update stage that serves this link: the radio needs one
+                    ///< install by other means (its own USB port, for example) before the hub can update it.
+  ENTER_FAILED,     ///< The radio did not go into its update stage; it still runs its firmware.
+  BEGIN_FAILED,     ///< The update stage did not take the image header.
+  TRANSFER_FAILED,  ///< A chunk was refused or never answered; the radio stays in its update stage.
+  VERIFY_FAILED,    ///< The radio's own check of the stored firmware failed; it stays in its update stage.
+  START_FAILED,     ///< The firmware was accepted, but the radio did not come back as a radio.
+};
+
+/// The result of RadioDriver::update_firmware().
+struct FirmwareUpdateResult {
+  FirmwareUpdateStatus status{FirmwareUpdateStatus::UNSUPPORTED};
+  uint32_t bytes_sent{0};   ///< Bytes of the firmware the radio acknowledged before the update ended.
+  uint32_t bytes_total{0};  ///< Bytes of the firmware.
+  uint32_t resends{0};      ///< Chunks that had to be sent again because their answer was lost.
+  [[nodiscard]] bool done() const { return this->status == FirmwareUpdateStatus::DONE; }
+};
+
+/// A short name of @p status for log lines and event messages.
+[[nodiscard]] const char *firmware_update_status_name(FirmwareUpdateStatus status);
+
 /// Raw packet received from the radio.
 struct RadioRxPacket {
   uint32_t freq_hz{0};                       ///< Frequency the packet was received on (Hz).
@@ -491,6 +544,22 @@ class RadioDriver {
   /// clients that connect after boot and never saw the driver's own ESP_LOGE at the failure site.
   [[nodiscard]] const char *failure_reason() const { return this->failure_reason_; }
 
+  // === Firmware update (a radio that carries a loader) ===
+
+  /// @brief What the radio says about its own firmware, for a decision whether to offer an update.
+  /// @return The default (`updatable` false) for every radio that cannot replace its own firmware.
+  [[nodiscard]] virtual RadioFirmwareInfo firmware_info() const { return {}; }
+
+  /// @brief Replace the radio's firmware with @p image over the link the radio is on.
+  ///
+  /// One blocking operation that feeds the watchdog and may take half a minute. The driver reads the image, checks it
+  /// against the radio and refuses what the radio would refuse. A failure that leaves the radio in its update stage
+  /// leaves the driver there too: it is not a radio until the next call succeeds. The hub holds its busy state around
+  /// the call, and no exchange runs meanwhile.
+  /// @param image The image file as the firmware release names it, header first.
+  /// @param size Its length in bytes.
+  virtual FirmwareUpdateResult update_firmware(const uint8_t *image, size_t size) { return {}; }
+
   /// Optional board front-end-module (external PA/LNA) summary emitted from dump_config, as its own
   /// section ahead of dump_debug(). The front end belongs to the board rather than to the radio
   /// chip, so it gets its own section instead of sharing the chip's diagnostic block.
@@ -645,6 +714,13 @@ class RadioDriver {
     if (this->failure_reason_ == nullptr)
       this->failure_reason_ = reason;
     this->failed_ = true;
+  }
+
+  /// Take the failed state back: the cause is gone (a driver that is usable again after a firmware update). A driver
+  /// calls it only for a failure it latched for that cause, never for a hardware fault.
+  void clear_failed_() {
+    this->failed_ = false;
+    this->failure_reason_ = nullptr;
   }
 
   uint32_t current_freq_{FREQ_CH2};

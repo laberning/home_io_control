@@ -67,6 +67,10 @@
 // Lr1121FirmwareUpdater so lr1121_firmware_decisions.h and radio_lr1121_firmware_updater.h are
 // NOT pulled into hub_core.h — that header weight stays in the collaborator's .cpp alone.
 #include "lr1121_firmware_update_controller.h"
+#include "bridge_firmware_update_controller.h"
+#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
+#include "bridge_firmware_image.h"  // generated: the carried image
+#endif
 #ifdef IOHOME_BRIDLE
 #include "uart_byte_stream.h"
 #endif
@@ -159,6 +163,11 @@ class IOHomeControlComponent : public Component,
             [this](const char *name, uint32_t delay_ms, std::function<void()> cb) {
               this->set_timeout(name, delay_ms, std::move(cb));
             })
+#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
+        ,
+        bridge_firmware_update_(make_bridge_firmware_update_hub_(), BRIDGE_FIRMWARE_IMAGE, BRIDGE_FIRMWARE_IMAGE_SIZE,
+                                BRIDGE_FIRMWARE_IMAGE_VERSION)
+#endif
 #ifdef IOHOME_LR1121_FIRMWARE_UPDATE
         // Guarded initializer for the guarded member. `busy_`/`warn_if_blocking_over_` are
         // protected: the busy pointer is taken here, and the lambda — with protected access — is
@@ -167,7 +176,10 @@ class IOHomeControlComponent : public Component,
         ,
         lr1121_firmware_update_(
             &radio_, this, &rst_pin_, &busy_pin_, &busy_,
-            [this]() { this->warn_if_blocking_over_ = LR1121_FLASH_WARN_BLOCKING_MAX_CS; }, this)
+            [this]() { this->warn_if_blocking_over_ = LR1121_FLASH_WARN_BLOCKING_MAX_CS; }, this,
+            [this](bool success, const std::string &message) {
+              this->publish_firmware_update_result_(ACTION_UPDATE_LR1121_FIRMWARE, success, message);
+            })
 #endif
   {
     // The hub only supplies what it knows about a target; the engine draws its own decisions from
@@ -825,6 +837,14 @@ class IOHomeControlComponent : public Component,
   /// @param locked Desired locked/unlocked state.
   void queue_set_lock_state(const std::string &device_id, bool locked) override;
 
+#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
+  /// The bridge update button: forwards to the BridgeFirmwareUpdateController, after the radio-work check (ADR 0141).
+  void trigger_bridge_firmware_update() override;
+  [[nodiscard]] std::string bridge_firmware_status() const override {
+    return this->bridge_firmware_update_.status_text();
+  }
+#endif
+
 #ifdef IOHOME_LR1121_FIRMWARE_UPDATE
   /// @brief Entry point for the "Flash LR1121 Radio Firmware" button. Forwards to the
   /// Lr1121FirmwareUpdateController collaborator (lr1121_firmware_update_controller.h).
@@ -1005,9 +1025,14 @@ class IOHomeControlComponent : public Component,
   template<typename F> auto with_busy_(F &&work) {
     const bool was_busy = this->busy_;
     this->busy_ = true;
-    auto result = work();
-    this->busy_ = was_busy;
-    return result;
+    if constexpr (std::is_void_v<decltype(work())>) {
+      work();
+      this->busy_ = was_busy;
+    } else {
+      auto result = work();
+      this->busy_ = was_busy;
+      return result;
+    }
   }
   /// Main request/response exchange with retry and automatic authentication. Every exchange ends
   /// with StatusPollPolicy::on_exchange_ended(), so it moves an open catch-up burst's read out
@@ -1117,6 +1142,9 @@ class IOHomeControlComponent : public Component,
   /// stands. Any other device is left as it is.
   void settle_ended_status_tracking_();
 
+  /// Say once, when the driver's failed state changes: an error line, ESPHome's warning status and every device's
+  /// Active Issue sensor; and say when it ends (a bridge that was updated).
+  void report_radio_failure_change_();
   /// Hold ESPHome's continuous-loop request while the radio is set up and has not failed, release it
   /// otherwise (decisions::wants_continuous_loop()). Idempotent; called every loop pass, the one place
   /// the request is decided.
@@ -1763,6 +1791,23 @@ class IOHomeControlComponent : public Component,
   /// (which it references) and after oneway_key_adoption_ so member-init order matches the
   /// initializer list.
   KeyExtractionResponder key_extraction_;
+#if defined(IOHOME_BRIDGE_FIRMWARE_UPDATE) || defined(IOHOME_LR1121_FIRMWARE_UPDATE)
+  /// Action names of the firmware-update results, as `on_action_result` and the native API event carry them.
+  static constexpr const char *ACTION_UPDATE_BRIDGE_FIRMWARE = "update_bridge_firmware";
+  static constexpr const char *ACTION_UPDATE_LR1121_FIRMWARE = "update_lr1121_firmware";
+  /// Say that a firmware update finished: the log line, and the ACTION_RESULT event through HubEvents. The one path for
+  /// both the bridge update and the LR1121 update.
+  /// @param action Name of the result (`update_bridge_firmware`, `update_lr1121_firmware`).
+  void publish_firmware_update_result_(const char *action, bool success, const std::string &message);
+#endif
+#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
+  /// The update of the Bridle bridge's firmware (bridge_firmware_update_controller.h): the carried image, the
+  /// two-press confirmation and the update run. Guarded member and guarded initializer.
+  BridgeFirmwareUpdateController bridge_firmware_update_;
+  /// The calls the controller gets: the radio, the radio-work question, the busy state, the confirmation timeout and
+  /// the result event.
+  BridgeFirmwareUpdateHub make_bridge_firmware_update_hub_();
+#endif
 #ifdef IOHOME_LR1121_FIRMWARE_UPDATE
   /// Orchestrates the compile-gated LR1121 transceiver-firmware-update feature
   /// (lr1121_firmware_update_controller.cpp): boot-time bootloader read, cached flash verdict,

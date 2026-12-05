@@ -263,6 +263,8 @@ const std::map<std::string, const char *> &platforms_without_a_kind() {
       {"platform_device_sensor.h", "shows a reading"},
       {"platform_hub_controls.h", "hub controls: they start hub actions, refused while radio work runs, or queue"},
       {"platform_lr1121_controls.h", "the radio's own firmware update, ignored while radio work runs"},
+      {"platform_bridge_update_controls.h",
+       "the bridge update: the button is ignored while radio work runs, the sensor reads text"},
   };
   return platforms;
 }
