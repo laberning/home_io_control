@@ -593,6 +593,31 @@ TEST(PairingHelpers, BuildDeviceYamlSnippet_NotLowPowerOmitsLowPowerLine) {
       << "low_power's absence is a valid config — no line, no 'unknown' comment";
 }
 
+TEST(PairingHelpers, BuildDeviceYamlSnippet_LowPowerCoverAlsoGetsTheBatteryLine) {
+  const std::string snippet = build_device_yaml_snippet(DeviceType::VERTICAL_INTERIOR_BLIND, 0, "47E4F1",
+                                                        /*metadata_complete=*/true, /*low_power=*/true);
+  EXPECT_NE(snippet.find("  cover:\n"), std::string::npos);
+  EXPECT_NE(snippet.find("\n    low_power: true\n    battery: true\n"), std::string::npos)
+      << "a battery or solar cover shows its battery level without the user adding the key by hand";
+}
+
+TEST(PairingHelpers, BuildDeviceYamlSnippet_BatteryLineOnlyForALowPowerCover) {
+  EXPECT_EQ(build_device_yaml_snippet(DeviceType::ROLLER_SHUTTER, 0, "38B4A1", /*metadata_complete=*/true,
+                                      /*low_power=*/false)
+                .find("battery"),
+            std::string::npos)
+      << "a mains cover gets no battery line";
+  EXPECT_EQ(build_device_yaml_snippet(DeviceType::LIGHT, 0, "415CE4", /*metadata_complete=*/true, /*low_power=*/true)
+                .find("battery"),
+            std::string::npos)
+      << "battery is a cover-only key: a light's snippet must still validate";
+  EXPECT_EQ(build_device_yaml_snippet(DeviceType::UNKNOWN, 0, "38B4A1", /*metadata_complete=*/false,
+                                      /*low_power=*/true)
+                .find("battery"),
+            std::string::npos)
+      << "the placeholder shape may become any platform, so it carries no cover-only key";
+}
+
 TEST(PairingHelpers, BuildDeviceYamlSnippet_LowPowerLineAppearsEvenWithoutMetadata) {
   const std::string snippet =
       build_device_yaml_snippet(DeviceType::UNKNOWN, 0, "38B4A1", /*metadata_complete=*/false, /*low_power=*/true);

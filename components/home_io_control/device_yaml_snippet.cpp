@@ -4,6 +4,8 @@
 
 #include "device_yaml_snippet.h"
 
+#include <string_view>
+
 #include "proto_device_features.h"
 #include "proto_device_kinds.h"
 #include "proto_device_model.h"
@@ -81,6 +83,10 @@ std::string build_device_yaml_snippet(DeviceType type, uint8_t subtype, const st
       has_feature(features, device_feature::LEVELS))
     extra_lines += "    dimmable: true\n";
   extra_lines += low_power_line;
+  // A low-power cover runs on a battery or a solar panel and reports its battery level in every status
+  // reply; `battery: true` (a cover-only key) shows it and sends nothing extra over the radio.
+  if (low_power && std::string_view(platform) == "cover")
+    extra_lines += "    battery: true\n";
   extra_lines += system_key_line;
 
   const std::string subtype_line = "    io_subtype: " + std::to_string(subtype) + "\n";

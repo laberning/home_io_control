@@ -49,7 +49,10 @@ std::string format_device_type_for_yaml(DeviceType type);
 ///
 /// `low_power: true` is emitted in **both** shapes when `low_power` is set (the device
 /// self-reported POWER_SAVE_LOW_POWER in its discovery Multi Information Byte); it is omitted
-/// entirely otherwise, since its absence is a valid, correct config.
+/// entirely otherwise, since its absence is a valid, correct config. A low-power device whose platform
+/// is `cover` also gets `battery: true` in the complete shape: such a device runs on a battery or a solar
+/// panel, and the key shows the battery level its status replies carry without sending anything extra.
+/// The placeholder shape leaves it out, since `battery` is a cover-only key.
 ///
 /// The emitted keys must track the device-bound platform schemas (`platform_schema_extension()`
 /// in platform_common.py, plus each of cover.py/light.py/switch.py/lock.py's own extra keys) by
@@ -60,7 +63,7 @@ std::string format_device_type_for_yaml(DeviceType type);
 /// @param device_id Hex device ID string (e.g. "38B4A1").
 /// @param metadata_complete Whether the discovery response included type/subtype metadata.
 /// @param low_power Whether the device self-reported a low-power / duty-cycled class; emits
-///        `low_power: true` when set, in both snippet shapes.
+///        `low_power: true` when set, in both snippet shapes, and `battery: true` for a cover.
 /// @param system_key_hex The device's own system key as 32 hex characters, or empty when it uses the
 ///        hub's. Emits `system_key: "<hex>"` in both snippet shapes. Key material: a caller that
 ///        passes one must print the snippet only inside a DO-NOT-SHARE block.

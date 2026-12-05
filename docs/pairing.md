@@ -89,7 +89,8 @@ flashing this flag. From there:
    Some devices close their pairing window after a few seconds.
 3. Watch the ESPHome log. On success it prints a ready-to-paste YAML snippet with `io_device_id`,
    `io_device_type` and `io_subtype`; otherwise a follow-up message says why no snippet could be
-   generated.
+   generated. A device that reports itself as low-power gets `low_power: true`, and a low-power
+   cover also gets `battery: true`, so its battery level shows up without editing.
 4. Paste the snippet into your YAML and give the entity a name. If the log printed a raw numeric
    type such as `0x11`, keep that exact value. Don't add
    device entries with made-up IDs such as `000000` ahead of pairing. The hub polls every device
