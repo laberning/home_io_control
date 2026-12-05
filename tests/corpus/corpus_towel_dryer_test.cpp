@@ -404,3 +404,24 @@ TEST(CorpusTowelDryer, AnAbsentRegisterIsAnEchoWithoutAValue) {
   const IoFrame mode = corpus_test::frame_of(corpus::atlantic_adelis_probe_register_01_sweep_drying_frame54_bytes);
   EXPECT_GT(mode.data_len, PRIVATE_REGISTER_VALUE_OFFSET) << "0x0136 answers with a value on a towel dryer";
 }
+
+TEST(CorpusTowelDryer, TheDryersPushedReportsNameTheModeAndTheTemporaryStateRegisters) {
+  // `0C 61 <high> <low> 00`: the dryer writes each register of the heating table to its controller.
+  const auto register_of = [](const IoFrame &frame) {
+    EXPECT_EQ(frame.cmd, CMD_WRITE_PRIVATE);
+    EXPECT_GE(frame.data_len, PRIVATE_REGISTER_HEADER_SIZE);
+    return std::pair<uint8_t, uint8_t>(frame.data[2], frame.data[3]);
+  };
+  const auto table_register = [](DeviceRegister fn) {
+    uint8_t high = 0;
+    uint8_t low = 0;
+    EXPECT_TRUE(device_register_bytes(fn, high, low));
+    return std::pair<uint8_t, uint8_t>(high, low);
+  };
+  EXPECT_EQ(
+      register_of(corpus_test::frame_of(corpus::thermor_allure_exchange_device_pushed_register_report_frame0_bytes)),
+      table_register(DeviceRegister::TOWEL_MODE));
+  EXPECT_EQ(
+      register_of(corpus_test::frame_of(corpus::thermor_allure_exchange_device_pushed_register_report_frame2_bytes)),
+      table_register(DeviceRegister::TEMPORARY_STATE));
+}

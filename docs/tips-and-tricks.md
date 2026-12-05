@@ -47,6 +47,9 @@ cover:
 
 ## Composing a slider from 1W buttons
 
+This section is for a device the hub drives only over 1W. A two-way cover reports its own position and,
+with `linked_remotes:`, follows your remote; it needs none of this.
+
 A one-way identity can show an [assumed-state cover](configuration/oneway-transmit.md#a-cover-for-the-identity)
 with open, close and stop, which also follows your wall remote without an automation. With
 `open_duration:` and `close_duration:` it also [shows a position from the travel time](configuration/oneway-transmit.md#a-position-from-the-travel-time)
@@ -72,6 +75,9 @@ The position is an estimate. A press on the physical remote moves the device wit
 hub, so the estimate drifts until the next full open or close re-synchronises it.
 
 ## Following the wall remote with a time-based cover
+
+This section is also for a device the hub drives only over 1W. A two-way cover with `linked_remotes:` follows your
+remote without it.
 
 The cover above does not see a press on the physical remote. If open, close and stop are enough, list the
 remote under `follows:` of the [identity's own cover](configuration/oneway-transmit.md#a-cover-for-the-identity)

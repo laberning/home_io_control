@@ -317,9 +317,10 @@ the default classes, because that combination is unlikely to fit.
 > but a 1W receiver only acts on frames from a controller already in its own table — the hub
 > transmits under this identity's own address, never a remote's — so only a product that holds this
 > identity as a registered controller reacts, including one that has registered it a moment earlier
-> through the sweep in step 2. That closing movement is the success signal: if nothing moves,
-> nothing registered, unless the cover is already fully closed, in which case the DOWN has nothing
-> visible to do. The ready sequence returns the product to where it started, so start from a partly
+> through the sweep in step 2. Any movement is the success signal: if nothing moves, nothing
+> registered, unless the cover is already fully closed, in which case the DOWN has nothing visible
+> to do. Not every product moves down: a VELUX SSS solar awning moved up at the end of enrollment
+> (issue #74). The ready sequence returns the product to where it started, so start from a partly
 > open position, or check with Open afterwards. This is the KLI registration gesture itself.
 
 > **VELUX 1W enrollment is confirmed** on a mains-powered SML roller shutter (SX1276, `low_power: false`,
@@ -596,6 +597,7 @@ open until the first command or press arrives, whatever the awning really does.
 
 ### A position from the travel time
 
+This applies only to the hub's one-way identities: a two-way cover reports its own position.
 Add `open_duration:` and `close_duration:` to the identity and the cover shows where it is: the hub
 works the position out from the time a full run takes and from the commands and presses it knows of
 ([ADR 0127](../adr/0127-a-one-way-cover-shows-a-position-from-its-travel-time.md)). The cover shows

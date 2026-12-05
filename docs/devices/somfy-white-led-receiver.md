@@ -17,6 +17,7 @@ output pairs as a separate device, and an SX1262 board needs a wider receive fil
 | Status readback after a command | ✅ Confirmed |
 | Discover & Pair, one output at a time | ✅ Confirmed on an SX1262 board with `sx1262_rx_bandwidth: 156.2` |
 | The Situo remote keeps working alongside the hub | ✅ Confirmed |
+| One-way control (on and off, no state feedback) when an output never answers pairing | ✅ Confirmed (one unit, issue #290) |
 
 ## Each output is its own device
 
@@ -67,6 +68,35 @@ already paired doesn't answer pairing again, so each run finds a new one.
 
 The Situo stays registered with the receiver through all of this, so it keeps controlling the
 lights as before.
+
+## Controlling it over one-way when an output never answers pairing
+
+Some units never answer Discover & Pair, whatever the receive filter, preamble or channels
+([issue #121](https://github.com/laberning/home_io_control/issues/121),
+[issue #290](https://github.com/laberning/home_io_control/issues/290)). Such a unit still takes
+commands from the hub when you enroll the hub as a one-way controller, the same way a second Situo is
+added. You get on and off, but no state feedback and no reported level.
+
+```yaml
+home_io_control:
+  oneway_controllers:
+    - id: pergola_light_1w
+      io_device_type: light
+      manufacturer: somfy
+      enrollment: true
+      execute_broadcast: all
+      commands: [open, close]
+```
+
+1. On the Situo, select the channel that switches the LED strip.
+2. Hold its PROG button for about 2 seconds, until the strip flashes briefly.
+3. Press **Enroll 1W Controller** for the identity within a few seconds.
+
+Open then switches the strip on and Close switches it off; the Situo keeps working. The hub's on and
+off fade the strip in and out, where the Situo switches at once. See
+[Enrolling this hub as a controller](../configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller)
+for the gesture in general and [A light for the identity](../configuration/oneway-transmit.md#a-light-for-the-identity)
+for a light entity on top of it. Dimming over one-way is not tested on this receiver.
 
 ## Pairing a pergola kit
 
@@ -123,6 +153,10 @@ light:
   receiver never answered pairing, neither at the default filter (`117.3`) nor at `156.2`, nor with
   shorter discovery preambles. The filter that fixed the other two installations is not enough for
   every unit.
+- [Issue #290](https://github.com/laberning/home_io_control/issues/290): the same unit as in issue
+  #121. It did not answer either with every channel covered (`pairing_discovery_listen_channels: all`)
+  together with `156.2` and a 48-byte preamble. One-way enrollment and on and off worked on the first
+  try.
 
 ## See also
 

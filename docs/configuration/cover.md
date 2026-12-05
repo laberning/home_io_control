@@ -454,6 +454,11 @@ interior venetian blind keeps its tilt slider. No two-way device of either kind 
 
 ## Position and state
 
+A two-way cover reads its position from the motor, so it needs no travel time. Travel times
+(`open_duration`, `close_duration`) exist only on the hub's one-way identities, see
+[A position from the travel time](oneway-transmit.md#a-position-from-the-travel-time)
+([issue #289](https://github.com/laberning/home_io_control/issues/289)).
+
 - **Position starts at fully open and becomes real after the first status reply.** The protocol
   has no "report your position" request that works from cold, so a cover reports `1.0` until the
   device says otherwise. Internally the hub uses `212.0` as its unknown-position marker, but that

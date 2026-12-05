@@ -3,10 +3,11 @@ description: >
   A register change that a Thermor Allure 3 G towel dryer pushes to its controller, overheard by the reporter's
   hub, which holds the controller's node id (0151F5) next to a running Cozytouch bridge. The dryer's sibling node
   495D01, which sends the dryer's own reports (the dryer itself is 495D02), sends a CMD_WRITE_PRIVATE (0x20) to the
-  controller with no challenge before it: register 0x0036 = 0. The bridge acknowledges 12 ms later with a short
-  CMD_WRITE_PRIVATE_ACK (0x21) whose data is only `0C 61`, without the register or the value, and again with no
-  challenge. A second push of register 0x003E = 0 follows 32.5 s later on another channel; no acknowledgement of
-  it was overheard.
+  controller with no challenge before it: `0C 61 01 36 00`, a write of register 0x0136 (towel dryer mode) = 0,
+  mode off. The bridge acknowledges 12 ms later with a short CMD_WRITE_PRIVATE_ACK (0x21) whose data is only
+  `0C 61`, without the register or the value, and again with no challenge. A second push, `0C 61 01 3E 00`, a write
+  of register 0x013E (temporary state) = 0, no boost or drying, follows 32.5 s later on another channel; no
+  acknowledgement of it was overheard.
 
   The log gives times of day and no dates, so the capture date is the day the log was posted;
   the reporter captured it between the 28th and the 30th of November 2026.
@@ -24,7 +25,7 @@ frames:
     freq: 868950000
     hex: "4D 00 01 51 F5 49 5D 01 20 0C 61 01 36 00"
     crc: absent
-    note: "cmd=WRITE_PRIVATE(0x20) from the dryer to the controller, register 0x0036 = 0, no challenge"
+    note: "cmd=WRITE_PRIVATE(0x20) from the dryer to the controller, register 0x0136 (towel dryer mode) = 0 (off), no challenge"
   - dir: rx
     t_ms: 12
     freq: 868950000
@@ -36,7 +37,7 @@ frames:
     freq: 869850000
     hex: "4D 00 01 51 F5 49 5D 01 20 0C 61 01 3E 00"
     crc: absent
-    note: "cmd=WRITE_PRIVATE(0x20) from the dryer to the controller, register 0x003E = 0; no acknowledgement was overheard"
+    note: "cmd=WRITE_PRIVATE(0x20) from the dryer to the controller, register 0x013E (temporary state) = 0 (no boost or drying); no acknowledgement was overheard"
 expect:
   frames:
     - {cmd: 0x20, start: true, end: false, protocol: 2w}

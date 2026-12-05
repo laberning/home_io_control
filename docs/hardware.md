@@ -88,12 +88,12 @@ Someone running the board says it works. It has not been tested here.
 | Heltec Wireless Paper V1.2 | SX1262 | Not reported | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V` | 1W only: two VELUX roof windows (issue #249) |
 | LilyGO T-ETH-Elite (ESP32-S3) + LoRa shield SX1276 | SX1276 | `clk_pin: 10`, `mosi_pin: 11`, `miso_pin: 9` | `cs_pin: 40`, `rst_pin: 46`, `dio0_pin: 8` | See the notes below | Key extraction from a VELUX KLF 200 (issue #195) |
 | LilyGO LoRa32 V1.3 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 14`, `dio0_pin: 26` | | |
-| LilyGO T3 V1.6.1 (TTGO LoRa32 V2.1) SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 23`, `dio0_pin: 26` | Same pins as the Heltec V2 except `rst_pin: 23` | Three users: VELUX SSL shutters, VELUX roof windows (issue #225), Thermor radiators (issue #228) |
+| LilyGO T3 V1.6.1 (TTGO LoRa32 V2.1) SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 23`, `dio0_pin: 26` | Same pins as the Heltec V2 except `rst_pin: 23` | Four users: VELUX SSL shutters, VELUX roof windows (issue #225), Thermor radiators (issue #228), a Somfy horizontal awning two-way with a Situo 1 io Pure II (issues #289, #291) |
 | LilyGO T-Beam v1.2 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 23`, `dio0_pin: 26` | Same pins as the T3 V1.6.1. See the notes below | Five mains Somfy RS100 IO roller shutters, two-way ([pull request #258](https://github.com/laberning/home_io_control/pull/258)) |
 | ESP32 DevKit + XL1262-P01 module (LLCC68, hand-wired) | LLCC68, as `sx1262` | `clk_pin: 18`, `mosi_pin: 23`, `miso_pin: 19` (the reporter's wiring) | `cs_pin: 26`, `rst_pin: 25`, `dio1_pin: 32`, `busy_pin: 27` | `tcxo_voltage: none`, `sx1262_rx_bandwidth: 156.2`; see the notes below | 1W only: a VELUX roller shutter (issue #177) |
 | ESP32-S3-Zero + RFM95 module (hand-wired) | SX1276 | `clk_pin: 6`, `mosi_pin: 7`, `miso_pin: 8` (the reporter's wiring) | `cs_pin: 9`, `rst_pin: 10`, `dio0_pin: 11` | Default `pa_pin: BOOST`, run at 10 dBm | Five VELUX roof windows polled, one moved ([issue #242](https://github.com/laberning/home_io_control/issues/242)) |
 | Seeed XIAO ESP32-S3 Sense + Wio-SX1262 (board-to-board kit) | SX1262 | `clk_pin: 7`, `mosi_pin: 9`, `miso_pin: 8` | `cs_pin: 41`, `rst_pin: 42`, `dio1_pin: 39`, `busy_pin: 40` | `tcxo_voltage: 1_8V`, `fem_pa_pin: 38` with `fem: none`. See the notes below | A VELUX SSS solar awning, over 1W and two-way (issues #74, #275) |
-| ESP32 (FireBeetle) + Seeed Wio-SX1262 module (hand-wired) | SX1262 | `clk_pin: 18`, `mosi_pin: 23`, `miso_pin: 19` (the reporter's wiring) | `cs_pin: 26`, `rst_pin: 13`, `dio1_pin: 17`, `busy_pin: 27` | `tcxo_voltage: 1_8V`; the module's `RF_SW` line is not wired | 1W only: a VELUX DSL MK06 solar blackout blind ([issue #279](https://github.com/laberning/home_io_control/issues/279)) |
+| ESP32 (FireBeetle) + Seeed Wio-SX1262 module (hand-wired) | SX1262 | `clk_pin: 18`, `mosi_pin: 23`, `miso_pin: 19` (the reporter's wiring) | `cs_pin: 26`, `rst_pin: 13`, `dio1_pin: 17`, `busy_pin: 27` | `tcxo_voltage: 1_8V`; tie the module's `RF_SW` line high, see the notes below | A VELUX DSL MK06 solar blackout blind over 1W and two-way ([issue #279](https://github.com/laberning/home_io_control/issues/279)) |
 | Custom ESP32-S3 board + DX-LR30-900M22SP module | SX1262 | `clk_pin: 12`, `mosi_pin: 11`, `miso_pin: 13` (the reporter's board) | `cs_pin: 10`, `rst_pin: 15`, `dio1_pin: 14`, `busy_pin: 9` | `tcxo_voltage: none` | A Somfy Izymo on/off receiver, following a linked Somfy io remote ([issue #57](https://github.com/laberning/home_io_control/issues/57)) |
 
 "1W only" means the reporter drives the device one-way; two-way use of that board is not reported
@@ -112,17 +112,24 @@ yet. Notes on single boards:
   GPIO12: drive it high with a `gpio` output so the card stays off the bus. GPIO46 is a strapping
   pin, so `rst_pin` needs `ignore_strapping_warning: true`.
 - **LilyGO T3 V1.6.1:** its OLED sits on I2C SDA 21 / SCL 22 with no reset pin according to
-  LilyGO's pinout, so the Heltec V2 starter's display section (SDA 4 / SCL 15 / reset 16) leaves it dark
-  until you change the pins.
+  LilyGO's pinout, so the Heltec V2 starter's display section (SDA 4 / SCL 15 / reset 16) leaves it dark.
+  Make three changes to it: set `sda: 21` and `scl: 22`, delete the `power_supply:` block (its GPIO21 is
+  the T3's SDA line), and delete `reset_pin: 16` from `display:`, since the board boot-loops with it
+  (issue #291).
 - **LilyGO T-Beam v1.2:** the on-board power chip needs no configuration. The radio comes up
   with no `axp` block and no rail setting. The OLED header is I2C SDA 21 / SCL 22, as on the
   T3 V1.6.1.
 - **Seeed XIAO ESP32-S3 + Wio-SX1262:** the module has a receive-enable line, `RF_SW`, on GPIO38. With `fem: none` the hub
-  drives `fem_pa_pin` high once at start-up and leaves it there, also while it sends. That works; what it costs in
-  transmit power is not measured (issue #275).
+  drives `fem_pa_pin` high once at start-up and leaves it there, also while it sends. That is the right setting: an
+  A/B measurement between two kits found no difference in transmit power between `RF_SW` high and low (within
+  ±1 dB), while with `RF_SW` low the received signal read about 28 dB weaker and the noise floor about 22 dB lower,
+  which points to an amplifier in the receive path that `RF_SW` switches. Because of that gain, the RSSI this board
+  reports is probably stronger than the signal at the antenna (issue #275).
 - **ESP32 (FireBeetle) + Wio-SX1262, hand-wired:** the module's `RF_SW` line is left unconnected here, and the
-  reporter's blind obeys over 1W. To drive it as on the XIAO kit, wire `RF_SW` to a free GPIO and set that pin as
-  `fem_pa_pin` with `fem: none`; that has not been reported on this wiring (issue #279).
+  reporter's blind obeys over 1W. Tie `RF_SW` high: wire it to 3.3 V, or to a free GPIO that you set as
+  `fem_pa_pin` with `fem: none`. A floating or low `RF_SW` can cost about 28 dB in receive, measured on the XIAO
+  kit with the same module; wiring it straight to 3.3 V is not measured but holds the line at the same level
+  (issue #275).
 - **XL1262-P01 module:** the LLCC68 is a reduced SX1262 that keeps the GFSK modem this project
   uses, so `radio_type: sx1262` drives it. The module has a plain crystal: set
   `tcxo_voltage: none` and widen the receive filter to 156.2 kHz with
