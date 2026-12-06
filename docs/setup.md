@@ -83,6 +83,11 @@ three buttons that you need to find your devices.
 | Heltec WiFi LoRa 32 V4.3 | [heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml) |
 | LilyGO T3-S3 with the LR1121 | [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml) |
 
+If the board already runs one of ESPHome's ready-made projects, such as a Bluetooth proxy, its device YAML has a
+`packages:` entry that loads that project. Step 3 replaces it, and that is what you want: the package sets the board
+up for the other project and can name the wrong chip variant. If you write your own config for another board
+instead, remove the `packages:` entry.
+
 Another board? [Hardware for 868 MHz](hardware.md) lists its pins. Take the config of
 [Getting started](getting-started.md#2-flash-the-component) and put in the pins of your board.
 
