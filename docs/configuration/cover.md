@@ -178,6 +178,13 @@ What to expect from the sensor:
   are above the threshold.
 - **A reading is as fresh as the interval.** A shower that starts right after a poll shows up at the
   next one.
+- **A change of the sensor makes the hub read the window.** When a poll turns the sensor on or off
+  (rain starts, rain stops, or a remote's override lowers the limit), the hub reads the window's
+  status once right after the poll, so Home Assistant shows the position the window moved to
+  without waiting for the next command. A window that is still moving is followed until it stops.
+  The first answer after a restart and a sensor that goes back to no state read nothing. The hub
+  does the same for a linked remote's press: it hears a hint and reads the device (see
+  [Linked remotes and sender events](remotes.md)).
 - **It does not replace Active Issue.** Rain sensor reports the window's opening limit right now;
   Active Issue reports that the last move was ordered by the rain sensor or that a command was
   clamped — see [Diagnostic entities](../diagnostic-entities.md#active-issue).
@@ -213,9 +220,11 @@ The hub learns a cover's state from its own commands and their follow-up polls, 
 updates the device sends by itself, and from another controller's exchanges it overhears, after
 which it reads the device. A change it hears nothing of stays unseen until the next command: a
 whole exchange between the device and another controller can fall into a moment the hub is
-transmitting or listening on another channel, and a window that a rain sensor closes tells nobody.
-With `status_refresh_interval` set, the hub reads the cover's status whenever the cover has
-reported none for that long.
+transmitting or listening on another channel. A window that a rain sensor closes tells nobody
+either, unless [`rain_sensor_poll_interval`](cover.md#polling-for-rain) is set: the hub reads the
+window as soon as that poll sees the rain sensor change. `status_refresh_interval` remains for the
+changes the hub reads nothing of. With `status_refresh_interval` set, the hub reads the cover's
+status whenever the cover has reported none for that long.
 
 ```yaml
 cover:

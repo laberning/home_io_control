@@ -880,6 +880,12 @@ void IOHomeControlComponent::apply_periodic_reading_(const std::string &device_i
     } else {
       clear_reading(*dev, reading);
     }
+    // A limitation that changed may have moved the device without a word to the hub (a window that rain closes).
+    if (decisions::reading_change_reads_status(reading_change_may_move_device(*row), before, now)) {
+      ESP_LOGD(detail::TAG, "Device %s: %s %s -> %s changed the limit: reading its status", device_id.c_str(),
+               row->name, format_reading_value(before).c_str(), format_reading_value(now).c_str());
+      this->queue_request_device_status(device_id);
+    }
   } else if (value.has_value() && reading_logs_unchanged(*row)) {
     ESP_LOGD(detail::TAG, "Device %s: %s %s (unchanged)", device_id.c_str(), row->name,
              format_reading_value(value).c_str());

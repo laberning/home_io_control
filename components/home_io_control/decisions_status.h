@@ -343,6 +343,21 @@ static constexpr uint16_t RAIN_MINIMUM_LIMIT_RAW = POSITION_RAW_PER_PERCENT * RA
   return rain_from_minimum_limit(status.value_raw);
 }
 
+/// @brief Whether a changed reading is a reason to read the device's status.
+/// @details A limitation of the device (rain protection, a lock) can move it by itself, so a change the hub learns
+///          of through a poll may have moved the device without a word to the hub; one status read shows where it
+///          is. The first value after boot (nothing known before) and a drop to unknown say nothing about a change
+///          of the device, so they read nothing. Like a linked remote's press, the reading is a hint: the position
+///          always comes from the device's own status.
+/// @param may_move_device Whether the reading's row is a limitation (reading_change_may_move_device()).
+/// @param before The stored value before the poll.
+/// @param now The value after the poll.
+/// @return True when both values are known and differ, on a reading that can move the device.
+[[nodiscard]] inline bool reading_change_reads_status(bool may_move_device, const std::optional<float> &before,
+                                                      const std::optional<float> &now) {
+  return may_move_device && before.has_value() && now.has_value() && *before != *now;
+}
+
 // === Execution state ===
 
 /// @brief True when a device in this state is moving or about to: waiting for its turn (2), waiting for

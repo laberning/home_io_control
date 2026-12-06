@@ -553,3 +553,24 @@ TEST(Decisions, AnEmptyErrorReplyOrAnotherCommandDoesNotEndAReadingPoll) {
   set_cmd(other, CMD_PRIVATE_RESP, payload, sizeof(payload));
   EXPECT_FALSE(decisions::reading_refusal_ends_poll(other));
 }
+
+// === A changed limitation reading reads the status ===
+
+TEST(Decisions, AChangeBetweenTwoKnownValuesOfALimitationReadsTheStatusInBothDirections) {
+  EXPECT_TRUE(decisions::reading_change_reads_status(true, 0.0F, 1.0F)) << "rain on: the window closes";
+  EXPECT_TRUE(decisions::reading_change_reads_status(true, 1.0F, 0.0F)) << "rain off or an override";
+}
+
+TEST(Decisions, TheFirstValueAfterBootAndADropToUnknownReadNoStatus) {
+  EXPECT_FALSE(decisions::reading_change_reads_status(true, std::nullopt, 1.0F));
+  EXPECT_FALSE(decisions::reading_change_reads_status(true, 1.0F, std::nullopt));
+  EXPECT_FALSE(decisions::reading_change_reads_status(true, std::nullopt, std::nullopt));
+}
+
+TEST(Decisions, AnUnchangedLimitationReadsNoStatus) {
+  EXPECT_FALSE(decisions::reading_change_reads_status(true, 1.0F, 1.0F));
+}
+
+TEST(Decisions, AChangeOfAReadingThatCannotMoveTheDeviceReadsNoStatus) {
+  EXPECT_FALSE(decisions::reading_change_reads_status(false, 20.0F, 30.0F));
+}

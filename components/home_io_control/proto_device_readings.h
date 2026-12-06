@@ -432,6 +432,14 @@ struct DeviceReadingRow {
 /// @return False for a flag reading, true otherwise.
 [[nodiscard]] bool reading_logs_unchanged(const DeviceReadingRow &row);
 
+/// @brief Whether a change of this reading can mean the device moved by itself.
+/// @details True for a reading read from the device's limitation (rain protection today, a wind or other lock
+///          later): a limit that rises or falls can drive the device to a new position without any command from
+///          the hub.
+/// @param row The reading's row.
+/// @return True for a limitation source.
+[[nodiscard]] bool reading_change_may_move_device(const DeviceReadingRow &row);
+
 /// @brief Look up the row of a reading.
 /// @param reading The reading.
 /// @return The row, or nullptr for COUNT or a value outside the enumeration.

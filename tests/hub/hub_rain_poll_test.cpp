@@ -503,3 +503,103 @@ TEST_F(RainPollHub, DispatchRunsTheLimitationRead) {
 
   EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), RAIN);
 }
+
+// ============================================================================
+// A changed limitation reads the status
+// ============================================================================
+
+namespace {
+
+constexpr uint16_t DRY_LIMIT_RAW = 0x0000;
+constexpr uint16_t WET_LIMIT_RAW = 0xC800;  ///< 100 %, the rain lock of a VELUX INTEGRA window
+
+/// A 0x04 status reply of the device: at rest or moving, target and current position raw.
+IoFrame status_reply_of_device(const uint8_t own[3], bool stopped, uint16_t target_raw, uint16_t current_raw) {
+  IoFrame frame{};
+  init_frame(frame, true, false, false, false);
+  set_dst(frame, own);
+  set_src(frame, DEVICE_NODE_ID);
+  const uint8_t payload[8] = {stopped ? test::STATUS_BYTE_AT_REST : test::STATUS_BYTE_MOVING,
+                              0x00,
+                              static_cast<uint8_t>(target_raw >> 8),
+                              static_cast<uint8_t>(target_raw & 0xFF),
+                              static_cast<uint8_t>(current_raw >> 8),
+                              static_cast<uint8_t>(current_raw & 0xFF),
+                              0x00,
+                              0x00};
+  EXPECT_TRUE(set_cmd(frame, CMD_PRIVATE_RESP, payload, sizeof(payload)));
+  return frame;
+}
+
+}  // namespace
+
+TEST_F(RainPollHub, TheFirstRainValueAfterBootQueuesNoStatusRead) {
+  poll_with_reply(WET_LIMIT_RAW);
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), RAIN);
+  EXPECT_TRUE(comp.op_queue_.empty()) << "unknown -> known says nothing about a change of the window";
+}
+
+TEST_F(RainPollHub, RainTurningOnQueuesOneStatusRead) {
+  poll_with_reply(DRY_LIMIT_RAW);
+  ASSERT_TRUE(comp.op_queue_.empty());
+  const test::LogCapture log(true);
+
+  poll_with_reply(WET_LIMIT_RAW);
+
+  ASSERT_EQ(comp.op_queue_.size(), 1u);
+  EXPECT_EQ(comp.op_queue_.front().type, PendingOperationType::REQUEST_STATUS);
+  EXPECT_EQ(comp.op_queue_.front().device_id, DEVICE_ID);
+  size_t reasons = 0;
+  for (const auto &line : log.lines())
+    if (line.level == 'D' && line.text.find("rain 0 -> 1 changed the limit: reading its status") != std::string::npos)
+      reasons++;
+  EXPECT_EQ(reasons, 1u);
+}
+
+TEST_F(RainPollHub, RainTurningOffQueuesOneStatusRead) {
+  poll_with_reply(WET_LIMIT_RAW);
+  poll_with_reply(DRY_LIMIT_RAW);
+
+  ASSERT_EQ(comp.op_queue_.size(), 1u);
+  EXPECT_EQ(comp.op_queue_.front().type, PendingOperationType::REQUEST_STATUS);
+}
+
+TEST_F(RainPollHub, AnUnchangedRainReadingQueuesNoStatusRead) {
+  poll_with_reply(WET_LIMIT_RAW);
+  poll_with_reply(WET_LIMIT_RAW);
+  EXPECT_TRUE(comp.op_queue_.empty());
+}
+
+TEST_F(RainPollHub, ADropToUnknownQueuesNoStatusRead) {
+  poll_with_reply(WET_LIMIT_RAW);
+  for (int miss = 0; miss < 3; miss++)
+    miss_poll_and_retry();
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), NO_VALUE);
+  EXPECT_TRUE(comp.op_queue_.empty());
+}
+
+TEST_F(RainPollHub, AWindowThatRainClosesIsFollowedToItsStopAndShowsClosed) {
+  esphome::test_clock::ManualClock clock;
+  device().position = 50.0F;
+  device().target = 50.0F;
+  poll_with_reply(DRY_LIMIT_RAW);
+  poll_with_reply(WET_LIMIT_RAW);  // the rain poll learns of the lock
+  ASSERT_EQ(comp.op_queue_.size(), 1u);
+
+  // The status read finds the window still closing (target 0 %, now 12.5 %); the follow-up finds it closed.
+  radio.queue_rx(test::make_rx_packet(status_reply_of_device(comp.node_id_, false, 0x0000, 0x1900)));
+  comp.process_pending_operation_();
+  EXPECT_FALSE(device().is_stopped);
+  EXPECT_NEAR(device().position, 12.5F, 0.5F);
+  ASSERT_NE(comp.poll_policy_.get_next_update(DEVICE_ID), 0u) << "a moving answer opens the follow-up";
+
+  radio.queue_rx(test::make_rx_packet(status_reply_of_device(comp.node_id_, true, 0x0000, 0x0000)));
+  // Take the follow-up off the schedule and queue it, as loop() does when it comes due.
+  const auto due = comp.poll_policy_.pop_due_device(comp.poll_policy_.get_next_update(DEVICE_ID) + 1);
+  ASSERT_TRUE(due.has_value());
+  comp.queue_request_device_status(*due);
+  comp.process_pending_operation_();
+
+  EXPECT_TRUE(device().is_stopped);
+  EXPECT_NEAR(device().position, 0.0F, 0.5F);
+}

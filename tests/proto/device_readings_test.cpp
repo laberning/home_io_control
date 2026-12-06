@@ -555,6 +555,15 @@ TEST(DeviceReadings, OnlyAFlagReadingLogsNoUnchangedLine) {
   EXPECT_TRUE(logs(DeviceReading::BATTERY_STATE)) << "a named value";
 }
 
+TEST(DeviceReadings, OnlyALimitationReadingCanMoveTheDeviceWhenItChanges) {
+  for (const DeviceReadingRow &row : device_readings()) {
+    EXPECT_EQ(reading_change_may_move_device(row), std::holds_alternative<LimitationSource>(row.source)) << row.name;
+  }
+  EXPECT_TRUE(reading_change_may_move_device(*find_device_reading(DeviceReading::RAIN)));
+  EXPECT_FALSE(reading_change_may_move_device(*find_device_reading(DeviceReading::SUN_LEVEL)));
+  EXPECT_FALSE(reading_change_may_move_device(*find_device_reading(DeviceReading::BATTERY_LEVEL)));
+}
+
 TEST(DeviceReadings, AReadingsValueKindFollowsItsCodecOrNames) {
   for (const DeviceReadingRow &row : device_readings()) {
     if (row.value_name != nullptr) {

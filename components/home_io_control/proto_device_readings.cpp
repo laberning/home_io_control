@@ -633,6 +633,10 @@ ReadingValueKind reading_value_kind(const DeviceReadingRow &row) {
 
 bool reading_logs_unchanged(const DeviceReadingRow &row) { return reading_value_kind(row) != ReadingValueKind::FLAG; }
 
+bool reading_change_may_move_device(const DeviceReadingRow &row) {
+  return std::holds_alternative<LimitationSource>(row.source);
+}
+
 const DeviceReadingRow *find_device_reading(DeviceReading reading, std::span<const DeviceReadingRow> table) {
   const auto row = std::ranges::find(table, reading, &DeviceReadingRow::reading);
   return row != table.end() ? &*row : nullptr;
