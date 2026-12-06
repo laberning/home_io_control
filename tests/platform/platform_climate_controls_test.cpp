@@ -111,6 +111,13 @@ class WeatherConditionSelect : public IOHomeHeaterSettingSelect {
   void trigger_write(const std::string &option) { this->control(option); }
 };
 
+/// The select of a sensor entry's `heating_mode:` key (an Atlantic boiler).
+class BoilerHeatingModeSelect : public IOHomeHeaterSettingSelect {
+ public:
+  BoilerHeatingModeSelect() { this->set_reading(DeviceReading::BOILER_HEATING_MODE); }
+  void trigger_write(const std::string &option) { this->control(option); }
+};
+
 /// A numeric reading sensor on `reading`.
 class NumberSensor : public IOHomeDeviceReadingSensor {
  public:
@@ -1431,6 +1438,28 @@ TEST(PlatformHeaterSettingSelect, ACodeThatHasNoNameLeavesTheStateAsItWas) {
   hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_CONDITION, 21); });
 
   EXPECT_EQ(select.get_state(), "sun_cloud");
+}
+
+TEST(PlatformHeaterSettingSelect, ABoilerModeTheHubHasNoOptionForShowsOtherAndChoosingOtherSendsNothing) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  BoilerHeatingModeSelect select;
+  select.set_parent(&hub);
+  select.set_device_id("ABC123");
+  select.setup();
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOILER_HEATING_MODE, 2); });
+  EXPECT_EQ(select.get_state(), "eco");
+
+  for (const int mode : {0, 4, 5, 6}) {
+    hub.deliver([mode](IoDevice &r) { test::store_reading(r, DeviceReading::BOILER_HEATING_MODE, mode); });
+    EXPECT_EQ(select.get_state(), "other") << mode;
+  }
+  test::LogCapture log;
+  select.trigger_write("other");
+  EXPECT_TRUE(hub.heater_writes.empty());
+  EXPECT_EQ(log.count('W'), 1u) << "one log line";
+  select.trigger_write("stop");
+  EXPECT_EQ(hub.heater_writes.size(), 1u) << "the named modes are written";
 }
 
 TEST(PlatformHeaterSettingSelect, PublishesWhatIsAlreadyKnownAtSetup) {

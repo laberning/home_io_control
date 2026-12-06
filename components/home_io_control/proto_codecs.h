@@ -493,6 +493,12 @@ struct TransferOpenReply {
 /// @return false unless `f` is a CMD_TRANSFER_OPEN_RESP of exactly TRANSFER_OPEN_RESP_DATA_SIZE bytes.
 bool decode_transfer_open_reply(const IoFrame &f, TransferOpenReply &out);
 
+/// @brief Decode the answer to a write open (CMD_TRANSFER_WRITE_OPEN_RESP): the same `<handle> <status> <length>`
+/// layout as the answer to a read open (issue #281). Status 0 accepts the open and the length is the bytes the device
+/// takes; a device refuses an entry it computes itself with status 4.
+/// @return false unless `f` is a CMD_TRANSFER_WRITE_OPEN_RESP of exactly TRANSFER_OPEN_RESP_DATA_SIZE bytes.
+bool decode_transfer_write_open_reply(const IoFrame &f, TransferOpenReply &out);
+
 /// @brief Number of CMD_UNKNOWN4A_REQ chunks that cover `length` bytes: ceil(length / TRANSFER_BLOCK_SIZE).
 uint16_t transfer_chunk_count(uint16_t length);
 

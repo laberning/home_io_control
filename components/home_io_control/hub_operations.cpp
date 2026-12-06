@@ -877,6 +877,13 @@ void IOHomeControlComponent::apply_periodic_reading_(const std::string &device_i
              format_reading_value(before).c_str(), format_reading_value(now).c_str(), detail_text.c_str());
     if (now.has_value()) {
       store_reading(*dev, reading, *now);
+      // A named reading's value the hub does not offer (a boiler zone in a mode the select shows as "other") is logged
+      // raw, so a report says which one it was.
+      if (row->value_name != nullptr &&
+          (!value_is_bounded_integer(*now, UINT8_MAX) || !named_value_is_writable(*row, static_cast<uint8_t>(*now)))) {
+        ESP_LOGW(detail::TAG, "Device %s: %s reads %s, a value the hub does not write", device_id.c_str(), row->name,
+                 format_reading_value(now).c_str());
+      }
     } else {
       clear_reading(*dev, reading);
     }

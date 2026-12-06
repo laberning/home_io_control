@@ -358,8 +358,18 @@ TEST(ValueCodecsEncode, ABoundedByteStaysInsideTheWriteRangeOfItsForm) {
       << "a form without a range keeps the whole byte";
 }
 
+TEST(ValueCodecsEncode, SignedBigEndianTenthsFollowTheirWriteRange) {
+  const ValueForm target{.codec = ValueCodec::TENTHS_S16_BE, .write_range = ValueRange{5.0F, 35.0F}};
+  EXPECT_EQ(encode(target, 21.5F), (std::vector<uint8_t>{0x00, 0xD7}));
+  EXPECT_EQ(encode(target, 35.0F), (std::vector<uint8_t>{0x01, 0x5E}));
+  EXPECT_TRUE(encode(target, 4.9F).empty());
+  EXPECT_TRUE(encode(target, 35.1F).empty());
+  EXPECT_TRUE(encode(target, NAN).empty());
+  EXPECT_EQ(encode({.codec = ValueCodec::TENTHS_S16_BE}, -1.0F), (std::vector<uint8_t>{0xFF, 0xF6}));
+  EXPECT_TRUE(encode({.codec = ValueCodec::TENTHS_S16_BE}, 3277.0F).empty());
+}
+
 TEST(ValueCodecsEncode, TheReadOnlyFormsEncodeNothing) {
-  EXPECT_TRUE(encode({.codec = ValueCodec::TENTHS_S16_BE}, 58.1F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::THOUSANDTHS_U32_BE}, 1.0F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::ANY_NONZERO}, 1.0F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::ANY_NONZERO}, 0.0F).empty());

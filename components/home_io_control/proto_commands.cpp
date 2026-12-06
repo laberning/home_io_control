@@ -10,9 +10,12 @@
 #include "proto_constants.h"
 #include "proto_crypto.h"
 #include "proto_device_types.h"
+#include "proto_value_codecs.h"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
+#include <span>
 
 namespace esphome {
 namespace home_io_control {
@@ -794,6 +797,50 @@ bool create_transfer_read(IoFrame &f, const uint8_t *own, const uint8_t *dst, ui
   const uint8_t d[TRANSFER_READ_REQ_DATA_SIZE] = {handle, static_cast<uint8_t>(chunk >> 8),
                                                   static_cast<uint8_t>(chunk & 0xFF)};
   return set_cmd(f, CMD_UNKNOWN4A_REQ, d, sizeof(d));
+}
+
+namespace {
+
+/// True when @p entry equals a row of @p allowlist.
+bool transfer_write_allowed(const TransferWriteEntry &entry, std::span<const TransferWriteEntry> allowlist) {
+  return std::ranges::any_of(
+      allowlist, [&entry](const TransferWriteEntry &allowed) { return same_transfer_write_entry(entry, allowed); });
+}
+
+}  // namespace
+
+/// Build the transfer write-open request (see the header for the allowlist and the byte layout).
+bool create_transfer_write_open(IoFrame &f, const uint8_t *own, const uint8_t *dst, const TransferWriteEntry &entry,
+                                bool low_power, std::span<const TransferWriteEntry> allowlist) {
+  if (!transfer_write_allowed(entry, allowlist))
+    return false;
+  init_request(f, own, dst, low_power);
+  // The layout of the read open, with the length of the value to come in the last word instead of zero.
+  const uint8_t d[TRANSFER_OPEN_DATA_SIZE] = {ORIGINATOR_USER_REMOTE,
+                                              entry.object.object_class,
+                                              0x00,
+                                              static_cast<uint8_t>(entry.object.id >> 8),
+                                              static_cast<uint8_t>(entry.object.id & 0xFF),
+                                              static_cast<uint8_t>(entry.offset >> 8),
+                                              static_cast<uint8_t>(entry.offset & 0xFF),
+                                              0x00,
+                                              entry.length};
+  return set_cmd(f, CMD_TRANSFER_WRITE_OPEN, d, sizeof(d));
+}
+
+/// Build the data block of a write (see the header).
+bool create_transfer_write_block(IoFrame &f, const uint8_t *own, const uint8_t *dst, uint8_t handle,
+                                 const TransferWriteEntry &entry, float value, bool low_power,
+                                 std::span<const TransferWriteEntry> allowlist) {
+  if (!transfer_write_allowed(entry, allowlist))
+    return false;
+  static_assert(TRANSFER_WRITE_CHUNK <= UINT8_MAX, "the chunk number is written as a zero high byte and this low byte");
+  uint8_t d[TRANSFER_READ_REQ_DATA_SIZE + TRANSFER_BLOCK_SIZE] = {handle, 0x00, TRANSFER_WRITE_CHUNK};
+  const size_t length = encode_value(entry.form, value, std::span<uint8_t>(d).subspan(TRANSFER_READ_REQ_DATA_SIZE));
+  if (length == 0 || length != entry.length)
+    return false;
+  init_request(f, own, dst, low_power);
+  return set_cmd(f, CMD_UNKNOWN4A_REQ, d, static_cast<uint8_t>(TRANSFER_READ_REQ_DATA_SIZE + length));
 }
 
 /// Build a tilt-aware get-status request (0x03) that returns the extended 16-byte tilt payload.

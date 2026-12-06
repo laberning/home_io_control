@@ -1,0 +1,115 @@
+/// @file heater_controller_transfer_write_test.cpp
+/// @brief HeaterController::write_value() for a row that writes an entry of the device's data object (ADR 0152): the
+/// session's three requests go out through the hub's recorded exchange, a write gives way to foreign traffic, and
+/// the accepted ones are read back (HeaterControllerFixture, MockRadio-scripted answers).
+
+#include "heater_controller.h"
+#include "proto_constants.h"
+#include "proto_device_readings.h"
+
+#include "heater_controller_fixture.h"
+#include "heater_controller_helpers.h"
+
+#include <gtest/gtest.h>
+
+#include <vector>
+
+using namespace esphome::home_io_control;
+using namespace heater_controller_test;
+
+namespace {
+
+/// An Atlantic boiler: a heat pump of subtype 2.
+IoDevice *make_boiler(HeaterControllerFixture &fx) {
+  IoDevice *dev = fx.add_device_of_kind(DeviceType::HEAT_PUMP, 2);
+  EXPECT_NE(dev, nullptr);
+  return dev;
+}
+
+/// The boiler's three answers to an accepted write of an entry of `length` bytes, as the owner captured them.
+void queue_accepting_boiler(HeaterControllerFixture &fx, uint8_t length) {
+  fx.queue_reply(CMD_TRANSFER_WRITE_OPEN_RESP, {0x7C, 0x00, 0x00, length});
+  fx.queue_reply(CMD_UNKNOWN4A_RESP, {0x7C, 0x00, 0x01});
+  fx.queue_reply(CMD_UNKNOWN4A_RESP, {0x7C, 0x00, 0x00});
+}
+
+}  // namespace
+
+TEST(BoilerWrite, AnAcceptedHeatingModeIsSentAsTheCapturedThreeRequestsAndReadBack) {
+  HeaterControllerFixture fx;
+  make_boiler(fx);
+  queue_accepting_boiler(fx, 1);
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::BOILER_HEATING_MODE, 1.0F),
+            HeaterWriteStepResult::ACCEPTED);
+  ASSERT_EQ(fx.transfer_requests.size(), 3u);
+  EXPECT_EQ(fx.transfer_requests[0],
+            (std::vector<uint8_t>{CMD_TRANSFER_WRITE_OPEN, 0x01, 0x0C, 0x00, 0x10, 0x01, 0x00, 0x2F, 0x00, 0x01}));
+  EXPECT_EQ(fx.transfer_requests[1], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x01, 0x01}));
+  EXPECT_EQ(fx.transfer_requests[2], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x00}));
+  // The mode itself, then the target that now follows it.
+  EXPECT_EQ(fx.data_object_reads,
+            (std::vector<DeviceReading>{DeviceReading::BOILER_HEATING_MODE, DeviceReading::BOILER_HEATING_TARGET}));
+}
+
+TEST(BoilerWrite, AHotWaterTargetNamesTheTargetInForceForTheReadBack) {
+  HeaterControllerFixture fx;
+  make_boiler(fx);
+  queue_accepting_boiler(fx, 1);
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::BOILER_HOT_WATER_ECO_TARGET, 55.0F),
+            HeaterWriteStepResult::ACCEPTED);
+  ASSERT_EQ(fx.transfer_requests.size(), 3u);
+  EXPECT_EQ(fx.transfer_requests[1], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x01, 55}));
+  EXPECT_EQ(fx.data_object_reads, (std::vector<DeviceReading>{DeviceReading::BOILER_HOT_WATER_ECO_TARGET,
+                                                              DeviceReading::BOILER_HOT_WATER_TARGET}));
+}
+
+TEST(BoilerWrite, ATargetOutsideItsRangeIsRefusedBeforeAnythingIsSent) {
+  HeaterControllerFixture fx;
+  make_boiler(fx);
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::BOILER_COMFORT_TARGET, 35.5F),
+            HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::BOILER_HOT_WATER_COMFORT_TARGET, 29.0F),
+            HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::BOILER_HEATING_MODE, 4.0F),
+            HeaterWriteStepResult::NOT_SENT)
+      << "a mode the hub does not name is not written";
+  EXPECT_TRUE(fx.transfer_requests.empty());
+}
+
+TEST(BoilerWrite, AnotherControllersTrafficOrAnOpenReadHoldsTheWriteBack) {
+  HeaterControllerFixture fx;
+  make_boiler(fx);
+  fx.transfer_in_use = true;
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::BOILER_HEATING_MODE, 2.0F),
+            HeaterWriteStepResult::NOT_SENT);
+  EXPECT_TRUE(fx.transfer_requests.empty());
+  EXPECT_TRUE(fx.data_object_reads.empty());
+}
+
+TEST(BoilerWrite, ADeviceTheYamlDoesNotDeclareAsABoilerIsNotWritten) {
+  HeaterControllerFixture fx;
+  fx.add_device_of_kind(DeviceType::HEAT_PUMP, 1);  // an Atlantic heat pump has no boiler settings
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::BOILER_HEATING_MODE, 2.0F),
+            HeaterWriteStepResult::NOT_SENT);
+  EXPECT_EQ(fx.controller.write_value("NOSUCH", DeviceReading::BOILER_HEATING_MODE, 2.0F),
+            HeaterWriteStepResult::NOT_SENT);
+  EXPECT_TRUE(fx.transfer_requests.empty());
+}
+
+TEST(BoilerWrite, ABoilerThatDeclinesTheOpenIsNotWrittenAndNothingIsReadBack) {
+  HeaterControllerFixture fx;
+  make_boiler(fx);
+  fx.queue_reply(CMD_TRANSFER_WRITE_OPEN_RESP, {0x00, 0x04, 0x00, 0x00});
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::BOILER_HEATING_MODE, 2.0F),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+  EXPECT_EQ(fx.transfer_requests.size(), 1u) << "no block follows a declined open";
+  EXPECT_TRUE(fx.data_object_reads.empty());
+}
+
+TEST(BoilerWrite, ASilentBoilerIsNotAcknowledged) {
+  HeaterControllerFixture fx;
+  make_boiler(fx);
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::BOILER_ECO_TARGET, 17.5F),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+  EXPECT_TRUE(fx.data_object_reads.empty());
+}

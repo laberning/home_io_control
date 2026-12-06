@@ -315,16 +315,37 @@ TEST(DeviceValueWrite, ARowWithoutAWriteSideIsRefused) {
   EXPECT_EQ(plan_value_write(heater(), *energy, 1.0F).refusal, ValueWriteRefusal::NO_WRITE_SIDE);
 }
 
+TEST(DeviceValueWrite, ABoilerSettingIsPlannedAsAnEntryOfTheDataObjectOrRefusedByItsRange) {
+  const DeviceReadingRow *comfort = find_device_reading(DeviceReading::BOILER_COMFORT_TARGET);
+  ASSERT_NE(comfort, nullptr);
+  const ValueWritePlan plan = plan_value_write(IoDevice{}, *comfort, 21.5F);
+  ASSERT_EQ(plan.refusal, ValueWriteRefusal::NONE);
+  EXPECT_FALSE(plan.is_execute()) << "a data-object write is neither an execute nor a register write";
+  ASSERT_TRUE(plan.transfer_entry.has_value());
+  EXPECT_EQ(plan.transfer_entry->offset, 0x0089);
+  EXPECT_FLOAT_EQ(plan.transfer_value, 21.5F);
+  EXPECT_EQ(plan_value_write(IoDevice{}, *comfort, 35.5F).refusal, ValueWriteRefusal::OUT_OF_RANGE);
+  EXPECT_EQ(plan_value_write(IoDevice{}, *comfort, 4.5F).refusal, ValueWriteRefusal::OUT_OF_RANGE);
+  EXPECT_NE(plan_value_write(IoDevice{}, *comfort, NAN).refusal, ValueWriteRefusal::NONE);
+  const std::optional<ValueRange> range = value_write_range(*comfort);
+  ASSERT_TRUE(range.has_value());
+  EXPECT_EQ(range->min, 5.0F);
+  EXPECT_EQ(range->max, 35.0F);
+}
+
 TEST(DeviceValueWrite, OnlyTheRowsThatSayHowAreWritable) {
   for (const DeviceReadingRow &row : device_readings()) {
     if (!row.write)
       continue;
-    EXPECT_TRUE(row.reading == DeviceReading::HOT_WATER_MODE || row.reading == DeviceReading::HOT_WATER_TARGET ||
-                row.reading == DeviceReading::HOT_WATER_BOOST || row.reading == DeviceReading::HOT_WATER_AWAY ||
-                row.reading == DeviceReading::BOOST_DURATION || row.reading == DeviceReading::DRYING_DURATION ||
-                row.reading == DeviceReading::WEATHER_CONDITION ||
-                row.reading == DeviceReading::WEATHER_MIN_TEMPERATURE ||
-                row.reading == DeviceReading::WEATHER_MAX_TEMPERATURE)
+    EXPECT_TRUE(
+        row.reading == DeviceReading::HOT_WATER_MODE || row.reading == DeviceReading::HOT_WATER_TARGET ||
+        row.reading == DeviceReading::HOT_WATER_BOOST || row.reading == DeviceReading::HOT_WATER_AWAY ||
+        row.reading == DeviceReading::BOOST_DURATION || row.reading == DeviceReading::DRYING_DURATION ||
+        row.reading == DeviceReading::WEATHER_CONDITION || row.reading == DeviceReading::WEATHER_MIN_TEMPERATURE ||
+        row.reading == DeviceReading::WEATHER_MAX_TEMPERATURE || row.reading == DeviceReading::BOILER_COMFORT_TARGET ||
+        row.reading == DeviceReading::BOILER_ECO_TARGET || row.reading == DeviceReading::BOILER_HEATING_MODE ||
+        row.reading == DeviceReading::BOILER_HOT_WATER_COMFORT_TARGET ||
+        row.reading == DeviceReading::BOILER_HOT_WATER_ECO_TARGET)
         << row.name << ": a write side is a deliberate addition";
   }
 }

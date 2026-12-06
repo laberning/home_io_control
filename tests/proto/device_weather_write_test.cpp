@@ -169,6 +169,7 @@ TEST(WeatherWritePlan, ACodeTheRowDoesNotNameIsRefusedAsUnnamed) {
   // rule has taken it. Pinned on a copy of the row whose names stop below 10.
   DeviceReadingRow narrowed = row_of(DeviceReading::WEATHER_CONDITION);
   narrowed.value_name = [](uint8_t code) -> const char * { return code < 10 ? "named" : nullptr; };
+  narrowed.value_for_name = nullptr;  // the test's own name is one the real row cannot write back
   const IoDevice dev = towel_dryer();
 
   EXPECT_EQ(plan_value_write(dev, narrowed, 9.0F).refusal, ValueWriteRefusal::NONE);

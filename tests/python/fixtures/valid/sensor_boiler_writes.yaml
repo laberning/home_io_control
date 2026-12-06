@@ -1,0 +1,24 @@
+# expect: valid
+# An Atlantic boiler declared by a sensor-only entry, with the entities that write its heating mode and its targets.
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+sensor:
+  - platform: home_io_control
+    name: "Boiler"
+    io_device_id: "C4D038"
+    io_device_type: heat_pump
+    io_subtype: 2
+    comfort_target:
+      name: "Boiler comfort target"
+    comfort_target_setting:
+      name: "Boiler comfort target setting"
+    eco_target_setting:
+      name: "Boiler eco target setting"
+    heating_mode:
+      name: "Boiler heating mode"
+    hot_water_comfort_target:
+      name: "Boiler hot water comfort target"
+    hot_water_eco_target:
+      name: "Boiler hot water eco target"

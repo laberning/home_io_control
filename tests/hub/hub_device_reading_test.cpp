@@ -12,11 +12,14 @@
 
 #include "esphome/core/application.h"
 
+#include "log_capture.h"
 #include "stubs/radio_test_common.h"
 #include "test_helpers.h"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <optional>
 #include <vector>
 
 using namespace esphome::home_io_control;
@@ -422,6 +425,40 @@ TEST(HubDeviceReading, ARoutineReadCutOffByAnotherControllerCountsNothingAndIsRe
   EXPECT_EQ(rig.comp.device_reading_poll_policy_.get_failures(rig.key()), 0u);
   EXPECT_LE(rig.comp.device_reading_poll_policy_.get_next_poll(rig.key()) - esphome::millis(),
             PERIODIC_POLL_MISS_RETRY_MS);
+}
+
+TEST(HubDeviceReading, ABoilerModeTheHubDoesNotWriteIsLoggedRawOnceWhenItIsRead) {
+  // The production rows: an Atlantic boiler (a heat pump of subtype 2) and its zone's heating mode.
+  esphome::test_clock::ManualClock clock{200000};
+  TestableHubComponent comp;
+  MockRadio radio;
+  comp.radio_ = &radio;
+  comp.initialized_ = true;
+  DeviceConfig cfg;
+  cfg.type = DeviceType::HEAT_PUMP;
+  cfg.subtype = 2;
+  comp.add_device(DEVICE_ID, cfg);
+  const auto read_mode = [&comp](uint8_t mode) {
+    comp.apply_device_reading_answer_(DEVICE_ID, DeviceReading::BOILER_HEATING_MODE, TransferOutcome::READ,
+                                      {0x80, mode});
+  };
+  const auto raw_lines = [](const test::LogCapture &log) {
+    return std::ranges::count_if(log.lines(), [](const test::LogCapture::Line &line) {
+      return line.level == 'W' && line.text.find("boiler_heating_mode reads 5") != std::string::npos;
+    });
+  };
+
+  test::LogCapture log(true);
+  read_mode(2);  // eco: an option the select writes
+  EXPECT_EQ(log.count('W'), 0u);
+  read_mode(5);  // auto: shown as "other"
+  EXPECT_EQ(raw_lines(log), 1) << "the raw value is logged";
+  read_mode(5);
+  EXPECT_EQ(raw_lines(log), 1) << "once, not at every read";
+  const std::optional<float> stored = reading_value(*comp.get_device(DEVICE_ID), DeviceReading::BOILER_HEATING_MODE);
+  ASSERT_TRUE(stored.has_value());
+  EXPECT_FLOAT_EQ(*stored, 5.0F) << "the value is kept, so the select shows it as other";
+  esphome::test_scheduler::clear();
 }
 
 // === A device kind with no status read ===

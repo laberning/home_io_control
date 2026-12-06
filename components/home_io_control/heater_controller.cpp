@@ -24,7 +24,10 @@
 #include "proto_private_registers.h"
 #include "proto_timing.h"
 #include "status_poll_policy.h"
+#include "transfer_write_session.h"
 
+#include "esphome/core/application.h"
+#include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
 #include <algorithm>
@@ -918,6 +921,8 @@ HeaterWriteStepResult HeaterController::write_value(const std::string &device_id
              name, static_cast<double>(value));
     return HeaterWriteStepResult::NOT_SENT;
   }
+  if (plan.transfer_entry)
+    return this->write_transfer_entry_(device_id, *row, plan);
   // Only FP16 has a frame builder; a row that names another parameter is a table fault, refused before the
   // before-write so nothing of it goes out.
   if (plan.functional_parameter && *plan.functional_parameter != DHW_FP_OPERATING_MODE) {
@@ -948,6 +953,56 @@ HeaterWriteStepResult HeaterController::write_value(const std::string &device_id
   this->read_back_(device_id, *row);
   this->read_back_changes_(device_id, *row);
   return HeaterWriteStepResult::ACCEPTED;
+}
+
+HeaterWriteStepResult HeaterController::write_transfer_entry_(const std::string &device_id, const DeviceReadingRow &row,
+                                                              const ValueWritePlan &plan) {
+  const IoDevice *dev = this->registry_.get(device_id);
+  if (dev == nullptr || !plan.transfer_entry || !this->hub_.transfer_exchange) {
+    ESP_LOGW(detail::TAG, "%s not written: device %s is not known to the hub, or the hub has no data transport",
+             row.name, device_id.c_str());
+    return HeaterWriteStepResult::NOT_SENT;
+  }
+  // A device serves one transfer at a time: a write opened beside a gateway's session or the hub's own read would cut
+  // it, so it is refused and the user tries again (ADR 0152).
+  if (this->hub_.transfer_device_in_use && this->hub_.transfer_device_in_use(device_id)) {
+    ESP_LOGW(detail::TAG,
+             "Device %s: %s %g not sent: another controller is using the data transport, or a read of it is open",
+             device_id.c_str(), row.name, static_cast<double>(plan.transfer_value));
+    return HeaterWriteStepResult::NOT_SENT;
+  }
+  ESP_LOGI(detail::TAG, "Device %s: writing %s %g", device_id.c_str(), row.name,
+           static_cast<double>(plan.transfer_value));
+  TransferWriteSession session(*plan.transfer_entry, plan.transfer_value);
+  IoFrame request;
+  IoFrame reply;
+  bool first_request = true;
+  while (session.next_request(this->node_id_, dev->node_id, dev->low_power, request)) {
+    // Every request after the first waits the transfer gap after the device's last answer; a blocking sequence, as a
+    // register write's is.
+    if (!first_request) {
+      App.feed_wdt();
+      delay(TRANSFER_STEP_GAP_MS);
+    }
+    first_request = false;
+    const RecordedAnswer answer = this->hub_.transfer_exchange(device_id, request, reply);
+    session.on_answer(answer == RecordedAnswer::REPLY ? &reply : nullptr);
+  }
+  const TransferWriteOutcome outcome = session.outcome();
+  if (outcome == TransferWriteOutcome::WRITTEN) {
+    this->read_back_(device_id, row);
+    this->read_back_changes_(device_id, row);
+    return HeaterWriteStepResult::ACCEPTED;
+  }
+  if (outcome == TransferWriteOutcome::REFUSED) {
+    // The plan took the value, so this is a table fault: nothing was sent.
+    ESP_LOGE(detail::TAG, "Device %s: %s refused by the write table, so nothing was sent", device_id.c_str(), row.name);
+    return HeaterWriteStepResult::NOT_SENT;
+  }
+  ESP_LOGW(detail::TAG, "Device %s: %s %g was not written (%s, status %u)", device_id.c_str(), row.name,
+           static_cast<double>(plan.transfer_value), transfer_write_outcome_name(outcome),
+           static_cast<unsigned>(session.open().status));
+  return HeaterWriteStepResult::NOT_ACKNOWLEDGED;
 }
 
 void HeaterController::write_before_target_(const std::string &device_id, const FixedRegisterWrite &before,
@@ -987,6 +1042,9 @@ void HeaterController::read_back_(const std::string &device_id, const DeviceRead
     this->read_dhw_reading(device_id, source->fn, EXCHANGE_RETRY_COUNT, ReadJudging::READ_BACK);
   } else if (reading_is_from_status_reply(row)) {
     this->read_dhw_status(device_id, EXCHANGE_RETRY_COUNT);
+  } else if (std::holds_alternative<DataObjectSource>(row.source) && this->hub_.read_data_object) {
+    // Queued, not run here: the transfer reader walks the read between loop passes and the entity shows its answer.
+    this->hub_.read_data_object(device_id, row.reading);
   }
 }
 

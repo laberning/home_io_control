@@ -4,21 +4,25 @@
 A gas boiler sold by Atlantic, with a heating zone and instantaneous hot water, that a TaHoma Switch
 and a Navilink room thermostat drive over io-homecontrol (node type `0x16`, subtype 2). The hub
 reads the temperature of its zone, the target that zone is heating to, the comfort and eco targets
-it is set to and the temperature it heats hot water to. It writes nothing to the boiler: no target,
-no mode. One Atlantic Naia with one zone in use is confirmed on an SX1276 board
-([issue #281](https://github.com/laberning/home_io_control/issues/281)).
+it is set to and the temperature it heats hot water to, and it sets the heating mode, the comfort and eco
+targets and the two hot-water targets from Home Assistant. One Atlantic Naia with one zone in use is
+confirmed on an SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/281)); the
+writes are experimental until a write from the hub has been confirmed on hardware.
 
 ## What works
 
 | Capability | Status |
 |---|---|
 | Zone temperature | ✅ Read as 18.4 °C, the entry the room thermostat publishes its ambient temperature into |
-| Heating target | ✅ Read as the target of the period the appliance's schedule is in, 17.0 °C in eco, 20.0 in comfort and 0.0 when heating is stopped |
+| Heating target | ✅ Read as the target of the period the appliance's schedule is in, 17.0 °C in eco and 20.0 in comfort. While heating is stopped the boiler reports 0.0, which shows as no value |
 | Comfort and eco targets | ✅ Read as 20.0 and 17.0 °C, the two values the installation is set to |
 | Hot-water target | ✅ Read as 65 °C, the value the vendor app reports. `0x0104` is the target in force and refuses a write; the comfort and eco settings behind it are `0x0101` and `0x0102` |
 | Reading alongside a TaHoma | ✅ The hub waits while the TaHoma or the room thermostat uses the boiler's data transport |
-| Modes, derogation, gas counters | ❌ Not offered: entries that decode but are not readings yet |
-| Targets, modes, on/off | ❌ Not written: the boiler takes writes, which this component does not send |
+| Hot-water mode, derogation, gas counters | ❌ Not offered: entries that decode but are not readings yet |
+| Heating mode | 🧪 Experimental: a select of comfort, eco, scheduling and stop, written to the first zone. The owner of the boiler wrote the mode from the hub's own node id and read it back; the hub's own write and its read of the mode entry are not confirmed yet |
+| Comfort and eco targets | 🧪 Experimental: numbers from 5.0 to 35.0 °C in steps of 0.5, written to the first zone |
+| Hot-water comfort and eco targets | 🧪 Experimental: numbers from 30 to 65 °C in whole degrees. Their read form is the one the owner reported (`80 41` is 65 °C); the hub's read of them is not confirmed yet |
+| Zone 2 and up, on/off, derogation | ❌ Not written |
 
 ## Declaring it
 
@@ -45,11 +49,63 @@ sensor:
       name: "Boiler hot water target"
 ```
 
-The zone temperature and the heating target are read every 10 minutes, the three targets the boiler
-is set to once an hour, unless the entry sets `update_interval` (at least 5 minutes), which then
-applies to all five. A read opens the entry, reads one block and closes it, about 2 seconds of radio
-traffic. The boiler is never sent a status read. After repeated missed reads the zone temperature and
-the heating target show no value rather than an old one; the three targets keep their last value.
+## Setting the mode and the targets
+
+Five more keys of the same entry build the entities that write the boiler. Each shows what the boiler
+last reported for its entry, so it appears next to the sensor that shows the same value and can be used
+without it:
+
+| Key | Entity | Writes |
+|---|---|---|
+| `heating_mode` | select: `comfort`, `eco`, `scheduling`, `stop`, and `other` that is shown only | The heating mode of the first zone |
+| `comfort_target_setting` | number, 5.0 to 35.0 °C, step 0.5 | The comfort target |
+| `eco_target_setting` | number, 5.0 to 35.0 °C, step 0.5 | The eco target |
+| `hot_water_comfort_target` | number, 30 to 65 °C | The temperature hot water is heated to in comfort |
+| `hot_water_eco_target` | number, 30 to 65 °C | The temperature hot water is heated to in eco |
+
+```yaml
+sensor:
+  - platform: home_io_control
+    name: "Boiler"
+    io_device_id: "ABC123"
+    io_device_type: heat_pump
+    io_subtype: 2
+    heating_mode:
+      name: "Boiler heating mode"
+    comfort_target_setting:
+      name: "Boiler comfort target setting"
+    hot_water_comfort_target:
+      name: "Boiler hot water comfort target"
+```
+
+A write is a short data-transport session: an open of the entry (command `0x48`), one block that
+carries the value, and a close, about 2 seconds of radio traffic. The boiler asks for no
+authentication, so the declaration in YAML is the only guard: the hub writes only to a device you
+declare. The hub checks the range before it sends anything, so a value outside it is refused and never
+clamped; the boiler itself ignores such a value without an error. After a write the hub reads the entry
+back, and the entity shows what the boiler answered, so it stays on the old value when the boiler did
+not take the write.
+
+A write waits for the boiler's data transport. It is not sent, with one log line, while the TaHoma or
+the room thermostat used the transport in the last 15 seconds or while the hub reads the boiler; try
+again a moment later. A heating mode the hub has no option for (a manual or external-scheduling mode, for
+instance) shows as `other` in the select, and the log names the value. Choosing `other` writes nothing
+and is refused with one log line. The hot-water target in force
+(`hot_water_target`) cannot be written: the boiler refuses a write of it, so the comfort and eco
+targets behind it are the settings.
+
+The captured write of the mode is `48 01 0C 00 10 01 00 2F 00 01`, answered `49 7C 00 00 01`; then
+`4A 7C 00 01 01` for comfort, answered `4B 7C 00 01`; then `4A 7C 00 00`, answered `4B 7C 00 00`.
+The value goes without the marker byte a read answers with, as one byte for the mode and the hot-water
+targets and as two bytes of signed tenths, high byte first, for the comfort and eco targets. A zone
+`n` keeps its entries `n - 1` places after the first zone's; the hub writes the first zone only.
+
+The zone temperature, the heating target and the heating mode are read every 10 minutes, the comfort
+and eco targets and the three hot-water targets once an hour, unless the entry sets `update_interval` (at least 5
+minutes), which then applies to every reading of the entry. A read opens the entry, reads one block
+and closes it, about 2 seconds of radio traffic. The boiler is never sent a status read. After
+repeated missed reads the zone temperature and the heating target show no value rather than an old
+one; the mode and the targets keep their last value.
 
 ## How a reading is read
 
@@ -57,7 +113,10 @@ The boiler keeps its values in the same data object a heat pump does, and the hu
 way a TaHoma does: an open of object `0x1001` in class `0x0C` at the entry's offset, which the boiler
 answers empty, then the same open of object `0x1002`, which gives the entry. The answer is a marker
 byte `80` and then the value: signed tenths of a degree for the four heating temperatures
-(`80 00 B8` is 18.4 °C), one whole degree for the hot-water target (`80 41` is 65 °C).
+(`80 00 B8` is 18.4 °C), one whole degree for the hot-water target (`80 41` is 65 °C). The heating
+mode and the two hot-water settings are read in the same marker-and-byte form; that form rests on the
+owner's reports in issue #281 (`80 41` and `80 37` for the two hot-water settings), not yet on a
+captured read.
 
 An offset of this appliance holds either a table of up to 16 entries, one per zone, or one entry of
 the table before it. The 33 bytes of `0x0189` are the zone temperature table and the 3 bytes of
@@ -70,9 +129,12 @@ nothing for a temperature, and entries 3 to 16 read absent:
 
 | Reading | Offset | Table |
 |---|---|---|
+| Heating mode | `0x002F` | `0x002E` |
 | Comfort target | `0x0089` | `0x0088` |
 | Eco target | `0x009A` | `0x0099` |
 | Heating target | `0x00F1` | `0x00F0` |
+| Hot-water comfort target | `0x0101` | none: it is not per zone |
+| Hot-water eco target | `0x0102` | none: it is not per zone |
 | Hot-water target | `0x0104` | none: it is not per zone |
 | Zone temperature | `0x018A` | `0x0189` |
 
@@ -83,7 +145,7 @@ read within 400 ms of its prepare open answers a length of `0xFFFF`, which the 6
 transfer's requests already avoids. The reads are in the corpus as
 `tests/corpus/captures/probe/atlantic_naia_probe_read_object_readings_sx1276.yaml`.
 
-The [`read_object` probe](../diagnostic-probes.md#reading-a-device-object) reads the five offsets
+The [`read_object` probe](../diagnostic-probes.md#reading-a-device-object) reads the offsets
 above at index `31`. Index `30` reads the offsets this appliance shares with the heat pump, up to
 one block (18 bytes), among them the heating mode table (`0x002E`), the heating profile table
 (`0x0062`), the hot-water mode (`0x005C`), heating and hot water on/off (`0x01BB`, `0x01DD`) and the

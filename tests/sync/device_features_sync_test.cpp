@@ -537,7 +537,12 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
       continue;
     }
     EXPECT_TRUE(row.feature.has_value()) << name << ": the key needs a capability to be valid on";
-    EXPECT_EQ(test::quoted_strings_of(field_text(entry, "platform")), std::vector<std::string>{"climate"}) << name;
+    // A data object's setting is the `sensor:` platform's (an Atlantic boiler has no climate entity); the rest are
+    // the climate platform's.
+    const std::vector<std::string> platform = test::quoted_strings_of(field_text(entry, "platform"));
+    EXPECT_EQ(platform,
+              std::vector<std::string>{std::holds_alternative<DataObjectSource>(row.source) ? "sensor" : "climate"})
+        << name;
     // A reading that only its setting entity shows has no key of its own ("key": None); one that has a key keeps the
     // two apart.
     const std::vector<std::string> shown_key = test::quoted_strings_of(field_text(entry, "key"));
@@ -565,16 +570,26 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
       EXPECT_EQ(field_text(entry, "setting_min"), "") << name << ": a select has no range";
       ASSERT_NE(row.value_name, nullptr) << name;
       ASSERT_NE(row.value_for_name, nullptr) << name << ": a select needs the value a name writes";
+      // The names of the row in the order of their values; the ones it reads but does not write (a state the select
+      // shows, such as a boiler's "other") come last, as the mirror lists them.
+      const std::vector<std::string> read_only =
+          test::quoted_strings_of(field_text(entry, "setting_read_only_options"));
       std::vector<std::string> names;
       for (unsigned value = 0; value <= UINT8_MAX; value++) {
         const char *named = row.value_name(static_cast<uint8_t>(value));
         if (named != nullptr && std::ranges::find(names, std::string(named)) == names.end())
           names.emplace_back(named);
       }
+      std::ranges::stable_partition(
+          names, [&](const std::string &n) { return std::ranges::find(read_only, n) == read_only.end(); });
       EXPECT_EQ(test::quoted_strings_of(field_text(entry, "setting_options")), names)
           << name << ": the options are the names of the row, in the order of their values";
       for (const std::string &option : names) {
         const std::optional<uint8_t> written = row.value_for_name(option);
+        if (std::ranges::find(read_only, option) != read_only.end()) {
+          EXPECT_FALSE(written.has_value()) << name << ": " << option << " is shown, never written";
+          continue;
+        }
         ASSERT_TRUE(written.has_value()) << name << ": " << option << " writes nothing";
         ASSERT_NE(row.value_name(*written), nullptr) << name << ": " << option;
         EXPECT_EQ(std::string(row.value_name(*written)), option) << name << ": the value an option writes has its name";
@@ -596,8 +611,9 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
       EXPECT_FALSE(heating_write_accepts(*fn, 2.0F)) << name << ": a switch writes 0 or 1";
     }
   }
-  EXPECT_EQ(numbers, 4u) << "the boost and the drying duration and the weather forecast's two temperatures";
-  EXPECT_EQ(selects, 1u) << "the icon of a towel dryer's weather display";
+  EXPECT_EQ(numbers, 8u) << "a towel dryer's two durations and its forecast's two temperatures, and an Atlantic "
+                            "boiler's four targets";
+  EXPECT_EQ(selects, 2u) << "the icon of a towel dryer's weather display and the heating mode of an Atlantic boiler";
   EXPECT_EQ(switches, 1u) << "the central-heating mode of a towel dryer";
 }
 

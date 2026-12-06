@@ -108,6 +108,31 @@ TEST(DeviceReadings, TheHeatPumpOutdoorTemperatureRowReadsItsEntryAndDropsAStale
   EXPECT_FALSE(decode_data_object_reading(*source, std::vector<uint8_t>{0x81, 0xFF, 0xFF})) << "no value";
 }
 
+TEST(DeviceReadings, ABoilerHeatingTargetOfZeroIsNoTargetAndTheBoilerSettingsReadTheirMarkedBytes) {
+  const DeviceReadingRow *target = find_device_reading(DeviceReading::BOILER_HEATING_TARGET);
+  ASSERT_NE(target, nullptr);
+  const auto &source = std::get<DataObjectSource>(target->source);
+  EXPECT_FLOAT_EQ(*decode_data_object_reading(source, std::vector<uint8_t>{0x80, 0x00, 0xD7}), 21.5F);
+  EXPECT_FALSE(decode_data_object_reading(source, std::vector<uint8_t>{0x80, 0x00, 0x00})) << "stopped heating";
+  EXPECT_FALSE(decode_data_object_reading(source, std::vector<uint8_t>{0x80, 0x01, 0x5F})) << "above 35 degrees";
+  // The owner's reads: `80 02` is eco in the mode, `80 41` is 65 and `80 37` is 55 in the hot-water targets.
+  const auto read = [](DeviceReading reading, uint8_t value) {
+    const DeviceReadingRow *row = find_device_reading(reading);
+    return decode_data_object_reading(std::get<DataObjectSource>(row->source), std::vector<uint8_t>{0x80, value});
+  };
+  EXPECT_EQ(read(DeviceReading::BOILER_HEATING_MODE, 0x02), 2.0F);
+  EXPECT_EQ(read(DeviceReading::BOILER_HOT_WATER_COMFORT_TARGET, 0x41), 65.0F);
+  EXPECT_EQ(read(DeviceReading::BOILER_HOT_WATER_ECO_TARGET, 0x37), 55.0F);
+  EXPECT_STREQ(find_device_reading(DeviceReading::BOILER_HEATING_MODE)->value_name(2), "eco");
+  const DeviceReadingRow &mode = *find_device_reading(DeviceReading::BOILER_HEATING_MODE);
+  for (const uint8_t unnamed : {0, 4, 5, 6})
+    EXPECT_STREQ(mode.value_name(unnamed), "other") << int{unnamed};
+  EXPECT_FALSE(mode.value_for_name("other").has_value()) << "shown, never written";
+  EXPECT_FALSE(named_value_is_writable(mode, 4));
+  EXPECT_EQ(plan_value_write(IoDevice{}, mode, 4.0F).refusal, ValueWriteRefusal::UNNAMED);
+  EXPECT_EQ(plan_value_write(IoDevice{}, mode, 7.0F).refusal, ValueWriteRefusal::NONE);
+}
+
 TEST(DeviceReadings, AnAnyNonZeroSliceTheDataCutsOffIsNoValue) {
   // The any-non-zero form would decode the one byte that is there as a value; a cut-off slice is not read at all.
   constexpr DataObjectSource TWO_BYTE_FLAG{
@@ -622,10 +647,13 @@ TEST(DeviceReadings, OnlyTheHeatingLevelTheWaterHeaterModeTheBatteryStateAndTheW
   for (const DeviceReadingRow &row : device_readings()) {
     EXPECT_EQ(row.value_name != nullptr,
               row.reading == DeviceReading::HEATING_LEVEL || row.reading == DeviceReading::HOT_WATER_MODE ||
-                  row.reading == DeviceReading::BATTERY_STATE || row.reading == DeviceReading::WEATHER_CONDITION)
+                  row.reading == DeviceReading::BATTERY_STATE || row.reading == DeviceReading::WEATHER_CONDITION ||
+                  row.reading == DeviceReading::BOILER_HEATING_MODE)
         << row.name;
     // The name of a value is written by name only where an entity asks for it: the weather icon is the one.
-    EXPECT_EQ(row.value_for_name != nullptr, row.reading == DeviceReading::WEATHER_CONDITION) << row.name;
+    EXPECT_EQ(row.value_for_name != nullptr,
+              row.reading == DeviceReading::WEATHER_CONDITION || row.reading == DeviceReading::BOILER_HEATING_MODE)
+        << row.name;
   }
   const DeviceReadingRow *battery = find_device_reading(DeviceReading::BATTERY_STATE);
   ASSERT_NE(battery, nullptr);

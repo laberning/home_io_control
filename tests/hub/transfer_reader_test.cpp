@@ -308,6 +308,19 @@ TEST(TransferReader, AReadWaitsForTheQuietTimeAfterAnotherControllersTransferToT
   EXPECT_GE(rig.sent[0].at_ms, 100000u + TRANSFER_FOREIGN_QUIET_MS);
 }
 
+TEST(TransferReader, ADeviceIsInUseForAWriteWhileAnotherControllerHasJustUsedItOrAReadIsOpen) {
+  Rig rig;
+  EXPECT_FALSE(rig.reader.device_in_use("ABC123"));
+  rig.foreign_request_to("ABC123");
+  EXPECT_TRUE(rig.reader.device_in_use("ABC123"));
+  EXPECT_FALSE(rig.reader.device_in_use("DEF456")) << "another device is free";
+  rig.run_for(TRANSFER_FOREIGN_QUIET_MS + 1000);
+  EXPECT_FALSE(rig.reader.device_in_use("ABC123")) << "the quiet time has passed";
+  rig.read("ABC123", 0);
+  rig.run_for(100);
+  EXPECT_TRUE(rig.reader.device_in_use("ABC123")) << "the hub's own read is open";
+}
+
 TEST(TransferReader, AnotherControllersTrafficToADifferentDeviceIsNoReasonToWait) {
   Rig rig;
   rig.foreign_request_to("DEF456");

@@ -755,8 +755,8 @@ bool create_unsubscribe_event(IoFrame &f, const uint8_t *own, const uint8_t *dst
 /// `<ORIGINATOR_SAAC> <class> 00 <id hi> <id lo> <offset hi> <offset lo> 00 00`, the form Somfy controllers use to
 /// read a whole object (offset 0); Somfy actuators answered it for class-0 objects (issue #156). Only a class, id and
 /// offset that a row of TRANSFER_RECIPES names are accepted (an object of one of its steps, an offset that the row
-/// allows), so this builder cannot name any other object or offset, and there is no builder for the write twin
-/// (0x48).
+/// allows), so this builder cannot name any other object or offset. The write twin (0x48) has its own builder,
+/// create_transfer_write_open(), over its own table.
 /// @param f IoFrame to populate.
 /// @param own Controller's 3-byte node ID.
 /// @param dst Target device's 3-byte node ID.
@@ -773,7 +773,8 @@ bool create_transfer_open(IoFrame &f, const uint8_t *own, const uint8_t *dst, co
 /// Build the request that reads one chunk of an opened transfer (CMD_UNKNOWN4A_REQ 0x4A):
 /// `<handle> <chunk hi> <chunk lo>`, nothing else. Chunk numbers count down from ceil(length/18) to 1;
 /// TRANSFER_CHUNK_CLOSE closes the transfer. The payload is fixed at these three bytes, so the write
-/// direction of the block (which carries data) cannot be built from here.
+/// direction of the block (which carries data) cannot be built from here; it has its own builder,
+/// create_transfer_write_block(). The close of a write is built here.
 /// @param f IoFrame to populate.
 /// @param own Controller's 3-byte node ID.
 /// @param dst Target device's 3-byte node ID.
@@ -783,6 +784,37 @@ bool create_transfer_open(IoFrame &f, const uint8_t *own, const uint8_t *dst, co
 /// @return true on success.
 bool create_transfer_read(IoFrame &f, const uint8_t *own, const uint8_t *dst, uint8_t handle, uint16_t chunk,
                           bool low_power);
+
+/// Build the request that opens a write of one entry of a device object (CMD_TRANSFER_WRITE_OPEN 0x48, ADR 0152). The
+/// payload is `<ORIGINATOR_USER_REMOTE> <class> 00 <id hi> <id lo> <offset hi> <offset lo> <length hi> <length lo>`,
+/// the form an Atlantic boiler took from the hub's own node ID (issue #281). Only an entry equal to a row of
+/// TRANSFER_WRITE_ENTRIES is accepted, so this builder cannot open any other object, offset or length.
+/// @param f IoFrame to populate.
+/// @param own Controller's 3-byte node ID.
+/// @param dst Target device's 3-byte node ID.
+/// @param entry The entry to open; must equal a row of @p allowlist (same_transfer_write_entry()).
+/// @param low_power True if the target is a low-power / duty-cycled device (sets CTRL1_LOW_POWER).
+/// @param allowlist The entries that may be written. Production code leaves the default, TRANSFER_WRITE_ENTRIES; a
+///        test passes its own table.
+/// @return true on success, false for an entry outside the allowlist.
+bool create_transfer_write_open(IoFrame &f, const uint8_t *own, const uint8_t *dst, const TransferWriteEntry &entry,
+                                bool low_power, std::span<const TransferWriteEntry> allowlist = TRANSFER_WRITE_ENTRIES);
+
+/// Build the data block of a write (CMD_UNKNOWN4A_REQ with data, ADR 0152): `<handle> 00 01 <value bytes>`. The value
+/// is encoded by the entry's form (encode_value()) and a value the form refuses builds nothing, so a request never
+/// carries a value outside the entry's range or of another length than the entry's.
+/// @param f IoFrame to populate.
+/// @param own Controller's 3-byte node ID.
+/// @param dst Target device's 3-byte node ID.
+/// @param handle Handle byte from the CMD_TRANSFER_WRITE_OPEN_RESP.
+/// @param entry The entry the open named; must equal a row of @p allowlist.
+/// @param value The value in the entry's natural units (degrees, a mode number).
+/// @param low_power True if the target is a low-power / duty-cycled device (sets CTRL1_LOW_POWER).
+/// @param allowlist As for create_transfer_write_open().
+/// @return true on success, false for an entry outside the allowlist or a value the entry's form refuses.
+bool create_transfer_write_block(IoFrame &f, const uint8_t *own, const uint8_t *dst, uint8_t handle,
+                                 const TransferWriteEntry &entry, float value, bool low_power,
+                                 std::span<const TransferWriteEntry> allowlist = TRANSFER_WRITE_ENTRIES);
 
 /// Build a tilt‑aware get‑status request (0x03 with extended payload) that returns
 /// the 16‑byte tilt block in the response.

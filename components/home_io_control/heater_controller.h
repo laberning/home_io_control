@@ -96,6 +96,16 @@ struct HeaterControllerHub {
   std::function<std::optional<HeaterClock>()> wall_clock;
   NumericTimeoutFn set_timeout_by_id;  ///< Arms a numeric, replace-on-same-id timer on the hub's scheduler.
   std::function<void(const std::string &device_id)> queue_status_request;  ///< Queues a status poll of a device.
+  /// Runs one recorded exchange of a data-transport request, the way the transfer reader does (RecordedExchangeFn):
+  /// the requests of a data-object write (ADR 0152). Empty in a hub with no data transport: a write of a data-object
+  /// entry is then not sent.
+  RecordedExchangeFn transfer_exchange;
+  /// True while a write to the device's data transport must not start: a read of it is open, or another controller used
+  /// it in the last TRANSFER_FOREIGN_QUIET_MS (TransferReader::device_in_use(), ADR 0152). An empty function says no.
+  std::function<bool(const std::string &device_id)> transfer_device_in_use;
+  /// Queues the scheduled read of a data-object reading of a device, now (the read-back of a write). False when the
+  /// read cannot be queued. Empty: a data-object reading is not read back.
+  std::function<bool(const std::string &device_id, DeviceReading reading)> read_data_object;
 };
 
 /// @brief How the exchange of a heating frame ended (HeaterController::exchange_heating_()).
@@ -414,6 +424,8 @@ class HeaterController {
   /// shows what the heater then holds, and then the read side of each reading the row's write names
   /// (ValueWrite::changes, ADR 0142: a water heater's mode names its target), each the way that reading's own row says;
   /// a missed read-back does not undo the write. The next poll moves to HEATING_POST_WRITE_POLL_DELAY_MS from now.
+  /// A row whose write side is a data-object entry (TransferEntryWrite, ADR 0152) is written through the data transport
+  /// (write_transfer_entry_()) and read back by a queued transfer read.
   /// Gated on the capability of the selected row: a device that lacks it (a heater that is no water heater, a model
   /// with another register map, boost or away) has no way to write the value, and nothing is sent. A register written
   /// with the limit the device reported (RegisterWrite::limit) is refused, with a log line, while the device has
@@ -699,8 +711,23 @@ class HeaterController {
   /// @brief Read a row's read side again after a write of its value.
   /// @param device_id Target device ID.
   /// @param row The row that was written: a register source is read from its register, a status source by the status
-  ///        read. Any other source kind reads nothing.
+  ///        read, a data object by a queued transfer read (the entity shows it when the read ends). Any other source
+  ///        kind reads nothing.
   void read_back_(const std::string &device_id, const DeviceReadingRow &row);
+
+  /// @brief Write one entry of the device's data object through the data transport (ADR 0152).
+  /// @details Runs a TransferWriteSession through the hub's recorded exchange: the write open, the data block and the
+  ///          close, TRANSFER_STEP_GAP_MS apart, blocking like a register write's sequence. Nothing is sent while
+  ///          another controller uses the device's data transport or a read of it is open (one log line). After an
+  ///          accepted write the row's read side is queued again, then the readings the write names.
+  /// \todo Experimental until a write of each entry from the hub has been captured (issue #281).
+  /// @param device_id Target device ID.
+  /// @param row The row that was written; its write side names the entry.
+  /// @param plan The plan plan_value_write() made: the entry and the value.
+  /// @return ACCEPTED when the device acknowledged the data block; NOT_ACKNOWLEDGED when the device did not take the
+  ///         write (declined the open, silent, or did not acknowledge the block); NOT_SENT when nothing went out.
+  HeaterWriteStepResult write_transfer_entry_(const std::string &device_id, const DeviceReadingRow &row,
+                                              const ValueWritePlan &plan);
 
   /// @brief Send the EXECUTE that sets functional parameter 16 (DHW_FP_OPERATING_MODE), keeping the main parameter,
   /// through the bare operation.

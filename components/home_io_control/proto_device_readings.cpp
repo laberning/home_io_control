@@ -10,8 +10,11 @@
 #include "proto_sizes.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iterator>
+#include <optional>
+#include <string_view>
 #include <utility>
 #include <variant>
 
@@ -46,6 +49,14 @@ constexpr uint8_t STATUS_FIELD_ON = 1;
 std::optional<float> remaining_time_of_active_run(const IoDevice &dev);
 std::optional<float> battery_low_of(const IoDevice &dev);
 const char *battery_state_value_name(uint8_t value);
+const char *boiler_heating_mode_name(uint8_t value);
+std::optional<uint8_t> boiler_heating_mode_code(std::string_view name);
+
+/// The readings a boiler's heating-mode write changes: the target it heats to now follows the mode.
+constexpr DeviceReading BOILER_MODE_WRITE_CHANGES[] = {DeviceReading::BOILER_HEATING_TARGET};
+
+/// The readings a write of one of a boiler's hot-water targets changes: the target in force follows them.
+constexpr DeviceReading BOILER_HOT_WATER_WRITE_CHANGES[] = {DeviceReading::BOILER_HOT_WATER_TARGET};
 
 /// The readings a water heater's mode write changes (ValueWrite::changes): the heater chooses its own target in
 /// automatic mode and holds its manual one otherwise, so the target is read right after the mode is written.
@@ -527,6 +538,8 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
     // signed tenths of a degree (`80 00 B8` is 18.4), or one whole degree for the hot-water target (`80 41` is 65).
     // The two the appliance measures or aims at now are dropped after repeated misses; the three it is set to are
     // what it last reported and are kept.
+    // \todo The corpus holds the reads of the zone temperature and the hot-water target only; the comfort, eco and
+    // heating target reads rest on the owner's reports in issue #281 until a capture of each is added.
     {.name = "boiler_zone_temperature",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
                                 .offset = 0x018A,
@@ -544,7 +557,9 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
                                 .first = 0,
                                 .length = 3,
                                 .codec = ValueCodec::MARKED_TENTHS_S16_BE,
-                                .max_value = 0},
+                                .max_value = 0,
+                                // A boiler reports 0.0 while its heating is stopped: no target, not 0 degrees.
+                                .range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C}},
      .reading = DeviceReading::BOILER_HEATING_TARGET,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
@@ -559,7 +574,8 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::BOILER_COMFORT_TARGET,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
-     .stale = ReadingStale::KEEP},
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_COMFORT_TARGET}}},
     {.name = "boiler_eco_target",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
                                 .offset = 0x009A,
@@ -570,7 +586,8 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::BOILER_ECO_TARGET,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
-     .stale = ReadingStale::KEEP},
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_ECO_TARGET}}},
     {.name = "boiler_hot_water_target",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
                                 .offset = 0x0104,
@@ -582,6 +599,52 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::KEEP},
+    // The three settings of the boiler that its owner wrote and read back (issue #281), each a row of its own so the
+    // entity that writes it shows what the boiler answered: the mode of zone 1 (`80 02` is eco) and the hot-water
+    // comfort and eco targets (`80 41` is 65, `80 37` is 55).
+    // \todo No read of 0x002F, 0x0101 or 0x0102 from the hub is in the corpus yet: the form of the mode rests on the
+    // owner's table of the object (two bytes) and the forms of the targets on his reads of both.
+    {.name = "boiler_heating_mode",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x002F,
+                                .first = 0,
+                                .length = 2,
+                                .codec = ValueCodec::MARKED_BYTE,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_HEATING_MODE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .value_name = boiler_heating_mode_name,
+     .value_for_name = boiler_heating_mode_code,
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HEATING_MODE},
+                         .changes = BOILER_MODE_WRITE_CHANGES}},
+    {.name = "boiler_hot_water_comfort_target",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x0101,
+                                .first = 0,
+                                .length = 2,
+                                .codec = ValueCodec::MARKED_BYTE,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_HOT_WATER_COMFORT_TARGET,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HOT_WATER_COMFORT_TARGET},
+                         .changes = BOILER_HOT_WATER_WRITE_CHANGES}},
+    {.name = "boiler_hot_water_eco_target",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x0102,
+                                .first = 0,
+                                .length = 2,
+                                .codec = ValueCodec::MARKED_BYTE,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_HOT_WATER_ECO_TARGET,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HOT_WATER_ECO_TARGET},
+                         .changes = BOILER_HOT_WATER_WRITE_CHANGES}},
 };
 
 /// The rows every lookup walks: DEVICE_READINGS, or the rows of a ScopedReadingTable.
@@ -633,6 +696,37 @@ const char *battery_state_value_name(uint8_t value) {
     return nullptr;
   return battery_state_name(static_cast<BatteryState>(value));
 }
+
+/// @brief The name of each mode of a boiler zone the hub offers; any other value reads as BOILER_HEATING_MODE_OTHER.
+/// @details Every mode the boiler can report has a name, so the select that shows the mode never keeps a stale option;
+///          the writable ones are the four the hub offers (boiler_heating_mode_code()).
+const char *boiler_heating_mode_name(uint8_t value) {
+  switch (static_cast<BoilerHeatingMode>(value)) {
+    case BoilerHeatingMode::COMFORT:
+      return "comfort";
+    case BoilerHeatingMode::ECO:
+      return "eco";
+    case BoilerHeatingMode::INTERNAL_SCHEDULING:
+      return "scheduling";
+    case BoilerHeatingMode::STOP:
+      return "stop";
+  }
+  return BOILER_HEATING_MODE_OTHER;
+}
+
+/// @brief The mode a name writes: the inverse of boiler_heating_mode_name() for the four modes the hub offers;
+///        BOILER_HEATING_MODE_OTHER writes nothing.
+std::optional<uint8_t> boiler_heating_mode_code(std::string_view name) {
+  for (const BoilerHeatingMode mode : {BoilerHeatingMode::COMFORT, BoilerHeatingMode::ECO,
+                                       BoilerHeatingMode::INTERNAL_SCHEDULING, BoilerHeatingMode::STOP}) {
+    if (name == boiler_heating_mode_name(static_cast<uint8_t>(mode)))
+      return static_cast<uint8_t>(mode);
+  }
+  return std::nullopt;
+}
+
+static_assert(static_cast<uint16_t>(BoilerHeatingMode::STOP) == BOILER_HEATING_MODE_MAX,
+              "the write entry of the heating mode takes every value up to the highest mode");
 
 /// @brief 1 while the device reports a low battery, 0 while it reports normal or full, none while it reports nothing.
 std::optional<float> battery_low_of(const IoDevice &dev) {
@@ -760,7 +854,12 @@ std::optional<float> decode_data_object_reading(const DataObjectSource &source, 
   // A slice the data cuts off is no value: a shortened one could decode as a different number.
   if (source.first + source.length > data.size())
     return std::nullopt;
-  return decode_value(source.codec, data.subspan(source.first, source.length), source.max_value);
+  const std::optional<float> value =
+      decode_value(source.codec, data.subspan(source.first, source.length), source.max_value);
+  // A value outside the reading's range is the device's way of saying it has none (a stopped boiler's 0.0 target).
+  if (value && source.range && (!(*value >= source.range->min) || !(*value <= source.range->max)))
+    return std::nullopt;
+  return value;
 }
 
 std::optional<float> decode_event_reading(const EventSource &source, const IoFrame &frame) {
@@ -1103,6 +1202,23 @@ bool guard_allows(const IoDevice &dev, const WriteGuard &guard) {
 
 namespace {
 
+/// The plan of a write of one entry of the device's data object (ADR 0152). The entry's own form judges and encodes
+/// the value; the bytes themselves are built by create_transfer_write_block() from the same form, so a value the plan
+/// takes is a value the block carries.
+ValueWritePlan plan_transfer_entry_write(const TransferWriteEntry &entry, float value) {
+  ValueWritePlan plan;
+  std::array<uint8_t, TRANSFER_BLOCK_SIZE> bytes{};
+  const size_t length = encode_value(entry.form, value, bytes);
+  if (length == 0 || length != entry.length) {
+    plan.refusal = std::isfinite(value) ? ValueWriteRefusal::OUT_OF_RANGE : ValueWriteRefusal::UNENCODABLE;
+    return plan;
+  }
+  plan.refusal = ValueWriteRefusal::NONE;
+  plan.transfer_entry = entry;
+  plan.transfer_value = value;
+  return plan;
+}
+
 /// plan_value_write() before the value names are judged.
 ValueWritePlan plan_value_write_of_row(const IoDevice &dev, const DeviceReadingRow &row, float value) {
   if (!row.write)
@@ -1154,6 +1270,8 @@ ValueWritePlan plan_value_write_of_row(const IoDevice &dev, const DeviceReadingR
       plan.before = write.before;
     return plan;
   }
+  if (const auto *target = std::get_if<TransferEntryWrite>(&write.target))
+    return plan_transfer_entry_write(target->entry, written);
   // A main parameter is encoded over the range its row's read side decodes over.
   const auto *source = std::get_if<StatusMainParameterSource>(&row.source);
   if (source == nullptr || !source->range) {
@@ -1177,12 +1295,24 @@ ValueWritePlan plan_value_write_of_row(const IoDevice &dev, const DeviceReadingR
 
 }  // namespace
 
+bool named_value_is_writable(const DeviceReadingRow &row, uint8_t value) {
+  if (row.value_name == nullptr)
+    return false;
+  const char *name = row.value_name(value);
+  if (name == nullptr)
+    return false;
+  // A row that names the values it writes (value_for_name) writes only the names it can write: a name it reads but
+  // cannot write, such as a boiler mode the hub has no option for, is a state to show, not a value to send. (Two codes
+  // may share a name, as a weather icon's pair does, so the name is judged, not the code.)
+  return row.value_for_name == nullptr || row.value_for_name(name).has_value();
+}
+
 ValueWritePlan plan_value_write(const IoDevice &dev, const DeviceReadingRow &row, float value) {
   ValueWritePlan plan = plan_value_write_of_row(dev, row, value);
   // A named reading takes only the values its row names, after every other rule has accepted it: a heater's mode row
   // names the modes that heater has.
   if (plan.refusal == ValueWriteRefusal::NONE && row.value_name != nullptr &&
-      (!value_is_bounded_integer(value, UINT8_MAX) || row.value_name(static_cast<uint8_t>(value)) == nullptr)) {
+      (!value_is_bounded_integer(value, UINT8_MAX) || !named_value_is_writable(row, static_cast<uint8_t>(value)))) {
     plan = ValueWritePlan{};
     plan.refusal = ValueWriteRefusal::UNNAMED;
   }
@@ -1213,6 +1343,8 @@ std::optional<ValueRange> value_write_range(const DeviceReadingRow &row) {
     }
     return heating_write_range(target->fn);
   }
+  if (const auto *target = std::get_if<TransferEntryWrite>(&row.write->target))
+    return target->entry.form.write_range;
   const auto *source = std::get_if<StatusMainParameterSource>(&row.source);
   if (std::holds_alternative<MainParameterWrite>(row.write->target) && source != nullptr)
     return source->range;

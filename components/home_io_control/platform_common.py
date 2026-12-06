@@ -734,13 +734,16 @@ def _setting_entity_schema(entry):
 
 def _setting_entity_creator(entry):
     """The function that builds the entity that writes a reading: a switch, a select over the entry's options, or a
-    number over the entry's range with a step of 1 (whole units)."""
+    number over the entry's range with the entry's step (`setting_step`, whole units unless it says another)."""
     if entry["setting_entity"] == "switch":
         return switch.new_switch
     if entry["setting_entity"] == "select":
         return functools.partial(select.new_select, options=list(entry["setting_options"]))
     return functools.partial(
-        number.new_number, min_value=entry["setting_min"], max_value=entry["setting_max"], step=1
+        number.new_number,
+        min_value=entry["setting_min"],
+        max_value=entry["setting_max"],
+        step=entry.get("setting_step", 1),
     )
 
 
@@ -854,6 +857,17 @@ async def reading_keys_to_code(var, parent, config, platform):
     the entity), and the entity that shows the reading is created, named after it. A status reading (the heating level)
     is read by the status read, and a water heater's readings by its poll, so the hub is asked nothing.
     """
+    scheduled = set()  # a reading shown by a key and written by a setting entity is scheduled once
+
+    def schedule_data_object(reading_name, scheduled_entry):
+        if reading_name not in scheduled:
+            scheduled.add(reading_name)
+            cg.add(
+                var.add_scheduled_reading(
+                    getattr(DeviceReading, reading_name), scheduled_entry["update_interval_ms"]
+                )
+            )
+
     for _, key_entry in _reading_keys(platform):
         key = key_entry["key"]
         if key not in config:
@@ -861,7 +875,7 @@ async def reading_keys_to_code(var, parent, config, platform):
         name, entry = _reading_of_key(config, platform, key)
         reading = getattr(DeviceReading, name)
         if entry["source"] == "data_object":
-            cg.add(var.add_scheduled_reading(reading, entry["update_interval_ms"]))
+            schedule_data_object(name, entry)
         elif entry["source"] not in STATUS_READING_SOURCES and platform in PLATFORMS_THAT_ASK_FOR_REGISTER_READS:
             cg.add(var.add_device_reading(reading))
         entity = await create_user_companion(
@@ -875,8 +889,12 @@ async def reading_keys_to_code(var, parent, config, platform):
         if entry["setting_key"] not in config:
             continue
         reading = getattr(DeviceReading, name)
-        # The entity shows the reading it writes, so the hub polls its register like the sensor's.
-        cg.add(var.add_device_reading(reading))
+        # The entity shows the reading it writes, so the hub reads it like the sensor's: a data object on its schedule,
+        # a register at every poll.
+        if entry["source"] == "data_object":
+            schedule_data_object(name, entry)
+        else:
+            cg.add(var.add_device_reading(reading))
         entity = await create_user_companion(
             config,
             parent,

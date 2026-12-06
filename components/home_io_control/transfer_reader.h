@@ -24,7 +24,9 @@
 ///     background operations waiting.
 ///
 /// Read-only by construction: the requests come from create_transfer_open() and create_transfer_read(), which
-/// refuse anything outside TRANSFER_RECIPES, and nothing here builds the write twin of the block.
+/// refuse anything outside TRANSFER_RECIPES, and nothing here builds the write twin of the block. A write is
+/// TransferWriteSession's, run by HeaterController; it asks this reader only whether the device is free to write to
+/// (device_in_use()).
 ///
 /// The class reaches the hub through TransferReaderHub, four injected calls, and includes no hub header
 /// (ADR 0083, ADR 0084). The hub queues the reads of its data-object readings (DataObjectSource).
@@ -102,6 +104,12 @@ class TransferReader {
   /// @param frame The parsed frame.
   /// @param now millis() when it was heard.
   void note_transfer_frame(const IoFrame &frame, uint32_t now);
+
+  /// @brief True while a write to @p device_id must not start (ADR 0152): a read of it is in progress, or another
+  /// controller used the data transport to or from it less than TRANSFER_FOREIGN_QUIET_MS ago. The two conditions under
+  /// which a read gives way, as one question for the write that has no queue of its own.
+  /// @param device_id Hexadecimal node ID string of a registered device.
+  [[nodiscard]] bool device_in_use(const std::string &device_id);
 
   /// @brief True while a read of @p device_id is in progress: from its first request until it ends. The hub
   /// keeps that device's queued background operations waiting, so a status poll cannot cut the transfer.

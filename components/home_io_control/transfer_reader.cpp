@@ -62,6 +62,10 @@ bool TransferReader::foreign_active_(const std::string &device_id) {
                      [&](const ForeignTransfer &entry) { return entry.device_id == device_id; });
 }
 
+bool TransferReader::device_in_use(const std::string &device_id) {
+  return this->transfer_open_to(device_id) || this->foreign_active_(device_id);
+}
+
 bool TransferReader::transfer_open_to(const std::string &device_id) const {
   return this->session_.has_value() && this->session_->started() && this->reads_.front().device_id == device_id;
 }

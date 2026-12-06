@@ -73,6 +73,10 @@ const char *command_name(uint8_t cmd) {
       return "TRANSFER_OPEN";
     case CMD_TRANSFER_OPEN_RESP:
       return "TRANSFER_OPEN_RESP";
+    case CMD_TRANSFER_WRITE_OPEN:
+      return "TRANSFER_WRITE_OPEN";
+    case CMD_TRANSFER_WRITE_OPEN_RESP:
+      return "TRANSFER_WRITE_OPEN_RESP";
     case CMD_UNKNOWN4A_REQ:
       return "UNKNOWN4A_REQ";
     case CMD_UNKNOWN4A_RESP:

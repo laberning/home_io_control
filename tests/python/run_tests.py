@@ -1763,9 +1763,17 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "weather_condition",
         "weather_min_temperature",
         "weather_max_temperature",
+        # An Atlantic boiler's settings (issue #281): its data objects are the `sensor:` platform's.
+        "comfort_target_setting",
+        "eco_target_setting",
+        "heating_mode",
+        "hot_water_comfort_target",
+        "hot_water_eco_target",
     }
     for name, entry in settings.items():
-        assert entry["platform"] == "climate" and entry["feature"] in v.READING_FEATURE_HINTS, name
+        assert entry["platform"] in ("climate", "sensor") and entry["feature"] in v.READING_FEATURE_HINTS, name
+        # A setting of a data object is read on a schedule, and the entity that shows it is read at its interval.
+        assert (entry["source"] == "data_object") == (entry["platform"] == "sensor"), name
         assert entry["setting_entity"] in ("number", "select", "switch"), name
         if entry["key"] is None:
             # A reading only its own entity shows: no sensor key beside it, and nothing else builds for it.
@@ -1806,6 +1814,12 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "comfort_target",
         "eco_target",
         "hot_water_target",
+        # The entities that write the boiler's settings, beside the sensors that show them.
+        "comfort_target_setting",
+        "eco_target_setting",
+        "heating_mode",
+        "hot_water_comfort_target",
+        "hot_water_eco_target",
     }
     # The companions are the window sensor and the detection switch, named and IDed from the mirror.
     companions = {
@@ -1831,7 +1845,8 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
 def the_sensor_platform_never_offers_a_heater_companion_or_status_reading():
     """`sensor:` offers the keys of data-object readings only, whatever the mirror holds: no heater register, derived or
     status reading (the heating level) is a key of it, and no companion (the window sensor, the detection switch) is.
-    The data-object readings of the mirror (an Atlantic heat pump's) are exactly what it offers."""
+    The data-object readings of the mirror (an Atlantic heat pump's and boiler's) and their setting keys are exactly what
+    it offers."""
     from esphome.components.home_io_control import hub_validators as v
     from esphome.components.home_io_control import platform_common as pc
     from esphome.components.home_io_control import sensor as sensor_platform
@@ -1842,7 +1857,13 @@ def the_sensor_platform_never_offers_a_heater_companion_or_status_reading():
         for entry in v.DEVICE_READINGS.values()
         if entry["key"] is not None and entry["source"] != "data_object"
     }
-    data_object_keys = {entry["key"] for entry in v.DEVICE_READINGS.values() if entry["source"] == "data_object"}
+    data_object_keys = {
+        key
+        for entry in v.DEVICE_READINGS.values()
+        if entry["source"] == "data_object"
+        for key in (entry["key"], entry.get("setting_key"))
+        if key is not None
+    }
     assert not offered & heater_keys, offered
     assert offered == data_object_keys, offered
     assert not pc._reading_companions(pc.SENSOR_PLATFORM)

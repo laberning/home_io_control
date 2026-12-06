@@ -559,6 +559,16 @@ HeaterControllerHub IOHomeControlComponent::make_heater_controller_hub_() {
     this->set_timeout(id, delay_ms, std::move(callback));
   };
   hub.queue_status_request = [this](const std::string &device_id) { this->queue_request_device_status(device_id); };
+  // The write of a data-object entry runs its session through the same recorded exchange as a transfer read (ADR 0152).
+  hub.transfer_exchange = [this](const std::string &device_id, const IoFrame &request, IoFrame &response) {
+    return this->exchange_recorded_(device_id, request, response);
+  };
+  hub.transfer_device_in_use = [this](const std::string &device_id) {
+    return this->transfer_reader_.device_in_use(device_id);
+  };
+  hub.read_data_object = [this](const std::string &device_id, DeviceReading reading) {
+    return this->request_device_reading_(device_id, reading);
+  };
   return hub;
 }
 

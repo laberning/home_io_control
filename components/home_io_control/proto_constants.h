@@ -10,6 +10,7 @@
 /// frame container (proto_frame.h) and the device model (proto_device_model.h).
 
 #include "proto_sizes.h"
+#include "proto_value_codecs.h"
 
 #include <algorithm>
 #include <array>
@@ -231,18 +232,30 @@ static constexpr uint8_t CMD_TRANSFER_OPEN =
            ///< answered it unauthenticated and challenged the block reads. Sent only by the `read_object`
            ///< diagnostic probe (ADR 0062) and the queued transfer reader (ADR 0099), and only for the objects and
            ///< offsets of TRANSFER_RECIPES; create_transfer_open() refuses every other. The sibling 0x48 opens a
-           ///< write and has no builder anywhere in this codebase.
+           ///< write and is built only for an entry of TRANSFER_WRITE_ENTRIES (ADR 0152).
 static constexpr uint8_t CMD_TRANSFER_OPEN_RESP =
     0x47;  ///< Answer to CMD_TRANSFER_OPEN: `<handle> <status> <length u16 BE>`. Status 0 = accepted,
            ///< 1 = adapted, anything else an error; length 0 means there is nothing to read.
+static constexpr uint8_t CMD_TRANSFER_WRITE_OPEN =
+    0x48;  ///< Opens a write of one entry of a device object: the nine payload bytes of CMD_TRANSFER_OPEN, with the
+           ///< offset of the entry and the length of the value that will follow in the last two bytes. An Atlantic
+           ///< Naia gas boiler took it unauthenticated, from the hub's own node ID, with originator
+           ///< ORIGINATOR_USER_REMOTE (issue #281). Sent only by HeaterController::write_value() for an entry of
+           ///< TRANSFER_WRITE_ENTRIES; create_transfer_write_open() refuses every other (ADR 0152).
+static constexpr uint8_t CMD_TRANSFER_WRITE_OPEN_RESP =
+    0x49;  ///< Answer to CMD_TRANSFER_WRITE_OPEN: `<handle> <status> <length u16 BE>`, the layout of
+           ///< CMD_TRANSFER_OPEN_RESP. Status 0 = accepted, with the length of the value it takes. The boiler
+           ///< refused the open of an entry it computes itself with status 4 (issue #281).
 static constexpr uint8_t CMD_UNKNOWN4A_REQ =
     0x4A;  ///< Reads chunk `<handle><chunk u16>` of a buffer opened by CMD_TRANSFER_OPEN, counting down
            ///< from ceil(length/18) to 1, then `<handle> 00 00` closes it. Seen on air between two VELUX
-           ///< KLR 200 controllers in a copy session. Sent only by the `read_object` probe, through
-           ///< create_transfer_read(), whose payload is exactly these three bytes: a 0x4A that carries
-           ///< data is the write direction of the block and cannot be built here (ADR 0062).
+           ///< KLR 200 controllers in a copy session. Sent by the `read_object` probe and the transfer reader
+           ///< through create_transfer_read(), whose payload is exactly these three bytes. With data after
+           ///< `<handle> 00 01` it is the data block of a write opened by CMD_TRANSFER_WRITE_OPEN, built only by
+           ///< create_transfer_write_block() (ADR 0152).
 static constexpr uint8_t CMD_UNKNOWN4A_RESP =
-    0x4B;  ///< Echoes `<handle><chunk>` followed by up to 18 bytes of data (none in the close echo). Also
+    0x4B;  ///< Echoes `<handle><chunk>` followed by up to 18 bytes of data (none in the close echo and in the
+           ///< acknowledgement of a write block). Also
            ///< seen answering an ON_OFF_SWITCH-type device's traffic
            ///< (tests/corpus/captures/probe/velux_kig300_probe_capability_burst.yaml), where the `01 00 00`
            ///< payload has the shape of a close echo.
@@ -279,6 +292,9 @@ static constexpr uint8_t TRANSFER_OBJECT_CLASS_DEVICE = 0;  ///< Object class of
 static constexpr uint8_t TRANSFER_OBJECT_CLASS_SOMFY = 2;
 static constexpr uint8_t TRANSFER_OPEN_RESP_DATA_SIZE = 4;  ///< CMD_TRANSFER_OPEN_RESP payload bytes.
 static constexpr uint8_t TRANSFER_READ_REQ_DATA_SIZE = 3;   ///< CMD_UNKNOWN4A_REQ payload bytes: handle + chunk.
+/// Chunk number of the one data block of a write: the value of a data-object entry is a few bytes, so a write is a
+/// single chunk.
+static constexpr uint16_t TRANSFER_WRITE_CHUNK = 1;
 static constexpr uint8_t TRANSFER_BLOCK_SIZE = 18;  ///< Data bytes per CMD_UNKNOWN4A_RESP; 18 fills a 32-byte frame.
 static constexpr uint8_t TRANSFER_STATUS_ACCEPTED = 0;  ///< CMD_TRANSFER_OPEN_RESP status: request accepted.
 static constexpr uint8_t TRANSFER_STATUS_ADAPTED = 1;   ///< CMD_TRANSFER_OPEN_RESP status: accepted with changes.
@@ -412,7 +428,9 @@ static constexpr uint16_t TRANSFER_ATLANTIC_OFFSETS[] = {
     0x0189, 0x019B, 0x019F, 0x01A6, 0x01BB, 0x01CC, 0x01DD, 0x02D8, 0x02DA, 0x02DD, 0x03C2};
 
 /// @brief The offsets that an Atlantic boiler's readings are read from, ascending.
-static constexpr uint16_t TRANSFER_BOILER_OFFSETS[] = {0x0089, 0x009A, 0x00F1, 0x0104, 0x018A};
+/// The three set values of a zone (the heating mode 0x002F and the comfort and eco targets 0x0089 and 0x009A) and the
+/// two hot-water targets (0x0101 comfort, 0x0102 eco) are the entries the hub also writes (TRANSFER_WRITE_ENTRIES).
+static constexpr uint16_t TRANSFER_BOILER_OFFSETS[] = {0x002F, 0x0089, 0x009A, 0x00F1, 0x0101, 0x0102, 0x0104, 0x018A};
 
 /// Row of TRANSFER_RECIPES that reads an Atlantic heat pump entry; also its `read_object` probe index.
 static constexpr uint8_t TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP = TRANSFER_PROBE_RECIPE_COUNT;
@@ -468,6 +486,119 @@ static constexpr std::array<TransferRecipe, 2> TRANSFER_APPENDED_RECIPES = {{
 static constexpr std::array<TransferRecipe, TRANSFER_PROBE_RECIPE_COUNT + TRANSFER_APPENDED_RECIPES.size()>
     TRANSFER_RECIPES = transfer_detail::probe_rows_then(TRANSFER_PROBE_STEPS, TRANSFER_APPENDED_RECIPES);
 static_assert(TRANSFER_RECIPES.size() > TRANSFER_RECIPE_ATLANTIC_BOILER);
+
+// === The write table (ADR 0152) ===
+
+/// The object an Atlantic appliance takes a write at: the object a read opens empty first
+/// (TRANSFER_OBJECT_ATLANTIC_PREPARE). A write is one open of it at the entry's offset, with originator
+/// ORIGINATOR_USER_REMOTE (issue #281).
+static constexpr uint16_t TRANSFER_OBJECT_ATLANTIC_WRITE = TRANSFER_OBJECT_ATLANTIC_PREPARE;
+
+/// @brief The offset of an entry of a zone: the entry of zone 1 is at @p zone_one_offset, each further zone one offset
+/// on.
+/// @details An Atlantic boiler keeps the heating mode, the comfort target and the eco target of its zones side by side:
+///          zone 1 at 0x002F, 0x0089 and 0x009A, zone 2 at 0x0030, 0x008A and 0x009B (issue #281). Only zone 1 has been
+///          written on a boiler, so only zone 1 is in TRANSFER_WRITE_ENTRIES; a further zone is one more row built with
+///          this helper.
+/// @param zone_one_offset Offset of the entry of zone 1.
+/// @param zone The zone, from 1.
+/// @return The offset of the entry of that zone.
+[[nodiscard]] constexpr uint16_t transfer_zone_offset(uint16_t zone_one_offset, uint8_t zone) {
+  return static_cast<uint16_t>(zone_one_offset + zone - 1);
+}
+
+/// @brief One entry of a device's data object that the hub may write: where it is, how long its value is and what
+/// values it takes.
+///
+/// A row of TRANSFER_WRITE_ENTRIES is the unit of the write allowlist, as a TransferRecipe is the read allowlist:
+/// create_transfer_write_open() and create_transfer_write_block() build a request only for an entry equal to a row of
+/// the table. `form` is the entry's value as a write sends it (no marker byte, unlike a read), and its range is the
+/// range a value must meet to be sent: a product fact of the device kind that carries the row.
+struct TransferWriteEntry {
+  TransferObject object{};  ///< The object a write of the entry opens.
+  uint16_t offset{0};       ///< Offset of the entry in the object, sent big-endian.
+  uint8_t length{0};        ///< Bytes of the value, the length the open announces and the block carries.
+  ValueForm form{};         ///< Codec and range of the value; its encoded length is `length`.
+};
+
+/// @brief Do two entries describe the same write: object, offset, length and the form's codec, bound and range?
+[[nodiscard]] constexpr bool same_transfer_write_entry(const TransferWriteEntry &a, const TransferWriteEntry &b) {
+  const bool same_range = a.form.write_range.has_value() == b.form.write_range.has_value() &&
+                          (!a.form.write_range || (a.form.write_range->min == b.form.write_range->min &&
+                                                   a.form.write_range->max == b.form.write_range->max));
+  return a.object.object_class == b.object.object_class && a.object.id == b.object.id && a.offset == b.offset &&
+         a.length == b.length && a.form.codec == b.form.codec && a.form.max_value == b.form.max_value && same_range;
+}
+
+/// The heating targets of a boiler zone, in degrees: the comfort and eco targets a write may set and the range a
+/// heating target in force is read within (a boiler reports 0.0 while its heating is stopped, which is no target). The
+/// boiler keeps its own limits in two entries (5.0 and 35.0 on the reporter's boiler, issue #281); the hub does not
+/// read them.
+/// @{
+static constexpr float BOILER_HEATING_TARGET_MIN_C = 5.0F;
+static constexpr float BOILER_HEATING_TARGET_MAX_C = 35.0F;
+/// @}
+/// The hot-water targets a boiler takes, in whole degrees: the range of its panel (issue #281). The boiler ignores a
+/// write outside it without an error.
+/// @{
+static constexpr float BOILER_HOT_WATER_TARGET_MIN_C = 30.0F;
+static constexpr float BOILER_HOT_WATER_TARGET_MAX_C = 65.0F;
+/// @}
+/// Highest heating mode a boiler zone takes: 7, stop. 1 comfort, 2 eco and 3 internal scheduling were written and read
+/// back from the hub (issue #281); the mode row names the four values it offers.
+static constexpr uint16_t BOILER_HEATING_MODE_MAX = 7;
+
+/// The entries of an Atlantic boiler (node type 0x16, subtype 2) that the hub writes, one named row each.
+/// \todo Experimental until a write of each entry from the hub has been captured and read back: the heating mode and
+/// the hot-water comfort target were written and read back by the boiler's owner, the comfort and eco targets and the
+/// hot-water eco target are listed by him as written and read back, without the frames (issue #281).
+/// @{
+static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HEATING_MODE = {
+    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
+    .offset = transfer_zone_offset(0x002F, 1),
+    .length = 1,
+    .form = {.codec = ValueCodec::BOUNDED_BYTE,
+             .max_value = BOILER_HEATING_MODE_MAX,
+             .write_range = ValueRange{1.0F, static_cast<float>(BOILER_HEATING_MODE_MAX)}}};
+static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_COMFORT_TARGET = {
+    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
+    .offset = transfer_zone_offset(0x0089, 1),
+    .length = 2,
+    .form = {.codec = ValueCodec::TENTHS_S16_BE,
+             .write_range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C}}};
+static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_ECO_TARGET = {
+    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
+    .offset = transfer_zone_offset(0x009A, 1),
+    .length = 2,
+    .form = {.codec = ValueCodec::TENTHS_S16_BE,
+             .write_range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C}}};
+static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_COMFORT_TARGET = {
+    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
+    .offset = 0x0101,
+    .length = 1,
+    .form = {.codec = ValueCodec::BOUNDED_BYTE,
+             .max_value = VALUE_BYTE_MAX,
+             .write_range = ValueRange{BOILER_HOT_WATER_TARGET_MIN_C, BOILER_HOT_WATER_TARGET_MAX_C}}};
+static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_ECO_TARGET = {
+    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
+    .offset = 0x0102,
+    .length = 1,
+    .form = {.codec = ValueCodec::BOUNDED_BYTE,
+             .max_value = VALUE_BYTE_MAX,
+             .write_range = ValueRange{BOILER_HOT_WATER_TARGET_MIN_C, BOILER_HOT_WATER_TARGET_MAX_C}}};
+/// @}
+
+/// @brief Every entry the hub may write: the write allowlist (ADR 0152), separate from the read recipes.
+///
+/// create_transfer_write_open() and create_transfer_write_block() build a request only for an entry equal to a row of
+/// this table. Append a row and its write side; nothing else changes.
+static constexpr std::array<TransferWriteEntry, 5> TRANSFER_WRITE_ENTRIES = {{
+    TRANSFER_WRITE_BOILER_HEATING_MODE,
+    TRANSFER_WRITE_BOILER_COMFORT_TARGET,
+    TRANSFER_WRITE_BOILER_ECO_TARGET,
+    TRANSFER_WRITE_BOILER_HOT_WATER_COMFORT_TARGET,
+    TRANSFER_WRITE_BOILER_HOT_WATER_ECO_TARGET,
+}};
 
 // Device info commands
 static constexpr uint8_t CMD_GET_NAME = 0x50;       ///< Request device name

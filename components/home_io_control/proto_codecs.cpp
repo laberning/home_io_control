@@ -611,13 +611,26 @@ bool decode_status_update_event(const IoFrame &frame, StatusUpdateEvent &out) {
   return true;
 }
 
-bool decode_transfer_open_reply(const IoFrame &f, TransferOpenReply &out) {
-  if (f.cmd != CMD_TRANSFER_OPEN_RESP || f.data_len != TRANSFER_OPEN_RESP_DATA_SIZE)
+namespace {
+
+/// Decode the `<handle> <status> <length u16 BE>` payload that answers an open of a read or of a write.
+bool decode_open_answer(const IoFrame &f, uint8_t expected_cmd, TransferOpenReply &out) {
+  if (f.cmd != expected_cmd || f.data_len != TRANSFER_OPEN_RESP_DATA_SIZE)
     return false;
   out.handle = f.data[0];
   out.status = f.data[1];
   out.length = read_u16_be(f.data + 2);
   return true;
+}
+
+}  // namespace
+
+bool decode_transfer_open_reply(const IoFrame &f, TransferOpenReply &out) {
+  return decode_open_answer(f, CMD_TRANSFER_OPEN_RESP, out);
+}
+
+bool decode_transfer_write_open_reply(const IoFrame &f, TransferOpenReply &out) {
+  return decode_open_answer(f, CMD_TRANSFER_WRITE_OPEN_RESP, out);
 }
 
 uint16_t transfer_chunk_count(uint16_t length) {

@@ -49,7 +49,8 @@ enum class ValueCodec : uint8_t {
                        ///< knot, or above the row's `max_value`, is no value. A write that is no knot is a step the
                        ///< register does not have, which a write side's rounding policy judges (ValueRounding).
   TENTHS_S16_BE,       ///< Signed 16-bit tenths of a unit, most significant byte first (a water temperature in
-                       ///< degrees). Bytes after the two are ignored. Read only: it is never encoded.
+                       ///< degrees, a boiler's heating target). Bytes after the two are ignored. A write rounds to
+                       ///< the nearest tenth and stays inside the form's `write_range`.
   THOUSANDTHS_U32_BE,  ///< Unsigned 32-bit thousandths of a unit, most significant byte first: a counter in Wh
                        ///< shown in kWh. Read only: it is never encoded.
   ANY_NONZERO,         ///< A flag over the bytes handed in: 1 when any of them is non-zero, 0 when all are zero.
@@ -120,8 +121,9 @@ constexpr bool value_scale_rises(std::span<const ValueScaleKnot> scale) {
 struct ValueForm {
   ValueCodec codec{ValueCodec::NONE};  ///< How the value maps onto the bytes.
   uint16_t max_value{0};               ///< BOUNDED_BYTE, BOUNDED_U16, SCALED_U16, SCALED_BYTE: highest value.
-  /// TENTHS_U16, TENTHS_U16_OR_ZERO, HUNDREDTHS_S16, SIGNED_BYTE: the values a write may carry, narrowing the span the
-  /// bytes hold (a range wider than the bytes never widens it); without it a write may carry any value the bytes hold.
+  /// TENTHS_U16, TENTHS_U16_OR_ZERO, HUNDREDTHS_S16, TENTHS_S16_BE, SIGNED_BYTE, BOUNDED_BYTE: the values a write may
+  /// carry, narrowing the span the bytes hold (a range wider than the bytes never widens it); without it a write may
+  /// carry any value the bytes hold.
   // NOLINTBEGIN(readability-redundant-member-init): g++'s -Wmissing-field-initializers wants the member
   // initializer before a designated form may leave the field out.
   std::optional<ValueRange> write_range{};
@@ -168,9 +170,10 @@ bool value_is_bounded_integer(float value, uint16_t max_value);
 ///          form's `write_range`, so -1 is the byte `FF` and no "no value"); TENTHS_U16_OR_ZERO also takes exactly 0,
 ///          the "no value" that cancels. SCALED_U16 and SCALED_BYTE take a value from the first to the last knot of the
 ///          scale and round the register value to the nearest whole one. HUNDREDTHS_S16 never encodes its sensor-fault
-///          pattern. BOUNDED_BYTE also stays inside the form's `write_range` where it has one. NONE and the
-///          read-only forms FIRST_BYTE_OF_PAIR, FLAG_FIRST_OF_PAIR, TENTHS_S16_BE, THOUSANDTHS_U32_BE and ANY_NONZERO
-///          are not writable forms.
+///          pattern. BOUNDED_BYTE also stays inside the form's `write_range` where it has one. TENTHS_S16_BE takes a
+///          finite value inside the span of the word (-3276.7 to 3276.7) and the form's `write_range`. NONE and the
+///          read-only forms FIRST_BYTE_OF_PAIR, FLAG_FIRST_OF_PAIR, THOUSANDTHS_U32_BE and ANY_NONZERO and the marked
+///          forms of a tenths value or a byte are not writable forms.
 /// @param form Codec and the rule of the register.
 /// @param value The value in natural units.
 /// @param out Receives the value bytes, in the order the register reads them back in.

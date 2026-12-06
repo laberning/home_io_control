@@ -20,7 +20,7 @@
 ///  - DerivedSource: a value worked out from other readings (the minutes left of whichever run is active), with the
 ///    registers it needs polled;
 ///  - DataObjectSource: a slice of a device's data object, read on a schedule through a transfer recipe
-///    (transfer_reader.h) and decoded with a ValueCodec;
+///    (transfer_reader.h) and decoded with a ValueCodec, optionally only while the value lies in a valid range;
 ///  - EventSource: the data of a device event, the answer to an event subscription sent on a schedule (ADR 0064), a
 ///    slice of it decoded with a ValueForm;
 ///  - LimitationSource: the answer to a limitation read sent on a schedule (a window's rain protection);
@@ -31,11 +31,13 @@
 ///
 /// A row can also say how its value is written (DeviceReadingRow::write, ValueWrite): a register write, judged by
 /// the register's own rule, a main-parameter EXECUTE over the row's range, or an EXECUTE that sets a functional
-/// parameter to a fixed word, with an optional guard on another reading, a write sent ahead and a rounding policy for
-/// a target that takes only steps (ADR 0110). The write side shares the read side's form, so a range or a scale exists
-/// once. Several rows may play the same part of one reading (a water
-/// heater's target, whose range differs by model); the device's capabilities select exactly one of them
-/// (device_reading_row()), and every such row is gated by a member of one capability group (FeatureGroup).
+/// parameter to a fixed word, or the write of an entry of a data object (TransferEntryWrite, ADR 0152), with an
+/// optional guard on another reading, a write sent ahead and a rounding policy for a target that takes only steps (ADR
+/// 0110). The write side shares the read side's form, so a range or a scale exists once; an entry of a data object
+/// carries a form of its own, because the device reads it with a marker byte and takes it without. Several rows may
+/// play the same part of one reading (a water heater's target, whose range differs by model); the device's capabilities
+/// select exactly one of them (device_reading_row()), and every such row is gated by a member of one capability group
+/// (FeatureGroup).
 ///
 /// Every value but a derived one is kept in the device record, by reading (DeviceReadingValues), since a read takes
 /// seconds and answers later than the poll that asked, and a status reply answers without being asked for. What the
@@ -142,8 +144,29 @@ enum class DeviceReading : uint8_t {
   BOILER_COMFORT_TARGET,    ///< The comfort temperature an Atlantic boiler's zone is set to, degrees.
   BOILER_ECO_TARGET,        ///< The eco temperature an Atlantic boiler's zone is set to, degrees.
   BOILER_HOT_WATER_TARGET,  ///< The temperature an Atlantic boiler heats hot water to, whole degrees.
-  COUNT,                    ///< Number of readings; not a reading.
+  BOILER_HEATING_MODE,      ///< The heating mode an Atlantic boiler's zone is set to (BoilerHeatingMode); a named,
+                            ///< writable setting.
+  BOILER_HOT_WATER_COMFORT_TARGET,  ///< The comfort temperature an Atlantic boiler heats hot water to, whole degrees; a
+                                    ///< writable setting.
+  BOILER_HOT_WATER_ECO_TARGET,      ///< The eco temperature an Atlantic boiler heats hot water to, whole degrees; a
+                                    ///< writable setting.
+  COUNT,                            ///< Number of readings; not a reading.
 };
+
+/// @brief The heating modes an Atlantic boiler's zone takes that the hub names and writes (ADR 0152).
+/// @details The boiler's mode byte has further values (manual 0, external scheduling 4, auto 5, absence 6); no write of
+///          them has been captured, so the hub does not write them: a zone in one of them shows as
+///          BOILER_HEATING_MODE_OTHER and the hub logs the value.
+enum class BoilerHeatingMode : uint8_t {
+  COMFORT = 1,              ///< Heats to the comfort target.
+  ECO = 2,                  ///< Heats to the eco target.
+  INTERNAL_SCHEDULING = 3,  ///< Follows the boiler's own weekly programme.
+  STOP = 7,                 ///< Heating is stopped.
+};
+
+/// The name every other mode value of a boiler zone shows as. It is a state the select shows and an option Home
+/// Assistant lists, never one the hub writes: choosing it sends nothing.
+inline constexpr const char *BOILER_HEATING_MODE_OTHER = "other";
 
 static_assert(static_cast<size_t>(DeviceReading::COUNT) <= DeviceReadingValues::SLOTS,
               "every reading needs a slot in DeviceReadingValues; raise SLOTS");
@@ -233,6 +256,9 @@ struct DataObjectSource {
   uint8_t length;      ///< Number of bytes of the slice; at least what the codec reads.
   ValueCodec codec;    ///< How the slice maps onto a number.
   uint16_t max_value;  ///< Highest value of a bounded codec (decode_value()); 0 for the others.
+  /// The values the reading may take. A decoded value outside it is no value (ADR 0152): a boiler reports a heating
+  /// target of 0.0 while its heating is stopped, which is no temperature. Without it every decoded value counts.
+  std::optional<ValueRange> range = std::nullopt;
 };
 
 /// @brief A reading that is the data of a device event, the answer to an event subscription.
@@ -335,8 +361,16 @@ struct FunctionalParameterWrite {
   uint16_t off_word;  ///< The parameter's value for a flag of 0.
 };
 
+/// @brief A write target that writes one entry of the device's data object through the data transport (ADR 0152).
+/// @details The value is encoded by the entry's form, not by the row's read side: the device reads the entry with a
+///          marker byte before the value and takes a write without it. A value outside the entry's range is refused,
+///          never clamped. The entry must equal a row of TRANSFER_WRITE_ENTRIES, or nothing is built from it.
+struct TransferEntryWrite {
+  TransferWriteEntry entry;  ///< The entry, its length and its form and range.
+};
+
 /// @brief Where a written value goes. A further kind is a further alternative with its branch in plan_value_write().
-using ValueWriteTarget = std::variant<RegisterWrite, MainParameterWrite, FunctionalParameterWrite>;
+using ValueWriteTarget = std::variant<RegisterWrite, MainParameterWrite, FunctionalParameterWrite, TransferEntryWrite>;
 
 /// @brief How a guard reads the reading it names.
 enum class WriteGuardTest : uint8_t {
@@ -711,13 +745,17 @@ struct ValueWritePlan {
   ValueWriteRefusal refusal{ValueWriteRefusal::NO_WRITE_SIDE};  ///< NONE when the value is to be sent.
   std::optional<DeviceRegister> register_fn;                    ///< Set for a register write: the register.
   float register_value{0.0F};                                   ///< The value the register's row encodes, rounded.
-  uint16_t main_parameter{0};                   ///< Set for a main-parameter EXECUTE: the encoded value.
-  std::optional<uint8_t> functional_parameter;  ///< Set for a functional-parameter EXECUTE: which one.
-  uint16_t functional_word{0};                  ///< Set for it: the word the parameter takes.
-  std::optional<FixedRegisterWrite> before;     ///< Sent first, when the write has one.
+  uint16_t main_parameter{0};                        ///< Set for a main-parameter EXECUTE: the encoded value.
+  std::optional<uint8_t> functional_parameter;       ///< Set for a functional-parameter EXECUTE: which one.
+  uint16_t functional_word{0};                       ///< Set for it: the word the parameter takes.
+  std::optional<FixedRegisterWrite> before;          ///< Sent first, when the write has one.
+  std::optional<TransferWriteEntry> transfer_entry;  ///< Set for a data-object write: the entry.
+  float transfer_value{0.0F};                        ///< Set for it: the value the entry's form takes.
 
-  /// @return true when the plan sends an EXECUTE (no register, no refusal).
-  [[nodiscard]] bool is_execute() const { return this->refusal == ValueWriteRefusal::NONE && !this->register_fn; }
+  /// @return true when the plan sends an EXECUTE (no register, no data-object entry, no refusal).
+  [[nodiscard]] bool is_execute() const {
+    return this->refusal == ValueWriteRefusal::NONE && !this->register_fn && !this->transfer_entry;
+  }
 };
 
 /// @brief Plan the write of a value through a row's write side, without sending anything.
@@ -731,6 +769,13 @@ struct ValueWritePlan {
 /// @param value The value in the reading's natural units (degrees, a mode number, a flag).
 /// @return The plan; refusal is NONE when the value is to be sent.
 [[nodiscard]] ValueWritePlan plan_value_write(const IoDevice &dev, const DeviceReadingRow &row, float value);
+
+/// @brief Whether a named reading's value is one the hub writes: its row names it and, when the row names the values it
+///        writes (`value_for_name`), writes the name back to the same value.
+/// @details A boiler's mode the hub only reads ("other") has a name and is not writable.
+/// @param row A row with `value_name`; a row without one writes no named value.
+/// @param value The value to judge.
+[[nodiscard]] bool named_value_is_writable(const DeviceReadingRow &row, uint8_t value);
 
 /// @brief Why a water heater takes no target now.
 enum class WaterHeaterTargetRefusal : uint8_t {
@@ -752,8 +797,8 @@ enum class WaterHeaterTargetRefusal : uint8_t {
 /// @brief The values a row's write side takes, as its card shows them.
 /// @param row The row of the reading.
 /// @return The range of a main-parameter target (the read side's), the first to the last knot of a register target
-///         that has a scale, the write range of any other register target; nullopt when the row has no write side or
-///         its target has no range.
+///         that has a scale, the write range of any other register target, the range of a data-object entry's form;
+///         nullopt when the row has no write side or its target has no range.
 [[nodiscard]] std::optional<ValueRange> value_write_range(const DeviceReadingRow &row);
 
 /// @brief The distance between two steps of a row's write side, for a card that offers only steps.

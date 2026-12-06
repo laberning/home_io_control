@@ -291,6 +291,9 @@ TEST(ValueWriteSide, OnlyTheModeRowsNameAReadingTheirWriteChanges) {
   for (const DeviceReadingRow &row : device_readings()) {
     if (!row.write || row.write->changes.empty())
       continue;
-    EXPECT_EQ(row.reading, DeviceReading::HOT_WATER_MODE) << row.name << ": naming a reading is a deliberate addition";
+    EXPECT_TRUE(row.reading == DeviceReading::HOT_WATER_MODE || row.reading == DeviceReading::BOILER_HEATING_MODE ||
+                row.reading == DeviceReading::BOILER_HOT_WATER_COMFORT_TARGET ||
+                row.reading == DeviceReading::BOILER_HOT_WATER_ECO_TARGET)
+        << row.name << ": naming a reading is a deliberate addition";
   }
 }

@@ -1,0 +1,193 @@
+/// @file transfer_write_session_test.cpp
+/// @brief TransferWriteSession and the write builders: the three requests of a data-object write replay frame for frame
+/// from the exchange issue #281's owner captured, and every value or entry outside the write table sends nothing.
+
+#include "proto_codecs.h"
+#include "proto_commands.h"
+#include "proto_constants.h"
+#include "proto_frame.h"
+#include "transfer_write_session.h"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <vector>
+
+using namespace esphome::home_io_control;
+
+namespace {
+
+const uint8_t OWN[NODE_ID_SIZE] = {0xC0, 0xFF, 0xEE};
+const uint8_t DEVICE[NODE_ID_SIZE] = {0xC4, 0xD0, 0x38};
+
+IoFrame reply(uint8_t cmd, const std::vector<uint8_t> &payload) {
+  IoFrame f{};
+  init_frame(f, true, false, true, false);
+  EXPECT_TRUE(set_cmd(f, cmd, payload.data(), static_cast<uint8_t>(payload.size())));
+  return f;
+}
+
+/// Next request as a payload (command byte first), empty when the write is over.
+std::vector<uint8_t> next(TransferWriteSession &session) {
+  IoFrame request{};
+  if (!session.next_request(OWN, DEVICE, false, request))
+    return {};
+  std::vector<uint8_t> out = {request.cmd};
+  out.insert(out.end(), request.data, request.data + request.data_len);
+  return out;
+}
+
+/// Runs the whole write against a boiler that answers as the owner's did; returns the requests it sent.
+std::vector<std::vector<uint8_t>> run_accepted(TransferWriteSession &session, uint8_t length = 1) {
+  std::vector<std::vector<uint8_t>> sent;
+  const std::vector<IoFrame> answers = {reply(CMD_TRANSFER_WRITE_OPEN_RESP, {0x7C, 0x00, 0x00, length}),
+                                        reply(CMD_UNKNOWN4A_RESP, {0x7C, 0x00, 0x01}),
+                                        reply(CMD_UNKNOWN4A_RESP, {0x7C, 0x00, 0x00})};
+  for (const IoFrame &answer : answers) {
+    sent.push_back(next(session));
+    session.on_answer(&answer);
+  }
+  return sent;
+}
+
+}  // namespace
+
+TEST(TransferWriteSession, TheCapturedHeatingModeWriteReplaysFrameForFrame) {
+  // Issue #281: `48 01 0C 00 10 01 00 2F 00 01`, `4A 7C 00 01 01`, `4A 7C 00 00` answered `49 7C 00 00 01`,
+  // `4B 7C 00 01`, `4B 7C 00 00`.
+  TransferWriteSession session(TRANSFER_WRITE_BOILER_HEATING_MODE, 1.0F);
+  const auto sent = run_accepted(session);
+  ASSERT_EQ(sent.size(), 3u);
+  EXPECT_EQ(sent[0],
+            (std::vector<uint8_t>{CMD_TRANSFER_WRITE_OPEN, 0x01, 0x0C, 0x00, 0x10, 0x01, 0x00, 0x2F, 0x00, 0x01}));
+  EXPECT_EQ(sent[1], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x01, 0x01}));
+  EXPECT_EQ(sent[2], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x00}));
+  EXPECT_TRUE(next(session).empty());
+  EXPECT_TRUE(session.done());
+  EXPECT_EQ(session.outcome(), TransferWriteOutcome::WRITTEN);
+}
+
+TEST(TransferWriteSession, ATargetIsWrittenAsBigEndianTenths) {
+  TransferWriteSession session(TRANSFER_WRITE_BOILER_COMFORT_TARGET, 21.5F);
+  const auto sent = run_accepted(session, 2);
+  ASSERT_EQ(sent.size(), 3u);
+  EXPECT_EQ(sent[0][6], 0x00);
+  EXPECT_EQ(sent[0][7], 0x89);
+  EXPECT_EQ(sent[0][9], 0x02) << "two bytes";
+  EXPECT_EQ(sent[1], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x01, 0x00, 0xD7}));
+}
+
+TEST(TransferWriteSession, AValueTheEntryDoesNotTakeSendsNothing) {
+  for (const float value : {0.0F, 8.0F, 1.5F, -1.0F, NAN}) {
+    TransferWriteSession mode(TRANSFER_WRITE_BOILER_HEATING_MODE, value);
+    EXPECT_TRUE(next(mode).empty()) << value;
+    EXPECT_TRUE(mode.done());
+    EXPECT_EQ(mode.outcome(), TransferWriteOutcome::REFUSED) << value;
+  }
+  for (const float value : {4.9F, 35.1F, NAN}) {
+    TransferWriteSession target(TRANSFER_WRITE_BOILER_ECO_TARGET, value);
+    EXPECT_TRUE(next(target).empty()) << value;
+    EXPECT_EQ(target.outcome(), TransferWriteOutcome::REFUSED) << value;
+  }
+  for (const float value : {29.0F, 66.0F, 50.5F}) {
+    TransferWriteSession water(TRANSFER_WRITE_BOILER_HOT_WATER_COMFORT_TARGET, value);
+    EXPECT_TRUE(next(water).empty()) << value;
+    EXPECT_EQ(water.outcome(), TransferWriteOutcome::REFUSED) << value;
+  }
+}
+
+TEST(TransferWriteSession, AnEntryOutsideTheWriteTableSendsNothing) {
+  // The offset the boiler refuses (status 4), an offset of the read recipe, a wrong length and a widened range.
+  const TransferWriteEntry computed{.object = TRANSFER_WRITE_BOILER_HEATING_MODE.object,
+                                    .offset = 0x0104,
+                                    .length = 1,
+                                    .form = TRANSFER_WRITE_BOILER_HEATING_MODE.form};
+  TransferWriteEntry wrong_length = TRANSFER_WRITE_BOILER_COMFORT_TARGET;
+  wrong_length.length = 1;
+  TransferWriteEntry widened = TRANSFER_WRITE_BOILER_COMFORT_TARGET;
+  widened.form.write_range = ValueRange{0.0F, 100.0F};
+  for (const TransferWriteEntry &entry : {computed, wrong_length, widened}) {
+    TransferWriteSession session(entry, 20.0F);
+    EXPECT_TRUE(next(session).empty());
+    EXPECT_EQ(session.outcome(), TransferWriteOutcome::REFUSED);
+  }
+}
+
+TEST(TransferWriteSession, ADeclinedOpenIsNotFollowedByABlock) {
+  // The boiler refuses a write open of an entry it computes itself with status 4, and the handle is not open.
+  TransferWriteSession session(TRANSFER_WRITE_BOILER_HEATING_MODE, 1.0F);
+  ASSERT_FALSE(next(session).empty());
+  const IoFrame declined = reply(CMD_TRANSFER_WRITE_OPEN_RESP, {0x00, 0x04, 0x00, 0x00});
+  session.on_answer(&declined);
+  EXPECT_TRUE(next(session).empty());
+  EXPECT_EQ(session.outcome(), TransferWriteOutcome::DECLINED);
+}
+
+TEST(TransferWriteSession, AnOpenForAnotherLengthIsClosedNotWritten) {
+  TransferWriteSession session(TRANSFER_WRITE_BOILER_HEATING_MODE, 1.0F);
+  ASSERT_FALSE(next(session).empty());
+  const IoFrame other = reply(CMD_TRANSFER_WRITE_OPEN_RESP, {0x7C, 0x00, 0x00, 0x02});
+  session.on_answer(&other);
+  EXPECT_EQ(next(session), (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x00})) << "only the close";
+  session.on_answer(nullptr);
+  EXPECT_TRUE(next(session).empty());
+  EXPECT_EQ(session.outcome(), TransferWriteOutcome::DECLINED);
+}
+
+TEST(TransferWriteSession, SilenceToTheOpenIsNoAnswer) {
+  TransferWriteSession session(TRANSFER_WRITE_BOILER_HEATING_MODE, 2.0F);
+  ASSERT_FALSE(next(session).empty());
+  session.on_answer(nullptr);
+  EXPECT_TRUE(next(session).empty());
+  EXPECT_EQ(session.outcome(), TransferWriteOutcome::NO_ANSWER);
+}
+
+TEST(TransferWriteSession, ABlockThatIsNotAcknowledgedStillEndsWithTheClose) {
+  TransferWriteSession session(TRANSFER_WRITE_BOILER_HEATING_MODE, 2.0F);
+  ASSERT_FALSE(next(session).empty());
+  const IoFrame accepted = reply(CMD_TRANSFER_WRITE_OPEN_RESP, {0x7C, 0x00, 0x00, 0x01});
+  session.on_answer(&accepted);
+  ASSERT_FALSE(next(session).empty());
+  session.on_answer(nullptr);
+  EXPECT_EQ(next(session), (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x00}));
+  session.on_answer(nullptr);
+  EXPECT_TRUE(session.done());
+  EXPECT_EQ(session.outcome(), TransferWriteOutcome::NOT_ACKNOWLEDGED);
+}
+
+TEST(TransferWriteSession, AnAcknowledgementOfAnotherHandleIsNoAcknowledgement) {
+  TransferWriteSession session(TRANSFER_WRITE_BOILER_HEATING_MODE, 2.0F);
+  ASSERT_FALSE(next(session).empty());
+  const IoFrame accepted = reply(CMD_TRANSFER_WRITE_OPEN_RESP, {0x7C, 0x00, 0x00, 0x01});
+  session.on_answer(&accepted);
+  ASSERT_FALSE(next(session).empty());
+  const IoFrame other = reply(CMD_UNKNOWN4A_RESP, {0x7D, 0x00, 0x01});
+  session.on_answer(&other);
+  EXPECT_FALSE(next(session).empty()) << "the close";
+  EXPECT_EQ(session.outcome(), TransferWriteOutcome::NOT_ACKNOWLEDGED);
+}
+
+TEST(TransferWriteBuilders, OnlyAnEntryOfTheTableBuildsAndEveryOtherOffsetOfTheBoilerDoesNot) {
+  IoFrame f{};
+  EXPECT_TRUE(create_transfer_write_open(f, OWN, DEVICE, TRANSFER_WRITE_BOILER_ECO_TARGET, false));
+  for (const uint16_t offset : TRANSFER_BOILER_OFFSETS) {
+    bool listed = false;
+    for (const TransferWriteEntry &entry : TRANSFER_WRITE_ENTRIES)
+      listed |= entry.offset == offset;
+    const TransferWriteEntry probe{.object = TRANSFER_WRITE_BOILER_HEATING_MODE.object,
+                                   .offset = offset,
+                                   .length = 1,
+                                   .form = TRANSFER_WRITE_BOILER_HEATING_MODE.form};
+    EXPECT_EQ(create_transfer_write_open(f, OWN, DEVICE, probe, false), listed && offset == 0x002F) << offset;
+  }
+}
+
+TEST(TransferWriteBuilders, TheOpenReplyIsDecodedOnlyForTheWriteOpenReply) {
+  TransferOpenReply out{};
+  EXPECT_TRUE(decode_transfer_write_open_reply(reply(CMD_TRANSFER_WRITE_OPEN_RESP, {0x7C, 0x00, 0x00, 0x01}), out));
+  EXPECT_EQ(out.handle, 0x7C);
+  EXPECT_EQ(out.length, 1u);
+  EXPECT_FALSE(decode_transfer_write_open_reply(reply(CMD_TRANSFER_OPEN_RESP, {0x7C, 0x00, 0x00, 0x01}), out));
+  EXPECT_FALSE(decode_transfer_write_open_reply(reply(CMD_TRANSFER_WRITE_OPEN_RESP, {0x7C, 0x00, 0x00}), out));
+}

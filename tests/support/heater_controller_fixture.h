@@ -138,6 +138,12 @@ class HeaterControllerFixture {
   std::vector<RecordedTimer> timers;
   std::vector<std::pair<std::string, bool>> backoffs;  ///< The `poll_backoff` calls: device and auth_like.
   std::vector<std::string> queued_status_requests;
+  /// What the fake `transfer_device_in_use` answers: another controller or a read of the hub holds the data transport.
+  bool transfer_in_use{false};
+  /// The frames the fake `transfer_exchange` sent, in order (cmd byte first, then the payload).
+  std::vector<std::vector<uint8_t>> transfer_requests;
+  /// The data-object readings the controller asked the hub to read again.
+  std::vector<DeviceReading> data_object_reads;
 
  private:
   HeaterControllerHub make_hub() {
@@ -175,6 +181,18 @@ class HeaterControllerFixture {
       timers.push_back({id, delay_ms, std::move(callback)});
     };
     hub.queue_status_request = [this](const std::string &device_id) { queued_status_requests.push_back(device_id); };
+    hub.transfer_exchange = [this](const std::string &, const IoFrame &request, IoFrame &response) {
+      std::vector<uint8_t> sent = {request.cmd};
+      sent.insert(sent.end(), request.data, request.data + request.data_len);
+      transfer_requests.push_back(std::move(sent));
+      const ExchangeOutcome outcome = engine.send_and_receive(request, response, FREQ_CH2, 1);
+      return outcome == ExchangeOutcome::SUCCESS_WITH_RESPONSE ? RecordedAnswer::REPLY : RecordedAnswer::SILENT;
+    };
+    hub.transfer_device_in_use = [this](const std::string &) { return transfer_in_use; };
+    hub.read_data_object = [this](const std::string &, DeviceReading reading) {
+      data_object_reads.push_back(reading);
+      return true;
+    };
     return hub;
   }
 };
