@@ -515,10 +515,11 @@ static constexpr uint16_t TRANSFER_OBJECT_ATLANTIC_WRITE = TRANSFER_OBJECT_ATLAN
 /// the table. `form` is the entry's value as a write sends it (no marker byte, unlike a read), and its range is the
 /// range a value must meet to be sent: a product fact of the device kind that carries the row.
 struct TransferWriteEntry {
-  TransferObject object{};  ///< The object a write of the entry opens.
-  uint16_t offset{0};       ///< Offset of the entry in the object, sent big-endian.
-  uint8_t length{0};        ///< Bytes of the value, the length the open announces and the block carries.
-  ValueForm form{};         ///< Codec and range of the value; its encoded length is `length`.
+  TransferObject object{};      ///< The object a write of the entry opens.
+  uint16_t offset{0};           ///< Offset of the entry in the object, sent big-endian.
+  uint8_t length{0};            ///< Bytes of the value, the length the open announces and the block carries.
+  ValueForm form{};             ///< Codec and range of the value; its encoded length is `length`.
+  bool read_back_twice{false};  ///< After a write, the first read of the entry is discarded and read again.
 };
 
 /// @brief Do two entries describe the same write: object, offset, length and the form's codec, bound and range?
@@ -559,33 +560,38 @@ static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HEATING_MODE = {
     .length = 1,
     .form = {.codec = ValueCodec::BOUNDED_BYTE,
              .max_value = BOILER_HEATING_MODE_MAX,
-             .write_range = ValueRange{1.0F, static_cast<float>(BOILER_HEATING_MODE_MAX)}}};
+             .write_range = ValueRange{1.0F, static_cast<float>(BOILER_HEATING_MODE_MAX)}},
+    .read_back_twice = true};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_COMFORT_TARGET = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
     .offset = transfer_zone_offset(0x0089, 1),
     .length = 2,
     .form = {.codec = ValueCodec::TENTHS_S16_BE,
-             .write_range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C}}};
+             .write_range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C}},
+    .read_back_twice = true};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_ECO_TARGET = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
     .offset = transfer_zone_offset(0x009A, 1),
     .length = 2,
     .form = {.codec = ValueCodec::TENTHS_S16_BE,
-             .write_range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C}}};
+             .write_range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C}},
+    .read_back_twice = true};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_COMFORT_TARGET = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
     .offset = 0x0101,
     .length = 1,
     .form = {.codec = ValueCodec::BOUNDED_BYTE,
              .max_value = VALUE_BYTE_MAX,
-             .write_range = ValueRange{BOILER_HOT_WATER_TARGET_MIN_C, BOILER_HOT_WATER_TARGET_MAX_C}}};
+             .write_range = ValueRange{BOILER_HOT_WATER_TARGET_MIN_C, BOILER_HOT_WATER_TARGET_MAX_C}},
+    .read_back_twice = true};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_ECO_TARGET = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
     .offset = 0x0102,
     .length = 1,
     .form = {.codec = ValueCodec::BOUNDED_BYTE,
              .max_value = VALUE_BYTE_MAX,
-             .write_range = ValueRange{BOILER_HOT_WATER_TARGET_MIN_C, BOILER_HOT_WATER_TARGET_MAX_C}}};
+             .write_range = ValueRange{BOILER_HOT_WATER_TARGET_MIN_C, BOILER_HOT_WATER_TARGET_MAX_C}},
+    .read_back_twice = true};
 /// @}
 
 /// @brief Every entry the hub may write: the write allowlist (ADR 0152), separate from the read recipes.

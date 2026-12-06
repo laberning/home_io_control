@@ -427,6 +427,78 @@ TEST(HubDeviceReading, ARoutineReadCutOffByAnotherControllerCountsNothingAndIsRe
             PERIODIC_POLL_MISS_RETRY_MS);
 }
 
+namespace {
+
+/// The read-back of a write to an entry the boiler answers one byte after a write (read_back_twice).
+bool read_back_twice(HubRig &rig) {
+  return rig.comp.make_heater_controller_hub_().read_data_object(DEVICE_ID, DeviceReading::ENERGY_TOTAL, true);
+}
+
+/// True while a read of the rig's reading is queued: a new request is then refused.
+bool read_queued(HubRig &rig) { return !rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL); }
+
+}  // namespace
+
+TEST(HubDeviceReading, AReadBackReadTwiceIsReadAgainAfterTheOneByte) {
+  HubRig rig;
+  rig.schedule();
+  ASSERT_TRUE(read_back_twice(rig));
+
+  rig.answer(TransferOutcome::READ, {0x40});
+
+  EXPECT_TRUE(read_queued(rig));
+  EXPECT_EQ(rig.comp.device_reading_poll_policy_.get_failures(rig.key()), 0u);
+  rig.answer(TransferOutcome::READ, COUNTER_3262);
+  EXPECT_EQ(rig.counter(), 3262.0F);
+}
+
+TEST(HubDeviceReading, AReadBackReadOnceTakesOneByteAsAMiss) {
+  HubRig rig;
+  rig.schedule();
+  ASSERT_TRUE(rig.comp.make_heater_controller_hub_().read_data_object(DEVICE_ID, DeviceReading::ENERGY_TOTAL, false));
+
+  rig.answer(TransferOutcome::READ, {0x40});
+
+  EXPECT_FALSE(read_queued(rig));
+  EXPECT_EQ(rig.comp.device_reading_poll_policy_.get_failures(rig.key()), 1u);
+}
+
+TEST(HubDeviceReading, AValueAnsweredFirstAfterAWriteIsDiscardedToo) {
+  HubRig rig;
+  rig.schedule();
+  ASSERT_TRUE(read_back_twice(rig));
+
+  rig.answer(TransferOutcome::READ, COUNTER_3262);
+
+  EXPECT_EQ(rig.counter(), std::nullopt);
+  EXPECT_TRUE(read_queued(rig));
+  rig.answer(TransferOutcome::READ, COUNTER_3262);
+  EXPECT_EQ(rig.counter(), 3262.0F);
+}
+
+TEST(HubDeviceReading, ASecondWriteWhileTheFirstReadBackIsQueuedKeepsTheNote) {
+  HubRig rig;
+  rig.schedule();
+  ASSERT_TRUE(read_back_twice(rig));
+  EXPECT_FALSE(read_back_twice(rig)) << "the first read-back is still queued";
+
+  rig.answer(TransferOutcome::READ, {0x40});
+
+  EXPECT_TRUE(read_queued(rig));
+}
+
+TEST(HubDeviceReading, AReadBackThatGetsNoAnswerKeepsTheNoteForTheNextRead) {
+  HubRig rig;
+  rig.schedule();
+  ASSERT_TRUE(read_back_twice(rig));
+
+  rig.answer(TransferOutcome::NO_ANSWER);
+  ASSERT_FALSE(read_queued(rig));
+  rig.answer(TransferOutcome::READ, {0x40});
+
+  EXPECT_TRUE(read_queued(rig));
+}
+
 TEST(HubDeviceReading, ABoilerModeTheHubDoesNotWriteIsLoggedRawOnceWhenItIsRead) {
   // The production rows: an Atlantic boiler (a heat pump of subtype 2) and its zone's heating mode.
   esphome::test_clock::ManualClock clock{200000};

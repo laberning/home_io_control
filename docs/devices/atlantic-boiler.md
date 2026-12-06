@@ -84,7 +84,9 @@ authentication, so the declaration in YAML is the only guard: the hub writes onl
 declare. The hub checks the range before it sends anything, so a value outside it is refused and never
 clamped; the boiler itself ignores such a value without an error. After a write the hub reads the entry
 back, and the entity shows what the boiler answered, so it stays on the old value when the boiler did
-not take the write.
+not take the write. The first read of an entry after a write answers one byte instead of its value, so
+the hub reads the entry again after that byte. The byte was `40` after every write the boiler took and
+`59` after the one it ignored, a hot-water target of 70 °C; it looks like the status of the write.
 
 A write waits for the boiler's data transport. It is not sent, with one log line, while the TaHoma or
 the room thermostat used the transport in the last 15 seconds or while the hub reads the boiler; try

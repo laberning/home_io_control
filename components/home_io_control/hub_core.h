@@ -76,6 +76,7 @@
 #endif
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <vector>
 #include <functional>
@@ -1752,6 +1753,8 @@ class IOHomeControlComponent : public Component,
     bool in_flight{false};  ///< A data-object read of it is queued or running in the transfer reader (ADR 0108).
   };
   std::vector<DeviceReadingPoll> device_reading_polls_;  ///< Every reading with a schedule entry.
+  /// Keys of the entries written with TransferWriteEntry::read_back_twice that no read has reached since.
+  std::set<std::string> read_back_twice_keys_;
   OperationQueue op_queue_;
   /// Per-attempt pairing telemetry. PairingEngine records into it and, during an attempt, attaches it
   /// to ExchangeEngine as its TransmitObserver.

@@ -46,7 +46,8 @@ with a marker byte before the value and takes a write without it, so the two for
    the step reports not sent with one log line, and the entity keeps the state the device last confirmed.
 6. **After an accepted write the hub reads the entry back** through the queued reader, the read side of the row and
    then the readings the write names as changed (ADR 0142). The entity shows what the read answered, never the value
-   sent.
+   sent. A boiler answers the first read of an entry after a write with one byte instead of its value, so its rows of
+   the write table read the entry again after that byte.
 7. **A data-object reading may carry a valid range.** A decoded value outside it is no value. A boiler reports a
    heating target of 0.0 °C while its heating is stopped; with the range of its heating targets on the row, that shows
    as no value instead of a temperature.

@@ -566,7 +566,9 @@ HeaterControllerHub IOHomeControlComponent::make_heater_controller_hub_() {
   hub.transfer_device_in_use = [this](const std::string &device_id) {
     return this->transfer_reader_.device_in_use(device_id);
   };
-  hub.read_data_object = [this](const std::string &device_id, DeviceReading reading) {
+  hub.read_data_object = [this](const std::string &device_id, DeviceReading reading, bool twice) {
+    if (twice)
+      this->read_back_twice_keys_.insert(device_reading_key(device_id, reading));
     return this->request_device_reading_(device_id, reading);
   };
   return hub;

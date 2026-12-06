@@ -213,6 +213,7 @@ class TestableHubComponent : public IOHomeControlComponent {
   using IOHomeControlComponent::transfer_reader_;
   using IOHomeControlComponent::device_reading_poll_policy_;
   using IOHomeControlComponent::apply_device_reading_answer_;
+  using IOHomeControlComponent::make_heater_controller_hub_;
   using IOHomeControlComponent::device_reading_key;
   using IOHomeControlComponent::act_on_foreign_frame_;
   using IOHomeControlComponent::request_device_status_;
