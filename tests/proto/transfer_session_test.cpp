@@ -456,15 +456,19 @@ TEST(TransferSession, ReadsTheCapturedRs100OpenAnswerInTwentyOneBlocks) {
 
 namespace {
 
-/// Replays the capture @p id through a session of the Atlantic heat pump recipe at @p offset: every request the session
-/// builds is the captured one (command and payload). Returns the data read.
-std::vector<uint8_t> replay_atlantic_capture(const char *id, uint16_t offset) {
+/// Replays the frames of @p id from @p first through a session of recipe row @p recipe at @p offset: every request the
+/// session builds is the captured one (command and payload). Returns the data read. @p count is 0 for every frame left,
+/// which is one read of one entry; a capture of several reads replays one at a time.
+std::vector<uint8_t> replay_capture(const char *id, uint8_t recipe, uint16_t offset, size_t first = 0,
+                                    size_t count = 0) {
   const corpus::CorpusCapture *capture = corpus_test::capture_by_id(id);
   EXPECT_NE(capture, nullptr) << id;
   if (capture == nullptr)
     return {};
-  TransferSession session(TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP], offset);
-  for (size_t i = 0; i < capture->frame_count; i++) {
+  const size_t last = count == 0 ? capture->frame_count : first + count;
+  EXPECT_LE(last, capture->frame_count) << id;
+  TransferSession session(TRANSFER_RECIPES[recipe], offset);
+  for (size_t i = first; i < last; i++) {
     SCOPED_TRACE(i);
     const corpus::CorpusFrame &frame = capture->frames[i];
     const IoFrame parsed = corpus_test::parse_capture_frame(frame);
@@ -494,19 +498,55 @@ std::optional<float> decode_with_row(DeviceReading reading, const std::vector<ui
 
 TEST(TransferSession, ReplaysTheCapturedAtlanticHeatPumpCounterRead) {
   // Issue #244: the heating counter of an Atlantic heat pump, read with the recipe at offset 0x0023.
-  const std::vector<uint8_t> data =
-      replay_atlantic_capture("atlantic_alfea_probe_read_object_heating_energy_sx1276", 0x0023);
+  const std::vector<uint8_t> data = replay_capture("atlantic_alfea_probe_read_object_heating_energy_sx1276",
+                                                   TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, 0x0023);
   ASSERT_EQ(data, (std::vector<uint8_t>{0x80, 0x2C, 0xC7}));
   EXPECT_EQ(decode_with_row(DeviceReading::HEAT_PUMP_HEATING_ENERGY, data), 11463.0F);
 }
 
 TEST(TransferSession, ReplaysTheCapturedAtlanticHeatPumpOutdoorTemperatureRead) {
   // Issue #244: the outdoor temperature entry, offset 0x019B.
-  const std::vector<uint8_t> data = replay_atlantic_capture("atlantic_alfea_probe_outdoor_temperature_sx1276", 0x019B);
+  const std::vector<uint8_t> data =
+      replay_capture("atlantic_alfea_probe_outdoor_temperature_sx1276", TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, 0x019B);
   ASSERT_EQ(data, (std::vector<uint8_t>{0x80, 0x00, 0x77}));
   const std::optional<float> value = decode_with_row(DeviceReading::HEAT_PUMP_OUTDOOR_TEMPERATURE, data);
   ASSERT_TRUE(value.has_value());
   EXPECT_FLOAT_EQ(*value, 11.9F);
+}
+
+TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerZoneTemperatureRead) {
+  // Issue #281: the first entry of the boiler's zone temperature table, offset 0x018A, the first eight frames.
+  const std::vector<uint8_t> data =
+      replay_capture("atlantic_naia_probe_read_object_readings_sx1276", TRANSFER_RECIPE_ATLANTIC_BOILER, 0x018A, 0, 8);
+  ASSERT_EQ(data, (std::vector<uint8_t>{0x80, 0x00, 0xB8}));
+  const std::optional<float> value = decode_with_row(DeviceReading::BOILER_ZONE_TEMPERATURE, data);
+  ASSERT_TRUE(value.has_value());
+  EXPECT_FLOAT_EQ(*value, 18.4F);
+}
+
+TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerHotWaterTargetRead) {
+  // Issue #281: the hot-water target, offset 0x0104, the last eight frames of the same capture. Two bytes, where every
+  // other reading of the appliance is three.
+  const std::vector<uint8_t> data =
+      replay_capture("atlantic_naia_probe_read_object_readings_sx1276", TRANSFER_RECIPE_ATLANTIC_BOILER, 0x0104, 8, 8);
+  ASSERT_EQ(data, (std::vector<uint8_t>{0x80, 0x41}));
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HOT_WATER_TARGET, data), 65.0F);
+}
+
+TEST(TransferSession, RefusesOffsetsThatBelongOnlyToAnotherRecipeWithTheSameOpens) {
+  // The heat pump and boiler rows share TRANSFER_ATLANTIC_STEPS, so create_transfer_open() takes either row's offsets.
+  {
+    TransferSession session(TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP], 0x018A);
+    EXPECT_TRUE(next(session).empty());
+    EXPECT_TRUE(session.done());
+    EXPECT_EQ(session.outcome(), TransferOutcome::REFUSED);
+  }
+  {
+    TransferSession session(TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_BOILER], 0x0023);
+    EXPECT_TRUE(next(session).empty());
+    EXPECT_TRUE(session.done());
+    EXPECT_EQ(session.outcome(), TransferOutcome::REFUSED);
+  }
 }
 
 TEST(TransferSession, OutcomesHaveNames) {

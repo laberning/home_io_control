@@ -1,0 +1,22 @@
+# expect: valid
+# An Atlantic boiler declared by a sensor-only entry, with the five temperature keys of its kind.
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+sensor:
+  - platform: home_io_control
+    name: "Boiler"
+    io_device_id: "C4D038"
+    io_device_type: heat_pump
+    io_subtype: 2
+    zone_temperature:
+      name: "Boiler zone temperature"
+    heating_target:
+      name: "Boiler heating target"
+    comfort_target:
+      name: "Boiler comfort target"
+    eco_target:
+      name: "Boiler eco target"
+    hot_water_target:
+      name: "Boiler hot water target"

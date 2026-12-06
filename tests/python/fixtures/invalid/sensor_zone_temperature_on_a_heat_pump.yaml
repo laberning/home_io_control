@@ -1,0 +1,14 @@
+# expect-error: zone_temperature needs an Atlantic boiler: set io_device_type: heat_pump and io_subtype: 2
+# covers: platform_common.validate_reading_keys
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+sensor:
+  - platform: home_io_control
+    name: "Heat pump"
+    io_device_id: "ABC123"
+    io_device_type: heat_pump
+    io_subtype: 1
+    zone_temperature:
+      name: "Zone temperature"

@@ -75,6 +75,11 @@ TEST(ValueCodecs, AMarkedTenthsWordIsSignedAndCarriesANumberOnlyBehindThePresent
       << "the no-value pattern is not -0.1";
   EXPECT_FALSE(decode(ValueCodec::MARKED_TENTHS_S16_BE, {0x00, 0x00, 0x77}).has_value()) << "any other marker";
   EXPECT_FALSE(decode(ValueCodec::MARKED_TENTHS_S16_BE, {0x80, 0x00}).has_value()) << "a cut-off value";
+
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::MARKED_BYTE, {0x80, 0x41}), 65.0F);
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::MARKED_BYTE, {0x80, 0xFF}), 255.0F) << "unsigned: the whole byte";
+  EXPECT_FALSE(decode(ValueCodec::MARKED_BYTE, {0x81, 0xFF}).has_value()) << "the device's no-value marker";
+  EXPECT_FALSE(decode(ValueCodec::MARKED_BYTE, {0x80}).has_value()) << "a cut-off value";
 }
 
 TEST(ValueCodecs, ASignedByteIsTwosComplementAndEveryByteIsAValue) {
@@ -180,6 +185,7 @@ TEST(ValueCodecs, EveryCodecReadsAsManyBytesAsItsEncodingHolds) {
       {ValueCodec::TENTHS_S16_BE, 2},
       {ValueCodec::MARKED_U16_BE, 3},
       {ValueCodec::MARKED_TENTHS_S16_BE, 3},
+      {ValueCodec::MARKED_BYTE, 2},
       {ValueCodec::THOUSANDTHS_U32_BE, 4},
   };
   for (const auto &c : cases)
@@ -358,6 +364,7 @@ TEST(ValueCodecsEncode, TheReadOnlyFormsEncodeNothing) {
   EXPECT_TRUE(encode({.codec = ValueCodec::ANY_NONZERO}, 1.0F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::ANY_NONZERO}, 0.0F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::MARKED_TENTHS_S16_BE}, 11.9F).empty());
+  EXPECT_TRUE(encode({.codec = ValueCodec::MARKED_BYTE}, 65.0F).empty());
 }
 
 TEST(ValueCodecsEncode, ABufferThatIsTooShortTakesNothing) {

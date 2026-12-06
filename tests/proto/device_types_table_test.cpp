@@ -472,7 +472,6 @@ TEST(DeviceTypesTableExperimental, ExactlyTheRowsNoCaptureOrReportConfirmsAreFla
       {DeviceType::LIGHT, 2},
       {DeviceType::LOCK, 1},
       {DeviceType::LOCK, 2},
-      {DeviceType::HEAT_PUMP, 2},
       {DeviceType::SWINGING_SHUTTER, SUBTYPE_MAIN_PARAMETER_ONLY},
       {DeviceType::SLIDING_WINDOW, 1},
       {DeviceType::REMOTE_CONTROLLER, 2},

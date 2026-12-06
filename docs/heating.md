@@ -245,8 +245,9 @@ of the device's own named setpoints.
 - Neither card has a room temperature or `heating` / `idle`: nothing the entity reads carries one.
 - There is no cooling.
 - The Atlantic heat pump and boiler subtypes (22/1, 22/2) use a different protocol and have no card.
-  The Atlantic heat pump's energy counters and outdoor temperature are read through a `sensor:` entry instead, see
-  [Atlantic Alfea heat pump](devices/atlantic-heat-pump.md); the boiler is not supported.
+  Both are read through a `sensor:` entry instead, the heat pump's energy counters and outdoor
+  temperature and the boiler's temperatures, see [Atlantic Alfea heat pump](devices/atlantic-heat-pump.md)
+  and [Atlantic Naia boiler](devices/atlantic-boiler.md).
 
 ## Heat-pump water heaters
 

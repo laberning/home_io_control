@@ -81,7 +81,7 @@ const std::vector<ExpectedRow> EXPECTED_ROWS = {
     {DeviceType::HEAT_PUMP, 0, DeviceFeatures{}},
     {DeviceType::HEAT_PUMP, 1,
      feature::HEAT_PUMP_ENERGY | feature::HEAT_PUMP_OUTDOOR_TEMPERATURE | feature::NO_STATUS_READ},
-    {DeviceType::HEAT_PUMP, 2, DeviceFeatures{}},
+    {DeviceType::HEAT_PUMP, 2, feature::BOILER_TEMPERATURES | feature::NO_STATUS_READ},
     {DeviceType::INTRUSION_ALARM, 0, DeviceFeatures{}},
     {DeviceType::SWINGING_SHUTTER, 0, LV | FAV | EXT},
     {DeviceType::SWINGING_SHUTTER, 1, LV | FAV | EXT},
