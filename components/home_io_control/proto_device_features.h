@@ -117,8 +117,8 @@ enum class DeviceFeature : uint8_t {
   ///       with the display on an EMOTION 3 H, an Adelis and a Symphonik, which answer the register.
   ENERGY_METER,
   /// A towel dryer whose boost and drying runs the hub can show: the minutes left of the running run
-  /// (registers 0x013A and 0x013C) and the durations set for them (0x013B and 0x013D, proto_heating.h). Gates the
-  /// climate entry's `remaining_time:`, `boost_duration:` and `drying_duration:` sensors.
+  /// (registers 0x013A and 0x013C) and the duration of the current or last run (0x013B and 0x013D,
+  /// proto_heating.h). Gates the climate entry's `remaining_time:`, `boost_duration:` and `drying_duration:` sensors.
   /// Read on Atlantic Adelis units (issue #202), a Sauter Alutu (issue #262) and, the durations, a Thermor Symphonik
   /// (issue #263).
   /// \todo Check that a dryer without the registers answers them empty.

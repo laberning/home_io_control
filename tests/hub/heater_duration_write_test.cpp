@@ -4,7 +4,7 @@
 /// reported no maximum or the value is above it. An acknowledgement that carries another value than the one sent is a
 /// warning, and the write is still accepted.
 ///
-/// Experimental (issue #243): no dryer is known to take these writes, so the frames below are what the hub sends.
+/// Experimental (issue #202): no dryer is known to take these writes, so the frames below are what the hub sends.
 
 #include "heater_controller.h"
 #include "proto_device_readings.h"
@@ -23,7 +23,7 @@ using namespace heater_controller_test;
 
 namespace {
 
-constexpr uint8_t BOOST_DURATION_REGISTER = 0x3B;  ///< The panel setting: read, never written.
+constexpr uint8_t BOOST_DURATION_REGISTER = 0x3B;  ///< The current or last boost's duration: read, never written.
 constexpr uint8_t DRYING_DURATION_REGISTER = 0x3D;
 constexpr uint8_t BOOST_REMAINING_REGISTER = 0x3A;  ///< The register a duration is written to.
 constexpr uint8_t DRYING_REMAINING_REGISTER = 0x3C;
@@ -102,7 +102,7 @@ TEST(DurationWrite, TheBoostDurationIsWrittenAsOneByteToTheRegisterThatCountsThe
   EXPECT_EQ(payload_of(fx, 0, 5), (std::vector<uint8_t>{0x0C, 0x61, 0x01, BOOST_REMAINING_REGISTER, 0x14}))
       << "the minutes only: the maximum bounds the value and is never sent";
   EXPECT_EQ(payload_of(fx, 1, 4), (std::vector<uint8_t>{0x0C, 0x60, 0x01, BOOST_DURATION_REGISTER}))
-      << "the panel setting is read back, not the register that was written";
+      << "the duration register is read back, not the register that was written";
   EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::ACCEPTED}));
   EXPECT_EQ(written.kinds.back(), HeaterWriteReportKind::DONE);
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::BOOST_DURATION), 20) << "what the dryer answered";

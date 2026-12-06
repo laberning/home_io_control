@@ -91,8 +91,8 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::BOOST_REMAINING,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::RUN_TIMERS},
-    // Shown from the panel-setting register; written to the register that counts the run down (experimental, issue
-    // #243), bounded by the maximum the dryer reported with the setting.
+    // Shown from the register of the current or last run's duration; written to the register that counts the run
+    // down (experimental, issue #202), bounded by the maximum the dryer reported with the duration.
     {.name = "boost_duration",
      .source = RegisterSource{.fn = DeviceRegister::BOOST_DURATION},
      .reading = DeviceReading::BOOST_DURATION,

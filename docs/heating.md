@@ -168,8 +168,9 @@ so they are presets, and the mode underneath stays as it was.
 | BOOST | the mode underneath | `boost` | The comfort temperature |
 | Drying | the mode underneath | `Drying` | The comfort temperature |
 
-- Select `boost` or `Drying` to start a run, and `none` to end the one that runs. Both run for the
-  duration set on the dryer's display.
+- Select `boost` or `Drying` to start a run, and `none` to end the one that runs. On an Atlantic Adelis a run
+  started from the hub lasts the dryer's maximum, 60 or 120 minutes, not the duration set on its display
+  ([Boost and drying times](configuration/climate.md#boost-and-drying-times)).
 - A dryer in `off` ignores boost and drying, so set `heat` or `auto` first (Sauter Alutu, issue #262).
 - A boost started on the dryer itself shows as the `boost` preset and `heating` at the next poll.
 - The target runs from 7.0 °C to the dryer's own maximum (28.0 °C until it reports one) in steps of

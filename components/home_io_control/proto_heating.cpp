@@ -153,10 +153,10 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
     // #222), a Sauter Alutu, equal to its display (issue #262), two EMOTION 3 H and two Adelis.
     {"energy_total", DeviceRegister::ENERGY_TOTAL, 0x16, HeatingAccess::READ_ONLY, ValueCodec::U16_BE},
     // Read on Atlantic Adelis towel dryers during a boost and a drying run, and with the durations changed on the
-    // panel (issue #202): the minutes left of each run, and the duration set for each with the panel's maximum.
-    // Experimental (issue #243): the duration is written to the register that counts a run down, as one byte of
-    // minutes, because a write to the panel-setting register below is acknowledged and not kept. The action keeps the
-    // names `set_boost_duration` and `set_drying_duration`.
+    // panel (issue #202): the minutes left of each run, and the duration of the current or last run with the
+    // panel's maximum. Experimental (issue #202): the duration is written to the register that counts a run down, as
+    // one byte of minutes, because a write to the last-run duration register below is acknowledged and not kept.
+    // The action keeps the names `set_boost_duration` and `set_drying_duration`.
     {.name = "boost_remaining",
      .fn = DeviceRegister::BOOST_REMAINING,
      .register_low = 0x3A,
@@ -166,7 +166,7 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .write_range = ValueRange{HEATING_RUN_DURATION_MIN_MIN, HEATING_BOOST_DURATION_MAX_MIN},
      .action_value_label = "duration",
      .action_name = "boost_duration"},
-    // The panel setting: read only (a dryer acknowledges a write here and keeps its old value).
+    // The duration of the current or last run: read only (a dryer acknowledges a write here and keeps its old value).
     {"boost_duration", DeviceRegister::BOOST_DURATION, 0x3B, HeatingAccess::READ_ONLY, ValueCodec::FIRST_BYTE_OF_PAIR},
     {.name = "drying_remaining",
      .fn = DeviceRegister::DRYING_REMAINING,

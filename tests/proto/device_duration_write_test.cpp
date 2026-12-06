@@ -4,7 +4,7 @@
 /// that counts the run down and is planned with the limit as a bound, and a dryer that has reported none, or a value
 /// above it, is refused.
 ///
-/// Experimental (issue #243): no dryer has been confirmed to take these writes.
+/// Experimental (issue #202): no dryer has been confirmed to take these writes.
 
 #include "proto_device_readings.h"
 #include "proto_heating.h"
@@ -63,7 +63,7 @@ TEST(DurationReadings, TheLimitIsOnlyTheOneOfTheRegisterThatIsWrittenWithIt) {
   EXPECT_EQ(register_limit_reading(DeviceRegister::DRYING_REMAINING),
             std::optional(DeviceReading::DRYING_DURATION_LIMIT));
   EXPECT_EQ(register_limit_reading(DeviceRegister::BOOST_DURATION), std::nullopt)
-      << "the panel-setting register is only read";
+      << "the last-run duration register is only read";
   EXPECT_EQ(register_limit_reading(DeviceRegister::COMFORT_SETPOINT), std::nullopt);
   EXPECT_EQ(register_limit_reading(DeviceRegister::DHW_BOOST_DURATION), std::nullopt)
       << "a water heater's duration is one byte";

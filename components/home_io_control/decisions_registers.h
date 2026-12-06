@@ -99,9 +99,9 @@ inline ControlOutcome classify_control_outcome(std::span<const uint8_t> first, s
 
 /// Whether a device that acknowledged a register write holds the value that was sent.
 /// @details A device that takes a write echoes the new value bytes in its acknowledgement; one that keeps its own value
-///          acknowledges with those (a towel dryer acknowledged a write of its panel-setting registers and kept the
-///          old duration, issue #243). The acknowledgement says only what the device answered: the register read back
-///          afterwards tells what it keeps.
+///          acknowledges with those (a towel dryer acknowledged a write of its last-run duration registers and kept
+///          the old duration, issue #202). The acknowledgement says only what the device answered: the register read
+///          back afterwards tells what it keeps.
 /// @param sent Value bytes the request carried; empty for a read, which carries no value to compare.
 /// @param acknowledged Value bytes of the acknowledgement.
 /// @return true for a read, otherwise only when length and content are equal.

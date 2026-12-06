@@ -470,9 +470,8 @@ climate:
 
 ## Boost and drying times
 
-A towel dryer runs a boost or a drying run for the time set on its panel (a boost of up to an hour, a drying run of
-up to two hours). Three optional sensors show the
-times, all in minutes.
+A boost or a drying run started on a towel dryer's panel lasts the time set there (a boost up to an hour, a drying
+run up to two hours). Three optional sensors show the times, all in minutes.
 
 ```yaml
 climate:
@@ -499,8 +498,10 @@ climate:
   it can look stuck, so set `status_poll_interval: 60s` on a towel dryer whose time left you watch.
   The shorter poll also helps a dryer with a weak signal: after a failed read, the next poll a minute
   later brings the value back.
-- **`boost_duration:`** shows the boost duration set on the panel. A change on the panel shows one to
-  three minutes later.
+- **`boost_duration:`** shows the duration of the current or last boost. The dryer updates it when a boost
+  starts. Whether a change on the panel shows while nothing runs is not clear: on one Atlantic Adelis it showed
+  one to three minutes later, and in a later check it did not show at all
+  ([issue #202](https://github.com/laberning/home_io_control/issues/202)).
 - **`drying_duration:`** shows the duration of the last drying run that was started. The dryer updates
   it when a run starts, so a change on the panel alone does not show until the next run.
 - Each key costs one register read per poll, except `remaining_time:`, which reads a register while a
@@ -508,8 +509,10 @@ climate:
   accepted on `io_model: towel_dryer` only, and rejected on every other device and on an entry without
   `io_device_type`. A dryer that answers a read without a value leaves that sensor without a state; the
   hub logs that once and stops asking for the register until the next boot.
-- The sensors only show the times. A boost or drying run started from the hub lasts as long as the
-  duration the dryer holds; the numbers in the next section try to set it (experimental).
+- The sensors only show the times. On an Atlantic Adelis a boost or drying run started from the hub lasted
+  the dryer's maximum, 60 or 120 minutes, while a run started on the panel lasted the panel's setting
+  ([issue #202](https://github.com/laberning/home_io_control/issues/202)). The numbers in the next section try
+  to set the duration (experimental).
 
 > [!NOTE]
 > Experimental. The registers were read on Atlantic Adelis units during a boost and a drying run, and the
@@ -523,11 +526,11 @@ climate:
 
 > [!NOTE]
 > Experimental, and a request for testers. An Atlantic Adelis acknowledged an earlier write to the registers that
-> hold the duration set on the panel and kept its old value
-> ([issue #243](https://github.com/laberning/home_io_control/issues/243)). The hub now writes the duration, as one
+> hold the duration of the last run and kept its old value
+> ([issue #202](https://github.com/laberning/home_io_control/issues/202)). The hub now writes the duration, as one
 > byte of minutes, to the register the dryer counts a run down in. What that does is not known: it may set the
 > next run, start one or be ignored while nothing runs, and the panel setting may or may not follow. Please follow
-> the test below and report the result in [issue #243](https://github.com/laberning/home_io_control/issues/243).
+> the test below and report the result in [issue #202](https://github.com/laberning/home_io_control/issues/202).
 
 Two optional numbers set the durations a boost and a drying run last, in whole minutes.
 
@@ -548,19 +551,18 @@ climate:
 - **`boost_duration_setting:`** sets the boost duration, from 1 to 60 minutes. **`drying_duration_setting:`**
   sets the drying duration, from 1 to 120 minutes. Both are limited further by the maximum the dryer reports
   with the duration: the hub refuses a value above it and never sends it.
-- Each number shows the duration set on the panel, the same value as the `boost_duration:` or `drying_duration:`
-  sensor, and has no state until the first read. It does not show a value the dryer has not confirmed: after a
-  write the hub reads that register back, and the number shows that answer, so it stays at the old value when the
-  dryer keeps it. A write the dryer does not acknowledge leaves the old value and is logged. A dryer that
-  acknowledges with another value than the one sent is logged as a warning ("the device kept its own"). A change
-  made on the panel shows at the next poll.
+- Each number shows the same value as the `boost_duration:` or `drying_duration:` sensor, the duration of the
+  current or last run, and has no state until the first read. It does not show a value the dryer has not
+  confirmed: after a write the hub reads that duration back, and the number shows that answer, so it stays at the
+  old value when the dryer keeps it. A write the dryer does not acknowledge leaves the old value and is logged. A
+  dryer that acknowledges with another value than the one sent is logged as a warning ("the device kept its own").
 - The hub does not write before the dryer has reported the maximum for that register, which the first poll brings.
   Until then a write is refused and logged.
 - Each number costs the register read of its sensor, once per poll for both. Declare it next to the sensor or
   alone. The numbers take every [number](https://esphome.io/components/number/) option, are accepted on
   `io_model: towel_dryer` only, and are rejected on every other device and on an entry without `io_device_type`.
-- The drying register showed the duration of the last run started, not a change made on the panel. A written
-  drying duration may therefore show only after the next run starts, if at all.
+- The registers the numbers show hold the duration of the current or last run, not a change made on the panel. A
+  written duration may therefore show only after the next run starts, if at all.
 - The same writes are available as the [`heating_control`](#the-heating_control-action) functions
   `set_boost_duration` and `set_drying_duration`.
 

@@ -28,9 +28,9 @@
 /// (0x0136), its temporary state (boost or drying, 0x013E), its working rate (0x0126), the temperature
 /// it holds right now (0x0137) and its eco setback (0x0104). They have been read on two units in every
 /// state (tests/corpus/captures/probe/atlantic_adelis_probe_*.yaml); writing 0x0136 and 0x013E is
-/// confirmed against the display, the others are read-only. The boost duration (0x013B) and the drying duration
-/// (0x013D) are written as the new duration then the maximum the dryer last reported; no dryer has been written them
-/// yet.
+/// confirmed against the display, the others are read-only. A boost or drying duration is written as one byte of
+/// minutes to the register the run counts down in (0x013A, 0x013C), bounded by the maximum the dryer reports with
+/// the duration of the last run (0x013B, 0x013D); what a dryer does with it is not confirmed yet.
 ///
 /// A Sauter Hekla heater adds a night light: on/off in register 0x0144 (`01` / `00`, read on a heater
 /// with the light on and off, and written as `0C 61 01 44 <value>` by the heater's own Cozytouch
@@ -142,17 +142,20 @@ enum class DeviceRegister : uint8_t {
                            ///< read while nothing runs exists, so the hub reads it during a boost only.
                            ///< The time left of a boost is reported to count down on a Sauter Alutu (issue #262).
                            ///< A write sends one byte of minutes: the hub sets a towel dryer's boost duration this
-                           ///< way, because a write to BOOST_DURATION is acknowledged and not kept (issue #243).
+                           ///< way, because a write to BOOST_DURATION is acknowledged and not kept (issue #202).
                            ///< \todo Experimental: confirm on a dryer what a write while nothing runs does (sets
                            ///<       the next boost, starts one or is ignored), what it does during a boost, and
                            ///<       whether BOOST_DURATION follows.
-  BOOST_DURATION,          ///< Register 0x013B, read-only: the boost duration set on the panel, minutes. Two
-                           ///< bytes, the duration then the panel's maximum: `3C 3C` (60, 60) with a one-hour
+  BOOST_DURATION,          ///< Register 0x013B, read-only: the duration of the current or last boost, minutes.
+                           ///< Two bytes, the duration then the panel's maximum: `3C 3C` (60, 60) with a one-hour
                            ///< boost set, `0F 3C` (15) and `1E 3C` (30) after the panel was set to those, and
-                           ///< `23 3C` (35, 60) on a second unit; the value changed 1-3 minutes after the panel
-                           ///< did (issue #202). A read decodes the first byte, and the second bounds a write of
-                           ///< BOOST_REMAINING. An Atlantic Adelis acknowledged a write here with the value sent
-                           ///< and kept its old one (issue #243), so the hub never writes it.
+                           ///< `23 3C` (35, 60) on a second unit. It takes the duration of a boost when the boost
+                           ///< starts, `3C` for one started over the radio, which runs the maximum. Whether a
+                           ///< panel change shows while nothing runs is unclear: once 1-3 minutes later, in a
+                           ///< later check not at all; after a boost started over the radio was stopped, it read
+                           ///< the panel's setting again (issue #202). A read decodes the first byte, and the second
+                           ///< bounds a write of BOOST_REMAINING. An Atlantic Adelis acknowledged a write here
+                           ///< with the value sent and kept its old one (issue #202), so the hub never writes it.
   DRYING_REMAINING,        ///< Register 0x013C, read/write: the minutes left of a running drying run; one byte,
                            ///< `1C` (28) with the display between 30 and 27 minutes left (issue #202, corpus
                            ///< `atlantic_adelis_probe_register_01_sweep_drying`), `00` while none runs.
