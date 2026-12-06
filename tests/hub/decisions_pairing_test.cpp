@@ -10,6 +10,20 @@ using namespace test;
 // ============================================================================
 // Pure helpers in decisions_pairing.h, tested without radio or timing.
 
+TEST(PairingNextAddress, ASourceIsTriedBeforeTheNodeOneAddressAboveIt) {
+  const uint8_t sibling[NODE_ID_SIZE] = {0x49, 0x5D, 0x01};
+  const decisions::PushSourceCandidates candidates = decisions::push_source_candidates(sibling);
+  ASSERT_EQ(candidates.count, 2u);
+  EXPECT_EQ(0, memcmp(candidates.nodes[0].data(), sibling, NODE_ID_SIZE));
+  const uint8_t dryer[NODE_ID_SIZE] = {0x49, 0x5D, 0x02};
+  EXPECT_EQ(0, memcmp(candidates.nodes[1].data(), dryer, NODE_ID_SIZE));
+}
+
+TEST(PairingNextAddress, TheLastAddressHasOnlyItself) {
+  const uint8_t last[NODE_ID_SIZE] = {0xFF, 0xFF, 0xFF};
+  EXPECT_EQ(decisions::push_source_candidates(last).count, 1u);
+}
+
 // ========================================================================================
 // Pairing discovery response classification
 // ========================================================================================

@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0131 -->
 
-**Status:** Accepted, amends [ADR 0022](0022-unauthenticated-status-frames-are-never-applied.md) · **Recorded:** 2026-11
+**Status:** Accepted, amends [ADR 0022](0022-unauthenticated-status-frames-are-never-applied.md), amended by [ADR 0151](0151-a-devices-unsolicited-write-to-the-hub-is-a-hint-for-a-read.md) · **Recorded:** 2026-11
 
 ## Context
 

@@ -173,6 +173,10 @@ so they are presets, and the mode underneath stays as it was.
   ([Boost and drying times](configuration/climate.md#boost-and-drying-times)).
 - A dryer in `off` ignores boost and drying, so set `heat` or `auto` first (Sauter Alutu, issue #262).
 - A boost started on the dryer itself shows as the `boost` preset and `heating` at the next poll.
+- A dryer that reports a change made on its panel, such as a new mode, is read by the hub at once, so the card follows
+  within seconds. A Thermor Allure 3 G does this; it is experimental
+  ([issue #285](https://github.com/laberning/home_io_control/issues/285), see
+  [Polling and read-back](configuration/climate.md#polling-and-read-back)).
 - The target runs from 7.0 °C to the dryer's own maximum (28.0 °C until it reports one) in steps of
   0.5 °C. While PROG runs with no boost or drying on top, the card shows the temperature the dryer
   heats to right now as the target.

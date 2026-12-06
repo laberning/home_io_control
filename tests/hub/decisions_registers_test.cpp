@@ -3,6 +3,7 @@
 /// (decisions_registers.h).
 
 #include "decisions_registers.h"
+#include "corpus_generated.h"
 
 #include "corpus_test_helpers.h"
 #include "test_helpers.h"
@@ -144,4 +145,74 @@ TEST(DecisionsRegisters, AnAckWithAnotherValueOrLengthThanTheOneSentDidNotKeepIt
 TEST(DecisionsRegisters, AReadCarriesNoValueAndIsNeverADeviceThatKeptItsOwn) {
   EXPECT_TRUE(decisions::ack_kept_written_value(std::span<const uint8_t>{}, std::array<uint8_t, 2>{0x1B, 0x08}));
   EXPECT_TRUE(decisions::ack_kept_written_value(std::span<const uint8_t>{}, std::span<const uint8_t>{}));
+}
+
+// === Pushed register writes ===
+
+namespace {
+
+constexpr uint8_t HUB_ID[NODE_ID_SIZE] = {0x01, 0x51, 0xF5};
+
+/// A two-way frame of `cmd` to `dst` from the dryer's sibling node, carrying `payload`.
+IoFrame frame_to(const uint8_t dst[NODE_ID_SIZE], uint8_t cmd, const Bytes &payload) {
+  IoFrame frame{};
+  init_frame(frame, true, true, false, false);
+  const uint8_t src[NODE_ID_SIZE] = {0x49, 0x5D, 0x01};
+  set_src(frame, src);
+  set_dst(frame, dst);
+  set_cmd(frame, cmd, payload.data(), static_cast<uint8_t>(payload.size()));
+  return frame;
+}
+
+}  // namespace
+
+TEST(DecisionsRegisters, TheTwoPushedWritesOfTheCapturedDryerNameTheirRegisterAndValue) {
+  const IoFrame mode =
+      corpus_test::frame_of(corpus::thermor_allure_exchange_device_pushed_register_report_frame0_bytes);
+  const IoFrame temporary =
+      corpus_test::frame_of(corpus::thermor_allure_exchange_device_pushed_register_report_frame2_bytes);
+  const auto pushed_mode = decisions::pushed_register_write(mode, HUB_ID);
+  const auto pushed_temporary = decisions::pushed_register_write(temporary, HUB_ID);
+  ASSERT_TRUE(pushed_mode.has_value());
+  ASSERT_TRUE(pushed_temporary.has_value());
+  EXPECT_EQ(pushed_mode->reg_hi, 0x01);
+  EXPECT_EQ(pushed_mode->reg_lo, 0x36);
+  EXPECT_EQ(Bytes(pushed_mode->value.begin(), pushed_mode->value.end()), Bytes({0x00}));
+  EXPECT_EQ(pushed_temporary->reg_lo, 0x3E);
+}
+
+TEST(DecisionsRegisters, TheBridgesAcknowledgementIsNotAPushedWrite) {
+  const IoFrame ack = corpus_test::frame_of(corpus::thermor_allure_exchange_device_pushed_register_report_frame1_bytes);
+  EXPECT_FALSE(decisions::pushed_register_write(ack, HUB_ID).has_value());
+}
+
+TEST(DecisionsRegisters, AWriteToAnotherNodeIsNotAPushedWriteToTheHub) {
+  const uint8_t other[NODE_ID_SIZE] = {0x01, 0x51, 0xF6};
+  EXPECT_FALSE(
+      decisions::pushed_register_write(frame_to(other, CMD_WRITE_PRIVATE, {0x0C, 0x61, 0x01, 0x36, 0x00}), HUB_ID)
+          .has_value());
+}
+
+TEST(DecisionsRegisters, OnlyAWriteHeaderMakesAPushedWrite) {
+  EXPECT_FALSE(decisions::pushed_register_write(frame_to(HUB_ID, CMD_WRITE_PRIVATE, {0x0C, 0x60, 0x01, 0x36}), HUB_ID)
+                   .has_value())
+      << "a read request";
+  EXPECT_FALSE(
+      decisions::pushed_register_write(frame_to(HUB_ID, CMD_WRITE_PRIVATE, {0x0C, 0x61, 0x01}), HUB_ID).has_value())
+      << "a payload shorter than the header";
+  EXPECT_FALSE(
+      decisions::pushed_register_write(frame_to(HUB_ID, CMD_WRITE_PRIVATE, {0x0D, 0x61, 0x01, 0x36, 0x00}), HUB_ID)
+          .has_value())
+      << "another prefix";
+  EXPECT_FALSE(
+      decisions::pushed_register_write(frame_to(HUB_ID, CMD_STATUS_UPDATE, {0x0C, 0x61, 0x01, 0x36, 0x00}), HUB_ID)
+          .has_value())
+      << "another command";
+}
+
+TEST(DecisionsRegisters, AWriteWithoutAValueIsStillAPushedWrite) {
+  const auto pushed =
+      decisions::pushed_register_write(frame_to(HUB_ID, CMD_WRITE_PRIVATE, {0x0C, 0x61, 0x01, 0x36}), HUB_ID);
+  ASSERT_TRUE(pushed.has_value());
+  EXPECT_TRUE(pushed->value.empty());
 }

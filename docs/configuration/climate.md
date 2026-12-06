@@ -168,6 +168,12 @@ at a later poll:
   seconds later, so `heating` / `idle` follows the change without waiting a whole poll interval.
 - After a level write to a plain heater, the next status read shows the level when the heater reports
   one.
+- A heater that reports a change made on the device itself (a Thermor Allure 3 G does, for its mode and its temporary
+  state) writes it to its controller's node id. The hub shares that id, so it reads the device at once and the
+  entities follow within seconds instead of at the next poll. The value in the report is never shown: only the read
+  decides. The hub sends no acknowledgement for it, because a vendor bridge on the same id would answer too. This is
+  experimental ([issue #285](https://github.com/laberning/home_io_control/issues/285),
+  [ADR 0151](../adr/0151-a-devices-unsolicited-write-to-the-hub-is-a-hint-for-a-read.md)).
 - A mode, preset or target you set goes out a moment later, when the radio is free, and the entity shows it
   once the heater has accepted the write; until then it shows the previous value. A target
   the hub does not write is logged as a warning that names the reason, and the entity stays as it was.

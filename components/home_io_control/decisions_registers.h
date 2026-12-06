@@ -17,8 +17,14 @@
 ///
 /// Inline and stateless, testable without radio hardware or timing.
 
+#include "proto_constants.h"
+#include "proto_frame.h"
+#include "proto_private_registers.h"
+
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
+#include <optional>
 #include <span>
 
 namespace esphome {
@@ -109,6 +115,34 @@ inline bool ack_kept_written_value(std::span<const uint8_t> sent, std::span<cons
   if (sent.empty())
     return true;
   return sent.size() == acknowledged.size() && std::equal(sent.begin(), sent.end(), acknowledged.begin());
+}
+
+// == Pushed register writes ==
+
+/// A private-register write that a device sent to the hub's own node id, as `0C 61 <high> <low> <value...>`.
+struct PushedRegisterWrite {
+  uint8_t reg_hi = 0;              ///< High byte of the register number.
+  uint8_t reg_lo = 0;              ///< Low byte of the register number.
+  std::span<const uint8_t> value;  ///< The value bytes, for the log only; they point into the frame. May be empty.
+};
+
+/// Whether a frame is a device telling its controller, which is the hub's node id, that a register changed.
+/// @details Some heaters send their change to the controller at once, as the write the hub itself sends to set a
+///          register. Nothing proves the sender holds the system key, so the value is a hint to read the device and is
+///          never applied (ADR 0151).
+/// @param frame A received frame.
+/// @param own The hub's node id.
+/// @return The register and value of a two-way CMD_WRITE_PRIVATE addressed to `own` that carries a register-write
+///         header; nothing for any other frame, including a read request and a short payload.
+inline std::optional<PushedRegisterWrite> pushed_register_write(const IoFrame &frame, const uint8_t own[NODE_ID_SIZE]) {
+  if ((frame.ctrl0 & CTRL0_PROTOCOL_1W) != 0 || frame.cmd != CMD_WRITE_PRIVATE ||
+      memcmp(frame.dst, own, NODE_ID_SIZE) != 0 || frame.data_len < PRIVATE_REGISTER_HEADER_SIZE ||
+      frame.data[0] != PRIVATE_REGISTER_PREFIX || frame.data[1] != PRIVATE_REGISTER_DIRECTION_SET)
+    return std::nullopt;
+  return PushedRegisterWrite{.reg_hi = frame.data[2],
+                             .reg_lo = frame.data[3],
+                             .value = std::span<const uint8_t>(frame.data + PRIVATE_REGISTER_VALUE_OFFSET,
+                                                               frame.data_len - PRIVATE_REGISTER_VALUE_OFFSET)};
 }
 
 }  // namespace decisions

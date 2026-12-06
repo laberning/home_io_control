@@ -14,6 +14,7 @@
 #include "proto_device_types.h"
 #include "proto_frame.h"
 
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <optional>
@@ -288,6 +289,26 @@ inline bool next_node_id(const uint8_t node[NODE_ID_SIZE], uint8_t next[NODE_ID_
     }
   }
   return false;  // FFFFFF wrapped to 000000.
+}
+
+/// @brief The devices a pushed register write can come from: the sender itself, and the device one address above it.
+///
+/// An Atlantic-group heater sends its reports from the node that answered pairing, one address below the heater
+/// (see heater_behind_pairing_node()); a heater that reports as itself is the first candidate.
+struct PushSourceCandidates {
+  std::array<std::array<uint8_t, NODE_ID_SIZE>, 2> nodes{};  ///< The sender, then the node one address above it.
+  size_t count = 0;                                          ///< How many of `nodes` are set: 1 for `FFFFFF`, else 2.
+};
+
+/// @param source Source node of the pushed write.
+/// @return The candidates in the order the hub tries them.
+inline PushSourceCandidates push_source_candidates(const uint8_t source[NODE_ID_SIZE]) {
+  PushSourceCandidates out;
+  memcpy(out.nodes[0].data(), source, NODE_ID_SIZE);
+  out.count = 1;
+  if (next_node_id(source, out.nodes[1].data()))
+    out.count = 2;
+  return out;
 }
 
 }  // namespace decisions

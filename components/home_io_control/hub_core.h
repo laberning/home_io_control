@@ -1228,6 +1228,12 @@ class IOHomeControlComponent : public Component,
   /// A challenge addressed to this hub, from an unregistered node, or a 0x3D is left alone.
   /// @param frame An exchange-internal frame (is_exchange_internal_command()).
   void note_foreign_challenge_(const IoFrame &frame);
+  /// A device telling the hub's own node id that a register changed (ADR 0151): queue one status read of the device
+  /// the frame comes from (or from the node one address below it), transmit nothing and apply nothing of the frame.
+  /// A registered device that is sent no status read (device_reads_status()) is passed over.
+  /// @param frame A parsed 2W frame.
+  /// @return true when it was such a write from a registered device with a status read, and its read is queued.
+  bool read_after_pushed_register_write_(const IoFrame &frame);
   /// Hand another controller's frame to act_on_foreign_frame_(): per the registered device it is
   /// addressed to, or per device linked to its source when that is a linked 2W controller.
   /// @param frame A parsed 2W frame that is not a status reply.

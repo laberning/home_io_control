@@ -3,6 +3,8 @@
 #include "decisions_attempts.h"
 #include "decisions_exchange.h"
 #include "decisions_oneway.h"
+#include "decisions_pairing.h"
+#include "decisions_registers.h"
 #include "decisions_status.h"
 #include "hub_event_fields.h"
 #include "proto_commands.h"
@@ -558,6 +560,32 @@ void IOHomeControlComponent::note_foreign_challenge_(const IoFrame &frame) {
                               frame.cmd);
 }
 
+bool IOHomeControlComponent::read_after_pushed_register_write_(const IoFrame &frame) {
+  const std::optional<decisions::PushedRegisterWrite> push = decisions::pushed_register_write(frame, this->node_id_);
+  if (!push.has_value())
+    return false;
+  char value_hex[FRAME_LOG_HEX_BUFFER_SIZE];
+  bytes_to_hex(push->value.data(), static_cast<uint8_t>(push->value.size()), value_hex, sizeof(value_hex));
+  const decisions::PushSourceCandidates candidates = decisions::push_source_candidates(frame.src);
+  for (size_t i = 0; i < candidates.count; i++) {
+    const std::string device_id = node_id_to_string(candidates.nodes[i].data());
+    // A device that is sent no status read falls through as an unhandled frame: there is nothing to read.
+    if (const IoDevice *dev = this->get_device(device_id); dev == nullptr || !detail::device_reads_status(*dev))
+      continue;
+    // Nothing is transmitted and nothing of the frame is stored: the shown state changes with the read's answer only.
+    if (i == 0) {
+      ESP_LOGD(detail::TAG, "Device %s pushed register 0x%02X%02X = %s: reading it", device_id.c_str(), push->reg_hi,
+               push->reg_lo, value_hex);
+    } else {
+      ESP_LOGD(detail::TAG, "Device %s (via %s) pushed register 0x%02X%02X = %s: reading it", device_id.c_str(),
+               node_id_to_string(frame.src).c_str(), push->reg_hi, push->reg_lo, value_hex);
+    }
+    this->queue_request_device_status(device_id);
+    return true;
+  }
+  return false;
+}
+
 bool IOHomeControlComponent::act_on_overheard_request_(const IoFrame &frame) {
   // Another controller's frame to a registered device (e.g. a gateway commanding a shutter we also
   // control). Our own frames are never foreign.
@@ -1096,6 +1124,10 @@ void IOHomeControlComponent::process_received_packet_(const RadioRxPacket &packe
     this->handle_overheard_status_(frame, packet.len);
     return;
   }
+
+  // A device telling the hub's own node id that a register changed (ADR 0151): a hint for a read, never applied.
+  if (this->read_after_pushed_register_write_(frame))
+    return;
 
   // A frame of another controller to one of our registered devices, or from a linked 2W
   // controller: act_on_overheard_request_() decides whether it warrants a poll of our own.
