@@ -502,7 +502,8 @@ FEATURES = (
 # durations, ADR 0110) can also name a "setting_key": the YAML key of
 # the entity that writes it, whose kind "setting_entity" names: a "number", with its range ("setting_min",
 # "setting_max"; the optional "setting_step" is 1, whole units, unless the entry says another) and the entry's "unit"
-# and "device_class", or a "select" for a named reading, with its "setting_options" (the names the C++ row's value_name gives, each
+# and "device_class", and, with "setting_kept": True, a number that is a setting the hub keeps (IOHomeRunLengthNumber,
+# ADR 0153: it shows the value the user set, saved in flash, not the register), or a "select" for a named reading, with its "setting_options" (the names the C++ row's value_name gives, each
 # one the row's value_for_name knows, except the names a "setting_read_only_options" lists: states the reading can show
 # that the entity never writes). A setting entity needs no "key": a reading that only the entity that writes it
 # shows has "key": None. A reading has a key or a companion, never both. A cover's reading
@@ -522,9 +523,9 @@ DEVICE_READINGS = {
     "OCCUPANCY": {"feature": "OCCUPANCY", "source": "register", "platform": "climate", "registers": ("PRESENCE",), "key": "occupancy", "entity": "binary_sensor", "device_class": "occupancy"},
     "OPEN_WINDOW_DETECTION": {"feature": "WINDOW_COMPANIONS", "source": "register", "platform": "climate", "registers": ("OPEN_WINDOW_DETECTION",), "key": None, "entity": "switch", "companion": "Open Window Detection", "companion_id": "window_detection_switch", "disabled_by_default": True},
     "ENERGY_TOTAL": {"feature": "ENERGY_METER", "source": "register", "platform": "climate", "registers": ("ENERGY_TOTAL",), "key": "energy", "entity": "sensor", "unit": "kWh", "accuracy": 0, "device_class": "energy", "state_class": "total_increasing"},
-    "BOOST_DURATION": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("BOOST_DURATION",), "key": "boost_duration", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration", "setting_key": "boost_duration_setting", "setting_entity": "number", "setting_min": 1, "setting_max": 60},
+    "BOOST_DURATION": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("BOOST_DURATION",), "key": "boost_duration", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration", "setting_key": "boost_duration_setting", "setting_entity": "number", "setting_min": 1, "setting_max": 60, "setting_kept": True},
     "BOOST_DURATION_LIMIT": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("BOOST_DURATION",), "key": None, "entity": None},
-    "DRYING_DURATION": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("DRYING_DURATION",), "key": "drying_duration", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration", "setting_key": "drying_duration_setting", "setting_entity": "number", "setting_min": 1, "setting_max": 120},
+    "DRYING_DURATION": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("DRYING_DURATION",), "key": "drying_duration", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration", "setting_key": "drying_duration_setting", "setting_entity": "number", "setting_min": 1, "setting_max": 120, "setting_kept": True},
     "DRYING_DURATION_LIMIT": {"feature": "RUN_TIMERS", "source": "register", "platform": "climate", "registers": ("DRYING_DURATION",), "key": None, "entity": None},
     "ROOM_OCCUPANCY": {"feature": "ROOM_OCCUPANCY", "source": "register", "platform": "climate", "registers": ("ROOM_OCCUPANCY",), "key": "occupancy", "entity": "binary_sensor", "device_class": "occupancy"},
     "WEATHER_CONDITION": {"feature": "WEATHER_DISPLAY", "source": "register", "platform": "climate", "registers": ("WEATHER_CONDITION",), "key": None, "entity": None, "setting_key": "weather_condition", "setting_entity": "select", "setting_options": ("none", "sun", "sun_cloud", "cloud", "sun_cloud_snow", "sun_cloud_lightning", "cloud_rain", "sun_cloud_rain", "cloud_storm", "cloud_snow", "frost")},

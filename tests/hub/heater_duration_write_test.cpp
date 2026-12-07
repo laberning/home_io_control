@@ -284,3 +284,215 @@ TEST(DurationWrite, ADurationIsNotWrittenToAnUnknownDevice) {
   EXPECT_TRUE(fx.radio.get_sent_data().empty());
   EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_SENT}));
 }
+
+// === A run started from the card lasts the set length (ADR 0153) ===
+//
+// Experimental (issue #202): the frames are what the hub sends; that the dryer takes the time-left write right after a
+// start is unconfirmed on hardware.
+
+namespace {
+
+constexpr uint8_t TIMED_DRYING = static_cast<uint8_t>(HeatingTemporaryState::DRYING);
+
+/// Run the climate request of a preset as the climate entity queues it: one climate step. The run is told as the
+/// controller reports it.
+Written start_preset(HeaterControllerFixture &fx, const HeatingWriteRequest &preset) {
+  Written written;
+  fx.controller.run_write({"ABC123", {{.target = preset}}}, [&written](const HeaterWriteReport &r) {
+    written.kinds.push_back(r.kind);
+    if (r.kind == HeaterWriteReportKind::STEP)
+      written.step_results.push_back(r.result);
+  });
+  return written;
+}
+
+const HeatingWriteRequest BOOST_PRESET{.kind = HeatingWriteKind::PRESET, .preset = HeatingPresetId::BOOST};
+const HeatingWriteRequest DRYING_PRESET{
+    .kind = HeatingWriteKind::PRESET, .preset = HeatingPresetId::CUSTOM, .custom_name = "Drying"};
+const HeatingWriteRequest NO_PRESET_REQUEST{.kind = HeatingWriteKind::PRESET, .preset = HeatingPresetId::NONE};
+
+/// A settled dryer that reported the maxima of both runs.
+IoDevice *make_dryer_with_maxima(HeaterControllerFixture &fx) {
+  IoDevice *dev = make_settled_towel_dryer(fx);
+  test::store_reading(*dev, DeviceReading::BOOST_DURATION_LIMIT, 60);
+  test::store_reading(*dev, DeviceReading::DRYING_DURATION_LIMIT, 120);
+  return dev;
+}
+
+/// The registers the hub wrote, in order.
+std::vector<uint8_t> written_registers_of(const HeaterControllerFixture &fx) {
+  std::vector<uint8_t> registers;
+  for (const auto &frame : fx.radio.get_sent_data()) {
+    if (frame.at(10) == 0x61)
+      registers.push_back(sent_register(frame));
+  }
+  return registers;
+}
+
+}  // namespace
+
+TEST(RunLengthStart, ABoostStartedFromTheCardWritesTheSetLengthToTheBoostTimeLeftAfterTheStartIsReadBack) {
+  HeaterControllerFixture fx;
+  make_dryer_with_maxima(fx);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOOST_DURATION, 20.0F);
+  queue_register_write_and_read_back(fx, DRYER_TIMED_RUN, TIMED_BOOST, TIMED_BOOST);
+  fx.queue_register_ack({0x0C, 0x61, 0x01, BOOST_REMAINING_REGISTER, 0x14});
+  queue_read_reply(fx, BOOST_DURATION_REGISTER, {0x14, 0x3C});
+
+  const Written written = start_preset(fx, BOOST_PRESET);
+
+  ASSERT_EQ(fx.radio.get_sent_data().size(), 4u);
+  EXPECT_EQ(sent_registers(fx),
+            (std::vector<uint8_t>{DRYER_TIMED_RUN, DRYER_TIMED_RUN, BOOST_REMAINING_REGISTER, BOOST_DURATION_REGISTER}))
+      << "the start, its read-back, then the length, then its read-back";
+  EXPECT_EQ(payload_of(fx, 2, 5), (std::vector<uint8_t>{0x0C, 0x61, 0x01, BOOST_REMAINING_REGISTER, 0x14}));
+  EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::ACCEPTED}))
+      << "the request has one step, the climate step: the length is part of it";
+  EXPECT_EQ(written.kinds.back(), HeaterWriteReportKind::DONE);
+}
+
+TEST(RunLengthStart, TheStartIsReportedOverBeforeTheLengthIsWritten) {
+  HeaterControllerFixture fx;
+  make_dryer_with_maxima(fx);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOOST_DURATION, 20.0F);
+  queue_register_write_and_read_back(fx, DRYER_TIMED_RUN, TIMED_BOOST, TIMED_BOOST);
+  fx.queue_register_ack({0x0C, 0x61, 0x01, BOOST_REMAINING_REGISTER, 0x14});
+  queue_read_reply(fx, BOOST_DURATION_REGISTER, {0x14, 0x3C});
+  size_t frames_at_step_over = 0;
+
+  fx.controller.run_write({"ABC123", {{.target = BOOST_PRESET}}}, [&](const HeaterWriteReport &r) {
+    if (r.kind == HeaterWriteReportKind::STEP_OVER)
+      frames_at_step_over = fx.radio.get_sent_data().size();
+  });
+
+  EXPECT_EQ(frames_at_step_over, 2u) << "the card shows the start without waiting for the second write";
+}
+
+TEST(RunLengthStart, ADryingRunWritesItsOwnLengthToTheDryingTimeLeft) {
+  HeaterControllerFixture fx;
+  make_dryer_with_maxima(fx);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOOST_DURATION, 20.0F);
+  fx.controller.set_run_length("ABC123", DeviceReading::DRYING_DURATION, 90.0F);
+  queue_register_write_and_read_back(fx, DRYER_TIMED_RUN, TIMED_DRYING, TIMED_DRYING);
+  fx.queue_register_ack({0x0C, 0x61, 0x01, DRYING_REMAINING_REGISTER, 0x5A});
+  queue_read_reply(fx, DRYING_DURATION_REGISTER, {0x5A, 0x78});
+
+  start_preset(fx, DRYING_PRESET);
+
+  EXPECT_EQ(written_registers_of(fx), (std::vector<uint8_t>{DRYER_TIMED_RUN, DRYING_REMAINING_REGISTER}));
+  EXPECT_EQ(payload_of(fx, 2, 5), (std::vector<uint8_t>{0x0C, 0x61, 0x01, DRYING_REMAINING_REGISTER, 0x5A}))
+      << "90 minutes, and never the boost's 20";
+}
+
+TEST(RunLengthStart, AStartWithoutASetLengthWritesNothingMoreAndTheRunLastsTheMaximum) {
+  HeaterControllerFixture fx;
+  make_dryer_with_maxima(fx);
+  fx.controller.set_run_length("ABC123", DeviceReading::DRYING_DURATION, 90.0F);
+  queue_register_write_and_read_back(fx, DRYER_TIMED_RUN, TIMED_BOOST, TIMED_BOOST);
+
+  start_preset(fx, BOOST_PRESET);
+
+  EXPECT_EQ(written_registers_of(fx), (std::vector<uint8_t>{DRYER_TIMED_RUN})) << "only the drying length is set";
+  EXPECT_EQ(fx.radio.get_sent_data().size(), 2u);
+}
+
+TEST(RunLengthStart, AStartTheDryerDoesNotAcknowledgeWritesNoLength) {
+  HeaterControllerFixture fx;
+  make_dryer_with_maxima(fx);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOOST_DURATION, 20.0F);
+
+  const Written written = start_preset(fx, BOOST_PRESET);
+
+  EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_ACKNOWLEDGED}));
+  const auto registers = written_registers_of(fx);
+  EXPECT_EQ(std::ranges::count(registers, BOOST_REMAINING_REGISTER), 0);
+}
+
+TEST(RunLengthStart, AStartWhoseReadBackDoesNotShowTheRunOnWritesNoLength) {
+  HeaterControllerFixture fx;
+  make_dryer_with_maxima(fx);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOOST_DURATION, 20.0F);
+  queue_register_write_and_read_back(fx, DRYER_TIMED_RUN, TIMED_BOOST, NO_TIMED_RUN);
+
+  start_preset(fx, BOOST_PRESET);
+
+  EXPECT_EQ(written_registers_of(fx), (std::vector<uint8_t>{DRYER_TIMED_RUN}));
+  EXPECT_EQ(fx.radio.get_sent_data().size(), 2u);
+}
+
+TEST(RunLengthStart, AStartWhoseReadBackShowsTheOtherRunWritesNoLength) {
+  HeaterControllerFixture fx;
+  make_dryer_with_maxima(fx);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOOST_DURATION, 20.0F);
+  queue_register_write_and_read_back(fx, DRYER_TIMED_RUN, TIMED_BOOST, TIMED_DRYING);
+
+  start_preset(fx, BOOST_PRESET);
+
+  EXPECT_EQ(written_registers_of(fx), (std::vector<uint8_t>{DRYER_TIMED_RUN}));
+}
+
+TEST(RunLengthStart, ALengthAboveTheMaximumTheDryerReportedIsNotSentAndIsLogged) {
+  HeaterControllerFixture fx;
+  make_dryer_with_maxima(fx);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOOST_DURATION, 90.0F);
+  queue_register_write_and_read_back(fx, DRYER_TIMED_RUN, TIMED_BOOST, TIMED_BOOST);
+  test::LogCapture log(true);
+
+  const Written written = start_preset(fx, BOOST_PRESET);
+
+  EXPECT_EQ(written_registers_of(fx), (std::vector<uint8_t>{DRYER_TIMED_RUN}));
+  EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::ACCEPTED}))
+      << "the start itself went through";
+  EXPECT_GE(log_lines_saying(log, "the run lasts the maximum"), 1);
+}
+
+TEST(RunLengthStart, ALengthTheDryerDoesNotAcknowledgeIsLoggedAndTheStartStaysAccepted) {
+  HeaterControllerFixture fx;
+  make_dryer_with_maxima(fx);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOOST_DURATION, 20.0F);
+  queue_register_write_and_read_back(fx, DRYER_TIMED_RUN, TIMED_BOOST, TIMED_BOOST);
+  test::LogCapture log(true);
+
+  const Written written = start_preset(fx, BOOST_PRESET);
+
+  EXPECT_EQ(written_registers_of(fx).front(), DRYER_TIMED_RUN);
+  EXPECT_EQ(std::ranges::count(written_registers_of(fx), BOOST_REMAINING_REGISTER),
+            static_cast<int>(EXCHANGE_RETRY_COUNT))
+      << "the write is tried like any register write";
+  EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::ACCEPTED}));
+  EXPECT_GE(log_lines_saying(log, "the run lasts the maximum"), 1);
+}
+
+TEST(RunLengthStart, EndingTheRunWritesNoLengthWhateverIsSet) {
+  HeaterControllerFixture fx;
+  make_dryer_with_maxima(fx);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOOST_DURATION, 20.0F);
+  queue_register_write_and_read_back(fx, DRYER_TIMED_RUN, NO_TIMED_RUN, NO_TIMED_RUN);
+
+  start_preset(fx, NO_PRESET_REQUEST);
+
+  EXPECT_EQ(written_registers_of(fx), (std::vector<uint8_t>{DRYER_TIMED_RUN}));
+}
+
+TEST(RunLengthStart, TheLengthIsKeptOnTheDeviceRecordAndOnlyForAKindThatHasTheRun) {
+  HeaterControllerFixture fx;
+  IoDevice *dryer = make_dryer_with_maxima(fx);
+
+  fx.controller.set_run_length("ABC123", DeviceReading::BOOST_DURATION, 20.0F);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOOST_DURATION, 25.0F);
+  fx.controller.set_run_length("ABC123", DeviceReading::WEATHER_MIN_TEMPERATURE, 5.0F);  // no preset names it
+  fx.controller.set_run_length("DEF456", DeviceReading::BOOST_DURATION, 30.0F);          // unknown device
+
+  ASSERT_EQ(dryer->run_lengths.size(), 1u);
+  EXPECT_EQ(run_length_setting(*dryer, TIMED_BOOST), std::optional<float>(25.0F)) << "a newer value replaces";
+  EXPECT_FALSE(run_length_setting(*dryer, TIMED_DRYING).has_value());
+}
+
+TEST(RunLengthStart, ARadiatorKeepsNoLength) {
+  HeaterControllerFixture fx;
+  IoDevice *radiator = make_heater(fx);
+
+  fx.controller.set_run_length("ABC123", DeviceReading::BOOST_DURATION, 20.0F);
+
+  EXPECT_TRUE(radiator->run_lengths.empty());
+}

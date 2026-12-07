@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace esphome {
 namespace home_io_control {
@@ -348,6 +349,14 @@ struct DeviceReadingValues {
 /// such a command was answered or a linked A/M switch was heard flipping (decisions_automation_lock.h).
 enum class AutomationLock : uint8_t { UNKNOWN, FREE, LOCKED };
 
+/// @brief The length a user set for one kind of timed run on a heater (a towel dryer's boost or drying run).
+/// @details The dryer keeps no readable place for it, so the hub holds it (ADR 0153). `run` is the value the profile's
+///          preset register holds while that run is on, so the key is the same for every profile and names no kind.
+struct RunLengthSetting {
+  uint8_t run{0};       ///< The preset register value of the run the length belongs to.
+  float minutes{0.0F};  ///< The length in minutes, as the user set it.
+};
+
 /// @brief Runtime state of a paired IO‑Homecontrol device.
 struct IoDevice {
   uint8_t node_id[NODE_ID_SIZE]{};       ///< Device's 3‑byte radio address.
@@ -474,18 +483,47 @@ struct IoDevice {
   DeviceReadingValues reading_values{};  ///< What the hub has read from the device, by reading (reading_value()): a
                                          ///< heater's or a water heater's registers and status reply, a data object,
                                          ///< a cover's rain, sun level and battery. Kept across DeviceRegistry::put().
-  bool has_system_key{false};            ///< YAML-declared (`system_key:`): this device keeps a key of its own. Every
-                                         ///< exchange with it uses `system_key` below instead of the hub's key.
-  uint8_t system_key[AES_KEY_SIZE]{};    ///< The device's own key; meaningful only when `has_system_key`. Key material:
-                                         ///< never logged outside a bannered report block.
-  bool registered_by_pairing{false};     ///< Added by a pairing in this boot, not declared in YAML. The record is
-                                         ///< lost at reboot, so reports still print its YAML block, and a later
-                                         ///< pairing may replace it (DeviceRegistry::get_declared()).
-  uint8_t model_check_attempts{0};       ///< Runs of the hub's one-off model check (a heater kind with model rows:
-                                         ///< model name read, declared-model hint) so far; the check stops after
-                                         ///< it completes or after a bounded number of runs. Runtime only.
-  bool model_checked{false};             ///< The model check completed: both of its reads were answered.
+  std::vector<RunLengthSetting> run_lengths;  ///< The run lengths the user set (set_run_length_setting()). RAM
+                                              ///< only here; the entity that shows a length saves it and hands it
+                                              ///< back at every boot. Kept across DeviceRegistry::put().
+  bool has_system_key{false};          ///< YAML-declared (`system_key:`): this device keeps a key of its own. Every
+                                       ///< exchange with it uses `system_key` below instead of the hub's key.
+  uint8_t system_key[AES_KEY_SIZE]{};  ///< The device's own key; meaningful only when `has_system_key`. Key material:
+                                       ///< never logged outside a bannered report block.
+  bool registered_by_pairing{false};   ///< Added by a pairing in this boot, not declared in YAML. The record is
+                                       ///< lost at reboot, so reports still print its YAML block, and a later
+                                       ///< pairing may replace it (DeviceRegistry::get_declared()).
+  uint8_t model_check_attempts{0};     ///< Runs of the hub's one-off model check (a heater kind with model rows:
+                                       ///< model name read, declared-model hint) so far; the check stops after
+                                       ///< it completes or after a bounded number of runs. Runtime only.
+  bool model_checked{false};           ///< The model check completed: both of its reads were answered.
 };
+
+/// @brief The length the user set for a kind of timed run.
+/// @param dev The device record.
+/// @param run The preset register value of the run (RunLengthSetting::run).
+/// @return The minutes, or nullopt while none was set.
+[[nodiscard]] inline std::optional<float> run_length_setting(const IoDevice &dev, uint8_t run) {
+  for (const RunLengthSetting &setting : dev.run_lengths) {
+    if (setting.run == run)
+      return setting.minutes;
+  }
+  return std::nullopt;
+}
+
+/// @brief Keep the length the user set for a kind of timed run, replacing an earlier one.
+/// @param[in,out] dev The device record.
+/// @param run The preset register value of the run (RunLengthSetting::run).
+/// @param minutes The length in minutes.
+inline void set_run_length_setting(IoDevice &dev, uint8_t run, float minutes) {
+  for (RunLengthSetting &setting : dev.run_lengths) {
+    if (setting.run == run) {
+      setting.minutes = minutes;
+      return;
+    }
+  }
+  dev.run_lengths.push_back({.run = run, .minutes = minutes});
+}
 
 /// @brief Resolve a device's capabilities and inversion from its kind and its YAML overrides.
 /// @details The one place a device's features are decided. The base is the (type, subtype, model) row

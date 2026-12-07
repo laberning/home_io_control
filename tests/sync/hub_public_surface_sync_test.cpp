@@ -95,6 +95,7 @@ const std::map<std::string, Kind> PUBLIC_MEMBERS = {
     {"set_device_status_refresh_interval", Kind::CONFIGURE},
     {"set_device_reading_poll_interval", Kind::CONFIGURE},
     {"set_device_temperature_range", Kind::CONFIGURE},
+    {"set_run_length", Kind::CONFIGURE},
     {"enable_device_reading", Kind::CONFIGURE},
     {"enable_clock_sync", Kind::CONFIGURE},
     {"add_heater_write_report_callback", Kind::CONFIGURE},

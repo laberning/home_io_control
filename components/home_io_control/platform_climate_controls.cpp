@@ -7,11 +7,13 @@
 #include "platform_climate_controls.h"
 
 #include "entity_helpers.h"
+#include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 #include "proto_device_readings.h"
 #include "proto_heating_profiles.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <variant>
@@ -76,6 +78,49 @@ void IOHomeHeaterSettingNumber::control(float value) {
   // read-back updates the device's readings, and the companion binding above publishes it. Nothing is published here:
   // the number never shows a value the heater did not confirm.
   this->writes_.queue(*this->heating_port_, {this->device_id_, {{.target = this->reading_, .value = value}}});
+}
+
+void IOHomeRunLengthNumber::setup() {
+  this->writes_.follow(this->heating_port_,
+                       [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
+  this->pref_ = global_preferences->make_preference<float>(this->preference_key_());
+  float restored = NAN;
+  // A value outside the number's range (a range narrowed by an update) is dropped like a missing one, so the hub never
+  // holds a length the number could not have been set to.
+  if (!this->pref_.load(&restored) || !std::isfinite(restored) || restored < this->traits.get_min_value() ||
+      restored > this->traits.get_max_value())
+    return;
+  this->saved_ = restored;
+  this->publish_state(restored);
+  if (this->heating_port_ != nullptr)
+    this->heating_port_->set_run_length(this->device_id_, this->reading_, restored);
+}
+
+void IOHomeRunLengthNumber::control(float value) {
+  this->publish_state(value);
+  // Only a change is saved: ESPHome batches the flash writes, and a repeated value has nothing to keep.
+  if (value != this->saved_) {
+    this->saved_ = value;
+    this->pref_.save(&value);
+  }
+  if (this->heating_port_ == nullptr)
+    return;
+  this->heating_port_->set_run_length(this->device_id_, this->reading_, value);
+  // A running run is set from here; a run that is not on takes the value when the hub starts the next one.
+  const IoDevice *dev = this->device_port_ != nullptr ? this->device_port_->get_device(this->device_id_) : nullptr;
+  if (dev != nullptr && timed_run_is_on(*dev, this->reading_))
+    this->writes_.queue(*this->heating_port_, {this->device_id_, {{.target = this->reading_, .value = value}}});
+}
+
+uint32_t IOHomeRunLengthNumber::preference_key_() const {
+  // The stored value is persisted state: changing the text changes the key and loses every user's setting.
+  return fnv1_hash(("home_io_control.run_length." + this->device_id_ + "." + this->reading_name_()).c_str());
+}
+
+void IOHomeRunLengthNumber::dump_config() {
+  ESP_LOGCONFIG(TAG_SETTING, "IO-Homecontrol Run Length Number:");
+  ESP_LOGCONFIG(TAG_SETTING, "  Device ID: %s", this->device_id_.c_str());
+  ESP_LOGCONFIG(TAG_SETTING, "  Reading: %s", this->reading_name_());
 }
 
 void IOHomeHeaterSettingNumber::on_write_report_(const HeaterWriteReport &report) {

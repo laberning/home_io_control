@@ -119,6 +119,9 @@ IOHomeHeaterSettingSwitch = home_io_control_ns.class_(
 IOHomeHeaterSettingNumber = home_io_control_ns.class_(
     "IOHomeHeaterSettingNumber", number.Number, cg.Component
 )
+IOHomeRunLengthNumber = home_io_control_ns.class_(
+    "IOHomeRunLengthNumber", IOHomeHeaterSettingNumber
+)
 IOHomeHeaterSettingSelect = home_io_control_ns.class_(
     "IOHomeHeaterSettingSelect", select.Select, cg.Component
 )
@@ -717,13 +720,14 @@ def _setting_switch_schema():
 
 def _setting_entity_schema(entry):
     """The schema of the entity that writes a reading (the entry's "setting_entity"): a select, or a number in the
-    entry's unit over the range it names, both config entities like the heater's setting switches."""
+    entry's unit over the range it names, both config entities like the heater's setting switches. A number the
+    entry marks "setting_kept" is a setting the hub keeps (IOHomeRunLengthNumber, ADR 0153)."""
     if entry["setting_entity"] == "select":
         return select.select_schema(
             IOHomeHeaterSettingSelect, entity_category=ENTITY_CATEGORY_CONFIG
         ).extend(cv.COMPONENT_SCHEMA)
     return number.number_schema(
-        IOHomeHeaterSettingNumber,
+        IOHomeRunLengthNumber if entry.get("setting_kept") else IOHomeHeaterSettingNumber,
         unit_of_measurement=entry["unit"],
         device_class=entry["device_class"],
         entity_category=ENTITY_CATEGORY_CONFIG,

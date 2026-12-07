@@ -325,6 +325,14 @@ class HeaterController {
   /// @param max_c Upper end; must exceed `min_c`.
   void set_device_temperature_range(const std::string &device_id, float min_c, float max_c);
 
+  /// @brief Keep the length the user set for a timed run in the device record (IoDevice::run_lengths).
+  /// @details The length is written to the run's time-left register right after run_write() starts the run through a
+  ///          preset that names @p reading (HeatingPresetEntry::run_length), see run_climate_step_(). Sends nothing.
+  /// @param device_id Target device ID; an unknown device is ignored.
+  /// @param reading The run-length reading a preset of the device's profile names; any other is ignored.
+  /// @param minutes The length in minutes.
+  void set_run_length(const std::string &device_id, DeviceReading reading, float minutes);
+
   /// @brief Have every poll of a heater read the registers of one more reading (an entity the YAML declared for it).
   /// @details Only a reading whose capability the device has and that is read when asked (or derived from such
   ///          readings); for any other the device keeps its poll as it is. Sends nothing.
@@ -656,6 +664,17 @@ class HeaterController {
   /// @return ACKNOWLEDGED only if the reply is a CMD_WRITE_PRIVATE_ACK; NOT_ACKNOWLEDGED for every other end.
   HeatingExchangeEnd exchange_heating_(const std::string &device_id, const char *label, const IoFrame &request,
                                        IoFrame &response, uint8_t max_tries, AckNotify notify = AckNotify::NOW);
+
+  /// @brief After a climate step that wrote a preset starting a timed run: write the length the user set for the run
+  /// to the run's time-left register (ADR 0153).
+  /// @details Writes only when the preset names a run-length reading (HeatingPresetEntry::run_length), the heater
+  ///          acknowledged the preset, its read-back shows that run on (timed_run_is_on()) and a length is held
+  ///          (IoDevice::run_lengths); the write is write_value(), so the reading's write row and the maximum the
+  ///          heater reported bound it. A write that fails is logged and the run lasts the heater's maximum. A run the
+  ///          panel started is never written.
+  /// @param device_id Target device ID.
+  /// @param plan The plan the climate step executed and the heater accepted.
+  void write_run_length_after_start_(const std::string &device_id, const HeatingWritePlan &plan);
 
   /// @brief Run one climate step of a queued request: the read of what the heater runs, the plan, the write and its
   /// read-back, reporting both moments of the step.

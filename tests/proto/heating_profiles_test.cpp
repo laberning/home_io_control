@@ -290,6 +290,83 @@ TEST(HeatingProfilesTowelDryer, TheModelSelectsItsOwnProfileAndNoModelKeepsTheRa
   EXPECT_EQ(find_heating_profile(dev), towel) << "the device overload passes the declared model";
 }
 
+// === The preset column that names a timed run's length (ADR 0153) ===
+
+namespace {
+
+/// A towel dryer whose preset register reads @p state (nothing read when negative).
+IoDevice towel_dryer_running(int state) {
+  IoDevice dev{};
+  test::set_kind(dev, DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::TOWEL_DRYER);
+  if (state >= 0)
+    test::store_reading(dev, DeviceReading::TEMPORARY_STATE, static_cast<int16_t>(state));
+  return dev;
+}
+
+}  // namespace
+
+TEST(HeatingProfilesRunLength, OnlyTheBoostAndDryingPresetsOfATowelDryerNameARunLength) {
+  const HeatingProfile *towel = find_heating_profile(DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::TOWEL_DRYER);
+  ASSERT_NE(towel, nullptr);
+
+  const HeatingPresetEntry *boost = find_run_length_preset(*towel, DeviceReading::BOOST_DURATION);
+  const HeatingPresetEntry *drying = find_run_length_preset(*towel, DeviceReading::DRYING_DURATION);
+  ASSERT_NE(boost, nullptr);
+  ASSERT_NE(drying, nullptr);
+  EXPECT_EQ(boost->wire, static_cast<uint8_t>(HeatingTemporaryState::BOOST));
+  EXPECT_EQ(drying->wire, static_cast<uint8_t>(HeatingTemporaryState::DRYING));
+  EXPECT_EQ(find_run_length_preset(*towel, DeviceReading::WEATHER_MIN_TEMPERATURE), nullptr);
+  const auto naming =
+      std::ranges::count_if(towel->presets, [](const HeatingPresetEntry &p) { return p.run_length.has_value(); });
+  EXPECT_EQ(naming, 2) << "the none preset ends a run and names no length";
+}
+
+TEST(HeatingProfilesRunLength, NoOtherProfileHasAPresetThatNamesARunLength) {
+  for (const HeatingProfile &profile : heating_profiles()) {
+    if (profile.model == DeviceModel::TOWEL_DRYER)
+      continue;
+    for (const HeatingPresetEntry &preset : profile.presets)
+      EXPECT_FALSE(preset.run_length.has_value()) << "a profile that is not a towel dryer's";
+  }
+}
+
+TEST(HeatingProfilesRunLength, ARunIsOnWhileThePresetRegisterShowsItsPreset) {
+  EXPECT_TRUE(timed_run_is_on(towel_dryer_running(static_cast<int>(HeatingTemporaryState::BOOST)),
+                              DeviceReading::BOOST_DURATION));
+  EXPECT_FALSE(timed_run_is_on(towel_dryer_running(static_cast<int>(HeatingTemporaryState::BOOST)),
+                               DeviceReading::DRYING_DURATION));
+  EXPECT_TRUE(timed_run_is_on(towel_dryer_running(static_cast<int>(HeatingTemporaryState::DRYING)),
+                              DeviceReading::DRYING_DURATION));
+  EXPECT_FALSE(timed_run_is_on(towel_dryer_running(static_cast<int>(HeatingTemporaryState::DRYING)),
+                               DeviceReading::BOOST_DURATION));
+}
+
+TEST(HeatingProfilesRunLength, NoRunIsOnWhenNothingRunsNothingWasReadOrTheKindHasNoRuns) {
+  EXPECT_FALSE(timed_run_is_on(towel_dryer_running(static_cast<int>(HeatingTemporaryState::NONE)),
+                               DeviceReading::BOOST_DURATION));
+  EXPECT_FALSE(timed_run_is_on(towel_dryer_running(-1), DeviceReading::BOOST_DURATION)) << "unread is not a run";
+  EXPECT_FALSE(timed_run_is_on(towel_dryer_running(static_cast<int>(HeatingTemporaryState::BOOST)),
+                               DeviceReading::WEATHER_MIN_TEMPERATURE));
+  IoDevice radiator{};
+  test::set_kind(radiator, DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::NONE);
+  test::store_reading(radiator, DeviceReading::TEMPORARY_STATE, static_cast<int16_t>(HeatingTemporaryState::BOOST));
+  EXPECT_FALSE(timed_run_is_on(radiator, DeviceReading::BOOST_DURATION)) << "a radiator has no timed runs";
+  EXPECT_FALSE(timed_run_is_on(IoDevice{}, DeviceReading::BOOST_DURATION)) << "no profile, no run";
+}
+
+TEST(HeatingProfilesRunLength, ADeviceRecordKeepsEachRunsLengthApartAndReplacesAnEarlierOne) {
+  IoDevice dev{};
+  EXPECT_FALSE(run_length_setting(dev, 1).has_value());
+
+  set_run_length_setting(dev, 1, 20.0F);
+  set_run_length_setting(dev, 2, 90.0F);
+  set_run_length_setting(dev, 1, 25.0F);
+
+  EXPECT_EQ(run_length_setting(dev, 1), std::optional<float>(25.0F));
+  EXPECT_EQ(run_length_setting(dev, 2), std::optional<float>(90.0F));
+  EXPECT_EQ(dev.run_lengths.size(), 2u);
+}
+
 TEST(HeatingProfilesTowelDryer, AModelProfileKeepsTheControlPathOfTheProfileAboveIt) {
   // The path predicates (device_uses_heating_registers() and friends) take no model: this is why.
   for (const auto model :

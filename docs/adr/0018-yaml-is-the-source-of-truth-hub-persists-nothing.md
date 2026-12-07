@@ -84,5 +84,8 @@ over the radio but would have nothing in Home Assistant to command it *from*.
   the 1W rolling-sequence counter is persisted, because it is neither
   configuration nor re-learnable from the air — a 1W device never transmits, so
   nothing reports the high-water mark our counter has to stay ahead of. The
-  exception covers monotonic counters and nothing else; devices, keys and node
-  IDs stay YAML-only under this ADR.
+  exception covers monotonic counters; devices, keys and node IDs stay
+  YAML-only under this ADR.
+  [ADR 0153](0153-a-towel-dryers-run-length-is-a-setting-the-hub-keeps.md) adds a
+  second one: a setting the user makes in Home Assistant that the device has no
+  readable place for, which its entity shows (a towel dryer's run length).

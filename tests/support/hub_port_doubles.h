@@ -270,6 +270,10 @@ class HeatingPortDouble : public HubHeatingPort {
     this->temperature_ranges.emplace_back(min_c, max_c);
   }
 
+  void set_run_length(const std::string &device_id, DeviceReading reading, float minutes) override {
+    this->run_lengths.push_back({device_id, reading, minutes});
+  }
+
   void enable_device_reading(const std::string &device_id, DeviceReading reading) override {
     this->device_readings.emplace_back(device_id, reading);
   }
@@ -291,6 +295,13 @@ class HeatingPortDouble : public HubHeatingPort {
   std::vector<HeaterWriteReportFn> heater_write_report_callbacks;      ///< The subscribers to the reports.
   std::vector<std::pair<float, float>> temperature_ranges;             ///< (min, max) pairs set.
   std::vector<std::pair<std::string, DeviceReading>> device_readings;  ///< (device, reading) asked to be read.
+  /// One run length handed to the hub.
+  struct RunLength {
+    std::string device_id;
+    DeviceReading reading;
+    float minutes;
+  };
+  std::vector<RunLength> run_lengths;    ///< The run lengths set, in order.
   std::vector<std::string> clock_syncs;  ///< The devices asked to have their clock kept in step.
   /// The range the card offers; the Calypso's, which is the range of its target row.
   HeatingCardRange water_heater_range{DHW_TARGET_MIN_C, DHW_TARGET_MAX_C};

@@ -148,6 +148,11 @@ struct HeatingPresetEntry {
   HeatingPresetId id;       ///< Standard preset, or CUSTOM.
   uint8_t wire;             ///< Value written: register value, or the low byte of a level or alias.
   HeatingFp fp{};           ///< TEMPERATURE_EXECUTE: the functional parameter sent with the alias.
+  /// A preset that starts a timed run: the reading of the run's length register (a towel dryer's boost and drying
+  /// durations). The length the user set for it (IoDevice::run_lengths) is written to the run's time-left register
+  /// right after a request starts the preset (ADR 0153); no value for a preset that starts no timed run.
+  std::optional<DeviceReading>
+      run_length{};  // NOLINT(readability-redundant-member-init): g++ -Wmissing-field-initializers wants it
 };
 
 /// @brief What a device-reported wire value shows on the card.
@@ -349,6 +354,21 @@ const HeatingObservedState *find_observed_state(const HeatingProfile &profile, u
 /// @param wire Value of the profile's preset register.
 /// @return The matching entry, or nullptr when the profile has no preset table or does not map the value.
 const HeatingObservedState *find_observed_preset(const HeatingProfile &profile, uint8_t wire);
+
+/// @brief The preset whose timed run a run-length reading sets.
+/// @param profile The device's profile.
+/// @param run_length A reading named by a preset's HeatingPresetEntry::run_length.
+/// @return The preset, or nullptr when no preset of the profile names the reading.
+[[nodiscard]] const HeatingPresetEntry *find_run_length_preset(const HeatingProfile &profile, DeviceReading run_length);
+
+/// @brief Does the heater report the timed run that a run-length reading sets as on right now?
+/// @details The one judgement of "that run is on", made on what the hub has read: the profile's preset register holds
+///          the value of the preset that names the reading (find_run_length_preset()). An unread register, a profile
+///          without such a preset and a device without a profile are not a run.
+/// @param dev The device record.
+/// @param run_length A reading named by a preset's HeatingPresetEntry::run_length.
+/// @return true while the stored preset register shows the run.
+[[nodiscard]] bool timed_run_is_on(const IoDevice &dev, DeviceReading run_length);
 
 /// @brief Does the heater's own programme run right now, with no timed run on top of it?
 /// @details True when the profile has a programme period, its mode register reads a value the profile's

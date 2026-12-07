@@ -26,6 +26,7 @@
 #include "esphome/components/select/select.h"
 #include "esphome/components/switch/switch.h"
 #include "esphome/core/component.h"
+#include "esphome/core/preferences.h"
 #include "platform_device_readings.h"
 #include "platform_entity_base.h"
 #include "platform_light.h"
@@ -73,26 +74,22 @@ class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, publ
   HeaterWriteFollower writes_;  ///< The switch's queued writes and their reports.
 };
 
-/// @brief Number for one writable numeric setting of a heater: a towel dryer's boost or drying duration, or the
-/// forecast temperature of its weather display.
+/// @brief Number for one writable numeric setting of a heater: the forecast temperature of a towel dryer's weather
+/// display (the run lengths are IOHomeRunLengthNumber).
 /// @ingroup hioc_platforms
 ///
-/// The opt-in `boost_duration_setting:`, `drying_duration_setting:`, `weather_min_temperature:` and
-/// `weather_max_temperature:` keys of a towel dryer's climate entry. It shows
-/// a reading (set_reading(), DeviceReading::BOOST_DURATION, DRYING_DURATION, WEATHER_MIN_TEMPERATURE or
-/// WEATHER_MAX_TEMPERATURE) and writes it through the reading's
+/// The opt-in `weather_min_temperature:` and `weather_max_temperature:` keys of a towel dryer's climate entry. It shows
+/// a reading (set_reading(), DeviceReading::WEATHER_MIN_TEMPERATURE or WEATHER_MAX_TEMPERATURE) and writes it through
+/// the reading's
 /// write row (ADR 0110): a write queues a request for the reading (HubHeatingPort::queue_heater_write()) and returns at
-/// once; the hub sends it when the radio is free, with the maximum the dryer last reported as the register's second
-/// byte, and reads the register back. The number shows what the dryer answered, so it has no state until the first
-/// read, never shows a value the dryer did not confirm (a refused write, or one for a dryer that has reported no
-/// maximum yet, leaves the old value) and follows a change made on the panel at the next poll. The step is 1 and the
-/// range the register's row names: minutes from 1 to 60 for the boost and 1 to 120 for drying, whole degrees from -128
-/// to 127 for the weather display (a negative temperature, -1 included, shows and writes as the number it is).
+/// once; the hub sends it when the radio is free and reads the register back. The number shows what the dryer
+/// answered, so it has no state until the first read, never shows a value the dryer did not confirm (a refused write,
+/// or one for a dryer that has reported no limit yet, leaves the old value) and follows a change made on the panel at
+/// the next poll. The step is 1 and the range the register's row names: whole degrees from -128 to 127 (a negative
+/// temperature, -1 included, shows and writes as the number it is).
 ///
-/// \todo Experimental: on one Atlantic ADELIS 2 M a duration written during a boost or drying run became its time
-///       left at once and showed at the next read, and one written while nothing ran was dropped (issue #202);
-///       confirm on a second dryer. The weather display's registers are confirmed on a Thermor Allure 3 G
-///       (issue #285); other dryers are unconfirmed.
+/// \todo Experimental: the weather display's registers are confirmed on a Thermor Allure 3 G (issue #285); other
+///       dryers are unconfirmed.
 class IOHomeHeaterSettingNumber : public number::Number, public Component, public DeviceReadingCompanion {
  public:
   /// @brief Subscribe to the device's updates and publish what is already known.
@@ -115,6 +112,46 @@ class IOHomeHeaterSettingNumber : public number::Number, public Component, publi
   void on_write_report_(const HeaterWriteReport &report);
 
   HeaterWriteFollower writes_;  ///< The number's queued writes and their reports.
+};
+
+/// @brief Number for the length of a towel dryer's boost or drying run, a setting the hub keeps (ADR 0153).
+/// @ingroup hioc_platforms
+///
+/// The opt-in `boost_duration_setting:` and `drying_duration_setting:` keys of a towel dryer's climate entry. The dryer
+/// has no register that holds the length a run started over the radio should last (the run lasts the maximum), so the
+/// number is the hub's own: it shows the minutes the user set, has no state until one is set, and keeps the value
+/// across reboots and firmware updates through ESPHome's preferences (saved when it changes, restored and published at
+/// setup, unless it is not a number or lies outside the number's range; the key is a hash of the device ID and the
+/// reading's name). It shows nothing of the dryer's own duration register, which the `boost_duration:` and
+/// `drying_duration:` sensors show.
+///
+/// The value goes to the hub (HubHeatingPort::set_run_length()), which writes it to the run's time-left register right
+/// after a climate request starts that run. Setting the number while the dryer reports a run of the number's kind on
+/// (timed_run_is_on()) also queues that write for the running run, with the maximum the dryer reported bounding it;
+/// otherwise the value is only kept for the next run. A run started on the panel is never written.
+///
+/// \todo Experimental: a duration written during a run set its time left on one Atlantic ADELIS 2 M (issue #202), but
+///       that the dryer takes the write right after a start from the hub is unconfirmed on hardware; confirm on
+///       issue #202.
+class IOHomeRunLengthNumber : public IOHomeHeaterSettingNumber {
+ public:
+  /// @brief Restore the saved value, publish it and hand it to the hub; follow the number's own write reports.
+  void setup() override;
+
+  /// @brief Dump number configuration to the log.
+  void dump_config() override;
+
+ protected:
+  /// @brief Keep the value: publish it, save it when it changed, hand it to the hub and, while the run is on, queue
+  /// the write of the running run's time left.
+  /// @param value The length in minutes.
+  void control(float value) override;
+
+  /// @return The preference key of the saved value: stable across builds and YAML edits, one per device and reading.
+  [[nodiscard]] uint32_t preference_key_() const;
+
+  ESPPreferenceObject pref_;  ///< The saved value.
+  float saved_{NAN};          ///< The value last saved or restored; NaN while none is.
 };
 
 /// @brief Select for one writable named setting of a heater: the icon of a towel dryer's weather display.

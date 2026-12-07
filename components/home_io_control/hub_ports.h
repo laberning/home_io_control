@@ -208,8 +208,8 @@ class HubDevicePort {
 /// it returned and the request's origin (add_heater_write_report_callback()), so an entity never blocks on the radio
 /// and cannot open an exchange of its own. A climate entity queues what the user asked for and the hub's heater
 /// controller reads what the heater runs, plans and writes. The water heater's card facts (water_heater_target_range(),
-/// water_heater_target_step(), water_heater_mode_name()), set_device_temperature_range(), enable_device_reading()
-/// and enable_clock_sync() only read or record a setting and send nothing.
+/// water_heater_target_step(), water_heater_mode_name()), set_device_temperature_range(), set_run_length(),
+/// enable_device_reading() and enable_clock_sync() only read or record a setting and send nothing.
 class HubHeatingPort {
  public:
   // === Queued writes ===
@@ -234,6 +234,16 @@ class HubHeatingPort {
   /// @param min_c Lower end in degrees Celsius.
   /// @param max_c Upper end in degrees Celsius.
   virtual void set_device_temperature_range(const std::string &device_id, float min_c, float max_c) = 0;
+
+  /// @brief Hand the hub the length the user set for a timed run (a towel dryer's boost or drying duration).
+  /// @details The hub keeps it in RAM (IoDevice::run_lengths) and writes it to the run's time-left register right
+  ///          after a climate request starts the run (ADR 0153). The entity that shows the length keeps it across
+  ///          reboots and hands it back here at every boot. Sends nothing itself; ignored for a device that has no
+  ///          preset naming the reading.
+  /// @param device_id Hexadecimal node ID string.
+  /// @param reading The run-length reading (HeatingPresetEntry::run_length), for example DeviceReading::BOOST_DURATION.
+  /// @param minutes The length in minutes.
+  virtual void set_run_length(const std::string &device_id, DeviceReading reading, float minutes) = 0;
 
   /// @brief Have every poll of a heater read the registers of one more reading (an entity the YAML declared for it).
   /// @details Takes effect on a reading whose capability the device has; the read of a register stops for good when

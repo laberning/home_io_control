@@ -101,8 +101,14 @@ constexpr HeatingModeEntry TOWEL_DRYER_MODES[] = {
 /// applies is read from its status (DeviceReading::HEATING_LEVEL) and shown by the `heating_level:` sensor.
 constexpr HeatingPresetEntry TOWEL_DRYER_PRESETS[] = {
     {nullptr, HeatingPresetId::NONE, static_cast<uint8_t>(HeatingTemporaryState::NONE)},
-    {nullptr, HeatingPresetId::BOOST, static_cast<uint8_t>(HeatingTemporaryState::BOOST)},
-    {"Drying", HeatingPresetId::CUSTOM, static_cast<uint8_t>(HeatingTemporaryState::DRYING)},
+    {.custom_name = nullptr,
+     .id = HeatingPresetId::BOOST,
+     .wire = static_cast<uint8_t>(HeatingTemporaryState::BOOST),
+     .run_length = DeviceReading::BOOST_DURATION},
+    {.custom_name = "Drying",
+     .id = HeatingPresetId::CUSTOM,
+     .wire = static_cast<uint8_t>(HeatingTemporaryState::DRYING),
+     .run_length = DeviceReading::DRYING_DURATION},
 };
 
 /// The mode register names the mode only; TOWEL_DRYER_OBSERVED_PRESETS names the preset.
@@ -573,6 +579,17 @@ bool mode_shows_programme(const HeatingProfile &profile, const IoDevice &dev) {
 }
 
 }  // namespace
+
+const HeatingPresetEntry *find_run_length_preset(const HeatingProfile &profile, DeviceReading run_length) {
+  const auto entry = std::ranges::find(profile.presets, run_length, &HeatingPresetEntry::run_length);
+  return entry != profile.presets.end() ? &*entry : nullptr;
+}
+
+bool timed_run_is_on(const IoDevice &dev, DeviceReading run_length) {
+  const HeatingProfile *profile = find_heating_profile(dev);
+  const HeatingPresetEntry *preset = profile != nullptr ? find_run_length_preset(*profile, run_length) : nullptr;
+  return preset != nullptr && register_wire(dev, profile->preset_fn) == static_cast<int>(preset->wire);
+}
 
 bool programme_period_active(const HeatingProfile &profile, const IoDevice &dev) {
   const HeatingProgrammePeriod *period = profile.programme_period;

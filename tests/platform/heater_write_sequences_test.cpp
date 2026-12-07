@@ -2,13 +2,13 @@
 /// @brief The frames and the shown states of every heater entity write, through the real hub (ADR 0141).
 ///
 /// Each of the ten entities that write to a heater (the climate entity, the water heater entity, its boost switch, a
-/// heater setting switch, a towel dryer's central-heating-mode switch and duration number, the weather display's two
-/// temperature numbers and its icon select, and the night light) is driven through a real hub on a scripted MockRadio:
-/// one table row per case holds the entity call, the frames the hub is expected to send in order (command, register,
-/// value, channel), the heater's answer to each, and the states the entity shows afterwards. Every case ends with one
-/// helper that lets the hub finish its queued work, so the suite holds however the hub runs a write: the same frames in
-/// the same order, and the same states, whether the entity's call runs the exchange itself or the hub runs it from its
-/// queue.
+/// heater setting switch, a towel dryer's central-heating-mode switch and boost length number, the weather display's
+/// two temperature numbers and its icon select, and the night light) is driven through a real hub on a scripted
+/// MockRadio: one table row per case holds the entity call, the frames the hub is expected to send in order (command,
+/// register, value, channel), the heater's answer to each, and the states the entity shows afterwards. Every case ends
+/// with one helper that lets the hub finish its queued work, so the suite holds however the hub runs a write: the same
+/// frames in the same order, and the same states, whether the entity's call runs the exchange itself or the hub runs it
+/// from its queue.
 ///
 /// The answers are the shapes the controller and hub tests script from captures of real heaters (an Atlantic radiator,
 /// a Sauter Hekla and an Atlantic Calypso water heater); the values written are the ones their encoders produce.
@@ -254,6 +254,10 @@ struct TestableDurationNumber : IOHomeHeaterSettingNumber {
   explicit TestableDurationNumber(DeviceReading reading) { this->set_reading(reading); }
   using IOHomeHeaterSettingNumber::control;
 };
+struct TestableRunLengthNumber : IOHomeRunLengthNumber {
+  explicit TestableRunLengthNumber(DeviceReading reading) { this->set_reading(reading); }
+  using IOHomeRunLengthNumber::control;
+};
 struct TestableWeatherSelect : IOHomeHeaterSettingSelect {
   TestableWeatherSelect() { this->set_reading(DeviceReading::WEATHER_CONDITION); }
   using IOHomeHeaterSettingSelect::control;
@@ -322,6 +326,7 @@ std::string number_text(float value) {
 class Rig {
  public:
   explicit Rig(Entity entity) : entity_(entity) {
+    esphome::test_preferences::wipe();  // a board whose flash holds no saved setting
     setup_component(this->hub, this->radio);
     switch (entity) {
       case Entity::CLIMATE:
@@ -356,7 +361,7 @@ class Rig {
       case Entity::DURATION_NUMBER:
         this->heater = std::make_shared<IOHomeClimate>();
         this->bind_heater_(*this->heater, DeviceModel::TOWEL_DRYER);
-        this->duration = std::make_shared<TestableDurationNumber>(DeviceReading::BOOST_DURATION);
+        this->duration = std::make_shared<TestableRunLengthNumber>(DeviceReading::BOOST_DURATION);
         this->duration->set_parent(&this->hub);
         this->duration->set_device_id("ABC123");
         this->duration->setup();
@@ -484,7 +489,7 @@ class Rig {
   std::shared_ptr<IOHomeClimate> climate;  ///< The entity under test (CLIMATE).
   std::shared_ptr<IOHomeClimate> heater;   ///< The heater a companion belongs to.
   std::shared_ptr<TestableSettingSwitch> setting;
-  std::shared_ptr<TestableDurationNumber> duration;
+  std::shared_ptr<TestableRunLengthNumber> duration;       ///< The boost length number (DURATION_NUMBER).
   std::shared_ptr<TestableDurationNumber> weather_number;  ///< The weather display's minimum or maximum.
   std::shared_ptr<TestableWeatherSelect> weather_select;
   std::shared_ptr<IOHomeHeaterNightLight> light;
@@ -633,6 +638,8 @@ constexpr uint8_t REG_TEMPORARY_STATE = 0x3E;
 constexpr uint8_t REG_WINDOW_DETECTION = 0x06;
 constexpr uint8_t REG_BOOST_DURATION = 0x3B;   ///< The last run's duration: read back, never written.
 constexpr uint8_t REG_BOOST_REMAINING = 0x3A;  ///< The register a duration is written to.
+constexpr uint8_t REG_DRYING_DURATION = 0x3D;
+constexpr uint8_t REG_DRYING_REMAINING = 0x3C;
 constexpr uint8_t REG_WEATHER_CONDITION = 0x49;
 constexpr uint8_t REG_WEATHER_MINIMUM = 0x50;
 constexpr uint8_t REG_WEATHER_MAXIMUM = 0x51;
@@ -788,61 +795,169 @@ std::vector<Case> all_cases() {
        .frames = {heater_write_acked(REG_WINDOW_DETECTION, {0x01}), heater_read_unanswered(REG_WINDOW_DETECTION)},
        .shown = {}});
 
-  // --- A towel dryer's duration number: one byte of minutes to the register that counts the run down (experimental),
-  // then the read-back of the panel setting, which the number shows. The maximum the dryer reported only bounds it. ---
-  const auto dryer_reports_boost = [](float minutes, float maximum) {
+  // --- A towel dryer's boost length number (ADR 0153): the number shows the value the user set, at once. While the
+  // dryer reports a boost on, the value is also written as one byte of minutes to the register that counts the run down
+  // (experimental), then the duration register is read back, which the sensor shows; the maximum the dryer reported
+  // only bounds it. With no run on nothing is sent. ---
+  const auto dryer_runs_boost = [](float minutes, float maximum) {
     return [minutes, maximum](Rig &rig) {
       rig.deliver([minutes, maximum](IoDevice &dev) {
         test::store_reading(dev, DeviceReading::BOOST_DURATION, minutes);
         test::store_reading(dev, DeviceReading::BOOST_DURATION_LIMIT, maximum);
+        test::store_reading(dev, DeviceReading::TEMPORARY_STATE, static_cast<int16_t>(HeatingTemporaryState::BOOST));
       });
     };
   };
-  cases.push_back({.name = "DurationNumberAccepted",
+  cases.push_back({.name = "DurationNumberDuringABoostWritesTheTimeLeft",
                    .entity = Entity::DURATION_NUMBER,
-                   .seed = dryer_reports_boost(60.0F, 60.0F),
+                   .seed = dryer_runs_boost(60.0F, 60.0F),
                    .call = [](Rig &rig) { rig.duration->control(20.0F); },
                    .frames = {heater_write_acked(REG_BOOST_REMAINING, {0x14}),
                               heater_read_answered(REG_BOOST_DURATION, {0x14, 0x3C})},
                    .shown = {"boost duration 20.0"}});
-  cases.push_back({.name = "DurationNumberTheDryerKeepsAnotherValueAndShowsIt",
+  cases.push_back({.name = "DurationNumberDuringABoostTheDryerKeepsAnotherValueAndTheSettingStays",
                    .entity = Entity::DURATION_NUMBER,
-                   .seed = dryer_reports_boost(60.0F, 60.0F),
+                   .seed = dryer_runs_boost(60.0F, 60.0F),
                    .call = [](Rig &rig) { rig.duration->control(20.0F); },
                    .frames = {heater_write_acked(REG_BOOST_REMAINING, {0x14}),
                               heater_read_answered(REG_BOOST_DURATION, {0x3C, 0x3C})},
-                   .shown = {}});
-  cases.push_back({.name = "DurationNumberRefused",
+                   .shown = {"boost duration 20.0"}});
+  cases.push_back({.name = "DurationNumberDuringABoostRefused",
                    .entity = Entity::DURATION_NUMBER,
-                   .seed = dryer_reports_boost(60.0F, 60.0F),
+                   .seed = dryer_runs_boost(60.0F, 60.0F),
                    .call = [](Rig &rig) { rig.duration->control(20.0F); },
                    .frames = {heater_write_refused(REG_BOOST_REMAINING, {0x14})},
-                   .shown = {}});
-  cases.push_back({.name = "DurationNumberUnanswered",
+                   .shown = {"boost duration 20.0"}});
+  cases.push_back({.name = "DurationNumberDuringABoostUnanswered",
                    .entity = Entity::DURATION_NUMBER,
-                   .seed = dryer_reports_boost(60.0F, 60.0F),
+                   .seed = dryer_runs_boost(60.0F, 60.0F),
                    .call = [](Rig &rig) { rig.duration->control(20.0F); },
                    .frames = {heater_write_unanswered(REG_BOOST_REMAINING, {0x14})},
-                   .shown = {}});
+                   .shown = {"boost duration 20.0"}});
   cases.push_back(
-      {.name = "DurationNumberReadBackUnanswered",
+      {.name = "DurationNumberDuringABoostReadBackUnanswered",
        .entity = Entity::DURATION_NUMBER,
-       .seed = dryer_reports_boost(60.0F, 60.0F),
+       .seed = dryer_runs_boost(60.0F, 60.0F),
        .call = [](Rig &rig) { rig.duration->control(20.0F); },
        .frames = {heater_write_acked(REG_BOOST_REMAINING, {0x14}), heater_read_unanswered(REG_BOOST_DURATION)},
-       .shown = {}});
-  cases.push_back({.name = "DurationNumberWithoutAReportedMaximumSendsNothing",
+       .shown = {"boost duration 20.0"}});
+  cases.push_back({.name = "DurationNumberDuringABoostWithoutAReportedMaximumSendsNothing",
                    .entity = Entity::DURATION_NUMBER,
-                   .seed = nullptr,
+                   .seed =
+                       [](Rig &rig) {
+                         rig.deliver([](IoDevice &dev) {
+                           test::store_reading(dev, DeviceReading::TEMPORARY_STATE,
+                                               static_cast<int16_t>(HeatingTemporaryState::BOOST));
+                         });
+                       },
                    .call = [](Rig &rig) { rig.duration->control(20.0F); },
                    .frames = {},
-                   .shown = {}});
-  cases.push_back({.name = "DurationNumberAboveTheReportedMaximumSendsNothing",
+                   .shown = {"boost duration 20.0"}});
+  cases.push_back({.name = "DurationNumberDuringABoostAboveTheReportedMaximumSendsNothing",
                    .entity = Entity::DURATION_NUMBER,
-                   .seed = dryer_reports_boost(15.0F, 35.0F),
+                   .seed = dryer_runs_boost(15.0F, 35.0F),
                    .call = [](Rig &rig) { rig.duration->control(36.0F); },
                    .frames = {},
+                   .shown = {"boost duration 36.0"}});
+  cases.push_back({.name = "DurationNumberWhileNoRunIsOnSendsNothingAndKeepsTheValue",
+                   .entity = Entity::DURATION_NUMBER,
+                   .seed =
+                       [](Rig &rig) {
+                         rig.deliver([](IoDevice &dev) {
+                           test::store_reading(dev, DeviceReading::BOOST_DURATION_LIMIT, 60);
+                           test::store_reading(dev, DeviceReading::TEMPORARY_STATE,
+                                               static_cast<int16_t>(HeatingTemporaryState::NONE));
+                         });
+                       },
+                   .call = [](Rig &rig) { rig.duration->control(20.0F); },
+                   .frames = {},
+                   .shown = {"boost duration 20.0"}});
+  cases.push_back({.name = "DurationNumberWhileADryingRunIsOnSendsNothing",
+                   .entity = Entity::DURATION_NUMBER,
+                   .seed =
+                       [](Rig &rig) {
+                         rig.deliver([](IoDevice &dev) {
+                           test::store_reading(dev, DeviceReading::BOOST_DURATION_LIMIT, 60);
+                           test::store_reading(dev, DeviceReading::TEMPORARY_STATE,
+                                               static_cast<int16_t>(HeatingTemporaryState::DRYING));
+                         });
+                       },
+                   .call = [](Rig &rig) { rig.duration->control(20.0F); },
+                   .frames = {},
+                   .shown = {"boost duration 20.0"}});
+
+  // --- A run started from the card lasts the set length (ADR 0153, experimental): after the start is acknowledged and
+  // its read-back shows the run on, the length goes to the run's time-left register and the duration register is read
+  // back. Without a set length, or when the start is not confirmed, nothing more is sent. ---
+  const auto length_set = [](float boost_min, float drying_min) {
+    return [boost_min, drying_min](Rig &rig) {
+      rig.deliver([](IoDevice &dev) {
+        test::store_reading(dev, DeviceReading::BOOST_DURATION_LIMIT, 60);
+        test::store_reading(dev, DeviceReading::DRYING_DURATION_LIMIT, 120);
+      });
+      if (boost_min > 0.0F)
+        rig.hub.set_run_length("ABC123", DeviceReading::BOOST_DURATION, boost_min);
+      if (drying_min > 0.0F)
+        rig.hub.set_run_length("ABC123", DeviceReading::DRYING_DURATION, drying_min);
+    };
+  };
+  cases.push_back(
+      {.name = "ClimateTowelDryerBoostPresetWithASetLengthWritesTheTimeLeft",
+       .entity = Entity::TOWEL_DRYER_CLIMATE,
+       .seed = length_set(20.0F, 0.0F),
+       .call = set_preset(cl::CLIMATE_PRESET_BOOST),
+       .frames = {heater_write_acked(REG_TEMPORARY_STATE, {0x01}), heater_read_answered(REG_TEMPORARY_STATE, {0x01}),
+                  heater_write_acked(REG_BOOST_REMAINING, {0x14}),
+                  heater_read_answered(REG_BOOST_DURATION, {0x14, 0x3C})},
+       .shown = {"mode=off preset=boost target=?"}});
+  cases.push_back(
+      {.name = "ClimateTowelDryerDryingPresetWithASetLengthWritesTheTimeLeft",
+       .entity = Entity::TOWEL_DRYER_CLIMATE,
+       .seed = length_set(20.0F, 90.0F),
+       .call = [](Rig &rig) { climate_call(rig, [](auto &call) { call.set_preset(std::string("Drying")); }); },
+       .frames = {heater_write_acked(REG_TEMPORARY_STATE, {0x02}), heater_read_answered(REG_TEMPORARY_STATE, {0x02}),
+                  heater_write_acked(REG_DRYING_REMAINING, {0x5A}),
+                  heater_read_answered(REG_DRYING_DURATION, {0x5A, 0x78})},
+       .shown = {"mode=off preset=Drying target=?"}});
+  cases.push_back(
+      {.name = "ClimateTowelDryerBoostPresetWithOnlyTheDryingLengthSetWritesNothingMore",
+       .entity = Entity::TOWEL_DRYER_CLIMATE,
+       .seed = length_set(0.0F, 90.0F),
+       .call = set_preset(cl::CLIMATE_PRESET_BOOST),
+       .frames = {heater_write_acked(REG_TEMPORARY_STATE, {0x01}), heater_read_answered(REG_TEMPORARY_STATE, {0x01})},
+       .shown = {"mode=off preset=boost target=?"}});
+  cases.push_back({.name = "ClimateTowelDryerBoostPresetUnansweredWritesNoLength",
+                   .entity = Entity::TOWEL_DRYER_CLIMATE,
+                   .seed = length_set(20.0F, 0.0F),
+                   .call = set_preset(cl::CLIMATE_PRESET_BOOST),
+                   .frames = {heater_write_unanswered(REG_TEMPORARY_STATE, {0x01})},
                    .shown = {}});
+  cases.push_back(
+      {.name = "ClimateTowelDryerBoostPresetReadBackNotOnWritesNoLength",
+       .entity = Entity::TOWEL_DRYER_CLIMATE,
+       .seed = length_set(20.0F, 0.0F),
+       .call = set_preset(cl::CLIMATE_PRESET_BOOST),
+       .frames = {heater_write_acked(REG_TEMPORARY_STATE, {0x01}), heater_read_answered(REG_TEMPORARY_STATE, {0x00})},
+       .shown = {}});
+  cases.push_back(
+      {.name = "ClimateTowelDryerBoostPresetWithALengthAboveTheMaximumWritesNoLength",
+       .entity = Entity::TOWEL_DRYER_CLIMATE,
+       .seed =
+           [](Rig &rig) {
+             rig.deliver([](IoDevice &dev) { test::store_reading(dev, DeviceReading::BOOST_DURATION_LIMIT, 35); });
+             rig.hub.set_run_length("ABC123", DeviceReading::BOOST_DURATION, 40.0F);
+           },
+       .call = set_preset(cl::CLIMATE_PRESET_BOOST),
+       .frames = {heater_write_acked(REG_TEMPORARY_STATE, {0x01}), heater_read_answered(REG_TEMPORARY_STATE, {0x01})},
+       .shown = {"mode=off preset=boost target=?"}});
+  cases.push_back(
+      {.name = "ClimateTowelDryerBoostPresetWhoseLengthWriteIsRefusedStaysAStartedBoost",
+       .entity = Entity::TOWEL_DRYER_CLIMATE,
+       .seed = length_set(20.0F, 0.0F),
+       .call = set_preset(cl::CLIMATE_PRESET_BOOST),
+       .frames = {heater_write_acked(REG_TEMPORARY_STATE, {0x01}), heater_read_answered(REG_TEMPORARY_STATE, {0x01}),
+                  heater_write_refused(REG_BOOST_REMAINING, {0x14})},
+       .shown = {"mode=off preset=boost target=?"}});
 
   // --- A towel dryer's weather display (issue #285): each register is written on its own, as the vendor bridge writes
   // it, and read back. The frames are the bridge's: -3 is FD, 14 is 0E, the icon `cloud` is code 6. ---

@@ -322,6 +322,14 @@ void HeaterController::set_device_temperature_range(const std::string &device_id
   dev->temperature_range_max_c = max_c;
 }
 
+void HeaterController::set_run_length(const std::string &device_id, DeviceReading reading, float minutes) {
+  IoDevice *dev = this->registry_.get(device_id);
+  const HeatingProfile *profile = dev != nullptr ? find_heating_profile(*dev) : nullptr;
+  const HeatingPresetEntry *preset = profile != nullptr ? find_run_length_preset(*profile, reading) : nullptr;
+  if (preset != nullptr)
+    set_run_length_setting(*dev, preset->wire, minutes);
+}
+
 void HeaterController::enable_device_reading(const std::string &device_id, DeviceReading reading) {
   IoDevice *dev = this->registry_.get(device_id);
   const DeviceReadingRow *row = find_device_reading(reading);
@@ -636,6 +644,24 @@ WaterHeaterTargetRefusal HeaterController::step_refusal_(const HeaterWriteReques
   return refusal;
 }
 
+void HeaterController::write_run_length_after_start_(const std::string &device_id, const HeatingWritePlan &plan) {
+  const IoDevice *dev = this->registry_.get(device_id);
+  const HeatingProfile *profile = dev != nullptr ? find_heating_profile(*dev) : nullptr;
+  if (profile == nullptr || plan.preset_index < 0 || !plan.register_fn || plan.register_fn != profile->preset_fn)
+    return;
+  const HeatingPresetEntry &preset = profile->presets[plan.preset_index];
+  if (!preset.run_length)
+    return;
+  const std::optional<float> minutes = run_length_setting(*dev, preset.wire);
+  if (!minutes || !timed_run_is_on(*dev, *preset.run_length))
+    return;
+  // The read-back of the start is what says the run is on; a heater that did not start it is left alone.
+  if (this->write_value(device_id, *preset.run_length, *minutes) != HeaterWriteStepResult::ACCEPTED) {
+    ESP_LOGW(detail::TAG, "Device %s: the set run length of %g minutes was not written, the run lasts the maximum",
+             device_id.c_str(), static_cast<double>(*minutes));
+  }
+}
+
 HeaterWriteStepResult HeaterController::run_climate_step_(const std::string &device_id, const HeaterWriteStep &step,
                                                           const HeatingWriteRequest &request,
                                                           const HeaterWriteReportFn &report) {
@@ -665,6 +691,9 @@ HeaterWriteStepResult HeaterController::run_climate_step_(const std::string &dev
       if (result != HeaterWriteStepResult::ACCEPTED)
         say(HeaterWriteReportKind::STEP, result);
       say(HeaterWriteReportKind::STEP_OVER, result);
+      // After the step is over, so the card shows the start without waiting for the second write.
+      if (result == HeaterWriteStepResult::ACCEPTED)
+        this->write_run_length_after_start_(device_id, plan);
       return result;
     }
     log_unwritten_heating_request(device_id, plan.refusal, facts);

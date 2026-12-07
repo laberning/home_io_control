@@ -136,6 +136,7 @@ Numbers are stable identifiers, not a reading order. Grouped by theme:
 | [0019](0019-declare-what-the-protocol-cannot-report.md) | Declare, don't guess | Undetectable capabilities are YAML options, not inferences |
 | [0025](0025-persist-monotonic-counters-as-the-only-exception-to-0018.md) | Counters are the one exception to 0018 | 1W's rolling sequence cannot be re-derived, so it is persisted — and nothing else is |
 | [0114](0114-a-one-way-counter-resumes-from-its-persisted-value-across-the-wrap.md) | A one-way counter resumes from its persisted value across the wrap (amends 0025) | At boot `initial_sequence:` wins only when nothing is persisted or it is above the persisted value by less than 32768 (plain numbers, not the ring), so neither a wrapped nor a high counter is sent back; no resync action exists yet |
+| [0153](0153-a-towel-dryers-run-length-is-a-setting-the-hub-keeps.md) | A towel dryer's run length is a setting the hub keeps (amends 0025) | The boost and drying duration numbers keep the user's length in flash, saved only on change; a run started from Home Assistant gets it written to its time-left register right after the start, and a setting the device cannot hold and the entity shows may be persisted |
 | [0120](0120-a-one-way-counter-that-wraps-is-lost-to-a-somfy-receiver.md) | A one-way counter that wraps is lost to a Somfy receiver (amends 0114) | Bench on an Izymo: any higher number is obeyed (up to +32000 tried), the same, lower and across-the-wrap numbers are ignored; a wrapped identity needs a new address; the hub's own skips stay under 100; VELUX not measured |
 | [0121](0121-one-way-copies-go-out-back-to-back.md) | One-way copies go out back to back (amends 0038) | The 40 ms wait between the four copies is removed, as a real Somfy remote sends them 4 to 7 ms apart; the channel check before each copy stays; measured gap 6 to 13 ms on four boards |
 | [0122](0122-an-unset-one-way-low-power-sends-four-short-copies.md) | An unset one-way `low_power:` sends four short copies for every manufacturer (supersedes 0041 and the default of 0119) | A real Somfy remote sends no wake-up copy and a mains Izymo obeyed four short copies 50/50 on four boards; `low_power: true` gives the wake-up copy, which a battery or solar device needs; the profile carries no default shape |
@@ -352,6 +353,7 @@ Every record, in number order (the tables above group them by theme).
 - [ADR 0150: The hub updates its Bridle bridge through the loader](0150-the-hub-updates-its-bridle-bridge-through-the-loader.md)
 - [ADR 0151: A device's unsolicited write to the hub is a hint for a read](0151-a-devices-unsolicited-write-to-the-hub-is-a-hint-for-a-read.md)
 - [ADR 0152: An Atlantic appliance's data transport writes the entries of a write table](0152-an-atlantic-appliances-data-transport-writes-the-entries-of-a-write-table.md)
+- [ADR 0153: A towel dryer's run length is a setting the hub keeps](0153-a-towel-dryers-run-length-is-a-setting-the-hub-keeps.md)
 <!-- /doxygen-subpages -->
 
 ## Writing a new one

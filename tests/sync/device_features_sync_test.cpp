@@ -560,6 +560,13 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
       ASSERT_TRUE(range.has_value()) << name;
       EXPECT_EQ(std::stof(field_text(entry, "setting_min")), range->min) << name;
       EXPECT_EQ(std::stof(field_text(entry, "setting_max")), range->max) << name;
+      // A number the hub keeps (ADR 0153) is exactly a reading a preset names as the length of the run it starts, so
+      // the codegen picks the kept number for every such reading and for no other.
+      const bool preset_names_it = std::ranges::any_of(heating_profiles(), [&row](const HeatingProfile &profile) {
+        return find_run_length_preset(profile, row.reading) != nullptr;
+      });
+      EXPECT_EQ(field_text(entry, "setting_kept") == "True", preset_names_it)
+          << name << ": \"setting_kept\" and HeatingPresetEntry::run_length disagree";
     } else if (kind.front() == "select") {
       selects++;
       // A select writes a named reading by name: its row says how it is written, names its values and knows the value

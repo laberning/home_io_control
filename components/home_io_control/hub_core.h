@@ -712,6 +712,10 @@ class IOHomeControlComponent : public Component,
   void set_device_temperature_range(const std::string &device_id, float min_c, float max_c) override {
     this->heater_controller_.set_device_temperature_range(device_id, min_c, max_c);
   }
+  /// @brief Keep the length the user set for a timed run. @see HeaterController::set_run_length()
+  void set_run_length(const std::string &device_id, DeviceReading reading, float minutes) override {
+    this->heater_controller_.set_run_length(device_id, reading, minutes);
+  }
   /// @brief Have every poll of a heater read the registers of one more reading.
   /// @see HeaterController::enable_device_reading()
   void enable_device_reading(const std::string &device_id, DeviceReading reading) override {

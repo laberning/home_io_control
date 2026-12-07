@@ -64,9 +64,10 @@ The keys every entity platform shares (`name`, `io_device_id`, `io_device_type`,
 - `boost_duration`, `drying_duration` (Optional): Sensors with the duration set for the boost, and the
   duration of the last drying run started, in minutes. Experimental. Accepted on the same kind. See the
   same section.
-- `boost_duration_setting`, `drying_duration_setting` (Optional): Numbers that set the boost and the drying
-  duration, in minutes. Experimental: on an ADELIS 2 M a value written during a run sets its time left, and one
-  written while nothing runs is dropped. Accepted on the same kind. See the section "Setting the durations" below.
+- `boost_duration_setting`, `drying_duration_setting` (Optional): Numbers for the length a boost and a drying
+  run started from Home Assistant last, in minutes. The hub keeps the values, also across reboots. Experimental:
+  that the dryer takes a length written right after a start is not yet confirmed on hardware.
+  Accepted on the same kind. See the section "Setting the durations" below.
 - `weather_min_temperature`, `weather_max_temperature` (Optional): Numbers for the forecast minimum and maximum
   a towel dryer's weather display shows, in whole degrees. Confirmed on a Thermor Allure 3 G, experimental on every
   other towel dryer. Accepted on `io_model: towel_dryer` only. See the section "Weather display of a towel dryer"
@@ -501,8 +502,8 @@ climate:
   hub logs that once and stops asking for the register until the next boot.
 - The sensors only show the times. On an Atlantic Adelis a boost or drying run started from the hub lasted
   the dryer's maximum, 60 or 120 minutes, while a run started on the panel lasted the panel's setting
-  ([issue #202](https://github.com/laberning/home_io_control/issues/202)). The numbers in the next section set
-  the time left of a run in progress (experimental).
+  ([issue #202](https://github.com/laberning/home_io_control/issues/202)). The numbers in the next section
+  give a run started from the hub a length of your choice (experimental).
 
 > [!NOTE]
 > Experimental. The registers were read on Atlantic Adelis units during a boost and a drying run, and the
@@ -515,14 +516,14 @@ climate:
 ## Setting the durations
 
 > [!NOTE]
-> Experimental, confirmed on one Atlantic ADELIS 2 M
-> ([issue #202](https://github.com/laberning/home_io_control/issues/202)). A value written while a boost or a drying
-> run is on becomes the time left of that run at once, and the dryer then reports it as the run's duration. A value
-> written while nothing runs is acknowledged and dropped: a run started from the hub still lasts the maximum, 60 or
-> 120 minutes, and a run started on the panel lasts the panel's own setting, which no known register shows. So set the
-> duration after the run has started.
+> Experimental. On an Atlantic ADELIS 2 M a value written to the time-left register while a boost or a drying run was
+> on became the time left of that run at once, and a value written while nothing ran was acknowledged and dropped
+> ([issue #202](https://github.com/laberning/home_io_control/issues/202)). That the dryer takes the write when the hub
+> sends it right after a start is not yet confirmed on hardware. Please report what your dryer does.
 
-Two optional numbers set how long the running boost or drying run lasts, in whole minutes.
+A run started from Home Assistant lasts the dryer's maximum, 60 minutes for a boost and 120 for a drying run, because
+the dryer keeps the length of a run started over the radio nowhere the hub can read it. Two optional numbers give those
+runs the length you choose, in whole minutes.
 
 ```yaml
 climate:
@@ -533,28 +534,32 @@ climate:
     io_subtype: 1
     io_model: towel_dryer
     boost_duration_setting:
-      name: "Bathroom towel dryer boost duration setting"
+      name: "Bathroom towel dryer boost length"
     drying_duration_setting:
-      name: "Bathroom towel dryer drying duration setting"
+      name: "Bathroom towel dryer drying length"
 ```
 
-- **`boost_duration_setting:`** sets the boost duration, from 1 to 60 minutes. **`drying_duration_setting:`**
-  sets the drying duration, from 1 to 120 minutes. Both are limited further by the maximum the dryer reports
-  with the duration: the hub refuses a value above it and never sends it.
-- Each number shows the same value as the `boost_duration:` or `drying_duration:` sensor, the duration of the
-  current or last run, and has no state until the first read. It does not show a value the dryer has not
-  confirmed: after a write the hub reads that duration back, and the number shows that answer, so it stays at the
-  old value when the dryer keeps it. A write the dryer does not acknowledge leaves the old value and is logged. A
-  dryer that acknowledges with another value than the one sent is logged as a warning ("the device kept its own").
-- The hub does not write before the dryer has reported the maximum for that register, which the first poll brings.
-  Until then a write is refused and logged.
-- Each number costs the register read of its sensor, once per poll for both. Declare it next to the sensor or
-  alone. The numbers take every [number](https://esphome.io/components/number/) option, are accepted on
+- **`boost_duration_setting:`** is the length of a boost, from 1 to 60 minutes. **`drying_duration_setting:`** is the
+  length of a drying run, from 1 to 120 minutes. The hub keeps the value and shows it: the number has no state until
+  you set one, and then keeps it across reboots and firmware updates. The hub saves it in the board's flash only when
+  you change it. Replacing the board loses it, and the runs last the maximum until you set it again.
+- Starting a boost or drying run from the climate card (the `boost` and `Drying` presets) writes the set length to
+  the run's time-left register as soon as the dryer reports the run on. With no length set, nothing is written and
+  the run lasts the maximum. A run you start on the dryer's panel keeps the length set on the panel; the hub never
+  changes it.
+- Setting the number while the dryer reports a run of that kind on also sets the time left of that run. While no run
+  of that kind is on, the number only keeps the value for the next run. The hub judges that from the dryer's last
+  poll, so set `status_poll_interval: 60s` if you change the number often during a run.
+- A length above the maximum the dryer reports with its duration, or one the dryer does not acknowledge, is logged
+  and the run lasts the maximum. The hub does not write before the dryer has reported that maximum, which the first
+  poll brings.
+- The numbers are independent of the `boost_duration:` and `drying_duration:` sensors, which keep showing the
+  dryer's own register, the length of the last run. A write that the dryer accepts shows there at the next read.
+- The numbers take every [number](https://esphome.io/components/number/) option, are accepted on
   `io_model: towel_dryer` only, and are rejected on every other device and on an entry without `io_device_type`.
-- The registers the numbers show hold the duration of the current or last run, not the panel's setting. A value
-  written during a run shows at the next read.
-- The same writes are available as the [`heating_control`](#the-heating_control-action) functions
-  `set_boost_duration` and `set_drying_duration`.
+  Each number also reads its duration register once per poll, like the sensor.
+- The [`heating_control`](#the-heating_control-action) functions `set_boost_duration` and `set_drying_duration` write
+  the time left of the run in progress and keep nothing.
 
 If your dryer behaves differently, report its model and the log in
 [issue #202](https://github.com/laberning/home_io_control/issues/202).
@@ -793,8 +798,8 @@ device log.
 | `set_operating_mode` | `auto` \| `manual` \| `prog` \| `off` | Operating mode. |
 | `set_presence` | `on` \| `off` | Presence / absence (register `0x0110`). The AGILIA IO acknowledges it; no visible effect observed. A Sauter Hekla reports detected presence in the same register, which the `occupancy:` sensor shows. |
 | `set_open_window_detection` | `on` \| `off` | Switches the heater's open-window detection on or off (register `0x0106`). |
-| `set_boost_duration` | whole minutes, `1`–`60` | Sets a towel dryer's boost duration by writing one byte of minutes to register `0x013A`, the one the dryer counts a boost down in. Experimental: on an ADELIS 2 M it sets the time left of a running boost and is dropped while none runs. Refused until the dryer has reported its maximum, and for a value above it. See [Setting the durations](#setting-the-durations). |
-| `set_drying_duration` | whole minutes, `1`–`120` | Sets a towel dryer's drying duration the same way, through register `0x013C`. Experimental. |
+| `set_boost_duration` | whole minutes, `1`–`60` | Sets the time left of a towel dryer's running boost by writing one byte of minutes to register `0x013A`, the one the dryer counts a boost down in. Experimental: on an ADELIS 2 M it is dropped while no boost runs, and it keeps no length for later runs (the [`boost_duration_setting:`](#setting-the-durations) number does). Refused until the dryer has reported its maximum, and for a value above it. |
+| `set_drying_duration` | whole minutes, `1`–`120` | Sets the time left of a running drying run the same way, through register `0x013C`. Experimental. |
 | `read_window_open` | *(ignored)* | Reads the heater's window sensor (register `0x010E`) and reports `window open` or `window closed` in the result `message`. |
 | `read_setpoint_block` | *(ignored)* | Reads register `0x0130` (the comfort/eco/auto setpoint block). The payload is a `0x60` **read**; the device's clock register is `0x010F`, which the hub writes only for a heater with `sync_clock: true` (see [Setting the clock of a heater](#setting-the-clock-of-a-heater)). Provided for protocol exploration; the ACK payload is logged at DEBUG. |
 

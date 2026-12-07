@@ -8,10 +8,13 @@
 
 #include "hub_port_doubles.h"
 #include "log_capture.h"
+#include "test_helpers.h"
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <map>
+#include <optional>
 #include <variant>
 #include <vector>
 
@@ -97,11 +100,23 @@ class TestableDetectionSwitch : public IOHomeHeaterSettingSwitch {
   void trigger_write(bool state) { this->write_state(state); }
 };
 
-/// The number of a climate entry's `boost_duration_setting:` or `drying_duration_setting:` key.
+/// A number that writes a reading of the dryer (the weather display's).
 class TestableDurationNumber : public IOHomeHeaterSettingNumber {
  public:
-  explicit TestableDurationNumber(DeviceReading reading = DeviceReading::BOOST_DURATION) { this->set_reading(reading); }
+  explicit TestableDurationNumber(DeviceReading reading = DeviceReading::WEATHER_MAX_TEMPERATURE) {
+    this->set_reading(reading);
+  }
   void trigger_write(float minutes) { this->control(minutes); }
+};
+
+/// The number of a climate entry's `boost_duration_setting:` or `drying_duration_setting:` key.
+class TestableRunLengthNumber : public IOHomeRunLengthNumber {
+ public:
+  explicit TestableRunLengthNumber(DeviceReading reading = DeviceReading::BOOST_DURATION) {
+    this->set_reading(reading);
+  }
+  void trigger_write(float minutes) { this->control(minutes); }
+  [[nodiscard]] uint32_t key() const { return this->preference_key_(); }
 };
 
 /// The select of a climate entry's `weather_condition:` key.
@@ -1105,9 +1120,9 @@ TEST(PlatformHeaterNightLight, ATransitionWritesOnlyItsEndAndTheNextReadingIsSho
   EXPECT_FLOAT_EQ(rig.state.current_values.get_brightness(), 0.66F) << "the heater's level is shown after the end";
 }
 
-// === The number that writes a towel dryer's boost and drying durations ===
+// === The number that writes a reading of the dryer and shows what the dryer answered ===
 
-TEST(PlatformHeaterSettingNumber, HasNoStateUntilTheDryerHasReportedTheDuration) {
+TEST(PlatformHeaterSettingNumber, HasNoStateUntilTheDryerHasReportedTheValue) {
   ClimateControlsHub hub;
   hub.add_heater();
   TestableDurationNumber number;
@@ -1117,7 +1132,7 @@ TEST(PlatformHeaterSettingNumber, HasNoStateUntilTheDryerHasReportedTheDuration)
 
   EXPECT_FALSE(number.has_state()) << "no restored guess: nothing shows until a reply";
 
-  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOOST_DURATION, 30); });
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MAX_TEMPERATURE, 30); });
   ASSERT_TRUE(number.has_state());
   EXPECT_FLOAT_EQ(number.state, 30.0F);
 }
@@ -1125,24 +1140,24 @@ TEST(PlatformHeaterSettingNumber, HasNoStateUntilTheDryerHasReportedTheDuration)
 TEST(PlatformHeaterSettingNumber, ShowsOnlyItsOwnReadingAndFollowsAChangeFromThePanel) {
   ClimateControlsHub hub;
   hub.add_heater();
-  TestableDurationNumber number(DeviceReading::DRYING_DURATION);
+  TestableDurationNumber number(DeviceReading::WEATHER_MIN_TEMPERATURE);
   number.set_parent(&hub);
   number.set_device_id("ABC123");
   number.setup();
 
-  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOOST_DURATION, 15); });
-  EXPECT_FALSE(number.has_state()) << "the boost duration is not the drying duration";
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MAX_TEMPERATURE, 15); });
+  EXPECT_FALSE(number.has_state()) << "the maximum is not the minimum";
 
-  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::DRYING_DURATION, 60); });
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MIN_TEMPERATURE, 60); });
   EXPECT_FLOAT_EQ(number.state, 60.0F);
-  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::DRYING_DURATION, 90); });
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MIN_TEMPERATURE, 90); });
   EXPECT_FLOAT_EQ(number.state, 90.0F) << "a change made on the panel shows at the next poll";
 }
 
 TEST(PlatformHeaterSettingNumber, PublishesWhatIsAlreadyKnownAtSetup) {
   ClimateControlsHub hub;
   hub.add_heater();
-  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOOST_DURATION, 45); });
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MAX_TEMPERATURE, 45); });
   TestableDurationNumber number;
   number.set_parent(&hub);
   number.set_device_id("ABC123");
@@ -1155,7 +1170,7 @@ TEST(PlatformHeaterSettingNumber, PublishesWhatIsAlreadyKnownAtSetup) {
 TEST(PlatformHeaterSettingNumber, QueuesTheWriteOfItsReadingAndShowsTheValueTheDryerReadsBack) {
   ClimateControlsHub hub;
   hub.add_heater();
-  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOOST_DURATION, 60); });
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MAX_TEMPERATURE, 60); });
   TestableDurationNumber number;
   number.set_parent(&hub);
   number.set_device_id("ABC123");
@@ -1166,21 +1181,21 @@ TEST(PlatformHeaterSettingNumber, QueuesTheWriteOfItsReadingAndShowsTheValueTheD
   ASSERT_EQ(hub.heater_writes.size(), 1u);
   EXPECT_EQ(hub.heater_writes[0].device_id, "ABC123");
   ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
-  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::BOOST_DURATION)
+  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::WEATHER_MAX_TEMPERATURE)
       << "the reading's write row says how it is written (the hub reads the register back itself)";
   EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, 20.0F);
   EXPECT_FLOAT_EQ(number.state, 60.0F) << "the old value shows until the dryer has accepted the write and read it back";
 
   hub.report_heater_step(1, 0);
   EXPECT_FLOAT_EQ(number.state, 60.0F) << "an accepted write is not a confirmed value";
-  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOOST_DURATION, 20); });
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MAX_TEMPERATURE, 20); });
   EXPECT_FLOAT_EQ(number.state, 20.0F) << "shown from the read-back";
 }
 
 TEST(PlatformHeaterSettingNumber, ARefusedWriteKeepsTheOldValueAndIsLogged) {
   ClimateControlsHub hub;
   hub.add_heater();
-  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOOST_DURATION, 60); });
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_MAX_TEMPERATURE, 60); });
   TestableDurationNumber number;
   number.set_parent(&hub);
   number.set_device_id("ABC123");
@@ -1206,7 +1221,7 @@ TEST(PlatformHeaterSettingNumber, TheReportsOfAnotherRequestAreNotItsOwn) {
 
   hub.report_heater_write({.ticket = 99,
                            .kind = HeaterWriteReportKind::STEP,
-                           .step = {.target = DeviceReading::BOOST_DURATION},
+                           .step = {.target = DeviceReading::WEATHER_MAX_TEMPERATURE},
                            .result = HeaterWriteStepResult::NOT_ACKNOWLEDGED});
 
   EXPECT_EQ(log.count('W'), 0u);
@@ -1222,6 +1237,214 @@ TEST(PlatformHeaterSettingNumber, WithoutAHeatingPortNothingIsQueuedAndNothingBr
   number.trigger_write(20.0F);
 
   EXPECT_FALSE(number.has_state());
+}
+
+// === The number that keeps a towel dryer's run length (ADR 0153) ===
+
+namespace {
+
+/// A hub serving a towel dryer, on a board whose preferences hold nothing.
+class RunLengthHub : public ClimateControlsHub {
+ public:
+  RunLengthHub() {
+    esphome::test_preferences::wipe();
+    this->add_heater();
+    test::set_kind(*this->registry_.get("ABC123"), DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::TOWEL_DRYER);
+  }
+  /// The dryer reports that @p state is on.
+  void run_on(HeatingTemporaryState state) {
+    this->deliver(
+        [state](IoDevice &r) { test::store_reading(r, DeviceReading::TEMPORARY_STATE, static_cast<int16_t>(state)); });
+  }
+};
+
+void bind(TestableRunLengthNumber &number, RunLengthHub &hub) {
+  number.set_parent(&hub);
+  number.set_device_id("ABC123");
+  number.setup();
+}
+
+/// The value a number saved, as a boot would load it.
+std::optional<float> saved_value(const TestableRunLengthNumber &number) {
+  float value = NAN;
+  return esphome::global_preferences->make_preference<float>(number.key()).load(&value) ? std::optional<float>(value)
+                                                                                        : std::nullopt;
+}
+
+}  // namespace
+
+TEST(PlatformRunLengthNumber, HasNoStateUntilTheUserSetsOneAndIgnoresTheDryersOwnRegister) {
+  RunLengthHub hub;
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOOST_DURATION, 60); });
+  TestableRunLengthNumber number;
+  bind(number, hub);
+
+  EXPECT_FALSE(number.has_state()) << "the register holds the last run's length, never the user's setting";
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::BOOST_DURATION, 45); });
+  EXPECT_FALSE(number.has_state());
+  EXPECT_TRUE(hub.run_lengths.empty()) << "nothing to hand to the hub yet";
+}
+
+TEST(PlatformRunLengthNumber, ASavedValueIsPublishedAndHandedToTheHubAtSetup) {
+  RunLengthHub hub;
+  TestableRunLengthNumber number;
+  number.set_device_id("ABC123");
+  const float saved = 25.0F;
+  esphome::global_preferences->make_preference<float>(number.key()).save(&saved);  // an earlier boot saved it
+
+  bind(number, hub);
+
+  ASSERT_TRUE(number.has_state());
+  EXPECT_FLOAT_EQ(number.state, 25.0F);
+  ASSERT_EQ(hub.run_lengths.size(), 1u);
+  EXPECT_EQ(hub.run_lengths[0].device_id, "ABC123");
+  EXPECT_EQ(hub.run_lengths[0].reading, DeviceReading::BOOST_DURATION);
+  EXPECT_FLOAT_EQ(hub.run_lengths[0].minutes, 25.0F);
+  EXPECT_TRUE(hub.heater_writes.empty()) << "restoring writes nothing to the dryer";
+}
+
+TEST(PlatformRunLengthNumber, ASavedValueThatIsNotANumberIsIgnored) {
+  RunLengthHub hub;
+  TestableRunLengthNumber number;
+  number.set_device_id("ABC123");
+  const float garbage = NAN;
+  esphome::global_preferences->make_preference<float>(number.key()).save(&garbage);
+  bind(number, hub);
+
+  EXPECT_FALSE(number.has_state());
+  EXPECT_TRUE(hub.run_lengths.empty());
+}
+
+TEST(PlatformRunLengthNumber, ASavedValueOutsideTheNumbersRangeIsIgnored) {
+  RunLengthHub hub;
+  TestableRunLengthNumber number;
+  number.set_device_id("ABC123");
+  number.traits.set_min_value(1.0F);  // the range the generated code gives the boost number
+  number.traits.set_max_value(60.0F);
+  const float above = 90.0F;
+  esphome::global_preferences->make_preference<float>(number.key()).save(&above);
+  bind(number, hub);
+
+  EXPECT_FALSE(number.has_state()) << "a length the number could not have been set to is not restored";
+  EXPECT_TRUE(hub.run_lengths.empty());
+}
+
+TEST(PlatformRunLengthNumber, EachDeviceAndEachRunHasItsOwnPreferenceKey) {
+  RunLengthHub hub;
+  TestableRunLengthNumber boost;
+  TestableRunLengthNumber drying(DeviceReading::DRYING_DURATION);
+  TestableRunLengthNumber other_device;
+  other_device.set_device_id("DEF456");
+  boost.set_device_id("ABC123");
+  drying.set_device_id("ABC123");
+
+  EXPECT_NE(boost.key(), drying.key());
+  EXPECT_NE(boost.key(), other_device.key());
+  EXPECT_EQ(boost.key(), esphome::fnv1_hash("home_io_control.run_length.ABC123.boost_duration"))
+      << "persisted state: a changed derivation loses every user's setting";
+}
+
+TEST(PlatformRunLengthNumber, SettingItPublishesKeepsItAndHandsItToTheHubWithoutWritingTheDryer) {
+  RunLengthHub hub;
+  TestableRunLengthNumber number;
+  bind(number, hub);
+
+  number.trigger_write(30.0F);
+
+  ASSERT_TRUE(number.has_state());
+  EXPECT_FLOAT_EQ(number.state, 30.0F) << "shown at once: it is the hub's own value, not the dryer's";
+  EXPECT_EQ(saved_value(number), std::optional<float>(30.0F));
+  ASSERT_EQ(hub.run_lengths.size(), 1u);
+  EXPECT_FLOAT_EQ(hub.run_lengths[0].minutes, 30.0F);
+  EXPECT_TRUE(hub.heater_writes.empty()) << "no run is on: the value waits for the next start";
+}
+
+TEST(PlatformRunLengthNumber, AValueIsSavedOnlyWhenItChanges) {
+  RunLengthHub hub;
+  TestableRunLengthNumber number;
+  bind(number, hub);
+  number.trigger_write(30.0F);
+  esphome::test_preferences::staged().clear();  // what a flash write would have taken
+
+  number.trigger_write(30.0F);
+  EXPECT_TRUE(esphome::test_preferences::staged().empty()) << "the same value again saves nothing";
+
+  number.trigger_write(40.0F);
+  EXPECT_EQ(saved_value(number), std::optional<float>(40.0F));
+}
+
+TEST(PlatformRunLengthNumber, SettingItWhileItsRunIsOnAlsoQueuesTheWriteOfTheTimeLeft) {
+  RunLengthHub hub;
+  TestableRunLengthNumber number;
+  bind(number, hub);
+  hub.run_on(HeatingTemporaryState::BOOST);
+
+  number.trigger_write(30.0F);
+
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  EXPECT_EQ(hub.heater_writes[0].device_id, "ABC123");
+  ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
+  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::BOOST_DURATION)
+      << "the reading's write row says it goes to the time-left register";
+  EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, 30.0F);
+  EXPECT_FLOAT_EQ(number.state, 30.0F);
+  ASSERT_EQ(hub.run_lengths.size(), 1u) << "and the next run takes it too";
+}
+
+TEST(PlatformRunLengthNumber, SettingItWhileTheOtherRunIsOnQueuesNothing) {
+  RunLengthHub hub;
+  TestableRunLengthNumber boost;
+  TestableRunLengthNumber drying(DeviceReading::DRYING_DURATION);
+  bind(boost, hub);
+  bind(drying, hub);
+
+  hub.run_on(HeatingTemporaryState::DRYING);
+  boost.trigger_write(30.0F);
+  EXPECT_TRUE(hub.heater_writes.empty());
+
+  drying.trigger_write(90.0F);
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::DRYING_DURATION);
+}
+
+TEST(PlatformRunLengthNumber, SettingItWhileNoRunIsOnOrTheDryerIsUnreadQueuesNothing) {
+  RunLengthHub hub;
+  TestableRunLengthNumber number;
+  bind(number, hub);
+
+  number.trigger_write(30.0F);  // nothing read
+  hub.run_on(HeatingTemporaryState::NONE);
+  number.trigger_write(31.0F);
+
+  EXPECT_TRUE(hub.heater_writes.empty());
+}
+
+TEST(PlatformRunLengthNumber, ARunLengthWriteTheDryerDoesNotAcknowledgeIsLoggedAndTheValueStaysSet) {
+  RunLengthHub hub;
+  TestableRunLengthNumber number;
+  bind(number, hub);
+  hub.run_on(HeatingTemporaryState::BOOST);
+  test::LogCapture log;
+
+  number.trigger_write(30.0F);
+  hub.report_heater_step(1, 0, HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+
+  EXPECT_EQ(log.count('W'), 1u);
+  EXPECT_FLOAT_EQ(number.state, 30.0F) << "the user's setting does not depend on the running run";
+}
+
+TEST(PlatformRunLengthNumber, WithoutAHeatingPortTheValueIsStillShownAndSaved) {
+  esphome::test_preferences::wipe();
+  test::DevicePortDouble device_only;
+  TestableRunLengthNumber number;
+  number.set_parent(&device_only);
+  number.set_device_id("ABC123");
+  number.setup();
+
+  number.trigger_write(30.0F);
+
+  EXPECT_FLOAT_EQ(number.state, 30.0F);
+  EXPECT_EQ(saved_value(number), std::optional<float>(30.0F));
 }
 
 // === The numbers that write a towel dryer's weather display ===

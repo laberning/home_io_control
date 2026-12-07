@@ -320,6 +320,21 @@ TEST(DeviceRegistry, PutKeepsTheTemperatureRangeOfTheRecordItReplaces) {
   EXPECT_FLOAT_EQ(dev->temperature_range_max_c, 30.0F);
 }
 
+TEST(DeviceRegistry, PutKeepsTheRunLengthsTheUserSetOnTheRecordItReplaces) {
+  // The entity that shows a run length hands it over once at setup; a re-pair must not make the next run last the
+  // maximum until the next boot.
+  DeviceRegistry reg;
+  reg.add("AABBCC", {.type = DeviceType::ELECTRICAL_HEATER, .subtype = 1, .model = DeviceModel::TOWEL_DRYER});
+  set_run_length_setting(*reg.get("AABBCC"), 1, 20.0F);
+  IoDevice paired{};
+  paired.type = DeviceType::ELECTRICAL_HEATER;
+  paired.subtype = 1;
+
+  reg.put("AABBCC", paired);
+
+  EXPECT_EQ(run_length_setting(*reg.get("AABBCC"), 1), std::optional<float>(20.0F));
+}
+
 TEST(DeviceRegistry, PutKeepsTheWholeReadingStoreOfTheRecordItReplaces) {
   DeviceRegistry reg;
   reg.add("AABBCC", {.type = DeviceType::ELECTRICAL_HEATER, .subtype = 1, .model = DeviceModel::TOWEL_DRYER});
