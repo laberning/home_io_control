@@ -20,7 +20,7 @@ SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/2
 | Gas consumption counters | ✅ Total, heating and hot-water counters read in whole kWh (`0x0022`, `0x0024`, `0x0026`) with 2.5 s between the two opens |
 | Reading alongside a TaHoma | ✅ The hub waits while the TaHoma or the room thermostat uses the boiler's data transport |
 | Hot-water mode, derogation | ❌ Not offered: entries that decode but are not readings yet |
-| Heating mode | ✅ A select of comfort, eco, scheduling and stop, written to the first zone. Scheduling to comfort or eco and back was written from the hub and read back, and the select showed the new mode within about 10 seconds. Stop has not been written from the hub yet |
+| Heating mode | ✅ A select of comfort, eco, scheduling and stop, written to the first zone. Scheduling to comfort, eco or stop and back was written from the hub and read back, and the select showed the new mode within about 10 seconds |
 | Comfort and eco targets | ✅ Numbers from 5.0 to 35.0 °C in steps of 0.5, written to the first zone. Comfort 20.0 to 20.5 and back and eco 17.0 to 17.5 and back were written from the hub and read back |
 | Hot-water comfort and eco targets | ✅ Numbers from 30 to 65 °C in whole degrees. Comfort 60 to 58 and back and eco 55 to 54 and back were written from the hub and read back; the hub reads them as 60 and 55 °C, the installation's settings |
 | Zone 2 and up, on/off, derogation | ❌ Not written |
@@ -107,7 +107,9 @@ The captured write of the mode is `48 01 0C 00 10 01 00 2F 00 01`, answered `49 
 `4A 7C 00 01 01` for comfort, answered `4B 7C 00 01`; then `4A 7C 00 00`, answered `4B 7C 00 00`.
 The value goes without the marker byte a read answers with, as one byte for the mode and the hot-water
 targets and as two bytes of signed tenths, high byte first, for the comfort and eco targets. A zone
-`n` keeps its entries `n - 1` places after the first zone's; the hub writes the first zone only.
+`n` keeps its entries `n - 1` places after the first zone's; the hub writes the first zone only. The
+hub's write of stop and its read-back are in the corpus as
+`tests/corpus/captures/exchange/atlantic_naia_exchange_write_heating_mode_sx1276.yaml`.
 
 The zone temperature, the heating target and the heating mode are read every 10 minutes, the comfort
 and eco targets, the three hot-water targets and the three gas consumption counters once an hour,
@@ -124,9 +126,8 @@ way a TaHoma does: an open of object `0x1001` in class `0x0C` at the entry's off
 answers empty, then the same open of object `0x1002`, which gives the entry. The answer is a marker
 byte `80` and then the value: signed tenths of a degree for the four heating temperatures
 (`80 00 B8` is 18.4 °C), one whole degree for the hot-water target (`80 41` is 65 °C). The heating
-mode and the two hot-water settings are read in the same marker-and-byte form (`80 41` and `80 37`
-for the two hot-water settings), which the hub's read-back after each write confirmed (issue #281);
-the corpus has no capture of these reads yet.
+mode and the two hot-water settings are read in the same marker-and-byte form (`80 07` is stop, `80 3C`
+is 60 °C).
 
 An offset of this appliance holds either a table of up to 16 entries, one per zone, or one entry of
 the table before it. The 33 bytes of `0x0189` are the zone temperature table and the 3 bytes of
@@ -163,7 +164,8 @@ the counter in whole kWh (`80 0C 86` is 3206 kWh). A count has 16 bits, so it re
 their own that waits 2.5 s between the two opens. One read in 362 answered a count nine below the
 true one, with its low nibble zeroed, and the next read answered the true count again. The reads are
 in the corpus as
-`tests/corpus/captures/probe/atlantic_naia_probe_read_object_readings_sx1276.yaml` and
+`tests/corpus/captures/probe/atlantic_naia_probe_read_object_readings_sx1276.yaml`,
+`tests/corpus/captures/probe/atlantic_naia_probe_read_object_targets_and_mode_sx1276.yaml` and
 `tests/corpus/captures/probe/atlantic_naia_probe_read_object_gas_energy_sx1276.yaml`.
 
 The [`read_object` probe](../diagnostic-probes.md#reading-a-device-object) reads the other offsets

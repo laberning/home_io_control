@@ -741,8 +741,8 @@ class HeaterController {
   ///          close, TRANSFER_STEP_GAP_MS apart, blocking like a register write's sequence. Nothing is sent while
   ///          another controller uses the device's data transport or a read of it is open (one log line). After an
   ///          accepted write the row's read side is queued again, then the readings the write names.
-  /// \todo Confirmed on one Atlantic Naia from the hub's log (issue #281); the corpus has no capture of the write
-  ///       frames yet.
+  /// \todo Confirmed on one Atlantic Naia (issue #281, corpus `atlantic_naia_exchange_write_heating_mode_sx1276`);
+  ///       confirm on a second model.
   /// @param device_id Target device ID.
   /// @param row The row that was written; its write side names the entry.
   /// @param plan The plan plan_value_write() made: the entry and the value.
