@@ -595,11 +595,28 @@ TEST(ProtoCommandsProbeBuilders, AtlanticBoilerOpensMatchTheCapturedPayload) {
   EXPECT_EQ(0, std::memcmp(frame.data, data, sizeof(data)));
 }
 
+TEST(ProtoCommandsProbeBuilders, AtlanticBoilerEnergyRecipeOpensTheSameObjectsWithALongerOpenGap) {
+  ASSERT_EQ(TRANSFER_RECIPE_ATLANTIC_BOILER_ENERGY, 32u) << "the row behind the boiler's temperatures";
+  const TransferRecipe &recipe = TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_BOILER_ENERGY];
+  EXPECT_EQ(recipe.opens.data(), TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP].opens.data())
+      << "the same two opens as the heat pump's";
+  EXPECT_EQ(recipe.max_bytes, TRANSFER_BLOCK_SIZE) << "each counter entry is 3 bytes";
+  EXPECT_EQ(recipe.open_gap_ms, TRANSFER_BOILER_COUNTER_OPEN_GAP_MS);
+  EXPECT_EQ(TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_BOILER].open_gap_ms, TRANSFER_STEP_GAP_MS);
+  EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x0022)) << "total gas energy";
+  EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x0024)) << "heating gas energy";
+  EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x0026)) << "hot-water gas energy";
+  EXPECT_FALSE(transfer_recipe_allows_offset(recipe, 0x018A)) << "a boiler temperature offset";
+  EXPECT_FALSE(transfer_recipe_allows_offset(recipe, 0x0023)) << "a heat pump offset";
+  EXPECT_TRUE(std::ranges::is_sorted(recipe.offsets));
+  EXPECT_EQ(std::ranges::adjacent_find(recipe.offsets), recipe.offsets.end()) << "no offset twice";
+}
+
 TEST(ProtoCommandsProbeBuilders, AtlanticOpenRefusesAnOffsetNotSeenOnAir) {
   IoFrame frame{};
   const TransferRecipe &recipe = TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP];
   for (const TransferOpenStep &step : recipe.opens)
-    for (uint16_t offset : {0x0000, 0x0005, 0x0022, 0x0024, 0x0090, 0xFFFF}) {
+    for (uint16_t offset : {0x0000, 0x0005, 0x0028, 0x0090, 0xFFFF}) {
       EXPECT_FALSE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, step.object, offset, false))
           << std::hex << step.object.id << " @" << offset;
     }

@@ -68,6 +68,7 @@ const std::map<std::string, DeviceFeature> CPP_FEATURES = {
     {"HEAT_PUMP_ENERGY", device_feature::HEAT_PUMP_ENERGY},
     {"HEAT_PUMP_OUTDOOR_TEMPERATURE", device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE},
     {"BOILER_TEMPERATURES", device_feature::BOILER_TEMPERATURES},
+    {"BOILER_ENERGY", device_feature::BOILER_ENERGY},
     {"HOT_WATER_TARGET_20_62", device_feature::HOT_WATER_TARGET_20_62},
     {"HOT_WATER_BOOST_FP16", device_feature::HOT_WATER_BOOST_FP16},
     {"HOT_WATER_AWAY_FP16", device_feature::HOT_WATER_AWAY_FP16},

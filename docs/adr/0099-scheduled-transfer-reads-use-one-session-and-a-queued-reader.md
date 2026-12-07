@@ -33,8 +33,9 @@ written a second time for the scheduled read.
    drive it, so the order of requests and the meaning of each answer exist once.
 2. **Recipes are the allowlist.** `TRANSFER_RECIPES` replaces the object table of ADR 0062. A row
    lists one or more opens (class, id, and whether the device is expected to answer that open empty),
-   the offsets a read may be opened at (none listed means 0 only), the most bytes accepted, and
-   whether an empty data open is tried once more from the first step. The offset is part of a read, not
+   the offsets a read may be opened at (none listed means 0 only), the most bytes accepted,
+   whether an empty data open is tried once more from the first step, and the pause before each open
+   after the first (650 ms unless the row sets its own). The offset is part of a read, not
    of the object: `create_transfer_open()` writes it big-endian into payload bytes 5 and 6 and builds
    only an open that a step of some row names, at an offset that row allows. The probe's 30 objects are
    the first 30 rows, one step each, offset 0, 432 bytes; their indexes do not change. Recipes for

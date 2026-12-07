@@ -1,0 +1,66 @@
+id: atlantic_naia_probe_read_object_gas_energy_sx1276
+description: >
+  An Atlantic Naia gas boiler (node type 0x16, subtype 2) answering a read of its total gas energy counter
+  at offset 0x0022: 3 bytes `80 0C 86` (3206 kWh). The read uses the same prepare-then-data pair of opens as
+  the boiler's temperature entries (0x1001 then 0x1002 in class 0x0C), but the counter entries need a longer
+  gap between the two opens: data opens sent 400, 900 or 1500 ms after the prepare open answered `81 FF FF`,
+  while 2500 ms answered the counter value cleanly on the first try (here 2542 ms between the two opens).
+source:
+  device: "Atlantic Naia gas boiler (node type 0x16, subtype 2, node C4D038)"
+  captured_with: sx1276
+  firmware: null
+  date: 2026-12-02
+  origin: own-hardware
+  issue: "https://github.com/laberning/home_io_control/issues/281"
+key: unknown
+frames:
+  - dir: tx
+    freq: 868250000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 01 00 22 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), prepare open: class 0x0C, object 0x1001, offset 0x0022"
+  - dir: rx
+    freq: 868250000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 00 00 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0, status 0, length 0 (empty)"
+  - dir: tx
+    freq: 868250000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 02 00 22 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), data open: class 0x0C, object 0x1002, offset 0x0022 (2542 ms after prepare)"
+  - dir: rx
+    freq: 868250000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 62 01 00 03"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x62, status 1 (adapted), length 3"
+  - dir: tx
+    freq: 868950000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 62 00 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x62, chunk 1"
+  - dir: rx
+    freq: 868950000
+    hex: "8E 00 BA 11 AD C4 D0 38 4B 62 00 01 80 0C 86"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x62, chunk 1, data 80 0C 86 = 3206 kWh"
+  - dir: tx
+    freq: 868950000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 62 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): close (chunk 0)"
+  - dir: rx
+    freq: 868950000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 62 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): close echo"
+expect:
+  frames:
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}

@@ -154,6 +154,12 @@ enum class DeviceFeature : uint8_t {
   /// \todo Read on one Atlantic Naia gas boiler (issue #281, corpus
   ///       `atlantic_naia_probe_read_object_readings_sx1276`); confirm on a second model.
   BOILER_TEMPERATURES,
+  /// An Atlantic boiler that keeps its total, heating and hot-water gas consumption counters, in whole kilowatt-hours,
+  /// in entries of its data object (TRANSFER_RECIPE_ATLANTIC_BOILER_ENERGY, offsets 0x0022, 0x0024 and 0x0026). Gates
+  /// the `sensor:` entry's `gas_total_energy:`, `gas_heating_energy:` and `gas_hot_water_energy:` keys.
+  /// \todo Read on one Atlantic Naia gas boiler (issue #281, corpus
+  ///       `atlantic_naia_probe_read_object_gas_energy_sx1276`); confirm on a second model.
+  BOILER_ENERGY,
   /// A water heater whose target temperature is the main parameter of its status reply over 20 to 62 degrees
   /// (the Atlantic Calypso Connecté, issue #198). A member of the group HOT_WATER_TARGET: the row of the
   /// reading DeviceReading::HOT_WATER_TARGET that it selects holds the range (proto_device_readings.cpp).

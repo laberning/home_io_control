@@ -130,7 +130,7 @@ void TransferReader::start_next_() {
   this->session_.emplace(this->recipes_[read.recipe_index], read.offset, this->recipes_);
   // Start on the next loop pass, never inside the caller (a sensor update or another read's callback): an
   // exchange started from there would run in the middle of the caller's own work. A read that follows another
-  // keeps the step gap after the device's last answer.
+  // keeps TRANSFER_STEP_GAP_MS after the device's last answer.
   const uint32_t since_last_exchange = millis() - this->last_exchange_ms_;
   const uint32_t delay_ms =
       this->exchanged_ && since_last_exchange < TRANSFER_STEP_GAP_MS ? TRANSFER_STEP_GAP_MS - since_last_exchange : 0;
@@ -185,7 +185,7 @@ void TransferReader::step_() {
     return;
   }
   // One gap after the device's last answer before the next request.
-  this->after_(TRANSFER_STEP_GAP_MS, [this]() { this->step_(); });
+  this->after_(session.gap_before_request_ms(), [this]() { this->step_(); });
 }
 
 void TransferReader::finish_(TransferOutcome outcome) {

@@ -15,9 +15,9 @@
 #include "proto_rssi.h"
 #include "proto_sizes.h"
 
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <optional>
 #include <string>
 
@@ -291,56 +291,53 @@ struct StopCandidate {
 ///          A value that is stored is no longer absent; a reading found absent holds no value. Every reading read
 ///          through reading_value() is held here, whichever source filled it.
 struct DeviceReadingValues {
-  static constexpr size_t SLOTS = 64;  ///< Number of readings the store can hold.
+  static constexpr size_t SLOTS = 67;  ///< Number of readings the store can hold.
 
   /// @brief Keep a value; the slot is no longer absent. A NaN is a value too (a sensor the device reports as faulty).
   void store(size_t slot, float value) {
     if (slot >= SLOTS)
       return;
     this->values_[slot] = value;
-    this->held_ |= mask_of(slot);
-    this->reported_ |= mask_of(slot);
-    this->absent_ &= ~mask_of(slot);
+    this->held_.set(slot);
+    this->reported_.set(slot);
+    this->absent_.reset(slot);
   }
   /// @brief Forget the value of a reading: it reads as never read again. Absent, asked and reported stay as they are.
   void clear(size_t slot) {
     if (slot < SLOTS)
-      this->held_ &= ~mask_of(slot);
+      this->held_.reset(slot);
   }
   /// @brief Mark the device as not having this reading; a value held before is dropped. Reported stays as it is.
   void mark_absent(size_t slot) {
     if (slot >= SLOTS)
       return;
-    this->absent_ |= mask_of(slot);
-    this->held_ &= ~mask_of(slot);
+    this->absent_.set(slot);
+    this->held_.reset(slot);
   }
   /// @brief Declare that an entity wants this reading read. A reading already found absent stays absent.
   void ask(size_t slot) {
     if (slot < SLOTS)
-      this->asked_ |= mask_of(slot);
+      this->asked_.set(slot);
   }
   /// @return The value, or nullopt when never read, cleared, absent or out of range.
   [[nodiscard]] std::optional<float> value(size_t slot) const {
-    return slot < SLOTS && (this->held_ & mask_of(slot)) != 0 ? std::optional<float>{this->values_[slot]}
-                                                              : std::nullopt;
+    return slot < SLOTS && this->held_.test(slot) ? std::optional<float>{this->values_[slot]} : std::nullopt;
   }
   /// @return true once the device was found not to have this reading.
-  [[nodiscard]] bool absent(size_t slot) const { return slot < SLOTS && (this->absent_ & mask_of(slot)) != 0; }
+  [[nodiscard]] bool absent(size_t slot) const { return slot < SLOTS && this->absent_.test(slot); }
   /// @return true once a value was stored in this boot, also when it was cleared or dropped since.
-  [[nodiscard]] bool reported(size_t slot) const { return slot < SLOTS && (this->reported_ & mask_of(slot)) != 0; }
+  [[nodiscard]] bool reported(size_t slot) const { return slot < SLOTS && this->reported_.test(slot); }
   /// @return true while an entity wants this reading read.
-  [[nodiscard]] bool asked(size_t slot) const { return slot < SLOTS && (this->asked_ & mask_of(slot)) != 0; }
+  [[nodiscard]] bool asked(size_t slot) const { return slot < SLOTS && this->asked_.test(slot); }
 
  private:
-  using Mask = uint64_t;
-  static_assert(SLOTS <= std::numeric_limits<Mask>::digits, "every slot needs a bit in the masks; widen Mask");
-  static constexpr Mask mask_of(size_t slot) { return Mask{1} << slot; }
+  using Mask = std::bitset<SLOTS>;
   float values_[SLOTS]{};
-  Mask held_{0};    ///< Bit per slot: a value is stored.
-  Mask absent_{0};  ///< Bit per slot: the device does not have the reading.
-  Mask asked_{0};   ///< Bit per slot: an entity wants the reading read.
+  Mask held_;    ///< Bit per slot: a value is stored.
+  Mask absent_;  ///< Bit per slot: the device does not have the reading.
+  Mask asked_;   ///< Bit per slot: an entity wants the reading read.
   /// Bit per slot: the device answered with a value in this boot, kept by clear() and mark_absent().
-  Mask reported_{0};
+  Mask reported_;
 };
 
 /// @brief Whether a cover's motor refuses commands at automation priority, as its last answer to one said.
