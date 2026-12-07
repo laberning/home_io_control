@@ -79,7 +79,7 @@ enum class DeviceFeature : uint8_t {
   /// (proto_heating.h). Gates the climate entry's `central_heating_mode:` binary sensor and its
   /// `central_heating_mode_switch:` switch.
   /// \todo Experimental: read on one Atlantic Adelis mixed unit (issue #243), confirm on a second one. The switch
-  ///       writes the register, which nobody has written yet; confirm on a dryer.
+  ///       writes the register, which that unit refuses in both directions.
   CENTRAL_HEATING_MODE,
   /// A heater that detects whether someone is in the room and lowers its temperature while the room is
   /// empty: register 0x0101 switches the detection on (1) or off (0) and register 0x0110 reports whether it

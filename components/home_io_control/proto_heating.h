@@ -30,7 +30,8 @@
 /// state (tests/corpus/captures/probe/atlantic_adelis_probe_*.yaml); writing 0x0136 and 0x013E is
 /// confirmed against the display, the others are read-only. A boost or drying duration is written as one byte of
 /// minutes to the register the run counts down in (0x013A, 0x013C), bounded by the maximum the dryer reports with
-/// the duration of the last run (0x013B, 0x013D); what a dryer does with it is not confirmed yet.
+/// the duration of the last run (0x013B, 0x013D). On an Adelis it sets the time left of the run in progress and is
+/// dropped while nothing runs (issue #202).
 ///
 /// A Sauter Hekla heater adds a night light: on/off in register 0x0144 (`01` / `00`, read on a heater
 /// with the light on and off, and written as `0C 61 01 44 <value>` by the heater's own Cozytouch
@@ -112,11 +113,11 @@ enum class DeviceRegister : uint8_t {
   CENTRAL_HEATING_MODE,    ///< Register 0x0153, read/write: 1 while a mixed towel dryer runs on the house's
                            ///< central heating (its electric element stays off), 0 while it uses the element.
                            ///< An electric unit is expected to answer without a value. A write sends the one byte.
+                           ///< An Atlantic ADELIS 2 M refuses a write in both directions: it acknowledges the
+                           ///< write with the mode it keeps, and its panel does not change (issue #243).
                            ///< \todo Experimental: read on one Atlantic Adelis mixed unit over four panel
-                           ///<       toggles (issue #243), never written. That the dryer takes a write of the one byte,
-                           ///<       that its panel follows and what it does during a drying run (drying needs the
-                           ///<       mode off, issue #202) are assumptions; confirm on a dryer. Confirm the read on a
-                           ///<       second unit, and on an electric one what it returns.
+                           ///<       toggles (issue #243). Confirm the read on a second unit, and on an electric
+                           ///<       one what it returns.
   OCCUPANCY_DETECTION,     ///< Register 0x0101, read/write: the heater's occupancy detection on (1) or off (0).
                            ///< On a Sauter Hekla it reads 1 with the detection switched on and 0 with it off,
                            ///< and the vendor app writes it (issue #222); the detected presence shows in
@@ -143,9 +144,11 @@ enum class DeviceRegister : uint8_t {
                            ///< The time left of a boost is reported to count down on a Sauter Alutu (issue #262).
                            ///< A write sends one byte of minutes: the hub sets a towel dryer's boost duration this
                            ///< way, because a write to BOOST_DURATION is acknowledged and not kept (issue #202).
-                           ///< \todo Experimental: confirm on a dryer what a write while nothing runs does (sets
-                           ///<       the next boost, starts one or is ignored), what it does during a boost, and
-                           ///<       whether BOOST_DURATION follows.
+                           ///< On an Atlantic ADELIS 2 M a write during a boost became its time left at once (58
+                           ///< to 30 minutes) and BOOST_DURATION's first byte followed; a write while nothing ran
+                           ///< was acknowledged with the value sent and dropped, and the next boost started over
+                           ///< the radio ran the maximum (issue #202).
+                           ///< \todo Experimental: confirm on a second dryer.
   BOOST_DURATION,          ///< Register 0x013B, read-only: the duration of the current or last boost, minutes.
                            ///< Two bytes, the duration then the panel's maximum: `3C 3C` (60, 60) with a one-hour
                            ///< boost set, `0F 3C` (15) and `1E 3C` (30) after the panel was set to those, and
@@ -161,7 +164,9 @@ enum class DeviceRegister : uint8_t {
                            ///< `atlantic_adelis_probe_register_01_sweep_drying`), `00` while none runs.
                            ///< The time left of a drying run is reported to count down on a Sauter Alutu
                            ///< (issue #262). A write sends one byte of minutes, as for BOOST_REMAINING.
-                           ///< \todo Experimental: confirm on a dryer as for BOOST_REMAINING, with DRYING_DURATION.
+                           ///< On an Atlantic ADELIS 2 M a write during a drying run became its time left at once
+                           ///< (119 to 60 minutes) and DRYING_DURATION's first byte followed (issue #202).
+                           ///< \todo Experimental: confirm on a second dryer, and a write while nothing runs.
   DRYING_DURATION,         ///< Register 0x013D, read-only: the duration of the last drying run that was
                            ///< started, minutes. Two bytes, the duration then the panel's maximum: `1E 78`
                            ///< (30, 120) after a run of 30 minutes. A change on the panel alone does not show

@@ -731,8 +731,9 @@ freezes the level where it is. The level updates about once a second while it fa
   others. One queued after the value is the last command and wins: it cancels the value's stop. If a fade
   that is already running passes the value before the command reaches the radio, the hub sends a stop or the way back
   instead. The stop goes out as a burst, so the level lands slightly past the value, and a stop the device misses runs the fade to its end.
-- **`frame`** sends one position frame with the level, and no stop. The device is expected to go to the level at
-  once, and the light shows it at once. Full and off fade like on and off.
+- **`frame`** sends one position frame with the level, and no stop. The light shows the level at once. A Somfy
+  Izymo dimmer goes to it at once; a Somfy White LED Receiver fades to it and holds it
+  ([White LED Receiver io](../devices/somfy-white-led-receiver.md), issue #290). Full and off fade like on and off.
 
 A bench run on a Somfy Izymo dimmer, with each step read back over two-way, measured a linear fade of about
 4.7 s from off to full and the same back; a one-way stop during a fade froze the level, four of four within 1 % of

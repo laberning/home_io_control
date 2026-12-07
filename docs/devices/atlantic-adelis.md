@@ -37,9 +37,9 @@ model name, `ADELIS 2 DIGIT` or `ADELIS 2 M`.
 | Mixed ADELIS 2 M | ✅ Reported working with `io_model: towel_dryer`: mode, target, boost, drying and room temperature follow the display (issue #202). With the dryer's central-heating mode on, the element does not run and drying is not available; boost still runs. See Known quirks |
 | Level the dryer applies (`heating_level:` sensor) | ⚠️ Experimental: read in a comfort period, in an eco period, in a boost and during drying (issue #202). It shows eco during a drying run, and after a change of mode or of boost it can show the old level for one or two polls |
 | Central-heating mode (`central_heating_mode:` sensor) | ⚠️ Experimental: the register followed the panel's setting over four toggles on one ADELIS 2 M (issue #243). What an electric unit answers is unknown; the sensor then has no state |
-| Setting the central-heating mode (`central_heating_mode_switch:` switch) | ⚠️ Experimental, untested: nobody has written the register. Not known: whether the dryer takes the write, whether its panel follows, and what it does when the mode changes during a drying run. Please test and report ([Central-heating mode sensor and switch](../configuration/climate.md#central-heating-mode-sensor-and-switch)) |
+| Setting the central-heating mode (`central_heating_mode_switch:` switch) | ❌ Refused on one ADELIS 2 M in both directions: the dryer acknowledged each write with the mode it kept, and its panel did not change (issue #243). Set the mode on the panel ([Central-heating mode sensor and switch](../configuration/climate.md#central-heating-mode-sensor-and-switch)) |
 | Time left and durations (`remaining_time:`, `boost_duration:`, `drying_duration:` sensors) | ⚠️ Experimental: the time left of a boost and of a drying run matched the display, and the durations were read (issue #202). Each duration is the one of the current or last run, not the panel setting; a run started from the hub lasted the maximum, 60 or 120 minutes ([Boost and drying times](../configuration/climate.md#boost-and-drying-times)) |
-| Setting the boost and drying durations (`boost_duration_setting:`, `drying_duration_setting:` numbers) | ⚠️ Experimental, untested: an earlier write to the registers of the last run's duration was acknowledged and not kept (issue #202). The hub now writes one byte of minutes to the registers that count a run down; whether that sets the next run, changes the running one or is ignored is not known. Please test and report ([Setting the durations](../configuration/climate.md#setting-the-durations)) |
+| Setting the boost and drying durations (`boost_duration_setting:`, `drying_duration_setting:` numbers) | ⚠️ Experimental: on one ADELIS 2 M a value written during a run became its time left at once (boost 58 to 30 minutes, drying 119 to 60), and a value written while nothing ran was acknowledged and dropped (issue #202). Set the duration after the run has started ([Setting the durations](../configuration/climate.md#setting-the-durations)) |
 | Energy total (`energy:` sensor) | ⚠️ Experimental: two units answer the register, with totals that the displays were not compared with. On a Sauter Alutu towel dryer the same register matches the display (issue #262); see [Energy sensor](../configuration/climate.md#energy-sensor) |
 | Target set in `auto` in an eco period (temporary override) | ✅ The dryer takes the override, shows the new temperature and follows its program again at the next change of period; `set_derogated_setpoint` with `0` ends it (issue #202) |
 | Target set in `auto` in a comfort period | ⚠️ Changes the comfort temperature, as the dryer's panel does: the dryer ignores an override in a comfort period (issue #202), so the hub writes the comfort setpoint after reading the dryer's level. The comfort setpoint is confirmed in `heat`; please report whether the display follows in `auto` |
@@ -65,7 +65,7 @@ climate:
       name: "Bathroom towel dryer level"
     central_heating_mode:      # optional, experimental: on while a mixed unit heats from the water loop
       name: "Bathroom towel dryer central heating"
-    central_heating_mode_switch:   # optional, experimental, untested: sets that mode
+    central_heating_mode_switch:   # optional, experimental: the ADELIS 2 M refuses it, set the mode on the panel
       name: "Bathroom towel dryer central heating switch"
 ```
 
@@ -97,8 +97,8 @@ and add `io_model: towel_dryer` to the block before you flash.
   Boost still runs, because it uses a separate fan heater (issue #202). With the mode off (water
   valve closed by hand) the element runs and the card shows `heating`. The experimental `central_heating_mode:` binary
   sensor shows which mode the dryer is in
-  ([Central-heating mode sensor and switch](../configuration/climate.md#central-heating-mode-sensor-and-switch)); the
-  experimental, untested `central_heating_mode_switch:` can change the setting.
+  ([Central-heating mode sensor and switch](../configuration/climate.md#central-heating-mode-sensor-and-switch)). The
+  dryer refuses a write of the mode over the radio in both directions (issue #243), so change it on the panel.
 - **A distant unit misses replies.** One of the two ADELIS 2 DIGIT units, received at about -90 dBm,
   answered three of six roll-call attempts; the near one, at about -35 dBm, answered every attempt.
 

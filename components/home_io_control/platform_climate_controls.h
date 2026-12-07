@@ -51,9 +51,8 @@ namespace home_io_control {
 /// hears the vendor's controller write it. The generated switches restore nothing and the open-window one is disabled
 /// by default, in the config entity category.
 ///
-/// \todo Experimental for the central-heating mode: nobody has written register 0x0153 over the radio (it has only been
-///       read, issue #243). That the dryer takes the one byte, that its panel follows and what it does during a drying
-///       run (drying needs the mode off, issue #202) are assumptions; confirm on a dryer.
+/// \todo Experimental for the central-heating mode: an Atlantic ADELIS 2 M refuses a write of register 0x0153 in
+///       both directions and the switch then shows the mode the dryer kept (issue #243); no dryer is known to take it.
 class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, public DeviceReadingCompanion {
  public:
   /// @brief Subscribe to the device's updates and publish what is already known.
@@ -94,11 +93,10 @@ class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, publ
 /// range the register's row names: minutes from 1 to 60 for the boost and 1 to 120 for drying, whole degrees from -128
 /// to 127 for the weather display (a negative temperature, -1 included, shows and writes as the number it is).
 ///
-/// \todo Experimental: nobody has written the duration registers over the radio. That the dryer takes the new duration
-///       with the maximum it reported, keeps it outside a run and does not clamp or refuse it is an assumption from the
-///       shape of the read (issues #202 and #263); confirm on a dryer. The drying register showed the duration of the
-///       last run started, so a written value may show only after the next run. The weather display's registers are
-///       confirmed on a Thermor Allure 3 G (issue #285); other dryers are unconfirmed.
+/// \todo Experimental: on one Atlantic ADELIS 2 M a duration written during a boost or drying run became its time
+///       left at once and showed at the next read, and one written while nothing ran was dropped (issue #202);
+///       confirm on a second dryer. The weather display's registers are confirmed on a Thermor Allure 3 G
+///       (issue #285); other dryers are unconfirmed.
 class IOHomeHeaterSettingNumber : public number::Number, public Component, public DeviceReadingCompanion {
  public:
   /// @brief Subscribe to the device's updates and publish what is already known.

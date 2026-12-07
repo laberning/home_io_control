@@ -565,9 +565,8 @@ static constexpr float BOILER_HOT_WATER_TARGET_MAX_C = 65.0F;
 static constexpr uint16_t BOILER_HEATING_MODE_MAX = 7;
 
 /// The entries of an Atlantic boiler (node type 0x16, subtype 2) that the hub writes, one named row each.
-/// \todo Experimental until a write of each entry from the hub has been captured and read back: the heating mode and
-/// the hot-water comfort target were written and read back by the boiler's owner, the comfort and eco targets and the
-/// hot-water eco target are listed by him as written and read back, without the frames (issue #281).
+/// Every entry was written from the hub and read back on one Atlantic Naia (issue #281).
+/// \todo The corpus has no capture of the hub's write frames yet; confirm on a second model.
 /// @{
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HEATING_MODE = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},

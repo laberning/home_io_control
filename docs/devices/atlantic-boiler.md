@@ -6,9 +6,8 @@ and a Navilink room thermostat drive over io-homecontrol (node type `0x16`, subt
 reads the temperature of its zone, the target that zone is heating to, the comfort and eco targets
 it is set to, the temperature it heats hot water to and its three gas consumption counters, and it
 sets the heating mode, the comfort and eco targets and the two hot-water targets from Home
-Assistant. One Atlantic Naia with one zone in use is confirmed on an SX1276 board
-([issue #281](https://github.com/laberning/home_io_control/issues/281)); the writes are experimental
-until a write from the hub has been confirmed on hardware.
+Assistant. The reads and the writes are confirmed on one Atlantic Naia with one zone in use, on an
+SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/281)).
 
 ## What works
 
@@ -21,9 +20,9 @@ until a write from the hub has been confirmed on hardware.
 | Gas consumption counters | ✅ Total, heating and hot-water counters read in whole kWh (`0x0022`, `0x0024`, `0x0026`) with 2.5 s between the two opens |
 | Reading alongside a TaHoma | ✅ The hub waits while the TaHoma or the room thermostat uses the boiler's data transport |
 | Hot-water mode, derogation | ❌ Not offered: entries that decode but are not readings yet |
-| Heating mode | 🧪 Experimental: a select of comfort, eco, scheduling and stop, written to the first zone. The owner of the boiler wrote the mode from the hub's own node id and read it back; the hub's own write and its read of the mode entry are not confirmed yet |
-| Comfort and eco targets | 🧪 Experimental: numbers from 5.0 to 35.0 °C in steps of 0.5, written to the first zone |
-| Hot-water comfort and eco targets | 🧪 Experimental: numbers from 30 to 65 °C in whole degrees. Their read form is the one the owner reported (`80 41` is 65 °C); the hub's read of them is not confirmed yet |
+| Heating mode | ✅ A select of comfort, eco, scheduling and stop, written to the first zone. Scheduling to comfort or eco and back was written from the hub and read back, and the select showed the new mode within about 10 seconds. Stop has not been written from the hub yet |
+| Comfort and eco targets | ✅ Numbers from 5.0 to 35.0 °C in steps of 0.5, written to the first zone. Comfort 20.0 to 20.5 and back and eco 17.0 to 17.5 and back were written from the hub and read back |
+| Hot-water comfort and eco targets | ✅ Numbers from 30 to 65 °C in whole degrees. Comfort 60 to 58 and back and eco 55 to 54 and back were written from the hub and read back; the hub reads them as 60 and 55 °C, the installation's settings |
 | Zone 2 and up, on/off, derogation | ❌ Not written |
 
 ## Declaring it
@@ -125,9 +124,9 @@ way a TaHoma does: an open of object `0x1001` in class `0x0C` at the entry's off
 answers empty, then the same open of object `0x1002`, which gives the entry. The answer is a marker
 byte `80` and then the value: signed tenths of a degree for the four heating temperatures
 (`80 00 B8` is 18.4 °C), one whole degree for the hot-water target (`80 41` is 65 °C). The heating
-mode and the two hot-water settings are read in the same marker-and-byte form; that form rests on the
-owner's reports in issue #281 (`80 41` and `80 37` for the two hot-water settings), not yet on a
-captured read.
+mode and the two hot-water settings are read in the same marker-and-byte form (`80 41` and `80 37`
+for the two hot-water settings), which the hub's read-back after each write confirmed (issue #281);
+the corpus has no capture of these reads yet.
 
 An offset of this appliance holds either a table of up to 16 entries, one per zone, or one entry of
 the table before it. The 33 bytes of `0x0189` are the zone temperature table and the 3 bytes of
@@ -159,7 +158,8 @@ read within 400 ms of its prepare open answers a length of `0xFFFF`, which the 6
 transfer's requests already avoids. A gas counter is slower: the prepare open is what makes the
 appliance fetch the value, which is ready about two seconds later and stays available about eleven,
 so a data open at 650 to 1500 ms answers `81 FF FF` and a read 2.5 s after the prepare open answers
-the counter in whole kWh (`80 0C 86` is 3206 kWh). The three counter readings use a recipe row of
+the counter in whole kWh (`80 0C 86` is 3206 kWh). A count has 16 bits, so it reaches at most
+65,535 kWh; what the boiler reports beyond that has not been seen. The three counter readings use a recipe row of
 their own that waits 2.5 s between the two opens. One read in 362 answered a count nine below the
 true one, with its low nibble zeroed, and the next read answered the true count again. The reads are
 in the corpus as
