@@ -439,6 +439,13 @@ bool read_queued(HubRig &rig) { return !rig.comp.request_device_reading_(DEVICE_
 
 }  // namespace
 
+TEST(HubDeviceReading, AWriteReadsBackOnlyAReadingThatTheDeviceHasAScheduleFor) {
+  HubRig rig;
+  EXPECT_FALSE(read_back_twice(rig)) << "no entity shows the reading";
+  rig.schedule();
+  EXPECT_TRUE(read_back_twice(rig));
+}
+
 TEST(HubDeviceReading, AReadBackReadTwiceIsReadAgainAfterTheOneByte) {
   HubRig rig;
   rig.schedule();
