@@ -499,11 +499,10 @@ FEATURES = (
 # (the suffix of its ID, after the main entity's) and, optionally, "disabled_by_default". The optional "icon" and
 # "entity_category" complete the entity's metadata. An entry that is not named after its own enumerator (a model's row of a
 # reading that another entry names first) says which in "reading". A reading that can be written (a towel dryer's
-# durations, ADR 0110; its central-heating mode, a register of its own) can also name a "setting_key": the YAML key of
+# durations, ADR 0110) can also name a "setting_key": the YAML key of
 # the entity that writes it, whose kind "setting_entity" names: a "number", with its range ("setting_min",
 # "setting_max"; the optional "setting_step" is 1, whole units, unless the entry says another) and the entry's "unit"
-# and "device_class", a "switch" for a 0/1
-# register, or a "select" for a named reading, with its "setting_options" (the names the C++ row's value_name gives, each
+# and "device_class", or a "select" for a named reading, with its "setting_options" (the names the C++ row's value_name gives, each
 # one the row's value_for_name knows, except the names a "setting_read_only_options" lists: states the reading can show
 # that the entity never writes). A setting entity needs no "key": a reading that only the entity that writes it
 # shows has "key": None. A reading has a key or a companion, never both. A cover's reading
@@ -518,7 +517,7 @@ FEATURES = (
 # entity fields are Python-only, since C++ never needs them. One entry per line: the sync test parses this file and
 # reads no expressions.
 DEVICE_READINGS = {
-    "CENTRAL_HEATING_MODE": {"feature": "CENTRAL_HEATING_MODE", "source": "register", "platform": "climate", "registers": ("CENTRAL_HEATING_MODE",), "key": "central_heating_mode", "entity": "binary_sensor", "setting_key": "central_heating_mode_switch", "setting_entity": "switch"},
+    "CENTRAL_HEATING_MODE": {"feature": "CENTRAL_HEATING_MODE", "source": "register", "platform": "climate", "registers": ("CENTRAL_HEATING_MODE",), "key": "central_heating_mode", "entity": "binary_sensor"},
     "OCCUPANCY_DETECTION": {"feature": "OCCUPANCY", "source": "register", "platform": "climate", "registers": ("OCCUPANCY_DETECTION",), "key": "occupancy_detection", "entity": "switch"},
     "OCCUPANCY": {"feature": "OCCUPANCY", "source": "register", "platform": "climate", "registers": ("PRESENCE",), "key": "occupancy", "entity": "binary_sensor", "device_class": "occupancy"},
     "OPEN_WINDOW_DETECTION": {"feature": "WINDOW_COMPANIONS", "source": "register", "platform": "climate", "registers": ("OPEN_WINDOW_DETECTION",), "key": None, "entity": "switch", "companion": "Open Window Detection", "companion_id": "window_detection_switch", "disabled_by_default": True},

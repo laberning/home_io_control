@@ -640,7 +640,7 @@ def _reading_of_key(config, platform, key):
 
 def _reading_setting_keys(platform):
     """[(reading name, mirror entry)] of every reading of `platform` that an entity can write (the mirror's
-    "setting_key" and "setting_entity", a number, a select or a switch; the reading's write row: ADR 0110, or the
+    "setting_key" and "setting_entity", a number or a select; the reading's write row: ADR 0110, or the
     register's own write rule), in table order."""
     return [
         (name, entry)
@@ -716,10 +716,8 @@ def _setting_switch_schema():
 
 
 def _setting_entity_schema(entry):
-    """The schema of the entity that writes a reading (the entry's "setting_entity"): a switch, a select, or a number
-    in the entry's unit over the range it names, all config entities like the heater's setting switches."""
-    if entry["setting_entity"] == "switch":
-        return _setting_switch_schema().extend(cv.COMPONENT_SCHEMA)
+    """The schema of the entity that writes a reading (the entry's "setting_entity"): a select, or a number in the
+    entry's unit over the range it names, both config entities like the heater's setting switches."""
     if entry["setting_entity"] == "select":
         return select.select_schema(
             IOHomeHeaterSettingSelect, entity_category=ENTITY_CATEGORY_CONFIG
@@ -733,10 +731,8 @@ def _setting_entity_schema(entry):
 
 
 def _setting_entity_creator(entry):
-    """The function that builds the entity that writes a reading: a switch, a select over the entry's options, or a
-    number over the entry's range with the entry's step (`setting_step`, whole units unless it says another)."""
-    if entry["setting_entity"] == "switch":
-        return switch.new_switch
+    """The function that builds the entity that writes a reading: a select over the entry's options, or a number
+    over the entry's range with the entry's step (`setting_step`, whole units unless it says another)."""
     if entry["setting_entity"] == "select":
         return functools.partial(select.new_select, options=list(entry["setting_options"]))
     return functools.partial(
@@ -761,7 +757,7 @@ def nested_companion_keys(platform, extra=()):
 def reading_keys_schema(platform):
     """The optional YAML keys of the readings a platform offers, `{cv.Optional(key): entity schema}`, to splice into
     a main entity's schema. `platform` is the mirror's platform of the readings (CLIMATE_PLATFORM, WATER_HEATER_PLATFORM,
-    SENSOR_PLATFORM). A writable reading adds the key of the number or switch that writes it (`setting_key`). The entity IDs are
+    SENSOR_PLATFORM). A writable reading adds the key of the number or select that writes it (`setting_key`). The entity IDs are
     declared by the schemas' own GenerateID."""
     schemas = {cv.Optional(entry["key"]): _reading_entity_schema(entry) for _, entry in _reading_keys(platform)}
     schemas.update(

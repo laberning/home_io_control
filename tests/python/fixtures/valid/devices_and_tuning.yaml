@@ -92,8 +92,6 @@ climate:
       name: "Towel Dryer Heating Level"
     central_heating_mode:
       name: "Towel Dryer Central Heating Mode"
-    central_heating_mode_switch:
-      name: "Towel Dryer Central Heating Mode Switch"
     energy:
       name: "Towel Dryer Energy"
     remaining_time:

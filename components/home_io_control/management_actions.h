@@ -420,12 +420,12 @@ class ManagementActions {
   /// banner). It is NOT diagnostic-gated; the guard is documentation, not `diagnostic_probes:`.
   ///
   /// `function` is one of `set_comfort_setpoint` / `set_operating_mode` / `set_presence` /
-  /// `set_open_window_detection` / `set_derogated_setpoint` / `set_boost_duration` / `set_drying_duration` /
-  /// `set_central_heating_mode` (writes) or `read_paired_devices` /
+  /// `set_open_window_detection` / `set_derogated_setpoint` / `set_boost_duration` / `set_drying_duration` (writes)
+  /// or `read_paired_devices` /
   /// `read_setpoint_block` / `read_window_open` (reads): "set_" or "read_" + the register's name (see
   /// heating_action_function_name()). `value` is parsed per function: a float in degrees Celsius (7.0-28.0) for
   /// the setpoints, `auto|manual|prog|off` for `set_operating_mode`, `on|off` for `set_presence`,
-  /// `set_open_window_detection` and `set_central_heating_mode`, whole minutes for the two durations (sent with the
+  /// and `set_open_window_detection`, whole minutes for the two durations (sent with the
   /// maximum the device last reported, so refused until it has reported one), ignored for the reads. A malformed value
   /// is reported, never coerced.
   ///

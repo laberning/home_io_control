@@ -602,9 +602,9 @@ void ManagementActions::run_heating_function_(const IoDevice &dev, DeviceRegiste
     }
   }
 
-  // A register that is a reading of a capability (a towel dryer's durations, a mixed dryer's central-heating mode, a
-  // radiator's window and presence settings) exists only on a device kind with that capability. The same rule keeps
-  // the reading's YAML key off other kinds, so the action cannot write a register the entity would not.
+  // A register that is a reading of a capability (a towel dryer's durations, a radiator's window and presence
+  // settings) exists only on a device kind with that capability. The same rule keeps the reading's YAML key off other
+  // kinds, so the action cannot write a register the entity would not.
   if (!device_can_have_register(dev, fn)) {
     result.message = std::string("this kind of device has no ") + device_register_name(fn);
     return;

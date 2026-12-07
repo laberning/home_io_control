@@ -256,7 +256,6 @@ def nested_companion_keys_are_the_mirrors_reading_keys_plus_the_platforms_own():
     assert {
         "boost_duration_setting",
         "drying_duration_setting",
-        "central_heating_mode_switch",
         "weather_condition",
         "weather_min_temperature",
         "weather_max_temperature",
@@ -1288,8 +1287,7 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
     towel dryer (ROOM_OCCUPANCY, a presence sensor of its own); `energy:` passes
     on a radiator, a towel dryer and a heater with a light (ENERGY_METER); `remaining_time:`, `boost_duration:` and
     `drying_duration:` pass on a towel dryer only (RUN_TIMERS), and so do the numbers that write them
-    (`boost_duration_setting:`, `drying_duration_setting:`) and the switch that writes the central-heating mode
-    (`central_heating_mode_switch:`, CENTRAL_HEATING_MODE); `weather_condition:`, `weather_min_temperature:` and
+    (`boost_duration_setting:`, `drying_duration_setting:`); `weather_condition:`, `weather_min_temperature:` and
     `weather_max_temperature:` pass on a towel dryer only (WEATHER_DISPLAY). Each is refused
     on every other heater kind, another device and an entry with no declared type, with a message naming the
     kind to declare; an entry without the keys is untouched."""
@@ -1311,7 +1309,6 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
 
     accepted = {
         "central_heating_mode": (dryer,),
-        "central_heating_mode_switch": (dryer,),
         "occupancy_detection": (radiator, with_light),
         "occupancy": (radiator, with_light, dryer),
         "energy": (radiator, dryer, with_light),
@@ -1327,7 +1324,6 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
     }
     refused = {
         "central_heating_mode": (radiator, with_light, plain, pilot_wire, pump, {}),
-        "central_heating_mode_switch": (radiator, with_light, plain, pilot_wire, pump, {}),
         "occupancy_detection": (dryer, plain, pilot_wire, pump, {}),
         "occupancy": (plain, pilot_wire, pump, {}),
         "energy": (plain, pilot_wire, pump, {}),
@@ -1343,7 +1339,6 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
     }
     hint = {
         "central_heating_mode": "io_model: towel_dryer",
-        "central_heating_mode_switch": "io_model: towel_dryer",
         "occupancy_detection": "io_model: heater_with_light",
         "occupancy": "io_model: heater_with_light",
         "energy": "io_model: towel_dryer or io_model: heater_with_light",
@@ -1432,10 +1427,10 @@ def a_key_two_readings_share_is_bound_to_the_reading_of_the_declared_kind():
 
 
 @case()
-def a_writable_reading_gets_a_number_or_switch_beside_its_sensor_and_both_ask_the_hub_for_the_register():
-    """`boost_duration_setting:` and `drying_duration_setting:` build the number that writes the reading,
-    `central_heating_mode_switch:` the switch that writes it, each bound to the reading the sensor key shows; the hub
-    is asked to poll its register, and an entity declared next to the sensor shows the same reading."""
+def a_writable_reading_gets_a_number_beside_its_sensor_and_both_ask_the_hub_for_the_register():
+    """`boost_duration_setting:` and `drying_duration_setting:` build the number that writes the reading, bound to
+    the reading the sensor key shows; the hub is asked to poll its register, and an entity declared next to the
+    sensor shows the same reading."""
     import asyncio
 
     import esphome.codegen as cg
@@ -1488,16 +1483,6 @@ def a_writable_reading_gets_a_number_or_switch_beside_its_sensor_and_both_ask_th
         assert [c.keywords for c in creators] == [{"min_value": low, "max_value": high, "step": 1}], key
     readings, bound, _ = asyncio.run(emit({**dryer, "boost_duration": {}, "boost_duration_setting": {}}))
     assert bound == ["BOOST_DURATION", "BOOST_DURATION"], "the sensor and the number show one reading"
-    # The switch is the entity kind the mirror names: no range, the ESPHome switch builder.
-    from esphome.components import switch
-
-    readings, bound, creators = asyncio.run(emit({**dryer, "central_heating_mode_switch": {}}))
-    assert (readings, bound) == (["CENTRAL_HEATING_MODE"], ["CENTRAL_HEATING_MODE"])
-    assert creators == [switch.new_switch]
-    readings, bound, _ = asyncio.run(
-        emit({**dryer, "central_heating_mode": {}, "central_heating_mode_switch": {}})
-    )
-    assert bound == ["CENTRAL_HEATING_MODE", "CENTRAL_HEATING_MODE"], "the sensor and the switch show one reading"
     assert asyncio.run(emit(dryer))[:2] == ([], []), "no key, no entity"
 
 
@@ -1762,7 +1747,6 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
     assert {entry["setting_key"] for entry in settings.values()} == {
         "boost_duration_setting",
         "drying_duration_setting",
-        "central_heating_mode_switch",
         "weather_condition",
         "weather_min_temperature",
         "weather_max_temperature",

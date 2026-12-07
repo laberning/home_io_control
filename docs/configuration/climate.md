@@ -48,9 +48,6 @@ The keys every entity platform shares (`name`, `io_device_id`, `io_device_type`,
 - `central_heating_mode` (Optional): A binary sensor, on while a mixed towel dryer runs on central
   heating. Experimental. Accepted on `io_model: towel_dryer` only. See the section "Central-heating
   mode sensor" below.
-- `central_heating_mode_switch` (Optional): A switch that sets the central-heating mode of a mixed towel
-  dryer. Experimental: the one ADELIS 2 M tested refuses the write. Accepted on
-  `io_model: towel_dryer` only. See the same section.
 - `occupancy_detection` (Optional): A switch for the heater's occupancy detection. Experimental, except
   on a Sauter Hekla. Accepted on a radiator or `io_model: heater_with_light` only. See the section
   "Occupancy detection" below.
@@ -157,7 +154,7 @@ at a later poll:
 | Heater kind | One poll reads | The first poll also reads |
 |---|---|---|
 | Radiator with a setpoint | Five registers: room temperature, setpoint, mode, regulator state, window sensor. While its program runs, also the temperature in force. Then the open-window-detection setting, and with `io_model: heater_with_light` the light's state and brightness; a read of these that gets no answer leaves the entity as it was and is asked again at the next poll. With an `occupancy_detection:`, `occupancy:` or `energy:` block, one more register each, read after these on the same terms. With `sync_clock: true`, at most once an hour, the clock register (see [Setting the clock of a heater](#setting-the-clock-of-a-heater)) | The maximum setpoint, and for the declaration check the model name and the towel dryer's mode register |
-| Towel dryer | Five registers: room temperature, setpoint, mode, temporary state, working rate. While its program runs with no boost or drying, also the temperature in force. Then one status read, which names the level the dryer applies, in every mode and whether or not a `heating_level:` sensor is configured. With a `central_heating_mode:` sensor or `central_heating_mode_switch:` switch (which share one register), `occupancy:`, `energy:`, `boost_duration:` or `drying_duration:` sensor, or a `boost_duration_setting:` or `drying_duration_setting:` number, one more register each (the sensor and the number of one duration share it), or a `weather_min_temperature:`, `weather_max_temperature:` or `weather_condition:` entity, one more register each, read before the status read; with `remaining_time:`, one more register while a boost or drying run is on. With `sync_clock: true`, at most once an hour, the clock register (see [Setting the clock of a heater](#setting-the-clock-of-a-heater)) | The maximum setpoint and the model name |
+| Towel dryer | Five registers: room temperature, setpoint, mode, temporary state, working rate. While its program runs with no boost or drying, also the temperature in force. Then one status read, which names the level the dryer applies, in every mode and whether or not a `heating_level:` sensor is configured. With a `central_heating_mode:`, `occupancy:`, `energy:`, `boost_duration:` or `drying_duration:` sensor, or a `boost_duration_setting:` or `drying_duration_setting:` number, one more register each (the sensor and the number of one duration share it), or a `weather_min_temperature:`, `weather_max_temperature:` or `weather_condition:` entity, one more register each, read before the status read; with `remaining_time:`, one more register while a boost or drying run is on. With `sync_clock: true`, at most once an hour, the clock register (see [Setting the clock of a heater](#setting-the-clock-of-a-heater)) | The maximum setpoint and the model name |
 | Plain electrical heater | One status read | |
 | Pilot-wire interface | Nothing: the hub sends it commands only, and `status_poll_interval` has no effect | |
 | Thermostat, heat pump | One status read | |
@@ -207,7 +204,7 @@ generated as for the other platforms.
 | `Open Window Detection` switch | The same entries | Experimental, disabled by default. The setting is read on every poll, so a change made at the heater's panel or in the vendor app appears at the next poll (issue #222). A poll that misses the setting keeps the switch as it was. A change made with the switch shows a moment after the command, once the heater has accepted it and the hub has read the setting back |
 | Night light | An entry with a `night_light:` block | See the section "Heaters with a night light" below |
 | `Heating level` text sensor | An entry with a `heating_level:` block, on a plain electrical heater or a towel dryer | See the section "Heating level sensor" below |
-| Central heating mode binary sensor, central heating mode switch | An entry with a `central_heating_mode:` or `central_heating_mode_switch:` block | Experimental. See the section "Central-heating mode sensor and switch" below |
+| Central heating mode binary sensor | An entry with a `central_heating_mode:` block | Experimental. See the section "Central-heating mode sensor" below |
 | `Occupancy detection` switch, `Occupancy` binary sensor | An entry with an `occupancy_detection:` or `occupancy:` block | See the sections "Occupancy detection" and "Presence sensor of a towel dryer" below |
 | Energy sensor | An entry with an `energy:` block | See the section "Energy sensor" below |
 | Remaining time, boost duration and drying duration sensors | An entry with a `remaining_time:`, `boost_duration:` or `drying_duration:` block | Experimental. See the section "Boost and drying times" below |
@@ -296,14 +293,13 @@ Which heaters report a level decides where the key is accepted:
 The values, and what each heater kind shows, are in
 [The level a heater applies](../heating.md#the-level-a-heater-applies).
 
-## Central-heating mode sensor and switch
+## Central-heating mode sensor
 
 A mixed towel dryer (an Atlantic ADELIS 2 M) heats from the house's water loop and has an electric
 element as well. While its central-heating mode is on, the element never runs: the card shows
 `idle`, and Drying does not start. Boost still runs, on the dryer's separate fan heater. The
-optional `central_heating_mode:` binary sensor shows that setting, so you can see why. The optional
-`central_heating_mode_switch:` switch writes it, but the one ADELIS 2 M tested refuses that write, so set the mode on
-the panel (see the note below).
+optional `central_heating_mode:` binary sensor shows that setting, so you can see why. Set the mode on the
+dryer's panel: the dryer refuses a write of it over the radio.
 
 ```yaml
 climate:
@@ -315,8 +311,6 @@ climate:
     io_model: towel_dryer
     central_heating_mode:
       name: "Bathroom towel dryer central heating"
-    central_heating_mode_switch:    # experimental
-      name: "Bathroom towel dryer central heating switch"
 ```
 
 The sensor is on in central-heating mode and off while the dryer uses its element. The block takes
@@ -325,21 +319,12 @@ every [binary sensor](https://esphome.io/components/binary_sensor/) option. The 
 read per poll. A dryer that answers the read without a value, as an electric unit is expected to,
 leaves the sensor without a state; the hub logs that once and stops asking until the next boot.
 
-The switch is on in central-heating mode and off while the dryer uses its element. Switching it queues a write of
-the mode; the hub sends it when the radio is free and reads the register back, and the switch shows what the dryer
-answered. It has no state until the first read, never shows a mode the dryer did not confirm (a write the dryer does
-not acknowledge leaves the old state and is logged), and follows a change made on the panel at the next poll. The
-switch takes every [switch](https://esphome.io/components/switch/) option, is accepted on `io_model: towel_dryer`
-only, is rejected on every other device and on an entry without `io_device_type`, and costs the register read of the
-sensor, once per poll for both. Declare it next to the sensor or alone. The same write is available as the
-[`heating_control`](#the-heating_control-action) function `set_central_heating_mode`, which takes `on` or `off`.
-
 > [!NOTE]
 > Experimental. The register followed the panel's setting over four toggles on one ADELIS 2 M
-> ([issue #243](https://github.com/laberning/home_io_control/issues/243)). The same dryer refused the switch in both
-> directions: it acknowledged each write with the mode it kept, the hub logged that the device kept its own value,
-> and the switch went back to the dryer's mode. Set the mode on the dryer's panel. What an electric unit answers is
-> not known.
+> ([issue #243](https://github.com/laberning/home_io_control/issues/243)). The same dryer refused a write of the
+> mode in both directions: it acknowledged each write with the mode it kept, and its panel did not change. So the
+> hub only reads the mode, and a `central_heating_mode_switch:` block is a configuration error. What an electric
+> unit answers is not known.
 
 ## Occupancy detection
 
@@ -788,8 +773,8 @@ climate:
 Takes `device_id`, `function`, and `value`. It reaches heaters that use the private register protocol
 (`io_subtype: 1`); a plain heater is commanded through the `climate:` entity only. Each function
 writes what it is told, whatever the heater runs. A function for a part only some heaters have is
-refused on a kind of heater without that part, and nothing is sent: the durations and the
-central-heating mode exist on `io_model: towel_dryer` only, and presence, open-window detection and
+refused on a kind of heater without that part, and nothing is sent: the durations exist on
+`io_model: towel_dryer` only, and presence, open-window detection and
 the window sensor on every other heater with a setpoint, not on a towel dryer. These are the kinds
 that accept the matching YAML keys. A bare `set_comfort_setpoint` takes effect without a prior mode
 write (confirmed on an AGILIA IO). `verified` is always `false`: an
@@ -810,7 +795,6 @@ device log.
 | `set_open_window_detection` | `on` \| `off` | Switches the heater's open-window detection on or off (register `0x0106`). |
 | `set_boost_duration` | whole minutes, `1`–`60` | Sets a towel dryer's boost duration by writing one byte of minutes to register `0x013A`, the one the dryer counts a boost down in. Experimental: on an ADELIS 2 M it sets the time left of a running boost and is dropped while none runs. Refused until the dryer has reported its maximum, and for a value above it. See [Setting the durations](#setting-the-durations). |
 | `set_drying_duration` | whole minutes, `1`–`120` | Sets a towel dryer's drying duration the same way, through register `0x013C`. Experimental. |
-| `set_central_heating_mode` | `on` \| `off` | Switches a mixed towel dryer's central-heating mode on or off (register `0x0153`). Experimental: an ADELIS 2 M refused it in both directions (issue #243). See [Central-heating mode sensor and switch](#central-heating-mode-sensor-and-switch). |
 | `read_window_open` | *(ignored)* | Reads the heater's window sensor (register `0x010E`) and reports `window open` or `window closed` in the result `message`. |
 | `read_setpoint_block` | *(ignored)* | Reads register `0x0130` (the comfort/eco/auto setpoint block). The payload is a `0x60` **read**; the device's clock register is `0x010F`, which the hub writes only for a heater with `sync_clock: true` (see [Setting the clock of a heater](#setting-the-clock-of-a-heater)). Provided for protocol exploration; the ACK payload is logged at DEBUG. |
 

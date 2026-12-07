@@ -90,7 +90,6 @@ TEST(HeatingWritePin, TheWritableRegistersAreExactlyTheListedOnes) {
       DeviceRegister::DHW_AWAY_FLAG,
       DeviceRegister::BOOST_REMAINING,
       DeviceRegister::DRYING_REMAINING,
-      DeviceRegister::CENTRAL_HEATING_MODE,
       DeviceRegister::WEATHER_CONDITION,
       DeviceRegister::WEATHER_MIN_TEMPERATURE,
       DeviceRegister::WEATHER_MAX_TEMPERATURE,
@@ -193,8 +192,6 @@ TEST(HeatingWritePin, AFlagRegisterTakesZeroOrOne) {
       {DeviceRegister::OPEN_WINDOW_DETECTION, 0x06},
       {DeviceRegister::NIGHT_LIGHT, 0x44},
       {DeviceRegister::OCCUPANCY_DETECTION, 0x01},
-      // Assumed from the shape of the read: nobody has written the central-heating mode yet.
-      {DeviceRegister::CENTRAL_HEATING_MODE, 0x53},
   };
   for (const auto &flag : flags) {
     expect_cases(flag.fn, {
@@ -444,7 +441,7 @@ TEST(HeatingRegisterPin, EveryRegisterKeepsItsNumberItsLabelAndItsPlaceInTheActi
       {DeviceRegister::TEMPERATURE_IN_FORCE, H, 0x2A, "temperature_in_force", false},
       {DeviceRegister::NIGHT_LIGHT, H, 0x44, "night_light", false},
       {DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, H, 0x42, "night_light_brightness", false},
-      {DeviceRegister::CENTRAL_HEATING_MODE, H, 0x53, "central_heating_mode", true},
+      {DeviceRegister::CENTRAL_HEATING_MODE, H, 0x53, "central_heating_mode", false},
       {DeviceRegister::OCCUPANCY_DETECTION, H, 0x01, "occupancy_detection", false},
       {DeviceRegister::ENERGY_TOTAL, H, 0x16, "energy_total", false},
       {DeviceRegister::BOOST_REMAINING, H, 0x3A, "boost_remaining", true},

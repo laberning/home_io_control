@@ -11,8 +11,7 @@
 ## `occupancy_detection:` on a radiator or a heater with a light, `occupancy:` on those and on a towel dryer (its own
 ## presence sensor), `energy:` on a radiator, a towel
 ## dryer or a heater with a light, and `remaining_time:`, `boost_duration:` and `drying_duration:` on a towel dryer,
-## with the numbers that write the two durations (`boost_duration_setting:`, `drying_duration_setting:`), and the
-## `central_heating_mode_switch:` switch beside `central_heating_mode:`.
+## with the numbers that write the two durations (`boost_duration_setting:`, `drying_duration_setting:`).
 ## The heater is polled (default every five minutes); `status_poll_interval` sets the cadence. Shared device-binding
 ## logic lives in platform_common.py; only climate-specific entity construction/registration stays here.
 
@@ -136,6 +135,10 @@ def _validate_temperature_range(config):
     return config
 
 
+# A key with no entity: a mixed towel dryer's central-heating mode is read only (issue #243).
+CONF_CENTRAL_HEATING_MODE_SWITCH = "central_heating_mode_switch"
+
+
 CONFIG_SCHEMA = cv.All(
     # First: the nested blocks need the sub-device before their schemas' duplicate-name check runs.
     inherit_device_into_nested(nested_companion_keys(CLIMATE_PLATFORM, (CONF_NIGHT_LIGHT,))),
@@ -157,6 +160,12 @@ CONFIG_SCHEMA = cv.All(
             # each but the level costs one register read per poll and only some heaters have the register or report
             # a level (DEVICE_READINGS in hub_validators.py).
             **reading_keys_schema(CLIMATE_PLATFORM),
+            # No switch writes the central-heating mode: an Atlantic ADELIS 2 M refuses the write in both directions
+            # (issue #243). The key gets an error that says so instead of ESPHome's generic "not a valid option".
+            cv.Optional(CONF_CENTRAL_HEATING_MODE_SWITCH): cv.invalid(
+                "'central_heating_mode_switch' was removed: the towel dryer refuses a write of its central-heating "
+                "mode, so set the mode on its panel. Delete this block; 'central_heating_mode:' still shows the mode."
+            ),
         }
     )
     .extend(cv.COMPONENT_SCHEMA),

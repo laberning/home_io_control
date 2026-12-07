@@ -107,7 +107,6 @@ constexpr const char *OUT_OF_RANGE = "temperature must be between 7.0 and 28.0";
 constexpr const char *MODE_MESSAGE = "mode must be one of auto, manual, prog, off";
 constexpr const char *PRESENCE_MESSAGE = "presence must be 'on' or 'off'";
 constexpr const char *DETECTION_MESSAGE = "open-window detection must be 'on' or 'off'";
-constexpr const char *CENTRAL_HEATING_MESSAGE = "central-heating mode must be 'on' or 'off'";
 
 }  // namespace
 
@@ -146,13 +145,13 @@ TEST(HeatingControlPin, EveryFunctionSendsItsExactFrameForAGoodValue) {
   }
 }
 
-TEST(HeatingControlPin, ATowelDryersCentralHeatingModeIsWrittenOnATowelDryer) {
-  for (const auto &[value, byte] : {std::pair<const char *, uint8_t>{"on", 0x01}, {"off", 0x00}}) {
+TEST(HeatingControlPin, ATowelDryersCentralHeatingModeIsNoFunctionAndNothingIsSent) {
+  // The ADELIS 2 M refuses the write in both directions (issue #243): the register is read only, so the action has
+  // no function for it.
+  for (const char *value : {"on", "off"}) {
     const ActionRun run = run_action("set_central_heating_mode", value, Rig::TOWEL_DRYER);
-    EXPECT_TRUE(run.result.success) << value << ": " << run.result.message;
-    EXPECT_EQ(run.result.message, "heating central_heating_mode acknowledged by device");
-    ASSERT_EQ(run.frames_sent, 1u) << value;
-    EXPECT_EQ(run.payload, (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x53, byte}));
+    EXPECT_FALSE(run.result.success) << value;
+    EXPECT_EQ(run.frames_sent, 0u) << value;
   }
 }
 
@@ -174,9 +173,9 @@ TEST(HeatingControlPin, ARegisterOfACapabilityIsRefusedOnAKindWithoutItAndNothin
     Rig rig;
   };
   for (const Case &c :
-       {Case{"set_central_heating_mode", "on", Rig::RADIATOR}, Case{"set_boost_duration", "30", Rig::RADIATOR},
-        Case{"set_drying_duration", "60", Rig::RADIATOR}, Case{"set_presence", "on", Rig::TOWEL_DRYER},
-        Case{"set_open_window_detection", "on", Rig::TOWEL_DRYER}, Case{"read_window_open", "", Rig::TOWEL_DRYER}}) {
+       {Case{"set_boost_duration", "30", Rig::RADIATOR}, Case{"set_drying_duration", "60", Rig::RADIATOR},
+        Case{"set_presence", "on", Rig::TOWEL_DRYER}, Case{"set_open_window_detection", "on", Rig::TOWEL_DRYER},
+        Case{"read_window_open", "", Rig::TOWEL_DRYER}}) {
     const ActionRun run = run_action(c.function, c.value, c.rig);
     EXPECT_FALSE(run.result.success) << c.function;
     EXPECT_EQ(run.result.message, "this kind of device has no " + register_name_of(c.function)) << c.function;
@@ -270,9 +269,6 @@ TEST(HeatingControlPin, ANamedValueIsCaseFoldedAndTrimmedAndAnythingElseIsRefuse
       {"set_open_window_detection", "1", DETECTION_MESSAGE},
       {"set_open_window_detection", "ajar", DETECTION_MESSAGE},
       {"set_open_window_detection", "yes", DETECTION_MESSAGE},
-      {"set_central_heating_mode", "", CENTRAL_HEATING_MESSAGE},
-      {"set_central_heating_mode", "1", CENTRAL_HEATING_MESSAGE},
-      {"set_central_heating_mode", "electric", CENTRAL_HEATING_MESSAGE},
   };
   for (const Refused &c : refused) {
     const ActionRun run = run_action(c.function, c.value);

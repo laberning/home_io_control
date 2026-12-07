@@ -192,7 +192,7 @@ namespace {
 const std::vector<const char *> ACTION_FUNCTION_NAMES = {
     "read_paired_devices", "read_setpoint_block", "set_comfort_setpoint",      "set_derogated_setpoint",
     "set_operating_mode",  "set_presence",        "set_open_window_detection", "read_window_open",
-    "set_boost_duration",  "set_drying_duration", "set_central_heating_mode"};
+    "set_boost_duration",  "set_drying_duration"};
 
 /// A retired function name and the current name of the function it runs.
 struct RetiredName {
