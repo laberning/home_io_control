@@ -508,6 +508,12 @@ bool create_execute_heating_with_mode_flags(IoFrame &f, const uint8_t *own, cons
                                              mode_flags);
 }
 
+/// Build the rain-override EXECUTE (0x00). See proto_commands.h.
+bool create_execute_rain_override(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power) {
+  return build_execute_with_second_bitmap_fp(f, own, dst, low_power, EXECUTE_ACEI, MAIN_PARAMETER_KEEP,
+                                             EXECUTE_FP9_BITMAP, RAIN_OVERRIDE_DURATION_S);
+}
+
 /// Build a temperature / alias execute frame (0x00) carrying functional parameter 16. See proto_commands.h.
 bool create_execute_heating_with_fp16(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power,
                                       uint16_t main_parameter, uint16_t fp16) {

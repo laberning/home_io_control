@@ -15,6 +15,7 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 | [`identify_device`](#identify_device) | Makes a device physically identify itself (jog/flash) for its own default time so you can tell which physical motor a device ID belongs to. | No — no readback exists for a jog |
 | [`identify_device_for`](#identify_device_for) ⚠️ *experimental* | Identifies for a number of seconds you choose, or stops a running identify with `0` (the stop is confirmed on a VELUX roof-window actuator). | No — no readback exists for a jog |
 | [`force_open_device`](#force_open_device) ⚠️ *experimental* | Requests a fully-open move at elevated protocol priority. A VELUX INTEGRA window under its rain protection keeps to its rain limit and stays closed. | No — the outcome is asynchronous |
+| [`open_in_rain_device`](#open_in_rain_device) ⚠️ *experimental* | Opens a VELUX roof window with a rain sensor while it rains, the way its own remote does: allows an opening for 15 minutes, then moves the window to 50 %. Takes `device_id` only. | No — the outcome is asynchronous |
 | [`set_position_automatic`](#set_position_automatic) | Moves a cover at automation priority, which a locked motor (behind a wired A/M switch on M, for example) refuses. | No — the outcome is asynchronous |
 | [`scan_paired_devices`](#scan_paired_devices-roll-call) | Broadcasts a roll-call and reports every already-paired device that answers — no target `device_id`, no arguments at all. Also reachable as a one-tap button via `scan_paired_devices_button: true`. | No — nothing here is read back either |
 | [`oneway_set_position`](#oneway_set_position) | Sends a numeric position as a configured 1W controller identity. Takes `controller_id` and `position`, not a `device_id` — 1W addresses a device class. | No — 1W has no reply at all |
@@ -255,7 +256,8 @@ Fields: `device_id` (required).
 > adjustment), so it took the command, kept to its rain limit and stayed closed
 > ([issue #272](https://github.com/laberning/home_io_control/issues/272)). Whether the action
 > overrides a wind lock, or a lock of another make, is not confirmed. If you can test that safely,
-> the result is worth an issue.
+> the result is worth an issue. To open a VELUX roof window in rain, use
+> [`open_in_rain_device`](#open_in_rain_device).
 
 Queued through the same dispatch path as the cover entity and its buttons (capability gating, poll tracking, settle handling, backoff) rather than sent directly, so a non-cover device is rejected the same way any other cover command would be. The result event only confirms the command was **queued** — the actual movement shows up later through the device's normal cover-state/polling pipeline, the same as any other cover command.
 
@@ -263,6 +265,40 @@ Queued through the same dispatch path as the cover entity and its buttons (capab
 action: esphome.hioc_heltec_v2_force_open_device
 data:
   device_id: "FEEB1E"
+```
+
+## `open_in_rain_device`
+
+Fields: `device_id` (required).
+
+Opens a VELUX roof window with an integrated rain sensor while it rains, the way its own remote does after you confirm
+the remote's rain warning. The hub sends the two commands the remote sends: the first asks the window to allow an
+opening for 900 seconds (15 minutes), and only when the window has acknowledged it, the second moves the window to
+50 %. If the window refuses the first command or does not answer it, the move is not sent: the log names the result
+code and the window stays where it is. After the remote's command, the window's own rain protection took over again when the time ended.
+
+The action takes no duration and no position: the values are the remote's, because they are the only ones seen to work.
+While the override runs, the window's opening limit reads 50 %, so the [rain sensor](../devices/velux-integra.md#rain-protection)
+reads dry.
+
+The hub knows a window has a rain sensor from its cover's `io_subtype: 1` (node type `window_opener`, subtype 1, as
+[Scan Paired Devices](#scan_paired_devices-roll-call) reports it). Set it on the window's cover, or the action refuses
+the window. A device that is not a window with a rain sensor is refused and nothing is sent.
+
+> [!NOTE]
+> This action is experimental. The two commands are the bytes a VELUX KLR 200 remote sent to an INTEGRA CVP 060090 flat
+> roof window with rain sensor, captured twice
+> ([issue #272](https://github.com/laberning/home_io_control/issues/272)). That the window takes them from the hub,
+> and closes again by itself after the time, is not confirmed yet. If you try it, a capture of the result is worth an
+> issue.
+
+Like every cover command it is queued, so the result event only confirms the command was **queued**; the movement shows
+up through the cover's normal status reads.
+
+```yaml
+action: esphome.hioc_heltec_v2_open_in_rain_device
+data:
+  device_id: "9592D3"
 ```
 
 ## `set_position_automatic`

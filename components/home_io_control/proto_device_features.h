@@ -209,6 +209,13 @@ enum class DeviceFeature : uint8_t {
   /// A water heater whose away mode is a flag register, written and read directly (the Sauter Guelma connecte). A
   /// member of the group HOT_WATER_AWAY.
   HOT_WATER_AWAY_FLAG,
+  /// A window with an integrated rain sensor that the hub may ask to allow an opening in rain, as its remote does
+  /// after the user confirmed a warning: an EXECUTE with functional parameter 9 set to 900, then a move to 50 %
+  /// (create_execute_rain_override(), the `open_in_rain_device` action, ADR 0154). Gates that action; no other
+  /// command of the kind changes.
+  /// \todo Experimental: seen only from a VELUX KLR 200 remote to an INTEGRA CVP 060090 window (issue #272). Confirm
+  ///       with a capture that the window takes the commands from the hub and closes again by itself after the time.
+  RAIN_OVERRIDE,
   COUNT,  ///< Not a capability: the number of capabilities, for the storage check of DeviceFeatures.
 };
 

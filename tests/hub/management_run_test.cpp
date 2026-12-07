@@ -25,7 +25,7 @@ TEST(ManagementRun, TheTableListsEveryActionOnceWithItsArguments) {
   for (const auto &row : rows)
     names.insert(row.name);
   EXPECT_EQ(names.size(), rows.size()) << "action names are unique";
-  EXPECT_EQ(rows.size(), 16u);
+  EXPECT_EQ(rows.size(), 17u);
 
   const auto row_of = [&rows](const char *name) -> const ManagementActionRow & {
     for (const auto &row : rows) {
@@ -46,6 +46,8 @@ TEST(ManagementRun, TheTableListsEveryActionOnceWithItsArguments) {
   EXPECT_EQ(arg_names_of("set_position_automatic"), (std::vector<std::string>{"device_id", "position"}));
   EXPECT_EQ(arg_names_of("set_favorite_position"), (std::vector<std::string>{"device_id", "position"}));
   EXPECT_EQ(arg_names_of("clear_favorite_position"), (std::vector<std::string>{"device_id"}));
+  EXPECT_EQ(arg_names_of("open_in_rain_device"), (std::vector<std::string>{"device_id"}))
+      << "the action takes no duration and no position";
   EXPECT_EQ(arg_names_of("probe_sweep"), (std::vector<std::string>{"device_id", "probe", "first_index", "last_index"}));
   for (const auto &row : rows)
     EXPECT_EQ(row.probe_only, std::string(row.name).starts_with("probe_")) << row.name;

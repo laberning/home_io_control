@@ -36,6 +36,10 @@ mqtt:
       then:
         - home_io_control.force_open_device:
             device_id: !lambda 'return x["device_id"].as<std::string>();'
+    - topic: ${topic_prefix}/action/open_in_rain_device
+      then:
+        - home_io_control.open_in_rain_device:
+            device_id: !lambda 'return x["device_id"].as<std::string>();'
     - topic: ${topic_prefix}/action/scan_paired_devices
       then:
         - home_io_control.scan_paired_devices: {}

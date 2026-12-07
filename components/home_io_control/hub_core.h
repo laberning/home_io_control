@@ -1504,6 +1504,15 @@ class IOHomeControlComponent : public Component,
   /// @return true if device acknowledged; false otherwise, including a named position the device's
   ///         features lack (nothing is sent).
   bool execute_device_command_(const std::string &device_id, CoverCommand cmd);
+  /// Open a window in rain the way its remote does (CoverCommand::RAIN_OVERRIDE_OPEN, ADR 0154): the rain-override
+  /// EXECUTE (create_execute_rain_override()), then, only when the window closed that exchange with a reply, the move
+  /// to RAIN_OVERRIDE_OPEN_POSITION_PERCENT. A refusal, no answer or a challenge it never closed ends the command with
+  /// the second frame unsent. Both go through the normal authenticated exchange, one after the other, in the radio work
+  /// of the command that called this.
+  /// @param device_id Target device ID.
+  /// @return true if the window accepted the move; false if the device lacks device_feature::RAIN_OVERRIDE (nothing is
+  ///         sent) or either exchange failed.
+  bool open_in_rain_(const std::string &device_id);
   /// Set IoDevice::automation_lock and notify subscribers; nothing happens when it already has that value.
   /// @param device_id Target device ID.
   /// @param lock The new value.

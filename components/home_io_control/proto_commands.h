@@ -299,6 +299,34 @@ bool create_execute_heating_with_mode_flags(IoFrame &f, const uint8_t *own, cons
 bool create_execute_heating_with_fp16(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power,
                                       uint16_t main_parameter, uint16_t fp16);
 
+/// @brief How long, in seconds, the rain-override EXECUTE asks a window to allow an opening in rain: 900 s, the 15
+/// minutes a VELUX KLR 200 remote asks for (corpus `velux_klr200_exchange_rain_override_execute_pair`, issue #272).
+/// The meaning of functional parameter 9 as a time in seconds rests on the window's minimum limit reading 50 % for
+/// about 900 s after the remote's command, not on a published definition.
+static constexpr uint16_t RAIN_OVERRIDE_DURATION_S = 900;
+
+/// @brief The position, in percent on the IO scale (0 = open, 100 = closed), the rain-override open moves to: 50, as
+/// the KLR 200 remote does. The move is the plain 6-byte position EXECUTE (create_execute_main_parameter()), whose data
+/// `01 63 64 00 00 00` equals the remote's second frame.
+static constexpr uint8_t RAIN_OVERRIDE_OPEN_POSITION_PERCENT = 50;
+
+/// @brief Build the first EXECUTE (0x00) of the rain override: ask a window to allow an opening in rain.
+///
+/// Payload `01 63 D4 00 00 80 03 84`: originator user, ACEI 0x63 (level 3, the hub's normal EXECUTE), main
+/// parameter MAIN_PARAMETER_KEEP (ignore), no FP1-FP8, functional parameter 9 present with the value
+/// RAIN_OVERRIDE_DURATION_S. The bytes are those of a VELUX KLR 200 remote after the user confirmed its rain warning
+/// (corpus `velux_klr200_exchange_rain_override_execute_pair`, issue #272); the field layout is the one the public
+/// VELUX KLF 200 API gives for a command. The remote follows it 50 ms later with the move to
+/// RAIN_OVERRIDE_OPEN_POSITION_PERCENT.
+/// \todo Experimental: a window taking this command from the hub, and closing again by itself after the time, is
+///       not confirmed with a capture (issue #272); the window's replies are not captured either.
+/// @param f IoFrame to populate.
+/// @param own Controller's 3-byte node ID (source address).
+/// @param dst Target device's 3-byte node ID (destination address).
+/// @param low_power True if the target is a low-power / duty-cycled device (sets CTRL1_LOW_POWER).
+/// @return true on success.
+bool create_execute_rain_override(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power);
+
 /// @brief Build a CMD_PRIVATE (0x03) request for an arbitrary function ID.
 ///
 /// function_id = 0x06 (battery-status) or 0x09 (battery-state) is reported elsewhere to read the

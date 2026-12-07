@@ -71,6 +71,9 @@ constexpr DeviceFeatures DUAL_SHUTTER = LEVELS | FAVORITE;
 constexpr DeviceFeatures VERTICAL_INTERIOR = COVER;
 /// Window opener: a cover with the secured ventilation position.
 constexpr DeviceFeatures WINDOW = COVER | VENT;
+/// Window opener with an integrated rain sensor: also takes the rain-override open of its remote (ADR 0154).
+/// \todo Experimental: seen only on an INTEGRA CVP 060090 (issue #272); confirm the hub's two commands with a capture.
+constexpr DeviceFeatures WINDOW_WITH_RAIN_SENSOR = WINDOW | device_feature::RAIN_OVERRIDE;
 /// Garage opener: percent positions in the main parameter only, and no favourite position. The
 /// garage opener of issue #163 refuses the favourite alias with PARAMETER_UNKNOWN (corpus capture
 /// wisniowski_moto1000_exchange_execute_parameter_unknown); that rests on one device of this type,
@@ -125,7 +128,8 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
      COVER},
 
     {DeviceType::WINDOW_OPENER, 0, NO_MODEL, "window_opener", CAP_COVER, SELECTABLE_PLATFORM, WINDOW},
-    {DeviceType::WINDOW_OPENER, 1, NO_MODEL, "with integrated rain sensor", CAP_COVER, SUBTYPE_PLATFORM, WINDOW},
+    {DeviceType::WINDOW_OPENER, 1, NO_MODEL, "with integrated rain sensor", CAP_COVER, SUBTYPE_PLATFORM,
+     WINDOW_WITH_RAIN_SENSOR},
 
     // Every garage opener takes the main parameter only (issue #163); subtype 58 does so on any type.
     {DeviceType::GARAGE_OPENER, 0, NO_MODEL, "garage_opener", CAP_COVER, SELECTABLE_PLATFORM, GARAGE},

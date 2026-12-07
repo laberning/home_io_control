@@ -95,7 +95,7 @@ TEST(NativeApiLink, TheProbeActionsAreOfferedOnlyWithDiagnosticProbes) {
   for (const auto &row : component.management_actions_.actions())
     without_probes += row.probe_only ? 0 : 1;
   EXPECT_EQ(api_server.user_services_.size(), without_probes);
-  EXPECT_EQ(without_probes, 14u);
+  EXPECT_EQ(without_probes, 15u);
 }
 
 TEST(NativeApiLink, ARemotePressAndAResultReachTheApiWithTheFieldsAListenerGets) {

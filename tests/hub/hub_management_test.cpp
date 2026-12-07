@@ -423,6 +423,51 @@ TEST(HubManagement, ForceOpenDeviceEnqueuesForceOpenCommand) {
   EXPECT_EQ(component.op_queue_.front().device_id, "ABC123");
 }
 
+TEST(HubManagement, OpenInRainDeviceEnqueuesTheRainOverrideCommandForAWindowWithARainSensor) {
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  test::set_kind(*component.get_device("ABC123"), DeviceType::WINDOW_OPENER, 1);
+
+  const auto result = component.management_actions_.open_in_rain_device("ABC123");
+  EXPECT_TRUE(result.success);
+  EXPECT_FALSE(result.verified);
+
+  ASSERT_EQ(component.op_queue_.size(), 1u);
+  EXPECT_EQ(component.op_queue_.front().type, PendingOperationType::DEVICE_COMMAND);
+  EXPECT_EQ(component.op_queue_.front().command, CoverCommand::RAIN_OVERRIDE_OPEN);
+  EXPECT_EQ(component.op_queue_.front().device_id, "ABC123");
+}
+
+TEST(HubManagement, OpenInRainDeviceRefusesADeviceWithoutTheCapabilityAndQueuesNothing) {
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  auto *dev = component.get_device("ABC123");
+  ASSERT_NE(dev, nullptr);
+  test::set_kind(*dev, DeviceType::ROLLER_SHUTTER);
+
+  auto result = component.management_actions_.open_in_rain_device("ABC123");
+  EXPECT_FALSE(result.success);
+  EXPECT_NE(result.message.find("nothing was sent"), std::string::npos) << result.message;
+
+  test::set_kind(*dev, DeviceType::WINDOW_OPENER, 0);  // a window without a rain sensor
+  result = component.management_actions_.open_in_rain_device("ABC123");
+  EXPECT_FALSE(result.success);
+  EXPECT_TRUE(component.op_queue_.empty());
+  EXPECT_TRUE(radio.get_sent_data().empty());
+}
+
+TEST(HubManagement, OpenInRainDeviceRejectsUnknownDevice) {
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+
+  const auto result = component.management_actions_.open_in_rain_device("123456");
+  EXPECT_FALSE(result.success);
+  EXPECT_TRUE(component.op_queue_.empty());
+}
+
 TEST(HubManagement, SetFavoritePositionEnqueuesTheWrite) {
   TestableManagementComponent component;
   MockRadio radio;
@@ -589,7 +634,7 @@ TEST(HubManagement, ApiForceOpenDevicePublishesManagementResultEvent) {
   EXPECT_EQ(event.data.count("result_code"), 0u) << "force-open's result is asynchronous, no result_code yet";
 }
 
-TEST(HubManagement, RegisterManagementActionsRegistersOnlyFourteenServicesByDefault) {
+TEST(HubManagement, RegisterManagementActionsRegistersOnlyFifteenServicesByDefault) {
   // diagnostic_probes_enabled_ defaults to false (no set_diagnostic_probes_enabled() call), so
   // probe_device/probe_sweep must not appear in the action list at all -- this is what keeps a
   // default build's Home Assistant action list clean, not just what refuses at call time.
@@ -602,7 +647,7 @@ TEST(HubManagement, RegisterManagementActionsRegistersOnlyFourteenServicesByDefa
   setup_component(component, radio);
   component.register_management_actions_();
 
-  ASSERT_EQ(esphome::api::global_api_server->user_services_.size(), 14u);
+  ASSERT_EQ(esphome::api::global_api_server->user_services_.size(), 15u);
   for (const auto &service : esphome::api::global_api_server->user_services_) {
     const auto name = service->encode_list_service_response().name.str();
     EXPECT_NE(name, "probe_device");
@@ -714,9 +759,15 @@ TEST(HubManagement, RegisterManagementActionsRegistersOnlyFourteenServicesByDefa
   EXPECT_EQ(set_favorite_position_response.args[0].type, esphome::api::enums::SERVICE_ARG_TYPE_STRING);
   EXPECT_EQ(set_favorite_position_response.args[1].name.str(), "position");
   EXPECT_EQ(set_favorite_position_response.args[1].type, esphome::api::enums::SERVICE_ARG_TYPE_STRING);
+
+  const auto open_in_rain_response =
+      esphome::api::global_api_server->user_services_[14]->encode_list_service_response();
+  EXPECT_EQ(open_in_rain_response.name.str(), "open_in_rain_device");
+  ASSERT_EQ(open_in_rain_response.args.size(), 1u) << "no duration and no position argument";
+  EXPECT_EQ(open_in_rain_response.args[0].name.str(), "device_id");
 }
 
-TEST(HubManagement, RegisterManagementActionsRegistersAllSixteenServicesWhenDiagnosticProbesEnabled) {
+TEST(HubManagement, RegisterManagementActionsRegistersAllSeventeenServicesWhenDiagnosticProbesEnabled) {
   esphome::api::APIServer api_server;
   esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
   api_server.reset();
@@ -727,10 +778,10 @@ TEST(HubManagement, RegisterManagementActionsRegistersAllSixteenServicesWhenDiag
   component.set_diagnostic_probes_enabled(true);
   component.register_management_actions_();
 
-  ASSERT_EQ(esphome::api::global_api_server->user_services_.size(), 16u);
+  ASSERT_EQ(esphome::api::global_api_server->user_services_.size(), 17u);
 
   const auto probe_device_response =
-      esphome::api::global_api_server->user_services_[14]->encode_list_service_response();
+      esphome::api::global_api_server->user_services_[15]->encode_list_service_response();
   EXPECT_EQ(probe_device_response.name.str(), "probe_device");
   EXPECT_EQ(probe_device_response.supports_response, esphome::api::enums::SUPPORTS_RESPONSE_NONE);
   ASSERT_EQ(probe_device_response.args.size(), 3u);
@@ -741,7 +792,7 @@ TEST(HubManagement, RegisterManagementActionsRegistersAllSixteenServicesWhenDiag
   EXPECT_EQ(probe_device_response.args[2].name.str(), "index");
   EXPECT_EQ(probe_device_response.args[2].type, esphome::api::enums::SERVICE_ARG_TYPE_STRING);
 
-  const auto probe_sweep_response = esphome::api::global_api_server->user_services_[15]->encode_list_service_response();
+  const auto probe_sweep_response = esphome::api::global_api_server->user_services_[16]->encode_list_service_response();
   EXPECT_EQ(probe_sweep_response.name.str(), "probe_sweep");
   EXPECT_EQ(probe_sweep_response.supports_response, esphome::api::enums::SUPPORTS_RESPONSE_NONE);
   ASSERT_EQ(probe_sweep_response.args.size(), 4u);
@@ -941,7 +992,7 @@ TEST(HubManagement, RegisteredRenameActionExecutesComponentHandler) {
   MockRadio radio;
   setup_component(component, radio);
   component.register_management_actions_();
-  ASSERT_EQ(api_server.user_services_.size(), 14u);
+  ASSERT_EQ(api_server.user_services_.size(), 15u);
 
   radio.queue_rx(frame_to_packet(make_set_name_response(component.node_id_)));
   radio.queue_rx(frame_to_packet(make_get_name_response(component.node_id_, "Patio Awning")));
@@ -1934,7 +1985,7 @@ TEST(HubManagement, ScanPairedDevicesZeroArgDispatchExecutes) {
   MockRadio radio;
   setup_component(component, radio);
   component.register_management_actions_();
-  ASSERT_EQ(api_server.user_services_.size(), 14u);
+  ASSERT_EQ(api_server.user_services_.size(), 15u);
 
   const auto response = api_server.user_services_[4]->encode_list_service_response();
   EXPECT_EQ(response.name.str(), "scan_paired_devices");
@@ -2002,7 +2053,7 @@ TEST(HubManagement, OneWaySetPositionActionIsRegisteredWithBothArguments) {
   MockRadio radio;
   setup_component(component, radio);
   component.register_management_actions_();
-  ASSERT_EQ(api_server.user_services_.size(), 14u);
+  ASSERT_EQ(api_server.user_services_.size(), 15u);
 
   const auto response = api_server.user_services_[5]->encode_list_service_response();
   EXPECT_EQ(response.name.str(), "oneway_set_position");

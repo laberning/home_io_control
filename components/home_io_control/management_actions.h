@@ -52,6 +52,7 @@ inline constexpr const char *MANAGEMENT_ACTION_RENAME_DEVICE = "rename_device";
 inline constexpr const char *MANAGEMENT_ACTION_IDENTIFY_DEVICE = "identify_device";
 inline constexpr const char *MANAGEMENT_ACTION_IDENTIFY_DEVICE_FOR = "identify_device_for";
 inline constexpr const char *MANAGEMENT_ACTION_FORCE_OPEN_DEVICE = "force_open_device";
+inline constexpr const char *MANAGEMENT_ACTION_OPEN_IN_RAIN_DEVICE = "open_in_rain_device";
 inline constexpr const char *MANAGEMENT_ACTION_SCAN_PAIRED_DEVICES = "scan_paired_devices";
 inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_POSITION = "oneway_set_position";
 inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_REMOVE_CONTROLLER = "oneway_remove_controller";
@@ -260,6 +261,21 @@ class ManagementActions {
   /// @param device_id Target device ID (hex string, case-insensitive).
   /// @return Structured result describing whether the command was queued.
   ManagementActionResult force_open_device(const std::string &device_id);
+
+  /// @brief Open a window with a rain sensor in rain the way its own remote does (ADR 0154).
+  ///
+  /// Safety-sensitive: it asks the window to lift its rain protection for RAIN_OVERRIDE_DURATION_S seconds and moves it
+  /// to RAIN_OVERRIDE_OPEN_POSITION_PERCENT, the two commands of a VELUX KLR 200 remote after the user confirmed its
+  /// rain warning, with the remote's own values and no argument for either. Only a device with
+  /// device_feature::RAIN_OVERRIDE takes it; any other device is refused here and nothing is queued. Queues
+  /// CoverCommand::RAIN_OVERRIDE_OPEN onto the hub's normal cover-command dispatch (IOHomeControlComponent::
+  /// queue_device_command()), which sends the two exchanges and reads the status afterwards; the result therefore only
+  /// confirms that the command was queued, `verified` is always false.
+  /// \todo Experimental: a window taking the commands from the hub, and closing again by itself after the time, is not
+  ///       confirmed with a capture (issue #272).
+  /// @param device_id Target device ID (hex string, case-insensitive).
+  /// @return Structured result describing whether the command was queued.
+  ManagementActionResult open_in_rain_device(const std::string &device_id);
 
   /// @brief Queue a 1W position for a controller identity.
   ///

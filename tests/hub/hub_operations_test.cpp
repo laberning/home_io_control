@@ -295,6 +295,122 @@ TEST(HubOperations, GarageOpenerForceOpenUsesMainParameterAtForcePriority) {
 }
 
 // ========================================================================================
+// Rain override (device_feature::RAIN_OVERRIDE, ADR 0154)
+// ========================================================================================
+
+namespace {
+
+void queue_reply(MockRadio &radio, const IoFrame &reply) {
+  uint8_t raw[64];
+  const uint8_t raw_len = serialize(reply, raw, sizeof(raw));
+  RadioRxPacket pkt{};
+  pkt.len = raw_len;
+  memcpy(pkt.data, raw, raw_len);
+  pkt.freq_hz = FREQ_CH2;
+  radio.queue_rx(pkt);
+}
+
+/// A VELUX window with an integrated rain sensor (type 4, subtype 1), the kind that takes the rain override.
+void make_rain_window(TestableComponent &comp, MockRadio &radio) {
+  setup_cover_component(comp, radio);
+  test::set_kind(*comp.get_device("ABC123"), DeviceType::WINDOW_OPENER, 1);
+}
+
+/// The data bytes of the @p index-th frame the hub sent.
+std::vector<uint8_t> sent_payload(const MockRadio &radio, size_t index) {
+  const auto &frame = radio.get_sent_data().at(index);
+  return {frame.begin() + WIRE_DATA_OFFSET, frame.end()};
+}
+
+const std::vector<uint8_t> RAIN_OVERRIDE_FRAME{0x01, 0x63, 0xD4, 0x00, 0x00, 0x80, 0x03, 0x84};
+const std::vector<uint8_t> RAIN_OVERRIDE_OPEN_FRAME{0x01, 0x63, 0x64, 0x00, 0x00, 0x00};
+
+}  // namespace
+
+TEST(HubOperations, RainOverrideSendsTheRemotesTwoFramesWhenTheWindowAcknowledgesTheFirst) {
+  TestableComponent comp;
+  MockRadio radio;
+  make_rain_window(comp, radio);
+  queue_reply(radio, build_status_response(comp.node_id_));
+  queue_reply(radio, build_status_response(comp.node_id_));
+
+  EXPECT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN));
+
+  ASSERT_EQ(radio.get_sent_data().size(), 2u);
+  EXPECT_EQ(sent_payload(radio, 0), RAIN_OVERRIDE_FRAME);
+  EXPECT_EQ(sent_payload(radio, 1), RAIN_OVERRIDE_OPEN_FRAME);
+}
+
+TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowRefusesTheFirstFrame) {
+  TestableComponent comp;
+  MockRadio radio;
+  make_rain_window(comp, radio);
+  queue_reply(radio, build_error_response(comp.node_id_, RESULT_PARAMETER_LIMITATION_ADJUSTMENT));
+  queue_reply(radio, build_status_response(comp.node_id_));
+
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN));
+
+  ASSERT_EQ(radio.get_sent_data().size(), 1u) << "the move is never sent after a refusal";
+  EXPECT_EQ(sent_payload(radio, 0), RAIN_OVERRIDE_FRAME);
+}
+
+TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowDoesNotAnswerTheFirstFrame) {
+  TestableComponent comp;
+  MockRadio radio;
+  make_rain_window(comp, radio);  // no reply queued
+
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN));
+
+  ASSERT_FALSE(radio.get_sent_data().empty());
+  for (size_t i = 0; i < radio.get_sent_data().size(); i++)
+    EXPECT_EQ(sent_payload(radio, i), RAIN_OVERRIDE_FRAME) << "only the override frame goes out, try " << i;
+}
+
+TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowChallengesTheFirstFrameButNeverClosesIt) {
+  // A challenge that is never closed counts as accepted for an ordinary command, but it does not say the window took
+  // the override: it may never have heard the hub's answer, and a move then would only meet its rain limit.
+  TestableComponent comp;
+  MockRadio radio;
+  make_rain_window(comp, radio);
+  const IoDevice *dev = comp.get_device("ABC123");
+  ASSERT_NE(dev, nullptr);
+  queue_reply(radio, build_challenge_request(dev->node_id, comp.node_id_));  // authenticated, never closed
+
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN));
+
+  ASSERT_FALSE(radio.get_sent_data().empty());
+  EXPECT_EQ(sent_payload(radio, 0), RAIN_OVERRIDE_FRAME);
+  for (size_t i = 0; i < radio.get_sent_data().size(); i++)
+    EXPECT_NE(sent_payload(radio, i), RAIN_OVERRIDE_OPEN_FRAME) << "no move after an unconfirmed override, frame " << i;
+}
+
+TEST(HubOperations, RainOverrideFailsWhenTheWindowRefusesTheMove) {
+  TestableComponent comp;
+  MockRadio radio;
+  make_rain_window(comp, radio);
+  queue_reply(radio, build_status_response(comp.node_id_));
+  queue_reply(radio, build_error_response(comp.node_id_, RESULT_PARAMETER_LIMITATION_ADJUSTMENT));
+
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN));
+
+  ASSERT_EQ(radio.get_sent_data().size(), 2u);
+  EXPECT_EQ(sent_payload(radio, 1), RAIN_OVERRIDE_OPEN_FRAME);
+}
+
+TEST(HubOperations, RainOverrideIsRefusedWithoutTransmittingForADeviceWithoutTheCapability) {
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);  // a roller shutter
+  queue_reply(radio, build_status_response(comp.node_id_));
+
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN));
+  test::set_kind(*comp.get_device("ABC123"), DeviceType::WINDOW_OPENER, 0);  // a window without a rain sensor
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN));
+
+  EXPECT_TRUE(radio.get_sent_data().empty());
+}
+
+// ========================================================================================
 // Capability bits decide the frame shape (device_feature::EXTENDED_POSITION_FRAME)
 // ========================================================================================
 

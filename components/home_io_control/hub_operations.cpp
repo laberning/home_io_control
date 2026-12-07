@@ -47,6 +47,12 @@ bool accepts_named_position(const IoDevice &d, const NamedPosition *named) {
          (named == nullptr || device_accepts_main_parameter(d.features, named->main_parameter));
 }
 
+/// A cover whose kind may take the rain-override open of its remote (device_feature::RAIN_OVERRIDE).
+bool accepts_rain_override(const IoDevice &d) {
+  return detail::known_device_matches_entity_class(d, DeviceCapabilityClass::COVER) &&
+         has_feature(d.features, device_feature::RAIN_OVERRIDE);
+}
+
 /// A cover whose kind has the favorite position.
 bool accepts_a_favorite_position(const IoDevice &d) {
   const NamedPosition *favorite = find_named_position(CoverCommand::FAVORITE);
@@ -474,6 +480,8 @@ bool IOHomeControlComponent::set_device_position_(const std::string &device_id, 
 }
 
 bool IOHomeControlComponent::execute_device_command_(const std::string &device_id, CoverCommand cmd) {
+  if (cmd == CoverCommand::RAIN_OVERRIDE_OPEN)
+    return this->open_in_rain_(device_id);
   // A named position (favourite, ventilation) goes out only to a device whose features include its
   // bit; a motor without it would answer PARAMETER_UNKNOWN (issue #163), so the command is refused
   // here, through the same rejection and rollback path as a position.
@@ -501,6 +509,34 @@ bool IOHomeControlComponent::execute_device_command_(const std::string &device_i
                                                    /*force_open_priority=*/true);
       });
   return answer.accepted();
+}
+
+bool IOHomeControlComponent::open_in_rain_(const std::string &device_id) {
+  static constexpr const char *REQUIRED = "window with rain override";
+  // The first frame allows an opening and moves nothing, so it takes no moving evidence; try_execute_operation_()
+  // refuses a device without the capability before anything is sent.
+  const CommandAnswer allowed = this->try_execute_operation_(
+      device_id, {"rain override: allow opening", false}, accepts_rain_override, REQUIRED,
+      [this](IoFrame &request, const IoDevice &d) {
+        return create_execute_rain_override(request, this->node_id_, d.node_id, d.low_power);
+      });
+  // Only a reply that closed the exchange says the window took the override. A challenge that was never closed
+  // may mean the window never heard the answer, and a move sent then would only meet its rain limit.
+  if (allowed.kind != CommandAnswer::Kind::TAKEN) {
+    if (allowed.kind != CommandAnswer::Kind::NOT_STARTED) {
+      ESP_LOGW(detail::TAG, "Device %s: the window did not acknowledge the rain override (result code %u); not opening",
+               device_id.c_str(), allowed.result_code);
+    }
+    return false;
+  }
+  // The remote's own form: the plain 6-byte position EXECUTE, whatever travel speed the cover is set to.
+  const CommandAnswer opened = this->run_execute_operation_(
+      device_id, {"rain override: open", false}, accepts_rain_override, REQUIRED,
+      [this](IoFrame &request, const IoDevice &d) {
+        return create_execute_main_parameter(request, this->node_id_, d.node_id, d.low_power,
+                                             RAIN_OVERRIDE_OPEN_POSITION_PERCENT);
+      });
+  return opened.accepted();
 }
 
 bool IOHomeControlComponent::set_device_position_automatic_(const std::string &device_id, uint8_t position) {

@@ -275,6 +275,10 @@ void ManagementActions::build_table_() {
        {"device_id"},
        false,  // a real user feature, gated by documentation not by diagnostic_probes:
        [this](const ManagementArgs &a) { return this->clear_favorite_position(a[0]); }},
+      {MANAGEMENT_ACTION_OPEN_IN_RAIN_DEVICE,
+       {"device_id"},
+       false,
+       [this](const ManagementArgs &a) { return this->open_in_rain_device(a[0]); }},
       {MANAGEMENT_ACTION_PROBE_DEVICE,
        {"device_id", "probe", "index"},
        true,
@@ -551,6 +555,30 @@ ManagementActionResult ManagementActions::force_open_device(const std::string &d
   result.success = true;
   result.message =
       "force open queued at elevated priority; the device's own protection may still hold it back, see the cover state";
+  return result;
+}
+
+ManagementActionResult ManagementActions::open_in_rain_device(const std::string &device_id) {
+  ManagementActionResult result;
+  auto *dev = resolve_device_(MANAGEMENT_ACTION_OPEN_IN_RAIN_DEVICE, device_id, result);
+  if (dev == nullptr)
+    return result;
+
+  if (!has_feature(dev->features, device_feature::RAIN_OVERRIDE)) {
+    result.message = "device is not a window with a rain sensor that takes the rain override (a VELUX window with "
+                     "one needs io_device_type: window_opener and io_subtype: 1); nothing was sent";
+    return result;
+  }
+  if (!hub_.queue_device_command(result.device_id, CoverCommand::RAIN_OVERRIDE_OPEN)) {
+    result.message = "device does not accept cover commands";
+    return result;
+  }
+
+  result.success = true;
+  result.message = "open in rain queued: the window is asked to allow an opening for " +
+                   std::to_string(RAIN_OVERRIDE_DURATION_S) + " s and then moved to " +
+                   std::to_string(RAIN_OVERRIDE_OPEN_POSITION_PERCENT) +
+                   " %; the window may still refuse, see the cover state";
   return result;
 }
 

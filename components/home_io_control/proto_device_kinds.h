@@ -129,21 +129,25 @@ const char *device_capability_class_name(DeviceType type, uint8_t subtype);
 /// a cover device. Each maps to a specific wire encoding in the CMD_EXECUTE payload.
 /// Using this enum avoids conflating numeric positions (0–100) with command codes.
 enum class CoverCommand : uint8_t {
-  STOP = 0,        ///< Stop movement immediately.
-  FAVORITE = 1,    ///< Move to stored favorite/"My" position.
-  VENT = 2,        ///< Move to ventilation position (window-type devices).
-  FORCE_OPEN = 3,  ///< Move to fully open at elevated priority (confirmed on real hardware to
-                   ///< move an unlocked device correctly; it does not lift a VELUX window's rain
-                   ///< protection, and a wind lock is untested — see EXECUTE_ACEI_FORCE_OPEN in
-                   ///< proto_commands.cpp).
-  PARTIAL = 4,     ///< Move to the stored partial position (garage openers; issue #163).
-  PEDESTRIAN = 5,  ///< Move to the pedestrian position (gate openers); experimental.
-                   ///< \todo Confirm on a real gate opener that 0xD807 opens it to a pedestrian position.
+  STOP = 0,                ///< Stop movement immediately.
+  FAVORITE = 1,            ///< Move to stored favorite/"My" position.
+  VENT = 2,                ///< Move to ventilation position (window-type devices).
+  FORCE_OPEN = 3,          ///< Move to fully open at elevated priority (confirmed on real hardware to
+                           ///< move an unlocked device correctly; it does not lift a VELUX window's rain
+                           ///< protection, and a wind lock is untested — see EXECUTE_ACEI_FORCE_OPEN in
+                           ///< proto_commands.cpp).
+  PARTIAL = 4,             ///< Move to the stored partial position (garage openers; issue #163).
+  PEDESTRIAN = 5,          ///< Move to the pedestrian position (gate openers); experimental.
+                           ///< \todo Confirm on a real gate opener that 0xD807 opens it to a pedestrian position.
+  RAIN_OVERRIDE_OPEN = 6,  ///< Open a window with a rain sensor in rain the way its remote does: two EXECUTEs, the
+                           ///< second only after the first was acknowledged (device_feature::RAIN_OVERRIDE, ADR 0154).
+                           ///< Not a named position, and no 1W encoding.
+                           ///< \todo Experimental: confirm with a capture that a window takes it from the hub.
 };
 
 /// @brief Get a human-readable name for a CoverCommand.
 /// @param cmd The cover command to name.
-/// @return Null-terminated string such as "STOP", "FAVORITE", "VENT", "PARTIAL" or "PEDESTRIAN".
+/// @return Null-terminated string such as "STOP", "FAVORITE", "VENT", "PARTIAL", "PEDESTRIAN" or "RAIN_OVERRIDE_OPEN".
 const char *cover_command_name(CoverCommand cmd);
 
 }  // namespace home_io_control

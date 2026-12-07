@@ -104,6 +104,8 @@ const char *cover_command_name(CoverCommand cmd) {
       return "STOP";
     case CoverCommand::FORCE_OPEN:
       return "FORCE_OPEN";
+    case CoverCommand::RAIN_OVERRIDE_OPEN:
+      return "RAIN_OVERRIDE_OPEN";
     default: {
       const NamedPosition *named = find_named_position(cmd);
       return named != nullptr ? named->name : "UNKNOWN_COVER_CMD";

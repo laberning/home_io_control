@@ -480,6 +480,7 @@ FEATURES = (
     "HOT_WATER_TARGET_SHOWER_STEPS",
     "HOT_WATER_BOOST_FLAG",
     "HOT_WATER_AWAY_FLAG",
+    "RAIN_OVERRIDE",
 )
 
 # Python's mirror of the table of named device readings (proto_device_readings.cpp), by the enumerator name of
@@ -644,7 +645,7 @@ DEVICE_FEATURES = {
     "roller_shutter/2": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
     "vertical_exterior_awning": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
     "window_opener": frozenset({"LEVELS", "FAVORITE", "VENT", "EXTENDED_POSITION_FRAME"}),
-    "window_opener/1": frozenset({"LEVELS", "FAVORITE", "VENT", "EXTENDED_POSITION_FRAME"}),
+    "window_opener/1": frozenset({"LEVELS", "FAVORITE", "VENT", "EXTENDED_POSITION_FRAME", "RAIN_OVERRIDE"}),
     "garage_opener": frozenset({"MAIN_PARAMETER_ONLY", "LEVELS", "PARTIAL"}),
     "garage_opener/58": frozenset({"MAIN_PARAMETER_ONLY", "PARTIAL"}),
     "light/1": frozenset({"LEVELS"}),
@@ -1176,6 +1177,7 @@ MANAGEMENT_ACTIONS = {
     "set_position_automatic": (("device_id", "position"), False),
     "set_favorite_position": (("device_id", "position"), False),
     "clear_favorite_position": (("device_id",), False),
+    "open_in_rain_device": (("device_id",), False),
     "probe_device": (("device_id", "probe", "index"), True),
     "probe_sweep": (("device_id", "probe", "first_index", "last_index"), True),
 }

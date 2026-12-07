@@ -993,3 +993,22 @@ TEST(ProtoCommands, StopAtPriorityRefusesTheProtectionLevels) {
   ASSERT_EQ(frame.data_len, sizeof(expected));
   EXPECT_EQ(std::memcmp(frame.data, expected, sizeof(expected)), 0);
 }
+
+TEST(ProtoCommands, CreateExecuteRainOverrideCarriesFunctionalParameterNineWithNineHundredSeconds) {
+  // The data of the first frame a VELUX KLR 200 sends after the rain warning is confirmed (issue #272).
+  IoFrame frame{};
+  ASSERT_TRUE(create_execute_rain_override(frame, test::OWN_ID, test::DST_ID, false));
+  EXPECT_EQ(frame.cmd, CMD_EXECUTE);
+  const std::vector<uint8_t> expected{0x01, 0x63, 0xD4, 0x00, 0x00, 0x80, 0x03, 0x84};
+  EXPECT_EQ(std::vector<uint8_t>(frame.data, frame.data + frame.data_len), expected);
+  EXPECT_EQ(RAIN_OVERRIDE_DURATION_S, 900);
+}
+
+TEST(ProtoCommands, TheRainOverrideOpenIsThePlainSixByteMoveToFiftyPercent) {
+  // The data of the remote's second frame: the form a window moves with when no travel speed is chosen.
+  IoFrame frame{};
+  ASSERT_TRUE(
+      create_execute_main_parameter(frame, test::OWN_ID, test::DST_ID, false, RAIN_OVERRIDE_OPEN_POSITION_PERCENT));
+  const std::vector<uint8_t> expected{0x01, 0x63, 0x64, 0x00, 0x00, 0x00};
+  EXPECT_EQ(std::vector<uint8_t>(frame.data, frame.data + frame.data_len), expected);
+}
