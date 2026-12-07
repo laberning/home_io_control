@@ -11,7 +11,8 @@
 /// sensor), the occupancy-detection switch when the YAML asks for it on a kind with OCCUPANCY, the duration numbers
 /// when the YAML asks for them on a kind with RUN_TIMERS, the weather display's numbers and select when the YAML asks
 /// for them on a kind with WEATHER_DISPLAY, and the night light when the YAML asks for it on a kind with
-/// NIGHT_LIGHT. Every other entity that shows a heater reading (the window sensor,
+/// NIGHT_LIGHT. sensor.py builds the same setting switch, select and number for an Atlantic boiler's settings. Every
+/// other entity that shows a heater reading (the window sensor,
 /// the heating level, central-heating mode, occupancy, energy total, run timers) is a generic entity of
 /// platform_device_readings.h. They show readings the hub's poll already stores in IoDevice::reading_values and add no
 /// radio traffic of their own, except their writes and the read-backs that confirm them.
@@ -37,15 +38,16 @@
 namespace esphome {
 namespace home_io_control {
 
-/// @brief Switch for one on/off setting register of a heater.
+/// @brief Switch for one on/off setting of a heater or an Atlantic boiler.
 /// @ingroup hioc_platforms
 ///
 /// Used for the open-window detection (register 0x0106, created automatically on a heater with window
 /// companions) and the opt-in `occupancy_detection:` key (register 0x0101). It shows a reading
 /// (set_reading(), DeviceReading::OPEN_WINDOW_DETECTION or OCCUPANCY_DETECTION) and writes the
-/// register that reading is (reading_register()). A write queues a request for the register
+/// register that reading is (reading_register()), or a reading whose row says how it is written (ADR 0110, an Atlantic
+/// boiler's `hot_water:` and `hot_water_boost:` keys) through that row. A write queues a request
 /// (HubHeatingPort::queue_heater_write()) and returns at once; the hub sends it when the radio is free and reads the
-/// register back. The switch shows what the heater answered, so it has no state until the first read (the boot poll),
+/// value back. The switch shows what the heater answered, so it has no state until the first read (the boot poll),
 /// never shows a command the heater did not confirm, and shows a new one a moment after the command, once the heater
 /// has accepted it. A change made from the vendor app or on the heater shows at the next poll, or soon after the hub
 /// hears the vendor's controller write it. The generated switches restore nothing and the open-window one is disabled

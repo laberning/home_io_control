@@ -156,6 +156,11 @@ enum class DeviceReading : uint8_t {
   BOILER_HEATING_PERIOD,            ///< The period that an Atlantic boiler's zone heats in now (BoilerHeatingPeriod).
                                     ///< A named reading.
   BOILER_ERROR_CODE,                ///< The error code an Atlantic boiler reports, 0 while it reports none.
+  BOILER_HOT_WATER_MODE,            ///< The hot-water mode that an Atlantic boiler is set to (BoilerHotWaterMode). A
+                                    ///< named, writable setting.
+  BOILER_HOT_WATER,                 ///< 1 while an Atlantic boiler's hot water is on, 0 while it is off. A writable
+                                    ///< setting.
+  BOILER_HOT_WATER_BOOST,           ///< 1 while an Atlantic boiler's hot-water boost is on. A writable setting.
   COUNT,                            ///< Number of readings; not a reading.
 };
 
@@ -179,8 +184,19 @@ enum class BoilerHeatingPeriod : uint8_t {
   DEROGATION = 7,  ///< The zone heats to a temporary target, set on the room thermostat or in the vendor app.
 };
 
-/// The name that every other mode or period value of a boiler zone shows as. A select shows it and Home Assistant lists
-/// it as an option, but the hub never writes it: choosing it sends nothing.
+/// @brief The hot-water modes of an Atlantic boiler that the hub names and writes.
+/// @details The boiler's hot-water mode byte has further values (manual 0, peak and off-peak times 2, external
+///          scheduling 4, peak and off-peak scheduling 5). The hub does not write them, and they show as
+///          BOILER_HEATING_MODE_OTHER.
+enum class BoilerHotWaterMode : uint8_t {
+  COMFORT = 1,              ///< Heats hot water to the hot-water comfort target.
+  INTERNAL_SCHEDULING = 3,  ///< Follows the boiler's own weekly programme.
+  STOP = 6,                 ///< Hot water is not heated.
+  ECO = 7,                  ///< Heats hot water to the hot-water eco target.
+};
+
+/// The name that every other mode or period value of a boiler shows as. A select lists it as an option, but the hub
+/// never writes it: choosing it sends nothing.
 inline constexpr const char *BOILER_HEATING_MODE_OTHER = "other";
 
 static_assert(static_cast<size_t>(DeviceReading::COUNT) <= DeviceReadingValues::SLOTS,

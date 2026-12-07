@@ -330,6 +330,22 @@ TEST(PlatformHeaterSettingSwitch, QueuesTheWriteOfItsRegisterWithAReadBackAndSho
   EXPECT_TRUE(sw.get_state()) << "shown from the read-back";
 }
 
+TEST(PlatformHeaterSettingSwitch, ASettingWhoseRowSaysHowItIsWrittenIsWrittenThroughItsReading) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  TestableDetectionSwitch sw(DeviceReading::BOILER_HOT_WATER);
+  sw.set_parent(&hub);
+  sw.set_device_id("ABC123");
+  sw.setup();
+
+  sw.trigger_write(false);
+
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
+  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::BOILER_HOT_WATER);
+  EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, 0.0F);
+}
+
 TEST(PlatformHeaterSettingSwitch, ShowsWhatTheHeaterReportsNotWhatWasCommanded) {
   ClimateControlsHub hub;
   hub.add_heater();

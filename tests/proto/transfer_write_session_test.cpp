@@ -8,6 +8,8 @@
 #include "proto_frame.h"
 #include "transfer_write_session.h"
 
+#include "corpus_test_helpers.h"
+
 #include <gtest/gtest.h>
 
 #include <array>
@@ -64,6 +66,37 @@ TEST(TransferWriteSession, TheCapturedHeatingModeWriteReplaysFrameForFrame) {
   EXPECT_EQ(sent[1], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x01, 0x01}));
   EXPECT_EQ(sent[2], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x00}));
   EXPECT_TRUE(next(session).empty());
+  EXPECT_TRUE(session.done());
+  EXPECT_EQ(session.outcome(), TransferWriteOutcome::WRITTEN);
+}
+
+TEST(TransferWriteSession, AnOnOffEntryIsWrittenAsOneByteWithoutAMarker) {
+  TransferWriteSession session(TRANSFER_WRITE_BOILER_HOT_WATER, 0.0F);
+  const auto sent = run_accepted(session);
+  ASSERT_EQ(sent.size(), 3u);
+  EXPECT_EQ(sent[0],
+            (std::vector<uint8_t>{CMD_TRANSFER_WRITE_OPEN, 0x01, 0x0C, 0x00, 0x10, 0x01, 0x01, 0xDD, 0x00, 0x01}));
+  EXPECT_EQ(sent[1], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x01, 0x00}));
+  TransferWriteSession boost(TRANSFER_WRITE_BOILER_HOT_WATER_BOOST, 2.0F);
+  EXPECT_TRUE(next(boost).empty()) << "a flag is 0 or 1";
+}
+
+TEST(TransferWriteSession, TheCapturedHotWaterOffWriteReplaysFrameForFrame) {
+  // Issue #281: the write is the first six frames of the capture, the reads of what it changed follow.
+  const corpus::CorpusCapture *capture = corpus_test::capture_by_id("atlantic_naia_exchange_write_hot_water_sx1276");
+  ASSERT_NE(capture, nullptr);
+  TransferWriteSession session(TRANSFER_WRITE_BOILER_HOT_WATER, 0.0F);
+  for (size_t i = 0; i < 6; i++) {
+    SCOPED_TRACE(i);
+    const IoFrame parsed = corpus_test::parse_capture_frame(capture->frames[i]);
+    if (capture->frames[i].tx) {
+      std::vector<uint8_t> captured = {parsed.cmd};
+      captured.insert(captured.end(), parsed.data, parsed.data + parsed.data_len);
+      EXPECT_EQ(next(session), captured);
+    } else {
+      session.on_answer(&parsed);
+    }
+  }
   EXPECT_TRUE(session.done());
   EXPECT_EQ(session.outcome(), TransferWriteOutcome::WRITTEN);
 }
@@ -179,7 +212,10 @@ TEST(TransferWriteBuilders, OnlyAnEntryOfTheTableBuildsAndEveryOtherOffsetOfTheB
                                    .offset = offset,
                                    .length = 1,
                                    .form = TRANSFER_WRITE_BOILER_HEATING_MODE.form};
-    EXPECT_EQ(create_transfer_write_open(f, OWN, DEVICE, probe, false), listed && offset == 0x002F) << offset;
+    // The hot-water mode takes the heating mode's form, so the probe is its entry too.
+    EXPECT_EQ(create_transfer_write_open(f, OWN, DEVICE, probe, false),
+              listed && (offset == 0x002F || offset == 0x005C))
+        << offset;
   }
 }
 

@@ -552,6 +552,29 @@ TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerHeatingPeriodAndErrorCodeR
   EXPECT_EQ(decode_with_row(DeviceReading::BOILER_ERROR_CODE, error), 0.0F);
 }
 
+TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerHotWaterSettingsReads) {
+  // Issue #281: the hot-water mode, hot water on or off and the boost, eight frames each.
+  constexpr const char *ID = "atlantic_naia_probe_read_object_hot_water_settings_sx1276";
+  const std::vector<uint8_t> mode = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x005C, 0, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HOT_WATER_MODE, mode), 3.0F);
+  const std::vector<uint8_t> on = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x01DD, 8, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HOT_WATER, on), 1.0F);
+  const std::vector<uint8_t> boost = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x013D, 16, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HOT_WATER_BOOST, boost), 0.0F);
+}
+
+TEST(TransferSession, ReplaysTheReadsAfterTheCapturedHotWaterOffWrite) {
+  // Issue #281: after the six frames of the write, the written entry answers one byte, then the hub reads what the
+  // write changed and the entry again.
+  constexpr const char *ID = "atlantic_naia_exchange_write_hot_water_sx1276";
+  EXPECT_EQ(replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x01DD, 6, 8), (std::vector<uint8_t>{0x40}));
+  EXPECT_EQ(replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x0104, 14, 8), (std::vector<uint8_t>{0x80, 0x00}));
+  const std::vector<uint8_t> mode = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x005C, 22, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HOT_WATER_MODE, mode), 6.0F);
+  const std::vector<uint8_t> off = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x01DD, 30, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HOT_WATER, off), 0.0F);
+}
+
 TEST(TransferSession, RefusesOffsetsThatBelongOnlyToAnotherRecipeWithTheSameOpens) {
   // The heat pump, boiler temperature and boiler gas-counter rows share TRANSFER_ATLANTIC_STEPS, so
   // create_transfer_open() takes any row's offsets.

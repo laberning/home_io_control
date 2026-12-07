@@ -497,10 +497,16 @@ TEST(DeviceFeaturesSync, EveryRowIsNamedAfterItsEnumeratorAndTheMirrorKeepsTheRu
     }
 
     if (!entity.empty() && entity.front() == "switch") {
-      // A switch writes the setting: its register must be one a write may reach.
-      const auto *source = std::get_if<RegisterSource>(&row.source);
-      ASSERT_NE(source, nullptr) << name << ": a switch needs a register";
-      EXPECT_TRUE(device_register_is_writable(source->fn)) << name;
+      // A switch writes the setting: a register a write may reach, or a data-object entry of the write table.
+      if (const auto *source = std::get_if<RegisterSource>(&row.source); source != nullptr) {
+        EXPECT_TRUE(device_register_is_writable(source->fn)) << name;
+      } else {
+        ASSERT_TRUE(std::holds_alternative<DataObjectSource>(row.source)) << name << ": a switch needs a write";
+        ASSERT_TRUE(row.write.has_value()) << name;
+        const auto *entry = std::get_if<TransferEntryWrite>(&row.write->target);
+        ASSERT_NE(entry, nullptr) << name;
+        EXPECT_EQ(entry->entry.form.codec, ValueCodec::BINARY) << name << ": a switch writes 0 or 1";
+      }
     }
     if (keyed && test::quoted_strings_of(field_text(entry, "platform")) == std::vector<std::string>{"climate"}) {
       // A key the climate entity takes is read when the YAML asks for it, or arrives with a status reply or is derived
@@ -610,7 +616,8 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
   }
   EXPECT_EQ(numbers, 8u) << "a towel dryer's two durations and its forecast's two temperatures, and an Atlantic "
                             "boiler's four targets";
-  EXPECT_EQ(selects, 2u) << "the icon of a towel dryer's weather display and the heating mode of an Atlantic boiler";
+  EXPECT_EQ(selects, 3u) << "the icon of a towel dryer's weather display and the heating and hot-water modes of an "
+                            "Atlantic boiler";
 }
 
 TEST(DeviceFeaturesSync, TheFiveMinuteFloorOfADataObjectReadIsTheSameInBothLanguages) {

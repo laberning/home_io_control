@@ -52,6 +52,8 @@ const char *battery_state_value_name(uint8_t value);
 const char *boiler_heating_mode_name(uint8_t value);
 std::optional<uint8_t> boiler_heating_mode_code(std::string_view name);
 const char *boiler_heating_period_name(uint8_t value);
+const char *boiler_hot_water_mode_name(uint8_t value);
+std::optional<uint8_t> boiler_hot_water_mode_code(std::string_view name);
 
 /// The readings a boiler's heating-mode write changes: the period it heats in and the target of that period.
 constexpr DeviceReading BOILER_MODE_WRITE_CHANGES[] = {DeviceReading::BOILER_HEATING_TARGET,
@@ -59,6 +61,14 @@ constexpr DeviceReading BOILER_MODE_WRITE_CHANGES[] = {DeviceReading::BOILER_HEA
 
 /// The readings a write of one of a boiler's hot-water targets changes: the target in force follows them.
 constexpr DeviceReading BOILER_HOT_WATER_WRITE_CHANGES[] = {DeviceReading::BOILER_HOT_WATER_TARGET};
+
+/// The readings a write of a boiler's hot-water mode changes: the target in force, and hot water goes off in stop.
+constexpr DeviceReading BOILER_HOT_WATER_MODE_WRITE_CHANGES[] = {DeviceReading::BOILER_HOT_WATER_TARGET,
+                                                                 DeviceReading::BOILER_HOT_WATER};
+
+/// The readings a write of a boiler's hot water on or off changes: off is the mode stop, and on brings the mode back.
+constexpr DeviceReading BOILER_HOT_WATER_ON_OFF_WRITE_CHANGES[] = {DeviceReading::BOILER_HOT_WATER_TARGET,
+                                                                   DeviceReading::BOILER_HOT_WATER_MODE};
 
 /// The readings a water heater's mode write changes (ValueWrite::changes): the heater chooses its own target in
 /// automatic mode and holds its manual one otherwise, so the target is read right after the mode is written.
@@ -707,6 +717,50 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::DROP},
+    // The boiler's hot-water settings: its mode (`80 03` is internal scheduling), whether hot water is on (`80 01`) and
+    // its boost (`80 00` is off). The corpus holds their reads
+    // (`atlantic_naia_probe_read_object_hot_water_settings_sx1276`) and a write of hot water off
+    // (`atlantic_naia_exchange_write_hot_water_sx1276`).
+    {.name = "boiler_hot_water_mode",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x005C,
+                                .first = 0,
+                                .length = 2,
+                                .codec = ValueCodec::MARKED_BYTE,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_HOT_WATER_MODE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .value_name = boiler_hot_water_mode_name,
+     .value_for_name = boiler_hot_water_mode_code,
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HOT_WATER_MODE},
+                         .changes = BOILER_HOT_WATER_MODE_WRITE_CHANGES}},
+    {.name = "boiler_hot_water",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x01DD,
+                                .first = 0,
+                                .length = 2,
+                                .codec = ValueCodec::MARKED_BINARY,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_HOT_WATER,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HOT_WATER},
+                         .changes = BOILER_HOT_WATER_ON_OFF_WRITE_CHANGES}},
+    {.name = "boiler_hot_water_boost",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x013D,
+                                .first = 0,
+                                .length = 2,
+                                .codec = ValueCodec::MARKED_BINARY,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_HOT_WATER_BOOST,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HOT_WATER_BOOST}}},
 };
 
 /// The rows every lookup walks: DEVICE_READINGS, or the rows of a ScopedReadingTable.
@@ -802,6 +856,35 @@ const char *boiler_heating_period_name(uint8_t value) {
   return BOILER_HEATING_MODE_OTHER;
 }
 
+/// @brief The name of each hot-water mode that the hub offers. Any other value reads as BOILER_HEATING_MODE_OTHER.
+const char *boiler_hot_water_mode_name(uint8_t value) {
+  switch (static_cast<BoilerHotWaterMode>(value)) {
+    case BoilerHotWaterMode::COMFORT:
+      return "comfort";
+    case BoilerHotWaterMode::ECO:
+      return "eco";
+    case BoilerHotWaterMode::INTERNAL_SCHEDULING:
+      return "scheduling";
+    case BoilerHotWaterMode::STOP:
+      return "stop";
+  }
+  return BOILER_HEATING_MODE_OTHER;
+}
+
+/// @brief The hot-water mode that a name writes: the inverse of boiler_hot_water_mode_name() for the four modes that
+///        the hub offers. BOILER_HEATING_MODE_OTHER writes nothing.
+std::optional<uint8_t> boiler_hot_water_mode_code(std::string_view name) {
+  for (const BoilerHotWaterMode mode : {BoilerHotWaterMode::COMFORT, BoilerHotWaterMode::ECO,
+                                        BoilerHotWaterMode::INTERNAL_SCHEDULING, BoilerHotWaterMode::STOP}) {
+    if (name == boiler_hot_water_mode_name(static_cast<uint8_t>(mode)))
+      return static_cast<uint8_t>(mode);
+  }
+  return std::nullopt;
+}
+
+static_assert(static_cast<uint16_t>(BoilerHotWaterMode::ECO) == BOILER_HOT_WATER_MODE_MAX,
+              "the write entry of the hot-water mode takes every value up to the highest mode");
+
 static_assert(static_cast<uint16_t>(BoilerHeatingMode::STOP) == BOILER_HEATING_MODE_MAX,
               "the write entry of the heating mode takes every value up to the highest mode");
 
@@ -856,7 +939,8 @@ ReadingValueKind reading_value_kind(const DeviceReadingRow &row) {
   if (row.value_name != nullptr)
     return ReadingValueKind::NAMED;
   const ValueCodec codec = reading_codec(row);
-  return codec == ValueCodec::BINARY || codec == ValueCodec::ANY_NONZERO || codec == ValueCodec::FLAG_FIRST_OF_PAIR
+  return codec == ValueCodec::BINARY || codec == ValueCodec::ANY_NONZERO || codec == ValueCodec::FLAG_FIRST_OF_PAIR ||
+                 codec == ValueCodec::MARKED_BINARY
              ? ReadingValueKind::FLAG
              : ReadingValueKind::NUMBER;
 }

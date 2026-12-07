@@ -431,10 +431,11 @@ static constexpr uint16_t TRANSFER_ATLANTIC_OFFSETS[] = {
     0x0189, 0x019B, 0x019F, 0x01A6, 0x01BB, 0x01CC, 0x01DD, 0x02D8, 0x02DA, 0x02DD, 0x03C2};
 
 /// @brief The offsets that an Atlantic boiler's readings are read from, ascending.
-/// The three set values of a zone (the heating mode 0x002F and the comfort and eco targets 0x0089 and 0x009A) and the
-/// two hot-water targets (0x0101 comfort, 0x0102 eco) are the entries the hub also writes (TRANSFER_WRITE_ENTRIES).
-static constexpr uint16_t TRANSFER_BOILER_OFFSETS[] = {0x002F, 0x0063, 0x0089, 0x009A, 0x00F1,
-                                                       0x0101, 0x0102, 0x0104, 0x018A, 0x02DA};
+/// The three set values of a zone (the heating mode 0x002F and the comfort and eco targets 0x0089 and 0x009A), the two
+/// hot-water targets (0x0101 comfort, 0x0102 eco), the hot-water mode 0x005C, the boost 0x013D and hot water on or off
+/// 0x01DD are the entries the hub also writes (TRANSFER_WRITE_ENTRIES).
+static constexpr uint16_t TRANSFER_BOILER_OFFSETS[] = {0x002F, 0x005C, 0x0063, 0x0089, 0x009A, 0x00F1, 0x0101,
+                                                       0x0102, 0x0104, 0x013D, 0x018A, 0x01DD, 0x02DA};
 
 /// @brief The offsets that an Atlantic boiler's gas consumption counters are read from, ascending.
 static constexpr uint16_t TRANSFER_BOILER_ENERGY_OFFSETS[] = {0x0022, 0x0024, 0x0026};
@@ -564,6 +565,8 @@ static constexpr float BOILER_HOT_WATER_TARGET_MAX_C = 65.0F;
 /// Highest heating mode a boiler zone takes: 7, stop. 1 comfort, 2 eco and 3 internal scheduling were written and read
 /// back from the hub (issue #281); the mode row names the four values it offers.
 static constexpr uint16_t BOILER_HEATING_MODE_MAX = 7;
+/// Highest hot-water mode that a boiler takes: 7, eco. The mode row names the four values it offers.
+static constexpr uint16_t BOILER_HOT_WATER_MODE_MAX = 7;
 
 /// The entries of an Atlantic boiler (node type 0x16, subtype 2) that the hub writes, one named row each.
 /// Every entry was written from the hub and read back on one Atlantic Naia (issue #281).
@@ -607,18 +610,41 @@ static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_ECO_TARGET =
              .max_value = VALUE_BYTE_MAX,
              .write_range = ValueRange{BOILER_HOT_WATER_TARGET_MIN_C, BOILER_HOT_WATER_TARGET_MAX_C}},
     .read_back_twice = true};
+static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_MODE = {
+    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
+    .offset = 0x005C,
+    .length = 1,
+    .form = {.codec = ValueCodec::BOUNDED_BYTE,
+             .max_value = BOILER_HOT_WATER_MODE_MAX,
+             .write_range = ValueRange{1.0F, static_cast<float>(BOILER_HOT_WATER_MODE_MAX)}},
+    .read_back_twice = true};
+static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER = {
+    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
+    .offset = 0x01DD,
+    .length = 1,
+    .form = {.codec = ValueCodec::BINARY},
+    .read_back_twice = true};
+static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_BOOST = {
+    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
+    .offset = 0x013D,
+    .length = 1,
+    .form = {.codec = ValueCodec::BINARY},
+    .read_back_twice = true};
 /// @}
 
 /// @brief Every entry the hub may write: the write allowlist (ADR 0152), separate from the read recipes.
 ///
 /// create_transfer_write_open() and create_transfer_write_block() build a request only for an entry equal to a row of
 /// this table. Append a row and its write side; nothing else changes.
-static constexpr std::array<TransferWriteEntry, 5> TRANSFER_WRITE_ENTRIES = {{
+static constexpr std::array<TransferWriteEntry, 8> TRANSFER_WRITE_ENTRIES = {{
     TRANSFER_WRITE_BOILER_HEATING_MODE,
     TRANSFER_WRITE_BOILER_COMFORT_TARGET,
     TRANSFER_WRITE_BOILER_ECO_TARGET,
     TRANSFER_WRITE_BOILER_HOT_WATER_COMFORT_TARGET,
     TRANSFER_WRITE_BOILER_HOT_WATER_ECO_TARGET,
+    TRANSFER_WRITE_BOILER_HOT_WATER_MODE,
+    TRANSFER_WRITE_BOILER_HOT_WATER,
+    TRANSFER_WRITE_BOILER_HOT_WATER_BOOST,
 }};
 
 // Device info commands

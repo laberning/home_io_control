@@ -152,6 +152,43 @@ TEST(DeviceReadings, ABoilerReportsTheHeatingPeriodOfItsZoneByNameAndItsErrorCod
     EXPECT_TRUE(transfer_recipe_allows_offset(TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_BOILER], offset)) << offset;
 }
 
+TEST(DeviceReadings, ABoilersHotWaterSettingsReadTheirMarkedBytesAndAreWrittenAsTheirEntries) {
+  const DeviceReadingRow &mode = *find_device_reading(DeviceReading::BOILER_HOT_WATER_MODE);
+  EXPECT_EQ(decode_data_object_reading(std::get<DataObjectSource>(mode.source), std::vector<uint8_t>{0x80, 0x03}),
+            3.0F);
+  EXPECT_EQ(reading_value_kind(mode), ReadingValueKind::NAMED);
+  const std::pair<uint8_t, const char *> names[] = {{1, "comfort"}, {3, "scheduling"}, {6, "stop"}, {7, "eco"}};
+  for (const auto &[code, name] : names) {
+    EXPECT_STREQ(mode.value_name(code), name);
+    EXPECT_EQ(mode.value_for_name(name), code) << name;
+  }
+  for (const uint8_t unnamed : {0, 2, 4, 5})
+    EXPECT_STREQ(mode.value_name(unnamed), "other") << int{unnamed};
+  EXPECT_EQ(plan_value_write(IoDevice{}, mode, 2.0F).refusal, ValueWriteRefusal::UNNAMED);
+  const ValueWritePlan stop = plan_value_write(IoDevice{}, mode, 6.0F);
+  ASSERT_EQ(stop.refusal, ValueWriteRefusal::NONE);
+  ASSERT_TRUE(stop.transfer_entry.has_value());
+  EXPECT_EQ(stop.transfer_entry->offset, 0x005C);
+  for (const DeviceReading flag : {DeviceReading::BOILER_HOT_WATER, DeviceReading::BOILER_HOT_WATER_BOOST}) {
+    const DeviceReadingRow &row = *find_device_reading(flag);
+    const auto &source = std::get<DataObjectSource>(row.source);
+    EXPECT_EQ(reading_value_kind(row), ReadingValueKind::FLAG) << row.name;
+    EXPECT_EQ(decode_data_object_reading(source, std::vector<uint8_t>{0x80, 0x01}), 1.0F) << row.name;
+    EXPECT_EQ(decode_data_object_reading(source, std::vector<uint8_t>{0x40}), std::nullopt) << row.name;
+    const ValueWritePlan off = plan_value_write(IoDevice{}, row, 0.0F);
+    ASSERT_EQ(off.refusal, ValueWriteRefusal::NONE) << row.name;
+    ASSERT_TRUE(off.transfer_entry.has_value()) << row.name;
+    EXPECT_EQ(off.transfer_entry->offset, source.offset) << row.name;
+  }
+  // Hot water off is the mode stop, so a write of either reads the other back.
+  const auto reads_back = [](DeviceReading written, DeviceReading changed) {
+    const auto &changes = find_device_reading(written)->write->changes;
+    return std::ranges::find(changes, changed) != changes.end();
+  };
+  EXPECT_TRUE(reads_back(DeviceReading::BOILER_HOT_WATER, DeviceReading::BOILER_HOT_WATER_MODE));
+  EXPECT_TRUE(reads_back(DeviceReading::BOILER_HOT_WATER_MODE, DeviceReading::BOILER_HOT_WATER));
+}
+
 TEST(DeviceReadings, AnAnyNonZeroSliceTheDataCutsOffIsNoValue) {
   // The any-non-zero form would decode the one byte that is there as a value; a cut-off slice is not read at all.
   constexpr DataObjectSource TWO_BYTE_FLAG{
@@ -618,6 +655,7 @@ TEST(DeviceReadings, AReadingsValueKindFollowsItsCodecOrNames) {
     const auto *parameter = std::get_if<StatusFunctionalParameterSource>(&row.source);
     const auto *main = std::get_if<StatusMainParameterSource>(&row.source);
     const auto *derived = std::get_if<DerivedSource>(&row.source);
+    const auto *object = std::get_if<DataObjectSource>(&row.source);
     // A flag is a register read as a flag, a part of a register read as one, a field of a status parameter, a main
     // parameter that equals a value, a derived reading that says so, or the answer to a limitation read (the rain
     // flag).
@@ -629,6 +667,7 @@ TEST(DeviceReadings, AReadingsValueKindFollowsItsCodecOrNames) {
                       (parameter != nullptr && parameter->form == StatusParameterForm::FIELD_EQUALS) ||
                       (main != nullptr && main->form == StatusValueForm::EQUALS) ||
                       (derived != nullptr && derived->codec == ValueCodec::BINARY) ||
+                      (object != nullptr && object->codec == ValueCodec::MARKED_BINARY) ||
                       std::holds_alternative<LimitationSource>(row.source);
     EXPECT_EQ(reading_value_kind(row), flag ? ReadingValueKind::FLAG : ReadingValueKind::NUMBER) << row.name;
   }
@@ -668,11 +707,13 @@ TEST(DeviceReadings, OnlyTheHeatingLevelTheWaterHeaterModeTheBatteryStateAndTheW
               row.reading == DeviceReading::HEATING_LEVEL || row.reading == DeviceReading::HOT_WATER_MODE ||
                   row.reading == DeviceReading::BATTERY_STATE || row.reading == DeviceReading::WEATHER_CONDITION ||
                   row.reading == DeviceReading::BOILER_HEATING_MODE ||
-                  row.reading == DeviceReading::BOILER_HEATING_PERIOD)
+                  row.reading == DeviceReading::BOILER_HEATING_PERIOD ||
+                  row.reading == DeviceReading::BOILER_HOT_WATER_MODE)
         << row.name;
     // The name of a value is written by name only where an entity asks for it: the weather icon is the one.
-    EXPECT_EQ(row.value_for_name != nullptr,
-              row.reading == DeviceReading::WEATHER_CONDITION || row.reading == DeviceReading::BOILER_HEATING_MODE)
+    EXPECT_EQ(row.value_for_name != nullptr, row.reading == DeviceReading::WEATHER_CONDITION ||
+                                                 row.reading == DeviceReading::BOILER_HEATING_MODE ||
+                                                 row.reading == DeviceReading::BOILER_HOT_WATER_MODE)
         << row.name;
   }
   const DeviceReadingRow *battery = find_device_reading(DeviceReading::BATTERY_STATE);

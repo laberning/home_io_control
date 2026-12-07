@@ -367,6 +367,12 @@ sensor:
       name: "Test Boiler Heating Period"
     error_code:
       name: "Test Boiler Error Code"
+    hot_water_mode:
+      name: "Test Boiler Hot Water Mode"
+    hot_water:
+      name: "Test Boiler Hot Water"
+    hot_water_boost:
+      name: "Test Boiler Hot Water Boost"
 
 water_heater:
   # Water heater platform: a domestic hot water heater read over its family-0x00 registers,
