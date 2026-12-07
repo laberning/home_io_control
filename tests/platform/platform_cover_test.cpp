@@ -28,7 +28,7 @@ class MockHub : public test::DevicePortDouble {
     last_set_position_ = position;
     DevicePortDouble::queue_set_device_position(device_id, position);
   }
-  bool queue_device_command(const std::string &device_id, CoverCommand cmd) override {
+  uint32_t queue_device_command(const std::string &device_id, CoverCommand cmd) override {
     last_set_device_id_ = device_id;
     return DevicePortDouble::queue_device_command(device_id, cmd);
   }

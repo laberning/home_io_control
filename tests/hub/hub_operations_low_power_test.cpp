@@ -168,7 +168,7 @@ TEST(HubOperations, StopAcceptedWithoutAStatusLeavesTheEvidenceAsItWas) {
   const uint32_t stamp = dev->last_moving_evidence_ms;
   queue_frame(radio, build_challenge_request(dev->node_id, comp.node_id_));
 
-  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
+  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
 
   EXPECT_EQ(dev->last_moving_evidence_ms, stamp);
 }
@@ -186,7 +186,7 @@ TEST(HubOperations, StopAckThatReportsMovingKeepsTheSettlePollShortFirst) {
   note_moving_evidence(*dev, esphome::millis());
   queue_frame(radio, build_moving_status_response(comp.node_id_, /*remaining_s=*/0));
 
-  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
+  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
   EXPECT_NE(dev->last_moving_evidence_ms, 0u) << "the motor said it is still moving";
 
   esphome::test_clock::advance_ms(STOP_SETTLE_POLL_CAP_MS);
@@ -208,7 +208,7 @@ TEST(HubOperations, FailedStopKeepsMovingEvidence) {
   ASSERT_NE(dev, nullptr);
   note_moving_evidence(*dev, esphome::millis());
 
-  ASSERT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::STOP)) << "no reply: the STOP failed";
+  ASSERT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted()) << "no reply: the STOP failed";
 
   EXPECT_NE(dev->last_moving_evidence_ms, 0u) << "the receiver was never told to stop, so it may still be moving";
 }
@@ -229,7 +229,7 @@ TEST(HubOperations, StopAckThatReportsStoppedLeavesNoEvidenceDespiteStalePositio
   note_moving_evidence(*dev, esphome::millis());
   queue_frame(radio, build_status_response(comp.node_id_));  // STATUS_STOPPED set
 
-  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
+  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
 
   EXPECT_EQ(dev->last_moving_evidence_ms, 0u);
 }
@@ -320,7 +320,7 @@ TEST(HubOperations, SettlePollAfterAnAcceptedStopLeadsShortThenGetsEveryTryOnThe
   auto *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);
   queue_frame(radio, build_challenge_request(dev->node_id, comp.node_id_));
-  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
+  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
   ASSERT_EQ(dev->last_moving_evidence_ms, 0u) << "precondition: no moving evidence before or after the STOP";
   ASSERT_NE(dev->last_seen_ms, 0u) << "precondition: the STOP's challenge was heard";
   esphome::test_clock::advance_ms(STOP_SETTLE_POLL_CAP_MS);
@@ -343,7 +343,7 @@ TEST(HubOperations, OnlyTheFirstPollAfterAStopGetsTheStopBudget) {
   auto *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);
   queue_frame(radio, build_challenge_request(dev->node_id, comp.node_id_));
-  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
+  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
   esphome::test_clock::advance_ms(STOP_SETTLE_POLL_CAP_MS);
   comp.request_device_status_("ABC123");  // the post-STOP poll, all tries miss
   // Reset the streak so the ladder's own grace band cannot hand the next poll three tries either.
@@ -362,7 +362,7 @@ TEST(HubOperations, SettlePollAfterAFailedStopDoesNotGetTheStopBudget) {
   TestableComponent comp;
   MockRadio radio;
   setup_low_power_cover(comp, radio, /*low_power=*/true);
-  ASSERT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
+  ASSERT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
   EXPECT_FALSE(comp.poll_policy_.take_stop_settle("ABC123"));
 }
 

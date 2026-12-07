@@ -14,9 +14,9 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 | [`rename_device`](#rename_device) | Renames a paired actuator and reads the name back to confirm the write. | Yes |
 | [`identify_device`](#identify_device) | Makes a device physically identify itself (jog/flash) for its own default time so you can tell which physical motor a device ID belongs to. | No — no readback exists for a jog |
 | [`identify_device_for`](#identify_device_for) ⚠️ *experimental* | Identifies for a number of seconds you choose, or stops a running identify with `0` (the stop is confirmed on a VELUX roof-window actuator). | No — no readback exists for a jog |
-| [`force_open_device`](#force_open_device) ⚠️ *experimental* | Requests a fully-open move at elevated protocol priority. A VELUX INTEGRA window under its rain protection keeps to its rain limit and stays closed. | No — the outcome is asynchronous |
-| [`open_in_rain_device`](#open_in_rain_device) ⚠️ *experimental* | Opens a VELUX roof window with a rain sensor while it rains, the way its own remote does: allows an opening for 15 minutes, then moves the window to 50 %. Takes `device_id` only. | No — the outcome is asynchronous |
-| [`set_position_automatic`](#set_position_automatic) | Moves a cover at automation priority, which a locked motor (behind a wired A/M switch on M, for example) refuses. | No — the outcome is asynchronous |
+| [`force_open_device`](#force_open_device) ⚠️ *experimental* | Requests a fully-open move at elevated protocol priority. A VELUX INTEGRA window under its rain protection keeps to its rain limit and stays closed. | Yes, when the device answers the command |
+| [`open_in_rain_device`](#open_in_rain_device) ⚠️ *experimental* | Opens a VELUX roof window with a rain sensor while it rains, the way its own remote does: allows an opening for 15 minutes, then moves the window to 50 %. Takes `device_id` only. | Yes, when the window answers the move |
+| [`set_position_automatic`](#set_position_automatic) | Moves a cover at automation priority, which a locked motor (behind a wired A/M switch on M, for example) refuses. | Yes, when the motor answers the move |
 | [`scan_paired_devices`](#scan_paired_devices-roll-call) | Broadcasts a roll-call and reports every already-paired device that answers — no target `device_id`, no arguments at all. Also reachable as a one-tap button via `scan_paired_devices_button: true`. | No — nothing here is read back either |
 | [`oneway_set_position`](#oneway_set_position) | Sends a numeric position as a configured 1W controller identity. Takes `controller_id` and `position`, not a `device_id` — 1W addresses a device class. | No — 1W has no reply at all |
 | [`oneway_set_sequence`](#oneway_set_sequence) | Sets the rolling number a 1W controller identity's next command carries, so a device that stopped reacting works again without a reflash. Takes `controller_id`, `sequence` and `allow_lower`. Sends nothing. | No — 1W has no reply at all |
@@ -24,8 +24,8 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 | [`heating_control`](#heating_control) ⚠️ *experimental* | Sends one heating/climate function (`CMD_WRITE_PRIVATE` 0x20) to a climate device. Takes `device_id`, `function`, `value`. | No — an acknowledged write is not a readback; `read_window_open` reports the sensor in the `message`, the `read_paired_devices` / `read_setpoint_block` reads are logged |
 | [`pair_device`](#pair_device) | Pairs one device your YAML already declares, addressed by its ID, with no discovery broadcast. Takes `device_id`. | No — the `0x33` confirm is the device's own, and nothing reads a key back out of a device |
 | [`pull_key`](#pull_key) | Asks a controller you name by its node ID for its system key and proves it, with no discovery broadcast. Takes `controller_id`. | Yes, for a key the controller or the devices under it proved |
-| [`set_favorite_position`](#set_favorite_position) | Stores a position as a cover's favorite position, which its Favorite Position button recalls. Takes `device_id` and `position`. | No — the write is queued, and the device acknowledges the position it was given rather than the one it stored |
-| [`clear_favorite_position`](#clear_favorite_position) ⚠️ *experimental* | Clears a cover's favorite position, so that its Favorite Position button moves nothing. Takes `device_id`. | No — the write is queued, and the device acknowledges the value it was given; only a `private2_short` read shows what it holds |
+| [`set_favorite_position`](#set_favorite_position) | Stores a position as a cover's favorite position, which its Favorite Position button recalls. Takes `device_id` and `position`. | Yes, when the device acknowledges the write; it acknowledges the position it was given rather than the one it stored |
+| [`clear_favorite_position`](#clear_favorite_position) ⚠️ *experimental* | Clears a cover's favorite position, so that its Favorite Position button moves nothing. Takes `device_id`. | Yes, when the device acknowledges the write; it acknowledges the value it was given, and only a `private2_short` read shows what it holds |
 
 The actions [`probe_device`](#probe_device) and [`probe_sweep`](#probe_sweep) exist behind a
 separate opt-in (`diagnostic_probes: true`) for sending opcodes this project hasn't fully decoded
@@ -174,6 +174,29 @@ value that another action publishes while it runs.
 
 ## Result events
 
+Every call fires exactly one result. Most actions run at once and fire it when they are done. Five of them only queue
+their command for the device: [`force_open_device`](#force_open_device), [`open_in_rain_device`](#open_in_rain_device),
+[`set_position_automatic`](#set_position_automatic), [`set_favorite_position`](#set_favorite_position) and
+[`clear_favorite_position`](#clear_favorite_position). Their result fires once the queued command has been sent and the
+device has answered, usually a second or two after the call, later when other commands are ahead of it. A call that
+queues nothing (an unknown device, a device that cannot take the command, a position out of range) fires its result at
+once. A queued command's result says what the device did:
+
+| Outcome | `success` | `verified` | `message` ends with |
+|---|---|---|---|
+| The device took the command | `true` | `true` | `the device took the command` |
+| The device received the command and never closed the exchange | `true` | `false` | `the device received the command but never closed the exchange; see the cover state` |
+| The device refused the command | `false` | `false` | `the device refused the command` and its result code, which is also in `result_code` and `result_code_name` |
+| The device did not answer | `false` | `false` | `no answer from the device` |
+| The hub sent nothing, because the device is unknown, the hub is not set up or the device cannot take the command | `false` | `false` | `not sent; …` |
+
+The second row applies to a move only. A favorite position write that the device challenges and never closes, and an
+`open_in_rain_device` allowance that the window challenges and never closes, end as `no answer from the device`: the
+write needs the device's reply, and no move follows an allowance that was not closed.
+
+A reboot loses a result that was still to come: nothing a queued command waits for survives it. `verified` here means
+the device acknowledged the command, not that the cover has reached its position.
+
 Every action fires the same Home Assistant event, `esphome.home_io_control_action_result`, so one automation trigger can react to any of them:
 
 | Field | When present | Meaning |
@@ -184,7 +207,7 @@ Every action fires the same Home Assistant event, `esphome.home_io_control_actio
 | `verified` | always | Whether a follow-up readback confirmed the result — see the table above for which actions can ever set this `true`. |
 | `message` | always | Human-readable outcome summary. For `scan_paired_devices` this is the full multi-line report, not a one-line summary. |
 | `requested_name`, `applied_name` | `rename_device` only | Requested vs. verified device name. |
-| `result_code`, `result_code_name` | `rename_device`, `identify_device`, `identify_device_for`, `probe_device`, and `heating_control`, when the device replies `CMD_ERROR_RESP` | Decoded protocol result code. |
+| `result_code`, `result_code_name` | `rename_device`, `identify_device`, `identify_device_for`, `probe_device`, `heating_control`, `force_open_device`, `open_in_rain_device`, `set_position_automatic`, `set_favorite_position` and `clear_favorite_position`, when the device replies `CMD_ERROR_RESP` | Decoded protocol result code. |
 | `probe`, `index` | `probe_device` and `probe_sweep` only | Probe name and the requested index (or swept range). |
 | `response_cmd`, `response_cmd_name`, `response_hex` | `probe_device` only — a sweep's per-index replies are in `message` | The reply's command byte, decoded command name, and full raw wire hex. |
 
@@ -259,7 +282,7 @@ Fields: `device_id` (required).
 > the result is worth an issue. To open a VELUX roof window in rain, use
 > [`open_in_rain_device`](#open_in_rain_device).
 
-Queued through the same dispatch path as the cover entity and its buttons (capability gating, poll tracking, settle handling, backoff) rather than sent directly, so a non-cover device is rejected the same way any other cover command would be. The result event only confirms the command was **queued** — the actual movement shows up later through the device's normal cover-state/polling pipeline, the same as any other cover command.
+Queued through the same dispatch path as the cover entity and its buttons (capability gating, poll tracking, settle handling, backoff) rather than sent directly, so a non-cover device is rejected the same way any other cover command would be. The result event arrives when the device has answered the command (see [Result events](#result-events)): `success` and `verified` say it took the command, a refusal carries the device's result code (a window under rain protection answers with code 9). The actual movement shows up later through the device's normal cover-state/polling pipeline, the same as any other cover command.
 
 ```yaml
 action: esphome.hioc_heltec_v2_force_open_device
@@ -292,8 +315,10 @@ the window. A device that is not a window with a rain sensor is refused and noth
 > and closes again by itself after the time, is not confirmed yet. If you try it, a capture of the result is worth an
 > issue.
 
-Like every cover command it is queued, so the result event only confirms the command was **queued**; the movement shows
-up through the cover's normal status reads.
+The result event arrives when the second command has been answered, or when the first has failed (see
+[Result events](#result-events)). A window that keeps its rain lock answers the first command with a refusal, and the
+result carries its result code. A window that challenged the first command and never closed the exchange counts as not
+answering, since no move is sent after it. The movement shows up through the cover's normal status reads.
 
 ```yaml
 action: esphome.hioc_heltec_v2_open_in_rain_device
@@ -320,7 +345,8 @@ A refusal shows on the cover's Active Issue sensor as `PRIORITY_LOCKED` until th
 takes a command, and turns its [Automation Locked sensor](cover.md#automation-lock) on. A `set_position_automatic` move
 the motor takes with a reply turns the sensor off, and one it challenges but never answers leaves it as it was. A cover
 with no lock takes the action like any other move. A cover that only opens and closes accepts `0` and `100`; another
-position is not sent. As with every cover command, the result event only confirms the command was **queued**.
+position is not sent. The result event arrives when the motor has answered the move: a motor that is locked against
+automations answers with the refusal, and the result carries its result code (see [Result events](#result-events)).
 
 ```yaml
 action: esphome.hioc_heltec_v2_set_position_automatic
@@ -354,8 +380,8 @@ A whole percent is coarser than the position a device stores, and a device may r
 given. On a mains RS100 IO a request for 49 % open read back as 48.96 % open. A favorite set from a
 remote can sit between whole percents: a Somfy Sunea awning held 36.2 % on the IO scale.
 
-Queued through the same dispatch path as the cover entity and its buttons, so the result event
-confirms the write was **queued**. The device acknowledges the position it was given, so only a
+Queued through the same dispatch path as the cover entity and its buttons. The result event arrives when the device has
+answered the write (see [Result events](#result-events)). The device acknowledges the position it was given, so only a
 read-back reports the stored value.
 
 ```yaml
@@ -381,8 +407,8 @@ retracted and at 10 % (`tests/corpus/captures/exchange/somfy_awning_exchange_cle
 has no favorite position is refused before anything is sent.
 
 The motor's answer is logged at INFO as `favorite position acknowledged, result 0, state done, favorite position
-cleared`. The result event confirms the write was **queued**, and the answer repeats the value of the request, so only a
-`private2_short` read shows what the motor holds, with `diagnostic_probes: true` (see
+cleared`. The result event arrives when the device has answered the write (see [Result events](#result-events)), and the
+answer repeats the value of the request, so only a `private2_short` read shows what the motor holds, with `diagnostic_probes: true` (see
 [Diagnostic probes](../diagnostic-probes.md)).
 
 To set a favorite again, call [`set_favorite_position`](#set_favorite_position) with a position. On the Sunea a write of

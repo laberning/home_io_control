@@ -71,26 +71,33 @@ void OperationQueue::enqueue_set_position_and_tilt(const std::string &device_id,
   push_control_({PendingOperationType::SET_POSITION_AND_TILT, device_id, position, tilt_percent});
 }
 
-void OperationQueue::enqueue_set_position_automatic(const std::string &device_id, uint8_t position) {
-  push_control_({PendingOperationType::SET_POSITION_AUTOMATIC, device_id, position});
+uint32_t OperationQueue::push_ticketed_control_(PendingOperation op) {
+  op.ticket = this->next_ticket_();
+  const uint32_t ticket = op.ticket;
+  push_control_(std::move(op));
+  return ticket;
 }
 
-void OperationQueue::enqueue_device_command(const std::string &device_id, CoverCommand cmd) {
+uint32_t OperationQueue::enqueue_set_position_automatic(const std::string &device_id, uint8_t position) {
+  return this->push_ticketed_control_({PendingOperationType::SET_POSITION_AUTOMATIC, device_id, position});
+}
+
+uint32_t OperationQueue::enqueue_device_command(const std::string &device_id, CoverCommand cmd) {
   PendingOperation op{};
   op.type = PendingOperationType::DEVICE_COMMAND;
   op.device_id = device_id;
   op.command = cmd;
-  push_control_(std::move(op));
+  return this->push_ticketed_control_(std::move(op));
 }
 
-uint32_t OperationQueue::oneway_ticket_after(uint32_t last) {
+uint32_t OperationQueue::ticket_after(uint32_t last) {
   const uint32_t next = last + 1U;
   return next == 0U ? 1U : next;
 }
 
-uint32_t OperationQueue::next_oneway_ticket_() {
-  this->last_oneway_ticket_ = oneway_ticket_after(this->last_oneway_ticket_);
-  return this->last_oneway_ticket_;
+uint32_t OperationQueue::next_ticket_() {
+  this->last_ticket_ = ticket_after(this->last_ticket_);
+  return this->last_ticket_;
 }
 
 uint32_t OperationQueue::enqueue_oneway_command(const std::string &controller_id, CoverCommand cmd) {
@@ -98,18 +105,11 @@ uint32_t OperationQueue::enqueue_oneway_command(const std::string &controller_id
   op.type = PendingOperationType::ONEWAY_COMMAND;
   op.device_id = controller_id;
   op.command = cmd;
-  op.ticket = this->next_oneway_ticket_();
-  const uint32_t ticket = op.ticket;
-  push_control_(std::move(op));
-  return ticket;
+  return this->push_ticketed_control_(std::move(op));
 }
 
 uint32_t OperationQueue::enqueue_oneway_position(const std::string &controller_id, uint8_t position) {
-  PendingOperation op{PendingOperationType::ONEWAY_POSITION, controller_id, position};
-  op.ticket = this->next_oneway_ticket_();
-  const uint32_t ticket = op.ticket;
-  push_control_(std::move(op));
-  return ticket;
+  return this->push_ticketed_control_({PendingOperationType::ONEWAY_POSITION, controller_id, position});
 }
 
 void OperationQueue::enqueue_oneway_enroll(const std::string &controller_id) {
@@ -120,12 +120,12 @@ void OperationQueue::enqueue_oneway_unenroll(const std::string &controller_id) {
   push_control_({PendingOperationType::ONEWAY_UNENROLL, controller_id, 0});
 }
 
-void OperationQueue::enqueue_set_favorite_position(const std::string &device_id, uint8_t position) {
-  push_control_({PendingOperationType::SET_FAVORITE_POSITION, device_id, position});
+uint32_t OperationQueue::enqueue_set_favorite_position(const std::string &device_id, uint8_t position) {
+  return this->push_ticketed_control_({PendingOperationType::SET_FAVORITE_POSITION, device_id, position});
 }
 
-void OperationQueue::enqueue_clear_favorite_position(const std::string &device_id) {
-  push_control_({PendingOperationType::CLEAR_FAVORITE_POSITION, device_id, 0});
+uint32_t OperationQueue::enqueue_clear_favorite_position(const std::string &device_id) {
+  return this->push_ticketed_control_({PendingOperationType::CLEAR_FAVORITE_POSITION, device_id, 0});
 }
 
 void OperationQueue::enqueue_set_light_position(const std::string &device_id, uint8_t position) {
@@ -162,7 +162,7 @@ bool writes_everything_of(const std::vector<HeaterWriteStep> &newer, const std::
 }  // namespace
 
 OperationQueue::HeaterWriteQueued OperationQueue::enqueue_heater_write(const HeaterWriteRequest &request) {
-  const uint32_t ticket = this->next_oneway_ticket_();
+  const uint32_t ticket = this->next_ticket_();
   // Only the device's last waiting write can be replaced: with another write of the device queued after it, the newer
   // request in its place would run before that one and change what it meets.
   const auto last_of_device = std::find_if(queue_.rbegin(), queue_.rend(), [&request](const PendingOperation &waiting) {

@@ -421,7 +421,8 @@ TEST(HubOperations, FailedStopRestoresTheMovementItReplaced) {
   ASSERT_TRUE(comp.apply_optimistic_target("ABC123", 100.0f));
   ASSERT_TRUE(comp.apply_optimistic_stop("ABC123"));
 
-  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::STOP)) << "no response -> the STOP fails";
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted())
+      << "no response -> the STOP fails";
   EXPECT_EQ(dev->optimistic.motion, OptimisticState::Motion::MOVING);
   EXPECT_FLOAT_EQ(effective_target(*dev), 100.0f);
   EXPECT_FALSE(effective_is_stopped(*dev));
@@ -447,7 +448,7 @@ TEST(HubOperations, AcceptedStopForgetsTheMovementItReplaced) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
+  EXPECT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
   EXPECT_EQ(dev->optimistic.motion, OptimisticState::Motion::STOPPED);
   EXPECT_FALSE(dev->optimistic.stop_replaced_movement);
 }
@@ -568,7 +569,7 @@ TEST(HubOperations, UnconfirmedFavoriteDoesNotMarkAnUnknownDevice) {
   auto *dev = comp.get_device("ABC123");
   radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
 
-  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::FAVORITE));
+  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::FAVORITE).accepted());
 
   EXPECT_EQ(executes_sent_since(radio, 0), 1) << "a favourite is never re-sent";
   EXPECT_FALSE(dev->confirms_execute);
@@ -666,7 +667,7 @@ TEST(HubOperations, UnconfirmedStopIsSentTwiceOnceTheDeviceHasConfirmedACommand)
   radio.queue_rx_hold_until_sent(send_count_before + 4);
   radio.queue_rx(test::make_rx_packet(build_status_response(comp.node_id_)));
 
-  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
+  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
 
   EXPECT_EQ(executes_sent_since(radio, sent_before), 2)
       << "the STOP whose challenge answer went unconfirmed is sent once more";

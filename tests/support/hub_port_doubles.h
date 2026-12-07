@@ -99,13 +99,13 @@ class DevicePortDouble : public HubDevicePort {
   void queue_request_device_name(const std::string &device_id) override {
     this->queued_.push_back({PendingOperationType::REQUEST_NAME, device_id, 0});
   }
-  bool queue_device_command(const std::string &device_id, CoverCommand cmd) override {
+  uint32_t queue_device_command(const std::string &device_id, CoverCommand cmd) override {
     PendingOperation op{};
     op.type = PendingOperationType::DEVICE_COMMAND;
     op.device_id = device_id;
     op.command = cmd;
     this->queued_.push_back(op);
-    return true;
+    return 1;
   }
   void queue_set_device_position(const std::string &device_id, uint8_t position) override {
     this->queued_.push_back({PendingOperationType::SET_POSITION, device_id, position});

@@ -20,6 +20,7 @@
 /// The operations reach the hub only through the calls it hands the constructor (ManagementActionsHub): no hub
 /// pointer, no hub header, so the hub's own exchange methods need not be public.
 
+#include "cover_operation_report.h"
 #include "device_registry.h"
 #include "diagnostic_probes.h"
 #include "exchange_engine.h"
@@ -104,14 +105,16 @@ struct ManagementActionsHub {
   std::function<DeclaredPairingResult(const std::string &device_id)> pair_declared_device;
   /// Pull the key from a controller (NODE_ID_SIZE bytes), with no discovery.
   std::function<PullKeyResult(const uint8_t *controller)> pull_key_from;
-  /// Queue a position move at automation priority. True when queued.
-  std::function<bool(const std::string &device_id, uint8_t position)> queue_set_device_position_automatic;
-  /// Queue a favorite-position write. True when queued.
-  std::function<bool(const std::string &device_id, uint8_t position)> queue_set_favorite_position;
-  /// Queue the clearing of a favorite position. True when queued.
-  std::function<bool(const std::string &device_id)> queue_clear_favorite_position;
-  /// Queue a named cover command. True when queued.
-  std::function<bool(const std::string &device_id, CoverCommand cmd)> queue_device_command;
+  /// Queue a position move at automation priority. Returns the operation's ticket, 0 when it was not queued.
+  std::function<uint32_t(const std::string &device_id, uint8_t position)> queue_set_device_position_automatic;
+  /// Queue a favorite-position write. Returns the operation's ticket, 0 when it was not queued.
+  std::function<uint32_t(const std::string &device_id, uint8_t position)> queue_set_favorite_position;
+  /// Queue the clearing of a favorite position. Returns the operation's ticket, 0 when it was not queued.
+  std::function<uint32_t(const std::string &device_id)> queue_clear_favorite_position;
+  /// Queue a named cover command. Returns the operation's ticket, 0 when it was not queued.
+  std::function<uint32_t(const std::string &device_id, CoverCommand cmd)> queue_device_command;
+  /// Subscribe to the reports of the queued cover operations above; called once, in the ManagementActions constructor.
+  std::function<void(CoverOperationReportFn callback)> add_cover_operation_report_callback;
   /// The configured 1W controller identities.
   std::function<const OneWayControllerRegistry &()> oneway_identities;
   /// Queue a 1W position send as a controller identity.
@@ -178,6 +181,12 @@ class ManagementActions {
   /// and so does a probe action without `diagnostic_probes: true`, which the probe operation refuses before any
   /// radio work; nothing is sent to a radio.
   ///
+  /// An action that only queues its command for the device (force open, open in rain, the automatic position and the
+  /// favorite position writes) publishes at once when nothing was queued, and otherwise publishes once, later: when
+  /// the queued operation has finished and the device has answered, with what it said (ADR 0155). The result run()
+  /// returns for such a call is the one known at the call (ManagementActionResult::awaiting_ticket is not 0); it is
+  /// not published. Nothing survives a reboot, so a result still awaited then is not published after it.
+  ///
   /// While the hub is inside a radio exchange (its own busy flag, or another action's operation still running) every
   /// action is refused with RADIO_BUSY_MESSAGE. The native API never starts one then, but an ESPHome automation can run
   /// synchronously inside an exchange (a `logger:` `on_message:` trigger, an entity state published by an operation),
@@ -185,7 +194,7 @@ class ManagementActions {
   /// the result is published, so an action started from `on_action_result:` runs normally.
   /// @param name Action name (a row of actions()).
   /// @param args The arguments as strings, one per `arg_names` entry.
-  /// @return The published result.
+  /// @return The published result, or for a queued action the result known at the call.
   ManagementActionResult run(const std::string &name, const ManagementArgs &args);
 
   /// Rename a registered device and verify the result by reading the name back.
@@ -220,29 +229,30 @@ class ManagementActions {
   /// @brief Queue a position move at automation priority (level 7).
   ///
   /// The move an automation sends: a motor that something has locked at a higher priority (a wired A/M switch on M,
-  /// for example) refuses it with PRIORITY_LOCKED, the Active Issue sensor shows that, and an `Automation Locked`
-  /// sensor turns on. The cover entity's own moves keep the normal priority.
+  /// for example) refuses it with PRIORITY_LOCKED (the result carries that code), the Active Issue sensor shows that,
+  /// and an `Automation Locked` sensor turns on. The cover entity's own moves keep the normal priority. The result is
+  /// published when the move has been sent and answered (see run()).
   /// @param device_id Target cover's node ID.
   /// @param position Percent open as Home Assistant counts it, "0" (closed) to "100" (open).
-  /// @return The action result.
+  /// @return The result known at the call: failed when nothing was queued, else awaiting the device's answer.
   ManagementActionResult set_position_automatic(const std::string &device_id, const std::string &position);
 
   /// @brief Queue a write of a cover's favorite position.
   ///
   /// A cover recalls that position from a function button, such as the My button on a Somfy
-  /// remote. `verified` is never set, since the write is only queued here.
+  /// remote. The result is published when the write has been sent and answered (see run()).
   /// @param device_id Target device ID (hex string, case-insensitive).
   /// @param position Percent open as Home Assistant counts it, "0" (closed) to "100" (open).
-  /// @return Structured result describing whether the write was queued.
+  /// @return The result known at the call: failed when nothing was queued, else awaiting the device's answer.
   ManagementActionResult set_favorite_position(const std::string &device_id, const std::string &position);
 
   /// @brief Queue the clearing of a cover's favorite position, so that its function button no longer moves it.
   ///
-  /// The write carries STORED_POSITION_CLEARED in place of a position. `verified` is never set, since the write is only
-  /// queued here.
+  /// The write carries STORED_POSITION_CLEARED in place of a position. The result is published when the write has been
+  /// sent and answered (see run()).
   /// \todo Experimental: confirmed on a Somfy Sunea io awning only; no other motor is known to take the value.
   /// @param device_id Target device ID (hex string, case-insensitive).
-  /// @return Structured result describing whether the write was queued.
+  /// @return The result known at the call: failed when nothing was queued, else awaiting the device's answer.
   ManagementActionResult clear_favorite_position(const std::string &device_id);
 
   /// @brief Move a registered cover device to fully open at elevated priority.
@@ -251,15 +261,16 @@ class ManagementActions {
   /// not a permanent per-device button) because it can override legitimate environmental
   /// protection. Queues the command onto the hub's normal cover-command dispatch path
   /// (IOHomeControlComponent::queue_device_command()), which already owns capability gating,
-  /// poll tracking, and backoff — this method does not talk to the radio directly. The result
-  /// therefore only confirms that the command was queued; the actual movement outcome arrives
-  /// later via the device's normal cover-state/polling pipeline, so `verified` is always false.
+  /// poll tracking, and backoff — this method does not talk to the radio directly. The result is published when the
+  /// command has been sent and the device has answered (see run()): `success` says the device took it, a refusal
+  /// carries the device's result code. A device that took it may still be held back by its own protection; the actual
+  /// movement arrives later via the device's normal cover-state/polling pipeline.
   /// @note The elevated-priority mechanism (see EXECUTE_ACEI_FORCE_OPEN in proto_commands.cpp) is
   ///       confirmed on real hardware to move an unlocked device to fully open. It does not lift
   ///       the rain protection of a VELUX INTEGRA CVP 060090 window (result code 9, issue #272);
   ///       whether it gets past a wind lock is unconfirmed.
   /// @param device_id Target device ID (hex string, case-insensitive).
-  /// @return Structured result describing whether the command was queued.
+  /// @return The result known at the call: failed when nothing was queued, else awaiting the device's answer.
   ManagementActionResult force_open_device(const std::string &device_id);
 
   /// @brief Open a window with a rain sensor in rain the way its own remote does (ADR 0154).
@@ -269,12 +280,13 @@ class ManagementActions {
   /// rain warning, with the remote's own values and no argument for either. Only a device with
   /// device_feature::RAIN_OVERRIDE takes it; any other device is refused here and nothing is queued. Queues
   /// CoverCommand::RAIN_OVERRIDE_OPEN onto the hub's normal cover-command dispatch (IOHomeControlComponent::
-  /// queue_device_command()), which sends the two exchanges and reads the status afterwards; the result therefore only
-  /// confirms that the command was queued, `verified` is always false.
+  /// queue_device_command()), which sends the two exchanges and reads the status afterwards. The result is published
+  /// when the second exchange has ended, or the first has failed, and carries the window's answer to it (see run()):
+  /// a window that keeps its rain lock answers the allowance with a refusal and gets no move.
   /// \todo Experimental: a window taking the commands from the hub, and closing again by itself after the time, is not
   ///       confirmed with a capture (issue #272).
   /// @param device_id Target device ID (hex string, case-insensitive).
-  /// @return Structured result describing whether the command was queued.
+  /// @return The result known at the call: failed when nothing was queued, else awaiting the device's answer.
   ManagementActionResult open_in_rain_device(const std::string &device_id);
 
   /// @brief Queue a 1W position for a controller identity.
@@ -471,8 +483,31 @@ class ManagementActions {
   ManagementActionResult dispatch_(const std::string &name, const ManagementArgs &args);
 
   /// Publish a result: one structured log line per line of `result.message` (see log_multiline_result() in
-  /// log_helpers.h), then the ACTION_RESULT event through HubEvents when a listener wants it. Called only by run().
+  /// log_helpers.h), then the ACTION_RESULT event through HubEvents when a listener wants it. Called only by run()
+  /// and complete_queued_().
   void publish_result_(const ManagementActionResult &result);
+
+  /// @brief The result of an action that queued its command: remember it until the operation reports (ADR 0155).
+  /// @param result The result so far: the action and device set, the outcome not known yet.
+  /// @param ticket The ticket of the queued operation (never 0).
+  /// @param subject What the action does, for the message of the final result ("force open").
+  /// @return @p result with its message saying the command is queued and ManagementActionResult::awaiting_ticket set;
+  ///         run() does not publish it.
+  ManagementActionResult awaiting_(ManagementActionResult result, uint32_t ticket, const std::string &subject);
+
+  /// @brief Finish the result of a queued action from its operation's report and publish it, once.
+  ///
+  /// The one place that turns a CoverOperationReport into success, verified, result code and message. A report whose
+  /// ticket no action awaits (an entity's command) is ignored.
+  /// @param report How the queued operation ended.
+  void complete_queued_(const CoverOperationReport &report);
+
+  /// The result of a queued action that waits for its operation's report.
+  struct AwaitedResult {
+    ManagementActionResult result;  ///< The result so far (ManagementActionResult::awaiting_ticket is its key).
+    std::string subject;            ///< What the action does; starts the final message.
+  };
+  std::vector<AwaitedResult> awaited_;  ///< Queued actions whose operation has not reported yet, oldest first.
 
   /// Fill table_: one row per action, in the order the actions are offered.
   void build_table_();

@@ -71,3 +71,26 @@ TEST(Decisions, AHeaterStepEndsAsTheHubsAnswerSaysWhetherAFrameWentOut) {
             HeaterWriteStepResult::NOT_ACKNOWLEDGED)
       << "the device refused it";
 }
+
+// ============================================================================
+// The report of a queued cover operation from a command's answer.
+// ============================================================================
+
+TEST(Decisions, AQueuedCoverOperationReportsHowItsCommandEnded) {
+  const auto outcome_of = [](CommandAnswer answer) { return decisions::cover_operation_report_of(7, answer).outcome; };
+  EXPECT_EQ(outcome_of(CommandAnswer{Kind::TAKEN}), CoverOperationOutcome::TAKEN);
+  EXPECT_EQ(outcome_of(CommandAnswer{Kind::UNCONFIRMED}), CoverOperationOutcome::UNCONFIRMED);
+  EXPECT_EQ(outcome_of(CommandAnswer{Kind::REFUSED, RESULT_NO_EXECUTION}), CoverOperationOutcome::REFUSED);
+  EXPECT_EQ(outcome_of(CommandAnswer{Kind::NOT_STARTED}), CoverOperationOutcome::NOT_SENT);
+  EXPECT_EQ(outcome_of(CommandAnswer{}), CoverOperationOutcome::NO_ANSWER) << "sent and not answered";
+}
+
+TEST(Decisions, AQueuedCoverOperationReportCarriesItsTicketAndOnlyARefusalsResultCode) {
+  EXPECT_EQ(decisions::cover_operation_report_of(42, CommandAnswer{Kind::TAKEN}).ticket, 42u);
+  const CoverOperationReport refused =
+      decisions::cover_operation_report_of(9, CommandAnswer{Kind::REFUSED, RESULT_NO_EXECUTION});
+  EXPECT_EQ(refused.ticket, 9u);
+  EXPECT_EQ(refused.result_code, RESULT_NO_EXECUTION);
+  EXPECT_EQ(decisions::cover_operation_report_of(9, CommandAnswer{Kind::TAKEN, 5}).result_code, 0u)
+      << "a code on an answer that was no refusal is not reported";
+}

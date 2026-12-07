@@ -427,9 +427,39 @@ TEST(OperationQueue, EveryOneWayCommandAndPositionGetsItsOwnNonZeroTicketThatThe
 }
 
 TEST(OperationQueue, TheOneWayTicketCountsUpAndSkipsZeroWhenItWraps) {
-  EXPECT_EQ(OperationQueue::oneway_ticket_after(0), 1u) << "the first ticket after a boot";
-  EXPECT_EQ(OperationQueue::oneway_ticket_after(41), 42u);
-  EXPECT_EQ(OperationQueue::oneway_ticket_after(UINT32_MAX), 1u) << "0 means no ticket on a report";
+  EXPECT_EQ(OperationQueue::ticket_after(0), 1u) << "the first ticket after a boot";
+  EXPECT_EQ(OperationQueue::ticket_after(41), 42u);
+  EXPECT_EQ(OperationQueue::ticket_after(UINT32_MAX), 1u) << "0 means no ticket on a report";
+}
+
+TEST(OperationQueue, EveryCoverOperationAnActionMayAwaitGetsATicketFromTheSameCounter) {
+  OperationQueue q;
+  const uint32_t command = q.enqueue_device_command("DEV", CoverCommand::FORCE_OPEN);
+  const uint32_t automatic = q.enqueue_set_position_automatic("DEV", 50);
+  const uint32_t store = q.enqueue_set_favorite_position("DEV", 40);
+  const uint32_t clear = q.enqueue_clear_favorite_position("DEV");
+  const uint32_t oneway = q.enqueue_oneway_position("awning_remote", 50);
+
+  const std::vector<uint32_t> tickets{command, automatic, store, clear, oneway};
+  for (size_t i = 0; i < tickets.size(); i++) {
+    EXPECT_NE(tickets[i], 0u);
+    ASSERT_EQ(q[i].ticket, tickets[i]) << "the operation carries the ticket its caller got";
+    for (size_t j = i + 1; j < tickets.size(); j++)
+      EXPECT_NE(tickets[i], tickets[j]);
+  }
+  EXPECT_EQ(q[0].type, PendingOperationType::DEVICE_COMMAND);
+  EXPECT_EQ(q[1].type, PendingOperationType::SET_POSITION_AUTOMATIC);
+  EXPECT_EQ(q[2].type, PendingOperationType::SET_FAVORITE_POSITION);
+  EXPECT_EQ(q[3].type, PendingOperationType::CLEAR_FAVORITE_POSITION);
+}
+
+TEST(OperationQueue, TwoCommandsOfTheSameKindStayTwoOperationsWithTheirOwnTickets) {
+  OperationQueue q;
+  const uint32_t first = q.enqueue_device_command("DEV", CoverCommand::STOP);
+  const uint32_t second = q.enqueue_device_command("DEV", CoverCommand::STOP);
+
+  EXPECT_EQ(q.size(), 2u) << "a caller that waits for its ticket must not see its operation merged away";
+  EXPECT_NE(first, second);
 }
 
 TEST(OperationQueue, OtherOperationsCarryNoTicket) {

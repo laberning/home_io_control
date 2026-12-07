@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0137 -->
 
-**Status:** Accepted, amends [ADR 0006](0006-management-actions-as-native-api-actions.md) · **Recorded:** 2026-11
+**Status:** Accepted, amends [ADR 0006](0006-management-actions-as-native-api-actions.md) · amended by [ADR 0155](0155-a-queued-actions-result-waits-for-the-devices-answer.md) · **Recorded:** 2026-11
 
 ## Context
 

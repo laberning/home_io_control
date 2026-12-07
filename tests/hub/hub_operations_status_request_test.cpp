@@ -576,7 +576,7 @@ TEST(HubOperations, UserCommandKeepsTheFullRetryBudgetWhilePollTrackingIsActive)
   for (int i = 0; i < EXCHANGE_MAX_ATTEMPTS; ++i)
     radio.queue_tx_result(false);
 
-  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
   EXPECT_EQ(radio.get_send_count(), EXCHANGE_MAX_ATTEMPTS)
       << "the single-try rule must never extend to user commands: a stop takes the command plan";
 }
@@ -598,7 +598,7 @@ TEST(HubOperations, FavouriteCommandToASilentCoverKeepsTodaysThreeAttempts) {
   MockRadio radio;
   setup_cover_component(comp, radio);
 
-  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::FAVORITE));
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::FAVORITE).accepted());
 
   EXPECT_EQ(radio.get_send_count(), EXCHANGE_RETRY_COUNT);
 }
@@ -972,7 +972,7 @@ TEST(HubOperations, StopCommandArmsTrackedPollingToConfirmRestingPosition) {
   radio.queue_rx(pkt);
 
   uint32_t const before_ms = esphome::millis();
-  EXPECT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
+  EXPECT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
 
   EXPECT_NE(comp.poll_policy_.get_poll_deadline("ABC123"), 0u)
       << "STOP must leave an active tracking window so the confirming poll can actually fire";
@@ -1000,7 +1000,7 @@ TEST(HubOperations, StopCommandWithMovingReplySchedulesShortSettlePoll) {
   radio.queue_rx(pkt);
 
   uint32_t const before_ms = esphome::millis();
-  EXPECT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
+  EXPECT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
 
   auto *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);
@@ -1057,7 +1057,7 @@ TEST(HubOperations, ConfirmingPollStopsOnceATrustedReplyReportsStopped) {
   pkt1.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt1);
 
-  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
+  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
   ASSERT_NE(comp.poll_policy_.get_next_update("ABC123"), 0u) << "setup: confirming poll must be armed";
 
   IoFrame stopped_resp = build_status_response(comp.node_id_);
@@ -1294,7 +1294,7 @@ TEST(HubOperations, ForceOpenSendsPositionZeroForNonInvertedDevice) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::FORCE_OPEN));
+  EXPECT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::FORCE_OPEN).accepted());
 
   ASSERT_EQ(radio.get_sent_data().size(), 1u);
   const auto &tx = radio.get_sent_data().front();
@@ -1325,7 +1325,7 @@ TEST(HubOperations, ForceOpenSendsPositionHundredForInvertedDevice) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::FORCE_OPEN));
+  EXPECT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::FORCE_OPEN).accepted());
 
   ASSERT_EQ(radio.get_sent_data().size(), 1u);
   const auto &tx = radio.get_sent_data().front();

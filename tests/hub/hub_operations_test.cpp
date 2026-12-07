@@ -265,7 +265,7 @@ TEST(HubOperations, GarageOpenerFavoriteIsRefusedWithoutTransmitting) {
   MockRadio radio;
   make_garage(comp, radio);
 
-  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::FAVORITE));
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::FAVORITE).accepted());
   EXPECT_TRUE(radio.get_sent_data().empty()) << "the favourite alias is refused by the device, so it is never sent";
 }
 
@@ -334,7 +334,7 @@ TEST(HubOperations, RainOverrideSendsTheRemotesTwoFramesWhenTheWindowAcknowledge
   queue_reply(radio, build_status_response(comp.node_id_));
   queue_reply(radio, build_status_response(comp.node_id_));
 
-  EXPECT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN));
+  EXPECT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
   ASSERT_EQ(radio.get_sent_data().size(), 2u);
   EXPECT_EQ(sent_payload(radio, 0), RAIN_OVERRIDE_FRAME);
@@ -348,7 +348,7 @@ TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowRefusesTheFirstFrame) {
   queue_reply(radio, build_error_response(comp.node_id_, RESULT_PARAMETER_LIMITATION_ADJUSTMENT));
   queue_reply(radio, build_status_response(comp.node_id_));
 
-  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN));
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
   ASSERT_EQ(radio.get_sent_data().size(), 1u) << "the move is never sent after a refusal";
   EXPECT_EQ(sent_payload(radio, 0), RAIN_OVERRIDE_FRAME);
@@ -359,7 +359,7 @@ TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowDoesNotAnswerTheFirstFra
   MockRadio radio;
   make_rain_window(comp, radio);  // no reply queued
 
-  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN));
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
   ASSERT_FALSE(radio.get_sent_data().empty());
   for (size_t i = 0; i < radio.get_sent_data().size(); i++)
@@ -376,7 +376,7 @@ TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowChallengesTheFirstFrameB
   ASSERT_NE(dev, nullptr);
   queue_reply(radio, build_challenge_request(dev->node_id, comp.node_id_));  // authenticated, never closed
 
-  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN));
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
   ASSERT_FALSE(radio.get_sent_data().empty());
   EXPECT_EQ(sent_payload(radio, 0), RAIN_OVERRIDE_FRAME);
@@ -391,7 +391,7 @@ TEST(HubOperations, RainOverrideFailsWhenTheWindowRefusesTheMove) {
   queue_reply(radio, build_status_response(comp.node_id_));
   queue_reply(radio, build_error_response(comp.node_id_, RESULT_PARAMETER_LIMITATION_ADJUSTMENT));
 
-  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN));
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
   ASSERT_EQ(radio.get_sent_data().size(), 2u);
   EXPECT_EQ(sent_payload(radio, 1), RAIN_OVERRIDE_OPEN_FRAME);
@@ -403,9 +403,9 @@ TEST(HubOperations, RainOverrideIsRefusedWithoutTransmittingForADeviceWithoutThe
   setup_cover_component(comp, radio);  // a roller shutter
   queue_reply(radio, build_status_response(comp.node_id_));
 
-  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN));
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
   test::set_kind(*comp.get_device("ABC123"), DeviceType::WINDOW_OPENER, 0);  // a window without a rain sensor
-  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN));
+  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
   EXPECT_TRUE(radio.get_sent_data().empty());
 }
@@ -619,7 +619,7 @@ TEST(HubOperations, SetFavoritePositionIsRefusedForADeviceWithoutAFavorite) {
   MockRadio radio;
   make_garage(comp, radio);
 
-  EXPECT_FALSE(comp.set_favorite_position_("ABC123", 50));
+  EXPECT_FALSE(comp.set_favorite_position_("ABC123", 50).accepted());
   EXPECT_FALSE(comp.queue_set_favorite_position("ABC123", 50));
   EXPECT_TRUE(radio.get_sent_data().empty()) << "a device without a favourite is refused before transmitting";
 }
@@ -636,7 +636,7 @@ TEST(HubOperations, SetFavoritePositionDoesNotMarkTheCoverAsTravelling) {
   memcpy(pkt.data, raw, raw_len);
   radio.queue_rx(pkt);
 
-  ASSERT_TRUE(comp.set_favorite_position_("ABC123", 25));
+  ASSERT_TRUE(comp.set_favorite_position_("ABC123", 25).accepted());
 
   const auto *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);
@@ -666,7 +666,7 @@ TEST(HubOperations, SetFavoritePositionLogsThePositionTheMotorAcknowledged) {
   radio.queue_rx(stored_position_answer(comp.node_id_, {0x05, 0x66, 0x00, 0x00, 0x00}));
   const test::LogCapture log(true);
 
-  ASSERT_TRUE(comp.set_favorite_position_("ABC123", 51));
+  ASSERT_TRUE(comp.set_favorite_position_("ABC123", 51).accepted());
 
   size_t acknowledged = 0;
   for (const auto &line : log.lines()) {
@@ -689,7 +689,7 @@ TEST(HubOperations, SetFavoritePositionLogsTheAcknowledgedPositionOnAnInvertedCo
   radio.queue_rx(stored_position_answer(comp.node_id_, {0x05, 0x66, 0x00, 0x00, 0x00}));
   const test::LogCapture log(true);
 
-  ASSERT_TRUE(comp.set_favorite_position_("ABC123", 51));
+  ASSERT_TRUE(comp.set_favorite_position_("ABC123", 51).accepted());
 
   size_t acknowledged = 0;
   for (const auto &line : log.lines()) {
@@ -708,7 +708,7 @@ TEST(HubOperations, SetFavoritePositionWarnsWhenTheAnswerCarriesAResultCode) {
   radio.queue_rx(stored_position_answer(comp.node_id_, {0x6D, 0xD4, 0x00, 0x00, 0x00}));
   const test::LogCapture log(true);
 
-  EXPECT_TRUE(comp.set_favorite_position_("ABC123", 51)) << "the write still counts as delivered";
+  EXPECT_TRUE(comp.set_favorite_position_("ABC123", 51).accepted()) << "the write still counts as delivered";
 
   size_t warnings = 0;
   for (const auto &line : log.lines()) {
@@ -725,7 +725,7 @@ TEST(HubOperations, SetFavoritePositionLogsNothingNewForAnAnswerOfAnotherShape) 
   radio.queue_rx(test::make_rx_packet(build_status_response(comp.node_id_)));
   const test::LogCapture log(true);
 
-  ASSERT_TRUE(comp.set_favorite_position_("ABC123", 51));
+  ASSERT_TRUE(comp.set_favorite_position_("ABC123", 51).accepted());
 
   for (const auto &line : log.lines())
     EXPECT_EQ(line.text.find("favorite position acknowledged"), std::string::npos);
@@ -763,7 +763,7 @@ TEST(HubOperations, ClearFavoritePositionLogsTheAcknowledgementAsAClearedFavorit
   radio.queue_rx(stored_position_answer(comp.node_id_, {0x05, 0xD1, 0x00, 0x00, 0x00}));
   const test::LogCapture log(true);
 
-  ASSERT_TRUE(comp.clear_favorite_position_("ABC123"));
+  ASSERT_TRUE(comp.clear_favorite_position_("ABC123").accepted());
 
   size_t acknowledged = 0;
   for (const auto &line : log.lines()) {
@@ -783,7 +783,7 @@ TEST(HubOperations, ClearFavoritePositionIsRefusedForADeviceWithoutAFavorite) {
   MockRadio radio;
   make_garage(comp, radio);
 
-  EXPECT_FALSE(comp.clear_favorite_position_("ABC123"));
+  EXPECT_FALSE(comp.clear_favorite_position_("ABC123").accepted());
   EXPECT_FALSE(comp.queue_clear_favorite_position("ABC123"));
   EXPECT_TRUE(radio.get_sent_data().empty()) << "a device without a favourite is refused before transmitting";
 }

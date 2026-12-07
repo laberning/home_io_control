@@ -208,7 +208,7 @@ TEST(HubRemoteStop, AnAcceptedOwnStopEndsTheHoldAndKeepsTheEvidence) {
   const uint32_t stamp = dev.last_moving_evidence_ms;
   radio.queue_rx(test::make_rx_packet(build_challenge_request(dev.node_id, comp.node_id_)));
 
-  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
+  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
 
   EXPECT_EQ(dev.moving_until_ms, 0u);
   EXPECT_EQ(dev.last_moving_evidence_ms, stamp);
@@ -221,7 +221,7 @@ TEST(HubRemoteStop, AFailedOwnStopKeepsTheCount) {
   MockRadio radio;
   IoDevice &dev = travelling_cover(comp, radio);
 
-  ASSERT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::STOP));
+  ASSERT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
 
   EXPECT_NE(dev.moving_until_ms, 0u) << "the device was never told to stop";
 }

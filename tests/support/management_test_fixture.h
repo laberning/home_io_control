@@ -39,6 +39,7 @@ class TestableManagementComponent : public IOHomeControlComponent {
   using IOHomeControlComponent::node_id_;
   using IOHomeControlComponent::management_actions_;
   using IOHomeControlComponent::op_queue_;
+  using IOHomeControlComponent::process_pending_operation_;
   using IOHomeControlComponent::process_received_packet_;
   using IOHomeControlComponent::transmit_frame_;
   using IOHomeControlComponent::radio_;

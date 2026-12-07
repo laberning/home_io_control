@@ -744,29 +744,31 @@ class IOHomeControlComponent : public Component,
   /// command.
   /// @param device_id Target device ID.
   /// @param cmd Named command to send.
-  /// @return true if the hub is initialized, the device is registered, and the command matches
-  ///         its capability class (so the command was enqueued); false otherwise.
-  bool queue_device_command(const std::string &device_id, CoverCommand cmd) override;
+  /// @return The operation's ticket, carried by its CoverOperationReport (never 0) if the hub is initialized, the
+  ///         device is registered, and the command matches its capability class (so the command was enqueued); 0
+  ///         otherwise.
+  uint32_t queue_device_command(const std::string &device_id, CoverCommand cmd) override;
   /// @brief Queue a position move at automation priority (set_device_position_automatic_()); returns immediately,
   /// executed in loop(). Called by the management action only (through ManagementActionsHub), so it is not part of
   /// HubDevicePort.
   /// @param device_id Target device ID.
   /// @param position Target position, 0–100 (IO scale: 0 = open).
-  /// @return True when queued: the hub is running and the device is a declared cover.
-  bool queue_set_device_position_automatic(const std::string &device_id, uint8_t position);
+  /// @return The operation's ticket (see queue_device_command()) when queued: the hub is running and the device is a
+  ///         declared cover; 0 otherwise.
+  uint32_t queue_set_device_position_automatic(const std::string &device_id, uint8_t position);
   /// @brief Queue an async favorite-position write; returns immediately, executed in loop()
   /// through set_favorite_position_().
   /// @param device_id Target device ID.
   /// @param position Position to store, 0-100 on the IO scale (0 = fully open, 100 = fully closed).
-  /// @return true if the hub is initialized, the device is registered and it has a favorite
-  ///         position to write, so the write was enqueued.
-  bool queue_set_favorite_position(const std::string &device_id, uint8_t position);
+  /// @return The operation's ticket (see queue_device_command()) if the hub is initialized, the device is registered
+  ///         and it has a favorite position to write, so the write was enqueued; 0 otherwise.
+  uint32_t queue_set_favorite_position(const std::string &device_id, uint8_t position);
   /// @brief Queue an async clear of the favorite position; returns immediately, executed in loop() through
   /// clear_favorite_position_().
   /// @param device_id Target device ID.
-  /// @return true if the hub is initialized, the device is registered and it has a favorite position to clear, so the
-  ///         write was enqueued.
-  bool queue_clear_favorite_position(const std::string &device_id);
+  /// @return The operation's ticket (see queue_device_command()) if the hub is initialized, the device is registered
+  ///         and it has a favorite position to clear, so the write was enqueued; 0 otherwise.
+  uint32_t queue_clear_favorite_position(const std::string &device_id);
   /// @brief Queue an async tilt update; returns immediately, executed in loop().
   ///
   /// If a pending SET_POSITION operation for the same device is already in the queue, the two are
@@ -902,31 +904,33 @@ class IOHomeControlComponent : public Component,
   /// shows on the Active Issue sensor, like any refused command.
   /// @param device_id Target device ID.
   /// @param position Desired position, 0–100 (IO scale: 0 = open).
-  /// @return true if the command counts as delivered (CommandAnswer::accepted()); false otherwise, including a
-  ///         position the device's features do not accept (nothing is sent, as in set_device_position_()).
-  bool set_device_position_automatic_(const std::string &device_id, uint8_t position);
+  /// @return How the command ended: accepted() when it counts as delivered; NOT_STARTED for an unknown device and for
+  ///         a position the device's features do not accept (nothing is sent, as in set_device_position_()).
+  CommandAnswer set_device_position_automatic_(const std::string &device_id, uint8_t position);
   /// Store a position as the device's favorite ("My") position, with CMD_SET_STORED_POSITION.
   /// @param device_id Target device ID.
   /// @param position Position to store, 0-100 on the IO scale (0 = fully open, 100 = fully closed).
-  /// @return true when the device acknowledged the write. False when it is not a cover with a
-  ///         favorite position, the frame could not be built, or the exchange failed. The position the device
-  ///         acknowledged is logged (INFO; WARN with the result code's name when the code is not 0); that log does not
-  ///         change the return value.
-  bool set_favorite_position_(const std::string &device_id, uint8_t position);
+  /// @return How the write ended: accepted() when the device acknowledged it. NOT_STARTED when it is not a cover with
+  ///         a favorite position or the frame could not be built; the other kinds when the exchange failed. The
+  ///         position the device acknowledged is logged (INFO; WARN with the result code's name when the code is not
+  ///         0); that log does not change the answer.
+  CommandAnswer set_favorite_position_(const std::string &device_id, uint8_t position);
   /// Clear the device's favorite ("My") position, with the CMD_SET_STORED_POSITION write of
   /// create_clear_stored_position().
   /// @param device_id Target device ID.
-  /// @return true when the device acknowledged the write; false when it is not a cover with a favorite position or the
-  ///         exchange failed. The acknowledgement is logged as set_favorite_position_() logs its own.
-  bool clear_favorite_position_(const std::string &device_id);
+  /// @return How the write ended, as set_favorite_position_(). The acknowledgement is logged as
+  /// set_favorite_position_()
+  ///         logs its own.
+  CommandAnswer clear_favorite_position_(const std::string &device_id);
   /// The one exchange of set_favorite_position_() and clear_favorite_position_(): a stored-position write to a cover
   /// that has a favorite position, with the acknowledgement logged.
   /// @param device_id Target device ID.
   /// @param action Phrase for the logs, e.g. "clear favorite position".
   /// @param build_write Fills the write frame from the resolved device; returns false when it cannot be built.
-  /// @return true when the device acknowledged the write.
-  bool write_favorite_position_(const std::string &device_id, const char *action,
-                                const std::function<bool(IoFrame &request, const IoDevice &device)> &build_write);
+  /// @return How the write ended (CommandAnswer).
+  CommandAnswer write_favorite_position_(
+      const std::string &device_id, const char *action,
+      const std::function<bool(IoFrame &request, const IoDevice &device)> &build_write);
   /// The queue-time check of queue_set_favorite_position() and queue_clear_favorite_position(): the hub is running and
   /// the device is a registered cover with a favorite position. A device that cannot take it is logged as rejected.
   /// @param device_id Target device ID.
@@ -1501,18 +1505,19 @@ class IOHomeControlComponent : public Component,
   /// A named position (NAMED_POSITIONS) goes out only to a device whose features include its bit.
   /// @param device_id Target device ID.
   /// @param cmd Named command to execute.
-  /// @return true if device acknowledged; false otherwise, including a named position the device's
-  ///         features lack (nothing is sent).
-  bool execute_device_command_(const std::string &device_id, CoverCommand cmd);
+  /// @return How the command ended: accepted() when the device acknowledged it; NOT_STARTED when nothing went out,
+  ///         including a named position the device's features lack.
+  CommandAnswer execute_device_command_(const std::string &device_id, CoverCommand cmd);
   /// Open a window in rain the way its remote does (CoverCommand::RAIN_OVERRIDE_OPEN, ADR 0154): the rain-override
   /// EXECUTE (create_execute_rain_override()), then, only when the window closed that exchange with a reply, the move
   /// to RAIN_OVERRIDE_OPEN_POSITION_PERCENT. A refusal, no answer or a challenge it never closed ends the command with
   /// the second frame unsent. Both go through the normal authenticated exchange, one after the other, in the radio work
   /// of the command that called this.
   /// @param device_id Target device ID.
-  /// @return true if the window accepted the move; false if the device lacks device_feature::RAIN_OVERRIDE (nothing is
-  ///         sent) or either exchange failed.
-  bool open_in_rain_(const std::string &device_id);
+  /// @return How the command ended: the move's answer when the window took the override; NOT_STARTED if the device
+  ///         lacks device_feature::RAIN_OVERRIDE (nothing is sent); the override's own answer when the window refused
+  ///         it or did not answer, with a challenge it never closed counted as no answer (no move follows it).
+  CommandAnswer open_in_rain_(const std::string &device_id);
   /// Set IoDevice::automation_lock and notify subscribers; nothing happens when it already has that value.
   /// @param device_id Target device ID.
   /// @param lock The new value.
@@ -1581,6 +1586,11 @@ class IOHomeControlComponent : public Component,
   void schedule_background_poll_backoff_(const std::string &device_id, bool auth_like, bool device_moving = false);
   /// Pop next pending operation from the queue and execute it (set position, request status, discover).
   void process_pending_operation_();
+  /// Report how a queued cover operation ended (ADR 0155): builds its CoverOperationReport from @p answer and
+  /// delivers it to every subscriber (ManagementActionsHub::add_cover_operation_report_callback).
+  /// @param ticket The ticket the queue returned for the operation.
+  /// @param answer How its command ended.
+  void report_cover_operation_(uint32_t ticket, const CommandAnswer &answer);
   /// Run a queued HEATER_WRITE through HeaterController::run_write() and deliver its reports, with the operation's
   /// ticket and origin, to the subscribers of add_heater_write_report_callback().
   /// @param operation The HEATER_WRITE: device, steps and ticket.
@@ -1781,6 +1791,9 @@ class IOHomeControlComponent : public Component,
   /// The exit for an action result and a remote press (ADR 0137). Declared before the collaborators that emit through
   /// it and the link that listens, so member-init order matches the initializer list.
   HubEvents hub_events_;
+  /// Subscribers to the reports of queued cover operations. Declared before management_actions_, which subscribes in
+  /// its constructor.
+  std::vector<CoverOperationReportFn> cover_operation_report_callbacks_;
   ManagementActions management_actions_;  ///< Owns rename, identify, force-open, scan_paired_devices, and other
                                           ///< hub-level actions, and the one function that starts them.
   /// The only code that names the native API: offers management_actions_ to Home Assistant and sends hub_events_ to

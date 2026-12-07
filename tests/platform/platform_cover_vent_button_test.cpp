@@ -24,7 +24,7 @@ class TestableIOHomeCoverVentButton : public IOHomeCoverCommandButton {
 /// need to be re-stubbed here (see hub_port_doubles.h).
 class VentButtonMockHub : public test::DevicePortDouble {
  public:
-  bool queue_device_command(const std::string &device_id, CoverCommand cmd) override {
+  uint32_t queue_device_command(const std::string &device_id, CoverCommand cmd) override {
     last_device_id_ = device_id;
     last_command_ = cmd;
     PendingOperation op{};
@@ -32,7 +32,7 @@ class VentButtonMockHub : public test::DevicePortDouble {
     op.device_id = device_id;
     op.command = cmd;
     queued_operations_.push_back(op);
-    return true;
+    return 1;
   }
   void queue_set_device_position_and_tilt(const std::string &device_id, uint8_t position,
                                           uint8_t tilt_percent) override {

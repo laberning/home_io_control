@@ -85,7 +85,7 @@ TEST(HubDeviceFeatures, GarageOpener5_58TakesOnlyOpenAndCloseAtAutomationPriorit
   TestableComponent refused;
   MockRadio refused_radio;
   setup_kind(refused, refused_radio, DeviceType::GARAGE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY);
-  EXPECT_FALSE(refused.set_device_position_automatic_("ABC123", 50));
+  EXPECT_FALSE(refused.set_device_position_automatic_("ABC123", 50).accepted());
   EXPECT_TRUE(refused_radio.get_sent_data().empty()) << "no percent position at any priority";
 
   TestableComponent closing;
@@ -120,7 +120,7 @@ TEST(HubDeviceFeatures, GarageOpener5_58RefusesFavouriteVentAndPedestrianByTheir
     MockRadio radio;
     setup_kind(comp, radio, DeviceType::GARAGE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY);
 
-    EXPECT_FALSE(comp.execute_device_command_("ABC123", command)) << cover_command_name(command);
+    EXPECT_FALSE(comp.execute_device_command_("ABC123", command).accepted()) << cover_command_name(command);
     EXPECT_TRUE(radio.get_sent_data().empty()) << cover_command_name(command);
   }
 }
@@ -136,7 +136,7 @@ TEST(HubDeviceFeatures, GarageOpener5_0KeepsPercentPositionsButHasNoFavourite) {
   MockRadio favourite_radio;
   TestableComponent favourite_comp;
   setup_kind(favourite_comp, favourite_radio, DeviceType::GARAGE_OPENER, 0);
-  EXPECT_FALSE(favourite_comp.execute_device_command_("ABC123", CoverCommand::FAVORITE));
+  EXPECT_FALSE(favourite_comp.execute_device_command_("ABC123", CoverCommand::FAVORITE).accepted());
   EXPECT_TRUE(favourite_radio.get_sent_data().empty());
 }
 
@@ -180,7 +180,7 @@ TEST(HubDeviceFeatures, AVentPositionIsSentOnlyToAKindWithTheVentBit) {
   TestableComponent shutter;
   MockRadio shutter_radio;
   setup_kind(shutter, shutter_radio, DeviceType::ROLLER_SHUTTER, 0);
-  EXPECT_FALSE(shutter.execute_device_command_("ABC123", CoverCommand::VENT));
+  EXPECT_FALSE(shutter.execute_device_command_("ABC123", CoverCommand::VENT).accepted());
   EXPECT_TRUE(shutter_radio.get_sent_data().empty());
 }
 
@@ -211,7 +211,7 @@ TEST(HubDeviceFeatures, GateOpenersSendThePedestrianPositionAndRefuseThePartialP
     TestableComponent refused;
     MockRadio refused_radio;
     setup_kind(refused, refused_radio, DeviceType::GATE_OPENER, subtype);
-    EXPECT_FALSE(refused.execute_device_command_("ABC123", CoverCommand::PARTIAL));
+    EXPECT_FALSE(refused.execute_device_command_("ABC123", CoverCommand::PARTIAL).accepted());
     EXPECT_TRUE(refused_radio.get_sent_data().empty());
   }
 }
@@ -221,7 +221,7 @@ TEST(HubDeviceFeatures, ARollerShutterRefusesThePartialAndPedestrianPositions) {
     TestableComponent comp;
     MockRadio radio;
     setup_kind(comp, radio, DeviceType::ROLLER_SHUTTER, 0);
-    EXPECT_FALSE(comp.execute_device_command_("ABC123", command)) << cover_command_name(command);
+    EXPECT_FALSE(comp.execute_device_command_("ABC123", command).accepted()) << cover_command_name(command);
     EXPECT_TRUE(radio.get_sent_data().empty()) << cover_command_name(command);
   }
 }

@@ -607,6 +607,9 @@ ManagementActionsHub IOHomeControlComponent::make_management_actions_hub_() {
   hub.queue_device_command = [this](const std::string &device_id, CoverCommand cmd) {
     return this->queue_device_command(device_id, cmd);
   };
+  hub.add_cover_operation_report_callback = [this](CoverOperationReportFn callback) {
+    this->cover_operation_report_callbacks_.push_back(std::move(callback));
+  };
   hub.oneway_identities = [this]() -> const OneWayControllerRegistry & { return this->oneway_controllers(); };
   hub.send_oneway_position = [this](const std::string &controller_id, uint8_t position) {
     this->send_oneway_position(controller_id, position);

@@ -146,9 +146,10 @@ class HubDevicePort {
   /// @brief Queue a named command (stop, favorite, vent, ...).
   /// @param device_id Hexadecimal node ID string.
   /// @param cmd Command to send.
-  /// @return True when the command was queued: the hub is running, the device is declared and the
-  ///         command fits its capability class.
-  virtual bool queue_device_command(const std::string &device_id, CoverCommand cmd) = 0;
+  /// @return The operation's ticket (never 0), carried by its CoverOperationReport, when the command was queued: the
+  ///         hub is running, the device is declared and the command fits its capability class; 0 otherwise. An
+  ///         entity ignores the ticket.
+  virtual uint32_t queue_device_command(const std::string &device_id, CoverCommand cmd) = 0;
 
   /// @brief Queue a position move. A tilt move queued for the same device is merged into one exchange.
   /// @param device_id Hexadecimal node ID string.

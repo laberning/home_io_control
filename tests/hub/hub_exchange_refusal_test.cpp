@@ -317,7 +317,7 @@ TEST(HubExchangeRefusal, AnAutomaticMoveQueuedByTheActionGoesOutFromTheLoop) {
   test::set_kind(*rig.hub.get_device("ABC123"), DeviceType::ROLLER_SHUTTER);
 
   const ManagementActionResult result = rig.hub.management_actions_.run("set_position_automatic", {"ABC123", "30"});
-  ASSERT_TRUE(result.success) << result.message;
+  ASSERT_NE(result.awaiting_ticket, 0u) << result.message;
   EXPECT_TRUE(rig.radio.get_tx_configs().empty()) << "the action itself sends nothing";
 
   rig.hub.process_pending_operation_();

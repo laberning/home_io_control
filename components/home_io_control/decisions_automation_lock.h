@@ -2,11 +2,13 @@
 
 /// @file decisions_automation_lock.h
 /// @brief How a command to a device ended (CommandAnswer), and the pure rules that read it: a cover's automation lock
-/// after a command at automation priority or the flip of an A/M switch, and a heater write step's result.
+/// after a command at automation priority or the flip of an A/M switch, a heater write step's result and the report of
+/// a queued cover operation.
 /// @ingroup hioc_hub
 ///
 /// Inline, stateless helpers, testable without radio hardware or timing.
 
+#include "cover_operation_report.h"
 #include "heater_write_request.h"
 #include "proto_codecs.h"
 #include "proto_constants.h"
@@ -79,6 +81,35 @@ namespace decisions {
     return HeaterWriteStepResult::ACCEPTED;
   return answer.kind == CommandAnswer::Kind::NOT_STARTED ? HeaterWriteStepResult::NOT_SENT
                                                          : HeaterWriteStepResult::NOT_ACKNOWLEDGED;
+}
+
+/// @brief The report of a queued cover operation from the answer the hub's execute operation got.
+/// @param ticket The ticket of the operation.
+/// @param answer How the command ended.
+/// @return The report: NO_ANSWER for a command that was sent and not answered (CommandAnswer::Kind::NONE), NOT_SENT
+///         when the hub sent nothing (CommandAnswer::Kind::NOT_STARTED), the other kinds under their own name; the
+///         result code only for a refusal.
+[[nodiscard]] inline CoverOperationReport cover_operation_report_of(uint32_t ticket, const CommandAnswer &answer) {
+  CoverOperationReport report{.ticket = ticket};
+  switch (answer.kind) {
+    case CommandAnswer::Kind::TAKEN:
+      report.outcome = CoverOperationOutcome::TAKEN;
+      break;
+    case CommandAnswer::Kind::UNCONFIRMED:
+      report.outcome = CoverOperationOutcome::UNCONFIRMED;
+      break;
+    case CommandAnswer::Kind::REFUSED:
+      report.outcome = CoverOperationOutcome::REFUSED;
+      report.result_code = answer.result_code;
+      break;
+    case CommandAnswer::Kind::NOT_STARTED:
+      report.outcome = CoverOperationOutcome::NOT_SENT;
+      break;
+    case CommandAnswer::Kind::NONE:
+      report.outcome = CoverOperationOutcome::NO_ANSWER;
+      break;
+  }
+  return report;
 }
 
 }  // namespace decisions
