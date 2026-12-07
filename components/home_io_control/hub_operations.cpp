@@ -725,6 +725,13 @@ bool count_poll_miss(PeriodicPollPolicy &policy, const std::string &key, const s
   return unusable;
 }
 
+/// @brief Do two readings hold the same value? Two NaNs do: a device that answered it has none, twice.
+bool same_reading_value(const std::optional<float> &a, const std::optional<float> &b) {
+  if (a && b && std::isnan(*a) && std::isnan(*b))
+    return true;
+  return a == b;
+}
+
 }  // namespace
 
 // === Scheduled readings ===
@@ -910,7 +917,7 @@ void IOHomeControlComponent::apply_periodic_reading_(const std::string &device_i
   } else if (count_poll_miss(policy, key, device_id, unanswered, row->name) && row->stale == ReadingStale::DROP) {
     now.reset();  // the last reading is too old to keep showing
   }
-  if (now != before) {
+  if (!same_reading_value(now, before)) {
     ESP_LOGI(detail::TAG, "Device %s: %s %s -> %s%s", device_id.c_str(), row->name,
              format_reading_value(before).c_str(), format_reading_value(now).c_str(), detail_text.c_str());
     if (now.has_value()) {

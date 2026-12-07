@@ -259,9 +259,12 @@ struct DataObjectSource {
   uint8_t length;      ///< Number of bytes of the slice; at least what the codec reads.
   ValueCodec codec;    ///< How the slice maps onto a number.
   uint16_t max_value;  ///< Highest value of a bounded codec (decode_value()); 0 for the others.
-  /// The values the reading may take. A decoded value outside it is no value (ADR 0152): a boiler reports a heating
-  /// target of 0.0 while its heating is stopped, which is no temperature. Without it every decoded value counts.
+  /// The values the reading may take. A decoded value outside it is no usable value, a miss (ADR 0152). Without it
+  /// every decoded value counts.
   std::optional<ValueRange> range = std::nullopt;
+  /// The value the device answers when it has none (a stopped boiler's heating target of 0.0). It decodes as NaN, like
+  /// a sensor fault (decode_value()): the device did answer, so the reading shows no state at once.
+  std::optional<float> none_value = std::nullopt;
 };
 
 /// @brief A reading that is the data of a device event, the answer to an event subscription.
@@ -546,8 +549,8 @@ std::optional<float> reading_value(const IoDevice &dev, DeviceReading reading, s
 /// @brief The value a data-object read carries for a reading.
 /// @param source The reading's slice and codec.
 /// @param data The bytes the transfer read returned.
-/// @return The decoded value, or nullopt when the slice lies beyond the data or the bytes are the codec's no-value
-///         pattern.
+/// @return The decoded value, NaN for the source's `none_value`, or nullopt when the slice lies beyond the data, the
+///         bytes are the codec's no-value pattern or the value is outside the source's range.
 std::optional<float> decode_data_object_reading(const DataObjectSource &source, std::span<const uint8_t> data);
 
 /// @brief The value an event report gives for an event reading.
