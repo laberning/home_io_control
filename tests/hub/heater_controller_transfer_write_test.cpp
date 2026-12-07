@@ -46,10 +46,11 @@ TEST(BoilerWrite, AnAcceptedHeatingModeIsSentAsTheCapturedThreeRequestsAndReadBa
             (std::vector<uint8_t>{CMD_TRANSFER_WRITE_OPEN, 0x01, 0x0C, 0x00, 0x10, 0x01, 0x00, 0x2F, 0x00, 0x01}));
   EXPECT_EQ(fx.transfer_requests[1], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x01, 0x01}));
   EXPECT_EQ(fx.transfer_requests[2], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x00}));
-  // The mode itself, then the target that now follows it.
+  // The mode itself, then the target and the period that now follow it.
   EXPECT_EQ(fx.data_object_reads,
-            (std::vector<DeviceReading>{DeviceReading::BOILER_HEATING_MODE, DeviceReading::BOILER_HEATING_TARGET}));
-  EXPECT_EQ(fx.data_object_reads_twice, (std::vector<bool>{true, false}))
+            (std::vector<DeviceReading>{DeviceReading::BOILER_HEATING_MODE, DeviceReading::BOILER_HEATING_TARGET,
+                                        DeviceReading::BOILER_HEATING_PERIOD}));
+  EXPECT_EQ(fx.data_object_reads_twice, (std::vector<bool>{true, false, false}))
       << "the written entry answers one byte to its first read, the target in force answers its value";
 }
 

@@ -363,6 +363,10 @@ sensor:
       name: "Test Boiler Hot Water Comfort Target"
     hot_water_eco_target:
       name: "Test Boiler Hot Water Eco Target"
+    heating_period:
+      name: "Test Boiler Heating Period"
+    error_code:
+      name: "Test Boiler Error Code"
 
 water_heater:
   # Water heater platform: a domestic hot water heater read over its family-0x00 registers,

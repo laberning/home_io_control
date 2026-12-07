@@ -433,7 +433,8 @@ static constexpr uint16_t TRANSFER_ATLANTIC_OFFSETS[] = {
 /// @brief The offsets that an Atlantic boiler's readings are read from, ascending.
 /// The three set values of a zone (the heating mode 0x002F and the comfort and eco targets 0x0089 and 0x009A) and the
 /// two hot-water targets (0x0101 comfort, 0x0102 eco) are the entries the hub also writes (TRANSFER_WRITE_ENTRIES).
-static constexpr uint16_t TRANSFER_BOILER_OFFSETS[] = {0x002F, 0x0089, 0x009A, 0x00F1, 0x0101, 0x0102, 0x0104, 0x018A};
+static constexpr uint16_t TRANSFER_BOILER_OFFSETS[] = {0x002F, 0x0063, 0x0089, 0x009A, 0x00F1,
+                                                       0x0101, 0x0102, 0x0104, 0x018A, 0x02DA};
 
 /// @brief The offsets that an Atlantic boiler's gas consumption counters are read from, ascending.
 static constexpr uint16_t TRANSFER_BOILER_ENERGY_OFFSETS[] = {0x0022, 0x0024, 0x0026};

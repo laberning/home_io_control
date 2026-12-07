@@ -153,6 +153,9 @@ enum class DeviceReading : uint8_t {
   BOILER_TOTAL_ENERGY,              ///< The total gas energy an Atlantic boiler has counted, whole kWh.
   BOILER_HEATING_ENERGY,            ///< The gas energy an Atlantic boiler has counted for heating, whole kWh.
   BOILER_HOT_WATER_ENERGY,          ///< The gas energy an Atlantic boiler has counted for hot water, whole kWh.
+  BOILER_HEATING_PERIOD,            ///< The period that an Atlantic boiler's zone heats in now (BoilerHeatingPeriod).
+                                    ///< A named reading.
+  BOILER_ERROR_CODE,                ///< The error code an Atlantic boiler reports, 0 while it reports none.
   COUNT,                            ///< Number of readings; not a reading.
 };
 
@@ -167,8 +170,17 @@ enum class BoilerHeatingMode : uint8_t {
   STOP = 7,                 ///< Heating is stopped.
 };
 
-/// The name every other mode value of a boiler zone shows as. It is a state the select shows and an option Home
-/// Assistant lists, never one the hub writes: choosing it sends nothing.
+/// @brief The periods that an Atlantic boiler's zone reports heating in. Any other value reads as
+///        BOILER_HEATING_MODE_OTHER.
+enum class BoilerHeatingPeriod : uint8_t {
+  STOP = 0,        ///< Heating is stopped.
+  COMFORT = 1,     ///< The zone heats to the comfort target.
+  ECO = 2,         ///< The zone heats to the eco target.
+  DEROGATION = 7,  ///< The zone heats to a temporary target, set on the room thermostat or in the vendor app.
+};
+
+/// The name that every other mode or period value of a boiler zone shows as. A select shows it and Home Assistant lists
+/// it as an option, but the hub never writes it: choosing it sends nothing.
 inline constexpr const char *BOILER_HEATING_MODE_OTHER = "other";
 
 static_assert(static_cast<size_t>(DeviceReading::COUNT) <= DeviceReadingValues::SLOTS,

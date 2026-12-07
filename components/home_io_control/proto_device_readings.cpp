@@ -51,9 +51,11 @@ std::optional<float> battery_low_of(const IoDevice &dev);
 const char *battery_state_value_name(uint8_t value);
 const char *boiler_heating_mode_name(uint8_t value);
 std::optional<uint8_t> boiler_heating_mode_code(std::string_view name);
+const char *boiler_heating_period_name(uint8_t value);
 
-/// The readings a boiler's heating-mode write changes: the target it heats to now follows the mode.
-constexpr DeviceReading BOILER_MODE_WRITE_CHANGES[] = {DeviceReading::BOILER_HEATING_TARGET};
+/// The readings a boiler's heating-mode write changes: the period it heats in and the target of that period.
+constexpr DeviceReading BOILER_MODE_WRITE_CHANGES[] = {DeviceReading::BOILER_HEATING_TARGET,
+                                                       DeviceReading::BOILER_HEATING_PERIOD};
 
 /// The readings a write of one of a boiler's hot-water targets changes: the target in force follows them.
 constexpr DeviceReading BOILER_HOT_WATER_WRITE_CHANGES[] = {DeviceReading::BOILER_HOT_WATER_TARGET};
@@ -680,6 +682,31 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_ENERGY,
      .stale = ReadingStale::KEEP},
+    // The period that zone 1 heats in now, the entry of 0x0062 (`80 02` is eco), and the boiler's error code (`80 00
+    // 00` is none), in the corpus as `atlantic_naia_probe_read_object_period_and_error_sx1276`.
+    {.name = "boiler_heating_period",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x0063,
+                                .first = 0,
+                                .length = 2,
+                                .codec = ValueCodec::MARKED_BYTE,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_HEATING_PERIOD,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .value_name = boiler_heating_period_name,
+     .stale = ReadingStale::KEEP},
+    {.name = "boiler_error_code",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x02DA,
+                                .first = 0,
+                                .length = 3,
+                                .codec = ValueCodec::MARKED_U16_BE,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_ERROR_CODE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .stale = ReadingStale::DROP},
 };
 
 /// The rows every lookup walks: DEVICE_READINGS, or the rows of a ScopedReadingTable.
@@ -758,6 +785,21 @@ std::optional<uint8_t> boiler_heating_mode_code(std::string_view name) {
       return static_cast<uint8_t>(mode);
   }
   return std::nullopt;
+}
+
+/// @brief The name of each period that a boiler zone reports. Any other value reads as BOILER_HEATING_MODE_OTHER.
+const char *boiler_heating_period_name(uint8_t value) {
+  switch (static_cast<BoilerHeatingPeriod>(value)) {
+    case BoilerHeatingPeriod::STOP:
+      return "stop";
+    case BoilerHeatingPeriod::COMFORT:
+      return "comfort";
+    case BoilerHeatingPeriod::ECO:
+      return "eco";
+    case BoilerHeatingPeriod::DEROGATION:
+      return "derogation";
+  }
+  return BOILER_HEATING_MODE_OTHER;
 }
 
 static_assert(static_cast<uint16_t>(BoilerHeatingMode::STOP) == BOILER_HEATING_MODE_MAX,

@@ -541,6 +541,17 @@ TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerGasEnergyRead) {
   EXPECT_EQ(decode_with_row(DeviceReading::BOILER_TOTAL_ENERGY, data), 3206.0F);
 }
 
+TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerHeatingPeriodAndErrorCodeReads) {
+  // Issue #281: the capture's first frame is a prepare open that got no answer and was sent again.
+  constexpr const char *ID = "atlantic_naia_probe_read_object_period_and_error_sx1276";
+  const std::vector<uint8_t> period = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x0063, 1, 8);
+  ASSERT_EQ(period, (std::vector<uint8_t>{0x80, 0x00}));
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HEATING_PERIOD, period), 0.0F);
+  const std::vector<uint8_t> error = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x02DA, 9, 8);
+  ASSERT_EQ(error, (std::vector<uint8_t>{0x80, 0x00, 0x00}));
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_ERROR_CODE, error), 0.0F);
+}
+
 TEST(TransferSession, RefusesOffsetsThatBelongOnlyToAnotherRecipeWithTheSameOpens) {
   // The heat pump, boiler temperature and boiler gas-counter rows share TRANSFER_ATLANTIC_STEPS, so
   // create_transfer_open() takes any row's offsets.

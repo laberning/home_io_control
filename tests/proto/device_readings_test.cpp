@@ -133,6 +133,25 @@ TEST(DeviceReadings, ABoilerHeatingTargetOfZeroIsNoTargetAndTheBoilerSettingsRea
   EXPECT_EQ(plan_value_write(IoDevice{}, mode, 7.0F).refusal, ValueWriteRefusal::NONE);
 }
 
+TEST(DeviceReadings, ABoilerReportsTheHeatingPeriodOfItsZoneByNameAndItsErrorCode) {
+  const DeviceReadingRow &period = *find_device_reading(DeviceReading::BOILER_HEATING_PERIOD);
+  const auto &period_source = std::get<DataObjectSource>(period.source);
+  EXPECT_EQ(period_source.offset, 0x0063);
+  EXPECT_EQ(decode_data_object_reading(period_source, std::vector<uint8_t>{0x80, 0x02}), 2.0F);
+  EXPECT_STREQ(period.value_name(0), "stop");
+  EXPECT_STREQ(period.value_name(1), "comfort");
+  EXPECT_STREQ(period.value_name(2), "eco");
+  EXPECT_STREQ(period.value_name(7), "derogation");
+  EXPECT_STREQ(period.value_name(3), "other");
+  EXPECT_FALSE(period.write.has_value()) << "read only";
+  const auto &error = std::get<DataObjectSource>(find_device_reading(DeviceReading::BOILER_ERROR_CODE)->source);
+  EXPECT_EQ(error.offset, 0x02DA);
+  EXPECT_EQ(decode_data_object_reading(error, std::vector<uint8_t>{0x80, 0x00, 0x00}), 0.0F);
+  EXPECT_EQ(decode_data_object_reading(error, std::vector<uint8_t>{0x95}), std::nullopt) << "the one-byte nothing";
+  for (const uint16_t offset : {period_source.offset, error.offset})
+    EXPECT_TRUE(transfer_recipe_allows_offset(TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_BOILER], offset)) << offset;
+}
+
 TEST(DeviceReadings, AnAnyNonZeroSliceTheDataCutsOffIsNoValue) {
   // The any-non-zero form would decode the one byte that is there as a value; a cut-off slice is not read at all.
   constexpr DataObjectSource TWO_BYTE_FLAG{
@@ -648,7 +667,8 @@ TEST(DeviceReadings, OnlyTheHeatingLevelTheWaterHeaterModeTheBatteryStateAndTheW
     EXPECT_EQ(row.value_name != nullptr,
               row.reading == DeviceReading::HEATING_LEVEL || row.reading == DeviceReading::HOT_WATER_MODE ||
                   row.reading == DeviceReading::BATTERY_STATE || row.reading == DeviceReading::WEATHER_CONDITION ||
-                  row.reading == DeviceReading::BOILER_HEATING_MODE)
+                  row.reading == DeviceReading::BOILER_HEATING_MODE ||
+                  row.reading == DeviceReading::BOILER_HEATING_PERIOD)
         << row.name;
     // The name of a value is written by name only where an entity asks for it: the weather icon is the one.
     EXPECT_EQ(row.value_for_name != nullptr,

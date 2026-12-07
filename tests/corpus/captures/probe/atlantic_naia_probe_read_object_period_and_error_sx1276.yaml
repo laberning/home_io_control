@@ -1,0 +1,136 @@
+id: atlantic_naia_probe_read_object_period_and_error_sx1276
+description: >
+  An Atlantic Naia gas boiler (node type 0x16, subtype 2) answering the hub's reads of two entries of the
+  Atlantic boiler recipe: the heating period of zone 1 at offset 0x0063, 2 bytes `80 00` (heating is
+  stopped), and the error code at offset 0x02DA, 3 bytes `80 00 00` (no error). Each read is the prepare
+  open of object 0x1001 and the data open of object 0x1002 in class 0x0C, one block and a close.
+source:
+  device: "Atlantic Naia gas boiler (node type 0x16, subtype 2, node C4D038)"
+  captured_with: sx1276
+  firmware: null
+  date: 2026-12-07
+  origin: own-hardware
+  issue: "https://github.com/laberning/home_io_control/issues/281"
+key: unknown
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 868250000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 01 00 63 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), prepare open of the heating period: class 0x0C, object 0x1001, offset 0x0063. Unanswered within 400 ms, so sent again on the next channel"
+  - dir: tx
+    t_ms: 492
+    freq: 868950000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 01 00 63 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), prepare open of the heating period: class 0x0C, object 0x1001, offset 0x0063"
+  - dir: rx
+    t_ms: 492
+    freq: 868950000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 00 00 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0, status 0, length 0 (empty)"
+  - dir: tx
+    t_ms: 1230
+    freq: 869850000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 02 00 63 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), data open: object 0x1002, offset 0x0063"
+  - dir: rx
+    t_ms: 1239
+    freq: 869850000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 56 01 00 02"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x56, status 1 (adapted), length 2"
+  - dir: tx
+    t_ms: 1874
+    freq: 868950000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 56 00 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x56, chunk 1"
+  - dir: rx
+    t_ms: 1877
+    freq: 868950000
+    hex: "8D 00 BA 11 AD C4 D0 38 4B 56 00 01 80 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x56, chunk 1, data 80 00 = 0, heating stopped"
+  - dir: tx
+    t_ms: 2808
+    freq: 869850000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 56 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): close (chunk 0)"
+  - dir: rx
+    t_ms: 2808
+    freq: 869850000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 56 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): close echo"
+  - dir: tx
+    t_ms: 3569
+    freq: 868250000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 01 02 DA 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), prepare open of the error code: class 0x0C, object 0x1001, offset 0x02DA"
+  - dir: rx
+    t_ms: 3569
+    freq: 868250000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 00 00 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0, status 0, length 0 (empty)"
+  - dir: tx
+    t_ms: 4178
+    freq: 869850000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 02 02 DA 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), data open: object 0x1002, offset 0x02DA"
+  - dir: rx
+    t_ms: 4178
+    freq: 869850000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 57 01 00 03"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x57, status 1 (adapted), length 3"
+  - dir: tx
+    t_ms: 4844
+    freq: 869850000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 57 00 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x57, chunk 1"
+  - dir: rx
+    t_ms: 4854
+    freq: 869850000
+    hex: "8E 00 BA 11 AD C4 D0 38 4B 57 00 01 80 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x57, chunk 1, data 80 00 00 = 0, no error"
+  - dir: tx
+    t_ms: 5749
+    freq: 868950000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 57 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): close (chunk 0)"
+  - dir: rx
+    t_ms: 5770
+    freq: 868950000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 57 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): close echo"
+expect:
+  frames:
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}

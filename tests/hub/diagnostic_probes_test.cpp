@@ -1385,7 +1385,8 @@ TEST(HubManagement, ReadObjectIsGatedLikeEveryProbeAndIndexBounded) {
                   .message.rfind("read_object index 30 takes one of the offsets 0x0001 0x0002", 0),
               0u);
     EXPECT_EQ(component.management_actions_.probe_device("ABC123", "read_object", "31").message,
-              "read_object index 31 takes one of the offsets 0x002F 0x0089 0x009A 0x00F1 0x0101 0x0102 0x0104 0x018A");
+              "read_object index 31 takes one of the offsets 0x002F 0x0063 0x0089 0x009A 0x00F1 0x0101 0x0102 0x0104 "
+              "0x018A 0x02DA");
     EXPECT_EQ(component.management_actions_.probe_device("ABC123", "read_object", "32").message,
               "read_object index 32 takes one of the offsets 0x0022 0x0024 0x0026");
     EXPECT_EQ(component.management_actions_.probe_sweep("ABC123", "read_object", "0", "2").message,
