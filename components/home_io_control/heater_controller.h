@@ -103,9 +103,10 @@ struct HeaterControllerHub {
   /// True while a write to the device's data transport must not start: a read of it is open, or another controller used
   /// it in the last TRANSFER_FOREIGN_QUIET_MS (TransferReader::device_in_use(), ADR 0152). An empty function says no.
   std::function<bool(const std::string &device_id)> transfer_device_in_use;
-  /// Queues the scheduled read of a data-object reading of a device, now (the read-back of a write). False when the
-  /// read cannot be queued. Empty: a data-object reading is not read back.
-  std::function<bool(const std::string &device_id, DeviceReading reading)> read_data_object;
+  /// Queues the scheduled read of a data-object reading of a device, now (the read-back of a write). With @p twice, the
+  /// next read to reach the entry is discarded and read again. False when the read cannot be queued. Empty: a
+  /// data-object reading is not read back.
+  std::function<bool(const std::string &device_id, DeviceReading reading, bool twice)> read_data_object;
 };
 
 /// @brief How the exchange of a heating frame ended (HeaterController::exchange_heating_()).
@@ -713,7 +714,8 @@ class HeaterController {
   /// @param row The row that was written: a register source is read from its register, a status source by the status
   ///        read, a data object by a queued transfer read (the entity shows it when the read ends). Any other source
   ///        kind reads nothing.
-  void read_back_(const std::string &device_id, const DeviceReadingRow &row);
+  /// @param twice The next read of a data object is discarded and read again (TransferWriteEntry::read_back_twice).
+  void read_back_(const std::string &device_id, const DeviceReadingRow &row, bool twice = false);
 
   /// @brief Write one entry of the device's data object through the data transport (ADR 0152).
   /// @details Runs a TransferWriteSession through the hub's recorded exchange: the write open, the data block and the

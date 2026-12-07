@@ -955,6 +955,14 @@ void IOHomeControlComponent::apply_device_reading_answer_(const std::string &dev
     return;
   switch (outcome) {
     case TransferOutcome::READ:
+      if (this->read_back_twice_keys_.erase(key) > 0) {
+        char hex[FRAME_LOG_HEX_BUFFER_SIZE];
+        bytes_to_hex(data.data(), static_cast<uint8_t>(data.size()), hex, sizeof(hex));
+        ESP_LOGD(detail::TAG, "Device %s: %s answered %s after a write, reading it again", device_id.c_str(), row->name,
+                 hex);
+        if (this->request_device_reading_(device_id, reading))
+          break;
+      }
       // A device that answers with its no-value pattern has answered, but a reading it does not carry; the last
       // value stays and the poll counts as a miss.
       this->apply_periodic_reading_(device_id, reading, decode_data_object_reading(*source, data), "", false);

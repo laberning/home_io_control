@@ -49,6 +49,8 @@ TEST(BoilerWrite, AnAcceptedHeatingModeIsSentAsTheCapturedThreeRequestsAndReadBa
   // The mode itself, then the target that now follows it.
   EXPECT_EQ(fx.data_object_reads,
             (std::vector<DeviceReading>{DeviceReading::BOILER_HEATING_MODE, DeviceReading::BOILER_HEATING_TARGET}));
+  EXPECT_EQ(fx.data_object_reads_twice, (std::vector<bool>{true, false}))
+      << "the written entry answers one byte to its first read, the target in force answers its value";
 }
 
 TEST(BoilerWrite, AHotWaterTargetNamesTheTargetInForceForTheReadBack) {

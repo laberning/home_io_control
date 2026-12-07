@@ -990,7 +990,7 @@ HeaterWriteStepResult HeaterController::write_transfer_entry_(const std::string 
   }
   const TransferWriteOutcome outcome = session.outcome();
   if (outcome == TransferWriteOutcome::WRITTEN) {
-    this->read_back_(device_id, row);
+    this->read_back_(device_id, row, plan.transfer_entry->read_back_twice);
     this->read_back_changes_(device_id, row);
     return HeaterWriteStepResult::ACCEPTED;
   }
@@ -1035,7 +1035,7 @@ void HeaterController::read_back_changes_(const std::string &device_id, const De
   }
 }
 
-void HeaterController::read_back_(const std::string &device_id, const DeviceReadingRow &row) {
+void HeaterController::read_back_(const std::string &device_id, const DeviceReadingRow &row, bool twice) {
   // The entity shows what the heater holds, not what was sent: the row's read side is read again. A miss does not
   // undo the write.
   if (const auto *source = std::get_if<RegisterSource>(&row.source)) {
@@ -1044,7 +1044,7 @@ void HeaterController::read_back_(const std::string &device_id, const DeviceRead
     this->read_dhw_status(device_id, EXCHANGE_RETRY_COUNT);
   } else if (std::holds_alternative<DataObjectSource>(row.source) && this->hub_.read_data_object) {
     // Queued, not run here: the transfer reader walks the read between loop passes and the entity shows its answer.
-    this->hub_.read_data_object(device_id, row.reading);
+    this->hub_.read_data_object(device_id, row.reading, twice);
   }
 }
 
