@@ -215,30 +215,35 @@ inline std::array<uint8_t, EXECUTE_PAYLOAD_SIZE> make_position_payload(uint8_t a
 
 // === 1W execute (CMD 0x00) frame assembly ===
 
-/// 1W execute command parameters: origin(1) + acei(1) + main[2] + fp1(1) + fp2(1). This is the
+/// 1W execute command parameters: origin(1) + acei(1) + main[2] + fpi1(1) + fpi2(1). This is the
 /// 6-byte "special" payload form, which 1W uses even for numeric positions (unlike 2W's 8-byte
 /// create_execute_position() layout).
 constexpr uint8_t ONEWAY_EXECUTE_PARAMS_SIZE = 6;
+/// Size of one functional-parameter value on the wire.
+constexpr uint8_t ONEWAY_EXECUTE_FP_VALUE_SIZE = 2;
+/// Parameter bytes when FP1 is present: the 6-byte form plus FP1's value, which sits between the
+/// FPI1 bitmap and FPI2 (the layout of the light-class EXECUTEs in
+/// tests/corpus/captures/oneway/somfy_smoove_oneway_held_press_on_air.yaml).
+constexpr uint8_t ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP1 = ONEWAY_EXECUTE_PARAMS_SIZE + ONEWAY_EXECUTE_FP_VALUE_SIZE;
 // ONEWAY_EXECUTE_ACEI (the Somfy-shaped default) and ONEWAY_EXECUTE_ACEI_VELUX live in
 // proto_constants.h so oneway_controller.h's resolve_oneway_wire_profile() can name them without
 // the protocol layer depending on the controller layer. build_1w_execute() takes the ACEI as a
 // parameter, defaulting to ONEWAY_EXECUTE_ACEI.
 // ONEWAY_SEQUENCE_SIZE (the rolling sequence's width) lives in proto_constants.h so decode_1w_frame() reads
 // the same layout this builder writes.
-/// 1W execute MAC span: the command byte followed by all ONEWAY_EXECUTE_PARAMS_SIZE parameter
-/// bytes, stopping before the sequence. See create_1w_execute_command()'s doxygen
-/// (proto_commands.h) for the published-vector citation pinning
-/// this span; it is command-specific and must not be reused for any other 1W command.
-constexpr uint8_t ONEWAY_EXECUTE_MAC_SPAN_SIZE = 1 + ONEWAY_EXECUTE_PARAMS_SIZE;
-/// Offsets of the sequence and MAC within the payload, derived from the field widths above so
-/// the layout cannot be restated inconsistently.
-constexpr uint8_t ONEWAY_EXECUTE_SEQUENCE_OFFSET = ONEWAY_EXECUTE_PARAMS_SIZE;
-constexpr uint8_t ONEWAY_EXECUTE_MAC_OFFSET = ONEWAY_EXECUTE_SEQUENCE_OFFSET + ONEWAY_SEQUENCE_SIZE;
-/// 1W execute declared payload: parameters + sequence + MAC = 14 bytes.
-constexpr uint8_t ONEWAY_EXECUTE_PAYLOAD_SIZE = ONEWAY_EXECUTE_MAC_OFFSET + HMAC_SIZE;
-/// 1W execute functional-parameter bytes; always zero for the frames this codebase builds.
-constexpr uint8_t ONEWAY_EXECUTE_FP1 = 0x00;
-constexpr uint8_t ONEWAY_EXECUTE_FP2 = 0x00;
+/// Largest 1W execute declared payload: the FP1 form's parameters + sequence + MAC = 16 bytes.
+constexpr uint8_t ONEWAY_EXECUTE_PAYLOAD_SIZE_MAX =
+    ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP1 + ONEWAY_SEQUENCE_SIZE + HMAC_SIZE;
+/// Parameter offsets: origin, ACEI and the 2-byte main parameter come first (offsets 0-3), then FPI1. In the
+/// FP1 form FP1's two value bytes follow FPI1 and FPI2 comes last; without it FPI2 follows FPI1 directly.
+constexpr uint8_t ONEWAY_EXECUTE_FPI1_OFFSET = 4;
+constexpr uint8_t ONEWAY_EXECUTE_FP1_OFFSET = ONEWAY_EXECUTE_FPI1_OFFSET + 1;
+constexpr uint8_t ONEWAY_EXECUTE_FPI2_OFFSET_PLAIN = ONEWAY_EXECUTE_FPI1_OFFSET + 1;
+constexpr uint8_t ONEWAY_EXECUTE_FPI2_OFFSET_WITH_FP1 = ONEWAY_EXECUTE_FP1_OFFSET + ONEWAY_EXECUTE_FP_VALUE_SIZE;
+/// FPI1 bit announcing FP1 (FPI1 bit 7 = FP1 ... bit 0 = FP8).
+constexpr uint8_t ONEWAY_EXECUTE_FPI1_FP1 = 0x80;
+/// FPI1 / FPI2 of the frames without functional parameters: nothing announced.
+constexpr uint8_t ONEWAY_EXECUTE_FPI_NONE = 0x00;
 
 /// Shared frame-header setup for every 1W broadcast builder (build_1w_execute(),
 /// create_1w_add_controller(), create_1w_remove_controller()): all three address a device-class
@@ -266,40 +271,56 @@ void init_1w_broadcast_frame(IoFrame &f, const uint8_t src[NODE_ID_SIZE], Device
   set_src(f, src);
 }
 
-/// @brief Shared assembly for both 1W execute builders: header, MAC span/HMAC, and the 14-byte
-/// payload. create_1w_execute_position() and create_1w_execute_command() differ only in how they
+/// @brief Shared assembly for both 1W execute builders: header, MAC span/HMAC and payload.
+/// create_1w_execute_position() and create_1w_execute_command() differ only in how they
 /// derive `main0`/`main1`; every other byte on the wire is identical, so this is the one place
 /// that wiring lives — a second copy would risk drifting from the published IV vector this
 /// span is pinned against. See init_1w_broadcast_frame() above for why ctrl1 always comes out 0
-/// here.
+/// here. Without `fp1` the payload is the 14-byte form, with it 16 bytes: FPI1 = FP1 present, the
+/// two value bytes, then FPI2 (nothing). The MAC span grows with the parameters.
 bool build_1w_execute(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type, uint8_t main0, uint8_t main1,
-                      uint16_t sequence, const uint8_t controller_key[AES_KEY_SIZE], uint8_t acei, bool broadcast_all) {
-  uint8_t payload[ONEWAY_EXECUTE_PAYLOAD_SIZE] = {EXECUTE_ORIGINATOR, acei, main0, main1, ONEWAY_EXECUTE_FP1,
-                                                  ONEWAY_EXECUTE_FP2};
+                      uint16_t sequence, const uint8_t controller_key[AES_KEY_SIZE], uint8_t acei, bool broadcast_all,
+                      std::optional<uint16_t> fp1) {
+  uint8_t payload[ONEWAY_EXECUTE_PAYLOAD_SIZE_MAX] = {EXECUTE_ORIGINATOR, acei, main0, main1};
+  uint8_t params_size = 0;
+  if (fp1.has_value()) {
+    payload[ONEWAY_EXECUTE_FPI1_OFFSET] = ONEWAY_EXECUTE_FPI1_FP1;
+    payload[ONEWAY_EXECUTE_FP1_OFFSET] = static_cast<uint8_t>(*fp1 >> BITS_PER_BYTE);
+    payload[ONEWAY_EXECUTE_FP1_OFFSET + 1] = static_cast<uint8_t>(*fp1 & MAIN_PARAMETER_LOW_BYTE_MASK);
+    payload[ONEWAY_EXECUTE_FPI2_OFFSET_WITH_FP1] = ONEWAY_EXECUTE_FPI_NONE;
+    params_size = ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP1;
+  } else {
+    payload[ONEWAY_EXECUTE_FPI1_OFFSET] = ONEWAY_EXECUTE_FPI_NONE;
+    payload[ONEWAY_EXECUTE_FPI2_OFFSET_PLAIN] = ONEWAY_EXECUTE_FPI_NONE;
+    params_size = ONEWAY_EXECUTE_PARAMS_SIZE;
+  }
+  const uint8_t sequence_offset = params_size;
+  const uint8_t mac_offset = sequence_offset + ONEWAY_SEQUENCE_SIZE;
+  const uint8_t payload_size = mac_offset + HMAC_SIZE;
 
   // The span is the command byte followed by exactly the parameter bytes that go on air, so it
   // is copied out of `payload` rather than restated — a restatement could drift from the wire
   // and produce a signature that verifies against nothing.
-  uint8_t mac_span[ONEWAY_EXECUTE_MAC_SPAN_SIZE];
+  uint8_t mac_span[1 + ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP1];
   mac_span[0] = CMD_EXECUTE;
-  memcpy(&mac_span[1], payload, ONEWAY_EXECUTE_PARAMS_SIZE);
+  memcpy(&mac_span[1], payload, params_size);
 
   // Sign before touching `f`, so a failure leaves the caller's frame exactly as it found it.
   // 1W is fire-and-forget: a caller that ignored the return value and transmitted a half-built
   // frame would get no error back from anywhere — the failure would be silent and on air.
-  if (!crypto::create_1w_hmac(mac_span, sizeof(mac_span), sequence, controller_key,
-                              &payload[ONEWAY_EXECUTE_MAC_OFFSET]))
+  if (!crypto::create_1w_hmac(mac_span, static_cast<uint8_t>(1 + params_size), sequence, controller_key,
+                              &payload[mac_offset]))
     return false;
 
-  payload[ONEWAY_EXECUTE_SEQUENCE_OFFSET] = static_cast<uint8_t>(sequence >> BITS_PER_BYTE);
-  payload[ONEWAY_EXECUTE_SEQUENCE_OFFSET + 1] = static_cast<uint8_t>(sequence);
+  payload[sequence_offset] = static_cast<uint8_t>(sequence >> BITS_PER_BYTE);
+  payload[sequence_offset + 1] = static_cast<uint8_t>(sequence);
 
   // A handheld cover remote of either vendor broadcasts open/close/stop to the all-devices
   // address; only a class-bound identity uses the typed one. encode_broadcast_address(UNKNOWN)
   // is already `00 00 3F` (only DeviceType 0 yields it) — do not add a second address path.
   init_1w_broadcast_frame(f, src, broadcast_all ? DeviceType::UNKNOWN : target_type);
 
-  return set_cmd(f, CMD_EXECUTE, payload, sizeof(payload));
+  return set_cmd(f, CMD_EXECUTE, payload, payload_size);
 }
 
 // === 1W Enrollment (CMD 0x30 add-controller / CMD 0x39 remove-controller) ===
@@ -507,11 +528,11 @@ bool create_execute_heating_level(IoFrame &f, const uint8_t *own, const uint8_t 
 /// for the full contract.
 bool create_1w_execute_position(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type, uint8_t position,
                                 uint16_t sequence, const uint8_t controller_key[AES_KEY_SIZE], uint8_t acei,
-                                bool broadcast_all) {
+                                bool broadcast_all, std::optional<uint16_t> fp1) {
   if (position > POSITION_PERCENT_MAX)
     return false;
   return build_1w_execute(f, src, target_type, static_cast<uint8_t>(POSITION_WIRE_SCALE * position), 0x00, sequence,
-                          controller_key, acei, broadcast_all);
+                          controller_key, acei, broadcast_all, fp1);
 }
 
 /// Build a 1W named-command execute frame (CMD 0x00) targeting a device class. See
@@ -522,7 +543,7 @@ bool create_1w_execute_position(IoFrame &f, const uint8_t src[NODE_ID_SIZE], Dev
 /// returns false, matching 2W's create_execute_command().
 bool create_1w_execute_command(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type, CoverCommand cmd,
                                uint16_t sequence, const uint8_t controller_key[AES_KEY_SIZE], uint8_t acei,
-                               bool broadcast_all) {
+                               bool broadcast_all, std::optional<uint16_t> fp1) {
   // 1W has no partial or pedestrian encoding, so only these three commands are sent, whatever
   // NAMED_POSITIONS lists.
   if (cmd != CoverCommand::STOP && cmd != CoverCommand::FAVORITE && cmd != CoverCommand::VENT)
@@ -532,7 +553,7 @@ bool create_1w_execute_command(IoFrame &f, const uint8_t src[NODE_ID_SIZE], Devi
     return false;
   const auto main0 = static_cast<uint8_t>(main_parameter >> BITS_PER_BYTE);
   const auto main1 = static_cast<uint8_t>(main_parameter & MAIN_PARAMETER_LOW_BYTE_MASK);
-  return build_1w_execute(f, src, target_type, main0, main1, sequence, controller_key, acei, broadcast_all);
+  return build_1w_execute(f, src, target_type, main0, main1, sequence, controller_key, acei, broadcast_all, fp1);
 }
 
 /// Build a 1W add-controller frame (CMD 0x30). See proto_commands.h for the full contract,

@@ -147,7 +147,7 @@ bool OneWayTransmitter::send_command(const std::string &controller_id, CoverComm
       [cmd](IoFrame &frame, const OneWayControllerIdentity &identity, uint16_t sequence) {
         return create_1w_execute_command(frame, identity.node_id, identity.io_device_type, cmd, sequence,
                                          identity.system_key, effective_execute_acei(identity),
-                                         identity.execute_broadcast_all);
+                                         identity.execute_broadcast_all, identity.execute_fp1);
       },
       "", /*enrollment=*/false, ticket);
 }
@@ -173,7 +173,7 @@ bool OneWayTransmitter::send_position(const std::string &controller_id, uint8_t 
         const uint8_t wire_position = mirror ? static_cast<uint8_t>(ONEWAY_POSITION_FULLY_CLOSED - position) : position;
         return create_1w_execute_position(frame, identity.node_id, identity.io_device_type, wire_position, sequence,
                                           identity.system_key, effective_execute_acei(identity),
-                                          identity.execute_broadcast_all);
+                                          identity.execute_broadcast_all, identity.execute_fp1);
       },
       intent, /*enrollment=*/false, ticket);
 }

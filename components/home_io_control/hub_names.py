@@ -79,6 +79,7 @@ CONF_DRIVES = "drives"
 # ACEI byte for CMD_EXECUTE; execute_broadcast: all|typed picks the all-devices (00 00 3F) vs
 # typed-class destination — a handheld-remote-vs-class-bound axis, not a vendor axis.
 CONF_EXECUTE_ACEI = "execute_acei"
+CONF_EXECUTE_FP1 = "execute_fp1"
 CONF_EXECUTE_BROADCAST = "execute_broadcast"
 # The build flag for this identity's "Enroll 1W Controller" button. Presence/absence is the whole
 # gate -- adding or removing this line and reflashing is the enrollment feature's entire

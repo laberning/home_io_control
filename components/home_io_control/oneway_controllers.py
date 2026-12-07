@@ -43,6 +43,7 @@ from .hub_names import (
     CONF_ENROLLMENT_WITH_MAC,
     CONF_ENROLL_BUTTON_ID,
     CONF_EXECUTE_ACEI,
+    CONF_EXECUTE_FP1,
     CONF_EXECUTE_BROADCAST,
     CONF_FOLLOWS,
     CONF_INITIAL_SEQUENCE,
@@ -221,6 +222,9 @@ ONEWAY_CONTROLLER_SCHEMA = cv.Schema(
         # execute_acei), so accepting execute_acei: 0 would be a silent no-op instead of an error.
         # cv.hex_int allows 0x61-style spelling; the range check runs after.
         cv.Optional(CONF_EXECUTE_ACEI): cv.All(cv.hex_int, cv.int_range(min=1, max=0xFF)),
+        # Experimental: functional parameter 1 on every EXECUTE of the identity (raw 16-bit value).
+        # Unset = no functional parameters. 0 is a legal value (the C++ side is a std::optional).
+        cv.Optional(CONF_EXECUTE_FP1): cv.All(cv.hex_int, cv.int_range(min=0, max=0xFFFF)),
         # "all" -> address the all-devices broadcast 00 00 3F for CMD_EXECUTE (what a handheld
         # cover remote of either vendor does); "typed" (default) -> the per-class address from
         # io_device_type. Not a vendor axis -- see ADR 0031.
@@ -365,6 +369,11 @@ def oneway_controller_expression(identity, hub_node_id):
             f".initial_sequence = 0x{identity[CONF_INITIAL_SEQUENCE]:04X}",
             f".node_id_derived = {'true' if derived else 'false'}",
             f".execute_acei = 0x{identity.get(CONF_EXECUTE_ACEI, 0):02X}",
+            *(
+                [f".execute_fp1 = 0x{identity[CONF_EXECUTE_FP1]:04X}"]
+                if CONF_EXECUTE_FP1 in identity
+                else []
+            ),
             f".execute_broadcast_all = "
             f"{'true' if identity[CONF_EXECUTE_BROADCAST] == 'all' else 'false'}",
             f".enrollment_classes = {_enrollment_classes_initialiser(identity)}",

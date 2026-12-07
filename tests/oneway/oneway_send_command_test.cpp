@@ -895,6 +895,40 @@ TEST_F(OneWaySendCommandTest, ExecuteAceiOverrideBeatsTheProfile) {
   EXPECT_EQ(recorder.frames[0].data[1], 0x55) << "execute_acei: overrides the manufacturer profile";
 }
 
+TEST_F(OneWaySendCommandTest, ExecuteFp1LengthensEveryExecuteOfTheIdentityOnly) {
+  BurstRecorder recorder;
+  OneWayTransmitter transmitter(recorder.fn(), &tuning_, mock_preamble_bytes_for_ms);
+  OneWayControllerIdentity with = make_identity("with", OWN_NET_NODE, DeviceType::LIGHT, 0x11, 1);
+  with.execute_fp1 = 0xD300;
+  transmitter.add_identity(with);
+  transmitter.add_identity(make_identity("without", OWN_NET_NODE, DeviceType::LIGHT, 0x22, 1));
+  transmitter.setup();
+
+  ASSERT_TRUE(transmitter.send_position("with", 0));    // open
+  ASSERT_TRUE(transmitter.send_position("with", 100));  // close
+  ASSERT_TRUE(transmitter.send_position("with", 40));   // position
+  ASSERT_TRUE(transmitter.send_command("with", CoverCommand::STOP));
+  ASSERT_TRUE(transmitter.send_position("without", 0));
+  ASSERT_TRUE(transmitter.send_command("without", CoverCommand::STOP));
+
+  // Each send is a burst of copies; look at the first copy of each.
+  const size_t copies = recorder.frames.size() / 6;
+  ASSERT_GT(copies, 0u);
+  for (size_t i = 0; i < 6; ++i) {
+    const IoFrame &frame = recorder.frames[i * copies];
+    if (i < 4) {
+      EXPECT_EQ(frame.data_len, 16) << "send " << i;
+      EXPECT_EQ(frame.data[4], 0x80);
+      EXPECT_EQ(frame.data[5], 0xD3);
+      EXPECT_EQ(frame.data[6], 0x00);
+      EXPECT_EQ(frame.data[7], 0x00);
+    } else {
+      EXPECT_EQ(frame.data_len, 14) << "an identity without execute_fp1 keeps the plain frame, send " << i;
+      EXPECT_EQ(frame.data[4], 0x00);
+    }
+  }
+}
+
 TEST_F(OneWaySendCommandTest, ExecuteBroadcastAllTargetsAllDevicesRegardlessOfClass) {
   BurstRecorder recorder;
   OneWayTransmitter transmitter(recorder.fn(), &tuning_, mock_preamble_bytes_for_ms);

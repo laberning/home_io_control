@@ -100,6 +100,30 @@ for a light entity on top of it. With `dimmable: true` and `set_position: frame`
 and holds each level the hub sends (50, 75 and 25 % were tested), but every change fades, position
 frames included (issue #290).
 
+## Testing an instant switch
+
+Experimental. The Situo's burst includes a frame to the light class that carries functional
+parameter 1 (FP1) = `0xD300`, and the receiver switches instantly on it
+([issue #290](https://github.com/laberning/home_io_control/issues/290)). The hub's frames carry no
+functional parameter. The `execute_fp1:` key makes
+the hub send the same parameter with every command of the identity. Whether the receiver then
+switches instantly on the hub's frame is not confirmed yet, so treat the result as a test.
+`execute_broadcast: typed` addresses the light class, as the Situo does.
+
+```yaml
+home_io_control:
+  oneway_controllers:
+    - id: pergola_light_1w
+      io_device_type: light
+      manufacturer: somfy
+      enrollment: true
+      execute_broadcast: typed
+      execute_fp1: 0xD300
+      commands: [open, close]
+```
+
+If the strip still fades, remove `execute_fp1:` again and report what you saw in the issue.
+
 ## Pairing a pergola kit
 
 A pergola kit has a motor and this receiver on the same Situo, and often on the same power circuit.

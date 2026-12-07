@@ -1164,6 +1164,10 @@ void IOHomeControlComponent::dump_oneway_controllers_config_() const {
         has_execute_acei_override(identity) ? " (override)" : "", identity.execute_broadcast_all ? "all" : "typed",
         profile.profile_is_a_guess ? " [no vendor profile — Somfy-shaped]" : "",
         oneway_power_class_name(identity.power_class));
+    if (identity.execute_fp1.has_value()) {
+      ESP_LOGCONFIG(detail::TAG, "      execute_fp1=0x%04X (experimental)",
+                    static_cast<unsigned>(*identity.execute_fp1));
+    }
     // Whether open/close are mirrored on the wire, and who decided: the kind or `invert_position:`.
     ESP_LOGCONFIG(detail::TAG, "      inverted=%s", oneway_inverted_label(identity));
     // The devices this identity drives (`drives:`, ADR 0116): each is read after the identity's own commands.

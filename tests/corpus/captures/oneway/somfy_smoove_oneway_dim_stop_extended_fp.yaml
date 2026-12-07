@@ -1,6 +1,6 @@
 id: somfy_smoove_oneway_dim_stop_extended_fp
 description: >
-  1W EXECUTE(0x00) targeting light (0001BF), sent by the awning's Smoove remote releasing the dim button on the newly-enrolled Izymo. 25 bytes total (CTRL0 declares length 25) with FOUR functional parameters (FP1..FP4 = 80 D2 00 00), not the two-FP/23-byte minimum this project's own create_1w_execute_command emits; the same 4-FP / FP1=0x80 shape appears in somfy_smoove_oneway_hold_to_dim_sx1276 (EXECUTE frames to 0001BF). main decodes as the documented STOP (D200) encoding, matching this project's table even though the physical action was releasing a dim-hold, not a cover stop.
+  1W EXECUTE(0x00) targeting light (0001BF), sent by the awning's Smoove remote releasing the dim button on the newly-enrolled Izymo. 25 bytes total (CTRL0 declares length 25) with a functional-parameter block that carries functional parameter 1: `80 D2 00 00` = first bitmap 0x80 (functional parameter 1 present), its value D2 00, second bitmap 00. A hub frame without it carries the two empty bitmaps only (23 bytes); with `execute_fp1:` the hub sends this form. The same shape appears in somfy_smoove_oneway_hold_to_dim_sx1276 (EXECUTE frames to 0001BF). main decodes as the documented STOP (D200) encoding, matching this project's table even though the physical action was releasing a dim-hold, not a cover stop.
 source:
   device: "Somfy 1W remote (node 9D6085), awning's Smoove, enrolled onto the Izymo LED dimmer receiver after a factory reset"
   captured_with: other
@@ -15,7 +15,7 @@ frames:
     freq: 868950000
     hex: "F8 00 00 01 BF 9D 60 85 00 01 43 D2 00 80 D2 00 00 5D 35 20 52 19 61 C3 CD"
     crc: absent
-    note: "cmd=EXECUTE(0x00), STOP, 4 functional parameters (80 D2 00 00)"
+    note: "cmd=EXECUTE(0x00), STOP, functional parameter 1 = D2 00 (80 D2 00 00)"
 expect:
   frames:
     - {cmd: 0x00, start: true, end: true, protocol: 1w}

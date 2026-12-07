@@ -51,6 +51,8 @@
 #include "proto_device_model.h"
 #include "proto_frame.h"
 
+#include <optional>
+
 namespace esphome {
 namespace home_io_control {
 
@@ -366,11 +368,21 @@ bool create_private_function(IoFrame &f, const uint8_t *own, const uint8_t *dst,
 ///        oneway_controller.h's effective_execute_acei(); this builder just writes it.
 /// @param broadcast_all When true, address the all-devices broadcast `00 00 3F` instead of the
 ///        typed `target_type` class — what a handheld cover remote does (`execute_broadcast: all`).
+/// @param fp1 Optional functional parameter 1, sent raw (`FPI1 = 0x80`, then the two value bytes, then
+///        `FPI2 = 0x00`; the frame grows by two bytes and the MAC span with it). Empty (the default) sends the
+///        6-byte form with no functional parameters. A Somfy Situo io press carries FP1 = `0xD300` to the
+///        light class (issue #290), and a Somfy White LED Receiver io then switches instantly instead of fading.
+///        The layout and the MAC span (the command byte through FPI2) reproduce a Somfy remote's light-class
+///        frames byte for byte, MAC included
+///        (tests/corpus/captures/oneway/somfy_smoove_oneway_held_press_on_air.yaml).
+///        \todo Experimental: whether a frame from this builder makes that receiver switch instantly is
+///        unconfirmed on hardware (issue #290).
 /// @return true on success; false if `position > 100` or if crypto::create_1w_hmac() fails — no
 ///         partially-populated frame is left behind on failure.
 bool create_1w_execute_position(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type, uint8_t position,
                                 uint16_t sequence, const uint8_t controller_key[AES_KEY_SIZE],
-                                uint8_t acei = ONEWAY_EXECUTE_ACEI, bool broadcast_all = false);
+                                uint8_t acei = ONEWAY_EXECUTE_ACEI, bool broadcast_all = false,
+                                std::optional<uint16_t> fp1 = std::nullopt);
 
 /// @brief Build a 1W named-command execute frame (CMD 0x00) targeting a device class.
 ///
@@ -430,11 +442,13 @@ bool create_1w_execute_position(IoFrame &f, const uint8_t src[NODE_ID_SIZE], Dev
 /// @param acei ACEI byte for payload[1] — see create_1w_execute_position().
 /// @param broadcast_all Address `00 00 3F` instead of the typed class — see
 ///        create_1w_execute_position().
+/// @param fp1 Optional functional parameter 1 — see create_1w_execute_position().
 /// @return true on success; false if `cmd` is CoverCommand::FORCE_OPEN (no 1W encoding exists) or
 ///         if crypto::create_1w_hmac() fails.
 bool create_1w_execute_command(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type, CoverCommand cmd,
                                uint16_t sequence, const uint8_t controller_key[AES_KEY_SIZE],
-                               uint8_t acei = ONEWAY_EXECUTE_ACEI, bool broadcast_all = false);
+                               uint8_t acei = ONEWAY_EXECUTE_ACEI, bool broadcast_all = false,
+                               std::optional<uint16_t> fp1 = std::nullopt);
 
 // ============================================================================
 // 1W Enrollment (CMD 0x30 add-controller / CMD 0x39 remove-controller)

@@ -113,6 +113,7 @@ home_io_control:
     - id: lamp_switch_remote
       io_device_type: light
       commands: [open, close]
+      execute_fp1: 0xD300  # experimental, issue #290: codegen of the optional FP1
       light: "Lamp Switch Remote"
     - id: velux_screen_remote
       # ADR 0031: manufacturer: drives the CMD_EXECUTE ACEI byte; execute_broadcast: all mimics a

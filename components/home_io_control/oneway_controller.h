@@ -107,6 +107,12 @@ struct OneWayControllerIdentity {
   /// any non-zero value wins. 0 is a safe sentinel: ACEI_VALID_BIT is bit 0, so a valid ACEI is
   /// always odd — the schema rejects `execute_acei: 0` so this cannot be reached by mistake.
   uint8_t execute_acei{0};
+  /// Functional parameter 1 every 1W EXECUTE of the identity carries (`execute_fp1:`), raw; empty = none (the
+  /// default, frames unchanged). Enrollment frames are not EXECUTEs and never carry it. Declared right after
+  /// `execute_acei` because codegen emits a designated initialiser in declaration order.
+  /// \todo Experimental: a Somfy White LED Receiver io is reported to switch instantly on a Situo io's FP1 = `0xD300`
+  /// (issue #290); that the hub's frame does the same is unconfirmed on hardware.
+  std::optional<uint16_t> execute_fp1;
   /// When true (`execute_broadcast: all`), 1W EXECUTE frames go to the all-devices address
   /// `00 00 3F` regardless of `io_device_type` — what a handheld cover remote of either vendor
   /// does. false = the typed per-class destination (the default). Not a vendor axis; see

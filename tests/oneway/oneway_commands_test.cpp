@@ -167,6 +167,74 @@ TEST(OneWayCommands, StopMacMatchesTheIndependentlyComputedSignature) {
       << "the MAC must sign the command byte through fp2, and nothing else";
 }
 
+TEST(OneWayCommands, OpenWithFp1CarriesTheSituoPayloadShape) {
+  // A Situo io press to the light class: payload `00 01 43 00 00 80 D3 00 00` is cmd, origin, ACEI, main 00 00,
+  // FPI1 80 (FP1 present), FP1 D3 00, FPI2 00 (issue #290). The hub's frame differs only by the sequence and MAC.
+  IoFrame frame{};
+  ASSERT_TRUE(create_1w_execute_position(frame, SOMFY_REMOTE_SRC, DeviceType::LIGHT, 0, 0x1234, test::TEST_SYSTEM_KEY,
+                                         ONEWAY_EXECUTE_ACEI, false, uint16_t{0xD300}));
+  const uint8_t expected_params[] = {0x01, 0x43, 0x00, 0x00, 0x80, 0xD3, 0x00, 0x00};
+  ASSERT_EQ(frame.data_len, sizeof(expected_params) + 2 + HMAC_SIZE) << "two bytes longer than the plain form";
+  EXPECT_EQ(0, memcmp(frame.data, expected_params, sizeof(expected_params)));
+  EXPECT_EQ(frame.data[8], 0x12);
+  EXPECT_EQ(frame.data[9], 0x34);
+
+  // The MAC signs the command byte through FPI2.
+  uint8_t span[1 + sizeof(expected_params)] = {CMD_EXECUTE};
+  memcpy(&span[1], expected_params, sizeof(expected_params));
+  uint8_t mac[HMAC_SIZE] = {0};
+  ASSERT_TRUE(crypto::create_1w_hmac(span, sizeof(span), 0x1234, test::TEST_SYSTEM_KEY, mac));
+  EXPECT_EQ(0, memcmp(&frame.data[10], mac, HMAC_SIZE));
+}
+
+TEST(OneWayCommands, Fp1FramesReproduceTheRemotesCapturedLightFramesByteForByte) {
+  // somfy_smoove_oneway_held_press_on_air (key: corpus): the remote's EXECUTEs to the light class carry FP1, open
+  // with 0xD300 (frame 0) and stop with 0xD200 (frame 25). Its MACs were verified under the remote's own key with
+  // the span `cmd + every parameter byte` before they were re-signed under the corpus key, so reproducing them here
+  // pins the FP1 form's MAC span on real-hardware evidence, not only its layout.
+  const auto *capture = corpus_test::capture_by_id("somfy_smoove_oneway_held_press_on_air");
+  ASSERT_NE(capture, nullptr) << "corpus capture not found — was it renamed?";
+  // Open is position 0 on the wire; stop is the named command.
+  const auto check = [capture](uint8_t index, const auto &build) {
+    ASSERT_LT(index, capture->frame_count);
+    const auto &cf = capture->frames[index];
+    ASSERT_FALSE(cf.crc_present);
+    const auto sequence =
+        static_cast<uint16_t>((cf.bytes[cf.len - HMAC_SIZE - 2] << 8) | cf.bytes[cf.len - HMAC_SIZE - 1]);
+    IoFrame frame{};
+    ASSERT_TRUE(build(frame, sequence));
+    uint8_t wire[FRAME_MAX_WIRE_SIZE] = {0};
+    const uint8_t len = serialize(frame, wire, sizeof(wire));
+    ASSERT_EQ(len, cf.len) << "frame " << static_cast<unsigned>(index);
+    EXPECT_EQ(0, memcmp(wire, cf.bytes, cf.len))
+        << "frame " << static_cast<unsigned>(index) << ": header, parameters, sequence and MAC must all match";
+  };
+  check(0, [](IoFrame &frame, uint16_t sequence) {
+    return create_1w_execute_position(frame, SOMFY_REMOTE_SRC, DeviceType::LIGHT, 0, sequence, test::TEST_SYSTEM_KEY,
+                                      ONEWAY_EXECUTE_ACEI, false, uint16_t{0xD300});
+  });
+  check(25, [](IoFrame &frame, uint16_t sequence) {
+    return create_1w_execute_command(frame, SOMFY_REMOTE_SRC, DeviceType::LIGHT, CoverCommand::STOP, sequence,
+                                     test::TEST_SYSTEM_KEY, ONEWAY_EXECUTE_ACEI, false, uint16_t{0xD200});
+  });
+}
+
+TEST(OneWayCommands, WithoutFp1TheFrameKeepsItsPlainForm) {
+  IoFrame frame{};
+  ASSERT_TRUE(create_1w_execute_position(frame, SOMFY_REMOTE_SRC, DeviceType::LIGHT, 0, 0x1234, test::TEST_SYSTEM_KEY));
+  const uint8_t expected_params[] = {0x01, 0x43, 0x00, 0x00, 0x00, 0x00};
+  ASSERT_EQ(frame.data_len, EXECUTE_DATA_LEN);
+  EXPECT_EQ(0, memcmp(frame.data, expected_params, sizeof(expected_params)));
+}
+
+TEST(OneWayCommands, NamedCommandWithFp1AlsoGrowsByTwoBytes) {
+  IoFrame frame{};
+  ASSERT_TRUE(create_1w_execute_command(frame, SOMFY_REMOTE_SRC, DeviceType::LIGHT, CoverCommand::STOP, 7,
+                                        test::TEST_SYSTEM_KEY, ONEWAY_EXECUTE_ACEI, false, uint16_t{0x0000}));
+  ASSERT_EQ(frame.data_len, EXECUTE_DATA_LEN + 2);
+  EXPECT_EQ(frame.data[4], 0x80) << "FP1 = 0 is still announced: the key is set, the value is just zero";
+}
+
 TEST(OneWayCommands, FramingReproducesThePublishedCrc) {
   // The CRC covers all 23 body bytes, so reconstituting the document's frame from our own
   // framing plus its placeholder MAC and getting its published CRC back proves the header,

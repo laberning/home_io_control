@@ -1,0 +1,11 @@
+# expect-error: execute_fp1
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+home_io_control:
+  oneway_controllers:
+    - id: remote
+      io_device_type: light
+      manufacturer: somfy
+      execute_fp1: 0x10000

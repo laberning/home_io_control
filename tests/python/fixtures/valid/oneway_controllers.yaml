@@ -86,6 +86,7 @@ home_io_control:
       manufacturer: somfy
       enrollment: true
       execute_acei: 0x43
+      execute_fp1: 0xD300
       low_power: true
       initial_sequence: 1000
       invert_position: true
