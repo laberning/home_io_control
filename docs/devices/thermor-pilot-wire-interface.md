@@ -5,7 +5,8 @@ A small mains-powered io-homecontrol module (Thermor reference 450 251) that sit
 electric heater with a pilot wire and passes the Cozytouch's orders on to it. The hub sets the
 heater's level through it: comfort, the two reduced comfort levels, eco, frost protection and off.
 One interface is reported on a LilyGO T3 V1.6.1 (SX1276) in
-[issue #228](https://github.com/laberning/home_io_control/issues/228); see
+[issue #228](https://github.com/laberning/home_io_control/issues/228), and two Atlantic interfaces
+(reference 602 251) are confirmed on a LilyGO T-ETH-Elite (SX1262); see
 [Heating and climate](../configuration/climate.md) for the options.
 
 Two things set this interface apart from the other heaters: it cannot be paired on its own, and it
@@ -81,10 +82,15 @@ with it, and in an earlier run without it the interface answered only on the fif
 - **The card shows what Home Assistant last sent.** The interface reports no level, so a change made
   at the heater or in the Cozytouch app does not show; see
   [What the card shows comes from the heater](../heating.md#what-the-card-shows-comes-from-the-heater).
-- **Every command ends unconfirmed.** The interface never sends the closing reply of an exchange, so
-  the hub logs each command as accepted without a closing reply, and the Unconfirmed Exchanges
-  counter rises. The heater's level changes each time all the same. After a restart the hub sends the
-  first command twice, until it has seen that the interface does not close it.
+- **The interface pauses between characters.** It leaves the line idle for one or two bit times
+  between two characters in most of its frames, most often right after the destination address.
+  The SX1262 and LR1121 drivers skip up to three idle bits between two characters
+  (`UART_MAX_IDLE_BITS` in `components/home_io_control/radio_soft_phy.h`). With them the hub
+  reads the interface's challenge and closing reply, and its commands are confirmed.
+  On the SX1276, whose chip decodes the frames itself, issue #228 saw no closing reply: each
+  command was accepted without one, the Unconfirmed Exchanges counter rose, and after a restart
+  the hub sent the first command twice. Whether that chip also loses frames with pauses is not
+  verified.
 - **The hub never reads the interface's status.** The status carries no level, and the interface
   answered about one read in a hundred, each after a long wake-up (issue #228). So the hub sends it
   commands only, and `status_poll_interval` has no effect on this entry. It does not ask for the stored
@@ -95,11 +101,38 @@ with it, and in an earlier run without it the interface answered only on the fif
 
 ## Evidence
 
-All from [issue #228](https://github.com/laberning/home_io_control/issues/228), on a LilyGO T3
-V1.6.1 with the SX1276 driver:
+From [issue #228](https://github.com/laberning/home_io_control/issues/228), on a LilyGO T3 V1.6.1
+with the SX1276 driver:
 
 - [A Cozytouch bridge setting Eco and then Comfort on the interface, overheard by the hub](https://github.com/laberning/home_io_control/blob/main/tests/corpus/captures/exchange/thermor_pilot_wire_interface_exchange_heating_level_execute.yaml)
 - The reporter's display readings for each of the six orders, in the issue thread.
+
+On a LilyGO T-ETH-Elite with the SX1262 driver at the default RX bandwidth of `117.3` kHz, with two
+Atlantic pilot-wire interfaces (reference 602 251) declared with `io_model: pilot_wire_interface`
+and `low_power: true`:
+
+- Without the idle-bit skipping, 17 of 26 level commands failed and the other 9 ended
+  without a closing reply. The hub logged the lost frames as unreadable (`Unparsable … 40 bytes`,
+  `did not parse as a frame`). Each one had a valid CRC once its pauses were skipped. Changing
+  the RX bandwidth (`117.3`, `156.2`, `187.2` kHz) made no difference.
+- With it, 12 of 12 level commands (Comfort and Eco in turn, on both interfaces) were
+  confirmed on the first try, with the short preamble: the challenge was answered and a 23-byte
+  closing reply was received. The Exchange Failures and Unconfirmed Exchanges counters stayed at 0.
+- The closing reply of each order is a 23-byte `PRIVATE_RESP` (`0x04`). Both interfaces returned
+  identical bytes. Its data bytes 2-3 (the main-parameter slot) repeat the order sent. Its data
+  bytes 4-5 take only three values: `C8 00` for Comfort, `00 00` for Eco, and `D4 00` for frost
+  protection, Comfort -1, Comfort -2 and Off. The reply follows the order the interface received and
+  carries nothing from the heater. The pilot wire runs one way, from the interface to the heater,
+  which is why the card shows the order last sent.
+
+| Order            | Sent (main parameter) | Reply bytes 2-3 | Reply bytes 4-5 |
+|------------------|-----------------------|-----------------|-----------------|
+| Comfort          | `FC 05`               | `FC 05`         | `C8 00`         |
+| Eco              | `FC 02`               | `FC 02`         | `00 00`         |
+| Frost protection | `FC 01`               | `FC 01`         | `D4 00`         |
+| Comfort -1       | `FC 04`               | `FC 04`         | `D4 00`         |
+| Comfort -2       | `FC 03`               | `FC 03`         | `D4 00`         |
+| Off              | `FC 00`               | `FC 00`         | `D4 00`         |
 
 ## See also
 
