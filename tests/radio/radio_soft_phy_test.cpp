@@ -1,8 +1,11 @@
 #include "radio_soft_phy.h"
 
+#include "support/uart_idle_bits.h"
+
 #include <gtest/gtest.h>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 using namespace esphome::home_io_control;
 
@@ -23,6 +26,35 @@ void extract_bits(const uint8_t *buf, uint16_t bit_offset, uint8_t *out, uint8_t
     }
     out[i] = byte;
   }
+}
+
+// The frame and its CRC-CCITT trailer, UART-packed as they go on air — mirrors
+// uart_packed_on_air_bytes() in radio_soft_phy_shared_test.cpp.
+std::vector<uint8_t> on_air_bytes(const std::vector<uint8_t> &frame) {
+  std::vector<uint8_t> with_crc = frame;
+  const uint16_t crc = crc_ccitt(frame.data(), static_cast<uint8_t>(frame.size()));
+  with_crc.push_back(static_cast<uint8_t>(crc & 0xFF));
+  with_crc.push_back(static_cast<uint8_t>((crc >> 8) & 0xFF));
+
+  uint8_t encoded[RADIO_PACKET_BUFFER_SIZE] = {0};
+  const uint8_t encoded_len =
+      uart_encode_packet(with_crc.data(), static_cast<uint8_t>(with_crc.size()), encoded, sizeof(encoded));
+  return std::vector<uint8_t>(encoded, encoded + encoded_len);
+}
+
+// A 15-byte challenge (0x3C) and a 23-byte closing reply (0x04) between made-up addresses: the two
+// frames a pilot-wire interface answers an order with.
+const std::vector<uint8_t> kChallenge = {0x0E, 0x00, 0xC0, 0xFF, 0xEE, 0xAA, 0xBB, 0xCC,
+                                         0x3C, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06};
+const std::vector<uint8_t> kClosingReply = {0x96, 0x00, 0xC0, 0xFF, 0xEE, 0xAA, 0xBB, 0xCC, 0x04, 0x05, 0x00, 0xFC,
+                                            0x02, 0x00, 0x00, 0x00, 0x00, 0xC0, 0xFF, 0xEE, 0x01, 0x00, 0x00};
+
+// Two bytes UART-packed with no pause, for the decoder tests that place one themselves.
+std::vector<uint8_t> two_cells() {
+  const uint8_t data[2] = {0x5A, 0xA5};
+  uint8_t encoded[4] = {0};
+  const uint8_t encoded_len = uart_encode_packet(data, sizeof(data), encoded, sizeof(encoded));
+  return std::vector<uint8_t>(encoded, encoded + encoded_len);
 }
 
 }  // namespace
@@ -77,5 +109,94 @@ TEST(SyncWordDerivation, RegisterValueDoesNotItselfDecodeAsUart) {
     // A spurious short decode (1-2 bytes) is possible by chance; a clean {0x55, 0xFF, 0x33} is not.
     bool full_match = decoded_len >= 3 && memcmp(decoded, "\x55\xFF\x33", 3) == 0;
     EXPECT_FALSE(full_match) << "offset " << static_cast<int>(offset) << " decoded back to 55 FF 33";
+  }
+}
+
+// === Idle bits between cells (UART_MAX_IDLE_BITS) ===
+// The Atlantic pilot-wire interface (ref. 602 251) pauses one or two bit times inside most of its
+// frames. Regression for the frames received on an SX1262, where a fixed 10-bit stride lost every such
+// frame from the pause on although its CRC was valid.
+
+// Up to UART_MAX_IDLE_BITS idle bits between two cells are skipped; one more ends the decode there.
+TEST(UartIdleBits, DecodeSkipsUpToTheLimitBetweenTwoCells) {
+  for (unsigned idle = 0; idle <= UART_MAX_IDLE_BITS + 1U; idle++) {
+    const std::vector<uint8_t> raw = test::with_idle_bits(two_cells(), 1, idle);
+    uint8_t decoded[4] = {0};
+    const uint8_t decoded_len =
+        decode_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()), 0, decoded, sizeof(decoded));
+    if (idle <= UART_MAX_IDLE_BITS) {
+      ASSERT_EQ(decoded_len, 2) << idle << " idle bit(s)";
+      EXPECT_EQ(decoded[1], 0xA5) << idle << " idle bit(s)";
+    } else {
+      EXPECT_EQ(decoded_len, 1) << "a pause longer than UART_MAX_IDLE_BITS ends the decode";
+    }
+  }
+}
+
+// The offset sweep, not the idle skip, finds where a stream starts: idle bits ahead of the first cell
+// leave nothing at offset 0, so the probe still reports the offset a frame began at.
+TEST(UartIdleBits, IdleBitsBeforeTheFirstCellAreLeftToTheOffsetSweep) {
+  const std::vector<uint8_t> raw = test::with_idle_bits(two_cells(), 0, 2);
+  uint8_t decoded[4] = {0};
+  EXPECT_EQ(decode_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()), 0, decoded, sizeof(decoded)), 0);
+  ASSERT_EQ(decode_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()), 2, decoded, sizeof(decoded)), 2);
+  EXPECT_EQ(decoded[0], 0x5A);
+  EXPECT_EQ(decoded[1], 0xA5);
+}
+
+// Wherever a pause falls, up to the limit, the challenge is recovered whole, at the offset it began at.
+TEST(UartIdleBits, AChallengeWithAPauseAfterAnyCellIsRecovered) {
+  const std::vector<uint8_t> clean = on_air_bytes(kChallenge);
+  const size_t cells = kChallenge.size() + FRAME_CRC_SIZE;
+  for (size_t cell = 1; cell < cells; cell++) {
+    for (unsigned idle = 1; idle <= UART_MAX_IDLE_BITS; idle++) {
+      const std::vector<uint8_t> raw = test::with_idle_bits(clean, cell, idle);
+      const UartProbeResult probe = find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()));
+      ASSERT_TRUE(probe.valid) << idle << " idle bit(s) before cell " << cell;
+      EXPECT_EQ(probe.bit_offset, 0) << idle << " idle bit(s) before cell " << cell;
+      EXPECT_EQ(probe.frame_start, 0) << idle << " idle bit(s) before cell " << cell;
+      ASSERT_EQ(probe.frame_len, kChallenge.size()) << idle << " idle bit(s) before cell " << cell;
+      EXPECT_EQ(memcmp(probe.decoded, kChallenge.data(), kChallenge.size()), 0)
+          << idle << " idle bit(s) before cell " << cell;
+    }
+  }
+}
+
+// The closing reply as the interface sent it: pauses after the destination address, inside the data
+// and between the two CRC bytes.
+TEST(UartIdleBits, AClosingReplyWithSeveralPausesIsRecovered) {
+  // From the last pause to the first: each insertion moves every later cell.
+  std::vector<uint8_t> raw = on_air_bytes(kClosingReply);
+  raw = test::with_idle_bits(raw, 24, 1);
+  raw = test::with_idle_bits(raw, 13, 2);
+  raw = test::with_idle_bits(raw, 5, 1);
+
+  const UartProbeResult probe = find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()));
+  ASSERT_TRUE(probe.valid);
+  ASSERT_EQ(probe.frame_len, kClosingReply.size());
+  EXPECT_EQ(memcmp(probe.decoded + probe.frame_start, kClosingReply.data(), kClosingReply.size()), 0);
+}
+
+// A pause longer than UART_MAX_IDLE_BITS ends the decode where it starts, and no frame is found in
+// what is left.
+TEST(UartIdleBits, APauseLongerThanTheLimitIsNotAFrame) {
+  const std::vector<uint8_t> raw = test::with_idle_bits(on_air_bytes(kChallenge), 5, UART_MAX_IDLE_BITS + 1U);
+  uint8_t decoded[RADIO_PACKET_BUFFER_SIZE] = {0};
+  EXPECT_EQ(decode_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()), 0, decoded, sizeof(decoded)), 5);
+  EXPECT_FALSE(find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size())).valid);
+}
+
+// A bit error that turns a start bit into a 1 reads like a pause, and the cell after it like garbage:
+// the CRC still rejects the frame, wherever the error falls.
+TEST(UartIdleBits, ABitErrorOnAStartBitStillFailsTheCrc) {
+  const size_t cells = kChallenge.size() + FRAME_CRC_SIZE;
+  for (size_t cell = 1; cell < cells; cell++) {
+    std::vector<uint8_t> raw = on_air_bytes(kChallenge);
+    const size_t start_bit = cell * UART_CELL_BITS;
+    raw[start_bit / 8] = static_cast<uint8_t>(raw[start_bit / 8] | (0x80U >> (start_bit % 8)));
+    const UartProbeResult probe = find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()));
+    const bool recovered = probe.valid && probe.frame_len == kChallenge.size() &&
+                           memcmp(probe.decoded + probe.frame_start, kChallenge.data(), kChallenge.size()) == 0;
+    EXPECT_FALSE(recovered) << "start bit of cell " << cell;
   }
 }

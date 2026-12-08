@@ -9,6 +9,7 @@
 #include "stubs/scripted_spi.h"
 #include "stubs/soft_phy_test_driver.h"
 #include "support/log_capture.h"
+#include "support/uart_idle_bits.h"
 
 #include <cstdint>
 #include <gtest/gtest.h>
@@ -511,6 +512,27 @@ TYPED_TEST(SoftPhyDriver, CheckForPacketSyncWithoutRxDoneCompletesEarlyOnValidCr
       << "try_early_completion_()'s success clears the holdoff via reset_rx_state_(); a regression "
          "here would spuriously block hops for up to RX_HOP_HOLDOFF_US after every successful "
          "idle-path receive";
+}
+
+// A challenge from a transmitter that pauses between characters (UART_MAX_IDLE_BITS), here two bit
+// times after the destination address as the Atlantic pilot-wire interface does. The frame ends later
+// than its packed length says, and the early read must still hold all of it: the hub's reply to a
+// challenge is the turnaround the early path exists for.
+TYPED_TEST(SoftPhyDriver, CheckForPacketSyncWithoutRxDoneCompletesEarlyWithAPauseBetweenCells) {
+  MockSpi spi;
+  MockPin rst, dio1, busy(false);
+  typename TestFixture::EarlyRx radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower, TypeParam::kTcxo);
+
+  radio.mark_dio_fired_from_isr();
+  radio.set_rx_buffer(test::with_idle_bits(uart_packed_on_air_bytes(kRs100Challenge), 5, 2));
+  radio.set_irq_sequence({TypeParam::sync_valid()});
+
+  RadioRxPacket pkt{};
+  EXPECT_TRUE(radio.check_for_packet(pkt)) << "a pause between cells must not cost the frame";
+  EXPECT_FALSE(radio.fallback_used()) << "a pause between cells must not push the frame onto the RX_DONE path";
+
+  ASSERT_EQ(pkt.len, kRs100Challenge.size());
+  EXPECT_EQ(std::vector<uint8_t>(pkt.data, pkt.data + pkt.len), kRs100Challenge);
 }
 
 TYPED_TEST(SoftPhyDriver, CheckForPacketSyncWithoutRxDoneFallsBackWhenCrcInvalid) {
