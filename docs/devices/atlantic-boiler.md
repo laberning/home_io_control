@@ -6,7 +6,7 @@ and a Navilink room thermostat drive over io-homecontrol (node type `0x16`, subt
 reads the temperature of its zone, the target that zone is heating to, the comfort and eco targets
 it is set to, the temperature it heats hot water to, its three gas consumption counters, the period
 its zone heats in and its error code, and it sets the heating mode, the comfort and eco targets, the
-two hot-water targets and the hot-water mode, and switches hot water and its boost on and off, from
+two hot-water targets and the hot-water mode, and switches heating, hot water and its boost on and off, from
 Home Assistant. The reads and the writes are confirmed on one Atlantic Naia with one zone in use, on an
 SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/281)).
 
@@ -29,7 +29,7 @@ SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/2
 | Hot-water mode | ✅ A select of comfort, eco, scheduling and stop. Each was written from the hub and read back, and scheduling restored. Stop turns hot water off and the target in force to 0 |
 | Hot water on and off | ✅ A switch. Off sets the hot-water mode to stop, and on brings back the mode it had. Both were written from the hub and read back |
 | Hot-water boost | ✅ A switch, written on and off from the hub and read back. The target in force stayed at 60 °C during the boost. While hot water is off the boost entry answers no value and the switch keeps its state, and a boost that was on is on again when hot water comes back |
-| Heating on and off | ✅ Through the heating mode: stop turns heating off, and comfort, eco or scheduling turn it back on. The on/off entry `0x01BC` follows the mode and is not written itself |
+| Heating on and off | ✅ A switch for the first zone. Off sets the heating mode to stop, and on brings back the mode it had. Both were written from the hub and read back. The heating mode's stop and its other modes turn heating off and on too |
 | Zone 2 and up | ❌ Not read or written: the hub reads and writes the first zone only |
 
 ## Declaring it
@@ -69,7 +69,7 @@ sensor:
 
 ## Setting the mode and the targets
 
-Eight more keys of the same entry build the entities that write the boiler. Each shows what the boiler
+Nine more keys of the same entry build the entities that write the boiler. Each shows what the boiler
 last reported for its entry, so it can be used without a sensor that shows the same value:
 
 | Key | Entity | Writes |
@@ -82,6 +82,7 @@ last reported for its entry, so it can be used without a sensor that shows the s
 | `hot_water_mode` | select: `comfort`, `scheduling`, `stop`, `eco`, and `other` that is shown only | The hot-water mode |
 | `hot_water` | switch | Hot water on or off. Off is the hot-water mode stop |
 | `hot_water_boost` | switch | The hot-water boost |
+| `heating` | switch | Heating of the first zone on or off. Off is the heating mode stop |
 
 ```yaml
 sensor:
@@ -121,17 +122,17 @@ targets behind it are the settings.
 The captured write of the mode is `48 01 0C 00 10 01 00 2F 00 01`, answered `49 7C 00 00 01`; then
 `4A 7C 00 01 01` for comfort, answered `4B 7C 00 01`; then `4A 7C 00 00`, answered `4B 7C 00 00`.
 The value goes without the marker byte a read answers with, as one byte for the two modes, the hot-water
-targets and the two switches (`00` or `01`) and as two bytes of signed tenths, high byte first, for the comfort and eco targets. A zone
+targets and the three switches (`00` or `01`) and as two bytes of signed tenths, high byte first, for the comfort and eco targets. A zone
 `n` keeps its entries `n - 1` places after the first zone's; the hub writes the first zone only.
 
-The zone temperature, the heating target, the heating mode, the heating period, the error code and the
-hot-water boost are read every 10 minutes, the comfort and eco targets, the three hot-water targets, the
+The zone temperature, the heating target, the heating mode, the heating period, heating on or off, the
+error code and the hot-water boost are read every 10 minutes, the comfort and eco targets, the three hot-water targets, the
 hot-water mode, hot water on or off and the three gas consumption counters once an hour,
 unless the entry sets `update_interval` (at least 5 minutes), which then applies to every reading of
 the entry. A read opens the entry, reads one block and closes it, about 2 seconds of radio traffic.
 A gas counter read waits 2.5 s between its two opens, about 4 seconds in all. The boiler is never
 sent a status read. After repeated missed reads the zone temperature, the heating target and the error
-code show no value rather than an old one, and the two modes, the heating period, the targets, the two
+code show no value rather than an old one, and the two modes, the heating period, the targets, the three
 switches and the gas counters keep their last value.
 
 ## How a reading is read
@@ -170,6 +171,7 @@ nothing for a temperature, and entries 3 to 16 read absent:
 | Hot-water target | `0x0104` | none: it is not per zone |
 | Hot-water boost | `0x013D` | none: it is not per zone |
 | Zone temperature | `0x018A` | `0x0189` |
+| Heating on or off | `0x01BC` | `0x01BB` |
 | Hot water on or off | `0x01DD` | none: it is not per zone |
 | Error code | `0x02DA` | none: it is not per zone |
 
@@ -192,4 +194,4 @@ The [`read_object` probe](../diagnostic-probes.md#reading-a-device-object) reads
 above at index `31` and the three gas counter offsets (`0x0022`, `0x0024`, `0x0026`) at index `32`.
 Index `30` reads the offsets this appliance shares with the heat pump, up to one block (18 bytes),
 among them the heating mode table (`0x002E`), the heating profile table (`0x0062`) and the heating on/off
-table (`0x01BB`). The single-zone entry `0x01BC` is in no allowlist yet.
+table (`0x01BB`).

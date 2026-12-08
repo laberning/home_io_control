@@ -575,6 +575,20 @@ TEST(TransferSession, ReplaysTheReadsAfterTheCapturedHotWaterOffWrite) {
   EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HOT_WATER, off), 0.0F);
 }
 
+TEST(TransferSession, ReplaysTheReadsAfterTheCapturedHeatingOnWrite) {
+  // Issue #281: heating on brings back the mode the zone had before stop, and the period and the target follow it.
+  constexpr const char *ID = "atlantic_naia_exchange_write_heating_sx1276";
+  EXPECT_EQ(replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x01BC, 6, 8), (std::vector<uint8_t>{0x40}));
+  const std::vector<uint8_t> mode = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x002F, 14, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HEATING_MODE, mode), 3.0F);
+  const std::vector<uint8_t> target = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x00F1, 22, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HEATING_TARGET, target), 20.0F);
+  const std::vector<uint8_t> period = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x0063, 30, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HEATING_PERIOD, period), 1.0F);
+  const std::vector<uint8_t> on = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x01BC, 38, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HEATING, on), 1.0F);
+}
+
 TEST(TransferSession, RefusesOffsetsThatBelongOnlyToAnotherRecipeWithTheSameOpens) {
   // The heat pump, boiler temperature and boiler gas-counter rows share TRANSFER_ATLANTIC_STEPS, so
   // create_transfer_open() takes any row's offsets.

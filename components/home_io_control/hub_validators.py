@@ -600,6 +600,7 @@ DEVICE_READINGS = {
     "BOILER_HOT_WATER_MODE": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": None, "entity": None, "update_interval_ms": 3600000, "setting_key": "hot_water_mode", "setting_entity": "select", "setting_options": ("comfort", "scheduling", "stop", "eco", "other"), "setting_read_only_options": ("other",)},
     "BOILER_HOT_WATER": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water", "entity": "switch", "update_interval_ms": 3600000},
     "BOILER_HOT_WATER_BOOST": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water_boost", "entity": "switch", "update_interval_ms": 600000},
+    "BOILER_HEATING": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "heating", "entity": "switch", "update_interval_ms": 600000},
 }
 
 # What to declare when a key of DEVICE_READINGS is used on a kind without its capability, by capability.

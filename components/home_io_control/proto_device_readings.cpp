@@ -56,8 +56,13 @@ const char *boiler_hot_water_mode_name(uint8_t value);
 std::optional<uint8_t> boiler_hot_water_mode_code(std::string_view name);
 
 /// The readings a boiler's heating-mode write changes: the period it heats in and the target of that period.
-constexpr DeviceReading BOILER_MODE_WRITE_CHANGES[] = {DeviceReading::BOILER_HEATING_TARGET,
-                                                       DeviceReading::BOILER_HEATING_PERIOD};
+constexpr DeviceReading BOILER_MODE_WRITE_CHANGES[] = {
+    DeviceReading::BOILER_HEATING_TARGET, DeviceReading::BOILER_HEATING_PERIOD, DeviceReading::BOILER_HEATING};
+
+/// The readings a write of a boiler zone's heating on or off changes: off is the mode stop, and on brings the mode
+/// back.
+constexpr DeviceReading BOILER_HEATING_ON_OFF_WRITE_CHANGES[] = {
+    DeviceReading::BOILER_HEATING_MODE, DeviceReading::BOILER_HEATING_TARGET, DeviceReading::BOILER_HEATING_PERIOD};
 
 /// The readings a write of one of a boiler's hot-water targets changes: the target in force follows them.
 constexpr DeviceReading BOILER_HOT_WATER_WRITE_CHANGES[] = {DeviceReading::BOILER_HOT_WATER_TARGET};
@@ -761,6 +766,21 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::KEEP,
      .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HOT_WATER_BOOST}}},
+    // Whether zone 1 heats, the entry of 0x01BB (`80 01` is on). A write of it is in the corpus as
+    // `atlantic_naia_exchange_write_heating_sx1276`.
+    {.name = "boiler_heating",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x01BC,
+                                .first = 0,
+                                .length = 2,
+                                .codec = ValueCodec::MARKED_BINARY,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_HEATING,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HEATING},
+                         .changes = BOILER_HEATING_ON_OFF_WRITE_CHANGES}},
 };
 
 /// The rows every lookup walks: DEVICE_READINGS, or the rows of a ScopedReadingTable.

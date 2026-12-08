@@ -53,6 +53,26 @@ std::vector<std::vector<uint8_t>> run_accepted(TransferWriteSession &session, ui
   return sent;
 }
 
+/// Replays the write in the first six frames of capture @p id through a session of @p entry writing @p value.
+void replay_write(const char *id, const TransferWriteEntry &entry, float value) {
+  const corpus::CorpusCapture *capture = corpus_test::capture_by_id(id);
+  ASSERT_NE(capture, nullptr) << id;
+  TransferWriteSession session(entry, value);
+  for (size_t i = 0; i < 6; i++) {
+    SCOPED_TRACE(i);
+    const IoFrame parsed = corpus_test::parse_capture_frame(capture->frames[i]);
+    if (capture->frames[i].tx) {
+      std::vector<uint8_t> captured = {parsed.cmd};
+      captured.insert(captured.end(), parsed.data, parsed.data + parsed.data_len);
+      EXPECT_EQ(next(session), captured);
+    } else {
+      session.on_answer(&parsed);
+    }
+  }
+  EXPECT_TRUE(session.done());
+  EXPECT_EQ(session.outcome(), TransferWriteOutcome::WRITTEN);
+}
+
 }  // namespace
 
 TEST(TransferWriteSession, TheCapturedHeatingModeWriteReplaysFrameForFrame) {
@@ -83,22 +103,11 @@ TEST(TransferWriteSession, AnOnOffEntryIsWrittenAsOneByteWithoutAMarker) {
 
 TEST(TransferWriteSession, TheCapturedHotWaterOffWriteReplaysFrameForFrame) {
   // Issue #281: the write is the first six frames of the capture, the reads of what it changed follow.
-  const corpus::CorpusCapture *capture = corpus_test::capture_by_id("atlantic_naia_exchange_write_hot_water_sx1276");
-  ASSERT_NE(capture, nullptr);
-  TransferWriteSession session(TRANSFER_WRITE_BOILER_HOT_WATER, 0.0F);
-  for (size_t i = 0; i < 6; i++) {
-    SCOPED_TRACE(i);
-    const IoFrame parsed = corpus_test::parse_capture_frame(capture->frames[i]);
-    if (capture->frames[i].tx) {
-      std::vector<uint8_t> captured = {parsed.cmd};
-      captured.insert(captured.end(), parsed.data, parsed.data + parsed.data_len);
-      EXPECT_EQ(next(session), captured);
-    } else {
-      session.on_answer(&parsed);
-    }
-  }
-  EXPECT_TRUE(session.done());
-  EXPECT_EQ(session.outcome(), TransferWriteOutcome::WRITTEN);
+  replay_write("atlantic_naia_exchange_write_hot_water_sx1276", TRANSFER_WRITE_BOILER_HOT_WATER, 0.0F);
+}
+
+TEST(TransferWriteSession, TheCapturedHeatingOnWriteReplaysFrameForFrame) {
+  replay_write("atlantic_naia_exchange_write_heating_sx1276", TRANSFER_WRITE_BOILER_HEATING, 1.0F);
 }
 
 TEST(TransferWriteSession, ATargetIsWrittenAsBigEndianTenths) {

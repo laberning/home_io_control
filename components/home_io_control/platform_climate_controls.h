@@ -45,7 +45,7 @@ namespace home_io_control {
 /// companions) and the opt-in `occupancy_detection:` key (register 0x0101). It shows a reading
 /// (set_reading(), DeviceReading::OPEN_WINDOW_DETECTION or OCCUPANCY_DETECTION) and writes the
 /// register that reading is (reading_register()), or a reading whose row says how it is written (ADR 0110, an Atlantic
-/// boiler's `hot_water:` and `hot_water_boost:` keys) through that row. A write queues a request
+/// boiler's `heating:`, `hot_water:` and `hot_water_boost:` keys) through that row. A write queues a request
 /// (HubHeatingPort::queue_heater_write()) and returns at once; the hub sends it when the radio is free and reads the
 /// value back. The switch shows what the heater answered, so it has no state until the first read (the boot poll),
 /// never shows a command the heater did not confirm, and shows a new one a moment after the command, once the heater

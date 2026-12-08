@@ -169,7 +169,8 @@ TEST(DeviceReadings, ABoilersHotWaterSettingsReadTheirMarkedBytesAndAreWrittenAs
   ASSERT_EQ(stop.refusal, ValueWriteRefusal::NONE);
   ASSERT_TRUE(stop.transfer_entry.has_value());
   EXPECT_EQ(stop.transfer_entry->offset, 0x005C);
-  for (const DeviceReading flag : {DeviceReading::BOILER_HOT_WATER, DeviceReading::BOILER_HOT_WATER_BOOST}) {
+  for (const DeviceReading flag :
+       {DeviceReading::BOILER_HOT_WATER, DeviceReading::BOILER_HOT_WATER_BOOST, DeviceReading::BOILER_HEATING}) {
     const DeviceReadingRow &row = *find_device_reading(flag);
     const auto &source = std::get<DataObjectSource>(row.source);
     EXPECT_EQ(reading_value_kind(row), ReadingValueKind::FLAG) << row.name;
@@ -187,6 +188,9 @@ TEST(DeviceReadings, ABoilersHotWaterSettingsReadTheirMarkedBytesAndAreWrittenAs
   };
   EXPECT_TRUE(reads_back(DeviceReading::BOILER_HOT_WATER, DeviceReading::BOILER_HOT_WATER_MODE));
   EXPECT_TRUE(reads_back(DeviceReading::BOILER_HOT_WATER_MODE, DeviceReading::BOILER_HOT_WATER));
+  // Heating off is the heating mode stop in the same way.
+  EXPECT_TRUE(reads_back(DeviceReading::BOILER_HEATING, DeviceReading::BOILER_HEATING_MODE));
+  EXPECT_TRUE(reads_back(DeviceReading::BOILER_HEATING_MODE, DeviceReading::BOILER_HEATING));
 }
 
 TEST(DeviceReadings, AnAnyNonZeroSliceTheDataCutsOffIsNoValue) {
