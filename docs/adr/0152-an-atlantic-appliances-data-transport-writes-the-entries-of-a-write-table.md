@@ -48,9 +48,10 @@ with a marker byte before the value and takes a write without it, so the two for
    then the readings the write names as changed (ADR 0142). The entity shows what the read answered, never the value
    sent. A boiler answers the first read of an entry after a write with one byte instead of its value, so its rows of
    the write table read the entry again after that byte.
-7. **A data-object reading may carry a valid range.** A decoded value outside it is no value. A boiler reports a
-   heating target of 0.0 °C while its heating is stopped; with the range of its heating targets on the row, that shows
-   as no value instead of a temperature.
+7. **A data-object reading may carry a valid range, and the value the device answers when it has none.** A boiler
+   reports a heating target of 0.0 °C while its heating is stopped. The row names that answer, which decodes as NaN
+   like a sensor fault, so the reading shows no value at once and the read counts as answered. Any other value outside
+   the range is a miss.
 
 ## Consequences
 

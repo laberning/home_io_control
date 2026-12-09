@@ -562,15 +562,16 @@ static constexpr float BOILER_HEATING_TARGET_MAX_C = 35.0F;
 static constexpr float BOILER_HOT_WATER_TARGET_MIN_C = 30.0F;
 static constexpr float BOILER_HOT_WATER_TARGET_MAX_C = 65.0F;
 /// @}
-/// Highest heating mode a boiler zone takes: 7, stop. 1 comfort, 2 eco and 3 internal scheduling were written and read
-/// back from the hub (issue #281); the mode row names the four values it offers.
+/// Highest heating mode a boiler zone takes: 7, stop. 1 comfort, 2 eco, 3 internal scheduling and 7 stop were written
+/// and read back from the hub (issue #281); the mode row names the four values it offers.
 static constexpr uint16_t BOILER_HEATING_MODE_MAX = 7;
 /// Highest hot-water mode that a boiler takes: 7, eco. The mode row names the four values it offers.
 static constexpr uint16_t BOILER_HOT_WATER_MODE_MAX = 7;
 
 /// The entries of an Atlantic boiler (node type 0x16, subtype 2) that the hub writes, one named row each.
 /// Every entry was written from the hub and read back on one Atlantic Naia (issue #281).
-/// \todo The corpus has no capture of the hub's write frames yet; confirm on a second model.
+/// \todo The hub's write of the heating mode is in the corpus (`atlantic_naia_exchange_write_heating_mode_sx1276`);
+///       confirm on a second model.
 /// @{
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HEATING_MODE = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},

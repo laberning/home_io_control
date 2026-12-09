@@ -150,8 +150,8 @@ enum class DeviceFeature : uint8_t {
   /// An Atlantic boiler that keeps the temperature of its zone, its three heating targets and its hot-water target in
   /// entries of its data object (TRANSFER_RECIPE_ATLANTIC_BOILER). Gates the `sensor:` entry's
   /// `zone_temperature:`, `heating_target:`, `comfort_target:`, `eco_target:` and `hot_water_target:` keys.
-  /// \todo Read on one Atlantic Naia gas boiler (issue #281, corpus
-  ///       `atlantic_naia_probe_read_object_readings_sx1276`); confirm on a second model.
+  /// \todo Read on one Atlantic Naia gas boiler (issue #281, corpus `atlantic_naia_probe_read_object_readings_sx1276`
+  ///       and `atlantic_naia_probe_read_object_targets_and_mode_sx1276`); confirm on a second model.
   BOILER_TEMPERATURES,
   /// An Atlantic boiler that keeps its total, heating and hot-water gas consumption counters, in whole kilowatt-hours,
   /// in entries of its data object (TRANSFER_RECIPE_ATLANTIC_BOILER_ENERGY, offsets 0x0022, 0x0024 and 0x0026). Gates

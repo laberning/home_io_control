@@ -555,8 +555,6 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
     // signed tenths of a degree (`80 00 B8` is 18.4), or one whole degree for the hot-water target (`80 41` is 65).
     // The two the appliance measures or aims at now are dropped after repeated misses; the three it is set to are
     // what it last reported and are kept.
-    // \todo The corpus holds the reads of the zone temperature and the hot-water target only; the comfort, eco and
-    // heating target reads rest on the owner's reports in issue #281 until a capture of each is added.
     {.name = "boiler_zone_temperature",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
                                 .offset = 0x018A,
@@ -575,8 +573,9 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
                                 .length = 3,
                                 .codec = ValueCodec::MARKED_TENTHS_S16_BE,
                                 .max_value = 0,
+                                .range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C},
                                 // A boiler reports 0.0 while its heating is stopped: no target, not 0 degrees.
-                                .range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C}},
+                                .none_value = 0.0F},
      .reading = DeviceReading::BOILER_HEATING_TARGET,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
@@ -611,7 +610,9 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
                                 .first = 0,
                                 .length = 2,
                                 .codec = ValueCodec::MARKED_BYTE,
-                                .max_value = 0},
+                                .max_value = 0,
+                                // A boiler reports 0 while its hot water is stopped: no target, not 0 degrees.
+                                .none_value = 0.0F},
      .reading = DeviceReading::BOILER_HOT_WATER_TARGET,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
@@ -619,8 +620,6 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
     // The three settings of the boiler that its owner wrote and read back (issue #281), each a row of its own so the
     // entity that writes it shows what the boiler answered: the mode of zone 1 (`80 02` is eco) and the hot-water
     // comfort and eco targets (`80 41` is 65, `80 37` is 55).
-    // \todo No read of 0x002F, 0x0101 or 0x0102 from the hub is in the corpus yet: the form of the mode rests on the
-    // owner's table of the object (two bytes) and the forms of the targets on his reads of both.
     {.name = "boiler_heating_mode",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
                                 .offset = 0x002F,
@@ -1037,7 +1036,8 @@ std::optional<float> decode_data_object_reading(const DataObjectSource &source, 
     return std::nullopt;
   const std::optional<float> value =
       decode_value(source.codec, data.subspan(source.first, source.length), source.max_value);
-  // A value outside the reading's range is the device's way of saying it has none (a stopped boiler's 0.0 target).
+  if (value && source.none_value && *value == *source.none_value)
+    return NAN;
   if (value && source.range && (!(*value >= source.range->min) || !(*value <= source.range->max)))
     return std::nullopt;
   return value;

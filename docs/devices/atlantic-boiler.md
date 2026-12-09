@@ -17,16 +17,16 @@ SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/2
 | Zone temperature | ✅ Read as 18.4 °C, the entry the room thermostat publishes its ambient temperature into |
 | Heating target | ✅ Read as the target of the period the appliance's schedule is in, 17.0 °C in eco and 20.0 in comfort. While heating is stopped the boiler reports 0.0, which shows as no value |
 | Comfort and eco targets | ✅ Read as 20.0 and 17.0 °C, the two values the installation is set to |
-| Hot-water target | ✅ Read as 65 °C, the value the vendor app reports. `0x0104` is the target in force and refuses a write; the comfort and eco settings behind it are `0x0101` and `0x0102` |
+| Hot-water target | ✅ Read as 65 °C, the value the vendor app reports. `0x0104` is the target in force and refuses a write; the comfort and eco settings behind it are `0x0101` and `0x0102`. While hot water is stopped the boiler reports 0, which shows as no value |
 | Gas consumption counters | ✅ Total, heating and hot-water counters read in whole kWh (`0x0022`, `0x0024`, `0x0026`) with 2.5 s between the two opens |
 | Heating period | ✅ Read as the period that the zone heats in now: `80 01` comfort, `80 02` eco and `80 00` while heating is stopped. `80 07` is a derogation, a temporary target set on the room thermostat or in the vendor app, which the vendor's cloud reported on this boiler |
 | Error code | ✅ Read as 0, `80 00 00`, while the boiler reports no error. No other code has been seen |
 | Reading alongside a TaHoma | ✅ The hub waits while the TaHoma or the room thermostat uses the boiler's data transport |
 | Derogation | ❌ Not offered: entries that decode but are not readings yet |
-| Heating mode | ✅ A select of comfort, eco, scheduling and stop, written to the first zone. Scheduling to comfort or eco and back was written from the hub and read back, and the select showed the new mode within about 10 seconds. Stop has not been written from the hub yet |
+| Heating mode | ✅ A select of comfort, eco, scheduling and stop, written to the first zone. Scheduling to comfort, eco or stop and back was written from the hub and read back, and the select showed the new mode within about 10 seconds |
 | Comfort and eco targets | ✅ Numbers from 5.0 to 35.0 °C in steps of 0.5, written to the first zone. Comfort 20.0 to 20.5 and back and eco 17.0 to 17.5 and back were written from the hub and read back |
 | Hot-water comfort and eco targets | ✅ Numbers from 30 to 65 °C in whole degrees. Comfort 60 to 58 and back and eco 55 to 54 and back were written from the hub and read back; the hub reads them as 60 and 55 °C, the installation's settings |
-| Hot-water mode | ✅ A select of comfort, eco, scheduling and stop. Each was written from the hub and read back, and scheduling restored. Stop turns hot water off and the target in force to 0 |
+| Hot-water mode | ✅ A select of comfort, eco, scheduling and stop. Each was written from the hub and read back, and scheduling restored. Stop turns hot water off, and the target in force then shows no value |
 | Hot water on and off | ✅ A switch. Off sets the hot-water mode to stop, and on brings back the mode it had. Both were written from the hub and read back |
 | Hot-water boost | ✅ A switch, written on and off from the hub and read back. The target in force stayed at 60 °C during the boost. While hot water is off the boost entry answers no value and the switch keeps its state, and a boost that was on is on again when hot water comes back |
 | Heating on and off | ✅ A switch for the first zone. Off sets the heating mode to stop, and on brings back the mode it had. Both were written from the hub and read back. The heating mode's stop and its other modes turn heating off and on too |
@@ -122,8 +122,10 @@ targets behind it are the settings.
 The captured write of the mode is `48 01 0C 00 10 01 00 2F 00 01`, answered `49 7C 00 00 01`; then
 `4A 7C 00 01 01` for comfort, answered `4B 7C 00 01`; then `4A 7C 00 00`, answered `4B 7C 00 00`.
 The value goes without the marker byte a read answers with, as one byte for the two modes, the hot-water
-targets and the three switches (`00` or `01`) and as two bytes of signed tenths, high byte first, for the comfort and eco targets. A zone
-`n` keeps its entries `n - 1` places after the first zone's; the hub writes the first zone only.
+targets and the three switches (`00` or `01`) and as two bytes of signed tenths, high byte first, for
+the comfort and eco targets. A zone `n` keeps its entries `n - 1` places after the first zone's; the
+hub writes the first zone only. The hub's write of stop and its read-back are in the corpus as
+`tests/corpus/captures/exchange/atlantic_naia_exchange_write_heating_mode_sx1276.yaml`.
 
 The zone temperature, the heating target, the heating mode, the heating period, heating on or off, the
 error code and the hot-water boost are read every 10 minutes, the comfort and eco targets, the three hot-water targets, the
@@ -142,9 +144,8 @@ way a TaHoma does: an open of object `0x1001` in class `0x0C` at the entry's off
 answers empty, then the same open of object `0x1002`, which gives the entry. The answer is a marker
 byte `80` and then the value: signed tenths of a degree for the four heating temperatures
 (`80 00 B8` is 18.4 °C), one whole degree for the hot-water target (`80 41` is 65 °C). The heating
-mode and the two hot-water settings are read in the same marker-and-byte form (`80 41` and `80 37`
-for the two hot-water settings), which the hub's read-back after each write confirmed (issue #281);
-the corpus has no capture of these reads yet.
+mode and the two hot-water settings are read in the same marker-and-byte form (`80 07` is stop, `80 3C`
+is 60 °C).
 
 An offset of this appliance holds either a table of up to 16 entries, one per zone, or one entry of
 the table before it. The 33 bytes of `0x0189` are the zone temperature table and the 3 bytes of
@@ -187,7 +188,8 @@ the counter in whole kWh (`80 0C 86` is 3206 kWh). A count has 16 bits, so it re
 their own that waits 2.5 s between the two opens. One read in 362 answered a count nine below the
 true one, with its low nibble zeroed, and the next read answered the true count again. The reads are
 in the corpus as
-`tests/corpus/captures/probe/atlantic_naia_probe_read_object_readings_sx1276.yaml` and
+`tests/corpus/captures/probe/atlantic_naia_probe_read_object_readings_sx1276.yaml`,
+`tests/corpus/captures/probe/atlantic_naia_probe_read_object_targets_and_mode_sx1276.yaml` and
 `tests/corpus/captures/probe/atlantic_naia_probe_read_object_gas_energy_sx1276.yaml`.
 
 The [`read_object` probe](../diagnostic-probes.md#reading-a-device-object) reads the other offsets

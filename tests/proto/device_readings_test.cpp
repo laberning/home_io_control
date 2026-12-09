@@ -113,7 +113,9 @@ TEST(DeviceReadings, ABoilerHeatingTargetOfZeroIsNoTargetAndTheBoilerSettingsRea
   ASSERT_NE(target, nullptr);
   const auto &source = std::get<DataObjectSource>(target->source);
   EXPECT_FLOAT_EQ(*decode_data_object_reading(source, std::vector<uint8_t>{0x80, 0x00, 0xD7}), 21.5F);
-  EXPECT_FALSE(decode_data_object_reading(source, std::vector<uint8_t>{0x80, 0x00, 0x00})) << "stopped heating";
+  const std::optional<float> stopped = decode_data_object_reading(source, std::vector<uint8_t>{0x80, 0x00, 0x00});
+  ASSERT_TRUE(stopped.has_value()) << "the boiler answered";
+  EXPECT_TRUE(std::isnan(*stopped)) << "stopped heating is no target";
   EXPECT_FALSE(decode_data_object_reading(source, std::vector<uint8_t>{0x80, 0x01, 0x5F})) << "above 35 degrees";
   // The owner's reads: `80 02` is eco in the mode, `80 41` is 65 and `80 37` is 55 in the hot-water targets.
   const auto read = [](DeviceReading reading, uint8_t value) {
@@ -123,6 +125,9 @@ TEST(DeviceReadings, ABoilerHeatingTargetOfZeroIsNoTargetAndTheBoilerSettingsRea
   EXPECT_EQ(read(DeviceReading::BOILER_HEATING_MODE, 0x02), 2.0F);
   EXPECT_EQ(read(DeviceReading::BOILER_HOT_WATER_COMFORT_TARGET, 0x41), 65.0F);
   EXPECT_EQ(read(DeviceReading::BOILER_HOT_WATER_ECO_TARGET, 0x37), 55.0F);
+  const std::optional<float> hot_water_stopped = read(DeviceReading::BOILER_HOT_WATER_TARGET, 0x00);
+  ASSERT_TRUE(hot_water_stopped.has_value());
+  EXPECT_TRUE(std::isnan(*hot_water_stopped)) << "stopped hot water is no target";
   EXPECT_STREQ(find_device_reading(DeviceReading::BOILER_HEATING_MODE)->value_name(2), "eco");
   const DeviceReadingRow &mode = *find_device_reading(DeviceReading::BOILER_HEATING_MODE);
   for (const uint8_t unnamed : {0, 4, 5, 6})
