@@ -213,8 +213,8 @@ enum class DeviceFeature : uint8_t {
   /// after the user confirmed a warning: an EXECUTE with functional parameter 9 set to 900, then a move to 50 %
   /// (create_execute_rain_override(), the `open_in_rain_device` action, ADR 0154). Gates that action; no other
   /// command of the kind changes.
-  /// \todo Experimental: seen only from a VELUX KLR 200 remote to an INTEGRA CVP 060090 window (issue #272). Confirm
-  ///       with a capture that the window takes the commands from the hub and closes again by itself after the time.
+  /// \todo Experimental: an INTEGRA CVP 060090 window took the commands from the hub and closed again by itself after
+  ///       the time (issue #272); a capture of the hub's commands and the window's replies is not in the corpus yet.
   RAIN_OVERRIDE,
   COUNT,  ///< Not a capability: the number of capabilities, for the storage check of DeviceFeatures.
 };

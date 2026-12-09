@@ -17,7 +17,7 @@ output pairs as a separate device, and an SX1262 board needs a wider receive fil
 | Status readback after a command | ✅ Confirmed |
 | Discover & Pair, one output at a time | ✅ Confirmed on an SX1262 board with `sx1262_rx_bandwidth: 156.2` |
 | The Situo remote keeps working alongside the hub | ✅ Confirmed |
-| One-way control (on, off and levels, no state feedback) when an output never answers pairing | ✅ Confirmed (one unit, issue #290); every change fades |
+| One-way control (on, off and levels, no state feedback) when an output never answers pairing | ✅ Confirmed (one unit, issue #290); instant with `execute_fp1: 0xC800`, a fade on every change without it |
 
 ## Each output is its own device
 
@@ -92,23 +92,24 @@ home_io_control:
 2. Hold its PROG button for about 2 seconds, until the strip flashes briefly.
 3. Press **Enroll 1W Controller** for the identity within a few seconds.
 
-Open then switches the strip on and Close switches it off; the Situo keeps working. The hub's on and
-off fade the strip in and out, where the Situo switches at once. See
+Open then switches the strip on and Close switches it off; the Situo keeps working. Without a
+functional parameter the hub's on and off fade the strip in and out, where the Situo switches at
+once; [Switching instantly](#switching-instantly) makes the hub switch at once too. See
 [Enrolling this hub as a controller](../configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller)
 for the gesture in general and [A light for the identity](../configuration/oneway-transmit.md#a-light-for-the-identity)
 for a light entity on top of it. With `dimmable: true` and `set_position: frame`, the receiver reaches
-and holds each level the hub sends (50, 75 and 25 % were tested), but every change fades, position
-frames included (issue #290).
+and holds each level the hub sends (50, 75 and 25 % were tested). Without `execute_fp1:` every
+change fades, position frames included (issue #290).
 
-## Testing an instant switch
+## Switching instantly
 
-Experimental. The Situo's burst includes a frame to the light class that carries functional
-parameter 1 (FP1) = `0xD300`, and the receiver switches instantly on it
-([issue #290](https://github.com/laberning/home_io_control/issues/290)). The hub's frames carry no
-functional parameter. The `execute_fp1:` key makes
-the hub send the same parameter with every command of the identity. Whether the receiver then
-switches instantly on the hub's frame is not confirmed yet, so treat the result as a test.
-`execute_broadcast: typed` addresses the light class, as the Situo does.
+Set `execute_fp1: 0xC800` and `execute_broadcast: typed` on the identity, and the receiver switches
+on and off at once and goes straight to each level. A Situo press ends with a frame to the light
+class that carries functional parameter 1 (FP1) = `0xC800`; the `execute_fp1:` key makes the hub send
+the same parameter with every command of the identity, and `execute_broadcast: typed` addresses the
+light class, as the Situo does. Confirmed on one unit
+([issue #290](https://github.com/laberning/home_io_control/issues/290)); `0xD300`, which the Situo
+sends in its first frame, still fades. The key is experimental.
 
 ```yaml
 home_io_control:
@@ -118,11 +119,11 @@ home_io_control:
       manufacturer: somfy
       enrollment: true
       execute_broadcast: typed
-      execute_fp1: 0xD300
+      execute_fp1: 0xC800
       commands: [open, close]
 ```
 
-If the strip still fades, remove `execute_fp1:` again and report what you saw in the issue.
+If the strip still fades on your unit, report what you saw in an issue.
 
 ## Pairing a pergola kit
 
@@ -183,6 +184,8 @@ light:
   #121. It did not answer either with every channel covered (`pairing_discovery_listen_channels: all`)
   together with `156.2` and a 48-byte preamble. One-way enrollment and on and off worked on the first
   try. Position frames at 50, 75 and 25 % set and held each level, with a fade on every change.
+  With `execute_fp1: 0xC800` and `execute_broadcast: typed`, on, off and a 50 % level switched at
+  once; with `0xD300` every change still faded.
 
 ## See also
 

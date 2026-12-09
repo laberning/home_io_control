@@ -333,7 +333,8 @@ Other signs of a rain closure, without the poll:
   the rain protection: a CVP 060090 answered it with result code 9 and stayed closed.
 - To open a window with a rain sensor while it rains, use
   [`open_in_rain_device`](../configuration/actions.md#open_in_rain_device), which sends the two commands
-  of the KLR 200 remote's rain override. It is experimental and needs `io_subtype: 1` on the window's
+  of the KLR 200 remote's rain override. A CVP 060090 opened to 50 % on it and closed again by itself
+  after about 15 minutes (issue #272). It is experimental and needs `io_subtype: 1` on the window's
   cover (a window with an integrated rain sensor, as Scan Paired Devices reports it).
 
 The same read is available once as the `limitation` [diagnostic probe](../diagnostic-probes.md),

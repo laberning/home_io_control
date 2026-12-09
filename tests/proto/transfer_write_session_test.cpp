@@ -110,6 +110,11 @@ TEST(TransferWriteSession, TheCapturedHeatingOnWriteReplaysFrameForFrame) {
   replay_write("atlantic_naia_exchange_write_heating_sx1276", TRANSFER_WRITE_BOILER_HEATING, 1.0F);
 }
 
+TEST(TransferWriteSession, TheCapturedHeatingModeStopWriteReplaysFrameForFrame) {
+  // Issue #281: heating mode 7, stop, written as one byte without the marker.
+  replay_write("atlantic_naia_exchange_write_heating_mode_sx1276", TRANSFER_WRITE_BOILER_HEATING_MODE, 7.0F);
+}
+
 TEST(TransferWriteSession, ATargetIsWrittenAsBigEndianTenths) {
   TransferWriteSession session(TRANSFER_WRITE_BOILER_COMFORT_TARGET, 21.5F);
   const auto sent = run_accepted(session, 2);

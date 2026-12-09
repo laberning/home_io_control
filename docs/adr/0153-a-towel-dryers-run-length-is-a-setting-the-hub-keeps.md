@@ -52,8 +52,9 @@ thing the hub writes to flash.
 - A run started from Home Assistant with a set length costs one more write and read after its start.
 - The `boost_duration:` and `drying_duration:` sensors keep showing the dryer's own register, the length of the last
   run.
-- The write right after a start rests on writes made during a run; that the dryer takes it right after the start is
-  not yet confirmed on hardware, so the feature is experimental until a report confirms it.
+- The write right after a start rests on writes made during a run. An ADELIS 2 M confirmed it: a boost and a drying run
+  started from Home Assistant took the set 20 and 45 minutes, and its panel showed them (issue #202). It stays
+  experimental on other dryers.
 
 ## Considered options
 

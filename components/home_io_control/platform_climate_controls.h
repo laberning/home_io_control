@@ -132,9 +132,9 @@ class IOHomeHeaterSettingNumber : public number::Number, public Component, publi
 /// (timed_run_is_on()) also queues that write for the running run, with the maximum the dryer reported bounding it;
 /// otherwise the value is only kept for the next run. A run started on the panel is never written.
 ///
-/// \todo Experimental: a duration written during a run set its time left on one Atlantic ADELIS 2 M (issue #202), but
-///       that the dryer takes the write right after a start from the hub is unconfirmed on hardware; confirm on
-///       issue #202.
+/// Confirmed on one Atlantic ADELIS 2 M: a boost and a drying run started from the hub took the set 20 and 45 minutes
+/// as their time left, and the dryer's panel showed them (issue #202).
+/// \todo Experimental on every other towel dryer.
 class IOHomeRunLengthNumber : public IOHomeHeaterSettingNumber {
  public:
   /// @brief Restore the saved value, publish it and hand it to the hub; follow the number's own write reports.

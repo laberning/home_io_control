@@ -11,7 +11,7 @@ expects.
 
 ## Recommended board
 
-**Heltec WiFi LoRa 32 (V3)** — sold as V3 or V3.2, either works.
+**Heltec WiFi LoRa 32 (V3)** — sold as V3, V3.2 or V3.4, each works.
 
 Reasons why it is the easiest first build:
 
@@ -71,7 +71,7 @@ LilyGO T3-S3 LR1121 are the boards the project is developed on.
 | Board | Radio | `spi:` pins | `home_io_control:` pins | Settings and starter config |
 |-------|-------|-------------|-------------------------|-----------------------------|
 | Heltec WiFi LoRa32 v2 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 14`, `dio0_pin: 26` | Starter: [heltec-v2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v2.yaml) |
-| Heltec WiFi LoRa32 V3 / V3.2 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`. Starter: [heltec-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v3.yaml) |
+| Heltec WiFi LoRa32 V3 / V3.2 / V3.4 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`. Starter: [heltec-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v3.yaml) |
 | Heltec Wireless Stick Lite V3.1 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`. Same pins as the V3 |
 | Heltec WiFi LoRa32 V4.3 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`, `fem: kct8103l` and the FEM pins; also covers the `heltec_v4_r8` variant. Starter: [heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml) |
 | LilyGO T3-S3 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 6`, `miso_pin: 3` | `cs_pin: 7`, `rst_pin: 8`, `dio0_pin: 9` | |
@@ -110,7 +110,10 @@ yet. Notes on single boards:
 - **LilyGO T-ETH-Elite:** an Ethernet board, with a W5500 on its own SPI bus that ESPHome's
   `ethernet:` block configures. The SD card slot shares the radio's SPI bus with chip select
   GPIO12: drive it high with a `gpio` output so the card stays off the bus. GPIO46 is a strapping
-  pin, so `rst_pin` needs `ignore_strapping_warning: true`.
+  pin, so `rst_pin` needs `ignore_strapping_warning: true`. On one board with the SX1276 shield
+  about 30 % of the status reads of a Somfy screen motor lost the device's closing reply; after a
+  change to an 868 MHz dipole whip antenna it ran two weeks without a loss
+  ([issue #245](https://github.com/laberning/home_io_control/issues/245)).
 - **LilyGO T3 V1.6.1:** its OLED sits on I2C SDA 21 / SCL 22 with no reset pin according to
   LilyGO's pinout, so the Heltec V2 starter's display section (SDA 4 / SCL 15 / reset 16) leaves it dark.
   Make three changes to it: set `sda: 21` and `scl: 22`, delete the `power_supply:` block (its GPIO21 is

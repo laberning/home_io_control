@@ -209,7 +209,7 @@ generated as for the other platforms.
 | `Occupancy detection` switch, `Occupancy` binary sensor | An entry with an `occupancy_detection:` or `occupancy:` block | See the sections "Occupancy detection" and "Presence sensor of a towel dryer" below |
 | Energy sensor | An entry with an `energy:` block | See the section "Energy sensor" below |
 | Remaining time, boost duration and drying duration sensors | An entry with a `remaining_time:`, `boost_duration:` or `drying_duration:` block | Experimental. See the section "Boost and drying times" below |
-| Boost duration and drying duration numbers | An entry with a `boost_duration_setting:` or `drying_duration_setting:` block | Experimental. See the section "Setting the durations" below |
+| Boost duration and drying duration numbers | An entry with a `boost_duration_setting:` or `drying_duration_setting:` block | Confirmed on an Atlantic ADELIS 2 M, experimental on every other towel dryer. See the section "Setting the durations" below |
 | (none: the clock is set in the background) | An entry with `sync_clock: true` | Confirmed on a Thermor Allure 3 G, experimental on every other heater. The hub reads and, when it is off, sets the heater's clock. See [Setting the clock of a heater](#setting-the-clock-of-a-heater) |
 | Weather minimum and maximum numbers, weather icon select | An entry with a `weather_min_temperature:`, `weather_max_temperature:` or `weather_condition:` block | Confirmed on a Thermor Allure 3 G, experimental on every other towel dryer. See the section "Weather display of a towel dryer" below |
 
@@ -516,10 +516,11 @@ climate:
 ## Setting the durations
 
 > [!NOTE]
-> Experimental. On an Atlantic ADELIS 2 M a value written to the time-left register while a boost or a drying run was
-> on became the time left of that run at once, and a value written while nothing ran was acknowledged and dropped
-> ([issue #202](https://github.com/laberning/home_io_control/issues/202)). That the dryer takes the write when the hub
-> sends it right after a start is not yet confirmed on hardware. Please report what your dryer does.
+> Confirmed on an Atlantic ADELIS 2 M: a boost and a drying run started from Home Assistant took the set 20 and 45
+> minutes, the panel showed them, and the lengths were kept across a restart. A value written to the time-left register while a run was on
+> became its time left at once, and a value written while nothing ran was acknowledged and dropped
+> ([issue #202](https://github.com/laberning/home_io_control/issues/202)). Experimental on every other towel dryer;
+> please report what yours does.
 
 A run started from Home Assistant lasts the dryer's maximum, 60 minutes for a boost and 120 for a drying run, because
 the dryer keeps the length of a run started over the radio nowhere the hub can read it. Two optional numbers give those

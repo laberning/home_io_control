@@ -33,7 +33,9 @@ writes. An entity that remembers one ticket and what it asked for loses the repo
    reads the row's own read side again, as before, and then the read side of each reading the row
    names. A write side still carries no read-back of its own: it names readings, and each of those
    is read the way its own row says. The water heater's mode names its target. Every value is
-   written through the one door, with no reading treated specially.
+   written through the one door, with no reading treated specially. A named reading that comes
+   through a data transfer (ADR 0152) is read only when the device has a schedule for it: with no
+   entity to show it, the read would only hold the device's transport and refuse the next write.
 2. **A step of a queued request may carry a condition.** The heater controller judges it right
    before the step, on what the earlier steps stored, with a pure function. A step whose condition
    fails is not sent, is logged, and is reported as not sent with its reason. The one condition so

@@ -1,10 +1,12 @@
 #pragma once
 
 /// @file uart_idle_bits.h
-/// @brief A UART-packed raw stream with idle bits between two cells: the shape of a transmitter that
-/// pauses between characters (see UART_MAX_IDLE_BITS in radio_soft_phy.h).
+/// @brief A frame UART-packed as it goes on air, and the same stream with idle bits between two
+/// cells: the shape of a transmitter that pauses between characters (see UART_MAX_IDLE_BITS in
+/// radio_soft_phy.h).
 /// @ingroup hioc_radio
 
+#include "proto_frame.h"
 #include "radio_soft_phy.h"
 
 #include <cstddef>
@@ -12,6 +14,20 @@
 #include <vector>
 
 namespace test {
+
+/// `frame` and its CRC-CCITT trailer, UART-packed as they go on air.
+inline std::vector<uint8_t> uart_packed_on_air_bytes(const std::vector<uint8_t> &frame) {
+  using namespace esphome::home_io_control;
+  std::vector<uint8_t> with_crc = frame;
+  const uint16_t crc = crc_ccitt(frame.data(), static_cast<uint8_t>(frame.size()));
+  with_crc.push_back(static_cast<uint8_t>(crc & 0xFF));
+  with_crc.push_back(static_cast<uint8_t>((crc >> 8) & 0xFF));
+
+  uint8_t encoded[RADIO_PACKET_BUFFER_SIZE] = {0};
+  const uint8_t encoded_len =
+      uart_encode_packet(with_crc.data(), static_cast<uint8_t>(with_crc.size()), encoded, sizeof(encoded));
+  return std::vector<uint8_t>(encoded, encoded + encoded_len);
+}
 
 /// `raw`, a stream packed as uart_encode_packet() packs it (cells from bit 0, MSB-first), with
 /// `count` idle (1) bits inserted ahead of cell `cell`. The stream grows by `count` bits and its last

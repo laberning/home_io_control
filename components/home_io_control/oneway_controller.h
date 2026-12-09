@@ -110,8 +110,9 @@ struct OneWayControllerIdentity {
   /// Functional parameter 1 every 1W EXECUTE of the identity carries (`execute_fp1:`), raw; empty = none (the
   /// default, frames unchanged). Enrollment frames are not EXECUTEs and never carry it. Declared right after
   /// `execute_acei` because codegen emits a designated initialiser in declaration order.
-  /// \todo Experimental: a Somfy White LED Receiver io is reported to switch instantly on a Situo io's FP1 = `0xD300`
-  /// (issue #290); that the hub's frame does the same is unconfirmed on hardware.
+  /// With FP1 = `0xC800` and the typed light-class destination a Somfy White LED Receiver io switches and sets levels
+  /// instantly instead of fading; with `0xD300` it still fades (issue #290).
+  /// \todo Experimental: confirmed on one receiver unit only; nothing is known of FP1 on other lights.
   std::optional<uint16_t> execute_fp1;
   /// When true (`execute_broadcast: all`), 1W EXECUTE frames go to the all-devices address
   /// `00 00 3F` regardless of `io_device_type` — what a handheld cover remote of either vendor

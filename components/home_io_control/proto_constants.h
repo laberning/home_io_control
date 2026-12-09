@@ -570,8 +570,10 @@ static constexpr uint16_t BOILER_HOT_WATER_MODE_MAX = 7;
 
 /// The entries of an Atlantic boiler (node type 0x16, subtype 2) that the hub writes, one named row each.
 /// Every entry was written from the hub and read back on one Atlantic Naia (issue #281).
-/// \todo The hub's write of the heating mode is in the corpus (`atlantic_naia_exchange_write_heating_mode_sx1276`);
-///       confirm on a second model.
+/// Three of the hub's writes are in the corpus with their read-backs: the heating mode
+/// (`atlantic_naia_exchange_write_heating_mode_sx1276`), heating on (`atlantic_naia_exchange_write_heating_sx1276`) and
+/// hot water off (`atlantic_naia_exchange_write_hot_water_sx1276`).
+/// \todo Confirm on a second model.
 /// @{
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HEATING_MODE = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},

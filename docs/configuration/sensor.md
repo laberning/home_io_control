@@ -7,17 +7,20 @@ The entry registers the device with the hub and reads the values you list on a s
 shows as a sensor of that device.
 
 Which values a device kind offers is part of the device's support. A kind offers a reading key only
-once its data has been confirmed on hardware, and the page of that device lists them. Two kinds offer reading
-keys so far: the Atlantic heat pump (`io_device_type: heat_pump`, `io_subtype: 1`), with `heating_energy:` and
-`hot_water_energy:`, its energy counters in kWh, and `outdoor_temperature:`
-([Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md)); and the Atlantic boiler (`io_subtype: 2`),
-with `zone_temperature:`, `heating_target:`, `comfort_target:`, `eco_target:` and `hot_water_target:`, its
-temperatures in degrees, `gas_total_energy:`, `gas_heating_energy:` and `gas_hot_water_energy:`, its gas
-consumption counters in kWh, `heating_period:` and `error_code:`, and the keys `heating_mode:`, `comfort_target_setting:`, `eco_target_setting:`,
-`hot_water_comfort_target:`, `hot_water_eco_target:`, `hot_water_mode:`, `hot_water:`, `hot_water_boost:` and `heating:`,
-which build the selects, numbers and switches that write its settings ([Atlantic Naia boiler](../devices/atlantic-boiler.md#setting-the-mode-and-the-targets)).
-Neither kind has a status to read, so neither is sent one. A contributor adds a reading as
-described in [Adding a device reading](../contributing.md#adding-a-device-reading).
+once its data has been confirmed on hardware, and the page of that device lists them. Two kinds
+offer reading keys so far: the Atlantic heat pump (`io_device_type: heat_pump`, `io_subtype: 1`),
+with `heating_energy:` and `hot_water_energy:`, its energy counters in kWh, and
+`outdoor_temperature:` ([Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md)); and the
+Atlantic boiler (`io_subtype: 2`), with `zone_temperature:`, `heating_target:`, `comfort_target:`,
+`eco_target:` and `hot_water_target:`, its temperatures in degrees, `gas_total_energy:`,
+`gas_heating_energy:` and `gas_hot_water_energy:`, its gas consumption counters in kWh,
+`heating_period:` and `error_code:`, and the keys `heating_mode:`, `comfort_target_setting:`,
+`eco_target_setting:`, `hot_water_comfort_target:`, `hot_water_eco_target:`, `hot_water_mode:`,
+`hot_water:`, `hot_water_boost:` and `heating:`, which build the selects, numbers and switches that
+write its settings ([Atlantic Naia
+boiler](../devices/atlantic-boiler.md#setting-the-mode-and-the-targets)). Neither kind has a status
+to read, so neither is sent one. A contributor adds a reading as described in [Adding a device
+reading](../contributing.md#adding-a-device-reading).
 
 The keys every entity platform shares (`name`, `io_device_id`, `io_device_type`, `io_subtype`,
 `io_model`, `low_power`, `system_key`, `home_io_control_id`) are documented in

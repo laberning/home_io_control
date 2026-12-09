@@ -456,25 +456,11 @@ TYPED_TEST(SoftPhyDriver, CheckForPacketPreambleOnlyDoesNotResetRx) {
 
 namespace {
 
-// The raw bytes the chip's data buffer holds mid-reception: the frame, its CRC-CCITT trailer, and
-// the whole lot UART-packed exactly as it arrived off air.
-std::vector<uint8_t> uart_packed_on_air_bytes(const std::vector<uint8_t> &frame) {
-  std::vector<uint8_t> with_crc = frame;
-  const uint16_t crc = crc_ccitt(frame.data(), static_cast<uint8_t>(frame.size()));
-  with_crc.push_back(static_cast<uint8_t>(crc & 0xFF));
-  with_crc.push_back(static_cast<uint8_t>((crc >> 8) & 0xFF));
-
-  uint8_t encoded[RADIO_PACKET_BUFFER_SIZE] = {0};
-  const uint8_t encoded_len =
-      uart_encode_packet(with_crc.data(), static_cast<uint8_t>(with_crc.size()), encoded, sizeof(encoded));
-  return std::vector<uint8_t>(encoded, encoded + encoded_len);
-}
-
 // A genuine on-air encoding of `frame` with one byte flipped past the header, so
 // soft_phy_peek_frame_length() (which only reads CTRL0's cell) still returns the real length and
 // stage 1 proceeds — it is stage 3's CRC check that must reject it.
 std::vector<uint8_t> crc_corrupted_on_air_bytes(const std::vector<uint8_t> &frame) {
-  std::vector<uint8_t> corrupted = uart_packed_on_air_bytes(frame);
+  std::vector<uint8_t> corrupted = test::uart_packed_on_air_bytes(frame);
   EXPECT_GT(corrupted.size(), 5u);
   corrupted[5] ^= 0xFF;
   return corrupted;
@@ -493,7 +479,7 @@ TYPED_TEST(SoftPhyDriver, CheckForPacketSyncWithoutRxDoneCompletesEarlyOnValidCr
   typename TestFixture::EarlyRx radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower, TypeParam::kTcxo);
 
   radio.mark_dio_fired_from_isr();
-  radio.set_rx_buffer(uart_packed_on_air_bytes(kRs100Challenge));
+  radio.set_rx_buffer(test::uart_packed_on_air_bytes(kRs100Challenge));
   // RX_DONE deliberately absent — this is the branch that used to just return false and wait a
   // whole loop() pass (or lose the frame outright, pre-#81) for it.
   radio.set_irq_sequence({TypeParam::sync_valid()});
@@ -524,7 +510,7 @@ TYPED_TEST(SoftPhyDriver, CheckForPacketSyncWithoutRxDoneCompletesEarlyWithAPaus
   typename TestFixture::EarlyRx radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower, TypeParam::kTcxo);
 
   radio.mark_dio_fired_from_isr();
-  radio.set_rx_buffer(test::with_idle_bits(uart_packed_on_air_bytes(kRs100Challenge), 5, 2));
+  radio.set_rx_buffer(test::with_idle_bits(test::uart_packed_on_air_bytes(kRs100Challenge), 5, 2));
   radio.set_irq_sequence({TypeParam::sync_valid()});
 
   RadioRxPacket pkt{};
@@ -839,7 +825,7 @@ TYPED_TEST(SoftPhyDriver, WaitForPacketCompletesOnAirTimeWithoutRxDone) {
   MockPin rst, dio1, busy(false);
   typename TestFixture::EarlyRx radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower, TypeParam::kTcxo);
 
-  radio.set_rx_buffer(uart_packed_on_air_bytes(kRs100Challenge));
+  radio.set_rx_buffer(test::uart_packed_on_air_bytes(kRs100Challenge));
   // SYNC_WORD_VALID only — RX_DONE never arrives. Under the old flow this receive could only time
   // out; the frame is nonetheless entirely on air and recoverable.
   radio.set_irq_sequence({TypeParam::sync_valid()});
@@ -895,7 +881,7 @@ TYPED_TEST(SoftPhyDriver, EarlyCompletionDeclinesWindowsTooShortToFinishIn) {
   MockPin rst, dio1, busy(false);
   typename TestFixture::EarlyRx radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower, TypeParam::kTcxo);
 
-  radio.set_rx_buffer(uart_packed_on_air_bytes(kRs100Challenge));
+  radio.set_rx_buffer(test::uart_packed_on_air_bytes(kRs100Challenge));
   radio.set_irq_sequence({TypeParam::sync_valid()});
 
   RadioRxPacket pkt{};
@@ -934,7 +920,7 @@ TYPED_TEST(SoftPhyDriver, CheckForPacketSyncWithoutRxDoneDeclinesWhenBudgetTooSh
   radio.set_idle_rx_completion_budget_ms(SOFT_PHY_EARLY_MIN_WINDOW_MS - 1);
 
   radio.mark_dio_fired_from_isr();
-  radio.set_rx_buffer(uart_packed_on_air_bytes(kRs100Challenge));
+  radio.set_rx_buffer(test::uart_packed_on_air_bytes(kRs100Challenge));
   radio.set_irq_sequence({TypeParam::sync_valid()});
 
   RadioRxPacket pkt{};
@@ -1235,7 +1221,7 @@ TYPED_TEST(SoftPhyDriver, AFrameCompletedBeforeRxDoneIsLoggedAsEarlyAndAsReceive
   MockSpi spi;
   MockPin rst, dio1, busy(false);
   typename TestFixture::EarlyRx radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower, TypeParam::kTcxo);
-  radio.set_rx_buffer(uart_packed_on_air_bytes(kRs100Challenge));
+  radio.set_rx_buffer(test::uart_packed_on_air_bytes(kRs100Challenge));
   radio.set_irq_sequence({TypeParam::sync_valid()});
   test::LogCapture log(true);
 
@@ -1255,7 +1241,7 @@ TYPED_TEST(SoftPhyDriver, AFrameTheProbeAcceptsIsLoggedWithTheProbeResultAndAsRe
   MockPin rst, dio1, busy(false);
   ScriptedBufferSoftPhy<typename TypeParam::Driver> radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower,
                                                           TypeParam::kTcxo);
-  radio.load(uart_packed_on_air_bytes(kRs100Challenge));
+  radio.load(test::uart_packed_on_air_bytes(kRs100Challenge));
   test::LogCapture log(true);
 
   RadioRxPacket pkt{};

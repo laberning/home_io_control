@@ -298,22 +298,22 @@ Opens a VELUX roof window with an integrated rain sensor while it rains, the way
 the remote's rain warning. The hub sends the two commands the remote sends: the first asks the window to allow an
 opening for 900 seconds (15 minutes), and only when the window has acknowledged it, the second moves the window to
 50 %. If the window refuses the first command or does not answer it, the move is not sent: the log names the result
-code and the window stays where it is. After the remote's command, the window's own rain protection took over again when the time ended.
+code and the window stays where it is. When the time ends, the window's own rain protection takes over again and
+closes it.
 
 The action takes no duration and no position: the values are the remote's, because they are the only ones seen to work.
-While the override runs, the window's opening limit reads 50 %, so the [rain sensor](../devices/velux-integra.md#rain-protection)
-reads dry.
+While the override runs, the [rain sensor](../devices/velux-integra.md#rain-protection) reads dry: the window's
+opening limit read 0 % during the hub's override and 50 % during the remote's.
 
 The hub knows a window has a rain sensor from its cover's `io_subtype: 1` (node type `window_opener`, subtype 1, as
 [Scan Paired Devices](#scan_paired_devices-roll-call) reports it). Set it on the window's cover, or the action refuses
 the window. A device that is not a window with a rain sensor is refused and nothing is sent.
 
 > [!NOTE]
-> This action is experimental. The two commands are the bytes a VELUX KLR 200 remote sent to an INTEGRA CVP 060090 flat
-> roof window with rain sensor, captured twice
-> ([issue #272](https://github.com/laberning/home_io_control/issues/272)). That the window takes them from the hub,
-> and closes again by itself after the time, is not confirmed yet. If you try it, a capture of the result is worth an
-> issue.
+> This action is experimental until a capture of the hub's commands and the window's replies is in the corpus. The two
+> commands are the bytes a VELUX KLR 200 remote sent to an INTEGRA CVP 060090 flat roof window with rain sensor,
+> captured twice. The same window took them from the hub, opened to 50 % and closed again by itself after about
+> 15 minutes ([issue #272](https://github.com/laberning/home_io_control/issues/272)).
 
 The result event arrives when the second command has been answered, or when the first has failed (see
 [Result events](#result-events)). A window that keeps its rain lock answers the first command with a refusal, and the

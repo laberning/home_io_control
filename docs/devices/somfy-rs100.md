@@ -32,9 +32,11 @@ worked; the corpus holds a successful retry and a stalled transfer side by side.
 If it will not pair after several attempts and the motor has ever belonged to a hub you still own,
 switch to [key extraction](../key-extraction.md).
 
-**A mains RS100 IO that only knows its one-way remote pairs with Discover & Pair.** One paired on the
-first attempt on a Heemol LoRa V3 / SX1262: a single PROG hold on its Situo, released at the first jog,
-then Discover & Pair (issue #274). Leave `low_power:` off.
+**A mains RS100 IO that only knows its one-way remote pairs with Discover & Pair.** Three paired on the
+first attempt, each after a PROG press on its remote and then Discover & Pair: one on a Heemol LoRa V3 /
+SX1262, with a PROG hold on its Situo released at the first jog (issue #274), and two S&SO-RS100 io on a
+Heltec V3 / SX1262, with PROG held for 2 seconds on the back of the wall remote (issue #261). Leave
+`low_power:` off.
 
 **A motor a TaHoma holds can also be paired by address.** One mains RS100 IO that held a TaHoma's key
 answered no discovery, with its learn window open or not. It took a key pushed directly to its

@@ -184,12 +184,13 @@ enum class BoilerHeatingPeriod : uint8_t {
   COMFORT = 1,     ///< The zone heats to the comfort target.
   ECO = 2,         ///< The zone heats to the eco target.
   DEROGATION = 7,  ///< The zone heats to a temporary target, set on the room thermostat or in the vendor app.
+                   ///< \todo Not yet read from the hub: the value rests on the boiler owner's report in issue #281.
 };
 
 /// @brief The hot-water modes of an Atlantic boiler that the hub names and writes.
-/// @details The boiler's hot-water mode byte has further values (manual 0, peak and off-peak times 2, external
-///          scheduling 4, peak and off-peak scheduling 5). The hub does not write them, and they show as
-///          BOILER_HEATING_MODE_OTHER.
+/// @details The boiler's hot-water mode byte has further values, named in the boiler owner's table of the entry in
+///          issue #281 (manual 0, peak and off-peak times 2, external scheduling 4, peak and off-peak scheduling 5).
+///          The hub does not write them, and they show as BOILER_HEATING_MODE_OTHER.
 enum class BoilerHotWaterMode : uint8_t {
   COMFORT = 1,              ///< Heats hot water to the hot-water comfort target.
   INTERNAL_SCHEDULING = 3,  ///< Follows the boiler's own weekly programme.

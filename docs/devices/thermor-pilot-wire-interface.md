@@ -6,7 +6,8 @@ electric heater with a pilot wire and passes the Cozytouch's orders on to it. Th
 heater's level through it: comfort, the two reduced comfort levels, eco, frost protection and off.
 One interface is reported on a LilyGO T3 V1.6.1 (SX1276) in
 [issue #228](https://github.com/laberning/home_io_control/issues/228), and two Atlantic interfaces
-(reference 602 251) are confirmed on a LilyGO T-ETH-Elite (SX1262); see
+(reference 602 251) are confirmed on a LilyGO T-ETH-Elite (SX1262) in
+[pull request #302](https://github.com/laberning/home_io_control/pull/302); see
 [Heating and climate](../configuration/climate.md) for the options.
 
 Two things set this interface apart from the other heaters: it cannot be paired on its own, and it
@@ -84,9 +85,8 @@ with it, and in an earlier run without it the interface answered only on the fif
   [What the card shows comes from the heater](../heating.md#what-the-card-shows-comes-from-the-heater).
 - **The interface pauses between characters.** It leaves the line idle for one or two bit times
   between two characters in most of its frames, most often right after the destination address.
-  The SX1262 and LR1121 drivers skip up to three idle bits between two characters
-  (`UART_MAX_IDLE_BITS` in `components/home_io_control/radio_soft_phy.h`). With them the hub
-  reads the interface's challenge and closing reply, and its commands are confirmed.
+  The SX1262 and LR1121 drivers skip up to three idle bit times between two characters, so the
+  hub reads the interface's challenge and closing reply, and its commands are confirmed.
   On the SX1276, whose chip decodes the frames itself, issue #228 saw no closing reply: each
   command was accepted without one, the Unconfirmed Exchanges counter rose, and after a restart
   the hub sent the first command twice. Whether that chip also loses frames with pauses is not
@@ -107,7 +107,8 @@ with the SX1276 driver:
 - [A Cozytouch bridge setting Eco and then Comfort on the interface, overheard by the hub](https://github.com/laberning/home_io_control/blob/main/tests/corpus/captures/exchange/thermor_pilot_wire_interface_exchange_heating_level_execute.yaml)
 - The reporter's display readings for each of the six orders, in the issue thread.
 
-On a LilyGO T-ETH-Elite with the SX1262 driver at the default RX bandwidth of `117.3` kHz, with two
+From [pull request #302](https://github.com/laberning/home_io_control/pull/302), on a LilyGO
+T-ETH-Elite with the SX1262 driver at the default RX bandwidth of `117.3` kHz, with two
 Atlantic pilot-wire interfaces (reference 602 251) declared with `io_model: pilot_wire_interface`
 and `low_power: true`:
 

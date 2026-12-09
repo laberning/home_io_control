@@ -55,8 +55,8 @@ non-zero on `0x011D` and 0 otherwise.
   warning names the device, as for a heater that does not say what it runs.
 - **The split is a property of the heater kind's profile**, not a branch on the device type: an override
   taken in an eco period only needs a period source, checked at build time. The radiator profile is shared
-  by three models, so the rule applies to all of them. It is confirmed on the EMOTION 3 H and experimental
-  on the Hekla (its override in an eco period) and the AGILIA IO.
+  by three models, so the rule applies to all of them. It is confirmed on the EMOTION 3 H, the Hekla took
+  the override in an eco period of PROG (issue #222), and it is experimental on the AGILIA IO.
 - **After a refused override the card shows the heater's own target at once**, not only at the next poll.
 
 ## Consequences

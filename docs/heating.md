@@ -147,8 +147,8 @@ of PROG, and `0` ends it. It refuses the override in AUTO and in a comfort perio
 writes the comfort temperature there; see
 [A target set while the heater's program runs](#a-target-set-while-the-heaters-program-runs). That
 rule follows the EMOTION 3 H's results and is experimental on every radiator until one confirms it. A
-Hekla in AUTO refused the override (issue #222) and its eco period in PROG has not been tried; on an
-AGILIA IO the registers have not been read. A radiator without the temperature in force keeps writing
+Hekla in AUTO refused the override and took it in an eco period of PROG (issue #222); on an AGILIA
+IO the registers have not been read. A radiator without the temperature in force keeps writing
 the comfort temperature in every mode. If you run one of these in `auto`, please
 [open an issue](https://github.com/laberning/home_io_control/issues) with what the card does after a
 target.

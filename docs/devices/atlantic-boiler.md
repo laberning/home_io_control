@@ -127,15 +127,15 @@ the comfort and eco targets. A zone `n` keeps its entries `n - 1` places after t
 hub writes the first zone only. The hub's write of stop and its read-back are in the corpus as
 `tests/corpus/captures/exchange/atlantic_naia_exchange_write_heating_mode_sx1276.yaml`.
 
-The zone temperature, the heating target, the heating mode, the heating period, heating on or off, the
-error code and the hot-water boost are read every 10 minutes, the comfort and eco targets, the three hot-water targets, the
-hot-water mode, hot water on or off and the three gas consumption counters once an hour,
-unless the entry sets `update_interval` (at least 5 minutes), which then applies to every reading of
-the entry. A read opens the entry, reads one block and closes it, about 2 seconds of radio traffic.
-A gas counter read waits 2.5 s between its two opens, about 4 seconds in all. The boiler is never
-sent a status read. After repeated missed reads the zone temperature, the heating target and the error
-code show no value rather than an old one, and the two modes, the heating period, the targets, the three
-switches and the gas counters keep their last value.
+The zone temperature, the heating target, the heating mode, the heating period, heating on or off,
+the error code and the hot-water boost are read every 10 minutes, the comfort and eco targets, the
+three hot-water targets, the hot-water mode, hot water on or off and the three gas consumption
+counters once an hour, unless the entry sets `update_interval` (at least 5 minutes), which then
+applies to every reading of the entry. A read opens the entry, reads one block and closes it, about
+2 seconds of radio traffic. A gas counter read waits 2.5 s between its two opens, about 4 seconds in
+all. The boiler is never sent a status read. After repeated missed reads the zone temperature, the
+heating target and the error code show no value rather than an old one, and the two modes, the
+heating period, the targets, the three switches and the gas counters keep their last value.
 
 ## How a reading is read
 
@@ -183,10 +183,10 @@ read within 400 ms of its prepare open answers a length of `0xFFFF`, which the 6
 transfer's requests already avoids. A gas counter is slower: the prepare open is what makes the
 appliance fetch the value, which is ready about two seconds later and stays available about eleven,
 so a data open at 650 to 1500 ms answers `81 FF FF` and a read 2.5 s after the prepare open answers
-the counter in whole kWh (`80 0C 86` is 3206 kWh). A count has 16 bits, so it reaches at most
-65,535 kWh; what the boiler reports beyond that has not been seen. The three counter readings use a recipe row of
-their own that waits 2.5 s between the two opens. One read in 362 answered a count nine below the
-true one, with its low nibble zeroed, and the next read answered the true count again. The reads are
+the counter in whole kWh (`80 0C 86` is 3206 kWh). A count has 16 bits, so it reaches at most 65,535
+kWh; what the boiler reports beyond that has not been seen. The three counter readings use a recipe
+row of their own that waits 2.5 s between the two opens. One read in 362 answered a count nine below
+the true one, with its low nibble zeroed, and the next read answered the true count again. The reads are
 in the corpus as
 `tests/corpus/captures/probe/atlantic_naia_probe_read_object_readings_sx1276.yaml`,
 `tests/corpus/captures/probe/atlantic_naia_probe_read_object_targets_and_mode_sx1276.yaml` and

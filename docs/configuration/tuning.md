@@ -268,13 +268,17 @@ LR1121 radios. A real controller's replies carry about 2.6 ms of preamble, and 1
 SX1276 board last about 3.4 ms; the default 3.5 ms is the longer of the two. In one field run a Somfy
 light's closing reply was lost after 13 of 38 challenges with an 8-byte preamble (1.7 ms), against
 4 of 35 with 12 bytes (2.6 ms)
-([issue #119](https://github.com/laberning/home_io_control/issues/119)). The floor of the range,
+([issue #119](https://github.com/laberning/home_io_control/issues/119)). A VELUX INTEGRA mains
+shutter on an SX1262 board whose challenge the hub answered moved in 1 of 6 batches of commands
+with an 8-byte reply preamble, and in every batch with 32 bytes (6.7 ms) or more
+([issue #87](https://github.com/laberning/home_io_control/issues/87)). The floor of the range,
 1.5 ms, is about the protocol's nominal 8 bytes; already-paired devices lock onto that, but
 brand-new devices often fail to decode on-air preambles of a few bytes, under 2 ms, and need
-something substantially longer. How much longer has not been independently validated, so treat a
-value above 3.5 ms as untested rather than known-good. A longer preamble also delays the reply, and
-some devices reject a reply that comes a few milliseconds late (see
-[troubleshooting](../troubleshooting.md#a-tuning-plan)). The same caution is why
+something longer. A longer preamble helps some devices and hurts others: it also
+delays the reply, and a Somfy garage drive stopped acting from an end position behind a 32-byte
+preamble ([issue #163](https://github.com/laberning/home_io_control/issues/163)). The setting applies
+to every device of the hub, so raise it in small steps and check your other devices after each; see
+[troubleshooting](../troubleshooting.md#a-tuning-plan). The same caution is why
 `start_preamble_ms` (below) defaults to 10 ms rather than the floor.
 
 #### `sx1262_post_tx_settle_us`
