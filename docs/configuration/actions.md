@@ -186,13 +186,16 @@ once. A queued command's result says what the device did:
 |---|---|---|---|
 | The device took the command | `true` | `true` | `the device took the command` |
 | The device received the command and never closed the exchange | `true` | `false` | `the device received the command but never closed the exchange; see the cover state` |
+| The device answered and kept to a limit of its own, such as a window under rain protection | `false` | `false` | `the device kept to its limit and did not do what the command asked` and the result code of its reply, which is also in `result_code` (`48`) and `result_code_name` (`PARAMETER_LIMITATION_ADJUSTMENT`) |
 | The device refused the command | `false` | `false` | `the device refused the command` and its result code, which is also in `result_code` and `result_code_name` |
 | The device did not answer | `false` | `false` | `no answer from the device` |
 | The hub sent nothing, because the device is unknown, the hub is not set up or the device cannot take the command | `false` | `false` | `not sent; …` |
 
-The second row applies to a move only. A favorite position write that the device challenges and never closes, and an
-`open_in_rain_device` allowance that the window challenges and never closes, end as `no answer from the device`: the
-write needs the device's reply, and no move follows an allowance that was not closed.
+The second row applies to a move only. The third row applies to `force_open_device`, `open_in_rain_device` and
+`set_position_automatic`: the device answers with result code 9 in a normal reply, which is no refusal, and the result
+carries that code under the number a refusal would use for it. A favorite position write that the device challenges
+and never closes, and an `open_in_rain_device` allowance that the window challenges and never closes, end as
+`no answer from the device`: the write needs the device's reply, and no move follows an allowance that was not closed.
 
 A reboot loses a result that was still to come: nothing a queued command waits for survives it. `verified` here means
 the device acknowledged the command, not that the cover has reached its position.
@@ -207,7 +210,7 @@ Every action fires the same Home Assistant event, `esphome.home_io_control_actio
 | `verified` | always | Whether a follow-up readback confirmed the result — see the table above for which actions can ever set this `true`. |
 | `message` | always | Human-readable outcome summary. For `scan_paired_devices` this is the full multi-line report, not a one-line summary. |
 | `requested_name`, `applied_name` | `rename_device` only | Requested vs. verified device name. |
-| `result_code`, `result_code_name` | `rename_device`, `identify_device`, `identify_device_for`, `probe_device`, `heating_control`, `force_open_device`, `open_in_rain_device`, `set_position_automatic`, `set_favorite_position` and `clear_favorite_position`, when the device replies `CMD_ERROR_RESP` | Decoded protocol result code. |
+| `result_code`, `result_code_name` | `rename_device`, `identify_device`, `identify_device_for`, `probe_device`, `heating_control`, `force_open_device`, `open_in_rain_device`, `set_position_automatic`, `set_favorite_position` and `clear_favorite_position`, when the device replies `CMD_ERROR_RESP`; `force_open_device`, `open_in_rain_device` and `set_position_automatic` also when the device kept to a limit of its own | Decoded protocol result code. |
 | `probe`, `index` | `probe_device` and `probe_sweep` only | Probe name and the requested index (or swept range). |
 | `response_cmd`, `response_cmd_name`, `response_hex` | `probe_device` only — a sweep's per-index replies are in `message` | The reply's command byte, decoded command name, and full raw wire hex. |
 
@@ -276,13 +279,13 @@ Fields: `device_id` (required).
 > This action is experimental. It moves a device that nothing locks, but it does not get past the
 > rain protection of a VELUX window: an INTEGRA CVP 060090 flat roof window with rain sensor
 > authenticated six tries in rain and answered each with result code 9 (parameter limitation
-> adjustment), so it took the command, kept to its rain limit and stayed closed
+> adjustment), so it answered, kept to its rain limit and stayed closed
 > ([issue #272](https://github.com/laberning/home_io_control/issues/272)). Whether the action
 > overrides a wind lock, or a lock of another make, is not confirmed. If you can test that safely,
 > the result is worth an issue. To open a VELUX roof window in rain, use
 > [`open_in_rain_device`](#open_in_rain_device).
 
-Queued through the same dispatch path as the cover entity and its buttons (capability gating, poll tracking, settle handling, backoff) rather than sent directly, so a non-cover device is rejected the same way any other cover command would be. The result event arrives when the device has answered the command (see [Result events](#result-events)): `success` and `verified` say it took the command, a refusal carries the device's result code (a window under rain protection answers with code 9). The actual movement shows up later through the device's normal cover-state/polling pipeline, the same as any other cover command.
+Queued through the same dispatch path as the cover entity and its buttons (capability gating, poll tracking, settle handling, backoff) rather than sent directly, so a non-cover device is rejected the same way any other cover command would be. The result event arrives when the device has answered the command (see [Result events](#result-events)): `success` and `verified` say it took the command, and a refusal carries the device's result code. A window under rain protection answers with result code 9 and stays closed: the result then has `success: false`, `result_code: "48"` and `result_code_name: PARAMETER_LIMITATION_ADJUSTMENT`, and its message says the device kept to its limit. The actual movement shows up later through the device's normal cover-state/polling pipeline, the same as any other cover command.
 
 ```yaml
 action: esphome.hioc_heltec_v2_force_open_device

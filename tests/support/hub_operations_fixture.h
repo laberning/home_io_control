@@ -101,6 +101,19 @@ inline IoFrame build_status_response(const uint8_t dst[3]) {
   return f;
 }
 
+/// The reply of a device that kept to a limit of its own: result code 9 over state 5, target and position closed. A
+/// VELUX window under its rain protection answered an open with these bytes (issue #272).
+inline IoFrame build_limited_status_response(const uint8_t dst[3]) {
+  IoFrame f{};
+  init_frame(f, true, false, true, false);
+  uint8_t device_node_id[3] = {0xAB, 0xC1, 0x23};
+  set_dst(f, dst);
+  set_src(f, device_node_id);
+  uint8_t payload[6] = {0x4D, 0x00, 0xC8, 0x00, 0x00, 0x00};
+  set_cmd(f, CMD_PRIVATE_RESP, payload, sizeof(payload));
+  return f;
+}
+
 inline IoFrame build_moving_status_response(const uint8_t dst[3], uint8_t remaining_s) {
   IoFrame f{};
   init_frame(f, true, false, true, false);

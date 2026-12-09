@@ -371,11 +371,13 @@ std::string queued_outcome_text(const CoverOperationReport &report) {
       return "the device took the command";
     case CoverOperationOutcome::UNCONFIRMED:
       return "the device received the command but never closed the exchange; see the cover state";
+    case CoverOperationOutcome::LIMITED:
+      return "the device kept to its limit and did not do what the command asked (" +
+             command_result_text(report.result_code) + ")";
     case CoverOperationOutcome::REFUSED:
       return report.result_code == 0
                  ? std::string("the device refused the command")
-                 : std::string("the device refused the command (") + command_result_name(report.result_code) + ": " +
-                       command_result_description(report.result_code) + ")";
+                 : "the device refused the command (" + command_result_text(report.result_code) + ")";
     case CoverOperationOutcome::NO_ANSWER:
       return "no answer from the device";
     case CoverOperationOutcome::NOT_SENT:
@@ -411,7 +413,9 @@ void ManagementActions::complete_queued_(const CoverOperationReport &report) {
   result.success =
       report.outcome == CoverOperationOutcome::TAKEN || report.outcome == CoverOperationOutcome::UNCONFIRMED;
   result.verified = report.outcome == CoverOperationOutcome::TAKEN;
-  if (report.outcome == CoverOperationOutcome::REFUSED && report.result_code != 0) {
+  // Only a refusal and a reply that kept to a limit carry a code (CoverOperationReport::result_code); neither is a
+  // success.
+  if (report.result_code != 0) {
     result.has_result_code = true;
     result.result_code = report.result_code;
   }
@@ -446,8 +450,7 @@ ManagementActionResult ManagementActions::rename_device(const std::string &devic
 
   if (response.cmd == CMD_ERROR_RESP) {
     if (apply_error_response(response, result)) {
-      result.message =
-          std::string(command_result_name(result.result_code)) + ": " + command_result_description(result.result_code);
+      result.message = command_result_text(result.result_code);
     }
     return result;
   }
@@ -717,8 +720,7 @@ void ManagementActions::run_heating_function_(const IoDevice &dev, DeviceRegiste
         (updated->last_result_code != prior_result_code || updated->last_result_at_ms != prior_result_at_ms)) {
       result.has_result_code = true;
       result.result_code = updated->last_result_code;
-      result.message =
-          std::string(command_result_name(result.result_code)) + ": " + command_result_description(result.result_code);
+      result.message = command_result_text(result.result_code);
     }
     return;
   }

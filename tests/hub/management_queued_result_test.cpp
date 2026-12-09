@@ -140,6 +140,80 @@ TEST(ManagementQueuedResult, ARefusedCommandPublishesOneFailureWithTheDevicesRes
   }
 }
 
+TEST(ManagementQueuedResult, ADeviceThatKeptToItsLimitPublishesOneFailureWithTheCodeOfItsReply) {
+  // A VELUX window under its rain protection answers an open, also one at raised priority, with a normal reply that
+  // carries result code 9, and stays closed (issue #272).
+  for (const Action &action : ACTIONS) {
+    if (std::string(action.name) != "force_open_device" && std::string(action.name) != "set_position_automatic")
+      continue;
+    SCOPED_TRACE(action.name);
+    Fixture f(action);
+    f.hub.get_device("ABC123")->automation_lock = AutomationLock::LOCKED;
+    queue_reply(f.radio, build_limited_status_response(f.hub.node_id_));
+    f.call(action);
+
+    f.run_queue();
+
+    const HubEventFields &event = f.only_event();
+    EXPECT_EQ(event.at("action"), action.name);
+    EXPECT_EQ(event.at("success"), "false");
+    EXPECT_EQ(event.at("verified"), "false");
+    EXPECT_EQ(event.at("result_code"), "48") << "the code in the form a refusal carries it";
+    EXPECT_EQ(event.at("result_code_name"), "PARAMETER_LIMITATION_ADJUSTMENT");
+    EXPECT_EQ(event.at("message").find(std::string(action.subject) + ": the device kept to its limit"), 0u)
+        << event.at("message");
+    if (std::string(action.name) == "set_position_automatic") {
+      EXPECT_EQ(f.hub.get_device("ABC123")->automation_lock, AutomationLock::FREE)
+          << "the device answered at automation priority";
+    }
+  }
+}
+
+TEST(ManagementQueuedResult, AWindowThatKeptToItsLimitOnTheRainAllowanceGetsNoMoveAndReportsTheLimit) {
+  const Action &action = ACTIONS[1];
+  Fixture f(action);
+  queue_reply(f.radio, build_limited_status_response(f.hub.node_id_));
+  queue_reply(f.radio, build_status_response(f.hub.node_id_));
+  f.call(action);
+
+  f.run_queue();
+
+  EXPECT_EQ(f.radio.get_sent_data().size(), 1u) << "no move follows an allowance the window did not take";
+  EXPECT_EQ(f.only_event().at("success"), "false");
+  EXPECT_EQ(f.only_event().at("result_code"), "48");
+  EXPECT_EQ(f.only_event().at("message").find("open in rain: the device kept to its limit"), 0u)
+      << f.only_event().at("message");
+}
+
+TEST(ManagementQueuedResult, AWindowThatTookTheAllowanceAndKeptToItsLimitOnTheMoveReportsTheLimit) {
+  const Action &action = ACTIONS[1];
+  Fixture f(action);
+  queue_reply(f.radio, build_status_response(f.hub.node_id_));
+  queue_reply(f.radio, build_limited_status_response(f.hub.node_id_));
+  f.call(action);
+
+  f.run_queue();
+
+  EXPECT_EQ(f.radio.get_sent_data().size(), 2u);
+  EXPECT_EQ(f.only_event().at("success"), "false");
+  EXPECT_EQ(f.only_event().at("result_code"), "48");
+}
+
+TEST(ManagementQueuedResult, AFavoriteWriteAnsweredWithCodeNineIsStillTaken) {
+  // Only the reply to an EXECUTE ends a command as limited; a stored-position write keeps its own acknowledgement.
+  for (const Action &action : {ACTIONS[3], ACTIONS[4]}) {
+    SCOPED_TRACE(action.name);
+    Fixture f(action);
+    queue_reply(f.radio, build_limited_status_response(f.hub.node_id_));
+    f.call(action);
+
+    f.run_queue();
+
+    EXPECT_EQ(f.only_event().at("success"), "true");
+    EXPECT_EQ(f.only_event().count("result_code"), 0u);
+  }
+}
+
 TEST(ManagementQueuedResult, ACommandTheDeviceNeverAnsweredPublishesOneFailureSayingSo) {
   for (const Action &action : ACTIONS) {
     SCOPED_TRACE(action.name);

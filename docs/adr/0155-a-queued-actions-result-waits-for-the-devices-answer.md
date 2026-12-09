@@ -21,10 +21,18 @@ The operation queue already hands out tickets for one-way commands and heater wr
 - **Every action call publishes exactly one result**, and it says what is known when it is published. A refusal
   before anything is queued is published at once, as before.
 - **A queued action's result waits for the device's answer.** The queue gives the cover operations a ticket from the
-  same counter; the operation reports its outcome by ticket when it finishes (taken, unconfirmed, refused with the
-  result code, no answer, not sent), and an operation removed from the queue without running reports that it was
+  same counter; the operation reports its outcome by ticket when it finishes (taken, unconfirmed, limited, refused with
+  the result code, no answer, not sent), and an operation removed from the queue without running reports that it was
   dropped. The action's result is published from that report: `success` when the device took the command,
   `verified` only for an answered exchange, the result code of a refusal.
+- **A device that kept to a limit of its own did not take the command.** A normal reply to an `EXECUTE` that carries
+  result code 9 (parameter limitation adjustment) is an outcome of its own, "limited": the device answered, so it is
+  no refusal, and it did not do what the command asked, so the result has `success: false` and `verified: false`. The
+  result carries the code under the number a refusal uses for it (`0x48`), so both kinds of reply name one table.
+  Only code 9 does this: a reply with code 10 says the device adjusted a value and ran the command. For everything
+  but the action's result a limited reply counts as a reply: the cover entity's path, the automation lock (the
+  device accepted the priority) and a heater write see it as taken. `open_in_rain_device` sends no move after an
+  allowance that the window answered this way.
 - **One mechanism serves every queued action.** Tickets, one report type, and one place in `ManagementActions` that
   turns a report into the result; a new action that queues work names its operation and gets the rest.
 - **No new event kind.** The late result travels the same way as every other result.
@@ -32,7 +40,10 @@ The operation queue already hands out tickets for one-way commands and heater wr
 
 ## Consequences
 
-- An automation can react to a refusal, for example a VELUX window that keeps its rain protection.
+- An automation can react to a refusal and to a device that kept to its limit. A VELUX INTEGRA CVP 060090 window
+  under its rain protection answers an open at raised priority with a normal reply that carries result code 9 and
+  stays closed ([issue #272](https://github.com/laberning/home_io_control/issues/272)); `force_open_device` then
+  reports `success: false` with that code.
 - A queued action's result arrives when the command has run, usually a second or two after the call, later if the
   queue is busy. Nothing survives a reboot, so a result promised before a reboot is not published after it.
 - `ManagementActions` holds the results of queued actions until their reports arrive; an operation that never runs

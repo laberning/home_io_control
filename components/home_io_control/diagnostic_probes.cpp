@@ -769,8 +769,7 @@ void DiagnosticProbes::report_raw_reply_(const std::string &probe, const IoFrame
   // The status-reply table is a decoded part of the protocol, unlike the probe payload itself --
   // unlike the payload bytes, a result code is not something the probe exists to discover.
   if (response.cmd == CMD_ERROR_RESP && apply_error_response(response, result)) {
-    result.message += " [" + std::string(command_result_name(result.result_code)) + ": " +
-                      command_result_description(result.result_code) + "]";
+    result.message += " [" + command_result_text(result.result_code) + "]";
   }
   // A device event report (the answer a `subscribe_event` probe draws) is the first report of the
   // subscription: it goes on the "Last Device Event" sensor next to the later ones, and its header is

@@ -33,8 +33,9 @@ namespace home_io_control {
 struct ManagementActionResult {
   bool success{false};                ///< Whether the requested management action succeeded.
   bool verified{false};               ///< Whether a follow-up readback confirmed the applied state.
-  bool has_result_code{false};        ///< True when result_code contains a decoded CMD_ERROR_RESP byte.
-  uint8_t result_code{0};             ///< Optional CMD_ERROR_RESP result byte.
+  bool has_result_code{false};        ///< True when result_code holds a result byte.
+  uint8_t result_code{0};             ///< The device's CMD_ERROR_RESP result byte, or the result code of a reply in
+                                      ///< which the device kept to a limit of its own, in the same form.
   std::string action;                 ///< Action name, e.g. "rename_device".
   std::string device_id;              ///< Target IO-homecontrol device ID.
   std::string target_noun{"device"};  ///< What `device_id` names in the log line ("device", or "controller" for
@@ -131,6 +132,13 @@ inline ManagementActionResult make_management_result(const std::string &action, 
   result.action = action;
   result.device_id = device_id;
   return result;
+}
+
+/// @brief A result byte as the text of an action's message: its name and what it means.
+/// @param result A result byte in the form a CMD_ERROR_RESP carries it.
+/// @return `NAME: description`.
+inline std::string command_result_text(uint8_t result) {
+  return std::string(command_result_name(result)) + ": " + command_result_description(result);
 }
 
 /// @brief Decode a CMD_ERROR_RESP frame's result code into `result`.

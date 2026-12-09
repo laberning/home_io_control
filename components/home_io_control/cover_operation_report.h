@@ -19,6 +19,8 @@ namespace home_io_control {
 enum class CoverOperationOutcome : uint8_t {
   TAKEN,        ///< The device closed the exchange with a reply.
   UNCONFIRMED,  ///< The device challenged the command and never closed the exchange; the command counts as delivered.
+  LIMITED,      ///< The device closed the exchange with a reply that says it kept to a limit of its own and did not
+                ///< do what the command asked; CoverOperationReport::result_code names the code.
   REFUSED,      ///< The device refused with an error reply; CoverOperationReport::result_code says why.
   NO_ANSWER,    ///< The command went out (or the hub tried to send it) and the device did not answer.
   NOT_SENT,     ///< The hub sent nothing: the device is unknown, the hub is not set up, a guard rejected the device or
@@ -31,7 +33,8 @@ enum class CoverOperationOutcome : uint8_t {
 struct CoverOperationReport {
   uint32_t ticket{0};  ///< The ticket the queue returned when the operation was queued (never 0).
   CoverOperationOutcome outcome{CoverOperationOutcome::NO_ANSWER};
-  uint8_t result_code{0};  ///< REFUSED only: the result byte of the refusal (0 for a refusal without one).
+  uint8_t result_code{0};  ///< REFUSED: the result byte of the refusal (0 for a refusal without one). LIMITED: the
+                           ///< reply's result code in the same form. 0 for every other outcome.
 };
 
 /// @brief Receives the reports of queued cover operations, from the main loop.

@@ -346,6 +346,22 @@ TEST(Decisions, CodeFiveAfterTheShortFrameIsNotBlamedOnTheSpeedBlock) {
   EXPECT_EQ(decisions::classify_execute_result_code(0x2C, false, 0), decisions::ExecuteResultCodeReport::OTHER_CODE);
 }
 
+TEST(Decisions, OnlyCodeNineSaysTheDeviceKeptToItsLimit) {
+  // 0x4D: the reply of a VELUX window under its rain protection (issue #272); 0x4C the same code while executing.
+  EXPECT_EQ(decisions::execute_reply_limit_result(0x4D), RESULT_PARAMETER_LIMITATION_ADJUSTMENT);
+  EXPECT_EQ(decisions::execute_reply_limit_result(0x4C), RESULT_PARAMETER_LIMITATION_ADJUSTMENT);
+  for (uint8_t state = 0; state < 8; state++) {
+    for (uint8_t code = 0; code < 32; code++) {
+      if (code == 9)
+        continue;
+      EXPECT_EQ(decisions::execute_reply_limit_result(static_cast<uint8_t>((code << 3) | state)), 0)
+          << "code " << int(code) << " state " << int(state);
+    }
+  }
+  EXPECT_EQ(decisions::execute_reply_limit_result(0x55), 0) << "code 10: adjusted a value and ran the command";
+  EXPECT_EQ(decisions::execute_reply_limit_result(0x2C), 0) << "code 5: the speed block's answer, the device moves";
+}
+
 TEST(Decisions, AnotherCodeWarnsTheFirstTimeAndIsRepeatedAfterwards) {
   // 0x4C: code 9 over state 4, the same code on every move.
   const uint32_t code_nine = decisions::result_code_bit(9);

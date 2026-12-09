@@ -354,6 +354,35 @@ TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowRefusesTheFirstFrame) {
   EXPECT_EQ(sent_payload(radio, 0), RAIN_OVERRIDE_FRAME);
 }
 
+TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowKeepsToItsLimitOnTheFirstFrame) {
+  TestableComponent comp;
+  MockRadio radio;
+  make_rain_window(comp, radio);
+  queue_reply(radio, build_limited_status_response(comp.node_id_));
+  queue_reply(radio, build_status_response(comp.node_id_));
+
+  const CommandAnswer answer = comp.execute_device_command_("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
+
+  EXPECT_EQ(answer.kind, CommandAnswer::Kind::LIMITED);
+  EXPECT_EQ(answer.result_code, RESULT_PARAMETER_LIMITATION_ADJUSTMENT);
+  ASSERT_EQ(radio.get_sent_data().size(), 1u) << "the limit stands, so the move would only meet it";
+  EXPECT_EQ(sent_payload(radio, 0), RAIN_OVERRIDE_FRAME);
+}
+
+TEST(HubOperations, ACoverCommandAnsweredWithALimitStillCountsAsDelivered) {
+  // The cover entity's path sees a reply: the command counts as accepted and nothing is rolled back.
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  queue_reply(radio, build_limited_status_response(comp.node_id_));
+
+  const CommandAnswer answer = comp.execute_device_command_("ABC123", CoverCommand::FORCE_OPEN);
+
+  EXPECT_EQ(answer.kind, CommandAnswer::Kind::LIMITED);
+  EXPECT_TRUE(answer.accepted());
+  EXPECT_EQ(radio.get_sent_data().size(), 1u);
+}
+
 TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowDoesNotAnswerTheFirstFrame) {
   TestableComponent comp;
   MockRadio radio;

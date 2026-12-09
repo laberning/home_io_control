@@ -476,6 +476,25 @@ static_assert(error_resp_code(UINT8_MAX) == RESULT_CODE_MASK, "every result code
   return ExecuteResultCodeReport::OTHER_CODE;
 }
 
+/// @brief The result byte of a reply to an EXECUTE in which the device kept to a limit of its own in place of the
+/// command, or 0 for every other reply.
+///
+/// Code 9, "parameter limitation adjustment", is the one code of a normal reply that makes the command's end a
+/// different one: a VELUX INTEGRA CVP 060090 flat roof window under its rain protection answered six opens at raised
+/// priority and its own remote's plain open with the reply byte `4D` (code 9, state 5) and stayed closed (issue #272).
+/// The device closed the exchange, so this is no refusal, and it did not do what the command asked, so it is no plain
+/// success either (CommandAnswer::Kind::LIMITED). Every other code leaves the command taken: code 10 says the device
+/// adjusted a value and ran the command, and code 5 after a speed block names a parameter the device lacks while it
+/// moves (classify_execute_result_code()).
+/// @param status_byte Byte 0 of the reply's payload.
+/// @return The code in the form a CMD_ERROR_RESP carries it (RESULT_PARAMETER_LIMITATION_ADJUSTMENT), so a limited
+///         reply and a refusal name one table; 0 when the device did not keep to a limit.
+[[nodiscard]] inline uint8_t execute_reply_limit_result(uint8_t status_byte) {
+  return result_code_of(status_byte) == error_resp_code(RESULT_PARAMETER_LIMITATION_ADJUSTMENT)
+             ? RESULT_PARAMETER_LIMITATION_ADJUSTMENT
+             : uint8_t{0};
+}
+
 // === Result code of a status read's reply ===
 
 /// @brief What the hub does about the result code in the reply to a status read.

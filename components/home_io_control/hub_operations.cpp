@@ -356,6 +356,11 @@ CommandAnswer IOHomeControlComponent::exchange_and_update_(const std::string &de
   }
   if (reply_out != nullptr)
     *reply_out = response;
+  // The state above is applied whatever the code; only the command's end differs for a device that kept to its limit.
+  if (request.cmd == CMD_EXECUTE && response.data_len > 0) {
+    if (const uint8_t limit_result = decisions::execute_reply_limit_result(response.data[0]); limit_result != 0)
+      return {CommandAnswer::Kind::LIMITED, limit_result};
+  }
   return {CommandAnswer::Kind::TAKEN};
 }
 
@@ -520,10 +525,14 @@ CommandAnswer IOHomeControlComponent::open_in_rain_(const std::string &device_id
       [this](IoFrame &request, const IoDevice &d) {
         return create_execute_rain_override(request, this->node_id_, d.node_id, d.low_power);
       });
-  // Only a reply that closed the exchange says the window took the override. A challenge that was never closed
-  // may mean the window never heard the answer, and a move sent then would only meet its rain limit.
+  // Only a reply that closed the exchange without a complaint says the window took the override. A challenge that
+  // was never closed may mean the window never heard the answer, and a reply that says the window kept to its limit
+  // (CommandAnswer::Kind::LIMITED) says the limit stands; a move sent then would only meet the rain limit.
   if (allowed.kind != CommandAnswer::Kind::TAKEN) {
-    if (allowed.kind != CommandAnswer::Kind::NOT_STARTED) {
+    if (allowed.kind == CommandAnswer::Kind::LIMITED) {
+      ESP_LOGW(detail::TAG, "Device %s: the window kept to its limit on the rain override (%s); not opening",
+               device_id.c_str(), command_result_name(allowed.result_code));
+    } else if (allowed.kind != CommandAnswer::Kind::NOT_STARTED) {
       ESP_LOGW(detail::TAG, "Device %s: the window did not acknowledge the rain override (result code %u); not opening",
                device_id.c_str(), allowed.result_code);
     }
@@ -597,7 +606,7 @@ CommandAnswer IOHomeControlComponent::write_favorite_position_(
   const CommandAnswer answer = this->try_execute_operation_(device_id, {action, false}, accepts_a_favorite_position,
                                                             "cover with FAVORITE position", build_write, &reply);
   const IoDevice *dev = this->get_device(device_id);
-  if (answer.kind == CommandAnswer::Kind::TAKEN && dev != nullptr)
+  if (answer.replied() && dev != nullptr)
     log_favorite_position_acknowledgement(device_id, reply, detail::CoverScale{.inverted = dev->inverted});
   return answer;
 }

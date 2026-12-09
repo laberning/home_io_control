@@ -21,34 +21,44 @@ namespace home_io_control {
 
 /// @brief How a command (CMD_EXECUTE) to a device ended.
 struct CommandAnswer {
-  /// @brief The five ends a command can have.
+  /// @brief The six ends a command can have.
   enum class Kind : uint8_t {
     NONE,         ///< Sent and not answered.
     UNCONFIRMED,  ///< The device challenged it and never closed the exchange.
     TAKEN,        ///< The device closed the exchange with a reply.
+    LIMITED,      ///< The device closed the exchange with a reply that says it kept to a limit of its own
+                  ///< (decisions::execute_reply_limit_result()): delivered and answered like TAKEN, but the device
+                  ///< did not do what the command asked.
     REFUSED,      ///< The device refused with CMD_ERROR_RESP.
     NOT_STARTED,  ///< The hub did not send the command: the device is unknown or the hub is not set up, the
                   ///< operation's guard rejected the device, or the frame could not be built. Nothing went
                   ///< out, and the end says nothing about the device.
   };
   Kind kind{Kind::NONE};
-  uint8_t result_code{0};  ///< The refusal's result byte; 0 for every other kind and for a refusal without one.
+  uint8_t result_code{0};  ///< REFUSED: the refusal's result byte (0 for a refusal without one). LIMITED: the
+                           ///< reply's result code in the form a refusal carries it
+                           ///< (RESULT_PARAMETER_LIMITATION_ADJUSTMENT), so both name one table. 0 otherwise.
 
-  /// @return True when the command counts as delivered: taken, or challenged and never closed.
-  [[nodiscard]] bool accepted() const { return this->kind == Kind::TAKEN || this->kind == Kind::UNCONFIRMED; }
+  /// @return True when the device closed the exchange with a reply: taken, or kept to its limit.
+  [[nodiscard]] bool replied() const { return this->kind == Kind::TAKEN || this->kind == Kind::LIMITED; }
+
+  /// @return True when the command counts as delivered: answered with a reply (taken or kept to a limit), or
+  ///         challenged and never closed.
+  [[nodiscard]] bool accepted() const { return this->replied() || this->kind == Kind::UNCONFIRMED; }
 };
 
 namespace decisions {
 
 /// @brief The automation lock after a command at automation priority was answered.
 ///
-/// A reply says the device takes such commands, a refusal for its priority says it does not. Everything else keeps
+/// A reply says the device takes such commands, also one that says the device kept to a limit of its own (the
+/// priority was accepted); a refusal for its priority says it does not. Everything else keeps
 /// the lock: no answer, a refusal for another reason, and an exchange that was challenged but never closed. The
 /// device of the last one may never have received the hub's challenge answer, and then it neither moved nor refused.
 /// @param current The lock as known so far.
 /// @param answer How the command ended.
 [[nodiscard]] inline AutomationLock automation_lock_after(AutomationLock current, const CommandAnswer &answer) {
-  if (answer.kind == CommandAnswer::Kind::TAKEN)
+  if (answer.replied())
     return AutomationLock::FREE;
   if (answer.kind == CommandAnswer::Kind::REFUSED && is_priority_lock_result(answer.result_code))
     return AutomationLock::LOCKED;
@@ -75,7 +85,8 @@ namespace decisions {
 /// @brief How a heater write step that went through the hub's execute operation ended, from the command's answer.
 /// @param answer How the hub's execute operation ended.
 /// @return ACCEPTED for an accepted answer; NOT_SENT when the hub sent nothing (CommandAnswer::Kind::NOT_STARTED);
-///         NOT_ACKNOWLEDGED for every other end (no answer, a refusal by the device).
+///         NOT_ACKNOWLEDGED for every other end (no answer, a refusal by the device). A reply that says the device
+///         kept to a limit is accepted, as every reply is.
 [[nodiscard]] inline HeaterWriteStepResult heater_step_result_of(const CommandAnswer &answer) {
   if (answer.accepted())
     return HeaterWriteStepResult::ACCEPTED;
@@ -88,7 +99,7 @@ namespace decisions {
 /// @param answer How the command ended.
 /// @return The report: NO_ANSWER for a command that was sent and not answered (CommandAnswer::Kind::NONE), NOT_SENT
 ///         when the hub sent nothing (CommandAnswer::Kind::NOT_STARTED), the other kinds under their own name; the
-///         result code only for a refusal.
+///         result code for a refusal and for a reply that kept to a limit.
 [[nodiscard]] inline CoverOperationReport cover_operation_report_of(uint32_t ticket, const CommandAnswer &answer) {
   CoverOperationReport report{.ticket = ticket};
   switch (answer.kind) {
@@ -97,6 +108,10 @@ namespace decisions {
       break;
     case CommandAnswer::Kind::UNCONFIRMED:
       report.outcome = CoverOperationOutcome::UNCONFIRMED;
+      break;
+    case CommandAnswer::Kind::LIMITED:
+      report.outcome = CoverOperationOutcome::LIMITED;
+      report.result_code = answer.result_code;
       break;
     case CommandAnswer::Kind::REFUSED:
       report.outcome = CoverOperationOutcome::REFUSED;

@@ -1426,9 +1426,11 @@ class IOHomeControlComponent : public Component,
   /// @param warn_on_no_response If true, logs a warning when no response is received.
   /// @param retry_after_fail_ms If non-zero, schedules next status poll after this delay on failure.
   /// @param attempts Attempt cap or read kind, forwarded to send_and_receive_().
-  /// @param reply_out If not null, receives the device's reply when the command was taken (CommandAnswer::Kind::TAKEN);
-  ///        left alone for every other end.
-  /// @return How the request ended, see CommandAnswer.
+  /// @param reply_out If not null, receives the device's reply when it closed the exchange with one
+  ///        (CommandAnswer::replied()); left alone for every other end.
+  /// @return How the request ended, see CommandAnswer. A reply to a CMD_EXECUTE that says the device kept to a limit
+  ///         of its own (decisions::execute_reply_limit_result()) ends as CommandAnswer::Kind::LIMITED; the device's
+  ///         state is updated from it like from any reply.
   CommandAnswer exchange_and_update_(const std::string &device_id, const IoFrame &request, bool warn_on_no_response,
                                      uint32_t retry_after_fail_ms, const decisions::AttemptRequest &attempts,
                                      IoFrame *reply_out = nullptr);
