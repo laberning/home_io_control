@@ -64,9 +64,12 @@ enum class ValueCodec : uint8_t {
   MARKED_BYTE,           ///< Two bytes: a value marker, then one unsigned whole number (a hot-water target in degrees,
                          ///< `80 41` = 65). Any other marker is the no-value pattern, as for MARKED_U16_BE. Read only:
                          ///< it is never encoded.
+  MARKED_BINARY,         ///< Two bytes: a value marker, then 0 or 1 (an on/off entry of a data object, `80 01` = on).
+                         ///< Any other marker or byte is the no-value pattern. Read only: it is never encoded.
 };
 
-/// @brief The leading byte of a MARKED_U16_BE, MARKED_TENTHS_S16_BE or MARKED_BYTE value that carries a number.
+/// @brief The leading byte of a MARKED_U16_BE, MARKED_TENTHS_S16_BE, MARKED_BYTE or MARKED_BINARY value that carries a
+/// number.
 constexpr uint8_t VALUE_MARKER_PRESENT = 0x80;
 
 /// @brief Scale of the tenths codecs: the wire value is round(unit * this).

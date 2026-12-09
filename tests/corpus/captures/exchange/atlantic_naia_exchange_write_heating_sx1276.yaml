@@ -1,0 +1,343 @@
+id: atlantic_naia_exchange_write_heating_sx1276
+description: >
+  The hub switching the heating of an Atlantic Naia gas boiler (node type 0x16, subtype 2) on while its
+  heating mode is stop, then reading back what the write changed. The write is an open of object 0x1001 in
+  class 0x0C at offset 0x01BC, the zone 1 entry of the heating on/off table, with originator 0x01 and
+  length 1, one 0x4A block that carries `01` without the marker byte a read answers with, and a close. The
+  first read of 0x01BC after the write answers the byte `40`. The hub then reads the heating mode 0x002F,
+  which is back to `80 03` (internal scheduling, the mode it had before stop), the heating target 0x00F1,
+  `80 00 C8` (20.0 degrees), the heating period 0x0063, `80 01` (comfort), and 0x01BC again, `80 01` (on).
+  No frame is challenged.
+source:
+  device: "Atlantic Naia gas boiler (node type 0x16, subtype 2, node C4D038)"
+  captured_with: sx1276
+  firmware: null
+  date: 2026-12-08
+  origin: own-hardware
+  issue: "https://github.com/laberning/home_io_control/issues/281"
+key: unknown
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 868250000
+    hex: "51 00 C4 D0 38 BA 11 AD 48 01 0C 00 10 01 01 BC 00 01"
+    crc: absent
+    note: "cmd=TRANSFER_WRITE_OPEN(0x48): originator 0x01, class 0x0C, object 0x1001, offset 0x01BC (heating on or off), length 1"
+  - dir: rx
+    t_ms: 0
+    freq: 868250000
+    hex: "8C 00 BA 11 AD C4 D0 38 49 0D 00 00 01"
+    crc: absent
+    note: "cmd=TRANSFER_WRITE_OPEN_RESP(0x49): handle 0x0D, status 0, length 1"
+  - dir: tx
+    t_ms: 697
+    freq: 868250000
+    hex: "4C 00 C4 D0 38 BA 11 AD 4A 0D 00 01 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x0D, chunk 1, data 01 = on, with no marker byte"
+  - dir: rx
+    t_ms: 776
+    freq: 868250000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 0D 00 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x0D, chunk 1 acknowledged"
+  - dir: tx
+    t_ms: 1466
+    freq: 868950000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 0D 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): close (chunk 0)"
+  - dir: rx
+    t_ms: 1466
+    freq: 868950000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 0D 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): close echo"
+  - dir: tx
+    t_ms: 1466
+    freq: 869850000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 01 01 BC 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), prepare open of heating on or off: class 0x0C, object 0x1001, offset 0x01BC"
+  - dir: rx
+    t_ms: 1466
+    freq: 869850000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 00 00 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0, status 0, length 0 (empty)"
+  - dir: tx
+    t_ms: 2242
+    freq: 868250000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 02 01 BC 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), data open: object 0x1002, offset 0x01BC"
+  - dir: rx
+    t_ms: 2242
+    freq: 868250000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 0E 01 00 01"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x0E, status 1 (adapted), length 1"
+  - dir: tx
+    t_ms: 2862
+    freq: 868250000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 0E 00 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x0E, chunk 1"
+  - dir: rx
+    t_ms: 2870
+    freq: 868250000
+    hex: "8C 00 BA 11 AD C4 D0 38 4B 0E 00 01 40"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x0E, chunk 1, data 40, one byte instead of the value: the first read of an entry after a write"
+  - dir: tx
+    t_ms: 3717
+    freq: 868950000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 0E 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): close (chunk 0)"
+  - dir: rx
+    t_ms: 3717
+    freq: 868950000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 0E 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): close echo"
+  - dir: tx
+    t_ms: 4455
+    freq: 868250000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 01 00 2F 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), prepare open of the heating mode: class 0x0C, object 0x1001, offset 0x002F"
+  - dir: rx
+    t_ms: 4701
+    freq: 868250000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 00 00 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0, status 0, length 0 (empty)"
+  - dir: tx
+    t_ms: 5093
+    freq: 868950000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 02 00 2F 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), data open: object 0x1002, offset 0x002F"
+  - dir: rx
+    t_ms: 5101
+    freq: 868950000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 0F 01 00 02"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x0F, status 1 (adapted), length 2"
+  - dir: tx
+    t_ms: 5811
+    freq: 868950000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 0F 00 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x0F, chunk 1"
+  - dir: rx
+    t_ms: 5818
+    freq: 868950000
+    hex: "8D 00 BA 11 AD C4 D0 38 4B 0F 00 01 80 03"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x0F, chunk 1, data 80 03 = 3, internal scheduling"
+  - dir: tx
+    t_ms: 6789
+    freq: 868250000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 0F 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): close (chunk 0)"
+  - dir: rx
+    t_ms: 6789
+    freq: 868250000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 0F 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): close echo"
+  - dir: tx
+    t_ms: 7389
+    freq: 868950000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 01 00 F1 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), prepare open of the heating target: class 0x0C, object 0x1001, offset 0x00F1"
+  - dir: rx
+    t_ms: 7394
+    freq: 868950000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 00 00 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0, status 0, length 0 (empty)"
+  - dir: tx
+    t_ms: 8089
+    freq: 868250000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 02 00 F1 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), data open: object 0x1002, offset 0x00F1"
+  - dir: rx
+    t_ms: 8094
+    freq: 868250000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 10 01 00 03"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x10, status 1 (adapted), length 3"
+  - dir: tx
+    t_ms: 8791
+    freq: 868950000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 10 00 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x10, chunk 1"
+  - dir: rx
+    t_ms: 8796
+    freq: 868950000
+    hex: "8E 00 BA 11 AD C4 D0 38 4B 10 00 01 80 00 C8"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x10, chunk 1, data 80 00 C8 = 20.0 degrees"
+  - dir: tx
+    t_ms: 9743
+    freq: 869850000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 10 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): close (chunk 0)"
+  - dir: rx
+    t_ms: 9743
+    freq: 869850000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 10 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): close echo"
+  - dir: tx
+    t_ms: 10480
+    freq: 869850000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 01 00 63 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), prepare open of the heating period: class 0x0C, object 0x1001, offset 0x0063"
+  - dir: rx
+    t_ms: 10726
+    freq: 869850000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 00 00 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0, status 0, length 0 (empty)"
+  - dir: tx
+    t_ms: 11210
+    freq: 868950000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 02 00 63 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), data open: object 0x1002, offset 0x0063"
+  - dir: rx
+    t_ms: 11210
+    freq: 868950000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 11 01 00 02"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x11, status 1 (adapted), length 2"
+  - dir: tx
+    t_ms: 11795
+    freq: 868250000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 11 00 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x11, chunk 1"
+  - dir: rx
+    t_ms: 11803
+    freq: 868250000
+    hex: "8D 00 BA 11 AD C4 D0 38 4B 11 00 01 80 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x11, chunk 1, data 80 01 = 1, comfort"
+  - dir: tx
+    t_ms: 12721
+    freq: 869850000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 11 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): close (chunk 0)"
+  - dir: rx
+    t_ms: 12721
+    freq: 869850000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 11 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): close echo"
+  - dir: tx
+    t_ms: 13392
+    freq: 869850000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 01 01 BC 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), prepare open of heating on or off: class 0x0C, object 0x1001, offset 0x01BC"
+  - dir: rx
+    t_ms: 13505
+    freq: 869850000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 00 00 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0, status 0, length 0 (empty)"
+  - dir: tx
+    t_ms: 14275
+    freq: 868950000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 02 01 BC 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), data open: object 0x1002, offset 0x01BC"
+  - dir: rx
+    t_ms: 14275
+    freq: 868950000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 12 01 00 02"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x12, status 1 (adapted), length 2"
+  - dir: tx
+    t_ms: 14791
+    freq: 869850000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 12 00 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x12, chunk 1"
+  - dir: rx
+    t_ms: 14798
+    freq: 869850000
+    hex: "8D 00 BA 11 AD C4 D0 38 4B 12 00 01 80 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x12, chunk 1, data 80 01 = on"
+  - dir: tx
+    t_ms: 15476
+    freq: 869850000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 12 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): close (chunk 0)"
+  - dir: rx
+    t_ms: 15482
+    freq: 869850000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 12 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): close echo"
+expect:
+  frames:
+    - {cmd: 0x48, start: true, end: false, protocol: 2w}
+    - {cmd: 0x49, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}

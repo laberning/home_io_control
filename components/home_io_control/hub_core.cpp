@@ -567,8 +567,14 @@ HeaterControllerHub IOHomeControlComponent::make_heater_controller_hub_() {
     return this->transfer_reader_.device_in_use(device_id);
   };
   hub.read_data_object = [this](const std::string &device_id, DeviceReading reading, bool twice) {
+    const std::string key = device_reading_key(device_id, reading);
+    // A reading that the device has no schedule for has no entity to show it, so a read of it would only hold the
+    // device's transport.
+    if (std::ranges::find(this->device_reading_polls_, key, &DeviceReadingPoll::key) ==
+        this->device_reading_polls_.end())
+      return false;
     if (twice)
-      this->read_back_twice_keys_.insert(device_reading_key(device_id, reading));
+      this->read_back_twice_keys_.insert(key);
     return this->request_device_reading_(device_id, reading);
   };
   return hub;

@@ -39,13 +39,22 @@ void IOHomeHeaterSettingSwitch::setup() {
 }
 
 void IOHomeHeaterSettingSwitch::write_state(bool state) {
+  if (this->heating_port_ == nullptr)
+    return;
+  const float value = state ? 1.0F : 0.0F;
+  const DeviceReadingRow *row = find_device_reading(this->reading_);
+  if (row != nullptr && row->write) {
+    // The row's write side (ADR 0110) reads the value back itself.
+    this->writes_.queue(*this->heating_port_, {this->device_id_, {{.target = this->reading_, .value = value}}});
+    return;
+  }
   const std::optional<DeviceRegister> setting = reading_register(this->reading_);
-  if (this->heating_port_ == nullptr || !setting)
+  if (!setting)
     return;
   // The hub reads the register back after an acknowledged write; the read-back updates the device's readings, and the
   // companion binding above publishes it.
   this->writes_.queue(*this->heating_port_,
-                      {this->device_id_, {{.target = *setting, .value = state ? 1.0F : 0.0F, .read_back = true}}});
+                      {this->device_id_, {{.target = *setting, .value = value, .read_back = true}}});
 }
 
 void IOHomeHeaterSettingSwitch::on_write_report_(const HeaterWriteReport &report) {

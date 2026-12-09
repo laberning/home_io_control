@@ -104,8 +104,8 @@ struct HeaterControllerHub {
   /// it in the last TRANSFER_FOREIGN_QUIET_MS (TransferReader::device_in_use(), ADR 0152). An empty function says no.
   std::function<bool(const std::string &device_id)> transfer_device_in_use;
   /// Queues the scheduled read of a data-object reading of a device, now (the read-back of a write). With @p twice, the
-  /// next read to reach the entry is discarded and read again. False when the read cannot be queued. Empty: a
-  /// data-object reading is not read back.
+  /// next read to reach the entry is discarded and read again. False when the device has no schedule for the reading
+  /// or the read cannot be queued. Empty: a data-object reading is not read back.
   std::function<bool(const std::string &device_id, DeviceReading reading, bool twice)> read_data_object;
 };
 

@@ -293,7 +293,9 @@ TEST(ValueWriteSide, OnlyTheModeRowsNameAReadingTheirWriteChanges) {
       continue;
     EXPECT_TRUE(row.reading == DeviceReading::HOT_WATER_MODE || row.reading == DeviceReading::BOILER_HEATING_MODE ||
                 row.reading == DeviceReading::BOILER_HOT_WATER_COMFORT_TARGET ||
-                row.reading == DeviceReading::BOILER_HOT_WATER_ECO_TARGET)
+                row.reading == DeviceReading::BOILER_HOT_WATER_ECO_TARGET ||
+                row.reading == DeviceReading::BOILER_HOT_WATER_MODE || row.reading == DeviceReading::BOILER_HOT_WATER ||
+                row.reading == DeviceReading::BOILER_HEATING)
         << row.name << ": naming a reading is a deliberate addition";
   }
 }

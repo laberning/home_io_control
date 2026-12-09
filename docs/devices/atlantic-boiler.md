@@ -4,9 +4,10 @@
 A gas boiler sold by Atlantic, with a heating zone and instantaneous hot water, that a TaHoma Switch
 and a Navilink room thermostat drive over io-homecontrol (node type `0x16`, subtype 2). The hub
 reads the temperature of its zone, the target that zone is heating to, the comfort and eco targets
-it is set to, the temperature it heats hot water to and its three gas consumption counters, and it
-sets the heating mode, the comfort and eco targets and the two hot-water targets from Home
-Assistant. The reads and the writes are confirmed on one Atlantic Naia with one zone in use, on an
+it is set to, the temperature it heats hot water to, its three gas consumption counters, the period
+its zone heats in and its error code, and it sets the heating mode, the comfort and eco targets, the
+two hot-water targets and the hot-water mode, and switches heating, hot water and its boost on and off, from
+Home Assistant. The reads and the writes are confirmed on one Atlantic Naia with one zone in use, on an
 SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/281)).
 
 ## What works
@@ -18,12 +19,18 @@ SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/2
 | Comfort and eco targets | ✅ Read as 20.0 and 17.0 °C, the two values the installation is set to |
 | Hot-water target | ✅ Read as 65 °C, the value the vendor app reports. `0x0104` is the target in force and refuses a write; the comfort and eco settings behind it are `0x0101` and `0x0102`. While hot water is stopped the boiler reports 0, which shows as no value |
 | Gas consumption counters | ✅ Total, heating and hot-water counters read in whole kWh (`0x0022`, `0x0024`, `0x0026`) with 2.5 s between the two opens |
+| Heating period | ✅ Read as the period that the zone heats in now: `80 01` comfort, `80 02` eco and `80 00` while heating is stopped. `80 07` is a derogation, a temporary target set on the room thermostat or in the vendor app, which the vendor's cloud reported on this boiler |
+| Error code | ✅ Read as 0, `80 00 00`, while the boiler reports no error. No other code has been seen |
 | Reading alongside a TaHoma | ✅ The hub waits while the TaHoma or the room thermostat uses the boiler's data transport |
-| Hot-water mode, derogation | ❌ Not offered: entries that decode but are not readings yet |
+| Derogation | ❌ Not offered: entries that decode but are not readings yet |
 | Heating mode | ✅ A select of comfort, eco, scheduling and stop, written to the first zone. Scheduling to comfort, eco or stop and back was written from the hub and read back, and the select showed the new mode within about 10 seconds |
 | Comfort and eco targets | ✅ Numbers from 5.0 to 35.0 °C in steps of 0.5, written to the first zone. Comfort 20.0 to 20.5 and back and eco 17.0 to 17.5 and back were written from the hub and read back |
 | Hot-water comfort and eco targets | ✅ Numbers from 30 to 65 °C in whole degrees. Comfort 60 to 58 and back and eco 55 to 54 and back were written from the hub and read back; the hub reads them as 60 and 55 °C, the installation's settings |
-| Zone 2 and up, on/off, derogation | ❌ Not written |
+| Hot-water mode | ✅ A select of comfort, eco, scheduling and stop. Each was written from the hub and read back, and scheduling restored. Stop turns hot water off, and the target in force then shows no value |
+| Hot water on and off | ✅ A switch. Off sets the hot-water mode to stop, and on brings back the mode it had. Both were written from the hub and read back |
+| Hot-water boost | ✅ A switch, written on and off from the hub and read back. The target in force stayed at 60 °C during the boost. While hot water is off the boost entry answers no value and the switch keeps its state, and a boost that was on is on again when hot water comes back |
+| Heating on and off | ✅ A switch for the first zone. Off sets the heating mode to stop, and on brings back the mode it had. Both were written from the hub and read back. The heating mode's stop and its other modes turn heating off and on too |
+| Zone 2 and up | ❌ Not read or written: the hub reads and writes the first zone only |
 
 ## Declaring it
 
@@ -54,13 +61,16 @@ sensor:
       name: "Boiler gas heating energy"
     gas_hot_water_energy:
       name: "Boiler gas hot water energy"
+    heating_period:
+      name: "Boiler heating period"
+    error_code:
+      name: "Boiler error code"
 ```
 
 ## Setting the mode and the targets
 
-Five more keys of the same entry build the entities that write the boiler. Each shows what the boiler
-last reported for its entry, so it appears next to the sensor that shows the same value and can be used
-without it:
+Nine more keys of the same entry build the entities that write the boiler. Each shows what the boiler
+last reported for its entry, so it can be used without a sensor that shows the same value:
 
 | Key | Entity | Writes |
 |---|---|---|
@@ -69,6 +79,10 @@ without it:
 | `eco_target_setting` | number, 5.0 to 35.0 °C, step 0.5 | The eco target |
 | `hot_water_comfort_target` | number, 30 to 65 °C | The temperature hot water is heated to in comfort |
 | `hot_water_eco_target` | number, 30 to 65 °C | The temperature hot water is heated to in eco |
+| `hot_water_mode` | select: `comfort`, `scheduling`, `stop`, `eco`, and `other` that is shown only | The hot-water mode |
+| `hot_water` | switch | Hot water on or off. Off is the hot-water mode stop |
+| `hot_water_boost` | switch | The hot-water boost |
+| `heating` | switch | Heating of the first zone on or off. Off is the heating mode stop |
 
 ```yaml
 sensor:
@@ -83,6 +97,8 @@ sensor:
       name: "Boiler comfort target setting"
     hot_water_comfort_target:
       name: "Boiler hot water comfort target"
+    hot_water:
+      name: "Boiler hot water"
 ```
 
 A write is a short data-transport session: an open of the entry (command `0x48`), one block that
@@ -105,19 +121,21 @@ targets behind it are the settings.
 
 The captured write of the mode is `48 01 0C 00 10 01 00 2F 00 01`, answered `49 7C 00 00 01`; then
 `4A 7C 00 01 01` for comfort, answered `4B 7C 00 01`; then `4A 7C 00 00`, answered `4B 7C 00 00`.
-The value goes without the marker byte a read answers with, as one byte for the mode and the hot-water
-targets and as two bytes of signed tenths, high byte first, for the comfort and eco targets. A zone
-`n` keeps its entries `n - 1` places after the first zone's; the hub writes the first zone only. The
-hub's write of stop and its read-back are in the corpus as
+The value goes without the marker byte a read answers with, as one byte for the two modes, the hot-water
+targets and the three switches (`00` or `01`) and as two bytes of signed tenths, high byte first, for
+the comfort and eco targets. A zone `n` keeps its entries `n - 1` places after the first zone's; the
+hub writes the first zone only. The hub's write of stop and its read-back are in the corpus as
 `tests/corpus/captures/exchange/atlantic_naia_exchange_write_heating_mode_sx1276.yaml`.
 
-The zone temperature, the heating target and the heating mode are read every 10 minutes, the comfort
-and eco targets, the three hot-water targets and the three gas consumption counters once an hour,
+The zone temperature, the heating target, the heating mode, the heating period, heating on or off, the
+error code and the hot-water boost are read every 10 minutes, the comfort and eco targets, the three hot-water targets, the
+hot-water mode, hot water on or off and the three gas consumption counters once an hour,
 unless the entry sets `update_interval` (at least 5 minutes), which then applies to every reading of
 the entry. A read opens the entry, reads one block and closes it, about 2 seconds of radio traffic.
 A gas counter read waits 2.5 s between its two opens, about 4 seconds in all. The boiler is never
-sent a status read. After repeated missed reads the zone temperature and the heating target show no
-value rather than an old one, and the mode, the targets and the gas counters keep their last value.
+sent a status read. After repeated missed reads the zone temperature, the heating target and the error
+code show no value rather than an old one, and the two modes, the heating period, the targets, the three
+switches and the gas counters keep their last value.
 
 ## How a reading is read
 
@@ -144,13 +162,19 @@ nothing for a temperature, and entries 3 to 16 read absent:
 | Gas heating energy | `0x0024` | none: whole-boiler counter (`80 <u16>` in kWh) |
 | Gas hot-water energy | `0x0026` | none: whole-boiler counter (`80 <u16>` in kWh) |
 | Heating mode | `0x002F` | `0x002E` |
+| Hot-water mode | `0x005C` | none: it is not per zone |
+| Heating period | `0x0063` | `0x0062` |
 | Comfort target | `0x0089` | `0x0088` |
 | Eco target | `0x009A` | `0x0099` |
 | Heating target | `0x00F1` | `0x00F0` |
 | Hot-water comfort target | `0x0101` | none: it is not per zone |
 | Hot-water eco target | `0x0102` | none: it is not per zone |
 | Hot-water target | `0x0104` | none: it is not per zone |
+| Hot-water boost | `0x013D` | none: it is not per zone |
 | Zone temperature | `0x018A` | `0x0189` |
+| Heating on or off | `0x01BC` | `0x01BB` |
+| Hot water on or off | `0x01DD` | none: it is not per zone |
+| Error code | `0x02DA` | none: it is not per zone |
 
 An entry the appliance has nothing for answers one byte, which is not a value: offsets no controller
 opens here answer a single `95`, and so does `0x019B`, the heat pump's outdoor temperature, because
@@ -171,6 +195,5 @@ in the corpus as
 The [`read_object` probe](../diagnostic-probes.md#reading-a-device-object) reads the other offsets
 above at index `31` and the three gas counter offsets (`0x0022`, `0x0024`, `0x0026`) at index `32`.
 Index `30` reads the offsets this appliance shares with the heat pump, up to one block (18 bytes),
-among them the heating mode table (`0x002E`), the heating profile table (`0x0062`), the hot-water mode
-(`0x005C`), heating and hot water on/off (`0x01BB`, `0x01DD`) and the error state (`0x02DA`). The
-single-zone entries `0x0063` and `0x01BC` are in no allowlist yet.
+among them the heating mode table (`0x002E`), the heating profile table (`0x0062`) and the heating on/off
+table (`0x01BB`).

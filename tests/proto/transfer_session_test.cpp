@@ -541,6 +541,54 @@ TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerGasEnergyRead) {
   EXPECT_EQ(decode_with_row(DeviceReading::BOILER_TOTAL_ENERGY, data), 3206.0F);
 }
 
+TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerHeatingPeriodAndErrorCodeReads) {
+  // Issue #281: the capture's first frame is a prepare open that got no answer and was sent again.
+  constexpr const char *ID = "atlantic_naia_probe_read_object_period_and_error_sx1276";
+  const std::vector<uint8_t> period = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x0063, 1, 8);
+  ASSERT_EQ(period, (std::vector<uint8_t>{0x80, 0x00}));
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HEATING_PERIOD, period), 0.0F);
+  const std::vector<uint8_t> error = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x02DA, 9, 8);
+  ASSERT_EQ(error, (std::vector<uint8_t>{0x80, 0x00, 0x00}));
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_ERROR_CODE, error), 0.0F);
+}
+
+TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerHotWaterSettingsReads) {
+  // Issue #281: the hot-water mode, hot water on or off and the boost, eight frames each.
+  constexpr const char *ID = "atlantic_naia_probe_read_object_hot_water_settings_sx1276";
+  const std::vector<uint8_t> mode = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x005C, 0, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HOT_WATER_MODE, mode), 3.0F);
+  const std::vector<uint8_t> on = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x01DD, 8, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HOT_WATER, on), 1.0F);
+  const std::vector<uint8_t> boost = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x013D, 16, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HOT_WATER_BOOST, boost), 0.0F);
+}
+
+TEST(TransferSession, ReplaysTheReadsAfterTheCapturedHotWaterOffWrite) {
+  // Issue #281: after the six frames of the write, the written entry answers one byte, then the hub reads what the
+  // write changed and the entry again.
+  constexpr const char *ID = "atlantic_naia_exchange_write_hot_water_sx1276";
+  EXPECT_EQ(replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x01DD, 6, 8), (std::vector<uint8_t>{0x40}));
+  EXPECT_EQ(replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x0104, 14, 8), (std::vector<uint8_t>{0x80, 0x00}));
+  const std::vector<uint8_t> mode = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x005C, 22, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HOT_WATER_MODE, mode), 6.0F);
+  const std::vector<uint8_t> off = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x01DD, 30, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HOT_WATER, off), 0.0F);
+}
+
+TEST(TransferSession, ReplaysTheReadsAfterTheCapturedHeatingOnWrite) {
+  // Issue #281: heating on brings back the mode the zone had before stop, and the period and the target follow it.
+  constexpr const char *ID = "atlantic_naia_exchange_write_heating_sx1276";
+  EXPECT_EQ(replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x01BC, 6, 8), (std::vector<uint8_t>{0x40}));
+  const std::vector<uint8_t> mode = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x002F, 14, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HEATING_MODE, mode), 3.0F);
+  const std::vector<uint8_t> target = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x00F1, 22, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HEATING_TARGET, target), 20.0F);
+  const std::vector<uint8_t> period = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x0063, 30, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HEATING_PERIOD, period), 1.0F);
+  const std::vector<uint8_t> on = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x01BC, 38, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HEATING, on), 1.0F);
+}
+
 TEST(TransferSession, RefusesOffsetsThatBelongOnlyToAnotherRecipeWithTheSameOpens) {
   // The heat pump, boiler temperature and boiler gas-counter rows share TRANSFER_ATLANTIC_STEPS, so
   // create_transfer_open() takes any row's offsets.
