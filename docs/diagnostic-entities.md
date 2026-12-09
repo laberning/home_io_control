@@ -59,7 +59,12 @@ It is not a per-command result. It is set only while an issue is outstanding:
 - **A cover's execution state shows while it lasts.** `NODE_WAITING_FOR_POWER` while a cover waits
   for power (a VELUX shutter queued behind another one on a shared KUX 110), `NOT_EXECUTING` after
   it reported that it cannot run its command under the current conditions, `EXECUTION_ERROR` after
-  it reported an error during its last move. Each stays until the cover's next status reply says it
+  it reported an error during its last move. A motor that is blocked before it reaches its target
+  reports this, for example a shutter that stopped a third of the way down in frost
+  ([issue #282](https://github.com/laberning/home_io_control/issues/282)) or an awning whose bar met
+  the cassette while the motor still reported 8 % to go
+  ([issue #303](https://github.com/laberning/home_io_control/issues/303)); the position then shows
+  where the motor came to rest. Each stays until the cover's next status reply says it
   runs or is done. A rain limit or an explicit refusal takes precedence. Only a status read or report
   shows a waiting state, not the answer to a command, see
   [Position and state](configuration/cover.md#position-and-state).
