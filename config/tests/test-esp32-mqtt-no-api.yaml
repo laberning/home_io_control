@@ -73,6 +73,16 @@ home_io_control:
     - logger.log:
         format: "%s pressed %s (%s)"
         args: ['remote_id.c_str()', 'intent.c_str()', 'data["linked"].c_str()']
+    # A remote's press as an event entity, as the remotes page shows it.
+    - if:
+        condition:
+          lambda: |-
+            return remote_id == "9D6085" &&
+                   (intent == "OPEN" || intent == "CLOSE" || intent == "STOP" || intent == "FAVORITE");
+        then:
+          - event.trigger:
+              id: awning_remote_buttons
+              event_type: !lambda 'return intent;'
   oneway_controllers:
     # A cover with its buttons, and the enrollment button of a VELUX identity.
     - id: awning_remote
@@ -97,3 +107,10 @@ home_io_control:
       manufacturer: somfy
       io_device_type: roller_shutter
       commands: []
+
+event:
+  - platform: template
+    id: awning_remote_buttons
+    name: "Awning Remote Buttons"
+    device_class: button
+    event_types: [OPEN, CLOSE, STOP, FAVORITE]

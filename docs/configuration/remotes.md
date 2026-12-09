@@ -273,6 +273,42 @@ A field the event adds later appears in `data` without any change to the variabl
 An action you start here, such as `home_io_control.identify_device:`, runs at once and the hub waits
 for it to finish; see [Starting an action from a trigger](actions.md#starting-an-action-from-a-trigger).
 
+### Showing a remote as an event entity
+
+ESPHome's template `event:` entity turns the presses of one remote into an entity of the device. It
+appears in Home Assistant, and over MQTT when the configuration has `mqtt:`, with the pressed button as
+its event type, so a press can start an automation by entity and shows in the device's history. Fire
+it from `on_sender_event:`:
+
+```yaml
+event:
+  - platform: template
+    id: awning_remote_buttons
+    name: "Awning remote"
+    device_class: button
+    event_types: [OPEN, CLOSE, STOP, FAVORITE]
+
+home_io_control:
+  # radio, node_id and system_key as usual
+  exposed_senders:
+    - "9D6085"
+  on_sender_event:
+    - if:
+        condition:
+          lambda: |-
+            return remote_id == "9D6085" &&
+                   (intent == "OPEN" || intent == "CLOSE" || intent == "STOP" || intent == "FAVORITE");
+        then:
+          - event.trigger:
+              id: awning_remote_buttons
+              event_type: !lambda 'return intent;'
+```
+
+The condition checks the remote, so each remote gets its own entity. It also checks the button,
+because the entity accepts only the types in `event_types:` and logs an error for any other. Add `VENT` to both
+lists for a remote that sends it. A press that sets a numeric position has no fixed name; read it from
+`intent` in the automation instead.
+
 ### Example automation
 
 ```yaml
