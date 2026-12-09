@@ -3183,7 +3183,9 @@ def assert_every_entity_reports_over_mqtt(main_cpp, label):
 
     kinds = [kind.name for kind in ge.ENTITY_KINDS] + list(KINDS_WITHOUT_MQTT_PART)
     registered = {kind: [] for kind in kinds}
-    for kind, entity in re.findall(r"App\.register_(\w+)\((\w+),", main_cpp):
+    # ESPHome registers an entity as `App.register_<kind>(var, ...)` up to 2026.11 and as
+    # `esphome::Application::configure_<kind>(var, ...)` from 2026.12; both name the kind and the entity.
+    for kind, entity in re.findall(r"(?:App\.register|Application::configure)_(\w+)\((\w+),", main_cpp):
         if kind in registered:
             registered[kind].append(entity)
     mqtt_part = {entity: part for part, entity in re.findall(r"new\((\w+)\) mqtt::MQTT\w+\((\w+)\);", main_cpp)}
@@ -3341,13 +3343,17 @@ def a_generated_entity_without_an_mqtt_part_or_first_state_is_reported_by_kind_a
     )
     assert_every_entity_reports_over_mqtt(good + kinds, "good")
 
-    without_part = good + kinds + "  App.register_button(flash_button, ESPHome_PSTR(\"Flash\"), 1, 0);\n"
-    try:
-        assert_every_entity_reports_over_mqtt(without_part, "bad")
-    except AssertionError as err:
-        assert "button: 2 registered, 1 with an MQTT part; without: ['flash_button']" in str(err), err
-    else:
-        raise AssertionError("an entity without an MQTT part was accepted")
+    # Both registration forms are read: the one up to ESPHome 2026.11 and the one from 2026.12.
+    for form, registration in (
+        ("App.register", "  App.register_button(flash_button, ESPHOME_PSTR(\"Flash\"), 1, 0);\n"),
+        ("Application::configure", "  esphome::Application::configure_button(flash_button, ESPHOME_PSTR(\"Flash\"), 1, 0);\n"),
+    ):
+        try:
+            assert_every_entity_reports_over_mqtt(good + kinds + registration, "bad")
+        except AssertionError as err:
+            assert "button: 2 registered, 1 with an MQTT part; without: ['flash_button']" in str(err), (form, err)
+        else:
+            raise AssertionError(f"an entity without an MQTT part was accepted ({form})")
 
     try:
         assert_every_entity_reports_over_mqtt((good + kinds).replace("rain_sensor->set_trigger_on_initial_state(true);", ""), "bad")
