@@ -1314,6 +1314,30 @@ static constexpr uint8_t ONEWAY_EXECUTE_ACEI =
 /// Composition: (ACEI_LEVEL_USER_DEFAULT << 5) | ACEI_VALID_BIT = 0x61.
 static constexpr uint8_t ONEWAY_EXECUTE_ACEI_VELUX = (ACEI_LEVEL_USER_DEFAULT << ACEI_LEVEL_SHIFT) | ACEI_VALID_BIT;
 
+/// @name 1W CMD_EXECUTE functional-parameter (FP1 / FP3) layout and relative FP3 encoding
+/// A 25-byte 1W CMD_EXECUTE frame carrying one functional parameter in FPI1 (FP1 = 0x80 or FP3 =
+/// STATUS_TILT_SELECTOR = 0x20) has an 8-byte parameter block followed by the 8-byte trailer
+/// (sequence[2] + mac[6]): `origin(1) + acei(1) + main[2] + fpi1(1) + fp[2] + fpi2(1)`.
+/// Hardware-verified on Somfy exterior venetian blinds and captured from a Somfy Situo 5 Variation io
+/// remote (`tests/corpus/captures/oneway/somfy_situo_5_variation_oneway_tilt_sx1262.yaml`).
+/// @{
+static constexpr uint8_t ONEWAY_EXECUTE_PARAMS_SIZE = 6;       ///< Plain 1W EXECUTE parameter block (no FPs).
+static constexpr uint8_t ONEWAY_EXECUTE_FP_VALUE_SIZE = 2;     ///< Width of one functional-parameter value on air.
+static constexpr uint8_t ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP =
+    ONEWAY_EXECUTE_PARAMS_SIZE + ONEWAY_EXECUTE_FP_VALUE_SIZE;  ///< Parameter block with one 2-byte FP (8 bytes).
+static constexpr uint8_t ONEWAY_EXECUTE_FPI1_OFFSET = 4;        ///< Offset of FPI1 in CMD_EXECUTE data.
+static constexpr uint8_t ONEWAY_EXECUTE_FP_VALUE_OFFSET = 5;    ///< Offset of the single 2-byte FP value (BE).
+static constexpr uint8_t ONEWAY_EXECUTE_FPI2_OFFSET_WITH_FP = 7;  ///< Offset of FPI2 when one FP is present.
+static constexpr uint8_t ONEWAY_EXECUTE_FPI_NONE = 0x00;        ///< Empty FPI1/FPI2 bitmap.
+static constexpr uint8_t ONEWAY_EXECUTE_FPI1_FP1 = 0x80;        ///< FPI1 bit 7: functional parameter 1 present.
+static constexpr uint8_t ONEWAY_EXECUTE_FPI1_FP3 = STATUS_TILT_SELECTOR;  ///< FPI1 bit 5 (0x20): FP3 (slat tilt).
+static constexpr uint16_t ONEWAY_FP3_STOP = 0xD200;             ///< FP3 value paired with MP=0xD200 on Situo STOP.
+static constexpr uint16_t ONEWAY_FP3_RELATIVE_MIN = 0xC900;     ///< Relative FP3 minimum: -100.0% wire delta.
+static constexpr uint16_t ONEWAY_FP3_RELATIVE_ZERO = 0xCCE8;    ///< Relative FP3 center: 0.0% delta (0.1%/unit).
+static constexpr uint16_t ONEWAY_FP3_RELATIVE_MAX = 0xD0D0;     ///< Relative FP3 maximum: +100.0% wire delta.
+static constexpr int16_t ONEWAY_FP3_RELATIVE_TENTHS_PER_PERCENT = 10;  ///< Units per 1% in relative FP3 encoding.
+/// @}
+
 // ============================================================================
 // Discovery Response Extended Fields
 // ============================================================================

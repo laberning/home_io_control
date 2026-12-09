@@ -720,3 +720,169 @@ TEST_F(OneWayTimedCoverTest, ThePositionFramesReportMakesTheCoverTravelToItAtThe
   EXPECT_NEAR(cover.position, 0.25F, 1e-4F);
   EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE);
 }
+
+
+// ============================================================================
+// Slat tilt (FP3)
+// ============================================================================
+
+namespace {
+
+OneWayFrameInfo tilt_frame(uint8_t main0, uint8_t tilt_percent) {
+  OneWayFrameInfo info{};
+  info.has_intent = true;
+  info.main0 = main0;
+  info.has_fp3 = true;
+  info.fp3 = static_cast<uint16_t>((POSITION_PERCENT_MAX - tilt_percent) * STATUS_POS_MAX / POSITION_PERCENT_MAX);
+  info.has_tilt = true;
+  info.tilt_percent = tilt_percent;
+  return info;
+}
+
+OneWayFrameInfo relative_tilt_frame(int16_t relative_tilt_tenths) {
+  OneWayFrameInfo info{};
+  info.has_intent = true;
+  info.main0 = POS_STOP;
+  info.has_fp3 = true;
+  info.fp3 = static_cast<uint16_t>(ONEWAY_FP3_RELATIVE_ZERO - relative_tilt_tenths);
+  info.has_relative_tilt = true;
+  info.relative_tilt_tenths = relative_tilt_tenths;
+  return info;
+}
+
+OneWayCommandReport sent_frame(const std::string &identity, const OneWayFrameInfo &wire, bool transmitted = true) {
+  OneWayCommandReport report{};
+  report.controller_id = identity;
+  report.sequence_reserved = true;
+  report.transmitted = transmitted;
+  report.wire = wire;
+  return report;
+}
+
+}  // namespace
+
+TEST_F(OneWayCoverTest, TiltTraitFollowsIdentityCapability) {
+  start();
+  EXPECT_FALSE(cover.get_traits().get_supports_tilt());
+
+  hub.tilt_oneway_identities.insert(IDENTITY);
+  EXPECT_TRUE(cover.get_traits().get_supports_tilt());
+}
+
+TEST_F(OneWayCoverTest, TiltControlIsIgnoredWhenIdentityDoesNotSupportTilt) {
+  start();
+
+  CoverCall call(&cover);
+  call.set_tilt(0.5F);
+  cover.control(call);
+
+  EXPECT_TRUE(hub.oneway_tilts.empty());
+  EXPECT_TRUE(hub.oneway_actions.empty());
+}
+
+TEST_F(OneWayTimedCoverTest, TiltControlQueuesSendOnewayTiltCancelsPendingStopAndWaitsForReport) {
+  hub.tilt_oneway_identities.insert(IDENTITY);
+  start_timed();
+
+  // Start a timed run so a stop timeout is armed.
+  ask(0.2F);
+  reached_radio(WIRE_CLOSED);
+  pass(3000);  // at 0.7, falling; stop would fire at 8000 ms
+
+  CoverCall tilt_call(&cover);
+  tilt_call.set_tilt(0.5F);
+  cover.control(tilt_call);
+
+  ASSERT_EQ(hub.oneway_tilts.size(), 1u);
+  EXPECT_EQ(hub.oneway_tilts[0], std::make_pair(std::string(IDENTITY), uint8_t{50}));
+  EXPECT_FLOAT_EQ(cover.tilt, 0.0F) << "queued is not sent yet";
+
+  // Failed transmit changes nothing.
+  OneWayCommandReport failed = sent_frame(IDENTITY, tilt_frame(POS_STOP, 50), /*transmitted=*/false);
+  failed.ticket = hub.next_unreported_oneway_ticket();
+  hub.report_oneway_command(failed);
+  EXPECT_FLOAT_EQ(cover.tilt, 0.0F);
+
+  // Transmitted tilt frame freezes travel (MP=0xD200) and publishes updated tilt in one publish.
+  const int before_publish = cover.publish_count;
+  OneWayCommandReport ok = sent_frame(IDENTITY, tilt_frame(POS_STOP, 50), /*transmitted=*/true);
+  hub.report_oneway_command(ok);
+  EXPECT_EQ(cover.publish_count, before_publish + 1) << "travel stop and tilt update share a single publish";
+  EXPECT_FLOAT_EQ(cover.tilt, 0.5F);
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE);
+  EXPECT_NEAR(cover.position, 0.7F, 1e-4F);
+
+  // The cancelled timed stop must never fire.
+  pass(60000);
+  EXPECT_EQ(hub.oneway_actions.size(), 1u) << "only the initial CLOSE, no stale STOP";
+}
+
+TEST_F(OneWayTimedCoverTest, CombinedPositionAndTiltSendsOneFrameInFrameModeAndFallsThroughInTimedMode) {
+  hub.tilt_oneway_identities.insert(IDENTITY);
+  start_timed(OneWaySliderWay::FRAME);
+
+  CoverCall frame_call(&cover);
+  frame_call.set_position(0.4F);  // 40% open -> user_position = 60% closed
+  frame_call.set_tilt(0.75F);
+  cover.control(frame_call);
+
+  ASSERT_EQ(hub.oneway_positions_and_tilts.size(), 1u);
+  EXPECT_EQ(hub.oneway_positions_and_tilts[0].controller_id, IDENTITY);
+  EXPECT_EQ(hub.oneway_positions_and_tilts[0].position, 60u);
+  EXPECT_EQ(hub.oneway_positions_and_tilts[0].tilt, 75u);
+  EXPECT_TRUE(hub.oneway_positions.empty());
+  EXPECT_TRUE(hub.oneway_tilts.empty());
+
+  // In TIMED mode, combined call falls through to vertical slider so a follow-up tilt frame cannot stop travel.
+  cover.set_slider_way(OneWaySliderWay::TIMED);
+  CoverCall timed_call(&cover);
+  timed_call.set_position(0.5F);
+  timed_call.set_tilt(0.25F);
+  cover.control(timed_call);
+
+  EXPECT_EQ(hub.oneway_positions_and_tilts.size(), 1u) << "unchanged from frame mode";
+  EXPECT_TRUE(hub.oneway_tilts.empty());
+  ASSERT_EQ(hub.oneway_actions.size(), 1u);
+  EXPECT_EQ(hub.oneway_actions[0].second, OneWayButtonAction::CLOSE);
+}
+
+TEST_F(OneWayCoverTest, TiltOnlyFrameOnPositionLessCoverKeepsClosedStateAndPublishesOnce) {
+  hub.tilt_oneway_identities.insert(IDENTITY);
+  start();
+  hub.report_oneway_command(sent(IDENTITY, WIRE_CLOSED));
+  ASSERT_EQ(cover.position, COVER_CLOSED);
+  const int before = cover.publish_count;
+
+  hub.report_oneway_command(sent_frame(IDENTITY, tilt_frame(POS_STOP, 50)));
+
+  EXPECT_EQ(cover.position, COVER_CLOSED) << "tilting a closed blind must not show it open";
+  EXPECT_FLOAT_EQ(cover.tilt, 0.5F);
+  EXPECT_EQ(cover.publish_count, before + 1);
+}
+
+TEST_F(OneWayCoverTest, RelativeWheelTiltIgnoredBeforeAnchorAndClampedAfterAnchor) {
+  hub.tilt_oneway_identities.insert(IDENTITY);
+  start();
+  const int before_unanchored = cover.publish_count;
+
+  // Before any absolute tilt is known, relative deltas cannot anchor the unknown slat angle.
+  hub.press_oneway_remote(FOLLOWED_REMOTE, relative_tilt_frame(280));
+  EXPECT_EQ(cover.publish_count, before_unanchored);
+  EXPECT_FLOAT_EQ(cover.tilt, 0.0F);
+
+  // Anchor at 50%.
+  hub.report_oneway_command(sent_frame(IDENTITY, tilt_frame(POS_STOP, 50)));
+  ASSERT_FLOAT_EQ(cover.tilt, 0.5F);
+
+  // +28.0% -> 78%.
+  hub.press_oneway_remote(FOLLOWED_REMOTE, relative_tilt_frame(280));
+  EXPECT_NEAR(cover.tilt, 0.78F, 1e-4F);
+
+  // +50.0% clamps at 100%.
+  hub.press_oneway_remote(FOLLOWED_REMOTE, relative_tilt_frame(500));
+  EXPECT_FLOAT_EQ(cover.tilt, 1.0F);
+
+  // -150.0% clamps at 0%.
+  hub.press_oneway_remote(FOLLOWED_REMOTE, relative_tilt_frame(-1500));
+  EXPECT_FLOAT_EQ(cover.tilt, 0.0F);
+}

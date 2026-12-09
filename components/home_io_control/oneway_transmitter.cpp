@@ -178,6 +178,44 @@ bool OneWayTransmitter::send_position(const std::string &controller_id, uint8_t 
       intent, /*enrollment=*/false, ticket);
 }
 
+bool OneWayTransmitter::send_tilt(const std::string &controller_id, uint8_t tilt_percent, uint32_t ticket) {
+  // Tilt is never mirrored by effective_inverted(), matching 2W IOHomeCover. The frame itself decodes
+  // to "tilt N%" via decode_1w_frame(), so no explicit intent override is needed.
+  return this->send_(
+      controller_id,
+      [tilt_percent](IoFrame &frame, const OneWayControllerIdentity &identity, uint16_t sequence) {
+        return create_1w_execute_tilt(frame, identity.node_id, identity.io_device_type, tilt_percent, sequence,
+                                      identity.system_key, effective_execute_acei(identity),
+                                      identity.execute_broadcast_all);
+      },
+      "", /*enrollment=*/false, ticket);
+}
+
+bool OneWayTransmitter::send_position_and_tilt(const std::string &controller_id, uint8_t position, uint8_t tilt_percent,
+                                               uint32_t ticket) {
+  // Position is mirrored for an inverted identity just like send_position(); tilt is never mirrored,
+  // matching 2W IOHomeCover. Compute the user-facing intent before mirroring.
+  char intent[ONEWAY_INTENT_BUFFER_SIZE]{};
+  if (position == ONEWAY_POSITION_FULLY_OPEN) {
+    snprintf(intent, sizeof(intent), "OPEN, tilt %u%%", static_cast<unsigned>(tilt_percent));
+  } else if (position == ONEWAY_POSITION_FULLY_CLOSED) {
+    snprintf(intent, sizeof(intent), "CLOSE, tilt %u%%", static_cast<unsigned>(tilt_percent));
+  } else {
+    snprintf(intent, sizeof(intent), "position %u%%, tilt %u%%", static_cast<unsigned>(position),
+             static_cast<unsigned>(tilt_percent));
+  }
+  return this->send_(
+      controller_id,
+      [position, tilt_percent](IoFrame &frame, const OneWayControllerIdentity &identity, uint16_t sequence) {
+        const bool mirror = effective_inverted(identity) && position <= ONEWAY_POSITION_FULLY_CLOSED;
+        const uint8_t wire_position = mirror ? static_cast<uint8_t>(ONEWAY_POSITION_FULLY_CLOSED - position) : position;
+        return create_1w_execute_position_and_tilt(frame, identity.node_id, identity.io_device_type, wire_position,
+                                                   tilt_percent, sequence, identity.system_key,
+                                                   effective_execute_acei(identity), identity.execute_broadcast_all);
+      },
+      intent, /*enrollment=*/false, ticket);
+}
+
 bool OneWayTransmitter::send_enrollment(const std::string &controller_id) {
   const OneWayControllerIdentity *identity = this->identities_.get(controller_id);
   if (identity == nullptr) {

@@ -79,6 +79,8 @@ struct OneWayDedupState {
   uint8_t dst[NODE_ID_SIZE]{};  ///< Destination address; compared for frames without intent and for the sequence rule.
   bool has_sequence{false};     ///< Whether the rolling sequence was decoded.
   uint16_t sequence{0};         ///< Rolling sequence; the same in every copy of one press.
+  bool has_fp3{false};          ///< Whether CMD_EXECUTE carried FP3 (FPI1 == ONEWAY_EXECUTE_FPI1_FP3).
+  uint16_t fp3{0};              ///< Raw FP3 value; distinguishes tilt frames without a rolling sequence.
 };
 
 /// Decide whether an incoming 1W frame repeats the previous one inside the burst window.
@@ -102,7 +104,9 @@ inline bool is_duplicate_1w_frame(const OneWayDedupState &last, const OneWayDedu
       return false;
     return (incoming.timestamp - last.timestamp) < window_ms;
   }
-  if (incoming.has_intent && (last.main0 != incoming.main0 || last.main1 != incoming.main1))
+  if (incoming.has_intent &&
+      (last.main0 != incoming.main0 || last.main1 != incoming.main1 || last.has_fp3 != incoming.has_fp3 ||
+       (incoming.has_fp3 && last.fp3 != incoming.fp3)))
     return false;
   if (!incoming.has_intent && !same_dst)
     return false;
@@ -407,9 +411,17 @@ enum class OneWayCoverState : uint8_t {
                                                                                      bool inverted) {
   if (!info.has_intent)
     return std::nullopt;
-  if (info.main0 == POS_STOP)
+  if (info.main0 == POS_STOP) {
+    // A tilt-only frame carries MP = 0xD200 alongside an FP3 tilt angle. On a position-less cover (ADR 0117),
+    // returning STOP would flip a closed blind to OPEN just because the slats tilted; a real STOP has no tilt.
+    if (info.has_tilt || info.has_relative_tilt)
+      return std::nullopt;
     return OneWayCoverIntent::STOP;
-  const std::optional<float> wire_percent = oneway_intent_to_target(info.main0, info.main1);
+  }
+  // Combined position+tilt frames carry an unambiguous numeric position even at 50% (0x64 = POS_FORCE_OPEN).
+  const std::optional<float> wire_percent = (info.has_tilt && info.main0 == POS_FORCE_OPEN && info.main1 == 0x00)
+                                                ? std::optional<float>(ONEWAY_COVER_MIDPOINT_PERCENT)
+                                                : oneway_intent_to_target(info.main0, info.main1);
   if (!wire_percent.has_value())
     return std::nullopt;
   const float user_percent = inverted ? ONEWAY_COVER_FULL_PERCENT - *wire_percent : *wire_percent;
@@ -418,9 +430,11 @@ enum class OneWayCoverState : uint8_t {
 
 /// What a decoded one-way frame asks of a cover that knows its travel times: a stop, or a position to travel to.
 ///
-/// Same inputs and same "says nothing" cases as oneway_cover_intent_from_frame(), but a position keeps its percentage
-/// instead of snapping to the nearer end. The wire mirror of an inverted identity is undone first, so the level is
-/// the user's: 1.0 fully open, 0.0 fully closed (the ESPHome cover scale).
+/// Same inputs and same "says nothing" cases as oneway_cover_intent_from_frame(), except that a tilt-only frame
+/// (`MP = 0xD200` with FP3 tilt) still yields STOP: physically 0xD200 freezes an in-progress vertical run and leaves
+/// an idle cover at its current estimated position unchanged. A position keeps its percentage instead of snapping to
+/// the nearer end. The wire mirror of an inverted identity is undone first, so the level is the user's: 1.0 fully
+/// open, 0.0 fully closed (the ESPHome cover scale).
 /// @param info     The frame, from decode_1w_frame(): the hub's own transmission or a remote's press.
 /// @param inverted Whether the identity's open/close are mirrored on the wire (effective_inverted()).
 /// @return The intent, or an empty optional when the frame changes nothing.
@@ -430,7 +444,10 @@ enum class OneWayCoverState : uint8_t {
     return std::nullopt;
   if (info.main0 == POS_STOP)
     return TravelIntent::stop();
-  const std::optional<float> wire_percent = oneway_intent_to_target(info.main0, info.main1);
+  // Combined position+tilt frames carry an unambiguous numeric position even at 50% (0x64 = POS_FORCE_OPEN).
+  const std::optional<float> wire_percent = (info.has_tilt && info.main0 == POS_FORCE_OPEN && info.main1 == 0x00)
+                                                ? std::optional<float>(ONEWAY_COVER_MIDPOINT_PERCENT)
+                                                : oneway_intent_to_target(info.main0, info.main1);
   if (!wire_percent.has_value())
     return std::nullopt;
   const float user_percent = inverted ? ONEWAY_COVER_FULL_PERCENT - *wire_percent : *wire_percent;

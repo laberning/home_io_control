@@ -341,6 +341,15 @@ class ControlPortDouble : public HubControlPort {
     this->oneway_positions.emplace_back(controller_id, position);
     return this->take_oneway_ticket_();
   }
+  uint32_t send_oneway_tilt(const std::string &controller_id, uint8_t tilt_percent) override {
+    this->oneway_tilts.emplace_back(controller_id, tilt_percent);
+    return this->take_oneway_ticket_();
+  }
+  uint32_t send_oneway_position_and_tilt(const std::string &controller_id, uint8_t position,
+                                         uint8_t tilt_percent) override {
+    this->oneway_positions_and_tilts.push_back({controller_id, position, tilt_percent});
+    return this->take_oneway_ticket_();
+  }
   /// The ticket of the oldest queued one-way operation that has not been reported yet (the real queue reports in
   /// order), or 0 when none waits: a command sent by something this double did not see.
   uint32_t next_unreported_oneway_ticket() {
@@ -360,6 +369,9 @@ class ControlPortDouble : public HubControlPort {
   }
   [[nodiscard]] bool oneway_identity_inverted(const std::string &controller_id) const override {
     return this->inverted_oneway_identities.count(controller_id) != 0;
+  }
+  [[nodiscard]] bool oneway_identity_supports_tilt(const std::string &controller_id) const override {
+    return this->tilt_oneway_identities.count(controller_id) != 0;
   }
 
   [[nodiscard]] const std::string &last_device_event() const override { return this->device_event; }
@@ -421,6 +433,14 @@ class ControlPortDouble : public HubControlPort {
   size_t reported_oneway_tickets{0};     ///< How many of oneway_tickets next_unreported_oneway_ticket() has given out.
   std::vector<std::pair<std::string, OneWayButtonAction>> oneway_actions;  ///< (controller, action), in order.
   std::vector<std::pair<std::string, uint8_t>> oneway_positions;  ///< (controller, position percent), in order.
+  std::vector<std::pair<std::string, uint8_t>> oneway_tilts;      ///< (controller, tilt percent), in order.
+  /// One combined 1W position+tilt call recorded by send_oneway_position_and_tilt().
+  struct OneWayPositionAndTiltCall {
+    std::string controller_id;
+    uint8_t position;
+    uint8_t tilt;
+  };
+  std::vector<OneWayPositionAndTiltCall> oneway_positions_and_tilts;
   std::vector<std::string> oneway_enrollments;
   std::vector<OneWayCommandReportFn> oneway_report_callbacks;
   /// One press subscription: the senders it listed and its callback.
@@ -430,6 +450,7 @@ class ControlPortDouble : public HubControlPort {
   };
   std::vector<OnewayPressSubscription> oneway_press_subscriptions;
   std::set<std::string> inverted_oneway_identities;  ///< Handles oneway_identity_inverted() answers true for.
+  std::set<std::string> tilt_oneway_identities;      ///< Handles oneway_identity_supports_tilt() answers true for.
 };
 
 }  // namespace test

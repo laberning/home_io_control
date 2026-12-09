@@ -164,6 +164,22 @@ TEST(Decisions, OneWayDedupSurvivesMillisWrap) {
       << "unsigned subtraction must keep the window correct across the millis() wrap";
 }
 
+TEST(Decisions, OneWayDedupDistinguishesDifferentFp3ValuesWithoutSequence) {
+  auto first = dedup_state("AABBCC", CMD_EXECUTE, true, POS_STOP, 1000);
+  first.has_fp3 = true;
+  first.fp3 = 0x6400;
+  auto same = dedup_state("AABBCC", CMD_EXECUTE, true, POS_STOP, 1040);
+  same.has_fp3 = true;
+  same.fp3 = 0x6400;
+  auto different = dedup_state("AABBCC", CMD_EXECUTE, true, POS_STOP, 1080);
+  different.has_fp3 = true;
+  different.fp3 = 0xC800;
+
+  EXPECT_TRUE(decisions::is_duplicate_1w_frame(first, same, DEDUP_WINDOW_MS));
+  EXPECT_FALSE(decisions::is_duplicate_1w_frame(first, different, DEDUP_WINDOW_MS))
+      << "two tilt commands share main0=0xD2 and differ only in FP3";
+}
+
 // ============================================================================
 // Background-poll deferral — defer_background_poll_for_1w_activity()
 // ============================================================================
@@ -514,6 +530,52 @@ TEST(DecisionsOneWay, ATravelIntentIsAStopAndNamedPositionsAndSilentFramesChange
     EXPECT_FALSE(decisions::oneway_cover_travel_intent_from_frame(frame_with_main(named), false).has_value());
   EXPECT_FALSE(
       decisions::oneway_cover_travel_intent_from_frame(frame_with_main(0x00, /*has_intent=*/false), false).has_value());
+}
+
+TEST(DecisionsOneWay, TiltOnlyFramesLeavePositionLessCoverUnchangedAndFreezeTimedTravel) {
+  OneWayFrameInfo abs_tilt = frame_with_main(POS_STOP);
+  abs_tilt.has_fp3 = true;
+  abs_tilt.fp3 = 0x6400;
+  abs_tilt.has_tilt = true;
+  abs_tilt.tilt_percent = 50;
+
+  EXPECT_FALSE(decisions::oneway_cover_intent_from_frame(abs_tilt, false).has_value())
+      << "tilting a closed blind must not flip a position-less cover to open";
+  const auto abs_travel = decisions::oneway_cover_travel_intent_from_frame(abs_tilt, false);
+  ASSERT_TRUE(abs_travel.has_value());
+  EXPECT_EQ(abs_travel->kind, TravelIntent::Kind::STOP)
+      << "MP=0xD200 physically stops vertical travel when fired mid-run";
+
+  OneWayFrameInfo rel_tilt = frame_with_main(POS_STOP);
+  rel_tilt.has_fp3 = true;
+  rel_tilt.fp3 = 0xCBD0;
+  rel_tilt.has_relative_tilt = true;
+  rel_tilt.relative_tilt_tenths = 280;
+
+  EXPECT_FALSE(decisions::oneway_cover_intent_from_frame(rel_tilt, false).has_value());
+  const auto rel_travel = decisions::oneway_cover_travel_intent_from_frame(rel_tilt, false);
+  ASSERT_TRUE(rel_travel.has_value());
+  EXPECT_EQ(rel_travel->kind, TravelIntent::Kind::STOP);
+
+  // Explicit STOP frame with FP3 = 0xD200 (neither absolute nor relative tilt) still acts as STOP.
+  OneWayFrameInfo fp3_stop = frame_with_main(POS_STOP);
+  fp3_stop.has_fp3 = true;
+  fp3_stop.fp3 = 0xD200;
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(fp3_stop, false), decisions::OneWayCoverIntent::STOP);
+}
+
+TEST(DecisionsOneWay, CombinedPositionAndTiltAtFiftyPercentDecodesPositionInsteadOfForceOpen) {
+  OneWayFrameInfo combined = frame_with_main(0x64);  // 0x6400 = 50% when paired with FP3
+  combined.has_fp3 = true;
+  combined.fp3 = 0x6400;
+  combined.has_tilt = true;
+  combined.tilt_percent = 50;
+
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(combined, false), decisions::OneWayCoverIntent::OPEN);
+  const auto travel = decisions::oneway_cover_travel_intent_from_frame(combined, false);
+  ASSERT_TRUE(travel.has_value());
+  EXPECT_EQ(travel->kind, TravelIntent::Kind::GO_TO);
+  EXPECT_FLOAT_EQ(travel->level, 0.5F);
 }
 
 // ============================================================================

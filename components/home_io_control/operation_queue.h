@@ -41,6 +41,8 @@ enum class PendingOperationType : uint8_t {
   SET_FAN_POSITION,         ///< set_fan_position_() call (heat level of an exterior heater as an IO position).
   ONEWAY_COMMAND,           ///< 1W named command sent as a controller identity.
   ONEWAY_POSITION,          ///< 1W numeric position sent as a controller identity.
+  ONEWAY_TILT,              ///< 1W slat tilt sent as a controller identity.
+  ONEWAY_POSITION_AND_TILT, ///< 1W combined position and slat tilt sent as a controller identity.
   ONEWAY_ENROLL,            ///< 1W add-controller (0x30) registering an identity.
   ONEWAY_UNENROLL,          ///< 1W remove-controller (0x39) un-registering an identity.
   HEATER_WRITE,             ///< A heater entity's write request (register or reading steps), run by HeaterController.
@@ -179,6 +181,19 @@ class OperationQueue {
   /// @param position Target position 0–100.
   /// @return The operation's ticket, as enqueue_oneway_command().
   uint32_t enqueue_oneway_position(const std::string &controller_id, uint8_t position);
+
+  /// Enqueue a 1W slat tilt for a controller identity.
+  /// @param controller_id Controller-identity handle (see PendingOperation::device_id).
+  /// @param tilt_percent Target slat angle 0–100 (0 = closed, 100 = open).
+  /// @return The operation's ticket, as enqueue_oneway_command().
+  uint32_t enqueue_oneway_tilt(const std::string &controller_id, uint8_t tilt_percent);
+
+  /// Enqueue a 1W combined position and slat tilt for a controller identity.
+  /// @param controller_id Controller-identity handle (see PendingOperation::device_id).
+  /// @param position Target position 0–100.
+  /// @param tilt_percent Target slat angle 0–100 (0 = closed, 100 = open).
+  /// @return The operation's ticket, as enqueue_oneway_command().
+  uint32_t enqueue_oneway_position_and_tilt(const std::string &controller_id, uint8_t position, uint8_t tilt_percent);
 
   /// Enqueue a 1W enrollment (add-controller) for a controller identity. Same no-coalesce,
   /// no-dedup contract as the other 1W ops, for the same reason.

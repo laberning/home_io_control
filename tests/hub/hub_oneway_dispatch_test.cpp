@@ -66,12 +66,13 @@ class OneWayDispatch : public ::testing::Test {
   void TearDown() override { esphome::test_preferences::wipe(); }
 
   /// Register the identity (its power class as given) and open its sequence counter.
-  void add_identity(OneWayPowerClass power_class) {
+  void add_identity(OneWayPowerClass power_class,
+                    DeviceType device_type = DeviceType::VERTICAL_EXTERIOR_AWNING) {
     OneWayControllerIdentity identity{};
     identity.id = CONTROLLER;
     std::memcpy(identity.node_id, CONTROLLER_NODE, NODE_ID_SIZE);
     std::memset(identity.system_key, 0x11, AES_KEY_SIZE);
-    identity.io_device_type = DeviceType::VERTICAL_EXTERIOR_AWNING;
+    identity.io_device_type = device_type;
     identity.initial_sequence = FIRST_SEQUENCE;
     identity.power_class = power_class;
     hub.add_oneway_controller(identity);
@@ -151,6 +152,36 @@ TEST_F(OneWayDispatch, APositionIsBurstFourTimesOnChannelTwoAndLeavesTheHubIdle)
                                          FIRST_SEQUENCE, key()));
   expect_burst(0, expected, OneWayPowerClass::LOW_POWER);
   EXPECT_FALSE(hub.busy_);
+}
+
+TEST_F(OneWayDispatch, ATiltIsBurstFourTimesOnChannelTwoAndLeavesTheHubIdle) {
+  add_identity(OneWayPowerClass::LOW_POWER, DeviceType::EXTERIOR_VENETIAN_BLIND);
+  hub.send_oneway_tilt(CONTROLLER, 50);
+
+  hub.loop();
+
+  ASSERT_EQ(radio.get_send_count(), ONEWAY_BURST_REPEATS);
+  IoFrame expected{};
+  ASSERT_TRUE(create_1w_execute_tilt(expected, CONTROLLER_NODE, DeviceType::EXTERIOR_VENETIAN_BLIND, 50,
+                                     FIRST_SEQUENCE, key()));
+  expect_burst(0, expected, OneWayPowerClass::LOW_POWER);
+  EXPECT_FALSE(hub.busy_);
+  EXPECT_TRUE(hub.op_queue_.empty());
+}
+
+TEST_F(OneWayDispatch, APositionAndTiltIsBurstFourTimesOnChannelTwoAndLeavesTheHubIdle) {
+  add_identity(OneWayPowerClass::ALWAYS_ALIVE, DeviceType::EXTERIOR_VENETIAN_BLIND);
+  hub.send_oneway_position_and_tilt(CONTROLLER, 40, 75);
+
+  hub.loop();
+
+  ASSERT_EQ(radio.get_send_count(), ONEWAY_BURST_REPEATS);
+  IoFrame expected{};
+  ASSERT_TRUE(create_1w_execute_position_and_tilt(expected, CONTROLLER_NODE, DeviceType::EXTERIOR_VENETIAN_BLIND, 40,
+                                                  75, FIRST_SEQUENCE, key()));
+  expect_burst(0, expected, OneWayPowerClass::ALWAYS_ALIVE);
+  EXPECT_FALSE(hub.busy_);
+  EXPECT_TRUE(hub.op_queue_.empty());
 }
 
 TEST_F(OneWayDispatch, AnEnrollmentIsAnUnenrollBurstThenAnAddBurstUnderTheNextSequence) {
@@ -293,17 +324,24 @@ TEST_F(OneWayDispatch, EachQueuedCommandReportsTheTicketItsEnqueueReturned) {
   const uint32_t stop = hub.send_oneway_command(CONTROLLER, CoverCommand::STOP);
   const uint32_t open = hub.send_oneway_action(CONTROLLER, OneWayButtonAction::OPEN);
   const uint32_t position = hub.send_oneway_position(CONTROLLER, 30);
+  const uint32_t tilt = hub.send_oneway_tilt(CONTROLLER, 50);
+  const uint32_t both = hub.send_oneway_position_and_tilt(CONTROLLER, 40, 75);
 
-  hub.loop();
-  hub.loop();
-  hub.loop();
+  for (int i = 0; i < 5; ++i)
+    hub.loop();
 
-  ASSERT_EQ(reports.size(), 3u);
+  ASSERT_EQ(reports.size(), 5u);
   EXPECT_EQ(reports[0].ticket, stop);
   EXPECT_EQ(reports[1].ticket, open);
   EXPECT_EQ(reports[2].ticket, position);
+  EXPECT_EQ(reports[3].ticket, tilt);
+  EXPECT_EQ(reports[3].intent, "tilt 50%");
+  EXPECT_EQ(reports[4].ticket, both);
+  EXPECT_EQ(reports[4].intent, "position 40%, tilt 75%");
   EXPECT_NE(stop, 0u);
   EXPECT_NE(open, stop);
+  EXPECT_NE(tilt, position);
+  EXPECT_NE(both, tilt);
 }
 
 TEST_F(OneWayDispatch, AnUnknownIdentityIsReportedAsNotTransmittedAndLeavesTheHubIdle) {

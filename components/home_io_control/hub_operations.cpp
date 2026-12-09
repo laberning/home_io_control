@@ -1347,6 +1347,17 @@ void IOHomeControlComponent::execute_oneway_position_(const std::string &control
   this->execute_oneway_([&] { this->oneway_transmitter_.send_position(controller_id, position, ticket); });
 }
 
+void IOHomeControlComponent::execute_oneway_tilt_(const std::string &controller_id, uint8_t tilt_percent,
+                                                  uint32_t ticket) {
+  this->execute_oneway_([&] { this->oneway_transmitter_.send_tilt(controller_id, tilt_percent, ticket); });
+}
+
+void IOHomeControlComponent::execute_oneway_position_and_tilt_(const std::string &controller_id, uint8_t position,
+                                                               uint8_t tilt_percent, uint32_t ticket) {
+  this->execute_oneway_(
+      [&] { this->oneway_transmitter_.send_position_and_tilt(controller_id, position, tilt_percent, ticket); });
+}
+
 void IOHomeControlComponent::execute_oneway_enroll_(const std::string &controller_id) {
   this->execute_oneway_([&] { this->oneway_transmitter_.send_enrollment(controller_id); });
 }
@@ -1415,6 +1426,12 @@ void IOHomeControlComponent::process_pending_operation_() {
       break;
     case PendingOperationType::ONEWAY_POSITION:
       this->execute_oneway_position_(operation.device_id, operation.position, operation.ticket);
+      break;
+    case PendingOperationType::ONEWAY_TILT:
+      this->execute_oneway_tilt_(operation.device_id, operation.position, operation.ticket);
+      break;
+    case PendingOperationType::ONEWAY_POSITION_AND_TILT:
+      this->execute_oneway_position_and_tilt_(operation.device_id, operation.position, operation.tilt, operation.ticket);
       break;
     case PendingOperationType::ONEWAY_ENROLL:
       this->execute_oneway_enroll_(operation.device_id);

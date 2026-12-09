@@ -56,6 +56,7 @@ inline constexpr const char *MANAGEMENT_ACTION_FORCE_OPEN_DEVICE = "force_open_d
 inline constexpr const char *MANAGEMENT_ACTION_OPEN_IN_RAIN_DEVICE = "open_in_rain_device";
 inline constexpr const char *MANAGEMENT_ACTION_SCAN_PAIRED_DEVICES = "scan_paired_devices";
 inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_POSITION = "oneway_set_position";
+inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_TILT = "oneway_set_tilt";
 inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_REMOVE_CONTROLLER = "oneway_remove_controller";
 inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_SEQUENCE = "oneway_set_sequence";
 inline constexpr const char *MANAGEMENT_ACTION_HEATING_CONTROL = "heating_control";
@@ -119,6 +120,8 @@ struct ManagementActionsHub {
   std::function<const OneWayControllerRegistry &()> oneway_identities;
   /// Queue a 1W position send as a controller identity.
   std::function<void(const std::string &controller_id, uint8_t position)> send_oneway_position;
+  /// Queue a 1W slat-tilt send as a controller identity.
+  std::function<void(const std::string &controller_id, uint8_t tilt_percent)> send_oneway_tilt;
   /// Queue a 1W remove-controller send as a controller identity.
   std::function<void(const std::string &controller_id)> send_oneway_unenroll;
   /// The next sequence of a controller identity's counter, without consuming it. False for an unknown identity.
@@ -304,6 +307,19 @@ class ManagementActions {
   /// @return Structured result; `device_id` carries the controller-identity handle.
   [[nodiscard]] ManagementActionResult oneway_set_position(const std::string &controller_id,
                                                            const std::string &position) const;
+
+  /// @brief Queue a 1W slat tilt for a tilt-capable controller identity.
+  ///
+  /// Sends a 1W EXECUTE frame carrying main parameter `0xD200` and `FP3` (`FPI1 = 0x20`). Refused for any identity
+  /// whose `io_device_type:` lacks device_feature::TILT, because a non-tilt actuator treats `0xD200` as STOP.
+  /// `tilt` is parsed strictly (0 = closed, 100 = open) and never coerced on invalid input.
+  ///
+  /// Same "queued, not confirmed" framing as oneway_set_position() — 1W has no reply.
+  /// @param controller_id Controller-identity handle from `oneway_controllers:`.
+  /// @param tilt Target slat tilt 0-100 as a decimal string (0 = closed, 100 = open).
+  /// @return Structured result; `device_id` carries the controller-identity handle.
+  [[nodiscard]] ManagementActionResult oneway_set_tilt(const std::string &controller_id,
+                                                       const std::string &tilt) const;
 
   /// @brief Queue a standalone 1W un-enrollment (remove-controller, CMD
   /// 0x39) for a controller identity.

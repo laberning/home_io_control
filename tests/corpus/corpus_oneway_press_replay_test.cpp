@@ -87,3 +87,44 @@ TEST(CorpusOneWayPress, NoCapturedFrameIsLeftWithoutARead) {
   }
   EXPECT_GT(oneway_frames, 0u) << "the guard must see one-way captures";
 }
+
+TEST(CorpusOneWayPress, Situo5VariationCapturesDecodeButtonsAndRelativeWheelTilts) {
+  const auto *capture = corpus_test::capture_by_id("somfy_situo_5_variation_oneway_tilt_sx1262");
+  ASSERT_NE(capture, nullptr);
+  ASSERT_EQ(capture->frame_count, 7u);
+
+  const ReplayResult replay = replay_presses("somfy_situo_5_variation_oneway_tilt_sx1262");
+  EXPECT_EQ(replay.command_presses, 7);
+  EXPECT_EQ(replay.command_sequences,
+            (std::vector<uint16_t>{0x3AA1, 0x3AA4, 0x3AA7, 0x3AAE, 0x3AB0, 0x3AB4, 0x3AB6}));
+
+  struct Expected {
+    const char *intent;
+    bool has_fp3;
+    uint16_t fp3;
+    bool has_relative_tilt;
+    int16_t relative_tilt_tenths;
+  };
+  const Expected expected[7] = {
+      {"OPEN", false, 0, false, 0},
+      {"STOP", true, 0xD200, false, 0},
+      {"CLOSE", false, 0, false, 0},
+      {"tilt +7%", true, 0xCCA2, true, 70},
+      {"tilt +28%", true, 0xCBD0, true, 280},
+      {"tilt -7%", true, 0xCD2E, true, -70},
+      {"tilt -56%", true, 0xCF18, true, -560},
+  };
+
+  for (uint8_t i = 0; i < capture->frame_count; i++) {
+    SCOPED_TRACE(static_cast<int>(i));
+    const IoFrame frame = corpus_test::parse_capture_frame(capture->frames[i]);
+    const OneWayFrameInfo info = decode_1w_frame(frame);
+    EXPECT_TRUE(info.has_intent);
+    EXPECT_STREQ(info.intent, expected[i].intent);
+    EXPECT_EQ(info.has_fp3, expected[i].has_fp3);
+    EXPECT_EQ(info.fp3, expected[i].fp3);
+    EXPECT_FALSE(info.has_tilt);
+    EXPECT_EQ(info.has_relative_tilt, expected[i].has_relative_tilt);
+    EXPECT_EQ(info.relative_tilt_tenths, expected[i].relative_tilt_tenths);
+  }
+}
