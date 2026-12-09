@@ -371,7 +371,7 @@ class IOHomeOneWayCover : public cover::Cover, public Component, public OneWayCo
   std::vector<std::string> follows_;  ///< Remotes whose presses move the state.
   /// Where the cover is believed to be, once the travel times are set (opening rises, closing falls).
   OneWayTravel travel_;
-  OneWaySlider slider_;   ///< What a slider value becomes, and its timed stop.
+  OneWaySlider slider_;     ///< What a slider value becomes, and its timed stop.
   bool tilt_known_{false};  ///< True once an absolute FP3 tilt has anchored `this->tilt` for relative wheel deltas.
 };
 

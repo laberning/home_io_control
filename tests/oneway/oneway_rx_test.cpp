@@ -945,8 +945,8 @@ TEST(OnewayRx, Decode1wFrame_AbsoluteTiltAndCombinedPositionAndTilt) {
   // Combined position + tilt frames, including 50% (0x64) which must not be mislabeled FORCE_OPEN.
   {
     IoFrame frame{};
-    ASSERT_TRUE(
-        create_1w_execute_position_and_tilt(frame, REMOTE_ID, DeviceType::EXTERIOR_VENETIAN_BLIND, 50, 50, 0x0101, key));
+    ASSERT_TRUE(create_1w_execute_position_and_tilt(frame, REMOTE_ID, DeviceType::EXTERIOR_VENETIAN_BLIND, 50, 50,
+                                                    0x0101, key));
     const OneWayFrameInfo info = decode_1w_frame(frame);
     EXPECT_TRUE(info.has_intent);
     EXPECT_TRUE(info.has_fp3);
@@ -956,15 +956,15 @@ TEST(OnewayRx, Decode1wFrame_AbsoluteTiltAndCombinedPositionAndTilt) {
   }
   {
     IoFrame frame{};
-    ASSERT_TRUE(
-        create_1w_execute_position_and_tilt(frame, REMOTE_ID, DeviceType::EXTERIOR_VENETIAN_BLIND, 0, 100, 0x0102, key));
+    ASSERT_TRUE(create_1w_execute_position_and_tilt(frame, REMOTE_ID, DeviceType::EXTERIOR_VENETIAN_BLIND, 0, 100,
+                                                    0x0102, key));
     const OneWayFrameInfo info = decode_1w_frame(frame);
     EXPECT_STREQ(info.intent, "OPEN, tilt 100%");
   }
   {
     IoFrame frame{};
-    ASSERT_TRUE(
-        create_1w_execute_position_and_tilt(frame, REMOTE_ID, DeviceType::EXTERIOR_VENETIAN_BLIND, 100, 0, 0x0103, key));
+    ASSERT_TRUE(create_1w_execute_position_and_tilt(frame, REMOTE_ID, DeviceType::EXTERIOR_VENETIAN_BLIND, 100, 0,
+                                                    0x0103, key));
     const OneWayFrameInfo info = decode_1w_frame(frame);
     EXPECT_STREQ(info.intent, "CLOSE, tilt 0%");
   }
@@ -976,9 +976,22 @@ TEST(OnewayRx, Decode1wFrame_AbsoluteTiltAndCombinedPositionAndTilt) {
     set_src(frame, REMOTE_ID);
     const uint8_t dst[NODE_ID_SIZE] = {0x00, 0x00, 0x3F};
     set_dst(frame, dst);
-    const uint8_t payload[16] = {ORIGINATOR_USER_REMOTE, ONEWAY_EXECUTE_ACEI, POS_STOP, 0x00,
-                                 ONEWAY_EXECUTE_FPI1_FP3, 0xCC, 0xE8, ONEWAY_EXECUTE_FPI_NONE,
-                                 0x01, 0x04, 0, 0, 0, 0, 0, 0};
+    const uint8_t payload[16] = {ORIGINATOR_USER_REMOTE,
+                                 ONEWAY_EXECUTE_ACEI,
+                                 POS_STOP,
+                                 0x00,
+                                 ONEWAY_EXECUTE_FPI1_FP3,
+                                 0xCC,
+                                 0xE8,
+                                 ONEWAY_EXECUTE_FPI_NONE,
+                                 0x01,
+                                 0x04,
+                                 0,
+                                 0,
+                                 0,
+                                 0,
+                                 0,
+                                 0};
     ASSERT_TRUE(set_cmd(frame, CMD_EXECUTE, payload, sizeof(payload)));
     const OneWayFrameInfo info = decode_1w_frame(frame);
     EXPECT_TRUE(info.has_fp3);
@@ -995,9 +1008,22 @@ TEST(OnewayRx, Decode1wFrame_AbsoluteTiltAndCombinedPositionAndTilt) {
     set_src(frame, REMOTE_ID);
     const uint8_t dst[NODE_ID_SIZE] = {0x00, 0x00, 0x3F};
     set_dst(frame, dst);
-    const uint8_t payload[16] = {ORIGINATOR_USER_REMOTE, ONEWAY_EXECUTE_ACEI, POS_STOP, 0x00,
-                                 ONEWAY_EXECUTE_FPI1_FP3, 0xCC, 0xD9, ONEWAY_EXECUTE_FPI_NONE,
-                                 0x01, 0x05, 0, 0, 0, 0, 0, 0};
+    const uint8_t payload[16] = {ORIGINATOR_USER_REMOTE,
+                                 ONEWAY_EXECUTE_ACEI,
+                                 POS_STOP,
+                                 0x00,
+                                 ONEWAY_EXECUTE_FPI1_FP3,
+                                 0xCC,
+                                 0xD9,
+                                 ONEWAY_EXECUTE_FPI_NONE,
+                                 0x01,
+                                 0x05,
+                                 0,
+                                 0,
+                                 0,
+                                 0,
+                                 0,
+                                 0};
     ASSERT_TRUE(set_cmd(frame, CMD_EXECUTE, payload, sizeof(payload)));
     const OneWayFrameInfo info = decode_1w_frame(frame);
     EXPECT_TRUE(info.has_relative_tilt);
@@ -1045,10 +1071,110 @@ TEST(OnewayRx, DedupDistinguishesDifferentFp3AcrossDestinationsAndCollapsesRepea
 
   comp.process_received_packet_(make_rx_packet(make_fp3(0x6400, 0x1000, 0x3F)));
   comp.process_received_packet_(make_rx_packet(make_fp3(0x6400, 0x1000, 0x3F)));  // same seq repeat -> dropped
-  comp.process_received_packet_(make_rx_packet(make_fp3(0x6400, 0x1001, 0x7F)));  // cross-class sweep, same FP3 -> dropped
+  comp.process_received_packet_(
+      make_rx_packet(make_fp3(0x6400, 0x1001, 0x7F)));  // cross-class sweep, same FP3 -> dropped
   comp.process_received_packet_(make_rx_packet(make_fp3(0x0000, 0x1002, 0x7F)));  // cross-class, distinct FP3 -> kept
 
   ASSERT_EQ(api_server.events_.size(), 2u);
   EXPECT_EQ(api_server.events_[0].data.at("intent"), "tilt 50%");
   EXPECT_EQ(api_server.events_[1].data.at("intent"), "tilt 100%");
+}
+
+namespace {
+
+/// Build a 25-byte (16-byte payload) 1W EXECUTE frame carrying FP3 addressed to EXTERIOR_VENETIAN_BLIND.
+IoFrame make_1w_fp3_frame(uint8_t main0, uint16_t fp3, uint16_t seq) {
+  IoFrame f{};
+  init_frame(f, /*is_2w=*/false, /*start=*/true, /*end=*/true, /*low_power=*/false);
+  set_src(f, REMOTE_ID);
+  uint8_t dst[NODE_ID_SIZE]{};
+  encode_broadcast_address(DeviceType::EXTERIOR_VENETIAN_BLIND, dst);
+  set_dst(f, dst);
+  const uint8_t payload[16] = {ORIGINATOR_USER_REMOTE,
+                               0x43,
+                               main0,
+                               0x00,
+                               ONEWAY_EXECUTE_FPI1_FP3,
+                               static_cast<uint8_t>(fp3 >> 8),
+                               static_cast<uint8_t>(fp3 & 0xFF),
+                               ONEWAY_EXECUTE_FPI_NONE,
+                               static_cast<uint8_t>(seq >> 8),
+                               static_cast<uint8_t>(seq & 0xFF),
+                               0,
+                               0,
+                               0,
+                               0,
+                               0,
+                               0};
+  EXPECT_TRUE(set_cmd(f, CMD_EXECUTE, payload, sizeof(payload)));
+  return f;
+}
+
+}  // namespace
+
+TEST(OnewayRx, LinkedTwoWayCover_SituoRelativeWheelTiltUsesDelayedPollNotImmediateStop) {
+  RxTestableComponent comp;
+  MockRadio radio;
+  setup_component(comp, radio);
+  comp.add_device("112233", {DeviceType::EXTERIOR_VENETIAN_BLIND, 0});
+  comp.add_linked_remote(node_id_to_string(REMOTE_ID), "112233");
+
+  // Situo 5 Variation relative wheel tilt open 4 steps: MP=0xD200, FP3=0xCBD0.
+  comp.process_received_packet_(make_rx_packet(make_1w_fp3_frame(POS_STOP, 0xCBD0, 0x3AB0)));
+
+  const auto *dev = comp.get_device("112233");
+  ASSERT_NE(dev, nullptr);
+  EXPECT_EQ(dev->optimistic.motion, OptimisticState::Motion::NONE)
+      << "a relative tilt frame must not apply an optimistic STOP";
+  EXPECT_EQ(comp.last_timeout_ms_, REMOTE_ACTIVITY_STATUS_POLL_DELAY_MS)
+      << "wait for the tilt motion to settle instead of polling immediately";
+}
+
+TEST(OnewayRx, LinkedTwoWayCover_AbsoluteTiltUpdatesOptimisticTiltAndUsesDelayedPoll) {
+  RxTestableComponent comp;
+  MockRadio radio;
+  setup_component(comp, radio);
+  comp.add_device("112233", {DeviceType::EXTERIOR_VENETIAN_BLIND, 0});
+  comp.add_linked_remote(node_id_to_string(REMOTE_ID), "112233");
+
+  // Absolute 1W tilt to 50%: MP=0xD200, FP3=0x6400.
+  comp.process_received_packet_(make_rx_packet(make_1w_fp3_frame(POS_STOP, 0x6400, 0x3AB1)));
+
+  const auto *dev = comp.get_device("112233");
+  ASSERT_NE(dev, nullptr);
+  EXPECT_EQ(dev->optimistic.motion, OptimisticState::Motion::NONE) << "an absolute tilt-only frame is not a plain STOP";
+  EXPECT_FLOAT_EQ(dev->optimistic.tilt, 50.0F);
+  EXPECT_EQ(comp.last_timeout_ms_, REMOTE_ACTIVITY_STATUS_POLL_DELAY_MS)
+      << "poll after remote_activity_poll_delay_ms rather than mid-tilt";
+
+  // Combined position (50%, wire 0x6400) + tilt (75%, FP3 0x3200) updates both optimistic target and tilt.
+  comp.process_received_packet_(make_rx_packet(make_1w_fp3_frame(POS_FORCE_OPEN, 0x3200, 0x3AB2)));
+  EXPECT_FLOAT_EQ(effective_target(*dev), 50.0F);
+  EXPECT_FLOAT_EQ(dev->optimistic.tilt, 75.0F);
+  EXPECT_EQ(comp.last_timeout_ms_, REMOTE_ACTIVITY_STATUS_POLL_DELAY_MS);
+}
+
+TEST(OnewayRx, LinkedTwoWayCover_SituoFp3StopStillTriggersImmediateStopPoll) {
+  RxTestableComponent comp;
+  MockRadio radio;
+  setup_component(comp, radio);
+  comp.add_device("112233", {DeviceType::EXTERIOR_VENETIAN_BLIND, 0});
+  comp.add_linked_remote(node_id_to_string(REMOTE_ID), "112233");
+
+  // Move first so optimistic target is active (addressed to EXTERIOR_VENETIAN_BLIND).
+  IoFrame move = make_1w_execute(0xC8, 0x00);
+  uint8_t evb_dst[NODE_ID_SIZE]{};
+  encode_broadcast_address(DeviceType::EXTERIOR_VENETIAN_BLIND, evb_dst);
+  set_dst(move, evb_dst);
+  comp.process_received_packet_(make_rx_packet(move));
+  ASSERT_FLOAT_EQ(effective_target(*comp.get_device("112233")), 100.0F);
+
+  // Real Situo STOP: MP=0xD200, FP3=0xD200.
+  comp.process_received_packet_(make_rx_packet(make_1w_fp3_frame(POS_STOP, ONEWAY_FP3_STOP, 0x3AA4)));
+
+  const auto *dev = comp.get_device("112233");
+  ASSERT_NE(dev, nullptr);
+  EXPECT_EQ(dev->optimistic.target, UNKNOWN_POSITION);
+  EXPECT_TRUE(effective_is_stopped(*dev));
+  EXPECT_EQ(comp.last_timeout_ms_, 0u) << "a real STOP must still schedule an immediate confirmation poll";
 }

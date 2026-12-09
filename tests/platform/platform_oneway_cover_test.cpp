@@ -721,7 +721,6 @@ TEST_F(OneWayTimedCoverTest, ThePositionFramesReportMakesTheCoverTravelToItAtThe
   EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE);
 }
 
-
 // ============================================================================
 // Slat tilt (FP3)
 // ============================================================================

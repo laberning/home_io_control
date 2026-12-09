@@ -20,6 +20,7 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 | [`scan_paired_devices`](#scan_paired_devices-roll-call) | Broadcasts a roll-call and reports every already-paired device that answers — no target `device_id`, no arguments at all. Also reachable as a one-tap button via `scan_paired_devices_button: true`. | No — nothing here is read back either |
 | [`oneway_set_position`](#oneway_set_position) | Sends a numeric position as a configured 1W controller identity. Takes `controller_id` and `position`, not a `device_id` — 1W addresses a device class. | No — 1W has no reply at all |
 | [`oneway_set_tilt`](#oneway_set_tilt) | Sends a slat tilt angle as a configured 1W controller identity of a tilt-capable cover kind. Takes `controller_id` and `tilt` (`0` closed to `100` open). | No — 1W has no reply at all |
+| [`oneway_set_position_and_tilt`](#oneway_set_position_and_tilt) | Sends an atomic position and slat tilt angle in one 1W frame as a configured tilt-capable controller identity. Takes `controller_id`, `position` (`0` open to `100` closed), and `tilt` (`0` closed to `100` open). | No — 1W has no reply at all |
 | [`oneway_set_sequence`](#oneway_set_sequence) | Sets the rolling number a 1W controller identity's next command carries, so a device that stopped reacting works again without a reflash. Takes `controller_id`, `sequence` and `allow_lower`. Sends nothing. | No — 1W has no reply at all |
 | [`oneway_remove_controller`](#oneway_remove_controller) | Removes a configured 1W controller identity from the receivers that are in their programming mode. Takes `controller_id`. | No — 1W has no reply at all |
 | [`heating_control`](#heating_control) ⚠️ *experimental* | Sends one heating/climate function (`CMD_WRITE_PRIVATE` 0x20) to a climate device. Takes `device_id`, `function`, `value`. | No — an acknowledged write is not a readback; `read_window_open` reports the sensor in the `message`, the `read_paired_devices` / `read_setpoint_block` reads are logged |
@@ -479,6 +480,30 @@ verified: false
 message: 1W tilt command queued
 ```
 
+## `oneway_set_position_and_tilt`
+
+Fields: `controller_id` (required), `position` (required — a whole number from `0`, fully open, to `100`, fully closed, passed as a string), and `tilt` (required — a whole number from `0`, slats closed, to `100`, slats open, passed as a string).
+
+Sends both the target position (main parameter) and the slat angle (`FP3`, `FPI1 = 0x20`) in one atomic 1W `EXECUTE` burst as the 1W controller identity `controller_id` ([Sending 1W commands](oneway-transmit.md#slat-tilt)). An identity of an inverted device kind mirrors `position` on the wire, while `tilt` always uses Home Assistant's convention (`0` closed, `100` open) and is not mirrored by `invert_position:`. A `controller_id` that no identity carries, an identity whose `io_device_type:` does not support tilt (such as `roller_shutter`), or a `position` or `tilt` that is not a whole number from 0 to 100 is refused before anything is sent, and the result message says which.
+
+```yaml
+action: esphome.hioc_heltec_v2_oneway_set_position_and_tilt
+data:
+  controller_id: patio_blinds
+  position: "50"
+  tilt: "50"
+```
+
+The result event reports only that the command was **queued** and never `verified`, because nothing downstream can show that a device moved:
+
+```yaml
+action: oneway_set_position_and_tilt
+device_id: patio_blinds
+success: true
+verified: false
+message: 1W position and tilt command queued
+```
+
 ## `oneway_set_sequence`
 
 Fields: `controller_id`, `sequence` (a whole number from `0` to `65535`, passed as a string) and `allow_lower` (`"true"` or `"false"`; an empty value counts as `"false"`). Home Assistant requires every field, so pass `allow_lower: "false"` for an ordinary step forward.
@@ -671,4 +696,4 @@ option and the same refusal apply as for [`probe_device`](#probe_device). See
 - [Pairing](../pairing.md) — `scan_paired_devices`, `pair_device` and the Discover & Pair button
 - [Heating and climate](climate.md) — `heating_control`
 - [Using the hub over MQTT](../mqtt.md) — the actions and the events from a system other than Home Assistant
-- [Sending 1W commands](oneway-transmit.md) — the 1W identities that `oneway_set_position`, `oneway_set_tilt`, `oneway_set_sequence` and `oneway_remove_controller` use
+- [Sending 1W commands](oneway-transmit.md) — the 1W identities that `oneway_set_position`, `oneway_set_tilt`, `oneway_set_position_and_tilt`, `oneway_set_sequence` and `oneway_remove_controller` use

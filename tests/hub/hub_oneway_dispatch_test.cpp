@@ -66,8 +66,7 @@ class OneWayDispatch : public ::testing::Test {
   void TearDown() override { esphome::test_preferences::wipe(); }
 
   /// Register the identity (its power class as given) and open its sequence counter.
-  void add_identity(OneWayPowerClass power_class,
-                    DeviceType device_type = DeviceType::VERTICAL_EXTERIOR_AWNING) {
+  void add_identity(OneWayPowerClass power_class, DeviceType device_type = DeviceType::VERTICAL_EXTERIOR_AWNING) {
     OneWayControllerIdentity identity{};
     identity.id = CONTROLLER;
     std::memcpy(identity.node_id, CONTROLLER_NODE, NODE_ID_SIZE);
@@ -162,8 +161,8 @@ TEST_F(OneWayDispatch, ATiltIsBurstFourTimesOnChannelTwoAndLeavesTheHubIdle) {
 
   ASSERT_EQ(radio.get_send_count(), ONEWAY_BURST_REPEATS);
   IoFrame expected{};
-  ASSERT_TRUE(create_1w_execute_tilt(expected, CONTROLLER_NODE, DeviceType::EXTERIOR_VENETIAN_BLIND, 50,
-                                     FIRST_SEQUENCE, key()));
+  ASSERT_TRUE(create_1w_execute_tilt(expected, CONTROLLER_NODE, DeviceType::EXTERIOR_VENETIAN_BLIND, 50, FIRST_SEQUENCE,
+                                     key()));
   expect_burst(0, expected, OneWayPowerClass::LOW_POWER);
   EXPECT_FALSE(hub.busy_);
   EXPECT_TRUE(hub.op_queue_.empty());

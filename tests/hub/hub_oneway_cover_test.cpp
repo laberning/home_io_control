@@ -323,7 +323,6 @@ TEST_F(HubOneWayCover, AnInvertedKindsTimedValueClosesOnTheMirroredWireValueAndS
   EXPECT_EQ(bursts(), 2u);
 }
 
-
 // === Slat tilt (FP3) ===
 
 TEST_F(HubOneWayCover, TiltSupportFollowsTheDeviceTypesTiltFeature) {

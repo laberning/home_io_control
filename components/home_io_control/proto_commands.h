@@ -531,8 +531,8 @@ bool create_1w_execute_tilt(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceT
 /// @return true on success; false if `position > 100`, `tilt_percent > 100`, or HMAC fails.
 bool create_1w_execute_position_and_tilt(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type,
                                          uint8_t position, uint8_t tilt_percent, uint16_t sequence,
-                                         const uint8_t controller_key[AES_KEY_SIZE],
-                                         uint8_t acei = ONEWAY_EXECUTE_ACEI, bool broadcast_all = false);
+                                         const uint8_t controller_key[AES_KEY_SIZE], uint8_t acei = ONEWAY_EXECUTE_ACEI,
+                                         bool broadcast_all = false);
 
 // ============================================================================
 // 1W Enrollment (CMD 0x30 add-controller / CMD 0x39 remove-controller)

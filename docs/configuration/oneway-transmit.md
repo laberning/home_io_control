@@ -705,7 +705,9 @@ in Home Assistant — no extra YAML key is needed:
   wheel frames from a Somfy Situo Variation remote adjust the shown tilt once an absolute tilt has been seen.
   A tilt-only frame on a position-less cover does not flip a closed cover to open.
 - **Automations without a cover entity:** call [`oneway_set_tilt`](actions.md#oneway_set_tilt) with `controller_id`
-  and `tilt` (`"0"` to `"100"`).
+  and `tilt` (`"0"` to `"100"`), or [`oneway_set_position_and_tilt`](actions.md#oneway_set_position_and_tilt) with
+  `controller_id`, `position` (`"0"` open to `"100"` closed), and `tilt` (`"0"` closed to `"100"` open) to move
+  height and slats in one atomic 1W burst.
 
 ## A light for the identity
 

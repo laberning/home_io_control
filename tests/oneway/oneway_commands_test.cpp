@@ -955,8 +955,9 @@ TEST(OneWayCommands, Create1wExecutePositionAndTiltEncodesMainAndFp3Together) {
   EXPECT_EQ(frame.data[6], 0x00);
   EXPECT_EQ(frame.data[7], ONEWAY_EXECUTE_FPI_NONE);
 
-  uint8_t span[9] = {CMD_EXECUTE, ORIGINATOR_USER_REMOTE, ONEWAY_EXECUTE_ACEI, 0x64, 0x00, ONEWAY_EXECUTE_FPI1_FP3,
-                     0x64,        0x00,                   ONEWAY_EXECUTE_FPI_NONE};
+  uint8_t span[9] = {
+      CMD_EXECUTE, ORIGINATOR_USER_REMOTE, ONEWAY_EXECUTE_ACEI, 0x64, 0x00, ONEWAY_EXECUTE_FPI1_FP3, 0x64,
+      0x00,        ONEWAY_EXECUTE_FPI_NONE};
   uint8_t expected_mac[HMAC_SIZE] = {0};
   ASSERT_TRUE(crypto::create_1w_hmac(span, sizeof(span), 0x1234, test::TEST_SYSTEM_KEY, expected_mac));
   EXPECT_EQ(0, memcmp(&frame.data[10], expected_mac, HMAC_SIZE));

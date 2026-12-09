@@ -104,9 +104,8 @@ inline bool is_duplicate_1w_frame(const OneWayDedupState &last, const OneWayDedu
       return false;
     return (incoming.timestamp - last.timestamp) < window_ms;
   }
-  if (incoming.has_intent &&
-      (last.main0 != incoming.main0 || last.main1 != incoming.main1 || last.has_fp3 != incoming.has_fp3 ||
-       (incoming.has_fp3 && last.fp3 != incoming.fp3)))
+  if (incoming.has_intent && (last.main0 != incoming.main0 || last.main1 != incoming.main1 ||
+                              last.has_fp3 != incoming.has_fp3 || (incoming.has_fp3 && last.fp3 != incoming.fp3)))
     return false;
   if (!incoming.has_intent && !same_dst)
     return false;

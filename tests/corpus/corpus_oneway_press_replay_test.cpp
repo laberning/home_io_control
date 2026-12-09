@@ -95,8 +95,7 @@ TEST(CorpusOneWayPress, Situo5VariationCapturesDecodeButtonsAndRelativeWheelTilt
 
   const ReplayResult replay = replay_presses("somfy_situo_5_variation_oneway_tilt_sx1262");
   EXPECT_EQ(replay.command_presses, 7);
-  EXPECT_EQ(replay.command_sequences,
-            (std::vector<uint16_t>{0x3AA1, 0x3AA4, 0x3AA7, 0x3AAE, 0x3AB0, 0x3AB4, 0x3AB6}));
+  EXPECT_EQ(replay.command_sequences, (std::vector<uint16_t>{0x3AA1, 0x3AA4, 0x3AA7, 0x3AAE, 0x3AB0, 0x3AB4, 0x3AB6}));
 
   struct Expected {
     const char *intent;

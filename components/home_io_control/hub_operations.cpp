@@ -1431,7 +1431,8 @@ void IOHomeControlComponent::process_pending_operation_() {
       this->execute_oneway_tilt_(operation.device_id, operation.position, operation.ticket);
       break;
     case PendingOperationType::ONEWAY_POSITION_AND_TILT:
-      this->execute_oneway_position_and_tilt_(operation.device_id, operation.position, operation.tilt, operation.ticket);
+      this->execute_oneway_position_and_tilt_(operation.device_id, operation.position, operation.tilt,
+                                              operation.ticket);
       break;
     case PendingOperationType::ONEWAY_ENROLL:
       this->execute_oneway_enroll_(operation.device_id);
