@@ -144,6 +144,10 @@ static constexpr uint16_t SOFT_PHY_MAX_WIRE_FRAME_BYTES =
 /// constexpr. Plus `UART_PROBE_MAX_BIT_OFFSET - 1` bits: the probe locates the frame start by
 /// sweeping leading alignments, so a recovered frame can begin that many bits into the raw buffer.
 /// 35 + 2 = 37 cells = 370 bits, + 9 slack bits = 379 → 48 raw bytes, exactly the probe length.
+/// Pauses between cells (up to UART_MAX_IDLE_BITS each, radio_soft_phy.h) are not budgeted: on this
+/// frame they have the 5 bits left over, and a frame whose pauses outrun the probe is cut short and
+/// fails its CRC like any truncated frame. The frames seen with pauses have 25 cells at most, which
+/// leaves them 125 bits even at the worst alignment.
 static constexpr uint16_t SOFT_PHY_MAX_WIRE_FRAME_RAW_BYTES =
     ((SOFT_PHY_MAX_WIRE_FRAME_BYTES + FRAME_CRC_SIZE) * UART_CELL_BITS + (UART_PROBE_MAX_BIT_OFFSET - 1) +
      BITS_PER_BYTE - 1) /

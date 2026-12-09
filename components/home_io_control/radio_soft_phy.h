@@ -27,7 +27,8 @@ struct UartProbeResult {
   uint8_t decoded[RADIO_PACKET_BUFFER_SIZE]{};  ///< Full decoded UART stream at the chosen offset.
 };
 
-/// @brief Decode a UART-encoded bitstream from the given bit offset.
+/// @brief Decode a UART-encoded bitstream from the given bit offset, skipping up to
+/// `UART_MAX_IDLE_BITS` idle bits between two cells.
 uint8_t decode_uart_probe(const uint8_t *raw, uint8_t raw_len, uint8_t bit_offset, uint8_t *decoded,
                           uint8_t decoded_max_len);
 
@@ -56,6 +57,19 @@ static constexpr uint8_t UART_CELL_BITS = 10;
 /// `UART_PROBE_MAX_BIT_OFFSET - 1` bits into the raw buffer — buffer-sizing asserts must budget
 /// for that slack on top of the frame's own packed length.
 static constexpr uint8_t UART_PROBE_MAX_BIT_OFFSET = 10;
+
+/// @brief Idle bits decode_uart_probe() skips between two cells before it requires a start bit.
+///
+/// A UART line rests high between characters, and a transmitter that hands its UART the next byte
+/// late leaves it there for a bit time or more. The Atlantic io-homecontrol pilot-wire interface
+/// (ref. 602 251) pauses one or two bit times inside most of its frames, most often right after the
+/// destination address, as received on an SX1262. Read at a fixed 10-bit stride, each such frame was
+/// lost from the pause on — `decoded_len=5` and a "did not parse as a frame" line for a frame whose
+/// CRC is valid. Skipping the idle bits resynchronizes on every start bit, as a hardware UART does.
+/// Two is the longest pause seen and three leaves a bit of margin; acceptance still rests on the frame
+/// checks and the CRC of find_uart_probe(). Pauses lengthen a frame past its packed size, so they come
+/// out of the slack the raw buffers already carry (see SOFT_PHY_MAX_WIRE_FRAME_RAW_BYTES).
+static constexpr uint8_t UART_MAX_IDLE_BITS = 3;
 
 /// @brief Raw on-air bytes needed to carry a whole frame: `frame_len` protocol bytes plus the
 /// two trailing CRC bytes, each UART-packed into a 10-bit cell.

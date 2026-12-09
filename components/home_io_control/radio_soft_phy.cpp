@@ -34,8 +34,9 @@ uint8_t get_bit_msb(const uint8_t *data, uint16_t bit_pos) { return (data[bit_po
 /// Decode a raw UART‑encoded bitstream into bytes.
 /// IO‑Homecontrol uses a UART‑like encoding over the air: each byte is represented
 /// by a 10‑bit sequence (start bit 0, 8 data bits LSB‑first, stop bit 1). This
-/// function slides a window across the raw bitstream and attempts to recover the
-/// original bytes. It stops when the sync pattern (0 followed by 1) is not found.
+/// function walks the raw bitstream cell by cell from `bit_offset` and recovers the
+/// original bytes, skipping up to UART_MAX_IDLE_BITS idle (1) bits between two cells.
+/// It stops at the first cell whose start bit is not 0 or whose stop bit is not 1.
 /// @param raw Raw bytes from the radio buffer.
 /// @param raw_len Number of raw bytes available.
 /// @param bit_offset Initial bit position to start decoding (probe offset).
@@ -53,6 +54,15 @@ uint8_t decode_uart_probe(const uint8_t *raw, uint8_t raw_len, uint8_t bit_offse
   uint8_t decoded_len = 0;
 
   while (bit_pos + 10 <= total_bits && decoded_len < decoded_max_len) {
+    // Between two cells the line idles high, so a transmitter that pauses leaves 1s before the next
+    // start bit (see UART_MAX_IDLE_BITS); skipping them resynchronizes on every start bit. Never
+    // before the first cell: its position is the caller's bit_offset, which find_uart_probe() sweeps.
+    // The strict bound keeps a whole cell in range after each skipped bit.
+    if (decoded_len > 0) {
+      for (uint8_t idle = 0; idle < UART_MAX_IDLE_BITS && bit_pos + 10 < total_bits && get_bit_msb(raw, bit_pos) == 1;
+           idle++)
+        bit_pos++;
+    }
     if (get_bit_msb(raw, bit_pos) != 0 || get_bit_msb(raw, bit_pos + 9) != 1)
       break;
 
