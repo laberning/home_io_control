@@ -538,8 +538,6 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
     // signed tenths of a degree (`80 00 B8` is 18.4), or one whole degree for the hot-water target (`80 41` is 65).
     // The two the appliance measures or aims at now are dropped after repeated misses; the three it is set to are
     // what it last reported and are kept.
-    // \todo The corpus holds the reads of the zone temperature and the hot-water target only; the comfort, eco and
-    // heating target reads rest on the owner's reports in issue #281 until a capture of each is added.
     {.name = "boiler_zone_temperature",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
                                 .offset = 0x018A,
@@ -605,8 +603,6 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
     // The three settings of the boiler that its owner wrote and read back (issue #281), each a row of its own so the
     // entity that writes it shows what the boiler answered: the mode of zone 1 (`80 02` is eco) and the hot-water
     // comfort and eco targets (`80 41` is 65, `80 37` is 55).
-    // \todo No read of 0x002F, 0x0101 or 0x0102 from the hub is in the corpus yet: the form of the mode rests on the
-    // owner's table of the object (two bytes) and the forms of the targets on his reads of both.
     {.name = "boiler_heating_mode",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
                                 .offset = 0x002F,
