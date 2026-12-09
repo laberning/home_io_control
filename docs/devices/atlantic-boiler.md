@@ -16,7 +16,7 @@ SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/2
 | Zone temperature | ✅ Read as 18.4 °C, the entry the room thermostat publishes its ambient temperature into |
 | Heating target | ✅ Read as the target of the period the appliance's schedule is in, 17.0 °C in eco and 20.0 in comfort. While heating is stopped the boiler reports 0.0, which shows as no value |
 | Comfort and eco targets | ✅ Read as 20.0 and 17.0 °C, the two values the installation is set to |
-| Hot-water target | ✅ Read as 65 °C, the value the vendor app reports. `0x0104` is the target in force and refuses a write; the comfort and eco settings behind it are `0x0101` and `0x0102` |
+| Hot-water target | ✅ Read as 65 °C, the value the vendor app reports. `0x0104` is the target in force and refuses a write; the comfort and eco settings behind it are `0x0101` and `0x0102`. While hot water is stopped the boiler reports 0, which shows as no value |
 | Gas consumption counters | ✅ Total, heating and hot-water counters read in whole kWh (`0x0022`, `0x0024`, `0x0026`) with 2.5 s between the two opens |
 | Reading alongside a TaHoma | ✅ The hub waits while the TaHoma or the room thermostat uses the boiler's data transport |
 | Hot-water mode, derogation | ❌ Not offered: entries that decode but are not readings yet |

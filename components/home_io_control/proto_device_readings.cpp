@@ -558,8 +558,9 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
                                 .length = 3,
                                 .codec = ValueCodec::MARKED_TENTHS_S16_BE,
                                 .max_value = 0,
+                                .range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C},
                                 // A boiler reports 0.0 while its heating is stopped: no target, not 0 degrees.
-                                .range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C}},
+                                .none_value = 0.0F},
      .reading = DeviceReading::BOILER_HEATING_TARGET,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
@@ -594,7 +595,9 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
                                 .first = 0,
                                 .length = 2,
                                 .codec = ValueCodec::MARKED_BYTE,
-                                .max_value = 0},
+                                .max_value = 0,
+                                // A boiler reports 0 while its hot water is stopped: no target, not 0 degrees.
+                                .none_value = 0.0F},
      .reading = DeviceReading::BOILER_HOT_WATER_TARGET,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
@@ -891,7 +894,8 @@ std::optional<float> decode_data_object_reading(const DataObjectSource &source, 
     return std::nullopt;
   const std::optional<float> value =
       decode_value(source.codec, data.subspan(source.first, source.length), source.max_value);
-  // A value outside the reading's range is the device's way of saying it has none (a stopped boiler's 0.0 target).
+  if (value && source.none_value && *value == *source.none_value)
+    return NAN;
   if (value && source.range && (!(*value >= source.range->min) || !(*value <= source.range->max)))
     return std::nullopt;
   return value;

@@ -19,6 +19,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 #include <vector>
 
@@ -530,6 +531,44 @@ TEST(HubDeviceReading, ABoilerModeTheHubDoesNotWriteIsLoggedRawOnceWhenItIsRead)
   const std::optional<float> stored = reading_value(*comp.get_device(DEVICE_ID), DeviceReading::BOILER_HEATING_MODE);
   ASSERT_TRUE(stored.has_value());
   EXPECT_FLOAT_EQ(*stored, 5.0F) << "the value is kept, so the select shows it as other";
+  esphome::test_scheduler::clear();
+}
+
+TEST(HubDeviceReading, ABoilerHeatingTargetShowsNoValueAtOnceWhenItsHeatingStops) {
+  esphome::test_clock::ManualClock clock{200000};
+  TestableHubComponent comp;
+  MockRadio radio;
+  comp.radio_ = &radio;
+  comp.initialized_ = true;
+  DeviceConfig cfg;
+  cfg.type = DeviceType::HEAT_PUMP;
+  cfg.subtype = 2;
+  comp.add_device(DEVICE_ID, cfg);
+  const auto read_target = [&comp](uint8_t tenths) {
+    comp.apply_device_reading_answer_(DEVICE_ID, DeviceReading::BOILER_HEATING_TARGET, TransferOutcome::READ,
+                                      {0x80, 0x00, tenths});
+  };
+  const auto target = [&comp] {
+    return reading_value(*comp.get_device(DEVICE_ID), DeviceReading::BOILER_HEATING_TARGET);
+  };
+  const auto changes = [](const test::LogCapture &log) {
+    return std::ranges::count_if(log.lines(), [](const test::LogCapture::Line &line) {
+      return line.level == 'I' && line.text.find("boiler_heating_target") != std::string::npos;
+    });
+  };
+
+  read_target(0xAA);
+  ASSERT_EQ(target(), 17.0F);
+  test::LogCapture log(true);
+  read_target(0x00);
+  read_target(0x00);
+
+  ASSERT_TRUE(target().has_value());
+  EXPECT_TRUE(std::isnan(*target())) << "no target at once, not after three misses";
+  EXPECT_EQ(comp.device_reading_poll_policy_.get_failures(
+                TestableHubComponent::device_reading_key(DEVICE_ID, DeviceReading::BOILER_HEATING_TARGET)),
+            0u);
+  EXPECT_EQ(changes(log), 1) << "the second answer of none is no change";
   esphome::test_scheduler::clear();
 }
 
