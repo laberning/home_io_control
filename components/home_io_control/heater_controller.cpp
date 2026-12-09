@@ -330,7 +330,7 @@ void HeaterController::set_run_length(const std::string &device_id, DeviceReadin
   const HeatingProfile *profile = dev != nullptr ? find_heating_profile(*dev) : nullptr;
   const HeatingPresetEntry *preset = profile != nullptr ? find_run_length_preset(*profile, reading) : nullptr;
   if (preset != nullptr)
-    set_run_length_setting(*dev, preset->wire, minutes);
+    set_run_length_setting(*dev, reading, minutes);
 }
 
 void HeaterController::enable_device_reading(const std::string &device_id, DeviceReading reading) {
@@ -686,7 +686,7 @@ void HeaterController::write_run_length_after_start_(const std::string &device_i
   const HeatingPresetEntry &preset = profile->presets[plan.preset_index];
   if (!preset.run_length)
     return;
-  const std::optional<float> minutes = run_length_setting(*dev, preset.wire);
+  const std::optional<float> minutes = run_length_setting(*dev, *preset.run_length);
   if (!minutes || !timed_run_is_on(*dev, *preset.run_length))
     return;
   // The read-back of the start is what says the run is on; a heater that did not start it is left alone.

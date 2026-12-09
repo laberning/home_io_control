@@ -478,8 +478,9 @@ TEST(RunLengthStart, TheLengthIsKeptOnTheDeviceRecordAndOnlyForAKindThatHasTheRu
   fx.controller.set_run_length("DEF456", DeviceReading::BOOST_DURATION, 30.0F);          // unknown device
 
   ASSERT_EQ(dryer->run_lengths.size(), 1u);
-  EXPECT_EQ(run_length_setting(*dryer, TIMED_BOOST), std::optional<float>(25.0F)) << "a newer value replaces";
-  EXPECT_FALSE(run_length_setting(*dryer, TIMED_DRYING).has_value());
+  EXPECT_EQ(run_length_setting(*dryer, DeviceReading::BOOST_DURATION), std::optional<float>(25.0F))
+      << "a newer value replaces";
+  EXPECT_FALSE(run_length_setting(*dryer, DeviceReading::DRYING_DURATION).has_value());
 }
 
 TEST(RunLengthStart, ARadiatorKeepsNoLength) {

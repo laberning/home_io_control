@@ -644,6 +644,32 @@ std::span<const DeviceReadingRow> device_readings();
 /// @return The row, or nullptr when no row or more than one applies.
 [[nodiscard]] const DeviceReadingRow *device_reading_row(const IoDevice &dev, DeviceReading reading);
 
+/// @brief The length the user set for a kind of timed run.
+/// @param dev The device record.
+/// @param reading The reading the length is written to (RunLengthSetting).
+/// @return The length, or nullopt while none was set.
+[[nodiscard]] inline std::optional<float> run_length_setting(const IoDevice &dev, DeviceReading reading) {
+  for (const RunLengthSetting &setting : dev.run_lengths) {
+    if (setting.slot == static_cast<size_t>(reading))
+      return setting.length;
+  }
+  return std::nullopt;
+}
+
+/// @brief Keep the length the user set for a kind of timed run, replacing an earlier one.
+/// @param[in,out] dev The device record.
+/// @param reading The reading the length is written to (RunLengthSetting).
+/// @param length The length, in the unit of that reading.
+inline void set_run_length_setting(IoDevice &dev, DeviceReading reading, float length) {
+  for (RunLengthSetting &setting : dev.run_lengths) {
+    if (setting.slot == static_cast<size_t>(reading)) {
+      setting.length = length;
+      return;
+    }
+  }
+  dev.run_lengths.push_back({.slot = static_cast<size_t>(reading), .length = length});
+}
+
 /// @brief The current value of a reading for a device, wherever its source keeps it.
 /// @details A derived reading is worked out from other readings; every other kind is the value the device record
 ///          keeps (IoDevice::reading_values). Binary readings are 0 and 1. A value that is NaN is a value (a sensor
