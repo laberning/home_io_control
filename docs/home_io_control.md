@@ -35,3 +35,4 @@ One line per page, so you can find the right one by what you are trying to do. T
 | Grouping entities, composing a 1W slider | [Tips and tricks](tips-and-tricks.md) |
 | How the component is built | [Architecture overview](architecture_overview.md) |
 | Reporting a device, sending a pull request | [Contributing](contributing.md) · [Development setup](development-setup.md) |
+| Checking a radio change on real boards | [Hardware verification](hardware-verification.md) |

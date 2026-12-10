@@ -92,5 +92,6 @@ How the component is put together, how to report a device, and how to build the 
 - [Architecture overview](architecture_overview.md)
 - [Contributing](contributing.md)
 - [Development setup](development-setup.md)
+- [Hardware verification](hardware-verification.md)
 - [Documentation map](home_io_control.md)
 <!-- /doxygen-subpages -->

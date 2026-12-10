@@ -14,6 +14,8 @@ your testing results are valuable even when the outcome is "does not work yet".
   when vendor documentation is incomplete or wrong.
 - Report negative results too. A failed setup is still useful when it includes the board model,
   radio chip, wiring or pinout, YAML config, and logs.
+- Changed a radio driver or a board package? [Hardware verification](hardware-verification.md) lists the
+  checks to run on a real board for each chip and the bridge, and what to put in the pull request.
 - If a device only partly works, include what does work and what does not. For example: pairing
   succeeds but status never updates, or open and close work but stop does not.
 
@@ -370,6 +372,7 @@ before implementation.
 ## See also
 
 - [Development setup](development-setup.md) — the toolchain, test targets and flash commands
+- [Hardware verification](hardware-verification.md) — the bench checks per chip and for the bridge
 - [Supported devices](supported-devices.md) — the matrix your device report feeds
 - [Architecture overview](architecture_overview.md) — how the component is put together, and the
   decision records behind it

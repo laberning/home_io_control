@@ -208,7 +208,7 @@ hub. Pressing it:
 - **Flashes immediately** if the target is a known-good, strictly newer version.
 
 Once a flash starts, the chip is erased and rewritten, with progress logged periodically
-(`Flashing LR1121: 1630/16304 words (10%)`) on both the serial console and the API connection — on
+(`LR1121 firmware update: flashing 1630/16304 words (10%)`) on both the serial console and the API connection — on
 a `1.3` image this takes a few seconds total. The ESP32 reboots on its own once the sequence
 finishes, including after a failure. **A failed erase or write is recoverable**: press the button
 again after the reboot to retry.
