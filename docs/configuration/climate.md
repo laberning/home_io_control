@@ -55,6 +55,9 @@ The keys every entity platform shares (`name`, `io_device_id`, `io_device_type`,
   except on a Sauter Hekla and a Thermor EMOTION 3 H. Accepted on the same kinds and on
   `io_model: towel_dryer`, where it shows the dryer's own presence sensor (experimental). See the sections
   "Occupancy detection" and "Presence sensor of a towel dryer" below.
+- `humidity`, `room_temperature`, `light_level` (Optional): Sensors for the relative humidity in percent, the
+  temperature in degrees and the light level of the room that a towel dryer's room sensors measure. Experimental.
+  Accepted on `io_model: towel_dryer` only. See the section "Room sensors of a towel dryer" below.
 - `energy` (Optional): A sensor with the energy the heater has used, in kWh, for the energy dashboard.
   Confirmed on a Sauter Tahual, Hekla and Alutu, experimental on other heaters. Accepted on a radiator,
   `io_model: towel_dryer` or `io_model: heater_with_light` only. See the section "Energy sensor" below.
@@ -155,7 +158,7 @@ at a later poll:
 | Heater kind | One poll reads | The first poll also reads |
 |---|---|---|
 | Radiator with a setpoint | Five registers: room temperature, setpoint, mode, regulator state, window sensor. While its program runs, also the temperature in force. Then the open-window-detection setting, and with `io_model: heater_with_light` the light's state and brightness; a read of these that gets no answer leaves the entity as it was and is asked again at the next poll. With an `occupancy_detection:`, `occupancy:` or `energy:` block, one more register each, read after these on the same terms. With `sync_clock: true`, at most once an hour, the clock register (see [Setting the clock of a heater](#setting-the-clock-of-a-heater)) | The maximum setpoint, and for the declaration check the model name and the towel dryer's mode register |
-| Towel dryer | Five registers: room temperature, setpoint, mode, temporary state, working rate. While its program runs with no boost or drying, also the temperature in force. Then one status read, which names the level the dryer applies, in every mode and whether or not a `heating_level:` sensor is configured. With a `central_heating_mode:`, `occupancy:`, `energy:`, `boost_duration:` or `drying_duration:` sensor, or a `boost_duration_setting:` or `drying_duration_setting:` number, one more register each (the sensor and the number of one duration share it), or a `weather_min_temperature:`, `weather_max_temperature:` or `weather_condition:` entity, one more register each, read before the status read; with `remaining_time:`, one more register while a boost or drying run is on. With `sync_clock: true`, at most once an hour, the clock register (see [Setting the clock of a heater](#setting-the-clock-of-a-heater)) | The maximum setpoint and the model name |
+| Towel dryer | Five registers: room temperature, setpoint, mode, temporary state, working rate. While its program runs with no boost or drying, also the temperature in force. Then one status read, which names the level the dryer applies, in every mode and whether or not a `heating_level:` sensor is configured. With a `central_heating_mode:`, `occupancy:`, `energy:`, `boost_duration:` or `drying_duration:` sensor, or a `boost_duration_setting:` or `drying_duration_setting:` number, one more register each (the sensor and the number of one duration share it), or a `weather_min_temperature:`, `weather_max_temperature:` or `weather_condition:` entity, one more register each, and with any of `humidity:`, `room_temperature:` and `light_level:` one register for all three, read before the status read; with `remaining_time:`, one more register while a boost or drying run is on. With `sync_clock: true`, at most once an hour, the clock register (see [Setting the clock of a heater](#setting-the-clock-of-a-heater)) | The maximum setpoint and the model name |
 | Plain electrical heater | One status read | |
 | Pilot-wire interface | Nothing: the hub sends it commands only, and `status_poll_interval` has no effect | |
 | Thermostat, heat pump | One status read | |
@@ -207,6 +210,7 @@ generated as for the other platforms.
 | `Heating level` text sensor | An entry with a `heating_level:` block, on a plain electrical heater or a towel dryer | See the section "Heating level sensor" below |
 | Central heating mode binary sensor | An entry with a `central_heating_mode:` block | Experimental. See the section "Central-heating mode sensor" below |
 | `Occupancy detection` switch, `Occupancy` binary sensor | An entry with an `occupancy_detection:` or `occupancy:` block | See the sections "Occupancy detection" and "Presence sensor of a towel dryer" below |
+| Humidity, room temperature and light level sensors | An entry with a `humidity:`, `room_temperature:` or `light_level:` block | Experimental. See the section "Room sensors of a towel dryer" below |
 | Energy sensor | An entry with an `energy:` block | See the section "Energy sensor" below |
 | Remaining time, boost duration and drying duration sensors | An entry with a `remaining_time:`, `boost_duration:` or `drying_duration:` block | Experimental. See the section "Boost and drying times" below |
 | Boost duration and drying duration numbers | An entry with a `boost_duration_setting:` or `drying_duration_setting:` block | Confirmed on an Atlantic ADELIS 2 M, experimental on every other towel dryer. See the section "Setting the durations" below |
@@ -412,6 +416,51 @@ climate:
 > [!NOTE]
 > Experimental. The register's meaning rests on the reports in issue #263, which read it in an empty room. A read of
 > `1` while someone is in the room is not reported yet. Please report your dryer's result.
+
+## Room sensors of a towel dryer
+
+Some towel dryers measure the bathroom they hang in: the relative humidity, the temperature and the light level. The
+`humidity:`, `room_temperature:` and `light_level:` blocks of a towel dryer show those three values as sensors, which
+can start a fan when the air is humid or switch a light. A Thermor Symphonik reports them about every ten minutes
+([issue #263](https://github.com/laberning/home_io_control/issues/263)).
+
+```yaml
+climate:
+  - platform: home_io_control
+    name: "Bathroom towel dryer"
+    io_device_id: "5E6F71"
+    io_device_type: "electrical_heater"
+    io_subtype: 1
+    io_model: towel_dryer
+    status_poll_interval: 60s
+    humidity:
+      name: "Bathroom humidity"
+    room_temperature:
+      name: "Bathroom temperature"
+    light_level:
+      name: "Bathroom light level"
+```
+
+- **The sensors** show register `0x0140` after every poll of the dryer. The three blocks are independent, and one read
+  of the register feeds all of them, so declaring three costs no more than declaring one.
+- **The temperature is the room sensor's**, a reading of its own next to the current temperature on the card, which
+  comes from another register; the two can differ.
+- **The light level has no unit.** The dryer reports a count on its own scale, which fell from 10 to 0 over the hour
+  reported in issue #263; it is not known to be lux, so the sensor shows the number as it is.
+- **A change can show within seconds.** A Symphonik writes the register to its controller about every ten minutes and
+  whenever someone comes or goes. When the hub has that controller's node id, it reads the dryer at once, as for any
+  register a heater reports (see [Polling and read-back](#polling-and-read-back)); otherwise a change shows at the
+  next poll. The value in the report is never shown: only the read decides.
+- **A dryer without the sensors** answers the read with empty bytes, with the answer to the read before it or, like a
+  Thermor Allure 3 G, with a light level of 0, a humidity of 100.0 % and a temperature of 0
+  ([issue #285](https://github.com/laberning/home_io_control/issues/285)). No room gives these together, so all three
+  sensors stay without a state, the hub logs that once and stops asking until the next boot. See
+  [Readings that repeat the previous answer](#readings-that-repeat-the-previous-answer).
+
+> [!NOTE]
+> Experimental. How the register's seven bytes map onto the three values is read from the reports in issue #263 and
+> fits them: the values move as a room does, but they have not been compared with a hygrometer and a thermometer next
+> to a dryer. Compare them with yours and please report the result.
 
 ## Energy sensor
 

@@ -645,6 +645,18 @@ TEST(DeviceTypesTable, TheDryersPresenceSensorIsOnTheTowelDryerOnlyAndItsOccupan
   });
 }
 
+TEST(DeviceTypesTable, TheRoomSensorsAreOnTheTowelDryerOnly) {
+  const auto room_sensors = [](DeviceType type, uint8_t subtype, DeviceModel model) {
+    return has_feature(device_features(type, subtype, model), device_feature::ROOM_SENSORS);
+  };
+  EXPECT_TRUE(room_sensors(DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::TOWEL_DRYER));
+  EXPECT_FALSE(room_sensors(DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::NONE)) << "a radiator";
+  EXPECT_FALSE(room_sensors(DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::HEATER_WITH_LIGHT));
+  EXPECT_FALSE(room_sensors(DeviceType::ELECTRICAL_HEATER, 0, DeviceModel::PILOT_WIRE_INTERFACE));
+  EXPECT_FALSE(room_sensors(DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::NONE));
+  EXPECT_FALSE(room_sensors(DeviceType::ROLLER_SHUTTER, 0, DeviceModel::NONE));
+}
+
 TEST(DeviceTypesTable, TheEnergyMeterIsOnTheRadiatorTheTowelDryerAndTheHeaterWithLightOnly) {
   const auto energy_meter = [](DeviceType type, uint8_t subtype, DeviceModel model) {
     return has_feature(device_features(type, subtype, model), device_feature::ENERGY_METER);

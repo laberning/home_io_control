@@ -1288,7 +1288,8 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
     on a radiator, a towel dryer and a heater with a light (ENERGY_METER); `remaining_time:`, `boost_duration:` and
     `drying_duration:` pass on a towel dryer only (RUN_TIMERS), and so do the numbers that write them
     (`boost_duration_setting:`, `drying_duration_setting:`); `weather_condition:`, `weather_min_temperature:` and
-    `weather_max_temperature:` pass on a towel dryer only (WEATHER_DISPLAY). Each is refused
+    `weather_max_temperature:` pass on a towel dryer only (WEATHER_DISPLAY), and so do `humidity:`,
+    `room_temperature:` and `light_level:` (ROOM_SENSORS). Each is refused
     on every other heater kind, another device and an entry with no declared type, with a message naming the
     kind to declare; an entry without the keys is untouched."""
     import esphome.config_validation as cv
@@ -1320,6 +1321,9 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
         "weather_condition": (dryer,),
         "weather_min_temperature": (dryer,),
         "weather_max_temperature": (dryer,),
+        "humidity": (dryer,),
+        "room_temperature": (dryer,),
+        "light_level": (dryer,),
         "heating_level": (plain, dryer),
     }
     refused = {
@@ -1335,6 +1339,9 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
         "weather_condition": (radiator, with_light, plain, pilot_wire, pump, {}),
         "weather_min_temperature": (radiator, with_light, plain, pilot_wire, pump, {}),
         "weather_max_temperature": (radiator, with_light, plain, pilot_wire, pump, {}),
+        "humidity": (radiator, with_light, plain, pilot_wire, pump, {}),
+        "room_temperature": (radiator, with_light, plain, pilot_wire, pump, {}),
+        "light_level": (radiator, with_light, plain, pilot_wire, pump, {}),
         "heating_level": (radiator, with_light, pilot_wire, pump, {}),
     }
     hint = {
@@ -1350,6 +1357,9 @@ def reading_keys_are_accepted_only_on_a_kind_with_their_capability():
         "weather_condition": "io_model: towel_dryer",
         "weather_min_temperature": "io_model: towel_dryer",
         "weather_max_temperature": "io_model: towel_dryer",
+        "humidity": "io_model: towel_dryer",
+        "room_temperature": "io_model: towel_dryer",
+        "light_level": "io_model: towel_dryer",
         # A radiator, a heater with a light and a pilot-wire interface are told to drop the key; the others what to
         # declare.
         "heating_level": "heating_level",
@@ -1669,6 +1679,9 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "remaining_time",
         "boost_duration",
         "drying_duration",
+        "humidity",
+        "room_temperature",
+        "light_level",
         "heating_level",
         "heat_pump_running",
         "electric_backup_running",

@@ -38,6 +38,15 @@ constexpr DeviceRegister RUN_REMAINING_REGISTERS[] = {DeviceRegister::BOOST_REMA
 constexpr RegisterPart DURATION_LIMIT_PART{
     .first = 1, .length = 1, .codec = ValueCodec::BOUNDED_BYTE, .max_value = VALUE_BYTE_MAX};
 
+/// The three values of a towel dryer's room sensors, slices of DeviceRegister::ROOM_SENSORS. A 16-bit word has no
+/// bound of its own, so the light level reads up to the word's top.
+constexpr RegisterPart ROOM_LIGHT_PART{
+    .first = HEATING_ROOM_SENSORS_LIGHT_INDEX, .length = 2, .codec = ValueCodec::BOUNDED_U16, .max_value = UINT16_MAX};
+constexpr RegisterPart ROOM_HUMIDITY_PART{
+    .first = HEATING_ROOM_SENSORS_HUMIDITY_INDEX, .length = 2, .codec = ValueCodec::TENTHS_U16};
+constexpr RegisterPart ROOM_TEMPERATURE_PART{
+    .first = HEATING_ROOM_SENSORS_TEMPERATURE_INDEX, .length = 2, .codec = ValueCodec::TENTHS_S16_LE};
+
 /// Low byte of a 16-bit main parameter.
 constexpr uint16_t STATUS_VALUE_LOW_BYTE_MASK = 0xFF;
 
@@ -158,6 +167,23 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::ROOM_OCCUPANCY,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::ROOM_OCCUPANCY},
+    // A towel dryer's room sensors (issues #263 and #285): three slices of one register, so one read feeds them
+    // all. A dryer without the sensors answers a pattern that the register refuses as a whole.
+    {.name = "room_humidity",
+     .source = RegisterSource{.fn = DeviceRegister::ROOM_SENSORS, .part = ROOM_HUMIDITY_PART},
+     .reading = DeviceReading::ROOM_HUMIDITY,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::ROOM_SENSORS},
+    {.name = "room_sensor_temperature",
+     .source = RegisterSource{.fn = DeviceRegister::ROOM_SENSORS, .part = ROOM_TEMPERATURE_PART},
+     .reading = DeviceReading::ROOM_SENSOR_TEMPERATURE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::ROOM_SENSORS},
+    {.name = "room_light_level",
+     .source = RegisterSource{.fn = DeviceRegister::ROOM_SENSORS, .part = ROOM_LIGHT_PART},
+     .reading = DeviceReading::ROOM_LIGHT_LEVEL,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::ROOM_SENSORS},
     // A towel dryer's weather display (issue #285): the icon and the forecast minimum and maximum. Each is written on
     // its own through its row and read back as the dryer holds it; the icon is named, a code of either half of a pair
     // reads as the pair's name.
@@ -1574,6 +1600,9 @@ ScopedReadingTable::ScopedReadingTable(std::span<const DeviceReadingRow> rows) :
 ScopedReadingTable::~ScopedReadingTable() { active_table = previous_; }
 
 bool store_register_reply(IoDevice &dev, DeviceRegister fn, std::span<const uint8_t> value_bytes) {
+  // A device that has the register's name but none of its values answers a pattern, which gives every reading no value.
+  if (register_reply_is_no_value(fn, value_bytes))
+    return false;
   bool stored = false;
   for_each_register_reading(fn, [&](const DeviceReadingRow &row, const RegisterSource &source) {
     if (const std::optional<float> value = decode_register_source(source, value_bytes)) {

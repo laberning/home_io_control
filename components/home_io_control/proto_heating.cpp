@@ -52,6 +52,20 @@ bool refuses_unwritable_mode(float value) {
 ///          stays read; only the codes of the icon table are ever written.
 bool refuses_code_without_icon(float value) { return value > HEATING_WEATHER_CONDITION_MAX; }
 
+/// @brief The answer of a towel dryer that has no room sensors (a Thermor Allure 3 G, issue #285): a light level of 0,
+///        a humidity of 100.0 % and a temperature of 0, which no room gives together.
+/// @details The presence byte is not part of the rule: ROOM_OCCUPANCY is the source of presence.
+bool is_answer_without_room_sensors(std::span<const uint8_t> value_bytes) {
+  if (value_bytes.size() != HEATING_ROOM_SENSORS_SIZE)
+    return false;
+  const auto word = [&value_bytes](uint8_t index) {
+    return static_cast<uint16_t>(value_bytes[index] | (value_bytes[index + 1] << BITS_PER_BYTE));
+  };
+  return word(HEATING_ROOM_SENSORS_LIGHT_INDEX) == 0 &&
+         word(HEATING_ROOM_SENSORS_HUMIDITY_INDEX) == HEATING_ROOM_SENSORS_ABSENT_HUMIDITY_RAW &&
+         word(HEATING_ROOM_SENSORS_TEMPERATURE_INDEX) == 0;
+}
+
 constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
     {.name = "paired_devices",
      .fn = DeviceRegister::PAIRED_DEVICES,
@@ -181,6 +195,14 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      ValueCodec::FIRST_BYTE_OF_PAIR},
     // A towel dryer's presence sensor (issue #263): two bytes, the state then a byte that has only read 0.
     {"room_occupancy", DeviceRegister::ROOM_OCCUPANCY, 0x3F, HeatingAccess::READ_ONLY, ValueCodec::FLAG_FIRST_OF_PAIR},
+    // A towel dryer's room sensors (issues #263 and #285): light, humidity and temperature in seven bytes. Typed by the
+    // readings that are slices of it (proto_device_readings.h), not as one value.
+    {.name = "room_sensors",
+     .fn = DeviceRegister::ROOM_SENSORS,
+     .register_low = 0x40,
+     .access = HeatingAccess::READ_ONLY,
+     .codec = ValueCodec::NONE,
+     .no_value_reply = is_answer_without_room_sensors},
     // A towel dryer's weather display (issue #285): the icon code, then the forecast minimum and maximum as signed
     // bytes in whole degrees. Written one at a time, each acknowledged and read back as written.
     {.name = "weather_condition",
@@ -561,6 +583,11 @@ std::optional<std::span<const uint8_t>> register_reply_value(const IoFrame &repl
 std::optional<float> decode_register_value(DeviceRegister fn, std::span<const uint8_t> value_bytes) {
   const DeviceRegisterRow *d = descriptor_for(fn);
   return d != nullptr ? decode_value(form_of(*d), value_bytes) : std::nullopt;
+}
+
+bool register_reply_is_no_value(DeviceRegister fn, std::span<const uint8_t> value_bytes) {
+  const DeviceRegisterRow *d = descriptor_for(fn);
+  return d != nullptr && d->no_value_reply != nullptr && d->no_value_reply(value_bytes);
 }
 
 bool decode_heating_reply(const IoFrame &reply, DeviceRegister fn, float &value) {

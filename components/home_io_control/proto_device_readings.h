@@ -74,31 +74,35 @@ namespace home_io_control {
 /// @brief One named reading. Adding one is an enumerator before COUNT, its row in the table and its entry in the
 /// codegen mirror.
 enum class DeviceReading : uint8_t {
-  CENTRAL_HEATING_MODE,   ///< 1 while a mixed towel dryer runs on central heating (its element stays off); read
-                          ///< only, set on the dryer's panel.
-  OCCUPANCY_DETECTION,    ///< The heater's occupancy detection setting; a writable setting.
-  OCCUPANCY,              ///< Someone detected in the room.
-  ROOM_OCCUPANCY,         ///< A towel dryer's presence sensor sees someone in the room.
-  OPEN_WINDOW_DETECTION,  ///< The heater's open-window detection setting; a writable setting.
-  ENERGY_TOTAL,           ///< The energy the heater has counted, whole kWh.
-  BOOST_DURATION,         ///< The boost duration set on a towel dryer, minutes.
-  DRYING_DURATION,        ///< The duration of the last drying run a towel dryer started, minutes.
-  BOOST_DURATION_LIMIT,   ///< The maximum a towel dryer reports with its boost duration, minutes; a write above it is
-                          ///< refused.
-  DRYING_DURATION_LIMIT,  ///< The maximum a towel dryer reports with its drying duration, minutes; a write above it
-                          ///< is refused.
-  BOOST_REMAINING,        ///< Minutes left of a running boost; read only while a boost runs.
-  DRYING_REMAINING,       ///< Minutes left of a running drying run; read only while it runs.
-  REMAINING_TIME,         ///< Minutes left of whichever run is active, 0 with none (derived).
-  ROOM_TEMPERATURE,       ///< The room temperature the heater measures, degrees; NaN on a sensor fault.
-  SETPOINT,               ///< The comfort setpoint the heater holds, degrees.
-  MAX_SETPOINT,           ///< The highest setpoint the heater accepts, degrees.
-  MODE,                   ///< The heater's operating mode (HeatingMode).
-  REGULATOR_STATE,        ///< The regulator's state (HeatingRegulatorState).
-  WINDOW_OPEN,            ///< The heater's window sensor, 1 open and 0 closed.
-  TOWEL_MODE,             ///< A towel dryer's mode (TowelDryerMode).
-  TEMPORARY_STATE,        ///< A towel dryer's temporary state, the timed run it is in (HeatingTemporaryState).
-  WORKING_RATE,           ///< The share of the time the element heats, 0-100 %.
+  CENTRAL_HEATING_MODE,     ///< 1 while a mixed towel dryer runs on central heating (its element stays off); read
+                            ///< only, set on the dryer's panel.
+  OCCUPANCY_DETECTION,      ///< The heater's occupancy detection setting; a writable setting.
+  OCCUPANCY,                ///< Someone detected in the room.
+  ROOM_OCCUPANCY,           ///< A towel dryer's presence sensor sees someone in the room.
+  ROOM_HUMIDITY,            ///< The relative humidity a towel dryer's room sensor measures, percent.
+  ROOM_SENSOR_TEMPERATURE,  ///< The temperature a towel dryer's room sensor measures, degrees; not the heater's own
+                            ///< ROOM_TEMPERATURE.
+  ROOM_LIGHT_LEVEL,         ///< The light level a towel dryer's room sensor measures, on the dryer's own scale.
+  OPEN_WINDOW_DETECTION,    ///< The heater's open-window detection setting; a writable setting.
+  ENERGY_TOTAL,             ///< The energy the heater has counted, whole kWh.
+  BOOST_DURATION,           ///< The boost duration set on a towel dryer, minutes.
+  DRYING_DURATION,          ///< The duration of the last drying run a towel dryer started, minutes.
+  BOOST_DURATION_LIMIT,     ///< The maximum a towel dryer reports with its boost duration, minutes; a write above it is
+                            ///< refused.
+  DRYING_DURATION_LIMIT,    ///< The maximum a towel dryer reports with its drying duration, minutes; a write above it
+                            ///< is refused.
+  BOOST_REMAINING,          ///< Minutes left of a running boost; read only while a boost runs.
+  DRYING_REMAINING,         ///< Minutes left of a running drying run; read only while it runs.
+  REMAINING_TIME,           ///< Minutes left of whichever run is active, 0 with none (derived).
+  ROOM_TEMPERATURE,         ///< The room temperature the heater measures, degrees; NaN on a sensor fault.
+  SETPOINT,                 ///< The comfort setpoint the heater holds, degrees.
+  MAX_SETPOINT,             ///< The highest setpoint the heater accepts, degrees.
+  MODE,                     ///< The heater's operating mode (HeatingMode).
+  REGULATOR_STATE,          ///< The regulator's state (HeatingRegulatorState).
+  WINDOW_OPEN,              ///< The heater's window sensor, 1 open and 0 closed.
+  TOWEL_MODE,               ///< A towel dryer's mode (TowelDryerMode).
+  TEMPORARY_STATE,          ///< A towel dryer's temporary state, the timed run it is in (HeatingTemporaryState).
+  WORKING_RATE,             ///< The share of the time the element heats, 0-100 %.
   TOWEL_TEMPERATURE_IN_FORCE,  ///< The temperature a towel dryer holds right now, degrees.
   TEMPERATURE_IN_FORCE,        ///< The temperature a radiator holds right now, degrees.
   DEROGATED_SETPOINT,          ///< A heater's temporary override of its programme, degrees; 0 while none is active.
@@ -910,7 +914,8 @@ void ask_reading(IoDevice &dev, DeviceReading reading);
 /// @brief Keep what a device answered for a register, in every reading that is the register or a part of it.
 /// @details Each reading decodes the value bytes by its part's codec, or by the register's codec without a part, and
 ///          keeps the result. A reading whose bytes the reply does not carry (a cut-off value, a byte the codec
-///          refuses) keeps what it held.
+///          refuses) keeps what it held. A reply that the register's row calls no value as a whole
+///          (register_reply_is_no_value(), a towel dryer without room sensors) is kept by no reading.
 /// @param dev The device record.
 /// @param fn The register.
 /// @param value_bytes The value bytes of the reply (register_reply_value()).

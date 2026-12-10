@@ -112,6 +112,12 @@ climate:
       name: "Towel Dryer Weather Maximum"
     occupancy:
       name: "Towel Dryer Occupancy"
+    humidity:
+      name: "Towel Dryer Humidity"
+    room_temperature:
+      name: "Towel Dryer Room Temperature"
+    light_level:
+      name: "Towel Dryer Light Level"
   # A heater with a night light: the radiator plus a dimmable light companion.
   - platform: home_io_control
     name: "Hekla"

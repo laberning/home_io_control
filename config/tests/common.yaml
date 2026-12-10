@@ -285,6 +285,13 @@ climate:
       name: "Test Towel Dryer Weather Maximum"
     weather_condition:
       name: "Test Towel Dryer Weather Icon"
+    # The room sensors of a dryer that has them (experimental): the three values are one register, read once per poll.
+    humidity:
+      name: "Test Towel Dryer Humidity"
+    room_temperature:
+      name: "Test Towel Dryer Room Temperature"
+    light_level:
+      name: "Test Towel Dryer Light Level"
     # The hub sets the dryer's clock from the time source above (experimental; a dryer that does not answer a read of
     # the clock register is left alone).
     sync_clock: true

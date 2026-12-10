@@ -93,6 +93,13 @@ enum class DeviceFeature : uint8_t {
   /// \todo Experimental: a read of `01` by the hub while someone is in the room has not been reported yet (issue
   ///       #263); a dryer without the sensor shows no state, since it answers empty or with the previous reply.
   ROOM_OCCUPANCY,
+  /// A towel dryer whose room sensors report the light level, the relative humidity and the temperature of the room in
+  /// register 0x0140 (proto_heating.h, DeviceRegister::ROOM_SENSORS). Gates the climate entry's `light_level:`,
+  /// `humidity:` and `room_temperature:` sensors, opt-in on every towel dryer.
+  /// \todo Experimental: the layout of the three values is read from a Thermor Symphonik's reports (issue #263) and
+  ///       not yet checked against a hygrometer and a thermometer; a dryer without the sensors answers a fixed
+  ///       pattern (a Thermor Allure 3 G, issue #285) or empty, and shows no state.
+  ROOM_SENSORS,
   /// A towel dryer with a weather display: registers 0x0149, 0x0150 and 0x0151 hold the icon and the forecast minimum
   /// and maximum it shows (proto_heating.h, DeviceRegister::WEATHER_CONDITION, WEATHER_MIN_TEMPERATURE and
   /// WEATHER_MAX_TEMPERATURE). Gates the climate entry's `weather_condition:`, `weather_min_temperature:` and

@@ -66,6 +66,8 @@ enum class ValueCodec : uint8_t {
                          ///< it is never encoded.
   MARKED_BINARY,         ///< Two bytes: a value marker, then 0 or 1 (an on/off entry of a data object, `80 01` = on).
                          ///< Any other marker or byte is the no-value pattern. Read only: it is never encoded.
+  TENTHS_S16_LE,         ///< Signed 16-bit little-endian tenths of a unit (a room temperature in degrees, `DD 00` =
+                         ///< 22.1). Every word is a value. Read only: it is never encoded.
 };
 
 /// @brief The leading byte of a MARKED_U16_BE, MARKED_TENTHS_S16_BE, MARKED_BYTE or MARKED_BINARY value that carries a

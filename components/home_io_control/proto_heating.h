@@ -222,6 +222,17 @@ enum class DeviceRegister : uint8_t {
                            ///< absence (the flag reads 0 back).
   DHW_AWAY_FLAG,           ///< Family 0x00, register 0x53, read/write: a Sauter Guelma's absence, 0 or 1, written
                            ///< and read as the boost flag is.
+  /// Register 0x0140, read-only: what a towel dryer's room sensors measure. Seven bytes (HEATING_ROOM_SENSORS_SIZE): a
+  /// presence byte that the hub does not read (ROOM_OCCUPANCY is the one source of presence), then the light level as
+  /// an unsigned 16-bit word, the relative humidity in tenths of a percent as an unsigned 16-bit word and the
+  /// temperature in tenths of a degree as a signed 16-bit word, all little-endian. A Thermor Symphonik pushes it about
+  /// every ten minutes and when someone comes or goes, for example `00 0A 00 79 01 DD 00` (issue #263); a Thermor
+  /// Allure 3 G answers a read with `00 00 00 E8 03 00 00` (issue #285), which no room gives and is read as a dryer
+  /// without the sensors (register_reply_is_no_value()). No typed value of its own: each of the three is a reading
+  /// that is a slice of it.
+  /// \todo Experimental: the layout of the three values is not yet checked against a hygrometer and a thermometer
+  ///       next to a dryer that has the sensors (issue #263).
+  ROOM_SENSORS,
   /// Register 0x0149, read/write: the weather icon of a towel dryer's display, one byte, 1-20 (ten icons, two codes
   /// each) and 0 for none (WeatherIcon). A Thermor Allure 3 G shows the icon its vendor bridge writes there and reads
   /// it back (issue #285, corpus `thermor_allure_exchange_weather_forecast_write` and
@@ -358,6 +369,21 @@ constexpr float HEATING_WEATHER_TEMPERATURE_MAX_C = VALUE_SIGNED_BYTE_MAX;
 /// the highest a write may carry: ten icons with two codes each, 1 to 20 (issue #285).
 constexpr uint8_t HEATING_WEATHER_CONDITION_MAX = 20;
 
+/// @name The layout of DeviceRegister::ROOM_SENSORS
+/// @{
+/// @brief Number of value bytes of the register.
+constexpr size_t HEATING_ROOM_SENSORS_SIZE = 7;
+/// @brief Index of the light level, an unsigned 16-bit little-endian word of the dryer's own scale.
+constexpr uint8_t HEATING_ROOM_SENSORS_LIGHT_INDEX = 1;
+/// @brief Index of the relative humidity, an unsigned 16-bit little-endian word in tenths of a percent.
+constexpr uint8_t HEATING_ROOM_SENSORS_HUMIDITY_INDEX = 3;
+/// @brief Index of the temperature, a signed 16-bit little-endian word in tenths of a degree.
+constexpr uint8_t HEATING_ROOM_SENSORS_TEMPERATURE_INDEX = 5;
+/// @brief The humidity word, in tenths of a percent, that a dryer without the sensors answers: 100.0 %. It comes with
+/// a light level and a temperature of 0 (issue #285).
+constexpr uint16_t HEATING_ROOM_SENSORS_ABSENT_HUMIDITY_RAW = 1000;
+/// @}
+
 /// @brief Highest brightness percentage of a Home Assistant light.
 constexpr uint8_t HEATING_NIGHT_LIGHT_PERCENT_MAX = 100;
 
@@ -414,6 +440,11 @@ enum class HeatingAccess : uint8_t {
   READ_WRITE,  ///< Reads and writes.
 };
 
+/// @brief A register's judgement of a reply it can read: whether the bytes are the answer of a device that has the
+/// register's name but none of its sensors.
+/// @return true for such an answer, which gives no value to any reading of the register.
+using HeatingNoValueReply = bool (*)(std::span<const uint8_t> value_bytes);
+
 /// @brief A register's refusal of values its range holds but this component never writes.
 /// @return true for a value the register refuses; false for one the codec alone must judge.
 using HeatingValueRefusal = bool (*)(float value);
@@ -445,6 +476,9 @@ struct DeviceRegisterRow {
   /// Tenths registers and the duration registers: the values a write may carry.
   std::optional<ValueRange> write_range{};
   HeatingValueRefusal refuses{nullptr};  ///< A value the register refuses although the codec holds it.
+  /// A reply that has the register's length and is still no value: a dryer that has no sensors answers the register
+  /// with a fixed pattern. Judged on the whole reply, before any reading takes its slice.
+  HeatingNoValueReply no_value_reply{nullptr};
   /// The `heating_control` action offers this function (see heating_action_function_name()). The label names the value
   /// in the action's messages ("temperature", "mode"); "" for a function that takes no value (a read). nullptr: not a
   /// function of the action.
@@ -624,6 +658,13 @@ std::optional<std::span<const uint8_t>> register_reply_value(const IoFrame &repl
 /// @return The value in natural units (see decode_heating_reply()), or nullopt for a register with no typed value
 ///         (codec NONE), a truncated or out-of-range value or an out-of-range function.
 std::optional<float> decode_register_value(DeviceRegister fn, std::span<const uint8_t> value_bytes);
+
+/// @brief Is a register's reply the answer of a device that has none of the register's values?
+/// @param fn Register.
+/// @param value_bytes The value bytes of a reply, starting at the first one (register_reply_value()).
+/// @return true when the register's row names a pattern (DeviceRegisterRow::no_value_reply) and the bytes are it; false
+///         for any other register or reply.
+bool register_reply_is_no_value(DeviceRegister fn, std::span<const uint8_t> value_bytes);
 
 /// @brief Decode the value a heater answered a register read or write with.
 ///

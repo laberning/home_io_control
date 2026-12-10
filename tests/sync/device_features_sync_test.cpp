@@ -59,6 +59,7 @@ const std::map<std::string, DeviceFeature> CPP_FEATURES = {
     {"CENTRAL_HEATING_MODE", device_feature::CENTRAL_HEATING_MODE},
     {"OCCUPANCY", device_feature::OCCUPANCY},
     {"ROOM_OCCUPANCY", device_feature::ROOM_OCCUPANCY},
+    {"ROOM_SENSORS", device_feature::ROOM_SENSORS},
     {"WEATHER_DISPLAY", device_feature::WEATHER_DISPLAY},
     {"HEATER_CLOCK", device_feature::HEATER_CLOCK},
     {"ENERGY_METER", device_feature::ENERGY_METER},

@@ -485,7 +485,8 @@ TEST(DeviceReadings, TheAskedRowsAreInTheOrderOfTheRegisters) {
 TEST(DeviceReadings, TheHubKeepsEveryRegisterItReadsAndTheRowsThatReadThem) {
   // Literal counts, so a register the hub keeps or a row that reads one is dropped or added only as a decision and not
   // as a side effect. A register is kept when a row of the table reads it, whatever its codec decodes; the water
-  // heater's heating-state register is read by three rows, one per part of its value.
+  // heater's heating-state register is read by three rows, one per part of its value, and a towel dryer's room sensors
+  // by three more.
   size_t rows = 0;
   std::set<DeviceRegister> kept;
   for (const DeviceReadingRow &row : device_readings()) {
@@ -494,8 +495,8 @@ TEST(DeviceReadings, TheHubKeepsEveryRegisterItReadsAndTheRowsThatReadThem) {
       kept.insert(source->fn);
     }
   }
-  EXPECT_EQ(kept.size(), 40u) << "registers the hub keeps";
-  EXPECT_EQ(rows, 47u) << "rows with a register source";
+  EXPECT_EQ(kept.size(), 41u) << "registers the hub keeps";
+  EXPECT_EQ(rows, 50u) << "rows with a register source";
   EXPECT_EQ(std::ranges::count_if(device_readings(),
                                   [](const DeviceReadingRow &row) {
                                     const auto *source = std::get_if<RegisterSource>(&row.source);
@@ -806,6 +807,133 @@ TEST(DeviceReadings, TheDryersPresenceIsTheFirstByteOfItsAnswerAndAShortAnswerIs
   EXPECT_FALSE(answer({0x02, 0x00})) << "not a flag";
   EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::ROOM_OCCUPANCY), 0.0F) << "nothing but a value replaces a state";
   EXPECT_FALSE(reading_value(dev, DeviceReading::OCCUPANCY).has_value()) << "the radiator's reading is another one";
+}
+
+// === A towel dryer's room sensors ===
+
+namespace {
+
+/// Store a room sensors answer of a dryer, as a poll does; true when a reading now holds a value from it.
+bool store_room_sensors(IoDevice &dev, const std::vector<uint8_t> &value_bytes) {
+  return store_register_reply(dev, DeviceRegister::ROOM_SENSORS, value_bytes);
+}
+
+}  // namespace
+
+TEST(DeviceReadings, TheDryersRoomSensorsAreThreeSlicesOfOneRegisterOnOneCapability) {
+  for (const DeviceReading reading :
+       {DeviceReading::ROOM_HUMIDITY, DeviceReading::ROOM_SENSOR_TEMPERATURE, DeviceReading::ROOM_LIGHT_LEVEL}) {
+    const DeviceReadingRow *row = find_device_reading(reading);
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(row->poll, ReadingPoll::WHEN_ASKED) << row->name << ": opt-in";
+    EXPECT_EQ(row->feature, std::optional(DeviceFeature::ROOM_SENSORS)) << row->name;
+    EXPECT_EQ(reading_register(reading), DeviceRegister::ROOM_SENSORS) << row->name;
+    EXPECT_EQ(reading_value_kind(*row), ReadingValueKind::NUMBER) << row->name;
+  }
+  EXPECT_NE(DeviceReading::ROOM_SENSOR_TEMPERATURE, DeviceReading::ROOM_TEMPERATURE) << "not the heater's own";
+}
+
+TEST(DeviceReadings, TheRoomSensorsOfTheSymphoniksPushedFrameDecodeToLightHumidityAndTemperature) {
+  IoDevice dev;
+  // `00 0A 00 79 01 DD 00` (issue #263): nobody, light 10, 37.7 %, 22.1 degrees.
+  EXPECT_TRUE(store_room_sensors(dev, {0x00, 0x0A, 0x00, 0x79, 0x01, 0xDD, 0x00}));
+  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::ROOM_LIGHT_LEVEL), 10.0F);
+  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::ROOM_HUMIDITY), 37.7F);
+  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::ROOM_SENSOR_TEMPERATURE), 22.1F);
+  EXPECT_FALSE(reading_value(dev, DeviceReading::ROOM_OCCUPANCY).has_value()) << "the presence byte is not read here";
+}
+
+TEST(DeviceReadings, EveryRoomSensorsValueTheSymphonikPushedIsARoomsValue) {
+  // The eleven value bytes of register 0x0140 that a Thermor Symphonik pushed in two tests of about an hour (issue
+  // #263, which gives the value bytes and not the frames). Over that hour the humidity ran 37.7 to 38.2 % and the
+  // temperature 22.1 to 21.8 degrees, while the light level fell from 10 to 0.
+  const std::vector<std::vector<uint8_t>> pushed = {
+      {0x00, 0x0A, 0x00, 0x79, 0x01, 0xDD, 0x00}, {0x01, 0x01, 0x00, 0x79, 0x01, 0xDC, 0x00},
+      {0x00, 0x09, 0x00, 0x7A, 0x01, 0xDC, 0x00}, {0x00, 0x08, 0x00, 0x7B, 0x01, 0xDC, 0x00},
+      {0x00, 0x08, 0x00, 0x7C, 0x01, 0xDB, 0x00}, {0x00, 0x07, 0x00, 0x7C, 0x01, 0xDA, 0x00},
+      {0x01, 0x01, 0x00, 0x7C, 0x01, 0xDA, 0x00}, {0x00, 0x06, 0x00, 0x7C, 0x01, 0xDA, 0x00},
+      {0x01, 0x01, 0x00, 0x7C, 0x01, 0xDA, 0x00}, {0x01, 0x04, 0x00, 0x7C, 0x01, 0xDA, 0x00},
+      {0x00, 0x00, 0x00, 0x7E, 0x01, 0xDA, 0x00},
+  };
+  for (const std::vector<uint8_t> &value : pushed) {
+    EXPECT_FALSE(register_reply_is_no_value(DeviceRegister::ROOM_SENSORS, value));
+    IoDevice dev;
+    ASSERT_TRUE(store_room_sensors(dev, value));
+    EXPECT_NEAR(*reading_value(dev, DeviceReading::ROOM_HUMIDITY), 37.95F, 0.26F);
+    EXPECT_NEAR(*reading_value(dev, DeviceReading::ROOM_SENSOR_TEMPERATURE), 21.95F, 0.16F);
+    EXPECT_LE(*reading_value(dev, DeviceReading::ROOM_LIGHT_LEVEL), 10.0F);
+  }
+
+  IoDevice last;
+  ASSERT_TRUE(store_room_sensors(last, pushed.back()));
+  EXPECT_FLOAT_EQ(*reading_value(last, DeviceReading::ROOM_LIGHT_LEVEL), 0.0F) << "a light level of 0 is a value";
+  EXPECT_FLOAT_EQ(*reading_value(last, DeviceReading::ROOM_HUMIDITY), 38.2F);
+  EXPECT_FLOAT_EQ(*reading_value(last, DeviceReading::ROOM_SENSOR_TEMPERATURE), 21.8F);
+}
+
+TEST(DeviceReadings, TheRoomTemperatureIsSignedAndTheLightLevelUsesTheWholeWord) {
+  IoDevice dev;
+  EXPECT_TRUE(store_room_sensors(dev, {0x01, 0x34, 0x12, 0xE8, 0x01, 0x9C, 0xFF}));
+  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::ROOM_LIGHT_LEVEL), 4660.0F) << "0x1234";
+  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::ROOM_HUMIDITY), 48.8F);
+  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::ROOM_SENSOR_TEMPERATURE), -10.0F) << "a cold room";
+}
+
+TEST(DeviceReadings, ADryerWithoutRoomSensorsAnswersAPatternThatGivesNoReadingAValue) {
+  IoDevice dev;
+  ASSERT_TRUE(store_room_sensors(dev, {0x00, 0x0A, 0x00, 0x79, 0x01, 0xDD, 0x00}));
+
+  // The Allure's answer (issue #285): light 0, humidity 100.0 % and temperature 0 together. Nothing is stored, and the
+  // readings keep what they held until the poll marks them absent.
+  const std::vector<uint8_t> absent = {0x00, 0x00, 0x00, 0xE8, 0x03, 0x00, 0x00};
+  EXPECT_TRUE(register_reply_is_no_value(DeviceRegister::ROOM_SENSORS, absent));
+  EXPECT_FALSE(store_room_sensors(dev, absent));
+  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::ROOM_HUMIDITY), 37.7F);
+
+  IoDevice fresh;
+  EXPECT_FALSE(store_room_sensors(fresh, absent));
+  for (const DeviceReading reading :
+       {DeviceReading::ROOM_HUMIDITY, DeviceReading::ROOM_SENSOR_TEMPERATURE, DeviceReading::ROOM_LIGHT_LEVEL})
+    EXPECT_FALSE(reading_value(fresh, reading).has_value());
+}
+
+TEST(DeviceReadings, OnlyTheWholePatternMeansNoSensorsAndTheRoomsEachValueIsAValueOnItsOwn) {
+  const auto no_value = [](std::vector<uint8_t> bytes) {
+    return register_reply_is_no_value(DeviceRegister::ROOM_SENSORS, bytes);
+  };
+  EXPECT_TRUE(no_value({0x01, 0x00, 0x00, 0xE8, 0x03, 0x00, 0x00})) << "the presence byte is not part of the rule";
+  EXPECT_FALSE(no_value({0x00, 0x01, 0x00, 0xE8, 0x03, 0x00, 0x00})) << "light 1";
+  EXPECT_FALSE(no_value({0x00, 0x00, 0x00, 0xE7, 0x03, 0x00, 0x00})) << "99.9 %";
+  EXPECT_FALSE(no_value({0x00, 0x00, 0x00, 0xE8, 0x03, 0x01, 0x00})) << "0.1 degrees";
+  EXPECT_FALSE(no_value({0x00, 0x00, 0x00, 0xE8, 0x03, 0x00})) << "a cut-off answer is not the pattern";
+  EXPECT_FALSE(no_value({})) << "an empty answer is another case: no bytes at all";
+  EXPECT_FALSE(register_reply_is_no_value(DeviceRegister::ROOM_OCCUPANCY, std::vector<uint8_t>{0x00, 0x00}))
+      << "another register has no such pattern";
+}
+
+TEST(DeviceReadings, ACutOffRoomSensorsAnswerKeepsOnlyTheValuesItCarries) {
+  IoDevice dev;
+  EXPECT_TRUE(store_room_sensors(dev, {0x00, 0x0A, 0x00, 0x79, 0x01}));
+  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::ROOM_LIGHT_LEVEL), 10.0F);
+  EXPECT_FLOAT_EQ(*reading_value(dev, DeviceReading::ROOM_HUMIDITY), 37.7F);
+  EXPECT_FALSE(reading_value(dev, DeviceReading::ROOM_SENSOR_TEMPERATURE).has_value()) << "the word is cut off";
+}
+
+TEST(DeviceReadings, TheRoomSensorsRegisterIsOneReadHoweverManyOfTheThreeAreAsked) {
+  IoDevice towel_dryer;
+  test::set_kind(towel_dryer, DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::TOWEL_DRYER);
+  IoDevice radiator;
+  test::set_kind(radiator, DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::NONE);
+  const auto reads = [](const IoDevice &dev) {
+    const HeaterPollList list = device_poll_reads(dev, ReadingPoll::WHEN_ASKED);
+    return std::count(list.begin(), list.end(), DeviceRegister::ROOM_SENSORS);
+  };
+
+  EXPECT_EQ(reads(towel_dryer), 0) << "nothing asked for it";
+  ask_register_reading(towel_dryer, DeviceRegister::ROOM_SENSORS);
+  EXPECT_EQ(reads(towel_dryer), 1) << "three slices, one read";
+  ask_register_reading(radiator, DeviceRegister::ROOM_SENSORS);
+  EXPECT_EQ(reads(radiator), 0) << "a radiator has no room sensors, asked or not";
 }
 
 TEST(DeviceReadings, ASettingIsTheRegisterItWrites) {
