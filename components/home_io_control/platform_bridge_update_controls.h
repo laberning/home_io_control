@@ -26,16 +26,17 @@ class IOHomeBridgeFirmwareUpdateButton : public button::Button, public Component
 };
 
 /// "Bridge Firmware" text sensor: the version the bridge runs and whether the carried image differs, or why the radio
-/// is out (a loader without firmware, a protocol the hub refuses). Read from the hub every few seconds; published on
-/// change.
+/// is out (a loader without firmware, a protocol the hub refuses). Published once at start and whenever the hub tells
+/// that the radio's state changed (HubControlPort::add_radio_state_callback()), when the text differs.
 class IOHomeBridgeFirmwareTextSensor : public text_sensor::TextSensor, public Component, public HubBoundEntity {
  public:
-  void loop() override;
+  void setup() override;
   void dump_config() override;
   [[nodiscard]] float get_setup_priority() const override { return setup_priority::DATA; }
 
  protected:
-  uint32_t last_check_ms_{0};
+  /// Publish the hub's bridge firmware text when it differs from the published one.
+  void publish_status_();
 };
 
 }  // namespace home_io_control

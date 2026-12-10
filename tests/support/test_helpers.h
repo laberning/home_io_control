@@ -172,12 +172,21 @@ class TestablePairingEngine : public PairingEngine {
 /// All promoted members/methods remain protected in the production hub.
 class TestableHubComponent : public IOHomeControlComponent {
  public:
+  /// Give the hub its radio the way setup() does: the hub is the radio's state listener, and the first loop() pass
+  /// reports the state the radio starts in. The caller still owns the radio.
+  void attach_radio(RadioDriver *radio) {
+    this->radio_ = radio;
+    radio->set_state_listener(this);
+    this->radio_state_dirty_ = true;
+  }
+
   using IOHomeControlComponent::discover_and_pair_;
   using IOHomeControlComponent::request_device_reading_;
   using IOHomeControlComponent::set_device_position_;
   using IOHomeControlComponent::initialized_;
   using IOHomeControlComponent::busy_;
   using IOHomeControlComponent::radio_;
+  using IOHomeControlComponent::radio_state_dirty_;
   using IOHomeControlComponent::idle_loop_;
   using IOHomeControlComponent::radio_failure_reason_;
   using IOHomeControlComponent::warn_if_blocking_over_;

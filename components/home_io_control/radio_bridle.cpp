@@ -442,6 +442,7 @@ bool RadioBridle::init() {
   if (!this->configure_())
     return false;
   this->link_ = Link::RUNNING;
+  this->notify_state_changed_();  // firmware_info().updatable follows the link
   this->last_command_sent_ms_ = millis();
   return true;
 }
@@ -516,6 +517,7 @@ bool RadioBridle::handshake_() {
 }
 
 bool RadioBridle::accept_ready_(const Ready &ready, bool latch_failure) {
+  StateChangeScope const one_notification(*this);  // the firmware, the loader state and the latch change together
   auto fail = [&](const char *reason) {
     if (latch_failure)
       this->fail_(reason);
@@ -609,6 +611,7 @@ bool RadioBridle::accept_first_ready_(const Ready &ready) {
 }
 
 void RadioBridle::enter_version_refused_(const Ready &ready) {
+  StateChangeScope const one_notification(*this);
   // A warning: the hub's one error line for the failed radio follows, with the reason latched below.
   ESP_LOGW(TAG,
            "the co-processor speaks Bridle %u.%u, this firmware %u.%u: the radio stays down. The co-processor can be "
@@ -632,6 +635,7 @@ void RadioBridle::enter_version_refused_(const Ready &ready) {
 }
 
 bool RadioBridle::accept_loader_ready_(const Ready &ready, bool latch_failure) {
+  StateChangeScope const one_notification(*this);
   auto fail = [&](const char *reason) {
     if (latch_failure)
       this->fail_(reason);
@@ -1170,6 +1174,7 @@ void RadioBridle::set_link_(Link state, const char *why) {
   if (state != this->link_)
     HELD_LOGW("link %s -> %s: %s", link_name(this->link_), link_name(state), why);
   this->link_ = state;
+  this->notify_state_changed_();  // firmware_info().updatable follows the link
 }
 
 void RadioBridle::begin_resync_(const char *why, bool skip_reset) {

@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <iterator>
 #include <optional>
 #include "esphome/core/hal.h"
@@ -205,6 +206,30 @@ struct RadioFirmwareInfo {
   char version[RADIO_FIRMWARE_TEXT_BYTES]{};
   /// The board's name as the radio states it; empty when the radio states none.
   char board[RADIO_FIRMWARE_TEXT_BYTES]{};
+
+  /// Two reports are equal when every flag and both texts are (the texts up to their terminator).
+  [[nodiscard]] bool operator==(const RadioFirmwareInfo &other) const {
+    return this->updatable == other.updatable && this->in_loader == other.in_loader &&
+           this->version_refused == other.version_refused && this->firmware_valid == other.firmware_valid &&
+           std::strncmp(this->version, other.version, RADIO_FIRMWARE_TEXT_BYTES) == 0 &&
+           std::strncmp(this->board, other.board, RADIO_FIRMWARE_TEXT_BYTES) == 0;
+  }
+};
+
+/// The one party a RadioDriver tells when its state changes (RadioDriver::set_state_listener()).
+///
+/// Chip-neutral: "the state" is the answer of RadioDriver::is_failed() and of RadioDriver::firmware_info(), and any
+/// state a later driver adds. The call carries no payload; the listener reads what it needs from the driver.
+class RadioStateListener {
+ public:
+  virtual ~RadioStateListener() = default;
+
+  /// @brief The driver's state is not what it was at the previous call (or, for the first call, at construction).
+  ///
+  /// Called from inside the driver's own methods, in the middle of radio work (a send that times out, an update
+  /// step). An implementation records that the state changed and returns: it starts no radio work, publishes nothing
+  /// and does not call back into the driver for anything but a read.
+  virtual void on_radio_state_changed() = 0;
 };
 
 /// How RadioDriver::update_firmware() ended.
@@ -544,6 +569,16 @@ class RadioDriver {
   /// clients that connect after boot and never saw the driver's own ESP_LOGE at the failure site.
   [[nodiscard]] const char *failure_reason() const { return this->failure_reason_; }
 
+  // === State changes ===
+
+  /// @brief Register the party that is told when the driver's state changes (one slot; null removes it).
+  ///
+  /// The listener is called whenever the answer of @ref is_failed or of @ref firmware_info differs from what it was at
+  /// the previous call, and at no other time: a call that leaves both as they were stays silent, and several
+  /// changes made inside one driver step arrive as one call. Setting a listener does not call it.
+  /// @param listener Must outlive the driver; the hub, which owns both, is the only caller.
+  void set_state_listener(RadioStateListener *listener) { this->state_listener_ = listener; }
+
   // === Firmware update (a radio that carries a loader) ===
 
   /// @brief What the radio says about its own firmware, for a decision whether to offer an update.
@@ -714,6 +749,7 @@ class RadioDriver {
     if (this->failure_reason_ == nullptr)
       this->failure_reason_ = reason;
     this->failed_ = true;
+    this->notify_state_changed_();
   }
 
   /// Take the failed state back: the cause is gone (a driver that is usable again after a firmware update). A driver
@@ -721,7 +757,40 @@ class RadioDriver {
   void clear_failed_() {
     this->failed_ = false;
     this->failure_reason_ = nullptr;
+    this->notify_state_changed_();
   }
+
+  /// Tell the listener if @ref is_failed or @ref firmware_info differs from what it was at the last notification.
+  /// A driver calls it after it changed any state that firmware_info() reads; @ref fail_ and @ref clear_failed_ call
+  /// it themselves. Silent while a @ref StateChangeScope is open and when nothing changed.
+  void notify_state_changed_() {
+    if (this->state_scope_depth_ != 0)
+      return;
+    bool const failed = this->is_failed();
+    RadioFirmwareInfo const info = this->firmware_info();
+    if (failed == this->notified_failed_ && info == this->notified_firmware_)
+      return;
+    this->notified_failed_ = failed;
+    this->notified_firmware_ = info;
+    if (this->state_listener_ != nullptr)
+      this->state_listener_->on_radio_state_changed();
+  }
+
+  /// Holds back notifications while a driver moves through several states in one step (a latch cleared and set again
+  /// with another reason), and makes the one notification for the net change when it ends.
+  class StateChangeScope {
+   public:
+    explicit StateChangeScope(RadioDriver &driver) : driver_(driver) { driver_.state_scope_depth_++; }
+    ~StateChangeScope() {
+      driver_.state_scope_depth_--;
+      driver_.notify_state_changed_();
+    }
+    StateChangeScope(const StateChangeScope &) = delete;
+    StateChangeScope &operator=(const StateChangeScope &) = delete;
+
+   private:
+    RadioDriver &driver_;
+  };
 
   uint32_t current_freq_{FREQ_CH2};
   RadioCaptureInfo last_capture_{};
@@ -729,6 +798,11 @@ class RadioDriver {
 
   bool failed_{false};                   ///< Latched by @ref fail_; see @ref is_failed.
   const char *failure_reason_{nullptr};  ///< First failure cause, see @ref failure_reason.
+
+  RadioStateListener *state_listener_{nullptr};  ///< See @ref set_state_listener.
+  bool notified_failed_{false};                  ///< is_failed() as of the last notification (the start state: no).
+  RadioFirmwareInfo notified_firmware_{};        ///< firmware_info() as of the last notification (start: empty).
+  uint8_t state_scope_depth_{0};                 ///< Open StateChangeScope objects.
 
   bool cca_retune_logged_{false};  ///< The first clear-channel retune's cost has been logged.
 

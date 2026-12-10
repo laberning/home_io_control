@@ -126,7 +126,8 @@ class IOHomeControlComponent : public Component,
                                public HubDevicePort,
                                public HubHeatingPort,
                                public HubControlPort,
-                               public OverheardFrameObserver {
+                               public OverheardFrameObserver,
+                               public RadioStateListener {
  public:
   /// Initialize ExchangeEngine, PairingEngine, and ManagementActions with double-pointer/
   /// reference indirection so that test assignments (`comp.radio_ = &mock`) propagate
@@ -559,6 +560,15 @@ class IOHomeControlComponent : public Component,
     this->device_event_log_.set_callback(std::move(cb));
   }
 
+  /// Note that the radio driver's state changed (RadioStateListener). The driver calls this in the middle of its own
+  /// work, so it only sets a flag; loop() acts on it in its next pass, outside any exchange.
+  void on_radio_state_changed() override { this->radio_state_dirty_ = true; }
+  /// Register a callback that runs in loop() after the radio driver's state changed, and once after setup()
+  /// (HubControlPort::add_radio_state_callback()).
+  void add_radio_state_callback(std::function<void()> callback) override {
+    this->radio_state_callbacks_.push_back(std::move(callback));
+  }
+
   /// @brief Arm or disarm the "Recover System Key" (key extraction) responder.
   ///
   /// Thin forwarder to the KeyExtractionResponder collaborator (key_extraction_responder.h).
@@ -637,9 +647,9 @@ class IOHomeControlComponent : public Component,
   /// @param device_id Hexadecimal node ID.
   /// @return Pointer to IoDevice, or nullptr.
   IoDevice *get_device(const std::string &device_id) override;
-  /// True once loop() has seen the radio latch a failure after setup (a runtime BUSY timeout, for
-  /// example). Sticky: a failed driver never recovers without a reboot. Every device's Active Issue
-  /// sensor reports it.
+  /// True once loop() has acted on the radio's notification that it latched a failure (a runtime BUSY timeout, for
+  /// example). Sticky until a reboot, or until the driver takes its failure back (a bridge whose update made it
+  /// usable). Every device's Active Issue sensor reports it.
   [[nodiscard]] bool radio_stopped_responding() const override { return this->radio_failure_reported_; }
   /// Select a device's travel speed at runtime (see IOHomeCoverTravelSpeedSelect and
   /// IOHomeCoverSilentSwitch). Part of HubDevicePort.
@@ -1155,8 +1165,8 @@ class IOHomeControlComponent : public Component,
   /// Active Issue sensor; and say when it ends (a bridge that was updated).
   void report_radio_failure_change_();
   /// Hold ESPHome's continuous-loop request while the radio is set up and has not failed, release it
-  /// otherwise (decisions::wants_continuous_loop()). Idempotent; called every loop pass, the one place
-  /// the request is decided.
+  /// otherwise (decisions::wants_continuous_loop()). Idempotent; called from loop() after the radio's state changed
+  /// and once after setup, the one place the request is decided.
   void update_idle_loop_request_();
   /// Arm the confirming poll that follows a command, because a CMD_EXECUTE reply is never trusted
   /// for position (see update_device_status_()'s trust_position parameter) and therefore leaves the
@@ -1719,10 +1729,13 @@ class IOHomeControlComponent : public Component,
   /// Why setup() gave up on the radio, or empty. Printed by dump_config so log clients that connect
   /// after boot see the cause, not only ESPHome's generic "marked FAILED" line.
   std::string radio_failure_reason_;
-  /// Set once loop() has reported a radio that latched a failure after setup, so the report (an
-  /// error line, ESPHome's warning status and a republish of every device) is made once, not on
-  /// every loop.
+  /// Set once loop() has reported a radio that latched a failure, so the report (an error line, ESPHome's warning
+  /// status and a republish of every device) is made once per change, however many notifications arrive.
   bool radio_failure_reported_{false};
+  /// Set by on_radio_state_changed() and once at the end of setup(); loop() clears it and handles the change
+  /// (report_radio_failure_change_(), update_idle_loop_request_(), radio_state_callbacks_).
+  bool radio_state_dirty_{false};
+  std::vector<std::function<void()>> radio_state_callbacks_;  ///< Subscribers to add_radio_state_callback().
   /// ESPHome's request for a loop that runs without waiting for its interval, held while the radio is
   /// idle-listening so the idle channel hop runs on its own timer (ADR 0086). Decided by
   /// update_idle_loop_request_().

@@ -399,6 +399,12 @@ class HubControlPort {
   /// @param cb Called with no arguments.
   virtual void set_device_event_callback(std::function<void()> cb) = 0;
 
+  /// @brief Register a callback that runs when the radio driver's state changed (it failed, recovered, reports other
+  /// firmware or entered its loader), and once after the hub's setup. Runs in the hub's loop, never inside radio work;
+  /// the callback reads what it needs from the port. Any number of subscribers.
+  /// @param callback Called with no arguments.
+  virtual void add_radio_state_callback(std::function<void()> callback) = 0;
+
 #ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
   // === Bridge update ===
 

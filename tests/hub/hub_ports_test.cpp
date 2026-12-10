@@ -67,7 +67,7 @@ TEST(HubPorts, RadioThatStopsRespondingShowsOnEveryDeviceAndWinsOverAResult) {
   hub.add_device("DEF456");
   hub.get_device("DEF456")->last_result_code = RESULT_LIMITATION_BY_RAIN;
   auto *radio = new LatchingRadio();
-  hub.radio_ = radio;
+  hub.attach_radio(radio);
   hub.initialized_ = true;
 
   IOHomeActiveIssueTextSensor first;

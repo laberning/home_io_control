@@ -139,6 +139,7 @@ void IOHomeControlComponent::setup() {
   // Entities register their devices after this setup() (hub priority HARDWARE), so a device that declares no
   // `low_power:` finds the band's default already in place.
   this->registry_.set_low_power_default(this->radio_->band().low_power_by_default);
+  this->radio_->set_state_listener(this);
 
 #ifdef IOHOME_LR1121_FIRMWARE_UPDATE
   // Boot-time bootloader-version excursion — deliberately before
@@ -189,6 +190,7 @@ void IOHomeControlComponent::start_initialized_radio_(const char *chip_name) {
     ESP_LOGI(detail::TAG, "%s", snapshot.c_str());
   }
   ESP_LOGI(detail::TAG, "Radio initialized (%s), Node ID: %s", chip_name, this->node_id_str_.c_str());
+  this->radio_state_dirty_ = true;  // the first loop() pass reports the state the radio starts in
 }
 
 // See the declaration in hub_core.h for the full contract. `radio_type_` is one of "lr1121",
@@ -843,8 +845,13 @@ void IOHomeControlComponent::loop() {
     return;
   if (!this->wifi_hint_done_)
     this->log_wifi_coexistence_hint_();
-  this->report_radio_failure_change_();
-  this->update_idle_loop_request_();
+  if (this->radio_state_dirty_) {
+    this->radio_state_dirty_ = false;
+    this->report_radio_failure_change_();
+    this->update_idle_loop_request_();
+    for (const auto &callback : this->radio_state_callbacks_)
+      callback();
+  }
   if (this->radio_test_mode_)
     return;
 

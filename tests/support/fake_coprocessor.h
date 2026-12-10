@@ -90,6 +90,8 @@ class FakeCoprocessor {
   void reboot(esphome::home_io_control::bridle::ResetCause cause);
   /// Advertise another protocol minor from the next `ready` on (a co-processor re-flashed meanwhile).
   void set_advertised_minor(uint8_t minor) { config_.proto_minor = minor; }
+  /// Advertise another firmware version from the next `ready` on (a co-processor re-flashed meanwhile).
+  void set_advertised_fw_version(std::string version) { config_.fw_version = std::move(version); }
   /// Swallow the next `ack` the fake would send, as a command or reply lost on the link would.
   void drop_next_ack() { drop_next_ack_ = true; }
   /// Refuse the next `rx_scan` with `error(code, detail)` (default: `out_of_range` naming `dwell_us`).

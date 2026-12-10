@@ -413,6 +413,34 @@ TEST(HubCore, SetupBringsUpTheBridgeAndStartsTheHub) {
   hub.comp.radio_ = nullptr;
 }
 
+// setup() makes the hub the driver's state listener: a bridge that restarts with other firmware while the hub runs
+// reaches the radio state callbacks from the hub's own loop, with no poll.
+TEST(HubCore, SetupListensToTheDriverSoABridgeRestartWithOtherFirmwareReachesTheCallbacks) {
+  BridleHub<Bridge2g4> hub("io_2g4");
+  size_t callbacks = 0;
+  std::string seen_version;
+  hub.comp.add_radio_state_callback([&] {
+    callbacks++;
+    seen_version = hub.comp.radio_->firmware_info().version;
+  });
+  hub.comp.setup();
+  ASSERT_TRUE(hub.comp.initialized_);
+  hub.comp.loop();
+  ASSERT_EQ(callbacks, 1u) << "the start state";
+
+  hub.cp.set_advertised_fw_version("fake-9.9");
+  hub.cp.reboot(esphome::home_io_control::bridle::ResetCause::SOFT);
+  for (int t = 0; t < 3000 && seen_version != "fake-9.9"; t += 5) {
+    esphome::test_clock::advance_ms(5);
+    hub.comp.loop();
+  }
+
+  EXPECT_EQ(seen_version, "fake-9.9");
+  EXPECT_GT(callbacks, 1u);
+  delete hub.comp.radio_;
+  hub.comp.radio_ = nullptr;
+}
+
 // The call in setup() that hands the band's default to the registry (ADR 0132): a device that declares no
 // `low_power:` takes it, a declared value stays.
 TEST(HubCore, AfterSetupOnThe2g4BandADeviceWithoutLowPowerIsLowPowerAndOneDeclaringFalseIsNot) {
@@ -719,7 +747,7 @@ TEST(HubCore, LoopReportsARadioThatFailsAfterSetupOnce) {
   // raise ESPHome's warning status when that happens, and only once.
   TestableHubComponent comp;
   auto *radio = new LatchingRadio();
-  comp.radio_ = radio;
+  comp.attach_radio(radio);
   comp.initialized_ = true;
 
   comp.loop();
@@ -740,7 +768,7 @@ TEST(HubCore, LoopClearsTheReportWhenTheRadioTakesItsFailureBack) {
   // warning and the devices' Active Issue without a reboot, and a later failure is reported again.
   TestableHubComponent comp;
   auto *radio = new LatchingRadio();
-  comp.radio_ = radio;
+  comp.attach_radio(radio);
   comp.initialized_ = true;
 
   radio->latch("loader without firmware");
@@ -1278,13 +1306,34 @@ TEST(HubCore, LoopRequestsAContinuousLoopOnceTheRadioIsSetUp) {
   TestableHubComponent comp;
   IdleLoopGuard guard(comp);
   comp.initialized_ = true;
-  comp.radio_ = new MockRadio();
+  comp.attach_radio(new MockRadio());
   ASSERT_FALSE(esphome::HighFrequencyLoopRequester::is_high_frequency());
 
   comp.loop();
 
   EXPECT_TRUE(esphome::HighFrequencyLoopRequester::is_high_frequency());
   delete comp.radio_;
+}
+
+// A radio that starts healthy and states no firmware never changes its state, so it never notifies: the end of
+// setup itself marks the radio state for the first loop() pass, or the idle receiver would never ask for the
+// continuous loop and no entity would see the start state.
+TEST(HubCore, TheFirstLoopAfterSetupActsOnTheRadioStartStateWithoutANotification) {
+  TestableHubComponent comp;
+  IdleLoopGuard guard(comp);
+  MockRadio radio;
+  comp.radio_ = &radio;  // no listener and no flag: only start_initialized_radio_() may mark the state
+  size_t callbacks = 0;
+  comp.add_radio_state_callback([&callbacks] { callbacks++; });
+
+  comp.start_initialized_radio_("Mock");
+  ASSERT_TRUE(comp.initialized_);
+  comp.loop();
+  comp.loop();
+
+  EXPECT_TRUE(esphome::HighFrequencyLoopRequester::is_high_frequency());
+  EXPECT_EQ(callbacks, 1u) << "once at start, not on every pass";
+  comp.radio_ = nullptr;
 }
 
 TEST(HubCore, LoopDoesNotRequestAContinuousLoopBeforeSetupFinished) {
@@ -1301,7 +1350,7 @@ TEST(HubCore, LoopReleasesTheContinuousLoopWhenTheRadioFails) {
   IdleLoopGuard guard(comp);
   comp.initialized_ = true;
   auto *radio = new LatchingRadio();
-  comp.radio_ = radio;
+  comp.attach_radio(radio);
   comp.loop();
   ASSERT_TRUE(esphome::HighFrequencyLoopRequester::is_high_frequency()) << "healthy radio holds the request";
 
@@ -1318,7 +1367,7 @@ TEST(HubCore, IdleReceiverVisitsEveryChannelForTheProtocolDwellOverASecond) {
   IdleLoopGuard guard(comp);
   comp.initialized_ = true;
   auto *radio = new MockRadio();
-  comp.radio_ = radio;
+  comp.attach_radio(radio);
   radio->change_frequency(FREQ_CH1);
   radio->clear();
   comp.exchange_engine_.reset_hop_timestamp();

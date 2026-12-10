@@ -131,6 +131,7 @@ FirmwareUpdateStatus RadioBridle::run_update_(const ImageHeader &header, const u
   // leaves is a loader with no firmware.
   this->loader_.app_valid = false;
   this->loader_.app_fw_version[0] = '\0';
+  this->notify_state_changed_();  // firmware_info() now says the stored firmware is gone
   uint32_t offset = 0;
   while (offset < header.body_bytes) {
     size_t const n = next_chunk_bytes(offset, header.body_bytes);

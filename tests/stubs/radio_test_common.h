@@ -285,8 +285,21 @@ class MockRadio : public esphome::home_io_control::RadioDriver {
   }
   void set_mode_rx() override {}
   void set_mode_standby() override {}
-  bool is_failed() const override { return false; }
   const char *chip_name() const override { return "MockRadio"; }
+  // The driver's own failure latch and state notification, driven by the test.
+  /// Latch a failure the way a driver latches a runtime BUSY timeout after setup: is_failed() and failure_reason()
+  /// then report it through RadioDriver's own bookkeeping, and the listener is told.
+  void latch(const char *reason) { this->fail_(reason); }
+  /// The driver takes its failure back, as one whose firmware update made it usable again does.
+  void unlatch() { this->clear_failed_(); }
+  /// Change what firmware_info() reports and tell the listener, as a driver does when the radio reports other firmware.
+  void set_firmware_info(const esphome::home_io_control::RadioFirmwareInfo &info) {
+    this->firmware_info_ = info;
+    this->notify_state_changed_();
+  }
+  [[nodiscard]] esphome::home_io_control::RadioFirmwareInfo firmware_info() const override {
+    return this->firmware_info_;
+  }
   void dump_debug() override {}
 
   // Test helpers
@@ -456,6 +469,7 @@ class MockRadio : public esphome::home_io_control::RadioDriver {
   int send_count_;
   esphome::home_io_control::IoBand band_;
   bool refuses_tuning_{false};
+  esphome::home_io_control::RadioFirmwareInfo firmware_info_{};             ///< What firmware_info() reports.
   mutable float checked_wake_ms_{std::numeric_limits<float>::quiet_NaN()};  // set by the const accepts_tuning()
   std::vector<uint32_t> wait_timeouts_;
   std::vector<uint32_t> freq_history_;
@@ -482,15 +496,8 @@ class TenBitPreambleRadio : public MockRadio {
   }
 };
 
-/// A MockRadio whose failure the test latches, the way a driver latches a runtime BUSY timeout after
-/// setup: is_failed() and failure_reason() then report it through RadioDriver's own bookkeeping.
-class LatchingRadio : public MockRadio {
- public:
-  [[nodiscard]] bool is_failed() const override { return esphome::home_io_control::RadioDriver::is_failed(); }
-  void latch(const char *reason) { this->fail_(reason); }
-  /// The driver takes its failure back, as one whose firmware update made it usable again does.
-  void unlatch() { this->clear_failed_(); }
-};
+/// A MockRadio whose failure the test latches (MockRadio::latch()).
+using LatchingRadio = MockRadio;
 
 // --- SX1262 mock — inherits MockRadio but overrides chip-specific behavior ----
 /// Simulates SX1262 response_preamble() returning the longer preamble.

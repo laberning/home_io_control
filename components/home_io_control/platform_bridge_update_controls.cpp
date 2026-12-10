@@ -12,16 +12,14 @@
 namespace esphome {
 namespace home_io_control {
 
-/// How often the status is read from the hub: the bridge's state changes rarely and by an operation the user starts.
-static constexpr uint32_t BRIDGE_STATUS_CHECK_MS = 5000;
-
-void IOHomeBridgeFirmwareTextSensor::loop() {
+void IOHomeBridgeFirmwareTextSensor::setup() {
   if (this->control_port_ == nullptr)
     return;
-  uint32_t const now = millis();
-  if (this->last_check_ms_ != 0 && now - this->last_check_ms_ < BRIDGE_STATUS_CHECK_MS)
-    return;
-  this->last_check_ms_ = now == 0 ? 1 : now;
+  this->control_port_->add_radio_state_callback([this]() { this->publish_status_(); });
+  this->publish_status_();  // the hub is set up before its entities: the radio's start state is known
+}
+
+void IOHomeBridgeFirmwareTextSensor::publish_status_() {
   std::string const status = this->control_port_->bridge_firmware_status();
   if (!this->has_state() || this->state != status)
     this->publish_state(status);

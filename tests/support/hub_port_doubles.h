@@ -364,6 +364,14 @@ class ControlPortDouble : public HubControlPort {
 
   [[nodiscard]] const std::string &last_device_event() const override { return this->device_event; }
   void set_device_event_callback(std::function<void()> cb) override { this->device_event_callback = std::move(cb); }
+  void add_radio_state_callback(std::function<void()> cb) override {
+    this->radio_state_callbacks.push_back(std::move(cb));
+  }
+  /// Run the subscribers like the hub's loop() does after the radio's state changed.
+  void raise_radio_state_change() {
+    for (const auto &callback : this->radio_state_callbacks)
+      callback();
+  }
 
 #ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
   void trigger_bridge_firmware_update() override { ++this->bridge_updates; }
@@ -410,6 +418,7 @@ class ControlPortDouble : public HubControlPort {
   std::string device_event;  ///< What last_device_event() returns.
   std::function<void()> pairing_result_callback;
   std::function<void()> device_event_callback;
+  std::vector<std::function<void()>> radio_state_callbacks;
   std::function<void(bool)> key_extraction_armed_callback;
   std::function<void(bool)> oneway_key_adoption_armed_callback;
   /// A ticket that is never 0 and differs per queued operation, as the real queue hands out.
