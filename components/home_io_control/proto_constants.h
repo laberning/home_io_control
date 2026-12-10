@@ -1275,6 +1275,15 @@ static constexpr uint8_t ONEWAY_MODE_SWITCH_MARKER = 0xFF;     ///< The byte on 
 static constexpr uint8_t ONEWAY_MODE_SWITCH_STATE_OFFSET = 7;  ///< Data offset of the state byte.
 static constexpr uint8_t ONEWAY_MODE_SWITCH_AUTO = 0x55;       ///< State byte: the slider is on A (automatic).
 static constexpr uint8_t ONEWAY_MODE_SWITCH_MANUAL = 0x00;     ///< State byte: the slider is on M (manual).
+
+/// A dim step of a Somfy Situo Variation wheel, sent as a 1W CMD_ACTIVATE_MODE (issue #304): originator, ACEI, the
+/// direction in the first main byte, a step byte and a counter that rises by one per wheel frame. The light moves
+/// by (step + 1) increments in that direction, so the frame names no position, and the main bytes must not be read
+/// as one (0x11 would otherwise read as 8 %).
+static constexpr uint8_t ONEWAY_DIM_STEP_PARAM_LEN = 5;  ///< originator, ACEI, direction, step, counter.
+static constexpr uint8_t ONEWAY_DIM_STEP_UP = 0x11;      ///< Direction byte: brighter.
+static constexpr uint8_t ONEWAY_DIM_STEP_DOWN = 0x10;    ///< Direction byte: dimmer.
+static constexpr uint8_t ONEWAY_DIM_STEP_OFFSET = 3;     ///< Data offset of the step byte.
 /// @}
 
 /// @name 1W temperature report

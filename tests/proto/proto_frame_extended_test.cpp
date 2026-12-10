@@ -1016,3 +1016,54 @@ TEST(ProtoFrameExtended, EncodeDiscoveryAddressIsTheInverseOfDiscoveryTargetType
   EXPECT_EQ(addr[2], 0xBB);
   EXPECT_EQ(discovery_target_type(addr), DeviceType::LIGHT);
 }
+
+// ============================================================================
+// Situo Variation wheel steps (issue #304): ACTIVATE_MODE frames that name a direction, not a position
+// ============================================================================
+
+namespace {
+
+constexpr uint8_t SITUO_VARIATION_LIGHT_CHANNEL[3] = {0x6B, 0xFA, 0x5D};
+
+}  // namespace
+
+TEST(ProtoFrame, Decode1wFrameDimStepUpNamesItsStepAndNoPosition) {
+  // Captured: F5 20 00 00 3F 6B FA 5D 01 | 01 43 11 00 96 | 08 31 | C5 F2 7B 37 A8 99
+  const IoFrame frame = test::make_oneway_signed_frame(SITUO_VARIATION_LIGHT_CHANNEL, CMD_ACTIVATE_MODE,
+                                                       {0x01, 0x43, 0x11, 0x00, 0x96}, 0x0831);
+
+  const OneWayFrameInfo info = decode_1w_frame(frame);
+
+  EXPECT_EQ(info.cmd, CMD_ACTIVATE_MODE);
+  EXPECT_TRUE(info.has_intent) << "a wheel step is a press: the linked light is still read after it";
+  EXPECT_EQ(info.originator, ORIGINATOR_USER_REMOTE);
+  EXPECT_STREQ(info.intent, "DIM UP step 0");
+  EXPECT_EQ(info.main0, POS_UNKNOWN);
+  EXPECT_FALSE(oneway_intent_to_target(info.main0, info.main1).has_value()) << "0x11 must not read as 8 %";
+  ASSERT_TRUE(info.has_sequence);
+  EXPECT_EQ(info.sequence, 0x0831);
+}
+
+TEST(ProtoFrame, Decode1wFrameDimStepDownNamesItsStep) {
+  // Captured: one fast turn, 10 % -> 55 %: F5 00 00 00 3F 6B FA 5D 01 | 01 43 10 08 B0 | 08 89 | 75 BB DB 50 5A B5
+  const IoFrame frame = test::make_oneway_signed_frame(SITUO_VARIATION_LIGHT_CHANNEL, CMD_ACTIVATE_MODE,
+                                                       {0x01, 0x43, 0x10, 0x08, 0xB0}, 0x0889);
+
+  const OneWayFrameInfo info = decode_1w_frame(frame);
+
+  EXPECT_STREQ(info.intent, "DIM DOWN step 8");
+  EXPECT_FALSE(oneway_intent_to_target(info.main0, info.main1).has_value());
+  EXPECT_EQ(info.sequence, 0x0889);
+}
+
+TEST(ProtoFrame, Decode1wFrameActivateModeOutsideTheDimStepLayoutIsUnchanged) {
+  // Same direction byte, other length; and the captured length with another main byte: both keep the old reading.
+  const IoFrame longer = test::make_oneway_signed_frame(SITUO_VARIATION_LIGHT_CHANNEL, CMD_ACTIVATE_MODE,
+                                                        {0x01, 0x43, 0x11, 0x00, 0x96, 0x00});
+  const IoFrame other =
+      test::make_oneway_signed_frame(SITUO_VARIATION_LIGHT_CHANNEL, CMD_ACTIVATE_MODE, {0x01, 0x43, 0x20, 0x00, 0x96});
+
+  EXPECT_EQ(decode_1w_frame(longer).main0, 0x11);
+  EXPECT_EQ(decode_1w_frame(other).main0, 0x20);
+  EXPECT_FALSE(decode_1w_frame(other).has_sequence);
+}
