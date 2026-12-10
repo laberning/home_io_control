@@ -1,0 +1,61 @@
+id: thermor_pilot_wire_interface_exchange_comfort_challenge
+description: >
+  The hub setting Comfort on an Atlantic pilot-wire interface (ref. 602 251) through a LilyGO
+  T-ETH-Elite with the SX1262 soft PHY, in one complete authenticated exchange: the EXECUTE, the
+  interface's challenge, the hub's 0x3D and the interface's final 0x04. The EXECUTE carries the eight
+  data bytes `01 E7 FC 05 00 20 FF FF` that a Cozytouch bridge sends for Comfort in
+  tests/corpus/captures/exchange/thermor_pilot_wire_interface_exchange_heating_level_execute.yaml.
+  The hub logged the exchange as answered at the first try and the interface as commanded.
+
+  The interface pauses between some characters, which the soft PHY skips (UART_MAX_IDLE_BITS). In this
+  exchange the 0x3C has one idle bit before byte 5 and one before byte 13, and the 0x04 one before
+  byte 5, bytes counted from 0 at the frame's first byte, CRC included. The capture keeps the decoded
+  bytes only, so the pauses are not in it.
+
+  Frames come from the hub's frame log, built with IOHOME_UNSAFE_LOG_KEY_MATERIAL so that the 0x3C
+  and 0x3D payloads are not masked. The 0x3D HMAC was verified under the installation's key and
+  rewritten under the corpus key (ingest.py --rekey). The node IDs are remapped (node_map); the
+  0x04 repeats the hub's ID in its data, at bytes 17 to 19, replaced by the same remapped ID. The frames
+  have no t_ms: the hub holds its log lines during an exchange and prints them after it, so the log's
+  timestamps do not give the frames' timing.
+source:
+  device: "Atlantic io-homecontrol pilot-wire interface (ref. 602 251), commanded by the hub"
+  captured_with: sx1262
+  firmware: "LilyGO T-ETH-Elite with the LilyGO LoRa shield (SX1262), IOHOME_FRAME_LOG build"
+  date: 2026-12-10
+  origin: contributor
+  issue: "https://github.com/laberning/home_io_control/pull/302"
+key: corpus
+node_map:
+  hub: "C0FFEE"
+  pilot_wire_interface: "B1C2D3"
+frames:
+  - dir: tx
+    freq: 868950000
+    hex: "50 20 B1 C2 D3 C0 FF EE 00 01 E7 FC 05 00 20 FF FF"
+    crc: absent
+    note: "cmd=EXECUTE(0x00), heating level Comfort (0x05), ACEI 0xE7, FP11 = 0xFFFF"
+  - dir: rx
+    freq: 868950000
+    hex: "0E 00 C0 FF EE B1 C2 D3 3C AA EC 2F 34 51 77"
+    crc: absent
+    note: "cmd=CHALLENGE_REQ(0x3C), challenge = AA EC 2F 34 51 77"
+  - dir: tx
+    freq: 868950000
+    hex: "0E 20 B1 C2 D3 C0 FF EE 3D 53 F4 C2 E0 39 FC"
+    crc: absent
+    note: "cmd=CHALLENGE_RESP(0x3D), HMAC under the corpus key"
+  - dir: rx
+    freq: 868950000
+    hex: "96 00 C0 FF EE B1 C2 D3 04 05 00 FC 05 C8 00 00 00 C0 FF EE 01 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04), the interface's final reply"
+expect:
+  exchange:
+    kind: authenticated_command
+    outcome: success
+  frames:
+    - {cmd: 0x00, start: true, end: false, protocol: 2w}
+    - {cmd: 0x3C, start: false, end: false, protocol: 2w, classification: REQUIRE_AUTH}
+    - {cmd: 0x3D, start: false, end: false, protocol: 2w, hmac_valid: true}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w, classification: ACCEPT}
