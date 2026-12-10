@@ -1,0 +1,71 @@
+id: velux_klr200_probe_limitation_entry_rain_lock_sx1262
+description: >
+  The limitation reads a VELUX KLR 200 remote (D3ABA9) sends to a VELUX INTEGRA CVP 060090 flat roof window with
+  rain sensor (9592D3) while the rain sensor holds the window's opening limit at 100 %, overheard by the hub of the
+  reporter of issue #272 (log of 2026-12-06 23:05:40, all plain frames, no challenge between them). The remote reads
+  four selectors back to back. The two the hub also sends, `80 00 00` and `C0 00 00`, draw the 5-byte answer
+  `00 C8 00 00 00`. The two the hub does not send, `00 00 00` and `40 00 00`, draw a 7-byte answer; this log holds one,
+  18 ms after `40 00 00`, `00 C8 00 00 00 02 00`, and the answer to `00 00 00` was not captured. Its last two bytes read
+  as the limitation originator (2, rain) and the remaining time in the public KLF 200 API's encoding (00, one 30 s
+  step). The meaning of the five leading bytes and of the selectors is not established. The remote's frames are listed
+  as received (`rx`), as in the other overheard captures; the hub transmitted none of them.
+source:
+  device: "VELUX KLR 200 remote D3ABA9 reading the limitation of a VELUX INTEGRA CVP 060090 window 9592D3"
+  captured_with: sx1262
+  firmware: "Heltec WiFi LoRa32 V3, overhearing the remote"
+  date: 2026-12-06
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/272"
+key: unknown
+frames:
+  - dir: rx
+    t_ms: 0
+    freq: 868950000
+    hex: "4B 00 95 92 D3 D3 AB A9 25 80 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_REQ(0x25) from the KLR 200, data `80 00 00`, the selector the hub sends first."
+  - dir: rx
+    t_ms: 11
+    freq: 868950000
+    hex: "8D 00 D3 AB A9 95 92 D3 26 00 C8 00 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_RESP(0x26), 5 data bytes `00 C8 00 00 00`, minimum limit 100 %, originator and time 00."
+  - dir: rx
+    t_ms: 28
+    freq: 868950000
+    hex: "4B 00 95 92 D3 D3 AB A9 25 C0 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_REQ(0x25), data `C0 00 00`, the selector the hub sends second."
+  - dir: rx
+    t_ms: 42
+    freq: 868950000
+    hex: "8D 00 D3 AB A9 95 92 D3 26 00 C8 00 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_RESP(0x26), 5 data bytes `00 C8 00 00 00`."
+  - dir: rx
+    t_ms: 61
+    freq: 868950000
+    hex: "4B 00 95 92 D3 D3 AB A9 25 00 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_REQ(0x25), data `00 00 00`; its answer was not captured."
+  - dir: rx
+    t_ms: 88
+    freq: 868950000
+    hex: "4B 00 95 92 D3 D3 AB A9 25 40 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_REQ(0x25), data `40 00 00`."
+  - dir: rx
+    t_ms: 106
+    freq: 868950000
+    hex: "8F 00 D3 AB A9 95 92 D3 26 00 C8 00 00 00 02 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_RESP(0x26), 7 data bytes `00 C8 00 00 00 02 00`, originator byte 02 (rain), time byte 00."
+expect:
+  frames:
+    - {cmd: 0x25, start: true, end: false, protocol: 2w}
+    - {cmd: 0x26, start: false, end: true, protocol: 2w}
+    - {cmd: 0x25, start: true, end: false, protocol: 2w}
+    - {cmd: 0x26, start: false, end: true, protocol: 2w}
+    - {cmd: 0x25, start: true, end: false, protocol: 2w}
+    - {cmd: 0x25, start: true, end: false, protocol: 2w}
+    - {cmd: 0x26, start: false, end: true, protocol: 2w}

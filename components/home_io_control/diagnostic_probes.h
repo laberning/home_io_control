@@ -117,6 +117,11 @@ class DiagnosticProbes {
   ///     resulting minimum, 1 = resulting maximum (any other index is rejected, a sweep reaching
   ///     past 1 is rejected whole). The reply is reported raw plus a decode labelled "assumed
   ///     layout" in `ManagementActionResult::decoded`; it is never applied to the device record.
+  ///   - "limitation_entry": create_limitation_entry_read() (CMD_LIMITATION_STATUS_REQ 0x25), `index` is the
+  ///     selector byte itself, 0, 1 or 0x40, the three a VELUX KLR 200 remote was heard sending; any other index
+  ///     is rejected. Not sweepable. The reply (7 data bytes when the window answers) is reported raw plus a
+  ///     decode labelled "assumed layout" in `ManagementActionResult::decoded`; it is never applied to the
+  ///     device record.
   ///   - "subscribe_event": create_subscribe_event() (CMD_SUBSCRIBE_EVENT 0x73), `index` 0 = battery
   ///     level event 0x2001, 1 = local sensor event 0x2005 (any other index is rejected). It changes
   ///     device state: it stores a subscription with no confirmed way to remove it, so it is not

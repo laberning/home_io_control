@@ -174,6 +174,32 @@ TEST(EntityHelpers, DescribeLimitationReplyKeepsTheRawStatusByte) {
             "time=0x00 (30 s)");
 }
 
+TEST(EntityHelpers, DescribeLimitationReplyRendersTheSevenByteEntryWithTheUnknownBytesRaw) {
+  // Issue #272: the remote's override answer, 326 s in.
+  EXPECT_EQ(detail::describe_limitation_reply(
+                test::make_payload_frame(CMD_LIMITATION_STATUS_RESP, {0x00, 0x64, 0x00, 0x00, 0x00, 0x01, 0x12})),
+            "limitation entry (assumed layout): status=0x00 (code 0, state 0) value=50% (64 00) unknown=00 00 "
+            "originator=user_remote(0x01) time=0x12 (570 s)");
+}
+
+TEST(EntityHelpers, DescribeLimitationReplyStillReportsAnUnexpectedLengthBetweenFiveAndSeven) {
+  EXPECT_EQ(detail::describe_limitation_reply(
+                test::make_payload_frame(CMD_LIMITATION_STATUS_RESP, {0x00, 0xC8, 0x00, 0x00, 0x00, 0x02})),
+            "limitation (assumed layout): unexpected length 6");
+}
+
+TEST(EntityHelpers, DescribeLimitationRequestRendersTheEntrySelectorsAndRefusesOthers) {
+  EXPECT_EQ(
+      detail::describe_limitation_request(test::make_payload_frame(CMD_LIMITATION_STATUS_REQ, {0x01, 0x00, 0x00})),
+      "limitation request (assumed layout): entry selector=0x01 param=MP");
+  EXPECT_EQ(
+      detail::describe_limitation_request(test::make_payload_frame(CMD_LIMITATION_STATUS_REQ, {0x80, 0x00, 0x00})),
+      "limitation request (assumed layout): type=minimum param=MP");
+  EXPECT_EQ(
+      detail::describe_limitation_request(test::make_payload_frame(CMD_LIMITATION_STATUS_REQ, {0x02, 0x00, 0x00})),
+      "limitation request (assumed layout): unexpected payload");
+}
+
 TEST(EntityHelpers, DescribeLimitationReplyReportsUnexpectedLength) {
   EXPECT_EQ(detail::describe_limitation_reply(test::make_payload_frame(CMD_LIMITATION_STATUS_RESP, {0x00, 0xC8, 0x00})),
             "limitation (assumed layout): unexpected length 3");
@@ -264,6 +290,6 @@ TEST(EntityHelpers, DescribeLimitationRequestNamesTypeAndParameter) {
       detail::describe_limitation_request(test::make_payload_frame(CMD_LIMITATION_STATUS_REQ, {0xC0, 0x00, 0x00})),
       "limitation request (assumed layout): type=maximum param=MP");
   EXPECT_EQ(
-      detail::describe_limitation_request(test::make_payload_frame(CMD_LIMITATION_STATUS_REQ, {0x40, 0x00, 0x00})),
+      detail::describe_limitation_request(test::make_payload_frame(CMD_LIMITATION_STATUS_REQ, {0x20, 0x00, 0x00})),
       "limitation request (assumed layout): unexpected payload");
 }

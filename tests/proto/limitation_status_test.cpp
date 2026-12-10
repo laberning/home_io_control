@@ -109,3 +109,78 @@ TEST(LimitationStatus, TimeCodesAboveTheCountedRangeAreNotDurations) {
   EXPECT_EQ(limitation_time_seconds(254), 0u);
   EXPECT_EQ(limitation_time_seconds(255), 0u);
 }
+
+// ============================================================================
+// LimitationEntry: the 7-byte answer to the remote's longer read (issue #272)
+// ============================================================================
+// The three answers below are from the issue: the rain-lock answer is also in the corpus (see
+// corpus_limitation_entry_test.cpp), the second is in the issue's 2026-12-08 log attachment with replaced node
+// addresses, and the all-zero one is quoted as value bytes only. They are vectors, not captures.
+
+TEST(LimitationEntry, DecodesTheRainLockAnswer) {
+  LimitationEntry e;
+  ASSERT_TRUE(decode_limitation_entry(
+      test::make_payload_frame(CMD_LIMITATION_STATUS_RESP, {0x00, 0xC8, 0x00, 0x00, 0x00, 0x02, 0x00}), e));
+  EXPECT_EQ(e.status_byte, 0x00);
+  EXPECT_EQ(e.value_raw, 0xC800);
+  EXPECT_EQ(e.unknown_raw, 0x0000);
+  EXPECT_EQ(e.originator, ORIGINATOR_RAIN_SENSOR);
+  EXPECT_EQ(e.time_raw, 0x00);
+}
+
+TEST(LimitationEntry, DecodesTheOverrideAnswerOfTheSecondOverride) {
+  // Issue #272, 326 s into the remote's override: the value byte reads the current 50 % limit, originator 1, time 18.
+  LimitationEntry e;
+  ASSERT_TRUE(decode_limitation_entry(
+      test::make_payload_frame(CMD_LIMITATION_STATUS_RESP, {0x00, 0x64, 0x00, 0x00, 0x00, 0x01, 0x12}), e));
+  EXPECT_EQ(e.value_raw, 0x6400);
+  EXPECT_EQ(e.originator, ORIGINATOR_USER_REMOTE);
+  EXPECT_EQ(limitation_time_seconds(e.time_raw), 570u);
+}
+
+TEST(LimitationEntry, DecodesTheAllZeroAnswerWithoutInventingAnOriginator) {
+  // Issue #272 quotes one all-zero answer to selector 00; the decode keeps every byte as it is.
+  LimitationEntry e;
+  ASSERT_TRUE(decode_limitation_entry(
+      test::make_payload_frame(CMD_LIMITATION_STATUS_RESP, {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}), e));
+  EXPECT_EQ(e.value_raw, 0x0000);
+  EXPECT_EQ(e.originator, ORIGINATOR_LOCAL_USER);
+  EXPECT_EQ(e.time_raw, 0x00);
+}
+
+TEST(LimitationEntry, AnswerRejectsOtherLengthsAndOtherCommands) {
+  LimitationEntry e;
+  EXPECT_FALSE(
+      decode_limitation_entry(test::make_payload_frame(CMD_LIMITATION_STATUS_RESP, {0x00, 0xC8, 0x00, 0x00, 0x00}), e));
+  EXPECT_FALSE(decode_limitation_entry(
+      test::make_payload_frame(CMD_LIMITATION_STATUS_RESP, {0x00, 0xC8, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00}), e));
+  EXPECT_FALSE(decode_limitation_entry(
+      test::make_payload_frame(CMD_LIMITATION_STATUS_REQ, {0x00, 0xC8, 0x00, 0x00, 0x00, 0x02, 0x00}), e));
+}
+
+TEST(LimitationEntry, TheFiveByteDecoderStillRefusesTheSevenByteAnswer) {
+  LimitationStatus s;
+  EXPECT_FALSE(decode_limitation_status(
+      test::make_payload_frame(CMD_LIMITATION_STATUS_RESP, {0x00, 0xC8, 0x00, 0x00, 0x00, 0x02, 0x00}), s))
+      << "the rain rule reads 5-byte answers only";
+}
+
+TEST(LimitationEntry, RequestDecodesTheThreeHeardSelectorsOnly) {
+  uint8_t selector = 0xFF;
+  uint8_t param = 0xFF;
+  for (const uint8_t heard : {0x00, 0x01, 0x40}) {
+    ASSERT_TRUE(decode_limitation_entry_request(
+        test::make_payload_frame(CMD_LIMITATION_STATUS_REQ, {heard, 0x00, 0x00}), selector, param));
+    EXPECT_EQ(selector, heard);
+    EXPECT_EQ(param, LIMITATION_PARAM_MP);
+  }
+  for (const uint8_t other : {0x02, 0x41, 0x80, 0xC0, 0xFF}) {
+    EXPECT_FALSE(decode_limitation_entry_request(
+        test::make_payload_frame(CMD_LIMITATION_STATUS_REQ, {other, 0x00, 0x00}), selector, param))
+        << "selector " << static_cast<int>(other);
+  }
+  EXPECT_FALSE(decode_limitation_entry_request(test::make_payload_frame(CMD_LIMITATION_STATUS_REQ, {0x40, 0x00}),
+                                               selector, param));
+  EXPECT_FALSE(decode_limitation_entry_request(test::make_payload_frame(CMD_LIMITATION_STATUS_RESP, {0x40, 0x00, 0x00}),
+                                               selector, param));
+}

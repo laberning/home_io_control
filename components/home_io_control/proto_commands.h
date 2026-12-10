@@ -767,6 +767,19 @@ bool create_status_mp_fp_read(IoFrame &f, const uint8_t *own, const uint8_t *dst
 bool create_limitation_status_read(IoFrame &f, const uint8_t *own, const uint8_t *dst, LimitationType type,
                                    bool low_power);
 
+/// Build the longer limitation read a VELUX KLR 200 remote sends to its window: an unauthenticated
+/// CMD_LIMITATION_STATUS_REQ (0x25) with data `{selector, 0x00, 0x00}`, byte for byte what the remote was heard
+/// sending (issue #272). Only the three selectors heard on the air are accepted (is_limitation_entry_selector()),
+/// so the builder cannot produce a limitation write. The window answers with LIMITATION_ENTRY_RESP_DATA_SIZE bytes
+/// (decode_limitation_entry()); whether it answers the hub's read at all is untested.
+/// @param f IoFrame to populate.
+/// @param own Controller's 3-byte node ID.
+/// @param dst Target device's 3-byte node ID.
+/// @param selector One of the LIMITATION_ENTRY_SELECTOR_HEARD_* bytes.
+/// @param low_power True if the target is a low-power / duty-cycled device (sets CTRL1_LOW_POWER).
+/// @return true on success, false (nothing built) for any other selector.
+bool create_limitation_entry_read(IoFrame &f, const uint8_t *own, const uint8_t *dst, uint8_t selector, bool low_power);
+
 /// Build a subscribe-to-event request (0x73) for the `subscribe_event` diagnostic probe. The payload
 /// is `01 <event hi> <event lo>`. This is the one builder here whose request changes state in the
 /// device (a stored subscription), so it accepts only the two allowlisted ids,

@@ -779,3 +779,54 @@ TEST(ProtoCommandsProbeBuilders, PriorityLevelRequestLowPowerFlagFollowsTheArgum
   IoFrame refused{};
   EXPECT_FALSE(create_priority_level_request(refused, test::OWN_ID, test::DST_ID, false, 8));
 }
+
+// --- create_limitation_entry_read(): the longer limitation read a KLR 200 remote sends (issue #272) ---
+
+TEST(ProtoCommandsProbeBuilders, LimitationEntryReadMatchesTheCapturedRequestsOfSelectorZeroAndForty) {
+  // Frames 4 and 5 of the rain-lock capture are the remote's `00 00 00` and `40 00 00` reads.
+  expect_builder_matches_capture("velux_klr200_probe_limitation_entry_rain_lock_sx1262", 4,
+                                 [](IoFrame &f, const uint8_t *own, const uint8_t *dst) {
+                                   return create_limitation_entry_read(f, own, dst, LIMITATION_ENTRY_SELECTOR_HEARD_00,
+                                                                       /*low_power=*/false);
+                                 });
+  expect_builder_matches_capture("velux_klr200_probe_limitation_entry_rain_lock_sx1262", 5,
+                                 [](IoFrame &f, const uint8_t *own, const uint8_t *dst) {
+                                   return create_limitation_entry_read(f, own, dst, LIMITATION_ENTRY_SELECTOR_HEARD_40,
+                                                                       /*low_power=*/false);
+                                 });
+}
+
+TEST(ProtoCommandsProbeBuilders, LimitationEntryReadSelectorOneIsTheSameFrameWithItsOwnSelectorByte) {
+  // Selector 01 is quoted in issue #272 as value bytes only; on the wire it differs from the captured reads in the
+  // selector byte.
+  IoFrame zero{};
+  IoFrame one{};
+  ASSERT_TRUE(
+      create_limitation_entry_read(zero, test::OWN_ID, test::DST_ID, LIMITATION_ENTRY_SELECTOR_HEARD_00, false));
+  ASSERT_TRUE(create_limitation_entry_read(one, test::OWN_ID, test::DST_ID, LIMITATION_ENTRY_SELECTOR_HEARD_01, false));
+  EXPECT_EQ(one.cmd, CMD_LIMITATION_STATUS_REQ);
+  ASSERT_EQ(one.data_len, LIMITATION_REQ_DATA_SIZE);
+  EXPECT_EQ(one.data[0], 0x01);
+  EXPECT_EQ(one.data[1], 0x00);
+  EXPECT_EQ(one.data[2], 0x00);
+  EXPECT_EQ(zero.data[0], 0x00);
+}
+
+TEST(ProtoCommandsProbeBuilders, LimitationEntryReadRefusesEverySelectorTheRemoteWasNotHeardUsing) {
+  // The two selectors of the 5-byte read are not accepted either: the builder is the longer read's allowlist.
+  for (const uint8_t selector : {0x02, 0x3F, 0x41, 0x80, 0xC0, 0xFF}) {
+    IoFrame refused{};
+    EXPECT_FALSE(create_limitation_entry_read(refused, test::OWN_ID, test::DST_ID, selector, false))
+        << "selector " << static_cast<int>(selector);
+  }
+}
+
+TEST(ProtoCommandsProbeBuilders, LimitationEntryReadSetsLowPowerFlagOnRequest) {
+  IoFrame mains{};
+  IoFrame low_power{};
+  ASSERT_TRUE(
+      create_limitation_entry_read(mains, test::OWN_ID, test::DST_ID, LIMITATION_ENTRY_SELECTOR_HEARD_40, false));
+  ASSERT_TRUE(
+      create_limitation_entry_read(low_power, test::OWN_ID, test::DST_ID, LIMITATION_ENTRY_SELECTOR_HEARD_40, true));
+  EXPECT_NE(mains.ctrl1 & CTRL1_LOW_POWER, low_power.ctrl1 & CTRL1_LOW_POWER);
+}

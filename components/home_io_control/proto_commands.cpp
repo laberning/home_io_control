@@ -755,6 +755,16 @@ bool create_limitation_status_read(IoFrame &f, const uint8_t *own, const uint8_t
   return set_cmd(f, CMD_LIMITATION_STATUS_REQ, d, sizeof(d));
 }
 
+/// Build the longer limitation read (see the header for the evidence and the selector allowlist).
+bool create_limitation_entry_read(IoFrame &f, const uint8_t *own, const uint8_t *dst, uint8_t selector,
+                                  bool low_power) {
+  if (!is_limitation_entry_selector(selector))
+    return false;
+  init_request(f, own, dst, low_power);
+  const uint8_t d[LIMITATION_REQ_DATA_SIZE] = {selector, LIMITATION_PARAM_MP, 0x00};
+  return set_cmd(f, CMD_LIMITATION_STATUS_REQ, d, sizeof(d));
+}
+
 namespace {
 
 /// Shared body of the (un)subscribe builders: `<action> <event hi> <event lo>`, event id allowlisted.

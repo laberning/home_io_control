@@ -1,0 +1,70 @@
+id: velux_klr200_probe_limitation_entry_remote_override_sx1262
+description: >
+  The same four limitation reads as in tests/corpus/captures/probe/velux_klr200_probe_limitation_entry_rain_lock_sx1262.yaml,
+  from the log of issue #272 at 23:07:26 the same night, 75 s after the KLR 200's rain override (at 23:06:11 the same two
+  EXECUTE frames as in tests/corpus/captures/exchange/velux_klr200_exchange_rain_override_execute_pair.yaml) and while
+  its 15-minute override holds the window's minimum limit at 50 %, which the first answer shows (`00 64 00 00 00`). The
+  7-byte answer, again the frame after `40 00 00`, reads `00 C8 00 00 00 01 1B`: originator byte 01 (user) and time
+  byte 1B, 27, which the public KLF 200 API's encoding reads as 840 s (about 825 s were left). Its value byte reads C8 here, not 64 as in the
+  5-byte answer to `80 00 00`, so the two forms need not report the same limit. The answer to `00 00 00` was not
+  captured. The remote's frames are listed as received (`rx`); the hub transmitted none of them.
+source:
+  device: "VELUX KLR 200 remote D3ABA9 reading the limitation of a VELUX INTEGRA CVP 060090 window 9592D3"
+  captured_with: sx1262
+  firmware: "Heltec WiFi LoRa32 V3, overhearing the remote"
+  date: 2026-12-06
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/272"
+key: unknown
+frames:
+  - dir: rx
+    t_ms: 0
+    freq: 869850000
+    hex: "4B 00 95 92 D3 D3 AB A9 25 80 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_REQ(0x25) from the KLR 200, data `80 00 00`."
+  - dir: rx
+    t_ms: 16
+    freq: 869850000
+    hex: "8D 00 D3 AB A9 95 92 D3 26 00 64 00 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_RESP(0x26), 5 data bytes `00 64 00 00 00`, minimum limit 50 % during the override."
+  - dir: rx
+    t_ms: 31
+    freq: 869850000
+    hex: "4B 00 95 92 D3 D3 AB A9 25 C0 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_REQ(0x25), data `C0 00 00`."
+  - dir: rx
+    t_ms: 45
+    freq: 869850000
+    hex: "8D 00 D3 AB A9 95 92 D3 26 00 C8 00 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_RESP(0x26), 5 data bytes `00 C8 00 00 00`."
+  - dir: rx
+    t_ms: 63
+    freq: 869850000
+    hex: "4B 00 95 92 D3 D3 AB A9 25 00 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_REQ(0x25), data `00 00 00`; its answer was not captured."
+  - dir: rx
+    t_ms: 103
+    freq: 869850000
+    hex: "4B 00 95 92 D3 D3 AB A9 25 40 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_REQ(0x25), data `40 00 00`."
+  - dir: rx
+    t_ms: 107
+    freq: 869850000
+    hex: "8F 00 D3 AB A9 95 92 D3 26 00 C8 00 00 00 01 1B"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_RESP(0x26), 7 data bytes `00 C8 00 00 00 01 1B`, originator byte 01 (user), time byte 1B."
+expect:
+  frames:
+    - {cmd: 0x25, start: true, end: false, protocol: 2w}
+    - {cmd: 0x26, start: false, end: true, protocol: 2w}
+    - {cmd: 0x25, start: true, end: false, protocol: 2w}
+    - {cmd: 0x26, start: false, end: true, protocol: 2w}
+    - {cmd: 0x25, start: true, end: false, protocol: 2w}
+    - {cmd: 0x25, start: true, end: false, protocol: 2w}
+    - {cmd: 0x26, start: false, end: true, protocol: 2w}

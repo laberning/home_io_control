@@ -99,7 +99,8 @@ static constexpr uint8_t CMD_LIMITATION_STATUS_REQ =
            ///< `[selector] [parameter id] [00]` (see LimitationType); the layout is not yet confirmed
            ///< under an active limitation. Build it with create_limitation_status_read().
 static constexpr uint8_t CMD_LIMITATION_STATUS_RESP =
-    0x26;  ///< Reply to CMD_LIMITATION_STATUS_REQ. Five data bytes, assumed to be
+    0x26;  ///< Reply to CMD_LIMITATION_STATUS_REQ. Five data bytes (seven for the remote's longer read, see
+           ///< LimitationEntry), the five assumed to be
            ///< `[status] [value hi] [value lo] [originator] [time]` (ADR 0125);
            ///< decode_limitation_status() documents the layout. Captured: the unlimited case (0 % and 100 %) and a
            ///< rain-limited window (minimum 93 %, with originator and remaining time both 00).
@@ -1070,6 +1071,24 @@ static constexpr uint8_t LIMITATION_PARAM_FP_FIRST = 1;  ///< Parameter id of FP
 static constexpr uint8_t LIMITATION_PARAM_FP_LAST = 16;  ///< Parameter id of FP16.
 static constexpr uint8_t LIMITATION_REQ_DATA_SIZE = 3;   ///< Request data: selector, parameter id, 0x00.
 static constexpr uint8_t LIMITATION_RESP_DATA_SIZE = 5;  ///< Reply data: parameter id, value (2), originator, time.
+
+/// Selector bytes (request data[0]) of the longer limitation read a VELUX KLR 200 remote sends to its window
+/// (issue #272), named by where they were heard, not by what they ask: the window answers them with
+/// LIMITATION_ENTRY_RESP_DATA_SIZE bytes (see LimitationEntry). They are the only selectors besides LimitationType
+/// that the hub may send, and only through the `limitation_entry` diagnostic probe.
+/// @{
+static constexpr uint8_t LIMITATION_ENTRY_SELECTOR_HEARD_00 = 0x00;  ///< Sent by the remote in every read series.
+static constexpr uint8_t LIMITATION_ENTRY_SELECTOR_HEARD_01 = 0x01;  ///< Sent by the remote once.
+static constexpr uint8_t LIMITATION_ENTRY_SELECTOR_HEARD_40 = 0x40;  ///< Sent by the remote in every read series.
+/// @}
+static constexpr uint8_t LIMITATION_ENTRY_RESP_DATA_SIZE =
+    7;  ///< Longer reply: status, value (2), two bytes of unknown meaning, originator, time.
+
+/// @brief True for the three selector bytes the remote was heard sending with the longer limitation read.
+[[nodiscard]] constexpr bool is_limitation_entry_selector(uint8_t selector) {
+  return selector == LIMITATION_ENTRY_SELECTOR_HEARD_00 || selector == LIMITATION_ENTRY_SELECTOR_HEARD_01 ||
+         selector == LIMITATION_ENTRY_SELECTOR_HEARD_40;
+}
 
 /// Remaining-time codes of a limitation reply's last byte (KLF 200 API specification v3.18, table
 /// 200): codes 0-252 count `(n + 1) * 30` seconds, 253 means no time limit, and 254/255 are the

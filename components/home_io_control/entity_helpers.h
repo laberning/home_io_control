@@ -230,15 +230,31 @@ inline std::string format_limitation_status(const LimitationStatus &status) {
          " time=" + format_limitation_time(status.time_raw);
 }
 
+/// @brief Render the longer limitation answer on one line, raw bytes beside every decoded value.
+/// @return e.g. "limitation entry (assumed layout): status=0x00 (code 0, state 0) value=100% (C8 00) unknown=00 00
+///         originator=rain_sensor(0x02) time=0x00 (30 s)".
+inline std::string format_limitation_entry(const LimitationEntry &entry) {
+  const unsigned unknown_hi = entry.unknown_raw >> BITS_PER_BYTE;
+  const unsigned unknown_lo = entry.unknown_raw & 0xFFU;
+  std::array<char, LIMITATION_TEXT_BUFFER_SIZE> unknown{};
+  std::snprintf(unknown.data(), unknown.size(), "%02X %02X", unknown_hi, unknown_lo);
+  return "limitation entry (assumed layout): status=" + format_limitation_status_byte(entry.status_byte) +
+         " value=" + format_limitation_value(entry.value_raw) + " unknown=" + unknown.data() +
+         " originator=" + format_originator(entry.originator) + " time=" + format_limitation_time(entry.time_raw);
+}
+
 /// @brief Render a CMD_LIMITATION_STATUS_RESP frame for a log line or probe report.
 /// @param frame A parsed CMD_LIMITATION_STATUS_RESP frame.
-/// @return format_limitation_status() of the decode, or "limitation (assumed layout): unexpected
-///         length N" when the payload is not the assumed five bytes.
+/// @return format_limitation_status() of the 5-byte decode, format_limitation_entry() of the 7-byte one, or
+///         "limitation (assumed layout): unexpected length N" for any other length.
 inline std::string describe_limitation_reply(const IoFrame &frame) {
   LimitationStatus status;
-  if (!decode_limitation_status(frame, status))
-    return "limitation (assumed layout): unexpected length " + std::to_string(frame.data_len);
-  return format_limitation_status(status);
+  if (decode_limitation_status(frame, status))
+    return format_limitation_status(status);
+  LimitationEntry entry;
+  if (decode_limitation_entry(frame, entry))
+    return format_limitation_entry(entry);
+  return "limitation (assumed layout): unexpected length " + std::to_string(frame.data_len);
 }
 
 /// @brief The scale of a cover entity (100 % = open), named by the cover's inverted-position setting. A distinct type,
@@ -315,11 +331,18 @@ inline std::string describe_stored_position_reply(const IoFrame &frame) {
 
 /// @brief Render a CMD_LIMITATION_STATUS_REQ frame for a log line.
 /// @param frame A parsed CMD_LIMITATION_STATUS_REQ frame.
-/// @return e.g. "limitation request (assumed layout): type=minimum param=MP", or "... unexpected payload"
-///         when the length or selector is not one of the known shapes.
+/// @return e.g. "limitation request (assumed layout): type=minimum param=MP" or "... entry selector=0x40 param=MP",
+///         or "... unexpected payload" when the length or selector is not one of the known shapes.
 inline std::string describe_limitation_request(const IoFrame &frame) {
   LimitationType type;
   uint8_t parameter_id = 0;
+  uint8_t selector = 0;
+  if (decode_limitation_entry_request(frame, selector, parameter_id)) {
+    std::array<char, LIMITATION_TEXT_BUFFER_SIZE> buffer{};
+    std::snprintf(buffer.data(), buffer.size(), "0x%02X", selector);
+    return std::string("limitation request (assumed layout): entry selector=") + buffer.data() +
+           " param=" + format_limitation_param(parameter_id);
+  }
   if (!decode_limitation_request(frame, type, parameter_id))
     return "limitation request (assumed layout): unexpected payload";
   return std::string("limitation request (assumed layout): type=") +

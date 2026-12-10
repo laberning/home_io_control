@@ -131,8 +131,8 @@ TEST(HubManagement, ProbeDeviceRejectsUnknownProbeName) {
             "unknown probe \"unknown4a\" (expected private_fn, private_fn_sub, status_ext, status_ext_fn6, "
             "status_ext_fn9, get_info1, get_info2, general_info3, private2, private2_short, status_mp_fp, "
             "status_fp_high, limitation, "
-            "subscribe_event, unsubscribe_event, read_object, register_00, register_01, execute_priority, or "
-            "priority_level)");
+            "subscribe_event, unsubscribe_event, read_object, register_00, register_01, execute_priority, "
+            "priority_level, or limitation_entry)");
   EXPECT_FALSE(result.terminal_refusal) << "an unrecognized probe name is validated up front by probe_sweep(), "
                                            "not by looping until this flag stops it";
 }
@@ -658,8 +658,8 @@ TEST(HubManagement, ProbeSweepRejectsUnknownProbeNameWithoutLooping) {
             "unknown probe \"unknown4a\" (expected private_fn, private_fn_sub, status_ext, status_ext_fn6, "
             "status_ext_fn9, get_info1, get_info2, general_info3, private2, private2_short, status_mp_fp, "
             "status_fp_high, limitation, "
-            "subscribe_event, unsubscribe_event, read_object, register_00, register_01, execute_priority, or "
-            "priority_level)");
+            "subscribe_event, unsubscribe_event, read_object, register_00, register_01, execute_priority, "
+            "priority_level, or limitation_entry)");
   EXPECT_EQ(result.message.find("index="), std::string::npos)
       << "an invalid probe name must not enter the per-index loop at all: " << result.message;
 }
@@ -1891,6 +1891,126 @@ TEST(HubManagement, ProbeDevicePriorityLevelAnswerNeverUpdatesTheDeviceRecord) {
   EXPECT_FLOAT_EQ(dev->target, 42.0F);
   EXPECT_TRUE(dev->is_stopped);
   EXPECT_FALSE(dev->limited_by_rain);
+  EXPECT_EQ(dev->automation_lock, had_lock);
+  EXPECT_EQ(dev->last_result_code, had_result_code);
+}
+
+// --- limitation_entry: the remote's longer limitation read, the selector byte as the index (issue #272) ---
+
+namespace {
+
+/// A 7-byte limitation answer from the probed device, as the window sent it to the remote in a rain lock.
+IoFrame make_limitation_entry_reply(const uint8_t dst[3], uint8_t originator, uint8_t time_raw) {
+  IoFrame frame{};
+  init_frame(frame, true, false, true, false);
+  set_dst(frame, dst);
+  set_src(frame, PROBE_DEVICE_NODE_ID);
+  const uint8_t data[LIMITATION_ENTRY_RESP_DATA_SIZE] = {0x00, 0xC8, 0x00, 0x00, 0x00, originator, time_raw};
+  set_cmd(frame, CMD_LIMITATION_STATUS_RESP, data, sizeof(data));
+  return frame;
+}
+
+}  // namespace
+
+TEST(HubManagement, ProbeDeviceLimitationEntrySendsTheSelectorAndShowsRawAndDecodedAnswer) {
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  component.set_diagnostic_probes_enabled(true);
+  radio.queue_rx(frame_to_packet(make_limitation_entry_reply(component.node_id_, ORIGINATOR_USER_REMOTE, 0x1B)));
+
+  const auto result = component.management_actions_.probe_device("ABC123", "limitation_entry", "0x40");
+  ASSERT_TRUE(result.success) << result.message;
+  ASSERT_FALSE(radio.get_sent_data().empty());
+  // Byte for byte the read the remote sends (own and device ids aside).
+  EXPECT_EQ(sent_frame_bytes(radio, 0),
+            (std::vector<uint8_t>{0x4B, 0x00, 0xAB, 0xC1, 0x23, 0xC0, 0xFF, 0xEE, 0x25, 0x40, 0x00, 0x00}));
+  EXPECT_EQ(result.response_cmd, CMD_LIMITATION_STATUS_RESP);
+  EXPECT_NE(result.response_hex.find("00 C8 00 00 00 01 1B"), std::string::npos) << result.response_hex;
+  EXPECT_EQ(result.decoded, "limitation entry (assumed layout): status=0x00 (code 0, state 0) value=100% (C8 00) "
+                            "unknown=00 00 originator=user_remote(0x01) time=0x1B (840 s)");
+  EXPECT_NE(result.message.find("[" + result.decoded + "]"), std::string::npos) << result.message;
+}
+
+TEST(HubManagement, ProbeDeviceLimitationEntrySendsEachHeardSelector) {
+  for (const char *index : {"0", "1", "0x40", "64"}) {
+    SCOPED_TRACE(index);
+    TestableManagementComponent component;
+    MockRadio radio;
+    setup_component(component, radio);
+    component.set_diagnostic_probes_enabled(true);
+    radio.queue_rx(frame_to_packet(make_limitation_entry_reply(component.node_id_, ORIGINATOR_RAIN_SENSOR, 0x00)));
+
+    ASSERT_TRUE(component.management_actions_.probe_device("ABC123", "limitation_entry", index).success);
+    const auto sent = sent_frame_bytes(radio, 0);
+    ASSERT_GE(sent.size(), 4U);
+    EXPECT_EQ(sent[sent.size() - 4], CMD_LIMITATION_STATUS_REQ);
+    EXPECT_EQ(sent[sent.size() - 3], static_cast<uint8_t>(std::stoul(index, nullptr, 0)));
+  }
+}
+
+TEST(HubManagement, ProbeDeviceLimitationEntryRejectsEveryOtherIndexWithoutTransmitting) {
+  // Neither the 5-byte read's selectors (0x80, 0xC0) nor any other byte may reach the radio.
+  for (const char *index : {"2", "0x3F", "0x41", "0x80", "0xC0", "255"}) {
+    SCOPED_TRACE(index);
+    TestableManagementComponent component;
+    MockRadio radio;
+    setup_component(component, radio);
+    component.set_diagnostic_probes_enabled(true);
+
+    const auto result = component.management_actions_.probe_device("ABC123", "limitation_entry", index);
+    EXPECT_FALSE(result.success);
+    EXPECT_EQ(
+        result.message,
+        "probe \"limitation_entry\" takes selector 0, 1 or 0x40, the three a VELUX KLR 200 remote was heard sending");
+    EXPECT_TRUE(radio.get_sent_data().empty());
+  }
+}
+
+TEST(HubManagement, ProbeDeviceLimitationEntryReportsSilence) {
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  component.set_diagnostic_probes_enabled(true);
+
+  const auto result = component.management_actions_.probe_device("ABC123", "limitation_entry", "0");
+  EXPECT_FALSE(result.success);
+  EXPECT_NE(result.message.find("no reply"), std::string::npos) << result.message;
+}
+
+TEST(HubManagement, ProbeSweepRefusesLimitationEntry) {
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  component.set_diagnostic_probes_enabled(true);
+
+  const auto result = component.management_actions_.probe_sweep("ABC123", "limitation_entry", "0", "1");
+  EXPECT_FALSE(result.success);
+  EXPECT_EQ(result.message, "probe \"limitation_entry\" cannot be swept; use probe_device");
+  EXPECT_TRUE(radio.get_sent_data().empty());
+}
+
+TEST(HubManagement, ProbeDeviceLimitationEntryAnswerNeverUpdatesTheDeviceRecord) {
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  component.set_diagnostic_probes_enabled(true);
+  auto *dev = component.get_device("ABC123");
+  ASSERT_NE(dev, nullptr);
+  dev->position = 42.0F;
+  dev->target = 42.0F;
+  dev->is_stopped = true;
+  dev->limited_by_rain = false;
+  const AutomationLock had_lock = dev->automation_lock;
+  const uint8_t had_result_code = dev->last_result_code;
+  radio.queue_rx(frame_to_packet(make_limitation_entry_reply(component.node_id_, ORIGINATOR_RAIN_SENSOR, 0x00)));
+
+  ASSERT_TRUE(component.management_actions_.probe_device("ABC123", "limitation_entry", "0x40").success);
+
+  EXPECT_FLOAT_EQ(dev->position, 42.0F);
+  EXPECT_FLOAT_EQ(dev->target, 42.0F);
+  EXPECT_TRUE(dev->is_stopped);
+  EXPECT_FALSE(dev->limited_by_rain) << "a rain originator in the answer must not flip the rain flag";
   EXPECT_EQ(dev->automation_lock, had_lock);
   EXPECT_EQ(dev->last_result_code, had_result_code);
 }

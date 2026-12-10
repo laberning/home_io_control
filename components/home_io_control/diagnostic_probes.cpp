@@ -63,6 +63,9 @@ constexpr const char *PROBE_NAME_REGISTER_01 =
     "register_01";  ///< Read of register 0x01<index> over CMD_WRITE_PRIVATE (read direction only).
 constexpr const char *PROBE_NAME_EXECUTE_PRIORITY =
     "execute_priority";  ///< create_execute_stop_at_priority(); index = ACEI priority level 2 to 7.
+constexpr const char *PROBE_NAME_LIMITATION_ENTRY =
+    "limitation_entry";  ///< create_limitation_entry_read(); index = one of the three selectors a remote was heard
+                         ///< using.
 constexpr const char *PROBE_NAME_PRIORITY_LEVEL =
     "priority_level";  ///< create_priority_level_request(); index = priority level 2 to 7.
 /// Bytes of a register request that a `0x21` answer repeats: `0C 60 <hi> <lo>`.
@@ -207,6 +210,12 @@ bool build_probe_execute_priority(IoFrame &f, const uint8_t *own, const uint8_t 
   return create_execute_stop_at_priority(f, own, dst, low_power, index);
 }
 
+/// The longer limitation read; the index is the selector byte itself, one of the three heard on the air. The builder
+/// refuses any other byte, so the probe stays safe without probe_device()'s index_valid gate.
+bool build_probe_limitation_entry(IoFrame &f, const uint8_t *own, const uint8_t *dst, uint8_t index, bool low_power) {
+  return create_limitation_entry_read(f, own, dst, index, low_power);
+}
+
 /// A priority-level request (0x19) with the level given as the index.
 bool build_probe_priority_level(IoFrame &f, const uint8_t *own, const uint8_t *dst, uint8_t index, bool low_power) {
   return create_priority_level_request(f, own, dst, low_power, index);
@@ -321,6 +330,14 @@ constexpr ProbeDescriptor PROBE_TABLE[] = {
      .index_help = "priority level 2 (user_high) to 7 (auto_default); 0 and 1 are protection levels",
      .max_index = ACEI_LEVEL_AUTO_DEFAULT,
      .index_valid = probe_priority_level_valid},
+    // The remote's longer limitation read: the index is the selector byte, one of the three heard from a remote. Not
+    // swept: no window has been seen answering the hub's request, and a sweep would walk indices that are refused.
+    {.name = PROBE_NAME_LIMITATION_ENTRY,
+     .builder = build_probe_limitation_entry,
+     .sweepable = false,
+     .index_help = "selector 0, 1 or 0x40, the three a VELUX KLR 200 remote was heard sending",
+     .max_index = LIMITATION_ENTRY_SELECTOR_HEARD_40,
+     .index_valid = is_limitation_entry_selector},
 };
 constexpr uint8_t PROBE_TABLE_SIZE = std::size(PROBE_TABLE);
 

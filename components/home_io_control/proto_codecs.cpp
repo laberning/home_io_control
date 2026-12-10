@@ -663,6 +663,28 @@ bool decode_limitation_status(const IoFrame &f, LimitationStatus &out) {
   return true;
 }
 
+bool decode_limitation_entry(const IoFrame &f, LimitationEntry &out) {
+  constexpr uint8_t originator_offset = 5;  // after the status byte and two 2-byte values
+  constexpr uint8_t time_offset = 6;
+  if (f.cmd != CMD_LIMITATION_STATUS_RESP || f.data_len != LIMITATION_ENTRY_RESP_DATA_SIZE)
+    return false;
+  out.status_byte = f.data[0];
+  out.value_raw = read_u16_be(f.data + 1);
+  out.unknown_raw = read_u16_be(f.data + 3);
+  out.originator = f.data[originator_offset];
+  out.time_raw = f.data[time_offset];
+  return true;
+}
+
+bool decode_limitation_entry_request(const IoFrame &f, uint8_t &selector, uint8_t &parameter_id) {
+  if (f.cmd != CMD_LIMITATION_STATUS_REQ || f.data_len != LIMITATION_REQ_DATA_SIZE ||
+      !is_limitation_entry_selector(f.data[0]))
+    return false;
+  selector = f.data[0];
+  parameter_id = f.data[1];
+  return true;
+}
+
 bool decode_limitation_request(const IoFrame &f, LimitationType &type, uint8_t &parameter_id) {
   if (f.cmd != CMD_LIMITATION_STATUS_REQ || f.data_len != LIMITATION_REQ_DATA_SIZE)
     return false;
