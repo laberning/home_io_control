@@ -414,7 +414,8 @@ TEST(HubPublicSurfaceSync, TheDirectOperationsAreNotAmongThePublicMembers) {
                              "request_device_name_",   "discover_and_pair_",
                              "pair_declared_device_",  "pull_key_from_",
                              "exchange_recorded_",     "oneway_transmitter_",
-                             "send_heating_command",   "read_heating_register"}) {
+                             "send_heating_command",   "read_heating_register",
+                             "read_priority_lock_"}) {
     EXPECT_FALSE(in_header.contains(direct)) << "`" << direct << "` is public again";
   }
 }

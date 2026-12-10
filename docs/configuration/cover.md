@@ -37,7 +37,7 @@ accepted and the cover is created; the warning asks you to
 - `rain_sensor_poll_interval` (Optional): Ask the device how far its own rain protection lets it open, once per interval, and report the answer as a binary sensor. The minimum is `1min` and there is no default: omit the key and nothing is sent and no entity is created. Declaring it generates a `<Cover Name> Rain sensor` binary sensor. Validated on VELUX windows with a wired rain sensor. On a device from another manufacturer the reading is experimental: a Somfy Sunea awning answers the request and reads dry, but no capture shows a Somfy device under a rain or wind lock, so a wet reading from it is unconfirmed. Read [Polling for rain](cover.md#polling-for-rain) before choosing an interval, because every poll uses transmit time that the hub shares with everything else it sends.
 - `sun_level_poll_interval` (Optional): Ask the device for the value of its built-in sun sensor once per interval, and publish it as a `<Cover Name> Sun level` sensor. The minimum is `1min` and there is no default: omit the key and nothing is sent and no entity is created. Experimental, confirmed on one Somfy RS100 Solar io. See [Sun level and battery level](cover.md#sun-level-and-battery-level) before choosing an interval.
 - `battery_level_poll_interval` (Optional): Ask the device for its battery level in percent once per interval, and publish it as a `<Cover Name> Battery level` sensor. The minimum is `1min` and there is no default. Experimental, confirmed on one Somfy RS100 Solar io. See [Sun level and battery level](cover.md#sun-level-and-battery-level).
-- `automation_lock` (Optional, default: `false`): Generates a `<Cover Name> Automation Locked` binary sensor, on while the motor refuses commands at automation priority, for example behind an A/M switch on M. It sends nothing over the radio: the sensor follows the answers to [`set_position_automatic`](actions.md#set_position_automatic) and the heard flips of a switch in `linked_remotes`. See [Automation lock](cover.md#automation-lock).
+- `automation_lock` (Optional, default: `false`): Generates a `<Cover Name> Automation Locked` binary sensor, on while the motor refuses commands at automation priority, for example behind an A/M switch on M. The hub asks the motor whether it is locked once after boot and then once an hour while the sensor is on, and the sensor also follows the answers to [`set_position_automatic`](actions.md#set_position_automatic) and the heard flips of a switch in `linked_remotes`. Experimental. See [Automation lock](cover.md#automation-lock).
 - `status_refresh_interval` (Optional): Read the device's status whenever it has reported none for this long, so a change the hub did not hear shows up within the interval. The minimum is `1min` and there is no default: omit the key and the hub reads a cover at rest only when something prompts it. It creates no entity. See [Refreshing the status at rest](cover.md#refreshing-the-status-at-rest).
 - `battery` (Optional, default: `false`): Report the battery level a battery or solar device includes in its status replies. Generates a `<Cover Name> Battery Low` binary sensor and a `<Cover Name> Battery` text sensor. It sends nothing extra over the radio. See [Battery level](cover.md#battery-level).
 - All standard options from the ESPHome cover base schema also apply, including `id`, `device_class` (see [Home Assistant device class](cover.md#home-assistant-device-class)), `icon`, entity metadata, MQTT options, and cover automations such as `on_opening`, `on_closing`, and `on_idle`.
@@ -563,7 +563,7 @@ M: it refuses a command at automation priority (ACEI level 7) with `PRIORITY_LOC
 level 2. The cover entity's own moves go out at level 3, and one sent from the dashboard was taken on M. A motor behind
 a wireless Smoove 1 A/M io refuses level 7 on M the same way. Both are reported in pull request #268, whose log of the
 dashboard move does not show the priority byte. The status in the wired motor's reply to a command it takes is the same
-on A and on M, so the hub learns the lock only from the motor's answer to a level-7 command.
+on A and on M, so the hub learns the lock from the motor's answer to a level-7 command or to a question about it.
 
 ```yaml
 cover:
@@ -575,21 +575,46 @@ cover:
 
 - **Automations should move the cover with [`set_position_automatic`](actions.md#set_position_automatic)**, not
   `cover.set_cover_position`: a locked motor then refuses them itself. A move from the dashboard keeps level 3.
-- **The `<Cover Name> Automation Locked` sensor** turns on when the motor refuses a `set_position_automatic` move with
-  `PRIORITY_LOCKED` and off when it takes one with a reply. A move the motor challenged but never answered leaves
-  the sensor as it was: the motor may never have received the hub's answer to its challenge, and then it neither
-  moved nor refused. It has no state until the first answer or flip, and it sends nothing itself.
+- **The hub asks the motor.** With `automation_lock: true` the hub sends the motor a small read at level 7, the level
+  `set_position_automatic` moves at; it moves nothing and changes nothing on the motor
+  ([ADR 0156](../adr/0156-the-hub-asks-a-covers-motor-whether-automations-are-locked.md)). A motor that holds a lock
+  at that level answers it, and one with no lock says so. The hub asks once after boot, 15 to 45 seconds after start,
+  so the sensor is right a short time after a restart. While the sensor is on it asks once an hour, with up to six
+  minutes of jitter either way, so the sensor turns off by itself when the lock ends; an unlocked cover is not asked
+  again. Experimental until a reporter's hardware confirms it: two Somfy motors locked by their A/M switch answered
+  it with a lock (pull request #268), and a Somfy Sunea awning followed a lock set for a test through boot read and
+  hourly read (`somfy_awning_probe_priority_level_locked_sx1262`). The hub's own read has not met a lock set by an
+  A/M switch or by a wind or rain sensor. Please report what a locked cover of yours does.
+- **The `<Cover Name> Automation Locked` sensor** turns on when the motor answers the read with a lock, or refuses a
+  `set_position_automatic` move with `PRIORITY_LOCKED`, and off when the motor answers the read with no lock or takes
+  a move with a reply. A move the motor challenged but never answered leaves the sensor as it was: the motor may never
+  have received the hub's answer to its challenge, and then it neither moved nor refused. A read the motor does not
+  answer is asked once more after a minute and leaves the sensor as it was; while the sensor has no state, an
+  unanswered boot read is asked again an hour later. An answer that says nothing about the lock leaves the sensor as
+  it was, and the cover is then asked again only while the sensor is on. The sensor has no state until the first answer or flip.
 - **Use this sensor in automations, not Active Issue.** Active Issue shows `PRIORITY_LOCKED` only until the cover
   next answers a status read or takes a command, about 5 s in the logs of pull request #268. The Automation Locked
   sensor keeps its state.
 - **The refusal does not say what holds the lock.** A wind or rain sensor, or another controller that locks the device
   at a higher priority, can draw the same answer, so the sensor can turn on for a cover without any A/M switch.
-  It turns off with the next `set_position_automatic` move the motor takes.
+  It turns off with the next read that finds no lock or the next `set_position_automatic` move the motor takes.
 - **A wireless switch is followed by ear.** For a Smoove 1 A/M io listed in the cover's `linked_remotes`, each heard
   flip moves the sensor at once (see [Auto/manual switches](remotes.md#automanual-switches)). The next
   `set_position_automatic` answer corrects a flip the hub did not hear.
-- **A wired Smoove Uno io puts no frame on the air**, so for its cover only the answers to `set_position_automatic`
-  move the sensor.
+- **A wired Smoove Uno io puts no frame on the air**, so for its cover the read and the answers to
+  `set_position_automatic` move the sensor.
+- **A lock's end is seen up to an hour late**, because the hub asks once an hour. A lock that starts while the sensor
+  is off is seen at the next `set_position_automatic` move, the next heard flip or the next boot, whichever comes
+  first.
+- **What the hourly read costs.** Each read is one short exchange. A cover that sleeps between its own transmissions
+  (a battery or solar motor) is woken for it, which uses a few tenths of a second of the 3.6 seconds of transmit time
+  per hour the band allows, for each hour the sensor is on. A cover that is not locked costs one read per boot.
+- **A motor that does not know the read** (it answers command unknown or priority service not supported) is left
+  alone until the next boot, with one warning in the log; the sensor then follows refused moves and heard flips only.
+  The same happens to a cover that has never answered the hub after three reads.
+- **If the read says free and the next `set_position_automatic` move is refused for its priority,** the hub logs
+  that once and stops asking that cover until the next boot; refusals and flips then move the sensor as before. A
+  motor that answers the read with a lock while it takes moves cannot be told apart from a locked one.
 - **To check one cover by hand**, the [`execute_priority` probe](../diagnostic-probes.md) sends a STOP at level 7;
   a locked motor answers `FE 38`.
 

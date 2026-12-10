@@ -192,6 +192,35 @@ TEST(OperationQueue, ADeviceReadingIsBackgroundWorkQueuedOncePerDeviceAndReading
   EXPECT_EQ(q.front().reading, 4);
 }
 
+TEST(OperationQueue, APriorityLockReadIsBackgroundWorkQueuedOncePerDevice) {
+  EXPECT_TRUE(OperationQueue::is_background_op(PendingOperationType::REQUEST_PRIORITY_LOCK));
+
+  OperationQueue q;
+  EXPECT_TRUE(q.enqueue_request_priority_lock("DEV"));
+  EXPECT_FALSE(q.enqueue_request_priority_lock("DEV")) << "a read of the device is already waiting";
+  EXPECT_TRUE(q.enqueue_request_priority_lock("OTHER"));
+  EXPECT_EQ(q.size(), 2u);
+}
+
+TEST(OperationQueue, ACommandRunsAheadOfAPriorityLockReadAndKeepsItQueued) {
+  OperationQueue q;
+  q.enqueue_request_priority_lock("DEV");
+  q.enqueue_set_position("DEV", 50);
+
+  ASSERT_EQ(q.size(), 2u) << "a command reply does not answer the lock question";
+  EXPECT_EQ(q[0].type, PendingOperationType::SET_POSITION);
+  EXPECT_EQ(q[1].type, PendingOperationType::REQUEST_PRIORITY_LOCK);
+}
+
+TEST(OperationQueue, PairingFlushesAWaitingPriorityLockRead) {
+  OperationQueue q;
+  q.enqueue_request_priority_lock("DEV");
+  q.enqueue_discover_and_pair();
+
+  ASSERT_EQ(q.size(), 1u);
+  EXPECT_EQ(q.front().type, PendingOperationType::DISCOVER_AND_PAIR);
+}
+
 TEST(OperationQueue, ACommandIsQueuedAheadOfADeviceReading) {
   OperationQueue q;
   q.enqueue_request_device_reading("DEV", 4);

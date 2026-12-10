@@ -2231,6 +2231,54 @@ def a_cover_schedules_the_readings_its_interval_keys_declare_and_asks_nothing_fo
 
 
 @case()
+def a_cover_with_automation_lock_lets_the_hub_read_the_motors_lock_and_one_without_does_not():
+    """`automation_lock: true` emits `set_automation_lock_read(true)` on the cover next to the sensor it creates
+    (ADR 0156); `false` and an absent key emit neither."""
+    from unittest import mock
+
+    import esphome.codegen as cg
+    from esphome.components import cover as cover_platform
+    from esphome.components.home_io_control import cover as c
+    from esphome.components.home_io_control import platform_common as pc
+    from esphome.const import CONF_ID, CONF_NAME
+    from esphome.core import ID
+
+    async def anything(*args, **kwargs):
+        return mock.MagicMock()
+
+    def generated(**extra):
+        """The cover variable `to_code()` configured, and the entities it created."""
+        var = mock.MagicMock()
+        created = {}
+
+        async def new_cover(*args, **kwargs):
+            return var
+
+        config = {
+            CONF_ID: ID("living", is_declaration=True),
+            CONF_NAME: "Living",
+            pc.CONF_HOME_IO_CONTROL_ID: ID("hub"),
+            pc.CONF_IO_DEVICE_ID: "ABC123",
+            c.CONF_OPTIMISTIC_STATE: True,
+            **extra,
+        }
+        config = c._inject_companion_ids(config)
+        with capturing_generated_entities(created), mock.patch.object(cg, "get_variable", anything), mock.patch.object(
+            cover_platform, "new_cover", new_cover
+        ), mock.patch.object(c, "wire_device_binding", anything), mock.patch.object(c, "create_companion_sensors", anything):
+            asyncio.run(c.to_code(config))
+        return var, created
+
+    var, created = generated(**{c.CONF_AUTOMATION_LOCK: True})
+    var.set_automation_lock_read.assert_called_once_with(True)
+    assert "living_automation_lock_sensor" in created
+    for extra in ({}, {c.CONF_AUTOMATION_LOCK: False}):
+        var, created = generated(**extra)
+        var.set_automation_lock_read.assert_not_called()
+        assert "living_automation_lock_sensor" not in created
+
+
+@case()
 def cover_opt_in_entities_are_created_with_their_names_ids_and_home_assistant_metadata():
     """The rain, sun level, battery level and battery entities of a cover keep their entity names, IDs, classes,
     units, categories and default visibility, whichever way the code builds them. The companions are captured where

@@ -125,9 +125,11 @@ class IOHomeCoverTravelSpeedSelect : public select::Select, public Component, pu
 /// @brief A cover's automation lock: whether its motor refuses commands at automation priority.
 ///
 /// Generated only when the cover declares `automation_lock: true`. It is on after the motor refused a level-7 command
-/// (set_position_automatic) with PRIORITY_LOCKED, whatever holds the lock, or a linked A/M switch was heard flipping to
-/// M, and off after the motor took a level-7 command or the switch flipped to A; until then it has no state. It sends
-/// nothing itself.
+/// (set_position_automatic) with PRIORITY_LOCKED, whatever holds the lock, the motor answered the hub's priority-level
+/// read with a lock, or a linked A/M switch was heard flipping to M; it is off after the motor took a level-7 command,
+/// answered the read with no lock or the switch flipped to A; until then it has no state. The same
+/// `automation_lock: true` lets the hub ask the motor once after boot and hourly while the sensor is on (ADR 0156);
+/// the sensor itself sends nothing.
 class IOHomeCoverAutomationLockBinarySensor : public binary_sensor::BinarySensor,
                                               public Component,
                                               public DeviceBoundCompanion {

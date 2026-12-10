@@ -663,11 +663,13 @@ class IOHomeControlComponent : public Component,
   ///
   /// STATUS_REFRESH reads nothing of its own and queues an ordinary status request; DEVICE_READING reads one
   /// reading of the reading table (a data object, an event or a limitation: see request_device_reading_()), one
-  /// schedule per device and reading.
+  /// schedule per device and reading; AUTOMATION_LOCK_READ asks a cover whether automations are locked (ADR 0156).
   enum class PeriodicPoll : uint8_t {
     STATUS_REFRESH,  ///< A status read for a device that reported nothing for a whole interval.
     DEVICE_READING,  ///< A scheduled reading (DataObjectSource, EventSource, LimitationSource), keyed by device and
                      ///< reading.
+    AUTOMATION_LOCK_READ,  ///< The priority-level read of a cover with `automation_lock: true`: once after boot, then
+                           ///< hourly while its Automation Locked sensor is on (ADR 0156).
   };
 
   /// Configure the optional follow-up polling interval for a registered device.
@@ -1315,9 +1317,11 @@ class IOHomeControlComponent : public Component,
   /// @param request Outbound request frame that drew the refusal.
   /// @param response The CMD_ERROR_RESP frame.
   /// @param retry_after_fail_ms If non-zero, schedules next status poll after this delay.
+  /// @param caller_reads_reply True when the caller takes the error reply as its answer (RequestOptions::
+  ///        error_reply_is_answer): nothing is recorded, stamped or scheduled here.
   /// @return Always false; a refusal is never a success.
   bool handle_error_response_(const std::string &device_id, const IoFrame &request, const IoFrame &response,
-                              uint32_t retry_after_fail_ms);
+                              uint32_t retry_after_fail_ms, bool caller_reads_reply = false);
 
   /// The schedule of one periodic poll.
   /// @param poll Which poll.
@@ -1374,6 +1378,42 @@ class IOHomeControlComponent : public Component,
   /// The key under which the DEVICE_READING schedule holds a device's reading.
   [[nodiscard]] static std::string device_reading_key(const std::string &device_id, DeviceReading reading);
 
+  /// Queue the priority-level read of a cover that comes due on the AUTOMATION_LOCK_READ schedule; executed in loop()
+  /// as a background operation. Does nothing for a device the hub no longer knows.
+  /// @param device_id Cover whose lock is read.
+  void queue_automation_lock_read_(const std::string &device_id);
+
+  /// The priority-level read (REQUEST_PRIORITY_LOCK): ask the cover for a lock at the level automatic moves use and
+  /// set the Automation Locked sensor from the answer (decisions::priority_lock_answer(), ADR 0156). A cover that is
+  /// not opted in, whose reads have ended or that is moving is not asked (a moving one is asked again soon, not
+  /// counted). An error answer to the request is no fault: it never reaches the device's last result.
+  /// @param device_id Cover whose lock is read.
+  void read_priority_lock_(const std::string &device_id);
+
+  /// Fold the end of a priority-level read into the sensor and the schedule: LOCKED and FREE set the lock (FREE also
+  /// takes the cover off the hourly schedule), UNSUPPORTED ends the reads with one warning, OTHER keeps the lock and
+  /// the hourly read of a locked cover and takes any other cover off the schedule until its lock turns on,
+  /// NONE asks once more after PERIODIC_POLL_MISS_RETRY_MS and ends the reads after
+  /// PERIODIC_POLL_FAILURES_BEFORE_UNKNOWN unanswered reads when no answer ever came in this boot.
+  /// @param device_id Cover that was asked.
+  /// @param answer What the answer said.
+  void apply_priority_lock_answer_(const std::string &device_id, decisions::PriorityLockAnswer answer);
+
+  /// Put a cover's lock reads on the schedule for boot: the first one at the polls' random first delay.
+  /// @param device_id Cover that declares `automation_lock: true`.
+  void begin_automation_lock_reads_(const std::string &device_id);
+
+  /// Keep the hourly schedule of a cover's lock reads in step with its Automation Locked sensor: a lock that turns on
+  /// starts the hourly read (one jittered hour from now), a lock that turns off removes it. Nothing happens for a cover
+  /// that is not opted in or whose reads have ended.
+  /// @param device_id Cover whose lock changed.
+  /// @param lock The new lock.
+  void follow_automation_lock_schedule_(const std::string &device_id, AutomationLock lock);
+
+  /// End a cover's lock reads until the next boot: off the schedule, and nothing puts them back.
+  /// @param device_id Cover whose reads end.
+  void end_automation_lock_reads_(const std::string &device_id);
+
   /// Log that @p device_id reported nothing for a refresh interval and queue its status read.
   void queue_status_refresh_(const std::string &device_id);
 
@@ -1403,6 +1443,9 @@ class IOHomeControlComponent : public Component,
     bool warn_on_no_response;            ///< Log a warning when no response arrives.
     uint32_t retry_after_fail_ms;        ///< If non-zero, drives the status-poll backoff and failure streaks.
     decisions::AttemptRequest attempts;  ///< Attempt cap or read kind forwarded to send_and_receive_().
+    /// An error reply to this request is an answer of its own, not a fault: it is not recorded as the device's last
+    /// result and not warned. The caller reads it and stamps link health itself (the priority-level read).
+    bool error_reply_is_answer{false};
   };
 
   /// send_and_receive_() on the command channel, except that a device event report
@@ -1530,7 +1573,9 @@ class IOHomeControlComponent : public Component,
   ///         lacks device_feature::RAIN_OVERRIDE (nothing is sent); the override's own answer when the window refused
   ///         it or did not answer, with a challenge it never closed counted as no answer (no move follows it).
   CommandAnswer open_in_rain_(const std::string &device_id);
-  /// Set IoDevice::automation_lock and notify subscribers; nothing happens when it already has that value.
+  /// Set IoDevice::automation_lock and notify subscribers; nothing happens when it already has that value. A change
+  /// also forgets a priority-level read that said free and moves the cover's hourly read
+  /// (follow_automation_lock_schedule_()).
   /// @param device_id Target device ID.
   /// @param lock The new value.
   void set_automation_lock_(const std::string &device_id, AutomationLock lock);
@@ -1781,8 +1826,16 @@ class IOHomeControlComponent : public Component,
   bool diagnostic_probes_enabled_{false};
   decisions::HeardSourceLog heard_sources_;  ///< Which overheard request sources log_heard_controller_() names.
   StatusPollPolicy poll_policy_;
-  PeriodicPollPolicy status_refresh_policy_;       ///< Schedule of the opt-in status refresh at rest.
-  PeriodicPollPolicy device_reading_poll_policy_;  ///< Schedule of the scheduled readings, by device_reading_key().
+  PeriodicPollPolicy status_refresh_policy_;        ///< Schedule of the opt-in status refresh at rest.
+  PeriodicPollPolicy device_reading_poll_policy_;   ///< Schedule of the scheduled readings, by device_reading_key().
+  PeriodicPollPolicy automation_lock_read_policy_;  ///< Schedule of the priority-level reads, by device id.
+  /// Covers whose lock reads ended in this boot (not supported, silent, or contradicted by a refused move).
+  std::set<std::string> automation_lock_reads_ended_;
+  /// Covers that answered a lock read in this boot, with any frame: a cover that did is no silent one.
+  std::set<std::string> automation_lock_read_answered_;
+  /// Covers whose latest observation of the lock is a read that said free, until the next automatic move or a change
+  /// of the lock: a refusal for priority right after it contradicts the read.
+  std::set<std::string> automation_lock_read_said_free_;
   /// One scheduled reading: the key it has in device_reading_poll_policy_ and what it names.
   struct DeviceReadingPoll {
     std::string key;

@@ -6,8 +6,8 @@
 ///
 /// Owns the per-device periodic schedule of one opt-in poll. The hub runs one instance per poll kind:
 /// the limitation read behind `rain_sensor_poll_interval`, the event subscriptions behind
-/// `sun_level_poll_interval` and `battery_level_poll_interval` (ADR 0050, ADR 0064), and the status
-/// read behind `status_refresh_interval` (ADR 0066).
+/// `sun_level_poll_interval` and `battery_level_poll_interval` (ADR 0050, ADR 0064), the status
+/// read behind `status_refresh_interval` (ADR 0066) and the priority-level read behind `automation_lock` (ADR 0156).
 /// Kept apart from StatusPollPolicy on purpose: that one runs bounded tracking windows which end
 /// when a device stops, this one is an unbounded periodic schedule. Pure logic with injected
 /// timestamps and random numbers — fully host-testable without a clock or a random source.
@@ -43,6 +43,11 @@ static constexpr uint32_t PERIODIC_POLL_MISS_RETRY_MS = 60000;
 static constexpr uint8_t PERIODIC_POLL_MAX_TRIES = 2;
 /// Consecutive unanswered polls after which the last reading is no longer usable.
 static constexpr uint8_t PERIODIC_POLL_FAILURES_BEFORE_UNKNOWN = 3;
+
+/// Interval of the priority-level read of a cover with `automation_lock: true`, while its Automation Locked sensor is
+/// on (ADR 0156). An hour weighs air time (a low-power cover is woken for each read) against how late the end of a lock
+/// is seen.
+static constexpr uint32_t AUTOMATION_LOCK_READ_INTERVAL_MS = 3600000;
 
 /// Delay of the first read of a data-object reading after boot. A read takes seconds and holds the device, so it
 /// comes after the boot burst and every device's reading starts at the same, predictable time.
@@ -84,7 +89,8 @@ class PeriodicPollPolicy {
   void set_first_poll(const std::string &device_id, uint32_t delay_ms, uint32_t now);
   /// Take the device off the schedule for good: the device answered the poll's request in a way that says asking again
   /// is pointless (ADR 0146). Like set_interval() with 0, and a no-op for an unscheduled device. Nothing in this class
-  /// puts the entry back; only a new set_interval() does, and the hub calls that once, at setup.
+  /// puts the entry back; only a new set_interval() does. The hub calls that once, at setup, except for the
+  /// priority-level read, whose hourly entry follows the cover's lock (ADR 0156).
   void stop(const std::string &device_id);
   /// Return the configured interval (0 when the device is not scheduled).
   [[nodiscard]] uint32_t get_interval(const std::string &device_id) const;

@@ -1,0 +1,349 @@
+id: somfy_izymo_dimmer_probe_priority_level_locked_sx1262
+description: >
+  2026-12-10 priority_level probe (CMD_PRIORITY_LEVEL_REQ 0x19, one data byte: the level) against
+  our own mains-powered dimmer while a lock set by another sender is active. The lock comes from a test
+  build of the hub: its enrolled one-way identity sends a one-way EXECUTE STOP with three bytes behind
+  the parameters, laid out like the frame an A/M switch sends when it is set to manual
+  (somfy_smoove_am_oneway_switch_to_manual_sx1262: FF 00 FF) with only the last byte, the lock time,
+  changed to 04. The hub's two-way address, which did not set the lock, then asks. Levels 7, 6, 5 and
+  4 answer CMD_PRIORITY_LEVEL_RESP (0x1A) with the data 05 04 01; levels 3 and 2 answer
+  CMD_ERROR_RESP (0xFE) 05, the answer of a device with no lock. Asked again at level 7, the second
+  data byte reads 03, 02, 01 and 00 at about 40, 70, 100 and 130 s after the lock frame, and from
+  160 s on the answer is FE 05 again: the byte is the remaining time in steps of 30 s, and the lock
+  ends by itself after 150 s. A second lock is then released early with the frame an A/M switch sends
+  when it is set to auto (somfy_smoove_am_oneway_switch_to_auto_sx1262: FF 55 FF), and levels 7 and
+  4 answer FE 05 at once. The dimmer answers each request at once, with no challenge.
+  The device did not move and took commands from the hub as before afterwards.
+source:
+  device: "Somfy Izymo dimmer (Dimmable Light, node DBD50E), asked with CMD_PRIORITY_LEVEL_REQ (0x19) while a lock set by another sender is active"
+  captured_with: sx1262
+  firmware: null
+  date: 2026-12-10
+  origin: own-hardware
+  issue: null
+key: corpus
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 868950000
+    hex: "F9 00 00 01 BF 4B 7A B3 00 01 5B D2 00 00 00 FF 00 04 0A CD 07 86 8D 5F 1C 8C"
+    crc: absent
+    note: "One-way EXECUTE from the hub's enrolled one-way identity: STOP (main parameter D2), ACEI 5B, and the three lock bytes FF 00 04 behind the parameters (levels 4 to 7 locked for other senders, time byte 04 = 150 s). Copy 1 of 4. Code re-signed under the corpus key."
+  - dir: tx
+    t_ms: 5
+    freq: 868950000
+    hex: "F9 00 00 01 BF 4B 7A B3 00 01 5B D2 00 00 00 FF 00 04 0A CD 07 86 8D 5F 1C 8C"
+    crc: absent
+    note: "One-way EXECUTE from the hub's enrolled one-way identity: STOP (main parameter D2), ACEI 5B, and the three lock bytes FF 00 04 behind the parameters (levels 4 to 7 locked for other senders, time byte 04 = 150 s). Copy 2 of 4. Code re-signed under the corpus key."
+  - dir: tx
+    t_ms: 62
+    freq: 868950000
+    hex: "F9 00 00 01 BF 4B 7A B3 00 01 5B D2 00 00 00 FF 00 04 0A CD 07 86 8D 5F 1C 8C"
+    crc: absent
+    note: "One-way EXECUTE from the hub's enrolled one-way identity: STOP (main parameter D2), ACEI 5B, and the three lock bytes FF 00 04 behind the parameters (levels 4 to 7 locked for other senders, time byte 04 = 150 s). Copy 3 of 4. Code re-signed under the corpus key."
+  - dir: tx
+    t_ms: 68
+    freq: 868950000
+    hex: "F9 00 00 01 BF 4B 7A B3 00 01 5B D2 00 00 00 FF 00 04 0A CD 07 86 8D 5F 1C 8C"
+    crc: absent
+    note: "One-way EXECUTE from the hub's enrolled one-way identity: STOP (main parameter D2), ACEI 5B, and the three lock bytes FF 00 04 behind the parameters (levels 4 to 7 locked for other senders, time byte 04 = 150 s). Copy 4 of 4. Code re-signed under the corpus key."
+  - dir: tx
+    t_ms: 2566
+    freq: 868950000
+    hex: "49 00 DB D5 0E C0 FF EE 19 07"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=07 -- level 7, 3 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 2577
+    freq: 868950000
+    hex: "8B 00 C0 FF EE DB D5 0E 1A 05 04 01"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_RESP(0x1A), data=05 04 01 -- a lock is active at the asked level; the second data byte counts down."
+  - dir: tx
+    t_ms: 6560
+    freq: 869850000
+    hex: "49 00 DB D5 0E C0 FF EE 19 06"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=06 -- level 6, 7 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 6563
+    freq: 869850000
+    hex: "8B 00 C0 FF EE DB D5 0E 1A 05 04 01"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_RESP(0x1A), data=05 04 01 -- a lock is active at the asked level; the second data byte counts down."
+  - dir: tx
+    t_ms: 10556
+    freq: 869850000
+    hex: "49 00 DB D5 0E C0 FF EE 19 05"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=05 -- level 5, 11 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 10560
+    freq: 869850000
+    hex: "8B 00 C0 FF EE DB D5 0E 1A 05 04 01"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_RESP(0x1A), data=05 04 01 -- a lock is active at the asked level; the second data byte counts down."
+  - dir: tx
+    t_ms: 14547
+    freq: 868950000
+    hex: "49 00 DB D5 0E C0 FF EE 19 04"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=04 -- level 4, 15 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 14556
+    freq: 868950000
+    hex: "8B 00 C0 FF EE DB D5 0E 1A 05 04 01"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_RESP(0x1A), data=05 04 01 -- a lock is active at the asked level; the second data byte counts down."
+  - dir: tx
+    t_ms: 18539
+    freq: 868250000
+    hex: "49 00 DB D5 0E C0 FF EE 19 03"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=03 -- level 3, 19 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 18556
+    freq: 868250000
+    hex: "89 00 C0 FF EE DB D5 0E FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- no lock at the asked level."
+  - dir: tx
+    t_ms: 22536
+    freq: 868950000
+    hex: "49 00 DB D5 0E C0 FF EE 19 02"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=02 -- level 2, 23 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 22539
+    freq: 868950000
+    hex: "89 00 C0 FF EE DB D5 0E FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- no lock at the asked level."
+  - dir: tx
+    t_ms: 40048
+    freq: 868950000
+    hex: "49 00 DB D5 0E C0 FF EE 19 07"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=07 -- level 7, 40 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 40055
+    freq: 868950000
+    hex: "8B 00 C0 FF EE DB D5 0E 1A 05 03 01"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_RESP(0x1A), data=05 03 01 -- a lock is active at the asked level; the second data byte counts down."
+  - dir: tx
+    t_ms: 70064
+    freq: 868250000
+    hex: "49 00 DB D5 0E C0 FF EE 19 07"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=07 -- level 7, 70 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 70073
+    freq: 868250000
+    hex: "8B 00 C0 FF EE DB D5 0E 1A 05 02 01"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_RESP(0x1A), data=05 02 01 -- a lock is active at the asked level; the second data byte counts down."
+  - dir: tx
+    t_ms: 100055
+    freq: 868250000
+    hex: "49 00 DB D5 0E C0 FF EE 19 07"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=07 -- level 7, 100 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 100058
+    freq: 868250000
+    hex: "8B 00 C0 FF EE DB D5 0E 1A 05 01 01"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_RESP(0x1A), data=05 01 01 -- a lock is active at the asked level; the second data byte counts down."
+  - dir: tx
+    t_ms: 130071
+    freq: 869850000
+    hex: "49 00 DB D5 0E C0 FF EE 19 07"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=07 -- level 7, 130 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 130076
+    freq: 869850000
+    hex: "8B 00 C0 FF EE DB D5 0E 1A 05 00 01"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_RESP(0x1A), data=05 00 01 -- a lock is active at the asked level; the second data byte counts down."
+  - dir: tx
+    t_ms: 145007
+    freq: 868950000
+    hex: "49 00 DB D5 0E C0 FF EE 19 07"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=07 -- level 7, 145 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 145011
+    freq: 868950000
+    hex: "8B 00 C0 FF EE DB D5 0E 1A 05 00 01"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_RESP(0x1A), data=05 00 01 -- a lock is active at the asked level; the second data byte counts down."
+  - dir: tx
+    t_ms: 160060
+    freq: 869850000
+    hex: "49 00 DB D5 0E C0 FF EE 19 07"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=07 -- level 7, 160 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 160065
+    freq: 869850000
+    hex: "89 00 C0 FF EE DB D5 0E FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- no lock at the asked level."
+  - dir: tx
+    t_ms: 175009
+    freq: 868250000
+    hex: "49 00 DB D5 0E C0 FF EE 19 07"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=07 -- level 7, 175 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 175015
+    freq: 868250000
+    hex: "89 00 C0 FF EE DB D5 0E FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- no lock at the asked level."
+  - dir: tx
+    t_ms: 302899
+    freq: 868950000
+    hex: "F9 00 00 01 BF 4B 7A B3 00 01 5B D2 00 00 00 FF 00 04 0A CE 75 43 DA 18 A4 AA"
+    crc: absent
+    note: "One-way EXECUTE from the hub's enrolled one-way identity: STOP (main parameter D2), ACEI 5B, and the three lock bytes FF 00 04 behind the parameters (levels 4 to 7 locked for other senders, time byte 04 = 150 s). Copy 1 of 4. Code re-signed under the corpus key."
+  - dir: tx
+    t_ms: 302904
+    freq: 868950000
+    hex: "F9 00 00 01 BF 4B 7A B3 00 01 5B D2 00 00 00 FF 00 04 0A CE 75 43 DA 18 A4 AA"
+    crc: absent
+    note: "One-way EXECUTE from the hub's enrolled one-way identity: STOP (main parameter D2), ACEI 5B, and the three lock bytes FF 00 04 behind the parameters (levels 4 to 7 locked for other senders, time byte 04 = 150 s). Copy 2 of 4. Code re-signed under the corpus key."
+  - dir: tx
+    t_ms: 302949
+    freq: 868950000
+    hex: "F9 00 00 01 BF 4B 7A B3 00 01 5B D2 00 00 00 FF 00 04 0A CE 75 43 DA 18 A4 AA"
+    crc: absent
+    note: "One-way EXECUTE from the hub's enrolled one-way identity: STOP (main parameter D2), ACEI 5B, and the three lock bytes FF 00 04 behind the parameters (levels 4 to 7 locked for other senders, time byte 04 = 150 s). Copy 3 of 4. Code re-signed under the corpus key."
+  - dir: tx
+    t_ms: 302964
+    freq: 868950000
+    hex: "F9 00 00 01 BF 4B 7A B3 00 01 5B D2 00 00 00 FF 00 04 0A CE 75 43 DA 18 A4 AA"
+    crc: absent
+    note: "One-way EXECUTE from the hub's enrolled one-way identity: STOP (main parameter D2), ACEI 5B, and the three lock bytes FF 00 04 behind the parameters (levels 4 to 7 locked for other senders, time byte 04 = 150 s). Copy 4 of 4. Code re-signed under the corpus key."
+  - dir: tx
+    t_ms: 305468
+    freq: 868250000
+    hex: "49 00 DB D5 0E C0 FF EE 19 07"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=07 -- level 7, 3 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 305476
+    freq: 868250000
+    hex: "8B 00 C0 FF EE DB D5 0E 1A 05 04 01"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_RESP(0x1A), data=05 04 01 -- a lock is active at the asked level; the second data byte counts down."
+  - dir: tx
+    t_ms: 309434
+    freq: 868950000
+    hex: "F9 00 00 01 BF 4B 7A B3 00 01 5B D2 00 00 00 FF 55 FF 0A CF 33 F3 8D CE CF 0D"
+    crc: absent
+    note: "One-way EXECUTE from the hub's enrolled one-way identity: STOP (main parameter D2), ACEI 5B, and the three lock bytes FF 55 FF behind the parameters (levels 4 to 7 released). Copy 1 of 4. Code re-signed under the corpus key."
+  - dir: tx
+    t_ms: 309463
+    freq: 868950000
+    hex: "F9 00 00 01 BF 4B 7A B3 00 01 5B D2 00 00 00 FF 55 FF 0A CF 33 F3 8D CE CF 0D"
+    crc: absent
+    note: "One-way EXECUTE from the hub's enrolled one-way identity: STOP (main parameter D2), ACEI 5B, and the three lock bytes FF 55 FF behind the parameters (levels 4 to 7 released). Copy 2 of 4. Code re-signed under the corpus key."
+  - dir: tx
+    t_ms: 309492
+    freq: 868950000
+    hex: "F9 00 00 01 BF 4B 7A B3 00 01 5B D2 00 00 00 FF 55 FF 0A CF 33 F3 8D CE CF 0D"
+    crc: absent
+    note: "One-way EXECUTE from the hub's enrolled one-way identity: STOP (main parameter D2), ACEI 5B, and the three lock bytes FF 55 FF behind the parameters (levels 4 to 7 released). Copy 3 of 4. Code re-signed under the corpus key."
+  - dir: tx
+    t_ms: 309524
+    freq: 868950000
+    hex: "F9 00 00 01 BF 4B 7A B3 00 01 5B D2 00 00 00 FF 55 FF 0A CF 33 F3 8D CE CF 0D"
+    crc: absent
+    note: "One-way EXECUTE from the hub's enrolled one-way identity: STOP (main parameter D2), ACEI 5B, and the three lock bytes FF 55 FF behind the parameters (levels 4 to 7 released). Copy 4 of 4. Code re-signed under the corpus key."
+  - dir: tx
+    t_ms: 311917
+    freq: 868250000
+    hex: "49 00 DB D5 0E C0 FF EE 19 07"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=07 -- level 7, 2 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 311926
+    freq: 868250000
+    hex: "89 00 C0 FF EE DB D5 0E FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- no lock at the asked level."
+  - dir: tx
+    t_ms: 315911
+    freq: 868250000
+    hex: "49 00 DB D5 0E C0 FF EE 19 04"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=04 -- level 4, 6 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 315915
+    freq: 868250000
+    hex: "89 00 C0 FF EE DB D5 0E FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- no lock at the asked level."
+  - dir: tx
+    t_ms: 343969
+    freq: 868250000
+    hex: "49 00 DB D5 0E C0 FF EE 19 07"
+    crc: absent
+    note: "cmd=PRIORITY_LEVEL_REQ(0x19), data=07 -- level 7, 35 s after the last one-way frame above."
+  - dir: rx
+    t_ms: 343972
+    freq: 868250000
+    hex: "89 00 C0 FF EE DB D5 0E FE 05"
+    crc: absent
+    note: "cmd=ERROR_RESP(0xFE), data=05 -- no lock at the asked level."
+expect:
+  frames:
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0x1A, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0x1A, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0x1A, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0x1A, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0x1A, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0x1A, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0x1A, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0x1A, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0x1A, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0x1A, start: false, end: true, protocol: 2w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}
+    - {cmd: 0x19, start: true, end: false, protocol: 2w}
+    - {cmd: 0xFE, start: false, end: true, protocol: 2w}

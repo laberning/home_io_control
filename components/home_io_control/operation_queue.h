@@ -48,6 +48,8 @@ enum class PendingOperationType : uint8_t {
   REQUEST_NAME,             ///< request_device_name_() call (poll for stored device name).
   REQUEST_DEVICE_READING,   ///< request_device_reading_() call (the scheduled read of one named reading: a data object,
                             ///< an event or a limitation).
+  REQUEST_PRIORITY_LOCK,    ///< read_priority_lock_() call (the priority-level read that tells whether automations are
+                            ///< locked, ADR 0156).
   DISCOVER_AND_PAIR,        ///< discover_and_pair_() call (starts 3-phase pairing flow).
 };
 
@@ -81,7 +83,7 @@ struct PendingOperation {
 ///
 /// **Ordering:** DISCOVER_AND_PAIR > control operations > background polls.
 /// Control operations (SET_*, DEVICE_COMMAND) are inserted before any queued background polls
-/// (REQUEST_STATUS, REQUEST_NAME, REQUEST_DEVICE_READING) so user-visible
+/// (REQUEST_STATUS, REQUEST_NAME, REQUEST_DEVICE_READING, REQUEST_PRIORITY_LOCK) so user-visible
 /// commands execute with minimum queue latency.
 /// DISCOVER_AND_PAIR always front-inserts ahead of all other entries.
 ///
@@ -100,6 +102,7 @@ struct PendingOperation {
 /// - At most one REQUEST_STATUS per device.
 /// - At most one REQUEST_NAME per device.
 /// - At most one REQUEST_DEVICE_READING per device and reading.
+/// - At most one REQUEST_PRIORITY_LOCK per device.
 /// - At most one DISCOVER_AND_PAIR (every pending background poll is flushed
 ///   and the discover entry is pushed to the front to minimize pairing-window latency).
 /// - A HEATER_WRITE replaces the device's last waiting HEATER_WRITE when it writes every register, reading and climate
@@ -220,6 +223,11 @@ class OperationQueue {
   /// @return true if pushed, false if a duplicate was already pending.
   bool enqueue_request_name(const std::string &device_id);
 
+  /// Enqueue REQUEST_PRIORITY_LOCK, suppressing duplicates.
+  /// @param device_id Cover whose lock is read.
+  /// @return true if pushed, false if a duplicate was already pending.
+  bool enqueue_request_priority_lock(const std::string &device_id);
+
   /// Enqueue REQUEST_DEVICE_READING, suppressing a duplicate of the same reading of the same device.
   /// @param device_id Device whose reading is read.
   /// @param reading Number of the reading (DeviceReading).
@@ -255,9 +263,9 @@ class OperationQueue {
   [[nodiscard]] std::deque<PendingOperation>::const_iterator begin() const;
   [[nodiscard]] std::deque<PendingOperation>::const_iterator end() const;
 
-  /// True for background poll types (REQUEST_STATUS, REQUEST_NAME and the sensor polls) that yield to control
-  /// operations. Public because the dispatch gate in loop() defers *only* background work when a 1W remote is
-  /// transmitting; a user command must never be held back for it.
+  /// True for background poll types (REQUEST_STATUS, REQUEST_NAME, REQUEST_PRIORITY_LOCK and the sensor polls) that
+  /// yield to control operations. Public because the dispatch gate in loop() defers *only* background work when a 1W
+  /// remote is transmitting; a user command must never be held back for it.
   [[nodiscard]] static bool is_background_op(PendingOperationType t);
 
   /// The ticket handed out after @p last: one more, skipping 0 when the counter wraps, because 0 means "no

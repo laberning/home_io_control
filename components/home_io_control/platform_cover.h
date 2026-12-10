@@ -63,6 +63,10 @@ class IOHomeCover : public cover::Cover, public Component, public DeviceBoundEnt
   /// @brief Record that the YAML declared `battery: true`, so the status log line names the battery
   /// level even when the device reports none.
   void set_battery_entities(bool battery_entities) { this->battery_entities_ = battery_entities; }
+  /// @brief Let the hub ask this cover's motor whether automations are locked (from YAML `automation_lock: true`, ADR
+  /// 0156): one read after boot and one an hour while the Automation Locked sensor is on.
+  /// @param read True to opt in; the default is no read.
+  void set_automation_lock_read(bool read) { this->automation_lock_read_ = read; }
   /// @brief Opt this cover into the status refresh at rest (from YAML `status_refresh_interval`).
   /// @param interval_ms Refresh interval in milliseconds; zero (the default) means no refresh.
   void set_status_refresh_interval(uint32_t interval_ms) { this->status_refresh_interval_ms_ = interval_ms; }
@@ -95,6 +99,7 @@ class IOHomeCover : public cover::Cover, public Component, public DeviceBoundEnt
   bool optimistic_state_{true};
   TravelSpeed travel_speed_{TravelSpeed::MOTOR_DEFAULT};
   bool battery_entities_{false};
+  bool automation_lock_read_{false};  ///< `automation_lock: true`: the hub reads the motor's lock (ADR 0156).
   float last_io_position_{UNKNOWN_POSITION};
   uint32_t status_refresh_interval_ms_{0};  ///< 0 = not opted in; no status refresh is scheduled.
 };

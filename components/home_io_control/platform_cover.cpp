@@ -83,6 +83,7 @@ void IOHomeCover::setup() {
         config.optimistic_state = this->optimistic_state_;
         config.travel_speed = this->travel_speed_;
         config.battery_entities = this->battery_entities_;
+        config.automation_lock_read = this->automation_lock_read_;
       });
   // After the registration above: the hub only schedules a poll for a registered device.
   this->schedule_readings_();

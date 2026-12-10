@@ -199,6 +199,23 @@ TEST(DeviceRegistry, PutKeepsTheCoverPreferencesOfTheRecordItReplaces) {
   EXPECT_EQ(dev->travel_speed, TravelSpeed::SILENT);
 }
 
+TEST(DeviceRegistry, AnOptedInCoverKeepsItsLockReadThroughAPut) {
+  // `automation_lock: true` is handed over once at setup; a re-pair builds a fresh record that must not lose it.
+  DeviceRegistry reg;
+  reg.add("AABBCC", {.type = DeviceType::ROLLER_SHUTTER, .automation_lock_read = true});
+  reg.add("DDEEFF", {.type = DeviceType::ROLLER_SHUTTER});
+  ASSERT_TRUE(reg.get("AABBCC")->automation_lock_read);
+  EXPECT_FALSE(reg.get("DDEEFF")->automation_lock_read) << "no opt-in, no read";
+
+  IoDevice paired{};
+  paired.type = DeviceType::ROLLER_SHUTTER;
+  reg.put("AABBCC", paired);
+  reg.put("DDEEFF", paired);
+
+  EXPECT_TRUE(reg.get("AABBCC")->automation_lock_read);
+  EXPECT_FALSE(reg.get("DDEEFF")->automation_lock_read);
+}
+
 TEST(DeviceRegistry, PutKeepsLowPowerWhenEitherRecordSaysSo) {
   // `low_power: true` from the YAML must survive a re-pair, whose fresh record leaves it false; a re-pair whose
   // discovery reported a low-power device keeps that too. Neither side can switch the other's true off.

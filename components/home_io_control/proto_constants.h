@@ -77,13 +77,15 @@ static constexpr uint8_t CMD_PRIORITY_LEVEL_REQ =
            ///< Two Somfy motors locked by their A/M switch on M answered level 7, the level they
            ///< refuse commands at, with a CMD_PRIORITY_LEVEL_RESP and level 2 with `FE 05`, and took
            ///< commands as before afterwards (PR #268). create_priority_level_request() builds it for
-           ///< the `priority_level` diagnostic probe; nothing else sends or decodes it.
+           ///< the `priority_level` diagnostic probe, and the hub sends it at level 7 to a cover with
+           ///< `automation_lock: true` (ADR 0156). Nothing decodes the answer's data bytes.
 static constexpr uint8_t CMD_PRIORITY_LEVEL_RESP =
     0x1A;  ///< Reply to CMD_PRIORITY_LEVEL_REQ from a device that holds a lock at the level asked:
            ///< two Somfy motors behind an A/M switch on M answered level 7 with it, three data
            ///< bytes each (PR #268). A device with no lock at that level answers with an error reply
            ///< instead. What the data bytes mean is not known; the `priority_level` probe reports
-           ///< them raw and nothing decodes them.
+           ///< them raw and nothing decodes them. The hub reads only that the answer carries at least one
+           ///< (decisions::priority_lock_answer()).
 
 // Device identification
 static constexpr uint8_t CMD_IDENTIFY = 0x1E;  ///< Device physical identification / jog — requires authentication

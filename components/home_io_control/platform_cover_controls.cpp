@@ -89,7 +89,8 @@ void IOHomeCoverTravelSpeedSelect::dump_config() {
 }
 
 void IOHomeCoverAutomationLockBinarySensor::setup() {
-  // Fed by the answers to set_position_automatic and by heard flips of a linked A/M switch; the sensor sends nothing.
+  // Fed by the hub's priority-level read of the cover, the answers to set_position_automatic and the heard flips of a
+  // linked A/M switch (ADR 0156); the sensor itself sends nothing.
   this->register_companion_binding_([this](const IoDevice &dev) {
     if (dev.automation_lock != AutomationLock::UNKNOWN)
       this->publish_state(dev.automation_lock == AutomationLock::LOCKED);

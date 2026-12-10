@@ -127,7 +127,8 @@ rather than everyday values, which is why they are disabled by default.
   status and name requests) that received no valid response. Zero is a real, always-published
   value here. A rising count on an otherwise-working device points at a marginal link — weak
   signal, interference, distance — worth checking against RSSI. Heater and water heater register
-  reads and writes count the same way, including an exchange the device challenged but never closed.
+  reads and writes count the same way, including an exchange the device challenged but never closed, and so does an
+  unanswered [lock read](configuration/cover.md#automation-lock) of a cover with `automation_lock: true`.
 - **Unconfirmed Exchanges** (count): cumulative exchanges where the device answered with an
   authentication challenge, the hub answered that, and the closing reply never came. Zero is a
   real, always-published value here too.

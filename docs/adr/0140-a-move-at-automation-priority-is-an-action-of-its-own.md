@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0140 -->
 
-**Status:** Accepted · **Recorded:** 2026-11
+**Status:** Accepted, amended by [ADR 0156](0156-the-hub-asks-a-covers-motor-whether-automations-are-locked.md) (the hub now asks the motor for the lock) · **Recorded:** 2026-11
 
 ## Context
 

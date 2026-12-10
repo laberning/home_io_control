@@ -310,6 +310,10 @@ async def to_code(config):
     if config.get(CONF_BATTERY, False):
         cg.add(var.set_battery_entities(True))
 
+    # The same key that creates the sensor lets the hub ask the motor (ADR 0156).
+    if config.get(CONF_AUTOMATION_LOCK, False):
+        cg.add(var.set_automation_lock_read(True))
+
     for key, (config_key, _suffix, name, disabled) in NAMED_POSITION_BUTTONS.items():
         if config_key not in config:
             continue

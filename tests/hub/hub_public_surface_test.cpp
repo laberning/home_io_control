@@ -30,6 +30,7 @@ class ExposingHub : public IOHomeControlComponent {
   using IOHomeControlComponent::oneway_transmitter_;
   using IOHomeControlComponent::pair_declared_device_;
   using IOHomeControlComponent::pull_key_from_;
+  using IOHomeControlComponent::read_priority_lock_;
   using IOHomeControlComponent::request_device_name_;
   using IOHomeControlComponent::request_device_reading_;
   using IOHomeControlComponent::request_device_status_;
@@ -64,6 +65,7 @@ HUB_CALL_CONCEPT(CanSetLockState, h.set_lock_state_(id, flag));
 HUB_CALL_CONCEPT(CanRequestDeviceStatus, h.request_device_status_(id));
 HUB_CALL_CONCEPT(CanRequestDeviceReading, h.request_device_reading_(id, reading));
 HUB_CALL_CONCEPT(CanRequestDeviceName, h.request_device_name_(id));
+HUB_CALL_CONCEPT(CanReadPriorityLock, h.read_priority_lock_(id));
 HUB_CALL_CONCEPT(CanDiscoverAndPair, h.discover_and_pair_());
 HUB_CALL_CONCEPT(CanPairDeclaredDevice, h.pair_declared_device_(id));
 HUB_CALL_CONCEPT(CanPullKeyFrom, h.pull_key_from_(controller));
@@ -109,6 +111,7 @@ TEST(HubPublicSurface, DirectOperationsAreNotCallableFromOutsideTheHubButAreOnAS
   static_assert(!CanRequestDeviceStatus<IOHomeControlComponent>);
   static_assert(!CanRequestDeviceReading<IOHomeControlComponent>);
   static_assert(!CanRequestDeviceName<IOHomeControlComponent>);
+  static_assert(!CanReadPriorityLock<IOHomeControlComponent>);
   static_assert(!CanDiscoverAndPair<IOHomeControlComponent>);
   static_assert(!CanPairDeclaredDevice<IOHomeControlComponent>);
   static_assert(!CanPullKeyFrom<IOHomeControlComponent>);
@@ -129,6 +132,7 @@ TEST(HubPublicSurface, DirectOperationsAreNotCallableFromOutsideTheHubButAreOnAS
   static_assert(CanRequestDeviceStatus<ExposingHub>);
   static_assert(CanRequestDeviceReading<ExposingHub>);
   static_assert(CanRequestDeviceName<ExposingHub>);
+  static_assert(CanReadPriorityLock<ExposingHub>);
   static_assert(CanDiscoverAndPair<ExposingHub>);
   static_assert(CanPairDeclaredDevice<ExposingHub>);
   static_assert(CanPullKeyFrom<ExposingHub>);

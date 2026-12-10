@@ -2,8 +2,8 @@
 
 /// @file decisions_automation_lock.h
 /// @brief How a command to a device ended (CommandAnswer), and the pure rules that read it: a cover's automation lock
-/// after a command at automation priority or the flip of an A/M switch, a heater write step's result and the report of
-/// a queued cover operation.
+/// after a command at automation priority, the flip of an A/M switch or the answer to the priority-level read, a heater
+/// write step's result and the report of a queued cover operation.
 /// @ingroup hioc_hub
 ///
 /// Inline, stateless helpers, testable without radio hardware or timing.
@@ -13,6 +13,7 @@
 #include "proto_codecs.h"
 #include "proto_constants.h"
 #include "proto_device_model.h"
+#include "proto_frame.h"
 
 #include <cstdint>
 
@@ -77,6 +78,59 @@ namespace decisions {
       return AutomationLock::FREE;
     case OneWayModeSwitch::NONE:
     case OneWayModeSwitch::UNKNOWN:
+      break;
+  }
+  return current;
+}
+
+/// @brief What a device's answer to the priority-level read says about its automation lock (ADR 0156).
+enum class PriorityLockAnswer : uint8_t {
+  NONE,         ///< No answer.
+  LOCKED,       ///< A CMD_PRIORITY_LEVEL_RESP with data: the device holds a lock at the level asked.
+  FREE,         ///< `FE 05`: the device holds no lock at that level.
+  UNSUPPORTED,  ///< `FE 08` or `FE 40`: the device does not offer the request at all.
+  OTHER,        ///< Any other answer: it says nothing about the lock.
+};
+
+/// @brief Classify a device's answer to the priority-level read (CMD_PRIORITY_LEVEL_REQ at automation priority).
+///
+/// A CMD_PRIORITY_LEVEL_RESP with at least one data byte says the device holds a lock at the level asked; no data byte
+/// is read (what holds the lock and for how long is not decoded). `FE 05` (RESULT_CODE_0_STATE_DONE, with no more
+/// data) is what motors with no lock answer. `FE 08` (RESULT_COMMAND_UNKNOWN) and `FE 40`
+/// (RESULT_PRIORITY_SERVICE_NOT_SUPPORTED) say the device has no such request. Every other frame, including a
+/// priority-level answer without data and an error answer such as `FE 06` or `FE 38`, says nothing about the lock.
+/// @param reply The device's reply, or null when none arrived.
+[[nodiscard]] inline PriorityLockAnswer priority_lock_answer(const IoFrame *reply) {
+  if (reply == nullptr)
+    return PriorityLockAnswer::NONE;
+  if (reply->cmd == CMD_PRIORITY_LEVEL_RESP)
+    return reply->data_len >= 1 ? PriorityLockAnswer::LOCKED : PriorityLockAnswer::OTHER;
+  if (reply->cmd != CMD_ERROR_RESP || reply->data_len == 0)
+    return PriorityLockAnswer::OTHER;
+  switch (reply->data[0]) {
+    case RESULT_CODE_0_STATE_DONE:
+      return reply->data_len == 1 ? PriorityLockAnswer::FREE : PriorityLockAnswer::OTHER;
+    case RESULT_COMMAND_UNKNOWN:
+    case RESULT_PRIORITY_SERVICE_NOT_SUPPORTED:
+      return PriorityLockAnswer::UNSUPPORTED;
+    default:
+      return PriorityLockAnswer::OTHER;
+  }
+}
+
+/// @brief The automation lock after the priority-level read was answered: LOCKED and FREE set it, every other answer
+/// keeps it.
+/// @param current The lock as known so far.
+/// @param answer What the answer said.
+[[nodiscard]] inline AutomationLock automation_lock_after(AutomationLock current, PriorityLockAnswer answer) {
+  switch (answer) {
+    case PriorityLockAnswer::LOCKED:
+      return AutomationLock::LOCKED;
+    case PriorityLockAnswer::FREE:
+      return AutomationLock::FREE;
+    case PriorityLockAnswer::NONE:
+    case PriorityLockAnswer::UNSUPPORTED:
+    case PriorityLockAnswer::OTHER:
       break;
   }
   return current;

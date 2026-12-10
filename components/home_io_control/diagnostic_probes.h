@@ -161,7 +161,8 @@ class DiagnosticProbes {
   ///     behaved as a read on the few devices that answered it (`FE 05` with no lock at that level, a
   ///     CMD_PRIORITY_LEVEL_RESP from a motor locked at it), which is too few to sweep on. The answer
   ///     (CMD_PRIORITY_LEVEL_RESP, an error answer or silence) is reported raw and never decoded or applied to the
-  ///     device record.
+  ///     device record. The hub's own read of a cover with `automation_lock: true` sends the same request at level 7
+  ///     and sets the Automation Locked sensor from the answer (ADR 0156); the data bytes are not decoded there either.
   ///
   /// `index` is a string, not an int, because every action argument is a string (the action table in
   /// management_actions.cpp, offered to Home Assistant as string arguments by native_api_link.cpp) — parsed here via

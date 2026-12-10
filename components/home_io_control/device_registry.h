@@ -43,8 +43,9 @@ struct DeviceConfig {
   /// band's default applies (DeviceRegistry::set_low_power_default()). The target is a low-power / duty-cycled
   /// receiver when true: directed frames set CTRL1_LOW_POWER and use the long wake-up preamble.
   std::optional<bool> low_power = std::nullopt;
-  bool battery_entities{false};        ///< `battery: true` declared: the battery entities exist for this device.
-  bool has_system_key{false};          ///< `system_key:` declared: the device keeps a key of its own.
+  bool automation_lock_read{false};  ///< `automation_lock: true` declared: the hub reads the device's lock (ADR 0156).
+  bool battery_entities{false};      ///< `battery: true` declared: the battery entities exist for this device.
+  bool has_system_key{false};        ///< `system_key:` declared: the device keeps a key of its own.
   uint8_t system_key[AES_KEY_SIZE]{};  ///< That key; meaningful only when `has_system_key`. Never logged.
 };
 
