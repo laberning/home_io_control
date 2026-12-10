@@ -1275,15 +1275,23 @@ static constexpr uint8_t ONEWAY_MODE_SWITCH_MARKER = 0xFF;     ///< The byte on 
 static constexpr uint8_t ONEWAY_MODE_SWITCH_STATE_OFFSET = 7;  ///< Data offset of the state byte.
 static constexpr uint8_t ONEWAY_MODE_SWITCH_AUTO = 0x55;       ///< State byte: the slider is on A (automatic).
 static constexpr uint8_t ONEWAY_MODE_SWITCH_MANUAL = 0x00;     ///< State byte: the slider is on M (manual).
+/// @}
 
-/// A dim step of a Somfy Situo Variation wheel, sent as a 1W CMD_ACTIVATE_MODE (issue #304): originator, ACEI, the
-/// direction in the first main byte, a step byte and a counter that rises by one per wheel frame. The light moves
-/// by (step + 1) increments in that direction, so the frame names no position, and the main bytes must not be read
-/// as one (0x11 would otherwise read as 8 %).
-static constexpr uint8_t ONEWAY_DIM_STEP_PARAM_LEN = 5;  ///< originator, ACEI, direction, step, counter.
-static constexpr uint8_t ONEWAY_DIM_STEP_UP = 0x11;      ///< Direction byte: brighter.
-static constexpr uint8_t ONEWAY_DIM_STEP_DOWN = 0x10;    ///< Direction byte: dimmer.
-static constexpr uint8_t ONEWAY_DIM_STEP_OFFSET = 3;     ///< Data offset of the step byte.
+/// @name 1W dim step
+/// A Somfy Situo 5 Variation A/M io Pure II sends each turn of its wheel on a light channel as a 1W ACTIVATE_MODE to
+/// all devices: `01 43 <direction> <step> <counter>` (originator, ACEI, direction, step, counter), then the
+/// 2-byte rolling sequence and the MAC. The direction byte is 0x11 for up and 0x10 for down, the counter rises by
+/// one per wheel frame, and every copy of a step (an LPM copy, then a normal one) carries the same sequence. The
+/// step byte counts detents: a Somfy LIGHT VAR io dimmer read back 5 % after step 00, 20 % after 03 and 45 % after
+/// 08, so a frame moves the light by `step + 1` detents of 5 % in its direction. The frame names no position, and its
+/// main bytes must not be read as one (0x11 would read as 8 %). Captured from a real remote
+/// (tests/corpus/captures/oneway/somfy_situo_5_variation_oneway_light_wheel_sx1276.yaml, GitHub issue #304).
+/// @{
+static constexpr uint8_t ONEWAY_DIM_STEP_PARAM_LEN = 5;         ///< originator, ACEI, direction, step, counter.
+static constexpr uint8_t ONEWAY_DIM_STEP_DIRECTION_OFFSET = 2;  ///< Data offset of the direction byte.
+static constexpr uint8_t ONEWAY_DIM_STEP_OFFSET = 3;            ///< Data offset of the step byte.
+static constexpr uint8_t ONEWAY_DIM_STEP_UP = 0x11;             ///< Direction byte: brighter.
+static constexpr uint8_t ONEWAY_DIM_STEP_DOWN = 0x10;           ///< Direction byte: dimmer.
 /// @}
 
 /// @name 1W temperature report

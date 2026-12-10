@@ -1,0 +1,140 @@
+id: somfy_situo_5_variation_oneway_light_wheel_sx1276
+description: >
+  Somfy Situo 5 Variation A/M io Pure II, wheel turned on the remote's light channel (6BFA5D) with a
+  LIGHT VAR io dimmer paired to it. Each wheel step is a 1W ACTIVATE_MODE(0x01) to all (00003F) with
+  originator 01, ACEI 0x43, a direction byte (0x11 up, 0x10 down), a step byte and a counter that rises
+  by one per wheel frame, then the rolling sequence and the MAC. The dimmer's read-backs after steps
+  00, 03 and 08 were 5 %, 20 % and 45 %, so a frame moves the light by step + 1 detents of 5 %. A step
+  is heard as an LPM copy (F5 20) followed by a normal copy (F5 00), for some steps with the normal copy
+  heard twice; the down step 08 was heard as the normal copy only. All copies of one step share its
+  sequence. The two down steps 00 (sequence 0x083B and 0x083D) differ in the counter byte and the
+  sequence. The frames are seven of the reporter's wheel steps from two log excerpts of one hub run,
+  275 s apart; the hub's receive clock runs on across both, so they share one timeline (t_ms from the
+  log lines' timestamps). The expected intents per step are checked in
+  corpus_oneway_press_replay_test.cpp, since one capture has one `expect.oneway` block.
+source:
+  device: "Somfy Situo 5 Variation A/M io Pure II wheel on a LIGHT VAR io channel (6BFA5D), Heltec WiFi LoRa 32 V2 clone"
+  captured_with: sx1276
+  firmware: null
+  date: 2026-12-10
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/304"
+key: unknown
+frames:
+  - dir: rx
+    t_ms: 0
+    freq: 868950000
+    hex: "F5 20 00 00 3F 6B FA 5D 01 01 43 11 00 96 08 31 C5 F2 7B 37 A8 99"
+    crc: absent
+    note: "wheel up, step 00, sequence 0x0831, LPM copy"
+  - dir: rx
+    t_ms: 73
+    freq: 868950000
+    hex: "F5 00 00 00 3F 6B FA 5D 01 01 43 11 00 96 08 31 C5 F2 7B 37 A8 99"
+    crc: absent
+    note: "wheel up, step 00, sequence 0x0831, normal copy"
+  - dir: rx
+    t_ms: 18070
+    freq: 868950000
+    hex: "F5 20 00 00 3F 6B FA 5D 01 01 43 11 02 9A 08 39 E0 92 81 16 52 D8"
+    crc: absent
+    note: "wheel up, step 02, sequence 0x0839, LPM copy"
+  - dir: rx
+    t_ms: 18123
+    freq: 868950000
+    hex: "F5 00 00 00 3F 6B FA 5D 01 01 43 11 02 9A 08 39 E0 92 81 16 52 D8"
+    crc: absent
+    note: "wheel up, step 02, sequence 0x0839, normal copy"
+  - dir: rx
+    t_ms: 18138
+    freq: 868950000
+    hex: "F5 00 00 00 3F 6B FA 5D 01 01 43 11 02 9A 08 39 E0 92 81 16 52 D8"
+    crc: absent
+    note: "wheel up, step 02, sequence 0x0839, normal copy heard again"
+  - dir: rx
+    t_ms: 22567
+    freq: 868950000
+    hex: "F5 20 00 00 3F 6B FA 5D 01 01 43 10 00 9B 08 3B 45 AD 58 7C 8A 8F"
+    crc: absent
+    note: "wheel down, step 00, sequence 0x083B, LPM copy"
+  - dir: rx
+    t_ms: 22623
+    freq: 868950000
+    hex: "F5 00 00 00 3F 6B FA 5D 01 01 43 10 00 9B 08 3B 45 AD 58 7C 8A 8F"
+    crc: absent
+    note: "wheel down, step 00, sequence 0x083B, normal copy"
+  - dir: rx
+    t_ms: 22641
+    freq: 868950000
+    hex: "F5 00 00 00 3F 6B FA 5D 01 01 43 10 00 9B 08 3B 45 AD 58 7C 8A 8F"
+    crc: absent
+    note: "wheel down, step 00, sequence 0x083B, normal copy heard again"
+  - dir: rx
+    t_ms: 26728
+    freq: 868950000
+    hex: "F5 20 00 00 3F 6B FA 5D 01 01 43 10 00 9C 08 3D 54 3D 16 F4 A4 11"
+    crc: absent
+    note: "wheel down, step 00, sequence 0x083D, LPM copy"
+  - dir: rx
+    t_ms: 26778
+    freq: 868950000
+    hex: "F5 00 00 00 3F 6B FA 5D 01 01 43 10 00 9C 08 3D 54 3D 16 F4 A4 11"
+    crc: absent
+    note: "wheel down, step 00, sequence 0x083D, normal copy"
+  - dir: rx
+    t_ms: 26779
+    freq: 868950000
+    hex: "F5 00 00 00 3F 6B FA 5D 01 01 43 10 00 9C 08 3D 54 3D 16 F4 A4 11"
+    crc: absent
+    note: "wheel down, step 00, sequence 0x083D, normal copy heard again"
+  - dir: rx
+    t_ms: 39323
+    freq: 868950000
+    hex: "F5 20 00 00 3F 6B FA 5D 01 01 43 10 03 9F 08 43 73 58 62 C4 FA FB"
+    crc: absent
+    note: "wheel down, step 03, sequence 0x0843, LPM copy"
+  - dir: rx
+    t_ms: 39397
+    freq: 868950000
+    hex: "F5 00 00 00 3F 6B FA 5D 01 01 43 10 03 9F 08 43 73 58 62 C4 FA FB"
+    crc: absent
+    note: "wheel down, step 03, sequence 0x0843, normal copy"
+  - dir: rx
+    t_ms: 274992
+    freq: 868950000
+    hex: "F5 00 00 00 3F 6B FA 5D 01 01 43 10 08 B0 08 89 75 BB DB 50 5A B5"
+    crc: absent
+    note: "wheel down, step 08, sequence 0x0889, normal copy"
+  - dir: rx
+    t_ms: 293829
+    freq: 868950000
+    hex: "F5 20 00 00 3F 6B FA 5D 01 01 43 11 04 B4 08 91 FC 5C C3 08 C8 66"
+    crc: absent
+    note: "wheel up, step 04, sequence 0x0891, LPM copy"
+  - dir: rx
+    t_ms: 293895
+    freq: 868950000
+    hex: "F5 00 00 00 3F 6B FA 5D 01 01 43 11 04 B4 08 91 FC 5C C3 08 C8 66"
+    crc: absent
+    note: "wheel up, step 04, sequence 0x0891, normal copy"
+expect:
+  frames:
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+    - {cmd: 0x01, start: true, end: true, protocol: 1w}
+  oneway:
+    originator: 0x01
+    acei: 2

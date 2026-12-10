@@ -273,10 +273,10 @@ struct OneWayFrameInfo {
 /// the payload (a remote's frame carries 6 or 8 parameter bytes, so the end, not a fixed offset, locates it).
 /// One write-private frame is read too: the UP press of a VELUX remote (ONEWAY_VELUX_PRIVATE_OPEN_PARAMS) is an
 /// OPEN with a rolling sequence, without originator and ACEI. A Situo Variation wheel step (an ACTIVATE_MODE of
-/// the ONEWAY_DIM_STEP_PARAM_LEN layout) keeps its originator and ACEI, names its direction and step in `intent`,
-/// carries the main bytes of a keep-position EXECUTE (POS_UNKNOWN) and yields its rolling sequence. A frame whose
-/// command, length and fixed bytes match a known report layout (OneWayReport) is marked in `report`; it never carries a
-/// decoded command.
+/// the ONEWAY_DIM_STEP_PARAM_LEN layout) keeps its originator and ACEI, names its direction and its detents in
+/// `intent` ("DIM UP 1"), carries the main bytes of a keep-position EXECUTE (POS_UNKNOWN) and yields its rolling
+/// sequence. A frame whose command, length and fixed bytes match a known report layout (OneWayReport) is marked in
+/// `report`; it never carries a decoded command.
 /// @param frame Parsed IoFrame with CTRL0_PROTOCOL_1W set.
 /// @return Populated OneWayFrameInfo.
 OneWayFrameInfo decode_1w_frame(const IoFrame &frame);

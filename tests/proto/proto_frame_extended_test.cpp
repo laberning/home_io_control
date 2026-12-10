@@ -1027,8 +1027,8 @@ constexpr uint8_t SITUO_VARIATION_LIGHT_CHANNEL[3] = {0x6B, 0xFA, 0x5D};
 
 }  // namespace
 
-TEST(ProtoFrame, Decode1wFrameDimStepUpNamesItsStepAndNoPosition) {
-  // Captured: F5 20 00 00 3F 6B FA 5D 01 | 01 43 11 00 96 | 08 31 | C5 F2 7B 37 A8 99
+TEST(ProtoFrame, Decode1wFrameDimStepUpNamesItsDetentsAndNoPosition) {
+  // Captured parameters and sequence (the helper adds a filler MAC): 01 43 11 00 96 | 08 31. One click up.
   const IoFrame frame = test::make_oneway_signed_frame(SITUO_VARIATION_LIGHT_CHANNEL, CMD_ACTIVATE_MODE,
                                                        {0x01, 0x43, 0x11, 0x00, 0x96}, 0x0831);
 
@@ -1037,21 +1037,22 @@ TEST(ProtoFrame, Decode1wFrameDimStepUpNamesItsStepAndNoPosition) {
   EXPECT_EQ(info.cmd, CMD_ACTIVATE_MODE);
   EXPECT_TRUE(info.has_intent) << "a wheel step is a press: the linked light is still read after it";
   EXPECT_EQ(info.originator, ORIGINATOR_USER_REMOTE);
-  EXPECT_STREQ(info.intent, "DIM UP step 0");
+  EXPECT_STREQ(info.intent, "DIM UP 1");
   EXPECT_EQ(info.main0, POS_UNKNOWN);
   EXPECT_FALSE(oneway_intent_to_target(info.main0, info.main1).has_value()) << "0x11 must not read as 8 %";
   ASSERT_TRUE(info.has_sequence);
   EXPECT_EQ(info.sequence, 0x0831);
 }
 
-TEST(ProtoFrame, Decode1wFrameDimStepDownNamesItsStep) {
-  // Captured: one fast turn, 10 % -> 55 %: F5 00 00 00 3F 6B FA 5D 01 | 01 43 10 08 B0 | 08 89 | 75 BB DB 50 5A B5
+TEST(ProtoFrame, Decode1wFrameDimStepDownNamesItsDetents) {
+  // Captured parameters and sequence (the helper adds a filler MAC): 01 43 10 08 B0 | 08 89. One fast turn down:
+  // the read-back position went from 10 % to 55 %, that is brightness 90 % to 45 %, nine detents of 5 %.
   const IoFrame frame = test::make_oneway_signed_frame(SITUO_VARIATION_LIGHT_CHANNEL, CMD_ACTIVATE_MODE,
                                                        {0x01, 0x43, 0x10, 0x08, 0xB0}, 0x0889);
 
   const OneWayFrameInfo info = decode_1w_frame(frame);
 
-  EXPECT_STREQ(info.intent, "DIM DOWN step 8");
+  EXPECT_STREQ(info.intent, "DIM DOWN 9");
   EXPECT_FALSE(oneway_intent_to_target(info.main0, info.main1).has_value());
   EXPECT_EQ(info.sequence, 0x0889);
 }

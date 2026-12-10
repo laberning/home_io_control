@@ -129,7 +129,7 @@ hub's polls that followed a press (a device that does not answer is read once mo
 |-------|---------|
 | `1W remote XXXXXX` | The remote's 6-character node ID |
 | `dst-class=all` / `dst-class=vertical_exterior_awning` | The broadcast device-type class the frame is addressed to. Remotes often send the same press to a class and to `all`, so this does not tell you what the remote drives |
-| `EXECUTE(0x00) CLOSE` | The command: OPEN, CLOSE, STOP, FAVORITE, VENT, or a numeric position |
+| `EXECUTE(0x00) CLOSE` | The command: OPEN, CLOSE, STOP, FAVORITE, VENT, a numeric position, or a dim step such as `DIM UP 2` (see [Dim steps](#dim-steps)) |
 | `originator=user_remote` | Who triggered the command (user, wind sensor, rain sensor, timer, etc.). Missing when the frame carries no originator and no priority |
 | `priority=user_high` | The ACEI priority level of the command. Missing together with `originator` |
 | `(linked → 30E1F2)` | Shown when the remote is already configured — confirms the link is active |
@@ -179,11 +179,15 @@ The event is a Home Assistant event, so it needs `api:` and a connected client. 
 | `target_class` | Address classification: `unicast`, `broadcast_all`, `broadcast_type`, `discovery`, or `unknown_broadcast` |
 | `target_type` | The broadcast device-type class the sender addresses (e.g. `vertical_exterior_awning`, or `unknown` for an all-devices broadcast) |
 | `cmd` | The command name and hex code, e.g. `execute(0x00)` |
-| `intent` | The decoded command: `OPEN`, `CLOSE`, `STOP`, `FAVORITE`, `VENT`, or a numeric position |
+| `intent` | The decoded command: `OPEN`, `CLOSE`, `STOP`, `FAVORITE`, `VENT`, a numeric position, or a dim step such as `DIM UP 2` (see [Dim steps](#dim-steps)) |
 | `originator` | Who triggered the command (`user_remote`, `wind_sensor`, `rain_sensor`, `timer`, etc.). The key is missing when the frame carries none, as the UP press of a VELUX 3UR B01 does |
 | `acei_level` | The ACEI priority level of the command. Missing together with `originator` |
 | `linked` | `"true"` if this sender is also in some entity's `linked_remotes` list, `"false"` otherwise |
 | `am_state` | Only on the frame an auto/manual (A/M) wall switch sends when its slider is flipped: `auto`, `manual`, or `unknown` for a state byte not seen before. Every other frame, an ordinary STOP press included, has no `am_state` key. See [Auto/manual switches](#automanual-switches) |
+
+### Dim steps
+
+The wheel of a Somfy Situo 5 Variation A/M io Pure II sends one frame per turn, and the intent names the direction and the number of detents: `DIM UP 1` is one click up, `DIM DOWN 4` is four clicks down in one frame. On a Somfy LIGHT VAR io dimmer one detent changes the brightness by 5 %, so `DIM UP 4` raises it by 20 % (issue #304). The frame names no position, so a linked light keeps its shown level when the hub hears a step and shows the new level after the read that follows.
 
 ### Auto/manual switches
 
@@ -255,7 +259,7 @@ The automation gets these variables:
 |---|---|---|
 | `data` | map of text | Every field of the [event data](#event-data), under the same names |
 | `remote_id` | text | The sender's 6-character node ID |
-| `intent` | text | The decoded command: `OPEN`, `CLOSE`, `STOP`, `FAVORITE`, `VENT`, or a numeric position |
+| `intent` | text | The decoded command: `OPEN`, `CLOSE`, `STOP`, `FAVORITE`, `VENT`, a numeric position, or a dim step such as `DIM UP 2` (see [Dim steps](#dim-steps)) |
 
 ```yaml
 home_io_control:

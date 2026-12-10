@@ -216,7 +216,8 @@ TEST(OverheardDimStep, ALinkedLightKeepsItsStateUntilTheReadAfterTheStep) {
   comp.add_linked_remote("6BFA5D", "30E968");
   const uint8_t light_channel[3] = {0x6B, 0xFA, 0x5D};
 
-  // Captured wheel step down, light at full: F5 20 00 00 3F 6B FA 5D 01 | 01 43 10 00 9B | 08 3B | ...
+  // Captured parameters and sequence of a wheel step down with the light at full (the helper adds a filler MAC):
+  // 01 43 10 00 9B | 08 3B
   comp.process_received_packet_(test::make_rx_packet(
       test::make_oneway_signed_frame(light_channel, CMD_ACTIVATE_MODE, {0x01, 0x43, 0x10, 0x00, 0x9B}, 0x083B)));
 

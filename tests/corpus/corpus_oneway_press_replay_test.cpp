@@ -16,6 +16,7 @@
 #include "test_helpers.h"
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 using namespace esphome::home_io_control;
@@ -27,11 +28,12 @@ constexpr uint32_t REPLAY_START_MS = 100000;
 /// Counts the frames of a capture that the filter lets through as a new press and that carry a command
 /// (the frames that fire a sender event).
 struct ReplayResult {
-  std::vector<uint16_t> command_sequences;  ///< Sequence of each command press, in order.
+  std::vector<uint16_t> command_sequences;   ///< Sequence of each command press, in order.
+  std::vector<std::string> command_intents;  ///< Decoded intent of each command press, in order.
   int command_presses{0};
 };
 
-ReplayResult replay_presses(const char *id) {
+ReplayResult replay_presses(const char *id, uint32_t frame_spacing_ms = 0) {
   ReplayResult result;
   const auto *capture = corpus_test::capture_by_id(id);
   EXPECT_NE(capture, nullptr) << id << " is missing from the corpus";
@@ -42,9 +44,11 @@ ReplayResult replay_presses(const char *id) {
     const auto &cf = capture->frames[i];
     const IoFrame frame = corpus_test::parse_capture_frame(cf);
     const OneWayFrameInfo info = decode_1w_frame(frame);
-    if (rx.is_new_press(frame, info, REPLAY_START_MS + cf.t_ms) && info.has_intent) {
+    const uint32_t at_ms = frame_spacing_ms == 0 ? cf.t_ms : static_cast<uint32_t>(i) * frame_spacing_ms;
+    if (rx.is_new_press(frame, info, REPLAY_START_MS + at_ms) && info.has_intent) {
       result.command_presses++;
       result.command_sequences.push_back(info.sequence);
+      result.command_intents.push_back(info.intent);
     }
   }
   return result;
@@ -70,6 +74,27 @@ TEST(CorpusOneWayPress, TheRepeatsOfAShortPressAreOnePress) {
   const ReplayResult result = replay_presses("unidentified_1w_remote_oneway_execute_open_and_stop_acei_61_sx1276");
 
   EXPECT_EQ(result.command_sequences, (std::vector<uint16_t>{0x1F44, 0x1F47}));
+}
+
+TEST(CorpusOneWayPress, TheCopiesOfAWheelStepAreOnePress) {
+  // Seven wheel steps, each heard as an LPM copy and one or two normal copies with one sequence (the down step 08
+  // was heard as one copy): one press per step, and the intent names the detents (step byte + 1).
+  const ReplayResult result = replay_presses("somfy_situo_5_variation_oneway_light_wheel_sx1276");
+
+  EXPECT_EQ(result.command_sequences, (std::vector<uint16_t>{0x0831, 0x0839, 0x083B, 0x083D, 0x0843, 0x0889, 0x0891}));
+  EXPECT_EQ(result.command_intents, (std::vector<std::string>{"DIM UP 1", "DIM UP 3", "DIM DOWN 1", "DIM DOWN 1",
+                                                              "DIM DOWN 4", "DIM DOWN 9", "DIM UP 5"}));
+}
+
+TEST(CorpusOneWayPress, DistinctWheelStepsAreDistinctPressesInsideTheFilterWindow) {
+  // A wheel step has no main bytes of its own: every step decodes to the same keep-position EXECUTE bytes, so
+  // only the sequence tells two steps apart. Replayed 50 ms apart (the whole capture inside the dedup window),
+  // the steps still count one press each, and the copies of a step, which share a sequence, still count once.
+  // Without the sequence read the seven steps would collapse into one press.
+  constexpr uint32_t FRAME_SPACING_MS = 50;
+  const ReplayResult result = replay_presses("somfy_situo_5_variation_oneway_light_wheel_sx1276", FRAME_SPACING_MS);
+
+  EXPECT_EQ(result.command_sequences, (std::vector<uint16_t>{0x0831, 0x0839, 0x083B, 0x083D, 0x0843, 0x0889, 0x0891}));
 }
 
 // The corpus guard: a later row of the report table that swallows a captured press fails here.
