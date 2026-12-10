@@ -18,7 +18,9 @@ pergola, and the side screens. The kit's LED lighting has its own page,
 
 - **Pergola io motor:** [Discover & Pair](../pairing.md) after a single PROG hold on its Situo, on a
   Heltec V3 (SX1262), issue #121. For the rest of the kit see
-  [Pairing a pergola kit](somfy-white-led-receiver.md#pairing-a-pergola-kit).
+  [Pairing a pergola kit](somfy-white-led-receiver.md#pairing-a-pergola-kit). Also Discover & Pair
+  at the first attempt after holding PROG on the back of a Situo 5 Variation A/M io Pure II for
+  about 2 s, on a Heltec V2 clone (SX1276), issue #304.
 - **Bioclimatic pergola louvers:** [key extraction](../key-extraction.md), on a Heltec V3 (SX1262),
   pull request #157.
 - **Sunea SCR 40 io:** Discover & Pair, in a pergola kit alongside a White LED Receiver io, on a
@@ -47,6 +49,8 @@ home_io_control:
 
 ## Known quirks
 
+- **One pergola io motor needs [`invert_position: true`](../configuration/cover.md).** Without the
+  key its cover shows open as folded (issue #304).
 - **The louvers need the wider receive filter on an SX1262.** At 58.6 kHz about one reply in four
   is missed; set [`sx1262_rx_bandwidth`](../configuration/tuning.md#sx1262_rx_bandwidth) to `156.2`.
   The Sunea SCR 40 io keeps working at that setting.
@@ -59,7 +63,7 @@ home_io_control:
 - Bioclimatic pergola louvers: pull request #157, with corpus captures
   `somfy_pergola_louver_probe_get_info2_sx1262` and
   `somfy_pergola_louver_exchange_open_close_position_stop_sx1262`.
-- Pergola io motor: issue #121. Sunea SCR 40 io: issue #143. IO patio-roof motor: issue #147.
+- Pergola io motor: issues #121 and #304. Sunea SCR 40 io: issue #143. IO patio-roof motor: issue #147.
 
 ## See also
 

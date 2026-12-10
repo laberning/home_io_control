@@ -56,7 +56,7 @@ match.
 | **Sonesse 40 io** (interior blind motor) | `vertical_interior_blind` | 📣 Reported | Discover & Pair | Commands and status reads without a failed exchange in a logged session. Heltec V4.3, issue #196 |
 | **J406 IO shutter motor**, also "J406io Protect" | `exterior_venetian_blind` | ✅ Confirmed | Discover & Pair | Enumerates as `0x11`. Corpus `somfy_j406_discovery_1w_overheard` |
 | **Exterior venetian blinds** (ten units, model not given) | `exterior_venetian_blind` | 📣 Reported | Key extraction from a TaHoma Switch | Open, close, stop, position and tilt; their Somfy io remotes and a Situo 1 io Pure II as `linked_remotes`. LilyGO T3 V2.1 / SX1276, issue #244 |
-| **Pergola io motor** | `horizontal_awning` | ✅ Confirmed | Discover & Pair | Issue #121. [Somfy pergola](devices/somfy-pergola.md) |
+| **Pergola io motor** | `horizontal_awning` | ✅ Confirmed | Discover & Pair | One pergola needs `invert_position: true`. Issues #121, #304. [Somfy pergola](devices/somfy-pergola.md) |
 | **Bioclimatic pergola louvers** | `bioclimatic_pergola` | ✅ Confirmed | Key extraction | `sx1262_rx_bandwidth: 156.2` on SX1262. Pull request #157. [Somfy pergola](devices/somfy-pergola.md) |
 | **Sunea SCR 40 io** | not reported | ✅ Confirmed | Discover & Pair | Open, close, position. Issue #143. [Somfy pergola](devices/somfy-pergola.md) |
 | **IO patio-roof motor** | `horizontal_awning`, 1W | ✅ Confirmed | 1W enrollment; Discover & Pair got no answer | Enrollment only; commands afterwards not reported. Issue #147. [Somfy pergola](devices/somfy-pergola.md) |
@@ -67,6 +67,7 @@ match.
 | **Izymo IO dimmer, driven over 1W** | `light`, 1W | ✅ Confirmed | 1W enrollment | On and off confirmed; the one-way light entity with `dimmable: true` confirmed in both slider ways (`timed`, `frame`), 50 of 50 each, read back over two-way. [Somfy Izymo IO dimmer](devices/somfy-izymo-dimmer.md) |
 | **Izymo io on/off receiver** | `on_off_switch`, subtype 2 | 📣 Reported | Discover & Pair | Switches on and off, follows a linked Situo 1 io Pure II. SX1262 module, [issue #57](https://github.com/laberning/home_io_control/issues/57); also on a Heltec V2 / SX1276 with a linked remote, issue #263 |
 | **White LED Receiver io** (4-output LED dimmer) | `light` | ✅ Confirmed | Discover & Pair, once per output; 1W enrollment where an output never answers Discover & Pair | `dimmable: true`. Over 1W on, off and levels; instant with `execute_fp1: 0xC800`, a fade without it (issue #290). Issues #119, #121, #143, #290. [Somfy White LED Receiver io](devices/somfy-white-led-receiver.md) |
+| **Pergola light that reports itself as "LIGHT VAR io"** | `light` | 📣 Reported | Discover & Pair after holding PROG on its Situo for about 2 s | `dimmable: true`. On, off and levels, and a level set with the Situo's wheel is read back. Heltec V2 clone / SX1276, issue #304 |
 
 Tilt control is confirmed on a tilt-capable Somfy blind, with 8 corpus captures.
 
@@ -186,6 +187,7 @@ or to `exposed_senders:` to fire sender events; see
 | **Somfy Situo 1 io** | ✅ Confirmed | Its PROG hold decodes as an add-controller frame to `00003F` followed by two `0x20` frames, and opens the motor's 1W learning window (issue #147) |
 | **Somfy Situo 1 io Pure II** | 📣 Reported | Its EXECUTE frames decode (open and stop, issue #270). As a linked remote it refreshes a MAESTRIA+ io screen (issue #270), an Izymo on/off receiver (issue #57), exterior venetian blinds (issue #244) and a horizontal awning (issue #289). Holding PROG on its back for about 2 s opens the awning's pairing window for Discover & Pair (issue #291) |
 | **Somfy Situo 5 io Pure II** | ✅ Confirmed | Its PROG hold and EXECUTE frames decode, and a Somfy awning paired from that gesture |
+| **Somfy Situo 5 Variation A/M io Pure II** | 📣 Reported | Each channel has its own sender address. Its EXECUTE frames decode (on and off), and as a linked remote it refreshes a pergola motor and a dimmable light. A turn of its wheel sends `ACTIVATE_MODE` frames that the hub reads as a position of 8 % and sets as the linked light's target until the read after the press brings its real level. Holding PROG on its back for about 2 s opens the pairing window for Discover & Pair. Issue #304 |
 | **Somfy KeyGo io** (4-button remote) | 📣 Reported | Each button has its own sender address. Issue #244 |
 | **Somfy Amy 1 Modes io wall switch** (5157855B) | 📣 Reported | OPEN, CLOSE and STOP fire one sender event per press, and as a linked remote it refreshes a WireFree io shutter. The `WRITE_PRIVATE` frames after a press are not decoded. Its room-temperature reports are recognised and do not trigger a read of the linked shutter; the value is not decoded yet. Issue #282 |
 | **Somfy combined wind/rain protection station** | ✅ Confirmed | 2 corpus captures |
