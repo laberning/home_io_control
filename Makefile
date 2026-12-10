@@ -292,6 +292,12 @@ makefile-link-check:
 	@echo "Checking that the host test binary follows its object list..."
 	@python3 scripts/makefile_link_stamp_test.py
 
+# Every sub-target of lint has a CI job that runs it. See scripts/check-lint-ci-jobs.py.
+lint-ci-check:
+	@echo "Checking that CI runs every lint sub-target..."
+	@python3 scripts/check_lint_ci_jobs_test.py
+	@python3 scripts/check-lint-ci-jobs.py
+
 # Wipes config/tests/.esphome/build/<env>/ for every config/tests/test-*.yaml config (the ones
 # make clang-tidy / firmware-test / check build against), plus config/tests/.esphome/storage/
 # (per-config validated-YAML cache, keyed by config filename rather than device_name, so it's
@@ -713,25 +719,9 @@ doxygen:
 
 # === Composite targets =========================================================
 
-# Every sub-target of `lint` below must have a matching CI job in .github/workflows/ci.yml,
-# so a local-only check can never silently drift out of CI coverage:
-#   format-check        -> format
-#   yamllint            -> yamllint
-#   clang-tidy          -> tidy
-#   tuning-sync         -> tuning-sync
-#   yaml-emitter-sync   -> yaml-emitter-sync
-#   include-graph       -> include-graph
-#   stub-sync           -> stub-sync
-#   board-pinout-sync   -> board-pinout-sync
-#   corpus-validate     -> corpus-validate
-#   bridle-check        -> bridle-check
-#   bridle-session-check -> bridle-session-check
-#   docs-link-check     -> docs-link-check
-#   corpus-citation-check -> corpus-citation-check
-#   key-material-scan   -> key-material-scan
-#   private-path-check  -> private-path-check
-#   makefile-link-check -> makefile-link-check
-lint: format-check yamllint clang-tidy tuning-sync yaml-emitter-sync include-graph stub-sync board-pinout-sync corpus-validate bridle-check bridle-session-check docs-link-check corpus-citation-check docs-prose-check key-material-scan private-path-check slow-run-check makefile-link-check
+# Every sub-target of `lint` is run by a job in .github/workflows/ci.yml, so a local-only check
+# cannot drift out of CI coverage; lint-ci-check fails when one is not.
+lint: format-check yamllint clang-tidy tuning-sync yaml-emitter-sync include-graph stub-sync board-pinout-sync corpus-validate bridle-check bridle-session-check docs-link-check corpus-citation-check docs-prose-check key-material-scan private-path-check slow-run-check makefile-link-check lint-ci-check
 test: unit-test bridle-trace-check unit-test-asan py-test firmware-test
 check: lint test doxygen
 
@@ -747,7 +737,7 @@ test-unit: unit-test
 		docs-link-check corpus-citation-check \
 		include-graph stub-sync \
 		docs-prose-check \
-		key-material-scan private-path-check slow-run-check makefile-link-check \
+		key-material-scan private-path-check slow-run-check makefile-link-check lint-ci-check \
 		fullstack fullstack-build fullstack-bin fullstack-run bridle-sessions-regen \
 		fuzz-frame fuzz-soft-phy fuzz-bridle-codec fuzz-io2g4-unwrap bridle-check bridle-session-check bridle-trace-check bridle-gen tools \
 		firmware-test firmware-test-run firmware-test-group-1 firmware-test-group-2 firmware-test-group-3 firmware-test-group-4 firmware-test-groups-check firmware-test-minimum \

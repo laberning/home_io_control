@@ -86,6 +86,9 @@ make bridle-check
 # Take a newer Bridle release (see scripts/bridle-update.sh)
 scripts/bridle-update.sh <release tag>
 
+# Check that a CI job runs every sub-target of lint (part of lint); a new lint check needs its job in .github/workflows/ci.yml
+make lint-ci-check
+
 # Lint the recorded Bridle sessions (part of lint), and the traces the unit tests write (part of make test)
 make bridle-session-check
 make bridle-trace-check
