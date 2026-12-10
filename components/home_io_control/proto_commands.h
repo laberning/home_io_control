@@ -479,6 +479,62 @@ bool create_1w_execute_command(IoFrame &f, const uint8_t src[NODE_ID_SIZE], Devi
                                uint8_t acei = ONEWAY_EXECUTE_ACEI, bool broadcast_all = false,
                                std::optional<uint16_t> fp1 = std::nullopt);
 
+/// @brief Build a 1W slat-tilt execute frame (CMD 0x00) targeting a device class.
+///
+/// Sends a 25-byte 1W CMD_EXECUTE frame with `FPI1 = STATUS_TILT_SELECTOR` (0x20, FP3 present),
+/// big-endian 16-bit `FP3`, `FPI2 = 0x00`, 2-byte rolling sequence and 6-byte HMAC over `cmd`
+/// through `FPI2` — the exact same layout and MAC span as the FP1 form.
+///
+/// Tilt polarity matches 2W create_execute_tilt() and decode_tilt_report(): `tilt_percent = 0`
+/// encodes `0xC800` (slats fully closed), `50` encodes `0x6400` (~45 degrees), and `100` encodes
+/// `0x0000` (slats fully open).
+///
+/// The main parameter is always `0xD200` (`POS_STOP`, `0x00`), NOT `0xD400` (`POS_UNKNOWN`, `0x00`).
+/// Hardware verification on Somfy exterior venetian blinds and captures from a physical Somfy Situo 5
+/// Variation io remote (`tests/corpus/captures/oneway/somfy_situo_5_variation_oneway_tilt_sx1262.yaml`)
+/// showed that:
+/// - the physical remote always sends `MP = 0xD200` with `FP3` for tilt commands;
+/// - `MP = 0xD200` + `FP3` tilts cleanly at rest, and when fired mid-travel stops vertical motion so
+///   the next tilt command tilts normally;
+/// - `MP = 0xD400` + `FP3` stops vertical motion mid-travel and then resumes the previous vertical
+///   move on the next tilt send instead of tilting.
+///
+/// @param f IoFrame to populate.
+/// @param src Our 3-byte controller node address (the 1W controller identity's `node_id`).
+/// @param target_type Device class to address; encoded via encode_broadcast_address().
+/// @param tilt_percent Desired slat angle 0–100 (0 = fully closed, 100 = fully open).
+/// @param sequence 2-byte rolling sequence for this transmission (big-endian on wire).
+/// @param controller_key 16-byte key held by the transmitting controller identity.
+/// @param acei ACEI byte for payload[1] — see create_1w_execute_position().
+/// @param broadcast_all Address `00 00 3F` instead of the typed class — see create_1w_execute_position().
+/// @return true on success; false if `tilt_percent > 100` or if crypto::create_1w_hmac() fails.
+bool create_1w_execute_tilt(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type, uint8_t tilt_percent,
+                            uint16_t sequence, const uint8_t controller_key[AES_KEY_SIZE],
+                            uint8_t acei = ONEWAY_EXECUTE_ACEI, bool broadcast_all = false);
+
+/// @brief Build a 1W combined position-and-tilt execute frame (CMD 0x00) targeting a device class.
+///
+/// Encodes both main position (`main0 = 2 * position`, `main1 = 0x00`, 0 = fully open, 100 = fully
+/// closed) and absolute slat tilt (`FPI1 = STATUS_TILT_SELECTOR` = 0x20, `FP3 = (100 - tilt_percent)
+/// * STATUS_POS_MAX / 100`, 0 = closed, 100 = open) in a single 25-byte 1W burst. Hardware-verified
+/// on Somfy exterior venetian blinds (`main=0x6400, fp3=0x6400` moves height and slat angle in one
+/// burst).
+///
+/// @param f IoFrame to populate.
+/// @param src Our 3-byte controller node address (the 1W controller identity's `node_id`).
+/// @param target_type Device class to address; encoded via encode_broadcast_address().
+/// @param position Desired main position 0–100 (0 = fully open, 100 = fully closed).
+/// @param tilt_percent Desired slat angle 0–100 (0 = fully closed, 100 = fully open).
+/// @param sequence 2-byte rolling sequence for this transmission (big-endian on wire).
+/// @param controller_key 16-byte key held by the transmitting controller identity.
+/// @param acei ACEI byte for payload[1] — see create_1w_execute_position().
+/// @param broadcast_all Address `00 00 3F` instead of the typed class — see create_1w_execute_position().
+/// @return true on success; false if `position > 100`, `tilt_percent > 100`, or HMAC fails.
+bool create_1w_execute_position_and_tilt(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type,
+                                         uint8_t position, uint8_t tilt_percent, uint16_t sequence,
+                                         const uint8_t controller_key[AES_KEY_SIZE], uint8_t acei = ONEWAY_EXECUTE_ACEI,
+                                         bool broadcast_all = false);
+
 // ============================================================================
 // 1W Enrollment (CMD 0x30 add-controller / CMD 0x39 remove-controller)
 // ============================================================================

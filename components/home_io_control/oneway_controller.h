@@ -267,6 +267,13 @@ inline bool has_invert_override(const OneWayControllerIdentity &identity) {
   return identity.invert_override.has_value();
 }
 
+/// @brief Whether this identity's `io_device_type` supports slat tilt (`device_feature::TILT`).
+/// @param identity The controller identity.
+/// @return true when the identity's device kind has `device_feature::TILT`.
+inline bool identity_supports_tilt(const OneWayControllerIdentity &identity) {
+  return has_feature(device_features(identity.io_device_type, 0, DeviceModel::NONE), device_feature::TILT);
+}
+
 // === Control surface ===
 
 /// User-scale position meaning "fully closed" (0 means fully open). Named here because the two

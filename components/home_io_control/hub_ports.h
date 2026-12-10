@@ -353,6 +353,20 @@ class HubControlPort {
   /// @return The operation's ticket, as send_oneway_action().
   virtual uint32_t send_oneway_position(const std::string &controller_id, uint8_t position) = 0;
 
+  /// @brief Queue a one-way slat tilt frame, sent as the given controller identity.
+  /// @param controller_id Handle of the identity.
+  /// @param tilt_percent Target slat angle 0-100 (0 = fully closed, 100 = fully open); not mirrored by inversion.
+  /// @return The operation's ticket, as send_oneway_action().
+  virtual uint32_t send_oneway_tilt(const std::string &controller_id, uint8_t tilt_percent) = 0;
+
+  /// @brief Queue a one-way combined position-and-tilt frame, sent as the given controller identity.
+  /// @param controller_id Handle of the identity.
+  /// @param position Target position 0-100 (0 fully open, 100 fully closed), mirrored on the wire when inverted.
+  /// @param tilt_percent Target slat angle 0-100 (0 = fully closed, 100 = fully open); not mirrored by inversion.
+  /// @return The operation's ticket, as send_oneway_action().
+  virtual uint32_t send_oneway_position_and_tilt(const std::string &controller_id, uint8_t position,
+                                                 uint8_t tilt_percent) = 0;
+
   /// @brief Queue a one-way enrollment of the given controller identity.
   /// @param controller_id Handle of the identity.
   virtual void send_oneway_enroll(const std::string &controller_id) = 0;
@@ -375,6 +389,11 @@ class HubControlPort {
   /// @param controller_id Handle of the identity.
   /// @return true for an inverted identity; false for any other, including an unknown handle.
   [[nodiscard]] virtual bool oneway_identity_inverted(const std::string &controller_id) const = 0;
+
+  /// @brief Whether a one-way identity's `io_device_type` supports slat tilt (`device_feature::TILT`).
+  /// @param controller_id Handle of the identity.
+  /// @return true for a tilt-capable kind; false for any other, including an unknown handle.
+  [[nodiscard]] virtual bool oneway_identity_supports_tilt(const std::string &controller_id) const = 0;
 
   // === Management actions and events ===
 

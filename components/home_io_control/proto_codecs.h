@@ -215,7 +215,7 @@ void decode_1w_main_intent(uint8_t main0, uint8_t main1, char *out, size_t out_s
 std::optional<float> oneway_intent_to_target(uint8_t main0, uint8_t main1);
 
 /// @brief Buffer size for the decoded 1W main-intent string.
-static constexpr size_t ONEWAY_INTENT_BUFFER_SIZE = 24;
+static constexpr size_t ONEWAY_INTENT_BUFFER_SIZE = 32;
 
 /// @brief The auto/manual state an A/M wall switch reports when its slider is flipped.
 ///
@@ -263,6 +263,14 @@ struct OneWayFrameInfo {
   OneWayModeSwitch mode_switch{OneWayModeSwitch::NONE};  ///< An A/M switch's reported state, NONE otherwise.
   uint8_t mode_switch_raw{0};                            ///< The raw state byte when mode_switch is not NONE.
   OneWayReport report{OneWayReport::NONE};               ///< A known report that moves nothing, NONE otherwise.
+  bool has_fp3{false};            ///< True when CMD_EXECUTE carries FPI1 == ONEWAY_EXECUTE_FPI1_FP3 and FPI2 == 0x00.
+  uint16_t fp3{0};                ///< Raw 16-bit FP3 value (has_fp3 only).
+  bool has_tilt{false};           ///< True when FP3 decoded to an absolute slat tilt (0–100%, 0 = closed, 100 = open).
+  uint8_t tilt_percent{0};        ///< Absolute slat tilt 0–100% (has_tilt only; 0 = closed, 100 = open).
+  bool has_relative_tilt{false};  ///< True when FP3 decoded to a non-zero relative slat tilt delta (0xC900..0xD0D0).
+  /// Signed relative slat tilt delta in tenths of a percent in Home Assistant tilt direction (has_relative_tilt only):
+  /// positive opens slats (negative wire delta from ONEWAY_FP3_RELATIVE_ZERO = 0xCCE8), negative closes slats.
+  int16_t relative_tilt_tenths{0};
 };
 
 /// @brief Decode a parsed 1W frame into a structured OneWayFrameInfo.

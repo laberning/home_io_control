@@ -1175,6 +1175,8 @@ MANAGEMENT_ACTIONS = {
     "force_open_device": (("device_id",), False),
     "scan_paired_devices": ((), False),
     "oneway_set_position": (("controller_id", "position"), False),
+    "oneway_set_tilt": (("controller_id", "tilt"), False),
+    "oneway_set_position_and_tilt": (("controller_id", "position", "tilt"), False),
     "oneway_remove_controller": (("controller_id",), False),
     "oneway_set_sequence": (("controller_id", "sequence", "allow_lower"), False),
     "heating_control": (("device_id", "function", "value"), False),

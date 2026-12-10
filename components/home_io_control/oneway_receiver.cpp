@@ -60,6 +60,8 @@ bool OneWayReceiver::is_new_press(const IoFrame &frame, const OneWayFrameInfo &i
   memcpy(incoming.dst, frame.dst, NODE_ID_SIZE);
   incoming.has_sequence = info.has_sequence;
   incoming.sequence = info.sequence;
+  incoming.has_fp3 = info.has_fp3;
+  incoming.fp3 = info.fp3;
   if (decisions::is_duplicate_1w_frame(this->last_press_, incoming, ONEWAY_DEDUP_WINDOW_MS))
     return false;
   this->last_press_ = incoming;

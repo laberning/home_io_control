@@ -691,8 +691,20 @@ bool IOHomeControlComponent::apply_optimistic_linked_state_(const OneWayFrameInf
   if (!info.has_intent)
     return false;
 
-  const bool is_stop = info.main0 == POS_STOP;
-  const std::optional<float> target = is_stop ? std::nullopt : oneway_intent_to_target(info.main0, info.main1);
+  // A 1W tilt-only frame carries MP = 0xD200 alongside an absolute or relative FP3 tilt value.
+  // It is not a plain STOP: let follow_press_on_devices_() wait remote_activity_poll_delay_ms
+  // rather than polling mid-tilt.
+  const bool is_tilt_only = info.main0 == POS_STOP && (info.has_tilt || info.has_relative_tilt);
+  const bool is_stop = info.main0 == POS_STOP && !is_tilt_only;
+  std::optional<float> target;
+  if (!is_stop && !is_tilt_only) {
+    // Combined position + tilt encodes 50% as 0x6400 (matching POS_FORCE_OPEN without FP3).
+    if (info.has_tilt && info.main0 == POS_FORCE_OPEN && info.main1 == 0x00) {
+      target = static_cast<float>(POS_FORCE_OPEN / POSITION_WIRE_SCALE);
+    } else {
+      target = oneway_intent_to_target(info.main0, info.main1);
+    }
+  }
 
   for (const auto &device_id : device_ids) {
     IoDevice *dev = this->registry_.get(device_id);
@@ -709,6 +721,9 @@ bool IOHomeControlComponent::apply_optimistic_linked_state_(const OneWayFrameInf
       if (dev != nullptr)
         note_moving_evidence(*dev, millis());
       this->registry_.apply_optimistic_target(device_id, *target);
+    }
+    if (info.has_tilt) {
+      this->registry_.apply_optimistic_tilt(device_id, static_cast<float>(info.tilt_percent));
     }
   }
   return is_stop;

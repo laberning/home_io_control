@@ -194,6 +194,30 @@ class OneWayTransmitter {
   /// @return true if at least one copy reached the radio.
   bool send_position(const std::string &controller_id, uint8_t position, uint32_t ticket = 0);
 
+  /// @brief Send an absolute slat tilt as the identity's controller.
+  ///
+  /// Same contract as send_position(). Sends a 25-byte 1W EXECUTE frame with `MP = 0xD200` and
+  /// `FP3` via create_1w_execute_tilt(). Tilt is not mirrored by effective_inverted(), matching
+  /// two-way IOHomeCover.
+  /// @param controller_id YAML handle of the controller identity to transmit as.
+  /// @param tilt_percent Target slat angle 0–100 (0 = fully closed, 100 = fully open).
+  /// @param ticket Carried by the command's report (OneWayCommandReport::ticket); 0 for none.
+  /// @return true if at least one copy reached the radio.
+  bool send_tilt(const std::string &controller_id, uint8_t tilt_percent, uint32_t ticket = 0);
+
+  /// @brief Send a combined position and slat tilt in a single 1W burst as the identity's controller.
+  ///
+  /// Same contract as send_position(): `position` is a **user position** (0 = fully open, 100 = fully
+  /// closed) mirrored on the wire when effective_inverted() is true, while `tilt_percent` (0 = closed,
+  /// 100 = open) is never mirrored, matching two-way IOHomeCover.
+  /// @param controller_id YAML handle of the controller identity to transmit as.
+  /// @param position Target position 0–100 (0 = fully open, 100 = fully closed), before any mirroring.
+  /// @param tilt_percent Target slat angle 0–100 (0 = fully closed, 100 = fully open).
+  /// @param ticket Carried by the command's report (OneWayCommandReport::ticket); 0 for none.
+  /// @return true if at least one copy reached the radio.
+  bool send_position_and_tilt(const std::string &controller_id, uint8_t position, uint8_t tilt_percent,
+                              uint32_t ticket = 0);
+
   /// @brief Transmit one already-built, already-signed 1W frame as a burst.
   ///
   /// Sends the frame ONEWAY_BURST_REPEATS times, back to back, on FREQ_CH2.

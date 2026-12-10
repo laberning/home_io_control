@@ -25,7 +25,7 @@ TEST(ManagementRun, TheTableListsEveryActionOnceWithItsArguments) {
   for (const auto &row : rows)
     names.insert(row.name);
   EXPECT_EQ(names.size(), rows.size()) << "action names are unique";
-  EXPECT_EQ(rows.size(), 17u);
+  EXPECT_EQ(rows.size(), 19u);
 
   const auto row_of = [&rows](const char *name) -> const ManagementActionRow & {
     for (const auto &row : rows) {
@@ -41,6 +41,9 @@ TEST(ManagementRun, TheTableListsEveryActionOnceWithItsArguments) {
   };
   EXPECT_EQ(arg_names_of("rename_device"), (std::vector<std::string>{"device_id", "new_name"}));
   EXPECT_TRUE(arg_names_of("scan_paired_devices").empty());
+  EXPECT_EQ(arg_names_of("oneway_set_tilt"), (std::vector<std::string>{"controller_id", "tilt"}));
+  EXPECT_EQ(arg_names_of("oneway_set_position_and_tilt"),
+            (std::vector<std::string>{"controller_id", "position", "tilt"}));
   EXPECT_EQ(arg_names_of("oneway_set_sequence"),
             (std::vector<std::string>{"controller_id", "sequence", "allow_lower"}));
   EXPECT_EQ(arg_names_of("set_position_automatic"), (std::vector<std::string>{"device_id", "position"}));

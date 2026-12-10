@@ -23,6 +23,7 @@ void OperationQueue::push_control_(PendingOperation op) {
   // heater's poll reads others: the waiting poll stays.
   const bool supersedes_status_poll =
       op.type != PendingOperationType::ONEWAY_COMMAND && op.type != PendingOperationType::ONEWAY_POSITION &&
+      op.type != PendingOperationType::ONEWAY_TILT && op.type != PendingOperationType::ONEWAY_POSITION_AND_TILT &&
       op.type != PendingOperationType::ONEWAY_ENROLL && op.type != PendingOperationType::ONEWAY_UNENROLL &&
       op.type != PendingOperationType::HEATER_WRITE;
   if (supersedes_status_poll) {
@@ -110,6 +111,16 @@ uint32_t OperationQueue::enqueue_oneway_command(const std::string &controller_id
 
 uint32_t OperationQueue::enqueue_oneway_position(const std::string &controller_id, uint8_t position) {
   return this->push_ticketed_control_({PendingOperationType::ONEWAY_POSITION, controller_id, position});
+}
+
+uint32_t OperationQueue::enqueue_oneway_tilt(const std::string &controller_id, uint8_t tilt_percent) {
+  return this->push_ticketed_control_({PendingOperationType::ONEWAY_TILT, controller_id, tilt_percent});
+}
+
+uint32_t OperationQueue::enqueue_oneway_position_and_tilt(const std::string &controller_id, uint8_t position,
+                                                          uint8_t tilt_percent) {
+  return this->push_ticketed_control_(
+      {PendingOperationType::ONEWAY_POSITION_AND_TILT, controller_id, position, tilt_percent});
 }
 
 void OperationQueue::enqueue_oneway_enroll(const std::string &controller_id) {

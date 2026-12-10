@@ -1,0 +1,70 @@
+id: somfy_situo_5_variation_oneway_tilt_sx1262
+description: >
+  One-way EXECUTE(0x00) frames from a Somfy Situo 5 Variation io handheld remote (node 691392, broadcast-all
+  dst 00003F, originator 0x01, ACEI 0x43) captured on an SX1262 (Heltec V4.3) against Somfy exterior venetian
+  blinds. Covers UP, STOP (25 bytes with FPI1=0x20 and FP3=0xD200), DOWN, and four relative slat-tilt scroll
+  wheel frames (FPI1=0x20, MP=0xD200, FP3 centered at 0xCCE8 = 0.0% at 0.1% per unit: -7.0%, -28.0%, +7.0%,
+  and +56.0% on the wire, corresponding to +7%, +28%, -7%, and -56% in Home Assistant tilt direction).
+source:
+  device: "Somfy Situo 5 Variation io remote (node 691392), Heltec WiFi LoRa 32 V4.3 (SX1262)"
+  captured_with: sx1262
+  firmware: null
+  date: 2026-12-09
+  origin: contributor
+  issue: null
+key: unknown
+frames:
+  - dir: rx
+    t_ms: 0
+    freq: 868950000
+    hex: "F6 20 00 00 3F 69 13 92 00 01 43 00 00 00 00 3A A1 EE 06 BF D3 C7 0E"
+    crc: absent
+    note: "UP: 23B EXECUTE OPEN (MP=0x0000, FPI1=0x00, seq=0x3AA1)"
+  - dir: rx
+    t_ms: 5000
+    freq: 868950000
+    hex: "F8 00 00 00 3F 69 13 92 00 01 43 D2 00 20 D2 00 00 3A A4 65 27 5B 42 78 A5"
+    crc: absent
+    note: "STOP/MY: 25B EXECUTE STOP (MP=0xD200, FPI1=0x20, FP3=0xD200, seq=0x3AA4)"
+  - dir: rx
+    t_ms: 10000
+    freq: 868950000
+    hex: "F6 20 00 00 3F 69 13 92 00 01 43 C8 00 00 00 3A A7 83 71 54 48 68 CB"
+    crc: absent
+    note: "DOWN: 23B EXECUTE CLOSE (MP=0xC800, FPI1=0x00, seq=0x3AA7)"
+  - dir: rx
+    t_ms: 15000
+    freq: 868950000
+    hex: "F8 00 00 00 3F 69 13 92 00 01 43 D2 00 20 CC A2 00 3A AE 40 11 3F 6A 24 DC"
+    crc: absent
+    note: "Wheel tilt open 1 step: MP=0xD200, FPI1=0x20, FP3=0xCCA2 (-7.0% wire / +7% HA, seq=0x3AAE)"
+  - dir: rx
+    t_ms: 20000
+    freq: 868950000
+    hex: "F8 20 00 00 3F 69 13 92 00 01 43 D2 00 20 CB D0 00 3A B0 A7 2C 26 CE D3 B0"
+    crc: absent
+    note: "Wheel tilt open 4 steps: MP=0xD200, FPI1=0x20, FP3=0xCBD0 (-28.0% wire / +28% HA, seq=0x3AB0)"
+  - dir: rx
+    t_ms: 25000
+    freq: 868950000
+    hex: "F8 00 00 00 3F 69 13 92 00 01 43 D2 00 20 CD 2E 00 3A B4 AA D8 02 73 80 76"
+    crc: absent
+    note: "Wheel tilt close 1 step: MP=0xD200, FPI1=0x20, FP3=0xCD2E (+7.0% wire / -7% HA, seq=0x3AB4)"
+  - dir: rx
+    t_ms: 30000
+    freq: 868950000
+    hex: "F8 20 00 00 3F 69 13 92 00 01 43 D2 00 20 CF 18 00 3A B6 9E 93 61 A0 39 89"
+    crc: absent
+    note: "Wheel tilt close 8 steps: MP=0xD200, FPI1=0x20, FP3=0xCF18 (+56.0% wire / -56% HA, seq=0x3AB6)"
+expect:
+  frames:
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+  oneway:
+    originator: 0x01
+    acei: 2

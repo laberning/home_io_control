@@ -215,35 +215,22 @@ inline std::array<uint8_t, EXECUTE_PAYLOAD_SIZE> make_position_payload(uint8_t a
 
 // === 1W execute (CMD 0x00) frame assembly ===
 
-/// 1W execute command parameters: origin(1) + acei(1) + main[2] + fpi1(1) + fpi2(1). This is the
-/// 6-byte "special" payload form, which 1W uses even for numeric positions (unlike 2W's 8-byte
-/// create_execute_position() layout).
-constexpr uint8_t ONEWAY_EXECUTE_PARAMS_SIZE = 6;
-/// Size of one functional-parameter value on the wire.
-constexpr uint8_t ONEWAY_EXECUTE_FP_VALUE_SIZE = 2;
-/// Parameter bytes when FP1 is present: the 6-byte form plus FP1's value, which sits between the
-/// FPI1 bitmap and FPI2 (the layout of the light-class EXECUTEs in
-/// tests/corpus/captures/oneway/somfy_smoove_oneway_held_press_on_air.yaml).
-constexpr uint8_t ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP1 = ONEWAY_EXECUTE_PARAMS_SIZE + ONEWAY_EXECUTE_FP_VALUE_SIZE;
-// ONEWAY_EXECUTE_ACEI (the Somfy-shaped default) and ONEWAY_EXECUTE_ACEI_VELUX live in
-// proto_constants.h so oneway_controller.h's resolve_oneway_wire_profile() can name them without
-// the protocol layer depending on the controller layer. build_1w_execute() takes the ACEI as a
-// parameter, defaulting to ONEWAY_EXECUTE_ACEI.
-// ONEWAY_SEQUENCE_SIZE (the rolling sequence's width) lives in proto_constants.h so decode_1w_frame() reads
-// the same layout this builder writes.
-/// Largest 1W execute declared payload: the FP1 form's parameters + sequence + MAC = 16 bytes.
+// ONEWAY_EXECUTE_PARAMS_SIZE, ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP, ONEWAY_EXECUTE_FPI1_OFFSET,
+// ONEWAY_EXECUTE_FP_VALUE_OFFSET, ONEWAY_EXECUTE_FPI2_OFFSET_WITH_FP, ONEWAY_EXECUTE_FPI_NONE,
+// ONEWAY_EXECUTE_FPI1_FP1, ONEWAY_EXECUTE_FPI1_FP3, ONEWAY_EXECUTE_ACEI, ONEWAY_EXECUTE_ACEI_VELUX
+// and ONEWAY_SEQUENCE_SIZE live in proto_constants.h so both this builder and decode_1w_frame() share
+// the exact same layout.
+/// Largest 1W execute declared payload: the single-FP form's parameters + sequence + MAC = 16 bytes.
 constexpr uint8_t ONEWAY_EXECUTE_PAYLOAD_SIZE_MAX =
-    ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP1 + ONEWAY_SEQUENCE_SIZE + HMAC_SIZE;
-/// Parameter offsets: origin, ACEI and the 2-byte main parameter come first (offsets 0-3), then FPI1. In the
-/// FP1 form FP1's two value bytes follow FPI1 and FPI2 comes last; without it FPI2 follows FPI1 directly.
-constexpr uint8_t ONEWAY_EXECUTE_FPI1_OFFSET = 4;
-constexpr uint8_t ONEWAY_EXECUTE_FP1_OFFSET = ONEWAY_EXECUTE_FPI1_OFFSET + 1;
+    ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP + ONEWAY_SEQUENCE_SIZE + HMAC_SIZE;
+/// Offset of FPI2 in the plain (no-FP) 1W execute parameter block.
 constexpr uint8_t ONEWAY_EXECUTE_FPI2_OFFSET_PLAIN = ONEWAY_EXECUTE_FPI1_OFFSET + 1;
-constexpr uint8_t ONEWAY_EXECUTE_FPI2_OFFSET_WITH_FP1 = ONEWAY_EXECUTE_FP1_OFFSET + ONEWAY_EXECUTE_FP_VALUE_SIZE;
-/// FPI1 bit announcing FP1 (FPI1 bit 7 = FP1 ... bit 0 = FP8).
-constexpr uint8_t ONEWAY_EXECUTE_FPI1_FP1 = 0x80;
-/// FPI1 / FPI2 of the frames without functional parameters: nothing announced.
-constexpr uint8_t ONEWAY_EXECUTE_FPI_NONE = 0x00;
+
+/// @brief Encode an absolute slat angle (0 = closed, 100 = open) into the 16-bit FP3 wire value.
+constexpr uint16_t encode_tilt_fp3(uint8_t tilt_percent) {
+  return static_cast<uint16_t>(static_cast<uint32_t>(POSITION_PERCENT_MAX - tilt_percent) * STATUS_POS_MAX /
+                               POSITION_PERCENT_MAX);
+}
 
 /// Shared frame-header setup for every 1W broadcast builder (build_1w_execute(),
 /// create_1w_add_controller(), create_1w_remove_controller()): all three address a device-class
@@ -280,15 +267,15 @@ void init_1w_broadcast_frame(IoFrame &f, const uint8_t src[NODE_ID_SIZE], Device
 /// two value bytes, then FPI2 (nothing). The MAC span grows with the parameters.
 bool build_1w_execute(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type, uint8_t main0, uint8_t main1,
                       uint16_t sequence, const uint8_t controller_key[AES_KEY_SIZE], uint8_t acei, bool broadcast_all,
-                      std::optional<uint16_t> fp1) {
+                      std::optional<uint16_t> fp_value, uint8_t fpi1 = ONEWAY_EXECUTE_FPI1_FP1) {
   uint8_t payload[ONEWAY_EXECUTE_PAYLOAD_SIZE_MAX] = {EXECUTE_ORIGINATOR, acei, main0, main1};
   uint8_t params_size = 0;
-  if (fp1.has_value()) {
-    payload[ONEWAY_EXECUTE_FPI1_OFFSET] = ONEWAY_EXECUTE_FPI1_FP1;
-    payload[ONEWAY_EXECUTE_FP1_OFFSET] = static_cast<uint8_t>(*fp1 >> BITS_PER_BYTE);
-    payload[ONEWAY_EXECUTE_FP1_OFFSET + 1] = static_cast<uint8_t>(*fp1 & MAIN_PARAMETER_LOW_BYTE_MASK);
-    payload[ONEWAY_EXECUTE_FPI2_OFFSET_WITH_FP1] = ONEWAY_EXECUTE_FPI_NONE;
-    params_size = ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP1;
+  if (fp_value.has_value()) {
+    payload[ONEWAY_EXECUTE_FPI1_OFFSET] = fpi1;
+    payload[ONEWAY_EXECUTE_FP_VALUE_OFFSET] = static_cast<uint8_t>(*fp_value >> BITS_PER_BYTE);
+    payload[ONEWAY_EXECUTE_FP_VALUE_OFFSET + 1] = static_cast<uint8_t>(*fp_value & MAIN_PARAMETER_LOW_BYTE_MASK);
+    payload[ONEWAY_EXECUTE_FPI2_OFFSET_WITH_FP] = ONEWAY_EXECUTE_FPI_NONE;
+    params_size = ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP;
   } else {
     payload[ONEWAY_EXECUTE_FPI1_OFFSET] = ONEWAY_EXECUTE_FPI_NONE;
     payload[ONEWAY_EXECUTE_FPI2_OFFSET_PLAIN] = ONEWAY_EXECUTE_FPI_NONE;
@@ -301,7 +288,7 @@ bool build_1w_execute(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType ta
   // The span is the command byte followed by exactly the parameter bytes that go on air, so it
   // is copied out of `payload` rather than restated — a restatement could drift from the wire
   // and produce a signature that verifies against nothing.
-  uint8_t mac_span[1 + ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP1];
+  uint8_t mac_span[1 + ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP];
   mac_span[0] = CMD_EXECUTE;
   memcpy(&mac_span[1], payload, params_size);
 
@@ -560,6 +547,26 @@ bool create_1w_execute_command(IoFrame &f, const uint8_t src[NODE_ID_SIZE], Devi
   const auto main0 = static_cast<uint8_t>(main_parameter >> BITS_PER_BYTE);
   const auto main1 = static_cast<uint8_t>(main_parameter & MAIN_PARAMETER_LOW_BYTE_MASK);
   return build_1w_execute(f, src, target_type, main0, main1, sequence, controller_key, acei, broadcast_all, fp1);
+}
+
+/// Build a 1W slat-tilt execute frame (CMD 0x00) with MP = 0xD200 and FP3. See proto_commands.h.
+bool create_1w_execute_tilt(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type, uint8_t tilt_percent,
+                            uint16_t sequence, const uint8_t controller_key[AES_KEY_SIZE], uint8_t acei,
+                            bool broadcast_all) {
+  if (tilt_percent > POSITION_PERCENT_MAX)
+    return false;
+  return build_1w_execute(f, src, target_type, POS_STOP, 0x00, sequence, controller_key, acei, broadcast_all,
+                          encode_tilt_fp3(tilt_percent), ONEWAY_EXECUTE_FPI1_FP3);
+}
+
+/// Build a 1W combined position-and-tilt execute frame (CMD 0x00) with FP3. See proto_commands.h.
+bool create_1w_execute_position_and_tilt(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type,
+                                         uint8_t position, uint8_t tilt_percent, uint16_t sequence,
+                                         const uint8_t controller_key[AES_KEY_SIZE], uint8_t acei, bool broadcast_all) {
+  if (position > POSITION_PERCENT_MAX || tilt_percent > POSITION_PERCENT_MAX)
+    return false;
+  return build_1w_execute(f, src, target_type, static_cast<uint8_t>(POSITION_WIRE_SCALE * position), 0x00, sequence,
+                          controller_key, acei, broadcast_all, encode_tilt_fp3(tilt_percent), ONEWAY_EXECUTE_FPI1_FP3);
 }
 
 /// Build a 1W add-controller frame (CMD 0x30). See proto_commands.h for the full contract,

@@ -8,6 +8,7 @@
 #include <cinttypes>
 #include <utility>
 
+#include "entity_helpers.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 #include "proto_device_kinds.h"
@@ -173,12 +174,19 @@ void IOHomeOneWayCover::dump_config() {
     ESP_LOGCONFIG("home_io_control.cover", "  Set position: %s",
                   this->slider_.way() == decisions::OneWaySliderWay::FRAME ? "frame" : "timed");
   }
+  if (this->supports_tilt())
+    ESP_LOGCONFIG("home_io_control.cover", "  Supports tilt: yes");
+}
+
+bool IOHomeOneWayCover::supports_tilt() const {
+  return this->control_port_ != nullptr && this->control_port_->oneway_identity_supports_tilt(this->controller_id_);
 }
 
 cover::CoverTraits IOHomeOneWayCover::get_traits() {
   auto traits = cover::CoverTraits();
   traits.set_supports_position(this->travel_.configured());
   traits.set_supports_stop(true);
+  traits.set_supports_tilt(this->supports_tilt());
   traits.set_is_assumed_state(
       true);  // No read exists: the shown state is what the hub heard, never what the device did
   return traits;
@@ -200,6 +208,28 @@ void IOHomeOneWayCover::control(const cover::CoverCall &call) {
     return;
   }
   const auto &position = call.get_position();
+  const auto &tilt = call.get_tilt();
+  // Combined position + tilt in a single 1W frame when the cover sends numeric position frames (`set_position: frame`).
+  // Outside `frame` mode (timed runs or position-less covers) a follow-up tilt frame carries MP = 0xD200 and would
+  // physically stop the vertical move, so those fall through to position handling.
+  if (position.has_value() && tilt.has_value() && this->supports_tilt() && this->travel_.configured() &&
+      this->slider_.way() == decisions::OneWaySliderWay::FRAME) {
+    this->slider_.cancel();
+    const uint8_t user_position = detail::io_from_fraction(std::clamp(*position, 0.0F, 1.0F), /*invert=*/false);
+    const uint8_t tilt_percent = detail::round_percent(std::clamp(*tilt, 0.0F, 1.0F));
+    if (this->control_port_ != nullptr)
+      this->control_port_->send_oneway_position_and_tilt(this->controller_id_, user_position, tilt_percent);
+    return;
+  }
+  if (!position.has_value() && tilt.has_value()) {
+    if (!this->supports_tilt())
+      return;
+    this->slider_.cancel();
+    const uint8_t tilt_percent = detail::round_percent(std::clamp(*tilt, 0.0F, 1.0F));
+    if (this->control_port_ != nullptr)
+      this->control_port_->send_oneway_tilt(this->controller_id_, tilt_percent);
+    return;
+  }
   if (!position.has_value())
     return;
   if (this->travel_.configured()) {
@@ -211,17 +241,42 @@ void IOHomeOneWayCover::control(const cover::CoverCall &call) {
                                                                                    : OneWayButtonAction::CLOSE);
 }
 
+bool IOHomeOneWayCover::apply_tilt_from_frame_(const OneWayFrameInfo &wire) {
+  if (!this->supports_tilt())
+    return false;
+  if (wire.has_tilt) {
+    this->tilt = static_cast<float>(wire.tilt_percent) / decisions::ONEWAY_COVER_FULL_PERCENT;
+    this->tilt_known_ = true;
+    return true;
+  }
+  if (wire.has_relative_tilt && this->tilt_known_) {
+    const float delta =
+        static_cast<float>(wire.relative_tilt_tenths) /
+        (decisions::ONEWAY_COVER_FULL_PERCENT * static_cast<float>(ONEWAY_FP3_RELATIVE_TENTHS_PER_PERCENT));
+    this->tilt = std::clamp(this->tilt + delta, 0.0F, 1.0F);
+    return true;
+  }
+  return false;
+}
+
 std::optional<decisions::TravelIntent> IOHomeOneWayCover::apply_frame_(const OneWayFrameInfo &wire) {
   const bool inverted = this->control_port_->oneway_identity_inverted(this->controller_id_);
+  const bool tilt_changed = this->apply_tilt_from_frame_(wire);
   if (this->travel_.configured()) {
     const auto intent = decisions::oneway_cover_travel_intent_from_frame(wire, inverted);
-    if (intent.has_value())
+    if (intent.has_value()) {
       this->apply_travel_intent_(*intent);
+    } else if (tilt_changed) {
+      this->publish_state();
+    }
     return intent;
   }
   const auto intent = decisions::oneway_cover_intent_from_frame(wire, inverted);
-  if (!intent.has_value())
+  if (!intent.has_value()) {
+    if (tilt_changed)
+      this->publish_state();
     return std::nullopt;
+  }
   // A stop leaves the cover somewhere between the ends. Home Assistant's position-less cover has no such state,
   // so it shows open, as it does for a two-way cover that is not fully closed.
   this->position = decisions::oneway_cover_state_after(*intent) == decisions::OneWayCoverState::CLOSED

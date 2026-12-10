@@ -488,8 +488,44 @@ TEST(OperationQueue, OneWayOpsAreNotBackgroundWork) {
   EXPECT_FALSE(OperationQueue::is_background_op(PendingOperationType::ONEWAY_COMMAND))
       << "a 1W press is a user command and must never yield to one";
   EXPECT_FALSE(OperationQueue::is_background_op(PendingOperationType::ONEWAY_POSITION));
+  EXPECT_FALSE(OperationQueue::is_background_op(PendingOperationType::ONEWAY_TILT));
+  EXPECT_FALSE(OperationQueue::is_background_op(PendingOperationType::ONEWAY_POSITION_AND_TILT));
   EXPECT_FALSE(OperationQueue::is_background_op(PendingOperationType::ONEWAY_ENROLL));
   EXPECT_FALSE(OperationQueue::is_background_op(PendingOperationType::ONEWAY_UNENROLL));
+}
+
+TEST(OperationQueue, OneWayTiltAndPositionAndTiltAreControlOpsWithDistinctTicketsAndKeepPolls) {
+  OperationQueue q;
+  q.enqueue_request_status("SAME");
+  const uint32_t tilt_ticket = q.enqueue_oneway_tilt("SAME", 50);
+  const uint32_t both_ticket = q.enqueue_oneway_position_and_tilt("SAME", 40, 75);
+  const uint32_t second_tilt = q.enqueue_oneway_tilt("SAME", 25);
+
+  EXPECT_NE(tilt_ticket, 0u);
+  EXPECT_NE(both_ticket, 0u);
+  EXPECT_NE(second_tilt, 0u);
+  EXPECT_NE(tilt_ticket, both_ticket);
+  EXPECT_NE(both_ticket, second_tilt);
+
+  ASSERT_EQ(q.size(), 4u) << "repeated 1W tilt ops stay separate and never drop a poll sharing the handle";
+  EXPECT_EQ(q[0].type, PendingOperationType::ONEWAY_TILT);
+  EXPECT_EQ(q[0].device_id, "SAME");
+  // Standalone ONEWAY_TILT stores tilt in op.position, matching SET_TILT.
+  EXPECT_EQ(q[0].position, 50u);
+  EXPECT_EQ(q[0].ticket, tilt_ticket);
+
+  EXPECT_EQ(q[1].type, PendingOperationType::ONEWAY_POSITION_AND_TILT);
+  EXPECT_EQ(q[1].device_id, "SAME");
+  EXPECT_EQ(q[1].position, 40u);
+  EXPECT_EQ(q[1].tilt, 75u);
+  EXPECT_EQ(q[1].ticket, both_ticket);
+
+  EXPECT_EQ(q[2].type, PendingOperationType::ONEWAY_TILT);
+  EXPECT_EQ(q[2].position, 25u);
+  EXPECT_EQ(q[2].ticket, second_tilt);
+
+  EXPECT_EQ(q[3].type, PendingOperationType::REQUEST_STATUS);
+  EXPECT_EQ(q[3].device_id, "SAME");
 }
 
 // ========================================================================================

@@ -289,6 +289,12 @@ class OneWaySlider {
 /// followed remote's press cancel a pending stop, so a stale stop is never sent. Without travel times a slider
 /// value goes to its nearer end.
 ///
+/// When the identity's `io_device_type:` has device_feature::TILT (such as an exterior venetian blind), the cover
+/// also advertises tilt: tilt-only calls queue a 1W `FP3` tilt frame (main parameter `0xD200`), and in `frame` mode
+/// a combined position + tilt call queues one atomic 1W position + `FP3` frame. Like position, tilt updates only when
+/// the own command report confirms transmission or a followed remote sends an `FP3` frame; relative remote wheel
+/// deltas adjust the tilt once an absolute tilt has been observed.
+///
 /// The state is an assumption. It is wrong after a press the hub did not hear and after a command the device
 /// ignored (out of range, a desynced counter, a rain or wind sensor's lock), and the hub cannot tell. The state is
 /// not persisted (ADR 0018): ESPHome's cover shows open until the first command or press, and assumed state keeps
@@ -306,8 +312,12 @@ class IOHomeOneWayCover : public cover::Cover, public Component, public OneWayCo
   /// @return setup_priority::DATA.
   [[nodiscard]] float get_setup_priority() const override { return setup_priority::DATA; }
 
-  /// @brief Open, close and stop and assumed state; with travel durations also a position.
+  /// @brief Open, close and stop and assumed state; with travel durations also a position; with device_feature::TILT
+  /// also slat tilt.
   [[nodiscard]] cover::CoverTraits get_traits() override;
+
+  /// @brief Whether this identity's device type carries device_feature::TILT.
+  [[nodiscard]] bool supports_tilt() const;
 
   /// @brief Publish the moving position about once a second and the end of a run (travel durations only).
   void loop() override;
@@ -337,15 +347,20 @@ class IOHomeOneWayCover : public cover::Cover, public Component, public OneWayCo
 
   /// @brief Queue the commands Home Assistant asked for as the identity's own. The state changes when a command's
   /// report says it reached the radio, not here.
-  /// @param call The requested operation: stop, or a position. With travel times a position goes through the slider as
-  /// described above; without them it is sent as open or close, whichever end it is nearer
-  /// (decisions::ONEWAY_COVER_NEARER_END_LEVEL).
+  /// @param call The requested operation: stop, tilt, or position (or combined position + tilt in `frame` mode). With
+  /// travel times a position goes through the slider as described above; without them it is sent as open or close,
+  /// whichever end it is nearer (decisions::ONEWAY_COVER_NEARER_END_LEVEL).
   void control(const cover::CoverCall &call) override;
 
   /// @brief Show what a frame asks of the cover, if it asks for anything.
   /// @param wire The frame, with wire values: the identity's own transmission or a followed remote's press.
   /// @return The intent that moved the estimate, when the cover has travel times and the frame carried one.
   std::optional<decisions::TravelIntent> apply_frame_(const OneWayFrameInfo &wire);
+
+  /// @brief Apply any decoded FP3 tilt (absolute or relative) from @p wire to `this->tilt`.
+  /// @param wire Decoded 1W frame.
+  /// @return true if `this->tilt` was updated and should be published.
+  bool apply_tilt_from_frame_(const OneWayFrameInfo &wire);
 
   /// @brief Move the estimate by an intent and publish it.
   void apply_travel_intent_(const decisions::TravelIntent &intent);
@@ -356,7 +371,8 @@ class IOHomeOneWayCover : public cover::Cover, public Component, public OneWayCo
   std::vector<std::string> follows_;  ///< Remotes whose presses move the state.
   /// Where the cover is believed to be, once the travel times are set (opening rises, closing falls).
   OneWayTravel travel_;
-  OneWaySlider slider_;  ///< What a slider value becomes, and its timed stop.
+  OneWaySlider slider_;     ///< What a slider value becomes, and its timed stop.
+  bool tilt_known_{false};  ///< True once an absolute FP3 tilt has anchored `this->tilt` for relative wheel deltas.
 };
 
 /// @brief Light entity of a one-way controller identity: on and off, and with `dimmable:` a brightness slider, with the

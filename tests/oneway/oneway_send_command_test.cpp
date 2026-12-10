@@ -1130,3 +1130,59 @@ TEST_F(OneWaySendCommandTest, NoEnrollmentReportCarriesAWireIntentNotEvenTheVelu
   for (const auto &report : reports)
     EXPECT_FALSE(report.wire.has_intent) << report.intent << " must not move any device the hub follows";
 }
+
+// ============================================================================
+// 1W slat tilt and combined position + tilt sends
+// ============================================================================
+
+TEST_F(OneWaySendCommandTest, SendTiltTransmits25ByteFp3FrameAndReportsTiltIntent) {
+  BurstRecorder recorder;
+  OneWayTransmitter transmitter(recorder.fn(), &tuning_, mock_preamble_bytes_for_ms);
+  transmitter.add_identity(make_identity("blinds", OWN_NET_NODE, DeviceType::EXTERIOR_VENETIAN_BLIND, 0x11, 50));
+  transmitter.setup();
+  OneWayCommandReport report{};
+  transmitter.set_command_report_callback([&](const OneWayCommandReport &r) { report = r; });
+
+  ASSERT_TRUE(transmitter.send_tilt("blinds", 50, /*ticket=*/42));
+
+  ASSERT_EQ(recorder.frames.size(), ONEWAY_BURST_REPEATS);
+  const auto &frame = recorder.frames[0];
+  EXPECT_EQ(frame.cmd, CMD_EXECUTE);
+  EXPECT_EQ(frame.data_len, 16);
+  EXPECT_EQ(frame.data[2], POS_STOP);
+  EXPECT_EQ(frame.data[4], ONEWAY_EXECUTE_FPI1_FP3);
+  EXPECT_EQ(frame.data[5], 0x64);
+  EXPECT_EQ(frame.data[6], 0x00);
+  EXPECT_EQ(report.intent, "tilt 50%");
+  EXPECT_EQ(report.sequence, 50);
+  EXPECT_EQ(report.ticket, 42u);
+  EXPECT_TRUE(report.transmitted);
+  EXPECT_TRUE(report.wire.has_tilt);
+  EXPECT_EQ(report.wire.tilt_percent, 50);
+}
+
+TEST_F(OneWaySendCommandTest, SendPositionAndTiltMirrorsPositionOnInvertedIdentityButNotTilt) {
+  BurstRecorder recorder;
+  OneWayTransmitter transmitter(recorder.fn(), &tuning_, mock_preamble_bytes_for_ms);
+  OneWayControllerIdentity id = make_identity("blinds", OWN_NET_NODE, DeviceType::EXTERIOR_VENETIAN_BLIND, 0x11, 60);
+  id.invert_override = true;
+  transmitter.add_identity(id);
+  transmitter.setup();
+  OneWayCommandReport report{};
+  transmitter.set_command_report_callback([&](const OneWayCommandReport &r) { report = r; });
+
+  ASSERT_TRUE(transmitter.send_position_and_tilt("blinds", 25, 20, /*ticket=*/77));
+
+  ASSERT_EQ(recorder.frames.size(), ONEWAY_BURST_REPEATS);
+  const auto &frame = recorder.frames[0];
+  EXPECT_EQ(frame.data_len, 16);
+  EXPECT_EQ(frame.data[2], 150) << "user 25% mirrored on inverted identity is wire 75% -> 2 * 75 = 150";
+  EXPECT_EQ(frame.data[4], ONEWAY_EXECUTE_FPI1_FP3);
+  // Tilt 20% (un-inverted): (100 - 20) * 0xC800 / 100 = 0xA000.
+  EXPECT_EQ(frame.data[5], 0xA0);
+  EXPECT_EQ(frame.data[6], 0x00);
+  EXPECT_EQ(report.intent, "position 25%, tilt 20%");
+  EXPECT_EQ(report.ticket, 77u);
+  EXPECT_TRUE(report.wire.has_tilt);
+  EXPECT_EQ(report.wire.tilt_percent, 20);
+}

@@ -879,3 +879,93 @@ TEST(OneWayEnrollment, KeyMaterialIsMaskedInFrameLogs) {
                                      ADD_CONTROLLER_VECTOR_KEY))
       << "the plaintext controller key must never appear in rendered log text";
 }
+
+// ========================================================================================
+// 1W slat tilt (FP3, FPI1 = 0x20)
+// ========================================================================================
+
+TEST(OneWayCommands, Create1wExecuteTiltEncodesMainD200AndFp3AbsoluteRange) {
+  constexpr uint8_t EXTENDED_EXECUTE_DATA_LEN = 16;  // params(8) + seq(2) + mac(6)
+  constexpr uint8_t EXTENDED_EXECUTE_FRAME_LEN = 25;
+
+  const struct {
+    uint8_t tilt_percent;
+    uint16_t expected_fp3;
+  } cases[] = {
+      {0, 0xC800},    // closed
+      {50, 0x6400},   // half open (~45 deg)
+      {100, 0x0000},  // fully open
+  };
+
+  for (const auto &c : cases) {
+    IoFrame frame{};
+    ASSERT_TRUE(create_1w_execute_tilt(frame, SOMFY_REMOTE_SRC, DeviceType::EXTERIOR_VENETIAN_BLIND, c.tilt_percent,
+                                       0x3AB0, test::TEST_SYSTEM_KEY, ONEWAY_EXECUTE_ACEI, /*broadcast_all=*/true))
+        << "tilt=" << static_cast<unsigned>(c.tilt_percent);
+
+    EXPECT_EQ(frame.cmd, CMD_EXECUTE);
+    EXPECT_EQ(frame.data_len, EXTENDED_EXECUTE_DATA_LEN);
+    EXPECT_EQ(frame_length(frame), EXTENDED_EXECUTE_FRAME_LEN);
+    EXPECT_EQ(frame.ctrl1, 0x00);
+    const uint8_t all_dst[NODE_ID_SIZE] = {0x00, 0x00, 0x3F};
+    EXPECT_EQ(0, memcmp(frame.dst, all_dst, NODE_ID_SIZE));
+    EXPECT_EQ(frame.data[0], ORIGINATOR_USER_REMOTE);
+    EXPECT_EQ(frame.data[1], ONEWAY_EXECUTE_ACEI);
+    EXPECT_EQ(frame.data[2], POS_STOP);
+    EXPECT_EQ(frame.data[3], 0x00);
+    EXPECT_EQ(frame.data[4], ONEWAY_EXECUTE_FPI1_FP3);
+    EXPECT_EQ(frame.data[5], static_cast<uint8_t>(c.expected_fp3 >> 8));
+    EXPECT_EQ(frame.data[6], static_cast<uint8_t>(c.expected_fp3 & 0xFF));
+    EXPECT_EQ(frame.data[7], ONEWAY_EXECUTE_FPI_NONE);
+    EXPECT_EQ(frame.data[8], 0x3A);
+    EXPECT_EQ(frame.data[9], 0xB0);
+
+    // Verify 6-byte HMAC over cmd + params(8) matches crypto::create_1w_hmac.
+    uint8_t span[9] = {CMD_EXECUTE,
+                       ORIGINATOR_USER_REMOTE,
+                       ONEWAY_EXECUTE_ACEI,
+                       POS_STOP,
+                       0x00,
+                       ONEWAY_EXECUTE_FPI1_FP3,
+                       static_cast<uint8_t>(c.expected_fp3 >> 8),
+                       static_cast<uint8_t>(c.expected_fp3 & 0xFF),
+                       ONEWAY_EXECUTE_FPI_NONE};
+    uint8_t expected_mac[HMAC_SIZE] = {0};
+    ASSERT_TRUE(crypto::create_1w_hmac(span, sizeof(span), 0x3AB0, test::TEST_SYSTEM_KEY, expected_mac));
+    EXPECT_EQ(0, memcmp(&frame.data[10], expected_mac, HMAC_SIZE));
+  }
+
+  IoFrame invalid{};
+  EXPECT_FALSE(create_1w_execute_tilt(invalid, SOMFY_REMOTE_SRC, DeviceType::EXTERIOR_VENETIAN_BLIND, 101, 1,
+                                      test::TEST_SYSTEM_KEY));
+}
+
+TEST(OneWayCommands, Create1wExecutePositionAndTiltEncodesMainAndFp3Together) {
+  IoFrame frame{};
+  ASSERT_TRUE(create_1w_execute_position_and_tilt(frame, SOMFY_REMOTE_SRC, DeviceType::EXTERIOR_VENETIAN_BLIND, 50, 50,
+                                                  0x1234, test::TEST_SYSTEM_KEY));
+
+  EXPECT_EQ(frame.cmd, CMD_EXECUTE);
+  EXPECT_EQ(frame.data_len, 16);
+  EXPECT_EQ(frame_length(frame), 25);
+  EXPECT_EQ(frame.data[2], 0x64) << "50% position = 2 * 50 = 0x64";
+  EXPECT_EQ(frame.data[3], 0x00);
+  EXPECT_EQ(frame.data[4], ONEWAY_EXECUTE_FPI1_FP3);
+  EXPECT_EQ(frame.data[5], 0x64) << "50% tilt = 0x6400";
+  EXPECT_EQ(frame.data[6], 0x00);
+  EXPECT_EQ(frame.data[7], ONEWAY_EXECUTE_FPI_NONE);
+
+  uint8_t span[9] = {
+      CMD_EXECUTE, ORIGINATOR_USER_REMOTE, ONEWAY_EXECUTE_ACEI, 0x64, 0x00, ONEWAY_EXECUTE_FPI1_FP3, 0x64,
+      0x00,        ONEWAY_EXECUTE_FPI_NONE};
+  uint8_t expected_mac[HMAC_SIZE] = {0};
+  ASSERT_TRUE(crypto::create_1w_hmac(span, sizeof(span), 0x1234, test::TEST_SYSTEM_KEY, expected_mac));
+  EXPECT_EQ(0, memcmp(&frame.data[10], expected_mac, HMAC_SIZE));
+
+  IoFrame bad_pos{};
+  EXPECT_FALSE(create_1w_execute_position_and_tilt(bad_pos, SOMFY_REMOTE_SRC, DeviceType::EXTERIOR_VENETIAN_BLIND, 101,
+                                                   50, 1, test::TEST_SYSTEM_KEY));
+  IoFrame bad_tilt{};
+  EXPECT_FALSE(create_1w_execute_position_and_tilt(bad_tilt, SOMFY_REMOTE_SRC, DeviceType::EXTERIOR_VENETIAN_BLIND, 50,
+                                                   101, 1, test::TEST_SYSTEM_KEY));
+}

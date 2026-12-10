@@ -245,6 +245,14 @@ void ManagementActions::build_table_() {
        {"controller_id", "position"},
        false,
        [this](const ManagementArgs &a) { return this->oneway_set_position(a[0], a[1]); }},
+      {MANAGEMENT_ACTION_ONEWAY_SET_TILT,
+       {"controller_id", "tilt"},
+       false,
+       [this](const ManagementArgs &a) { return this->oneway_set_tilt(a[0], a[1]); }},
+      {MANAGEMENT_ACTION_ONEWAY_SET_POSITION_AND_TILT,
+       {"controller_id", "position", "tilt"},
+       false,
+       [this](const ManagementArgs &a) { return this->oneway_set_position_and_tilt(a[0], a[1], a[2]); }},
       {MANAGEMENT_ACTION_ONEWAY_REMOVE_CONTROLLER,
        {"controller_id"},
        false,
@@ -761,6 +769,78 @@ ManagementActionResult ManagementActions::oneway_set_position(const std::string 
   // Deliberately "queued", not "sent" or "applied": 1W reports nothing back, and neither should
   // this. See the "Last 1W Command" sensor for what was actually transmitted.
   result.message = "1W position command queued";
+  return result;
+}
+
+ManagementActionResult ManagementActions::oneway_set_tilt(const std::string &controller_id,
+                                                          const std::string &tilt) const {
+  // device_id carries the controller-identity handle, same convention as oneway_set_position().
+  ManagementActionResult result = make_management_result(MANAGEMENT_ACTION_ONEWAY_SET_TILT, controller_id);
+
+  const OneWayControllerIdentity *identity = hub_.oneway_identities().get(controller_id);
+  if (identity == nullptr) {
+    result.message = "no oneway_controllers identity with that id";
+    return result;
+  }
+
+  // Gate on device_feature::TILT: a tilt-only 1W frame carries MP = 0xD200 alongside FP3, which would
+  // act as STOP on a non-tilt actuator.
+  if (!identity_supports_tilt(*identity)) {
+    result.message = "identity device type does not support slat tilt";
+    return result;
+  }
+
+  // Parse strictly here and reject loudly on anything unparseable — never coerce to 0 (fully closed).
+  uint8_t parsed = 0;
+  if (!parse_whole_number_argument(tilt, POSITION_PERCENT_MAX, parsed)) {
+    result.message = "tilt must be a whole number between 0 and 100";
+    return result;
+  }
+
+  hub_.send_oneway_tilt(controller_id, parsed);
+  result.success = true;
+  // Deliberately "queued", not "sent" or "applied": 1W reports nothing back, and neither should
+  // this. See the "Last 1W Command" sensor for what was actually transmitted.
+  result.message = "1W tilt command queued";
+  return result;
+}
+
+ManagementActionResult ManagementActions::oneway_set_position_and_tilt(const std::string &controller_id,
+                                                                       const std::string &position,
+                                                                       const std::string &tilt) const {
+  // device_id carries the controller-identity handle, same convention as oneway_set_position().
+  ManagementActionResult result = make_management_result(MANAGEMENT_ACTION_ONEWAY_SET_POSITION_AND_TILT, controller_id);
+
+  const OneWayControllerIdentity *identity = hub_.oneway_identities().get(controller_id);
+  if (identity == nullptr) {
+    result.message = "no oneway_controllers identity with that id";
+    return result;
+  }
+
+  // Gate on device_feature::TILT: FP3 slat tilt is only defined for tilt-capable cover kinds.
+  if (!identity_supports_tilt(*identity)) {
+    result.message = "identity device type does not support slat tilt";
+    return result;
+  }
+
+  // Parse strictly here and reject loudly on anything unparseable — never coerce to 0.
+  uint8_t parsed_position = 0;
+  if (!parse_whole_number_argument(position, ONEWAY_POSITION_FULLY_CLOSED, parsed_position)) {
+    result.message = "position must be a whole number between 0 and 100";
+    return result;
+  }
+
+  uint8_t parsed_tilt = 0;
+  if (!parse_whole_number_argument(tilt, POSITION_PERCENT_MAX, parsed_tilt)) {
+    result.message = "tilt must be a whole number between 0 and 100";
+    return result;
+  }
+
+  hub_.send_oneway_position_and_tilt(controller_id, parsed_position, parsed_tilt);
+  result.success = true;
+  // Deliberately "queued", not "sent" or "applied": 1W reports nothing back, and neither should
+  // this. See the "Last 1W Command" sensor for what was actually transmitted.
+  result.message = "1W position and tilt command queued";
   return result;
 }
 

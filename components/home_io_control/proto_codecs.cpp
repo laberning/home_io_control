@@ -379,6 +379,69 @@ const char *oneway_mode_switch_name(OneWayModeSwitch state) {
 ///
 /// Every part of the captured layout must match: the exact length, ACEI service type 3, STOP, an
 /// empty FPI1/FPI2 and the FF markers. Anything else, an ordinary remote press included, is NONE.
+/// @brief Decode functional parameter 3 (slat tilt) from a 25-byte 1W CMD_EXECUTE frame.
+///
+/// Recognises `FPI1 == ONEWAY_EXECUTE_FPI1_FP3` (0x20) with `FPI2 == 0x00` (payload length 16:
+/// 8-byte parameter block + 8-byte sequence/MAC trailer):
+/// - `MP = 0xD200, FP3 = 0xD200`: keeps `STOP` (what a Situo 5 Variation sends for STOP).
+/// - `MP = 0xD200, FP3 in 0x0000..0xC800`: absolute tilt (0 = closed, 100 = open), intent `"tilt N%"`.
+/// - `MP = 0xD200, FP3 in 0xC900..0xD0D0` (excluding `0xCCE8`): relative tilt in 0.1% steps centered
+///   at `0xCCE8` (negative wire delta opens slats -> positive HA delta), intent `"tilt +N%"` / `"tilt -N%"`.
+/// - `MP in 0x0000..0xC800, FP3 in 0x0000..0xC800`: combined position + absolute tilt, intent
+///   `"OPEN, tilt N%"`, `"CLOSE, tilt N%"`, or `"position M%, tilt N%"`.
+static void decode_1w_fp3(const IoFrame &frame, OneWayFrameInfo &info) {
+  if (frame.cmd != CMD_EXECUTE || frame.data_len != ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP + ONEWAY_TRAILER_SIZE)
+    return;
+  if (frame.data[ONEWAY_EXECUTE_FPI1_OFFSET] != ONEWAY_EXECUTE_FPI1_FP3 ||
+      frame.data[ONEWAY_EXECUTE_FPI2_OFFSET_WITH_FP] != ONEWAY_EXECUTE_FPI_NONE)
+    return;
+
+  const uint16_t fp3 = read_u16_be(frame.data + ONEWAY_EXECUTE_FP_VALUE_OFFSET);
+  info.has_fp3 = true;
+  info.fp3 = fp3;
+
+  if (info.main0 == POS_STOP && info.main1 == 0x00) {
+    if (fp3 == ONEWAY_FP3_STOP)
+      return;
+    if (fp3 <= STATUS_POS_MAX) {
+      info.has_tilt = true;
+      info.tilt_percent = static_cast<uint8_t>(std::lround(decode_tilt_report(fp3)));
+      snprintf(info.intent, sizeof(info.intent), "tilt %u%%", static_cast<unsigned>(info.tilt_percent));
+      return;
+    }
+    if (fp3 >= ONEWAY_FP3_RELATIVE_MIN && fp3 <= ONEWAY_FP3_RELATIVE_MAX && fp3 != ONEWAY_FP3_RELATIVE_ZERO) {
+      const auto delta_tenths = static_cast<int16_t>(static_cast<int32_t>(ONEWAY_FP3_RELATIVE_ZERO) - fp3);
+      info.has_relative_tilt = true;
+      info.relative_tilt_tenths = delta_tenths;
+      const char sign = delta_tenths > 0 ? '+' : '-';
+      const int abs_tenths = delta_tenths > 0 ? delta_tenths : -delta_tenths;
+      const int whole = abs_tenths / ONEWAY_FP3_RELATIVE_TENTHS_PER_PERCENT;
+      const int frac = abs_tenths % ONEWAY_FP3_RELATIVE_TENTHS_PER_PERCENT;
+      if (frac == 0) {
+        snprintf(info.intent, sizeof(info.intent), "tilt %c%d%%", sign, whole);
+      } else {
+        snprintf(info.intent, sizeof(info.intent), "tilt %c%d.%d%%", sign, whole, frac);
+      }
+      return;
+    }
+    return;
+  }
+
+  if (info.main0 <= POSITION_WIRE_MAX && info.main1 == 0x00 && fp3 <= STATUS_POS_MAX) {
+    info.has_tilt = true;
+    info.tilt_percent = static_cast<uint8_t>(std::lround(decode_tilt_report(fp3)));
+    const uint8_t pos_percent = info.main0 / POSITION_WIRE_SCALE;
+    if (pos_percent == 0) {
+      snprintf(info.intent, sizeof(info.intent), "OPEN, tilt %u%%", static_cast<unsigned>(info.tilt_percent));
+    } else if (pos_percent == POSITION_PERCENT_MAX) {
+      snprintf(info.intent, sizeof(info.intent), "CLOSE, tilt %u%%", static_cast<unsigned>(info.tilt_percent));
+    } else {
+      snprintf(info.intent, sizeof(info.intent), "position %u%%, tilt %u%%", static_cast<unsigned>(pos_percent),
+               static_cast<unsigned>(info.tilt_percent));
+    }
+  }
+}
+
 static void decode_1w_mode_switch(const IoFrame &frame, OneWayFrameInfo &info) {
   if (frame.cmd != CMD_EXECUTE || frame.data_len != ONEWAY_MODE_SWITCH_PARAM_LEN + ONEWAY_TRAILER_SIZE)
     return;
@@ -484,6 +547,7 @@ OneWayFrameInfo decode_1w_frame(const IoFrame &frame) {
   if (frame.cmd == CMD_EXECUTE && frame.data_len >= ONEWAY_EXECUTE_MIN_DATA_LEN + ONEWAY_TRAILER_SIZE)
     read_1w_sequence(frame, info);
 
+  decode_1w_fp3(frame, info);
   decode_1w_mode_switch(frame, info);
   decode_1w_velux_private_open(frame, info);
   decode_1w_report(frame, info);

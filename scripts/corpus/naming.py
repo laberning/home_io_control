@@ -31,7 +31,7 @@ SUBJECTS = frozenset({
     "reference_1w",
     "sauter_guelma", "sauter_hekla", "sauter_tahual", "selfpair", "wind_sensor",
     "somfy_awning", "somfy_connectivity_kit", "somfy_izymo_dimmer", "somfy_j406",
-    "somfy_oximo40", "somfy_pergola_louver", "somfy_rs100", "somfy_smoove", "somfy_smoove_am", "somfy_sunilus",
+    "somfy_oximo40", "somfy_pergola_louver", "somfy_rs100", "somfy_situo_5_variation", "somfy_smoove", "somfy_smoove_am", "somfy_sunilus",
     "somfy_tahoma",
     "synthetic", "thermor_allure", "thermor_pilot_wire_interface", "tilt_cover", "unenrolled_window_opener", "unidentified_1w_remote",
     "velux_3ur_b01", "velux_dsl", "velux_kig300", "velux_kli310", "velux_kli313", "velux_klf200", "velux_klr200",

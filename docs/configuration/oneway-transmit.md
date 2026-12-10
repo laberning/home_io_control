@@ -689,6 +689,26 @@ open or close, whichever end it is nearer, and 50 % opens. The `time_based` reci
 choice when one cover has to send more than one identity's own open, close and stop, for example several identities
 moved together, or a script of yours around each command: its actions are any ESPHome actions.
 
+### Slat tilt
+
+When the identity's `io_device_type:` supports tilt (`exterior_venetian_blind`, `interior_venetian_blind`,
+`louvre_blind`, `vertical_interior_blind`, `bioclimatic_pergola`), the cover automatically exposes a tilt slider
+in Home Assistant — no extra YAML key is needed:
+
+- **Tilt-only changes** send a 25-byte 1W `EXECUTE` frame with main parameter `0xD200`, `FPI1 = 0x20`, and `FP3`
+  carrying the angle (`0` closed to `100` open; not mirrored by `invert_position:`). Confirmed on Somfy exterior
+  venetian blinds: at rest the slats move to the requested angle; fired mid-travel, `0xD200` stops vertical motion
+  (as a real Somfy Situo 5 Variation io remote does), so the cover's travel estimate freezes where it stopped.
+- **Combined position and tilt** on a cover configured with `set_position: frame` sends one atomic 1W frame with
+  both the main position and `FP3` tilt.
+- **Following remotes (`follows:`):** absolute `FP3` tilt frames update the cover's tilt directly, and relative
+  wheel frames from a Somfy Situo Variation remote adjust the shown tilt once an absolute tilt has been seen.
+  A tilt-only frame on a position-less cover does not flip a closed cover to open.
+- **Automations without a cover entity:** call [`oneway_set_tilt`](actions.md#oneway_set_tilt) with `controller_id`
+  and `tilt` (`"0"` to `"100"`), or [`oneway_set_position_and_tilt`](actions.md#oneway_set_position_and_tilt) with
+  `controller_id`, `position` (`"0"` open to `"100"` closed), and `tilt` (`"0"` closed to `"100"` open) to move
+  height and slats in one atomic 1W burst.
+
 ## A light for the identity
 
 An identity of a light kind can show up as one light entity: on and off, and with

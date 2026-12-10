@@ -322,3 +322,107 @@ TEST_F(HubOneWayCover, AnInvertedKindsTimedValueClosesOnTheMirroredWireValueAndS
   pass(60000);
   EXPECT_EQ(bursts(), 2u);
 }
+
+// === Slat tilt (FP3) ===
+
+TEST_F(HubOneWayCover, TiltSupportFollowsTheDeviceTypesTiltFeature) {
+  start(DeviceType::EXTERIOR_VENETIAN_BLIND);
+  EXPECT_TRUE(hub.oneway_identity_supports_tilt(IDENTITY));
+  EXPECT_TRUE(cover.get_traits().get_supports_tilt());
+  EXPECT_FALSE(hub.oneway_identity_supports_tilt("no_such_identity"));
+
+  OneWayControllerIdentity shutter{};
+  shutter.id = "shutter_remote";
+  std::memcpy(shutter.node_id, OTHER_NODE, NODE_ID_SIZE);
+  std::memset(shutter.system_key, 0x33, AES_KEY_SIZE);
+  shutter.io_device_type = DeviceType::ROLLER_SHUTTER;
+  hub.add_oneway_controller(shutter);
+  EXPECT_FALSE(hub.oneway_identity_supports_tilt("shutter_remote"));
+}
+
+TEST_F(HubOneWayCover, TiltCommandBurstsFp3WithMainD200AndUpdatesCoverTilt) {
+  start(DeviceType::EXTERIOR_VENETIAN_BLIND);
+  CoverCall call(&cover);
+  call.set_tilt(0.5F);
+
+  press(call);
+
+  ASSERT_EQ(bursts(), 1u);
+  const OneWayFrameInfo sent_wire = burst_frame(0);
+  EXPECT_EQ(sent_wire.main0, POS_STOP);
+  EXPECT_TRUE(sent_wire.has_fp3);
+  EXPECT_EQ(sent_wire.fp3, 0x6400);
+  EXPECT_TRUE(sent_wire.has_tilt);
+  EXPECT_EQ(sent_wire.tilt_percent, 50u);
+  EXPECT_FLOAT_EQ(cover.tilt, 0.5F);
+}
+
+TEST_F(HubOneWayCover, CombinedPositionAndTiltInFrameModeBurstsOneFp3FrameAndUpdatesBoth) {
+  start(DeviceType::EXTERIOR_VENETIAN_BLIND, std::nullopt, decisions::OneWaySliderWay::FRAME);
+  CoverCall call(&cover);
+  call.set_position(0.5F);
+  call.set_tilt(0.25F);
+
+  press(call);
+
+  ASSERT_EQ(bursts(), 1u);
+  const OneWayFrameInfo sent_wire = burst_frame(0);
+  EXPECT_EQ(sent_wire.main0, 0x64) << "50% closed";
+  EXPECT_TRUE(sent_wire.has_fp3);
+  EXPECT_EQ(sent_wire.fp3, 0x9600) << "25% HA tilt = 75% closed wire";
+  EXPECT_TRUE(sent_wire.has_tilt);
+  EXPECT_EQ(sent_wire.tilt_percent, 25u);
+  EXPECT_FLOAT_EQ(cover.tilt, 0.25F);
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_CLOSING);
+
+  pass(CLOSE_MS);
+  EXPECT_NEAR(cover.position, 0.5F, 0.01F);
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE);
+}
+
+TEST_F(HubOneWayCover, FollowedSituo5VariationRelativeWheelFramesAdjustAnchoredTilt) {
+  start(DeviceType::EXTERIOR_VENETIAN_BLIND);
+  // Anchor tilt at 50% with an own tilt command.
+  CoverCall anchor(&cover);
+  anchor.set_tilt(0.5F);
+  press(anchor);
+  ASSERT_FLOAT_EQ(cover.tilt, 0.5F);
+
+  auto hear_fp3 = [&](uint16_t fp3, uint16_t seq) {
+    IoFrame frame{};
+    init_frame(frame, /*is_2w=*/false, /*start=*/true, /*end=*/true, /*low_power=*/false);
+    set_src(frame, REMOTE_NODE);
+    uint8_t dst[NODE_ID_SIZE]{};
+    encode_broadcast_address(DeviceType::EXTERIOR_VENETIAN_BLIND, dst);
+    set_dst(frame, dst);
+    const uint8_t payload[] = {
+        ORIGINATOR_USER_REMOTE,
+        0x43,
+        POS_STOP,
+        0x00,
+        ONEWAY_EXECUTE_FPI1_FP3,
+        static_cast<uint8_t>(fp3 >> 8),
+        static_cast<uint8_t>(fp3 & 0xFF),
+        0x00,
+        static_cast<uint8_t>(seq >> 8),
+        static_cast<uint8_t>(seq & 0xFF),
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+    };
+    ASSERT_TRUE(set_cmd(frame, CMD_EXECUTE, payload, sizeof(payload)));
+    hub.process_received_packet_(test::make_rx_packet(frame));
+  };
+
+  // Situo 5 Variation tilt open 4 steps (-28.0% wire -> +28.0% HA tilt), repeated 4x with same sequence.
+  for (int copy = 0; copy < 4; ++copy)
+    hear_fp3(0xCBD0, 0x3AB0);
+  EXPECT_NEAR(cover.tilt, 0.78F, 1e-4F) << "4 copies of one burst apply the +28% delta once";
+
+  // Situo 5 Variation tilt close 1 step (+7.0% wire -> -7.0% HA tilt), new sequence.
+  hear_fp3(0xCD2E, 0x3AB4);
+  EXPECT_NEAR(cover.tilt, 0.71F, 1e-4F);
+}
