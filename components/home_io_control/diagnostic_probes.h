@@ -157,8 +157,9 @@ class DiagnosticProbes {
   ///     untested; `0x01xx` is the one climate support reads.
   ///   - "execute_priority": create_execute_stop_at_priority(), a STOP at the ACEI level given as `index` (2 to 7).
   ///   - "priority_level": create_priority_level_request() (CMD_PRIORITY_LEVEL_REQ 0x19), `index` = the one data
-  ///     byte, a priority level 2 to 7 (0 and 1 are refused, as for "execute_priority"). Not sweepable: only
-  ///     devices with no lock active have answered it, with `FE 05`, so it is not known to be a pure read. The answer
+  ///     byte, a priority level 2 to 7 (0 and 1 are refused, as for "execute_priority"). Not sweepable: it has
+  ///     behaved as a read on the few devices that answered it (`FE 05` with no lock at that level, a
+  ///     CMD_PRIORITY_LEVEL_RESP from a motor locked at it), which is too few to sweep on. The answer
   ///     (CMD_PRIORITY_LEVEL_RESP, an error answer or silence) is reported raw and never decoded or applied to the
   ///     device record.
   ///

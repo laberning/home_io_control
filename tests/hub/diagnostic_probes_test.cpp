@@ -1785,8 +1785,8 @@ TEST(HubManagement, ProbeSweepRefusesExecutePriority) {
 
 namespace {
 
-/// A reply from the probed device to a priority-level request. The bytes are made up for the test: no answer to this
-/// request has been captured, so this is not a real or expected layout.
+/// A reply from the probed device to a priority-level request. The bytes are made up for the test and are not a real
+/// or expected layout: the probe reports any payload raw.
 IoFrame make_made_up_priority_level_reply(const uint8_t dst[3]) {
   IoFrame frame{};
   init_frame(frame, true, false, true, false);

@@ -101,6 +101,8 @@ bool is_known_io_command(uint8_t cmd) {
     case CMD_WRITE_PRIVATE_ACK:
     case CMD_LIMITATION_STATUS_REQ:
     case CMD_LIMITATION_STATUS_RESP:
+    // A motor that holds a lock at the level asked answers the `priority_level` probe with this (PR #268).
+    case CMD_PRIORITY_LEVEL_RESP:
     case CMD_DISCOVER_REQ:
     case CMD_DISCOVER_RESP:
     case CMD_DISCOVER_SPE_REQ:

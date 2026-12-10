@@ -101,6 +101,33 @@ TEST(RadioSX1262, UartEncodeDecodeRoundTrip) {
       << "Decoded frame should match original byte-for-byte";
 }
 
+TEST(RadioSX1262, UartProbeAcceptsAPriorityLevelReply) {
+  // Two Somfy motors locked by their A/M switch answered the `priority_level` probe at level 7 with these frames
+  // (PR #268, an SX1262 hub). The soft PHY passes a CRC-valid frame only when is_known_io_command() knows its
+  // command; without CMD_PRIORITY_LEVEL_RESP there the probe would report silence.
+  const uint8_t frames[][12] = {
+      {0x8B, 0x00, 0x90, 0xDF, 0xDD, 0x7A, 0x38, 0xD1, 0x1A, 0x05, 0xFF, 0x01},
+      {0x8B, 0x00, 0x90, 0xDF, 0xDD, 0xDF, 0x14, 0xF3, 0x1A, 0x05, 0xFF, 0x01},
+  };
+  for (const auto &frame : frames) {
+    const uint8_t frame_len = sizeof(frame);
+    const uint16_t crc = crc_ccitt(frame, frame_len);
+    uint8_t frame_with_crc[32];
+    memcpy(frame_with_crc, frame, frame_len);
+    frame_with_crc[frame_len] = crc & 0xFF;
+    frame_with_crc[frame_len + 1] = (crc >> 8) & 0xFF;
+    uint8_t encoded[64] = {0};
+    const uint8_t encoded_len = uart_encode_packet(frame_with_crc, frame_len + 2, encoded, sizeof(encoded));
+    ASSERT_GT(encoded_len, 0u);
+
+    const UartProbeResult probe = find_uart_probe(encoded, encoded_len);
+    ASSERT_TRUE(probe.valid) << "a CRC-valid priority-level reply must reach the hub";
+    EXPECT_EQ(probe.frame_len, frame_len);
+    EXPECT_EQ(memcmp(probe.decoded + probe.frame_start, frame, frame_len), 0);
+    EXPECT_EQ(probe.decoded[probe.frame_start + 8], CMD_PRIORITY_LEVEL_RESP);
+  }
+}
+
 TEST(RadioSX1262, UartProbeRejectsBitErrors) {
   // Encode a valid frame, then flip a bit — CRC should reject it.
   const uint8_t frame[] = {0xCE, 0x00, 0xC0, 0xFF, 0xEE, 0xAA, 0xBB, 0xCC, 0x3C, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06};
@@ -304,7 +331,8 @@ TEST(RadioSX1262, NamedCommandsAreEitherKnownOrDocumentedNeverReceived) {
   //   - CMD_ONEWAY_ADD_CONTROLLER / CMD_ONEWAY_REMOVE: same 1W bypass as CMD_ACTIVATE_MODE above,
   //     not a gap -- both are actively received and handled (oneway_key_adoption.cpp's
   //     OnewayKeyAdoption::try_adopt(), pairing_advisor.cpp), just never through is_known_io_command().
-  //   - CMD_PRIORITY_LEVEL_REQ / CMD_PRIORITY_LEVEL_RESP: zero references anywhere outside proto_constants.*.
+  //   - CMD_PRIORITY_LEVEL_REQ: only ever sent (the `priority_level` probe); its reply CMD_PRIORITY_LEVEL_RESP is
+  //     known to is_known_io_command().
   //   - CMD_TRANSFER_OPEN / CMD_TRANSFER_WRITE_OPEN / CMD_UNKNOWN4A_REQ: only ever sent (the `read_object` probe,
   //     ADR 0062; the boiler write, ADR 0152);
   //     nothing this codebase sends would draw a reply carrying either opcode.
@@ -315,9 +343,17 @@ TEST(RadioSX1262, NamedCommandsAreEitherKnownOrDocumentedNeverReceived) {
   //     observed in corpus or field log, not sent or handled anywhere in this codebase -- named
   //     purely so a future capture of one of them has a symbol to log against.
   static constexpr uint8_t NEVER_RECEIVED_ALLOWLIST[] = {
-      CMD_ACTIVATE_MODE,       CMD_SET_STORED_POSITION, CMD_ONEWAY_ADD_CONTROLLER, CMD_ONEWAY_REMOVE,
-      CMD_PRIORITY_LEVEL_REQ,  CMD_PRIORITY_LEVEL_RESP, CMD_UNKNOWN4A_REQ,         CMD_TRANSFER_OPEN,
-      CMD_TRANSFER_WRITE_OPEN, CMD_SEND_RAW_MESSAGE,    CMD_READ_GROUPS,           CMD_REBOOT,
+      CMD_ACTIVATE_MODE,
+      CMD_SET_STORED_POSITION,
+      CMD_ONEWAY_ADD_CONTROLLER,
+      CMD_ONEWAY_REMOVE,
+      CMD_PRIORITY_LEVEL_REQ,
+      CMD_UNKNOWN4A_REQ,
+      CMD_TRANSFER_OPEN,
+      CMD_TRANSFER_WRITE_OPEN,
+      CMD_SEND_RAW_MESSAGE,
+      CMD_READ_GROUPS,
+      CMD_REBOOT,
       CMD_SERVICE_STATUS_ACK,
   };
 

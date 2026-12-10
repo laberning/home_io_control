@@ -73,15 +73,17 @@ static constexpr uint8_t CMD_PRIORITY_LEVEL_REQ =
            ///< Still a working interpretation. Two Somfy devices with no lock active (a Sunea
            ///< awning and an Izymo dimmer, corpus `somfy_awning_probe_priority_level_sx1262` and
            ///< `somfy_izymo_dimmer_probe_priority_level_sx1262`) answered every level tried (2 to 7
-           ///< on the awning, 7 and 2 on the dimmer) with `FE 05` and no CMD_PRIORITY_LEVEL_RESP;
-           ///< what a device with a lock active answers is not on record, so the payload semantics
-           ///< are unconfirmed. create_priority_level_request() builds it for the `priority_level`
-           ///< diagnostic probe; nothing else sends or decodes it.
-static constexpr uint8_t CMD_PRIORITY_LEVEL_RESP = 0x1A;  ///< Reply to CMD_PRIORITY_LEVEL_REQ. Never
-                                                          ///< observed on the wire: the two unlocked devices
-                                                          ///< captured answered with an error reply instead; the
-                                                          ///< `priority_level` probe reports it raw and nothing
-                                                          ///< decodes it.
+           ///< on the awning, 7 and 2 on the dimmer) with `FE 05` and no CMD_PRIORITY_LEVEL_RESP.
+           ///< Two Somfy motors locked by their A/M switch on M answered level 7, the level they
+           ///< refuse commands at, with a CMD_PRIORITY_LEVEL_RESP and level 2 with `FE 05`, and took
+           ///< commands as before afterwards (PR #268). create_priority_level_request() builds it for
+           ///< the `priority_level` diagnostic probe; nothing else sends or decodes it.
+static constexpr uint8_t CMD_PRIORITY_LEVEL_RESP =
+    0x1A;  ///< Reply to CMD_PRIORITY_LEVEL_REQ from a device that holds a lock at the level asked:
+           ///< two Somfy motors behind an A/M switch on M answered level 7 with it, three data
+           ///< bytes each (PR #268). A device with no lock at that level answers with an error reply
+           ///< instead. What the data bytes mean is not known; the `priority_level` probe reports
+           ///< them raw and nothing decodes them.
 
 // Device identification
 static constexpr uint8_t CMD_IDENTIFY = 0x1E;  ///< Device physical identification / jog — requires authentication
