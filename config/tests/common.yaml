@@ -348,6 +348,18 @@ sensor:
     name: "Test Sensor Only Device"
     io_device_id: "FEEB30"
     update_interval: 1h
+  # An Atlantic heat pump with the temperatures it shares with the boiler.
+  - platform: home_io_control
+    name: "Test Atlantic Heat Pump"
+    io_device_id: "FEEB33"
+    io_device_type: heat_pump
+    io_subtype: 1
+    zone_temperature:
+      name: "Test Heat Pump Zone Temperature"
+    heating_target:
+      name: "Test Heat Pump Heating Target"
+    hot_water_target:
+      name: "Test Heat Pump Hot Water Target"
   # An Atlantic boiler with every entity that shows or writes one of its entries (ADR 0152).
   - platform: home_io_control
     name: "Test Boiler"

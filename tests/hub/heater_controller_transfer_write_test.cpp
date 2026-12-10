@@ -48,7 +48,7 @@ TEST(BoilerWrite, AnAcceptedHeatingModeIsSentAsTheCapturedThreeRequestsAndReadBa
   EXPECT_EQ(fx.transfer_requests[2], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x00}));
   // The mode itself, then the target, the period and heating on or off that now follow it.
   EXPECT_EQ(fx.data_object_reads,
-            (std::vector<DeviceReading>{DeviceReading::BOILER_HEATING_MODE, DeviceReading::BOILER_HEATING_TARGET,
+            (std::vector<DeviceReading>{DeviceReading::BOILER_HEATING_MODE, DeviceReading::ATLANTIC_HEATING_TARGET,
                                         DeviceReading::BOILER_HEATING_PERIOD, DeviceReading::BOILER_HEATING}));
   EXPECT_EQ(fx.data_object_reads_twice, (std::vector<bool>{true, false, false, false}))
       << "the written entry answers one byte to its first read, the target in force answers its value";
@@ -63,7 +63,7 @@ TEST(BoilerWrite, AHotWaterTargetNamesTheTargetInForceForTheReadBack) {
   ASSERT_EQ(fx.transfer_requests.size(), 3u);
   EXPECT_EQ(fx.transfer_requests[1], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x01, 55}));
   EXPECT_EQ(fx.data_object_reads, (std::vector<DeviceReading>{DeviceReading::BOILER_HOT_WATER_ECO_TARGET,
-                                                              DeviceReading::BOILER_HOT_WATER_TARGET}));
+                                                              DeviceReading::ATLANTIC_HOT_WATER_TARGET}));
 }
 
 TEST(BoilerWrite, ATargetOutsideItsRangeIsRefusedBeforeAnythingIsSent) {

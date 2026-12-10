@@ -988,7 +988,7 @@ bool IOHomeControlComponent::request_device_reading_(const std::string &device_i
     // Before read(): the reader may end the read inside the call, and that answer clears the note.
     poll->in_flight = true;
   }
-  this->transfer_reader_.read(device_id, source->recipe, source->offset,
+  this->transfer_reader_.read(device_id, data_object_recipe(*source, *dev), source->offset,
                               [this, device_id, reading](TransferOutcome outcome, const std::vector<uint8_t> &data) {
                                 this->apply_device_reading_answer_(device_id, reading, outcome, data);
                               });

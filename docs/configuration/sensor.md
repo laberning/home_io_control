@@ -6,13 +6,15 @@ energy counter. They have no cover, light or climate entry to declare them, so a
 The entry registers the device with the hub and reads the values you list on a schedule; each value
 shows as a sensor of that device.
 
-Which values a device kind offers is part of the device's support. A kind offers a reading key only
-once its data has been confirmed on hardware, and the page of that device lists them. Two kinds
+Which values a device kind offers is part of the device's support, and the page of that device lists
+them. A key whose value has not been confirmed on hardware is marked experimental there. Two kinds
 offer reading keys so far: the Atlantic heat pump (`io_device_type: heat_pump`, `io_subtype: 1`),
 with `heating_energy:` and `hot_water_energy:`, its energy counters in kWh, and
-`outdoor_temperature:` ([Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md)); and the
-Atlantic boiler (`io_subtype: 2`), with `zone_temperature:`, `heating_target:`, `comfort_target:`,
-`eco_target:` and `hot_water_target:`, its temperatures in degrees, `gas_total_energy:`,
+`outdoor_temperature:`, and, experimentally, `zone_temperature:`, `heating_target:` and
+`hot_water_target:`, the first zone's temperature and target and the hot-water target in degrees
+([Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md)); and the
+Atlantic boiler (`io_subtype: 2`), with the same three keys and `comfort_target:` and
+`eco_target:`, its temperatures in degrees, `gas_total_energy:`,
 `gas_heating_energy:` and `gas_hot_water_energy:`, its gas consumption counters in kWh,
 `heating_period:` and `error_code:`, and the keys `heating_mode:`, `comfort_target_setting:`,
 `eco_target_setting:`, `hot_water_comfort_target:`, `hot_water_eco_target:`, `hot_water_mode:`,

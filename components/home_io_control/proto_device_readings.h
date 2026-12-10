@@ -143,13 +143,13 @@ enum class DeviceReading : uint8_t {
   WEATHER_MIN_TEMPERATURE,
   /// The forecast maximum of a towel dryer's weather display, whole degrees; a writable setting.
   WEATHER_MAX_TEMPERATURE,
-  BOILER_ZONE_TEMPERATURE,  ///< The temperature an Atlantic boiler's zone reports, degrees.
-  BOILER_HEATING_TARGET,    ///< The temperature an Atlantic boiler's zone is heating to now, degrees.
-  BOILER_COMFORT_TARGET,    ///< The comfort temperature an Atlantic boiler's zone is set to, degrees.
-  BOILER_ECO_TARGET,        ///< The eco temperature an Atlantic boiler's zone is set to, degrees.
-  BOILER_HOT_WATER_TARGET,  ///< The temperature an Atlantic boiler heats hot water to, whole degrees.
-  BOILER_HEATING_MODE,      ///< The heating mode an Atlantic boiler's zone is set to (BoilerHeatingMode); a named,
-                            ///< writable setting.
+  ATLANTIC_ZONE_TEMPERATURE,  ///< The temperature an Atlantic heat pump's or boiler's first zone reports, degrees.
+  ATLANTIC_HEATING_TARGET,    ///< The temperature an Atlantic heat pump's or boiler's first zone heats to now, degrees.
+  BOILER_COMFORT_TARGET,      ///< The comfort temperature an Atlantic boiler's zone is set to, degrees.
+  BOILER_ECO_TARGET,          ///< The eco temperature an Atlantic boiler's zone is set to, degrees.
+  ATLANTIC_HOT_WATER_TARGET,  ///< The temperature an Atlantic heat pump or boiler heats hot water to, whole degrees.
+  BOILER_HEATING_MODE,        ///< The heating mode an Atlantic boiler's zone is set to (BoilerHeatingMode); a named,
+                              ///< writable setting.
   BOILER_HOT_WATER_COMFORT_TARGET,  ///< The comfort temperature an Atlantic boiler heats hot water to, whole degrees; a
                                     ///< writable setting.
   BOILER_HOT_WATER_ECO_TARGET,      ///< The eco temperature an Atlantic boiler heats hot water to, whole degrees; a
@@ -283,10 +283,18 @@ struct DerivedSource {
                                                     ///< a binary sensor shows; NONE for any other number.
 };
 
+/// @brief The recipe a data-object read uses instead of the row's own on a device with a capability.
+/// @details One entry of an appliance family's data object can be read from two kinds whose recipes differ only in the
+///          offsets they allow; the row then names one recipe and the capability that selects the other.
+struct RecipeOverride {
+  DeviceFeature feature;  ///< The capability a device has that is read through `recipe`.
+  uint8_t recipe;         ///< Row of the transfer recipe table.
+};
+
 /// @brief A reading that is a slice of a data object of the device, read on a schedule.
-/// @details The read is one TransferReader read of `recipe` at `offset` (a row of the recipe table the reader holds,
-///          and an offset that recipe allows); the value is `codec` applied to the bytes `first` to
-///          `first + length - 1` of what came back. The hub keeps it in IoDevice::reading_values.
+/// @details The read is one TransferReader read of `recipe` (see data_object_recipe()) at `offset` (a row of the
+///          recipe table the reader holds, and an offset that recipe allows); the value is `codec` applied to the
+///          bytes `first` to `first + length - 1` of what came back. The hub keeps it in IoDevice::reading_values.
 struct DataObjectSource {
   uint8_t recipe;      ///< Row of the transfer recipe table (TRANSFER_RECIPES in production).
   uint16_t offset;     ///< Offset the object is opened at; one the recipe allows.
@@ -300,7 +308,15 @@ struct DataObjectSource {
   /// The value the device answers when it has none (a stopped boiler's heating target of 0.0). It decodes as NaN, like
   /// a sensor fault (decode_value()): the device did answer, so the reading shows no state at once.
   std::optional<float> none_value = std::nullopt;
+  /// The recipe of a device that has the override's capability, in place of `recipe`.
+  std::optional<RecipeOverride> recipe_override = std::nullopt;
 };
+
+/// @brief The recipe a device reads a data-object reading through.
+/// @param source The reading's source.
+/// @param dev The device; its capabilities decide whether the source's override applies.
+/// @return The override's recipe when `dev` has its capability, else `source.recipe`.
+[[nodiscard]] uint8_t data_object_recipe(const DataObjectSource &source, const IoDevice &dev);
 
 /// @brief A reading that is the data of a device event, the answer to an event subscription.
 /// @details The hub sends the subscription again on every scheduled read (ADR 0064) and the device answers with the

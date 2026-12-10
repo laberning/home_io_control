@@ -2,6 +2,7 @@
 /// @brief Tests for the table of named device readings: its rows, the lookup of a value per source kind, the
 /// registers a reading makes the poll read, and the conditional reads of a towel dryer's runs.
 
+#include "proto_commands.h"
 #include "proto_device_readings.h"
 #include "proto_heating_profiles.h"
 #include "device_table_walk.h"
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <iterator>
 #include <map>
 #include <optional>
@@ -108,8 +110,106 @@ TEST(DeviceReadings, TheHeatPumpOutdoorTemperatureRowReadsItsEntryAndDropsAStale
   EXPECT_FALSE(decode_data_object_reading(*source, std::vector<uint8_t>{0x81, 0xFF, 0xFF})) << "no value";
 }
 
+// === The temperatures a heat pump and a boiler share ===
+
+namespace {
+
+/// The three readings the Atlantic heat pump (22/1) and boiler (22/2) show through one row each.
+constexpr DeviceReading SHARED_ATLANTIC_READINGS[] = {DeviceReading::ATLANTIC_ZONE_TEMPERATURE,
+                                                      DeviceReading::ATLANTIC_HEATING_TARGET,
+                                                      DeviceReading::ATLANTIC_HOT_WATER_TARGET};
+
+IoDevice atlantic_appliance(uint8_t subtype) {
+  IoDevice dev;
+  test::set_kind(dev, DeviceType::HEAT_PUMP, subtype);
+  return dev;
+}
+
+/// The data of the open at `offset` of the second step of `recipe`, as the hub builds it.
+std::vector<uint8_t> second_open_of(uint8_t recipe, uint16_t offset) {
+  IoFrame frame{};
+  EXPECT_TRUE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, TRANSFER_RECIPES[recipe].opens[1].object, offset,
+                                   /*low_power=*/false));
+  return std::vector<uint8_t>(frame.data, frame.data + frame.data_len);
+}
+
+}  // namespace
+
+TEST(DeviceReadings, TheZoneAndHotWaterTemperaturesAreOneRowEachForTheHeatPumpAndTheBoiler) {
+  const IoDevice pump = atlantic_appliance(1);
+  const IoDevice boiler = atlantic_appliance(2);
+  for (const DeviceReading reading : SHARED_ATLANTIC_READINGS) {
+    const DeviceReadingRow *row = find_device_reading(reading);
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(row->feature, DeviceFeature::ATLANTIC_TEMPERATURES) << row->name;
+    EXPECT_TRUE(device_can_have_reading(pump, *row)) << row->name;
+    EXPECT_TRUE(device_can_have_reading(boiler, *row)) << row->name;
+    EXPECT_EQ(device_reading_row(pump, reading), row) << "one row serves both kinds";
+    EXPECT_EQ(device_reading_row(boiler, reading), row) << "one row serves both kinds";
+  }
+}
+
+TEST(DeviceReadings, TheBoilerOnlyReadingsStayOffTheHeatPump) {
+  const IoDevice pump = atlantic_appliance(1);
+  for (const DeviceReading reading : {DeviceReading::BOILER_COMFORT_TARGET, DeviceReading::BOILER_ECO_TARGET,
+                                      DeviceReading::BOILER_HEATING_MODE, DeviceReading::BOILER_ERROR_CODE}) {
+    EXPECT_FALSE(device_can_have_reading(pump, *find_device_reading(reading)));
+  }
+}
+
+TEST(DeviceReadings, EachKindReadsTheSharedTemperaturesThroughItsOwnRecipeAndTheSameTwoStepRequest) {
+  const IoDevice pump = atlantic_appliance(1);
+  const IoDevice boiler = atlantic_appliance(2);
+  for (const DeviceReading reading : SHARED_ATLANTIC_READINGS) {
+    const auto &source = std::get<DataObjectSource>(find_device_reading(reading)->source);
+    SCOPED_TRACE(find_device_reading(reading)->name);
+    const uint8_t pump_recipe = data_object_recipe(source, pump);
+    const uint8_t boiler_recipe = data_object_recipe(source, boiler);
+    EXPECT_EQ(pump_recipe, TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP);
+    EXPECT_EQ(boiler_recipe, TRANSFER_RECIPE_ATLANTIC_BOILER);
+    // The heat pump's list allows the offset, as the boiler's does, and both recipes build the same two opens.
+    EXPECT_TRUE(transfer_recipe_allows_offset(TRANSFER_RECIPES[pump_recipe], source.offset));
+    EXPECT_TRUE(transfer_recipe_allows_offset(TRANSFER_RECIPES[boiler_recipe], source.offset));
+    for (const size_t step : {size_t{0}, size_t{1}}) {
+      IoFrame pump_open{};
+      IoFrame boiler_open{};
+      ASSERT_TRUE(create_transfer_open(pump_open, test::OWN_ID, test::DST_ID,
+                                       TRANSFER_RECIPES[pump_recipe].opens[step].object, source.offset, false));
+      ASSERT_TRUE(create_transfer_open(boiler_open, test::OWN_ID, test::DST_ID,
+                                       TRANSFER_RECIPES[boiler_recipe].opens[step].object, source.offset, false));
+      ASSERT_EQ(pump_open.data_len, boiler_open.data_len);
+      EXPECT_EQ(0, std::memcmp(pump_open.data, boiler_open.data, pump_open.data_len)) << "open " << step;
+    }
+  }
+  // Zone 1's room temperature as the heat pump's thermostats write it, and its target 0x00F0 + 1 (issue #244).
+  EXPECT_EQ(second_open_of(TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, 0x018A),
+            (std::vector<uint8_t>{0x08, 0x0C, 0x00, 0x10, 0x02, 0x01, 0x8A, 0x00, 0x00}));
+  EXPECT_EQ(second_open_of(TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, 0x00F1),
+            (std::vector<uint8_t>{0x08, 0x0C, 0x00, 0x10, 0x02, 0x00, 0xF1, 0x00, 0x00}));
+}
+
+TEST(DeviceReadings, AHeatPumpsSharedTemperaturesDecodeLikeTheBoilersAndKeepTheTargetRange) {
+  const auto source_of = [](DeviceReading reading) {
+    return std::get<DataObjectSource>(find_device_reading(reading)->source);
+  };
+  // Signed tenths after the marker byte: `80 00 B8` is 18.4, `80 FF 9C` is -10.0 (a room below zero).
+  EXPECT_FLOAT_EQ(*decode_data_object_reading(source_of(DeviceReading::ATLANTIC_ZONE_TEMPERATURE),
+                                              std::vector<uint8_t>{0x80, 0x00, 0xB8}),
+                  18.4F);
+  EXPECT_FLOAT_EQ(*decode_data_object_reading(source_of(DeviceReading::ATLANTIC_ZONE_TEMPERATURE),
+                                              std::vector<uint8_t>{0x80, 0xFF, 0x9C}),
+                  -10.0F);
+  const DataObjectSource target = source_of(DeviceReading::ATLANTIC_HEATING_TARGET);
+  EXPECT_FLOAT_EQ(*decode_data_object_reading(target, std::vector<uint8_t>{0x80, 0x00, 0xD7}), 21.5F);
+  EXPECT_FALSE(decode_data_object_reading(target, std::vector<uint8_t>{0x80, 0x01, 0x5F})) << "above 35 degrees";
+  EXPECT_FALSE(decode_data_object_reading(target, std::vector<uint8_t>{0x81, 0xFF, 0xFF})) << "no value";
+  EXPECT_EQ(*decode_data_object_reading(source_of(DeviceReading::ATLANTIC_HOT_WATER_TARGET),
+                                        std::vector<uint8_t>{0x80, 0x37}),
+            55.0F);
+}
+
 TEST(DeviceReadings, ABoilerHeatingTargetOfZeroIsNoTargetAndTheBoilerSettingsReadTheirMarkedBytes) {
-  const DeviceReadingRow *target = find_device_reading(DeviceReading::BOILER_HEATING_TARGET);
+  const DeviceReadingRow *target = find_device_reading(DeviceReading::ATLANTIC_HEATING_TARGET);
   ASSERT_NE(target, nullptr);
   const auto &source = std::get<DataObjectSource>(target->source);
   EXPECT_FLOAT_EQ(*decode_data_object_reading(source, std::vector<uint8_t>{0x80, 0x00, 0xD7}), 21.5F);
@@ -125,7 +225,7 @@ TEST(DeviceReadings, ABoilerHeatingTargetOfZeroIsNoTargetAndTheBoilerSettingsRea
   EXPECT_EQ(read(DeviceReading::BOILER_HEATING_MODE, 0x02), 2.0F);
   EXPECT_EQ(read(DeviceReading::BOILER_HOT_WATER_COMFORT_TARGET, 0x41), 65.0F);
   EXPECT_EQ(read(DeviceReading::BOILER_HOT_WATER_ECO_TARGET, 0x37), 55.0F);
-  const std::optional<float> hot_water_stopped = read(DeviceReading::BOILER_HOT_WATER_TARGET, 0x00);
+  const std::optional<float> hot_water_stopped = read(DeviceReading::ATLANTIC_HOT_WATER_TARGET, 0x00);
   ASSERT_TRUE(hot_water_stopped.has_value());
   EXPECT_TRUE(std::isnan(*hot_water_stopped)) << "stopped hot water is no target";
   EXPECT_STREQ(find_device_reading(DeviceReading::BOILER_HEATING_MODE)->value_name(2), "eco");
