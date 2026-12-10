@@ -199,3 +199,35 @@ TEST_F(OverheardOneWayHub, AKeptPressCarriesTheRssiOfItsOwnCapture) {
   EXPECT_EQ(kept.rssi_dbm, -71);
   EXPECT_FALSE(comp.oneway_receiver_.has_kept());
 }
+
+// ============================================================================
+// A Situo Variation wheel step (issue #304) predicts no level: the linked light keeps its state until the read
+// ============================================================================
+
+TEST(OverheardDimStep, ALinkedLightKeepsItsStateUntilTheReadAfterTheStep) {
+  esphome::test_clock::ManualClock clock;
+  const uint32_t t0 = esphome::test_clock::peek_ms();
+  test::RxTestableComponent comp;
+  MockRadio radio;
+  test::setup_rx_test_component(comp, radio);
+  DeviceConfig cfg;
+  cfg.type = DeviceType::LIGHT;
+  comp.add_device("30E968", cfg);
+  comp.add_linked_remote("6BFA5D", "30E968");
+  const uint8_t light_channel[3] = {0x6B, 0xFA, 0x5D};
+
+  // Captured parameters and sequence of a wheel step down with the light at full (the helper adds a filler MAC):
+  // 01 43 10 00 9B | 08 3B
+  comp.process_received_packet_(test::make_rx_packet(
+      test::make_oneway_signed_frame(light_channel, CMD_ACTIVATE_MODE, {0x01, 0x43, 0x10, 0x00, 0x9B}, 0x083B)));
+
+  const IoDevice *light = comp.get_device("30E968");
+  ASSERT_NE(light, nullptr);
+  EXPECT_EQ(light->optimistic.target, UNKNOWN_POSITION) << "no 8 % target from the direction byte";
+  EXPECT_EQ(light->optimistic.motion, OptimisticState::Motion::NONE);
+
+  EXPECT_EQ(esphome::test_scheduler::run_until(t0 + REMOTE_ACTIVITY_STATUS_POLL_DELAY_MS), 1u);
+  ASSERT_EQ(comp.op_queue_.size(), 1u) << "the read after the step still shows the new level";
+  EXPECT_EQ(comp.op_queue_.front().type, PendingOperationType::REQUEST_STATUS);
+  EXPECT_EQ(comp.op_queue_.front().device_id, "30E968");
+}

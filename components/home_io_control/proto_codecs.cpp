@@ -427,6 +427,26 @@ static void decode_1w_velux_private_open(const IoFrame &frame, OneWayFrameInfo &
   read_1w_sequence(frame, info);
 }
 
+/// @brief Read a Situo Variation wheel step (see ONEWAY_DIM_STEP_PARAM_LEN) out of an ACTIVATE_MODE frame.
+///
+/// Only the captured layout matches: the exact length and a direction byte of ONEWAY_DIM_STEP_UP or
+/// ONEWAY_DIM_STEP_DOWN. The step moves a light by a relative amount, so the main bytes become those of an EXECUTE
+/// that keeps the current position (POS_UNKNOWN): no target is predicted, and the read after the press shows the
+/// new level. The frame carries the rolling sequence of the remote's other frames, which tells two steps apart.
+static void decode_1w_dim_step(const IoFrame &frame, OneWayFrameInfo &info) {
+  if (frame.cmd != CMD_ACTIVATE_MODE || frame.data_len != ONEWAY_DIM_STEP_PARAM_LEN + ONEWAY_TRAILER_SIZE)
+    return;
+  const uint8_t direction = frame.data[ONEWAY_DIM_STEP_DIRECTION_OFFSET];
+  if (direction != ONEWAY_DIM_STEP_UP && direction != ONEWAY_DIM_STEP_DOWN)
+    return;
+  info.main0 = POS_UNKNOWN;
+  info.main1 = 0;
+  // The step byte counts from 0 (one click), so the intent names detents: step 00 reads "DIM UP 1".
+  snprintf(info.intent, sizeof(info.intent), "DIM %s %u", direction == ONEWAY_DIM_STEP_UP ? "UP" : "DOWN",
+           static_cast<unsigned>(frame.data[ONEWAY_DIM_STEP_OFFSET]) + 1);
+  read_1w_sequence(frame, info);
+}
+
 /// @brief One layout of a report a remote sends by itself (see OneWayReport).
 struct OneWayReportLayout {
   uint8_t cmd;                     ///< Command byte.
@@ -484,6 +504,7 @@ OneWayFrameInfo decode_1w_frame(const IoFrame &frame) {
   if (frame.cmd == CMD_EXECUTE && frame.data_len >= ONEWAY_EXECUTE_MIN_DATA_LEN + ONEWAY_TRAILER_SIZE)
     read_1w_sequence(frame, info);
 
+  decode_1w_dim_step(frame, info);
   decode_1w_mode_switch(frame, info);
   decode_1w_velux_private_open(frame, info);
   decode_1w_report(frame, info);
