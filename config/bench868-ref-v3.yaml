@@ -12,7 +12,8 @@
 ##   rx_stop()                         back to standby
 ##   carrier(freq_hz, ms)              an unmodulated carrier for `ms` (SetTxContinuousWave)
 ##   tx_preamble_only(freq_hz, ms)     the modulated preamble alone for `ms` (SetTxInfinitePreamble)
-## The last two block for their duration (RadioDriver::transmit_test_signal()), then the radio is in standby.
+## The last two block for their duration (RadioDriver::transmit_test_signal()), then the radio is in standby
+## with its modulation settings written again, so a tx_frame after a carrier is modulated as usual.
 ##
 ## Flash it only on a board set aside for the bench: it replaces that board's hub firmware.
 

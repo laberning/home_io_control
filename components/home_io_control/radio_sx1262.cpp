@@ -799,6 +799,10 @@ bool RadioSX1262::transmit_test_signal(TestSignal signal, uint32_t freq_hz, uint
     delay(1);
   }
   this->set_mode_standby();
+  // Measured on a Heltec V3: after SetTxContinuousWave every later frame goes out as an unmodulated tone until the
+  // modulation settings are written again, although the chip's readable state looks unchanged. The infinite
+  // preamble does not cause it; both kinds restore, so the next frame is modulated as before either way.
+  this->write_modulation_params_();
   return true;
 }
 

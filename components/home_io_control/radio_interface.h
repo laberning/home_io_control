@@ -534,8 +534,9 @@ class RadioDriver {
 
   /// Transmit a bench test signal for `duration_ms` and return to standby. For measurements a frame cannot
   /// give (a bare carrier, a preamble of a known length): never called by the hub itself, only by a
-  /// bench configuration that has set `set_radio_test_mode(true)`. Blocks for the duration. The default
-  /// offers nothing.
+  /// bench configuration that has set `set_radio_test_mode(true)`. Blocks for the duration. When it returns
+  /// the radio is in standby and the next frame is modulated as before: a driver restores whatever the test
+  /// signal changed. The default offers nothing.
   /// @param signal What to transmit.
   /// @param freq_hz Carrier frequency in Hz.
   /// @param duration_ms How long the signal is on air, in ms.

@@ -267,6 +267,11 @@ class RadioSX1262 : public SoftPhyDriverBase {
   /// Uses SetTxContinuousWave and SetTxInfinitePreamble, the chip's own test commands; the infinite preamble is
   /// the GFSK preamble of the modulation the driver last configured. The front end is switched to transmit for
   /// the duration and back to receive after it.
+  ///
+  /// After the chip is back in standby the GFSK modulation parameters are written again. Measured on a Heltec V3:
+  /// once SetTxContinuousWave has run, every following frame is an unmodulated tone until they are rewritten,
+  /// while the chip's readable state looks the same. The write goes through the same function as at start-up, so
+  /// the values exist once.
   bool transmit_test_signal(TestSignal signal, uint32_t freq_hz, uint32_t duration_ms) override;
   [[nodiscard]] const char *chip_name() const override { return "sx1262"; }
   /// @brief Dump the FEM profile and its antenna-power estimate (nothing without a FEM).

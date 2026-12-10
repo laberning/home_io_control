@@ -699,6 +699,42 @@ TEST(RadioSX1262TestSignal, APreambleUsesTheInfinitePreambleCommandAndWaitsTheDu
   EXPECT_EQ(count_tx_with_opcode(spi, SX1262_SET_TX_CONTINUOUS_WAVE), 0);
 }
 
+// A carrier leaves the chip sending every later frame as an unmodulated tone until the modulation settings are
+// written again (measured on a V3), so each kind of signal must end with that write, after the last standby.
+static void expect_modulation_written_after_test_signal(TestSignal signal, uint32_t freq_hz) {
+  ScriptedSpi spi;
+  MockPin rst, dio1, busy(false);
+  TestableRadioSX1262 radio(&spi, &rst, &dio1, &busy, 0, TCXO_CODE_1_8V);
+  ASSERT_TRUE(radio.init());
+  const size_t before = spi.transactions().size();
+
+  ASSERT_TRUE(radio.transmit_test_signal(signal, freq_hz, 5));
+
+  const auto &txs = spi.transactions();
+  int last_standby = -1, signal_cmd = -1, modulation = -1;
+  for (size_t i = before; i < txs.size(); i++) {
+    if (txs[i].empty())
+      continue;
+    if (txs[i][0] == SX1262_SET_TX_CONTINUOUS_WAVE || txs[i][0] == SX1262_SET_TX_INFINITE_PREAMBLE)
+      signal_cmd = static_cast<int>(i);
+    if (txs[i][0] == SX1262_SET_STANDBY)
+      last_standby = static_cast<int>(i);
+    if (txs[i][0] == SX1262_SET_MODULATION_PARAMS)
+      modulation = static_cast<int>(i);
+  }
+  ASSERT_GE(signal_cmd, 0);
+  EXPECT_GT(modulation, last_standby) << "the modulation settings are written after the chip is back in standby";
+  EXPECT_GT(last_standby, signal_cmd);
+}
+
+TEST(RadioSX1262TestSignal, ACarrierIsFollowedByTheModulationSettings) {
+  expect_modulation_written_after_test_signal(TestSignal::CARRIER, FREQ_CH2);
+}
+
+TEST(RadioSX1262TestSignal, APreambleIsFollowedByTheModulationSettings) {
+  expect_modulation_written_after_test_signal(TestSignal::PREAMBLE, FREQ_CH3);
+}
+
 TEST(RadioSX1262TestSignal, AFailedRadioSendsNothing) {
   ScriptedSpi spi;
   MockPin rst, dio1, busy(false);
