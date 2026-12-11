@@ -53,6 +53,12 @@ mqtt:
         - home_io_control.oneway_set_tilt:
             controller_id: !lambda 'return x["controller_id"].as<std::string>();'
             tilt: !lambda 'return x["tilt"].as<std::string>();'
+    - topic: ${topic_prefix}/action/oneway_set_position_and_tilt
+      then:
+        - home_io_control.oneway_set_position_and_tilt:
+            controller_id: !lambda 'return x["controller_id"].as<std::string>();'
+            position: !lambda 'return x["position"].as<std::string>();'
+            tilt: !lambda 'return x["tilt"].as<std::string>();'
     - topic: ${topic_prefix}/action/oneway_remove_controller
       then:
         - home_io_control.oneway_remove_controller:

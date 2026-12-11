@@ -16,6 +16,7 @@
 #include "esphome/core/log.h"
 
 #include <cmath>
+#include <cstring>
 
 namespace esphome {
 namespace home_io_control {
@@ -161,7 +162,8 @@ bool OneWayTransmitter::send_command(const std::string &controller_id, CoverComm
       "", /*enrollment=*/false, ticket);
 }
 
-bool OneWayTransmitter::send_position(const std::string &controller_id, uint8_t position, uint32_t ticket) {
+bool OneWayTransmitter::send_position(const std::string &controller_id, uint8_t position, uint32_t ticket,
+                                      std::optional<uint8_t> tilt) {
   // The caller's position is the user's (0 = open). An inverted kind wants wire 0 = closed, so the
   // value is mirrored here and only here. The intent label is computed from the user position
   // before mirroring, because decoding the built frame would report CLOSE for a user OPEN.
@@ -174,15 +176,27 @@ bool OneWayTransmitter::send_position(const std::string &controller_id, uint8_t 
   } else {
     snprintf(intent, sizeof(intent), "position %u%%", static_cast<unsigned>(position));
   }
+  if (tilt.has_value()) {
+    // The tilt joins the label in the words the decoder uses for a frame that carries both ("CLOSE TILT 40%").
+    const size_t used = strlen(intent);
+    snprintf(intent + used, sizeof(intent) - used, " TILT %u%%", static_cast<unsigned>(*tilt));
+  }
   return this->send_(
       controller_id,
-      [position](IoFrame &frame, const OneWayControllerIdentity &identity, uint16_t sequence) {
+      [position, tilt](IoFrame &frame, const OneWayControllerIdentity &identity, uint16_t sequence) {
         // Out-of-range input is passed through so the builder refuses it, never wrapped by the mirror.
         const bool mirror = effective_inverted(identity) && position <= ONEWAY_POSITION_FULLY_CLOSED;
         const uint8_t wire_position = mirror ? static_cast<uint8_t>(ONEWAY_POSITION_FULLY_CLOSED - position) : position;
+        if (tilt.has_value() && *tilt > POSITION_PERCENT_MAX)
+          return false;  // tilt_parameter() would clamp it; a request above 100 is refused instead
+        // The tilt is an angle: it rides in the orientation parameter and is never mirrored.
+        const std::optional<OneWayExecuteFp> fp =
+            tilt.has_value() ? std::optional<OneWayExecuteFp>{OneWayExecuteFp{.number = ONEWAY_ORIENTATION_FP,
+                                                                              .value = tilt_parameter(*tilt)}}
+                             : execute_fp_of(identity);
         return create_1w_execute_position(frame, identity.node_id, identity.io_device_type, wire_position, sequence,
                                           identity.system_key, effective_execute_acei(identity),
-                                          identity.execute_broadcast_all, execute_fp_of(identity));
+                                          identity.execute_broadcast_all, fp);
       },
       intent, /*enrollment=*/false, ticket);
 }

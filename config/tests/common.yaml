@@ -116,6 +116,11 @@ home_io_control:
       commands: [open, close, stop]
       cover: "Blind Remote"
       follows: [9D6085]
+      # Position and tilt in one frame: the cover sends its known tilt with a position between the ends.
+      open_duration: 24s
+      close_duration: 22s
+      set_position: frame
+      tilt_with_position: true
     # The same light without a slider: on and off only (the binary light type).
     - id: lamp_switch_remote
       io_device_type: light

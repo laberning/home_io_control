@@ -1030,6 +1030,35 @@ def oneway_travel_durations_need_both_keys_and_a_cover():
 
 
 @case()
+def oneway_tilt_with_position_needs_the_frame_way_and_a_kind_that_tilts():
+    from datetime import timedelta
+
+    from esphome.components.home_io_control import hub_names as n
+    from esphome.components.home_io_control import oneway_controllers as o
+
+    travel = {n.CONF_OPEN_DURATION: timedelta(seconds=24), n.CONF_CLOSE_DURATION: timedelta(seconds=22)}
+    frame = {n.CONF_COVER: "Blind", n.CONF_SET_POSITION: "frame", **travel}
+    assert o._tilt_with_position_problem(
+        _resolved_oneway("exterior_venetian_blind", **frame, **{n.CONF_TILT_WITH_POSITION: True})
+    ) is None
+    assert o._tilt_with_position_problem(
+        _resolved_oneway("exterior_venetian_blind", **frame, **{n.CONF_TILT_WITH_POSITION: False})
+    ) is None, "off asks for nothing"
+    assert o._tilt_with_position_problem(_resolved_oneway("vertical_exterior_awning", **frame)) is None, "default off"
+
+    timed = {n.CONF_COVER: "Blind", n.CONF_SET_POSITION: "timed", **travel}
+    assert "but not set_position: frame" in o._tilt_with_position_problem(
+        _resolved_oneway("exterior_venetian_blind", **timed, **{n.CONF_TILT_WITH_POSITION: True})
+    )
+    assert "but not set_position: frame" in o._tilt_with_position_problem(
+        _resolved_oneway("exterior_venetian_blind", **{n.CONF_COVER: "Blind", n.CONF_TILT_WITH_POSITION: True})
+    ), "no way chosen is the timed way"
+    assert "takes no one-way tilt" in o._tilt_with_position_problem(
+        _resolved_oneway("vertical_exterior_awning", **frame, **{n.CONF_TILT_WITH_POSITION: True})
+    )
+
+
+@case()
 def oneway_light_needs_a_light_kind_and_its_keys_need_the_light():
     from datetime import timedelta
 

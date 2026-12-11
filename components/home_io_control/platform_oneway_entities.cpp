@@ -63,11 +63,11 @@ void IOHomeOneWayLastCommandTextSensor::dump_config() {
 
 // === OneWaySlider ===
 
-void OneWaySlider::ask(float level) {
+void OneWaySlider::ask(float level, const decisions::OneWayTiltRequest &tilt) {
   this->cancel();
-  this->send_plan_(
-      decisions::plan_oneway_slider(this->travel_->estimate(), this->travel_->rates(), millis(), level, this->way_),
-      level);
+  this->send_plan_(decisions::plan_oneway_slider(this->travel_->estimate(), this->travel_->rates(), millis(), level,
+                                                 this->way_, tilt),
+                   level);
 }
 
 void OneWaySlider::send_plan_(const decisions::OneWaySliderPlan &plan, float level) {
@@ -86,7 +86,7 @@ void OneWaySlider::send_plan_(const decisions::OneWaySliderPlan &plan, float lev
       this->queue_action(OneWayButtonAction::STOP);
       break;
     case Send::POSITION:
-      this->queue_position(plan.position_percent);
+      this->queue_position(plan.position_percent, plan.tilt_percent);
       break;
     case Send::NOTHING:
     default:
@@ -103,8 +103,8 @@ uint32_t OneWaySlider::queue_action(OneWayButtonAction action) {
   return this->port_->send_oneway_action(this->controller_id_, action);
 }
 
-uint32_t OneWaySlider::queue_position(uint8_t position) {
-  return this->port_->send_oneway_position(this->controller_id_, position);
+uint32_t OneWaySlider::queue_position(uint8_t position, std::optional<uint8_t> tilt) {
+  return this->port_->send_oneway_position(this->controller_id_, position, tilt);
 }
 
 void OneWaySlider::on_own_report(const OneWayCommandReport &report) {
@@ -204,12 +204,19 @@ void IOHomeOneWayCover::control(const cover::CoverCall &call) {
   }
   const auto &position = call.get_position();
   const auto &tilt = call.get_tilt();
+  // The tilt the call's position frame carries, when the call names both and the cover can send one frame for them.
+  std::optional<uint8_t> frame_tilt;
   if (tilt.has_value() && !this->tilts_()) {
     ESP_LOGW("home_io_control.cover", "Tilt ignored: the kind of identity '%s' takes no one-way tilt",
              this->controller_id_.c_str());
   } else if (tilt.has_value() && position.has_value()) {
-    // The combined position-and-tilt frame is not sent yet: the position is handled and the tilt dropped.
-    ESP_LOGW("home_io_control.cover", "Tilt dropped: a position and a tilt in one call send the position only");
+    if (this->travel_.configured() && this->slider_.way() == decisions::OneWaySliderWay::FRAME) {
+      frame_tilt = detail::round_percent(*tilt);
+    } else {
+      // Only a position frame can carry the tilt; a timed run or a bare open and close cannot.
+      ESP_LOGW("home_io_control.cover",
+               "Tilt dropped: a position and a tilt in one call need set_position: frame; the position is sent only");
+    }
   } else if (tilt.has_value()) {
     // A tilt is an angle sent at once as its own frame, which also stops a running move; a stop planned for an earlier
     // slider value would then come out of time. The tilt shown changes when the frame's report says it went out.
@@ -220,7 +227,8 @@ void IOHomeOneWayCover::control(const cover::CoverCall &call) {
   if (!position.has_value())
     return;
   if (this->travel_.configured()) {
-    this->slider_.ask(*position);
+    this->slider_.ask(*position,
+                      {.explicit_tilt = frame_tilt, .with_position = this->tilt_with_position_, .known = this->tilt_});
     return;
   }
   // Without travel times a slider value goes to its nearer end: the device is only sent open, close and stop here.

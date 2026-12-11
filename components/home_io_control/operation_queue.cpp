@@ -108,8 +108,11 @@ uint32_t OperationQueue::enqueue_oneway_command(const std::string &controller_id
   return this->push_ticketed_control_(std::move(op));
 }
 
-uint32_t OperationQueue::enqueue_oneway_position(const std::string &controller_id, uint8_t position) {
-  return this->push_ticketed_control_({PendingOperationType::ONEWAY_POSITION, controller_id, position});
+uint32_t OperationQueue::enqueue_oneway_position(const std::string &controller_id, uint8_t position,
+                                                 std::optional<uint8_t> tilt) {
+  PendingOperation op{PendingOperationType::ONEWAY_POSITION, controller_id, position};
+  op.oneway_tilt = tilt;
+  return this->push_ticketed_control_(std::move(op));
 }
 
 uint32_t OperationQueue::enqueue_oneway_tilt(const std::string &controller_id, uint8_t tilt) {

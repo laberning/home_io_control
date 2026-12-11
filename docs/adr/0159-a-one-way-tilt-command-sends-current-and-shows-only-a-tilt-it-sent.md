@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0159 -->
 
-**Status:** Accepted · **Recorded:** 2026-12
+**Status:** Accepted, amended by [ADR 0160](0160-a-one-way-position-carries-the-tilt-only-when-asked.md) (a call that names a position and a tilt sends one frame with both; replaces decision 4) · **Recorded:** 2026-12
 
 ## Context
 
@@ -44,7 +44,9 @@ The cover has to show something. It never hears the blind, and it cannot know an
    tilt is an assumed state and is not stored (ADR 0018). The absolute value uses the scale and polarity of the
    two-way tilt (100 is open), through one encoder that the two-way and one-way builders share.
 4. **A tilt goes out on its own.** A call with a position and a tilt handles the position and drops the
-   tilt with one log line; a frame that carries both is a separate decision.
+   tilt with one log line; a frame that carries both is a separate decision. *Replaced by
+   [ADR 0160](0160-a-one-way-position-carries-the-tilt-only-when-asked.md): a call that names both sends one frame
+   with both.*
 5. **A hub action `oneway_set_tilt` reaches the same command** (ADR 0138), through the operation queue like
    every command (ADR 0143).
 

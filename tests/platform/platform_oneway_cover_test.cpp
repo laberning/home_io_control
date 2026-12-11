@@ -896,7 +896,8 @@ TEST_F(OneWayTiltCoverTest, ACallWithAPositionAndATiltHandlesThePositionAndDrops
 
   ask_tilt(0.5F, COVER_CLOSED);
 
-  EXPECT_TRUE(hub.oneway_tilts.empty()) << "no combined frame yet: the tilt is dropped";
+  EXPECT_TRUE(hub.oneway_tilts.empty()) << "without travel times only open and close go out: the tilt is dropped";
+  EXPECT_TRUE(hub.oneway_positions.empty());
   ASSERT_EQ(hub.oneway_actions.size(), 1u);
   EXPECT_EQ(hub.oneway_actions[0].second, OneWayButtonAction::CLOSE);
 }
@@ -930,4 +931,169 @@ TEST_F(OneWayTiltCoverTest, TheEstimateOfATimedCoverFreezesWhenTheTiltFrameReach
   EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE) << "the blind stops to turn its slats";
   EXPECT_FLOAT_EQ(cover.position, frozen);
   EXPECT_FLOAT_EQ(cover.tilt, 0.75F);
+}
+
+// ============================================================================
+// Position and tilt in one frame
+// ============================================================================
+
+namespace {
+
+constexpr uint8_t WIRE_POSITION_75 = 0x96;  ///< Wire value of a position of 75 % (twice the percent).
+
+/// The report of a combined frame of the identity: the position as the main byte and the tilt in functional
+/// parameter 3.
+OneWayCommandReport combined_sent(uint8_t main0, uint16_t tilt_value, bool transmitted = true) {
+  OneWayCommandReport report = sent(IDENTITY, main0, transmitted);
+  report.wire.functional_parameters[0] = {.number = FP3, .value = tilt_value};
+  report.wire.functional_parameter_count = 1;
+  return report;
+}
+
+/// A timed cover on the frame way, of an identity whose kind tilts.
+class OneWayCombinedCoverTest : public OneWayTiltCoverTest {
+ protected:
+  void start_frame(bool tilt_with_position = false) {
+    cover.set_tilt_with_position(tilt_with_position);
+    start_timed(OneWaySliderWay::FRAME);
+  }
+
+  /// Make the tilt known, as a tilt of the identity that reached the radio does.
+  void know_tilt_75() {
+    hub.report_oneway_command(tilt_sent(WIRE_TILT_75));
+    ASSERT_FLOAT_EQ(cover.tilt, 0.75F);
+  }
+};
+
+}  // namespace
+
+TEST_F(OneWayCombinedCoverTest, ACallWithAPositionAndATiltQueuesOneCombinedFrameAndNoTiltFrame) {
+  start_frame();
+
+  ask_tilt(0.6F, 0.25F);
+
+  ASSERT_EQ(hub.oneway_positions.size(), 1u);
+  EXPECT_EQ(hub.oneway_positions[0], std::make_pair(std::string(IDENTITY), uint8_t{75}));
+  ASSERT_EQ(hub.oneway_position_tilts.size(), 1u);
+  EXPECT_EQ(hub.oneway_position_tilts[0], std::optional<uint8_t>(60));
+  EXPECT_TRUE(hub.oneway_tilts.empty()) << "a tilt frame would stop the move the position frame starts";
+  EXPECT_TRUE(hub.oneway_actions.empty());
+}
+
+TEST_F(OneWayCombinedCoverTest, ACallThatNamesBothCarriesTheTiltAtAnEndToo) {
+  start_frame();
+
+  ask_tilt(0.4F, COVER_OPEN);
+  ask_tilt(0.0F, COVER_CLOSED);
+
+  ASSERT_EQ(hub.oneway_positions.size(), 2u);
+  EXPECT_EQ(hub.oneway_positions[0].second, 0) << "open is position 0 on the user's scale";
+  EXPECT_EQ(hub.oneway_position_tilts[0], std::optional<uint8_t>(40));
+  EXPECT_EQ(hub.oneway_positions[1].second, 100);
+  EXPECT_EQ(hub.oneway_position_tilts[1], std::optional<uint8_t>(0)) << "a tilt of 0 is a tilt, not none";
+}
+
+TEST_F(OneWayCombinedCoverTest, ACombinedFramesReportMakesTheCoverTravelToThePositionAndShowTheTilt) {
+  start_frame();
+  ask_tilt(0.75F, 0.25F);
+  const int published = cover.publish_count;
+
+  hub.report_oneway_command(combined_sent(WIRE_POSITION_75, WIRE_TILT_75, /*transmitted=*/false));
+  EXPECT_EQ(cover.publish_count, published) << "a burst that never reached the radio shows nothing";
+  EXPECT_EQ(cover.tilt, COVER_OPEN);
+
+  hub.report_oneway_command(combined_sent(WIRE_POSITION_75, WIRE_TILT_75));
+  EXPECT_FLOAT_EQ(cover.tilt, 0.75F);
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_CLOSING) << "the position is not a stop";
+  pass(7500);
+
+  EXPECT_NEAR(cover.position, 0.25F, 1e-4F);
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE);
+  EXPECT_FLOAT_EQ(cover.tilt, 0.75F);
+}
+
+TEST_F(OneWayCombinedCoverTest, ACallWithBothOnTheTimedWayHandlesThePositionAndDropsTheTilt) {
+  cover.set_tilt_with_position(true);
+  start_timed(OneWaySliderWay::TIMED);
+
+  ask_tilt(0.5F, COVER_CLOSED);
+
+  EXPECT_TRUE(hub.oneway_tilts.empty());
+  EXPECT_TRUE(hub.oneway_positions.empty()) << "the timed way sends open, close and a stop";
+  ASSERT_EQ(hub.oneway_actions.size(), 1u);
+  EXPECT_EQ(hub.oneway_actions[0].second, OneWayButtonAction::CLOSE);
+}
+
+TEST_F(OneWayCombinedCoverTest, ACallWithBothOnAKindThatCannotTiltSendsThePlainPosition) {
+  hub.tilting_oneway_identities.clear();
+  start_frame();
+
+  ask_tilt(0.5F, 0.25F);
+
+  ASSERT_EQ(hub.oneway_positions.size(), 1u);
+  EXPECT_EQ(hub.oneway_position_tilts[0], std::nullopt);
+  EXPECT_TRUE(hub.oneway_tilts.empty());
+}
+
+TEST_F(OneWayCombinedCoverTest, ThePositionAloneCarriesNoTiltWithoutTheOption) {
+  start_frame();
+  know_tilt_75();
+
+  ask(0.25F);
+
+  ASSERT_EQ(hub.oneway_positions.size(), 1u);
+  EXPECT_EQ(hub.oneway_position_tilts[0], std::nullopt);
+}
+
+TEST_F(OneWayCombinedCoverTest, WithTheOptionAPositionBetweenTheEndsCarriesTheKnownTilt) {
+  start_frame(/*tilt_with_position=*/true);
+  know_tilt_75();
+
+  ask(0.25F);
+
+  ASSERT_EQ(hub.oneway_positions.size(), 1u);
+  EXPECT_EQ(hub.oneway_positions[0].second, 75);
+  EXPECT_EQ(hub.oneway_position_tilts[0], std::optional<uint8_t>(75));
+}
+
+TEST_F(OneWayCombinedCoverTest, WithTheOptionAFollowedAbsoluteTiltIsKnownToo) {
+  start_frame(/*tilt_with_position=*/true);
+  hub.press_oneway_remote(FOLLOWED_REMOTE, tilt_wire_frame(WIRE_TILT_75));
+
+  ask(0.5F);
+
+  ASSERT_EQ(hub.oneway_position_tilts.size(), 1u);
+  EXPECT_EQ(hub.oneway_position_tilts[0], std::optional<uint8_t>(75));
+}
+
+TEST_F(OneWayCombinedCoverTest, WithTheOptionOpenAndCloseAndThePositionsAtTheEndsStayPlain) {
+  start_frame(/*tilt_with_position=*/true);
+  know_tilt_75();
+
+  ask(COVER_OPEN);
+  ask(COVER_CLOSED);
+  ask(0.996F);
+
+  ASSERT_EQ(hub.oneway_positions.size(), 3u);
+  for (const auto &tilt : hub.oneway_position_tilts)
+    EXPECT_EQ(tilt, std::nullopt);
+}
+
+TEST_F(OneWayCombinedCoverTest, WithTheOptionAndNoKnownTiltThePositionIsPlain) {
+  start_frame(/*tilt_with_position=*/true);
+
+  ask(0.25F);
+
+  ASSERT_EQ(hub.oneway_positions.size(), 1u);
+  EXPECT_EQ(hub.oneway_position_tilts[0], std::nullopt) << "ESPHome's starting tilt is not a tilt the hub knows";
+}
+
+TEST_F(OneWayCombinedCoverTest, ATiltNamedInTheCallWinsOverTheKnownTiltOfTheOption) {
+  start_frame(/*tilt_with_position=*/true);
+  know_tilt_75();
+
+  ask_tilt(0.2F, 0.25F);
+
+  ASSERT_EQ(hub.oneway_position_tilts.size(), 1u);
+  EXPECT_EQ(hub.oneway_position_tilts[0], std::optional<uint8_t>(20));
 }

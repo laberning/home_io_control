@@ -116,6 +116,9 @@ CONF_DIMMABLE = "dimmable"
 CONF_ON_DURATION = "on_duration"
 CONF_OFF_DURATION = "off_duration"
 CONF_SET_POSITION = "set_position"
+# A 1W cover's option to send its known slat tilt along with a position strictly between the ends (needs
+# `set_position: frame` and a kind that tilts).
+CONF_TILT_WITH_POSITION = "tilt_with_position"
 # Injected at schema time, never user-supplied: the generated buttons' IDs (one dict per command, see
 # oneway_controllers._inject_identity_entity_ids()) and the identity's diagnostic sensor ID (ADR 0009).
 CONF_BUTTON_IDS = "button_ids"

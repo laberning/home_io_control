@@ -546,6 +546,16 @@ void IOHomeControlComponent::report_cover_operation_(uint32_t ticket, const Comm
 
 // === 1W transmit ===
 
+uint32_t IOHomeControlComponent::send_oneway_position(const std::string &controller_id, uint8_t position,
+                                                      std::optional<uint8_t> tilt) {
+  if (tilt.has_value() && !this->oneway_identity_tilts(controller_id)) {
+    ESP_LOGW(detail::TAG, "1W position: identity '%s' is unknown or its kind takes no one-way tilt; nothing queued",
+             controller_id.c_str());
+    return 0;
+  }
+  return this->op_queue_.enqueue_oneway_position(controller_id, position, tilt);
+}
+
 uint32_t IOHomeControlComponent::send_oneway_tilt(const std::string &controller_id, uint8_t tilt) {
   if (!this->oneway_identity_tilts(controller_id)) {
     ESP_LOGW(detail::TAG, "1W tilt: identity '%s' is unknown or its kind takes no one-way tilt; nothing queued",
@@ -561,8 +571,8 @@ void IOHomeControlComponent::execute_oneway_command_(const std::string &controll
 }
 
 void IOHomeControlComponent::execute_oneway_position_(const std::string &controller_id, uint8_t position,
-                                                      uint32_t ticket) {
-  this->execute_oneway_([&] { this->oneway_transmitter_.send_position(controller_id, position, ticket); });
+                                                      std::optional<uint8_t> tilt, uint32_t ticket) {
+  this->execute_oneway_([&] { this->oneway_transmitter_.send_position(controller_id, position, ticket, tilt); });
 }
 
 void IOHomeControlComponent::execute_oneway_tilt_(const std::string &controller_id, uint8_t tilt, uint32_t ticket) {
@@ -636,7 +646,7 @@ void IOHomeControlComponent::process_pending_operation_() {
       this->execute_oneway_command_(operation.device_id, operation.command, operation.ticket);
       break;
     case PendingOperationType::ONEWAY_POSITION:
-      this->execute_oneway_position_(operation.device_id, operation.position, operation.ticket);
+      this->execute_oneway_position_(operation.device_id, operation.position, operation.oneway_tilt, operation.ticket);
       break;
     case PendingOperationType::ONEWAY_TILT:
       // enqueue_oneway_tilt() always sets the value; an empty one is never turned into "closed".

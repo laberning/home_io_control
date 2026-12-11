@@ -67,6 +67,7 @@ from .hub_names import (
     CONF_RADIO_TYPE,
     CONF_SET_POSITION,
     CONF_SYSTEM_KEY,
+    CONF_TILT_WITH_POSITION,
     IOHomeOneWayCommandButton,
     IOHomeOneWayCover,
     IOHomeOneWayEnrollButton,
@@ -279,6 +280,10 @@ ONEWAY_CONTROLLER_SCHEMA = cv.Schema(
         # times: "timed" (default) sends on/open or off/close and a stop when the estimate reaches the value; "frame"
         # sends one position frame.
         cv.Optional(CONF_SET_POSITION): cv.one_of("timed", "frame", lower=True),
+        # Experimental: the cover sends its last absolute tilt (sent or followed) along with a position strictly between
+        # the ends, in one frame. Only a position frame can carry it (`set_position: frame`), and only a kind that
+        # tilts (ONEWAY_TILT); _tilt_with_position_problem() checks both.
+        cv.Optional(CONF_TILT_WITH_POSITION): cv.boolean,
     }
 )
 
@@ -578,6 +583,33 @@ def _execute_fp1_problem(resolved):
     return None
 
 
+def _tilt_with_position_problem(resolved):
+    """Error text when `tilt_with_position:` cannot work on this identity, else None.
+
+    The option adds the known tilt to a position frame, so the cover must send its slider value as one
+    (`set_position: frame`: a timed run is an open or close and carries nothing), and the kind must take a tilt at all
+    (the ONEWAY_TILT capability through the mirror of the type table, ADR 0098). `false` asks for nothing.
+    """
+    identity = resolved.identity
+    if not identity.get(CONF_TILT_WITH_POSITION):
+        return None
+    handle = f"oneway_controllers id '{resolved.identity_id}'"
+    if identity.get(CONF_SET_POSITION) != "frame":
+        return (
+            f"{handle} has tilt_with_position: but not set_position: frame. The tilt travels in the position frame, "
+            "which only a cover that sends its slider value as one makes (a timed run sends open or close). Set "
+            "set_position: frame with the travel times, or remove tilt_with_position:."
+        )
+    if "ONEWAY_TILT" not in device_features(identity[CONF_IO_DEVICE_TYPE]):
+        kind = device_type_name(identity[CONF_IO_DEVICE_TYPE]) or hex(identity[CONF_IO_DEVICE_TYPE])
+        return (
+            f"{handle} has tilt_with_position: but its io_device_type '{kind}' takes no one-way tilt. Only the kind "
+            "that sets its slats in functional parameter 3 (the exterior venetian blind) has a tilt to send. Remove "
+            "tilt_with_position:."
+        )
+    return None
+
+
 def _entity_problem(resolved):
     """Error text when the identity's `cover:` or `light:` entity cannot work, else None.
 
@@ -788,6 +820,7 @@ def validate_oneway_controllers(config):
         problem = (
             _enrollment_manufacturer_problem(resolved)
             or _execute_fp1_problem(resolved)
+            or _tilt_with_position_problem(resolved)
             or _entity_problem(resolved)
         )
         if problem:
@@ -1003,6 +1036,8 @@ async def create_oneway_controller_entities(identity, var):
             )
         if CONF_SET_POSITION in identity:
             cg.add(cover_entity.set_slider_way(getattr(OneWaySliderWay, identity[CONF_SET_POSITION].upper())))
+        if identity.get(CONF_TILT_WITH_POSITION):
+            cg.add(cover_entity.set_tilt_with_position(True))
 
     if CONF_LIGHT in identity:
         light_type = light_component.LightType.BRIGHTNESS_ONLY if identity.get(CONF_DIMMABLE) else light_component.LightType.BINARY

@@ -427,3 +427,44 @@ TEST_F(HubOneWayCover, AnInvertedKindsTimedValueClosesOnTheMirroredWireValueAndS
   pass(60000);
   EXPECT_EQ(bursts(), 2u);
 }
+
+TEST_F(HubOneWayCover, APositionAndATiltGoOutAsOneFrameAndTheCoverTravelsToThePositionAndShowsTheTilt) {
+  start(DeviceType::EXTERIOR_VENETIAN_BLIND, std::nullopt, decisions::OneWaySliderWay::FRAME);
+  CoverCall call(&cover);
+  call.set_position(0.25F);
+  call.set_tilt(0.6F);
+
+  press(call);
+
+  ASSERT_EQ(bursts(), 1u) << "one frame: a tilt frame after the position would stop the travel";
+  const OneWayFrameInfo sent = burst_frame(0);
+  EXPECT_EQ(sent.main0, 0x96) << "75 % closed on the wire, doubled into the main byte";
+  EXPECT_EQ(sent.functional_parameter(3), std::optional<uint16_t>(tilt_parameter(60)));
+  EXPECT_STREQ(sent.intent, "position 75% TILT 60%");
+  EXPECT_FLOAT_EQ(cover.tilt, 0.6F);
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_CLOSING) << "the combined frame is a position, not a stop";
+  pass(CLOSE_MS);
+  EXPECT_NEAR(cover.position, 0.25F, 0.01F);
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE);
+}
+
+TEST_F(HubOneWayCover, WithTiltWithPositionTheKnownTiltRidesWithEveryPositionBetweenTheEndsAndSurvivesARun) {
+  cover.set_tilt_with_position(true);
+  start(DeviceType::EXTERIOR_VENETIAN_BLIND, std::nullopt, decisions::OneWaySliderWay::FRAME);
+  CoverCall tilt(&cover);
+  tilt.set_tilt(0.3F);
+  press(tilt);
+  ASSERT_EQ(bursts(), 1u);
+
+  press(close_call());  // an end: the plain frame
+  CoverCall position(&cover);
+  position.set_position(0.6F);
+  press(position);
+
+  ASSERT_EQ(bursts(), 3u);
+  EXPECT_FALSE(burst_frame(1).functional_parameter(3).has_value()) << "close carries no tilt";
+  EXPECT_EQ(burst_frame(2).main0, 0x50) << "40 % closed on the wire, doubled";
+  EXPECT_EQ(burst_frame(2).functional_parameter(3), std::optional<uint16_t>(tilt_parameter(30)))
+      << "the tilt sent before the close is still the known one";
+  EXPECT_FLOAT_EQ(cover.tilt, 0.3F);
+}

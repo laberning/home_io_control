@@ -228,7 +228,8 @@ class OneWaySlider {
   /// @brief Send what a new value asks for, from the estimate as it is now. Supersedes a stop planned for the value
   /// before it.
   /// @param level The level asked for, 0..1 (1.0 open or on).
-  void ask(float level);
+  /// @param tilt The tilt a position frame may carry (decisions::oneway_tilt_for_position()); a light passes none.
+  void ask(float level, const decisions::OneWayTiltRequest &tilt = decisions::OneWayTiltRequest{});
 
   /// @brief Cancel the pending stop of a timed value, scheduled or not yet armed.
   void cancel();
@@ -239,8 +240,9 @@ class OneWaySlider {
 
   /// @brief Queue a position frame.
   /// @param position The user's position, 0 open (on) to 100 closed (off).
+  /// @param tilt The tilt that goes in the same frame, or none for the plain position.
   /// @return Its ticket.
-  uint32_t queue_position(uint8_t position);
+  uint32_t queue_position(uint8_t position, std::optional<uint8_t> tilt = std::nullopt);
 
   /// @brief Handle the report of one of the identity's own commands: show it on the entity if it reached the radio,
   /// and arm the stop of a timed value if this is the report of its command.
@@ -293,7 +295,12 @@ class OneWaySlider {
 /// tilt-only call queues one tilt frame, cancels a pending timed stop and shows nothing yet: the tilt shown is set by
 /// the report that says the frame reached the radio (and so is the frozen position estimate, which a tilt frame stops).
 /// The cover shows no tilt before an absolute tilt was sent or followed; wheel steps heard after it adjust it and clamp
-/// it to 0..100, before it they change nothing shown. A call with a position and a tilt sends the position only.
+/// it to 0..100, before it they change nothing shown. A call with a position and a tilt on a cover with
+/// `set_position: frame` sends one frame with both, at any position (the blind travels, then sets its slats); in the
+/// other modes the position is sent and the tilt dropped. With `tilt_with_position:` a position strictly between the
+/// ends carries the known tilt too (decisions::oneway_tilt_for_position()); a position at an end, open and close stay
+/// plain. Without the option a run turns the slats and the tilt shown goes stale until the next tilt is sent or heard.
+/// \todo Experimental: no hardware has confirmed that the combined frame travels first and then sets the slats.
 /// \todo Experimental: no hardware has confirmed the polarity of the absolute tilt or the direction of a step.
 ///
 /// The state is an assumption. It is wrong after a press the hub did not hear and after a command the device
@@ -334,6 +341,10 @@ class IOHomeOneWayCover : public cover::Cover, public Component, public OneWayCo
   /// @param way The way.
   void set_slider_way(decisions::OneWaySliderWay way) { this->slider_.set_way(way); }
 
+  /// @brief Send the known tilt along with a position strictly between the ends (YAML `tilt_with_position:`).
+  /// @param enabled Whether to; off by default.
+  void set_tilt_with_position(bool enabled) { this->tilt_with_position_ = enabled; }
+
   /// @brief Add a remote whose presses the cover follows (YAML `follows:`).
   /// @param sender_id Source address, six upper-case hexadecimal characters.
   void add_follow(const std::string &sender_id) { this->follows_.push_back(sender_id); }
@@ -373,7 +384,8 @@ class IOHomeOneWayCover : public cover::Cover, public Component, public OneWayCo
   std::vector<std::string> follows_;  ///< Remotes whose presses move the state.
   /// Where the cover is believed to be, once the travel times are set (opening rises, closing falls).
   OneWayTravel travel_;
-  OneWaySlider slider_;  ///< What a slider value becomes, and its timed stop.
+  OneWaySlider slider_;             ///< What a slider value becomes, and its timed stop.
+  bool tilt_with_position_{false};  ///< YAML `tilt_with_position:`.
   /// The tilt believed, once an absolute one was sent or followed; not persisted (ADR 0018).
   decisions::OneWayTilt tilt_;
 };

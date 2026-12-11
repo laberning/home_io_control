@@ -38,7 +38,7 @@ enum class PendingOperationType : uint8_t {
   SET_FAN_POSITION,         ///< ActuatorController::set_fan_position() call (heat level of an exterior heater as an IO
                             ///< position).
   ONEWAY_COMMAND,           ///< 1W named command sent as a controller identity.
-  ONEWAY_POSITION,          ///< 1W numeric position sent as a controller identity.
+  ONEWAY_POSITION,          ///< 1W numeric position, with an optional tilt, sent as a controller identity.
   ONEWAY_TILT,              ///< 1W absolute slat tilt sent as a controller identity (PendingOperation::oneway_tilt).
   ONEWAY_ENROLL,            ///< 1W add-controller (0x30) registering an identity.
   ONEWAY_UNENROLL,          ///< 1W remove-controller (0x39) un-registering an identity.
@@ -76,8 +76,9 @@ struct PendingOperation {
   std::vector<HeaterWriteStep> heater_steps{};  // NOLINT(readability-redundant-member-init)
   /// HEATER_WRITE only: who queued it (HeaterWriteRequest::origin), carried back by every report of it.
   HeaterWriteOrigin heater_origin{nullptr};
-  /// ONEWAY_TILT only: the tilt to send, 0-100 (0 closed, 100 open); empty for every other operation. Not `position`,
-  /// which a one-way tilt does not share the meaning of.
+  /// ONEWAY_TILT: the tilt to send, 0-100 (0 closed, 100 open). ONEWAY_POSITION: the tilt to send in the same frame as
+  /// the position, or empty for the plain position frame. Empty for every other operation. Not `position`, which a
+  /// one-way tilt does not share the meaning of.
   std::optional<uint8_t> oneway_tilt{};  // NOLINT(readability-redundant-member-init)
 };
 
@@ -182,8 +183,9 @@ class OperationQueue {
   /// Enqueue a 1W numeric position for a controller identity.
   /// @param controller_id Controller-identity handle (see PendingOperation::device_id).
   /// @param position Target position 0–100.
+  /// @param tilt A tilt 0–100 (0 closed, 100 open) that goes out in the same frame, or none for the plain position.
   /// @return The operation's ticket, as enqueue_oneway_command().
-  uint32_t enqueue_oneway_position(const std::string &controller_id, uint8_t position);
+  uint32_t enqueue_oneway_position(const std::string &controller_id, uint8_t position, std::optional<uint8_t> tilt);
 
   /// Enqueue a 1W absolute tilt for a controller identity. A ticketed control operation like a position: never merged
   /// with another and, like every 1W operation, it keeps a waiting status poll.

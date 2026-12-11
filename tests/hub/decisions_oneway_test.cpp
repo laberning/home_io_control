@@ -928,3 +928,103 @@ TEST(DecisionsOneWayTilt, AnAbsoluteTiltOutsideTheScaleIsClamped) {
   EXPECT_FLOAT_EQ(set(120.0F).percent, 100.0F);
   EXPECT_FLOAT_EQ(set(-3.0F).percent, 0.0F);
 }
+
+// ============================================================================
+// oneway_tilt_for_position(): the one rule for a tilt in a position frame
+// ============================================================================
+
+namespace {
+
+using decisions::OneWayTilt;
+using decisions::OneWayTiltRequest;
+
+constexpr uint8_t POSITION_AT_OPEN_END = 0;
+constexpr uint8_t POSITION_AT_CLOSED_END = 100;
+constexpr uint8_t POSITION_BETWEEN = 40;
+
+OneWayTiltRequest request(std::optional<uint8_t> explicit_tilt, bool with_position, OneWayTilt known) {
+  return {.explicit_tilt = explicit_tilt, .with_position = with_position, .known = known};
+}
+
+}  // namespace
+
+TEST(DecisionsTiltWithPosition, ATiltTheCallNamesAlwaysGoesEvenAtAnEnd) {
+  const OneWayTilt unknown{};
+  for (const uint8_t position : {POSITION_AT_OPEN_END, POSITION_BETWEEN, POSITION_AT_CLOSED_END}) {
+    EXPECT_EQ(decisions::oneway_tilt_for_position(position, request(std::optional<uint8_t>(25), false, unknown)),
+              std::optional<uint8_t>(25))
+        << "position " << static_cast<int>(position);
+  }
+}
+
+TEST(DecisionsTiltWithPosition, ANamedTiltWinsOverTheKnownOne) {
+  const OneWayTilt known{.percent = 80.0F, .known = true};
+  EXPECT_EQ(decisions::oneway_tilt_for_position(POSITION_BETWEEN, request(std::optional<uint8_t>(10), true, known)),
+            std::optional<uint8_t>(10));
+}
+
+TEST(DecisionsTiltWithPosition, TheOptionAddsTheKnownTiltBetweenTheEnds) {
+  const OneWayTilt known{.percent = 62.4F, .known = true};
+  EXPECT_EQ(decisions::oneway_tilt_for_position(POSITION_BETWEEN, request(std::nullopt, true, known)),
+            std::optional<uint8_t>(62));
+  EXPECT_EQ(decisions::oneway_tilt_for_position(1, request(std::nullopt, true, known)), std::optional<uint8_t>(62));
+  EXPECT_EQ(decisions::oneway_tilt_for_position(99, request(std::nullopt, true, known)), std::optional<uint8_t>(62));
+}
+
+TEST(DecisionsTiltWithPosition, TheOptionAddsNothingAtAnEnd) {
+  const OneWayTilt known{.percent = 62.0F, .known = true};
+  EXPECT_FALSE(decisions::oneway_tilt_for_position(POSITION_AT_OPEN_END, request(std::nullopt, true, known)));
+  EXPECT_FALSE(decisions::oneway_tilt_for_position(POSITION_AT_CLOSED_END, request(std::nullopt, true, known)));
+}
+
+TEST(DecisionsTiltWithPosition, TheOptionAddsNothingWhenNoTiltIsKnown) {
+  EXPECT_FALSE(decisions::oneway_tilt_for_position(POSITION_BETWEEN, request(std::nullopt, true, OneWayTilt{})))
+      << "a stored percent means nothing until a tilt was sent or heard";
+  EXPECT_FALSE(decisions::oneway_tilt_for_position(
+      POSITION_BETWEEN, request(std::nullopt, true, OneWayTilt{.percent = 50.0F, .known = false})));
+}
+
+TEST(DecisionsTiltWithPosition, WithTheOptionOffAKnownTiltStaysBehind) {
+  const OneWayTilt known{.percent = 62.0F, .known = true};
+  EXPECT_FALSE(decisions::oneway_tilt_for_position(POSITION_BETWEEN, request(std::nullopt, false, known)));
+}
+
+TEST(DecisionsTiltWithPosition, TheKnownTiltIsClampedToTheScale) {
+  EXPECT_EQ(decisions::oneway_tilt_for_position(
+                POSITION_BETWEEN, request(std::nullopt, true, OneWayTilt{.percent = 140.0F, .known = true})),
+            std::optional<uint8_t>(100));
+}
+
+TEST(DecisionsTiltWithPosition, ThePositionFrameOfASliderValueCarriesWhatTheRuleAnswers) {
+  const TravelEstimate at = idle_at(0.5F);
+  const OneWayTilt known{.percent = 30.0F, .known = true};
+
+  const OneWaySliderPlan between =
+      decisions::plan_oneway_slider(at, RATES, T0, 0.6F, OneWaySliderWay::FRAME, request(std::nullopt, true, known));
+  const OneWaySliderPlan open_end =
+      decisions::plan_oneway_slider(at, RATES, T0, 1.0F, OneWaySliderWay::FRAME, request(std::nullopt, true, known));
+  const OneWaySliderPlan closed_end_named = decisions::plan_oneway_slider(
+      at, RATES, T0, 0.0F, OneWaySliderWay::FRAME, request(std::optional<uint8_t>(70), false, known));
+  const OneWaySliderPlan rounds_to_an_end =
+      decisions::plan_oneway_slider(at, RATES, T0, 0.996F, OneWaySliderWay::FRAME, request(std::nullopt, true, known));
+
+  EXPECT_EQ(between.send, Send::POSITION);
+  EXPECT_EQ(between.position_percent, 40);
+  EXPECT_EQ(between.tilt_percent, std::optional<uint8_t>(30));
+  EXPECT_FALSE(open_end.tilt_percent.has_value());
+  EXPECT_EQ(closed_end_named.position_percent, 100);
+  EXPECT_EQ(closed_end_named.tilt_percent, std::optional<uint8_t>(70)) << "both named: an end carries the tilt";
+  EXPECT_EQ(rounds_to_an_end.position_percent, 0);
+  EXPECT_FALSE(rounds_to_an_end.tilt_percent.has_value()) << "the frame is at an end, so it stays the plain one";
+}
+
+TEST(DecisionsTiltWithPosition, ATimedRunNeverCarriesATilt) {
+  const TravelEstimate at = idle_at(0.2F);
+  const OneWayTilt known{.percent = 30.0F, .known = true};
+
+  const OneWaySliderPlan plan = decisions::plan_oneway_slider(at, RATES, T0, 0.7F, OneWaySliderWay::TIMED,
+                                                              request(std::optional<uint8_t>(55), true, known));
+
+  EXPECT_EQ(plan.send, Send::OPEN);
+  EXPECT_FALSE(plan.tilt_percent.has_value());
+}

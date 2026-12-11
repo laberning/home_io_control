@@ -1,0 +1,17 @@
+# expect-error: takes no one-way tilt
+# covers: oneway_controllers.validate_oneway_controllers
+# Only the kind that sets its slats in functional parameter 3 has a tilt to send.
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+home_io_control:
+  oneway_controllers:
+    - id: awning
+      io_device_type: vertical_exterior_awning
+      commands: [stop]
+      cover: "Awning"
+      open_duration: 24s
+      close_duration: 22s
+      set_position: frame
+      tilt_with_position: true

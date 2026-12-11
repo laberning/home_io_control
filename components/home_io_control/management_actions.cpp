@@ -249,6 +249,10 @@ void ManagementActions::build_table_() {
        {"controller_id", "tilt"},
        false,
        [this](const ManagementArgs &a) { return this->oneway_set_tilt(a[0], a[1]); }},
+      {MANAGEMENT_ACTION_ONEWAY_SET_POSITION_AND_TILT,
+       {"controller_id", "position", "tilt"},
+       false,
+       [this](const ManagementArgs &a) { return this->oneway_set_position_and_tilt(a[0], a[1], a[2]); }},
       {MANAGEMENT_ACTION_ONEWAY_REMOVE_CONTROLLER,
        {"controller_id"},
        false,
@@ -770,15 +774,21 @@ ManagementActionResult ManagementActions::oneway_set_(const char *action, const 
     return result;
   }
 
-  if (tilt != nullptr) {
-    hub_.send_oneway_tilt(controller_id, tilt_value);
+  if (position != nullptr) {
+    // A position with a tilt is the one combined frame; a position alone is the plain position frame.
+    hub_.send_oneway_position(controller_id, position_value,
+                              tilt != nullptr ? std::optional<uint8_t>{tilt_value} : std::nullopt);
   } else {
-    hub_.send_oneway_position(controller_id, position_value);
+    hub_.send_oneway_tilt(controller_id, tilt_value);
   }
   result.success = true;
   // Deliberately "queued", not "sent" or "applied": 1W reports nothing back, and neither should
   // this. See the "Last 1W Command" sensor for what was actually transmitted.
-  result.message = tilt != nullptr ? "1W tilt command queued" : "1W position command queued";
+  if (position != nullptr && tilt != nullptr) {
+    result.message = "1W position and tilt command queued";
+  } else {
+    result.message = tilt != nullptr ? "1W tilt command queued" : "1W position command queued";
+  }
   return result;
 }
 
@@ -790,6 +800,12 @@ ManagementActionResult ManagementActions::oneway_set_position(const std::string 
 ManagementActionResult ManagementActions::oneway_set_tilt(const std::string &controller_id,
                                                           const std::string &tilt) const {
   return this->oneway_set_(MANAGEMENT_ACTION_ONEWAY_SET_TILT, controller_id, /*position=*/nullptr, &tilt);
+}
+
+ManagementActionResult ManagementActions::oneway_set_position_and_tilt(const std::string &controller_id,
+                                                                       const std::string &position,
+                                                                       const std::string &tilt) const {
+  return this->oneway_set_(MANAGEMENT_ACTION_ONEWAY_SET_POSITION_AND_TILT, controller_id, &position, &tilt);
 }
 
 ManagementActionResult ManagementActions::oneway_remove_controller(const std::string &controller_id) const {

@@ -408,7 +408,8 @@ shown as a tilt slider in Home Assistant.
 Tilt-only commands keep the current position unchanged. When one command carries both a position
 and a tilt value (ESPHome's `cover.control` action with both fields), they go to the device in a single
 atomic command, so the cover reaches the desired position and slat angle without a race between two
-sequential exchanges.
+sequential exchanges. A one-way cover can send both in one frame too, see
+[Position and tilt in one command](oneway-transmit.md#position-and-tilt-in-one-command).
 
 A vertical interior blind (`vertical_interior_blind`) has no slat parameter in the VELUX KLF 200 API
 specification, Appendix 2, so it is a plain cover without a tilt slider (experimental).

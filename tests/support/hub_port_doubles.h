@@ -342,8 +342,10 @@ class ControlPortDouble : public HubControlPort {
     this->oneway_actions.emplace_back(controller_id, action);
     return this->take_oneway_ticket_();
   }
-  uint32_t send_oneway_position(const std::string &controller_id, uint8_t position) override {
+  uint32_t send_oneway_position(const std::string &controller_id, uint8_t position,
+                                std::optional<uint8_t> tilt) override {
     this->oneway_positions.emplace_back(controller_id, position);
+    this->oneway_position_tilts.push_back(tilt);
     return this->take_oneway_ticket_();
   }
   /// The ticket of the oldest queued one-way operation that has not been reported yet (the real queue reports in
@@ -443,6 +445,8 @@ class ControlPortDouble : public HubControlPort {
   size_t reported_oneway_tickets{0};     ///< How many of oneway_tickets next_unreported_oneway_ticket() has given out.
   std::vector<std::pair<std::string, OneWayButtonAction>> oneway_actions;  ///< (controller, action), in order.
   std::vector<std::pair<std::string, uint8_t>> oneway_positions;  ///< (controller, position percent), in order.
+  /// The tilt each entry of oneway_positions carried in the same frame, or none, in the same order.
+  std::vector<std::optional<uint8_t>> oneway_position_tilts;
   std::vector<std::string> oneway_enrollments;
   std::vector<OneWayCommandReportFn> oneway_report_callbacks;
   /// One press subscription: the senders it listed and its callback.

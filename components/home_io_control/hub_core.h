@@ -461,10 +461,11 @@ class IOHomeControlComponent : public Component,
   /// @param controller_id Controller-identity handle from `oneway_controllers:`.
   /// @param position Target position 0–100 (0 = fully open, 100 = fully closed), as the user means it;
   ///        the transmitter mirrors it on the wire for an inverted identity (effective_inverted()).
-  /// @return The ticket of the queued position, carried by its OneWayCommandReport.
-  uint32_t send_oneway_position(const std::string &controller_id, uint8_t position) override {
-    return this->op_queue_.enqueue_oneway_position(controller_id, position);
-  }
+  /// @param tilt Tilt 0-100 sent in the same frame, never mirrored; none for the plain position. Guarded like
+  ///        send_oneway_tilt(): a tilt for an identity that takes none queues nothing, logs and returns 0.
+  /// @return The ticket of the queued position, carried by its OneWayCommandReport; 0 when nothing was queued.
+  uint32_t send_oneway_position(const std::string &controller_id, uint8_t position,
+                                std::optional<uint8_t> tilt) override;
 
   /// @brief Queue a 1W absolute slat tilt, sent as the given controller identity (HubControlPort).
   ///
@@ -487,7 +488,7 @@ class IOHomeControlComponent : public Component,
   uint32_t send_oneway_action(const std::string &controller_id, OneWayButtonAction action) override {
     const OneWayActionEncoding encoding = encode_oneway_action(action);
     if (encoding.is_position)
-      return this->send_oneway_position(controller_id, encoding.position);
+      return this->send_oneway_position(controller_id, encoding.position, std::nullopt);
     return this->send_oneway_command(controller_id, encoding.command);
   }
 
@@ -1387,8 +1388,10 @@ class IOHomeControlComponent : public Component,
   /// Send a queued 1W numeric position. See execute_oneway_command_().
   /// @param controller_id Controller-identity handle.
   /// @param position Target position 0–100.
+  /// @param tilt Tilt 0–100 sent in the same frame, or none.
   /// @param ticket The operation's ticket, carried by the report.
-  void execute_oneway_position_(const std::string &controller_id, uint8_t position, uint32_t ticket);
+  void execute_oneway_position_(const std::string &controller_id, uint8_t position, std::optional<uint8_t> tilt,
+                                uint32_t ticket);
   /// Send a queued 1W absolute tilt. See execute_oneway_command_().
   /// @param controller_id Controller-identity handle.
   /// @param tilt Target tilt 0–100, never mirrored.

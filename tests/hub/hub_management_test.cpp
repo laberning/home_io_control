@@ -649,7 +649,7 @@ TEST(HubManagement, RegisterManagementActionsRegistersOnlySixteenServicesByDefau
   setup_component(component, radio);
   component.register_management_actions_();
 
-  ASSERT_EQ(esphome::api::global_api_server->user_services_.size(), 16u);
+  ASSERT_EQ(esphome::api::global_api_server->user_services_.size(), 17u);
   for (const auto &service : esphome::api::global_api_server->user_services_) {
     const auto name = service->encode_list_service_response().name.str();
     EXPECT_NE(name, "probe_device");
@@ -709,8 +709,18 @@ TEST(HubManagement, RegisterManagementActionsRegistersOnlySixteenServicesByDefau
   EXPECT_EQ(oneway_set_tilt_response.args[1].name.str(), "tilt");
   EXPECT_EQ(oneway_set_tilt_response.args[1].type, esphome::api::enums::SERVICE_ARG_TYPE_STRING);
 
-  const auto oneway_remove_controller_response =
+  const auto oneway_set_position_and_tilt_response =
       esphome::api::global_api_server->user_services_[7]->encode_list_service_response();
+  EXPECT_EQ(oneway_set_position_and_tilt_response.name.str(), "oneway_set_position_and_tilt");
+  ASSERT_EQ(oneway_set_position_and_tilt_response.args.size(), 3u);
+  EXPECT_EQ(oneway_set_position_and_tilt_response.args[0].name.str(), "controller_id");
+  EXPECT_EQ(oneway_set_position_and_tilt_response.args[1].name.str(), "position");
+  EXPECT_EQ(oneway_set_position_and_tilt_response.args[2].name.str(), "tilt");
+  for (const auto &arg : oneway_set_position_and_tilt_response.args)
+    EXPECT_EQ(arg.type, esphome::api::enums::SERVICE_ARG_TYPE_STRING);
+
+  const auto oneway_remove_controller_response =
+      esphome::api::global_api_server->user_services_[8]->encode_list_service_response();
   EXPECT_EQ(oneway_remove_controller_response.name.str(), "oneway_remove_controller");
   EXPECT_EQ(oneway_remove_controller_response.supports_response, esphome::api::enums::SUPPORTS_RESPONSE_NONE);
   ASSERT_EQ(oneway_remove_controller_response.args.size(), 1u);
@@ -718,7 +728,7 @@ TEST(HubManagement, RegisterManagementActionsRegistersOnlySixteenServicesByDefau
   EXPECT_EQ(oneway_remove_controller_response.args[0].type, esphome::api::enums::SERVICE_ARG_TYPE_STRING);
 
   const auto oneway_set_sequence_response =
-      esphome::api::global_api_server->user_services_[8]->encode_list_service_response();
+      esphome::api::global_api_server->user_services_[9]->encode_list_service_response();
   EXPECT_EQ(oneway_set_sequence_response.name.str(), "oneway_set_sequence");
   EXPECT_EQ(oneway_set_sequence_response.supports_response, esphome::api::enums::SUPPORTS_RESPONSE_NONE);
   ASSERT_EQ(oneway_set_sequence_response.args.size(), 3u);
@@ -729,7 +739,7 @@ TEST(HubManagement, RegisterManagementActionsRegistersOnlySixteenServicesByDefau
     EXPECT_EQ(arg.type, esphome::api::enums::SERVICE_ARG_TYPE_STRING);
 
   const auto heating_control_response =
-      esphome::api::global_api_server->user_services_[9]->encode_list_service_response();
+      esphome::api::global_api_server->user_services_[10]->encode_list_service_response();
   EXPECT_EQ(heating_control_response.name.str(), "heating_control");
   EXPECT_EQ(heating_control_response.supports_response, esphome::api::enums::SUPPORTS_RESPONSE_NONE);
   ASSERT_EQ(heating_control_response.args.size(), 3u);
@@ -740,28 +750,28 @@ TEST(HubManagement, RegisterManagementActionsRegistersOnlySixteenServicesByDefau
   EXPECT_EQ(heating_control_response.args[2].name.str(), "value");
   EXPECT_EQ(heating_control_response.args[2].type, esphome::api::enums::SERVICE_ARG_TYPE_STRING);
 
-  const auto pair_device_response = esphome::api::global_api_server->user_services_[10]->encode_list_service_response();
+  const auto pair_device_response = esphome::api::global_api_server->user_services_[11]->encode_list_service_response();
   EXPECT_EQ(pair_device_response.name.str(), "pair_device");
   EXPECT_EQ(pair_device_response.supports_response, esphome::api::enums::SUPPORTS_RESPONSE_NONE);
   ASSERT_EQ(pair_device_response.args.size(), 1u);
   EXPECT_EQ(pair_device_response.args[0].name.str(), "device_id");
   EXPECT_EQ(pair_device_response.args[0].type, esphome::api::enums::SERVICE_ARG_TYPE_STRING);
 
-  const auto pull_key_response = esphome::api::global_api_server->user_services_[11]->encode_list_service_response();
+  const auto pull_key_response = esphome::api::global_api_server->user_services_[12]->encode_list_service_response();
   EXPECT_EQ(pull_key_response.name.str(), "pull_key");
   EXPECT_EQ(pull_key_response.supports_response, esphome::api::enums::SUPPORTS_RESPONSE_NONE);
   ASSERT_EQ(pull_key_response.args.size(), 1u);
   EXPECT_EQ(pull_key_response.args[0].name.str(), "controller_id");
   EXPECT_EQ(pull_key_response.args[0].type, esphome::api::enums::SERVICE_ARG_TYPE_STRING);
 
-  const auto automatic_response = esphome::api::global_api_server->user_services_[12]->encode_list_service_response();
+  const auto automatic_response = esphome::api::global_api_server->user_services_[13]->encode_list_service_response();
   EXPECT_EQ(automatic_response.name.str(), "set_position_automatic");
   ASSERT_EQ(automatic_response.args.size(), 2u);
   EXPECT_EQ(automatic_response.args[0].name.str(), "device_id");
   EXPECT_EQ(automatic_response.args[1].name.str(), "position");
 
   const auto set_favorite_position_response =
-      esphome::api::global_api_server->user_services_[13]->encode_list_service_response();
+      esphome::api::global_api_server->user_services_[14]->encode_list_service_response();
   EXPECT_EQ(set_favorite_position_response.name.str(), "set_favorite_position");
   EXPECT_EQ(set_favorite_position_response.supports_response, esphome::api::enums::SUPPORTS_RESPONSE_NONE);
   ASSERT_EQ(set_favorite_position_response.args.size(), 2u);
@@ -771,13 +781,13 @@ TEST(HubManagement, RegisterManagementActionsRegistersOnlySixteenServicesByDefau
   EXPECT_EQ(set_favorite_position_response.args[1].type, esphome::api::enums::SERVICE_ARG_TYPE_STRING);
 
   const auto open_in_rain_response =
-      esphome::api::global_api_server->user_services_[15]->encode_list_service_response();
+      esphome::api::global_api_server->user_services_[16]->encode_list_service_response();
   EXPECT_EQ(open_in_rain_response.name.str(), "open_in_rain_device");
   ASSERT_EQ(open_in_rain_response.args.size(), 1u) << "no duration and no position argument";
   EXPECT_EQ(open_in_rain_response.args[0].name.str(), "device_id");
 }
 
-TEST(HubManagement, RegisterManagementActionsRegistersAllEighteenServicesWhenDiagnosticProbesEnabled) {
+TEST(HubManagement, RegisterManagementActionsRegistersAllNineteenServicesWhenDiagnosticProbesEnabled) {
   esphome::api::APIServer api_server;
   esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
   api_server.reset();
@@ -788,10 +798,10 @@ TEST(HubManagement, RegisterManagementActionsRegistersAllEighteenServicesWhenDia
   component.set_diagnostic_probes_enabled(true);
   component.register_management_actions_();
 
-  ASSERT_EQ(esphome::api::global_api_server->user_services_.size(), 18u);
+  ASSERT_EQ(esphome::api::global_api_server->user_services_.size(), 19u);
 
   const auto probe_device_response =
-      esphome::api::global_api_server->user_services_[16]->encode_list_service_response();
+      esphome::api::global_api_server->user_services_[17]->encode_list_service_response();
   EXPECT_EQ(probe_device_response.name.str(), "probe_device");
   EXPECT_EQ(probe_device_response.supports_response, esphome::api::enums::SUPPORTS_RESPONSE_NONE);
   ASSERT_EQ(probe_device_response.args.size(), 3u);
@@ -802,7 +812,7 @@ TEST(HubManagement, RegisterManagementActionsRegistersAllEighteenServicesWhenDia
   EXPECT_EQ(probe_device_response.args[2].name.str(), "index");
   EXPECT_EQ(probe_device_response.args[2].type, esphome::api::enums::SERVICE_ARG_TYPE_STRING);
 
-  const auto probe_sweep_response = esphome::api::global_api_server->user_services_[17]->encode_list_service_response();
+  const auto probe_sweep_response = esphome::api::global_api_server->user_services_[18]->encode_list_service_response();
   EXPECT_EQ(probe_sweep_response.name.str(), "probe_sweep");
   EXPECT_EQ(probe_sweep_response.supports_response, esphome::api::enums::SUPPORTS_RESPONSE_NONE);
   ASSERT_EQ(probe_sweep_response.args.size(), 4u);
@@ -1002,7 +1012,7 @@ TEST(HubManagement, RegisteredRenameActionExecutesComponentHandler) {
   MockRadio radio;
   setup_component(component, radio);
   component.register_management_actions_();
-  ASSERT_EQ(api_server.user_services_.size(), 16u);
+  ASSERT_EQ(api_server.user_services_.size(), 17u);
 
   radio.queue_rx(frame_to_packet(make_set_name_response(component.node_id_)));
   radio.queue_rx(frame_to_packet(make_get_name_response(component.node_id_, "Patio Awning")));
@@ -1995,7 +2005,7 @@ TEST(HubManagement, ScanPairedDevicesZeroArgDispatchExecutes) {
   MockRadio radio;
   setup_component(component, radio);
   component.register_management_actions_();
-  ASSERT_EQ(api_server.user_services_.size(), 16u);
+  ASSERT_EQ(api_server.user_services_.size(), 17u);
 
   const auto response = api_server.user_services_[4]->encode_list_service_response();
   EXPECT_EQ(response.name.str(), "scan_paired_devices");
@@ -2063,7 +2073,7 @@ TEST(HubManagement, OneWaySetPositionActionIsRegisteredWithBothArguments) {
   MockRadio radio;
   setup_component(component, radio);
   component.register_management_actions_();
-  ASSERT_EQ(api_server.user_services_.size(), 16u);
+  ASSERT_EQ(api_server.user_services_.size(), 17u);
 
   const auto response = api_server.user_services_[5]->encode_list_service_response();
   EXPECT_EQ(response.name.str(), "oneway_set_position");
@@ -2233,6 +2243,60 @@ TEST(HubManagement, OneWaySetTiltRefusesWithADistinctMessageForEachReason) {
     messages.insert(malformed.at("message"));
   }
   EXPECT_EQ(messages.size(), 3u) << "unknown identity, kind without the capability and malformed value differ";
+  EXPECT_TRUE(component.op_queue_.empty()) << "a refusal queues nothing";
+}
+
+// === oneway_set_position_and_tilt ===
+
+TEST(HubManagement, OneWaySetPositionAndTiltQueuesOnePositionWithItsTilt) {
+  esphome::api::APIServer api_server;
+  esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  add_identity_of_kind(component, "blind_remote", DeviceType::EXTERIOR_VENETIAN_BLIND);
+
+  api_server.reset();
+  component.management_actions_.run("oneway_set_position_and_tilt", {"blind_remote", "30", "60"});
+
+  ASSERT_EQ(api_server.events_.size(), 1u);
+  EXPECT_EQ(api_server.events_.front().data.at("action"), "oneway_set_position_and_tilt");
+  EXPECT_EQ(api_server.events_.front().data.at("success"), "true");
+  EXPECT_EQ(api_server.events_.front().data.at("message"), "1W position and tilt command queued");
+  ASSERT_EQ(component.op_queue_.size(), 1u) << "one operation, not a position and a tilt";
+  const PendingOperation &queued = component.op_queue_.front();
+  EXPECT_EQ(queued.type, PendingOperationType::ONEWAY_POSITION);
+  EXPECT_EQ(queued.device_id, "blind_remote");
+  EXPECT_EQ(queued.position, 30);
+  ASSERT_TRUE(queued.oneway_tilt.has_value());
+  EXPECT_EQ(*queued.oneway_tilt, 60);
+}
+
+TEST(HubManagement, OneWaySetPositionAndTiltRefusesWithADistinctMessageForEachReason) {
+  esphome::api::APIServer api_server;
+  esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  add_identity_of_kind(component, "blind_remote", DeviceType::EXTERIOR_VENETIAN_BLIND);
+  add_identity_of_kind(component, "interior_remote", DeviceType::INTERIOR_VENETIAN_BLIND);
+  const auto run = [&](const char *id, const char *position, const char *tilt) {
+    api_server.reset();
+    component.management_actions_.run("oneway_set_position_and_tilt", {id, position, tilt});
+    EXPECT_EQ(api_server.events_.size(), 1u);
+    if (api_server.events_.empty())
+      return std::map<std::string, std::string>{{"success", "no event"}, {"message", "no event"}};
+    return std::map<std::string, std::string>(api_server.events_.front().data.begin(),
+                                              api_server.events_.front().data.end());
+  };
+
+  EXPECT_EQ(run("nope", "30", "60").at("message"), "no oneway_controllers identity with that id");
+  EXPECT_EQ(run("interior_remote", "30", "60").at("message"), "this identity's device kind takes no one-way tilt");
+  EXPECT_EQ(run("blind_remote", "x", "60").at("message"), "position must be a whole number between 0 and 100");
+  EXPECT_EQ(run("blind_remote", "101", "60").at("message"), "position must be a whole number between 0 and 100");
+  EXPECT_EQ(run("blind_remote", "30", "x").at("message"), "tilt must be a whole number between 0 and 100");
+  EXPECT_EQ(run("blind_remote", "30", "101").at("message"), "tilt must be a whole number between 0 and 100");
+  EXPECT_EQ(run("blind_remote", "30", "").at("success"), "false") << "an empty tilt is not coerced to 0";
   EXPECT_TRUE(component.op_queue_.empty()) << "a refusal queues nothing";
 }
 

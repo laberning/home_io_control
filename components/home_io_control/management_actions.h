@@ -57,6 +57,7 @@ inline constexpr const char *MANAGEMENT_ACTION_OPEN_IN_RAIN_DEVICE = "open_in_ra
 inline constexpr const char *MANAGEMENT_ACTION_SCAN_PAIRED_DEVICES = "scan_paired_devices";
 inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_POSITION = "oneway_set_position";
 inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_TILT = "oneway_set_tilt";
+inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_POSITION_AND_TILT = "oneway_set_position_and_tilt";
 inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_REMOVE_CONTROLLER = "oneway_remove_controller";
 inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_SEQUENCE = "oneway_set_sequence";
 inline constexpr const char *MANAGEMENT_ACTION_HEATING_CONTROL = "heating_control";
@@ -118,8 +119,10 @@ struct ManagementActionsHub {
   std::function<void(CoverOperationReportFn callback)> add_cover_operation_report_callback;
   /// The configured 1W controller identities.
   std::function<const OneWayControllerRegistry &()> oneway_identities;
-  /// Queue a 1W position send as a controller identity.
-  std::function<void(const std::string &controller_id, uint8_t position)> send_oneway_position;
+  /// Queue a 1W position send as a controller identity, with a tilt for the same frame or none (the hub guards the
+  /// identity's kind again).
+  std::function<void(const std::string &controller_id, uint8_t position, std::optional<uint8_t> tilt)>
+      send_oneway_position;
   /// Queue a 1W absolute tilt send as a controller identity (the hub guards the identity's kind again).
   std::function<void(const std::string &controller_id, uint8_t tilt)> send_oneway_tilt;
   /// Queue a 1W remove-controller send as a controller identity.
@@ -320,6 +323,22 @@ class ManagementActions {
   /// @param tilt Target tilt 0-100 as a decimal string.
   /// @return Structured result; `device_id` carries the controller-identity handle.
   [[nodiscard]] ManagementActionResult oneway_set_tilt(const std::string &controller_id, const std::string &tilt) const;
+
+  /// @brief Queue a 1W position and an absolute slat tilt as one frame for a controller identity.
+  ///
+  /// The blind travels to the position and then sets its slats; sent apart, the tilt would stop the move and the
+  /// travel would turn the slats. The checks and the "queued" result are those of oneway_set_tilt() and
+  /// oneway_set_position(): an unknown identity, a kind without device_feature::ONEWAY_TILT, a malformed position and
+  /// a malformed tilt are each refused with their own message. The position is mirrored on the wire for an inverted
+  /// identity, the tilt never is.
+  /// \todo Experimental: confirmed on no blind by a capture of the hub's own frame yet.
+  /// @param controller_id Controller-identity handle from `oneway_controllers:`.
+  /// @param position Target position 0-100 as a decimal string.
+  /// @param tilt Target tilt 0-100 as a decimal string.
+  /// @return Structured result; `device_id` carries the controller-identity handle.
+  [[nodiscard]] ManagementActionResult oneway_set_position_and_tilt(const std::string &controller_id,
+                                                                    const std::string &position,
+                                                                    const std::string &tilt) const;
 
   /// @brief Queue a standalone 1W un-enrollment (remove-controller, CMD
   /// 0x39) for a controller identity.
@@ -528,9 +547,9 @@ class ManagementActions {
   /// Fill table_: one row per action, in the order the actions are offered.
   void build_table_();
 
-  /// The shared body of oneway_set_position() and oneway_set_tilt(): look the identity up, gate a tilt on the kind's
-  /// capability, parse each given value strictly and queue it through the hub's call. Exactly one of `position` and
-  /// `tilt` is given; a value that is absent is not parsed.
+  /// The shared body of oneway_set_position(), oneway_set_tilt() and oneway_set_position_and_tilt(): look the
+  /// identity up, gate a tilt on the kind's capability, parse each given value strictly and queue it through the hub's
+  /// call. At least one of `position` and `tilt` is given; a value that is absent is not parsed.
   /// @param action Action name, for the result.
   /// @param controller_id Controller-identity handle.
   /// @param position The position, a whole number 0-100 as a string, or nullptr.

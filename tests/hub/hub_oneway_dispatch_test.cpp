@@ -130,7 +130,7 @@ TEST_F(OneWayDispatch, ACommandIsBurstFourTimesOnChannelTwoAndLeavesTheHubIdle) 
 
 TEST_F(OneWayDispatch, APositionIsBurstFourTimesOnChannelTwoAndLeavesTheHubIdle) {
   add_identity(OneWayPowerClass::LOW_POWER);
-  hub.send_oneway_position(CONTROLLER, 30);
+  hub.send_oneway_position(CONTROLLER, 30, std::nullopt);
 
   hub.loop();
 
@@ -159,6 +159,35 @@ TEST_F(OneWayDispatch, ATiltIsBurstFourTimesOnChannelTwoAsTheCommandCurrentWithT
   expect_burst(0, expected, OneWayPowerClass::LOW_POWER);
   EXPECT_FALSE(hub.busy_);
   EXPECT_TRUE(hub.op_queue_.empty());
+}
+
+TEST_F(OneWayDispatch, APositionWithATiltIsBurstAsOneCombinedFrame) {
+  add_identity(OneWayPowerClass::LOW_POWER, DeviceType::EXTERIOR_VENETIAN_BLIND);
+  const uint32_t ticket = hub.send_oneway_position(CONTROLLER, 30, std::optional<uint8_t>(60));
+  EXPECT_NE(ticket, 0u);
+  ASSERT_EQ(hub.op_queue_.size(), 1u);
+  EXPECT_EQ(hub.op_queue_.front().type, PendingOperationType::ONEWAY_POSITION);
+
+  hub.loop();
+
+  ASSERT_EQ(radio.get_send_count(), ONEWAY_BURST_REPEATS);
+  IoFrame expected{};
+  ASSERT_TRUE(create_1w_execute_position(expected, CONTROLLER_NODE, DeviceType::EXTERIOR_VENETIAN_BLIND, 30,
+                                         FIRST_SEQUENCE, key(), ONEWAY_EXECUTE_ACEI, false,
+                                         OneWayExecuteFp{.number = 3, .value = tilt_parameter(60)}));
+  expect_burst(0, expected, OneWayPowerClass::LOW_POWER);
+  EXPECT_FALSE(hub.busy_);
+  EXPECT_TRUE(hub.op_queue_.empty());
+}
+
+TEST_F(OneWayDispatch, APositionWithATiltForAKindWithoutTheCapabilityQueuesNothingAndReturnsNoTicket) {
+  add_identity(OneWayPowerClass::ALWAYS_ALIVE, DeviceType::INTERIOR_VENETIAN_BLIND);
+
+  EXPECT_EQ(hub.send_oneway_position(CONTROLLER, 30, std::optional<uint8_t>(60)), 0u)
+      << "functional parameter 3 is a travel speed on that kind";
+  EXPECT_EQ(hub.send_oneway_position("typo", 30, std::optional<uint8_t>(60)), 0u) << "an unknown identity";
+  EXPECT_TRUE(hub.op_queue_.empty());
+  EXPECT_NE(hub.send_oneway_position(CONTROLLER, 30, std::nullopt), 0u) << "the plain position is not gated";
 }
 
 TEST_F(OneWayDispatch, ATiltForAKindWithoutTheCapabilityQueuesNothingAndReturnsNoTicket) {
@@ -324,7 +353,7 @@ TEST_F(OneWayDispatch, EachQueuedCommandReportsTheTicketItsEnqueueReturned) {
   hub.radio_ = &radio;
   const uint32_t stop = hub.send_oneway_command(CONTROLLER, CoverCommand::STOP);
   const uint32_t open = hub.send_oneway_action(CONTROLLER, OneWayButtonAction::OPEN);
-  const uint32_t position = hub.send_oneway_position(CONTROLLER, 30);
+  const uint32_t position = hub.send_oneway_position(CONTROLLER, 30, std::nullopt);
 
   hub.loop();
   hub.loop();
@@ -402,7 +431,7 @@ TEST_F(OneWayDispatchPolls, AUserCommandDoesNotWaitForTheQuietPeriodOfTheHubsOwn
   hub.loop();
   ASSERT_EQ(radio.get_send_count(), ONEWAY_BURST_REPEATS);
 
-  hub.send_oneway_position(CONTROLLER, 0);
+  hub.send_oneway_position(CONTROLLER, 0, std::nullopt);
   hub.loop();  // no time has passed since the first burst
 
   EXPECT_EQ(radio.get_send_count(), 2 * ONEWAY_BURST_REPEATS) << "a control operation never yields to 1W activity";

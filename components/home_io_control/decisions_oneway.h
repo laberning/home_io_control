@@ -557,10 +557,41 @@ struct OneWaySliderPlan {
     STOP,      ///< Stop where it is: the estimate is moving and the value is where it is now.
     POSITION,  ///< A position frame carrying `position_percent`.
   };
-  Send send{Send::NOTHING};               ///< What to send now.
-  uint8_t position_percent{0};            ///< POSITION only: the user's scale, 0 fully open (on), 100 closed (off).
+  Send send{Send::NOTHING};     ///< What to send now.
+  uint8_t position_percent{0};  ///< POSITION only: the user's scale, 0 fully open (on), 100 closed (off).
+  /// POSITION only: the tilt (0 closed, 100 open, never mirrored) that goes in the same frame, or none for the plain
+  /// position. Never set by a timed run.
+  std::optional<uint8_t> tilt_percent;
   std::optional<uint32_t> stop_after_ms;  ///< TIMED only: send one stop this long after the command reached the radio.
 };
+
+/// What decides whether a one-way position frame carries a tilt: the call's own tilt, the cover's option and the tilt
+/// the cover believes its blind has.
+struct OneWayTiltRequest {
+  std::optional<uint8_t> explicit_tilt;  ///< The tilt the call named, 0-100 (0 closed, 100 open), or none.
+  bool with_position{false};             ///< The cover's option `tilt_with_position`: send the known tilt along.
+  OneWayTilt known{};                    ///< The tilt the cover believes its blind has.
+};
+
+/// The tilt that goes out with a one-way position, or none for the plain position frame.
+///
+/// A tilt the call names always goes, at any position, the ends included. Otherwise only the option adds the tilt the
+/// cover knows, and only for a position strictly between the ends: open, close and a position at an end stay the plain
+/// frame a remote's up and down buttons send (Home Assistant's open and close arrive as a value at an end). With no
+/// known tilt there is nothing to add.
+/// The rule lives here once; the cover and the slider pass values and send what it answers.
+/// @param position_percent The position that goes out, on the user's scale (0 fully open, 100 fully closed).
+/// @param request The call's tilt, the option and the known tilt.
+/// @return The tilt to send in the position frame (0-100, whole points), or none.
+[[nodiscard]] inline std::optional<uint8_t> oneway_tilt_for_position(uint8_t position_percent,
+                                                                     const OneWayTiltRequest &request) {
+  if (request.explicit_tilt.has_value())
+    return request.explicit_tilt;
+  const bool between_the_ends = position_percent > 0 && position_percent < ONEWAY_COVER_FULL_PERCENT;
+  if (!request.with_position || !request.known.known || !between_the_ends)
+    return std::nullopt;
+  return static_cast<uint8_t>(std::lround(std::clamp(request.known.percent, 0.0F, ONEWAY_COVER_FULL_PERCENT)));
+}
 
 /// The command a slider value becomes, from the estimate as it is now.
 ///
@@ -568,20 +599,24 @@ struct OneWaySliderPlan {
 /// time the rest of the run takes at the rate of its direction. A value at an end sends the plain command and no stop:
 /// the device stops at its end stop by itself, which also re-anchors the estimate. A value the estimate is already at
 /// sends a stop if it is moving (the user asks it to stay) and nothing if it is at rest. FRAME sends one position
-/// frame, whatever the estimate is. The rule is for lights and covers alike; the level scale is the estimate's, 1.0
-/// open (on), and the position is the user's, which the transmitter mirrors for an inverted identity.
+/// frame, whatever the estimate is, and carries the tilt oneway_tilt_for_position() answers; TIMED never carries one.
+/// The rule is for lights and covers alike; the level scale is the estimate's, 1.0 open (on), and the position is the
+/// user's, which the transmitter mirrors for an inverted identity.
 /// @param estimate  The estimate, which owns the clock of @p now.
 /// @param rates     Time of a full run each way (rise opens, fall closes).
 /// @param now       Current millis().
 /// @param requested The level the user asked for, 0..1; clamped.
 /// @param way       How a value that is not an end is reached.
+/// @param tilt      The tilt the value may carry; a light passes none.
 [[nodiscard]] inline OneWaySliderPlan plan_oneway_slider(const TravelEstimate &estimate, const TravelRates &rates,
-                                                         uint32_t now, float requested, OneWaySliderWay way) {
+                                                         uint32_t now, float requested, OneWaySliderWay way,
+                                                         const OneWayTiltRequest &tilt = OneWayTiltRequest{}) {
   const float target = std::clamp(requested, 0.0F, 1.0F);
   OneWaySliderPlan plan;
   if (way == OneWaySliderWay::FRAME) {
     plan.send = OneWaySliderPlan::Send::POSITION;
     plan.position_percent = static_cast<uint8_t>(std::lround((1.0F - target) * ONEWAY_COVER_FULL_PERCENT));
+    plan.tilt_percent = oneway_tilt_for_position(plan.position_percent, tilt);
     return plan;
   }
   if (target >= 1.0F) {

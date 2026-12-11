@@ -1,0 +1,17 @@
+# expect-error: has tilt_with_position: but not set_position: frame
+# covers: oneway_controllers.validate_oneway_controllers
+# The tilt travels in the position frame, which only a cover that sends its slider value as one makes.
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+home_io_control:
+  oneway_controllers:
+    - id: blind_remote
+      io_device_type: exterior_venetian_blind
+      commands: [stop]
+      cover: "Blind"
+      open_duration: 24s
+      close_duration: 22s
+      set_position: timed
+      tilt_with_position: true

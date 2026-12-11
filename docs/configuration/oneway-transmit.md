@@ -98,6 +98,7 @@ home_io_control:
 | `on_duration`, `off_duration` | no | How long the light takes to fade from off to full and from full to off, for example `4.7s`. Set both or neither, each above zero, and only with `dimmable: true`. With them the light shows an estimated level while it fades, and a slider value reaches the device. |
 | `set_position` | no | How a slider value reaches the device: `timed` (default) or `frame`. Only with `open_duration` and `close_duration` on a cover, or with `on_duration` and `off_duration` on a light. See [A slider value on the cover](#a-slider-value-on-the-cover) and [A light for the identity](#a-light-for-the-identity). |
 | `open_duration`, `close_duration` | no | How long the cover takes for a full run from closed to open and from open to closed, for example `30s`. Set both or neither, each above zero, and only with `cover`. With them the cover shows an estimated position and shows opening or closing while it moves ([ADR 0127](../adr/0127-a-one-way-cover-shows-a-position-from-its-travel-time.md)). See [A position from the travel time](#a-position-from-the-travel-time). Time a full run once with a stopwatch and type it in. |
+| `tilt_with_position` | no | Experimental, default `false`. The cover sends the last absolute tilt it knows along with a position strictly between the ends, in one frame. Needs `set_position: frame` and the device kind `exterior_venetian_blind`; the build fails otherwise. See [Position and tilt in one command](#position-and-tilt-in-one-command). |
 
 ## What the build checks
 
@@ -658,7 +659,9 @@ A value reaches the device in one of two ways, chosen with `set_position:`:
   position stays wrong until the next run to an end.
 - **`frame`** sends one position frame with the percentage, and no stop. A device that ignores a position frame does
   nothing with `set_position: frame`, so try `timed` first on a cover nobody has tried it on. The cover shows the position travelling to the value at the travel rate, like any position it hears,
-  and a value of 0 or 100 % is the same frame as open or close.
+  and a value of 0 or 100 % is the same frame as open or close. A value of exactly 50 % moves the device, but the
+  cover's position stays where it was: the frame of 50 % has the same byte as the force-open alias, which the hub does
+  not read as a position.
 
 ```yaml
 home_io_control:
@@ -778,12 +781,64 @@ A one-way blind never reports its slat angle, so the cover follows only what it 
   heard, sets the tilt the cover shows. A tilt command that was queued but did not reach the radio changes nothing.
 - A wheel step of a followed remote changes the shown tilt only after that; before it the step changes nothing shown.
   Afterwards a step adds its points and the result stays between `0` and `100`.
-- A call that carries a position and a tilt moves to the position and drops the tilt; send the tilt on its own.
+- A call that carries a position and a tilt sends one frame with both
+  ([Position and tilt in one command](#position-and-tilt-in-one-command)).
 
 Until the cover knows a tilt, Home Assistant shows the slats at `100` (open): ESPHome has no "unknown" tilt, so read
 that value as "not known yet". The shown tilt is an assumption like the shown position, and it is not stored: after a
 reboot the cover is back at `100` until an absolute tilt is sent or heard again. A step of a remote you did not list,
 or one the hub missed, leaves the shown tilt off.
+
+### Position and tilt in one command
+
+⚠️ *Experimental.* The combined frame is the position frame with the tilt in its third functional parameter. One
+bench report (pull request #306) says a blind sets its slats after it has travelled; no capture of this hub's own frame
+confirms that yet, and the direction of the tilt scale is not confirmed either. Report what your blind does in an
+issue.
+
+A blind turns its slats while it travels, so two single commands do not reach a position and an angle. A tilt sent after
+a position stops the travel where it is; a tilt sent before is lost. One frame with both avoids that: the blind travels
+to the position and then sets the slats. Two things send it:
+
+- the [`oneway_set_position_and_tilt`](actions.md#oneway_set_position_and_tilt) action;
+- a call on the identity's cover that names a position and a tilt (`cover.control` with both fields), when the cover
+  has `set_position: frame`. It goes out at any position, the ends included. On the `timed` way, and on a cover
+  without travel times, only the position is handled and the log says the tilt was dropped: open, close and stop
+  carry no tilt.
+
+An inverted identity mirrors the position, as for any position, and never the tilt.
+
+A position that is not sent together with a tilt carries none: the slider of the cover sends the plain position frame.
+With `tilt_with_position: true` on the identity, a position strictly between the ends also carries the last absolute
+tilt the cover knows, one the hub sent or a remote in `follows:` sent. It lets you set the tilt first and the position
+after it with the two sliders of Home Assistant, and the slats end where you left the tilt slider.
+
+```yaml
+home_io_control:
+  oneway_controllers:
+    - id: venetian_blind
+      io_device_type: exterior_venetian_blind
+      commands: [open, close, stop]
+      cover: "Venetian Blind"
+      open_duration: 24s
+      close_duration: 22s
+      set_position: frame
+      tilt_with_position: true
+```
+
+- Open, close and a position at an end (`0` and `100`) send the plain position frame, the frame a remote's up and
+  down buttons send; Home Assistant's open and close arrive as a position at an end. Name both in one call when you
+  want a tilt at an end.
+- Without a known tilt (none sent or followed since boot) the position goes out plain. The `100` that Home Assistant
+  shows until then is not a known tilt and is never sent.
+- The option is off by default. With it on, the hub repeats a tilt it has never confirmed with every position: the
+  blind may have been turned by a remote the hub did not hear, or by a run.
+- With it off, a run turns the slats while the cover keeps showing the tilt it knew, which is then stale. The next
+  tilt the hub sends or hears corrects it.
+- `tilt_with_position:` without `set_position: frame`, or on a device kind without a one-way tilt, is a configuration
+  error. A timed run never carries a tilt.
+- At a position of exactly 50 % the cover shows the new tilt, but its position stays where it was, as for any frame
+  of 50 % (see [A slider value on the cover](#a-slider-value-on-the-cover)).
 
 ## Continuous control
 

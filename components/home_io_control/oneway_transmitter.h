@@ -20,6 +20,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 
 namespace esphome {
@@ -191,8 +192,16 @@ class OneWayTransmitter {
   /// @param controller_id YAML handle of the controller identity to transmit as.
   /// @param position Target position 0–100 (0 = fully open, 100 = fully closed), before any mirroring.
   /// @param ticket Carried by the command's report (OneWayCommandReport::ticket); 0 for none.
+  /// @param tilt A slat tilt 0-100 (0 = closed, 100 = open) to send in the same frame, or none. With it the frame
+  ///        is the position plus functional parameter 3 (ONEWAY_ORIENTATION_FP): a blind travels to the position and
+  ///        then sets its slats. The tilt is an angle and is never mirrored; a tilt above 100 is refused after the
+  ///        sequence was reserved. The report names the intent `position p% TILT t%`, `OPEN TILT t%` or
+  ///        `CLOSE TILT t%`. Whether the identity's kind may be sent it (oneway_identity_tilts()) is the caller's
+  ///        guard.
+  ///        \todo Experimental: the combined frame is confirmed on no blind by a capture of the hub's own frame yet.
   /// @return true if at least one copy reached the radio.
-  bool send_position(const std::string &controller_id, uint8_t position, uint32_t ticket = 0);
+  bool send_position(const std::string &controller_id, uint8_t position, uint32_t ticket = 0,
+                     std::optional<uint8_t> tilt = std::nullopt);
 
   /// @brief Send an absolute slat tilt as the identity's controller.
   ///
