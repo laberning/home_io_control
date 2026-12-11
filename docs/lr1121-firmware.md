@@ -13,7 +13,7 @@ this ESPHome component or the firmware you flash over USB/OTA. That software com
 and it helps to know which is which before you update anything:
 
 - **Transceiver firmware** — the radio program itself. This is what talks io-homecontrol. Semtech
-  versions it `1.1`, `1.2`, `1.3`, `1.4`, … and publishes each release as a `.bin` file.
+  versions it `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, … and publishes each release as a `.bin` file.
 - **Bootloader** — a much smaller program that runs first, checks the transceiver firmware is valid,
   and starts it. Crucially, the bootloader is *also* what makes replacing the transceiver firmware
   possible at all. It has its own version numbers: `0x2100`, `0x2101`.
@@ -24,10 +24,10 @@ build; nothing is bundled here. Semtech's own update tool is
 [Lora-net/SWTL001](https://github.com/Lora-net/SWTL001), but you do not need it.
 
 **The two are linked:** a newer transceiver firmware can require a newer bootloader underneath it.
-Today that matters in exactly one place — firmware `1.4` requires bootloader `0x2101`, while `1.1`
-through `1.3` run on `0x2100`. Most boards shipped with `0x2100`, so reaching `1.4` means updating
-the bootloader first. Your device reports both versions in its startup log, so you never have to
-guess which situation you're in.
+Firmware `1.4` and `1.5` require bootloader `0x2101`, while `1.1` through `1.3` run on `0x2100`.
+Most boards shipped with `0x2100`, so reaching `1.5` means updating the bootloader first. Your
+device reports both versions in its startup log, so you never have to guess which situation you're
+in.
 
 ## How risky is each one?
 
@@ -46,7 +46,8 @@ normal, and reaching for the plug at that moment is the one reliable way to turn
 into a broken chip.
 
 Everything on this page has been run end to end on real hardware (a LilyGO T3-S3), including the
-bootloader update.
+bootloader update. The one exception is the `1.5` image, which this project has not flashed yet
+(see [Which version should I flash?](#which-version-should-i-flash)).
 
 ## Flashing transceiver firmware
 
@@ -75,7 +76,7 @@ Configuration variables (all nested under `lr1121_firmware_update:`):
 - `checksum_md5` (Optional): A 32-hex-character MD5 hash to verify the download against, used when
   no `<source>.md5` sidecar exists (or must agree with it, if one does).
 - `target_version` (Optional): Overrides the firmware version this build believes it is flashing.
-  Normally derived from the filename (`..._0104.bin` → `1.4`); only needed when a mirrored or
+  Normally derived from the filename (`..._0105.bin` → `1.5`); only needed when a mirrored or
   renamed image's filename carries no version.
 
 The block's mere presence is the build flag: adding it recompiles the flash button and a boot-time
@@ -86,23 +87,52 @@ cover/light/switch/lock entities keep working throughout, unaffected.
 ## Which images can I flash?
 
 Without the `bootloader:` sub-block below, the answer depends on the bootloader your board already
-has. On the common `0x2100` that means firmware `1.1` through `1.3`; `1.4` needs `0x2101` and stays
-out of reach until you deliberately opt into the bootloader update.
+has. On the common `0x2100` that means firmware `1.1` through `1.3`; `1.4` and `1.5` need `0x2101`
+and stay out of reach until you deliberately opt into the bootloader update.
 
 You don't have to look this up. Every boot reads the bootloader version — a free chip reset, before
 anything else is configured — and prints it alongside a verdict for whatever you configured:
 
 ```
 LR1121 bootloader version: 0x2100
-Firmware update target: 1.4 -- CANNOT PROCEED: needs bootloader 0x2101, this chip has 0x2100 -- add a bootloader: sub-block to lr1121_firmware_update: to enable the (irreversible) upgrade path
+Firmware update target: 1.5 -- CANNOT PROCEED: needs bootloader 0x2101, this chip has 0x2100 -- add a bootloader: sub-block to lr1121_firmware_update: to enable the (irreversible) upgrade path
 ```
 
 That verdict is computed once at startup, so pressing the button when it can't succeed costs
 nothing — it refuses immediately without touching the radio.
 
 The boot log also compares the running firmware with the newest version this build knows about and
-adds a line pointing here when it is older. That "known latest" is baked in at build time, not
-looked up live.
+adds a line pointing here when it is older:
+
+```
+Newer firmware available (1.5, a security release), see https://laberning.github.io/home_io_control/lr1121_firmware.html
+```
+
+That "known latest" is baked in at build time, not looked up live. The line appears on every
+LR1121 board, with or without the `lr1121_firmware_update:` block.
+
+## Which version should I flash?
+
+Flash `1.5` when your bootloader allows it. Semtech lists it as the latest supported version and
+every older numbered release, `1.4` included, as deprecated
+([README of the image repository](https://github.com/Lora-net/radio_firmware_images/blob/master/lr1121/transceiver/README.md)).
+`1.5` (2026-10-12) is a security release: it fixes CVE-2026-6232, a write past an internal memory
+buffer described in Semtech's advisory
+[SEM-PSA-2026-002](https://www.semtech.com/company/security/security-bulletins/sem-psa-2026-002-lr11xx-security-advisory).
+Like the earlier advisories it needs physical access to the chip, so for a hub inside your house
+the update is not urgent.
+
+On bootloader `0x2100` every image you can reach is a deprecated one; `1.3` is the newest of them.
+Reaching `1.5` takes the bootloader update described below.
+
+This project has flashed `1.3` and, through the bootloader update, `1.4` on a LilyGO T3-S3. The
+pairing of `1.5` with bootloader `0x2101` comes from the compatibility table of Semtech's update
+tool; `1.5` itself has not been flashed here yet.
+
+The build refuses one published image, `lr1121_transceiver_A30101.bin`. It is the factory `1.1`
+with security fixes and needs bootloader `0x2101`, but Semtech's update tool expects the chip to
+report it as plain `1.1`, which needs `0x2100`. The hub could neither check the bootloader
+requirement nor tell the flashed image from `1.1`, so use `1.5` instead.
 
 If you point `source:` at a firmware version newer than this component knows about, it is **not**
 refused: this build's compatibility table is a point-in-time snapshot, not an authority, so an
@@ -116,7 +146,8 @@ on releases that didn't exist when it was written.
 > [ADR 0021](adr/0021-flash-the-lr1121-bootloader-behind-an-arming-switch.md)
 > before configuring this.
 
-**Why you might want to.** Semtech's advisory SEM-PSA-2026-001 lists three CVEs affecting the
+**Why you might want to.** It is the only way to the supported firmware `1.5` (see
+[Which version should I flash?](#which-version-should-i-flash)). Semtech's advisory SEM-PSA-2026-001 also lists three CVEs affecting the
 LR1121, and names bootloader `0x2101` as a threshold alongside firmware `1.4`. The most severe of
 them is a weakness in secure boot — which is the bootloader's own job — so updating only the
 transceiver firmware most likely does not close it. Worth knowing before you rush: all three
@@ -137,7 +168,7 @@ home_io_control:
   radio_type: lr1121   # required
   busy_pin: 34          # required
   lr1121_firmware_update:
-    source: github://Lora-net/radio_firmware_images/lr1121/transceiver/lr1121_transceiver_0104.bin
+    source: github://Lora-net/radio_firmware_images/lr1121/transceiver/lr1121_transceiver_0105.bin
     bootloader:
       source: github://Lora-net/radio_firmware_images/lr1121/loader/lr1121_loader_2100.bin
       # ref / checksum_md5: same meaning as the outer block's
@@ -185,10 +216,13 @@ LR1121 bootloader rewrite: Stage 3 (transceiver write): erase took 2474 ms, writ
 LR1121 firmware update: success -- now running 1.4
 ```
 
+This log is from a run with the `1.4` image; with `1.5` the last line names `1.5`.
+
 The **Stage 1b checkpoint** line is the meaningful one to watch for: everything up to that point is
 still fully recoverable, and it is what confirms the loader really is running before the
 irreversible step begins. After it, the device goes quiet for a few seconds — that is the flash, not
-a crash. Once it reboots, the startup log should report bootloader `0x2101` and firmware `1.4`.
+a crash. Once it reboots, the startup log should report bootloader `0x2101` and the firmware you
+configured.
 
 If anything goes wrong the log says which stage failed and whether it is recoverable, in plain
 terms, rather than leaving you to work it out. A stage 3 failure in particular is *not* serious: the

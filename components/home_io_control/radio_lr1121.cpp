@@ -347,9 +347,9 @@ void RadioLR1121::dump_debug() {
   ESP_LOGCONFIG(TAG, "    HW version: 0x%02X, FW version: %u.%u", version[0], version[2], version[3]);
   if (lr1121_firmware_is_outdated(version[2], version[3])) {
     ESP_LOGCONFIG(TAG,
-                  "    Newer firmware available (%u.%u), see "
-                  "https://github.com/Lora-net/radio_firmware_images/blob/master/lr1121/transceiver/README.md",
-                  LR1121_KNOWN_LATEST_FW_MAJOR, LR1121_KNOWN_LATEST_FW_MINOR);
+                  "    Newer firmware available (%u.%u, %s), see "
+                  "https://laberning.github.io/home_io_control/lr1121_firmware.html",
+                  LR1121_KNOWN_LATEST_FW_MAJOR, LR1121_KNOWN_LATEST_FW_MINOR, LR1121_KNOWN_LATEST_FW_KIND);
   }
   ESP_LOGCONFIG(TAG, "    BUSY=%d IRQ=%d", this->busy_pin_->digital_read(), this->irq_pin_->digital_read());
   ESP_LOGCONFIG(TAG, "    BUSY wait overruns (task preempted, chip ready): %" PRIu32, this->get_busy_overruns_());

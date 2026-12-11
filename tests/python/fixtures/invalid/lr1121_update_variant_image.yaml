@@ -1,0 +1,10 @@
+# expect-error: names a variant image
+# covers: lr1121_update_codegen.validate_lr1121_firmware_source
+# The chip reports 0xA30101 as 0x0101, which needs the other bootloader, so the pairing cannot be checked.
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/t3s3.yaml
+
+home_io_control:
+  lr1121_firmware_update:
+    source: github://Lora-net/radio_firmware_images/lr1121/transceiver/lr1121_transceiver_A30101.bin

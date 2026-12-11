@@ -153,19 +153,24 @@ bool lr1121_chip_was_reset(uint8_t stat2);
 /// is a point-in-time snapshot that will go stale as Semtech ships new firmware, and needs a
 /// manual refresh here when it does.
 ///
-/// Last checked 2026-08-05: latest is 0x0104 (2026-04-01), which per that changelog fixes
-/// CVE-2025-14857/-14858/-14859 (see https://www.semtech.com/company/security/security-bulletins)
-/// on top of earlier feature/bugfix releases — not just a cosmetic version bump.
+/// Last checked 2026-12-11: latest is 0x0105 (2026-10-12), a security release that per that
+/// changelog fixes CVE-2026-6232 (advisory SEM-PSA-2026-002, see
+/// https://www.semtech.com/company/security/security-bulletins). The README next to the images
+/// lists every older version, 0x0104 included, as deprecated.
 ///
 /// Reachability caveat: this project's `lr1121_firmware_update:` feature (docs/lr1121-firmware.md)
-/// can flash any published image, but 0x0104 requires bootloader 0x2101. Reaching it from the
-/// common 0x2100 bootloader needs the separate, opt-in bootloader rewrite (ADR 0021) — an
+/// can flash any published image, but 0x0104 and 0x0105 require bootloader 0x2101. Reaching them
+/// from the common 0x2100 bootloader needs the separate, opt-in bootloader rewrite (ADR 0021) — an
 /// irreversible operation gated behind its own arming switch — so without that opted in, 0x0103
 /// is the practical ceiling. The "update available" line below can therefore point at a version
 /// that is not reachable on a given chip as currently configured; the flash feature's own
 /// boot-time bootloader-version report is what tells a user which case they are in.
 static constexpr uint8_t LR1121_KNOWN_LATEST_FW_MAJOR = 0x01;
-static constexpr uint8_t LR1121_KNOWN_LATEST_FW_MINOR = 0x04;
+static constexpr uint8_t LR1121_KNOWN_LATEST_FW_MINOR = 0x05;
+/// What kind of release LR1121_KNOWN_LATEST_FW_* is, as the boot log's "newer firmware available"
+/// line names it after the version. Describes that one release, so it is rewritten with every bump
+/// of the version above (from the changelog entry of the new image).
+static constexpr const char *LR1121_KNOWN_LATEST_FW_KIND = "a security release";
 
 /// Pure comparison against the known-latest constants above — no I/O, host-testable. Only ever
 /// flags a version as outdated when it is strictly older than what this file knows about;

@@ -44,6 +44,10 @@ _MD5_HEX_RE = re.compile(r"^[0-9a-f]{32}$")
 # Lora-net/radio_firmware_images/lr1121/transceiver uses.
 _VERSION_RE = re.compile(r"_(?P<major>[0-9a-f]{2})(?P<minor>[0-9a-f]{2})\.bin$", re.IGNORECASE)
 
+# `..._A30101.bin`: a version with a one-byte prefix, the name Semtech gives a variant of an older
+# release (0xA30101 is the factory image 0x0101 with security fixes). See validate_image_class().
+_PREFIXED_VERSION_RE = re.compile(r"_(?P<prefix>[0-9a-f]{2})(?P<version>[0-9a-f]{4})\.bin$", re.IGNORECASE)
+
 
 def parse_github_source(value):
     """Parse a `github://` shorthand into (owner, repo, path, ref).
@@ -85,7 +89,8 @@ def parse_md5_sidecar(text):
 def validate_image_class(path, *, expect_loader):
     """Reject a `source:` naming the wrong LR1121 image class, by filename.
 
-    A blocklist of two known-bad patterns, not an allowlist requiring e.g. "transceiver" in the
+    A blocklist of three known-bad patterns (a loader, a modem image, a variant image with a
+    prefixed version), not an allowlist requiring e.g. "transceiver" in the
     name -- an allowlist would break a user mirroring images under their own names. Semtech's own
     tool refuses a loader image as an ordinary firmware target outright. Without this guard, a
     loader/modem source would pass validation and be routed through the two-press UNKNOWN_TARGET
@@ -107,6 +112,19 @@ def validate_image_class(path, *, expect_loader):
         raise Lr1121FirmwareError(
             f"source {path!r} looks like a bootloader loader image (filename containing '_loader_'); loader images "
             "are only usable through the bootloader: sub-block, not as the ordinary transceiver source:"
+        )
+    prefixed = _PREFIXED_VERSION_RE.search(name)
+    if prefixed is not None:
+        # Semtech's update tool checks such an image by its last two bytes only, so after a flash it
+        # cannot be told from the release of that number, and it needs a different bootloader than
+        # that release (Semtech pairs 0xA30101 with 0x2101, 0x0101 with 0x2100). With
+        # `target_version:` set to what the chip reports, the bootloader check would pass on the
+        # wrong bootloader.
+        raise Lr1121FirmwareError(
+            f"source {path!r} names a variant image (version 0x{prefixed.group('prefix').upper()}"
+            f"{prefixed.group('version')}): the chip is expected to report it as 0x{prefixed.group('version')}, so this "
+            "component cannot check its bootloader requirement or confirm the flash. Use the current release "
+            "instead (lr1121_transceiver_0105.bin)"
         )
     if "_modem_" in name:
         raise Lr1121FirmwareError(
@@ -186,12 +204,13 @@ def resolve_target_version(source, target_version):
 # the outer target before to_code()'s network fetch happens. An advisory snapshot, not a
 # compatibility authority (same discipline as the C++ table): a target absent from it is
 # "unverified", never "incompatible" -- see classify_bootloader_upgrade_class(). Keep the two
-# tables in sync by hand when Semtech publishes a new pairing; last checked 2026-08-07.
+# tables in sync by hand when Semtech publishes a new pairing; last checked 2026-12-11.
 KNOWN_BOOTLOADER_REQUIREMENTS = {
     0x0101: 0x2100,
     0x0102: 0x2100,
     0x0103: 0x2100,
     0x0104: 0x2101,
+    0x0105: 0x2101,
 }
 LR1121_BOOTLOADER_2100 = 0x2100
 LR1121_BOOTLOADER_2101 = 0x2101

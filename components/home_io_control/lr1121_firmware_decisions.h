@@ -107,16 +107,19 @@ struct Lr1121BootloaderRequirement {
 
 /// Bootloader requirements we know about, copied from Semtech's published pairings
 /// (SWTL001/application/src/lr11xx_update_utils.c :: compatibility_matrix[]): 0x0101/0x0102/0x0103
-/// need bootloader 0x2100, 0x0104 needs 0x2101. This is an ADVISORY list of pairs we can warn
-/// about, not a compatibility authority — it is a point-in-time snapshot and a target absent from
-/// it is "unverified", never "incompatible". Extending this when Semtech publishes a new image is
-/// a one-line edit; it belongs next to LR1121_KNOWN_LATEST_FW_* (radio_lr1121.h) as the same kind
-/// of snapshot, with the same staleness discipline. Last checked 2026-08-05.
+/// need bootloader 0x2100, 0x0104 and 0x0105 need 0x2101. This is an ADVISORY list of pairs we can
+/// warn about, not a compatibility authority — it is a point-in-time snapshot and a target absent
+/// from it is "unverified", never "incompatible". Extending this when Semtech publishes a new image
+/// is a one-line edit; it belongs next to LR1121_KNOWN_LATEST_FW_* (radio_lr1121.h) as the same kind
+/// of snapshot, with the same staleness discipline. Last checked 2026-12-11.
+///
+/// Semtech's matrix has one more LR1121 row, the image 0xA30101 on bootloader 0x2101. It is not in
+/// this table and cannot be: Semtech's tool expects the chip to report it as 0x0101, so its 16-bit
+/// version is the factory image's, which needs the other bootloader. The build refuses that image by
+/// its file name (lr1121_firmware.py, validate_image_class()).
 inline constexpr Lr1121BootloaderRequirement LR1121_KNOWN_BOOTLOADER_REQUIREMENTS[] = {
-    {0x0101, LR1121_BOOTLOADER_2100},
-    {0x0102, LR1121_BOOTLOADER_2100},
-    {0x0103, LR1121_BOOTLOADER_2100},
-    {0x0104, LR1121_BOOTLOADER_2101},
+    {0x0101, LR1121_BOOTLOADER_2100}, {0x0102, LR1121_BOOTLOADER_2100}, {0x0103, LR1121_BOOTLOADER_2100},
+    {0x0104, LR1121_BOOTLOADER_2101}, {0x0105, LR1121_BOOTLOADER_2101},
 };
 
 /// @brief Whether a target firmware version is known to work with a given bootloader version.

@@ -78,6 +78,7 @@ def test_parse_md5_sidecar_rejects_wrong_length_hash() -> None:
 def test_parse_version_from_filename() -> None:
     assert fw.parse_version_from_filename("lr1121/transceiver/lr1121_transceiver_0104.bin") == 0x0104
     assert fw.parse_version_from_filename("lr1121/transceiver/lr1121_transceiver_0101.bin") == 0x0101
+    assert fw.parse_version_from_filename("lr1121/transceiver/lr1121_transceiver_0105.bin") == 0x0105
 
 
 def test_parse_version_from_filename_unparseable_returns_none() -> None:
@@ -144,6 +145,18 @@ def test_validate_image_class_rejects_modem_as_transceiver_source() -> None:
         pass
 
 
+def test_validate_image_class_rejects_a_variant_image_with_a_prefixed_version() -> None:
+    # 0xA30101 reports itself as 0x0101 but needs the other bootloader, so the build refuses it.
+    try:
+        fw.validate_image_class("lr1121/transceiver/lr1121_transceiver_A30101.bin", expect_loader=False)
+        raise AssertionError("expected Lr1121FirmwareError for a variant image")
+    except fw.Lr1121FirmwareError as err:
+        assert "0xA30101" in str(err) and "0x0101" in str(err) and "0105" in str(err), str(err)
+    # A four-digit version and a renamed mirror stay accepted.
+    fw.validate_image_class("lr1121/transceiver/lr1121_transceiver_0105.bin", expect_loader=False)
+    fw.validate_image_class("mirror/my_renamed_image.bin", expect_loader=False)
+
+
 def test_validate_image_class_requires_loader_for_bootloader_slot() -> None:
     fw.validate_image_class("lr1121/loader/lr1121_loader_2100.bin", expect_loader=True)
     try:
@@ -172,6 +185,7 @@ def test_resolve_target_version_unparseable_filename_is_unknown() -> None:
 
 def test_classify_bootloader_upgrade_class_c3_known_target_needing_new_bootloader_accepts() -> None:
     assert fw.classify_bootloader_upgrade_class(0x0104) == "accept"
+    assert fw.classify_bootloader_upgrade_class(0x0105) == "accept"
 
 
 def test_classify_bootloader_upgrade_class_c4_known_target_needing_old_bootloader_is_hard_error() -> None:
@@ -406,6 +420,7 @@ TESTS = [
     test_validate_image_class_accepts_ordinary_transceiver_source,
     test_validate_image_class_rejects_loader_as_transceiver_source,
     test_validate_image_class_rejects_modem_as_transceiver_source,
+    test_validate_image_class_rejects_a_variant_image_with_a_prefixed_version,
     test_validate_image_class_requires_loader_for_bootloader_slot,
     test_resolve_target_version_from_filename,
     test_resolve_target_version_override_wins_over_filename,

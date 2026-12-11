@@ -41,11 +41,20 @@ TEST(Lr1121FlashDecision, KnownCompatiblePairOnNewerBootloaderProceeds) {
 
 TEST(Lr1121FlashDecision, FutureFirmwareUnknownToTableNeedsConfirmationNotRejection) {
   // Regression guard for the "don't rot when new firmware ships" rule: a
-  // hypothetical 0x0105 that this build has never heard of must NOT be treated as incompatible.
-  EXPECT_EQ(lr1121_flash_decision(LR1121, BL_OK, LR1121_BOOTLOADER_2100, 0x0101, 0x0105, false),
+  // hypothetical 0x0106 that this build has never heard of must NOT be treated as incompatible.
+  EXPECT_EQ(lr1121_flash_decision(LR1121, BL_OK, LR1121_BOOTLOADER_2100, 0x0101, 0x0106, false),
             FlashDecision::NEEDS_CONFIRMATION);
   // A second press within the confirmation window proceeds anyway.
-  EXPECT_EQ(lr1121_flash_decision(LR1121, BL_OK, LR1121_BOOTLOADER_2100, 0x0101, 0x0105, true), FlashDecision::PROCEED);
+  EXPECT_EQ(lr1121_flash_decision(LR1121, BL_OK, LR1121_BOOTLOADER_2100, 0x0101, 0x0106, true), FlashDecision::PROCEED);
+}
+
+TEST(Lr1121FlashDecision, TheSecurityReleaseNeedsTheNewBootloader) {
+  // 0x0105 is paired with bootloader 0x2101 like 0x0104: refused on 0x2100, flashed on 0x2101, also
+  // from an installed 0x0104.
+  EXPECT_EQ(lr1121_flash_decision(LR1121, BL_OK, LR1121_BOOTLOADER_2100, 0x0103, 0x0105, false),
+            FlashDecision::REJECT_BOOTLOADER_TOO_OLD);
+  EXPECT_EQ(lr1121_flash_decision(LR1121, BL_OK, LR1121_BOOTLOADER_2101, 0x0104, 0x0105, false),
+            FlashDecision::PROCEED);
 }
 
 TEST(Lr1121FlashDecision, UnknownTargetVersionNeedsConfirmationAndSkipsNumericCompare) {
@@ -129,6 +138,8 @@ TEST(Lr1121BootloaderSupportsTarget, KnownPairsResolveCorrectly) {
   EXPECT_EQ(lr1121_bootloader_supports_target(0x0103, LR1121_BOOTLOADER_2100), BootloaderSupport::SUPPORTED);
   EXPECT_EQ(lr1121_bootloader_supports_target(0x0104, LR1121_BOOTLOADER_2100), BootloaderSupport::UNSUPPORTED);
   EXPECT_EQ(lr1121_bootloader_supports_target(0x0104, LR1121_BOOTLOADER_2101), BootloaderSupport::SUPPORTED);
+  EXPECT_EQ(lr1121_bootloader_supports_target(0x0105, LR1121_BOOTLOADER_2100), BootloaderSupport::UNSUPPORTED);
+  EXPECT_EQ(lr1121_bootloader_supports_target(0x0105, LR1121_BOOTLOADER_2101), BootloaderSupport::SUPPORTED);
   EXPECT_EQ(lr1121_bootloader_supports_target(0x0999, LR1121_BOOTLOADER_2100), BootloaderSupport::UNKNOWN_TARGET);
 }
 
@@ -164,6 +175,7 @@ TEST(Lr1121RequiredBootloaderFor, KnownTargetsResolveTheirRequirementUnknownTarg
   EXPECT_EQ(lr1121_required_bootloader_for(0x0101), LR1121_BOOTLOADER_2100);
   EXPECT_EQ(lr1121_required_bootloader_for(0x0103), LR1121_BOOTLOADER_2100);
   EXPECT_EQ(lr1121_required_bootloader_for(0x0104), LR1121_BOOTLOADER_2101);
+  EXPECT_EQ(lr1121_required_bootloader_for(0x0105), LR1121_BOOTLOADER_2101);
   EXPECT_EQ(lr1121_required_bootloader_for(0x0999), 0);
 }
 

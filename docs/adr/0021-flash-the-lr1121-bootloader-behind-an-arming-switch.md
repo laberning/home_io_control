@@ -120,6 +120,13 @@ running the loader — functional over SPI, useless as a radio. A modem image re
 a different route, since its filename yields no parseable version. That is a fix to already-shipped
 behaviour and ships on its own, ahead of this feature.
 
+A third image class is rejected the same way: a variant image whose file name carries a prefixed
+version, such as `lr1121_transceiver_A30101.bin`. Semtech's tool pairs `0xA30101` with bootloader
+`0x2101` and compares only the low 16 bits of the version after flashing, so it expects the chip to
+report `0x0101`, the factory release that needs `0x2100`. The compatibility table is keyed by that
+16-bit version and cannot hold both, so the build refuses the image instead of checking it against
+the wrong row.
+
 ## Consequences
 
 - **The security gap 0020 booked as its main cost is closed**, which is the entire motivation.

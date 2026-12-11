@@ -278,6 +278,14 @@ TEST(RadioLR1121, FirmwareSameMajorOlderMinorIsOutdated) {
   EXPECT_TRUE(lr1121_firmware_is_outdated(LR1121_KNOWN_LATEST_FW_MAJOR, LR1121_KNOWN_LATEST_FW_MINOR - 1));
 }
 
+TEST(RadioLR1121, EveryReleaseBeforeTheSecurityReleaseIsOutdated) {
+  // The boot log's "newer firmware available" line: 1.5 fixes CVE-2026-6232, so a chip on 1.4 (the
+  // latest before it) or on the factory 1.1 is told, and one on 1.5 is not.
+  EXPECT_TRUE(lr1121_firmware_is_outdated(0x01, 0x04));
+  EXPECT_TRUE(lr1121_firmware_is_outdated(0x01, 0x01));
+  EXPECT_FALSE(lr1121_firmware_is_outdated(0x01, 0x05));
+}
+
 TEST(RadioLR1121, FirmwareExactlyLatestIsNotOutdated) {
   EXPECT_FALSE(lr1121_firmware_is_outdated(LR1121_KNOWN_LATEST_FW_MAJOR, LR1121_KNOWN_LATEST_FW_MINOR));
 }

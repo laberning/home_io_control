@@ -124,7 +124,7 @@ def _validate_lr1121_bootloader_block(config):
             f"lr1121_firmware_update.bootloader: is configured, but source: targets firmware 0x{target_fw:04X}, "
             "which is known to require bootloader 0x2100 -- after the bootloader rewrite this image would be "
             "unflashable, so this configuration would arm a trap. Point source: at a firmware version requiring "
-            "bootloader 0x2101 (e.g. 0x0104), or remove the bootloader: block."
+            "bootloader 0x2101 (e.g. 0x0105), or remove the bootloader: block."
         )
     if upgrade_class == "unknown":
         _LOGGER.warning(
