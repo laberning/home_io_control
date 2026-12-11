@@ -304,119 +304,9 @@ bool IOHomeControlComponent::handle_error_response_(const std::string &device_id
   return false;
 }
 
-void IOHomeControlComponent::note_automatic_move_answer_(const std::string &device_id, const CommandAnswer &answer) {
-  if (const IoDevice *dev = this->get_device(device_id); dev != nullptr) {
-    // A read that said free is the latest word on the lock until a move is answered: a refusal for priority right
-    // after it is a contradiction, and the device is not asked again (ADR 0156).
-    const bool refused_for_priority =
-        answer.kind == CommandAnswer::Kind::REFUSED && is_priority_lock_result(answer.result_code);
-    if (answer.replied() || refused_for_priority) {
-      const bool read_said_free = this->automation_lock_read_said_free_.erase(device_id) > 0;
-      if (read_said_free && refused_for_priority) {
-        ESP_LOGW(detail::TAG,
-                 "Device %s refused an automatic move for its priority although its lock read said free; not reading "
-                 "its lock again until restart",
-                 device_id.c_str());
-        this->end_automation_lock_reads_(device_id);
-      }
-    }
-    this->set_automation_lock_(device_id, decisions::automation_lock_after(dev->automation_lock, answer));
-  }
-}
-
-void IOHomeControlComponent::set_automation_lock_(const std::string &device_id, AutomationLock lock) {
-  IoDevice *dev = this->registry_.get(device_id);
-  if (dev == nullptr || dev->automation_lock == lock)
-    return;
-  ESP_LOGI(detail::TAG, "Device %s: automation lock %s", device_id.c_str(),
-           lock == AutomationLock::LOCKED ? "on" : "off");
-  dev->automation_lock = lock;
-  this->automation_lock_read_said_free_.erase(device_id);
-  this->follow_automation_lock_schedule_(device_id, lock);
-  this->notify_device_update_(device_id);
-}
-
 void IOHomeControlComponent::queue_automation_lock_read_(const std::string &device_id) {
   if (this->get_device(device_id) != nullptr)
     this->op_queue_.enqueue_request_priority_lock(device_id);
-}
-
-void IOHomeControlComponent::read_priority_lock_(const std::string &device_id) {
-  IoDevice *dev = this->registry_.get(device_id);
-  if (dev == nullptr || !dev->automation_lock_read || !this->initialized_ ||
-      this->automation_lock_reads_ended_.contains(device_id))
-    return;
-  // A moving cover is left alone like every periodic poll; asking again soon is cheaper than a whole interval. Not an
-  // unanswered read.
-  if (!effective_is_stopped(*dev)) {
-    ESP_LOGD(detail::TAG, "Device %s: lock read deferred, device is moving", device_id.c_str());
-    this->automation_lock_read_policy_.defer(device_id, PERIODIC_POLL_MOVING_RETRY_MS, millis());
-    return;
-  }
-  IoFrame request;
-  if (!create_priority_level_request(request, this->node_id_, dev->node_id, dev->low_power, ACEI_LEVEL_AUTO_DEFAULT))
-    return;
-  IoFrame response;
-  const RequestResult result = this->exchange_and_record_(
-      device_id, request, response, {false, 0, PERIODIC_POLL_MAX_TRIES, /*error_reply_is_answer=*/true});
-  dev = this->registry_.get(device_id);
-  if (dev == nullptr)
-    return;
-  const bool replied = result == RequestResult::REPLY || result == RequestResult::ERROR_REPLY;
-  if (replied) {
-    // The device transmitted, whatever it said: stamp link health the way the status path does.
-    detail::update_link_health(*dev, this->radio_);
-    this->automation_lock_read_policy_.on_poll_succeeded(device_id);
-    this->automation_lock_read_answered_.insert(device_id);
-    this->notify_device_update_(device_id);
-  }
-  this->apply_priority_lock_answer_(device_id, decisions::priority_lock_answer(replied ? &response : nullptr));
-}
-
-void IOHomeControlComponent::apply_priority_lock_answer_(const std::string &device_id,
-                                                         decisions::PriorityLockAnswer answer) {
-  const IoDevice *dev = this->get_device(device_id);
-  if (dev == nullptr)
-    return;
-  PeriodicPollPolicy &schedule = this->automation_lock_read_policy_;
-  switch (answer) {
-    case decisions::PriorityLockAnswer::LOCKED:
-    case decisions::PriorityLockAnswer::FREE:
-      this->set_automation_lock_(device_id, decisions::automation_lock_after(dev->automation_lock, answer));
-      if (answer == decisions::PriorityLockAnswer::FREE) {
-        // After set_automation_lock_(), which forgets the mark on a change of the lock; a lock that was free already
-        // changes nothing there.
-        this->automation_lock_read_said_free_.insert(device_id);
-        schedule.stop(device_id);
-      }
-      break;
-    case decisions::PriorityLockAnswer::UNSUPPORTED:
-      ESP_LOGW(detail::TAG,
-               "Device %s does not answer the lock read; not asking again until restart. Its Automation Locked sensor "
-               "follows refused moves and heard A/M switch flips only",
-               device_id.c_str());
-      this->end_automation_lock_reads_(device_id);
-      break;
-    case decisions::PriorityLockAnswer::OTHER:
-      // An answer that says nothing about the lock: the state stays, and asking again soon would not change it. Only a
-      // locked cover stays on the hourly read; any other is asked again when its lock turns on.
-      if (dev->automation_lock != AutomationLock::LOCKED)
-        schedule.stop(device_id);
-      break;
-    case decisions::PriorityLockAnswer::NONE:
-      schedule.on_poll_unanswered(device_id, millis());
-      if (schedule.retry_armed(device_id)) {
-        ESP_LOGD(detail::TAG, "Device %s: lock read unanswered, asking again in %" PRIu32 " s", device_id.c_str(),
-                 PERIODIC_POLL_MISS_RETRY_MS / 1000);
-      } else if (!this->automation_lock_read_answered_.contains(device_id) &&
-                 schedule.get_failures(device_id) >= PERIODIC_POLL_FAILURES_BEFORE_UNKNOWN) {
-        // A cover that never answered is no use to ask hourly; one that did stays on the schedule while it is locked.
-        ESP_LOGI(detail::TAG, "Device %s never answered the lock read; not asking again until restart",
-                 device_id.c_str());
-        this->end_automation_lock_reads_(device_id);
-      }
-      break;
-  }
 }
 
 bool IOHomeControlComponent::request_device_status_(const std::string &device_id) {
@@ -753,7 +643,7 @@ void IOHomeControlComponent::process_pending_operation_() {
       this->readings_.read(operation.device_id, static_cast<DeviceReading>(operation.reading));
       break;
     case PendingOperationType::REQUEST_PRIORITY_LOCK:
-      this->read_priority_lock_(operation.device_id);
+      this->automation_lock_.read(operation.device_id);
       break;
     case PendingOperationType::DISCOVER_AND_PAIR:
       this->discover_and_pair_();

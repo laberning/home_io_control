@@ -64,7 +64,7 @@ class LockReadHub : public ::testing::Test {
   void queue_error(uint8_t code) { queue_answer(CMD_ERROR_RESP, {code}); }
 
   /// The read as the queue runs it, with an answer queued first (or none, for a silent cover).
-  void read() { comp.read_priority_lock_(DEVICE_ID); }
+  void read() { comp.automation_lock_.read(DEVICE_ID); }
 
   /// Move the manual clock to @p time_ms when it is still ahead.
   static void advance_to(uint32_t time_ms) {
@@ -128,7 +128,7 @@ TEST_F(LockReadHub, OnlyACoverThatDeclaresTheOptionIsEverAsked) {
   ASSERT_EQ(comp.op_queue_.size(), 1u);
   EXPECT_EQ(comp.op_queue_.front().device_id, DEVICE_ID) << "the cover without the option is not on the schedule";
 
-  comp.read_priority_lock_("ABC124");  // even a read asked for by hand is refused for it
+  comp.automation_lock_.read("ABC124");  // even a read asked for by hand is refused for it
   EXPECT_TRUE(radio.get_sent_data().empty());
 }
 
@@ -155,7 +155,7 @@ TEST_F(LockReadHub, TheReadAsksForLevelSevenAndWakesALowPowerCover) {
 
   radio.clear();
   add_cover("ABC124", /*opted_in=*/true, /*low_power=*/true);
-  comp.read_priority_lock_("ABC124");
+  comp.automation_lock_.read("ABC124");
   ASSERT_FALSE(radio.get_sent_data().empty());
   EXPECT_NE(radio.get_sent_data().front()[1] & CTRL1_LOW_POWER, 0) << "a low-power cover is woken for the read";
 }
@@ -248,7 +248,7 @@ TEST_F(LockReadHub, WhileLockedTheChainNeverEndsOnMisses) {
 
   EXPECT_EQ(device().automation_lock, AutomationLock::LOCKED) << "a miss keeps the state";
   EXPECT_EQ(schedule().get_interval(DEVICE_ID), AUTOMATION_LOCK_READ_INTERVAL_MS);
-  EXPECT_FALSE(comp.automation_lock_reads_ended_.contains(DEVICE_ID));
+  EXPECT_FALSE(comp.automation_lock_.reads_ended(DEVICE_ID));
 }
 
 TEST_F(LockReadHub, AnAutomaticMoveTheMotorTakesEndsTheHourlyRead) {
@@ -265,21 +265,21 @@ TEST_F(LockReadHub, AnAutomaticMoveTheMotorTakesEndsTheHourlyRead) {
 }
 
 TEST_F(LockReadHub, ALockThatTurnsOnOrOffByOtherMeansStartsAndEndsTheHourlyRead) {
-  comp.set_automation_lock_(DEVICE_ID, AutomationLock::FREE);  // a taken automatic move, or a heard flip to A
+  comp.automation_lock_.set_lock(DEVICE_ID, AutomationLock::FREE);  // a taken automatic move, or a heard flip to A
   EXPECT_EQ(schedule().get_interval(DEVICE_ID), 0u);
 
   const uint32_t before = esphome::millis();
-  comp.set_automation_lock_(DEVICE_ID, AutomationLock::LOCKED);  // a heard flip to M
+  comp.automation_lock_.set_lock(DEVICE_ID, AutomationLock::LOCKED);  // a heard flip to M
   EXPECT_EQ(schedule().get_interval(DEVICE_ID), AUTOMATION_LOCK_READ_INTERVAL_MS);
   EXPECT_GE(schedule().get_next_poll(DEVICE_ID), before + SHORTEST_HOUR_MS);
   EXPECT_LE(schedule().get_next_poll(DEVICE_ID), before + LONGEST_HOUR_MS);
 
-  comp.set_automation_lock_(DEVICE_ID, AutomationLock::FREE);
+  comp.automation_lock_.set_lock(DEVICE_ID, AutomationLock::FREE);
   EXPECT_EQ(schedule().get_interval(DEVICE_ID), 0u);
 }
 
 TEST_F(LockReadHub, ARefusedAutomaticMoveStartsTheHourlyReadAndTheReadKeepsItsRecordedRefusal) {
-  comp.set_automation_lock_(DEVICE_ID, AutomationLock::FREE);
+  comp.automation_lock_.set_lock(DEVICE_ID, AutomationLock::FREE);
   queue_error(RESULT_PRIORITY_LOCKED);
   EXPECT_FALSE(comp.actuators_.set_device_position_automatic(DEVICE_ID, 0).accepted());
   ASSERT_EQ(device().automation_lock, AutomationLock::LOCKED);
@@ -299,36 +299,39 @@ TEST_F(LockReadHub, ARefusedAutomaticMoveStartsTheHourlyReadAndTheReadKeepsItsRe
 // Answers that end the reads, keep the state or are not heard
 // ============================================================================
 
-TEST_F(LockReadHub, ANotSupportedAnswerEndsTheReadsWithOneWarningAndKeepsTheState) {
-  for (const uint8_t code : {RESULT_COMMAND_UNKNOWN, RESULT_PRIORITY_SERVICE_NOT_SUPPORTED}) {
-    SCOPED_TRACE(static_cast<int>(code));
-    comp.automation_lock_reads_ended_.clear();
-    schedule().set_interval(DEVICE_ID, AUTOMATION_LOCK_READ_INTERVAL_MS, esphome::millis(), 0);
-    device().automation_lock = AutomationLock::LOCKED;
-    const test::LogCapture log(/*with_text=*/true);
+/// One "not supported" answer of the cover ends its reads; a fresh hub for each code, since the end holds until reboot.
+class NotSupportedAnswer : public LockReadHub, public ::testing::WithParamInterface<uint8_t> {};
 
-    queue_error(code);
-    run_due_read();
+TEST_P(NotSupportedAnswer, EndsTheReadsWithOneWarningAndKeepsTheState) {
+  const uint8_t code = GetParam();
+  schedule().set_interval(DEVICE_ID, AUTOMATION_LOCK_READ_INTERVAL_MS, esphome::millis(), 0);
+  device().automation_lock = AutomationLock::LOCKED;
+  const test::LogCapture log(/*with_text=*/true);
 
-    EXPECT_EQ(warnings(log), 1u) << "one line, naming the cover";
-    EXPECT_TRUE(logged(log, "does not answer the lock read"));
-    EXPECT_EQ(device().automation_lock, AutomationLock::LOCKED);
-    EXPECT_EQ(schedule().get_interval(DEVICE_ID), 0u);
-    EXPECT_TRUE(comp.automation_lock_reads_ended_.contains(DEVICE_ID));
-    EXPECT_EQ(device().last_result_code, 0) << "no fault is recorded";
-  }
+  queue_error(code);
+  run_due_read();
+
+  EXPECT_EQ(warnings(log), 1u) << "one line, naming the cover";
+  EXPECT_TRUE(logged(log, "does not answer the lock read"));
+  EXPECT_EQ(device().automation_lock, AutomationLock::LOCKED);
+  EXPECT_EQ(schedule().get_interval(DEVICE_ID), 0u);
+  EXPECT_TRUE(comp.automation_lock_.reads_ended(DEVICE_ID));
+  EXPECT_EQ(device().last_result_code, 0) << "no fault is recorded";
 }
+
+INSTANTIATE_TEST_SUITE_P(Codes, NotSupportedAnswer,
+                         ::testing::Values(RESULT_COMMAND_UNKNOWN, RESULT_PRIORITY_SERVICE_NOT_SUPPORTED));
 
 TEST_F(LockReadHub, AfterTheReadsEndNothingTurnsThemBackOnUntilTheNextBoot) {
   queue_error(RESULT_COMMAND_UNKNOWN);
   run_due_read();
-  ASSERT_TRUE(comp.automation_lock_reads_ended_.contains(DEVICE_ID));
+  ASSERT_TRUE(comp.automation_lock_.reads_ended(DEVICE_ID));
   radio.clear();
 
-  comp.set_automation_lock_(DEVICE_ID, AutomationLock::LOCKED);
+  comp.automation_lock_.set_lock(DEVICE_ID, AutomationLock::LOCKED);
   esphome::test_clock::advance_ms(3 * 3600000);
   comp.loop();
-  comp.read_priority_lock_(DEVICE_ID);
+  comp.automation_lock_.read(DEVICE_ID);
 
   EXPECT_EQ(schedule().get_interval(DEVICE_ID), 0u);
   EXPECT_TRUE(comp.op_queue_.empty());
@@ -386,10 +389,10 @@ TEST_F(LockReadHub, AnErrorAnswerToTheBootReadIsNotAskedHourlyButALaterLockStart
   comp.loop();
   EXPECT_TRUE(comp.op_queue_.empty()) << "no read while the sensor has no state";
 
-  comp.set_automation_lock_(DEVICE_ID, AutomationLock::LOCKED);  // a refused automatic move or a heard flip to M
+  comp.automation_lock_.set_lock(DEVICE_ID, AutomationLock::LOCKED);  // a refused automatic move or a heard flip to M
 
   EXPECT_EQ(schedule().get_interval(DEVICE_ID), AUTOMATION_LOCK_READ_INTERVAL_MS);
-  EXPECT_FALSE(comp.automation_lock_reads_ended_.contains(DEVICE_ID));
+  EXPECT_FALSE(comp.automation_lock_.reads_ended(DEVICE_ID));
 }
 
 TEST_F(LockReadHub, SilenceKeepsTheStateAndIsAskedAgainAfterAMinute) {
@@ -409,37 +412,37 @@ TEST_F(LockReadHub, SilenceKeepsTheStateAndIsAskedAgainAfterAMinute) {
 TEST_F(LockReadHub, ACoverThatNeverAnswersIsGivenUpAfterThreeUnansweredReads) {
   for (int i = 0; i < PERIODIC_POLL_FAILURES_BEFORE_UNKNOWN - 1; ++i) {
     miss_read_and_retry();
-    EXPECT_FALSE(comp.automation_lock_reads_ended_.contains(DEVICE_ID)) << "miss " << i + 1;
+    EXPECT_FALSE(comp.automation_lock_.reads_ended(DEVICE_ID)) << "miss " << i + 1;
   }
   const test::LogCapture log(/*with_text=*/true);
 
   miss_read_and_retry();
 
-  EXPECT_TRUE(comp.automation_lock_reads_ended_.contains(DEVICE_ID));
+  EXPECT_TRUE(comp.automation_lock_.reads_ended(DEVICE_ID));
   EXPECT_EQ(schedule().get_interval(DEVICE_ID), 0u);
   EXPECT_EQ(lock_read_warnings(log), 0u) << "quiet";
   EXPECT_EQ(device().automation_lock, AutomationLock::UNKNOWN);
 }
 
 TEST_F(LockReadHub, ACoverThatOnlyHeardRefusalsLockedIsGivenUpToo) {
-  comp.set_automation_lock_(DEVICE_ID, AutomationLock::LOCKED);  // a heard flip started the hourly read
+  comp.automation_lock_.set_lock(DEVICE_ID, AutomationLock::LOCKED);  // a heard flip started the hourly read
 
   for (int i = 0; i < PERIODIC_POLL_FAILURES_BEFORE_UNKNOWN; ++i)
     miss_read_and_retry();
 
-  EXPECT_TRUE(comp.automation_lock_reads_ended_.contains(DEVICE_ID)) << "no answer ever came in this boot";
+  EXPECT_TRUE(comp.automation_lock_.reads_ended(DEVICE_ID)) << "no answer ever came in this boot";
   EXPECT_EQ(device().automation_lock, AutomationLock::LOCKED);
 }
 
 TEST_F(LockReadHub, AnyAnswerEarlierMeansTheCoverIsNotSilent) {
   queue_error(RESULT_BLOCKED);  // an answer that says nothing about the lock still proves the cover hears us
   run_due_read();
-  comp.set_automation_lock_(DEVICE_ID, AutomationLock::LOCKED);
+  comp.automation_lock_.set_lock(DEVICE_ID, AutomationLock::LOCKED);
 
   for (int i = 0; i < PERIODIC_POLL_FAILURES_BEFORE_UNKNOWN + 1; ++i)
     miss_read_and_retry();
 
-  EXPECT_FALSE(comp.automation_lock_reads_ended_.contains(DEVICE_ID));
+  EXPECT_FALSE(comp.automation_lock_.reads_ended(DEVICE_ID));
 }
 
 // ============================================================================
@@ -455,7 +458,7 @@ TEST_F(LockReadHub, ARefusedMoveRightAfterAFreeReadEndsTheReadsOnceAndTheRefusal
   EXPECT_FALSE(comp.actuators_.set_device_position_automatic(DEVICE_ID, 0).accepted());
 
   EXPECT_TRUE(logged(log, "lock read said free"));
-  EXPECT_TRUE(comp.automation_lock_reads_ended_.contains(DEVICE_ID));
+  EXPECT_TRUE(comp.automation_lock_.reads_ended(DEVICE_ID));
   EXPECT_EQ(schedule().get_interval(DEVICE_ID), 0u) << "no hourly read follows";
   EXPECT_EQ(device().automation_lock, AutomationLock::LOCKED) << "the refusal rules as before";
 
@@ -467,15 +470,15 @@ TEST_F(LockReadHub, ARefusedMoveRightAfterAFreeReadEndsTheReadsOnceAndTheRefusal
 
 TEST_F(LockReadHub, ARefusedMoveAfterAFlipOrATakenMoveIsNoContradiction) {
   boot_read_answered_with(CMD_ERROR_RESP, {RESULT_CODE_0_STATE_DONE});
-  comp.set_automation_lock_(DEVICE_ID, AutomationLock::LOCKED);  // a flip to M heard after the read
-  comp.set_automation_lock_(DEVICE_ID, AutomationLock::FREE);
+  comp.automation_lock_.set_lock(DEVICE_ID, AutomationLock::LOCKED);  // a flip to M heard after the read
+  comp.automation_lock_.set_lock(DEVICE_ID, AutomationLock::FREE);
   const test::LogCapture log(/*with_text=*/true);
 
   queue_error(RESULT_PRIORITY_LOCKED);
   EXPECT_FALSE(comp.actuators_.set_device_position_automatic(DEVICE_ID, 0).accepted());
 
   EXPECT_FALSE(logged(log, "lock read said free"));
-  EXPECT_FALSE(comp.automation_lock_reads_ended_.contains(DEVICE_ID));
+  EXPECT_FALSE(comp.automation_lock_.reads_ended(DEVICE_ID));
   EXPECT_EQ(schedule().get_interval(DEVICE_ID), AUTOMATION_LOCK_READ_INTERVAL_MS);
 }
 
@@ -487,7 +490,7 @@ TEST_F(LockReadHub, ARefusedMoveWithNoReadBeforeItIsNoContradiction) {
 
   EXPECT_FALSE(logged(log, "lock read said free"));
   EXPECT_EQ(device().automation_lock, AutomationLock::LOCKED);
-  EXPECT_FALSE(comp.automation_lock_reads_ended_.contains(DEVICE_ID));
+  EXPECT_FALSE(comp.automation_lock_.reads_ended(DEVICE_ID));
 }
 
 // ============================================================================

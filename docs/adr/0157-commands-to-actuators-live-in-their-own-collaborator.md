@@ -5,7 +5,7 @@
 **Status:** Accepted · **Recorded:** 2026-12
 
 Amends [ADR 0004](0004-hub-collaborator-decomposition.md) (the collaborator list gains
-`ActuatorController` and `DeviceReadingPoller`). [ADR 0083](0083-heating-and-hot-water-live-in-their-own-collaborator.md) stands:
+`ActuatorController`, `DeviceReadingPoller` and `AutomationLockTracker`). [ADR 0083](0083-heating-and-hot-water-live-in-their-own-collaborator.md) stands:
 a heater's EXECUTE still runs through the shared execute path, which now belongs to this collaborator.
 
 ## Context
@@ -42,6 +42,13 @@ operations file became the most-changed file of the component. A test of one com
    hands it the schedule, a call that runs the exchange with the shared bookkeeping, one that queues a status
    read and one that starts a transfer read. The hub keeps the loop that finds the due readings and their
    queue entry.
+6. **`AutomationLockTracker` owns the automation lock of covers.** The state of the Automation Locked sensor, the
+   priority-level read of [ADR 0156](0156-the-hub-asks-a-covers-motor-whether-automations-are-locked.md) and the
+   schedule of that read are a third collaborator in `automation_lock_tracker.*`, because three paths change the
+   state (the answer to a move at automation priority, a heard A/M switch and the read) and share the sets that say
+   which covers ended their reads. It holds no hub pointer: the hub hands it the registry, the schedule and one
+   exchange call. The answer to a move at automation priority reaches it through the actuator controller's injected
+   call, a heard switch through the hub's receive path.
 
 ## Consequences
 

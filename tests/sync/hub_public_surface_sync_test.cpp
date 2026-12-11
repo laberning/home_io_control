@@ -407,7 +407,7 @@ TEST(HubPublicSurfaceSync, TheDirectOperationsAreNotAmongThePublicMembers) {
   const std::set<std::string> in_header = public_member_names(read_file(HUB_HEADER), HUB_CLASS);
   for (const char *direct : {"actuators_", "request_device_status_", "readings_", "discover_and_pair_",
                              "pair_declared_device_", "pull_key_from_", "exchange_recorded_", "oneway_transmitter_",
-                             "send_heating_command", "read_heating_register", "read_priority_lock_"}) {
+                             "send_heating_command", "read_heating_register", "automation_lock_"}) {
     EXPECT_FALSE(in_header.contains(direct)) << "`" << direct << "` is public again";
   }
 }

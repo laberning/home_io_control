@@ -51,6 +51,11 @@ it. The request above is a read, and the schedule below asks an unlocked cover o
 - **A contradiction ends the reads.** If a read says free and the next automatic move is refused for its priority, the
   hub logs that once and stops asking that cover until the next boot. Refusals and flips then feed the sensor as in
   ADR 0140.
+- **`AutomationLockTracker` keeps the lock and the read.** It is the one place that sets the sensor's state and sends
+  this read, in `automation_lock_tracker.*`. Like the collaborators of
+  [ADR 0157](0157-commands-to-actuators-live-in-their-own-collaborator.md) it holds no hub pointer: the hub hands it the
+  device registry, the schedule of the reads and one call that runs the exchange with the shared bookkeeping, and keeps
+  the queue entry of a due read.
 - **The answers are not faults.** An error reply to this request does not become the device's last result and raises
   no Active Issue.
 

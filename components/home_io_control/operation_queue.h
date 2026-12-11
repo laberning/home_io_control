@@ -50,8 +50,8 @@ enum class PendingOperationType : uint8_t {
   REQUEST_NAME,             ///< ActuatorController::read_name() call (poll for stored device name).
   REQUEST_DEVICE_READING,   ///< DeviceReadingPoller::read() call (the scheduled read of one named reading: a data
                             ///< object, an event or a limitation).
-  REQUEST_PRIORITY_LOCK,    ///< read_priority_lock_() call (the priority-level read that tells whether automations are
-                            ///< locked, ADR 0156).
+  REQUEST_PRIORITY_LOCK,    ///< AutomationLockTracker::read() call (the priority-level read that tells whether
+                            ///< automations are locked, ADR 0156).
   DISCOVER_AND_PAIR,        ///< discover_and_pair_() call (starts 3-phase pairing flow).
 };
 

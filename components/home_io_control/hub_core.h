@@ -41,6 +41,7 @@
 #include "hub_exchange.h"
 #include "decisions_oneway.h"
 #include "decisions_attempts.h"
+#include "automation_lock_tracker.h"
 #include "decisions_automation_lock.h"
 #include "decisions_status.h"
 #include "hub_pairing.h"
@@ -146,6 +147,8 @@ class IOHomeControlComponent : public Component,
         actuators_(node_id_, &initialized_, registry_, poll_policy_, tuning_, this->make_actuator_controller_hub_()),
         readings_(node_id_, &initialized_, &radio_, registry_, device_reading_poll_policy_,
                   this->make_device_reading_poller_hub_()),
+        automation_lock_(node_id_, &initialized_, &radio_, registry_, automation_lock_read_policy_,
+                         this->make_automation_lock_tracker_hub_()),
         transfer_reader_(node_id_, TRANSFER_RECIPES, this->make_transfer_reader_hub_()),
         // Capturing `this` is safe here: the callback is only ever invoked from send_burst(),
         // long after construction. It injects the *ability* to transmit rather than a reference
@@ -1255,37 +1258,6 @@ class IOHomeControlComponent : public Component,
   /// @param device_id Cover whose lock is read.
   void queue_automation_lock_read_(const std::string &device_id);
 
-  /// The priority-level read (REQUEST_PRIORITY_LOCK): ask the cover for a lock at the level automatic moves use and
-  /// set the Automation Locked sensor from the answer (decisions::priority_lock_answer(), ADR 0156). A cover that is
-  /// not opted in, whose reads have ended or that is moving is not asked (a moving one is asked again soon, not
-  /// counted). An error answer to the request is no fault: it never reaches the device's last result.
-  /// @param device_id Cover whose lock is read.
-  void read_priority_lock_(const std::string &device_id);
-
-  /// Fold the end of a priority-level read into the sensor and the schedule: LOCKED and FREE set the lock (FREE also
-  /// takes the cover off the hourly schedule), UNSUPPORTED ends the reads with one warning, OTHER keeps the lock and
-  /// the hourly read of a locked cover and takes any other cover off the schedule until its lock turns on,
-  /// NONE asks once more after PERIODIC_POLL_MISS_RETRY_MS and ends the reads after
-  /// PERIODIC_POLL_FAILURES_BEFORE_UNKNOWN unanswered reads when no answer ever came in this boot.
-  /// @param device_id Cover that was asked.
-  /// @param answer What the answer said.
-  void apply_priority_lock_answer_(const std::string &device_id, decisions::PriorityLockAnswer answer);
-
-  /// Put a cover's lock reads on the schedule for boot: the first one at the polls' random first delay.
-  /// @param device_id Cover that declares `automation_lock: true`.
-  void begin_automation_lock_reads_(const std::string &device_id);
-
-  /// Keep the hourly schedule of a cover's lock reads in step with its Automation Locked sensor: a lock that turns on
-  /// starts the hourly read (one jittered hour from now), a lock that turns off removes it. Nothing happens for a cover
-  /// that is not opted in or whose reads have ended.
-  /// @param device_id Cover whose lock changed.
-  /// @param lock The new lock.
-  void follow_automation_lock_schedule_(const std::string &device_id, AutomationLock lock);
-
-  /// End a cover's lock reads until the next boot: off the schedule, and nothing puts them back.
-  /// @param device_id Cover whose reads end.
-  void end_automation_lock_reads_(const std::string &device_id);
-
   /// Log that @p device_id reported nothing for a refresh interval and queue its status read.
   void queue_status_refresh_(const std::string &device_id);
 
@@ -1367,18 +1339,6 @@ class IOHomeControlComponent : public Component,
                                    uint32_t retry_after_fail_ms = 0,
                                    const decisions::AttemptRequest &attempts = EXCHANGE_RETRY_COUNT);
 
-  /// Take in how a move at automation priority was answered (ActuatorControllerHub::automatic_move_answered): a refusal
-  /// for priority right after a read that said free ends the lock reads of the device (ADR 0156), and the answer sets
-  /// IoDevice::automation_lock (decisions::automation_lock_after()).
-  /// @param device_id Target device ID.
-  /// @param answer How the move ended.
-  void note_automatic_move_answer_(const std::string &device_id, const CommandAnswer &answer);
-  /// Set IoDevice::automation_lock and notify subscribers; nothing happens when it already has that value. A change
-  /// also forgets a priority-level read that said free and moves the cover's hourly read
-  /// (follow_automation_lock_schedule_()).
-  /// @param device_id Target device ID.
-  /// @param lock The new value.
-  void set_automation_lock_(const std::string &device_id, AutomationLock lock);
   /// Let the automation lock of the covers a heard A/M switch reaches (its `linked_remotes` covers) follow its flip
   /// (decisions::automation_lock_after()).
   /// @param info The decoded 1W frame.
@@ -1435,6 +1395,12 @@ class IOHomeControlComponent : public Component,
   /// lambda only captures `this`.
   /// @return The injected calls.
   DeviceReadingPollerHub make_device_reading_poller_hub_();
+  /// @brief Build the call the automation lock tracker reaches the hub through (ADR 0156).
+  ///
+  /// Lives on the hub for the same reasons as make_heater_controller_hub_(): the call needs the exchange bookkeeping,
+  /// which is not public. Called from the initializer list, so the lambda only captures `this`.
+  /// @return The injected call.
+  AutomationLockTrackerHub make_automation_lock_tracker_hub_();
   /// @brief Build the calls the management actions reach the hub through (ADR 0143).
   ///
   /// Lives on the hub for the same reasons as make_heater_controller_hub_(): the calls need the direct operations
@@ -1644,13 +1610,6 @@ class IOHomeControlComponent : public Component,
   /// Schedule of the scheduled readings, by DeviceReadingPoller::reading_key().
   PeriodicPollPolicy device_reading_poll_policy_;
   PeriodicPollPolicy automation_lock_read_policy_;  ///< Schedule of the priority-level reads, by device id.
-  /// Covers whose lock reads ended in this boot (not supported, silent, or contradicted by a refused move).
-  std::set<std::string> automation_lock_reads_ended_;
-  /// Covers that answered a lock read in this boot, with any frame: a cover that did is no silent one.
-  std::set<std::string> automation_lock_read_answered_;
-  /// Covers whose latest observation of the lock is a read that said free, until the next automatic move or a change
-  /// of the lock: a refusal for priority right after it contradicts the read.
-  std::set<std::string> automation_lock_read_said_free_;
   OperationQueue op_queue_;
   /// Per-attempt pairing telemetry. PairingEngine records into it and, during an attempt, attaches it
   /// to ExchangeEngine as its TransmitObserver.
@@ -1684,6 +1643,10 @@ class IOHomeControlComponent : public Component,
   /// registry_, radio_, initialized_, node_id_ and device_reading_poll_policy_, which it references, so member-init
   /// order matches the initializer list.
   DeviceReadingPoller readings_;
+  /// Owns the automation lock of covers, its priority-level read and the schedule of that read (ADR 0156). Declared
+  /// after registry_, radio_, initialized_, node_id_ and automation_lock_read_policy_, which it references, so
+  /// member-init order matches the initializer list.
+  AutomationLockTracker automation_lock_;
   /// The local time of the `time:` entry `time_id:` names; empty without one (set_time_source()). Read through
   /// HeaterControllerHub::wall_clock, only for a heater that asked for its clock.
   std::function<std::optional<HeaterClock>()> time_source_;

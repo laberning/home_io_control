@@ -37,8 +37,8 @@ class TestableHub : public IOHomeControlComponent {
   using IOHomeControlComponent::act_on_foreign_frame_;
   using IOHomeControlComponent::actuators_;
   using IOHomeControlComponent::authenticate_request_;
+  using IOHomeControlComponent::automation_lock_;
   using IOHomeControlComponent::automation_lock_read_policy_;
-  using IOHomeControlComponent::automation_lock_reads_ended_;
   using IOHomeControlComponent::background_radio_allowed_;
   using IOHomeControlComponent::begin_status_poll_tracking_;
   using IOHomeControlComponent::busy_;
@@ -81,7 +81,6 @@ class TestableHub : public IOHomeControlComponent {
   using IOHomeControlComponent::radio_;
   using IOHomeControlComponent::radio_failure_reason_;
   using IOHomeControlComponent::radio_state_dirty_;
-  using IOHomeControlComponent::read_priority_lock_;
   using IOHomeControlComponent::readings_;
   using IOHomeControlComponent::register_management_actions_;
   using IOHomeControlComponent::registry_;
@@ -90,7 +89,6 @@ class TestableHub : public IOHomeControlComponent {
   using IOHomeControlComponent::schedule_status_poll_;
   using IOHomeControlComponent::select_and_construct_radio_;
   using IOHomeControlComponent::send_and_receive_;
-  using IOHomeControlComponent::set_automation_lock_;
   using IOHomeControlComponent::settle_ended_status_tracking_;
   using IOHomeControlComponent::start_initialized_radio_;
   using IOHomeControlComponent::status_refresh_policy_;

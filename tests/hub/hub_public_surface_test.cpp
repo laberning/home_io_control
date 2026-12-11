@@ -26,12 +26,12 @@ namespace {
 class ExposingHub : public IOHomeControlComponent {
  public:
   using IOHomeControlComponent::actuators_;
+  using IOHomeControlComponent::automation_lock_;
   using IOHomeControlComponent::discover_and_pair_;
   using IOHomeControlComponent::exchange_recorded_;
   using IOHomeControlComponent::oneway_transmitter_;
   using IOHomeControlComponent::pair_declared_device_;
   using IOHomeControlComponent::pull_key_from_;
-  using IOHomeControlComponent::read_priority_lock_;
   using IOHomeControlComponent::readings_;
   using IOHomeControlComponent::request_device_status_;
 };
@@ -56,7 +56,7 @@ HUB_CALL_CONCEPT(CanSetLockState, h.actuators_.set_lock_state(id, flag));
 HUB_CALL_CONCEPT(CanRequestDeviceStatus, h.request_device_status_(id));
 HUB_CALL_CONCEPT(CanRequestDeviceReading, h.readings_.read(id, reading));
 HUB_CALL_CONCEPT(CanRequestDeviceName, h.actuators_.read_name(id));
-HUB_CALL_CONCEPT(CanReadPriorityLock, h.read_priority_lock_(id));
+HUB_CALL_CONCEPT(CanReadPriorityLock, h.automation_lock_.read(id));
 HUB_CALL_CONCEPT(CanDiscoverAndPair, h.discover_and_pair_());
 HUB_CALL_CONCEPT(CanPairDeclaredDevice, h.pair_declared_device_(id));
 HUB_CALL_CONCEPT(CanPullKeyFrom, h.pull_key_from_(controller));

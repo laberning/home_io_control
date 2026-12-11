@@ -592,7 +592,7 @@ ActuatorControllerHub IOHomeControlComponent::make_actuator_controller_hub_() {
     this->schedule_background_poll_backoff_(device_id, this->exchange_engine_.get_debug().saw_challenge);
   };
   hub.automatic_move_answered = [this](const std::string &device_id, const CommandAnswer &answer) {
-    this->note_automatic_move_answer_(device_id, answer);
+    this->automation_lock_.automatic_move_answered(device_id, answer);
   };
   return hub;
 }
@@ -608,6 +608,17 @@ DeviceReadingPollerHub IOHomeControlComponent::make_device_reading_poller_hub_()
   hub.queue_transfer_read = [this](const std::string &device_id, size_t recipe_index, uint16_t offset,
                                    TransferReadDone done) {
     this->transfer_reader_.read(device_id, recipe_index, offset, std::move(done));
+  };
+  return hub;
+}
+
+AutomationLockTrackerHub IOHomeControlComponent::make_automation_lock_tracker_hub_() {
+  AutomationLockTrackerHub hub;
+  // The read keeps the shared exchange bookkeeping but schedules no poll backoff and no warning for silence, and an
+  // error reply is its answer, not a fault (retry_after_fail_ms = 0, error_reply_is_answer).
+  hub.exchange = [this](const std::string &device_id, const IoFrame &request, IoFrame &response, uint8_t max_tries) {
+    return this->exchange_and_record_(device_id, request, response,
+                                      {false, 0, max_tries, /*error_reply_is_answer=*/true});
   };
   return hub;
 }
@@ -757,7 +768,7 @@ void IOHomeControlComponent::add_device(const std::string &device_id) { this->re
 void IOHomeControlComponent::add_device(const std::string &device_id, const DeviceConfig &cfg) {
   this->registry_.add(device_id, cfg);
   if (cfg.automation_lock_read)
-    this->begin_automation_lock_reads_(device_id);
+    this->automation_lock_.begin_reads(device_id);
 }
 
 IoDevice *IOHomeControlComponent::get_device(const std::string &device_id) { return this->registry_.get(device_id); }
@@ -993,35 +1004,6 @@ void IOHomeControlComponent::queue_status_refresh_(const std::string &device_id)
   ESP_LOGD(TAG, "Device %s: no status reported for a refresh interval (%" PRIu32 " s): reading it", device_id.c_str(),
            this->status_refresh_policy_.get_interval(device_id) / 1000);
   this->queue_request_device_status(device_id);
-}
-
-void IOHomeControlComponent::begin_automation_lock_reads_(const std::string &device_id) {
-  const IoDevice *dev = this->get_device(device_id);
-  if (dev == nullptr || !dev->automation_lock_read || this->automation_lock_reads_ended_.contains(device_id) ||
-      this->automation_lock_read_policy_.get_interval(device_id) != 0)
-    return;
-  this->automation_lock_read_policy_.set_interval(device_id, AUTOMATION_LOCK_READ_INTERVAL_MS, millis(),
-                                                  poll_jitter_random());
-}
-
-void IOHomeControlComponent::follow_automation_lock_schedule_(const std::string &device_id, AutomationLock lock) {
-  const IoDevice *dev = this->get_device(device_id);
-  if (dev == nullptr || !dev->automation_lock_read || this->automation_lock_reads_ended_.contains(device_id))
-    return;
-  PeriodicPollPolicy &schedule = this->automation_lock_read_policy_;
-  if (lock == AutomationLock::FREE) {
-    schedule.stop(device_id);
-  } else if (lock == AutomationLock::LOCKED) {
-    // The boot read that is still waiting gives way to the hourly one: the lock is known now.
-    if (schedule.get_interval(device_id) == 0)
-      schedule.set_interval(device_id, AUTOMATION_LOCK_READ_INTERVAL_MS, millis(), poll_jitter_random());
-    schedule.restart_interval(device_id, millis(), poll_jitter_random());
-  }
-}
-
-void IOHomeControlComponent::end_automation_lock_reads_(const std::string &device_id) {
-  this->automation_lock_reads_ended_.insert(device_id);
-  this->automation_lock_read_policy_.stop(device_id);
 }
 
 void IOHomeControlComponent::queue_due_periodic_polls_() {

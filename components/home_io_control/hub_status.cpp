@@ -654,7 +654,8 @@ void IOHomeControlComponent::apply_mode_switch_(const OneWayFrameInfo &info, con
     const IoDevice *dev = this->registry_.get(device_id);
     if (dev == nullptr || !detail::known_device_matches_entity_class(*dev, DeviceCapabilityClass::COVER))
       continue;
-    this->set_automation_lock_(device_id, decisions::automation_lock_after(dev->automation_lock, info.mode_switch));
+    this->automation_lock_.set_lock(device_id,
+                                    decisions::automation_lock_after(dev->automation_lock, info.mode_switch));
   }
 }
 
