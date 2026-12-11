@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <optional>
 
 using namespace esphome::home_io_control;
 using test::make_rx_packet;
@@ -906,4 +907,84 @@ TEST(OnewayRx, ModeSwitch_FlipSetsTheLinkedCoversAutomationLockAtOnce) {
   to_auto.data[10] = 0x0B;  // The next press carries the next rolling sequence, or the duplicate filter drops it.
   comp.process_received_packet_(make_rx_packet(to_auto));
   EXPECT_EQ(comp.get_device("30E1F2")->automation_lock, AutomationLock::FREE);
+}
+
+// ============================================================================
+// Functional parameters of an EXECUTE and the slat tilt they carry
+// ============================================================================
+
+namespace {
+
+/// An EXECUTE of a remote with the parameter block `params` (originator and ACEI are fixed).
+OneWayFrameInfo decode_execute_params(const std::vector<uint8_t> &params) {
+  std::vector<uint8_t> block = {ORIGINATOR_USER_REMOTE, 0x43};
+  block.insert(block.end(), params.begin(), params.end());
+  return decode_1w_frame(test::make_oneway_signed_frame(REMOTE_ID, CMD_EXECUTE, block));
+}
+
+}  // namespace
+
+TEST(OnewayRxFunctionalParameters, AnAbsoluteTiltIsNamedWithItsPercent) {
+  const OneWayFrameInfo info = decode_execute_params({0x3C, 0x00, 0x20, 0x32, 0x00, 0x00});  // main 0x3C00, FP3 0x3200
+  EXPECT_STREQ(info.intent, "position 30% TILT 75%");
+  EXPECT_EQ(info.functional_parameter(3), std::optional<uint16_t>(0x3200));
+}
+
+TEST(OnewayRxFunctionalParameters, AWheelStepReplacesTheCurrentMainParameter) {
+  const OneWayFrameInfo info = decode_execute_params({0xD2, 0x00, 0x20, 0xCC, 0xA2, 0x00});
+  EXPECT_STREQ(info.intent, "TILT +7%");
+  EXPECT_EQ(info.main0, POS_STOP) << "the main bytes stay those of the frame";
+  EXPECT_TRUE(info.has_intent);
+}
+
+TEST(OnewayRxFunctionalParameters, AStepWithAnotherMainParameterKeepsItsText) {
+  const OneWayFrameInfo info = decode_execute_params({0xC8, 0x00, 0x20, 0xCD, 0x2E, 0x00});
+  EXPECT_STREQ(info.intent, "CLOSE TILT -7%");
+}
+
+TEST(OnewayRxFunctionalParameters, CurrentAndIgnoreInFp3LeaveTheMainIntent) {
+  EXPECT_STREQ(decode_execute_params({0xD2, 0x00, 0x20, 0xD2, 0x00, 0x00}).intent, "STOP");
+  EXPECT_STREQ(decode_execute_params({0xC8, 0x00, 0x20, 0xD4, 0x00, 0x00}).intent, "CLOSE");
+}
+
+TEST(OnewayRxFunctionalParameters, Fp1KeepsItsIntentAndIsReadByNumber) {
+  const OneWayFrameInfo info = decode_execute_params({0x00, 0x00, 0x80, 0x12, 0x34, 0x00});
+  EXPECT_STREQ(info.intent, "OPEN");
+  ASSERT_EQ(info.functional_parameter_count, 1);
+  EXPECT_EQ(info.functional_parameters[0].number, 1);
+  EXPECT_EQ(info.functional_parameters[0].value, 0x1234);
+  EXPECT_FALSE(info.functional_parameter(3).has_value());
+}
+
+TEST(OnewayRxFunctionalParameters, TwoParametersInOneFrameAreReadInOrder) {
+  const OneWayFrameInfo info = decode_execute_params({0xD2, 0x00, 0xA0, 0x11, 0x22, 0xCC, 0xA2, 0x00});
+  ASSERT_EQ(info.functional_parameter_count, 2);
+  EXPECT_EQ(info.functional_parameter(1), std::optional<uint16_t>(0x1122));
+  EXPECT_EQ(info.functional_parameter(3), std::optional<uint16_t>(0xCCA2));
+  EXPECT_STREQ(info.intent, "TILT +7%");
+}
+
+TEST(OnewayRxFunctionalParameters, AFrameWithoutParametersCarriesNone) {
+  const OneWayFrameInfo info = decode_execute_params({0xC8, 0x00, 0x00, 0x00});
+  EXPECT_EQ(info.functional_parameter_count, 0);
+  EXPECT_STREQ(info.intent, "CLOSE");
+}
+
+TEST(OnewayRxFunctionalParameters, NearMissesCarryNoParameter) {
+  // FPI1 announces FP3 but the value is missing: the frame is shorter than its bitmap says.
+  EXPECT_EQ(decode_execute_params({0xD2, 0x00, 0x20, 0x00}).functional_parameter_count, 0) << "no value";
+  // An FPI2 announcement or a byte more than the layout has: not a layout the decoder knows.
+  EXPECT_EQ(decode_execute_params({0xD2, 0x00, 0x20, 0xCC, 0xA2, 0x01}).functional_parameter_count, 0) << "FPI2";
+  EXPECT_EQ(decode_execute_params({0xD2, 0x00, 0x20, 0xCC, 0xA2, 0x00, 0x00}).functional_parameter_count, 0)
+      << "extra byte";
+  EXPECT_STREQ(decode_execute_params({0xD2, 0x00, 0x20, 0xCC, 0xA2, 0x00, 0x00}).intent, "STOP");
+  // A WRITE_PRIVATE frame of the same shape is no EXECUTE.
+  const OneWayFrameInfo write = decode_1w_frame(
+      test::make_oneway_signed_frame(REMOTE_ID, CMD_WRITE_PRIVATE, {0x01, 0x43, 0xD2, 0x00, 0x20, 0xCC, 0xA2, 0x00}));
+  EXPECT_EQ(write.functional_parameter_count, 0);
+}
+
+TEST(OnewayRxFunctionalParameters, ValuesOutsideTheTwoAccessMethodsAreNoTilt) {
+  EXPECT_STREQ(decode_execute_params({0xD2, 0x00, 0x20, 0xD0, 0xD1, 0x00}).intent, "STOP");
+  EXPECT_STREQ(decode_execute_params({0xD2, 0x00, 0x20, 0xC8, 0x01, 0x00}).intent, "STOP");
 }

@@ -16,6 +16,7 @@
 #include "test_helpers.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -111,4 +112,53 @@ TEST(CorpusOneWayPress, NoCapturedFrameIsLeftWithoutARead) {
     }
   }
   EXPECT_GT(oneway_frames, 0u) << "the guard must see one-way captures";
+}
+
+// The wheel of a Situo Variation on a venetian blind (the capture's frames: UP, STOP, DOWN and four wheel steps).
+TEST(CorpusOneWayPress, TheWheelStepsOfAVenetianBlindAreNamedAsTiltOnTheUserScale) {
+  const ReplayResult result = replay_presses("somfy_situo_5_variation_oneway_venetian_blind_wheel_sx1262");
+
+  EXPECT_EQ(result.command_sequences, (std::vector<uint16_t>{0x3AA1, 0x3AA4, 0x3AA7, 0x3AAE, 0x3AB0, 0x3AB4, 0x3AB6}));
+  EXPECT_EQ(result.command_intents,
+            (std::vector<std::string>{"OPEN", "STOP", "CLOSE", "TILT +7%", "TILT +28%", "TILT -7%", "TILT -56%"}));
+}
+
+TEST(CorpusOneWayPress, TheFourWheelStepsAreFourPressesInsideTheFilterWindow) {
+  // The steps carry the same main bytes, so only the sequence tells them apart; no dedup rule knows tilt.
+  constexpr uint32_t FRAME_SPACING_MS = 50;
+  const ReplayResult result =
+      replay_presses("somfy_situo_5_variation_oneway_venetian_blind_wheel_sx1262", FRAME_SPACING_MS);
+
+  EXPECT_EQ(result.command_presses, 7);
+  EXPECT_EQ(result.command_intents.size(), 7u);
+}
+
+TEST(CorpusOneWayPress, TheWheelStepOfAnotherRemoteReadsTheSame) {
+  // The frame of a remote paired to a J406 blind (a statuspoll capture: its first frame): FP3 = 0xCC98, minus 8.0.
+  const auto *capture = corpus_test::capture_by_id("tilt_cover_statuspoll_linked_remote_triggers");
+  ASSERT_NE(capture, nullptr);
+  const OneWayFrameInfo info = decode_1w_frame(corpus_test::parse_capture_frame(capture->frames[0]));
+
+  EXPECT_STREQ(info.intent, "TILT +8%");
+  EXPECT_EQ(info.functional_parameter(3), std::optional<uint16_t>(0xCC98));
+  const auto tilt = decisions::oneway_tilt_intent_from_frame(info);
+  ASSERT_TRUE(tilt.has_value());
+  EXPECT_EQ(tilt->kind, decisions::OneWayTiltIntent::Kind::STEP);
+  EXPECT_FLOAT_EQ(tilt->percent, 8.0F);
+}
+
+TEST(CorpusOneWayPress, EveryCapturedFrameOfALightKeepsItsIntent) {
+  // FP1 frames of a light: the parameter is read by number and the intent text stays that of the main bytes.
+  const auto *capture = corpus_test::capture_by_id("somfy_smoove_oneway_dim_close_extended_fp");
+  ASSERT_NE(capture, nullptr);
+  size_t with_fp1 = 0;
+  for (uint8_t i = 0; i < capture->frame_count; i++) {
+    const OneWayFrameInfo info = decode_1w_frame(corpus_test::parse_capture_frame(capture->frames[i]));
+    if (!info.functional_parameter(1).has_value())
+      continue;
+    ++with_fp1;
+    EXPECT_FALSE(info.functional_parameter(3).has_value());
+    EXPECT_EQ(std::string(info.intent).find("TILT"), std::string::npos) << info.intent;
+  }
+  EXPECT_GT(with_fp1, 0u) << "the capture carries FP1 frames";
 }

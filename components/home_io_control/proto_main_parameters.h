@@ -13,6 +13,7 @@
 #include "proto_sizes.h"
 
 #include <cstdint>
+#include <optional>
 
 namespace esphome {
 namespace home_io_control {
@@ -44,6 +45,61 @@ static constexpr uint16_t MAIN_PARAMETER_VENT = main_parameter_of(POS_FAVORITE, 
 static constexpr uint16_t MAIN_PARAMETER_PEDESTRIAN = main_parameter_of(POS_FAVORITE, POS_PEDESTRIAN_MODIFIER);
 static constexpr uint16_t MAIN_PARAMETER_PARTIAL = main_parameter_of(POS_FAVORITE, POS_PARTIAL_MODIFIER);
 /// @}
+
+// === Access methods of a 16-bit parameter ===
+
+/// How a 16-bit parameter value of a main or functional parameter is read: the access methods of the VELUX KLF 200
+/// API specification v3.18, Appendix 1, Table 275. Which parameter of which device takes which method is device
+/// knowledge. "Current" is MAIN_PARAMETER_STOP and "Ignore" is MAIN_PARAMETER_KEEP; the wire value is the same.
+/// @{
+/// Largest value of the Relative method: 0x0000 to 0xC800 is 100 percent down to 0 percent (the position scale).
+static constexpr uint16_t ACCESS_RELATIVE_MAX = STATUS_POS_MAX;
+/// Smallest value of the Percent+- method: -100.0 percent.
+static constexpr uint16_t ACCESS_PERCENT_MIN = 0xC900;
+/// Value of the Percent+- method that means 0 percent (a change of nothing).
+static constexpr uint16_t ACCESS_PERCENT_ZERO = 0xCCE8;
+/// Largest value of the Percent+- method: +100.0 percent.
+static constexpr uint16_t ACCESS_PERCENT_MAX = 0xD0D0;
+/// Units of the Percent+- method per percent: one unit is 0.1 percent.
+static constexpr int16_t ACCESS_PERCENT_UNITS_PER_PERCENT = 10;
+/// @}
+
+/// @brief A Percent+- value as tenths of a percent.
+/// @param value 16-bit parameter value.
+/// @return -1000 to +1000 (0.1 percent steps, as on the wire: 0xC900 is -1000) for 0xC900 to 0xD0D0; empty for
+///         every other value, the Current and Ignore values included.
+constexpr std::optional<int16_t> percent_step_tenths(uint16_t value) {
+  if (value < ACCESS_PERCENT_MIN || value > ACCESS_PERCENT_MAX)
+    return std::nullopt;
+  return static_cast<int16_t>(static_cast<int32_t>(value) - ACCESS_PERCENT_ZERO);
+}
+
+/// @brief A Relative value as a percent on the user scale, 100 = fully open, 0 = fully closed.
+/// @details The one decode of a tilt (slat orientation) value: a status reply's tilt and an EXECUTE's absolute tilt
+///          both read through it. The Relative method counts from the open end (0x0000) to the closed end (0xC800).
+/// @param value 16-bit parameter value.
+/// @return 0.0 to 100.0 for 0x0000 to 0xC800; empty for every other value.
+constexpr std::optional<float> tilt_percent_of(uint16_t value) {
+  if (value > ACCESS_RELATIVE_MAX)
+    return std::nullopt;
+  return 100.0F - (static_cast<float>(value) * 100.0F / static_cast<float>(ACCESS_RELATIVE_MAX));
+}
+
+/// @brief A Percent+- value as a change of a tilt, in tenths of a percent on the scale of tilt_percent_of().
+/// @details A Percent+- value adds percentage points to the Relative value, which counts toward the closed end, so
+///          a change toward open is a value below ACCESS_PERCENT_ZERO: 0xCCA2 (-7.0 on the wire) is +70 here. The one
+///          place this sign flip is written; the intent text and the tilt intent of a one-way frame both read it.
+/// \todo The direction rests on the open end of the Relative scale (as tilt_percent_of() reads a status reply) and
+///       on the labels of the reporter's capture (pull request #306); confirm on the blind that a wheel turn which
+///       opens the slats reads as a positive change.
+/// @param value 16-bit parameter value.
+/// @return -1000 to +1000, positive toward open; empty outside 0xC900 to 0xD0D0.
+constexpr std::optional<int16_t> tilt_step_tenths_of(uint16_t value) {
+  const std::optional<int16_t> wire = percent_step_tenths(value);
+  if (!wire.has_value())
+    return std::nullopt;
+  return static_cast<int16_t>(-*wire);
+}
 
 /// @brief The main parameter a named command sends.
 /// @details STOP and the named positions are the commands that are main-parameter values; FORCE_OPEN is built from a

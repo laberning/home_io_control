@@ -780,3 +780,73 @@ TEST(DecisionsOneWay, AnUnknownTypeOnEitherSideNeverMismatches) {
   dev.type = DeviceType::UNKNOWN;
   EXPECT_FALSE(decisions::frame_type_mismatches(info, dev));
 }
+
+// ============================================================================
+// The slat tilt a frame asks for, and what a cover makes of a frame that only carries one
+// ============================================================================
+
+namespace {
+
+/// A decoded frame with main byte @p main0 and one functional parameter @p number of value @p value.
+OneWayFrameInfo frame_with_parameter(uint8_t main0, uint8_t number, uint16_t value) {
+  OneWayFrameInfo info = frame_with_main(main0);
+  info.functional_parameters[0] = {.number = number, .value = value};
+  info.functional_parameter_count = 1;
+  return info;
+}
+
+}  // namespace
+
+TEST(DecisionsOneWayTilt, AnAbsoluteTiltIsASetOnTheUserScale) {
+  const auto tilt = decisions::oneway_tilt_intent_from_frame(frame_with_parameter(POS_STOP, 3, 0x3200));
+  ASSERT_TRUE(tilt.has_value());
+  EXPECT_EQ(tilt->kind, decisions::OneWayTiltIntent::Kind::SET);
+  EXPECT_FLOAT_EQ(tilt->percent, 75.0F);
+}
+
+TEST(DecisionsOneWayTilt, AStepIsAChangeTowardOpenWhenTheWireValueIsBelowZero) {
+  const auto open_step = decisions::oneway_tilt_intent_from_frame(frame_with_parameter(POS_STOP, 3, 0xCCA2));
+  ASSERT_TRUE(open_step.has_value());
+  EXPECT_EQ(open_step->kind, decisions::OneWayTiltIntent::Kind::STEP);
+  EXPECT_FLOAT_EQ(open_step->percent, 7.0F);
+  const auto close_step = decisions::oneway_tilt_intent_from_frame(frame_with_parameter(POS_STOP, 3, 0xCF18));
+  ASSERT_TRUE(close_step.has_value());
+  EXPECT_FLOAT_EQ(close_step->percent, -56.0F);
+}
+
+TEST(DecisionsOneWayTilt, CurrentIgnoreOtherParametersAndSilentFramesAskForNoTilt) {
+  EXPECT_FALSE(decisions::oneway_tilt_intent_from_frame(frame_with_parameter(POS_STOP, 3, MAIN_PARAMETER_STOP)));
+  EXPECT_FALSE(decisions::oneway_tilt_intent_from_frame(frame_with_parameter(POS_STOP, 3, MAIN_PARAMETER_KEEP)));
+  EXPECT_FALSE(decisions::oneway_tilt_intent_from_frame(frame_with_parameter(POS_STOP, 3, 0xD0D1)));
+  EXPECT_FALSE(decisions::oneway_tilt_intent_from_frame(frame_with_parameter(POS_STOP, 1, 0xCCA2)))
+      << "FP1 is no slat orientation";
+  EXPECT_FALSE(decisions::oneway_tilt_intent_from_frame(frame_with_main(POS_STOP)));
+  OneWayFrameInfo silent = frame_with_parameter(POS_STOP, 3, 0xCCA2);
+  silent.has_intent = false;
+  EXPECT_FALSE(decisions::oneway_tilt_intent_from_frame(silent));
+}
+
+TEST(DecisionsOneWayTilt, ACoverWithoutTravelTimesShowsNothingForAWheelStepButStillAStop) {
+  EXPECT_FALSE(decisions::oneway_cover_intent_from_frame(frame_with_parameter(POS_STOP, 3, 0xCCA2), false).has_value())
+      << "closed stays closed";
+  EXPECT_FALSE(decisions::oneway_cover_intent_from_frame(frame_with_parameter(POS_STOP, 3, 0xCCA2), true).has_value());
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_parameter(POS_STOP, 3, MAIN_PARAMETER_STOP), false),
+            decisions::OneWayCoverIntent::STOP)
+      << "the remote's STOP carries FP3 = current";
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(POS_STOP), false),
+            decisions::OneWayCoverIntent::STOP);
+}
+
+TEST(DecisionsOneWayTilt, ATimedCoverFreezesItsEstimateForAWheelStep) {
+  const auto step = decisions::oneway_cover_travel_intent_from_frame(frame_with_parameter(POS_STOP, 3, 0xCCA2), false);
+  ASSERT_TRUE(step.has_value());
+  EXPECT_EQ(step->kind, TravelIntent::Kind::STOP);
+}
+
+TEST(DecisionsOneWayTilt, AMoveWithATiltStillMovesTheCover) {
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_parameter(0xC8, 3, 0xCD2E), false),
+            decisions::OneWayCoverIntent::CLOSE);
+  const auto go = decisions::oneway_cover_travel_intent_from_frame(frame_with_parameter(0xC8, 3, 0xCD2E), false);
+  ASSERT_TRUE(go.has_value());
+  EXPECT_EQ(go->kind, TravelIntent::Kind::GO_TO);
+}

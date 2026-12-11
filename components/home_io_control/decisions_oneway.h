@@ -3,7 +3,7 @@
 /// @file decisions_oneway.h
 /// @brief Pure rules for one-way (1W) remote frames: burst de-duplication, background-poll deferral, the
 /// pairing-gesture shape, the state an assumed-state cover shows, the estimate of a one-way run, the command a
-/// slider value becomes and whether a typed frame is meant for another kind of device.
+/// slider value becomes, the slat tilt a frame asks for and whether a typed frame is meant for another kind of device.
 /// @ingroup hioc_hub
 ///
 /// Inline, stateless helpers, testable without radio hardware or timing.
@@ -15,6 +15,7 @@
 #include "oneway_controller.h"
 #include "oneway_sequence_store.h"
 #include "proto_frame.h"
+#include "proto_main_parameters.h"
 #include "proto_timing.h"
 
 #include <algorithm>
@@ -402,11 +403,54 @@ enum class OneWayCoverState : uint8_t {
   }
 }
 
+/// What a frame asks of the slats of a blind: a tilt to set or a step to turn them by. The slat orientation of a blind
+/// is read from the functional parameter ONEWAY_ORIENTATION_FP, which is that orientation for exterior venetian blinds
+/// and louvres; a caller that knows the receiver's kind says whether the parameter means a tilt there.
+struct OneWayTiltIntent {
+  /// Whether `percent` is an angle to set or a change to add.
+  enum class Kind : uint8_t {
+    SET,   ///< An absolute tilt: `percent` is 0 (closed) to 100 (open).
+    STEP,  ///< A relative turn: `percent` is the change in points, positive toward open.
+  };
+  Kind kind{Kind::SET};
+  float percent{0.0F};  ///< The tilt or the change, on the user scale (100 = open).
+};
+
+/// The tilt a decoded one-way frame asks for, or nothing when its orientation parameter is absent, "current", "ignore"
+/// or outside the two methods that carry a value (tilt_step_tenths_of(), tilt_percent_of()).
+///
+/// A wheel step of a Situo Variation remote is a STEP, signed toward open as tilt_step_tenths_of() reads it, so it
+/// names the same value as the intent text of decode_1w_frame().
+/// @param info The frame, from decode_1w_frame().
+/// @return The tilt intent, or an empty optional.
+[[nodiscard]] inline std::optional<OneWayTiltIntent> oneway_tilt_intent_from_frame(const OneWayFrameInfo &info) {
+  if (!info.has_intent)
+    return std::nullopt;
+  const std::optional<uint16_t> fp = info.functional_parameter(ONEWAY_ORIENTATION_FP);
+  if (!fp.has_value())
+    return std::nullopt;
+  if (const std::optional<float> absolute = tilt_percent_of(*fp); absolute.has_value()) {
+    return OneWayTiltIntent{.kind = OneWayTiltIntent::Kind::SET, .percent = *absolute};
+  }
+  if (const std::optional<int16_t> step = tilt_step_tenths_of(*fp); step.has_value()) {
+    return OneWayTiltIntent{.kind = OneWayTiltIntent::Kind::STEP,
+                            .percent = static_cast<float>(*step) / ACCESS_PERCENT_UNITS_PER_PERCENT};
+  }
+  return std::nullopt;
+}
+
+/// Whether a frame's main parameter is only the carrier of a tilt: "current position" with a tilt value behind it.
+/// Such a frame moves no travel and is not a stop, whatever its main byte says.
+[[nodiscard]] inline bool oneway_main_only_carries_tilt(const OneWayFrameInfo &info) {
+  return info.main0 == POS_STOP && oneway_tilt_intent_from_frame(info).has_value();
+}
+
 /// What a decoded one-way frame asks of a cover, or nothing when it says nothing a cover can show.
 ///
-/// A stop is a stop. A position is treated as its nearer end. A named position (favourite, ventilation, ...), an
-/// unknown value, the wire value that 50 % shares with the force-open alias (oneway_intent_to_target() resolves none)
-/// and a frame without a command change nothing.
+/// A stop is a stop, unless its main parameter only carries a tilt (a wheel step: oneway_main_only_carries_tilt()),
+/// which says nothing a cover can show. A position is treated as its nearer end. A named position (favourite,
+/// ventilation, ...), an unknown value, the wire value that 50 % shares with the force-open alias
+/// (oneway_intent_to_target() resolves none) and a frame without a command change nothing.
 ///
 /// The main byte is a wire value. An inverted identity's kind has wire 0 = closed, so its position is mirrored
 /// here; a stop needs no mirror.
@@ -415,7 +459,7 @@ enum class OneWayCoverState : uint8_t {
 /// @return The intent, or an empty optional when the frame changes nothing.
 [[nodiscard]] inline std::optional<OneWayCoverIntent> oneway_cover_intent_from_frame(const OneWayFrameInfo &info,
                                                                                      bool inverted) {
-  if (!info.has_intent)
+  if (!info.has_intent || oneway_main_only_carries_tilt(info))
     return std::nullopt;
   if (info.main0 == POS_STOP)
     return OneWayCoverIntent::STOP;
@@ -429,8 +473,9 @@ enum class OneWayCoverState : uint8_t {
 /// What a decoded one-way frame asks of a cover that knows its travel times: a stop, or a position to travel to.
 ///
 /// Same inputs and same "says nothing" cases as oneway_cover_intent_from_frame(), but a position keeps its percentage
-/// instead of snapping to the nearer end. The wire mirror of an inverted identity is undone first, so the level is
-/// the user's: 1.0 fully open, 0.0 fully closed (the ESPHome cover scale).
+/// instead of snapping to the nearer end. A frame whose main parameter only carries a tilt freezes the estimate, as a
+/// stop does: the blind stops to turn its slats. The wire mirror of an inverted identity is undone first, so the level
+/// is the user's: 1.0 fully open, 0.0 fully closed (the ESPHome cover scale).
 /// @param info     The frame, from decode_1w_frame(): the hub's own transmission or a remote's press.
 /// @param inverted Whether the identity's open/close are mirrored on the wire (effective_inverted()).
 /// @return The intent, or an empty optional when the frame changes nothing.

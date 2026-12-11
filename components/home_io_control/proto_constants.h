@@ -971,6 +971,33 @@ static constexpr uint8_t ONEWAY_SEQUENCE_SIZE = 2;
 /// Bytes that follow the parameter block of a signed 1W frame: the rolling sequence and the MAC.
 static constexpr uint8_t ONEWAY_TRAILER_SIZE = ONEWAY_SEQUENCE_SIZE + HMAC_SIZE;
 
+/// @name Parameter block of a 1W EXECUTE
+/// Layout `[originator][ACEI][main parameter, 2 bytes (EXECUTE_MAIN_BYTE_OFFSET)][FPI1][one 2-byte value per FPI1 bit,
+/// FP1 first][FPI2]`, followed by the rolling sequence and the MAC (ONEWAY_TRAILER_SIZE). The builder writes it and
+/// decode_1w_frame() reads it, so both name the bytes here. FPI2 is always 0x00 on air (no FP9-FP16).
+/// @{
+/// Parameter bytes of the form without functional-parameter values: originator, ACEI, main parameter (2), FPI1, FPI2.
+static constexpr uint8_t ONEWAY_EXECUTE_PARAMS_SIZE = 6;
+/// Size of one functional-parameter value on the wire.
+static constexpr uint8_t ONEWAY_EXECUTE_FP_VALUE_SIZE = 2;
+/// Parameter bytes when FP1 is present: the 6-byte form plus FP1's value, which sits between the FPI1 bitmap and FPI2
+/// (the layout of the light-class EXECUTEs in tests/corpus/captures/oneway/somfy_smoove_oneway_held_press_on_air.yaml).
+static constexpr uint8_t ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP1 =
+    ONEWAY_EXECUTE_PARAMS_SIZE + ONEWAY_EXECUTE_FP_VALUE_SIZE;
+/// Offsets: FPI1 follows the main parameter. FP1's two value bytes follow FPI1 and FPI2 comes last; without a value
+/// FPI2 follows FPI1 directly.
+static constexpr uint8_t ONEWAY_EXECUTE_FPI1_OFFSET = 4;
+static constexpr uint8_t ONEWAY_EXECUTE_FP1_OFFSET = ONEWAY_EXECUTE_FPI1_OFFSET + 1;
+static constexpr uint8_t ONEWAY_EXECUTE_FPI2_OFFSET_PLAIN = ONEWAY_EXECUTE_FPI1_OFFSET + 1;
+static constexpr uint8_t ONEWAY_EXECUTE_FPI2_OFFSET_WITH_FP1 = ONEWAY_EXECUTE_FP1_OFFSET + ONEWAY_EXECUTE_FP_VALUE_SIZE;
+/// FPI1 bit announcing FP1 (FPI1 bit 7 = FP1 ... bit 0 = FP8).
+static constexpr uint8_t ONEWAY_EXECUTE_FPI1_FP1 = 0x80;
+/// FPI1 / FPI2 of the frames without functional parameters: nothing announced.
+static constexpr uint8_t ONEWAY_EXECUTE_FPI_NONE = 0x00;
+/// Functional parameters one EXECUTE can carry: every bit of FPI1.
+static constexpr uint8_t ONEWAY_EXECUTE_FP_MAX = 8;
+/// @}
+
 /// Parameter block of a VELUX 3UR B01 UP press, sent as a 1W CMD_WRITE_PRIVATE to all devices where its DOWN
 /// and STOP are EXECUTE frames (tests/corpus/captures/oneway/velux_3ur_b01_oneway_up_write_private_sx1262.yaml).
 ///

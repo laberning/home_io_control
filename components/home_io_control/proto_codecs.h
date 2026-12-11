@@ -213,8 +213,29 @@ void decode_1w_main_intent(uint8_t main0, uint8_t main1, char *out, size_t out_s
 /// @return IO target position (0=open, 100=closed) if resolvable; empty otherwise.
 std::optional<float> oneway_intent_to_target(uint8_t main0, uint8_t main1);
 
+/// Functional parameter number a 1W frame carries the slat orientation of an exterior venetian blind in (VELUX KLF 200
+/// API v3.18, Appendix 2, Table 276). Only the intent text assumes it: FP3 means the travel speed of an interior
+/// venetian blind and other things for other kinds, and decode_1w_frame() keeps every parameter by its number.
+static constexpr uint8_t ONEWAY_ORIENTATION_FP = 3;
+
+/// @brief Write the intent text of a frame whose functional parameter ONEWAY_ORIENTATION_FP is read as a slat tilt.
+///
+/// A Relative value is an absolute tilt on the user scale (100 = open): `TILT 40%`. A Percent+- value is a step in
+/// the same scale: `TILT +7%` turns the slats 7 points toward open, `TILT -7%` toward closed (the wire value of a
+/// step is the other way round, see tilt_step_tenths_of()). A tenth shows only when it is not zero. The main
+/// parameter "current" (MAIN_PARAMETER_STOP), which a wheel step carries, gives way to the tilt text; any other main
+/// parameter keeps its text and the tilt follows it (`CLOSE TILT +7%`).
+/// @param main0 First main byte.
+/// @param main1 Second main byte.
+/// @param fp Value of the functional parameter.
+/// @param out Receives the text, ONEWAY_INTENT_BUFFER_SIZE bytes at most.
+/// @param out_size Size of `out`.
+/// @return true when `fp` is a tilt and `out` is written; false for the Current and Ignore values and for every value
+///         outside the two methods, which leave the intent of the main parameter alone.
+bool format_1w_tilt_intent(uint8_t main0, uint8_t main1, uint16_t fp, char *out, size_t out_size);
+
 /// @brief Buffer size for the decoded 1W main-intent string.
-static constexpr size_t ONEWAY_INTENT_BUFFER_SIZE = 24;
+static constexpr size_t ONEWAY_INTENT_BUFFER_SIZE = 32;
 
 /// @brief The auto/manual state an A/M wall switch reports when its slider is flipped.
 ///
@@ -236,6 +257,12 @@ const char *oneway_mode_switch_name(OneWayModeSwitch state);
 enum class OneWayReport : uint8_t {
   NONE,         ///< Not a known report.
   TEMPERATURE,  ///< A room-temperature report (layout at ONEWAY_TEMPERATURE_REPORT_FIXED in proto_constants.h).
+};
+
+/// @brief One functional parameter of a 1W EXECUTE, as the frame carries it.
+struct OneWayFunctionalParameter {
+  uint8_t number{0};  ///< Functional parameter number, 1-8 (FPI1 bit 7 = FP1 ... bit 0 = FP8).
+  uint16_t value{0};  ///< The 16-bit value, most significant byte first on the wire.
 };
 
 /// @brief Decoded representation of a 1W remote frame.
@@ -262,6 +289,20 @@ struct OneWayFrameInfo {
   OneWayModeSwitch mode_switch{OneWayModeSwitch::NONE};  ///< An A/M switch's reported state, NONE otherwise.
   uint8_t mode_switch_raw{0};                            ///< The raw state byte when mode_switch is not NONE.
   OneWayReport report{OneWayReport::NONE};               ///< A known report that moves nothing, NONE otherwise.
+  /// The functional parameters of an EXECUTE (see decode_1w_execute_fps() in the implementation), lowest number first.
+  OneWayFunctionalParameter functional_parameters[ONEWAY_EXECUTE_FP_MAX]{};
+  uint8_t functional_parameter_count{0};  ///< Entries of `functional_parameters` in use.
+
+  /// @brief The value of one functional parameter.
+  /// @param number Functional parameter number, 1-8.
+  /// @return Its value, or empty when the frame carries none by that number.
+  [[nodiscard]] std::optional<uint16_t> functional_parameter(uint8_t number) const {
+    for (uint8_t i = 0; i < functional_parameter_count; i++) {
+      if (functional_parameters[i].number == number)
+        return functional_parameters[i].value;
+    }
+    return std::nullopt;
+  }
 };
 
 /// @brief Decode a parsed 1W frame into a structured OneWayFrameInfo.
@@ -274,8 +315,10 @@ struct OneWayFrameInfo {
 /// OPEN with a rolling sequence, without originator and ACEI. A Situo Variation wheel step (an ACTIVATE_MODE of
 /// the ONEWAY_DIM_STEP_PARAM_LEN layout) keeps its originator and ACEI, names its direction and its detents in
 /// `intent` ("DIM UP 1"), carries the main bytes of a keep-position EXECUTE (POS_UNKNOWN) and yields its rolling
-/// sequence. A frame whose command, length and fixed bytes match a known report layout (OneWayReport) is marked in
-/// `report`; it never carries a decoded command.
+/// sequence. An EXECUTE whose parameter block is complete also yields its functional parameters by number (FP1 of a
+/// light's frames, FP3 of a blind's), and a wheel step's or an absolute tilt's FP3 changes the intent text
+/// (format_1w_tilt_intent()). A frame whose command, length and fixed bytes match a known report layout (OneWayReport)
+/// is marked in `report`; it never carries a decoded command.
 /// @param frame Parsed IoFrame with CTRL0_PROTOCOL_1W set.
 /// @return Populated OneWayFrameInfo.
 OneWayFrameInfo decode_1w_frame(const IoFrame &frame);

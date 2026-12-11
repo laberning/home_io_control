@@ -7,6 +7,7 @@
 #include "proto_crypto.h"
 #include "proto_device_kinds.h"
 #include "proto_frame.h"
+#include "proto_main_parameters.h"
 #include "proto_sizes.h"
 
 #include <algorithm>
@@ -409,6 +410,79 @@ static void read_1w_sequence(const IoFrame &frame, OneWayFrameInfo &info) {
   info.sequence = static_cast<uint16_t>((frame.data[at] << BITS_PER_BYTE) | frame.data[at + 1]);
 }
 
+/// @brief Read the functional parameters of an EXECUTE.
+///
+/// The parameter block is `[originator][ACEI][main (2)][FPI1][one 2-byte value per FPI1 bit, FP1 first][FPI2]` and
+/// the payload ends with the sequence and the MAC (ONEWAY_TRAILER_SIZE). Only a frame whose length fits that layout
+/// exactly and whose FPI2 is empty is read: a frame with extra bytes (the A/M switch report) or an FPI2 announcement
+/// has a layout this decoder does not know, and its parameters stay undecoded.
+static void decode_1w_execute_fps(const IoFrame &frame, OneWayFrameInfo &info) {
+  if (frame.cmd != CMD_EXECUTE || frame.data_len < ONEWAY_EXECUTE_PARAMS_SIZE + ONEWAY_TRAILER_SIZE)
+    return;
+  const uint8_t fpi1 = frame.data[ONEWAY_EXECUTE_FPI1_OFFSET];
+  uint8_t value_count = 0;
+  for (uint8_t fp = 1; fp <= ONEWAY_EXECUTE_FP_MAX; fp++)
+    value_count += (fpi1 & fp_bitmap_bit(fp)) != 0 ? 1 : 0;
+  const uint8_t fpi2_offset = ONEWAY_EXECUTE_FP1_OFFSET + (value_count * ONEWAY_EXECUTE_FP_VALUE_SIZE);
+  if (frame.data_len != fpi2_offset + 1 + ONEWAY_TRAILER_SIZE || frame.data[fpi2_offset] != ONEWAY_EXECUTE_FPI_NONE)
+    return;
+  uint8_t offset = ONEWAY_EXECUTE_FP1_OFFSET;
+  for (uint8_t fp = 1; fp <= ONEWAY_EXECUTE_FP_MAX; fp++) {
+    if ((fpi1 & fp_bitmap_bit(fp)) == 0)
+      continue;
+    info.functional_parameters[info.functional_parameter_count++] = {.number = fp,
+                                                                     .value = read_u16_be(&frame.data[offset])};
+    offset += ONEWAY_EXECUTE_FP_VALUE_SIZE;
+  }
+}
+
+/// @brief Write a percent given in tenths: whole percent, with one decimal only when not zero.
+/// @param tenths Tenths of a percent (negative allowed).
+/// @param with_sign Whether a positive value (and zero) carries a `+`.
+/// @param out Receives the text.
+/// @param out_size Size of `out`.
+static void format_tenths_percent(int tenths, bool with_sign, char *out, size_t out_size) {
+  const int magnitude = tenths < 0 ? -tenths : tenths;
+  const char *sign = with_sign ? "+" : "";
+  if (tenths < 0)
+    sign = "-";
+  if (magnitude % ACCESS_PERCENT_UNITS_PER_PERCENT == 0) {
+    snprintf(out, out_size, "%s%d%%", sign, magnitude / ACCESS_PERCENT_UNITS_PER_PERCENT);
+    return;
+  }
+  snprintf(out, out_size, "%s%d.%d%%", sign, magnitude / ACCESS_PERCENT_UNITS_PER_PERCENT,
+           magnitude % ACCESS_PERCENT_UNITS_PER_PERCENT);
+}
+
+bool format_1w_tilt_intent(uint8_t main0, uint8_t main1, uint16_t fp, char *out, size_t out_size) {
+  char tilt[ONEWAY_INTENT_BUFFER_SIZE];
+  if (const std::optional<float> absolute = tilt_percent_of(fp); absolute.has_value()) {
+    format_tenths_percent(static_cast<int>(std::lround(*absolute * ACCESS_PERCENT_UNITS_PER_PERCENT)), false, tilt,
+                          sizeof(tilt));
+  } else if (const std::optional<int16_t> step = tilt_step_tenths_of(fp); step.has_value()) {
+    format_tenths_percent(*step, true, tilt, sizeof(tilt));
+  } else {
+    return false;
+  }
+  if (main_parameter_of(main0, main1) == MAIN_PARAMETER_STOP) {
+    snprintf(out, out_size, "TILT %s", tilt);
+    return true;
+  }
+  char main_text[ONEWAY_INTENT_BUFFER_SIZE];
+  decode_1w_main_intent(main0, main1, main_text, sizeof(main_text));
+  snprintf(out, out_size, "%s TILT %s", main_text, tilt);
+  return true;
+}
+
+/// @brief Name the slat tilt a frame carries in its intent text.
+static void decode_1w_tilt_intent(OneWayFrameInfo &info) {
+  if (!info.has_intent)
+    return;
+  const std::optional<uint16_t> fp = info.functional_parameter(ONEWAY_ORIENTATION_FP);
+  if (fp.has_value())
+    format_1w_tilt_intent(info.main0, info.main1, *fp, info.intent, sizeof(info.intent));
+}
+
 /// @brief Read a VELUX remote's UP press (see ONEWAY_VELUX_PRIVATE_OPEN_PARAMS) out of a WRITE_PRIVATE frame.
 ///
 /// The exact parameter block and length must match; every other WRITE_PRIVATE frame stays undecoded. The frame
@@ -502,6 +576,9 @@ OneWayFrameInfo decode_1w_frame(const IoFrame &frame) {
   // sender, so the sequence is located from the end.
   if (frame.cmd == CMD_EXECUTE && frame.data_len >= ONEWAY_EXECUTE_MIN_DATA_LEN + ONEWAY_TRAILER_SIZE)
     read_1w_sequence(frame, info);
+
+  decode_1w_execute_fps(frame, info);
+  decode_1w_tilt_intent(info);
 
   decode_1w_dim_step(frame, info);
   decode_1w_mode_switch(frame, info);

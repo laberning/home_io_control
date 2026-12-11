@@ -129,7 +129,7 @@ hub's polls that followed a press (a device that does not answer is read once mo
 |-------|---------|
 | `1W remote XXXXXX` | The remote's 6-character node ID |
 | `dst-class=all` / `dst-class=vertical_exterior_awning` | The broadcast device-type class the frame is addressed to. Remotes often send the same press to a class and to `all`, so this does not tell you what the remote drives |
-| `EXECUTE(0x00) CLOSE` | The command: OPEN, CLOSE, STOP, FAVORITE, VENT, a numeric position, or a dim step such as `DIM UP 2` (see [Dim steps](#dim-steps)) |
+| `EXECUTE(0x00) CLOSE` | The command: OPEN, CLOSE, STOP, FAVORITE, VENT, a numeric position, a dim step such as `DIM UP 2` (see [Dim steps](#dim-steps)), or a slat tilt such as `TILT +7%` (see [Tilt steps](#tilt-steps)) |
 | `originator=user_remote` | Who triggered the command (user, wind sensor, rain sensor, timer, etc.). Missing when the frame carries no originator and no priority |
 | `priority=user_high` | The ACEI priority level of the command. Missing together with `originator` |
 | `(linked → 30E1F2)` | Shown when the remote is already configured — confirms the link is active |
@@ -179,7 +179,7 @@ The event is a Home Assistant event, so it needs `api:` and a connected client. 
 | `target_class` | Address classification: `unicast`, `broadcast_all`, `broadcast_type`, `discovery`, or `unknown_broadcast` |
 | `target_type` | The broadcast device-type class the sender addresses (e.g. `vertical_exterior_awning`, or `unknown` for an all-devices broadcast) |
 | `cmd` | The command name and hex code, e.g. `execute(0x00)` |
-| `intent` | The decoded command: `OPEN`, `CLOSE`, `STOP`, `FAVORITE`, `VENT`, a numeric position, or a dim step such as `DIM UP 2` (see [Dim steps](#dim-steps)) |
+| `intent` | The decoded command: `OPEN`, `CLOSE`, `STOP`, `FAVORITE`, `VENT`, a numeric position, a dim step such as `DIM UP 2` (see [Dim steps](#dim-steps)), or a slat tilt such as `TILT +7%` (see [Tilt steps](#tilt-steps)) |
 | `originator` | Who triggered the command (`user_remote`, `wind_sensor`, `rain_sensor`, `timer`, etc.). The key is missing when the frame carries none, as the UP press of a VELUX 3UR B01 does |
 | `acei_level` | The ACEI priority level of the command. Missing together with `originator` |
 | `linked` | `"true"` if this sender is also in some entity's `linked_remotes` list, `"false"` otherwise |
@@ -188,6 +188,14 @@ The event is a Home Assistant event, so it needs `api:` and a connected client. 
 ### Dim steps
 
 The wheel of a Somfy Situo 5 Variation A/M io Pure II sends one frame per turn, and the intent names the direction and the number of detents: `DIM UP 1` is one click up, `DIM DOWN 4` is four clicks down in one frame. On a Somfy LIGHT VAR io dimmer one detent changes the brightness by 5 %, so `DIM UP 4` raises it by 20 % (issue #304). The frame names no position, so a linked light keeps its shown level when the hub hears a step and shows the new level after the read that follows.
+
+### Tilt steps
+
+A remote that tilts the slats of a venetian blind sends the tilt in the frame's third functional parameter. The wheel of a Somfy Situo 5 Variation io sends one frame per turn with the main parameter "current position" and a step in that parameter, and the intent names the step on the scale Home Assistant uses, where 100 % is open: `TILT +7%` turns the slats 7 points toward open, `TILT -56%` 56 points toward closed. A tenth shows only when it is not zero. A frame that sets an absolute angle reads `TILT 40%`, and a frame that also moves the blind keeps its command in front (`CLOSE TILT -7%`). A STOP of the same remote carries "current" in that parameter and stays `STOP`.
+
+The text assumes a blind whose third parameter is the slat orientation, as for exterior venetian blinds; the same parameter means the travel speed on an interior venetian blind. The hub names the step but sends nothing and shows no tilt: a linked cover leaves its shown state as it is for a step (a closed cover stays closed, and a cover with travel times stops its estimate where it is, because the blind stops to turn the slats). A linked two-way device is read after the frame as after any other. Captures: `tests/corpus/captures/oneway/somfy_situo_5_variation_oneway_venetian_blind_wheel_sx1262.yaml` and, from another remote with a step of 8 points, `tests/corpus/captures/statuspoll/tilt_cover_statuspoll_linked_remote_triggers.yaml`.
+
+The direction of a step is not yet confirmed on a blind: it follows the two-way tilt scale and the labels of the captured wheel turns. If a turn that opens your slats reads `TILT -7%`, report it in an issue with the log line.
 
 ### Auto/manual switches
 
@@ -260,7 +268,7 @@ The automation gets these variables:
 |---|---|---|
 | `data` | map of text | Every field of the [event data](#event-data), under the same names |
 | `remote_id` | text | The sender's 6-character node ID |
-| `intent` | text | The decoded command: `OPEN`, `CLOSE`, `STOP`, `FAVORITE`, `VENT`, a numeric position, or a dim step such as `DIM UP 2` (see [Dim steps](#dim-steps)) |
+| `intent` | text | The decoded command: `OPEN`, `CLOSE`, `STOP`, `FAVORITE`, `VENT`, a numeric position, a dim step such as `DIM UP 2` (see [Dim steps](#dim-steps)), or a slat tilt such as `TILT +7%` (see [Tilt steps](#tilt-steps)) |
 
 ```yaml
 home_io_control:

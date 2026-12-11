@@ -19,6 +19,8 @@
 #include "esphome/core/application.h"
 #include "esphome/core/preferences.h"
 
+#include "corpus_generated.h"
+#include "corpus_test_helpers.h"
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
 #include "hub_rig.h"
@@ -37,6 +39,15 @@ constexpr const char *REMOTE = "9D6085";
 constexpr uint8_t OTHER_NODE[NODE_ID_SIZE] = {0xAA, 0xBB, 0xCC};
 constexpr uint8_t SENDER_KEY[AES_KEY_SIZE] = {0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22,
                                               0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22};
+
+/// The remote of the wheel capture (a Situo Variation) and its frames, in the capture's order.
+constexpr const char *WHEEL_REMOTE = "691392";
+constexpr const char *WHEEL_CAPTURE = "somfy_situo_5_variation_oneway_venetian_blind_wheel_sx1262";
+constexpr size_t WHEEL_UP = 0;
+constexpr size_t WHEEL_STOP = 1;
+constexpr size_t WHEEL_DOWN = 2;
+constexpr size_t WHEEL_FIRST_STEP = 3;
+constexpr size_t WHEEL_LAST_STEP = 6;
 
 constexpr uint32_t OPEN_MS = 20000;
 constexpr uint32_t CLOSE_MS = 10000;
@@ -113,6 +124,14 @@ class HubOneWayCover : public ::testing::Test {
     ASSERT_TRUE(create_1w_execute_position(frame, src, DeviceType::VERTICAL_EXTERIOR_AWNING, wire_percent, sequence,
                                            SENDER_KEY, ONEWAY_EXECUTE_ACEI, /*broadcast_all=*/false));
     hub.process_received_packet_(test::make_rx_packet(frame));
+  }
+
+  /// The hub hears frame @p index of the wheel capture, the way it came off the air.
+  void hear_wheel_capture(size_t index) {
+    const auto *capture = corpus_test::capture_by_id(WHEEL_CAPTURE);
+    ASSERT_NE(capture, nullptr);
+    ASSERT_LT(index, capture->frame_count);
+    hub.process_received_packet_(test::make_rx_packet(corpus_test::parse_capture_frame(capture->frames[index])));
   }
 
   void press(CoverCall call) {
@@ -226,6 +245,41 @@ TEST_F(HubOneWayCover, ATimedCoverEstimatesItsPositionFromItsOwnCommandAndAFollo
   esphome::test_clock::advance_ms(2000);
   cover.loop();
   EXPECT_FLOAT_EQ(cover.position, 0.7F);
+}
+
+// === A wheel turn on a remote that follows a blind ===
+
+TEST_F(HubOneWayCover, AWheelStepOfAFollowedRemoteLeavesAClosedCoverClosedAndTheRemotesStopOpensIt) {
+  cover.add_follow(WHEEL_REMOTE);
+  start(DeviceType::EXTERIOR_VENETIAN_BLIND);
+
+  hear_wheel_capture(WHEEL_UP);
+  EXPECT_EQ(cover.position, COVER_OPEN);
+  hear_wheel_capture(WHEEL_DOWN);
+  EXPECT_EQ(cover.position, COVER_CLOSED);
+  for (size_t step = WHEEL_FIRST_STEP; step <= WHEEL_LAST_STEP; ++step) {
+    hear_wheel_capture(step);
+    EXPECT_EQ(cover.position, COVER_CLOSED) << "wheel step " << step << " is no stop";
+  }
+  hear_wheel_capture(WHEEL_STOP);
+  EXPECT_EQ(cover.position, COVER_OPEN) << "the remote's own STOP (FP3 = current) is still a stop";
+}
+
+TEST_F(HubOneWayCover, AWheelStepFreezesTheEstimateOfATimedCoverWhereItIs) {
+  cover.set_travel_durations(OPEN_MS, CLOSE_MS);
+  cover.add_follow(WHEEL_REMOTE);
+  start(DeviceType::EXTERIOR_VENETIAN_BLIND);
+
+  hear_wheel_capture(WHEEL_DOWN);
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_CLOSING);
+  esphome::test_clock::advance_ms(4000);
+  hear_wheel_capture(WHEEL_FIRST_STEP);
+
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE) << "the blind stops to turn its slats";
+  EXPECT_FLOAT_EQ(cover.position, 0.6F);
+  esphome::test_clock::advance_ms(5000);
+  cover.loop();
+  EXPECT_FLOAT_EQ(cover.position, 0.6F);
 }
 
 // === A slider value with travel times (ADR 0128) ===

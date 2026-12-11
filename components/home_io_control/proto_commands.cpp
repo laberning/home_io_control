@@ -214,16 +214,8 @@ inline std::array<uint8_t, EXECUTE_PAYLOAD_SIZE> make_position_payload(uint8_t a
 
 // === 1W execute (CMD 0x00) frame assembly ===
 
-/// 1W execute command parameters: origin(1) + acei(1) + main[2] + fpi1(1) + fpi2(1). This is the
-/// 6-byte "special" payload form, which 1W uses even for numeric positions (unlike 2W's 8-byte
-/// create_execute_position() layout).
-constexpr uint8_t ONEWAY_EXECUTE_PARAMS_SIZE = 6;
-/// Size of one functional-parameter value on the wire.
-constexpr uint8_t ONEWAY_EXECUTE_FP_VALUE_SIZE = 2;
-/// Parameter bytes when FP1 is present: the 6-byte form plus FP1's value, which sits between the
-/// FPI1 bitmap and FPI2 (the layout of the light-class EXECUTEs in
-/// tests/corpus/captures/oneway/somfy_smoove_oneway_held_press_on_air.yaml).
-constexpr uint8_t ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP1 = ONEWAY_EXECUTE_PARAMS_SIZE + ONEWAY_EXECUTE_FP_VALUE_SIZE;
+// The layout constants of the parameter block (ONEWAY_EXECUTE_PARAMS_SIZE and the offsets of FPI1, FP1 and FPI2) live
+// in proto_constants.h so decode_1w_frame() reads the layout this builder writes.
 // ONEWAY_EXECUTE_ACEI (the Somfy-shaped default) and ONEWAY_EXECUTE_ACEI_VELUX live in
 // proto_constants.h so oneway_controller.h's resolve_oneway_wire_profile() can name them without
 // the protocol layer depending on the controller layer. build_1w_execute() takes the ACEI as a
@@ -233,16 +225,6 @@ constexpr uint8_t ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP1 = ONEWAY_EXECUTE_PARAMS_SI
 /// Largest 1W execute declared payload: the FP1 form's parameters + sequence + MAC = 16 bytes.
 constexpr uint8_t ONEWAY_EXECUTE_PAYLOAD_SIZE_MAX =
     ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP1 + ONEWAY_SEQUENCE_SIZE + HMAC_SIZE;
-/// Parameter offsets: origin, ACEI and the 2-byte main parameter come first (offsets 0-3), then FPI1. In the
-/// FP1 form FP1's two value bytes follow FPI1 and FPI2 comes last; without it FPI2 follows FPI1 directly.
-constexpr uint8_t ONEWAY_EXECUTE_FPI1_OFFSET = 4;
-constexpr uint8_t ONEWAY_EXECUTE_FP1_OFFSET = ONEWAY_EXECUTE_FPI1_OFFSET + 1;
-constexpr uint8_t ONEWAY_EXECUTE_FPI2_OFFSET_PLAIN = ONEWAY_EXECUTE_FPI1_OFFSET + 1;
-constexpr uint8_t ONEWAY_EXECUTE_FPI2_OFFSET_WITH_FP1 = ONEWAY_EXECUTE_FP1_OFFSET + ONEWAY_EXECUTE_FP_VALUE_SIZE;
-/// FPI1 bit announcing FP1 (FPI1 bit 7 = FP1 ... bit 0 = FP8).
-constexpr uint8_t ONEWAY_EXECUTE_FPI1_FP1 = 0x80;
-/// FPI1 / FPI2 of the frames without functional parameters: nothing announced.
-constexpr uint8_t ONEWAY_EXECUTE_FPI_NONE = 0x00;
 
 /// Shared frame-header setup for every 1W broadcast builder (build_1w_execute(),
 /// create_1w_add_controller(), create_1w_remove_controller()): all three address a device-class

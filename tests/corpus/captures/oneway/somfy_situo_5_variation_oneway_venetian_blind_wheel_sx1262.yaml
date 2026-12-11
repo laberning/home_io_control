@@ -1,0 +1,71 @@
+id: somfy_situo_5_variation_oneway_venetian_blind_wheel_sx1262
+description: >
+  Somfy Situo 5 Variation io remote (node 691392) paired to exterior venetian blinds, captured on an SX1262.
+  Seven 1W EXECUTE frames to all (00003F) with originator 01 and ACEI 0x43: UP, STOP, DOWN and four turns of
+  the wheel. UP and DOWN carry the main parameter 0x0000 and 0xC800 and no functional parameter (FPI1 0x00).
+  The STOP and the wheel steps carry the main parameter 0xD200 (current position), FPI1 0x20 (one value, FP3),
+  FPI2 0x00 and FP3 as a 16-bit value. The STOP sends FP3 = 0xD200 (current). Each wheel step sends FP3 as a
+  relative change around 0xCCE8, which is 0 in the percent-plus-minus access method (0xC900 to 0xD0D0,
+  0.1 percent per unit; VELUX KLF 200 API v3.18, Appendix 1, Table 275). In the reporter's labels, turning
+  the wheel to open the slats by one detent sends 0xCCA2 (-7.0), four detents 0xCBD0 (-28.0); closing by one
+  detent sends 0xCD2E (+7.0), by eight detents 0xCF18 (+56.0). Frames are the reporter's, each heard once, so there are no timestamps. The
+  frames are the first evidence that a wheel turn on a blind is a relative orientation change, not a stop;
+  the frame of the linked-remote capture tests/corpus/captures/statuspoll/tilt_cover_statuspoll_linked_remote_triggers.yaml
+  has the same layout with FP3 = 0xCC98 from another remote. The expected intent per frame is checked in
+  corpus_oneway_press_replay_test.cpp, since one capture has one `expect.oneway` block.
+source:
+  device: "Somfy Situo 5 Variation io remote (node 691392) with exterior venetian blinds, Heltec WiFi LoRa 32 V4.3 (SX1262)"
+  captured_with: sx1262
+  firmware: null
+  date: 2026-12-09
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/pull/306"
+key: unknown
+frames:
+  - dir: rx
+    freq: 868950000
+    hex: "F6 20 00 00 3F 69 13 92 00 01 43 00 00 00 00 3A A1 EE 06 BF D3 C7 0E"
+    crc: absent
+    note: "UP: EXECUTE, main 0x0000, FPI1 0x00, sequence 0x3AA1"
+  - dir: rx
+    freq: 868950000
+    hex: "F8 00 00 00 3F 69 13 92 00 01 43 D2 00 20 D2 00 00 3A A4 65 27 5B 42 78 A5"
+    crc: absent
+    note: "STOP: EXECUTE, main 0xD200, FPI1 0x20, FP3 = 0xD200 (current), sequence 0x3AA4"
+  - dir: rx
+    freq: 868950000
+    hex: "F6 20 00 00 3F 69 13 92 00 01 43 C8 00 00 00 3A A7 83 71 54 48 68 CB"
+    crc: absent
+    note: "DOWN: EXECUTE, main 0xC800, FPI1 0x00, sequence 0x3AA7"
+  - dir: rx
+    freq: 868950000
+    hex: "F8 00 00 00 3F 69 13 92 00 01 43 D2 00 20 CC A2 00 3A AE 40 11 3F 6A 24 DC"
+    crc: absent
+    note: "Wheel, open one detent: main 0xD200, FP3 = 0xCCA2 (-7.0), sequence 0x3AAE"
+  - dir: rx
+    freq: 868950000
+    hex: "F8 20 00 00 3F 69 13 92 00 01 43 D2 00 20 CB D0 00 3A B0 A7 2C 26 CE D3 B0"
+    crc: absent
+    note: "Wheel, open four detents: main 0xD200, FP3 = 0xCBD0 (-28.0), sequence 0x3AB0"
+  - dir: rx
+    freq: 868950000
+    hex: "F8 00 00 00 3F 69 13 92 00 01 43 D2 00 20 CD 2E 00 3A B4 AA D8 02 73 80 76"
+    crc: absent
+    note: "Wheel, close one detent: main 0xD200, FP3 = 0xCD2E (+7.0), sequence 0x3AB4"
+  - dir: rx
+    freq: 868950000
+    hex: "F8 20 00 00 3F 69 13 92 00 01 43 D2 00 20 CF 18 00 3A B6 9E 93 61 A0 39 89"
+    crc: absent
+    note: "Wheel, close eight detents: main 0xD200, FP3 = 0xCF18 (+56.0), sequence 0x3AB6"
+expect:
+  frames:
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+    - {cmd: 0x00, start: true, end: true, protocol: 1w}
+  oneway:
+    originator: 0x01
+    acei: 2

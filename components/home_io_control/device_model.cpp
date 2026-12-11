@@ -9,6 +9,7 @@
 
 #include "proto_codecs.h"
 #include "proto_constants.h"
+#include "proto_main_parameters.h"
 #include "device_types.h"
 
 #include <cmath>
@@ -119,11 +120,7 @@ bool has_reached_target_position(float target, float position) {
   return std::fabs(target - position) <= tolerance;
 }
 
-float decode_tilt_report(uint16_t tilt_raw) {
-  if (tilt_raw > STATUS_POS_MAX)
-    return UNKNOWN_POSITION;
-  return 100.0F - (tilt_raw * 100.0F / STATUS_POS_MAX);
-}
+float decode_tilt_report(uint16_t tilt_raw) { return tilt_percent_of(tilt_raw).value_or(UNKNOWN_POSITION); }
 
 const char *device_type_name(DeviceType type) {
   const DeviceTypeInfo *row = find_exact_device_type_info(type, 0);
