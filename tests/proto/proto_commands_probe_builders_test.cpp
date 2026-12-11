@@ -6,6 +6,7 @@
 #include "proto_commands.h"
 #include "proto_constants.h"
 #include "proto_frame.h"
+#include "proto_transfer_tables.h"
 
 #include "corpus_test_helpers.h"
 #include "test_helpers.h"
@@ -525,7 +526,7 @@ TEST(ProtoCommandsProbeBuilders, TransferOpenBuildsTheReadBytesForEveryAllowlist
     const uint16_t offset = recipe.offsets.empty() ? 0 : recipe.offsets.front();
     for (const TransferOpenStep &step : recipe.opens) {
       SCOPED_TRACE(step.object.id);
-      ASSERT_TRUE(create_transfer_open(frame, own, dst, step.object, offset, /*low_power=*/false));
+      ASSERT_TRUE(create_transfer_open(frame, own, dst, step.object, offset, /*low_power=*/false, TRANSFER_RECIPES));
       uint8_t bytes[64] = {0};
       const uint8_t len = serialize(frame, bytes, sizeof(bytes));
       const std::vector<uint8_t> expected = expected_open_bytes(own, dst, step.object, offset);
@@ -559,11 +560,13 @@ TEST(ProtoCommandsProbeBuilders, AtlanticHeatPumpOpensMatchTheCapturedTahomaPayl
   const uint8_t prepare[TRANSFER_OPEN_DATA_SIZE] = {0x08, 0x0C, 0x00, 0x10, 0x01, 0x00, 0x25, 0x00, 0x00};
   const uint8_t data[TRANSFER_OPEN_DATA_SIZE] = {0x08, 0x0C, 0x00, 0x10, 0x02, 0x00, 0x25, 0x00, 0x00};
   IoFrame frame{};
-  ASSERT_TRUE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, recipe.opens[0].object, 0x0025, false));
+  ASSERT_TRUE(
+      create_transfer_open(frame, test::OWN_ID, test::DST_ID, recipe.opens[0].object, 0x0025, false, TRANSFER_RECIPES));
   EXPECT_EQ(frame.cmd, CMD_TRANSFER_OPEN);
   ASSERT_EQ(frame.data_len, TRANSFER_OPEN_DATA_SIZE);
   EXPECT_EQ(0, std::memcmp(frame.data, prepare, sizeof(prepare)));
-  ASSERT_TRUE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, recipe.opens[1].object, 0x0025, false));
+  ASSERT_TRUE(
+      create_transfer_open(frame, test::OWN_ID, test::DST_ID, recipe.opens[1].object, 0x0025, false, TRANSFER_RECIPES));
   ASSERT_EQ(frame.data_len, TRANSFER_OPEN_DATA_SIZE);
   EXPECT_EQ(0, std::memcmp(frame.data, data, sizeof(data)));
 }
@@ -587,10 +590,12 @@ TEST(ProtoCommandsProbeBuilders, AtlanticBoilerOpensMatchTheCapturedPayload) {
   const uint8_t prepare[TRANSFER_OPEN_DATA_SIZE] = {0x08, 0x0C, 0x00, 0x10, 0x01, 0x01, 0x8A, 0x00, 0x00};
   const uint8_t data[TRANSFER_OPEN_DATA_SIZE] = {0x08, 0x0C, 0x00, 0x10, 0x02, 0x01, 0x8A, 0x00, 0x00};
   IoFrame frame{};
-  ASSERT_TRUE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, recipe.opens[0].object, 0x018A, false));
+  ASSERT_TRUE(
+      create_transfer_open(frame, test::OWN_ID, test::DST_ID, recipe.opens[0].object, 0x018A, false, TRANSFER_RECIPES));
   ASSERT_EQ(frame.data_len, TRANSFER_OPEN_DATA_SIZE);
   EXPECT_EQ(0, std::memcmp(frame.data, prepare, sizeof(prepare)));
-  ASSERT_TRUE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, recipe.opens[1].object, 0x018A, false));
+  ASSERT_TRUE(
+      create_transfer_open(frame, test::OWN_ID, test::DST_ID, recipe.opens[1].object, 0x018A, false, TRANSFER_RECIPES));
   ASSERT_EQ(frame.data_len, TRANSFER_OPEN_DATA_SIZE);
   EXPECT_EQ(0, std::memcmp(frame.data, data, sizeof(data)));
 }
@@ -617,11 +622,13 @@ TEST(ProtoCommandsProbeBuilders, AtlanticOpenRefusesAnOffsetNotSeenOnAir) {
   const TransferRecipe &recipe = TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP];
   for (const TransferOpenStep &step : recipe.opens)
     for (uint16_t offset : {0x0000, 0x0005, 0x0028, 0x0090, 0xFFFF}) {
-      EXPECT_FALSE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, step.object, offset, false))
+      EXPECT_FALSE(
+          create_transfer_open(frame, test::OWN_ID, test::DST_ID, step.object, offset, false, TRANSFER_RECIPES))
           << std::hex << step.object.id << " @" << offset;
     }
   // Another object of the same class is refused at an allowed offset.
-  EXPECT_FALSE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, {0x0C, 0x1003}, 0x0025, false));
+  EXPECT_FALSE(
+      create_transfer_open(frame, test::OWN_ID, test::DST_ID, {0x0C, 0x1003}, 0x0025, false, TRANSFER_RECIPES));
 }
 
 TEST(ProtoCommandsProbeBuilders, TransferOpenTableKeepsItsFirstIndexesAndClasses) {
@@ -665,19 +672,19 @@ TEST(ProtoCommandsProbeBuilders, TransferOpenRefusesEveryObjectOutsideTheAllowli
   IoFrame frame{};
   // Ids outside the table, in either class.
   for (uint16_t object : {0x0000, 0x8004, 0x8101, 0xA60C, 0xA60E, 0xA60F, 0xFFFF}) {
-    EXPECT_FALSE(
-        create_transfer_open(frame, test::OWN_ID, test::DST_ID, {TRANSFER_OBJECT_CLASS_DEVICE, object}, 0, false))
+    EXPECT_FALSE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, {TRANSFER_OBJECT_CLASS_DEVICE, object}, 0,
+                                      false, TRANSFER_RECIPES))
         << std::hex << object;
-    EXPECT_FALSE(
-        create_transfer_open(frame, test::OWN_ID, test::DST_ID, {TRANSFER_OBJECT_CLASS_SOMFY, object}, 0, false))
+    EXPECT_FALSE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, {TRANSFER_OBJECT_CLASS_SOMFY, object}, 0,
+                                      false, TRANSFER_RECIPES))
         << std::hex << object;
   }
   // A listed id in the wrong class, and a class nothing uses.
-  EXPECT_FALSE(
-      create_transfer_open(frame, test::OWN_ID, test::DST_ID, {TRANSFER_OBJECT_CLASS_SOMFY, 0x8100}, 0, false));
-  EXPECT_FALSE(
-      create_transfer_open(frame, test::OWN_ID, test::DST_ID, {TRANSFER_OBJECT_CLASS_DEVICE, 0xA601}, 0, false));
-  EXPECT_FALSE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, {0x0C, 0x8100}, 0, false));
+  EXPECT_FALSE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, {TRANSFER_OBJECT_CLASS_SOMFY, 0x8100}, 0, false,
+                                    TRANSFER_RECIPES));
+  EXPECT_FALSE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, {TRANSFER_OBJECT_CLASS_DEVICE, 0xA601}, 0, false,
+                                    TRANSFER_RECIPES));
+  EXPECT_FALSE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, {0x0C, 0x8100}, 0, false, TRANSFER_RECIPES));
 }
 
 TEST(ProtoCommandsProbeBuilders, TransferOpenRefusesAnOffsetNoRecipeAllows) {
@@ -685,7 +692,8 @@ TEST(ProtoCommandsProbeBuilders, TransferOpenRefusesAnOffsetNoRecipeAllows) {
   // Every existing row reads at offset 0 only: a listed object at any other offset is refused.
   for (uint16_t offset : {0x0001, 0x0010, 0x0100, 0x8100, 0xFFFF}) {
     EXPECT_FALSE(create_transfer_open(frame, test::OWN_ID, test::DST_ID,
-                                      {TRANSFER_OBJECT_CLASS_DEVICE, TRANSFER_OBJECT_NAME}, offset, false))
+                                      {TRANSFER_OBJECT_CLASS_DEVICE, TRANSFER_OBJECT_NAME}, offset, false,
+                                      TRANSFER_RECIPES))
         << std::hex << offset;
   }
 }
@@ -716,7 +724,7 @@ TEST(ProtoCommandsProbeBuilders, TransferOpenPutsTheOffsetInPayloadBytesFiveAndS
 TEST(ProtoCommandsProbeBuilders, TransferOpenSetsLowPowerFlag) {
   IoFrame frame{};
   ASSERT_TRUE(create_transfer_open(frame, test::OWN_ID, test::DST_ID,
-                                   {TRANSFER_OBJECT_CLASS_DEVICE, TRANSFER_OBJECT_NAME}, 0, true));
+                                   {TRANSFER_OBJECT_CLASS_DEVICE, TRANSFER_OBJECT_NAME}, 0, true, TRANSFER_RECIPES));
   EXPECT_TRUE((frame.ctrl1 & CTRL1_LOW_POWER) != 0);
 }
 

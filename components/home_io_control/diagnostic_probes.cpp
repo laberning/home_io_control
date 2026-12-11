@@ -13,6 +13,7 @@
 #include "proto_heating_profiles.h"
 #include "proto_private_registers.h"
 #include "proto_timing.h"
+#include "proto_transfer_tables.h"
 #include "transfer_session.h"
 
 #include "esphome/core/application.h"

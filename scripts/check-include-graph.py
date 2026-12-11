@@ -22,6 +22,10 @@ Rules:
 - R3: protocol files (``proto_*``) include only protocol headers.
 - R4: radio files (``radio_*``) include only protocol and radio headers, plus the chip-neutral
   support headers in ``RADIO_EXTRA_HEADERS``.
+- R6: the wire protocol includes no device knowledge (ADR 0158). A ``proto_*`` file that is not itself device
+  knowledge reaches none of the headers in ``DEVICE_KNOWLEDGE_HEADERS``, directly or through another header; the
+  message shows the include chain. Device knowledge may include the wire protocol. A new device knowledge header
+  is added to the list in the change that adds it.
 - R5: only ``native_api_link.h`` and ``native_api_link.cpp`` include an ESPHome API header or name
   ``api::`` (ADR 0137). Everything else reaches Home Assistant through ``HubEvents`` and
   ``ManagementActions::run()``. There is no allowlist to widen: another file that needs the API
@@ -57,6 +61,21 @@ NATIVE_API_FILES = {"native_api_link.h", "native_api_link.cpp"}
 API_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*"esphome/components/api/', re.MULTILINE)
 API_NAMESPACE_RE = re.compile(r"\bapi::")
 COMMENT_RE = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
+
+# R6: the device knowledge headers (ADR 0158): the type table and its capabilities, the device record, the readings,
+# the heating and hot water profiles and registers, the heater clock, and the transfer tables. Every other proto_*
+# file is the wire protocol and reaches none of these. A .cpp counts as device knowledge when its header is listed.
+DEVICE_KNOWLEDGE_HEADERS = {
+    "proto_device_features.h",
+    "proto_device_types.h",
+    "proto_device_model.h",
+    "proto_device_readings.h",
+    "proto_heating.h",
+    "proto_heating_profiles.h",
+    "proto_dhw.h",
+    "proto_heater_clock.h",
+    "proto_transfer_tables.h",
+}
 
 # Chip-neutral support headers a radio driver may include besides proto_* and radio_*.
 RADIO_EXTRA_HEADERS = {"tuning_config.h", "log_frame.h", "redaction.h"}
@@ -99,8 +118,13 @@ def _allowlist_reason(name: str) -> "str | None":
     return None
 
 
+def _is_device_knowledge(name: str) -> bool:
+    """True for a listed device knowledge header and for the .cpp that implements one."""
+    return name in DEVICE_KNOWLEDGE_HEADERS or Path(name).with_suffix(".h").name in DEVICE_KNOWLEDGE_HEADERS
+
+
 def check(component_dir: Path) -> "tuple[list[str], list[str], int]":
-    """Apply R1-R5 to every ``.h``/``.cpp`` in ``component_dir``.
+    """Apply R1-R6 to every ``.h``/``.cpp`` in ``component_dir``.
 
     Returns ``(violations, warnings, file_count)``.
     """
@@ -133,6 +157,13 @@ def check(component_dir: Path) -> "tuple[list[str], list[str], int]":
             for inc in direct:
                 if not inc.startswith("proto_"):
                     violations.append(f"R3 {name}: protocol file includes non-protocol header {inc}")
+
+        if name.startswith("proto_") and not _is_device_knowledge(name):
+            reached = [h for h in chains if h in DEVICE_KNOWLEDGE_HEADERS]
+            if reached:
+                nearest = min(reached, key=lambda h: (len(chains[h]), h))
+                via = " -> ".join(chains[nearest])
+                violations.append(f"R6 {name}: wire protocol file reaches device knowledge header {nearest} (via {via})")
 
         if name.startswith("radio_"):
             for inc in direct:

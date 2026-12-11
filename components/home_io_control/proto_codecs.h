@@ -4,13 +4,12 @@
 /// @brief Device-name, address-classification and 1W-frame codecs.
 /// @ingroup hioc_protocol
 ///
-/// Higher-level decode/encode helpers layered on the frame and device model:
+/// Higher-level decode/encode helpers layered on the frame container:
 /// Latin-1 device-name round-tripping, broadcast address classification and
 /// structured decoding of overheard 1W remote frames.
 
 #include "proto_constants.h"
 #include "proto_device_kinds.h"
-#include "proto_device_model.h"
 #include "proto_sizes.h"
 
 #include <array>
@@ -292,35 +291,36 @@ OneWayFrameInfo decode_1w_frame(const IoFrame &frame);
 const char *oneway_target_label(const OneWayFrameInfo &info);
 
 // ============================================================================
-// Discovery Response Decode
+// Packed Device Metadata
 // ============================================================================
 
-/// @brief Extended discovery-response fields (manufacturer, Multi Information Byte, backbone
-/// address, timestamp) plus flags recording how much of the payload was actually present.
-struct DiscoveryResponseInfo {
-  bool metadata_complete{false};     ///< data_len >= DEVICE_METADATA_SIZE (type/subtype present).
-  bool has_extended{false};          ///< data_len >= DISCOVERY_RESP_FULL_SIZE (mfr/flags/timestamp present).
-  uint8_t manufacturer{0};           ///< Raw manufacturer ID; name via manufacturer_name().
-  uint8_t flags{0};                  ///< Multi Information Byte; decode with DISCOVERY_FLAGS_* masks.
-  uint8_t backbone[NODE_ID_SIZE]{};  ///< Backbone address as reported by the device.
-  uint16_t timestamp{0};             ///< Device timestamp field (advances between replies).
-};
+/// Packed device metadata uses two bytes where the high 8 bits carry the upper type bits and the
+/// low byte carries both the remaining type bits and the 6-bit manufacturer subtype.
+static constexpr uint8_t DEVICE_METADATA_SIZE = 2;
+static constexpr uint8_t DEVICE_TYPE_LOW_BITS_SHIFT = 2;
+static constexpr uint8_t DEVICE_TYPE_HIGH_BITS_SHIFT = 6;
+static constexpr uint16_t DEVICE_TYPE_WIRE_MASK = 0x3FF;  ///< The node-type wire field is ten bits wide.
+static constexpr uint8_t DEVICE_SUBTYPE_MASK = 0x3F;
 
-/// @brief Decode a discovery-response payload (CMD_DISCOVER_RESP 0x29 or CMD_DISCOVER_SPE_RESP 0x2B —
-/// both carry the identical DISCOVERY_RESP_FULL_SIZE layout) into device metadata.
-///
-/// Pure: no logging, no side effects. Extended fields (manufacturer, flags, timestamp) are
-/// returned rather than logged so each caller can present them its own way. Sets
-/// `device.node_id`/`type`/`subtype`/`position`/`target`/`is_stopped` and
-/// `device_id` exactly as a discovery reply implies: type/subtype come from the
-/// packed metadata bytes when present, position/target default to the unknown sentinel, and
-/// the device is assumed stopped. Every field read is guarded on `frame.data_len`, so a short
-/// or truncated payload degrades gracefully instead of reading past the end.
-/// @param frame Parsed discovery-response frame.
-/// @param device Output: device record populated from the frame.
-/// @param device_id Output: hex device ID string derived from `frame.src`.
-/// @return Extended discovery fields (manufacturer/flags/timestamp) and length flags.
-DiscoveryResponseInfo decode_discovery_response(const IoFrame &frame, IoDevice &device, std::string &device_id);
+/// @brief Decode the 10-bit node type from two packed metadata bytes.
+/// @param type_msb First metadata byte.
+/// @param type_subtype Second metadata byte containing the remaining type bits and subtype.
+/// @return Decoded node type; a value the enum has no enumerator for is returned as is.
+DeviceType decode_packed_device_type(uint8_t type_msb, uint8_t type_subtype);
+
+/// @brief Decode a protocol-packed device subtype from the second metadata byte.
+/// @param type_subtype Second metadata byte containing subtype in bits [5:0].
+/// @return Manufacturer-specific subtype.
+uint8_t decode_packed_device_subtype(uint8_t type_subtype);
+
+/// @brief Encode a DeviceType/subtype pair into the two-byte packed metadata format used by
+/// discovery responses — the inverse of decode_packed_device_type()/decode_packed_device_subtype().
+/// @param type Device type to encode.
+/// @param subtype Manufacturer-specific subtype; only bits [5:0] are used.
+/// @param type_msb Output: first metadata byte. Only the low ten bits of `type` fit the wire field;
+///        higher bits are dropped.
+/// @param type_subtype Output: second metadata byte (top 2 type bits + 6-bit subtype).
+void encode_packed_device_type(DeviceType type, uint8_t subtype, uint8_t &type_msb, uint8_t &type_subtype);
 
 // ============================================================================
 // 1W Add-Controller Key Adoption (CMD 0x30)

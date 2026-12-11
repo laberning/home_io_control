@@ -36,6 +36,7 @@
 #include "proto_heater_clock.h"
 #include "proto_heating.h"
 #include "proto_heating_profiles.h"
+#include "proto_transfer_tables.h"
 #include "radio_interface.h"
 #include "tuning_config.h"
 #include "hub_exchange.h"

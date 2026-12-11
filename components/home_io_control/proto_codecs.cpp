@@ -40,7 +40,6 @@ constexpr uint8_t UTF8_CONTINUATION_PREFIX_MASK = 0xC0;
 constexpr uint8_t UTF8_CONTINUATION_PREFIX = 0x80;
 constexpr uint8_t UTF8_TWO_BYTE_VALUE_MASK = 0x1F;
 constexpr uint8_t ASCII_MAX = 0x7F;
-constexpr uint8_t DISCOVERY_TIMESTAMP_MSB_SHIFT = 8;  ///< Shift for the timestamp field's big-endian MSB.
 
 // CMD_ONEWAY_ADD_CONTROLLER (0x30) declared-payload layout: enc_key[16] + man_id[1] + data[1] +
 // sequence[2] = 20 bytes. Offsets are into `frame.data`, never into the out-of-length MAC trailer
@@ -515,40 +514,23 @@ const char *oneway_target_label(const OneWayFrameInfo &info) {
   return info.address_class == AddressClass::BROADCAST_ALL ? "all" : device_type_name(info.target_type);
 }
 
-DiscoveryResponseInfo decode_discovery_response(const IoFrame &frame, IoDevice &device, std::string &device_id) {
-  DiscoveryResponseInfo info{};
+// ============================================================================
+// Packed Device Metadata
+// ============================================================================
 
-  memcpy(device.node_id, frame.src, NODE_ID_SIZE);
-  info.metadata_complete = frame.data_len >= DEVICE_METADATA_SIZE;
-  if (info.metadata_complete) {
-    device.type = decode_packed_device_type(frame.data[0], frame.data[1]);
-    device.subtype = decode_packed_device_subtype(frame.data[1]);
-  } else {
-    device.type = DeviceType::UNKNOWN;
-    device.subtype = 0;
-  }
-  device.position = UNKNOWN_POSITION;
-  device.target = UNKNOWN_POSITION;
-  device.is_stopped = true;
-  device_id = node_id_to_string(device.node_id);
+DeviceType decode_packed_device_type(uint8_t type_msb, uint8_t type_subtype) {
+  return static_cast<DeviceType>((type_msb << DEVICE_TYPE_LOW_BITS_SHIFT) |
+                                 (type_subtype >> DEVICE_TYPE_HIGH_BITS_SHIFT));
+}
 
-  info.has_extended = frame.data_len >= DISCOVERY_RESP_FULL_SIZE;
-  if (frame.data_len > DISCOVERY_RESP_MANUFACTURER_OFFSET) {
-    info.manufacturer = frame.data[DISCOVERY_RESP_MANUFACTURER_OFFSET];
-  }
-  if (frame.data_len > DISCOVERY_RESP_BACKBONE_OFFSET + NODE_ID_SIZE - 1) {
-    memcpy(info.backbone, &frame.data[DISCOVERY_RESP_BACKBONE_OFFSET], NODE_ID_SIZE);
-  }
-  if (frame.data_len > DISCOVERY_RESP_FLAGS_OFFSET) {
-    info.flags = frame.data[DISCOVERY_RESP_FLAGS_OFFSET];
-  }
-  if (frame.data_len > DISCOVERY_RESP_TIMESTAMP_OFFSET + 1) {
-    info.timestamp =
-        static_cast<uint16_t>((frame.data[DISCOVERY_RESP_TIMESTAMP_OFFSET] << DISCOVERY_TIMESTAMP_MSB_SHIFT) |
-                              frame.data[DISCOVERY_RESP_TIMESTAMP_OFFSET + 1]);
-  }
+uint8_t decode_packed_device_subtype(uint8_t type_subtype) { return type_subtype & DEVICE_SUBTYPE_MASK; }
 
-  return info;
+void encode_packed_device_type(DeviceType type, uint8_t subtype, uint8_t &type_msb, uint8_t &type_subtype) {
+  // The wire field holds ten type bits; anything above is dropped here rather than aliasing the
+  // subtype bits below.
+  const auto raw = static_cast<uint16_t>(static_cast<uint16_t>(type) & DEVICE_TYPE_WIRE_MASK);
+  type_msb = static_cast<uint8_t>(raw >> DEVICE_TYPE_LOW_BITS_SHIFT);
+  type_subtype = static_cast<uint8_t>((raw << DEVICE_TYPE_HIGH_BITS_SHIFT) | (subtype & DEVICE_SUBTYPE_MASK));
 }
 
 // ============================================================================

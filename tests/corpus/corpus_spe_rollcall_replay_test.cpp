@@ -16,6 +16,7 @@
 #include "corpus_generated.h"
 #include "proto_codecs.h"
 #include "proto_constants.h"
+#include "proto_device_model.h"
 #include "proto_frame.h"
 
 #include "corpus_test_helpers.h"

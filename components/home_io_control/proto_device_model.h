@@ -1,16 +1,18 @@
 #pragma once
 
 /// @file proto_device_model.h
-/// @brief IO-Homecontrol capability predicates, packed-metadata decoders and runtime device state.
+/// @brief IO-Homecontrol capability predicates, the discovery decode and runtime device state.
 /// @ingroup hioc_protocol
 ///
-/// The capability predicates, packed-metadata decoders, position/tilt report decoding and the IoDevice
-/// runtime struct. The kind enums (DeviceType, DeviceModel, DeviceCapabilityClass, CoverCommand) are in
+/// The capability predicates, the discovery-answer decode into a device record, position/tilt report decoding and
+/// the IoDevice runtime struct. The kind enums (DeviceType, DeviceModel, DeviceCapabilityClass, CoverCommand) are in
 /// proto_device_kinds.h; the per-(type, subtype) names and flags live in the table in
 /// proto_device_types.h.
 
+#include "proto_constants.h"
 #include "proto_device_features.h"
 #include "proto_device_kinds.h"
+#include "proto_frame.h"
 #include "proto_heating.h"
 #include "proto_rssi.h"
 #include "proto_sizes.h"
@@ -55,26 +57,6 @@ bool device_has_no_motion(DeviceType type, uint8_t subtype);
 /// @return true for devices that have a heating profile.
 bool device_supports_climate_control(DeviceType type, uint8_t subtype);
 
-/// @brief Decode the 10-bit node type from two packed metadata bytes.
-/// @param type_msb First metadata byte.
-/// @param type_subtype Second metadata byte containing the remaining type bits and subtype.
-/// @return Decoded node type; a value the enum has no enumerator for is returned as is.
-DeviceType decode_packed_device_type(uint8_t type_msb, uint8_t type_subtype);
-
-/// @brief Decode a protocol-packed device subtype from the second metadata byte.
-/// @param type_subtype Second metadata byte containing subtype in bits [5:0].
-/// @return Manufacturer-specific subtype.
-uint8_t decode_packed_device_subtype(uint8_t type_subtype);
-
-/// @brief Encode a DeviceType/subtype pair into the two-byte packed metadata format used by
-/// discovery responses — the inverse of decode_packed_device_type()/decode_packed_device_subtype().
-/// @param type Device type to encode.
-/// @param subtype Manufacturer-specific subtype; only bits [5:0] are used.
-/// @param type_msb Output: first metadata byte. Only the low ten bits of `type` fit the wire field;
-///        higher bits are dropped.
-/// @param type_subtype Output: second metadata byte (top 2 type bits + 6-bit subtype).
-void encode_packed_device_type(DeviceType type, uint8_t subtype, uint8_t &type_msb, uint8_t &type_subtype);
-
 /// @brief Human‑readable operation profile name for a device kind.
 /// Used for logging and diagnostics.
 /// @param type Device type.
@@ -117,44 +99,6 @@ const char *travel_speed_name(TravelSpeed speed);
 /// @return true when the name is one of the three.
 bool parse_travel_speed(const std::string &name, TravelSpeed &speed);
 
-/// @brief What a device says it is doing, from bits [2:0] of byte 0 of a status reply (CMD_PRIVATE_RESP,
-/// CMD_STATUS_UPDATE).
-///
-/// The numbering is the public KLF 200 API's node state (v3.18, Table 105 "State"). The byte packs the
-/// state under a result code, `(code << 3) | state`, the same layout as a CMD_ERROR_RESP result byte
-/// (error_resp_state()); every ordinary status reply in the corpus carries 4 while a cover travels and 5
-/// once it is at rest.
-/// WAITING_FOR_POWER is confirmed in ordinary status replies and in command acknowledgements of a VELUX
-/// SML shutter behind a KUX 110 (issue #230); WAITING_FOR_EXECUTING rests on the API.
-enum class ExecutionState : uint8_t {
-  NON_EXECUTING = 0,          ///< Unable to execute under the given conditions (example: temperature too high).
-  EXECUTION_ERROR = 1,        ///< An error occurred during the previous execution; cleared when the next starts.
-  WAITING_FOR_EXECUTING = 2,  ///< Accepted, waiting for its turn to run.
-  WAITING_FOR_POWER = 3,      ///< Accepted, waiting for power (queued behind another device on a shared supply).
-  EXECUTING = 4,              ///< Running.
-  DONE = 5,                   ///< Not executing, no error, ready.
-  UNDEFINED = 0xFF,           ///< Bits [2:0] hold 6 or 7, which no source defines.
-};
-
-/// @brief Read the execution state out of byte 0 of a status reply.
-/// @param status_byte Byte 0 of the reply's payload.
-/// @return The state, or ExecutionState::UNDEFINED when bits [2:0] hold 6 or 7.
-ExecutionState execution_state_of(uint8_t status_byte);
-
-/// @brief Read the result code out of byte 0 of a reply to an EXECUTE or a status read.
-///
-/// The same byte as execution_state_of() reads, bits [7:3]: 0 for a command taken without complaint,
-/// otherwise a code named by result_code_name() (5 says a parameter of the request is unknown; a status read's
-/// reply still carries the values the device has).
-/// @param status_byte Byte 0 of the reply's payload.
-/// @return Code 0..31.
-uint8_t result_code_of(uint8_t status_byte);
-
-/// @brief Get a human-readable name for an ExecutionState.
-/// @param state The state to name.
-/// @return Null-terminated lowercase string such as "executing", "waiting_for_power" or "undefined".
-const char *execution_state_name(ExecutionState state);
-
 /// @brief A device's coarse battery level, as it reports it in byte 1 of its status payload.
 ///
 /// Three levels, not a percentage. Only FULL_CHARGE has been seen on real hardware so far (every
@@ -188,14 +132,6 @@ BatteryState decode_battery_state(uint8_t status_byte);
 /// tiny target/current mismatches from device rounding or early stopped flags.
 static constexpr uint16_t STATUS_POS_TOLERANCE_RAW = 100;
 
-/// Packed device metadata uses two bytes where the high 8 bits carry the upper type bits and the
-/// low byte carries both the remaining type bits and the 6-bit manufacturer subtype.
-static constexpr uint8_t DEVICE_METADATA_SIZE = 2;
-static constexpr uint8_t DEVICE_TYPE_LOW_BITS_SHIFT = 2;
-static constexpr uint8_t DEVICE_TYPE_HIGH_BITS_SHIFT = 6;
-static constexpr uint16_t DEVICE_TYPE_WIRE_MASK = 0x3FF;  ///< The node-type wire field is ten bits wide.
-static constexpr uint8_t DEVICE_SUBTYPE_MASK = 0x3F;
-
 // ============================================================================
 // Device State
 // ============================================================================
@@ -203,7 +139,6 @@ static constexpr uint8_t DEVICE_SUBTYPE_MASK = 0x3F;
 /// @brief Sentinel value meaning "position is not known yet".
 /// Matches POS_UNKNOWN (0xD4 = 212 decimal) for easy debugging.
 static constexpr float UNKNOWN_POSITION = 212.0F;
-static constexpr uint8_t DEVICE_NAME_BUFFER_SIZE = 32;  ///< Device name storage including null terminator
 
 /// @brief EMA weight denominator and fixed-point scale for `IoDevice::rssi_ema_scaled`.
 /// One constant serves both roles by construction: the update `S += x − round(S/N)` blends each
@@ -652,6 +587,37 @@ bool has_reached_target_position(float target, float position);
 /// @param tilt_raw Raw tilt value from status frame.
 /// @return Tilt percentage (0 = closed, 100 = open) or UNKNOWN_POSITION.
 float decode_tilt_report(uint16_t tilt_raw);
+
+// ============================================================================
+// Discovery Response Decode
+// ============================================================================
+
+/// @brief Extended discovery-response fields (manufacturer, Multi Information Byte, backbone
+/// address, timestamp) plus flags recording how much of the payload was actually present.
+struct DiscoveryResponseInfo {
+  bool metadata_complete{false};     ///< data_len >= DEVICE_METADATA_SIZE (type/subtype present).
+  bool has_extended{false};          ///< data_len >= DISCOVERY_RESP_FULL_SIZE (mfr/flags/timestamp present).
+  uint8_t manufacturer{0};           ///< Raw manufacturer ID; name via manufacturer_name().
+  uint8_t flags{0};                  ///< Multi Information Byte; decode with DISCOVERY_FLAGS_* masks.
+  uint8_t backbone[NODE_ID_SIZE]{};  ///< Backbone address as reported by the device.
+  uint16_t timestamp{0};             ///< Device timestamp field (advances between replies).
+};
+
+/// @brief Decode a discovery-response payload (CMD_DISCOVER_RESP 0x29 or CMD_DISCOVER_SPE_RESP 0x2B —
+/// both carry the identical DISCOVERY_RESP_FULL_SIZE layout) into device metadata.
+///
+/// Pure: no logging, no side effects. Extended fields (manufacturer, flags, timestamp) are
+/// returned rather than logged so each caller can present them its own way. Sets
+/// `device.node_id`/`type`/`subtype`/`position`/`target`/`is_stopped` and
+/// `device_id` exactly as a discovery reply implies: type/subtype come from the
+/// packed metadata bytes when present, position/target default to the unknown sentinel, and
+/// the device is assumed stopped. Every field read is guarded on `frame.data_len`, so a short
+/// or truncated payload degrades gracefully instead of reading past the end.
+/// @param frame Parsed discovery-response frame.
+/// @param device Output: device record populated from the frame.
+/// @param device_id Output: hex device ID string derived from `frame.src`.
+/// @return Extended discovery fields (manufacturer/flags/timestamp) and length flags.
+DiscoveryResponseInfo decode_discovery_response(const IoFrame &frame, IoDevice &device, std::string &device_id);
 
 }  // namespace home_io_control
 }  // namespace esphome

@@ -379,5 +379,33 @@ bool is_limitation_result(uint8_t result) {
   }
 }
 
+ExecutionState execution_state_of(uint8_t status_byte) {
+  const uint8_t state = error_resp_state(status_byte);
+  return state <= static_cast<uint8_t>(ExecutionState::DONE) ? static_cast<ExecutionState>(state)
+                                                             : ExecutionState::UNDEFINED;
+}
+
+uint8_t result_code_of(uint8_t status_byte) { return error_resp_code(status_byte); }
+
+const char *execution_state_name(ExecutionState state) {
+  switch (state) {
+    case ExecutionState::NON_EXECUTING:
+      return "non_executing";
+    case ExecutionState::EXECUTION_ERROR:
+      return "error";
+    case ExecutionState::WAITING_FOR_EXECUTING:
+      return "waiting_for_executing";
+    case ExecutionState::WAITING_FOR_POWER:
+      return "waiting_for_power";
+    case ExecutionState::EXECUTING:
+      return "executing";
+    case ExecutionState::DONE:
+      return "done";
+    case ExecutionState::UNDEFINED:
+    default:
+      return "undefined";
+  }
+}
+
 }  // namespace home_io_control
 }  // namespace esphome

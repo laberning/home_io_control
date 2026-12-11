@@ -51,8 +51,9 @@ others, and adding a capability meant finding all of them.
    as the window opener's ventilation value per actuator profile, independent of the functional
    parameters (KLF 200 section 14.2; section 14.1 gives the stop value). Subtype 58 therefore keeps
    them. `NAMED_POSITIONS` is the one table that pairs a position's feature bit, its main-parameter
-   value and the command that sends it; the frame builder, the value check
-   (`device_accepts_main_parameter()`), the command names and the Python companion buttons all read it.
+   value and the command that sends it; the value check (`device_accepts_main_parameter()`), the command
+   names and the Python companion buttons all read it. The frame builders read the same values from the
+   wire protocol's `proto_main_parameters.h`, and a test holds the two equal.
    `PARTIAL` (`0xD809`) runs the partial position stored in a garage opener, confirmed on the
    opener of issue #163. `PEDESTRIAN` (`0xD807`) has no public source and is experimental.
 

@@ -25,6 +25,7 @@
 #include "proto_device_model.h"
 #include "proto_device_readings.h"
 #include "proto_heating.h"
+#include "proto_main_parameters.h"
 #include "proto_sizes.h"
 
 #include <array>
@@ -61,9 +62,6 @@ enum class HeatingPresetId : uint8_t {
   CUSTOM,   ///< Named by HeatingPresetEntry::custom_name.
 };
 
-/// @brief Main-parameter prefix byte of a heating level: the level occupies the low byte.
-static constexpr uint8_t HEATING_LEVEL_MP_PREFIX = 0xFC;
-
 /// @brief Heating levels (low byte of the main parameter, prefix HEATING_LEVEL_MP_PREFIX).
 namespace heating_level {
 static constexpr uint8_t OFF = 0x00;               ///< Off.
@@ -75,9 +73,6 @@ static constexpr uint8_t COMFORT = 0x05;           ///< Comfort.
 static constexpr uint8_t BOOST = 0x07;             ///< Boost.
 static constexpr uint8_t SECURED = 0x3F;           ///< Secured; reported by the device, never commanded.
 }  // namespace heating_level
-
-/// @brief Main-parameter prefix byte of a setpoint alias: the alias occupies the low byte.
-static constexpr uint8_t HEATING_ALIAS_MP_PREFIX = 0xD8;
 
 /// @brief Setpoint aliases (low byte of the main parameter, prefix HEATING_ALIAS_MP_PREFIX).
 namespace heating_alias {
@@ -321,21 +316,6 @@ bool device_uses_heating_levels(DeviceType type, uint8_t subtype);
 /// @param subtype Subtype.
 /// @return true when the profile's control path is HeatingControlPath::TEMPERATURE_EXECUTE.
 bool device_uses_heating_temperature(DeviceType type, uint8_t subtype);
-
-/// @brief Main parameter of a heating level, as it travels in an EXECUTE and in a status reply.
-/// @param level Level low byte (heating_level::*).
-/// @return HEATING_LEVEL_MP_PREFIX in the high byte, `level` in the low byte.
-constexpr uint16_t heating_level_main_parameter(uint8_t level) {
-  return static_cast<uint16_t>((HEATING_LEVEL_MP_PREFIX << BITS_PER_BYTE) | level);
-}
-
-/// @brief Main parameter of a prefixed value (a level or an alias).
-/// @param prefix High byte (HEATING_LEVEL_MP_PREFIX or HEATING_ALIAS_MP_PREFIX).
-/// @param low Low byte.
-/// @return The 16-bit main parameter.
-constexpr uint16_t heating_prefixed_main_parameter(uint8_t prefix, uint8_t low) {
-  return static_cast<uint16_t>((prefix << BITS_PER_BYTE) | low);
-}
 
 /// @brief Name of a heating level, as the `heating_level:` sensor shows it.
 /// @param level Level low byte (heating_level::*).

@@ -5,11 +5,10 @@
 #include "proto_commands.h"
 
 #include "proto_device_kinds.h"
-#include "proto_heating_profiles.h"
 
 #include "proto_constants.h"
 #include "proto_crypto.h"
-#include "proto_device_types.h"
+#include "proto_main_parameters.h"
 #include "proto_value_codecs.h"
 
 #include <algorithm>
@@ -103,8 +102,8 @@ constexpr uint8_t EXECUTE_ACEI_FORCE_OPEN =
 /// TODO(hardware-verify): unconfirmed against a real hub — same caveat as KEY_EXTRACTION_DISCOVER_RESP_FLAGS.
 constexpr uint16_t KEY_EXTRACTION_DISCOVER_RESP_TIMESTAMP = 0x000E;
 
-/// Mask for the low byte of a 16-bit field split across 2 wire bytes — same big-endian split
-/// proto_codecs.cpp's decode side uses (DISCOVERY_TIMESTAMP_MSB_SHIFT there).
+/// Mask for the low byte of a 16-bit field split across 2 wire bytes — the same big-endian split
+/// the discovery decode reads (decode_discovery_response(), proto_device_model.cpp).
 ///
 /// This is one of several file-local 0xFF low-byte masks in this codebase (see also
 /// RANDOM_LOW_BYTE_MASK in key_extraction_responder.cpp and the inline `& 0xFF` uses in

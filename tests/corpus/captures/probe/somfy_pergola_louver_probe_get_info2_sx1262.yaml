@@ -5,7 +5,7 @@ description: >
   V3 (SX1262) sniffer on CH2. The reply payload is 10 ASCII bytes "5150702A08" (a Somfy-internal
   reference or software-version code, not a public catalogue number), then the packed type/subtype bytes.
   Human-verified: data[10]=0x07, data[11]=0x40 -> (0x07<<2)|(0x40>>6) = 0x1D, subtype 0, via
-  decode_packed_device_type() (proto_device_model.cpp). 0x1D is the io type TaHoma shows as
+  decode_packed_device_type() (proto_codecs.cpp). 0x1D is the io type TaHoma shows as
   "Pergola louver IO"; no reference project in this repository names it. data[12..15] = 01 0A 00 00
   are undecoded.
 source:

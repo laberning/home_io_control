@@ -1,5 +1,5 @@
 /// @file proto_device_model.cpp
-/// @brief Device-type capabilities, packed-metadata decoding and position reports.
+/// @brief Device-type capabilities, the discovery decode and position reports.
 /// @ingroup hioc_protocol
 
 #include "proto_device_model.h"
@@ -7,6 +7,7 @@
 #include "proto_device_kinds.h"
 #include "proto_heating_profiles.h"
 
+#include "proto_codecs.h"
 #include "proto_constants.h"
 #include "proto_device_types.h"
 
@@ -27,34 +28,6 @@ std::string format_device_type_hex(DeviceType type) {
   char buf[DEVICE_TYPE_HEX_STRING_BUFFER_SIZE];
   snprintf(buf, sizeof(buf), "0x%02X", static_cast<unsigned>(type));
   return std::string(buf);
-}
-
-ExecutionState execution_state_of(uint8_t status_byte) {
-  const uint8_t state = error_resp_state(status_byte);
-  return state <= static_cast<uint8_t>(ExecutionState::DONE) ? static_cast<ExecutionState>(state)
-                                                             : ExecutionState::UNDEFINED;
-}
-
-uint8_t result_code_of(uint8_t status_byte) { return error_resp_code(status_byte); }
-
-const char *execution_state_name(ExecutionState state) {
-  switch (state) {
-    case ExecutionState::NON_EXECUTING:
-      return "non_executing";
-    case ExecutionState::EXECUTION_ERROR:
-      return "error";
-    case ExecutionState::WAITING_FOR_EXECUTING:
-      return "waiting_for_executing";
-    case ExecutionState::WAITING_FOR_POWER:
-      return "waiting_for_power";
-    case ExecutionState::EXECUTING:
-      return "executing";
-    case ExecutionState::DONE:
-      return "done";
-    case ExecutionState::UNDEFINED:
-    default:
-      return "undefined";
-  }
 }
 
 const char *battery_state_name(BatteryState state) {
@@ -111,21 +84,6 @@ const char *cover_command_name(CoverCommand cmd) {
       return named != nullptr ? named->name : "UNKNOWN_COVER_CMD";
     }
   }
-}
-
-DeviceType decode_packed_device_type(uint8_t type_msb, uint8_t type_subtype) {
-  return static_cast<DeviceType>((type_msb << DEVICE_TYPE_LOW_BITS_SHIFT) |
-                                 (type_subtype >> DEVICE_TYPE_HIGH_BITS_SHIFT));
-}
-
-uint8_t decode_packed_device_subtype(uint8_t type_subtype) { return type_subtype & DEVICE_SUBTYPE_MASK; }
-
-void encode_packed_device_type(DeviceType type, uint8_t subtype, uint8_t &type_msb, uint8_t &type_subtype) {
-  // The wire field holds ten type bits; anything above is dropped here rather than aliasing the
-  // subtype bits below.
-  const auto raw = static_cast<uint16_t>(static_cast<uint16_t>(type) & DEVICE_TYPE_WIRE_MASK);
-  type_msb = static_cast<uint8_t>(raw >> DEVICE_TYPE_LOW_BITS_SHIFT);
-  type_subtype = static_cast<uint8_t>((raw << DEVICE_TYPE_HIGH_BITS_SHIFT) | (subtype & DEVICE_SUBTYPE_MASK));
 }
 
 void decode_position_report(uint16_t target_raw, uint16_t current_raw, bool is_stopped, float &target,
@@ -330,6 +288,41 @@ std::string format_device_type_diagnostic(DeviceType type) {
     return std::string(name) + " (" + raw + ")";
   }
   return raw;
+}
+
+DiscoveryResponseInfo decode_discovery_response(const IoFrame &frame, IoDevice &device, std::string &device_id) {
+  DiscoveryResponseInfo info{};
+
+  memcpy(device.node_id, frame.src, NODE_ID_SIZE);
+  info.metadata_complete = frame.data_len >= DEVICE_METADATA_SIZE;
+  if (info.metadata_complete) {
+    device.type = decode_packed_device_type(frame.data[0], frame.data[1]);
+    device.subtype = decode_packed_device_subtype(frame.data[1]);
+  } else {
+    device.type = DeviceType::UNKNOWN;
+    device.subtype = 0;
+  }
+  device.position = UNKNOWN_POSITION;
+  device.target = UNKNOWN_POSITION;
+  device.is_stopped = true;
+  device_id = node_id_to_string(device.node_id);
+
+  info.has_extended = frame.data_len >= DISCOVERY_RESP_FULL_SIZE;
+  if (frame.data_len > DISCOVERY_RESP_MANUFACTURER_OFFSET) {
+    info.manufacturer = frame.data[DISCOVERY_RESP_MANUFACTURER_OFFSET];
+  }
+  if (frame.data_len > DISCOVERY_RESP_BACKBONE_OFFSET + NODE_ID_SIZE - 1) {
+    memcpy(info.backbone, &frame.data[DISCOVERY_RESP_BACKBONE_OFFSET], NODE_ID_SIZE);
+  }
+  if (frame.data_len > DISCOVERY_RESP_FLAGS_OFFSET) {
+    info.flags = frame.data[DISCOVERY_RESP_FLAGS_OFFSET];
+  }
+  if (frame.data_len > DISCOVERY_RESP_TIMESTAMP_OFFSET + 1) {
+    info.timestamp = static_cast<uint16_t>((frame.data[DISCOVERY_RESP_TIMESTAMP_OFFSET] << BITS_PER_BYTE) |
+                                           frame.data[DISCOVERY_RESP_TIMESTAMP_OFFSET + 1]);
+  }
+
+  return info;
 }
 
 }  // namespace home_io_control

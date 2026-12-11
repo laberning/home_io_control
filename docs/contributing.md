@@ -171,7 +171,7 @@ you meet them. The structure behind them is described in the
    `read_object <index>:<offset>` reads an object from an offset, and `probe_sweep` walks the offsets
    of one object between two ends. Note the bytes of the value and what the device sends when it has
    none, and capture the exchange for the corpus (step 6).
-2. **Add a transfer recipe** (data objects only). A row of `TRANSFER_RECIPES` in `proto_constants.h`,
+2. **Add a transfer recipe** (data objects only). A row of `TRANSFER_RECIPES` in `proto_transfer_tables.h`,
    behind the probe's rows, lists the opens that lead to the object, the offsets a read may open at
    and the most bytes accepted. Only what a recipe names can be opened, and nothing builds a write.
 3. **Add the reading row.** An enumerator of `DeviceReading` and a row of the table in

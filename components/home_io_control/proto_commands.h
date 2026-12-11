@@ -48,7 +48,6 @@
 #include "proto_codecs.h"
 #include "proto_constants.h"
 #include "proto_device_kinds.h"
-#include "proto_device_model.h"
 #include "proto_frame.h"
 
 #include <optional>
@@ -240,7 +239,7 @@ static constexpr uint8_t HEATING_LEVEL_MAX = 0x3F;
 /// @brief Build an EXECUTE (0x00) that sets a heater's heating level.
 ///
 /// The heating level sits in the main parameter (high byte HEATING_LEVEL_MP_PREFIX, low byte the
-/// level; see proto_heating_profiles.h). The frame has the eight data bytes a vendor bridge sends with
+/// level; see proto_main_parameters.h). The frame has the eight data bytes a vendor bridge sends with
 /// every heating level (corpus `thermor_pilot_wire_interface_exchange_heating_level_execute`, issue #228):
 /// ACEI 0xE7, FP11 present in the FP9-FP16 bitmap, FP11 = 0xFFFF. That evidence does not establish what
 /// FP11 = 0xFFFF means; it is sent as the bridge sends it.
@@ -819,12 +818,12 @@ bool create_unsubscribe_event(IoFrame &f, const uint8_t *own, const uint8_t *dst
 /// @param object The class and id to open; must be the object of a step of a TRANSFER_RECIPES row.
 /// @param offset Offset of the part wanted, sent big-endian; must be allowed by that row (0 when it lists none).
 /// @param low_power True if the target is a low-power / duty-cycled device (sets CTRL1_LOW_POWER).
-/// @param allowlist The recipes that name what may be opened. Production code leaves the default, TRANSFER_RECIPES;
-///        a test passes its own table, which is how a recipe with offsets or several steps is exercised.
+/// @param allowlist The recipes that name what may be opened. Production code passes TRANSFER_RECIPES
+///        (proto_transfer_tables.h); a test passes its own table, which is how a recipe with offsets or several steps
+///        is exercised.
 /// @return true on success, false for an object or offset outside the allowlist.
 bool create_transfer_open(IoFrame &f, const uint8_t *own, const uint8_t *dst, const TransferObject &object,
-                          uint16_t offset, bool low_power,
-                          std::span<const TransferRecipe> allowlist = TRANSFER_RECIPES);
+                          uint16_t offset, bool low_power, std::span<const TransferRecipe> allowlist);
 
 /// Build the request that reads one chunk of an opened transfer (CMD_UNKNOWN4A_REQ 0x4A):
 /// `<handle> <chunk hi> <chunk lo>`, nothing else. Chunk numbers count down from ceil(length/18) to 1;
@@ -843,18 +842,18 @@ bool create_transfer_read(IoFrame &f, const uint8_t *own, const uint8_t *dst, ui
 
 /// Build the request that opens a write of one entry of a device object (CMD_TRANSFER_WRITE_OPEN 0x48, ADR 0152). The
 /// payload is `<ORIGINATOR_USER_REMOTE> <class> 00 <id hi> <id lo> <offset hi> <offset lo> <length hi> <length lo>`,
-/// the form an Atlantic boiler took from the hub's own node ID (issue #281). Only an entry equal to a row of
-/// TRANSFER_WRITE_ENTRIES is accepted, so this builder cannot open any other object, offset or length.
+/// the form an Atlantic boiler took from the hub's own node ID (issue #281). Only an entry equal to a row of the
+/// allowlist is accepted, so this builder cannot open any other object, offset or length.
 /// @param f IoFrame to populate.
 /// @param own Controller's 3-byte node ID.
 /// @param dst Target device's 3-byte node ID.
 /// @param entry The entry to open; must equal a row of @p allowlist (same_transfer_write_entry()).
 /// @param low_power True if the target is a low-power / duty-cycled device (sets CTRL1_LOW_POWER).
-/// @param allowlist The entries that may be written. Production code leaves the default, TRANSFER_WRITE_ENTRIES; a
-///        test passes its own table.
+/// @param allowlist The entries that may be written. Production code passes TRANSFER_WRITE_ENTRIES
+///        (proto_transfer_tables.h); a test passes its own table.
 /// @return true on success, false for an entry outside the allowlist.
 bool create_transfer_write_open(IoFrame &f, const uint8_t *own, const uint8_t *dst, const TransferWriteEntry &entry,
-                                bool low_power, std::span<const TransferWriteEntry> allowlist = TRANSFER_WRITE_ENTRIES);
+                                bool low_power, std::span<const TransferWriteEntry> allowlist);
 
 /// Build the data block of a write (CMD_UNKNOWN4A_REQ with data, ADR 0152): `<handle> 00 01 <value bytes>`. The value
 /// is encoded by the entry's form (encode_value()) and a value the form refuses builds nothing, so a request never
@@ -870,7 +869,7 @@ bool create_transfer_write_open(IoFrame &f, const uint8_t *own, const uint8_t *d
 /// @return true on success, false for an entry outside the allowlist or a value the entry's form refuses.
 bool create_transfer_write_block(IoFrame &f, const uint8_t *own, const uint8_t *dst, uint8_t handle,
                                  const TransferWriteEntry &entry, float value, bool low_power,
-                                 std::span<const TransferWriteEntry> allowlist = TRANSFER_WRITE_ENTRIES);
+                                 std::span<const TransferWriteEntry> allowlist);
 
 /// Build a tilt‑aware get‑status request (0x03 with extended payload) that returns
 /// the 16‑byte tilt block in the response.

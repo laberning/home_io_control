@@ -19,6 +19,7 @@
 #include "proto_codecs.h"
 #include "proto_constants.h"
 #include "proto_frame.h"
+#include "proto_transfer_tables.h"
 
 #include <cstdint>
 #include <span>

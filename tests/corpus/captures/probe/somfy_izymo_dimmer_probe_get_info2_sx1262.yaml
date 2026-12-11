@@ -7,7 +7,7 @@ description: >
   Reply payload: 10 ASCII bytes "5143802A06" (a Somfy-internal reference or software-version code, not a
   public catalogue number), then the packed type/subtype bytes this component already decodes at
   data[10..11]. Human-verified: data[10]=0x01, data[11]=0x80 -> (0x01<<2)|(0x80>>6) = 0x06 = LIGHT
-  via decode_packed_device_type() (proto_device_model.cpp), matching this device's known identity
+  via decode_packed_device_type() (proto_codecs.cpp), matching this device's known identity
   ("Dimmable Light"). No auth challenge preceded the reply on this device.
 source:
   device: "Somfy Izymo dimmer (Dimmable Light, node 4200E0), probed with CMD_GET_INFO2 (0x56)"

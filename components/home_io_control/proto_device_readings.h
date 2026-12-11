@@ -59,6 +59,7 @@
 #include "proto_device_model.h"
 #include "proto_frame.h"
 #include "proto_heating.h"
+#include "proto_transfer_tables.h"
 #include "proto_value_codecs.h"
 
 #include <cstdint>

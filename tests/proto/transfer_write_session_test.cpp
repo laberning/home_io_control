@@ -6,6 +6,7 @@
 #include "proto_commands.h"
 #include "proto_constants.h"
 #include "proto_frame.h"
+#include "proto_transfer_tables.h"
 #include "transfer_write_session.h"
 
 #include "corpus_test_helpers.h"
@@ -217,7 +218,8 @@ TEST(TransferWriteSession, AnAcknowledgementOfAnotherHandleIsNoAcknowledgement) 
 
 TEST(TransferWriteBuilders, OnlyAnEntryOfTheTableBuildsAndEveryOtherOffsetOfTheBoilerDoesNot) {
   IoFrame f{};
-  EXPECT_TRUE(create_transfer_write_open(f, OWN, DEVICE, TRANSFER_WRITE_BOILER_ECO_TARGET, false));
+  EXPECT_TRUE(
+      create_transfer_write_open(f, OWN, DEVICE, TRANSFER_WRITE_BOILER_ECO_TARGET, false, TRANSFER_WRITE_ENTRIES));
   for (const uint16_t offset : TRANSFER_BOILER_OFFSETS) {
     bool listed = false;
     for (const TransferWriteEntry &entry : TRANSFER_WRITE_ENTRIES)
@@ -227,7 +229,7 @@ TEST(TransferWriteBuilders, OnlyAnEntryOfTheTableBuildsAndEveryOtherOffsetOfTheB
                                    .length = 1,
                                    .form = TRANSFER_WRITE_BOILER_HEATING_MODE.form};
     // The hot-water mode takes the heating mode's form, so the probe is its entry too.
-    EXPECT_EQ(create_transfer_write_open(f, OWN, DEVICE, probe, false),
+    EXPECT_EQ(create_transfer_write_open(f, OWN, DEVICE, probe, false, TRANSFER_WRITE_ENTRIES),
               listed && (offset == 0x002F || offset == 0x005C))
         << offset;
   }

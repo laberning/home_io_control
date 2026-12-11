@@ -129,7 +129,7 @@ IoDevice atlantic_appliance(uint8_t subtype) {
 std::vector<uint8_t> second_open_of(uint8_t recipe, uint16_t offset) {
   IoFrame frame{};
   EXPECT_TRUE(create_transfer_open(frame, test::OWN_ID, test::DST_ID, TRANSFER_RECIPES[recipe].opens[1].object, offset,
-                                   /*low_power=*/false));
+                                   /*low_power=*/false, TRANSFER_RECIPES));
   return std::vector<uint8_t>(frame.data, frame.data + frame.data_len);
 }
 
@@ -174,9 +174,11 @@ TEST(DeviceReadings, EachKindReadsTheSharedTemperaturesThroughItsOwnRecipeAndThe
       IoFrame pump_open{};
       IoFrame boiler_open{};
       ASSERT_TRUE(create_transfer_open(pump_open, test::OWN_ID, test::DST_ID,
-                                       TRANSFER_RECIPES[pump_recipe].opens[step].object, source.offset, false));
+                                       TRANSFER_RECIPES[pump_recipe].opens[step].object, source.offset, false,
+                                       TRANSFER_RECIPES));
       ASSERT_TRUE(create_transfer_open(boiler_open, test::OWN_ID, test::DST_ID,
-                                       TRANSFER_RECIPES[boiler_recipe].opens[step].object, source.offset, false));
+                                       TRANSFER_RECIPES[boiler_recipe].opens[step].object, source.offset, false,
+                                       TRANSFER_RECIPES));
       ASSERT_EQ(pump_open.data_len, boiler_open.data_len);
       EXPECT_EQ(0, std::memcmp(pump_open.data, boiler_open.data, pump_open.data_len)) << "open " << step;
     }
