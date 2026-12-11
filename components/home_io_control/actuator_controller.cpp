@@ -12,6 +12,7 @@
 #include "proto_constants.h"
 #include "proto_device_kinds.h"
 #include "device_model.h"
+#include "device_readings.h"
 #include "device_types.h"
 #include "status_poll_policy.h"
 
@@ -286,6 +287,7 @@ CommandAnswer ActuatorController::open_in_rain_(const std::string &device_id) {
     // ends as unanswered, not as delivered.
     return allowed.kind == CommandAnswer::Kind::UNCONFIRMED ? CommandAnswer{} : allowed;
   }
+  const uint32_t allowed_at_ms = millis();
   // The remote's own form: the plain 6-byte position EXECUTE, whatever travel speed the cover is set to.
   const CommandAnswer opened = this->run_execute_operation(
       device_id, {"rain override: open", false}, accepts_rain_override, REQUIRED,
@@ -293,6 +295,15 @@ CommandAnswer ActuatorController::open_in_rain_(const std::string &device_id) {
         return create_execute_main_parameter(request, this->node_id_, d.node_id, d.low_power,
                                              RAIN_OVERRIDE_OPEN_POSITION_PERCENT);
       });
+  // The window reads like dry weather during an override the hub started, so the hub remembers it for the rain reading
+  // (decisions::own_rain_override_running()), but only one it started while that reading showed rain: in dry weather
+  // the override changes nothing the sensor should show. A move that ended unconfirmed counts: the window took the
+  // allowance, and the status read after the command ends the memory at once if the window stayed closed.
+  IoDevice *dev = this->registry_.get(device_id);
+  const bool moved = opened.kind == CommandAnswer::Kind::TAKEN || opened.kind == CommandAnswer::Kind::UNCONFIRMED;
+  if (moved && dev != nullptr && reading_value(*dev, DeviceReading::RAIN) == std::optional<float>(1.0F)) {
+    dev->own_rain_override_started_ms = allowed_at_ms;
+  }
   return opened;
 }
 

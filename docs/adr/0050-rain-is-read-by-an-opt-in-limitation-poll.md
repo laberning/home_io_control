@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0050 -->
 
-**Status:** Accepted, amended by [ADR 0064](0064-a-sensor-reading-is-drawn-by-a-re-sent-event-subscription.md) (one retry a minute after an unanswered poll; the schedule class is `PeriodicPollPolicy`), [ADR 0125](0125-byte-0-of-a-limitation-answer-is-a-result-code-and-state.md) (byte 0 of the answer is the status byte) and [ADR 0146](0146-a-reading-poll-stops-when-the-device-answers-command-unknown.md) (a "command unknown" answer ends the poll until restart) · **Recorded:** 2026-10
+**Status:** Accepted, amended by [ADR 0064](0064-a-sensor-reading-is-drawn-by-a-re-sent-event-subscription.md) (one retry a minute after an unanswered poll; the schedule class is `PeriodicPollPolicy`), [ADR 0125](0125-byte-0-of-a-limitation-answer-is-a-result-code-and-state.md) (byte 0 of the answer is the status byte) and [ADR 0146](0146-a-reading-poll-stops-when-the-device-answers-command-unknown.md) (a "command unknown" answer ends the poll until restart); extended in place for a rain override (see Decision) · **Recorded:** 2026-10
 
 ## Context
 
@@ -32,10 +32,22 @@ have.
 - A cover that declares `rain_sensor_poll_interval` (minimum one minute, no default) is polled on
   that interval and gets a `<Cover Name> Rain sensor` binary sensor. A cover without the key is
   never polled and gets no entity.
-- The poll reads the minimum limitation only: one request instead of the gateway's pair.
-- `decisions::rain_state_from_limitation_reply()` decides: the main parameter's value at or above
+- The poll reads the minimum limitation: one request instead of the gateway's pair (a second read follows only for
+  a partial limit, below).
+- `decisions::rain_from_limitation_reply()` decides: the main parameter's value at or above
   89 % is rain, anything below is dry, and a value that is not a percentage is unknown. The
-  originator and remaining time are logged but are not part of the rule.
+  originator and remaining time of that answer are logged but are not part of the rule.
+- A limit above 0 % and below 89 % has more than one cause: a remote's rain override reads 50 % for about 15 minutes
+  while it still rains. Only such a limit makes the same poll send one more read, the window's entry
+  (`create_limitation_entry_read()`), whose answer ends with an originator
+  ([issue #272](https://github.com/laberning/home_io_control/issues/272), corpus
+  `velux_window_probe_limitation_entry_remote_override_sx1262`). `decisions::rain_from_limitation_answers()` then
+  decides: 89 % or more is rain as before; an entry that names the rain sensor is rain; an entry that names the user
+  keeps the state the sensor had before (dry when it had none); a missing or refused entry leaves the value rule. A dry or fully limited
+  window is polled with the same single request as before.
+- After the hub's own rain override ([ADR 0154](0154-a-windows-rain-protection-is-lifted-only-the-way-its-remote-does-it.md))
+  the window answers every read like dry weather, so the hub's memory of that override keeps the sensor on while it
+  runs.
 - The state is unknown until the first answer and again after three consecutive unanswered polls.
 - `RainPollPolicy` owns the schedule. Every poll is scheduled with a random offset of up to 10 % of
   the interval, and the first poll after boot is spread over 30 seconds, so devices that share an
@@ -56,10 +68,13 @@ have.
   answers the read without a challenge; a Somfy awning challenges it and answers after the exchange
   engine's usual authentication. An overheard `0x26` is still only logged, and a poll never changes
   a device's position, target or movement state.
+- **The override rule rests on one window.** The entry answers come from one VELUX CVP 060090 (a rain lock, a remote's
+  override, the hub's override and dry weather); the rule has not run on hardware yet. The decision is one pure
+  function whose Doxygen marks it as unconfirmed.
 - **The rule rests on one captured wet reply.** A VELUX window answers the minimum read with 93 %
   (`BA 00`) under rain and 0 % dry, with originator and remaining time `00` in both; the rule is one
   function and one constant, so a window that behaves differently changes one place. The originator
-  is therefore not a usable signal, which matches leaving it out of the rule.
+  of that 5-byte answer is therefore not a usable signal, which matches leaving it out of the rule.
 - **Other manufacturers are not supported.** A Somfy Sunea awning answers the read, but its reply
   does not fit the layout the rule decodes (the first data byte is `05`, not the main parameter).
   The rule reads that as unknown, so the sensor stays without state on such a device.

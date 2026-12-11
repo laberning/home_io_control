@@ -305,8 +305,10 @@ code and the window stays where it is. When the time ends, the window's own rain
 closes it.
 
 The action takes no duration and no position: the values are the remote's, because they are the only ones seen to work.
-While the override runs, the [rain sensor](../devices/velux-integra.md#rain-protection) reads dry: the window's
-opening limit read 0 % during the hub's override and 50 % during the remote's.
+While the override runs, the window's opening limit reads 0 %, like dry weather. A [rain sensor](../devices/velux-integra.md#rain-protection)
+that showed rain when the action was accepted therefore stays on until the window reports closed and stopped or the
+override time (15 minutes plus 30 seconds) has passed; see
+[Polling for rain](cover.md#polling-for-rain). In dry weather the action does not turn the sensor on.
 
 The hub knows a window has a rain sensor from its cover's `io_subtype: 1` (node type `window_opener`, subtype 1, as
 [Scan Paired Devices](#scan_paired_devices-roll-call) reports it). Set it on the window's cover, or the action refuses

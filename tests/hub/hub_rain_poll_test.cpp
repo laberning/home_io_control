@@ -5,6 +5,7 @@
 /// The wet reply with originator and time 00 is the one a real window sent under rain; the one with
 /// originator 02 and a running timer is constructed.
 
+#include "decisions_status.h"
 #include "hub_core.h"
 #include "proto_commands.h"
 
@@ -28,6 +29,10 @@ constexpr uint32_t POLL_INTERVAL_MS = 15 * 60 * 1000;
 constexpr std::optional<float> NO_VALUE = std::nullopt;
 constexpr std::optional<float> DRY = 0.0F;
 constexpr std::optional<float> RAIN = 1.0F;
+
+/// A remote's rain override reads 50 % on the minimum limit (corpus
+/// `velux_klr200_probe_limitation_entry_remote_override_sx1262`).
+constexpr uint16_t PARTIAL_LIMIT_RAW = 0x6400;
 
 /// The key under which the hub schedules the rain reading of a device.
 std::string rain_key(const std::string &device_id = DEVICE_ID) {
@@ -66,6 +71,19 @@ class RainPollHub : public ::testing::Test {
   void queue_limitation_reply(uint16_t value_raw, uint8_t originator = 0, uint8_t time_raw = 0) {
     radio.queue_rx(test::make_rx_packet(
         test::make_limitation_reply(comp.node_id_, DEVICE_NODE_ID, value_raw, originator, time_raw)));
+  }
+
+  /// Queue the window's 7-byte answer to the entry read.
+  void queue_entry_reply(uint16_t value_raw, uint8_t originator = 0, uint8_t time_raw = 0) {
+    radio.queue_rx(test::make_rx_packet(
+        test::make_limitation_entry_reply(comp.node_id_, DEVICE_NODE_ID, value_raw, originator, time_raw)));
+  }
+
+  /// One poll that finds a partial limit and draws the entry answer with @p originator.
+  void poll_partial_limit_with_entry(uint8_t originator) {
+    queue_limitation_reply(PARTIAL_LIMIT_RAW);
+    queue_entry_reply(PARTIAL_LIMIT_RAW, originator, 0x19);
+    ASSERT_TRUE(comp.readings_.read(DEVICE_ID, DeviceReading::RAIN));
   }
 
   /// Poll once with a reply queued, expecting the exchange to complete.
@@ -163,6 +181,102 @@ TEST_F(RainPollHub, SendsExactlyTheMinimumLimitationRequest) {
   EXPECT_EQ(tx[10], 0x00);
   EXPECT_EQ(tx[11], 0x00);
   EXPECT_EQ(tx[1] & CTRL1_LOW_POWER, 0) << "an always-alive device is not woken with the low-power flag";
+}
+
+TEST_F(RainPollHub, ADryAndAFullyLimitedPollSendTheSingleRequestTheyAlwaysSent) {
+  for (const uint16_t value_raw : {uint16_t{0x0000}, uint16_t{0xB200}, uint16_t{0xC800}}) {
+    const size_t before = radio.get_sent_data().size();
+    poll_with_reply(value_raw);
+    ASSERT_EQ(radio.get_sent_data().size(), before + 1) << "value 0x" << std::hex << value_raw;
+    EXPECT_EQ(radio.get_sent_data().back()[9], 0x80);
+  }
+}
+
+TEST_F(RainPollHub, APartialLimitSendsOneMoreReadForTheWindowsEntry) {
+  poll_partial_limit_with_entry(ORIGINATOR_USER_REMOTE);
+
+  ASSERT_EQ(radio.get_sent_data().size(), 2u);
+  const auto &minimum = radio.get_sent_data()[0];
+  const auto &entry = radio.get_sent_data()[1];
+  EXPECT_EQ(minimum[8], CMD_LIMITATION_STATUS_REQ);
+  EXPECT_EQ(minimum[9], 0x80);
+  ASSERT_GE(entry.size(), 12u);
+  EXPECT_EQ(entry[8], CMD_LIMITATION_STATUS_REQ);
+  EXPECT_EQ(entry[9], LIMITATION_ENTRY_SELECTOR_HEARD_00);
+  EXPECT_EQ(entry[10], 0x00);
+  EXPECT_EQ(entry[11], 0x00);
+}
+
+TEST_F(RainPollHub, ARemotesOverrideKeepsRainShownAndKeepsDryShown) {
+  poll_with_reply(0xBA00);
+  ASSERT_EQ(reading_value(device(), DeviceReading::RAIN), RAIN);
+  poll_partial_limit_with_entry(ORIGINATOR_USER_REMOTE);
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), RAIN) << "it rained before the remote's override";
+
+  poll_with_reply(0x0000);
+  ASSERT_EQ(reading_value(device(), DeviceReading::RAIN), DRY);
+  poll_partial_limit_with_entry(ORIGINATOR_USER_REMOTE);
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), DRY);
+}
+
+TEST_F(RainPollHub, APartialLimitWhoseEntryNamesTheRainSensorIsRain) {
+  poll_with_reply(0x0000);
+  poll_partial_limit_with_entry(ORIGINATOR_RAIN_SENSOR);
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), RAIN);
+}
+
+TEST_F(RainPollHub, AWindowThatLeavesTheEntryReadUnansweredIsJudgedByTheValue) {
+  poll_with_reply(0xBA00);
+  queue_limitation_reply(PARTIAL_LIMIT_RAW);  // no entry answer queued
+
+  ASSERT_TRUE(comp.readings_.read(DEVICE_ID, DeviceReading::RAIN)) << "the minimum answer is a reading";
+
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), DRY);
+  EXPECT_EQ(comp.device_reading_poll_policy_.get_failures(rain_key()), 0u);
+}
+
+TEST_F(RainPollHub, AnAnswerOfAnotherShapeToTheEntryReadIsJudgedByTheValue) {
+  poll_with_reply(0xBA00);
+  queue_limitation_reply(PARTIAL_LIMIT_RAW);
+  queue_limitation_reply(0xC800, ORIGINATOR_USER_REMOTE);  // a 5-byte answer to the entry read
+
+  ASSERT_TRUE(comp.readings_.read(DEVICE_ID, DeviceReading::RAIN));
+
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), DRY);
+}
+
+TEST_F(RainPollHub, TheHubsOwnRainOverrideKeepsRainShownInOneRequestWhileItRuns) {
+  poll_with_reply(0xBA00);
+  const size_t before = radio.get_sent_data().size();
+  device().own_rain_override_started_ms = esphome::millis();
+
+  poll_with_reply(0x0000);  // the window reads like dry weather after the hub's override
+
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), RAIN);
+  EXPECT_EQ(radio.get_sent_data().size(), before + 1);
+}
+
+TEST_F(RainPollHub, TheHubsOwnRainOverrideIsOverAfterItsTime) {
+  poll_with_reply(0xBA00);
+  device().own_rain_override_started_ms = esphome::millis() - decisions::OWN_RAIN_OVERRIDE_HOLD_MS;
+
+  poll_with_reply(0x0000);
+
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), DRY);
+  EXPECT_FALSE(device().own_rain_override_started_ms.has_value())
+      << "an override that is over is forgotten, so a wrapped millis() cannot bring it back";
+}
+
+TEST_F(RainPollHub, APartialLimitDuringTheHubsOwnRainOverrideAsksNothingMore) {
+  poll_with_reply(0xBA00);
+  const size_t before = radio.get_sent_data().size();
+  device().own_rain_override_started_ms = esphome::millis();
+
+  poll_with_reply(PARTIAL_LIMIT_RAW);
+
+  EXPECT_EQ(radio.get_sent_data().size(), before + 1) << "the hub's own override decides alone";
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), RAIN);
+  EXPECT_TRUE(device().own_rain_override_started_ms.has_value());
 }
 
 TEST_F(RainPollHub, LowPowerDeviceGetsTheLowPowerFlag) {

@@ -321,6 +321,10 @@ specification v3.18 (section 8.1) describes the same arrangement: a gateway lear
 asking the window. Only a VELUX window is validated for this reading; on another manufacturer's device the
 Rain sensor is experimental.
 
+During an override the sensor keeps showing rain, whether the user opened the window with the remote or the hub did
+with `open_in_rain_device`; [Polling for rain](../configuration/cover.md#polling-for-rain) says how, and that this has
+not run on hardware yet.
+
 ### How it relates to Active Issue
 
 The two entities answer different questions and work independently:

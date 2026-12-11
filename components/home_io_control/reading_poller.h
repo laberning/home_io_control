@@ -85,7 +85,9 @@ class DeviceReadingPoller {
   /// folded in by apply_answer(). An event or limitation reading is one exchange (the event subscription, the
   /// limitation read) whose answer is the reading, accepted only inside it (ADR 0022, ADR 0064), so it never reaches
   /// the position decode and cannot move a device's position or target; a moving device is not asked and the poll is
-  /// deferred instead.
+  /// deferred instead. A reading whose first answer calls for a second question (the rain reading, for a limit that
+  /// rain alone does not explain, decisions::rain_poll_needs_entry_read()) sends it in the same call through the same
+  /// exchange; a second question that gets no usable answer leaves the first answer to decide.
   /// @param device_id Target device ID.
   /// @param reading A reading with a DataObjectSource, EventSource or LimitationSource.
   /// A data-object reading whose last read is still queued or running is not queued again (ADR 0108).

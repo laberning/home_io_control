@@ -49,8 +49,13 @@ This writes to a safety function of the window, and the hub knows nothing of the
   sends nothing for that. The cover's state follows through the status read on a limit change.
 - A user who wants another duration or position cannot get it from the hub; that waits for evidence of what the
   window accepts.
-- While the override runs, the rain sensor reads dry, because the window's minimum limit drops below the rain
-  threshold (50 % after the remote's override, 0 % after the hub's); showing rain during an override is separate work.
+- While the override runs, the window's minimum limit drops below the rain threshold (50 % after the remote's
+  override, 0 % after the hub's) and, after the hub's own override, every limitation read equals the dry one. The hub
+  therefore remembers its own override on the device record, RAM only: set when the window acknowledged the first
+  command and took the move (or challenged it and left the exchange open) while the rain reading showed rain; over at
+  the override time it sent plus one limitation time step, or when a status shows the cover closed and stopped. During
+  that time the rain sensor stays on ([ADR 0050](0050-rain-is-read-by-an-opt-in-limitation-poll.md)).
+  In dry weather the action leaves the sensor alone.
 
 ## Considered options
 

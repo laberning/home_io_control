@@ -9,6 +9,7 @@
 /// Inline, stateless helpers, testable without radio hardware or timing.
 
 #include "proto_codecs.h"
+#include "proto_commands.h"
 #include "proto_constants.h"
 #include "proto_device_kinds.h"
 #include "device_model.h"
@@ -342,6 +343,82 @@ static constexpr uint16_t RAIN_MINIMUM_LIMIT_RAW = POSITION_RAW_PER_PERCENT * RA
   if (result_code_of(status.status_byte) != 0)
     return std::nullopt;
   return rain_from_minimum_limit(status.value_raw);
+}
+
+/// @brief Whether a limitation reply with this minimum limit needs the window's entry read as well.
+/// @details The minimum read alone settles a window that reads no limit (dry) and one that reads a rain-sized limit
+///          (RAIN_MINIMUM_LIMIT_RAW or more). Only a limit in between has more than one possible cause: a remote's
+///          rain override or another lock. Such a poll asks the window's entry (create_limitation_entry_read()), so
+///          every other poll sends the frames it always sent. While the hub's own rain override runs, the sensor is on
+///          whatever the entry says (rain_from_limitation_answers()), so nothing more is asked then.
+/// @param status A decoded minimum-limitation reply.
+/// @param own_override_running own_rain_override_running() of the device.
+/// @return True for a reply with result code 0 and a limit above 0 % and below RAIN_MINIMUM_LIMIT_RAW, while the hub's
+///         own rain override does not run.
+[[nodiscard]] inline bool rain_poll_needs_entry_read(const LimitationStatus &status, bool own_override_running) {
+  return !own_override_running && result_code_of(status.status_byte) == 0 && status.value_raw > 0 &&
+         status.value_raw < RAIN_MINIMUM_LIMIT_RAW;
+}
+
+/// How long after its first command the hub holds the sensor on for a rain override it started itself: the override
+/// time the command asked for (RAIN_OVERRIDE_DURATION_S) plus one limitation time step, so a window that counts the
+/// time in whole steps has ended its override by then.
+static constexpr uint32_t OWN_RAIN_OVERRIDE_HOLD_MS = (RAIN_OVERRIDE_DURATION_S + LIMITATION_TIME_STEP_S) * 1000U;
+
+/// @brief Whether the rain override that the hub started itself still runs.
+/// @details After the hub's own override the window reads like dry weather in every limitation read (corpus
+///          `velux_window_probe_limitation_entry_hub_override_sx1262`, issue #272), so the hub remembers it
+///          (IoDevice::own_rain_override_started_ms). It ends at OWN_RAIN_OVERRIDE_HOLD_MS, or when a status read
+///          after the start shows the cover closed and stopped: closing the window ends the override at once. The
+///          rain poll forgets an override that is over, so a wrapped millis() never brings it back.
+/// @param dev The device record.
+/// @param now_ms The current millis() value.
+/// @return False when the hub started no override, or it has ended.
+[[nodiscard]] inline bool own_rain_override_running(const IoDevice &dev, uint32_t now_ms) {
+  if (!dev.own_rain_override_started_ms.has_value())
+    return false;
+  const uint32_t started = *dev.own_rain_override_started_ms;
+  if (now_ms - started >= OWN_RAIN_OVERRIDE_HOLD_MS)
+    return false;
+  const bool status_after_start = static_cast<int32_t>(dev.last_status - started) > 0;
+  const bool closed = dev.position != UNKNOWN_POSITION &&
+                      (dev.inverted ? dev.position <= 0.0F : dev.position >= static_cast<float>(POSITION_FULL_PERCENT));
+  return !(status_after_start && closed && dev.is_stopped);
+}
+
+/// @brief The rain state from the minimum-limitation reply, the window's entry answer and what the hub knows.
+/// @details A limit of RAIN_MINIMUM_LIMIT_PERCENT or more is rain, as always (ADR 0050). Below it the value rule
+///          reads dry, except where a cause is known:
+///          - the hub's own rain override runs (@p own_override_running): rain, because the window then reads dry;
+///          - the entry names the rain sensor as originator: rain;
+///          - the entry names the user as originator, which is a remote's rain override: the state it had before,
+///            because the limit says nothing about the weather then (dry when none was known, the value rule).
+///          The entry is read only for a limit that rain_poll_needs_entry_read() accepts; a missing or refused
+///          entry leaves the value rule.
+/// @param status The decoded minimum-limitation reply.
+/// @param entry The decoded entry answer, empty when none was asked for or none came.
+/// @param previous The rain state before this poll, empty when none was known.
+/// @param own_override_running own_rain_override_running() of the device.
+/// @return nullopt for a non-zero result code or a value that is not a percentage, else the rain state.
+/// \todo Built on one VELUX window's answers (issue #272: a rain lock, a remote's override, the hub's override and
+///       dry weather); no hardware run has confirmed it yet.
+[[nodiscard]] inline std::optional<bool> rain_from_limitation_answers(const LimitationStatus &status,
+                                                                      const std::optional<LimitationEntry> &entry,
+                                                                      std::optional<bool> previous,
+                                                                      bool own_override_running) {
+  const std::optional<bool> by_value = rain_from_limitation_reply(status);
+  if (!by_value.has_value() || *by_value)
+    return by_value;
+  if (own_override_running)
+    return true;
+  if (!entry.has_value() || result_code_of(entry->status_byte) != 0 ||
+      !rain_poll_needs_entry_read(status, own_override_running))
+    return by_value;
+  if (entry->originator == ORIGINATOR_RAIN_SENSOR)
+    return true;
+  if (entry->originator == ORIGINATOR_USER_REMOTE)
+    return previous.value_or(false);
+  return by_value;
 }
 
 /// @brief Whether a changed reading is a reason to read the device's status.

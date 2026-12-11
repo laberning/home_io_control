@@ -159,6 +159,143 @@ TEST(Decisions, RainFromMinimumLimitValue) {
   }
 }
 
+TEST(Decisions, OnlyAPartialLimitNeedsTheEntryRead) {
+  struct Case {
+    uint16_t value_raw;
+    uint8_t status_byte;
+    bool expected;
+  };
+  const Case cases[] = {
+      {0x0000, 0x00, false},  // dry
+      {0x0001, 0x00, true},   // any limit above 0 %
+      {0x6400, 0x00, true},   // the remote's override, 50 %
+      {0xB1FF, 0x00, true},   // one raw unit below the rain threshold
+      {0xB200, 0x00, false},  // 89 %: rain by value
+      {0xC800, 0x00, false},  // fully limited
+      {0x6400, 0x48, false},  // a non-zero result code gave no value
+  };
+  for (const auto &c : cases) {
+    LimitationStatus status;
+    status.value_raw = c.value_raw;
+    status.status_byte = c.status_byte;
+    EXPECT_EQ(decisions::rain_poll_needs_entry_read(status, false), c.expected)
+        << "value 0x" << std::hex << c.value_raw;
+    EXPECT_FALSE(decisions::rain_poll_needs_entry_read(status, true))
+        << "the hub's own override decides alone, value 0x" << std::hex << c.value_raw;
+  }
+}
+
+TEST(Decisions, RainFromLimitationAnswersTable) {
+  struct Case {
+    const char *name;
+    uint16_t value_raw;
+    std::optional<uint8_t> entry_originator;  // empty: no entry answer
+    std::optional<bool> previous;
+    bool own_override_running;
+    std::optional<bool> expected;
+  };
+  const std::optional<bool> unknown = std::nullopt;
+  const Case cases[] = {
+      {"89_percent_is_rain_without_an_entry", 0xB200, std::nullopt, false, false, true},
+      {"rain_by_value_wins_over_a_user_entry", 0xB200, ORIGINATOR_USER_REMOTE, false, false, true},
+      {"dry_without_an_entry", 0x0000, std::nullopt, true, false, false},
+      {"own_override_running_is_rain", 0x0000, std::nullopt, unknown, true, true},
+      {"own_override_running_is_rain_for_a_partial_limit", 0x6400, ORIGINATOR_USER_REMOTE, false, true, true},
+      {"partial_with_rain_originator_is_rain", 0x6400, ORIGINATOR_RAIN_SENSOR, false, false, true},
+      {"partial_with_user_originator_keeps_rain", 0x6400, ORIGINATOR_USER_REMOTE, true, false, true},
+      {"partial_with_user_originator_keeps_dry", 0x6400, ORIGINATOR_USER_REMOTE, false, false, false},
+      {"partial_with_user_originator_and_no_past_reads_dry", 0x6400, ORIGINATOR_USER_REMOTE, unknown, false, false},
+      {"partial_with_another_originator_is_the_value_rule", 0x6400, 0x03, true, false, false},
+      {"partial_without_an_entry_is_the_value_rule", 0x6400, std::nullopt, true, false, false},
+      {"a_user_entry_for_a_limit_of_zero_changes_nothing", 0x0000, ORIGINATOR_USER_REMOTE, true, false, false},
+      {"a_rain_entry_for_a_limit_of_zero_changes_nothing", 0x0000, ORIGINATOR_RAIN_SENSOR, false, false, false},
+      {"not_a_percentage", 0xD400, ORIGINATOR_RAIN_SENSOR, true, true, std::nullopt},
+  };
+  for (const auto &c : cases) {
+    LimitationStatus status;
+    status.value_raw = c.value_raw;
+    std::optional<LimitationEntry> entry;
+    if (c.entry_originator.has_value()) {
+      entry = LimitationEntry{};
+      entry->value_raw = c.value_raw;
+      entry->originator = *c.entry_originator;
+    }
+    EXPECT_EQ(decisions::rain_from_limitation_answers(status, entry, c.previous, c.own_override_running), c.expected)
+        << c.name;
+  }
+}
+
+TEST(Decisions, RainFromLimitationAnswersIgnoresAnEntryThatCarriesAResultCode) {
+  LimitationStatus status;
+  status.value_raw = 0x6400;
+  LimitationEntry entry;
+  entry.originator = ORIGINATOR_RAIN_SENSOR;
+  entry.status_byte = 0x48;
+  EXPECT_EQ(decisions::rain_from_limitation_answers(status, entry, false, false), false);
+
+  status.status_byte = 0x48;  // the minimum read itself gave no value
+  entry.status_byte = 0x00;
+  EXPECT_EQ(decisions::rain_from_limitation_answers(status, entry, true, true), std::nullopt);
+}
+
+TEST(Decisions, OwnRainOverrideRunsUntilItsTimePlusOneStepOrUntilTheCoverIsClosedAndStopped) {
+  IoDevice dev;
+  EXPECT_FALSE(decisions::own_rain_override_running(dev, 1000)) << "the hub started none";
+
+  dev.own_rain_override_started_ms = 1000;
+  dev.last_status = 1000;
+  dev.position = 50.0F;
+  EXPECT_TRUE(decisions::own_rain_override_running(dev, 1000));
+  EXPECT_TRUE(decisions::own_rain_override_running(dev, 1000 + decisions::OWN_RAIN_OVERRIDE_HOLD_MS - 1));
+  EXPECT_FALSE(decisions::own_rain_override_running(dev, 1000 + decisions::OWN_RAIN_OVERRIDE_HOLD_MS));
+  EXPECT_EQ(decisions::OWN_RAIN_OVERRIDE_HOLD_MS, (RAIN_OVERRIDE_DURATION_S + LIMITATION_TIME_STEP_S) * 1000U);
+}
+
+TEST(Decisions, OwnRainOverrideSurvivesTheMillisecondCounterWrapping) {
+  IoDevice dev;
+  dev.own_rain_override_started_ms = 0xFFFFFF00U;
+  dev.last_status = 0xFFFFFF00U;
+  EXPECT_TRUE(decisions::own_rain_override_running(dev, 0x00001000U));
+  EXPECT_FALSE(decisions::own_rain_override_running(dev, 0xFFFFFF00U + decisions::OWN_RAIN_OVERRIDE_HOLD_MS));
+}
+
+TEST(Decisions, OwnRainOverrideEndsOnlyWhenAStatusAfterItsStartShowsTheCoverClosedAndStopped) {
+  IoDevice dev;
+  dev.own_rain_override_started_ms = 5000;
+  dev.position = 100.0F;
+  dev.is_stopped = true;
+  dev.last_status = 4000;
+  EXPECT_TRUE(decisions::own_rain_override_running(dev, 6000)) << "the closed status is older than the override";
+
+  dev.last_status = 5000;
+  EXPECT_TRUE(decisions::own_rain_override_running(dev, 6000)) << "a status of the very millisecond is not later";
+
+  dev.last_status = 6000;
+  EXPECT_FALSE(decisions::own_rain_override_running(dev, 6000));
+
+  dev.is_stopped = false;
+  EXPECT_TRUE(decisions::own_rain_override_running(dev, 6000)) << "closed but still moving";
+
+  dev.is_stopped = true;
+  dev.position = 50.0F;
+  EXPECT_TRUE(decisions::own_rain_override_running(dev, 6000)) << "stopped at 50 %";
+
+  dev.position = UNKNOWN_POSITION;
+  EXPECT_TRUE(decisions::own_rain_override_running(dev, 6000));
+}
+
+TEST(Decisions, OwnRainOverrideReadsAnInvertedCoverClosedAtZero) {
+  IoDevice dev;
+  dev.inverted = true;
+  dev.own_rain_override_started_ms = 5000;
+  dev.last_status = 6000;
+  dev.is_stopped = true;
+  dev.position = 100.0F;
+  EXPECT_TRUE(decisions::own_rain_override_running(dev, 6000));
+  dev.position = 0.0F;
+  EXPECT_FALSE(decisions::own_rain_override_running(dev, 6000));
+}
+
 TEST(Decisions, RainFromLimitationReplyUsesTheValueWhenTheResultCodeIsZero) {
   LimitationStatus status;
   status.value_raw = 0xBA00;

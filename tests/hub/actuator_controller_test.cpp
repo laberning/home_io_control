@@ -256,6 +256,81 @@ TEST(ActuatorController, TheRainOverrideSendsNoMoveWhenTheOverrideWasChallengedA
   EXPECT_EQ(fx.exchanges.size(), 1u);
 }
 
+namespace {
+
+/// A window with the rain reading holding @p rain.
+IoDevice *window_with_rain(ActuatorControllerFixture &fx, float rain) {
+  IoDevice *dev = fx.add_device_of_kind(DeviceType::WINDOW_OPENER, 1);
+  store_reading(*dev, DeviceReading::RAIN, rain);
+  return dev;
+}
+
+}  // namespace
+
+TEST(ActuatorController, AnAcceptedRainOverrideWhileItRainsIsRememberedForTheRainReading) {
+  ActuatorControllerFixture fx;
+  IoDevice *dev = window_with_rain(fx, 1.0F);
+  fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
+
+  EXPECT_TRUE(fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
+
+  EXPECT_TRUE(dev->own_rain_override_started_ms.has_value());
+}
+
+TEST(ActuatorController, ARainOverrideWhoseMoveEndedUnconfirmedIsRemembered) {
+  ActuatorControllerFixture fx;
+  IoDevice *dev = window_with_rain(fx, 1.0F);
+  fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::UNCONFIRMED});
+
+  fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
+
+  EXPECT_TRUE(dev->own_rain_override_started_ms.has_value()) << "the window took the allowance";
+}
+
+TEST(ActuatorController, ARainOverrideInDryWeatherIsNotRemembered) {
+  ActuatorControllerFixture fx;
+  IoDevice *dev = window_with_rain(fx, 0.0F);
+  fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
+
+  EXPECT_TRUE(fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
+
+  EXPECT_FALSE(dev->own_rain_override_started_ms.has_value());
+}
+
+TEST(ActuatorController, ARainOverrideWithoutARainReadingIsNotRemembered) {
+  ActuatorControllerFixture fx;
+  IoDevice *dev = fx.add_device_of_kind(DeviceType::WINDOW_OPENER, 1);
+  fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
+
+  EXPECT_TRUE(fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
+
+  EXPECT_FALSE(dev->own_rain_override_started_ms.has_value());
+}
+
+TEST(ActuatorController, ARainOverrideThatWasNotTakenInBothCommandsIsNotRemembered) {
+  {
+    ActuatorControllerFixture fx;
+    IoDevice *dev = window_with_rain(fx, 1.0F);
+    fx.answer_with({CommandAnswer::Kind::UNCONFIRMED});
+    fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
+    EXPECT_FALSE(dev->own_rain_override_started_ms.has_value()) << "the allowance was never closed";
+  }
+  {
+    ActuatorControllerFixture fx;
+    IoDevice *dev = window_with_rain(fx, 1.0F);
+    fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::LIMITED});
+    fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
+    EXPECT_FALSE(dev->own_rain_override_started_ms.has_value()) << "the window kept to its limit on the move";
+  }
+  {
+    ActuatorControllerFixture fx;
+    IoDevice *dev = window_with_rain(fx, 1.0F);
+    fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::REFUSED});
+    fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
+    EXPECT_FALSE(dev->own_rain_override_started_ms.has_value()) << "the move was refused";
+  }
+}
+
 TEST(ActuatorController, TheRainOverrideSendsNothingToAWindowWithoutTheCapability) {
   ActuatorControllerFixture fx;
   fx.add_device_of_kind();  // a roller shutter

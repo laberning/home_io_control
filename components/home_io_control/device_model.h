@@ -471,6 +471,10 @@ struct IoDevice {
                                        ///< model name read, declared-model hint) so far; the check stops after
                                        ///< it completes or after a bounded number of runs. Runtime only.
   bool model_checked{false};           ///< The model check completed: both of its reads were answered.
+  /// millis() at which the window took the allowance of the hub's own `open_in_rain_device` while the rain reading was
+  /// on, empty otherwise; the rain poll empties it once decisions::own_rain_override_running() says it is over.
+  /// Run-time only, never persisted.
+  std::optional<uint32_t> own_rain_override_started_ms;
 };
 
 /// @brief The length the user set for a kind of timed run.

@@ -170,13 +170,22 @@ What to expect from the sensor:
 - **Only a VELUX window is validated.** A Somfy Sunea awning answers the request and reads "off" (dry), which is
   the measured case. No capture shows a Somfy device under a rain or wind lock, so whether it shows "on" when it
   is locked is unconfirmed; treat the sensor as experimental on any device other than a VELUX window.
-- **It shows the window's current rain limit, not how wet the sensor is.** While a rain override from
-  the remote or from [`open_in_rain_device`](actions.md#open_in_rain_device) holds the window's limit below the 89 %
-  threshold, the sensor reads "off" (dry) although
-  it still rains. It turns on again when the window's limit goes back up. A wet window answers
-  100 % on a VELUX INTEGRA CVP 060090 ([issue #272](https://github.com/laberning/home_io_control/issues/272))
-  and 93 % on another INTEGRA window ([issue #98](https://github.com/laberning/home_io_control/issues/98)); both
-  are above the threshold.
+- **It shows the window's opening limit, and keeps rain shown during an override.** A limit of 89 % or more is rain.
+  A wet window answers 100 % on a VELUX INTEGRA CVP 060090
+  ([issue #272](https://github.com/laberning/home_io_control/issues/272)) and 93 % on another INTEGRA window
+  ([issue #98](https://github.com/laberning/home_io_control/issues/98)). When the user opens the window in rain with
+  its remote, the limit drops to 50 % for about 15 minutes. A limit above 0 % and below 89 % makes the hub ask the
+  window one more question in the same poll, who set the limit. If it was the user (the remote's override), the sensor
+  keeps the state it had before and does not turn off; right after a restart, with no state yet, it reads off. If it
+  was the rain sensor, the sensor turns on. A window that does not answer the second question is judged by the limit
+  alone, and a window with no limit or a limit of 89 % or more is asked nothing extra.
+- **After [`open_in_rain_device`](actions.md#open_in_rain_device) the sensor stays on.** The window reads like dry
+  weather during an override that the hub started, so the hub remembers it: when the action was accepted while the
+  sensor showed rain, the sensor stays on until the window reports closed and stopped or until the override time of
+  15 minutes (plus 30 seconds) has passed, whichever comes first; then the next poll decides. In dry weather the action
+  does not turn the sensor on. The memory is not kept over a restart.
+- **This rule is not run on hardware yet.** It rests on one VELUX CVP 060090's answers to the same questions (a rain
+  lock, a remote's override, the hub's override and dry weather, issue #272); a hardware report confirms it.
 - **A reading is as fresh as the interval.** A shower that starts right after a poll shows up at the
   next one.
 - **A change of the sensor makes the hub read the window.** When a poll turns the sensor on or off

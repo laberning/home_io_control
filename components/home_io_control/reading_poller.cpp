@@ -65,9 +65,16 @@ struct FrameReadingKind {
   const char *capture_tag;  ///< Tag of the captured reply frame in the component capture log.
   /// Build the request for @p dev and the reading @p row.
   bool (*build)(IoFrame &request, const uint8_t *own, const IoDevice &dev, const DeviceReadingRow &row);
-  /// Decode an answered poll; @p detail_text receives text for the state-change log line.
-  std::optional<float> (*decode)(const std::string &device_id, const IoFrame &response, const DeviceReadingRow &row,
-                                 std::string &detail_text);
+  /// Build the second request of the poll when the first answer calls for one; nullptr for a kind that asks once.
+  /// @return false when the first answer settles the reading and nothing more is sent.
+  bool (*build_follow_up)(IoFrame &request, const uint8_t *own, const IoDevice &dev, const IoFrame &response);
+  /// Tag of the captured answer to the follow-up request in the component capture log.
+  const char *follow_up_capture_tag;
+  /// Decode an answered poll; @p detail_text receives text for the state-change log line. @p follow_up is the answer to
+  /// the follow-up request, null when none was sent or none came; @p dev is the record the reading belongs to, which a
+  /// decoder may update with what the answer ends (the rain reading forgets the hub's rain override once it is over).
+  std::optional<float> (*decode)(const std::string &device_id, IoDevice &dev, const IoFrame &response,
+                                 const IoFrame *follow_up, const DeviceReadingRow &row, std::string &detail_text);
   /// Whether an answer of another shape than the decoder reads is warned about once (else it is a quiet miss; the
   /// decoder logs it).
   bool warn_undecoded;
@@ -85,7 +92,9 @@ const FrameReadingKind EVENT_READING_KIND = {
           return create_subscribe_event(request, own, dev.node_id, std::get<EventSource>(row.source).event,
                                         dev.low_power);
         },
-    .decode = [](const std::string &, const IoFrame &response, const DeviceReadingRow &row,
+    .build_follow_up = nullptr,
+    .follow_up_capture_tag = nullptr,
+    .decode = [](const std::string &, IoDevice &, const IoFrame &response, const IoFrame *, const DeviceReadingRow &row,
                  std::string &) { return decode_event_reading(std::get<EventSource>(row.source), response); },
     .warn_undecoded = true,
     .warn_refused =
@@ -95,7 +104,9 @@ const FrameReadingKind EVENT_READING_KIND = {
         },
 };
 
-/// The rain reading: a read of the device's limitation, whose reply says whether the limit is rain-sized.
+/// The rain reading: a read of the device's minimum limitation, whose reply says whether the limit is rain-sized. A
+/// limit in between (a remote's rain override reads 50 %) is followed by a read of the window's entry, whose originator
+/// says who set it (decisions::rain_from_limitation_answers()).
 const FrameReadingKind LIMITATION_READING_KIND = {
     .capture_tag = "limitation_rx",
     .build =
@@ -103,8 +114,18 @@ const FrameReadingKind LIMITATION_READING_KIND = {
           return create_limitation_status_read(request, own, dev.node_id, std::get<LimitationSource>(row.source).type,
                                                dev.low_power);
         },
-    .decode = [](const std::string &device_id, const IoFrame &response, const DeviceReadingRow &,
-                 std::string &detail_text) -> std::optional<float> {
+    .build_follow_up =
+        [](IoFrame &request, const uint8_t *own, const IoDevice &dev, const IoFrame &response) {
+          LimitationStatus status;
+          if (response.cmd != CMD_LIMITATION_STATUS_RESP || !decode_limitation_status(response, status) ||
+              !decisions::rain_poll_needs_entry_read(status, decisions::own_rain_override_running(dev, millis())))
+            return false;
+          return create_limitation_entry_read(request, own, dev.node_id, LIMITATION_ENTRY_SELECTOR_HEARD_00,
+                                              dev.low_power);
+        },
+    .follow_up_capture_tag = "limitation_entry_rx",
+    .decode = [](const std::string &device_id, IoDevice &dev, const IoFrame &response, const IoFrame *follow_up,
+                 const DeviceReadingRow &, std::string &detail_text) -> std::optional<float> {
       LimitationStatus status;
       if (response.cmd != CMD_LIMITATION_STATUS_RESP || !decode_limitation_status(response, status)) {
         ESP_LOGD(detail::TAG, "Device %s: unexpected reply 0x%02X to the limitation read", device_id.c_str(),
@@ -118,7 +139,26 @@ const FrameReadingKind LIMITATION_READING_KIND = {
         ESP_LOGD(detail::TAG, "Device %s: limitation read answered with result code %u %s; no rain value",
                  device_id.c_str(), code, result_code_name(code));
       }
-      const std::optional<bool> rain = decisions::rain_from_limitation_reply(status);
+      std::optional<LimitationEntry> entry;
+      if (follow_up != nullptr) {
+        LimitationEntry decoded;
+        if (follow_up->cmd == CMD_LIMITATION_STATUS_RESP && decode_limitation_entry(*follow_up, decoded)) {
+          entry = decoded;
+          ESP_LOGD(detail::TAG, "Device %s: %s", device_id.c_str(),
+                   detail::describe_limitation_reply(*follow_up).c_str());
+        } else {
+          ESP_LOGD(detail::TAG, "Device %s: unexpected reply 0x%02X to the limitation entry read", device_id.c_str(),
+                   follow_up->cmd);
+        }
+      }
+      const std::optional<float> previous_value = reading_value(dev, DeviceReading::RAIN);
+      const std::optional<bool> previous =
+          previous_value.has_value() ? std::optional<bool>(*previous_value != 0.0F) : std::nullopt;
+      const bool own_override = decisions::own_rain_override_running(dev, millis());
+      // An override that is over is forgotten, so the millis() counter wrapping can never bring it back.
+      if (!own_override)
+        dev.own_rain_override_started_ms.reset();
+      const std::optional<bool> rain = decisions::rain_from_limitation_answers(status, entry, previous, own_override);
       return rain.has_value() ? std::optional<float>(*rain ? 1.0F : 0.0F) : std::nullopt;
     },
     .warn_undecoded = false,
@@ -180,7 +220,27 @@ bool DeviceReadingPoller::read_frame_(const std::string &device_id, const Device
     uint8_t raw[FRAME_MAX_SIZE] = {0};
     const uint8_t raw_len = serialize(response, raw, sizeof(raw));
     detail::log_component_capture(*this->radio_, kind->capture_tag, raw, raw_len, &response);
-    value = kind->decode(device_id, response, row, detail_text);
+    // A second question only when the first answer asks for it (a limit that rain alone does not explain). Its
+    // silence or error costs the poll nothing: the first answer is then judged alone.
+    IoFrame follow_up_response;
+    bool follow_up_answered = false;
+    IoFrame follow_up_request;
+    if (kind->build_follow_up != nullptr && kind->build_follow_up(follow_up_request, this->node_id_, *dev, response)) {
+      follow_up_answered = this->hub_.exchange(device_id, follow_up_request, follow_up_response,
+                                               PERIODIC_POLL_MAX_TRIES) == RequestResult::REPLY;
+      dev = this->registry_.get(device_id);
+      if (dev == nullptr)
+        return false;
+      if (follow_up_answered) {
+        detail::update_link_health(*dev, *this->radio_);
+        uint8_t follow_up_raw[FRAME_MAX_SIZE] = {0};
+        const uint8_t follow_up_len = serialize(follow_up_response, follow_up_raw, sizeof(follow_up_raw));
+        detail::log_component_capture(*this->radio_, kind->follow_up_capture_tag, follow_up_raw, follow_up_len,
+                                      &follow_up_response);
+      }
+    }
+    value =
+        kind->decode(device_id, *dev, response, follow_up_answered ? &follow_up_response : nullptr, row, detail_text);
     if (!value.has_value() && kind->warn_undecoded && policy.first_error_reply(key)) {
       char hex[FRAME_LOG_HEX_BUFFER_SIZE];
       bytes_to_hex(response.data, response.data_len, hex, sizeof(hex));
