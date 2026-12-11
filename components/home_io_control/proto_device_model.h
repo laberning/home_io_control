@@ -1,14 +1,16 @@
 #pragma once
 
 /// @file proto_device_model.h
-/// @brief IO-Homecontrol capability predicates, the discovery decode and runtime device state.
+/// @brief IO-Homecontrol capability predicates, the kind names, the discovery decode and runtime device state.
 /// @ingroup hioc_protocol
 ///
-/// The capability predicates, the discovery-answer decode into a device record, position/tilt report decoding and
+/// The capability predicates, the names of the kinds and of a one-way frame's target (read from the type and
+/// named-position tables), the discovery-answer decode into a device record, position/tilt report decoding and
 /// the IoDevice runtime struct. The kind enums (DeviceType, DeviceModel, DeviceCapabilityClass, CoverCommand) are in
 /// proto_device_kinds.h; the per-(type, subtype) names and flags live in the table in
 /// proto_device_types.h.
 
+#include "proto_codecs.h"
 #include "proto_constants.h"
 #include "proto_device_features.h"
 #include "proto_device_kinds.h"
@@ -26,6 +28,29 @@
 
 namespace esphome {
 namespace home_io_control {
+
+/// @brief Convert a DeviceType to a lowercase string identifier.
+/// @param type Device type enum.
+/// @return Null‑terminated string name (e.g., "roller_shutter"), or "unknown" for a value the
+///         table does not name.
+const char *device_type_name(DeviceType type);
+
+/// @brief Return the YAML-friendly device-type name for types exposed in the Python schema.
+/// @param type Device type enum.
+/// @return Null‑terminated string (e.g., "exterior_venetian_blind"), or nullptr if the type
+///         has no symbolic YAML alias (user must use a raw numeric value).
+const char *yaml_device_type_name(DeviceType type);
+
+/// @brief Get a human‑readable name for the capability class of a (type, subtype) row.
+/// @param type Device type.
+/// @param subtype Device subtype; a subtype row can differ from its type's row.
+/// @return String like "cover", "light", "switch", "unknown".
+const char *device_capability_class_name(DeviceType type, uint8_t subtype);
+
+/// @brief Get a human-readable name for a CoverCommand.
+/// @param cmd The cover command to name.
+/// @return Null-terminated string such as "STOP", "FAVORITE", "VENT", "PARTIAL", "PEDESTRIAN" or "RAIN_OVERRIDE_OPEN".
+const char *cover_command_name(CoverCommand cmd);
 
 /// @brief Does this device take position EXECUTEs (a percent, on / off, or stop in the main
 /// parameter) and answer status requests (0x03)?
@@ -75,6 +100,16 @@ std::string format_device_type_diagnostic(DeviceType type);
 /// @param type Device type.
 /// @return The value in at least two digits, e.g. "0x1A" or "0x3FF".
 std::string format_device_type_hex(DeviceType type);
+
+/// @brief The destination label a decoded 1W frame renders as in a log line.
+///
+/// Shared by the RX path (hub_internal.h's `log_1w_remote_frame()`) and the TX path
+/// (`OneWayTransmitter::send_burst()`) so the two cannot drift into naming the same address
+/// differently. The all-devices broadcast decodes to the sentinel `DeviceType::UNKNOWN`, whose
+/// bare `device_type_name()` would render as `unknown`; this special-cases it to `all` instead.
+/// @param info Already-decoded frame info (see decode_1w_frame()).
+/// @return `"all"` for the all-devices broadcast, else the target class's name.
+const char *oneway_target_label(const OneWayFrameInfo &info);
 
 /// @brief The speed a cover's position moves ask the motor for (ADR 0065).
 ///

@@ -872,7 +872,7 @@ static constexpr uint8_t MANUFACTURER_ATLANTIC_GROUP = 12;  ///< Atlantic Group 
 /// (`MANUFACTURER_OPTIONS`, `hub_validators.py`): `"Hörmann"` has an umlaut the YAML token
 /// (`hormann`) drops, and `"ASSA ABLOY"`/`"WINDOW MASTER"`/`"Atlantic Group"` use a space
 /// where the YAML token uses `_`. There is currently no YAML-token accessor for
-/// manufacturers — see `yaml_device_type_name()` (proto_device_kinds.h) for the pattern this
+/// manufacturers — see `yaml_device_type_name()` (proto_device_model.h) for the pattern this
 /// would follow if one is ever added.
 /// @param id Manufacturer ID byte (1–12 for known manufacturers).
 /// @return Null-terminated lowercase string such as "unknown", or mixed-case name like "Somfy".

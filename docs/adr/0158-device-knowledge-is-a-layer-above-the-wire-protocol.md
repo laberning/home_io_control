@@ -32,11 +32,10 @@ table, and nothing stopped a builder from deciding by device type what the type 
    encodings, and live with the wire protocol (`proto_main_parameters.h`, `proto_codecs.h`, `proto_constants.h`). The table that says
    which device kind accepts which named position stays device knowledge and names those values.
 4. **The device kinds are plain vocabulary of the wire protocol.** `proto_device_kinds.h` holds the
-   enumerations both halves name (a node type, a device class). It also declares the lookups that name
-   a kind and say whether a node type is known. Their definitions read the type table, and two decodes
-   of the wire protocol call them: the one that reads the device type out of a broadcast address, and
-   the one that labels the target of a one-way frame. That reach exists at link time only, so the
-   include check does not see it. It is the one exception to point 1.
+   enumerations both halves name (a node type, a device class) and whether a value is one of the named
+   node types, which it answers from the enumerators and not from a table. The name of a kind comes
+   from the type table and is device knowledge; a decode that needs to tell a known type from an
+   unknown one asks the header, and one that wants a name belongs to the device model.
 5. **A builder never looks a device up.** Where it needs a fact about one device, its caller passes a
    flag, a number or a span. The allowlist of a transfer builder is always passed; it has no default.
 6. **Decoding an answer into a device record is device knowledge.** The discovery answer's decode lives

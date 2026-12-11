@@ -5,6 +5,7 @@
 #include "hub_status_layout.h"
 #include "proto_commands.h"
 #include "proto_device_kinds.h"
+#include "proto_device_model.h"
 
 #include <algorithm>
 #include <cinttypes>

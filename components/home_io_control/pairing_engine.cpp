@@ -22,6 +22,7 @@
 #include "proto_device_kinds.h"
 #include "proto_device_types.h"
 #include "proto_heating.h"
+#include "proto_device_model.h"
 #include "roll_call.h"
 #include "tuning_config.h"
 #include "esphome/core/application.h"

@@ -125,11 +125,6 @@ float decode_tilt_report(uint16_t tilt_raw) {
   return 100.0F - (tilt_raw * 100.0F / STATUS_POS_MAX);
 }
 
-bool is_known_device_type(uint16_t raw) {
-  return raw != static_cast<uint16_t>(DeviceType::UNKNOWN) &&
-         find_exact_device_type_info(static_cast<DeviceType>(raw), 0) != nullptr;
-}
-
 const char *device_type_name(DeviceType type) {
   const DeviceTypeInfo *row = find_exact_device_type_info(type, 0);
   return row != nullptr ? row->name : "unknown";
@@ -138,6 +133,10 @@ const char *device_type_name(DeviceType type) {
 const char *yaml_device_type_name(DeviceType type) {
   const DeviceTypeInfo *row = find_exact_device_type_info(type, 0);
   return row != nullptr && (row->flags & device_type_flags::YAML_SELECTABLE) != 0 ? row->name : nullptr;
+}
+
+const char *oneway_target_label(const OneWayFrameInfo &info) {
+  return info.address_class == AddressClass::BROADCAST_ALL ? "all" : device_type_name(info.target_type);
 }
 
 const char *device_capability_class_name(DeviceType type, uint8_t subtype) {

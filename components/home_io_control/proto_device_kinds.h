@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file proto_device_kinds.h
-/// @brief The device kinds: node types, product models, capability classes, cover commands and their names.
+/// @brief The device kinds: node types, product models, capability classes and cover commands.
 /// @ingroup hioc_protocol
 ///
 /// The vocabulary that names what a device is, with no state and no codec behind it. The rows that
@@ -95,29 +95,55 @@ enum class DeviceCapabilityClass : uint8_t {
   WATER_HEATER = 0x09,  ///< Domestic hot water heater (device_feature::WATER_HEATER).
 };
 
-/// @brief Convert a DeviceType to a lowercase string identifier.
-/// @param type Device type enum.
-/// @return Null‑terminated string name (e.g., "roller_shutter"), or "unknown" for a value the
-///         table does not name.
-const char *device_type_name(DeviceType type);
-
 /// @brief True when a raw 10-bit device-type value is a named DeviceType enumerator.
 /// @details The enum is not contiguous (25 and 26 are undefined), so a range check is not enough.
-///          UNKNOWN (0) is not "known".
+///          UNKNOWN (0) is not "known". The switch has no `default`, so a new enumerator without a case
+///          is a `-Wswitch` warning, which the host test build's `-Werror` makes an error (the firmware
+///          build only warns). tests/proto/known_device_type_test.cpp holds the list equal to the rows of
+///          the node-type table for every value, in the host suite.
 /// @param raw Raw type value as decoded from an address or info frame.
-bool is_known_device_type(uint16_t raw);
-
-/// @brief Return the YAML-friendly device-type name for types exposed in the Python schema.
-/// @param type Device type enum.
-/// @return Null‑terminated string (e.g., "exterior_venetian_blind"), or nullptr if the type
-///         has no symbolic YAML alias (user must use a raw numeric value).
-const char *yaml_device_type_name(DeviceType type);
-
-/// @brief Get a human‑readable name for the capability class of a (type, subtype) row.
-/// @param type Device type.
-/// @param subtype Device subtype; a subtype row can differ from its type's row.
-/// @return String like "cover", "light", "switch", "unknown".
-const char *device_capability_class_name(DeviceType type, uint8_t subtype);
+constexpr bool is_known_device_type(uint16_t raw) {
+  switch (static_cast<DeviceType>(raw)) {
+    case DeviceType::INTERIOR_VENETIAN_BLIND:
+    case DeviceType::ROLLER_SHUTTER:
+    case DeviceType::VERTICAL_EXTERIOR_AWNING:
+    case DeviceType::WINDOW_OPENER:
+    case DeviceType::GARAGE_OPENER:
+    case DeviceType::LIGHT:
+    case DeviceType::GATE_OPENER:
+    case DeviceType::ROLLING_DOOR_OPENER:
+    case DeviceType::LOCK:
+    case DeviceType::VERTICAL_INTERIOR_BLIND:
+    case DeviceType::SECURE_CONFIGURATION_DEVICE:
+    case DeviceType::BEACON:
+    case DeviceType::DUAL_ROLLER_SHUTTER:
+    case DeviceType::HEATING_TEMPERATURE_INTERFACE:
+    case DeviceType::ON_OFF_SWITCH:
+    case DeviceType::HORIZONTAL_AWNING:
+    case DeviceType::EXTERIOR_VENETIAN_BLIND:
+    case DeviceType::LOUVRE_BLIND:
+    case DeviceType::CURTAIN_TRACK:
+    case DeviceType::VENTILATION_POINT:
+    case DeviceType::EXTERIOR_HEATING:
+    case DeviceType::HEAT_PUMP:
+    case DeviceType::INTRUSION_ALARM:
+    case DeviceType::SWINGING_SHUTTER:
+    case DeviceType::SLIDING_WINDOW:
+    case DeviceType::ZONE_CONTROL:
+    case DeviceType::BIOCLIMATIC_PERGOLA:
+    case DeviceType::SIREN:
+    case DeviceType::DOMESTIC_HOT_WATER:
+    case DeviceType::ELECTRICAL_HEATER:
+    case DeviceType::HEAT_RECOVERY_VENTILATION:
+    case DeviceType::CENTRAL_HOUSE_CONTROL:
+    case DeviceType::TEST_AND_EVALUATION:
+    case DeviceType::REMOTE_CONTROLLER:
+      return true;
+    case DeviceType::UNKNOWN:
+      return false;
+  }
+  return false;  // A value without an enumerator.
+}
 
 // ============================================================================
 // Cover Commands
@@ -144,11 +170,6 @@ enum class CoverCommand : uint8_t {
                            ///< Not a named position, and no 1W encoding.
                            ///< \todo Experimental: confirm with a capture that a window takes it from the hub.
 };
-
-/// @brief Get a human-readable name for a CoverCommand.
-/// @param cmd The cover command to name.
-/// @return Null-terminated string such as "STOP", "FAVORITE", "VENT", "PARTIAL", "PEDESTRIAN" or "RAIN_OVERRIDE_OPEN".
-const char *cover_command_name(CoverCommand cmd);
 
 }  // namespace home_io_control
 }  // namespace esphome
