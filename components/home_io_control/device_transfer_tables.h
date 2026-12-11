@@ -117,10 +117,11 @@ static constexpr TransferOpenStep TRANSFER_ATLANTIC_STEPS[] = {
 
 /// @brief The offsets that an Atlantic heat pump's readings are read from, ascending.
 /// Every offset a TaHoma Switch was captured reading from the heat pump (issue #244) is listed. 0x0023 is the heating
-/// energy and 0x0025 the hot-water energy, in kWh. 0x00F1 and 0x018A, zone 1's target and room temperature, were not
-/// captured as reads: the issue names 0x00F0 the active target of each zone and has the room thermostats write the
-/// room temperature to 0x018A and 0x018B, and on the boiler 0x00F0 and 0x0189 are per-zone tables whose first entries
-/// 0x00F1 and 0x018A it is read at (TRANSFER_BOILER_OFFSETS). Experimental on a heat pump.
+/// energy and 0x0025 the hot-water energy, in kWh. 0x00F1 and 0x018A, zone 1's target and room temperature, are not
+/// among the TaHoma's captured reads: the issue names 0x00F0 the active target of each zone and has the room
+/// thermostats write the room temperature to 0x018A and 0x018B, and on the boiler 0x00F0 and 0x0189 are per-zone tables
+/// whose first entries 0x00F1 and 0x018A it is read at (TRANSFER_BOILER_OFFSETS). The heat pump answers the hub's reads
+/// of both with the values its thermostat shows (issue #244).
 static constexpr uint16_t TRANSFER_ATLANTIC_OFFSETS[] = {
     0x0001, 0x0002, 0x0003, 0x0004, 0x0006, 0x0007, 0x0008, 0x0019, 0x001D, 0x001F, 0x0020, 0x0021, 0x0023,
     0x0025, 0x0027, 0x002A, 0x002E, 0x0041, 0x0045, 0x005C, 0x0062, 0x0073, 0x0084, 0x0088, 0x0099, 0x00BD,

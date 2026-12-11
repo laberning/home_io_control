@@ -10,8 +10,8 @@ Which values a device kind offers is part of the device's support, and the page 
 them. A key whose value has not been confirmed on hardware is marked experimental there. Two kinds
 offer reading keys so far: the Atlantic heat pump (`io_device_type: heat_pump`, `io_subtype: 1`),
 with `heating_energy:` and `hot_water_energy:`, its energy counters in kWh, and
-`outdoor_temperature:`, and, experimentally, `zone_temperature:`, `heating_target:` and
-`hot_water_target:`, the first zone's temperature and target and the hot-water target in degrees
+`zone_temperature:`, `heating_target:` and `hot_water_target:`, the first zone's temperature and
+target and the hot-water target in degrees, and, experimentally, `outdoor_temperature:`
 ([Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md)); and the
 Atlantic boiler (`io_subtype: 2`), with the same three keys and `comfort_target:` and
 `eco_target:`, its temperatures in degrees, `gas_total_energy:`,

@@ -158,10 +158,9 @@ enum class DeviceFeature : uint8_t {
   /// target and its hot-water target in entries of its data object, read through the appliance's own recipe
   /// (TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, TRANSFER_RECIPE_ATLANTIC_BOILER; offsets 0x018A, 0x00F1 and 0x0104). Gates
   /// the `sensor:` entry's `zone_temperature:`, `heating_target:` and `hot_water_target:` keys.
-  /// \todo Experimental on a heat pump: the hub has not read these entries from one yet. The offsets follow the
-  ///       boiler's own rows (issue #281) and issue #244, where 0x00F0 holds each zone's active target and the room
-  ///       thermostats write the room temperature to 0x018A and 0x018B; confirm on a heat pump with a thermostat's
-  ///       display next to the value.
+  /// Read on one Atlantic Alfea Duo Extensa A.I. (issue #244): `80 00 CA` at 0x018A right after the first zone's
+  /// thermostat wrote 20.2 degrees, `80 00 C8` at 0x00F1 for its 20.0 degree target and `80 33` at 0x0104 for the 51
+  /// degree hot-water setpoint; and on one Atlantic Naia boiler (issue #281).
   ATLANTIC_TEMPERATURES,
   /// An Atlantic boiler that keeps the temperature of its zone, its three heating targets and its hot-water target in
   /// entries of its data object (TRANSFER_RECIPE_ATLANTIC_BOILER). Gates the `sensor:` entry's `comfort_target:`

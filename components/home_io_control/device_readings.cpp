@@ -584,8 +584,7 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
     // 0x00F0 and 0x0189 are per-zone tables and zone 1 is read at their first entries 0x00F1 and 0x018A (issue #281);
     // the hot-water target is 0x0104 on both. Each appliance reads through its own recipe (data_object_recipe()). The
     // two the appliance measures or aims at now are dropped after repeated misses; the hot-water target is what it
-    // last reported and is kept. Experimental on a heat pump (the \todo of ATLANTIC_TEMPERATURES): the hub has not
-    // read these entries from one yet.
+    // last reported and is kept. Both appliances have answered all three reads (issues #244 and #281).
     {.name = "atlantic_zone_temperature",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
                                 .offset = 0x018A,
