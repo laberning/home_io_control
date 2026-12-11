@@ -6,7 +6,7 @@
 
 #include "decisions_oneway.h"
 #include "proto_constants.h"
-#include "proto_device_types.h"
+#include "device_types.h"
 #include "proto_rssi.h"
 #include "proto_timing.h"
 

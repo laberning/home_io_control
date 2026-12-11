@@ -103,7 +103,7 @@ IOHomeActiveIssueTextSensor = home_io_control_ns.class_(
     "IOHomeActiveIssueTextSensor", text_sensor.TextSensor, cg.Component
 )
 # The generic entities that show a named device reading (platform_device_readings.h) and the heater setting switch
-# (platform_climate_controls.h), and the readings they are named after (proto_device_readings.h DeviceReading).
+# (platform_climate_controls.h), and the readings they are named after (device_readings.h DeviceReading).
 IOHomeDeviceReadingSensor = home_io_control_ns.class_(
     "IOHomeDeviceReadingSensor", sensor.Sensor, cg.Component
 )

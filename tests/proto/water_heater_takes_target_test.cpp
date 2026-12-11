@@ -2,8 +2,8 @@
 /// @brief Tests for water_heater_takes_target(): whether a water heater takes a target now, from the request's away and
 /// the heater's readings, with no radio.
 
-#include "proto_device_readings.h"
-#include "proto_dhw.h"
+#include "device_readings.h"
+#include "device_dhw.h"
 
 #include "reading_store.h"
 #include "test_helpers.h"

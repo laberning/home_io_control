@@ -4,7 +4,7 @@
 
 #include "heater_controller.h"
 #include "decisions_registers.h"
-#include "proto_heating.h"
+#include "device_heating.h"
 #include "proto_private_registers.h"
 
 #include "corpus_test_helpers.h"

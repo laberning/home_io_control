@@ -5,8 +5,8 @@
 /// @ingroup hioc_platforms
 ///
 /// Maps Home Assistant climate semantics (HVAC mode, target temperature, presets) onto the device's
-/// heating profile (proto_heating_profiles.h). The profile says what the card offers and how each
-/// choice reaches the device: as private registers (proto_heating.h, written and read back) or as a heating level or a
+/// heating profile (device_heating_profiles.h). The profile says what the card offers and how each
+/// choice reaches the device: as private registers (device_heating.h, written and read back) or as a heating level or a
 /// temperature in the standard EXECUTE. The entity runs no radio work (ADR 0143): it maps ESPHome's call to
 /// HeatingWriteRequest steps, queues them as one request (HubHeatingPort::queue_heater_write()) and returns. The hub's
 /// heater controller reads what the heater runs where a target needs it, plan_heating_write() decides which of the
@@ -45,9 +45,9 @@
 #include "esphome/core/component.h"
 #include "heater_write_request.h"
 #include "platform_entity_base.h"
-#include "proto_device_readings.h"
-#include "proto_heating.h"
-#include "proto_heating_profiles.h"
+#include "device_readings.h"
+#include "device_heating.h"
+#include "device_heating_profiles.h"
 
 #include <vector>
 

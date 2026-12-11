@@ -1,7 +1,7 @@
 /// @file device_event_log_test.cpp
-/// @brief Tests for DeviceEventLog (device_event_log.h): counting, rendering and the subscriber.
+/// @brief Tests for DeviceEventLog (last_device_event.h): counting, rendering and the subscriber.
 
-#include "device_event_log.h"
+#include "last_device_event.h"
 
 #include "test_helpers.h"
 

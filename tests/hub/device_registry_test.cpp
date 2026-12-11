@@ -6,9 +6,9 @@
 
 #include "device_registry.h"
 
-#include "proto_device_readings.h"
-#include "proto_device_types.h"
-#include "proto_heating_profiles.h"
+#include "device_readings.h"
+#include "device_types.h"
+#include "device_heating_profiles.h"
 
 #include "esphome/core/hal.h"
 

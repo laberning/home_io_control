@@ -1,8 +1,8 @@
 #pragma once
 
-/// @file proto_device_readings.h
+/// @file device_readings.h
 /// @brief The named readings a device can show, the capability each needs and where each value comes from.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 ///
 /// A reading is what the hub keeps of one value of a device: a heater's room temperature, its energy counter, the
 /// minutes left of a towel dryer's run, the heating level its status reply reports, a water heater's water
@@ -55,11 +55,11 @@
 /// register).
 
 #include "proto_constants.h"
-#include "proto_device_features.h"
-#include "proto_device_model.h"
+#include "device_features.h"
+#include "device_model.h"
 #include "proto_frame.h"
-#include "proto_heating.h"
-#include "proto_transfer_tables.h"
+#include "device_heating.h"
+#include "device_transfer_tables.h"
 #include "proto_value_codecs.h"
 
 #include <cstdint>

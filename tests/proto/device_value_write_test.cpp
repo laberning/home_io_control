@@ -8,10 +8,10 @@
 /// (its 20..70 degree target, its boost field and its away in the main parameter) are tested with its captured
 /// values at the end.
 
-#include "proto_device_features.h"
-#include "proto_device_readings.h"
-#include "proto_device_types.h"
-#include "proto_dhw.h"
+#include "device_features.h"
+#include "device_readings.h"
+#include "device_types.h"
+#include "device_dhw.h"
 #include "device_table_walk.h"
 #include "payload_frame.h"
 #include "test_helpers.h"

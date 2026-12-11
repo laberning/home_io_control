@@ -1,15 +1,15 @@
-/// @file proto_device_model.cpp
+/// @file device_model.cpp
 /// @brief Device-type capabilities, the discovery decode and position reports.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 
-#include "proto_device_model.h"
+#include "device_model.h"
 
 #include "proto_device_kinds.h"
-#include "proto_heating_profiles.h"
+#include "device_heating_profiles.h"
 
 #include "proto_codecs.h"
 #include "proto_constants.h"
-#include "proto_device_types.h"
+#include "device_types.h"
 
 #include <cmath>
 #include <cstdio>

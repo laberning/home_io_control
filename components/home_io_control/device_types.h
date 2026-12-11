@@ -1,8 +1,8 @@
 #pragma once
 
-/// @file proto_device_types.h
+/// @file device_types.h
 /// @brief The IO node-type and subtype table: names, entity class, platform and behaviour flags.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 ///
 /// One row per (node type, subtype) the project knows by name. Every per-type fact that is not a
 /// bare number — the lowercase identifier, the YAML selectability, the capability class, whether a
@@ -19,7 +19,7 @@
 /// DeviceModel::NONE is the (type, subtype) row itself (ADR 0067).
 
 #include "proto_constants.h"
-#include "proto_device_features.h"
+#include "device_features.h"
 #include "proto_device_kinds.h"
 #include "proto_main_parameters.h"
 
@@ -34,7 +34,7 @@ namespace home_io_control {
 static constexpr uint8_t SUBTYPE_MAIN_PARAMETER_ONLY = 58;
 
 /// @brief Subtype of the electrical heater (node type 52) with an adjustable setpoint, the one driven
-/// over the private register protocol (proto_heating.h).
+/// over the private register protocol (device_heating.h).
 static constexpr uint8_t SUBTYPE_HEATER_WITH_SETPOINT = 1;
 
 /// @brief Bit flags carried by a DeviceTypeInfo row: identity facts. Capabilities are DeviceFeatures.

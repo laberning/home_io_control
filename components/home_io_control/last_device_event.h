@@ -1,6 +1,6 @@
 #pragma once
 
-/// @file device_event_log.h
+/// @file last_device_event.h
 /// @brief The log of device event reports behind the "Last Device Event" sensor.
 /// @ingroup hioc_hub
 ///

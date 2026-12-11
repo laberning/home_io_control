@@ -7,8 +7,8 @@
 /// Experimental (issue #202): no dryer is known to take these writes, so the frames below are what the hub sends.
 
 #include "heater_controller.h"
-#include "proto_device_readings.h"
-#include "proto_heating.h"
+#include "device_readings.h"
+#include "device_heating.h"
 
 #include "heater_controller_fixture.h"
 #include "heater_controller_helpers.h"

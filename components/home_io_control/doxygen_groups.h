@@ -13,8 +13,13 @@
 
 /// @defgroup hioc_protocol Protocol Layer
 /// @ingroup hioc_arch
-/// @brief Frame model, crypto helpers, command builders, the node-type and capability table, and the heater and hot
-/// water codecs.
+/// @brief Frame model, crypto helpers, command builders, reply codecs, timing and wire constants.
+
+/// @defgroup hioc_devices Device Layer
+/// @ingroup hioc_arch
+/// @brief Knowledge about devices, built on the wire protocol: the node-type and capability table, the device record
+/// and registry, the readings, the heating and hot water profiles and registers, the heater clock and the transfer
+/// tables.
 
 /// @defgroup hioc_radio Radio Driver Layer
 /// @ingroup hioc_arch

@@ -2,8 +2,8 @@
 /// @brief Tests for the write rule of every heater register: the one judgement heating_write_accepts() and
 /// the range of a register, which every caller asks instead of keeping a bound of its own.
 
-#include "proto_heating.h"
-#include "proto_heating_profiles.h"
+#include "device_heating.h"
+#include "device_heating_profiles.h"
 
 #include <gtest/gtest.h>
 

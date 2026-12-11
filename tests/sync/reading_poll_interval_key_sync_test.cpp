@@ -7,7 +7,7 @@
 /// renamed on one side only fails here and not in front of a user.
 
 #include "hub_internal.h"
-#include "proto_device_readings.h"
+#include "device_readings.h"
 #include "support/python_dict_parser.h"
 
 #include <gtest/gtest.h>

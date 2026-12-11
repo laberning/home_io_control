@@ -1,8 +1,8 @@
 #pragma once
 
-/// @file proto_heating.h
+/// @file device_heating.h
 /// @brief Pure codec for the private register protocol of 2W heaters and water heaters (CMD_WRITE_PRIVATE 0x20).
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 ///
 /// A heater with an adjustable setpoint (node type 52, subtype 1) exposes its state as 16-bit
 /// registers `0x01xx`, read with `0C 60 01 <reg>` and written with `0C 61 01 <reg> <value>`; the
@@ -42,7 +42,7 @@
 /// An Atlantic Calypso Connecte water heater holds its water temperature, operating mode, heating state, boost and
 /// away durations, energy counter and brand letter in family-0x00 registers (issue #198, corpus
 /// tests/corpus/captures/exchange/atlantic_calypso_exchange_register_read.yaml, pinned by corpus_dhw_test.cpp); its
-/// target, boost and away state travel in the status reply (proto_dhw.h).
+/// target, boost and away state travel in the status reply (device_dhw.h).
 
 #include "proto_frame.h"
 #include "proto_private_registers.h"
@@ -192,7 +192,7 @@ enum class DeviceRegister : uint8_t {
                            ///< No typed value of its own: each of those is a reading that is a slice of it.
   DHW_BOOST_DURATION,      ///< Family 0x00, register 0x00, read/write: a water heater's boost duration, one byte.
                            ///< It read 1 during a boost started on the display and 0 before and after it. A
-                           ///< duration is not the state: the state is FP16 (proto_dhw.h).
+                           ///< duration is not the state: the state is FP16 (device_dhw.h).
   DHW_AWAY_DURATION,       ///< Family 0x00, register 0x05, read/write: a water heater's away (holiday) duration,
                            ///< one byte: the days the holiday still runs. It read 0 at rest and with a holiday
                            ///< scheduled for later, 4 and 2 four and two days before the end, and 255 for a

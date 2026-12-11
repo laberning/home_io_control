@@ -1,15 +1,15 @@
 /// @file device_yaml_snippet.cpp
 /// @brief Platform names and the paste-ready YAML snippet for a device.
-/// @ingroup hioc_hub
+/// @ingroup hioc_devices
 
 #include "device_yaml_snippet.h"
 
 #include <string_view>
 
-#include "proto_device_features.h"
+#include "device_features.h"
 #include "proto_device_kinds.h"
-#include "proto_device_model.h"
-#include "proto_device_types.h"
+#include "device_model.h"
+#include "device_types.h"
 
 namespace esphome {
 namespace home_io_control {

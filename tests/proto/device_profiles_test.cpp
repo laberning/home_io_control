@@ -1,5 +1,5 @@
-#include "proto_device_model.h"
-#include "proto_device_types.h"
+#include "device_model.h"
+#include "device_types.h"
 
 #include "test_helpers.h"
 

@@ -12,7 +12,7 @@
 ///
 /// Inline and stateless, testable without radio hardware or timing.
 
-#include "proto_heater_clock.h"
+#include "device_heater_clock.h"
 
 #include <cstdint>
 

@@ -40,9 +40,11 @@ table, and nothing stopped a builder from deciding by device type what the type 
    flag, a number or a span. The allowlist of a transfer builder is always passed; it has no default.
 6. **Decoding an answer into a device record is device knowledge.** The discovery answer's decode lives
    with the device model.
-7. **The include check enforces it.** `scripts/check-include-graph.py` lists the device knowledge
-   headers and fails when a `proto_*` file outside that list reaches one, with the include chain in the
-   message.
+7. **The file name says the layer, and the include check enforces it.** A wire protocol file is named
+   `proto_*`, a device knowledge file `device_*`. `scripts/check-include-graph.py` fails when a `proto_*`
+   file reaches a `device_*` header, directly or through another header, and shows the include chain. It
+   also fails when a `device_*` file includes anything but `proto_*` and `device_*` headers, so a file
+   that needs the hub cannot carry the `device_` prefix.
 
 ## Consequences
 
@@ -52,9 +54,8 @@ table, and nothing stopped a builder from deciding by device type what the type 
   cannot grow a second one.
 - A caller of a transfer builder states which objects it allows, so the allowlist in force is visible at
   the call.
-- The rule is one more list to keep in the checker: a new device knowledge header is added to it in the
-  same change.
-- The two halves still share the `proto_` prefix; the check, not the file name, tells them apart.
+- A new device knowledge file is covered by its `device_` prefix; the checker keeps no list.
+- The file name tells the two halves apart: `proto_*` is the wire protocol, `device_*` is device knowledge.
 
 ## Considered options
 

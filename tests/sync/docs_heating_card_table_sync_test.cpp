@@ -1,6 +1,6 @@
 /// @file docs_heating_card_table_sync_test.cpp
 /// @brief Verifies that the card table in docs/heating.md ("What each heater kind offers") agrees with
-///        the heating profiles (proto_heating_profiles.cpp): one row per profile, keyed by the YAML's
+///        the heating profiles (device_heating_profiles.cpp): one row per profile, keyed by the YAML's
 ///        `io_device_type`, `io_subtype` and `io_model`, with the profile's modes, presets, and whether
 ///        the card has a target, a room temperature and heating / idle.
 ///
@@ -8,8 +8,8 @@
 /// exists, and a row for a profile that is gone fails it too. The "Heater kind" column is prose and is
 /// not compared.
 
-#include "proto_device_types.h"
-#include "proto_heating_profiles.h"
+#include "device_types.h"
+#include "device_heating_profiles.h"
 #include "support/markdown_table.h"
 
 #include <gtest/gtest.h>

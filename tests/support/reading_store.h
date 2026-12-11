@@ -7,9 +7,9 @@
 /// what the hub has read with store_reading() and checks what it kept with number_read() and wire_read(); both name
 /// either the reading or the register of a heater, whichever the test is about.
 
-#include "proto_device_readings.h"
-#include "proto_heating.h"
-#include "proto_heating_profiles.h"
+#include "device_readings.h"
+#include "device_heating.h"
+#include "device_heating_profiles.h"
 
 #include <cmath>
 #include <cstdint>

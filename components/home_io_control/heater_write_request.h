@@ -9,9 +9,9 @@
 /// performs it when the radio is free and reports step by step, with the ticket the queue gave and the origin the
 /// entity passed. Pure data: no hub, no radio, no ESPHome.
 
-#include "proto_device_readings.h"
-#include "proto_heating.h"
-#include "proto_heating_profiles.h"
+#include "device_readings.h"
+#include "device_heating.h"
+#include "device_heating_profiles.h"
 
 #include <cstddef>
 #include <cstdint>

@@ -11,7 +11,7 @@
 #include "decisions_automation_lock.h"
 #include "proto_commands.h"
 #include "proto_constants.h"
-#include "proto_device_model.h"
+#include "device_model.h"
 
 #include "automation_lock_tracker_fixture.h"
 #include "log_capture.h"

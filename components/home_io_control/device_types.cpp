@@ -1,8 +1,8 @@
-/// @file proto_device_types.cpp
+/// @file device_types.cpp
 /// @brief The IO node-type / subtype table and its lookups.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 
-#include "proto_device_types.h"
+#include "device_types.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -229,7 +229,7 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
     {DeviceType::SIREN, 0, NO_MODEL, "siren", CAP_NONE, 0, NO_FEATURES},
 
     // A domestic hot water heater: readings and mode in family-0x00 registers, the target in the status
-    // main parameter (proto_dhw.h, registers in proto_heating.h). Readings, target, mode, boost and away are
+    // main parameter (device_dhw.h, registers in device_heating.h). Readings, target, mode, boost and away are
     // confirmed on an Atlantic Calypso Connecte (issue #198).
     {DeviceType::DOMESTIC_HOT_WATER, 0, NO_MODEL, "domestic_hot_water", CAP_WATER_HEATER, SELECTABLE_PLATFORM,
      device_feature::WATER_HEATER | device_feature::HOT_WATER_TARGET_20_62 | device_feature::HOT_WATER_BOOST_FP16 |
@@ -253,14 +253,14 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
          device_feature::HOT_WATER_BOOST_FLAG | device_feature::HOT_WATER_AWAY_FLAG |
          device_feature::HOT_WATER_REGISTERS_GUELMA},
 
-    // Both rows have a heating profile (proto_heating_profiles.cpp): the plain heater is commanded with
+    // Both rows have a heating profile (device_heating_profiles.cpp): the plain heater is commanded with
     // heating levels in the standard EXECUTE, the one with an adjustable setpoint over the private
-    // registers (proto_heating.h).
+    // registers (device_heating.h).
     {DeviceType::ELECTRICAL_HEATER, 0, NO_MODEL, "electrical_heater", CAP_CLIMATE, SELECTABLE_PLATFORM,
      device_feature::REPORTS_HEATING_LEVEL},
     // An interface for pilot-wire heaters (a Thermor one, issue #228) reports the same 52/0 as a plain heater
     // but carries the six pilot-wire orders only: no boost. Same class, platform and flags, own presets
-    // (proto_heating_profiles.cpp); the YAML declares it (`io_model: pilot_wire_interface`). Its status carries
+    // (device_heating_profiles.cpp); the YAML declares it (`io_model: pilot_wire_interface`). Its status carries
     // no heating level (main parameter 0xD400), so it lacks REPORTS_HEATING_LEVEL, and it answers about one
     // status read in a hundred, each after a long wake-up: it is sent none (NO_STATUS_READ), only commands.
     {DeviceType::ELECTRICAL_HEATER, 0, DeviceModel::PILOT_WIRE_INTERFACE, "pilot_wire_interface", CAP_CLIMATE,
@@ -269,7 +269,7 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
      WINDOW_COMPANIONS | device_feature::OCCUPANCY | device_feature::ENERGY_METER | device_feature::HEATER_CLOCK},
     // A towel dryer reports the same 52/1 as the AGILIA radiator (two Atlantic Adelis units in issue
     // #202), so it is a model row: the YAML declares it (`io_model: towel_dryer`). It has no window
-    // sensor and no open-window detection, and its own heating profile (proto_heating_profiles.cpp).
+    // sensor and no open-window detection, and its own heating profile (device_heating_profiles.cpp).
     // A mixed unit also reports whether its central-heating mode is on (CENTRAL_HEATING_MODE); the YAML asks
     // for the reading, since the model is the same for the electric unit. A presence sensor (ROOM_OCCUPANCY), room
     // sensors for light, humidity and temperature (ROOM_SENSORS) and a weather display (WEATHER_DISPLAY, a Thermor

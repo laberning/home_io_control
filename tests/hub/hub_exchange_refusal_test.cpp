@@ -6,7 +6,7 @@
 #include "hub_core.h"
 #include "proto_commands.h"
 #include "proto_frame.h"
-#include "proto_heating.h"
+#include "device_heating.h"
 #include "lr1121_firmware_decisions.h"
 #include "radio_lr1121_firmware_updater.h"
 

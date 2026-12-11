@@ -8,8 +8,8 @@
 
 #include "heater_controller.h"
 #include "heater_write_request.h"
-#include "proto_dhw.h"
-#include "proto_heating.h"
+#include "device_dhw.h"
+#include "device_heating.h"
 
 #include "heater_controller_fixture.h"
 #include "heater_controller_helpers.h"

@@ -1,11 +1,11 @@
 /// @file device_registry.cpp
 /// @brief DeviceRegistry implementation.
-/// @ingroup hioc_hub
+/// @ingroup hioc_devices
 
 #include "device_registry.h"
 
 #include "proto_device_kinds.h"
-#include "proto_device_readings.h"
+#include "device_readings.h"
 #include "proto_frame.h"
 #include "proto_sizes.h"
 

@@ -11,7 +11,7 @@
 #include "proto_codecs.h"
 #include "proto_commands.h"
 #include "proto_crypto.h"
-#include "proto_device_types.h"
+#include "device_types.h"
 #include "esphome/core/log.h"
 
 #include <cinttypes>

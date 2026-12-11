@@ -10,10 +10,10 @@
 /// DeviceRegister values above the production ones; a test makes them known with SteppedHeaterTables, which replaces
 /// the register table and the reading table for its lifetime.
 
-#include "proto_device_features.h"
-#include "proto_device_readings.h"
-#include "proto_dhw.h"
-#include "proto_heating.h"
+#include "device_features.h"
+#include "device_readings.h"
+#include "device_dhw.h"
+#include "device_heating.h"
 #include "proto_value_codecs.h"
 
 #include <array>

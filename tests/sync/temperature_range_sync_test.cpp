@@ -3,12 +3,12 @@
 ///
 /// climate.py's `DEFAULT_TEMPERATURE_RANGE_C` is what the climate entity reports as its range when
 /// no `min_temperature:`/`max_temperature:` is configured; it has to equal the range the heating
-/// protocol encodes over (`HEATING_TEMPERATURE_RANGE_MIN_C` / `_MAX_C`, proto_heating.h), or the
+/// protocol encodes over (`HEATING_TEMPERATURE_RANGE_MIN_C` / `_MAX_C`, device_heating.h), or the
 /// entity would show a range the device does not use. The test parses climate.py at runtime
 /// (Python stays the single source of truth for the YAML side, same mechanism as
 /// device_type_sync_test.cpp).
 
-#include "proto_heating.h"
+#include "device_heating.h"
 #include "support/python_dict_parser.h"
 
 using namespace esphome::home_io_control;

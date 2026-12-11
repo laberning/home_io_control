@@ -9,8 +9,8 @@
 #include "pairing_steps.h"
 #include "proto_codecs.h"
 #include "proto_commands.h"
-#include "proto_device_types.h"
-#include "proto_heating.h"
+#include "device_types.h"
+#include "device_heating.h"
 #include "proto_private_registers.h"
 #include "esphome/core/log.h"
 

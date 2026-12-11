@@ -14,7 +14,7 @@
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/core/component.h"
 #include "platform_entity_base.h"
-#include "proto_device_readings.h"
+#include "device_readings.h"
 
 namespace esphome {
 namespace home_io_control {

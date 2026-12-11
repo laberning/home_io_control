@@ -4,8 +4,8 @@
 
 #include "heater_controller.h"
 #include "decisions_registers.h"
-#include "proto_device_readings.h"
-#include "proto_heating.h"
+#include "device_readings.h"
+#include "device_heating.h"
 
 #include "heater_controller_fixture.h"
 #include "heater_controller_helpers.h"

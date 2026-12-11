@@ -3,8 +3,8 @@
 /// registers a reading makes the poll read, and the conditional reads of a towel dryer's runs.
 
 #include "proto_commands.h"
-#include "proto_device_readings.h"
-#include "proto_heating_profiles.h"
+#include "device_readings.h"
+#include "device_heating_profiles.h"
 #include "device_table_walk.h"
 #include "reading_store.h"
 #include "test_helpers.h"

@@ -4,7 +4,7 @@
 #include "log_helpers.h"
 #include "proto_codecs.h"
 #include "proto_device_kinds.h"
-#include "proto_device_model.h"
+#include "device_model.h"
 
 #include <algorithm>
 #include <cctype>

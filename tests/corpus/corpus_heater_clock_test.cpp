@@ -1,13 +1,13 @@
 /// @file corpus_heater_clock_test.cpp
-/// @brief The clock register (0x010F) of the heater codec (proto_heater_clock.h) against real replies from two Atlantic
-/// Adelis towel dryers (issue #202) and a Thermor Allure 3 G's acknowledgements of a vendor bridge's clock writes
-/// (issue #285): every captured answer decodes to the date and time its bytes spell, the weekday byte equals the
+/// @brief The clock register (0x010F) of the heater codec (device_heater_clock.h) against real replies from two
+/// Atlantic Adelis towel dryers (issue #202) and a Thermor Allure 3 G's acknowledgements of a vendor bridge's clock
+/// writes (issue #285): every captured answer decodes to the date and time its bytes spell, the weekday byte equals the
 /// weekday the hub computes for that date, and the hub encodes each captured write byte for byte.
 
 #include "corpus_generated.h"
 #include "corpus_test_helpers.h"
 #include "proto_frame.h"
-#include "proto_heater_clock.h"
+#include "device_heater_clock.h"
 #include "proto_private_registers.h"
 
 #include <gtest/gtest.h>

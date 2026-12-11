@@ -2,10 +2,10 @@
 /// @brief Verifies that every register's name (the label in logs and the stem of its `heating_control` function
 ///        name) is its DeviceRegister enumerator in lower case, and that no name repeats.
 ///
-/// The enumerators are parsed from proto_heating.h at runtime, like the other sync tests (see
+/// The enumerators are parsed from device_heating.h at runtime, like the other sync tests (see
 /// python_dict_parser.h), so a renamed enumerator or a row with a stale name fails here.
 
-#include "proto_heating.h"
+#include "device_heating.h"
 #include "support/python_dict_parser.h"
 
 #include <gtest/gtest.h>
@@ -21,7 +21,7 @@ using namespace esphome::home_io_control;
 
 namespace {
 
-constexpr const char *HEADER = "components/home_io_control/proto_heating.h";
+constexpr const char *HEADER = "components/home_io_control/device_heating.h";
 constexpr const char *ENUM_START = "enum class DeviceRegister";
 constexpr const char *COUNT_ENUMERATOR = "COUNT";
 

@@ -183,10 +183,10 @@ def test_r2_the_native_api_link_must_not_reach_the_hub() -> None:
 
 
 def test_r6_wire_file_including_device_knowledge_directly_is_caught() -> None:
-    violations, _, _ = run({**BASE, "proto_commands.h": ["proto_device_model.h"], "proto_device_model.h": []})
+    violations, _, _ = run({**BASE, "proto_commands.h": ["device_model.h"], "device_model.h": []})
     r6 = [v for v in violations if v.startswith("R6 proto_commands.h")]
     check(len(r6) == 1, f"R6 direct: expected one hit for proto_commands.h, got {violations}")
-    check(bool(r6) and "proto_commands.h -> proto_device_model.h" in r6[0], f"R6 direct: chain missing in {r6}")
+    check(bool(r6) and "proto_commands.h -> device_model.h" in r6[0], f"R6 direct: chain missing in {r6}")
 
 
 def test_r6_wire_file_reaching_device_knowledge_through_a_chain_is_caught() -> None:
@@ -195,14 +195,14 @@ def test_r6_wire_file_reaching_device_knowledge_through_a_chain_is_caught() -> N
             **BASE,
             "proto_codecs.cpp": ["proto_codecs.h"],
             "proto_codecs.h": ["proto_value_codecs.h"],
-            "proto_value_codecs.h": ["proto_heating.h"],
-            "proto_heating.h": [],
+            "proto_value_codecs.h": ["device_heating.h"],
+            "device_heating.h": [],
         }
     )
     r6 = [v for v in violations if v.startswith("R6 proto_codecs.cpp")]
     check(len(r6) == 1, f"R6 chain: expected one hit for proto_codecs.cpp, got {violations}")
     check(
-        bool(r6) and "proto_codecs.cpp -> proto_codecs.h -> proto_value_codecs.h -> proto_heating.h" in r6[0],
+        bool(r6) and "proto_codecs.cpp -> proto_codecs.h -> proto_value_codecs.h -> device_heating.h" in r6[0],
         f"R6 chain: chain missing in {r6}",
     )
     check("R6 proto_codecs.h" in rules(violations), f"R6 chain: the header itself is also a hit, got {violations}")
@@ -212,10 +212,10 @@ def test_r6_device_knowledge_may_include_the_wire_protocol() -> None:
     violations, _, _ = run(
         {
             **BASE,
-            "proto_device_model.h": ["proto_frame.h", "proto_main_parameters.h", "proto_device_kinds.h"],
-            "proto_device_model.cpp": ["proto_device_model.h", "proto_codecs.h"],
-            "proto_device_readings.h": ["proto_device_model.h", "proto_transfer_tables.h"],
-            "proto_transfer_tables.h": ["proto_constants.h"],
+            "device_model.h": ["proto_frame.h", "proto_main_parameters.h", "proto_device_kinds.h"],
+            "device_model.cpp": ["device_model.h", "proto_codecs.h"],
+            "device_readings.h": ["device_model.h", "device_transfer_tables.h"],
+            "device_transfer_tables.h": ["proto_constants.h"],
             "proto_main_parameters.h": ["proto_constants.h", "proto_device_kinds.h"],
             "proto_constants.h": ["proto_sizes.h"],
             "proto_device_kinds.h": [],
@@ -224,6 +224,28 @@ def test_r6_device_knowledge_may_include_the_wire_protocol() -> None:
         }
     )
     check(violations == [], f"R6 allowed direction: unexpected violations {violations}")
+
+
+def test_r7_device_file_including_a_hub_header_is_caught() -> None:
+    violations, _, _ = run({**BASE, "device_model.h": ["proto_frame.h", "log_helpers.h"]})
+    check("R7 device_model.h" in rules(violations), f"R7 hub include: got {violations}")
+
+
+def test_r7_device_file_may_include_proto_and_device_headers_only() -> None:
+    violations, _, _ = run(
+        {**BASE, "device_model.h": ["proto_frame.h", "device_types.h"], "device_types.h": ["proto_sizes.h"]}
+    )
+    check(not any(v.startswith("R7") for v in violations), f"R7 allowed: unexpected {violations}")
+
+
+def test_r7_a_new_device_file_is_covered_without_a_list() -> None:
+    violations, _, _ = run({**BASE, "device_brand_new.h": ["hub_ports.h"]})
+    check("R7 device_brand_new.h" in rules(violations), f"R7 new file: got {violations}")
+
+
+def test_r6_wire_file_reaching_a_new_device_file_is_caught_without_a_list() -> None:
+    violations, _, _ = run({**BASE, "proto_commands.h": ["device_brand_new.h"], "device_brand_new.h": []})
+    check("R6 proto_commands.h" in rules(violations), f"R6 new file: got {violations}")
 
 
 def main() -> int:

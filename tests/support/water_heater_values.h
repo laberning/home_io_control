@@ -9,9 +9,9 @@
 /// read": NaN for a temperature or an energy, -1 for a whole number.
 
 #include "heater_controller.h"
-#include "proto_device_model.h"
-#include "proto_device_readings.h"
-#include "proto_dhw.h"
+#include "device_model.h"
+#include "device_readings.h"
+#include "device_dhw.h"
 #include "proto_value_codecs.h"
 #include "reading_store.h"
 

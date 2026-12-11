@@ -1,12 +1,12 @@
-/// @file proto_heating.cpp
+/// @file device_heating.cpp
 /// @brief The register table of the private register protocol (CMD_WRITE_PRIVATE 0x20), and the pure codec for its
 /// requests and values.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 
-#include "proto_heating.h"
+#include "device_heating.h"
 
 #include "proto_constants.h"
-#include "proto_dhw.h"
+#include "device_dhw.h"
 #include "proto_private_registers.h"
 #include "proto_sizes.h"
 #include "proto_value_codecs.h"
@@ -196,7 +196,7 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
     // A towel dryer's presence sensor (issue #263): two bytes, the state then a byte that has only read 0.
     {"room_occupancy", DeviceRegister::ROOM_OCCUPANCY, 0x3F, HeatingAccess::READ_ONLY, ValueCodec::FLAG_FIRST_OF_PAIR},
     // A towel dryer's room sensors (issues #263 and #285): light, humidity and temperature in seven bytes. Typed by the
-    // readings that are slices of it (proto_device_readings.h), not as one value.
+    // readings that are slices of it (device_readings.h), not as one value.
     {.name = "room_sensors",
      .fn = DeviceRegister::ROOM_SENSORS,
      .register_low = 0x40,
@@ -239,7 +239,7 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .codec = ValueCodec::BOUNDED_BYTE,
      .max_value = DHW_MODE_MAX,
      .register_high = DHW_REGISTER_HIGH_BYTE},
-    // Typed by the readings that are slices of it (proto_device_readings.h), not as one value.
+    // Typed by the readings that are slices of it (device_readings.h), not as one value.
     {.name = "dhw_heating",
      .fn = DeviceRegister::DHW_HEATING,
      .register_low = 0x21,

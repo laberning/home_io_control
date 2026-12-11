@@ -4,7 +4,7 @@
 
 #include "hub_core.h"
 #include "proto_commands.h"
-#include "proto_heating.h"
+#include "device_heating.h"
 
 #include "management_test_fixture.h"
 #include "reading_store.h"

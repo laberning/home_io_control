@@ -6,7 +6,7 @@
 /// @ingroup hioc_protocol
 ///
 /// Wire values only (ADR 0158). Which device accepts which value is device knowledge and lives with the type table
-/// (proto_device_types.h); the command builders and the 1W transmitter read their bytes here.
+/// (device_types.h); the command builders and the 1W transmitter read their bytes here.
 
 #include "proto_constants.h"
 #include "proto_device_kinds.h"
@@ -37,7 +37,7 @@ static constexpr uint16_t MAIN_PARAMETER_INVALID = 0xFFFF;
 
 /// Main parameters of the named positions (VELUX KLF 200 API specification, section 14.2): the favorite position
 /// and the three modifiers of it. Which device accepts which is the type table's business (NAMED_POSITIONS in
-/// proto_device_types.h); the frame builders need only the values.
+/// device_types.h); the frame builders need only the values.
 /// @{
 static constexpr uint16_t MAIN_PARAMETER_FAVORITE = main_parameter_of(POS_FAVORITE);
 static constexpr uint16_t MAIN_PARAMETER_VENT = main_parameter_of(POS_FAVORITE, POS_VENT_MODIFIER);
@@ -48,7 +48,7 @@ static constexpr uint16_t MAIN_PARAMETER_PARTIAL = main_parameter_of(POS_FAVORIT
 /// @brief The main parameter a named command sends.
 /// @details STOP and the named positions are the commands that are main-parameter values; FORCE_OPEN is built from a
 ///          position, not from a named value. The frame builders for 2W and 1W both read their bytes here, so a value
-///          is written down once; NAMED_POSITIONS (proto_device_types.h) pairs the same values with the capability a
+///          is written down once; NAMED_POSITIONS (device_types.h) pairs the same values with the capability a
 ///          device needs.
 /// @param command Cover command.
 /// @param main_parameter Receives the value on success.

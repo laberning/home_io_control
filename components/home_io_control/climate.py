@@ -100,7 +100,7 @@ def _inject_companion_ids(config):
 
 
 # The range a heating temperature interface encodes its temperature over. It defaults to -40..+80 degrees
-# Celsius (proto_heating.h) as an assumption; a device that turns out to use another range is told here.
+# Celsius (device_heating.h) as an assumption; a device that turns out to use another range is told here.
 # A heat pump uses the fixed range, so the keys do not apply to it (the TEMPERATURE_RANGE capability). Mirrors
 # HEATING_TEMPERATURE_RANGE_MIN_C / _MAX_C.
 DEFAULT_TEMPERATURE_RANGE_C = (-40.0, 80.0)

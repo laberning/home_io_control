@@ -14,12 +14,12 @@
 ///     when it chooses.
 /// A test needs neither a hub object nor a radio exchange.
 
-#include "device_reading_poller.h"
+#include "reading_poller.h"
 #include "device_registry.h"
 #include "hub_exchange.h"
 #include "periodic_poll_policy.h"
 #include "proto_commands.h"
-#include "proto_device_readings.h"
+#include "device_readings.h"
 #include "proto_frame.h"
 
 #include "stubs/radio_test_common.h"

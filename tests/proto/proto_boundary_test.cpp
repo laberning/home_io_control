@@ -1,5 +1,5 @@
 #include "decisions_exchange.h"
-#include "proto_device_types.h"
+#include "device_types.h"
 #include "proto_frame.h"
 
 #include "test_helpers.h"

@@ -1,7 +1,7 @@
 /// @file proto_heating_test.cpp
 /// @brief Byte-exact tests for the heater register codec (CMD_WRITE_PRIVATE 0x20 / ack 0x21).
 
-#include "proto_heating.h"
+#include "device_heating.h"
 #include "payload_frame.h"
 #include "reading_store.h"
 

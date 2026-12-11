@@ -8,7 +8,7 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 #include "proto_device_kinds.h"
-#include "proto_device_model.h"
+#include "device_model.h"
 
 #include <cinttypes>
 #include <cstdint>

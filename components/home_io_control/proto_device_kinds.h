@@ -5,8 +5,8 @@
 /// @ingroup hioc_protocol
 ///
 /// The vocabulary that names what a device is, with no state and no codec behind it. The rows that
-/// give each (type, subtype) its names and capabilities live in proto_device_types.h; the runtime
-/// device record is in proto_device_model.h.
+/// give each (type, subtype) its names and capabilities live in device_types.h; the runtime
+/// device record is in device_model.h.
 
 #include <cstdint>
 
@@ -20,7 +20,7 @@ namespace home_io_control {
 /// @brief IO-Homecontrol node types.
 /// The numeric values follow the specification's 10-bit node-type field, so the enum is 16 bits
 /// wide: a remote controller (1023) and the test type (1008) do not fit in 8 bits. Do not reassign
-/// or reorder these. Names, subtype names and capabilities live in the table in proto_device_types.h.
+/// or reorder these. Names, subtype names and capabilities live in the table in device_types.h.
 enum class DeviceType : uint16_t {
   UNKNOWN = 0,                         ///< Unknown/unspecified device.
   INTERIOR_VENETIAN_BLIND = 1,         ///< Interior venetian blind.
@@ -69,7 +69,7 @@ enum class DeviceType : uint16_t {
 /// but need different handling.
 /// @details The wire carries no model, so it comes from the YAML (`io_model:`) and is never learned.
 ///          NONE is the (type, subtype) row itself, so every device declared without a model behaves as
-///          before. Each other value has a model row in the node-type table (proto_device_types.h) under
+///          before. Each other value has a model row in the node-type table (device_types.h) under
 ///          the one (type, subtype) that offers it; the row's name is the YAML spelling. Values are
 ///          stable: hub_validators.py `DEVICE_MODEL_OPTIONS` mirrors them (device_features_sync_test.cpp).
 enum class DeviceModel : uint8_t {

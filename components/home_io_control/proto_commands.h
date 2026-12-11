@@ -75,7 +75,7 @@ bool create_execute_position(IoFrame &f, const uint8_t *own, const uint8_t *dst,
 
 /// @brief Build a named-command execute frame (0x00) for STOP or a named position.
 ///
-/// The named positions are the entries of NAMED_POSITIONS (proto_device_types.h); each maps to a
+/// The named positions are the entries of NAMED_POSITIONS (device_types.h); each maps to a
 /// specific wire encoding in the 6-byte special CMD_EXECUTE payload:
 ///   - STOP:       main=0xD2, modifier=0x00
 ///   - FAVORITE:   main=0xD8, modifier=0x00
@@ -667,7 +667,7 @@ bool create_identify(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool lo
 ///
 /// The single builder behind every heating/climate register read and write (power, setpoint, mode,
 /// presence, open-window detection, the measurement and sensor reads). The payload is produced by
-/// encode_heating_payload(), encode_heating_read() or encode_heating_write() in proto_heating.h; this
+/// encode_heating_payload(), encode_heating_read() or encode_heating_write() in device_heating.h; this
 /// builder only frames it. Framing (StartFrame=1, EndFrame=0, Protocol=0) is cross-checked against real
 /// Atlantic AGILIA heater writes
 /// (tests/corpus/captures/exchange/atlantic_agilia_exchange_setpoint_and_off_read_back.yaml: start,
@@ -819,7 +819,7 @@ bool create_unsubscribe_event(IoFrame &f, const uint8_t *own, const uint8_t *dst
 /// @param offset Offset of the part wanted, sent big-endian; must be allowed by that row (0 when it lists none).
 /// @param low_power True if the target is a low-power / duty-cycled device (sets CTRL1_LOW_POWER).
 /// @param allowlist The recipes that name what may be opened. Production code passes TRANSFER_RECIPES
-///        (proto_transfer_tables.h); a test passes its own table, which is how a recipe with offsets or several steps
+///        (device_transfer_tables.h); a test passes its own table, which is how a recipe with offsets or several steps
 ///        is exercised.
 /// @return true on success, false for an object or offset outside the allowlist.
 bool create_transfer_open(IoFrame &f, const uint8_t *own, const uint8_t *dst, const TransferObject &object,
@@ -850,7 +850,7 @@ bool create_transfer_read(IoFrame &f, const uint8_t *own, const uint8_t *dst, ui
 /// @param entry The entry to open; must equal a row of @p allowlist (same_transfer_write_entry()).
 /// @param low_power True if the target is a low-power / duty-cycled device (sets CTRL1_LOW_POWER).
 /// @param allowlist The entries that may be written. Production code passes TRANSFER_WRITE_ENTRIES
-///        (proto_transfer_tables.h); a test passes its own table.
+///        (device_transfer_tables.h); a test passes its own table.
 /// @return true on success, false for an entry outside the allowlist.
 bool create_transfer_write_open(IoFrame &f, const uint8_t *own, const uint8_t *dst, const TransferWriteEntry &entry,
                                 bool low_power, std::span<const TransferWriteEntry> allowlist);

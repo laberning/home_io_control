@@ -6,7 +6,7 @@
 #include "proto_commands.h"
 #include "proto_constants.h"
 #include "proto_frame.h"
-#include "proto_transfer_tables.h"
+#include "device_transfer_tables.h"
 
 #include "corpus_test_helpers.h"
 #include "test_helpers.h"

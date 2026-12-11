@@ -2,11 +2,11 @@
 
 /// @file device_yaml_snippet.h
 /// @brief The ESPHome YAML a user pastes after a device is paired or discovered.
-/// @ingroup hioc_hub
+/// @ingroup hioc_devices
 ///
 /// Knowledge of the Home Assistant integration's configuration: which ESPHome platform drives a
 /// device kind and which keys its entry carries. The protocol layer knows nothing of it; this file reads
-/// the node-type table through proto_device_types.h.
+/// the node-type table through device_types.h.
 
 #include "proto_device_kinds.h"
 
@@ -44,7 +44,7 @@ std::string format_device_type_for_yaml(DeviceType type);
 /// `type` and fills in `io_subtype`, `invert_position: true` for a kind inverted by default and
 /// `dimmable: true` for a light subtype with intermediate levels (device_feature::INVERTED and
 /// device_feature::LEVELS of the kind). If the (type, subtype) has no ESPHome
-/// platform yet (device_has_platform() in proto_device_types.h), an empty string is returned
+/// platform yet (device_has_platform() in device_types.h), an empty string is returned
 /// instead — the caller decides what to say when there's no snippet to show.
 ///
 /// `low_power: true` is emitted in **both** shapes when `low_power` is set (the device

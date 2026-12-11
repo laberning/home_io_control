@@ -4,7 +4,7 @@
 /// @brief Test helper: visit every (node type, subtype) the node-type table has an exact row for.
 /// @ingroup hioc_protocol
 
-#include "proto_device_types.h"
+#include "device_types.h"
 
 namespace test {
 

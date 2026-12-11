@@ -2,9 +2,9 @@
 /// @brief resolve_device_features(): the one place a device's capabilities and inversion are decided.
 /// @ingroup hioc_protocol
 
-#include "proto_device_features.h"
-#include "proto_device_model.h"
-#include "proto_device_types.h"
+#include "device_features.h"
+#include "device_model.h"
+#include "device_types.h"
 
 #include <gtest/gtest.h>
 

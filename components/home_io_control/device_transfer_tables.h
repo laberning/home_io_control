@@ -1,8 +1,8 @@
 #pragma once
 
-/// @file proto_transfer_tables.h
+/// @file device_transfer_tables.h
 /// @brief The objects, entries and recipes the data transport may read and write: the transfer allowlists.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 ///
 /// Device knowledge (ADR 0158): which objects of which device kinds a transfer opens, at which offsets, and
 /// which entries a write may set with what values. The wire shapes these tables are made of (TransferObject,

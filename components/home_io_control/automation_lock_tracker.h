@@ -21,7 +21,7 @@
 #include "device_registry.h"
 #include "hub_exchange.h"
 #include "periodic_poll_policy.h"
-#include "proto_device_model.h"
+#include "device_model.h"
 #include "proto_frame.h"
 #include "radio_interface.h"
 

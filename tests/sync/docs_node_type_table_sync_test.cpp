@@ -1,6 +1,6 @@
 /// @file docs_node_type_table_sync_test.cpp
 /// @brief Verifies that the node-type table in docs/device-types.md ("Node types and
-///        subtypes") agrees with the C++ table (proto_device_types.cpp): every type value, its
+///        subtypes") agrees with the C++ table (device_types.cpp): every type value, its
 ///        name, its named subtypes (subtype 0 only where models sit below it), the models below a
 ///        subtype ("(io_model: a / b)"), and "(experimental)" on exactly the subtypes whose row
 ///        carries device_type_flags::EXPERIMENTAL.
@@ -9,7 +9,7 @@
 /// runtime, like the other sync tests parse hub_validators.py (see device_type_sync_test.cpp and
 /// python_dict_parser.h). The "Support" column is prose and is not compared.
 
-#include "proto_device_types.h"
+#include "device_types.h"
 #include "support/markdown_table.h"
 
 #include "device_table_walk.h"

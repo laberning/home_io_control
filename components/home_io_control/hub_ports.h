@@ -22,10 +22,10 @@
 #include "oneway_controller.h"
 #include "oneway_transmitter.h"
 #include "proto_device_kinds.h"
-#include "proto_device_readings.h"
-#include "proto_dhw.h"
-#include "proto_heating.h"
-#include "proto_heating_profiles.h"
+#include "device_readings.h"
+#include "device_dhw.h"
+#include "device_heating.h"
+#include "device_heating_profiles.h"
 
 #include <cstdint>
 #include <functional>

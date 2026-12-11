@@ -10,10 +10,10 @@
 #include "reading_store.h"
 #include "stepped_water_heater_rows.h"
 #include "proto_commands.h"
-#include "proto_device_readings.h"
-#include "proto_dhw.h"
+#include "device_readings.h"
+#include "device_dhw.h"
 #include "proto_frame.h"
-#include "proto_heating.h"
+#include "device_heating.h"
 #include "proto_private_registers.h"
 
 #include "log_capture.h"

@@ -57,7 +57,7 @@ What they show:
   answered (function `0x01`, FP1–FP7 requested). An alias or a value beyond `0xC800` shows the target as
   unknown. The reply's other bytes never reach the cover state: a water heater has no position, no
   movement and no battery.
-- **A codec of its own**, `proto_dhw.h`: family-0x00 requests, big-endian typed decoders, the mode write
+- **A codec of its own**, `device_dhw.h`: family-0x00 requests, big-endian typed decoders, the mode write
   and the target scale, which reuses the temperature main-parameter encoding with 20 and 62 °C as its
   ends.
 - **One capability bit and one class.** The table row 51/0 carries the `WATER_HEATER` feature bit

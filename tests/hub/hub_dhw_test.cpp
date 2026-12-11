@@ -9,7 +9,7 @@
 #include "decisions_status.h"
 #include "hub_internal.h"
 #include "proto_commands.h"
-#include "proto_dhw.h"
+#include "device_dhw.h"
 #include "proto_frame.h"
 #include "proto_private_registers.h"
 #include "status_poll_policy.h"

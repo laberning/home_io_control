@@ -7,8 +7,8 @@
 
 #include "decisions_clock.h"
 #include "heater_controller.h"
-#include "proto_heater_clock.h"
-#include "proto_heating.h"
+#include "device_heater_clock.h"
+#include "device_heating.h"
 
 #include "heater_controller_fixture.h"
 #include "heater_controller_helpers.h"

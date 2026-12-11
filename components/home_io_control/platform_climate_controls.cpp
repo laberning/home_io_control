@@ -9,8 +9,8 @@
 #include "entity_helpers.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
-#include "proto_device_readings.h"
-#include "proto_heating_profiles.h"
+#include "device_readings.h"
+#include "device_heating_profiles.h"
 
 #include <algorithm>
 #include <cmath>

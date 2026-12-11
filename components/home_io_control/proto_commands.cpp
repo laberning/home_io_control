@@ -103,7 +103,7 @@ constexpr uint8_t EXECUTE_ACEI_FORCE_OPEN =
 constexpr uint16_t KEY_EXTRACTION_DISCOVER_RESP_TIMESTAMP = 0x000E;
 
 /// Mask for the low byte of a 16-bit field split across 2 wire bytes — the same big-endian split
-/// the discovery decode reads (decode_discovery_response(), proto_device_model.cpp).
+/// the discovery decode reads (decode_discovery_response(), device_model.cpp).
 ///
 /// This is one of several file-local 0xFF low-byte masks in this codebase (see also
 /// RANDOM_LOW_BYTE_MASK in key_extraction_responder.cpp and the inline `& 0xFF` uses in

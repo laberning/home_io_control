@@ -5,8 +5,8 @@
 #include "decisions_status.h"
 #include "proto_commands.h"
 #include "proto_device_kinds.h"
-#include "proto_device_types.h"
-#include "proto_device_model.h"
+#include "device_types.h"
+#include "device_model.h"
 
 #include <cmath>
 #include <algorithm>
@@ -25,7 +25,7 @@
 /// - the exchange bookkeeping (exchange_and_record_(), exchange_and_update_()),
 /// - the automation lock reads.
 ///
-/// The commands themselves are in actuator_controller.cpp and the scheduled readings in device_reading_poller.cpp (ADR
+/// The commands themselves are in actuator_controller.cpp and the scheduled readings in reading_poller.cpp (ADR
 /// 0157).
 ///
 /// Keeping these methods out of hub_core.cpp makes it easier to reason about the

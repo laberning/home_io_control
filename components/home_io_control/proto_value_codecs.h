@@ -7,7 +7,7 @@
 ///
 /// A reading comes from the device as a few bytes (the value bytes of a private register reply, a slice of a data
 /// object, the data of an event), and a write sends the same bytes back. ValueCodec names how those bytes map onto
-/// a number, so the register table (proto_heating.cpp) and every reading source share one vocabulary, one decoder
+/// a number, so the register table (device_heating.cpp) and every reading source share one vocabulary, one decoder
 /// (decode_value()) and one encoder (encode_value()) instead of each keeping its own. The codecs describe the wire
 /// only: the unit and the meaning of the number belong to the entity that shows it. This module is pure: it touches no
 /// device record and no radio.

@@ -15,7 +15,7 @@
 #include "platform_companion_sensors.h"
 #include "proto_commands.h"
 #include "proto_constants.h"
-#include "proto_device_model.h"
+#include "device_model.h"
 #include "proto_frame.h"
 #include "esphome/core/application.h"
 

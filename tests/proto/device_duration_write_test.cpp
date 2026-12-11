@@ -6,8 +6,8 @@
 ///
 /// Experimental (issue #202): no dryer has been confirmed to take these writes.
 
-#include "proto_device_readings.h"
-#include "proto_heating.h"
+#include "device_readings.h"
+#include "device_heating.h"
 
 #include "reading_store.h"
 #include "test_helpers.h"

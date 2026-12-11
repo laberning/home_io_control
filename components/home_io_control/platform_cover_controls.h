@@ -20,7 +20,7 @@
 #include "esphome/core/component.h"
 #include "platform_entity_base.h"
 #include "proto_device_kinds.h"
-#include "proto_device_model.h"
+#include "device_model.h"
 
 namespace esphome {
 namespace home_io_control {

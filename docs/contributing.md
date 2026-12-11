@@ -171,11 +171,11 @@ you meet them. The structure behind them is described in the
    `read_object <index>:<offset>` reads an object from an offset, and `probe_sweep` walks the offsets
    of one object between two ends. Note the bytes of the value and what the device sends when it has
    none, and capture the exchange for the corpus (step 6).
-2. **Add a transfer recipe** (data objects only). A row of `TRANSFER_RECIPES` in `proto_transfer_tables.h`,
+2. **Add a transfer recipe** (data objects only). A row of `TRANSFER_RECIPES` in `device_transfer_tables.h`,
    behind the probe's rows, lists the opens that lead to the object, the offsets a read may open at
    and the most bytes accepted. Only what a recipe names can be opened, and nothing builds a write.
 3. **Add the reading row.** An enumerator of `DeviceReading` and a row of the table in
-   `proto_device_readings.cpp`: its name, its source, when the hub reads it (`ReadingPoll`) and, for a
+   `device_readings.cpp`: its name, its source, when the hub reads it (`ReadingPoll`) and, for a
    reading an entity of the YAML asks for, the capability a device needs (a `DeviceFeature`). The value
    is kept in the device's reading store by reading, whichever the source is, so nothing else holds it. Code that writes a value uses `store_reading()`, `clear_reading()` and `mark_reading_absent()`; it never reaches into `IoDevice::reading_values`.
    For a data object the source is a `DataObjectSource`: the recipe, the offset, the byte range of the
@@ -235,7 +235,7 @@ you meet them. The structure behind them is described in the
    `READING_FEATURE_HINTS` so the error for a kind without it says what to declare. `tests/sync/device_features_sync_test.cpp`
    fails until both tables agree.
 5. **Give the device kind the capability.** Add the `DeviceFeature` enumerator the reading names (when
-   it is new), put it on the rows of the type table (`proto_device_types.cpp`) that have it and add its
+   it is new), put it on the rows of the type table (`device_types.cpp`) that have it and add its
    name to `FEATURES` in `hub_validators.py`. A kind that answers no status read also carries
    `NO_STATUS_READ`, so the hub never polls it for one. A kind that no table row names yet gets its
    row, and its row in the node type table of
@@ -252,7 +252,7 @@ you meet them. The structure behind them is described in the
 
 A reading that comes from a register of a heater or a water heater has no recipe and no offset: its row
 names the register (`DeviceRegister`). Name a new register enumerator after the value the register holds;
-the Python mirror's `registers` field uses the same name. The register table in `proto_heating.cpp` names
+the Python mirror's `registers` field uses the same name. The register table in `device_heating.cpp` names
 the register's family (the high byte of its number: `0x01` for a heater, `0x00` for a water heater), its
 codec and its `name`. The `name` is the register's `DeviceRegister` enumerator in lower case (a sync test
 checks it), the register's label in the log and, for a register the action offers, the stem of the function
@@ -265,7 +265,7 @@ same. A reading that a status reply carries is never polled: the heating level, 
 are a `StatusMainParameterSource`, and a functional parameter (FP9-FP16, the whole word or one two-bit
 field of it) is a `StatusFunctionalParameterSource`.
 
-A register that can be written has one rule, in the same row of `proto_heating.cpp`: its codec and bound,
+A register that can be written has one rule, in the same row of `device_heating.cpp`: its codec and bound,
 a `write_range` where it is a temperature, a `refuses` predicate where the register refuses a value its
 codec holds (the mode register refuses the external-setpoint mode), and, for a register shown on a scale of
 its own, the scale. Every caller asks `heating_write_accepts()` and states a range through
@@ -316,7 +316,7 @@ A water heater model chooses how boost and away are written by its member of the
 `HOT_WATER_BOOST` and `HOT_WATER_AWAY`. A model that switches them with an operating-mode word has rows with a
 `FunctionalParameterWrite`, a guard on the capability bits it reports and a `before` that writes the duration. A
 model that keeps each as a flag register has rows whose source is that register and whose write is a
-`RegisterWrite` of it; the register's row in `proto_heating.cpp` holds the codec, `BINARY` for a flag. In both
+`RegisterWrite` of it; the register's row in `device_heating.cpp` holds the codec, `BINARY` for a flag. In both
 cases the entity shows what the read-back says, and `HeaterController::write_value()` names no register and no word
 for boost and away.
 
@@ -332,14 +332,14 @@ when a row the device selects reads from a status reply (`device_has_status_read
 A water heater model with a target range of its own is one more row of the reading `HOT_WATER_TARGET`, not
 new controller or card code:
 
-1. Add a member to the capability group `HOT_WATER_TARGET` in `proto_device_features.h`: a `DeviceFeature`
+1. Add a member to the capability group `HOT_WATER_TARGET` in `device_features.h`: a `DeviceFeature`
    enumerator such as `HOT_WATER_TARGET_20_70`, its entry in the group's members, and its name in `FEATURES` in
    `hub_validators.py`.
-2. Add the row to `proto_device_readings.cpp`, after the Calypso's: a name of its own (such as
+2. Add the row to `device_readings.cpp`, after the Calypso's: a name of its own (such as
    `hot_water_target_20_70`), a `StatusMainParameterSource` with the model's `range`, the member as its capability
    and `ValueWrite{MainParameterWrite{}}`. Mirror it in `DEVICE_READINGS` in `hub_validators.py` under that name in
    capitals, with the member as its `feature`.
-3. Give the model's row in the type table (`proto_device_types.cpp`) `WATER_HEATER` and that member, and its
+3. Give the model's row in the type table (`device_types.cpp`) `WATER_HEATER` and that member, and its
    mirror entry in `DEVICE_FEATURES`. Every kind with `WATER_HEATER` carries exactly one member of the group,
    and the rows of a reading with several rows are gated by members of one group; the group test in
    `tests/proto/device_value_write_test.cpp` fails otherwise.

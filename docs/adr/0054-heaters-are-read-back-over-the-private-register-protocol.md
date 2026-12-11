@@ -24,7 +24,7 @@ held.
 
 ## Decision
 
-1. **One register table.** `proto_heating` describes every register once: its access
+1. **One register table.** `device_heating` describes every register once: its access
    (read-only, read/write, write-only) and its value encoding. The same row builds the get payload,
    the set payload and the decoder of the reply. A write to a read-only register is refused by the
    codec, so the window sensor cannot be written.

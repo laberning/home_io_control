@@ -1,10 +1,10 @@
-/// @file proto_heater_clock.cpp
+/// @file device_heater_clock.cpp
 /// @brief A register heater's clock: validation, weekday, encoding, decoding and the distance of two clocks.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 
-#include "proto_heater_clock.h"
+#include "device_heater_clock.h"
 
-#include "proto_heating.h"
+#include "device_heating.h"
 
 #include <array>
 #include <cstdio>

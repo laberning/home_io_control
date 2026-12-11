@@ -545,7 +545,7 @@ TEST(OneWayCommands, PositionsDecodeBackToTheSamePercentage) {
 }
 
 // ============================================================================
-// oneway_target_label() -- shared TX/RX destination label (proto_device_model.h)
+// oneway_target_label() -- shared TX/RX destination label (device_model.h)
 // ============================================================================
 
 TEST(OneWayCommands, TargetLabelNamesATypedDestination) {

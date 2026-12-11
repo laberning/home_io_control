@@ -3,8 +3,8 @@
 /// @file heating_profiles.h
 /// @brief Look up the heater profiles the heater tests are about, failing the test when one is missing.
 
-#include "proto_device_types.h"
-#include "proto_heating_profiles.h"
+#include "device_types.h"
+#include "device_heating_profiles.h"
 
 #include <cstdint>
 

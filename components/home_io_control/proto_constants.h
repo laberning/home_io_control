@@ -7,7 +7,7 @@
 /// Command bytes, CMD_ERROR_RESP result codes, wire position/status flags,
 /// cryptographic constants, and the manufacturer/originator/ACEI/discovery
 /// lookups. These describe *what* travels on the wire, independent of the
-/// frame container (proto_frame.h) and the device model (proto_device_model.h).
+/// frame container (proto_frame.h) and the device model (device_model.h).
 
 #include "proto_sizes.h"
 #include "proto_timing.h"
@@ -434,14 +434,14 @@ static constexpr uint16_t EVENT_STATUS_CHANGE = 0x100A;
 /// A battery-powered device reports its charge level. An RS100 Solar io answered the subscription
 /// with this event and one data byte, 100, while its status byte read full
 /// (tests/corpus/captures/probe/somfy_rs100_probe_subscribe_event_battery_sx1262.yaml); see the
-/// battery_level reading (proto_device_readings.h).
+/// battery_level reading (device_readings.h).
 /// \todo Percent is a reading of that one value: no level below 100 has been captured.
 static constexpr uint16_t EVENT_BATTERY_LEVEL_CHANGE = 0x2001;
 /// A device reports a sensor built into it (sun, window, ...). An RS100 Solar io accepted the
 /// subscription and answered with this event: first data byte LOCAL_SENSOR_TYPE_SUN, then a byte,
 /// a big-endian 16-bit value and a byte; the value is 0 at night and rises with sun on the panel
 /// (tests/corpus/captures/probe/somfy_rs100_probe_subscribe_event_sx1262.yaml and
-/// somfy_rs100_probe_subscribe_event_daylight_sx1262.yaml); see the sun_level reading (proto_device_readings.h).
+/// somfy_rs100_probe_subscribe_event_daylight_sx1262.yaml); see the sun_level reading (device_readings.h).
 /// \todo The value's scale is an estimate (ADR 0088); the surrounding two bytes are undecoded.
 static constexpr uint16_t EVENT_LOCAL_SENSOR = 0x2005;
 /// @}
@@ -463,7 +463,7 @@ static constexpr uint8_t BATTERY_LEVEL_MAX_PERCENT = 100;   ///< Highest level r
 /// which at x100 is 3 500 to 6 100 lx, within overcast daylight. 100 is a round factor that puts both
 /// ends in their usual ranges. An outdoor light sensor near the panel read about 10 times the value,
 /// so the two estimates disagree by a factor of ten. The sun_level reading stores the value in lux, this
-/// factor applied when it is decoded (proto_device_readings.h).
+/// factor applied when it is decoded (device_readings.h).
 /// \todo Confirm the scale with a lux meter reading next to the panel (issue #156).
 static constexpr uint16_t SUN_VALUE_LUX_PER_STEP = 100;
 
@@ -872,7 +872,7 @@ static constexpr uint8_t MANUFACTURER_ATLANTIC_GROUP = 12;  ///< Atlantic Group 
 /// (`MANUFACTURER_OPTIONS`, `hub_validators.py`): `"Hörmann"` has an umlaut the YAML token
 /// (`hormann`) drops, and `"ASSA ABLOY"`/`"WINDOW MASTER"`/`"Atlantic Group"` use a space
 /// where the YAML token uses `_`. There is currently no YAML-token accessor for
-/// manufacturers — see `yaml_device_type_name()` (proto_device_model.h) for the pattern this
+/// manufacturers — see `yaml_device_type_name()` (device_model.h) for the pattern this
 /// would follow if one is ever added.
 /// @param id Manufacturer ID byte (1–12 for known manufacturers).
 /// @return Null-terminated lowercase string such as "unknown", or mixed-case name like "Somfy".

@@ -19,7 +19,7 @@ may bind" can no longer also mean "the private register protocol may be sent".
 
 ## Decision
 
-1. **One profile per heater kind.** `proto_heating_profiles` holds a row per (type, subtype): the
+1. **One profile per heater kind.** `device_heating_profiles` holds a row per (type, subtype): the
    control path (`PRIVATE_REGISTERS` or `HEATING_LEVEL`), the HVAC modes and presets with the wire
    value each writes, the table that maps a value the device reports back onto the card, which
    registers a poll reads, and which features and companions exist. The lookup follows the type

@@ -31,7 +31,7 @@
 #include "platform_device_readings.h"
 #include "platform_entity_base.h"
 #include "platform_light.h"
-#include "proto_device_model.h"
+#include "device_model.h"
 
 #include <string>
 

@@ -2,7 +2,7 @@
 
 /// @file device_registry.h
 /// @brief Per-hub device table, update-callback fan-out, and linked-remote map.
-/// @ingroup hioc_hub
+/// @ingroup hioc_devices
 ///
 /// DeviceRegistry owns the per-hub device table, the update-callback list, and the
 /// linked-remote map. Keeping them in one class lets the polling loop, status
@@ -10,7 +10,7 @@
 /// knowing about each other.
 
 #include "proto_device_kinds.h"
-#include "proto_device_model.h"
+#include "device_model.h"
 
 #include <functional>
 #include <map>
@@ -60,7 +60,7 @@ enum class LowPowerSource : uint8_t {
 /// All of the hub's add/get/subscribe/notify operations go through this class —
 /// IOHomeControlComponent holds no device state of its own.  The class has no
 /// ESPHome dependencies beyond logging and is directly host-testable.
-/// @ingroup hioc_hub
+/// @ingroup hioc_devices
 class DeviceRegistry {
  public:
   /// Set the `low_power` value of a device that declares none: the band's default

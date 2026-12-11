@@ -7,7 +7,7 @@
 
 #include "hub_core.h"
 #include "proto_frame.h"
-#include "proto_heater_clock.h"
+#include "device_heater_clock.h"
 #include "proto_private_registers.h"
 
 #include "hub_operations_fixture.h"

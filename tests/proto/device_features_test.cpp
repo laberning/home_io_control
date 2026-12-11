@@ -5,9 +5,9 @@
 /// @ingroup hioc_protocol
 
 #include "proto_commands.h"
-#include "proto_device_features.h"
-#include "proto_device_model.h"
-#include "proto_device_types.h"
+#include "device_features.h"
+#include "device_model.h"
+#include "device_types.h"
 
 #include "device_table_walk.h"
 #include "test_helpers.h"

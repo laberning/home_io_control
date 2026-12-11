@@ -46,7 +46,7 @@ boost, away and capability values come as functional parameters of the status re
 - The water heater's energy, heat pump and electric backup entities are the generic reading entities; the water heater
   entity, the heating-source text sensor and the boost switch read through the readings.
 - The codec of its own that [ADR 0068](0068-a-domestic-hot-water-device-is-a-water-heater.md) gave the water heater
-  is gone: `proto_dhw.h` keeps the request builders, the mode and operating-word values and the names.
+  is gone: `device_dhw.h` keeps the request builders, the mode and operating-word values and the names.
 - Mode and duration writes go through the shared encoder and write rules; the target follows the main-parameter rule
   of [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md).
 - The boost and away words (FP16) and the capability word (FP15) are stored independently: a status reply that carries

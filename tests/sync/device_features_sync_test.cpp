@@ -3,18 +3,18 @@
 ///        `DEVICE_FEATURES`, `EXPERIMENTAL_KINDS`, `LIGHT_KINDS`, `NAMED_POSITION_FEATURES`, `DEVICE_MODEL_OPTIONS`)
 ///        agrees with the C++ node-type table by capability name and row for row (model rows
 ///        included), and that the mirror `DEVICE_READINGS` lists every named device reading with the capability,
-///        source kind and polled registers of the C++ table (proto_device_readings.cpp), preventing C++/Python
+///        source kind and polled registers of the C++ table (device_readings.cpp), preventing C++/Python
 ///        drift.
 ///
-/// The C++ table (proto_device_types.cpp) is authoritative; the test parses hub_validators.py at
+/// The C++ table (device_types.cpp) is authoritative; the test parses hub_validators.py at
 /// runtime, like the other sync tests (see device_type_sync_test.cpp and python_dict_parser.h).
 
-#include "proto_device_features.h"
-#include "proto_device_readings.h"
-#include "proto_device_types.h"
-#include "proto_heating.h"
+#include "device_features.h"
+#include "device_readings.h"
+#include "device_types.h"
+#include "device_heating.h"
 #include "periodic_poll_policy.h"
-#include "proto_heating_profiles.h"
+#include "device_heating_profiles.h"
 #include "support/python_dict_parser.h"
 
 #include "device_table_walk.h"
@@ -41,7 +41,7 @@ constexpr const char *VALIDATORS = "components/home_io_control/hub_validators.py
 using NameSet = std::set<std::string>;
 
 /// Every capability by the name the Python mirror writes. Listed by hand: an enumerator added to
-/// proto_device_features.h and missing here (and in Python) fails the first test below.
+/// device_features.h and missing here (and in Python) fails the first test below.
 const std::map<std::string, DeviceFeature> CPP_FEATURES = {
     {"MAIN_PARAMETER_ONLY", device_feature::MAIN_PARAMETER_ONLY},
     {"LEVELS", device_feature::LEVELS},
@@ -388,7 +388,7 @@ std::vector<std::string> enumerator_names(const char *header, const std::string 
 }
 
 std::vector<std::string> register_enumerator_names() {
-  return enumerator_names("components/home_io_control/proto_heating.h", "enum class DeviceRegister");
+  return enumerator_names("components/home_io_control/device_heating.h", "enum class DeviceRegister");
 }
 
 }  // namespace
@@ -401,7 +401,7 @@ TEST(DeviceFeaturesSync, EveryDeviceReadingIsMirroredWithItsCapabilitySourceAndR
   const std::map<std::string, std::string> by_name(python.begin(), python.end());
   const std::vector<std::string> enumerators = register_enumerator_names();
   ASSERT_EQ(enumerators.size(), static_cast<size_t>(DeviceRegister::COUNT))
-      << "the DeviceRegister enumerators are not read from proto_heating.h";
+      << "the DeviceRegister enumerators are not read from device_heating.h";
   for (const DeviceReadingRow &row : device_readings()) {
     // The Python key is the enumerator's name, which is the row's name in capitals.
     const std::string name = upper(row.name);
@@ -478,7 +478,7 @@ TEST(DeviceFeaturesSync, EveryRowIsNamedAfterItsEnumeratorAndTheMirrorKeepsTheRu
   ASSERT_FALSE(python.empty()) << "DEVICE_READINGS not parsed from hub_validators.py";
   const std::map<std::string, std::string> by_name(python.begin(), python.end());
   const std::vector<std::string> readings =
-      enumerator_names("components/home_io_control/proto_device_readings.h", "enum class DeviceReading ");
+      enumerator_names("components/home_io_control/device_readings.h", "enum class DeviceReading ");
   ASSERT_EQ(readings.size(), static_cast<size_t>(DeviceReading::COUNT)) << "the DeviceReading enumerators are not read";
   for (const DeviceReadingRow &row : device_readings()) {
     // The row is found by its enumerator and carries that enumerator's name, so the mirror's key (the name in capitals)

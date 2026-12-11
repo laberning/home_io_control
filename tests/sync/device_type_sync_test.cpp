@@ -1,5 +1,5 @@
 /// @file device_type_sync_test.cpp
-/// @brief Verifies that the node-type table (proto_device_types.cpp) and the Python DEVICE_TYPE_OPTIONS
+/// @brief Verifies that the node-type table (device_types.cpp) and the Python DEVICE_TYPE_OPTIONS
 ///        dict agree, preventing C++/Python drift.
 ///
 /// The test parses hub_validators.py at runtime so Python remains the single source of truth. This is
@@ -8,7 +8,7 @@
 /// Python scripts under `scripts/` instead (e.g. scripts/check-yaml-emitters.py, `make lint`) — kept
 /// here rather than ported because it runs in the same binary as the constants it checks.
 
-#include "proto_device_model.h"
+#include "device_model.h"
 #include "support/python_dict_parser.h"
 #include "test_helpers.h"
 
@@ -116,7 +116,7 @@ TEST(DeviceTypeSync, YamlDeviceTypeNameCoversAllPythonOptions) {
     const char *result = yaml_device_type_name(type);
 
     ASSERT_NE(result, nullptr) << "yaml_device_type_name() returns nullptr for \"" << name << "\" (0x" << std::hex
-                               << static_cast<int>(value) << "). Add it to the table in proto_device_types.cpp.";
+                               << static_cast<int>(value) << "). Add it to the table in device_types.cpp.";
 
     EXPECT_EQ(std::string(result), name) << "yaml_device_type_name(0x" << std::hex << static_cast<int>(value)
                                          << ") returned \"" << result << "\" but Python DEVICE_TYPE_OPTIONS uses \""
@@ -132,7 +132,7 @@ TEST(DeviceTypeSync, DeviceTypeNameCoversAllEnumValues) {
     const char *name = device_type_name(type);
     ASSERT_NE(name, nullptr);
     EXPECT_STRNE(name, "unknown") << "device_type_name(" << static_cast<unsigned>(type)
-                                  << ") returned \"unknown\" — add a row to the table in proto_device_types.cpp.";
+                                  << ") returned \"unknown\" — add a row to the table in device_types.cpp.";
     EXPECT_TRUE(is_named_device_type(static_cast<uint16_t>(type)));
   }
   size_t table_types = 0;
@@ -183,7 +183,7 @@ TEST(DeviceTypeSync, DeviceCapabilityClassCoversAllEnumValues) {
     } else {
       EXPECT_NE(cap, DeviceCapabilityClass::UNKNOWN)
           << "device_capability_class(" << static_cast<unsigned>(type) << ") returned UNKNOWN — set a class in the "
-          << "table in proto_device_types.cpp, or allowlist it in kNoEntityClass with a reason.";
+          << "table in device_types.cpp, or allowlist it in kNoEntityClass with a reason.";
     }
   }
 }

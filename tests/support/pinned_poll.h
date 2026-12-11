@@ -3,8 +3,8 @@
 /// @file pinned_poll.h
 /// @brief The registers a heater kind's poll reads, by when it reads them, for the tests that pin them.
 
-#include "proto_device_types.h"
-#include "proto_heating_profiles.h"
+#include "device_types.h"
+#include "device_heating_profiles.h"
 
 #include "reading_store.h"
 #include "test_helpers.h"

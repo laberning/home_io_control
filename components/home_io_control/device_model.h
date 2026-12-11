@@ -1,21 +1,21 @@
 #pragma once
 
-/// @file proto_device_model.h
+/// @file device_model.h
 /// @brief IO-Homecontrol capability predicates, the kind names, the discovery decode and runtime device state.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 ///
 /// The capability predicates, the names of the kinds and of a one-way frame's target (read from the type and
 /// named-position tables), the discovery-answer decode into a device record, position/tilt report decoding and
 /// the IoDevice runtime struct. The kind enums (DeviceType, DeviceModel, DeviceCapabilityClass, CoverCommand) are in
 /// proto_device_kinds.h; the per-(type, subtype) names and flags live in the table in
-/// proto_device_types.h.
+/// device_types.h.
 
 #include "proto_codecs.h"
 #include "proto_constants.h"
-#include "proto_device_features.h"
+#include "device_features.h"
 #include "proto_device_kinds.h"
 #include "proto_frame.h"
-#include "proto_heating.h"
+#include "device_heating.h"
 #include "proto_rssi.h"
 #include "proto_sizes.h"
 
@@ -73,7 +73,7 @@ bool device_has_no_motion(DeviceType type, uint8_t subtype);
 
 /// @brief Can a climate entity drive this device?
 ///
-/// True exactly when a heating profile exists for (type, subtype) (proto_heating_profiles.h): the
+/// True exactly when a heating profile exists for (type, subtype) (device_heating_profiles.h): the
 /// electrical heater with an adjustable setpoint (52/1, private registers) and the plain electrical
 /// heater (52/0, heating levels). This only says a climate entity may bind; whether the private
 /// register protocol may be sent to the device is device_uses_heating_registers().
@@ -253,7 +253,7 @@ struct StopCandidate {
 /// @details One store per device for every source of a reading (a private register, a status reply, a data object,
 ///          the answer to an event subscription or a limitation read),
 ///          indexed by a slot, the number of the reading in the reading table (DeviceReading,
-///          proto_device_readings.h; a static_assert there keeps every reading within SLOTS). Runtime only, until the
+///          device_readings.h; a static_assert there keeps every reading within SLOTS). Runtime only, until the
 ///          next boot: nothing is persisted. A slot holds a value or not, independently of two flags:
 ///           - asked: an entity of the YAML wants the reading, so the hub's poll reads it;
 ///           - absent: the device does not have the reading (it answered the read without a value, or the hub cannot

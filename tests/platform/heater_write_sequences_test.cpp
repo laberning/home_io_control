@@ -17,8 +17,8 @@
 #include "platform_climate_controls.h"
 #include "platform_water_heater.h"
 #include "proto_commands.h"
-#include "proto_dhw.h"
-#include "proto_heating.h"
+#include "device_dhw.h"
+#include "device_heating.h"
 #include "proto_private_registers.h"
 
 #include "management_test_fixture.h"

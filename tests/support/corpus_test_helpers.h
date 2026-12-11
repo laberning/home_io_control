@@ -3,7 +3,7 @@
 #include "bridle_stand_in.h"
 #include "corpus_generated.h"
 #include "proto_frame.h"
-#include "proto_heating.h"
+#include "device_heating.h"
 #include "radio_io2g4_phy.h"
 #include "radio_stand_in.h"
 

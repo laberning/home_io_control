@@ -7,9 +7,9 @@
 /// `_register_write`; the frames sent are checked byte for byte.
 
 #include "heater_controller.h"
-#include "proto_device_readings.h"
-#include "proto_dhw.h"
-#include "proto_heating.h"
+#include "device_readings.h"
+#include "device_dhw.h"
+#include "device_heating.h"
 
 #include "heater_controller_fixture.h"
 #include "heater_controller_helpers.h"

@@ -1,5 +1,5 @@
 /// @file corpus_heating_test.cpp
-/// @brief The heater register codec (proto_heating.h) against real frames from an Atlantic AGILIA IO
+/// @brief The heater register codec (device_heating.h) against real frames from an Atlantic AGILIA IO
 /// radiator (issue #165), a Sauter Hekla's night light (issue #222) and the energy total of a Sauter Tahual
 /// radiator and two Atlantic Adelis towel dryers (PR #238, issue #202), and the run timers of an Adelis during a boost
 /// and a drying run.
@@ -14,10 +14,10 @@
 #include "proto_codecs.h"
 #include "proto_commands.h"
 #include "proto_constants.h"
-#include "proto_device_model.h"
+#include "device_model.h"
 #include "proto_frame.h"
-#include "proto_heating.h"
-#include "proto_heating_profiles.h"
+#include "device_heating.h"
+#include "device_heating_profiles.h"
 #include "proto_private_registers.h"
 
 #include <gtest/gtest.h>

@@ -23,7 +23,7 @@
 #include "hub_ports.h"
 #include "proto_device_kinds.h"
 #include "status_poll_policy.h"
-#include "proto_device_readings.h"
+#include "device_readings.h"
 #include "proto_frame.h"
 
 #include "esphome/core/application.h"

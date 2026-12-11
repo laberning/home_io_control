@@ -11,8 +11,8 @@
 #include "proto_commands.h"
 #include "proto_constants.h"
 #include "proto_device_kinds.h"
-#include "proto_device_model.h"
-#include "proto_device_types.h"
+#include "device_model.h"
+#include "device_types.h"
 #include "status_poll_policy.h"
 
 #include "esphome/core/hal.h"

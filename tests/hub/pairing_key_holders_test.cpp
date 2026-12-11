@@ -6,7 +6,7 @@
 #include "pairing_key_holders.h"
 #include "pairing_test_support.h"
 #include "proto_commands.h"
-#include "proto_device_types.h"
+#include "device_types.h"
 #include "proto_frame.h"
 
 #include "test_helpers.h"

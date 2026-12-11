@@ -3,7 +3,7 @@
 ///        guarantee that every capability has a place of its own in the set.
 /// @ingroup hioc_protocol
 
-#include "proto_device_features.h"
+#include "device_features.h"
 
 #include <gtest/gtest.h>
 

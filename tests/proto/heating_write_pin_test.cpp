@@ -4,9 +4,9 @@
 /// contract of the write rules; they change only where a decision record changes a rule.
 
 #include "proto_codecs.h"
-#include "proto_device_readings.h"
-#include "proto_heating.h"
-#include "proto_heating_profiles.h"
+#include "device_readings.h"
+#include "device_heating.h"
+#include "device_heating_profiles.h"
 
 #include <gtest/gtest.h>
 

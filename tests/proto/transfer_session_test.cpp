@@ -5,7 +5,7 @@
 #include "proto_codecs.h"
 #include "proto_commands.h"
 #include "proto_constants.h"
-#include "proto_device_readings.h"
+#include "device_readings.h"
 #include "proto_frame.h"
 #include "transfer_session.h"
 

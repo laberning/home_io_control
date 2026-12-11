@@ -8,10 +8,10 @@
 /// crosses the hub's own bookkeeping (the exchange, the loop that finds the due readings, the transfer reader) is
 /// tested through the hub in hub_rain_poll_test.cpp, hub_event_poll_test.cpp and hub_device_reading_test.cpp.
 
-#include "device_reading_poller.h"
+#include "reading_poller.h"
 #include "proto_commands.h"
 #include "proto_constants.h"
-#include "proto_device_readings.h"
+#include "device_readings.h"
 
 #include "device_reading_poller_fixture.h"
 #include "esphome/core/hal.h"

@@ -1,6 +1,6 @@
 /// @file corpus_towel_dryer_test.cpp
-/// @brief The towel-dryer registers of the heater codec (proto_heating.h) and the TOWEL_DRYER heating
-/// profile (proto_heating_profiles.h) against real replies from two Atlantic Adelis towel dryers
+/// @brief The towel-dryer registers of the heater codec (device_heating.h) and the TOWEL_DRYER heating
+/// profile (device_heating_profiles.h) against real replies from two Atlantic Adelis towel dryers
 /// (issue #202).
 ///
 /// Only the replies were logged, so these captures pin the decoders and the profile's mapping, not
@@ -16,8 +16,8 @@
 #include "decisions_status.h"
 #include "heater_controller.h"
 #include "proto_frame.h"
-#include "proto_heating.h"
-#include "proto_heating_profiles.h"
+#include "device_heating.h"
+#include "device_heating_profiles.h"
 #include "proto_private_registers.h"
 
 #include <gtest/gtest.h>

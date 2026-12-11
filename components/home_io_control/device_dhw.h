@@ -1,18 +1,18 @@
 #pragma once
 
-/// @file proto_dhw.h
+/// @file device_dhw.h
 /// @brief Wire facts of a domestic hot water heater that are not registers: its target scale, its status read and
 /// its operating-mode word.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 ///
 /// A domestic hot water heater (node type 51, subtype 0) answers the private register reads a heater answers,
 /// `0C 60 00 <index>` in a CMD_WRITE_PRIVATE (0x20): its registers are rows of the register table
-/// (proto_heating.h, DeviceRegister::DHW_*), and what the hub keeps of them are readings
-/// (proto_device_readings.h). What is here is what a register cannot carry.
+/// (device_heating.h, DeviceRegister::DHW_*), and what the hub keeps of them are readings
+/// (device_readings.h). What is here is what a register cannot carry.
 ///
 /// Its target temperature is the main parameter of a status reply, on the ordinary relative scale (0..0xC800) over a
 /// range that is a fact of the heater's model: the range of its target row (DeviceReading::HOT_WATER_TARGET in
-/// proto_device_readings.h, selected by a capability of the group HOT_WATER_TARGET, ADR 0110). The Calypso's row is
+/// device_readings.h, selected by a capability of the group HOT_WATER_TARGET, ADR 0110). The Calypso's row is
 /// DHW_TARGET_MIN_C..DHW_TARGET_MAX_C. Three replies pin it: 54 C reads `A1E8`, 62 C reads `C800`, and AUTO reads
 /// `BE7A` = 60.0 C.
 ///
@@ -25,7 +25,7 @@
 ///
 /// Boost and away travel in the operating-mode word, functional parameter 16, not in a register (ADR 0081): one
 /// EXECUTE with the main parameter MAIN_PARAMETER_KEEP and one of three fixed FP16 values. The rows of
-/// DeviceReading::HOT_WATER_BOOST and HOT_WATER_AWAY (proto_device_readings.cpp) hold the words, the duration
+/// DeviceReading::HOT_WATER_BOOST and HOT_WATER_AWAY (device_readings.cpp) hold the words, the duration
 /// registers and the FP15 bits of the Atlantic Calypso. The heater reports its
 /// capabilities (FP15) and the current word (FP16) in the status read DHW_STATUS_FPI1 / DHW_STATUS_FPI2 (corpus
 /// tests/corpus/captures/probe/atlantic_calypso_probe_status_fp_high.yaml). The registers
@@ -34,7 +34,7 @@
 /// Connecté (issue #198).
 
 #include "proto_constants.h"
-#include "proto_heating.h"
+#include "device_heating.h"
 
 #include <cstdint>
 

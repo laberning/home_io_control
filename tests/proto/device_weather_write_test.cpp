@@ -6,8 +6,8 @@
 /// The three registers are written and read back on one Thermor Allure 3 G (issue #285); the frames the writes become
 /// are pinned against the vendor bridge's own in proto_heating_test.cpp and the corpus.
 
-#include "proto_device_readings.h"
-#include "proto_heating.h"
+#include "device_readings.h"
+#include "device_heating.h"
 
 #include "reading_store.h"
 #include "test_helpers.h"

@@ -34,7 +34,7 @@ operations file became the most-changed file of the component. A test of one com
    routed by the hub: a heater's goes to `HeaterController`, every other to `ActuatorController`.
 
 5. **`DeviceReadingPoller` owns the scheduled readings.** What a device reports on a schedule, and the
-   schedule entries of those readings, are a second collaborator in `device_reading_poller.*`: reading
+   schedule entries of those readings, are a second collaborator in `reading_poller.*`: reading
    one reading of the reading table by its source (a data object, an event or a limitation), folding the
    answer into the device record, counting a miss, dropping a value that has gone stale, and ending the poll
    of a reading the device refuses. It is separate from `ActuatorController` because it owns other state, the

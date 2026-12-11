@@ -1,4 +1,4 @@
-#include "device_event_log.h"
+#include "last_device_event.h"
 
 #include "log_helpers.h"
 
@@ -8,7 +8,7 @@
 #include <cinttypes>
 #include <cstdio>
 
-/// @file device_event_log.cpp
+/// @file last_device_event.cpp
 /// @brief The log of device event reports behind the "Last Device Event" sensor.
 /// @ingroup hioc_hub
 

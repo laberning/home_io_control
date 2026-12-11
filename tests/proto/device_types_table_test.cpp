@@ -1,12 +1,12 @@
 /// @file device_types_table_test.cpp
-/// @brief Tests for the node-type / subtype table (proto_device_types.h): lookups, names, platform
+/// @brief Tests for the node-type / subtype table (device_types.h): lookups, names, platform
 ///        and behaviour flags, and the 10-bit type field end to end.
 
 #include "device_yaml_snippet.h"
 #include "proto_codecs.h"
-#include "proto_device_model.h"
-#include "proto_device_types.h"
-#include "proto_heating_profiles.h"
+#include "device_model.h"
+#include "device_types.h"
+#include "device_heating_profiles.h"
 
 #include <algorithm>
 #include <set>

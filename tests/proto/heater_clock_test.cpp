@@ -1,8 +1,8 @@
 /// @file heater_clock_test.cpp
-/// @brief A register heater's clock (proto_heater_clock.h): the write payload a vendor bridge sent, refusals of a
+/// @brief A register heater's clock (device_heater_clock.h): the write payload a vendor bridge sent, refusals of a
 /// field out of range, the weekday from Monday = 0, decoding the eight value bytes and the distance of two clocks.
 
-#include "proto_heater_clock.h"
+#include "device_heater_clock.h"
 
 #include <gtest/gtest.h>
 

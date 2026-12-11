@@ -1,9 +1,9 @@
-/// @file proto_dhw.cpp
+/// @file device_dhw.cpp
 /// @brief Wire facts of a domestic hot water heater that are not registers: its operating-mode word and the names of
 /// its modes and heating sources.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 
-#include "proto_dhw.h"
+#include "device_dhw.h"
 
 namespace esphome {
 namespace home_io_control {

@@ -9,7 +9,7 @@
 /// `make fuzz-frame`, a time-boxed background check, not a per-change gate.
 
 #include "proto_codecs.h"
-#include "proto_device_model.h"
+#include "device_model.h"
 #include "proto_frame.h"
 
 #include <cstddef>

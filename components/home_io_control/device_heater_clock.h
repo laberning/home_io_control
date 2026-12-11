@@ -1,14 +1,14 @@
 #pragma once
 
-/// @file proto_heater_clock.h
+/// @file device_heater_clock.h
 /// @brief A register heater's clock: register 0x010F, its eight value bytes, the weekday and the distance of two
 /// clocks.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 ///
 /// An Atlantic-group heater keeps a wall clock that its weekly programme runs on. Register 0x010F holds it as eight
 /// binary bytes (second, minute, hour, day of the month, weekday, month, year low byte, year high byte), in the local
 /// time of the house, and the weekday counts from Monday = 0. The clock is seven fields, not one number, so it is not a
-/// row of the register table (proto_heating.h); this module owns its layout, the write payload and the arithmetic on
+/// row of the register table (device_heating.h); this module owns its layout, the write payload and the arithmetic on
 /// two clocks. It is pure: no device record, no radio and no time source. The hub's own wall clock is a HeaterClock
 /// that the time source hands over; the decisions about when to read or set it are in decisions_clock.h (ADR 0144).
 ///

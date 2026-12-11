@@ -1,6 +1,6 @@
 /// @file corpus_dhw_test.cpp
-/// @brief The domestic hot water registers (proto_heating.h), readings (proto_device_readings.h) and operating-mode
-/// word (proto_dhw.h) against real replies from an Atlantic Calypso Connecte heat-pump water heater (issue #198).
+/// @brief The domestic hot water registers (device_heating.h), readings (device_readings.h) and operating-mode
+/// word (device_dhw.h) against real replies from an Atlantic Calypso Connecte heat-pump water heater (issue #198).
 ///
 /// Only the replies were logged, so these captures pin the decoders, not the requests or the exchange. The
 /// reporter read the display in the same session, which is what each expectation below compares with.
@@ -8,12 +8,12 @@
 #include "corpus_generated.h"
 #include "corpus_test_helpers.h"
 #include "proto_codecs.h"
-#include "proto_device_readings.h"
-#include "proto_device_types.h"
-#include "proto_dhw.h"
+#include "device_readings.h"
+#include "device_types.h"
+#include "device_dhw.h"
 #include "proto_frame.h"
-#include "proto_heating.h"
-#include "proto_heating_profiles.h"
+#include "device_heating.h"
+#include "device_heating_profiles.h"
 #include "reading_store.h"
 #include "test_helpers.h"
 #include "water_heater_values.h"

@@ -1,7 +1,7 @@
 #include "corpus_generated.h"
 #include "corpus_test_helpers.h"
 #include "proto_commands.h"
-#include "proto_device_readings.h"
+#include "device_readings.h"
 #include "proto_crypto.h"
 #include "proto_frame.h"
 

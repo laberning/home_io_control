@@ -19,7 +19,7 @@ a second value-codec enum beside the heater's.
 
 ## Decision
 
-1. **One table of named readings** (`DeviceReading`, `proto_device_readings.cpp`). Each row is what one
+1. **One table of named readings** (`DeviceReading`, `device_readings.cpp`). Each row is what one
    entity shows: its name, the capability a device needs (a `DeviceFeature`), and its source.
 2. **A source is a kind.** The kinds are alternatives of one type, so a new kind leaves the rows of the
    others alone. Two existed when this record was written: a heater register (with an optional condition under which the register is

@@ -5,9 +5,9 @@
 #include "proto_commands.h"
 #include "heating_profiles.h"
 #include "reading_store.h"
-#include "proto_device_types.h"
-#include "proto_heating.h"
-#include "proto_heating_profiles.h"
+#include "device_types.h"
+#include "device_heating.h"
+#include "device_heating_profiles.h"
 
 #include <gtest/gtest.h>
 

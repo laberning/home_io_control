@@ -1,12 +1,12 @@
 #pragma once
 
-/// @file proto_device_features.h
+/// @file device_features.h
 /// @brief Capabilities of a device kind: what a (node type, subtype) can do.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 ///
 /// A capability is a name (DeviceFeature); a device kind's capabilities are a DeviceFeatures set of
 /// those names (ADR 0098). The sets are carried by the rows of the node-type table
-/// (proto_device_types.h) and resolved onto each device record, so the hub, the platforms and the
+/// (device_types.h) and resolved onto each device record, so the hub, the platforms and the
 /// Python codegen ask one place whether a device has a feature instead of branching on a device type.
 /// A capability says *whether* a device can do something; how it is commanded stays in the command
 /// builders and the profile tables.
@@ -15,7 +15,7 @@
 /// FeatureGroup: a base capability and the members, exactly one of which every kind with the base carries (ADR 0110).
 ///
 /// This leaf header includes only the standard headers `<cstddef>`, `<cstdint>`, `<limits>` and `<span>`: IoDevice
-/// (proto_device_model.h) carries a DeviceFeatures set, and so does every row of the table in proto_device_types.h.
+/// (device_model.h) carries a DeviceFeatures set, and so does every row of the table in device_types.h.
 
 #include <cstddef>
 #include <cstdint>
@@ -62,12 +62,12 @@ enum class DeviceFeature : uint8_t {
   WINDOW_COMPANIONS,
   /// Direction inverted by default (horizontal awnings: IO 0 is closed).
   INVERTED,
-  /// Read and commanded as a domestic hot water heater: family-0x00 registers (proto_heating.h) for its
-  /// readings and mode, the status main parameter for its target temperature (proto_dhw.h). Gates the water heater
+  /// Read and commanded as a domestic hot water heater: family-0x00 registers (device_heating.h) for its
+  /// readings and mode, the status main parameter for its target temperature (device_dhw.h). Gates the water heater
   /// poll, its register reads and writes, and the `water_heater:` platform.
   WATER_HEATER,
   /// A night light built into a heater with private registers: on/off in register 0x0144, brightness in
-  /// 0x0142 (proto_heating.h). Gates the heater's `night_light:` light entity.
+  /// 0x0142 (device_heating.h). Gates the heater's `night_light:` light entity.
   NIGHT_LIGHT,
   /// The temperature range the device encodes its temperature over is not fixed, so the YAML
   /// `min_temperature:` / `max_temperature:` apply. A device with a fixed range (a heat pump) lacks it.
@@ -76,39 +76,39 @@ enum class DeviceFeature : uint8_t {
   TEMPERATURE_RANGE,
   /// A mixed towel dryer (warmed by the house's water loop, with an electric element as well) reports in
   /// register 0x0153 whether its central-heating mode is on (1) or the element is in use (0)
-  /// (proto_heating.h). Gates the climate entry's `central_heating_mode:` binary sensor; the mode is read only,
+  /// (device_heating.h). Gates the climate entry's `central_heating_mode:` binary sensor; the mode is read only,
   /// because that unit refuses a write of it in both directions.
   /// \todo Experimental: read on one Atlantic Adelis mixed unit (issue #243), confirm on a second one.
   CENTRAL_HEATING_MODE,
   /// A heater that detects whether someone is in the room and lowers its temperature while the room is
   /// empty: register 0x0101 switches the detection on (1) or off (0) and register 0x0110 reports whether it
-  /// sees someone (proto_heating.h). Gates the climate entry's `occupancy_detection:` switch and
+  /// sees someone (device_heating.h). Gates the climate entry's `occupancy_detection:` switch and
   /// `occupancy:` binary sensor.
   /// \todo Experimental except on the Sauter Hekla (issue #222): an EMOTION 3 H reports presence in 0x0110
   ///       (issue #228), 0x0101 is untried there; confirm on an AGILIA IO that it answers both registers.
   OCCUPANCY,
   /// A towel dryer whose presence sensor reports in register 0x013F whether it sees someone in the room
-  /// (proto_heating.h, DeviceRegister::ROOM_OCCUPANCY). Gates the same `occupancy:` binary sensor as OCCUPANCY on a
+  /// (device_heating.h, DeviceRegister::ROOM_OCCUPANCY). Gates the same `occupancy:` binary sensor as OCCUPANCY on a
   /// radiator, bound to this register; the dryer has no `occupancy_detection:` switch.
   /// \todo Experimental: a read of `01` by the hub while someone is in the room has not been reported yet (issue
   ///       #263); a dryer without the sensor shows no state, since it answers empty or with the previous reply.
   ROOM_OCCUPANCY,
   /// A towel dryer whose room sensors report the light level, the relative humidity and the temperature of the room in
-  /// register 0x0140 (proto_heating.h, DeviceRegister::ROOM_SENSORS). Gates the climate entry's `light_level:`,
+  /// register 0x0140 (device_heating.h, DeviceRegister::ROOM_SENSORS). Gates the climate entry's `light_level:`,
   /// `humidity:` and `room_temperature:` sensors, opt-in on every towel dryer.
   /// \todo Experimental: the layout of the three values is read from a Thermor Symphonik's reports (issue #263) and
   ///       not yet checked against a hygrometer and a thermometer; a dryer without the sensors answers a fixed
   ///       pattern (a Thermor Allure 3 G, issue #285) or empty, and shows no state.
   ROOM_SENSORS,
   /// A towel dryer with a weather display: registers 0x0149, 0x0150 and 0x0151 hold the icon and the forecast minimum
-  /// and maximum it shows (proto_heating.h, DeviceRegister::WEATHER_CONDITION, WEATHER_MIN_TEMPERATURE and
+  /// and maximum it shows (device_heating.h, DeviceRegister::WEATHER_CONDITION, WEATHER_MIN_TEMPERATURE and
   /// WEATHER_MAX_TEMPERATURE). Gates the climate entry's `weather_condition:`, `weather_min_temperature:` and
   /// `weather_max_temperature:` entities, opt-in on every towel dryer.
   /// Confirmed on the Thermor Allure 3 G (issue #285), written by the hub with the vendor bridge off.
   /// \todo Experimental on every other dryer: which have the display is
   ///       unknown; a dryer without the registers shows no state, since it answers empty or with the previous reply.
   WEATHER_DISPLAY,
-  /// A register heater with a wall clock in register 0x010F (proto_heater_clock.h) that its weekly programme runs on.
+  /// A register heater with a wall clock in register 0x010F (device_heater_clock.h) that its weekly programme runs on.
   /// Gates the climate entry's `sync_clock:` key, with which the hub keeps that clock in step with the hub's time
   /// source (ADR 0144). The capability says which kinds may ask for it; whether one heater holds the register is
   /// decided by the read.
@@ -118,13 +118,13 @@ enum class DeviceFeature : uint8_t {
   ///       radiators hold the register is unknown.
   HEATER_CLOCK,
   /// A heater that counts the energy it has used, in whole kilowatt-hours, in register 0x0116
-  /// (proto_heating.h). Gates the climate entry's `energy:` sensor.
+  /// (device_heating.h). Gates the climate entry's `energy:` sensor.
   /// \todo Experimental except on the Sauter Tahual (PR #238), Hekla (issue #222) and Alutu (issue #262): compare
   ///       with the display on an EMOTION 3 H, an Adelis and a Symphonik, which answer the register.
   ENERGY_METER,
   /// A towel dryer whose boost and drying runs the hub can show: the minutes left of the running run
   /// (registers 0x013A and 0x013C) and the duration of the current or last run (0x013B and 0x013D,
-  /// proto_heating.h). Gates the climate entry's `remaining_time:`, `boost_duration:` and `drying_duration:` sensors.
+  /// device_heating.h). Gates the climate entry's `remaining_time:`, `boost_duration:` and `drying_duration:` sensors.
   /// Read on Atlantic Adelis units (issue #202), a Sauter Alutu (issue #262) and, the durations, a Thermor Symphonik
   /// (issue #263).
   /// \todo Check that a dryer without the registers answers them empty.
@@ -178,12 +178,12 @@ enum class DeviceFeature : uint8_t {
   BOILER_ENERGY,
   /// A water heater whose target temperature is the main parameter of its status reply over 20 to 62 degrees
   /// (the Atlantic Calypso Connecté, issue #198). A member of the group HOT_WATER_TARGET: the row of the
-  /// reading DeviceReading::HOT_WATER_TARGET that it selects holds the range (proto_device_readings.cpp).
+  /// reading DeviceReading::HOT_WATER_TARGET that it selects holds the range (device_readings.cpp).
   HOT_WATER_TARGET_20_62,
   /// A water heater whose boost is the boost field of the operating-mode word, functional parameter 16 (the Atlantic
   /// Calypso Connecté, issue #198): an EXECUTE sets the word, FP15 says whether the heater supports it, a duration
   /// register is written first. A member of the group HOT_WATER_BOOST: the row of DeviceReading::HOT_WATER_BOOST that
-  /// it selects holds how boost is read and written (proto_device_readings.cpp).
+  /// it selects holds how boost is read and written (device_readings.cpp).
   HOT_WATER_BOOST_FP16,
   /// A water heater whose away mode is the away field of the operating-mode word, functional parameter 16 (the
   /// Atlantic Calypso Connecté, issue #198). A member of the group HOT_WATER_AWAY, the counterpart of
@@ -191,7 +191,7 @@ enum class DeviceFeature : uint8_t {
   HOT_WATER_AWAY_FP16,
   /// A water heater that keeps its water temperature, operating mode, heating state, boost and away durations, energy
   /// counter and brand letter in the family-0x00 registers of the Atlantic Calypso Connecté (issue #198). A member of
-  /// the group HOT_WATER_REGISTER_MAP: the rows of those readings (proto_device_readings.cpp) are gated by it, so a
+  /// the group HOT_WATER_REGISTER_MAP: the rows of those readings (device_readings.cpp) are gated by it, so a
   /// model with other registers has rows of its own and its poll reads none of these.
   HOT_WATER_REGISTERS_CALYPSO,
   /// A water heater that switches boost or away through the operating-mode word, functional parameter 16, and reports

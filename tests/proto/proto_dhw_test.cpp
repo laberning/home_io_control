@@ -1,17 +1,17 @@
 /// @file proto_dhw_test.cpp
 /// @brief Byte-exact tests for a water heater on the shared tables: its family-0x00 register requests and replies
-/// (proto_heating.h), the readings that are its registers and status parameters (proto_device_readings.h), the target
-/// on the main-parameter scale and the operating-mode word (proto_dhw.h).
+/// (device_heating.h), the readings that are its registers and status parameters (device_readings.h), the target
+/// on the main-parameter scale and the operating-mode word (device_dhw.h).
 
-#include "proto_dhw.h"
+#include "device_dhw.h"
 
 #include "proto_codecs.h"
 #include "proto_commands.h"
 #include "proto_constants.h"
-#include "proto_device_readings.h"
-#include "proto_device_types.h"
-#include "proto_heating.h"
-#include "proto_heating_profiles.h"
+#include "device_readings.h"
+#include "device_types.h"
+#include "device_heating.h"
+#include "device_heating_profiles.h"
 #include "proto_private_registers.h"
 #include "payload_frame.h"
 #include "reading_store.h"

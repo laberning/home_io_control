@@ -3,7 +3,7 @@
 ///        "is this a named type" from the enumerators (proto_device_kinds.h), the table lists the rows.
 
 #include "proto_device_kinds.h"
-#include "proto_device_types.h"
+#include "device_types.h"
 
 #include <cstdint>
 

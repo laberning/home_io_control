@@ -5,7 +5,7 @@
 
 #include "heater_controller.h"
 #include "proto_constants.h"
-#include "proto_device_readings.h"
+#include "device_readings.h"
 
 #include "heater_controller_fixture.h"
 #include "heater_controller_helpers.h"

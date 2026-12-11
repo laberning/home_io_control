@@ -4,7 +4,7 @@
 /// @brief Transport of the private register protocol: CMD_WRITE_PRIVATE (0x20) requests and their echoing replies.
 /// @ingroup hioc_protocol
 ///
-/// Heaters and domestic hot water heaters (both in the register table of proto_heating.h) read and write 16-bit
+/// Heaters and domestic hot water heaters (both in the register table of device_heating.h) read and write 16-bit
 /// registers with the same four-byte header, `0C <direction> <register high> <register low>`, and
 /// the device answers with CMD_WRITE_PRIVATE_ACK (0x21) echoing that header before any value. This
 /// module owns that header, the read request and the echo check; which registers exist and how

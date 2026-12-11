@@ -1,12 +1,12 @@
 #pragma once
 
-/// @file device_reading_poller.h
+/// @file reading_poller.h
 /// @brief The scheduled readings of a device (rain, sun level, battery, the data objects of an appliance) and the
 /// schedule entries they run on.
 /// @ingroup hioc_hub
 ///
 /// DeviceReadingPoller owns what the hub does when a reading comes due: it reads one reading of the reading table
-/// (proto_device_readings.h) by its source, folds the answer into the device record and keeps the schedule entries of
+/// (device_readings.h) by its source, folds the answer into the device record and keeps the schedule entries of
 /// the readings (ADR 0157). An event or limitation reading is one exchange whose answer is applied at once; a
 /// data-object reading is handed to the transfer reader and its answer arrives later, through apply_answer(). A
 /// reading's value is a number, or empty for "no usable reading"; a miss keeps the last value until the poll policy
@@ -19,7 +19,7 @@
 #include "device_registry.h"
 #include "hub_exchange.h"
 #include "periodic_poll_policy.h"
-#include "proto_device_readings.h"
+#include "device_readings.h"
 #include "proto_frame.h"
 #include "radio_interface.h"
 #include "transfer_reader.h"

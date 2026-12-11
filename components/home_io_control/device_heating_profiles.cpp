@@ -1,14 +1,14 @@
-/// @file proto_heating_profiles.cpp
+/// @file device_heating_profiles.cpp
 /// @brief The heating profile table and its lookups.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 
-#include "proto_heating_profiles.h"
+#include "device_heating_profiles.h"
 
 #include "proto_codecs.h"
 #include "proto_device_kinds.h"
-#include "proto_device_readings.h"
-#include "proto_device_types.h"
-#include "proto_dhw.h"
+#include "device_readings.h"
+#include "device_types.h"
+#include "device_dhw.h"
 #include "proto_sizes.h"
 
 #include <algorithm>

@@ -1,10 +1,10 @@
-/// @file device_reading_poller.cpp
+/// @file reading_poller.cpp
 /// @brief The scheduled readings of a device and the schedule entries they run on.
 /// @ingroup hioc_hub
 ///
-/// See device_reading_poller.h.
+/// See reading_poller.h.
 
-#include "device_reading_poller.h"
+#include "reading_poller.h"
 
 #include "decisions_status.h"
 #include "entity_helpers.h"
@@ -12,8 +12,8 @@
 #include "proto_codecs.h"
 #include "proto_commands.h"
 #include "proto_device_kinds.h"
-#include "proto_device_model.h"
-#include "proto_device_readings.h"
+#include "device_model.h"
+#include "device_readings.h"
 #include "proto_frame.h"
 
 #include "esphome/core/hal.h"

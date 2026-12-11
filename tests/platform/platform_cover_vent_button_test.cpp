@@ -1,5 +1,5 @@
 #include "platform_cover_controls.h"
-#include "proto_device_types.h"
+#include "device_types.h"
 
 #include <deque>
 

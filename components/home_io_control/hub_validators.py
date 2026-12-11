@@ -368,7 +368,7 @@ def validate_fem(config):
 
 
 # The wire carries the node type in ten bits (0..1023). The names below are the types a YAML entity
-# can declare; the table that names every node type and subtype is proto_device_types.cpp, and
+# can declare; the table that names every node type and subtype is device_types.cpp, and
 # tests/sync/device_type_sync_test.cpp keeps the two in step.
 DEVICE_TYPE_MAX = 0x3FF
 
@@ -433,8 +433,8 @@ def default_cover_device_class(device_type):
 
 # === Device capabilities ===
 #
-# Python's mirror of the capability set each node-type table row carries (proto_device_features.h,
-# proto_device_types.cpp), so the codegen can decide which companions and keys a declared kind has. A
+# Python's mirror of the capability set each node-type table row carries (device_features.h,
+# device_types.cpp), so the codegen can decide which companions and keys a declared kind has. A
 # capability is its name; the codegen asks for a name (platform_common.has_feature(), require_feature()).
 # The C++ table is authoritative; tests/sync/device_features_sync_test.cpp checks the names against the
 # C++ enumeration and the set of every (type, subtype) row. Literals only: the sync test parses this
@@ -485,7 +485,7 @@ FEATURES = (
     "RAIN_OVERRIDE",
 )
 
-# Python's mirror of the table of named device readings (proto_device_readings.cpp), by the enumerator name of
+# Python's mirror of the table of named device readings (device_readings.cpp), by the enumerator name of
 # DeviceReading: the capability a device needs ("feature"), where the value comes from ("source": "register" for one
 # private register of a heater or a water heater, or a part of one, "derived" for a value worked out from other
 # readings, "data_object" for a slice of a data object read on a schedule, "status" for the main parameter of a status
@@ -635,7 +635,7 @@ READING_REMOVE_HINTS = {
 }
 
 # The models a (type, subtype) can have below it (proto_device_kinds.h DeviceModel, the model rows of
-# proto_device_types.cpp), by their YAML io_model: name. Values mirror the C++ enum;
+# device_types.cpp), by their YAML io_model: name. Values mirror the C++ enum;
 # tests/sync/device_features_sync_test.cpp checks them. Which (type, subtype) offers a model is the
 # "<name>/<subtype>/<model>" key of DEVICE_FEATURES.
 DEVICE_MODEL_OPTIONS = {
@@ -696,7 +696,7 @@ DEVICE_FEATURES = {
 }
 
 # The kinds no capture or report has confirmed on a real device (device_type_flags::EXPERIMENTAL in
-# proto_device_types.h), keyed like DEVICE_FEATURES but without models. The flag names its row only: a
+# device_types.h), keyed like DEVICE_FEATURES but without models. The flag names its row only: a
 # subtype without a row of its own does not inherit its type's.
 EXPERIMENTAL_KINDS = frozenset(
     {
@@ -720,7 +720,7 @@ LIGHT_KINDS = frozenset(
     }
 )
 
-# The named positions (proto_device_types.h NAMED_POSITIONS), keyed by the CoverCommand name
+# The named positions (device_types.h NAMED_POSITIONS), keyed by the CoverCommand name
 # cover_command_name() returns, with the capability a device needs for each. Each companion button of
 # cover.py is created from the capability here.
 NAMED_POSITION_FEATURES = {

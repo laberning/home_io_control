@@ -1,12 +1,12 @@
-/// @file proto_device_readings.cpp
+/// @file device_readings.cpp
 /// @brief The named readings a device can show, the capability each needs and where each value comes from.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 
-#include "proto_device_readings.h"
+#include "device_readings.h"
 
 #include "proto_codecs.h"
-#include "proto_dhw.h"
-#include "proto_heating_profiles.h"
+#include "device_dhw.h"
+#include "device_heating_profiles.h"
 #include "proto_sizes.h"
 
 #include <algorithm>

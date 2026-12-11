@@ -28,7 +28,7 @@
 #include "hub_events.h"
 #include "management_helpers.h"
 #include "proto_constants.h"
-#include "proto_heating.h"
+#include "device_heating.h"
 
 #include <cstdint>
 #include <functional>

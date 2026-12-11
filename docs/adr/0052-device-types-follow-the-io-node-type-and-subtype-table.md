@@ -43,7 +43,7 @@ exterior) or the construction (roller) that distinguishes the type.
 - `DeviceType` is `uint16_t` and has an enumerator for every node type the public specifications
   list (0-24, 27-30, 51-53, 255, 1008, 1023). Decoders return it unnarrowed. An encoder whose wire
   field is ten bits wide drops higher bits explicitly.
-- One table (`proto_device_types.cpp`) has a row per (type, subtype). A row carries the lowercase
+- One table (`device_types.cpp`) has a row per (type, subtype). A row carries the lowercase
   identifier (type rows) or a description (subtype rows), the capability class, and flags: YAML
   selectable, has a platform, standalone name, experimental, and the capability word of [ADR 0059](0059-device-capabilities-come-from-the-type-table.md). A lookup falls
   back from (type, subtype) to (type, 0). The identifier, the YAML name, the capability class and

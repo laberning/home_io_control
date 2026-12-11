@@ -1,11 +1,11 @@
 #pragma once
 
-/// @file proto_heating_profiles.h
+/// @file device_heating_profiles.h
 /// @brief Heating profiles: what a climate card offers for each kind of heater, and how.
-/// @ingroup hioc_protocol
+/// @ingroup hioc_devices
 ///
 /// A profile is one row per (node type, subtype, model) that a `climate:` entity can drive. It names the
-/// control path (the private register protocol of proto_heating.h, or the standard EXECUTE with a
+/// control path (the private register protocol of device_heating.h, or the standard EXECUTE with a
 /// heating level as the main parameter), the HVAC modes and presets the card shows, how each maps to
 /// a wire value in both directions and which registers the card reads (heating_profile_reads()).
 /// The platform asks the profile and never branches on a device type.
@@ -22,9 +22,9 @@
 
 #include "proto_constants.h"
 #include "proto_device_kinds.h"
-#include "proto_device_model.h"
-#include "proto_device_readings.h"
-#include "proto_heating.h"
+#include "device_model.h"
+#include "device_readings.h"
+#include "device_heating.h"
 #include "proto_main_parameters.h"
 #include "proto_sizes.h"
 
@@ -40,7 +40,7 @@ namespace home_io_control {
 
 /// @brief How a heater is commanded and read.
 enum class HeatingControlPath : uint8_t {
-  PRIVATE_REGISTERS,    ///< CMD_WRITE_PRIVATE register reads and writes (proto_heating.h).
+  PRIVATE_REGISTERS,    ///< CMD_WRITE_PRIVATE register reads and writes (device_heating.h).
   HEATING_LEVEL,        ///< Standard EXECUTE with a heating level as the main parameter; read with 0x03.
   TEMPERATURE_EXECUTE,  ///< Standard EXECUTE with a temperature or an alias as the main parameter; read with 0x03.
 };

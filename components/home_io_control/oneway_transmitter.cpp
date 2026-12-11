@@ -8,7 +8,7 @@
 #include "proto_commands.h"
 #include "proto_device_kinds.h"
 #include "proto_timing.h"
-#include "proto_device_model.h"
+#include "device_model.h"
 
 #include "esphome/core/application.h"
 #include "esphome/core/hal.h"
@@ -329,7 +329,7 @@ bool OneWayTransmitter::send_burst(const IoFrame &frame, OneWayPowerClass power_
   const OneWayFrameInfo info = decode_1w_frame(frame);
   // Same vocabulary as the RX line (hub_internal.h's log_1w_remote_frame()): "all" for the
   // all-devices broadcast, else the target class's bare name -- one decision, made once, by
-  // oneway_target_label() (proto_device_model.h), so the two paths cannot render the same address
+  // oneway_target_label() (device_model.h), so the two paths cannot render the same address
   // differently. "to <class>" is a fair claim here and only here: we choose the class we transmit
   // to (enrollment_classes). The RX line says dst-class= instead, because a received class says
   // nothing about what the sending remote drives.

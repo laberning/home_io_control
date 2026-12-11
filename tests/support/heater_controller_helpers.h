@@ -7,9 +7,9 @@
 /// They work on a HeaterControllerFixture, so a test file names its subject and not the plumbing.
 
 #include "heater_controller.h"
-#include "proto_dhw.h"
-#include "proto_heating.h"
-#include "proto_heating_profiles.h"
+#include "device_dhw.h"
+#include "device_heating.h"
+#include "device_heating_profiles.h"
 
 #include "heater_controller_fixture.h"
 #include "test_helpers.h"

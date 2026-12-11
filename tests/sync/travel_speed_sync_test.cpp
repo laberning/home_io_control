@@ -8,7 +8,7 @@
 /// is the C++ name of the enumerator it maps to, that `parse_travel_speed()` accepts it, and that
 /// the two sides list the same speeds in the same order.
 
-#include "proto_device_model.h"
+#include "device_model.h"
 #include "support/python_dict_parser.h"
 
 #include <cstddef>

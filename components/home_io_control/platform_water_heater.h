@@ -4,7 +4,7 @@
 /// @brief Water heater entity for a domestic hot water heater, and its opt-in companions.
 /// @ingroup hioc_platforms
 ///
-/// Maps a domestic hot water heater (device_feature::WATER_HEATER, proto_dhw.h) onto an ESPHome
+/// Maps a domestic hot water heater (device_feature::WATER_HEATER, device_dhw.h) onto an ESPHome
 /// `water_heater`: water temperature, target temperature and operating mode. The heater's mode row names the modes
 /// it has (its `value_name`, ADR 0110), and each name maps to an ESPHome mode (ADR 0068, ADR 0090):
 ///
@@ -26,7 +26,7 @@
 /// no target while the heater reports automatic mode, and a target set then is not sent.
 ///
 /// State is observed, not predicted, as on the climate entity: the hub polls the heater (default every 5
-/// minutes) and this entity publishes from its readings (reading_value(), proto_device_readings.h), which only a
+/// minutes) and this entity publishes from its readings (reading_value(), device_readings.h), which only a
 /// decoded reply changes. A command is queued, not sent by the entity: the hub sends it when the radio is free and
 /// reports each step. Until a reading has arrived a step the heater accepted shows the commanded value; after that the
 /// read-back decides.
@@ -55,8 +55,8 @@
 #include "esphome/core/component.h"
 #include "platform_companion_sensors.h"
 #include "platform_entity_base.h"
-#include "proto_device_readings.h"
-#include "proto_dhw.h"
+#include "device_readings.h"
+#include "device_dhw.h"
 
 #include <cmath>
 #include <cstddef>

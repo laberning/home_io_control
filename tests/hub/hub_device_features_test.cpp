@@ -6,7 +6,7 @@
 #include "hub_core.h"
 #include "hub_internal.h"
 #include "proto_commands.h"
-#include "proto_device_types.h"
+#include "device_types.h"
 
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
