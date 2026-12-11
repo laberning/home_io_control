@@ -170,8 +170,9 @@ What to expect from the sensor:
 - **Only a VELUX window is validated.** A Somfy Sunea awning answers the request and reads "off" (dry), which is
   the measured case. No capture shows a Somfy device under a rain or wind lock, so whether it shows "on" when it
   is locked is unconfirmed; treat the sensor as experimental on any device other than a VELUX window.
-- **It shows the window's current rain limit, not how wet the sensor is.** While a remote's rain
-  override holds the window's limit below the 89 % threshold, the sensor reads "off" (dry) although
+- **It shows the window's current rain limit, not how wet the sensor is.** While a rain override from
+  the remote or from [`open_in_rain_device`](actions.md#open_in_rain_device) holds the window's limit below the 89 %
+  threshold, the sensor reads "off" (dry) although
   it still rains. It turns on again when the window's limit goes back up. A wet window answers
   100 % on a VELUX INTEGRA CVP 060090 ([issue #272](https://github.com/laberning/home_io_control/issues/272))
   and 93 % on another INTEGRA window ([issue #98](https://github.com/laberning/home_io_control/issues/98)); both

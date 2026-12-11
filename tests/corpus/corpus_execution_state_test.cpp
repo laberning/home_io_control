@@ -4,7 +4,8 @@
 /// The hub reads byte 0 of a status reply as an execution state (decisions::reads_stopped_by_status_byte()).
 /// Every captured ordinary status reply carries a state that the stopped bit it replaced reads the same
 /// way (4 or 5 under a result code), except the replies of a VELUX SML roller shutter that waits for power
-/// on a shared supply: state 3 has the bit set. Those captures are replayed through the hub here.
+/// on a shared supply, and a VELUX window's acknowledgement of a move: state 3 has the bit set. The SML
+/// captures are replayed through the hub here.
 
 #include "corpus_generated.h"
 #include "corpus_test_helpers.h"
@@ -33,13 +34,15 @@ namespace {
 
 /// Captures of a VELUX SML shutter whose byte 0 holds state 3 (waiting for power), which the stopped bit
 /// would read as at rest: two of main-parameter status reads (CMD_PRIVATE function 0x01, never decoded
-/// by the hub), and the acknowledgement and ordinary status reads replayed through the hub below.
+/// by the hub), and the acknowledgement and ordinary status reads replayed through the hub below. Also a VELUX
+/// window that acknowledged the hub's rain-override move with state 3 and was moving at the next read (issue #272).
 constexpr const char *WAITING_STATE_CAPTURES[] = {
     "velux_sml_probe_status_mp_fp_waiting_for_power",
     "velux_sml_probe_execution_state_waiting_then_executing_sx1262",
     "velux_sml_exchange_execute_ack_waiting_for_power_sx1262",
     "velux_sml_statuspoll_queued_by_hub_sx1262",
     "velux_sml_statuspoll_queued_by_remote_sx1262",
+    "velux_window_exchange_rain_override_by_hub",
 };
 
 bool is_waiting_state_capture(const char *id) {

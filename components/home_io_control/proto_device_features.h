@@ -229,9 +229,8 @@ enum class DeviceFeature : uint8_t {
   /// A window with an integrated rain sensor that the hub may ask to allow an opening in rain, as its remote does
   /// after the user confirmed a warning: an EXECUTE with functional parameter 9 set to 900, then a move to 50 %
   /// (create_execute_rain_override(), the `open_in_rain_device` action, ADR 0154). Gates that action; no other
-  /// command of the kind changes.
-  /// \todo Experimental: an INTEGRA CVP 060090 window took the commands from the hub and closed again by itself after
-  ///       the time (issue #272); a capture of the hub's commands and the window's replies is not in the corpus yet.
+  /// command of the kind changes. An INTEGRA CVP 060090 window took the commands from the hub and closed again by
+  /// itself after the time (corpus `velux_window_exchange_rain_override_by_hub`, issue #272).
   RAIN_OVERRIDE,
   COUNT,  ///< Not a capability: the number of capabilities, for the storage check of DeviceFeatures.
 };

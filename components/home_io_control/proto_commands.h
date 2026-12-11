@@ -320,8 +320,7 @@ static constexpr uint8_t RAIN_OVERRIDE_OPEN_POSITION_PERCENT = 50;
 /// VELUX KLF 200 API gives for a command. The remote follows it 50 ms later with the move to
 /// RAIN_OVERRIDE_OPEN_POSITION_PERCENT.
 /// A VELUX INTEGRA CVP 060090 took the pair from the hub, opened to 50 % and closed again by itself after about
-/// 15 minutes (issue #272).
-/// \todo Experimental (ADR 0154) until a capture of the hub's pair and the window's replies is in the corpus.
+/// 15 minutes (corpus `velux_window_exchange_rain_override_by_hub`, issue #272).
 /// @param f IoFrame to populate.
 /// @param own Controller's 3-byte node ID (source address).
 /// @param dst Target device's 3-byte node ID (destination address).

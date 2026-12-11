@@ -325,6 +325,9 @@ std::vector<uint8_t> sent_payload(const MockRadio &radio, size_t index) {
 const std::vector<uint8_t> RAIN_OVERRIDE_FRAME{0x01, 0x63, 0xD4, 0x00, 0x00, 0x80, 0x03, 0x84};
 const std::vector<uint8_t> RAIN_OVERRIDE_OPEN_FRAME{0x01, 0x63, 0x64, 0x00, 0x00, 0x00};
 
+/// The wire bytes of a captured frame (the generated arrays carry no CRC, as the frames the hub hands the radio).
+template<size_t N> std::vector<uint8_t> captured_bytes(const uint8_t (&bytes)[N]) { return {bytes, bytes + N}; }
+
 }  // namespace
 
 TEST(HubOperations, RainOverrideSendsTheRemotesTwoFramesWhenTheWindowAcknowledgesTheFirst) {
@@ -339,6 +342,28 @@ TEST(HubOperations, RainOverrideSendsTheRemotesTwoFramesWhenTheWindowAcknowledge
   ASSERT_EQ(radio.get_sent_data().size(), 2u);
   EXPECT_EQ(sent_payload(radio, 0), RAIN_OVERRIDE_FRAME);
   EXPECT_EQ(sent_payload(radio, 1), RAIN_OVERRIDE_OPEN_FRAME);
+}
+
+TEST(HubOperations, RainOverrideSendsTheFramesTheReportersWindowTookFromTheHub) {
+  // The hub F2B3FF and the window 9592D3 of the capture (issue #272): the window answers with its captured replies, and
+  // the hub's two commands must be the captured ones byte for byte, addresses, control bytes and data included.
+  TestableComponent comp;
+  MockRadio radio;
+  setup_cover_component(comp, radio);
+  constexpr uint8_t HUB[NODE_ID_SIZE] = {0xF2, 0xB3, 0xFF};
+  std::memcpy(comp.node_id_, HUB, NODE_ID_SIZE);
+  DeviceConfig window_config;
+  window_config.type = DeviceType::WINDOW_OPENER;
+  comp.add_device("9592D3", window_config);
+  test::set_kind(*comp.get_device("9592D3"), DeviceType::WINDOW_OPENER, 1);
+  queue_reply(radio, corpus_test::frame_of(corpus::velux_window_exchange_rain_override_by_hub_frame1_bytes));
+  queue_reply(radio, corpus_test::frame_of(corpus::velux_window_exchange_rain_override_by_hub_frame3_bytes));
+
+  EXPECT_TRUE(comp.execute_device_command_("9592D3", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
+
+  ASSERT_EQ(radio.get_sent_data().size(), 2u);
+  EXPECT_EQ(radio.get_sent_data()[0], captured_bytes(corpus::velux_window_exchange_rain_override_by_hub_frame0_bytes));
+  EXPECT_EQ(radio.get_sent_data()[1], captured_bytes(corpus::velux_window_exchange_rain_override_by_hub_frame2_bytes));
 }
 
 TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowRefusesTheFirstFrame) {

@@ -334,8 +334,9 @@ Other signs of a rain closure, without the poll:
 - To open a window with a rain sensor while it rains, use
   [`open_in_rain_device`](../configuration/actions.md#open_in_rain_device), which sends the two commands
   of the KLR 200 remote's rain override. A CVP 060090 opened to 50 % on it and closed again by itself
-  after about 15 minutes (issue #272). It is experimental and needs `io_subtype: 1` on the window's
-  cover (a window with an integrated rain sensor, as Scan Paired Devices reports it).
+  after about 15 minutes (issue #272, corpus `velux_window_exchange_rain_override_by_hub`). It needs
+  `io_subtype: 1` on the window's cover (a window with an integrated rain sensor, as Scan Paired
+  Devices reports it).
 
 The same read is available once as the `limitation` [diagnostic probe](../diagnostic-probes.md),
 for checking what a window reports without enabling the sensor.
@@ -359,6 +360,8 @@ One more capture holds five type 4/1 windows answering keyed roll-calls, receive
 receiver (issue #242).
 On the same installation this component read position and limitation status from all five windows. One
 moved from 39 % open to 31 % and back, and the window reported stopped at each target (issue #242).
+Two captures hold the rain override of a CVP 060090 flat roof window, once from its KLR 200 remote and once from
+the hub with the window's replies (issue #272).
 One capture holds the status polls of a whole close of a DSL blind (`velux_dsl_statuspoll_close_with_remaining_time_predicted_end_read_sx1262`, issue #57).
 
 Field reports: #17 (SML discovery), #74 (SML roller shutter, KLI 312 blind and FSC pleated blind 1W enrollment, SSS awning over 1W and two-way), #80 (KLR 200 extraction), #87 (roll-call preamble), #95 (MSU

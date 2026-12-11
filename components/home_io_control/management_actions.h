@@ -282,9 +282,9 @@ class ManagementActions {
   /// CoverCommand::RAIN_OVERRIDE_OPEN onto the hub's normal cover-command dispatch (IOHomeControlComponent::
   /// queue_device_command()), which sends the two exchanges and reads the status afterwards. The result is published
   /// when the second exchange has ended, or the first has failed, and carries the window's answer to it (see run()):
-  /// a window that keeps its rain lock answers the allowance with a refusal and gets no move.
-  /// \todo Experimental: a window taking the commands from the hub, and closing again by itself after the time, is not
-  ///       confirmed with a capture (issue #272).
+  /// a window that keeps its rain lock answers the allowance with a refusal and gets no move. A VELUX INTEGRA CVP
+  /// 060090 took both commands from the hub and closed again by itself after the time (corpus
+  /// `velux_window_exchange_rain_override_by_hub`, issue #272).
   /// @param device_id Target device ID (hex string, case-insensitive).
   /// @return The result known at the call: failed when nothing was queued, else awaiting the device's answer.
   ManagementActionResult open_in_rain_device(const std::string &device_id);

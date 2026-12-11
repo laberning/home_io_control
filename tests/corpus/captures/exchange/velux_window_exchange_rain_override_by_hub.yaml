@@ -1,0 +1,56 @@
+id: velux_window_exchange_rain_override_by_hub
+description: >
+  The hub's `open_in_rain_device` action to a VELUX INTEGRA CVP 060090 flat roof window with rain sensor (9592D3)
+  while it rained, from the frame log of the reporter's hub (F2B3FF, issue #272). The hub sends the same two
+  CMD_EXECUTE (0x00) data as the KLR 200 remote in
+  tests/corpus/captures/exchange/velux_klr200_exchange_rain_override_execute_pair.yaml: first `01 63 D4 00 00 80 03 84`,
+  which the window acknowledges with status byte 05 (result code 0, state 5) and its main parameter at `C8 00`, then
+  103 ms later `01 63 64 00 00 00`, the move to 50 %, which the window acknowledges with status byte 03 (state 3,
+  waiting for power, which in the acknowledgement of a command the hub counts as moving). The window was moving at
+  the hub's next read 3 s later and reached 50 % about 16 s after the move; after about 15 minutes it closed again by
+  itself, with no command from the hub. While the override ran, its minimum opening limit read `00 00` (0 %), where it read `64 00`
+  (50 %) after the remote's override.
+
+  Each command was challenged: a 0x3C CHALLENGE_REQ from the window and the hub's 0x3D answer sat between the command
+  and its acknowledgement. Their payloads are masked by this project's own frame log, so they are omitted. The first
+  command went out on 868.95 MHz, the second on 869.85 MHz. t_ms are from the log line timestamps (the first command at
+  12:07:24.674).
+source:
+  device: "VELUX INTEGRA CVP 060090 flat roof window with rain sensor 9592D3, commanded by the hub F2B3FF"
+  captured_with: sx1262
+  firmware: "main with the frame log on (Heltec WiFi LoRa32 V3)"
+  date: 2026-12-10
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/272"
+key: unknown
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 868950000
+    hex: "50 00 95 92 D3 F2 B3 FF 00 01 63 D4 00 00 80 03 84"
+    crc: absent
+    note: "cmd=EXECUTE(0x00), data `01 63 D4 00 00 80 03 84`, the rain-override allowance"
+  - dir: rx
+    t_ms: 19
+    freq: 868950000
+    hex: "90 00 F2 B3 FF 95 92 D3 04 05 00 C8 00 00 80 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04), status byte 05 (result code 0, state 5), main parameter `C8 00`"
+  - dir: tx
+    t_ms: 103
+    freq: 869850000
+    hex: "4E 00 95 92 D3 F2 B3 FF 00 01 63 64 00 00 00"
+    crc: absent
+    note: "cmd=EXECUTE(0x00), data `01 63 64 00 00 00`, main parameter `64 00` (50 %)"
+  - dir: rx
+    t_ms: 123
+    freq: 869850000
+    hex: "8E 00 F2 B3 FF 95 92 D3 04 03 00 C8 00 00 00"
+    crc: absent
+    note: "cmd=PRIVATE_RESP(0x04), status byte 03 (result code 0, state 3, waiting for power)"
+expect:
+  frames:
+    - {cmd: 0x00, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}
+    - {cmd: 0x00, start: true, end: false, protocol: 2w}
+    - {cmd: 0x04, start: false, end: true, protocol: 2w}

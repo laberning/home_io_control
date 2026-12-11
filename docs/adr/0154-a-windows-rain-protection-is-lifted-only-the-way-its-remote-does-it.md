@@ -35,7 +35,10 @@ This writes to a safety function of the window, and the hub knows nothing of the
 - **Only a device whose type-table row carries the rain-override capability takes it** (ADR 0059); every other
   device gets a refusal and nothing is sent.
 - **It is experimental** until the reporter's window has taken it from the hub and closed again by itself after the
-  time, with a capture in the corpus.
+  time, with a capture in the corpus. That condition was met in 2026-12: the reporter's CVP 060090 acknowledged both
+  commands from the hub, opened to 50 % and closed again by itself after about 15 minutes
+  ([issue #272](https://github.com/laberning/home_io_control/issues/272)), and the hub's commands with the window's
+  replies are corpus `velux_window_exchange_rain_override_by_hub`.
 - `force_open_device` stays as it is; its documentation points to the new action for a VELUX window in rain.
 
 ## Consequences
@@ -46,8 +49,8 @@ This writes to a safety function of the window, and the hub knows nothing of the
   sends nothing for that. The cover's state follows through the status read on a limit change.
 - A user who wants another duration or position cannot get it from the hub; that waits for evidence of what the
   window accepts.
-- While the override runs, the rain sensor reads dry, because the window's limit is 50 %; showing rain during an
-  override is separate work.
+- While the override runs, the rain sensor reads dry, because the window's minimum limit drops below the rain
+  threshold (50 % after the remote's override, 0 % after the hub's); showing rain during an override is separate work.
 
 ## Considered options
 
