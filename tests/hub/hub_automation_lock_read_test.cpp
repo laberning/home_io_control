@@ -13,6 +13,7 @@
 #include "log_capture.h"
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
+#include "hub_rig.h"
 
 #include <cstring>
 
@@ -26,23 +27,6 @@ constexpr uint32_t START_MS = 1000;                      ///< Where the manual c
 constexpr uint32_t FIRST_READ_MS = START_MS + 15000;     ///< The boot read at random 0.
 constexpr uint32_t SHORTEST_HOUR_MS = 3600000 / 10 * 9;  ///< One hour less 10 %, the delay at random 0.
 constexpr uint32_t LONGEST_HOUR_MS = 3600000 / 10 * 11;  ///< One hour plus 10 %, the delay at random UINT32_MAX.
-
-class TestableLockReadComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::automation_lock_read_policy_;
-  using IOHomeControlComponent::automation_lock_reads_ended_;
-  using IOHomeControlComponent::busy_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::op_queue_;
-  using IOHomeControlComponent::process_pending_operation_;
-  using IOHomeControlComponent::queue_automation_lock_read_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::read_priority_lock_;
-  using IOHomeControlComponent::set_automation_lock_;
-  using IOHomeControlComponent::set_device_position_automatic_;
-  using IOHomeControlComponent::system_key_;
-};
 
 /// One hub with a roller shutter "ABC123" that declares `automation_lock: true`, a mock radio and a manual clock.
 class LockReadHub : public ::testing::Test {
@@ -126,7 +110,7 @@ class LockReadHub : public ::testing::Test {
   }
 
   esphome::test_clock::ManualClock clock{START_MS};  ///< Declared before the hub: the opt-in reads the clock.
-  TestableLockReadComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
 };
 

@@ -30,25 +30,7 @@ using namespace pairing_test;
 
 namespace {
 
-class TestableComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::discover_and_pair_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::system_key_;
-  using IOHomeControlComponent::tuning_;
-  using IOHomeControlComponent::exchange_engine_;
-  using IOHomeControlComponent::pairing_telemetry_;
-  using IOHomeControlComponent::registry_;
-
-  RecentOneWayPairingSighting recent_oneway_pairing_sighting_{};
-  test::TestablePairingEngine pairing_engine_{
-      &radio_,          node_id_,  system_key_,        &tuning_,
-      exchange_engine_, registry_, pairing_telemetry_, recent_oneway_pairing_sighting_};
-};
-
-void setup(TestableComponent &comp, MockRadio &radio) {
+void setup(pairing_test::PairingTestHub &comp, MockRadio &radio) {
   comp.initialized_ = true;
   comp.radio_ = &radio;
   memcpy(comp.node_id_, test::OWN_ID, NODE_ID_SIZE);
@@ -112,7 +94,7 @@ TEST(DiscoveryNodeType, ActuatorTypeMatchesDeviceType) {
 // ============================================================================
 
 TEST(PairingKeyStep, SlowTurnaroundRefusalEndsTheExchangeWithoutKeyInitResend) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadioSX1262 radio;
   setup(comp, radio);
   pairing::PairingContext context = context_for_device();
@@ -129,7 +111,7 @@ TEST(PairingKeyStep, SlowTurnaroundRefusalEndsTheExchangeWithoutKeyInitResend) {
 }
 
 TEST(PairingKeyStep, FastTurnaroundRefusalIsRecorded) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   pairing::PairingContext context = context_for_device();
@@ -143,7 +125,7 @@ TEST(PairingKeyStep, FastTurnaroundRefusalIsRecorded) {
 }
 
 TEST(PairingKeyStep, AtlanticFlowWithAForcedPushEndsRefusedWithPullAdvice) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadioSX1262 radio;
   setup(comp, radio);
   comp.tuning_.pairing_key_transfer = KeyTransferMode::PUSH;  // auto would pull from a remote controller
@@ -203,7 +185,7 @@ std::vector<uint8_t> pushed_key(const MockRadio &radio) {
 }  // namespace
 
 TEST(PairingKeyStep, TheTransferCarriesTheHubKeyForADeviceWithNoKeyOfItsOwn) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   pairing::PairingContext context = context_for_device();
@@ -214,7 +196,7 @@ TEST(PairingKeyStep, TheTransferCarriesTheHubKeyForADeviceWithNoKeyOfItsOwn) {
 }
 
 TEST(PairingKeyStep, TheTransferCarriesTheKeyRegisteredForTheDevice) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   DeviceConfig cfg{};
@@ -239,7 +221,7 @@ TEST(PairingKeyStep, TheTransferCarriesTheKeyRegisteredForTheDevice) {
 
 TEST(PairingQuietWindow, EveryTransmitAndReplyOfAWholePairingAttemptSitsInAHeldWindow) {
   // Discovery, discover-confirm, key-init, the key transfer's confirm wait and the key-held check's exchange.
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadioSX1262 radio;
   setup(comp, radio);
   comp.tuning_.pairing_key_transfer = KeyTransferMode::PUSH;
@@ -262,7 +244,7 @@ TEST(PairingQuietWindow, EveryTransmitAndReplyOfAWholePairingAttemptSitsInAHeldW
 }
 
 TEST(PairingQuietWindow, KeyConfirmWaitHoldsAcrossTheAnswerAndLogsTheChallengeLineAfterIt) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadioSX1262 radio;
   setup(comp, radio);
   pairing::PairingContext context = context_for_device();
@@ -302,7 +284,7 @@ TEST(PairingQuietWindow, KeyConfirmWaitHoldsAcrossTheAnswerAndLogsTheChallengeLi
 }
 
 TEST(PairingQuietWindow, KeyInitChallengeLineFollowsTheWaitForTheConfirm) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadioSX1262 radio;
   setup(comp, radio);
   pairing::PairingContext context = context_for_device();
@@ -326,7 +308,7 @@ TEST(PairingQuietWindow, KeyInitChallengeLineFollowsTheWaitForTheConfirm) {
 }
 
 TEST(PairingQuietWindow, ResentKeyInitHoldsAcrossTheAnswerToItsChallenge) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadioSX1262 radio;
   setup(comp, radio);
   pairing::PairingContext context = context_for_device();
@@ -346,7 +328,7 @@ TEST(PairingQuietWindow, ResentKeyInitHoldsAcrossTheAnswerToItsChallenge) {
 }
 
 TEST(PairingQuietWindow, ReleasesTheHoldWhenTheKeyInitNeverGetsAChallenge) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadioSX1262 radio;
   setup(comp, radio);
   pairing::PairingContext context = context_for_device();
@@ -371,7 +353,7 @@ IoFrame name_reply(const uint8_t dst[NODE_ID_SIZE]) {
 }  // namespace
 
 TEST(PairingKeyStep, KeyHeldCheckAcceptsAuthenticatedNameReply) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   pairing::PairingContext context = context_for_device();
@@ -384,7 +366,7 @@ TEST(PairingKeyStep, KeyHeldCheckAcceptsAuthenticatedNameReply) {
 }
 
 TEST(PairingKeyStep, KeyHeldCheckRejectsUnchallengedNameReply) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   pairing::PairingContext context = context_for_device();
@@ -396,7 +378,7 @@ TEST(PairingKeyStep, KeyHeldCheckRejectsUnchallengedNameReply) {
 }
 
 TEST(PairingKeyStep, UnconfirmedKeyExchangeIsRescuedByKeyHeldCheck) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   comp.tuning_.pairing_key_exchange_retries = 1;
@@ -431,7 +413,7 @@ TEST(PairingKeyStep, UnconfirmedKeyExchangeIsRescuedByKeyHeldCheck) {
 // ============================================================================
 
 TEST(PairingKeyDirection, AutoPushesToAnActuatorAndNeverFallsBackToAPull) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
 
@@ -524,7 +506,7 @@ class ProbeWatchingRadio : public MockRadio {
 
 TEST(PairingKeyPullFlow, ARemoteControllerThatRefusesThePullNeverGetsThePushSuggestion) {
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   radio.queue_rx(to_packet(atlantic_discovery_reply(comp.node_id_)));
@@ -542,7 +524,7 @@ TEST(PairingKeyPullFlow, ARemoteControllerThatRefusesThePullNeverGetsThePushSugg
 
 TEST(PairingKeyPullFlow, AutoPullsAnAgiliaThenRegistersTheHeaterWithItsKey) {
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
@@ -569,7 +551,7 @@ TEST(PairingKeyPullFlow, AutoPullsAnAgiliaThenRegistersTheHeaterWithItsKey) {
 
 TEST(PairingKeyPullFlow, TheRollCallIsSignedWithThePulledKey) {
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
@@ -592,7 +574,7 @@ TEST(PairingKeyPullFlow, TheRollCallIsSignedWithThePulledKey) {
 
 TEST(PairingKeyPullFlow, LastPairingResultCarriesNoKey) {
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
@@ -610,7 +592,7 @@ TEST(PairingKeyPullFlow, LastPairingResultCarriesNoKey) {
 
 TEST(PairingKeyPullFlow, NoResponderEndsAsKeyReceivedAndRegistersNothing) {
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
@@ -630,7 +612,7 @@ TEST(PairingKeyPullFlow, AnUnprovenKeyIsProvenByADeviceThatAnswersTheRollCall) {
   // Issue #215: a giver that sends its key but never answers our 0x3C. A device answers a roll-call
   // only under the key it holds, so its answer proves the key.
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_unproven_pull(radio, comp.node_id_, OTHER_KEY);
@@ -653,7 +635,7 @@ TEST(PairingKeyPullFlow, AnUnprovenKeyIsProvenByADeviceThatAnswersTheRollCall) {
 
 TEST(PairingKeyPullFlow, AnUnprovenKeyWithNoDeviceAnsweringFailsAndRegistersNothing) {
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_unproven_pull(radio, comp.node_id_, OTHER_KEY);
@@ -673,7 +655,7 @@ TEST(PairingKeyPullFlow, AnUnprovenKeyWithNoDeviceAnsweringFailsAndRegistersNoth
 TEST(PairingKeyPullFlow, ARollCallAnswerToAnotherControllerDoesNotProveAnUnprovenKey) {
   // The giver may run its own roll-call at the same time; only 0x2B frames addressed to the hub count.
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_unproven_pull(radio, comp.node_id_, OTHER_KEY);
@@ -690,7 +672,7 @@ TEST(PairingKeyPullFlow, AnUnprovenKeyIsProvenByTheHeaterProbe) {
   // The heater's authenticated read succeeds only under the key it holds, so its answer proves the key
   // as a roll-call reply would.
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_unproven_pull(radio, comp.node_id_, OTHER_KEY);
@@ -711,7 +693,7 @@ TEST(PairingKeyPullFlow, AnUnprovenKeyAnsweredOnlyByADeviceWithoutAPlatformEndsA
   // The answer proves the key even though nothing can be registered: the report (with the key) is then
   // the result, as after a proven pull.
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_unproven_pull(radio, comp.node_id_, OTHER_KEY);
@@ -726,7 +708,7 @@ TEST(PairingKeyPullFlow, AnUnprovenKeyAnsweredOnlyByADeviceWithoutAPlatformEndsA
 
 TEST(PairingKeyPullFlow, AResponderOfATypeWithoutAPlatformIsNotRegistered) {
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
@@ -741,7 +723,7 @@ TEST(PairingKeyPullFlow, AResponderOfATypeWithoutAPlatformIsNotRegistered) {
 
 TEST(PairingKeyPullFlow, AResponderTheRegistryAlreadyKnowsKeepsItsRecord) {
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   DeviceConfig cfg;
@@ -762,7 +744,7 @@ TEST(PairingKeyPullFlow, AResponderTheRegistryAlreadyKnowsKeepsItsRecord) {
 
 TEST(PairingKeyPullFlow, AnAgiliaHeaterThatAnswersTheProbeIsRegisteredWithoutARollCall) {
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
@@ -796,7 +778,7 @@ TEST(PairingKeyPullFlow, AnAgiliaHeaterThatAnswersTheProbeIsRegisteredWithoutARo
 
 TEST(PairingKeyPullFlow, AHeaterThatDoesNotAnswerTheProbeLeavesTheRegistryUntouched) {
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   ProbeWatchingRadio radio;
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
@@ -814,7 +796,7 @@ TEST(PairingKeyPullFlow, AHeaterThatDoesNotAnswerTheProbeLeavesTheRegistryUntouc
 
 TEST(PairingKeyPullFlow, AnUnansweredProbeKeepsTheRecordAnEarlierPairingLeft) {
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   ProbeWatchingRadio radio;
   setup(comp, radio);
   constexpr uint8_t EARLIER_KEY[AES_KEY_SIZE] = {0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48,
@@ -849,7 +831,7 @@ TEST(PairingKeyPullFlow, AHeaterAwayFromTheNextAddressIsFoundByTheRollCall) {
   // As in tests/corpus/captures/pairing/atlantic_agilia_pairing_key_pull_heater_not_next_address.yaml:
   // after a connection reset the heater answers at an address unrelated to the pairing node.
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
@@ -874,7 +856,7 @@ TEST(PairingKeyPullFlow, AHeaterAwayFromTheNextAddressIsFoundByTheRollCall) {
 TEST(PairingKeyPullFlow, AHubKeyPullFindsTheHeaterByTheProbe) {
   // The radiator-1 case of issue #165, where the roll-call stayed silent.
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, test::TEST_SYSTEM_KEY);
@@ -892,7 +874,7 @@ TEST(PairingKeyPullFlow, AHubKeyPullFindsTheHeaterByTheProbe) {
 
 TEST(PairingKeyPullFlow, ARemoteControllerOfAnotherMakerIsNotProbed) {
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   // The AGILIA discovery reply with manufacturer 2 (Somfy) instead of 12.
@@ -918,7 +900,7 @@ TEST(PairingKeyPullFlow, ARemoteControllerOfAnotherMakerIsNotProbed) {
 
 TEST(PairingKeyPullFlow, AHubKeyPullFromARemoteControllerRollCallsForTheDevicesHoldingIt) {
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, test::TEST_SYSTEM_KEY);
@@ -950,7 +932,7 @@ TEST(PairingKeyPullFlow, AHubKeyPullWithNothingAnsweringRegistersNothingAndSaysT
   // tests/corpus/captures/pairing/atlantic_agilia_pairing_key_pull_own_key_heater_silent.yaml: the
   // radiator hands back the hub key and its heater stays silent through the roll-call.
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, test::TEST_SYSTEM_KEY);
@@ -970,7 +952,7 @@ TEST(PairingKeyPullFlow, ADeviceAnEarlierPairingRegisteredIsRegisteredAgain) {
   // Radiator 3 in issue #165: an earlier attempt in the same boot had registered the heater, so the
   // next one reported it as known, printed no block and ended as key_received.
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   IoDevice earlier{};
@@ -994,7 +976,7 @@ TEST(PairingKeyPullFlow, ADeviceAnEarlierPairingRegisteredIsRegisteredAgain) {
 
 TEST(PairingKeyPullFlow, AHubKeyPullFromAnActuatorTakesThePairedPathWithoutARollCall) {
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   // Forced pull of a roller shutter (type 2, packed 00 80) that sends the hub's own key: it has a platform
@@ -1132,7 +1114,7 @@ struct PullKeyRig {
   PullKeyResult pull() { return comp.pairing_engine_.pull_key_from(DEVICE_ID); }
 
   RngGuard rng;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
 };
 
@@ -1304,7 +1286,7 @@ TEST(PullKeyFromEngine, TheHubsOwnNodeIdIsRefusedBeforeAnythingIsSent) {
 namespace {
 
 /// The test radio on the invented second band, with the hub's Wi-Fi on its CH2: the set of a step is {CH1, CH3}.
-void use_second_band_with_wifi_on_ch2(TestableComponent &comp, MockRadio &radio) {
+void use_second_band_with_wifi_on_ch2(pairing_test::PairingTestHub &comp, MockRadio &radio) {
   radio.set_band(test_bands::second_band());
   comp.exchange_engine_.set_avoid_frequency_provider([]() -> uint32_t { return test_bands::SECOND_BAND_CH2_HZ; });
 }
@@ -1313,7 +1295,7 @@ void use_second_band_with_wifi_on_ch2(TestableComponent &comp, MockRadio &radio)
 
 TEST(PairingChannelAccess, TheKeyTransferFollowsTheKeyInitsChannelOnAFastTurnaroundRadio) {
   esphome::test_clock::ManualClock clock;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   use_second_band_with_wifi_on_ch2(comp, radio);
@@ -1332,7 +1314,7 @@ TEST(PairingChannelAccess, TheKeyTransferFollowsTheKeyInitsChannelOnAFastTurnaro
 
 TEST(PairingChannelAccess, TheKeyTransferAndItsChallengeAnswerFollowTheKeyInitsChannelOnASlowTurnaroundRadio) {
   esphome::test_clock::ManualClock clock;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadioSX1262 radio;
   setup(comp, radio);
   use_second_band_with_wifi_on_ch2(comp, radio);
@@ -1351,7 +1333,7 @@ TEST(PairingChannelAccess, TheKeyTransferAndItsChallengeAnswerFollowTheKeyInitsC
 
 TEST(PairingChannelAccess, AResentKeyInitTakesAChannelOfTheSetAndItsTransferFollowsIt) {
   esphome::test_clock::ManualClock clock;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadioSX1262 radio;
   setup(comp, radio);
   use_second_band_with_wifi_on_ch2(comp, radio);
@@ -1370,7 +1352,7 @@ TEST(PairingChannelAccess, AResentKeyInitTakesAChannelOfTheSetAndItsTransferFoll
 
 TEST(PairingChannelAccess, ABusyChannel2SendsNoKeyInitAndEndsTheStepAsAFailedTry) {
   esphome::test_clock::ManualClock clock;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   radio.set_channel_rssi(FREQ_CH2, -50);
@@ -1385,7 +1367,7 @@ TEST(PairingChannelAccess, ABusyChannel2SendsNoKeyInitAndEndsTheStepAsAFailedTry
 
 TEST(PairingChannelAccess, ABusyChannel2KeepsTheDiscoverConfirmSilentUntilItsTriesAreSpent) {
   esphome::test_clock::ManualClock clock;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   radio.set_channel_rssi(FREQ_CH2, -50);
@@ -1400,7 +1382,7 @@ TEST(PairingChannelAccess, ABusyChannel2KeepsTheDiscoverConfirmSilentUntilItsTri
 
 TEST(PairingChannelAccess, TheDiscoverConfirmLeavesTheChannelNearTheWifiAndEveryTryDrawsFromTheSet) {
   esphome::test_clock::ManualClock clock;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   use_second_band_with_wifi_on_ch2(comp, radio);
@@ -1416,7 +1398,7 @@ TEST(PairingChannelAccess, TheDiscoverConfirmLeavesTheChannelNearTheWifiAndEvery
 
 TEST(PairingChannelAccess, TheOptionalSetConfigAndTheKeyHeldCheckWaitForAFreeChannelToo) {
   esphome::test_clock::ManualClock clock;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   radio.set_channel_rssi(FREQ_CH2, -50);
@@ -1430,7 +1412,7 @@ TEST(PairingChannelAccess, TheOptionalSetConfigAndTheKeyHeldCheckWaitForAFreeCha
 
 TEST(PairingChannelAccess, TheKeyHeldCheckLeavesTheChannelNearTheWifi) {
   esphome::test_clock::ManualClock clock;
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   use_second_band_with_wifi_on_ch2(comp, radio);

@@ -13,6 +13,7 @@
 
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
+#include "hub_rig.h"
 
 #include <cstring>
 
@@ -25,19 +26,6 @@ constexpr uint8_t POLLED_NODE_ID[3] = {0xAB, 0xC1, 0x23};
 constexpr const char *LINKED_DEVICE = "054E17";  ///< Linked to the remote that is heard.
 constexpr const char *REMOTE_ID_STR = "9D6085";
 constexpr uint8_t REMOTE_ID[3] = {0x9D, 0x60, 0x85};
-
-class TestableOverheardHub : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::on_overheard_frame;
-  using IOHomeControlComponent::op_queue_;
-  using IOHomeControlComponent::oneway_receiver_;
-  using IOHomeControlComponent::process_pending_operation_;
-  using IOHomeControlComponent::process_received_packet_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::system_key_;
-};
 
 class OverheardOneWayHub : public ::testing::Test {
  protected:
@@ -101,7 +89,7 @@ class OverheardOneWayHub : public ::testing::Test {
   esphome::api::APIServer api_server;
   esphome::api::ScopedGlobalApiServer scoped_api_server{api_server};
   esphome::test_clock::ManualClock clock;
-  TestableOverheardHub comp;
+  test::TestableHub comp;
   MockRadio radio;
 };
 

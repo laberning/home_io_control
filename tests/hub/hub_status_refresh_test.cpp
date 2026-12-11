@@ -11,6 +11,7 @@
 
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
+#include "hub_rig.h"
 
 #include <cstring>
 
@@ -24,19 +25,6 @@ constexpr uint32_t INTERVAL_MS = 900000;  ///< 15 minutes.
 constexpr uint32_t FIRST_MS = 15000;      ///< The first refresh after the opt-in, at random 0.
 constexpr uint32_t SHORTEST_MS = 810000;  ///< INTERVAL_MS less 10 %, the delay at random 0.
 constexpr uint32_t LONGEST_MS = 990000;   ///< INTERVAL_MS plus 10 %, the delay at random UINT32_MAX.
-
-class TestableStatusRefreshComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::busy_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::op_queue_;
-  using IOHomeControlComponent::process_pending_operation_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::status_refresh_policy_;
-  using IOHomeControlComponent::system_key_;
-  using IOHomeControlComponent::update_device_status_;
-};
 
 /// One hub with a roller shutter "ABC123" and a mock radio that has nothing queued yet. A test opts
 /// the shutter into the refresh itself, after starting its manual clock.
@@ -84,7 +72,7 @@ class StatusRefreshHub : public ::testing::Test {
     return frame;
   }
 
-  TestableStatusRefreshComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
 };
 

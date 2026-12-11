@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include "hub_core.h"
+#include "hub_rig.h"
 #include "proto_frame.h"
 #include "proto_commands.h"
 #include "proto_crypto.h"
@@ -165,113 +166,30 @@ class TestablePairingEngine : public PairingEngine {
   using PairingEngine::register_pulled_key_devices_;
 };
 
-/// Hub subclass exposing protected members and methods for unit tests.
-///
-/// Use in place of IOHomeControlComponent in tests that need to inject a mock
-/// radio, preset node-ID/key, or call internal helper methods without setup().
-/// All promoted members/methods remain protected in the production hub.
-class TestableHubComponent : public IOHomeControlComponent {
- public:
-  /// Give the hub its radio the way setup() does: the hub is the radio's state listener, and the first loop() pass
-  /// reports the state the radio starts in. The caller still owns the radio.
-  void attach_radio(RadioDriver *radio) {
-    this->radio_ = radio;
-    radio->set_state_listener(this);
-    this->radio_state_dirty_ = true;
-  }
+/// The hub with its protected members opened (see hub_rig.h); the name tests have long used for it.
+using TestableHubComponent = TestableHub;
 
-  using IOHomeControlComponent::discover_and_pair_;
-  using IOHomeControlComponent::request_device_reading_;
-  using IOHomeControlComponent::set_device_position_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::busy_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::radio_state_dirty_;
-  using IOHomeControlComponent::idle_loop_;
-  using IOHomeControlComponent::radio_failure_reason_;
-  using IOHomeControlComponent::warn_if_blocking_over_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::system_key_;
-  using IOHomeControlComponent::tuning_;
-  using IOHomeControlComponent::convert_legacy_preamble_bytes_;
-  using IOHomeControlComponent::start_initialized_radio_;
-  using IOHomeControlComponent::select_and_construct_radio_;
-  using IOHomeControlComponent::wifi_centre_hz;
-  using IOHomeControlComponent::log_wifi_coexistence_hint_;
-  using IOHomeControlComponent::wifi_hint_done_;
-  using IOHomeControlComponent::op_queue_;
-  using IOHomeControlComponent::poll_policy_;
-  using IOHomeControlComponent::exchange_engine_;
-  using IOHomeControlComponent::pairing_engine_;
-  using IOHomeControlComponent::transmit_frame_;
-  using IOHomeControlComponent::process_received_packet_;
-  using IOHomeControlComponent::key_extraction_;
-  using IOHomeControlComponent::key_extraction_awaiting_reply_;
-  using IOHomeControlComponent::oneway_key_adoption_;
-  using IOHomeControlComponent::update_device_status_;
-  using IOHomeControlComponent::notify_device_update_;
-  using IOHomeControlComponent::begin_status_poll_tracking_;
-  using IOHomeControlComponent::settle_ended_status_tracking_;
-  using IOHomeControlComponent::send_and_receive_;
-  using IOHomeControlComponent::process_pending_operation_;
-  using IOHomeControlComponent::authenticate_request_;
-  using IOHomeControlComponent::register_management_actions_;
-  using IOHomeControlComponent::oneway_receiver_;
-  using IOHomeControlComponent::defer_background_poll_;
-  using IOHomeControlComponent::background_radio_allowed_;
-  using IOHomeControlComponent::transfer_reader_;
-  using IOHomeControlComponent::device_reading_poll_policy_;
-  using IOHomeControlComponent::apply_device_reading_answer_;
-  using IOHomeControlComponent::make_heater_controller_hub_;
-  using IOHomeControlComponent::device_reading_key;
-  using IOHomeControlComponent::act_on_foreign_frame_;
-  using IOHomeControlComponent::request_device_status_;
-#ifdef IOHOME_LR1121_FIRMWARE_UPDATE
-  // The LR1121 feature moved to the Lr1121FirmwareUpdateController collaborator (F5). Its state
-  // and describe_*/debug_lines are reached through comp.lr1121_firmware_update_.<x>; the hub keeps
-  // thin forwarders for the two setup()-called entry points, promoted here as before.
-  using IOHomeControlComponent::lr1121_firmware_update_;
-  using IOHomeControlComponent::run_lr1121_boot_time_bootloader_read_;
-  using IOHomeControlComponent::cache_lr1121_flash_verdict_;
-#endif
-};
+/// The hub of the RX-path tests, shared by hub_core_test.cpp (exchange-internal filtering) and hub_status_test.cpp
+/// (status, remote-activity and link-health handling).
+using RxTestableComponent = TestableHub;
 
-/// Hub subclass for RX-path tests: exposes process_received_packet_/update_device_status_ plus
-/// the node ID/system key/radio/queue/poll-policy state a full RX dispatch touches. Shared by
-/// hub_core_test.cpp (exchange-internal filtering) and hub_status_test.cpp (status/remote-
-/// activity/link-health handling) — both drive real frames through the same RX entry points.
-class RxTestableComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::process_received_packet_;
-  using IOHomeControlComponent::update_device_status_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::system_key_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::idle_loop_;
-  using IOHomeControlComponent::op_queue_;
-  using IOHomeControlComponent::poll_policy_;
-  using IOHomeControlComponent::oneway_receiver_;
-};
-
-/// Build a RadioRxPacket from a constructed IoFrame.
-inline RadioRxPacket make_rx_packet(const IoFrame &frame) {
+/// Build a RadioRxPacket from a constructed IoFrame, received on @p freq_hz.
+inline RadioRxPacket frame_to_rx_packet(const IoFrame &frame, uint32_t freq_hz = FREQ_CH2) {
   RadioRxPacket pkt{};
   pkt.len = serialize(frame, pkt.data, sizeof(pkt.data));
-  pkt.freq_hz = FREQ_CH2;
+  pkt.freq_hz = freq_hz;
   return pkt;
 }
 
+/// Build a RadioRxPacket from a constructed IoFrame, received on channel 2.
+inline RadioRxPacket make_rx_packet(const IoFrame &frame) { return frame_to_rx_packet(frame); }
+
 /// Create a minimal RX-test component with one registered device ("054E17") and a mock radio.
 inline void setup_rx_test_component(RxTestableComponent &comp, MockRadio &radio) {
-  comp.node_id_[0] = 0xC0;
-  comp.node_id_[1] = 0xFF;
-  comp.node_id_[2] = 0xEE;
+  static const uint8_t node_id[NODE_ID_SIZE] = {0xC0, 0xFF, 0xEE};
   static const uint8_t key[] = {0x5B, 0x8E, 0x21, 0xF7, 0x6C, 0x0A, 0x93, 0x4D,
                                 0x18, 0xF5, 0xA2, 0xE9, 0xB3, 0x17, 0xC6, 0xD0};
-  std::memcpy(comp.system_key_, key, AES_KEY_SIZE);
-  comp.initialized_ = true;
-  comp.radio_ = &radio;
+  start_hub(comp, radio, node_id, key);
   comp.add_device("054E17");
 }
 

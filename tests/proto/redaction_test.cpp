@@ -12,58 +12,19 @@
 
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
+#include "hub_rig.h"
+#include "pairing_test_support.h"
 
 #include <cstring>
 #include <string>
 
 using namespace esphome::home_io_control;
+using pairing_test::build_discovery_response_with_raw_metadata;
+using pairing_test::build_key_challenge;
+using pairing_test::build_key_confirm;
+using test::frame_to_rx_packet;
 
 namespace {
-
-class TestableComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::discover_and_pair_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::system_key_;
-};
-
-/// Build a raw RadioRxPacket from a serialised IoFrame.
-RadioRxPacket frame_to_rx_packet(const IoFrame &frame, uint32_t freq_hz = FREQ_CH2) {
-  RadioRxPacket pkt{};
-  pkt.len = serialize(frame, pkt.data, sizeof(pkt.data));
-  pkt.freq_hz = freq_hz;
-  return pkt;
-}
-
-IoFrame build_discovery_response(const uint8_t src[3], const uint8_t dst[3]) {
-  IoFrame f{};
-  init_frame(f, true, true, true, false);
-  set_dst(f, dst);
-  set_src(f, src);
-  uint8_t payload[DEVICE_METADATA_SIZE] = {0x00, 0x01};  // ROLLER_SHUTTER, subtype 1
-  set_cmd(f, CMD_DISCOVER_RESP, payload, sizeof(payload));
-  return f;
-}
-
-IoFrame build_key_challenge(const uint8_t src[3], const uint8_t dst[3], const uint8_t challenge[6]) {
-  IoFrame f{};
-  init_frame(f, true, false, false, false);
-  set_dst(f, dst);
-  set_src(f, src);
-  set_cmd(f, CMD_CHALLENGE_REQ, challenge, 6);
-  return f;
-}
-
-IoFrame build_key_confirm(const uint8_t src[3], const uint8_t dst[3]) {
-  IoFrame f{};
-  init_frame(f, true, false, false, false);
-  set_dst(f, dst);
-  set_src(f, src);
-  set_cmd(f, CMD_KEY_CONFIRM, nullptr, 0);
-  return f;
-}
 
 /// Scan `text` for the hex-byte rendering of `key` (space-separated, uppercase — matches
 /// bytes_to_hex()'s format) so tests can assert the key never appears in rendered log text.
@@ -206,7 +167,7 @@ TEST(Redaction, RenderFrameHexRedacted_NonKeyFrameRendersFully) {
 // ============================================================================
 
 TEST(Redaction, FullPairingExchange_KeyTransferFrameNeverExposesSystemKey) {
-  TestableComponent comp;
+  test::TestableHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -215,7 +176,7 @@ TEST(Redaction, FullPairingExchange_KeyTransferFrameNeverExposesSystemKey) {
 
   const uint8_t device_bytes[NODE_ID_SIZE] = {test::DST_ID[0], test::DST_ID[1], test::DST_ID[2]};
 
-  radio.queue_rx(frame_to_rx_packet(build_discovery_response(device_bytes, comp.node_id_)));
+  radio.queue_rx(frame_to_rx_packet(build_discovery_response_with_raw_metadata(device_bytes, comp.node_id_)));
 
   // Default tuning (`send`) transmits a discover-confirm (0x2C) and waits for this 0x2D before
   // proceeding — without it queued here, that wait would swallow the queued 0x3C below.
@@ -257,7 +218,7 @@ TEST(Redaction, FullPairingExchange_KeyTransferFrameNeverExposesSystemKey) {
 // ============================================================================
 
 TEST(Redaction, PairingTelemetryResultStringNeverExposesSystemKey) {
-  TestableComponent comp;
+  test::TestableHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -265,7 +226,7 @@ TEST(Redaction, PairingTelemetryResultStringNeverExposesSystemKey) {
   memcpy(comp.system_key_, test::TEST_SYSTEM_KEY, AES_KEY_SIZE);
 
   const uint8_t device_bytes[NODE_ID_SIZE] = {test::DST_ID[0], test::DST_ID[1], test::DST_ID[2]};
-  radio.queue_rx(frame_to_rx_packet(build_discovery_response(device_bytes, comp.node_id_)));
+  radio.queue_rx(frame_to_rx_packet(build_discovery_response_with_raw_metadata(device_bytes, comp.node_id_)));
   // Default tuning (`send`) transmits a discover-confirm (0x2C) and waits for this 0x2D before
   // proceeding — without it queued here, that wait would swallow the queued 0x3C below.
   IoFrame discover_confirm_ack{};

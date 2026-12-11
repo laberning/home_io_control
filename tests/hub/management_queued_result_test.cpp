@@ -6,6 +6,7 @@
 
 #include "hub_operations_fixture.h"
 #include "recording_event_listener.h"
+#include "hub_rig.h"
 
 #include <gtest/gtest.h>
 
@@ -16,15 +17,6 @@ using namespace esphome::home_io_control;
 using namespace hub_operations_test;
 
 namespace {
-
-/// The hub with the parts a queued action runs through opened.
-class Rig : public TestableComponent {
- public:
-  using IOHomeControlComponent::cover_operation_report_callbacks_;
-  using IOHomeControlComponent::hub_events_;
-  using IOHomeControlComponent::management_actions_;
-  using IOHomeControlComponent::registry_;
-};
 
 void queue_reply(MockRadio &radio, const IoFrame &reply) {
   uint8_t raw[64];
@@ -77,7 +69,7 @@ struct Fixture {
     return listener.received.back().fields;
   }
 
-  Rig hub;
+  test::TestableHub hub;
   MockRadio radio;
   test::RecordingEventListener listener;
 };

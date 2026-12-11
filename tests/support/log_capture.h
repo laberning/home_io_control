@@ -9,6 +9,7 @@
 #include "esphome/core/log.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -65,5 +66,14 @@ class LogCapture : public esphome::host_log_stub::Recorder {
   esphome::host_log_stub::Recorder *previous_;
   std::vector<Line> lines_;
 };
+
+/// @param log A capture made with text (`LogCapture(true)`).
+/// @param fragment Text a line's formatted text is searched for.
+/// @return How many recorded lines contain @p fragment.
+inline std::ptrdiff_t log_lines_saying(const LogCapture &log, const char *fragment) {
+  return std::count_if(log.lines().begin(), log.lines().end(), [fragment](const LogCapture::Line &line) {
+    return line.text.find(fragment) != std::string::npos;
+  });
+}
 
 }  // namespace test

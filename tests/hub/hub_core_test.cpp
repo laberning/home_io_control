@@ -13,6 +13,7 @@
 #include "oneway_controller.h"
 #include "stubs/radio_test_common.h"
 #include "test_bands.h"
+#include "hub_rig.h"
 
 #include <algorithm>
 #include <cstring>
@@ -877,14 +878,6 @@ TEST(HubCore, FormatPositionHelper) {
 
 namespace {
 
-class LBTTestableComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::oneway_transmitter_;
-  using IOHomeControlComponent::transmit_frame_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::radio_;
-};
-
 IoFrame make_simple_frame() {
   IoFrame f{};
   init_frame(f, true, true, false, false);
@@ -899,7 +892,7 @@ IoFrame make_simple_frame() {
 }  // namespace
 
 TEST(HubCore, LBT_ChannelClear_TransmitsImmediately) {
-  LBTTestableComponent comp;
+  test::TestableHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -911,7 +904,7 @@ TEST(HubCore, LBT_ChannelClear_TransmitsImmediately) {
 }
 
 TEST(HubCore, LBT_ChannelBusy_BacksOffThenTransmits) {
-  LBTTestableComponent comp;
+  test::TestableHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -928,7 +921,7 @@ TEST(HubCore, LBT_ChannelBusy_BacksOffThenTransmits) {
 }
 
 TEST(HubCore, LBT_ChannelBusyAllRetries_TransmitsAnyway) {
-  LBTTestableComponent comp;
+  test::TestableHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -942,7 +935,7 @@ TEST(HubCore, LBT_ChannelBusyAllRetries_TransmitsAnyway) {
 }
 
 TEST(HubCore, LBT_ExactThreshold_IsConsideredClear) {
-  LBTTestableComponent comp;
+  test::TestableHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -957,7 +950,7 @@ TEST(HubCore, LBT_ExactThreshold_IsConsideredClear) {
 }
 
 TEST(HubCore, LBT_JustBelowThreshold_TransmitsImmediately) {
-  LBTTestableComponent comp;
+  test::TestableHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -970,7 +963,7 @@ TEST(HubCore, LBT_JustBelowThreshold_TransmitsImmediately) {
 }
 
 TEST(HubCore, LBT_ReadsTheChannelItTransmitsOn) {
-  LBTTestableComponent comp;
+  test::TestableHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -991,7 +984,7 @@ TEST(HubCore, OneWaySendReadsTheHubsLiveTuningForAnAlwaysAliveIdentity) {
   // oneway_transmitter_'s constructor takes `&tuning_` (hub_core.h); this proves the wiring
   // actually reaches the radio, not just that it compiles. ALWAYS_ALIVE puts the start preamble on
   // every copy, so it is the class that can tell the hub's tuning apart from some other value.
-  LBTTestableComponent comp;
+  test::TestableHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;

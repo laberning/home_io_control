@@ -20,6 +20,7 @@
 
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
+#include "hub_rig.h"
 
 #include <cstring>
 #include <vector>
@@ -34,18 +35,6 @@ constexpr const char *CONTROLLER = "awning";
 constexpr const char *POLLED_DEVICE = "ABC123";
 /// The start preamble the tests tune the hub to, in programmed bytes on the mock radio.
 constexpr uint16_t TUNED_START_PREAMBLE = 40;
-
-class OneWayDispatchHub : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::oneway_transmitter_;
-  using IOHomeControlComponent::busy_;
-  using IOHomeControlComponent::defer_background_poll_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::op_queue_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::system_key_;
-};
 
 /// A hub with one controller identity, wired to a MockRadio on a clear channel.
 class OneWayDispatch : public ::testing::Test {
@@ -113,7 +102,7 @@ class OneWayDispatch : public ::testing::Test {
     }
   }
 
-  OneWayDispatchHub hub;
+  test::TestableHub hub;
   MockRadio radio;
 };
 

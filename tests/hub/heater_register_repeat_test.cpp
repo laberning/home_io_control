@@ -56,12 +56,6 @@ IoDevice *make_settled_radiator(HeaterControllerFixture &fx) {
   return dev;
 }
 
-/// How often the sent frames read one register.
-std::ptrdiff_t reads_of(const HeaterControllerFixture &fx, uint8_t reg) {
-  const auto registers = sent_registers(fx);
-  return std::count(registers.begin(), registers.end(), reg);
-}
-
 }  // namespace
 
 // === The judge: reads of single registers ===

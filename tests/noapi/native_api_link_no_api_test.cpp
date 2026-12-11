@@ -12,6 +12,7 @@
 #include "log_capture.h"
 #include "management_test_fixture.h"
 #include "recording_event_listener.h"
+#include "hub_rig.h"
 
 #include <gtest/gtest.h>
 
@@ -23,16 +24,6 @@ using namespace management_test;
 #ifdef USE_API
 #error "tests/noapi/ must be built without USE_API (make unit-test-noapi)"
 #endif
-
-namespace {
-
-/// Reaches the hub's remote-press exit directly, so the test needs no 1W frame.
-class SenderEventComponent : public TestableManagementComponent {
- public:
-  using IOHomeControlComponent::maybe_fire_sender_event_;
-};
-
-}  // namespace
 
 TEST(NativeApiLinkWithoutApi, IsNotAvailable) { EXPECT_FALSE(NativeApiLink::available()); }
 
@@ -71,7 +62,7 @@ TEST(NativeApiLinkWithoutApi, AnActionStartedThroughRunIsLoggedAndReachesAnother
 }
 
 TEST(NativeApiLinkWithoutApi, ARemotePressSaysTheBuildHasNoApiRatherThanThatItIsNotConnected) {
-  SenderEventComponent component;
+  test::TestableHub component;
   OneWayFrameInfo info;
   info.has_intent = true;
   test::LogCapture log;

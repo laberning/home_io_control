@@ -13,6 +13,7 @@
 #include "log_capture.h"
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
+#include "hub_rig.h"
 
 #include <cstring>
 
@@ -29,24 +30,9 @@ constexpr const char *BATTERY_CAPTURE = "somfy_rs100_probe_subscribe_event_batte
 constexpr float CAPTURED_SUN_LUX = 74400.0F;     ///< daylight capture, frame 1 (13:41): raw 744 at 100 lx per step
 constexpr uint8_t CAPTURED_BATTERY_LEVEL = 100;  ///< battery capture, frame 0
 
-class TestableEventPollComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::request_device_reading_;
-  using IOHomeControlComponent::device_reading_key;
-  using IOHomeControlComponent::device_reading_poll_policy_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::op_queue_;
-  using IOHomeControlComponent::poll_policy_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::system_key_;
-};
-
 /// The key under which the hub schedules the sun level reading or the battery level reading of the test device.
-std::string sun_key() { return TestableEventPollComponent::device_reading_key(DEVICE_ID, DeviceReading::SUN_LEVEL); }
-std::string battery_key() {
-  return TestableEventPollComponent::device_reading_key(DEVICE_ID, DeviceReading::BATTERY_LEVEL);
-}
+std::string sun_key() { return test::TestableHub::device_reading_key(DEVICE_ID, DeviceReading::SUN_LEVEL); }
+std::string battery_key() { return test::TestableHub::device_reading_key(DEVICE_ID, DeviceReading::BATTERY_LEVEL); }
 
 /// The texts of the warnings that say a reading's poll has stopped (the generic line about the error reply itself is
 /// not one of them).
@@ -140,7 +126,7 @@ class EventPollHub : public ::testing::Test {
             .has_value());
   }
 
-  TestableEventPollComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   int notifications{0};
 };
@@ -411,7 +397,7 @@ TEST_F(EventPollHub, CommandUnknownToTheBatteryRequestStopsOnlyTheBatteryPollOfT
   EXPECT_EQ(comp.device_reading_poll_policy_.get_interval(battery_key()), 0u);
   EXPECT_EQ(comp.device_reading_poll_policy_.get_interval(sun_key()), SUN_INTERVAL_MS);
   EXPECT_EQ(comp.device_reading_poll_policy_.get_interval(
-                TestableEventPollComponent::device_reading_key("DEF456", DeviceReading::BATTERY_LEVEL)),
+                test::TestableHub::device_reading_key("DEF456", DeviceReading::BATTERY_LEVEL)),
             BATTERY_INTERVAL_MS);
   const auto stop_lines = stop_warnings(log);
   ASSERT_EQ(stop_lines.size(), 1u);

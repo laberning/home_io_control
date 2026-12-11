@@ -21,6 +21,7 @@
 
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
+#include "hub_rig.h"
 
 #include <cstring>
 
@@ -39,14 +40,6 @@ constexpr uint8_t SENDER_KEY[AES_KEY_SIZE] = {0x22, 0x22, 0x22, 0x22, 0x22, 0x22
 
 constexpr uint32_t OPEN_MS = 20000;
 constexpr uint32_t CLOSE_MS = 10000;
-
-class CoverHub : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::process_received_packet_;
-  using IOHomeControlComponent::radio_;
-  void lift_setup_failure() { this->failed_ = false; }
-};
 
 class TestableCover : public IOHomeOneWayCover {
  public:
@@ -136,7 +129,7 @@ class HubOneWayCover : public ::testing::Test {
   esphome::api::APIServer api_server;
   esphome::api::ScopedGlobalApiServer scoped_api_server{api_server};
   esphome::test_clock::ManualClock clock;
-  CoverHub hub;
+  test::TestableHub hub;
   MockRadio radio;
   TestableCover cover;
 };

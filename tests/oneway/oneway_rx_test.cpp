@@ -14,37 +14,20 @@
 #include "recording_event_listener.h"
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
+#include "hub_rig.h"
 
 #include <algorithm>
 #include <cstring>
 
 using namespace esphome::home_io_control;
+using test::make_rx_packet;
 
 namespace {
 
-class RxTestableComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::hub_events_;
-  using IOHomeControlComponent::process_received_packet_;
-  using IOHomeControlComponent::resolve_1w_target_devices_;
-  using IOHomeControlComponent::update_device_status_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::poll_policy_;
-};
-
-void setup_component(RxTestableComponent &comp, MockRadio &radio) {
+void setup_component(test::TestableHub &comp, MockRadio &radio) {
   memcpy(comp.node_id_, test::OWN_ID, NODE_ID_SIZE);
   comp.initialized_ = true;
   comp.radio_ = &radio;
-}
-
-RadioRxPacket make_rx_packet(const IoFrame &frame) {
-  RadioRxPacket pkt{};
-  pkt.len = serialize(frame, pkt.data, sizeof(pkt.data));
-  pkt.freq_hz = FREQ_CH2;
-  return pkt;
 }
 
 const uint8_t REMOTE_ID[NODE_ID_SIZE] = {0xAA, 0xBB, 0xCC};
@@ -242,7 +225,7 @@ TEST(OnewayRx, ModeSwitch_EventCarriesAmState) {
   esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
   api_server.reset();
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_exposed_sender(node_id_to_string(REMOTE_ID));
@@ -260,7 +243,7 @@ TEST(OnewayRx, RemoteButtonEvent_ReachesEveryListenerWithTheFieldsTheApiGets) {
   esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
   api_server.reset();
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   test::RecordingEventListener listener;
@@ -282,7 +265,7 @@ TEST(OnewayRx, RemoteButtonEvent_WithoutAnApiClientStillReachesAListenerThatWant
   api_server.reset();
   api_server.set_connected(false);
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   test::RecordingEventListener listener;
@@ -296,7 +279,7 @@ TEST(OnewayRx, RemoteButtonEvent_WithoutAnApiClientStillReachesAListenerThatWant
 }
 
 TEST(OnewayRx, RemoteButtonEvent_AListenerNeverSeesASenderOutsideTheAllowlist) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   test::RecordingEventListener listener;
@@ -316,7 +299,7 @@ TEST(OnewayRx, RemoteButtonEvent_NotFiredByDefaultEvenWithIntent) {
   esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
   api_server.reset();
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   // exposed_senders is empty by default — no add_exposed_sender() call.
@@ -336,7 +319,7 @@ TEST(OnewayRx, RemoteButtonEvent_FiresOnceForAllowlistedRemote) {
   esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
   api_server.reset();
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_exposed_sender(node_id_to_string(REMOTE_ID));
@@ -359,7 +342,7 @@ TEST(OnewayRx, RemoteButtonEvent_LinkedTrueWhenRemoteLinkedToDevice) {
   esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
   api_server.reset();
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233");
@@ -379,7 +362,7 @@ TEST(OnewayRx, RemoteButtonEvent_LinkedButNotAllowlistedStillSuppressesEvent) {
   esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
   api_server.reset();
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233");
@@ -399,7 +382,7 @@ TEST(OnewayRx, RemoteButtonEvent_NoEventForNonIntentFrame) {
   esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
   api_server.reset();
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_exposed_sender(node_id_to_string(REMOTE_ID));
@@ -419,7 +402,7 @@ TEST(OnewayRx, RemoteButtonEvent_SkippedWhenApiDisconnected) {
   api_server.reset();
   api_server.set_connected(false);
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_exposed_sender(node_id_to_string(REMOTE_ID));
@@ -441,7 +424,7 @@ TEST(OnewayRx, RemoteButtonEvent_BurstOfFourYieldsOneEvent) {
   esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
   api_server.reset();
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_exposed_sender(node_id_to_string(REMOTE_ID));
@@ -466,7 +449,7 @@ TEST(OnewayRx, RemoteButtonEvent_VeluxPrivateOpenFiresOneOpenWithoutOriginatorAn
   ASSERT_NE(capture, nullptr);
   const IoFrame up = corpus_test::parse_capture_frame(capture->frames[0]);
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_exposed_sender(node_id_to_string(up.src));
@@ -493,7 +476,7 @@ TEST(OnewayRx, RemoteButtonEvent_VeluxPrivateOpenFiresOneOpenWithoutOriginatorAn
 }
 
 TEST(OnewayRx, LogLine_AnExecutePressShowsOriginatorAndPriority) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
 
@@ -520,7 +503,7 @@ TEST(OnewayRx, RemoteButtonEvent_VeluxQuickUpPressesAreTwoEvents) {
   const IoFrame first = corpus_test::parse_capture_frame(capture->frames[0]);
   const IoFrame second = corpus_test::parse_capture_frame(capture->frames[1]);
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_exposed_sender(node_id_to_string(first.src));
@@ -540,7 +523,7 @@ TEST(OnewayRx, OptimisticState_VeluxPrivateOpenMovesALinkedCoverToOpen) {
   ASSERT_NE(capture, nullptr);
   const IoFrame up = corpus_test::parse_capture_frame(capture->frames[0]);
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233", {DeviceType::ROLLER_SHUTTER, 0});
@@ -555,7 +538,7 @@ TEST(OnewayRx, OptimisticState_VeluxPrivateOpenMovesALinkedCoverToOpen) {
 }
 
 TEST(OnewayRx, OptimisticState_LinkedDeviceGetsTargetFromCloseIntent) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233", {DeviceType::ROLLER_SHUTTER, 0});
@@ -579,7 +562,7 @@ TEST(OnewayRx, OptimisticState_LinkedDeviceGetsTargetFromCloseIntent) {
 // exactly as a command-applied one is. The 1W producer has no failure to attribute, so nothing
 // rolls it back — only a real observation clears it.
 TEST(OnewayRx, OptimisticState_OneWayPredictionSupersededByStatusObservation) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233", {DeviceType::ROLLER_SHUTTER, 0});
@@ -613,7 +596,7 @@ TEST(OnewayRx, OptimisticState_OneWayPredictionSupersededByStatusObservation) {
 // poll is a settle read.
 TEST(OnewayRx, LinkedRemoteMoveStampsMovingEvidenceAndStopEndsTheHoldButKeepsIt) {
   esphome::test_clock::ManualClock clock(9000);
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233", {.type = DeviceType::ROLLER_SHUTTER, .subtype = 0, .optimistic_state = false});
@@ -633,7 +616,7 @@ TEST(OnewayRx, LinkedRemoteMoveStampsMovingEvidenceAndStopEndsTheHoldButKeepsIt)
 }
 
 TEST(OnewayRx, OptimisticState_StopClearsTargetAndPollsImmediately) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233", {DeviceType::ROLLER_SHUTTER, 0});
@@ -658,7 +641,7 @@ TEST(OnewayRx, OptimisticState_StopClearsTargetAndPollsImmediately) {
 }
 
 TEST(OnewayRx, OptimisticState_TypeMismatchSkipsOptimisticApplyButStillPolls) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   // BROADCAST_ROLLER targets ROLLER_SHUTTER; link a device of a different known type.
@@ -677,7 +660,7 @@ TEST(OnewayRx, OptimisticState_TypeMismatchSkipsOptimisticApplyButStillPolls) {
 }
 
 TEST(OnewayRx, OptimisticState_UnlinkedRemoteAppliesNoState) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233", {DeviceType::ROLLER_SHUTTER, 0});
@@ -693,7 +676,7 @@ TEST(OnewayRx, OptimisticState_UnlinkedRemoteAppliesNoState) {
 }
 
 TEST(OnewayRx, OptimisticState_FavoriteIntentAppliesNoTargetButStillPolls) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233", {DeviceType::ROLLER_SHUTTER, 0});
@@ -710,7 +693,7 @@ TEST(OnewayRx, OptimisticState_FavoriteIntentAppliesNoTargetButStillPolls) {
 }
 
 TEST(OnewayRx, OptimisticState_RespectsOptimisticStateFalse) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233", {.type = DeviceType::ROLLER_SHUTTER, .subtype = 0, .optimistic_state = false});
@@ -731,7 +714,7 @@ TEST(OnewayRx, OptimisticState_RespectsOptimisticStateFalse) {
 // ============================================================================
 
 TEST(OnewayRx, OptimisticState_ClassLinkedDeviceGetsOptimisticStateWithoutIdLink) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233", {DeviceType::ROLLER_SHUTTER, 0});
@@ -750,7 +733,7 @@ TEST(OnewayRx, OptimisticState_ClassLinkedDeviceGetsOptimisticStateWithoutIdLink
 }
 
 TEST(OnewayRx, ResolveTargetDevices_DedupsDeviceLinkedByBothIdAndClass) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233", {DeviceType::ROLLER_SHUTTER, 0});
@@ -766,7 +749,7 @@ TEST(OnewayRx, ResolveTargetDevices_DedupsDeviceLinkedByBothIdAndClass) {
 }
 
 TEST(OnewayRx, ResolveTargetDevices_UnionsIdLinkedAndClassLinkedDevices) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233", {DeviceType::ROLLER_SHUTTER, 0});
@@ -784,7 +767,7 @@ TEST(OnewayRx, ResolveTargetDevices_UnionsIdLinkedAndClassLinkedDevices) {
 }
 
 TEST(OnewayRx, ResolveTargetDevices_UnicastFrameDoesNotFanOutToClassLinks) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("445566", {DeviceType::ROLLER_SHUTTER, 0});
@@ -816,7 +799,7 @@ TEST(OnewayRx, StopAfterMoveInsideDedupWindowStillFiresItsEvent) {
   esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
   api_server.reset();
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_exposed_sender(node_id_to_string(REMOTE_ID));
@@ -831,7 +814,7 @@ TEST(OnewayRx, StopAfterMoveInsideDedupWindowStillFiresItsEvent) {
 }
 
 TEST(OnewayRx, StopAfterMoveInsideDedupWindowClearsTargetAndPollsImmediately) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("112233", {DeviceType::ROLLER_SHUTTER, 0});
@@ -860,7 +843,7 @@ TEST(OnewayRx, RepeatedIdenticalIntentIsStillCollapsed) {
   esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
   api_server.reset();
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_exposed_sender(node_id_to_string(REMOTE_ID));
@@ -879,7 +862,7 @@ TEST(OnewayRx, TwoQuickPressesOfTheSameButtonFireTwoEventsAndTwoFollowUps) {
   esphome::api::ScopedGlobalApiServer scoped_api_server(api_server);
   api_server.reset();
 
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_exposed_sender(node_id_to_string(REMOTE_ID));
@@ -908,7 +891,7 @@ TEST(OnewayRx, TwoQuickPressesOfTheSameButtonFireTwoEventsAndTwoFollowUps) {
 }
 
 TEST(OnewayRx, ModeSwitch_FlipSetsTheLinkedCoversAutomationLockAtOnce) {
-  RxTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_component(comp, radio);
   comp.add_device("30E1F2");

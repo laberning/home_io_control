@@ -12,6 +12,7 @@
 #include "log_capture.h"
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
+#include "hub_rig.h"
 
 #include <cstring>
 
@@ -23,22 +24,6 @@ constexpr const char *DEVICE_ID = "ABC123";
 constexpr uint8_t DEVICE_NODE_ID[3] = {0xAB, 0xC1, 0x23};
 constexpr uint32_t POLL_INTERVAL_MS = 15 * 60 * 1000;
 
-class TestableRainPollComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::request_device_reading_;
-  using IOHomeControlComponent::busy_;
-  using IOHomeControlComponent::device_reading_key;
-  using IOHomeControlComponent::device_reading_poll_policy_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::op_queue_;
-  using IOHomeControlComponent::poll_policy_;
-  using IOHomeControlComponent::process_pending_operation_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::status_refresh_policy_;
-  using IOHomeControlComponent::system_key_;
-};
-
 /// The rain reading's value for "no usable reading", and for the two states it can hold.
 constexpr std::optional<float> NO_VALUE = std::nullopt;
 constexpr std::optional<float> DRY = 0.0F;
@@ -46,7 +31,7 @@ constexpr std::optional<float> RAIN = 1.0F;
 
 /// The key under which the hub schedules the rain reading of a device.
 std::string rain_key(const std::string &device_id = DEVICE_ID) {
-  return TestableRainPollComponent::device_reading_key(device_id, DeviceReading::RAIN);
+  return test::TestableHub::device_reading_key(device_id, DeviceReading::RAIN);
 }
 
 /// One hub with a roller shutter "ABC123" opted into the rain poll, and a mock radio that has
@@ -106,7 +91,7 @@ class RainPollHub : public ::testing::Test {
             .has_value());
   }
 
-  TestableRainPollComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   int notifications{0};
 };
@@ -464,9 +449,8 @@ TEST_F(RainPollHub, EveryPollIntervalSetterIgnoresAnUnknownDevice) {
   comp.set_device_status_refresh_interval("NOPE00", POLL_INTERVAL_MS);
 
   for (const DeviceReading reading : readings) {
-    EXPECT_EQ(
-        comp.device_reading_poll_policy_.get_interval(TestableRainPollComponent::device_reading_key("NOPE00", reading)),
-        0u);
+    EXPECT_EQ(comp.device_reading_poll_policy_.get_interval(test::TestableHub::device_reading_key("NOPE00", reading)),
+              0u);
   }
   EXPECT_EQ(comp.status_refresh_policy_.get_interval("NOPE00"), 0u);
 }

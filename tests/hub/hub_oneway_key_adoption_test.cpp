@@ -10,6 +10,7 @@
 #include <cstring>
 
 using namespace esphome::home_io_control;
+using test::make_rx_packet;
 using test::TestableHubComponent;
 
 // ============================================================================
@@ -31,12 +32,9 @@ constexpr uint8_t PUBLISHED_KEY[AES_KEY_SIZE] = {0x01, 0x02, 0x03, 0x04, 0x05, 0
                                                  0x09, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16};
 
 void setup_component(TestableHubComponent &comp, MockRadio &radio) {
-  std::memcpy(comp.node_id_, OUR_NODE_ID, NODE_ID_SIZE);
   static const uint8_t key[AES_KEY_SIZE] = {0xD1, 0x74, 0x34, 0x93, 0xFA, 0x94, 0x38, 0x45,
                                             0xAC, 0x43, 0x50, 0xEE, 0xFF, 0x34, 0x29, 0x34};
-  std::memcpy(comp.system_key_, key, AES_KEY_SIZE);
-  comp.initialized_ = true;
-  comp.radio_ = &radio;
+  test::start_hub(comp, radio, OUR_NODE_ID, key);
 }
 
 /// Build a well-formed 1W CMD_ONEWAY_ADD_CONTROLLER frame carrying `key` wrapped for `sender`,
@@ -62,13 +60,6 @@ IoFrame make_add_controller_frame(const uint8_t sender[NODE_ID_SIZE], const uint
   crypto::create_1w_hmac(span, sizeof(span), sequence, key, frame.mac);
   frame.has_mac = true;
   return frame;
-}
-
-RadioRxPacket make_rx_packet(const IoFrame &frame) {
-  RadioRxPacket pkt{};
-  pkt.len = serialize(frame, pkt.data, sizeof(pkt.data));
-  pkt.freq_hz = FREQ_CH2;
-  return pkt;
 }
 
 }  // namespace

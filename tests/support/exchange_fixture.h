@@ -22,18 +22,7 @@ namespace exchange_test {
 using namespace esphome::home_io_control;
 
 // --- Testable component exposing protected exchange internals -----------------
-class TestableComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::send_and_receive_;
-  using IOHomeControlComponent::authenticate_request_;
-  using IOHomeControlComponent::process_received_packet_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::system_key_;
-  using IOHomeControlComponent::exchange_engine_;
-  using IOHomeControlComponent::tuning_;
-};
+using TestableComponent = test::TestableHub;
 
 // --- Frame builders ---------------------------------------------------------
 

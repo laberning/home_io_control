@@ -15,6 +15,7 @@
 #include "management_test_fixture.h"
 #include "stubs/radio_test_common.h"
 #include "stubs/scripted_spi.h"
+#include "hub_rig.h"
 
 #include <gtest/gtest.h>
 
@@ -25,21 +26,9 @@ using namespace management_test;
 
 namespace {
 
-class RefusalHub : public TestableManagementComponent {
- public:
-  using IOHomeControlComponent::exchange_and_record_;
-  using IOHomeControlComponent::RequestOptions;
-  using IOHomeControlComponent::RequestResult;
-  using IOHomeControlComponent::send_and_receive_;
-  using IOHomeControlComponent::poll_policy_;
-  using IOHomeControlComponent::lr1121_firmware_update_;
-  using IOHomeControlComponent::try_execute_operation_;
-  using IOHomeControlComponent::process_pending_operation_;
-};
-
 /// A hub with a heater "ABC123" on a MockRadio.
 struct Rig {
-  RefusalHub hub;
+  test::TestableHub hub;
   MockRadio radio;
   Rig() {
     setup_component(hub, radio);
@@ -222,7 +211,7 @@ TEST(HubExchangeRefusal, ARefusedExchangeEndsAsAFailedOneAndCountsNothingAgainst
 
   const auto result = rig.hub.exchange_and_record_("ABC123", rig.request(), response, {true, 1000, 3});
 
-  EXPECT_EQ(result, RefusalHub::RequestResult::FAILED);
+  EXPECT_EQ(result, test::TestableHub::RequestResult::FAILED);
   EXPECT_EQ(log.count('E'), 1u) << "the refusal is logged once, where it is made";
   EXPECT_EQ(dev->exchange_timeout_count, timeouts_before);
   EXPECT_EQ(dev->exchange_attempt_count, attempts_before);

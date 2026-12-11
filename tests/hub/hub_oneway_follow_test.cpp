@@ -18,6 +18,7 @@
 
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
+#include "hub_rig.h"
 
 #include <cstring>
 
@@ -32,16 +33,6 @@ constexpr const char *DRIVEN = "ABC123";
 constexpr const char *ALSO_DRIVEN = "ABC124";
 constexpr const char *NOT_DRIVEN = "ABC125";
 constexpr const char *CLASS_LINKED = "ABC126";
-
-class FollowHub : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::op_queue_;
-  using IOHomeControlComponent::radio_;
-  /// setup() stops at the unknown radio type and marks the hub failed, and a failed component's timers do not
-  /// run; the follow-up's status reads are timers, so the test lifts the mark once the wiring is done.
-  void lift_setup_failure() { this->failed_ = false; }
-};
 
 class OwnOneWayFollow : public ::testing::Test {
  protected:
@@ -90,7 +81,7 @@ class OwnOneWayFollow : public ::testing::Test {
   esphome::api::APIServer api_server;
   esphome::api::ScopedGlobalApiServer scoped_api_server{api_server};
   esphome::test_clock::ManualClock clock;
-  FollowHub hub;
+  test::TestableHub hub;
   MockRadio radio;
 };
 

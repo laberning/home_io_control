@@ -6,15 +6,19 @@
 #include "radio_interface.h"
 #include "test_bands.h"
 
+#include "pairing_test_support.h"
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
 
 #include <algorithm>
-#include <array>
 #include <cstring>
 #include <deque>
 
 using namespace esphome::home_io_control;
+using pairing_test::build_discovery_response;
+using pairing_test::build_key_challenge;
+using pairing_test::build_key_confirm;
+using test::frame_to_rx_packet;
 
 // ============================================================================
 // Pairing helpers test suite
@@ -25,72 +29,12 @@ using namespace esphome::home_io_control;
 //  - wait_for_key_challenge
 //  - parse_device_from_discovery
 
-namespace {
-
-// --- Testable component exposing protected helpers ---------------------------
-class TestableComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::discover_and_pair_;
-  using IOHomeControlComponent::queue_discover_and_pair;
-  using IOHomeControlComponent::op_queue_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::busy_;
-  using IOHomeControlComponent::last_pairing_end_ms_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::system_key_;
-  using IOHomeControlComponent::tuning_;
-  using IOHomeControlComponent::exchange_engine_;
-  using IOHomeControlComponent::pairing_telemetry_;
-
-  // Local recent-sighting slot for the shadow engine below — independent of the base class's own
-  // protected member of the same purpose, and left at its default (seen_ms == 0) so it never seeds
-  // telemetry unless a test explicitly sets it.
-  RecentOneWayPairingSighting recent_oneway_pairing_sighting_{};
-
-  // Shadow the base pairing_engine_ with a TestablePairingEngine connected to the
-  // same hub state via the same pointers. Tests that script individual phases use
-  // this member; discover_and_pair_() internally uses the base-class member (both
-  // share the same radio/registry/node_id via shared pointers/references).
-  test::TestablePairingEngine pairing_engine_{
-      &radio_,          node_id_,  system_key_,        &tuning_,
-      exchange_engine_, registry_, pairing_telemetry_, recent_oneway_pairing_sighting_};
-};
-
-// --- Frame builders ---------------------------------------------------------
-static std::array<uint8_t, DEVICE_METADATA_SIZE> encode_device_metadata(DeviceType type, uint8_t subtype) {
-  return {static_cast<uint8_t>(static_cast<uint8_t>(type) >> DEVICE_TYPE_LOW_BITS_SHIFT),
-          static_cast<uint8_t>(subtype | ((static_cast<uint8_t>(type) & ((1U << DEVICE_TYPE_LOW_BITS_SHIFT) - 1U))
-                                          << DEVICE_TYPE_HIGH_BITS_SHIFT))};
-}
-
-static IoFrame build_discovery_response(const uint8_t src[3], const uint8_t dst[3], DeviceType type, uint8_t subtype) {
-  IoFrame f{};
-  init_frame(f, true, true, true, false);
-  set_dst(f, dst);
-  set_src(f, src);
-  auto payload = encode_device_metadata(type, subtype);
-  set_cmd(f, CMD_DISCOVER_RESP, payload.data(), payload.size());
-  return f;
-}
-
-static IoFrame build_key_challenge(const uint8_t src[3], const uint8_t dst[3], const uint8_t challenge[6]) {
-  IoFrame f{};
-  init_frame(f, true, false, false, false);
-  set_dst(f, dst);
-  set_src(f, src);
-  set_cmd(f, CMD_CHALLENGE_REQ, challenge, 6);
-  return f;
-}
-
-}  // anonymous namespace
-
 // ============================================================================
 // wait_for_discovery_response tests
 // ============================================================================
 
 TEST(PairingHelpers, WaitForDiscoveryResponse_Success) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -121,7 +65,7 @@ TEST(PairingHelpers, WaitForDiscoveryResponse_Success) {
 }
 
 TEST(PairingHelpers, WaitForDiscoveryResponse_TimeoutNoTraffic) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -138,7 +82,7 @@ TEST(PairingHelpers, WaitForDiscoveryResponse_TimeoutNoTraffic) {
 }
 
 TEST(PairingHelpers, WaitForDiscoveryResponse_SkipsRequestChannelByDefault) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -156,7 +100,7 @@ TEST(PairingHelpers, WaitForDiscoveryResponse_SkipsRequestChannelByDefault) {
 }
 
 TEST(PairingHelpers, WaitForDiscoveryResponse_ListenChannelsAllCoversRequestChannel) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -173,7 +117,7 @@ TEST(PairingHelpers, WaitForDiscoveryResponse_ListenChannelsAllCoversRequestChan
 }
 
 TEST(PairingHelpers, WaitForDiscoveryResponse_InvalidFramesIgnoredThenAccept) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -214,7 +158,7 @@ TEST(PairingHelpers, WaitForDiscoveryResponse_InvalidFramesIgnoredThenAccept) {
 }
 
 TEST(PairingHelpers, WaitForDiscoveryResponse_AllInvalidReturnsInvalid) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -256,7 +200,7 @@ TEST(PairingHelpers, WaitForDiscoveryResponse_AllInvalidReturnsInvalid) {
 }
 
 TEST(PairingHelpers, WaitForKeyChallenge_Success) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -289,7 +233,7 @@ TEST(PairingHelpers, WaitForKeyChallenge_Success) {
 }
 
 TEST(PairingHelpers, WaitForKeyChallenge_WrongDeviceIgnored) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -317,7 +261,7 @@ TEST(PairingHelpers, WaitForKeyChallenge_WrongDeviceIgnored) {
 }
 
 TEST(PairingHelpers, WaitForKeyChallenge_NonChallengeIgnored) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -349,7 +293,7 @@ TEST(PairingHelpers, WaitForKeyChallenge_NonChallengeIgnored) {
 }
 
 TEST(PairingHelpers, WaitForKeyChallengeStaysOnRequestChannel) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -373,7 +317,7 @@ TEST(PairingHelpers, WaitForKeyChallengeStaysOnRequestChannel) {
 // ============================================================================
 
 TEST(PairingHelpers, ParseDeviceFromDiscovery_SetsBasicFields) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   IoDevice device{};
   std::string device_id;
 
@@ -382,8 +326,9 @@ TEST(PairingHelpers, ParseDeviceFromDiscovery_SetsBasicFields) {
   init_frame(frame, true, true, true, false);
   set_src(frame, node_id);
   set_dst(frame, test::DST_ID);
-  auto payload = encode_device_metadata(DeviceType::ROLLER_SHUTTER, 0);
-  set_cmd(frame, CMD_DISCOVER_RESP, payload.data(), payload.size());
+  uint8_t payload[DEVICE_METADATA_SIZE];
+  test::encode_device_metadata(DeviceType::ROLLER_SHUTTER, 0, payload);
+  set_cmd(frame, CMD_DISCOVER_RESP, payload, sizeof(payload));
 
   PairingEngine::parse_device_from_discovery(frame, device, device_id);
 
@@ -398,7 +343,7 @@ TEST(PairingHelpers, ParseDeviceFromDiscovery_SetsBasicFields) {
 }
 
 TEST(PairingHelpers, ParseDeviceFromDiscovery_InvertedKindIsResolvedFromTheType) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   IoDevice device{};
   std::string device_id;
 
@@ -407,8 +352,9 @@ TEST(PairingHelpers, ParseDeviceFromDiscovery_InvertedKindIsResolvedFromTheType)
   init_frame(frame, true, true, true, false);
   set_src(frame, node_id);
   set_dst(frame, test::DST_ID);
-  auto payload = encode_device_metadata(DeviceType::HORIZONTAL_AWNING, 5);
-  set_cmd(frame, CMD_DISCOVER_RESP, payload.data(), payload.size());
+  uint8_t payload[DEVICE_METADATA_SIZE];
+  test::encode_device_metadata(DeviceType::HORIZONTAL_AWNING, 5, payload);
+  set_cmd(frame, CMD_DISCOVER_RESP, payload, sizeof(payload));
 
   PairingEngine::parse_device_from_discovery(frame, device, device_id);
 
@@ -422,7 +368,7 @@ TEST(PairingHelpers, ParseDeviceFromDiscovery_InvertedKindIsResolvedFromTheType)
 }
 
 TEST(PairingHelpers, ParseDeviceFromDiscovery_ShortPayloadFallsBackToUnknown) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   IoDevice device{};
   std::string device_id;
 
@@ -444,7 +390,7 @@ TEST(PairingHelpers, ParseDeviceFromDiscovery_ShortPayloadFallsBackToUnknown) {
 }
 
 TEST(PairingHelpers, ParseDeviceFromDiscovery_ReturnsLowPowerClassFromFlagsByte) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   IoDevice device{};
   std::string device_id;
 
@@ -468,7 +414,7 @@ TEST(PairingHelpers, ParseDeviceFromDiscovery_ReturnsLowPowerClassFromFlagsByte)
 }
 
 TEST(PairingHelpers, ParseDeviceFromDiscovery_ReturnsAlwaysAliveWhenFlagsByteClear) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   IoDevice device{};
   std::string device_id;
 
@@ -651,7 +597,7 @@ class SignalDetectRadio : public MockRadio {
 }  // anonymous namespace
 
 TEST(PairingHelpers, WaitForDiscoveryResponse_NoHopWhenPreambleDetected) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   SignalDetectRadio radio;
   comp.radio_ = &radio;
@@ -675,7 +621,7 @@ TEST(PairingHelpers, WaitForDiscoveryResponse_NoHopWhenPreambleDetected) {
 }
 
 TEST(PairingHelpers, WaitForDiscoveryResponse_NoHopWhenSyncDetected) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   SignalDetectRadio radio;
   comp.radio_ = &radio;
@@ -696,7 +642,7 @@ TEST(PairingHelpers, WaitForDiscoveryResponse_NoHopWhenSyncDetected) {
 }
 
 TEST(PairingHelpers, WaitForDiscoveryResponseSkipsRequestChannel) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -726,7 +672,7 @@ TEST(PairingHelpers, WaitForDiscoveryResponseSkipsRequestChannel) {
 // sequence: it must alternate hop-slice, 15, hop-slice, 15, … and never repeat the same value
 // twice in a row.
 TEST(PairingHelpers, WaitForDiscoveryResponse_PreambleLingerUsesShortExtensionDwell) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   SignalDetectRadio radio;  // preamble asserted throughout; nothing is ever received
   radio.set_preamble_detected(true);
@@ -765,7 +711,7 @@ TEST(PairingHelpers, WaitForDiscoveryResponse_PreambleLingerUsesShortExtensionDw
 // ============================================================================
 
 TEST(PairingHelpers, RunDiscoveryPhase_RetriesOnNoResponse) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -792,7 +738,7 @@ struct DiscoveryChannels {
 /// @param wifi_on_second_band_ch2 Run on test_bands::second_band() with the hub's Wi-Fi on its CH2, so the
 ///        band's set leaves a request CH1 and CH3 only.
 DiscoveryChannels run_failed_discovery(DiscoverySendChannels send_channels, bool wifi_on_second_band_ch2 = false) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -838,7 +784,7 @@ TEST(PairingHelpers, RunDiscoveryPhase_NeverSendsOnTheChannelTheBandsSetExcludes
 }
 
 TEST(PairingHelpers, RunDiscoveryPhase_TheReplyWaitSkipsTheChannelOfItsOwnAttempt) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -856,7 +802,7 @@ TEST(PairingHelpers, RunDiscoveryPhase_TheReplyWaitSkipsTheChannelOfItsOwnAttemp
 }
 
 TEST(PairingHelpers, RunDiscoveryPhase_SucceedsOnFirstAttempt) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -884,7 +830,7 @@ TEST(PairingHelpers, RunDiscoveryPhase_SucceedsOnFirstAttempt) {
 // ============================================================================
 
 TEST(PairingHelpers, QueueDiscoverAndPair_FlushesStatusPolls) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -904,7 +850,7 @@ TEST(PairingHelpers, QueueDiscoverAndPair_FlushesStatusPolls) {
 }
 
 TEST(PairingHelpers, QueueDiscoverAndPair_NoDuplicates) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -923,7 +869,7 @@ TEST(PairingHelpers, QueueDiscoverAndPair_NoDuplicates) {
 TEST(PairingHelpers, QueueDiscoverAndPair_DropsAPressMadeDuringTheLastAttempt) {
   // Pairing blocks loop(), so a press made while it ran is handled right after it ends (issue #165).
   esphome::test_clock::ManualClock clock(20000);
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -942,30 +888,8 @@ TEST(PairingHelpers, QueueDiscoverAndPair_DropsAPressMadeDuringTheLastAttempt) {
 // discover_and_pair_() end-to-end flow (pinning tests)
 // ============================================================================
 
-namespace {
-
-/// Build a raw RadioRxPacket from a serialised IoFrame.
-static RadioRxPacket frame_to_rx_packet(const IoFrame &frame, uint32_t freq_hz = FREQ_CH2) {
-  RadioRxPacket pkt{};
-  pkt.len = serialize(frame, pkt.data, sizeof(pkt.data));
-  pkt.freq_hz = freq_hz;
-  return pkt;
-}
-
-/// Build the 0x33 key-confirm frame device→controller with matching endpoints for the 0x32 key-transfer.
-static IoFrame build_key_confirm(const uint8_t src[3], const uint8_t dst[3]) {
-  IoFrame f{};
-  init_frame(f, true, false, false, false);
-  set_dst(f, dst);
-  set_src(f, src);
-  set_cmd(f, CMD_KEY_CONFIRM, nullptr, 0);
-  return f;
-}
-
-}  // anonymous namespace
-
 TEST(DiscoverAndPair, NotInitializedReturnsFalse) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   // comp.initialized_ stays false
   MockRadio radio;
   comp.radio_ = &radio;
@@ -973,7 +897,7 @@ TEST(DiscoverAndPair, NotInitializedReturnsFalse) {
 }
 
 TEST(DiscoverAndPair, DiscoveryTimeoutReturnsFalse) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -983,7 +907,7 @@ TEST(DiscoverAndPair, DiscoveryTimeoutReturnsFalse) {
 }
 
 TEST(DiscoverAndPair, KeyExchangeNoChallenge_ReturnsFalse) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -999,7 +923,7 @@ TEST(DiscoverAndPair, KeyExchangeNoChallenge_ReturnsFalse) {
 }
 
 TEST(DiscoverAndPair, HappyPath_RegistersDevice) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -1060,7 +984,7 @@ pairing::PairingContext make_key_transfer_context(const uint8_t own_id[NODE_ID_S
 }  // namespace
 
 TEST(PairingHelpers, WaitForKeyConfirm_TimeoutNoConfirm) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -1090,7 +1014,7 @@ TEST(PairingHelpers, WaitForKeyConfirm_TimeoutNoConfirm) {
 // that can't occur.
 
 TEST(PairingHelpers, KeyConfirmWaitStaysOnRequestChannel) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadioSX1262 radio;
   comp.radio_ = &radio;
@@ -1108,7 +1032,7 @@ TEST(PairingHelpers, KeyConfirmWaitStaysOnRequestChannel) {
 }
 
 TEST(PairingHelpers, KeyConfirmWaitAcceptsLateReply) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadioSX1262 radio;
   comp.radio_ = &radio;
@@ -1136,7 +1060,7 @@ TEST(PairingHelpers, KeyConfirmWaitAcceptsLateReply) {
 }
 
 TEST(PairingHelpers, KeyConfirmWaitStillReturnsFalseOnErrorResponse) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadioSX1262 radio;
   comp.radio_ = &radio;
@@ -1166,7 +1090,7 @@ TEST(PairingHelpers, KeyConfirmWaitStillReturnsFalseOnErrorResponse) {
 // ============================================================================
 
 TEST(PairingHelpers, KeyConfirmWaitAnswersDeviceChallengeThenAcceptsConfirm) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadioSX1262 radio;
   comp.radio_ = &radio;
@@ -1201,7 +1125,7 @@ TEST(PairingHelpers, KeyConfirmWaitAnswersDeviceChallengeThenAcceptsConfirm) {
 }
 
 TEST(PairingHelpers, KeyConfirmWaitSecondChallengeInSameTryEndsTheTry) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadioSX1262 radio;
   comp.radio_ = &radio;
@@ -1229,7 +1153,7 @@ TEST(PairingHelpers, KeyConfirmWaitSecondChallengeInSameTryEndsTheTry) {
 }
 
 TEST(PairingHelpers, KeyConfirmWaitRefusalAfterAnsweredChallengeReturnsFalse) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadioSX1262 radio;
   comp.radio_ = &radio;
@@ -1277,7 +1201,8 @@ std::vector<uint8_t> sent_command_bytes(const MockRadio &radio) {
 
 // Shared setup: device answers the key-init with a challenge; the key-confirm
 // (0x33) never arrives, so the phase exhausts its confirm strategy and fails.
-void run_key_exchange_without_confirm(TestableComponent &comp, MockRadio &radio, pairing::PairingContext &context) {
+void run_key_exchange_without_confirm(pairing_test::PairingTestHub &comp, MockRadio &radio,
+                                      pairing::PairingContext &context) {
   comp.initialized_ = true;
   comp.radio_ = &radio;
   memcpy(comp.node_id_, test::OWN_ID, NODE_ID_SIZE);
@@ -1303,7 +1228,7 @@ void run_key_exchange_without_confirm(TestableComponent &comp, MockRadio &radio,
 }  // anonymous namespace
 
 TEST(PairingHelpers, KeyExchangePhase_FastTurnaroundUsesStandardExchange) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;  // fast turnaround: standard send_and_receive path
   pairing::PairingContext context;
   run_key_exchange_without_confirm(comp, radio, context);
@@ -1318,7 +1243,7 @@ TEST(PairingHelpers, KeyExchangePhase_FastTurnaroundUsesStandardExchange) {
 }
 
 TEST(PairingHelpers, KeyExchangePhase_SlowTurnaroundUsesDedicatedConfirmWait) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadioSX1262 radio;  // slow turnaround: dedicated confirm wait + key-init re-trigger
   pairing::PairingContext context;
   run_key_exchange_without_confirm(comp, radio, context);
@@ -1347,7 +1272,7 @@ TEST(PairingHelpers, KeyExchangePhase_SlowTurnaroundUsesDedicatedConfirmWait) {
 /// three key-transfer tries never call wait_for_packet() at all, so the queued second challenge
 /// survives untouched for the retry loop's own wait, exactly where this test needs it.
 TEST(PairingHelpers, KeyExchangePhase_ReplaysKeyTransferAgainstFreshlyReissuedChallenge) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadioSX1262 radio;  // slow turnaround: only this path ever reaches the retry loop
   comp.initialized_ = true;
   comp.radio_ = &radio;
@@ -1398,7 +1323,7 @@ TEST(PairingHelpers, DiscoverConfirm_AckOnFirstTry) {
 
   // Isolated call: one 0x2C, ACKed immediately.
   {
-    TestableComponent comp;
+    pairing_test::PairingTestHub comp;
     comp.initialized_ = true;
     MockRadio radio;
     comp.radio_ = &radio;
@@ -1417,7 +1342,7 @@ TEST(PairingHelpers, DiscoverConfirm_AckOnFirstTry) {
 
   // Full flow: 0x28, 0x2C, 0x31, ... in order, plus the default 300 ms post-step pause recorded.
   {
-    TestableComponent comp;
+    pairing_test::PairingTestHub comp;
     comp.initialized_ = true;
     MockRadio radio;
     comp.radio_ = &radio;
@@ -1453,7 +1378,7 @@ TEST(PairingHelpers, DiscoverConfirm_SilenceRetriesThenContinues) {
   // DiscoverConfirm_OnlyTheRotatingTryRetunes's fully-silent case below; this test is about what
   // happens *around* that result — the step must exhaust its tries without ever failing the
   // pairing attempt, and the frames queued behind the hold must survive to be used afterward.
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -1485,7 +1410,7 @@ TEST(PairingHelpers, DiscoverConfirm_SilenceRetriesThenContinues) {
 }
 
 TEST(PairingHelpers, DiscoverConfirm_ErrorContinuesImmediately) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -1518,7 +1443,7 @@ TEST(PairingHelpers, DiscoverConfirm_ErrorContinuesImmediately) {
 }
 
 TEST(PairingHelpers, DiscoverConfirm_IgnoresUnrelatedFrames) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -1562,7 +1487,7 @@ TEST(PairingHelpers, DiscoverConfirm_FramingFollowsPowerClassAndMode) {
   };
   for (const Case &c : cases) {
     SCOPED_TRACE(::testing::Message() << "mode=" << static_cast<int>(c.mode) << " low_power=" << c.low_power);
-    TestableComponent comp;
+    pairing_test::PairingTestHub comp;
     comp.initialized_ = true;
     MockRadio radio;
     comp.radio_ = &radio;
@@ -1594,7 +1519,7 @@ TEST(PairingHelpers, DiscoverConfirm_OnlyTheRotatingTryRetunes) {
   const uint8_t device_bytes[NODE_ID_SIZE] = {test::DST_ID[0], test::DST_ID[1], test::DST_ID[2]};
 
   {
-    TestableComponent comp;
+    pairing_test::PairingTestHub comp;
     comp.initialized_ = true;
     MockRadio radio;
     comp.radio_ = &radio;
@@ -1610,7 +1535,7 @@ TEST(PairingHelpers, DiscoverConfirm_OnlyTheRotatingTryRetunes) {
     EXPECT_TRUE(radio.freq_history().empty()) << "try 1 holds the request channel — an ACK there must not retune";
   }
   {
-    TestableComponent comp;
+    pairing_test::PairingTestHub comp;
     comp.initialized_ = true;
     MockRadio radio;
     comp.radio_ = &radio;
@@ -1627,7 +1552,7 @@ TEST(PairingHelpers, DiscoverConfirm_OnlyTheRotatingTryRetunes) {
 }
 
 TEST(PairingHelpers, DiscoverConfirm_SkipKeepsLegacySequence) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -1646,7 +1571,7 @@ TEST(PairingHelpers, DiscoverConfirm_SkipKeepsLegacySequence) {
 }
 
 TEST(PairingHelpers, DiscoverConfirm_SetsPhaseOncePerStateNotPerTry) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -1685,7 +1610,7 @@ TEST(PairingHelpers, DiscoverConfirm_SetsPhaseOncePerStateNotPerTry) {
 }
 
 TEST(PairingHelpers, DiscoverConfirm_FailedFirstTransmitCountsAsASilentTry) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -1713,7 +1638,7 @@ TEST(PairingHelpers, DiscoverConfirm_FailedFirstTransmitCountsAsASilentTry) {
 }
 
 TEST(PairingHelpers, DiscoverConfirm_DelayFeedingWdtChunksInThousandMsSteps) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -1785,7 +1710,7 @@ struct PairingPreambles {
   std::vector<uint16_t> discover, confirm, key_init, set_config;
 };
 
-PairingPreambles pair_low_power_device(TestableComponent &comp, MockRadio &radio) {
+PairingPreambles pair_low_power_device(pairing_test::PairingTestHub &comp, MockRadio &radio) {
   comp.initialized_ = true;
   comp.radio_ = &radio;
   memcpy(comp.node_id_, test::OWN_ID, NODE_ID_SIZE);
@@ -1808,7 +1733,7 @@ TEST(PairingHelpers, DiscoveryAndPairingStartFramesFollowTheDriverStartPreamble)
   // The start preamble is a duration (ADR 0097): the default 10 ms is 48 B on this raw-stream
   // radio, and a tuned 5 ms is 24 B; discovery and the frames after it follow it either way.
   for (const uint16_t start_preamble : {MOCK_START_PREAMBLE, static_cast<uint16_t>(24)}) {
-    TestableComponent comp;
+    pairing_test::PairingTestHub comp;
     MockRadio radio;
     comp.tuning_.start_preamble_ms = mock_preamble_ms(start_preamble);
     ASSERT_FALSE(comp.tuning_.pairing_discovery_preamble_set);
@@ -1826,7 +1751,7 @@ TEST(PairingHelpers, DiscoveryAndPairingStartFramesFollowTheDriverStartPreamble)
 
 TEST(PairingHelpers, TunedDiscoveryPreambleWinsOverTheStartPreamble) {
   for (const uint16_t tuned : {static_cast<uint16_t>(24), TEST_LONG_PREAMBLE_BYTES}) {
-    TestableComponent comp;
+    pairing_test::PairingTestHub comp;
     MockRadio radio;
     comp.tuning_.start_preamble_ms = mock_preamble_ms(48);
     comp.tuning_.pairing_discovery_preamble_ms = mock_preamble_ms(tuned);
@@ -1841,7 +1766,7 @@ TEST(PairingHelpers, TunedDiscoveryPreambleWinsOverTheStartPreamble) {
 }
 
 TEST(PairingHelpers, LowPowerDiscoveryWithoutATunedPreambleUsesTheWakeUpPreamble) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   comp.tuning_.start_preamble_ms = mock_preamble_ms(32);
   comp.tuning_.pairing_discovery_low_power = true;
@@ -1853,7 +1778,7 @@ TEST(PairingHelpers, LowPowerDiscoveryWithoutATunedPreambleUsesTheWakeUpPreamble
 }
 
 TEST(PairingHelpers, DirectedStartFramesUseShorterDiscoveryPreamble) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadio radio;
   comp.radio_ = &radio;
@@ -1887,7 +1812,7 @@ TEST(PairingHelpers, DirectedStartFramesUseShorterDiscoveryPreamble) {
 }
 
 TEST(PairingHelpers, SlowTurnaroundKeyInitRetriggerUsesShorterDiscoveryPreamble) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   comp.initialized_ = true;
   MockRadioSX1262 radio;
   comp.radio_ = &radio;

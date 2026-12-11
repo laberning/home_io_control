@@ -13,18 +13,12 @@
 #include "hub_operations_fixture.h"
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
+#include "hub_rig.h"
 
 using namespace esphome::home_io_control;
 using namespace hub_operations_test;
 
 namespace {
-
-/// The hub with the entry point an overheard frame takes.
-class StopTestComponent : public TestableComponent {
- public:
-  using IOHomeControlComponent::process_received_packet_;
-  using IOHomeControlComponent::note_stop_reached_;
-};
 
 constexpr uint32_t START_MS = 50000;
 constexpr uint32_t COUNT_MS = 60000;  ///< How long a reported remaining time holds the device believed moving.
@@ -43,7 +37,7 @@ IoFrame make_execute(const uint8_t src[NODE_ID_SIZE], const uint8_t dst[NODE_ID_
   return f;
 }
 
-void hear(StopTestComponent &comp, const IoFrame &frame) { comp.process_received_packet_(test::make_rx_packet(frame)); }
+void hear(test::TestableHub &comp, const IoFrame &frame) { comp.process_received_packet_(test::make_rx_packet(frame)); }
 
 uint16_t preamble_of_tx(const MockRadio &radio, size_t index) {
   EXPECT_LT(index, radio.get_tx_configs().size()) << "expected a transmit #" << index;
@@ -51,7 +45,7 @@ uint16_t preamble_of_tx(const MockRadio &radio, size_t index) {
 }
 
 /// A cover "ABC123" that was last reported moving with a remaining time: evidence and count set.
-IoDevice &travelling_cover(StopTestComponent &comp, MockRadio &radio, bool low_power = true) {
+IoDevice &travelling_cover(test::TestableHub &comp, MockRadio &radio, bool low_power = true) {
   setup_low_power_cover(comp, radio, low_power);
   IoDevice *dev = comp.get_device("ABC123");
   EXPECT_NE(dev, nullptr);
@@ -61,7 +55,7 @@ IoDevice &travelling_cover(StopTestComponent &comp, MockRadio &radio, bool low_p
 }
 
 /// Run the device's next status poll against a silent radio; returns the index of its first transmit.
-size_t poll_silently(StopTestComponent &comp, MockRadio &radio) {
+size_t poll_silently(test::TestableHub &comp, MockRadio &radio) {
   esphome::test_clock::advance_ms(STOP_SETTLE_POLL_CAP_MS);
   const size_t before = radio.get_tx_configs().size();
   comp.request_device_status_("ABC123");
@@ -72,7 +66,7 @@ size_t poll_silently(StopTestComponent &comp, MockRadio &radio) {
 
 TEST(HubRemoteStop, AHeardStopEndsTheHoldKeepsTheEvidenceAndMakesTheNextPollShortThenWakeUp) {
   esphome::test_clock::ManualClock clock(START_MS);
-  StopTestComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   IoDevice &dev = travelling_cover(comp, radio);
   const uint32_t stamp = dev.last_moving_evidence_ms;
@@ -92,7 +86,7 @@ TEST(HubRemoteStop, AHeardStopEndsTheHoldKeepsTheEvidenceAndMakesTheNextPollShor
 
 TEST(HubRemoteStop, WithoutAHeardStopTheCountHoldsAndTheNextPollIsOneShortTry) {
   esphome::test_clock::ManualClock clock(START_MS);
-  StopTestComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   IoDevice &dev = travelling_cover(comp, radio);
   const uint8_t target[NODE_ID_SIZE] = {0xAB, 0xC1, 0x23};
@@ -109,7 +103,7 @@ TEST(HubRemoteStop, WithoutAHeardStopTheCountHoldsAndTheNextPollIsOneShortTry) {
 
 TEST(HubRemoteStop, AHeardStopForADeviceBelievedAtRestLeadsWithTheWakeUpPreamble) {
   esphome::test_clock::ManualClock clock(START_MS);
-  StopTestComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_low_power_cover(comp, radio, /*low_power=*/true);
   IoDevice *dev = comp.get_device("ABC123");
@@ -128,7 +122,7 @@ TEST(HubRemoteStop, AHeardStopForADeviceBelievedAtRestLeadsWithTheWakeUpPreamble
 
 TEST(HubRemoteStop, AHeardStopToADeviceThatIsNotLowPowerChangesNoPreamble) {
   esphome::test_clock::ManualClock clock(START_MS);
-  StopTestComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   IoDevice &dev = travelling_cover(comp, radio, /*low_power=*/false);
   const uint8_t target[NODE_ID_SIZE] = {0xAB, 0xC1, 0x23};
@@ -144,7 +138,7 @@ TEST(HubRemoteStop, AHeardStopToADeviceThatIsNotLowPowerChangesNoPreamble) {
 
 TEST(HubRemoteStop, ALinkedControllersStopReachesEveryDeviceItDrives) {
   esphome::test_clock::ManualClock clock(START_MS);
-  StopTestComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   IoDevice &dev = travelling_cover(comp, radio);
   comp.add_linked_remote(node_id_to_string(OTHER_CONTROLLER), "ABC123");
@@ -159,7 +153,7 @@ TEST(HubRemoteStop, ALinkedControllersStopReachesEveryDeviceItDrives) {
 
 TEST(HubRemoteStop, ALinkedControllersMoveLeavesTheCountAlone) {
   esphome::test_clock::ManualClock clock(START_MS);
-  StopTestComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   IoDevice &dev = travelling_cover(comp, radio);
   comp.add_linked_remote(node_id_to_string(OTHER_CONTROLLER), "ABC123");
@@ -173,7 +167,7 @@ TEST(HubRemoteStop, ALinkedControllersMoveLeavesTheCountAlone) {
 TEST(HubRemoteStop, TheSettleMarkSurvivesTheTrackingStartOfTheSameFrame) {
   // The overheard frame arms a tracked poll (begin_tracking() drops a settle mark); the mark is set after.
   esphome::test_clock::ManualClock clock(START_MS);
-  StopTestComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   travelling_cover(comp, radio);
   ASSERT_FALSE(comp.poll_policy_.is_tracking_active("ABC123", esphome::millis()));
@@ -187,7 +181,7 @@ TEST(HubRemoteStop, TheSettleMarkSurvivesTheTrackingStartOfTheSameFrame) {
 
 TEST(HubRemoteStop, ARunningTrackingWindowIsNotRestartedByTheStop) {
   esphome::test_clock::ManualClock clock(START_MS);
-  StopTestComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   travelling_cover(comp, radio);
   comp.begin_status_poll_tracking_("ABC123", 0);
@@ -202,7 +196,7 @@ TEST(HubRemoteStop, ARunningTrackingWindowIsNotRestartedByTheStop) {
 
 TEST(HubRemoteStop, AnAcceptedOwnStopEndsTheHoldAndKeepsTheEvidence) {
   esphome::test_clock::ManualClock clock(START_MS);
-  StopTestComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   IoDevice &dev = travelling_cover(comp, radio);
   const uint32_t stamp = dev.last_moving_evidence_ms;
@@ -217,7 +211,7 @@ TEST(HubRemoteStop, AnAcceptedOwnStopEndsTheHoldAndKeepsTheEvidence) {
 
 TEST(HubRemoteStop, AFailedOwnStopKeepsTheCount) {
   esphome::test_clock::ManualClock clock(START_MS);
-  StopTestComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   IoDevice &dev = travelling_cover(comp, radio);
 

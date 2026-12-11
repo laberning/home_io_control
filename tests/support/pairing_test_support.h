@@ -15,6 +15,7 @@
 #include "tuning_config.h"
 
 #include "esp_random.h"
+#include "hub_rig.h"
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
 
@@ -65,6 +66,66 @@ inline IoFrame atlantic_discovery_reply(const uint8_t dst[NODE_ID_SIZE]) {
   set_cmd(f, CMD_DISCOVER_RESP, payload, sizeof(payload));
   return f;
 }
+
+/// A discovery reply from @p src to @p dst announcing @p type and @p subtype in the shared metadata layout.
+inline IoFrame build_discovery_response(const uint8_t src[NODE_ID_SIZE], const uint8_t dst[NODE_ID_SIZE],
+                                        DeviceType type, uint8_t subtype) {
+  IoFrame f{};
+  init_frame(f, true, true, true, false);
+  set_dst(f, dst);
+  set_src(f, src);
+  uint8_t payload[DEVICE_METADATA_SIZE];
+  test::encode_device_metadata(type, subtype, payload);
+  set_cmd(f, CMD_DISCOVER_RESP, payload, sizeof(payload));
+  return f;
+}
+
+/// A discovery reply whose two metadata bytes are the raw values 0x00 0x01, not an encoded device type: for tests that
+/// only need a well-formed reply to pass through the pairing paths.
+inline IoFrame build_discovery_response_with_raw_metadata(const uint8_t src[NODE_ID_SIZE],
+                                                          const uint8_t dst[NODE_ID_SIZE]) {
+  IoFrame f{};
+  init_frame(f, true, true, true, false);
+  set_dst(f, dst);
+  set_src(f, src);
+  const uint8_t payload[DEVICE_METADATA_SIZE] = {0x00, 0x01};
+  set_cmd(f, CMD_DISCOVER_RESP, payload, sizeof(payload));
+  return f;
+}
+
+/// The device's 0x3C challenge from @p src to @p dst.
+inline IoFrame build_key_challenge(const uint8_t src[NODE_ID_SIZE], const uint8_t dst[NODE_ID_SIZE],
+                                   const uint8_t challenge[HMAC_SIZE]) {
+  IoFrame f{};
+  init_frame(f, true, false, false, false);
+  set_dst(f, dst);
+  set_src(f, src);
+  set_cmd(f, CMD_CHALLENGE_REQ, challenge, HMAC_SIZE);
+  return f;
+}
+
+/// The 0x33 key-confirm frame from the device @p src to the controller @p dst, with matching endpoints for the 0x32
+/// key transfer.
+inline IoFrame build_key_confirm(const uint8_t src[NODE_ID_SIZE], const uint8_t dst[NODE_ID_SIZE]) {
+  IoFrame f{};
+  init_frame(f, true, false, false, false);
+  set_dst(f, dst);
+  set_src(f, src);
+  set_cmd(f, CMD_KEY_CONFIRM, nullptr, 0);
+  return f;
+}
+
+/// The test hub with a TestablePairingEngine beside its own, built on the same hub state, so a test can script single
+/// phases through `pairing_engine_` while discover_and_pair_() runs the base class's engine. The engine gets a
+/// recent-sighting slot of its own, left at its default (seen_ms == 0) so it never seeds telemetry unless a test sets
+/// it.
+class PairingTestHub : public test::TestableHub {
+ public:
+  RecentOneWayPairingSighting recent_oneway_pairing_sighting_{};
+  test::TestablePairingEngine pairing_engine_{
+      &radio_,          node_id_,  system_key_,        &tuning_,
+      exchange_engine_, registry_, pairing_telemetry_, recent_oneway_pairing_sighting_};
+};
 
 /// The collaborators the pairing parts are built from, standing alone on a MockRadio: a real exchange
 /// engine, registry and telemetry, with no hub and no PairingEngine behind them.

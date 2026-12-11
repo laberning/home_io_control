@@ -9,6 +9,7 @@
 #include "log_capture.h"
 #include "management_test_fixture.h"
 #include "stubs/radio_test_common.h"
+#include "hub_rig.h"
 
 #include <gtest/gtest.h>
 
@@ -17,15 +18,9 @@ using namespace management_test;
 
 namespace {
 
-class StateHub : public TestableManagementComponent {
- public:
-  using IOHomeControlComponent::radio_state_dirty_;
-  using IOHomeControlComponent::send_and_receive_;
-};
-
 /// A hub with a device "ABC123" whose radio is attached the way setup() does, and a counter on the state callback.
 struct Rig {
-  StateHub hub;
+  test::TestableHub hub;
   MockRadio radio;
   size_t callbacks{0};
   size_t device_updates{0};

@@ -21,44 +21,14 @@ namespace management_test {
 
 using namespace esphome::home_io_control;
 
-class TestableManagementComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::oneway_transmitter_;
-  using IOHomeControlComponent::pair_declared_device_;
-  using IOHomeControlComponent::request_device_status_;
-  using IOHomeControlComponent::set_device_position_;
-  using IOHomeControlComponent::set_device_position_automatic_;
-  using IOHomeControlComponent::set_switch_state_;
-  using IOHomeControlComponent::busy_;
-  using IOHomeControlComponent::heater_controller_;
-  using IOHomeControlComponent::hub_events_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::key_extraction_;
-  using IOHomeControlComponent::last_pairing_end_ms_;
-  using IOHomeControlComponent::listen_for_key_extraction_peer_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::management_actions_;
-  using IOHomeControlComponent::op_queue_;
-  using IOHomeControlComponent::process_pending_operation_;
-  using IOHomeControlComponent::process_received_packet_;
-  using IOHomeControlComponent::transmit_frame_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::register_management_actions_;
-  using IOHomeControlComponent::registry_;
-  using IOHomeControlComponent::system_key_;
-  using IOHomeControlComponent::transfer_reader_;
-  using IOHomeControlComponent::tuning_;
-};
+/// The hub with its protected members opened (hub_rig.h); the management tests and the heater suites name it so.
+using TestableManagementComponent = test::TestableHub;
 
 inline void setup_component(TestableManagementComponent &component, MockRadio &radio) {
-  component.node_id_[0] = 0xC0;
-  component.node_id_[1] = 0xFF;
-  component.node_id_[2] = 0xEE;
+  static const uint8_t node_id[NODE_ID_SIZE] = {0xC0, 0xFF, 0xEE};
   static const uint8_t key[] = {0xD1, 0x74, 0x34, 0x93, 0xFA, 0x94, 0x38, 0x45,
                                 0xAC, 0x43, 0x50, 0xEE, 0xFF, 0x34, 0x29, 0x34};
-  std::memcpy(component.system_key_, key, AES_KEY_SIZE);
-  component.initialized_ = true;
-  component.radio_ = &radio;
+  test::start_hub(component, radio, node_id, key);
   // Small window so scan_paired_devices() tests don't spend thousands of no-op host-test
   // iterations waiting out the default 2000 ms discovery window: in host tests millis()
   // advances by exactly 1 per call.

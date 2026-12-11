@@ -26,8 +26,6 @@ namespace {
 constexpr uint8_t CONDITION_REGISTER = 0x49;
 constexpr uint8_t MINIMUM_REGISTER = 0x50;
 constexpr uint8_t MAXIMUM_REGISTER = 0x51;
-constexpr uint8_t ROOM_TEMPERATURE_REGISTER = 0x15;
-constexpr uint8_t WORKING_RATE_REGISTER = 0x26;
 
 /// A towel dryer whose boot reads are done, so a poll is its recurring registers and the asked ones.
 IoDevice *make_settled_towel_dryer(HeaterControllerFixture &fx) {
@@ -44,28 +42,8 @@ void declare_the_display(HeaterControllerFixture &fx) {
     fx.controller.enable_device_reading("ABC123", reading);
 }
 
-/// The answers of a towel dryer's five core registers, each different from the one before it.
-void queue_core_registers(HeaterControllerFixture &fx) {
-  queue_read_reply(fx, ROOM_TEMPERATURE_REGISTER, {0x1B, 0x08});
-  queue_read_reply(fx, 0x03, {0xC3, 0x00});
-  queue_read_reply(fx, DRYER_MODE, {0x01});
-  queue_read_reply(fx, DRYER_TIMED_RUN, {0x00});
-  queue_read_reply(fx, WORKING_RATE_REGISTER, {0x05});
-}
-
-std::ptrdiff_t reads_of(const HeaterControllerFixture &fx, uint8_t reg) {
-  const auto registers = sent_registers(fx);
-  return std::count(registers.begin(), registers.end(), reg);
-}
-
 /// What a reading shows, nullopt for no state: -1 degrees is a value, so the wire helpers' -1 is not used.
 std::optional<float> shown(const IoDevice &dev, DeviceReading reading) { return reading_value(dev, reading); }
-
-std::ptrdiff_t log_lines_saying(const test::LogCapture &log, const char *fragment) {
-  return std::count_if(log.lines().begin(), log.lines().end(), [fragment](const test::LogCapture::Line &line) {
-    return line.text.find(fragment) != std::string::npos;
-  });
-}
 
 }  // namespace
 

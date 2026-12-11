@@ -12,6 +12,7 @@
 #include "corpus_test_helpers.h"
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
+#include "hub_rig.h"
 
 using namespace esphome::home_io_control;
 using test::make_rx_packet;
@@ -25,12 +26,6 @@ using test::setup_rx_test_component;
 // device state (ADR 0022, ADR 0060).
 
 namespace {
-
-class EventTestableComponent : public RxTestableComponent {
- public:
-  using IOHomeControlComponent::execute_request_and_update_;
-  using IOHomeControlComponent::registry_;
-};
 
 IoFrame device_event_frame(const uint8_t src[3], const uint8_t dst[3], uint8_t cmd = CMD_SET_CONFIG1_RESP) {
   IoFrame f{};
@@ -48,7 +43,7 @@ const uint8_t EVENT_OTHER_ID[3] = {0x43, 0x44, 0xE3};
 }  // namespace
 
 TEST(HubStatus, DeviceEventFromARegisteredDeviceIsRecordedWithoutTransmitting) {
-  EventTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_rx_test_component(comp, radio);
   comp.set_diagnostic_probes_enabled(true);
@@ -75,7 +70,7 @@ TEST(HubStatus, DeviceEventFromARegisteredDeviceIsRecordedWithoutTransmitting) {
 }
 
 TEST(HubStatus, DeviceEventCounterMakesARepeatedReportANewValue) {
-  EventTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_rx_test_component(comp, radio);
   comp.set_diagnostic_probes_enabled(true);
@@ -90,7 +85,7 @@ TEST(HubStatus, DeviceEventCounterMakesARepeatedReportANewValue) {
 }
 
 TEST(HubStatus, DeviceEventToAnotherDestinationIsStillRecorded) {
-  EventTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_rx_test_component(comp, radio);
   comp.set_diagnostic_probes_enabled(true);
@@ -103,7 +98,7 @@ TEST(HubStatus, DeviceEventToAnotherDestinationIsStillRecorded) {
 }
 
 TEST(HubStatus, DeviceEventFromAnUnregisteredNodeIsNotRecorded) {
-  EventTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_rx_test_component(comp, radio);
   comp.set_diagnostic_probes_enabled(true);
@@ -117,7 +112,7 @@ TEST(HubStatus, DeviceEventFromAnUnregisteredNodeIsNotRecorded) {
 TEST(HubStatus, DeviceEventIsRecordedWithoutDiagnosticProbesToo) {
   // The subscription outlives the probe build: the frame is still counted and published (the sensor
   // only exists with probes on); only the log level differs.
-  EventTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_rx_test_component(comp, radio);
 
@@ -129,7 +124,7 @@ TEST(HubStatus, DeviceEventIsRecordedWithoutDiagnosticProbesToo) {
 TEST(HubStatus, UnhandledFrameFromARegisteredDeviceIsRecordedOnlyWithProbesOn) {
   const uint8_t unknown_cmd = 0x5C;  // a command nothing here handles
   {
-    EventTestableComponent comp;
+    test::TestableHub comp;
     MockRadio radio;
     setup_rx_test_component(comp, radio);
     comp.set_diagnostic_probes_enabled(true);
@@ -139,7 +134,7 @@ TEST(HubStatus, UnhandledFrameFromARegisteredDeviceIsRecordedOnlyWithProbesOn) {
     EXPECT_EQ(radio.get_send_count(), 0);
   }
   {
-    EventTestableComponent comp;
+    test::TestableHub comp;
     MockRadio radio;
     setup_rx_test_component(comp, radio);
     comp.process_received_packet_(make_rx_packet(device_event_frame(EVENT_DEVICE_ID, comp.node_id_, unknown_cmd)));
@@ -148,7 +143,7 @@ TEST(HubStatus, UnhandledFrameFromARegisteredDeviceIsRecordedOnlyWithProbesOn) {
 }
 
 TEST(HubStatus, DeviceEventInsideAPollExchangeIsRecordedAndThePollAskedAgain) {
-  EventTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_rx_test_component(comp, radio);
   IoDevice *dev = comp.get_device("054E17");
@@ -179,7 +174,7 @@ TEST(HubStatus, DeviceEventInsideAPollExchangeIsRecordedAndThePollAskedAgain) {
 TEST(HubStatus, SensorEventStatusUpdateIsRecordedNotDecodedAsAPosition) {
   // The authenticated path: update_device_status_() is what a 0x71 addressed to the hub reaches
   // after its challenge. A 10-byte sensor report used to be dropped as too short for a position.
-  EventTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_rx_test_component(comp, radio);
   comp.set_diagnostic_probes_enabled(true);
@@ -201,7 +196,7 @@ TEST(HubStatus, SensorEventStatusUpdateIsRecordedNotDecodedAsAPosition) {
 
 TEST(HubStatus, LongSensorEventStatusUpdateIsNeverReadAsAPosition) {
   // A report long enough for the position offsets must still not be decoded as one.
-  EventTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_rx_test_component(comp, radio);
   IoDevice *dev = comp.get_device("054E17");
@@ -225,7 +220,7 @@ TEST(HubStatus, LongSensorEventStatusUpdateIsNeverReadAsAPosition) {
 
 TEST(HubStatus, PositionStatusUpdateIsStillAppliedAndNotRecorded) {
   // Event EVENT_STATUS_CHANGE with 11 data bytes: the corpus shape of every position update.
-  EventTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_rx_test_component(comp, radio);
   comp.set_diagnostic_probes_enabled(true);
@@ -260,7 +255,7 @@ TEST(HubStatus, PositionStatusUpdateIsStillAppliedAndNotRecorded) {
 }
 
 TEST(HubStatus, OverheardSensorEventStatusUpdateIsRecordedWithoutTransmitting) {
-  EventTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_rx_test_component(comp, radio);
   comp.set_diagnostic_probes_enabled(true);
@@ -273,7 +268,7 @@ TEST(HubStatus, OverheardSensorEventStatusUpdateIsRecordedWithoutTransmitting) {
 }
 
 TEST(HubStatus, SensorEventStatusUpdateInsideAPollExchangeIsRecordedAndThePollAskedAgain) {
-  EventTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_rx_test_component(comp, radio);
   IoDevice *dev = comp.get_device("054E17");
@@ -301,7 +296,7 @@ TEST(HubStatus, SensorEventStatusUpdateInsideAPollExchangeIsRecordedAndThePollAs
 }
 
 TEST(HubStatus, DeviceEventInsideAPollExchangeTwiceCountsAsUnanswered) {
-  EventTestableComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
   setup_rx_test_component(comp, radio);
   comp.set_diagnostic_probes_enabled(true);

@@ -23,24 +23,7 @@ namespace {
 
 constexpr uint8_t DEVICE_CHALLENGE[HMAC_SIZE] = {0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF};
 
-class TestableComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::exchange_engine_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::pairing_telemetry_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::registry_;
-  using IOHomeControlComponent::system_key_;
-  using IOHomeControlComponent::tuning_;
-
-  RecentOneWayPairingSighting recent_oneway_pairing_sighting_{};
-  test::TestablePairingEngine pairing_engine_{
-      &radio_,          node_id_,  system_key_,        &tuning_,
-      exchange_engine_, registry_, pairing_telemetry_, recent_oneway_pairing_sighting_};
-};
-
-void setup(TestableComponent &comp, MockRadio &radio) {
+void setup(pairing_test::PairingTestHub &comp, MockRadio &radio) {
   comp.initialized_ = true;
   comp.radio_ = &radio;
   memcpy(comp.node_id_, test::OWN_ID, NODE_ID_SIZE);
@@ -48,7 +31,7 @@ void setup(TestableComponent &comp, MockRadio &radio) {
 }
 
 /// Declare the device the way a cover entity's YAML does.
-void declare_device(TestableComponent &comp) {
+void declare_device(pairing_test::PairingTestHub &comp) {
   DeviceConfig cfg{};
   cfg.type = DeviceType::ROLLER_SHUTTER;
   cfg.entity_class = DeviceCapabilityClass::COVER;
@@ -64,7 +47,7 @@ void queue_device_answers(MockRadio &radio, const uint8_t own[NODE_ID_SIZE]) {
 }  // namespace
 
 TEST(PairingDeclaredDevice, AnUndeclaredDeviceIsRefusedBeforeAnythingIsSent) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
 
@@ -73,7 +56,7 @@ TEST(PairingDeclaredDevice, AnUndeclaredDeviceIsRefusedBeforeAnythingIsSent) {
 }
 
 TEST(PairingDeclaredDevice, APairingRegisteredDeviceIsNotDeclaredAndIsRefused) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   IoDevice paired{};
@@ -86,7 +69,7 @@ TEST(PairingDeclaredDevice, APairingRegisteredDeviceIsNotDeclaredAndIsRefused) {
 }
 
 TEST(PairingDeclaredDevice, APullDirectionIsRefusedRatherThanSilentlyPushed) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   declare_device(comp);
@@ -97,7 +80,7 @@ TEST(PairingDeclaredDevice, APullDirectionIsRefusedRatherThanSilentlyPushed) {
 }
 
 TEST(PairingDeclaredDevice, TheKeyExchangeRunsDirectedWithNoDiscoveryBroadcast) {
-  TestableComponent comp;
+  pairing_test::PairingTestHub comp;
   MockRadio radio;
   setup(comp, radio);
   declare_device(comp);

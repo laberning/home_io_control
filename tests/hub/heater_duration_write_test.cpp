@@ -58,12 +58,6 @@ std::vector<uint8_t> payload_of(const HeaterControllerFixture &fx, size_t n, siz
   return sent_payload(fx.radio.get_sent_data().at(n), len);
 }
 
-std::ptrdiff_t log_lines_saying(const test::LogCapture &log, const char *fragment) {
-  return std::count_if(log.lines().begin(), log.lines().end(), [fragment](const test::LogCapture::Line &line) {
-    return line.text.find(fragment) != std::string::npos;
-  });
-}
-
 }  // namespace
 
 // === What a read keeps ===

@@ -27,9 +27,7 @@ using namespace management_test;
 
 namespace {
 
-struct RefusalHub : TestableManagementComponent {
-  using IOHomeControlComponent::process_pending_operation_;
-
+struct RefusalHub : test::TestableHub {
   /// Run the hub's queued work, as its loop does, until nothing is queued and no radio work runs.
   void let_finish() {
     for (int pass = 0; pass < 64 && (!this->op_queue_.empty() || this->radio_work_running()); ++pass)

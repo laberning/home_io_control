@@ -460,7 +460,7 @@ IoDevice *make_towel_dryer_with_run_timers(HeaterControllerFixture &fx) {
 }
 
 /// @return How often the sent frames read one register of the heater (the low byte of 0x01xx).
-std::ptrdiff_t reads_of(const std::vector<std::vector<uint8_t>> &sent, uint8_t reg) {
+std::ptrdiff_t reads_in_frames(const std::vector<std::vector<uint8_t>> &sent, uint8_t reg) {
   const auto read = registers_read(sent);
   return std::count(read.begin(), read.end(), reg);
 }
@@ -472,7 +472,7 @@ TEST(HeaterController, ADryerWithoutRunTimerSensorsNeverReadsRegisters0x3ATo0x3D
 
   EXPECT_TRUE(fx.controller.poll("ABC123"));
   for (const uint8_t reg : {0x3A, 0x3B, 0x3C, 0x3D})
-    EXPECT_EQ(reads_of(fx.radio.get_sent_data(), reg), 0) << static_cast<int>(reg);
+    EXPECT_EQ(reads_in_frames(fx.radio.get_sent_data(), reg), 0) << static_cast<int>(reg);
   EXPECT_EQ(test::read_state(*dev, DeviceRegister::BOOST_REMAINING), test::ReadState::NOT_ASKED);
 }
 
@@ -485,10 +485,10 @@ TEST(HeaterController, AnIdleDryerIsAskedForTheDurationsOnlyAndShowsNoTimeLeft) 
 
   EXPECT_TRUE(fx.controller.poll("ABC123"));
   const auto &sent = fx.radio.get_sent_data();
-  EXPECT_EQ(reads_of(sent, 0x3A), 0) << "no boost runs";
-  EXPECT_EQ(reads_of(sent, 0x3C), 0) << "no drying runs";
-  EXPECT_EQ(reads_of(sent, 0x3B), 1);
-  EXPECT_EQ(reads_of(sent, 0x3D), 1);
+  EXPECT_EQ(reads_in_frames(sent, 0x3A), 0) << "no boost runs";
+  EXPECT_EQ(reads_in_frames(sent, 0x3C), 0) << "no drying runs";
+  EXPECT_EQ(reads_in_frames(sent, 0x3B), 1);
+  EXPECT_EQ(reads_in_frames(sent, 0x3D), 1);
   EXPECT_FLOAT_EQ(test::number_read(*dev, DeviceRegister::BOOST_DURATION), 60.0F);
   EXPECT_FLOAT_EQ(test::number_read(*dev, DeviceRegister::DRYING_DURATION), 30.0F);
   EXPECT_FLOAT_EQ(remaining_minutes(*dev), 0.0F);
@@ -504,8 +504,8 @@ TEST(HeaterController, ADryerInABoostReadsTheBoostTimeLeftAndNotTheDryingOne) {
 
   EXPECT_TRUE(fx.controller.poll("ABC123"));
   const auto &sent = fx.radio.get_sent_data();
-  EXPECT_EQ(reads_of(sent, 0x3A), 1);
-  EXPECT_EQ(reads_of(sent, 0x3C), 0);
+  EXPECT_EQ(reads_in_frames(sent, 0x3A), 1);
+  EXPECT_EQ(reads_in_frames(sent, 0x3C), 0);
   EXPECT_FLOAT_EQ(remaining_minutes(*dev), 55.0F);
 }
 
@@ -519,8 +519,8 @@ TEST(HeaterController, ADryerInADryingRunReadsTheDryingTimeLeftAndNotTheBoostOne
 
   EXPECT_TRUE(fx.controller.poll("ABC123"));
   const auto &sent = fx.radio.get_sent_data();
-  EXPECT_EQ(reads_of(sent, 0x3A), 0);
-  EXPECT_EQ(reads_of(sent, 0x3C), 1);
+  EXPECT_EQ(reads_in_frames(sent, 0x3A), 0);
+  EXPECT_EQ(reads_in_frames(sent, 0x3C), 1);
   EXPECT_FLOAT_EQ(remaining_minutes(*dev), 28.0F);
 }
 
@@ -573,7 +573,7 @@ TEST(HeaterController, ARunTimerAnswerWithoutAValueMarksOnlyThatRegisterAbsent) 
   queue_towel_dryer_poll_in_state(fx, 1);
   EXPECT_TRUE(fx.controller.poll("ABC123"));
   const auto &sent = fx.radio.get_sent_data();
-  EXPECT_EQ(reads_of({sent.begin() + static_cast<std::ptrdiff_t>(sent_before), sent.end()}, 0x3A), 0)
+  EXPECT_EQ(reads_in_frames({sent.begin() + static_cast<std::ptrdiff_t>(sent_before), sent.end()}, 0x3A), 0)
       << "not asked again until the next boot";
 }
 

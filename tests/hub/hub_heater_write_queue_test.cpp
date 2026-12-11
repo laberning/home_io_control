@@ -8,6 +8,7 @@
 
 #include "management_test_fixture.h"
 #include "reading_store.h"
+#include "hub_rig.h"
 
 #include <gtest/gtest.h>
 
@@ -19,14 +20,9 @@ using namespace management_test;
 
 namespace {
 
-class QueueHub : public TestableManagementComponent {
- public:
-  using IOHomeControlComponent::process_pending_operation_;
-};
-
 /// A hub with a heater with a night light, "ABC123", on a MockRadio, collecting the heater write reports.
 struct Rig {
-  QueueHub hub;
+  test::TestableHub hub;
   MockRadio radio;
   std::vector<HeaterWriteReport> reports;
 
@@ -189,7 +185,7 @@ ScriptedFrame register_write(uint8_t reg, const Bytes &value) {
 /// A hub with a setpoint radiator "ABC123" that holds the heating mode and reports a temperature in force, on a
 /// MockRadio that answers the frames of a script one by one.
 struct RadiatorRig {
-  QueueHub hub;
+  test::TestableHub hub;
   MockRadio radio;
   std::vector<HeaterWriteReport> reports;
 
@@ -301,7 +297,7 @@ TEST(HubHeaterWriteOrder, ModeTargetModeAreThreeRequestsAndNothingIsReportedDrop
 }
 
 TEST(HubHeaterWriteOrder, AWaterHeaterModeTargetModeAndTargetAwayTargetAreNotReplaced) {
-  QueueHub hub;
+  test::TestableHub hub;
   MockRadio radio;
   setup_component(hub, radio);
   test::set_kind(*hub.get_device("ABC123"), DeviceType::DOMESTIC_HOT_WATER);

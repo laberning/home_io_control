@@ -20,6 +20,7 @@
 
 #include "exchange_fixture.h"
 #include "management_test_fixture.h"
+#include "hub_rig.h"
 
 #include <gtest/gtest.h>
 
@@ -36,11 +37,6 @@ using namespace esphome::home_io_control;
 using namespace management_test;
 
 namespace {
-
-class NestingHub : public TestableManagementComponent {
- public:
-  using IOHomeControlComponent::send_and_receive_;
-};
 
 /// Entities whose protected control hooks the test calls.
 struct TestableCover : IOHomeCover {
@@ -73,12 +69,12 @@ struct EntityKind {
   const char *name;
   const char *platform;  ///< The header of the entity's platform (EveryEntityPlatformIsInTheLoopOrNamedWithItsReason).
   /// Builds the entity on `hub` for the device `id` and returns the call that sets it.
-  std::function<std::function<void()>(NestingHub &hub, const std::string &id)> build;
+  std::function<std::function<void()>(test::TestableHub &hub, const std::string &id)> build;
   /// True when the entity hands its command to the hub's queue, which must hold it afterwards.
   bool queues;
 };
 
-template<typename E> std::shared_ptr<E> bind(NestingHub &hub, const std::string &id, DeviceType type) {
+template<typename E> std::shared_ptr<E> bind(test::TestableHub &hub, const std::string &id, DeviceType type) {
   auto entity = std::make_shared<E>();
   entity->set_parent(&hub);
   entity->set_device_id(id);
@@ -88,7 +84,7 @@ template<typename E> std::shared_ptr<E> bind(NestingHub &hub, const std::string 
 }
 
 /// A companion of a heater: bound to a heater that exists already.
-template<typename E> std::shared_ptr<E> bind_companion(NestingHub &hub, const std::string &id) {
+template<typename E> std::shared_ptr<E> bind_companion(test::TestableHub &hub, const std::string &id) {
   auto entity = std::make_shared<E>();
   entity->set_parent(&hub);
   entity->set_device_id(id);
@@ -98,7 +94,7 @@ template<typename E> std::shared_ptr<E> bind_companion(NestingHub &hub, const st
 const std::vector<EntityKind> &entity_kinds() {
   static const std::vector<EntityKind> kinds = {
       {"cover", "platform_cover.h",
-       [](NestingHub &hub, const std::string &id) {
+       [](test::TestableHub &hub, const std::string &id) {
          auto cover = bind<TestableCover>(hub, id, DeviceType::ROLLER_SHUTTER);
          return [cover] {
            esphome::cover::CoverCall call(cover.get());
@@ -108,7 +104,7 @@ const std::vector<EntityKind> &entity_kinds() {
        },
        true},
       {"light", "platform_light.h",
-       [](NestingHub &hub, const std::string &id) {
+       [](test::TestableHub &hub, const std::string &id) {
          auto light = bind<IOHomeLight>(hub, id, DeviceType::LIGHT);
          auto state = std::make_shared<esphome::light::LightState>();
          light->setup_state(state.get());
@@ -120,13 +116,13 @@ const std::vector<EntityKind> &entity_kinds() {
        },
        true},
       {"switch", "platform_switch.h",
-       [](NestingHub &hub, const std::string &id) {
+       [](test::TestableHub &hub, const std::string &id) {
          auto sw = bind<TestableSwitch>(hub, id, DeviceType::ON_OFF_SWITCH);
          return [sw] { sw->write_state(true); };
        },
        true},
       {"lock", "platform_lock.h",
-       [](NestingHub &hub, const std::string &id) {
+       [](test::TestableHub &hub, const std::string &id) {
          auto lock = bind<TestableLock>(hub, id, DeviceType::LOCK);
          return [lock] {
            esphome::lock::LockCall call(lock.get());
@@ -136,7 +132,7 @@ const std::vector<EntityKind> &entity_kinds() {
        },
        true},
       {"fan", "platform_fan.h",
-       [](NestingHub &hub, const std::string &id) {
+       [](test::TestableHub &hub, const std::string &id) {
          auto fan = bind<IOHomeFan>(hub, id, DeviceType::EXTERIOR_HEATING);
          return [fan] {
            auto call = fan->make_call();
@@ -146,7 +142,7 @@ const std::vector<EntityKind> &entity_kinds() {
        },
        true},
       {"climate", "platform_climate.h",
-       [](NestingHub &hub, const std::string &id) {
+       [](test::TestableHub &hub, const std::string &id) {
          auto climate = std::make_shared<IOHomeClimate>();
          climate->set_parent(&hub);
          climate->set_device_id(id);
@@ -162,7 +158,7 @@ const std::vector<EntityKind> &entity_kinds() {
        },
        true},
       {"water heater", "platform_water_heater.h",
-       [](NestingHub &hub, const std::string &id) {
+       [](test::TestableHub &hub, const std::string &id) {
          auto heater = bind<IOHomeWaterHeater>(hub, id, DeviceType::DOMESTIC_HOT_WATER);
          return [heater] {
            auto call = heater->make_call();
@@ -174,7 +170,7 @@ const std::vector<EntityKind> &entity_kinds() {
        },
        true},
       {"heater setting switch", "platform_climate_controls.h",
-       [](NestingHub &hub, const std::string &id) {
+       [](test::TestableHub &hub, const std::string &id) {
          auto heater = bind<IOHomeClimate>(hub, id, DeviceType::ELECTRICAL_HEATER);
          auto sw = bind_companion<TestableSettingSwitch>(hub, id);
          sw->set_reading(DeviceReading::OPEN_WINDOW_DETECTION);
@@ -182,7 +178,7 @@ const std::vector<EntityKind> &entity_kinds() {
        },
        true},
       {"heater setting number", "platform_climate_controls.h",
-       [](NestingHub &hub, const std::string &id) {
+       [](test::TestableHub &hub, const std::string &id) {
          auto heater = bind<IOHomeClimate>(hub, id, DeviceType::ELECTRICAL_HEATER);
          auto number = bind_companion<TestableSettingNumber>(hub, id);
          number->set_reading(DeviceReading::WEATHER_MAX_TEMPERATURE);
@@ -190,7 +186,7 @@ const std::vector<EntityKind> &entity_kinds() {
        },
        true},
       {"heater setting select", "platform_climate_controls.h",
-       [](NestingHub &hub, const std::string &id) {
+       [](test::TestableHub &hub, const std::string &id) {
          auto heater = bind<IOHomeClimate>(hub, id, DeviceType::ELECTRICAL_HEATER);
          auto select = bind_companion<TestableSettingSelect>(hub, id);
          select->set_reading(DeviceReading::WEATHER_CONDITION);
@@ -198,7 +194,7 @@ const std::vector<EntityKind> &entity_kinds() {
        },
        true},
       {"heater night light", "platform_climate_controls.h",
-       [](NestingHub &hub, const std::string &id) {
+       [](test::TestableHub &hub, const std::string &id) {
          auto heater = bind<IOHomeClimate>(hub, id, DeviceType::ELECTRICAL_HEATER);
          auto light = bind_companion<IOHomeHeaterNightLight>(hub, id);
          auto state = std::make_shared<esphome::light::LightState>();
@@ -214,14 +210,14 @@ const std::vector<EntityKind> &entity_kinds() {
        },
        true},
       {"water heater boost switch", "platform_water_heater.h",
-       [](NestingHub &hub, const std::string &id) {
+       [](test::TestableHub &hub, const std::string &id) {
          auto heater = bind<IOHomeWaterHeater>(hub, id, DeviceType::DOMESTIC_HOT_WATER);
          auto sw = bind_companion<TestableBoostSwitch>(hub, id);
          return [heater, sw] { sw->write_state(true); };
        },
        true},
       {"cover command button", "platform_cover_controls.h",
-       [](NestingHub &hub, const std::string &id) {
+       [](test::TestableHub &hub, const std::string &id) {
          auto cover = bind<TestableCover>(hub, id, DeviceType::ROLLER_SHUTTER);
          auto button = bind_companion<IOHomeCoverCommandButton>(hub, id);
          button->set_command(CoverCommand::FAVORITE);
@@ -229,7 +225,7 @@ const std::vector<EntityKind> &entity_kinds() {
        },
        true},
       {"one-way cover", "platform_oneway_entities.h",
-       [](NestingHub &hub, const std::string &) {
+       [](test::TestableHub &hub, const std::string &) {
          OneWayControllerIdentity identity{};
          identity.id = "remote";
          const uint8_t node[NODE_ID_SIZE] = {0xA0, 0x00, 0x02};
@@ -279,7 +275,7 @@ class RadioWorkNotNested : public ::testing::TestWithParam<Inside> {};
 TEST_P(RadioWorkNotNested, EveryKindOfDeviceEntitySetFromInsideAnExchangeSendsNoFrameInside) {
   for (const EntityKind &kind : entity_kinds()) {
     SCOPED_TRACE(kind.name);
-    NestingHub hub;
+    test::TestableHub hub;
     MockRadio radio;
     setup_component(hub, radio);
     make_climate_device(hub);  // "ABC123": the device the outer radio work talks to

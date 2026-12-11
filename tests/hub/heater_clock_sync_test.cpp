@@ -89,15 +89,6 @@ size_t lines_saying(const test::LogCapture &log, char level, const char *fragmen
       }));
 }
 
-/// The replies of a towel dryer's five core registers, each different from the one before it.
-void queue_core_registers(HeaterControllerFixture &fx) {
-  queue_read_reply(fx, 0x15, {0x1B, 0x08});
-  queue_read_reply(fx, COMFORT_REGISTER, {0xC3, 0x00});
-  queue_read_reply(fx, DRYER_MODE, {0x01});
-  queue_read_reply(fx, DRYER_TIMED_RUN, {0x00});
-  queue_read_reply(fx, 0x26, {0x05});
-}
-
 const std::vector<uint8_t> CORE_REGISTERS = {0x15, COMFORT_REGISTER, DRYER_MODE, DRYER_TIMED_RUN, 0x26};
 
 /// A towel dryer whose boot reads are done, so a poll is its recurring registers.

@@ -12,6 +12,7 @@
 #include "heater_controller_helpers.h"
 #include "test_helpers.h"
 #include "stubs/radio_test_common.h"
+#include "hub_rig.h"
 
 #include <algorithm>
 #include <cstring>
@@ -31,20 +32,6 @@ constexpr const char *UNLINKED_DEVICE = "ABC125";
 constexpr const char *HEATER_DEVICE = "ABC126";  ///< A register-protocol radiator, written by its climate entity.
 constexpr uint8_t HEATER_NODE_ID[3] = {0xAB, 0xC1, 0x26};
 constexpr uint32_t CATCHUP_MS = 30000;
-
-class TestableCatchupComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::heater_controller_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::op_queue_;
-  using IOHomeControlComponent::poll_policy_;
-  using IOHomeControlComponent::process_pending_operation_;
-  using IOHomeControlComponent::process_received_packet_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::system_key_;
-  using IOHomeControlComponent::tuning_;
-};
 
 /// A reply from the heater with command @p cmd and @p payload.
 template<size_t N> IoFrame heater_reply(const uint8_t *hub_node_id, uint8_t cmd, const uint8_t (&payload)[N]) {
@@ -138,7 +125,7 @@ class RemoteActivityCatchupHub : public ::testing::Test {
     esphome::test_scheduler::run_until(esphome::millis());
   }
 
-  TestableCatchupComponent comp;
+  test::TestableHub comp;
   MockRadio radio;
 };
 

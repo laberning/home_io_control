@@ -18,34 +18,8 @@ namespace hub_operations_test {
 
 using namespace esphome::home_io_control;
 
-class TestableComponent : public IOHomeControlComponent {
- public:
-  using IOHomeControlComponent::request_device_name_;
-  using IOHomeControlComponent::request_device_status_;
-  using IOHomeControlComponent::set_device_position_;
-  using IOHomeControlComponent::set_device_tilt_;
-  using IOHomeControlComponent::set_favorite_position_;
-  using IOHomeControlComponent::clear_favorite_position_;
-  using IOHomeControlComponent::set_lock_state_;
-  using IOHomeControlComponent::set_fan_position_;
-  using IOHomeControlComponent::begin_status_poll_tracking_;
-  using IOHomeControlComponent::act_on_foreign_frame_;
-  using IOHomeControlComponent::update_device_status_;
-  using IOHomeControlComponent::execute_device_command_;
-  using IOHomeControlComponent::send_and_receive_;
-  using IOHomeControlComponent::process_pending_operation_;
-  using IOHomeControlComponent::initialized_;
-  using IOHomeControlComponent::exchange_engine_;
-  using IOHomeControlComponent::heater_controller_;
-  using IOHomeControlComponent::radio_;
-  using IOHomeControlComponent::node_id_;
-  using IOHomeControlComponent::system_key_;
-  using IOHomeControlComponent::op_queue_;
-  using IOHomeControlComponent::busy_;
-  using IOHomeControlComponent::poll_policy_;
-  using IOHomeControlComponent::schedule_status_poll_;
-  using IOHomeControlComponent::tuning_;
-};
+/// The hub with its protected members opened (hub_rig.h).
+using TestableComponent = test::TestableHub;
 
 inline IoFrame build_error_response(const uint8_t dst[3], uint8_t result) {
   IoFrame f{};
@@ -71,14 +45,10 @@ inline IoFrame build_challenge_request(const uint8_t src[3], const uint8_t dst[3
 // Setup a component with one registered cover device
 /// Initialise the component and register "ABC123" from `config`, as an entity's setup() would.
 inline void setup_declared_component(TestableComponent &comp, MockRadio &radio, const DeviceConfig &config) {
-  comp.node_id_[0] = 0xC0;
-  comp.node_id_[1] = 0xFF;
-  comp.node_id_[2] = 0xEE;
+  static const uint8_t node_id[NODE_ID_SIZE] = {0xC0, 0xFF, 0xEE};
   static const uint8_t key[] = {0xD1, 0x74, 0x34, 0x93, 0xFA, 0x94, 0x38, 0x45,
                                 0xAC, 0x43, 0x50, 0xEE, 0xFF, 0x34, 0x29, 0x34};
-  std::memcpy(comp.system_key_, key, AES_KEY_SIZE);
-  comp.initialized_ = true;
-  comp.radio_ = &radio;
+  test::start_hub(comp, radio, node_id, key);
   comp.add_device("ABC123", config);
 }
 
@@ -183,14 +153,10 @@ inline size_t planned_settling_attempts(TestableComponent &comp) {
 // same path the codegen'd entity binding uses, exercised here without the entity mixin (that side
 // is covered in platform_cover_test.cpp).
 inline void setup_low_power_cover(TestableComponent &comp, MockRadio &radio, bool low_power) {
-  comp.node_id_[0] = 0xC0;
-  comp.node_id_[1] = 0xFF;
-  comp.node_id_[2] = 0xEE;
+  static const uint8_t node_id[NODE_ID_SIZE] = {0xC0, 0xFF, 0xEE};
   static const uint8_t key[] = {0xD1, 0x74, 0x34, 0x93, 0xFA, 0x94, 0x38, 0x45,
                                 0xAC, 0x43, 0x50, 0xEE, 0xFF, 0x34, 0x29, 0x34};
-  std::memcpy(comp.system_key_, key, AES_KEY_SIZE);
-  comp.initialized_ = true;
-  comp.radio_ = &radio;
+  test::start_hub(comp, radio, node_id, key);
   DeviceConfig cfg;
   cfg.type = DeviceType::ROLLER_SHUTTER;
   cfg.low_power = low_power;
