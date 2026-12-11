@@ -86,7 +86,8 @@ Someone running the board says it works. It has not been tested here.
 | Heltec WiFi LoRa32 V4.2 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`, `fem: gc1109` and the FEM pins. Starter: [heltec-v4-2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-2.yaml) | 1W only: a VELUX FSC solar pleated blind (issue #74) |
 | Heemol LoRa V3 (a Heltec V3 clone, ESP32-S3) | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`. Same pins as the Heltec V3 | Two Sauter Alutu towel dryers, two-way (issue #262); a Somfy RS100 IO roller shutter, two-way (issue #274). See the notes below |
 | Heltec Wireless Paper V1.2 | SX1262 | Not reported | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V` | 1W only: two VELUX roof windows (issue #249) |
-| LilyGO T-ETH-Elite (ESP32-S3) + LoRa shield SX1276 | SX1276 | `clk_pin: 10`, `mosi_pin: 11`, `miso_pin: 9` | `cs_pin: 40`, `rst_pin: 46`, `dio0_pin: 8` | See the notes below | Key extraction from a VELUX KLF 200 (issue #195) |
+| LilyGO T-ETH-Elite (ESP32-S3) + LoRa shield SX1276 | SX1276 | `interface: spi2`, `clk_pin: 10`, `mosi_pin: 11`, `miso_pin: 9` | `cs_pin: 40`, `rst_pin: 46`, `dio0_pin: 8` | See the notes below | Key extraction from a VELUX KLF 200 (issue #195) |
+| LilyGO T-ETH-Elite (ESP32-S3) + LoRa shield SX1262 | SX1262 | `interface: spi3`, `clk_pin: 10`, `mosi_pin: 11`, `miso_pin: 9` | `cs_pin: 40`, `rst_pin: 46`, `dio1_pin: 8`, `busy_pin: 16` | `tcxo_voltage: 1_8V`; no `fem:` and no RF-switch setting, since the radio's DIO2 drives the RF switch. See the notes below | Two Atlantic/Thermor pilot-wire interfaces, two-way ([pull request #302](https://github.com/laberning/home_io_control/pull/302)) |
 | LilyGO LoRa32 V1.3 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 14`, `dio0_pin: 26` | | |
 | LilyGO T3 V1.6.1 (TTGO LoRa32 V2.1) SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 23`, `dio0_pin: 26` | Same pins as the Heltec V2 except `rst_pin: 23` | Four users: VELUX SSL shutters, VELUX roof windows (issue #225), Thermor radiators (issue #228), a Somfy horizontal awning two-way with a Situo 1 io Pure II (issues #289, #291) |
 | LilyGO T-Beam v1.2 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 23`, `dio0_pin: 26` | Same pins as the T3 V1.6.1. See the notes below | Five mains Somfy RS100 IO roller shutters, two-way ([pull request #258](https://github.com/laberning/home_io_control/pull/258)) |
@@ -108,11 +109,15 @@ yet. Notes on single boards:
 - **Heltec Wireless Paper V1.2:** an ESP32-S3 with an e-paper display. The display driver is the
   reporter's own and not part of this project.
 - **LilyGO T-ETH-Elite:** an Ethernet board, with a W5500 on its own SPI bus that ESPHome's
-  `ethernet:` block configures. The SD card slot shares the radio's SPI bus with chip select
-  GPIO12: drive it high with a `gpio` output so the card stays off the bus. GPIO46 is a strapping
-  pin, so `rst_pin` needs `ignore_strapping_warning: true`. On one board with the SX1276 shield
-  about 30 % of the status reads of a Somfy screen motor lost the device's closing reply; after a
-  change to an 868 MHz dipole whip antenna it ran two weeks without a loss
+  `ethernet:` block configures. The W5500 and the radio each need their own SPI peripheral, so
+  give the radio's `spi:` block and the `ethernet:` block different `interface:` values, one
+  `spi2` and the other `spi3`. Both ways round work: the SX1276 setup runs the radio on `spi2`
+  ([issue #195](https://github.com/laberning/home_io_control/issues/195)), the SX1262 setup on
+  `spi3`. The SD card slot shares the radio's SPI bus with chip select GPIO12: drive it high with
+  a `gpio` output so the card stays off the bus. GPIO46 is a strapping pin, so `rst_pin` needs
+  `ignore_strapping_warning: true`. These hold for both LoRa shields. On one board with the SX1276
+  shield about 30 % of the status reads of a Somfy screen motor lost the device's closing reply;
+  after a change to an 868 MHz dipole whip antenna it ran two weeks without a loss
   ([issue #245](https://github.com/laberning/home_io_control/issues/245)).
 - **LilyGO T3 V1.6.1:** its OLED sits on I2C SDA 21 / SCL 22 with no reset pin according to
   LilyGO's pinout, so the Heltec V2 starter's display section (SDA 4 / SCL 15 / reset 16) leaves it dark.

@@ -112,6 +112,9 @@ T-ETH-Elite with the SX1262 driver at the default RX bandwidth of `117.3` kHz, w
 Atlantic pilot-wire interfaces (reference 602 251) declared with `io_model: pilot_wire_interface`
 and `low_power: true`:
 
+- [The hub setting Comfort on one interface, answered with a challenge and a closing reply](https://github.com/laberning/home_io_control/blob/main/tests/corpus/captures/exchange/thermor_pilot_wire_interface_exchange_comfort_challenge.yaml):
+  the order, the interface's challenge (`0x3C`), the hub's answer and the interface's 23-byte
+  closing reply (`0x04`), received at the first try.
 - Without the idle-bit skipping, 17 of 26 level commands failed and the other 9 ended
   without a closing reply. The hub logged the lost frames as unreadable (`Unparsable … 40 bytes`,
   `did not parse as a frame`). Each one had a valid CRC once its pauses were skipped. Changing

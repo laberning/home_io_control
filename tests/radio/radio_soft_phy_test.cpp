@@ -3,6 +3,7 @@
 #include "support/uart_idle_bits.h"
 
 #include <gtest/gtest.h>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -28,12 +29,23 @@ void extract_bits(const uint8_t *buf, uint16_t bit_offset, uint8_t *out, uint8_t
   }
 }
 
-// A 15-byte challenge (0x3C) and a 23-byte closing reply (0x04) between made-up addresses: the two
-// frames a pilot-wire interface answers an order with.
-const std::vector<uint8_t> kChallenge = {0x0E, 0x00, 0xC0, 0xFF, 0xEE, 0xAA, 0xBB, 0xCC,
-                                         0x3C, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06};
-const std::vector<uint8_t> kClosingReply = {0x96, 0x00, 0xC0, 0xFF, 0xEE, 0xAA, 0xBB, 0xCC, 0x04, 0x05, 0x00, 0xFC,
-                                            0x02, 0x00, 0x00, 0x00, 0x00, 0xC0, 0xFF, 0xEE, 0x01, 0x00, 0x00};
+// The two frames a pilot-wire interface answers an order with, as received from an Atlantic interface
+// (ref. 602 251) set to Comfort: the 15-byte challenge (0x3C) and the 23-byte closing reply (0x04) of
+// tests/corpus/captures/exchange/thermor_pilot_wire_interface_exchange_comfort_challenge.yaml, with the
+// capture's remapped node IDs.
+const std::vector<uint8_t> kChallenge = {0x0E, 0x00, 0xC0, 0xFF, 0xEE, 0xB1, 0xC2, 0xD3,
+                                         0x3C, 0xAA, 0xEC, 0x2F, 0x34, 0x51, 0x77};
+const std::vector<uint8_t> kClosingReply = {0x96, 0x00, 0xC0, 0xFF, 0xEE, 0xB1, 0xC2, 0xD3, 0x04, 0x05, 0x00, 0xFC,
+                                            0x05, 0xC8, 0x00, 0x00, 0x00, 0xC0, 0xFF, 0xEE, 0x01, 0x00, 0x00};
+
+// Where the interface paused in that exchange: one bit time before each listed cell (cells counted
+// from 0 at the frame's first byte, CRC included).
+const std::vector<size_t> kChallengePauses = {5, 13};
+const std::vector<size_t> kClosingReplyPauses = {5};
+// A closing reply of a sibling exchange in the same session paused before cells 5, 13 and 24, the
+// last one between the two CRC bytes. Its bytes are not in the corpus, so the pattern is applied to
+// kClosingReply.
+const std::vector<size_t> kSiblingClosingReplyPauses = {5, 13, 24};
 
 // Two bytes UART-packed with no pause, for the decoder tests that place one themselves.
 std::vector<uint8_t> two_cells() {
@@ -148,19 +160,42 @@ TEST(UartIdleBits, AChallengeWithAPauseAfterAnyCellIsRecovered) {
   }
 }
 
-// The closing reply as the interface sent it: pauses after the destination address, inside the data
-// and between the two CRC bytes.
-TEST(UartIdleBits, AClosingReplyWithSeveralPausesIsRecovered) {
+// `frame` UART-packed with `idle` idle bits before each cell in `pauses` (ascending).
+static std::vector<uint8_t> with_pauses(const std::vector<uint8_t> &frame, const std::vector<size_t> &pauses,
+                                        unsigned idle) {
+  std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(frame);
   // From the last pause to the first: each insertion moves every later cell.
-  std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(kClosingReply);
-  raw = test::with_idle_bits(raw, 24, 1);
-  raw = test::with_idle_bits(raw, 13, 2);
-  raw = test::with_idle_bits(raw, 5, 1);
+  for (auto it = pauses.rbegin(); it != pauses.rend(); ++it)
+    raw = test::with_idle_bits(raw, *it, idle);
+  return raw;
+}
 
+// `frame` is recovered whole from a stream with a pause of `idle` bits before each cell in `pauses`.
+static void expect_recovered_with_pauses(const std::vector<uint8_t> &frame, const std::vector<size_t> &pauses,
+                                         unsigned idle) {
+  const std::vector<uint8_t> raw = with_pauses(frame, pauses, idle);
   const UartProbeResult probe = find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()));
-  ASSERT_TRUE(probe.valid);
-  ASSERT_EQ(probe.frame_len, kClosingReply.size());
-  EXPECT_EQ(memcmp(probe.decoded + probe.frame_start, kClosingReply.data(), kClosingReply.size()), 0);
+  ASSERT_TRUE(probe.valid) << idle << " idle bit(s) per pause";
+  EXPECT_EQ(probe.bit_offset, 0) << idle << " idle bit(s) per pause";
+  ASSERT_EQ(probe.frame_len, frame.size()) << idle << " idle bit(s) per pause";
+  EXPECT_EQ(memcmp(probe.decoded + probe.frame_start, frame.data(), frame.size()), 0)
+      << idle << " idle bit(s) per pause";
+}
+
+// The exchange's frames with the pauses the interface made in them, and with every pause stretched up
+// to the limit.
+TEST(UartIdleBits, TheObservedPausesAreSkipped) {
+  for (unsigned idle = 1; idle <= UART_MAX_IDLE_BITS; idle++) {
+    expect_recovered_with_pauses(kChallenge, kChallengePauses, idle);
+    expect_recovered_with_pauses(kClosingReply, kClosingReplyPauses, idle);
+  }
+}
+
+// Several pauses in one frame: after the destination address, inside the data and between the two CRC
+// bytes.
+TEST(UartIdleBits, AClosingReplyWithSeveralPausesIsRecovered) {
+  for (unsigned idle = 1; idle <= UART_MAX_IDLE_BITS; idle++)
+    expect_recovered_with_pauses(kClosingReply, kSiblingClosingReplyPauses, idle);
 }
 
 // A pause longer than UART_MAX_IDLE_BITS ends the decode where it starts, and no frame is found in
