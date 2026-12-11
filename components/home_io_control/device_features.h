@@ -154,6 +154,15 @@ enum class DeviceFeature : uint8_t {
   /// \todo Experimental: read on one Atlantic Alfea Duo Extensa A.I. (issue #244) between 11.4 and 14.7 degrees;
   ///       a value below zero has not been seen yet.
   HEAT_PUMP_OUTDOOR_TEMPERATURE,
+  /// An Atlantic heat pump that heats a second zone and keeps that zone's room temperature and heating target in
+  /// entries of its data object (TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, offsets 0x018B and 0x00F2: the second entries of
+  /// the per-zone tables that hold the first zone's at 0x018A and 0x00F1). Gates the `sensor:` entry's
+  /// `zone_2_temperature:` and `zone_2_heating_target:` keys. A boiler does not carry it: nothing is known about a
+  /// boiler's second zone.
+  /// \todo Experimental: read once by the reporter on one Atlantic Alfea Duo Extensa A.I. with two zones (issue #244),
+  ///       `80 00 D5` at 0x018B and `80 00 C8` at 0x00F2; confirm by a read through the hub on a heat pump with two
+  ///       zones, checked against the second zone's room thermostat.
+  HEAT_PUMP_SECOND_ZONE,
   /// An Atlantic appliance (heat pump or boiler) that keeps the temperature of its first zone, that zone's heating
   /// target and its hot-water target in entries of its data object, read through the appliance's own recipe
   /// (TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, TRANSFER_RECIPE_ATLANTIC_BOILER; offsets 0x018A, 0x00F1 and 0x0104). Gates

@@ -11,7 +11,8 @@ them. A key whose value has not been confirmed on hardware is marked experimenta
 offer reading keys so far: the Atlantic heat pump (`io_device_type: heat_pump`, `io_subtype: 1`),
 with `heating_energy:` and `hot_water_energy:`, its energy counters in kWh, and
 `zone_temperature:`, `heating_target:` and `hot_water_target:`, the first zone's temperature and
-target and the hot-water target in degrees, and, experimentally, `outdoor_temperature:`
+target and the hot-water target in degrees, and, experimentally, `outdoor_temperature:`,
+`zone_2_temperature:` and `zone_2_heating_target:` (the second zone's temperature and target)
 ([Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md)); and the
 Atlantic boiler (`io_subtype: 2`), with the same three keys and `comfort_target:` and
 `eco_target:`, its temperatures in degrees, `gas_total_energy:`,

@@ -29,6 +29,8 @@ TEST(DeviceTransferTables, AtlanticHeatPumpRecipeOpensThePrepareObjectThenTheDat
   EXPECT_EQ(recipe.max_bytes, TRANSFER_BLOCK_SIZE);
   EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x0023)) << "heating energy";
   EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x0025)) << "hot-water energy";
+  EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x00F2)) << "second zone target";
+  EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x018B)) << "second zone temperature";
   EXPECT_TRUE(std::ranges::is_sorted(recipe.offsets));
   EXPECT_EQ(std::ranges::adjacent_find(recipe.offsets), recipe.offsets.end()) << "no offset twice";
 }

@@ -467,6 +467,7 @@ FEATURES = (
     "NO_STATUS_READ",
     "HEAT_PUMP_ENERGY",
     "HEAT_PUMP_OUTDOOR_TEMPERATURE",
+    "HEAT_PUMP_SECOND_ZONE",
     "ATLANTIC_TEMPERATURES",
     "BOILER_TEMPERATURES",
     "BOILER_ENERGY",
@@ -606,6 +607,8 @@ DEVICE_READINGS = {
     "BOILER_HOT_WATER": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water", "entity": "switch", "update_interval_ms": 3600000},
     "BOILER_HOT_WATER_BOOST": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water_boost", "entity": "switch", "update_interval_ms": 600000},
     "BOILER_HEATING": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "heating", "entity": "switch", "update_interval_ms": 600000},
+    "HEAT_PUMP_ZONE_2_TEMPERATURE": {"feature": "HEAT_PUMP_SECOND_ZONE", "source": "data_object", "platform": "sensor", "registers": (), "key": "zone_2_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000},
+    "HEAT_PUMP_ZONE_2_HEATING_TARGET": {"feature": "HEAT_PUMP_SECOND_ZONE", "source": "data_object", "platform": "sensor", "registers": (), "key": "zone_2_heating_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000},
 }
 
 # What to declare when a key of DEVICE_READINGS is used on a kind without its capability, by capability.
@@ -623,6 +626,7 @@ READING_FEATURE_HINTS = {
     "REPORTS_HEATING_LEVEL": "an electrical heater: set io_device_type: electrical_heater and either io_subtype: 0 without io_model (a plain heater) or io_subtype: 1 with io_model: towel_dryer",
     "HEAT_PUMP_ENERGY": "an Atlantic heat pump: set io_device_type: heat_pump and io_subtype: 1",
     "HEAT_PUMP_OUTDOOR_TEMPERATURE": "an Atlantic heat pump: set io_device_type: heat_pump and io_subtype: 1",
+    "HEAT_PUMP_SECOND_ZONE": "an Atlantic heat pump: set io_device_type: heat_pump and io_subtype: 1",
     "ATLANTIC_TEMPERATURES": "an Atlantic heat pump or boiler: set io_device_type: heat_pump and io_subtype: 1 or 2",
     "BOILER_TEMPERATURES": "an Atlantic boiler: set io_device_type: heat_pump and io_subtype: 2",
     "BOILER_ENERGY": "an Atlantic boiler: set io_device_type: heat_pump and io_subtype: 2",
@@ -691,7 +695,7 @@ DEVICE_FEATURES = {
     "electrical_heater/1/towel_dryer": frozenset({"CENTRAL_HEATING_MODE", "ENERGY_METER", "RUN_TIMERS", "REPORTS_HEATING_LEVEL", "ROOM_OCCUPANCY", "ROOM_SENSORS", "WEATHER_DISPLAY", "HEATER_CLOCK"}),
     "electrical_heater/1/heater_with_light": frozenset({"WINDOW_COMPANIONS", "NIGHT_LIGHT", "OCCUPANCY", "ENERGY_METER", "HEATER_CLOCK"}),
     "electrical_heater/0/pilot_wire_interface": frozenset({"NO_STATUS_READ"}),
-    "heat_pump/1": frozenset({"HEAT_PUMP_ENERGY", "HEAT_PUMP_OUTDOOR_TEMPERATURE", "ATLANTIC_TEMPERATURES", "NO_STATUS_READ"}),
+    "heat_pump/1": frozenset({"HEAT_PUMP_ENERGY", "HEAT_PUMP_OUTDOOR_TEMPERATURE", "HEAT_PUMP_SECOND_ZONE", "ATLANTIC_TEMPERATURES", "NO_STATUS_READ"}),
     "heat_pump/2": frozenset({"ATLANTIC_TEMPERATURES", "BOILER_TEMPERATURES", "BOILER_ENERGY", "NO_STATUS_READ"}),
 }
 

@@ -358,6 +358,10 @@ sensor:
       name: "Test Heat Pump Zone Temperature"
     heating_target:
       name: "Test Heat Pump Heating Target"
+    zone_2_temperature:
+      name: "Test Heat Pump Zone 2 Temperature"
+    zone_2_heating_target:
+      name: "Test Heat Pump Zone 2 Heating Target"
     hot_water_target:
       name: "Test Heat Pump Hot Water Target"
   # An Atlantic boiler with every entity that shows or writes one of its entries (ADR 0152).

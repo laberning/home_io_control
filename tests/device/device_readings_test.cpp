@@ -210,6 +210,45 @@ TEST(DeviceReadings, AHeatPumpsSharedTemperaturesDecodeLikeTheBoilersAndKeepTheT
             55.0F);
 }
 
+TEST(DeviceReadings, TheHeatPumpsSecondZoneReadsItsEntriesAndNoBoilerHasIt) {
+  const IoDevice pump = atlantic_appliance(1);
+  const IoDevice boiler = atlantic_appliance(2);
+  struct Zone2 {
+    DeviceReading reading;
+    uint16_t offset;
+    uint8_t answer_low;  // The low byte of the answer `80 00 xx`.
+    float value;
+  };
+  // The reads of issue #244: `80 00 D5` is 21.3 at 0x018B, `80 00 C8` is 20.0 at 0x00F2.
+  for (const Zone2 &zone : {Zone2{DeviceReading::HEAT_PUMP_ZONE_2_TEMPERATURE, 0x018B, 0xD5, 21.3F},
+                            Zone2{DeviceReading::HEAT_PUMP_ZONE_2_HEATING_TARGET, 0x00F2, 0xC8, 20.0F}}) {
+    const DeviceReadingRow *row = find_device_reading(zone.reading);
+    ASSERT_NE(row, nullptr);
+    SCOPED_TRACE(row->name);
+    const auto &source = std::get<DataObjectSource>(row->source);
+    EXPECT_EQ(source.offset, zone.offset);
+    EXPECT_EQ(source.recipe, TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP);
+    EXPECT_FALSE(source.recipe_override.has_value()) << "no boiler recipe";
+    EXPECT_TRUE(transfer_recipe_allows_offset(TRANSFER_RECIPES[source.recipe], source.offset));
+    EXPECT_EQ(row->feature, DeviceFeature::HEAT_PUMP_SECOND_ZONE);
+    EXPECT_EQ(row->stale, ReadingStale::DROP);
+    EXPECT_TRUE(device_can_have_reading(pump, *row));
+    EXPECT_FALSE(device_can_have_reading(boiler, *row)) << "a boiler's second zone is not known";
+    EXPECT_FLOAT_EQ(*decode_data_object_reading(source, std::vector<uint8_t>{0x80, 0x00, zone.answer_low}), zone.value);
+    EXPECT_FALSE(decode_data_object_reading(source, std::vector<uint8_t>{0x81, 0xFF, 0xFF})) << "no value";
+  }
+  const auto &target =
+      std::get<DataObjectSource>(find_device_reading(DeviceReading::HEAT_PUMP_ZONE_2_HEATING_TARGET)->source);
+  EXPECT_FALSE(decode_data_object_reading(target, std::vector<uint8_t>{0x80, 0x01, 0x5F})) << "above 35 degrees";
+  const std::optional<float> stopped = decode_data_object_reading(target, std::vector<uint8_t>{0x80, 0x00, 0x00});
+  ASSERT_TRUE(stopped.has_value());
+  EXPECT_TRUE(std::isnan(*stopped)) << "0.0 is no target, as for the first zone";
+  EXPECT_EQ(second_open_of(TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, 0x018B),
+            (std::vector<uint8_t>{0x08, 0x0C, 0x00, 0x10, 0x02, 0x01, 0x8B, 0x00, 0x00}));
+  EXPECT_EQ(second_open_of(TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, 0x00F2),
+            (std::vector<uint8_t>{0x08, 0x0C, 0x00, 0x10, 0x02, 0x00, 0xF2, 0x00, 0x00}));
+}
+
 TEST(DeviceReadings, ABoilerHeatingTargetOfZeroIsNoTargetAndTheBoilerSettingsReadTheirMarkedBytes) {
   const DeviceReadingRow *target = find_device_reading(DeviceReading::ATLANTIC_HEATING_TARGET);
   ASSERT_NE(target, nullptr);

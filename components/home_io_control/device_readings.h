@@ -168,6 +168,8 @@ enum class DeviceReading : uint8_t {
   BOILER_HOT_WATER_BOOST,           ///< 1 while an Atlantic boiler's hot-water boost is on. A writable setting.
   BOILER_HEATING,                   ///< 1 while an Atlantic boiler's zone heats, 0 while its heating is off. A writable
                                     ///< setting.
+  HEAT_PUMP_ZONE_2_TEMPERATURE,     ///< The temperature an Atlantic heat pump's second zone reports, degrees.
+  HEAT_PUMP_ZONE_2_HEATING_TARGET,  ///< The temperature an Atlantic heat pump's second zone heats to now, degrees.
   COUNT,                            ///< Number of readings; not a reading.
 };
 

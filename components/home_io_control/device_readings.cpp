@@ -816,6 +816,35 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .stale = ReadingStale::KEEP,
      .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HEATING},
                          .changes = BOILER_HEATING_ON_OFF_WRITE_CHANGES}},
+    // The second zone of an Atlantic heat pump (capability HEAT_PUMP_SECOND_ZONE): the second entries of the tables
+    // that hold the first zone's room temperature (0x0189, the second zone's thermostat writes 0x018B) and active
+    // target (0x00F0, the second zone's is 0x00F2), laid out as zone 1's. Read by the reporter on a heat pump with
+    // two zones (issue #244), not yet through the hub. Only the heat pump has them; a boiler's second zone
+    // is not known, so neither row has a boiler recipe.
+    {.name = "heat_pump_zone_2_temperature",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
+                                .offset = 0x018B,
+                                .first = 0,
+                                .length = 3,
+                                .codec = ValueCodec::MARKED_TENTHS_S16_BE,
+                                .max_value = 0},
+     .reading = DeviceReading::HEAT_PUMP_ZONE_2_TEMPERATURE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HEAT_PUMP_SECOND_ZONE,
+     .stale = ReadingStale::DROP},
+    {.name = "heat_pump_zone_2_heating_target",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
+                                .offset = 0x00F2,
+                                .first = 0,
+                                .length = 3,
+                                .codec = ValueCodec::MARKED_TENTHS_S16_BE,
+                                .max_value = 0,
+                                .range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C},
+                                .none_value = 0.0F},
+     .reading = DeviceReading::HEAT_PUMP_ZONE_2_HEATING_TARGET,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HEAT_PUMP_SECOND_ZONE,
+     .stale = ReadingStale::DROP},
 };
 
 /// The rows every lookup walks: DEVICE_READINGS, or the rows of a ScopedReadingTable.

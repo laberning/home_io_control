@@ -5,7 +5,7 @@ An air-to-water heat pump sold by Atlantic, with heating zones and a hot-water t
 Switch or a Cozytouch reads over io-homecontrol (node type `0x16`, subtype 1). The hub reads its two
 energy counters, the heating energy and the hot-water energy, in whole kilowatt-hours, and the
 first zone's temperature and target, the hot-water target and, experimentally, the outdoor
-temperature its sensor measures. It writes nothing to the heat pump: no setpoint, no mode. One Atlantic Alfea Duo Extensa A.I. with two heating
+temperature its sensor measures and the second zone's temperature and target. It writes nothing to the heat pump: no setpoint, no mode. One Atlantic Alfea Duo Extensa A.I. with two heating
 zones is reported on an SX1276 board
 ([issue #244](https://github.com/laberning/home_io_control/issues/244)).
 
@@ -18,7 +18,7 @@ zones is reported on an SX1276 board
 | Reading alongside a TaHoma | ✅ The hub waits while the TaHoma or a room thermostat uses the heat pump's data transport |
 | Outdoor temperature | ⚠️ Experimental: read between 11.4 and 14.7 °C, follows the weather; a value below zero has not been seen yet |
 | Zone temperature, heating target, hot-water target | ✅ Read; the first zone's temperature and target match its room thermostat (20.2 °C, 20.0 °C) and the hot-water target the setpoint on the unit (51 °C) |
-| Second zone | ❌ Not read |
+| Second zone temperature and target | ⚠️ Experimental: read once on the reported heat pump (21.3 °C, 20.0 °C), not yet as the hub's readings; match them against the second zone's room thermostat |
 | Running state, water temperatures | ❌ Not available: a sweep of every entry the heat pump answers found no compressor, defrost or backup-heater state and no flow, return or tank temperature |
 | Other setpoints, modes | ❌ Not offered: entries the TaHoma reads, readable with the `read_object` probe but not decoded as readings |
 
@@ -48,6 +48,11 @@ sensor:
     # Experimental: no value below zero has been seen yet
     outdoor_temperature:
       name: "Outdoor temperature"
+    # Experimental: for a heat pump with two zones; not yet read through the hub
+    zone_2_temperature:
+      name: "Zone 2 temperature"
+    zone_2_heating_target:
+      name: "Zone 2 heating target"
 ```
 
 `zone_temperature:`, `heating_target:` and `hot_water_target:` show the room temperature of the first zone, the target that zone heats to
@@ -60,13 +65,22 @@ first zone's entries ([Atlantic Naia boiler](atlantic-boiler.md)). On the report
 read at the first try: `80 00 CA` for 20.2 °C right after the zone's thermostat wrote that value,
 `80 00 C8` for the 20.0 °C set on the thermostat, and `80 33` for the 51 °C hot-water setpoint set on
 the unit. A heating target the heat pump reports as 0.0 and a value outside 5 to 35 °C
-show no state, and so does a hot-water target of 0. The second zone is not read.
+show no state, and so does a hot-water target of 0.
+
+`zone_2_temperature:` and `zone_2_heating_target:` show the room temperature and the target of the second
+zone, in degrees, for a heat pump with two zones. They are the second entries of the same tables, at `0x018B`
+and `0x00F2`, and decode like the first zone's. On the reported heat pump the entries read
+`80 00 D5` (21.3 °C) at `0x018B` and `80 00 C8` (20.0 °C) at `0x00F2`, and the whole table at `0x0189`
+began `80 00 BE 00 D5`, the room temperatures of the first and the second zone
+([issue #244](https://github.com/laberning/home_io_control/issues/244)). Until a read through the hub
+is checked against the second zone's room thermostat the two keys are experimental. Only the heat pump
+has these keys; the boiler does not.
 
 Each counter and the hot-water target are read once an hour, and the outdoor temperature, the zone
-temperature and the heating target every 10 minutes, unless the entry sets `update_interval` (at
+temperatures and the heating targets every 10 minutes, unless the entry sets `update_interval` (at
 least 5 minutes), which then applies to all of them. A read opens the entry, reads
 one block and closes it, about 2 seconds of radio traffic. The heat pump is never sent a status read.
-After repeated missed reads the outdoor and zone temperatures and the heating target show no value
+After repeated missed reads the outdoor and zone temperatures and the heating targets show no value
 rather than an old one; the counters and the hot-water target keep their last value.
 
 ## How a counter is read
