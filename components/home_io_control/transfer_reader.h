@@ -62,6 +62,11 @@ struct TransferReaderHub {
 
 /// @brief Reads data objects of devices one at a time without blocking the loop.
 ///
+/// The hub queues the scheduled reads of its data-object readings through it (ADR 0099) and keeps at most one read in
+/// flight for each device and reading; a read of a device another controller keeps busy waits alone, and the first
+/// queued read whose device is quiet runs first (ADR 0108). The reader drives the pure TransferSession that the
+/// `read_object` probe also drives, and holds no hub pointer.
+///
 /// Non-copyable: its timeout callbacks capture `this`.
 /// @ingroup hioc_hub
 class TransferReader {

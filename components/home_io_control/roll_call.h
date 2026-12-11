@@ -6,7 +6,8 @@
 ///
 /// Scan Paired Devices and the key-holder search after a key pull (KeyHolderSearch) both ask
 /// "which devices answer a roll-call under this key?". This module is that question, with the key passed in explicitly:
-/// the frame shapes, the channels, the reply decoding and the de-duplication live here once.
+/// the frame shapes, the channels, the reply decoding and the de-duplication live here once. Scan Paired Devices runs
+/// the sweep once per distinct key and builds its scan and key-pull reports from what it found.
 
 #include "device_registry.h"
 #include "exchange_engine.h"

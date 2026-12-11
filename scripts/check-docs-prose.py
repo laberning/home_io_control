@@ -24,6 +24,13 @@ cries wolf gets disabled, and these rules are mostly upheld by review.
 Both sets take an inline allowlist, keyed by "path:substring" -- narrow on
 purpose, so adding an entry is a deliberate act rather than a wildcard.
 
+3. **Length of the architecture map.** `docs/architecture_overview.md` is a map a
+   contributor reads in a few minutes, so a paragraph or a list item of it is at
+   most `ARCHITECTURE_BLOCK_WORD_LIMIT` words (a code span counts as one word, a
+   link as its text). Table rows and headings are not paragraphs and are not
+   counted. This one page only: the rule exists so that "one more clause" per change
+   cannot grow a single paragraph back into a wall of text.
+
 Run via `make docs-prose-check`; part of the `lint` composite target.
 """
 
@@ -34,7 +41,7 @@ import re
 import sys
 from pathlib import Path
 
-from md_fences import strip_fenced_blocks
+from md_fences import FENCE_RE, strip_fenced_blocks
 
 REPO_ROOT = Path(__file__).parent.parent
 
@@ -57,6 +64,57 @@ HISTORY_RE = re.compile(
     r"deprecated in favou?r of|this page was",
     re.I,
 )
+
+# --- rule 3: length of the architecture map ---------------------------------
+ARCHITECTURE_PAGE = "docs/architecture_overview.md"
+ARCHITECTURE_BLOCK_WORD_LIMIT = 120
+
+_CODE_SPAN_RE = re.compile(r"`[^`\n]+`")
+_LINK_RE = re.compile(r"\[([^\]]*)\]\([^)\s]*\)")
+_LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
+
+
+def _word_count(block: str) -> int:
+    """Words of a Markdown block: a code span is one word, a link is its text."""
+    block = _CODE_SPAN_RE.sub("X", block)
+    block = _LINK_RE.sub(r"\1", block)
+    return len(block.split())
+
+
+def find_long_blocks(text: str, limit: int) -> "list[tuple[int, int, str]]":
+    """Return (line, words, start of the text) of every paragraph or list item over *limit* words.
+
+    A block ends at a blank line, a heading, a table row, a comment line or the start of the next
+    list item; a nested list item is a block of its own. Fenced blocks are skipped with their
+    lines kept, so the reported line is the one in the file.
+    """
+    text = FENCE_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    found: list[tuple[int, int, str]] = []
+    start = 0
+    lines: list[str] = []
+
+    def flush() -> None:
+        nonlocal lines
+        if lines:
+            block = _LIST_ITEM_RE.sub("", " ".join(lines), count=1)
+            words = _word_count(block)
+            if words > limit:
+                found.append((start, words, block[:80]))
+        lines = []
+
+    for n, line in enumerate(text.split("\n"), 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("#", "|", "<!--")):
+            flush()
+            continue
+        if _LIST_ITEM_RE.match(line):
+            flush()
+        if not lines:
+            start = n
+        lines.append(stripped)
+    flush()
+    return found
+
 
 # "<repo-relative path>:<substring that must appear on the line>".
 ALLOWLIST = {
@@ -92,6 +150,13 @@ def main() -> int:
         # Fenced blocks are examples, not prose -- a YAML snippet or a shell
         # command may legitimately mention any of the paths below.
         text = strip_fenced_blocks(raw)
+        if _rel(src) == ARCHITECTURE_PAGE:
+            for n, words, head in find_long_blocks(raw, ARCHITECTURE_BLOCK_WORD_LIMIT):
+                errors.append(
+                    f"{_rel(src)}:{n}: a paragraph or list item of {words} words is over the "
+                    f"{ARCHITECTURE_BLOCK_WORD_LIMIT}-word limit of this page. Split it, or move the "
+                    f"detail into the Doxygen comment of the class or file it describes.\n      {head}"
+                )
         for n, line in enumerate(text.split("\n"), 1):
             if _allowed(src, line):
                 continue

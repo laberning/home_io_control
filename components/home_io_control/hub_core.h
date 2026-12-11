@@ -121,7 +121,8 @@ static constexpr uint32_t PAIRING_STALE_PRESS_MS = 1000;
 /// Inherits SPIDevice so that ESPHome's Python codegen can configure SPI pins.
 /// Implements SpiAccess to provide the radio driver with SPI bus access.
 /// Implements the three entity ports of hub_ports.h (HubDevicePort, HubHeatingPort, HubControlPort): the
-/// entity platforms reach the hub only through them.
+/// entity platforms reach the hub only through them. A port method that a collaborator answers (HeaterController,
+/// KeyExtractionResponder and the others) is an inline one-line forwarder here, so the work stays in the collaborator.
 /// @ingroup hioc_hub
 class IOHomeControlComponent : public Component,
                                public spi::SPIDevice<spi::BIT_ORDER_MSB_FIRST, spi::CLOCK_POLARITY_LOW,

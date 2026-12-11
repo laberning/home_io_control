@@ -28,6 +28,8 @@ namespace esphome {
 namespace home_io_control {
 
 /// Pulls a device's key and proves the device holds it.
+///
+/// Built by PairingEngine, one of the two parts it owns (the other is KeyHolderSearch); it holds no hub pointer.
 /// @ingroup hioc_hub
 class KeyPull {
  public:

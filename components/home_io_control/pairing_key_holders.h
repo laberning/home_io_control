@@ -26,6 +26,9 @@ namespace esphome {
 namespace home_io_control {
 
 /// Finds the devices that hold a key and registers the ones a platform can drive.
+///
+/// Built by PairingEngine; the search is a heater probe and a roll-call under the key (roll_call.h), and the class
+/// holds no hub pointer.
 /// @ingroup hioc_hub
 class KeyHolderSearch {
  public:

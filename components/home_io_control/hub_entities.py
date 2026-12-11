@@ -7,6 +7,9 @@
 ## the foreign-pairing and 1W-key-recovery arming switches, the Scan Paired Devices button, and the
 ## Discover & Pair button with its Last Pairing Result sensor, and (with diagnostic_probes) the Last
 ## Device Event sensor.
+##
+## They are options of the hub block, not `switch:` or `button:` platform entries, so none can be mistaken for a
+## device-bound IOHomeSwitch or IOHomeCoverCommandButton, and each compiles to nothing when its option is absent.
 
 # Aliased so they cannot be mistaken for this package's own platform modules (see hub_names.py).
 from esphome.components import button as button_component
