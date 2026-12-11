@@ -3,8 +3,9 @@
 ## @ingroup hioc_codegen
 ##
 ## Binds an ESPHome water_heater entity to a domestic hot water heater (io_device_type: domestic_hot_water),
-## with five opt-in companions: energy (kWh, for the energy dashboard), heat pump running and electric backup
-## running, which are readings of DEVICE_READINGS (hub_validators.py) built by platform_common.py like a heater's, and a
+## with opt-in companions: energy (kWh, for the energy dashboard), whether it heats, heat pump running and electric
+## backup running, and on an Atlantic Calypso Split V2 the top-of-tank and inlet air temperatures and the operating
+## hours, which are readings of DEVICE_READINGS (hub_validators.py) built by platform_common.py like a heater's, and a
 ## heating-source text sensor and a boost switch, which combine or write several values and keep their own classes. Boost
 ## and away travel in the heater's operating-mode word; both are confirmed on an Atlantic Calypso Connecté
 ## (issue #198). The heater is polled (default every five minutes);
@@ -27,12 +28,14 @@ from .platform_common import (
     WATER_HEATER_PLATFORM,
     create_companion_sensors,
     create_user_companion,
+    declared_has_feature,
     inject_companion_sensor_ids,
     nested_companion_keys,
     platform_schema_extension,
     reading_keys_schema,
     reading_keys_to_code,
     require_feature,
+    refuse_key_the_kind_lacks,
     validate_device_model,
     validate_reading_keys,
     validate_register_poll_interval,
@@ -75,6 +78,14 @@ def _validate_water_heater_kind(config):
     return config
 
 
+def _validate_heating_source_kind(config):
+    """Accept `heating_source:` only on a heater that reports its heat pump: the text sensor names the source from the
+    heat pump and element flags, so a heater without the heat pump flag has nothing to name it from."""
+    if CONF_HEATING_SOURCE in config and not declared_has_feature(config, "HOT_WATER_REPORTS_HEAT_PUMP"):
+        refuse_key_the_kind_lacks(config, CONF_HEATING_SOURCE, "HOT_WATER_REPORTS_HEAT_PUMP")
+    return config
+
+
 def _inject_companion_ids(config):
     """Declare the auto-generated companion IDs during validation (ESPHome 2026.x StaticVector sizing).
 
@@ -106,6 +117,7 @@ CONFIG_SCHEMA = cv.All(
     .extend(cv.COMPONENT_SCHEMA),
     _validate_water_heater_kind,
     functools.partial(validate_reading_keys, platform=WATER_HEATER_PLATFORM),
+    _validate_heating_source_kind,
     functools.partial(validate_register_poll_interval, platform="water_heater"),
     validate_device_model,
     warn_if_experimental_kind,

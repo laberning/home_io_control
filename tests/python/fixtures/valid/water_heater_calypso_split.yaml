@@ -1,0 +1,30 @@
+# expect: valid
+# An Atlantic Calypso Split V2, declared by its model, with every entity it offers: the shared ones, whether it heats,
+# the top of the tank, the inlet air and the two operating hour counts.
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+water_heater:
+  - platform: home_io_control
+    name: "Hot Water"
+    io_device_id: "ECFD44"
+    io_device_type: domestic_hot_water
+    io_subtype: 0
+    io_model: calypso_split
+    energy:
+      name: "Hot Water Energy"
+    heating:
+      name: "Hot Water Heating"
+    electric_backup_running:
+      name: "Hot Water Electric Backup"
+    top_temperature:
+      name: "Hot Water Top Temperature"
+    air_temperature:
+      name: "Hot Water Air Temperature"
+    heat_pump_hours:
+      name: "Hot Water Heat Pump Hours"
+    electric_backup_hours:
+      name: "Hot Water Electric Backup Hours"
+    boost:
+      name: "Hot Water Boost"

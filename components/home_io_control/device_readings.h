@@ -118,7 +118,8 @@ enum class DeviceReading : uint8_t {
                                ///< reply; the row the device's capabilities select holds its range.
   HOT_WATER_HEATING,           ///< The water heater heats at all (heat pump, element or both).
   HOT_WATER_ELECTRIC_BACKUP,   ///< The water heater's electric element runs.
-  HOT_WATER_HEAT_PUMP,         ///< The water heater's heat pump runs.
+  HOT_WATER_HEAT_PUMP,         ///< The water heater's heat pump runs (a heater that reports it,
+                               ///< DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP).
   HOT_WATER_BOOST_DURATION,    ///< A water heater's boost duration register. Logged, never a state.
   HOT_WATER_AWAY_DURATION,     ///< A water heater's away duration register, days. Logged, never a state.
   HOT_WATER_ENERGY,            ///< The energy a water heater has consumed since installation, kWh.
@@ -170,6 +171,10 @@ enum class DeviceReading : uint8_t {
                                     ///< setting.
   HEAT_PUMP_ZONE_2_TEMPERATURE,     ///< The temperature an Atlantic heat pump's second zone reports, degrees.
   HEAT_PUMP_ZONE_2_HEATING_TARGET,  ///< The temperature an Atlantic heat pump's second zone heats to now, degrees.
+  HOT_WATER_TOP_TEMPERATURE,  ///< The water temperature at the top of an Atlantic Calypso Split V2's tank, degrees.
+  HOT_WATER_AIR_TEMPERATURE,  ///< The inlet air temperature of an Atlantic Calypso Split V2's heat pump, degrees.
+  HOT_WATER_HEAT_PUMP_HOURS,  ///< The hours an Atlantic Calypso Split V2's heat pump has run, whole hours.
+  HOT_WATER_ELECTRIC_BACKUP_HOURS,  ///< The hours an Atlantic Calypso Split V2's electric element has run, whole hours.
   COUNT,                            ///< Number of readings; not a reading.
 };
 
@@ -839,16 +844,17 @@ struct ValueWritePlan {
 
 /// @brief Why a water heater takes no target now.
 enum class WaterHeaterTargetRefusal : uint8_t {
-  NONE,            ///< The heater takes a target.
-  AWAY,            ///< Away: the heater holds no target then.
+  NONE,       ///< The heater takes a target.
+  NO_TARGET,  ///< The heater has no target row: the hub reads and writes none (DeviceFeature::HOT_WATER_NO_TARGET).
+  AWAY,       ///< Away: the heater holds no target then.
   AUTOMATIC_MODE,  ///< The heater's automatic mode: it chooses its own target.
 };
 
 /// @brief Whether a water heater takes a target now.
-/// @details A target is not sent while away, and not while the heater holds its automatic mode, where it chooses its
-///          own. Away is the request's own (@p request_away) when it has one, else the heater's away reading; the
-///          mode is the heater's mode reading, so a request that changes the mode is judged after the heater's
-///          answer to it has been stored. A heater that has not been read yet takes a target.
+/// @details A target is not sent to a heater that has no target row, while away, nor while the heater holds its
+///          automatic mode, where it chooses its own. Away is the request's own (@p request_away) when it has one, else
+///          the heater's away reading; the mode is the heater's mode reading, so a request that changes the mode is
+///          judged after the heater's answer to it has been stored. A heater that has not been read yet takes a target.
 /// @param request_away Whether the request starts (true) or ends (false) away; nullopt when it says nothing about it.
 /// @param dev The water heater, with the readings stored so far.
 /// @return NONE when the target is sent, else the reason it is not.

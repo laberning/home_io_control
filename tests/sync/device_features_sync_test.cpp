@@ -84,6 +84,9 @@ const std::map<std::string, DeviceFeature> CPP_FEATURES = {
     {"HOT_WATER_TARGET_SHOWER_STEPS", device_feature::HOT_WATER_TARGET_SHOWER_STEPS},
     {"HOT_WATER_BOOST_FLAG", device_feature::HOT_WATER_BOOST_FLAG},
     {"HOT_WATER_AWAY_FLAG", device_feature::HOT_WATER_AWAY_FLAG},
+    {"HOT_WATER_REPORTS_HEAT_PUMP", device_feature::HOT_WATER_REPORTS_HEAT_PUMP},
+    {"HOT_WATER_SPLIT_REGISTERS", device_feature::HOT_WATER_SPLIT_REGISTERS},
+    {"HOT_WATER_NO_TARGET", device_feature::HOT_WATER_NO_TARGET},
     {"RAIN_OVERRIDE", device_feature::RAIN_OVERRIDE},
 };
 
@@ -341,12 +344,13 @@ static_assert(std::size(SOURCE_KIND_NAMES) == std::variant_size_v<ReadingSource>
 constexpr DeviceReading COVER_READINGS[] = {DeviceReading::RAIN, DeviceReading::SUN_LEVEL, DeviceReading::BATTERY_LEVEL,
                                             DeviceReading::BATTERY_STATE, DeviceReading::BATTERY_LOW};
 
-/// Is a capability the water heater's own: its base capability, the operating-mode word, or a member of a group built
-/// on the base?
+/// Is a capability the water heater's own: its base capability, one of WATER_HEATER_OWN_FEATURES, or a member of a
+/// group built on the base?
 bool is_water_heater_feature(std::optional<DeviceFeature> feature) {
   if (!feature)
     return false;
-  if (*feature == DeviceFeature::WATER_HEATER || *feature == DeviceFeature::HOT_WATER_OPERATING_MODE_WORD)
+  if (*feature == DeviceFeature::WATER_HEATER ||
+      std::ranges::find(WATER_HEATER_OWN_FEATURES, *feature) != std::end(WATER_HEATER_OWN_FEATURES))
     return true;
   return std::ranges::any_of(FEATURE_GROUPS, [feature](const FeatureGroup &group) {
     return group.base == DeviceFeature::WATER_HEATER &&

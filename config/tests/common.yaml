@@ -409,6 +409,8 @@ water_heater:
     io_device_type: "domestic_hot_water"
     energy:
       name: "Test Hot Water Energy"
+    heating:
+      name: "Test Hot Water Heating"
     heat_pump_running:
       name: "Test Hot Water Heat Pump"
     electric_backup_running:
@@ -445,3 +447,27 @@ water_heater:
       name: "Test Electric Water Heater Showers Target"
     boost:
       name: "Test Electric Water Heater Boost"
+  # An Atlantic Calypso Split V2 reports the same type and subtype; io_model gives it its extra readings and no target
+  # (issue #308).
+  - platform: home_io_control
+    name: "Test Calypso Split"
+    io_device_id: "FEEB34"
+    io_device_type: "domestic_hot_water"
+    io_subtype: 0
+    io_model: calypso_split
+    energy:
+      name: "Test Calypso Split Energy"
+    heating:
+      name: "Test Calypso Split Heating"
+    electric_backup_running:
+      name: "Test Calypso Split Electric Backup"
+    top_temperature:
+      name: "Test Calypso Split Top Temperature"
+    air_temperature:
+      name: "Test Calypso Split Air Temperature"
+    heat_pump_hours:
+      name: "Test Calypso Split Heat Pump Hours"
+    electric_backup_hours:
+      name: "Test Calypso Split Electric Backup Hours"
+    boost:
+      name: "Test Calypso Split Boost"

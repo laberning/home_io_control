@@ -119,6 +119,7 @@ const std::map<std::string, Kind> PUBLIC_MEMBERS = {
     {"radio_work_running", Kind::READ},
     {"radio_stopped_responding", Kind::READ},
     {"get_device", Kind::READ},
+    {"water_heater_has_target", Kind::READ},
     {"water_heater_target_range", Kind::READ},
     {"water_heater_target_step", Kind::READ},
     {"water_heater_mode_name", Kind::READ},

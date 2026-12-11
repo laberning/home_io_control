@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0110 -->
 
-**Status:** Accepted, amends [ADR 0068](0068-a-domestic-hot-water-device-is-a-water-heater.md), [ADR 0081](0081-a-water-heaters-boost-and-away-travel-in-the-operating-mode-word.md), [ADR 0101](0101-device-readings-are-one-named-table-with-sources-and-one-codec-vocabulary.md), [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md) and [ADR 0106](0106-a-water-heaters-values-are-readings-of-the-same-table.md); amended by [ADR 0142](0142-a-write-names-the-readings-it-changes-and-a-queued-step-can-carry-a-condition.md) (a write side may name the readings its write changes), by [ADR 0152](0152-an-atlantic-appliances-data-transport-writes-the-entries-of-a-write-table.md) (a data-transport write is encoded by its entry's form) and in place by decision 11 (a writable reading can be shown as a number, or as a select when its values have names; a register write may carry the limit the device reported) · **Recorded:** 2026-11
+**Status:** Accepted, amends [ADR 0068](0068-a-domestic-hot-water-device-is-a-water-heater.md), [ADR 0081](0081-a-water-heaters-boost-and-away-travel-in-the-operating-mode-word.md), [ADR 0101](0101-device-readings-are-one-named-table-with-sources-and-one-codec-vocabulary.md), [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md) and [ADR 0106](0106-a-water-heaters-values-are-readings-of-the-same-table.md); amended by [ADR 0142](0142-a-write-names-the-readings-it-changes-and-a-queued-step-can-carry-a-condition.md) (a write side may name the readings its write changes), by [ADR 0152](0152-an-atlantic-appliances-data-transport-writes-the-entries-of-a-write-table.md) (a data-transport write is encoded by its entry's form) and in place by decision 11 (a writable reading can be shown as a number, or as a select when its values have names; a register write may carry the limit the device reported) and decision 5 (a group member may stand for the absence of a reading) · **Recorded:** 2026-11
 
 Builds on [ADR 0067](0067-a-model-below-the-subtype-for-products-that-share-a-wire-type.md) (a model row carries its own
 capabilities) and [ADR 0098](0098-device-capabilities-are-a-named-set.md) (capabilities are names).
@@ -55,7 +55,10 @@ Adding each as code in the controller would repeat the problem the readings tabl
    (`HOT_WATER_TARGET`: `HOT_WATER_TARGET_20_62`; boost and away follow as groups of their own). Every kind that has the
    base, model rows included, carries exactly one member of each group, and the rows of a reading with several rows are
    gated by the members of one group, so selection by capability is complete and unambiguous. A model row combines one
-   member per group. A kind that loses the base capability loses the members with it.
+   member per group. A kind that loses the base capability loses the members with it. A member may stand for the
+   absence of the reading and gate no row (`HOT_WATER_NO_TARGET`, a water heater whose target scale is not known): a
+   kind that carries it matches no row of that reading on purpose, so the hub reads and writes none, and the table test
+   holds that exactly those kinds match none.
 6. **The water heater's target is its own reading**, `HOT_WATER_TARGET`, whose row's status source carries the range
    (`StatusMainParameterSource::range`). The climate card keeps `STATUS_SETPOINT`. The target range is a product fact of
    the model, so it is a row, never a YAML key and never a profile table of its own. `device_temperature_range()`, the

@@ -1,0 +1,66 @@
+id: atlantic_calypso_exchange_split_v2_register_read
+description: >
+  An Atlantic Calypso Split V2 200 L heat-pump water heater with an outdoor unit (node ECFD44, type 51 subtype 0,
+  manufacturer 12, the name and brand of the Calypso Connecte) answering `register_00` reads `0C 60 00 <index>` from
+  the reporter's SX1262 hub (issue #308, sweeps of 2026-12-11). The hub's own address was redacted in the logs and is
+  replaced by C0FFEE here. Each answer is CMD_WRITE_PRIVATE_ACK (0x21) echoing the four header bytes, then the value.
+  Only the answers are in this capture.
+
+  What the frames show, with what the reporter read in the heater's installer menu at the same moment:
+    - 0x0017 first two value bytes, signed tenths: 01 03 = 25.9 C, the sensor at the bottom of the tank (menu
+      25.9). The other four bytes decode the same way to 9.3 and 56.5, which the menu shows as 9 and 57, the lowest
+      and highest value seen.
+    - 0x0018 first two value bytes, signed tenths: 01 ED = 49.3 C at the top of the tank (menu 49.3); then 17.5 and
+      61.5, shown as 17 and 62 for lowest and highest.
+    - 0x001A first two value bytes, signed tenths: 00 6E = 11.0 C inlet air (menu 11.0); then -4.0 as FF D8 and 44.0,
+      shown as -4 and 44.
+    - 0x0003 two 16-bit big-endian counts: 0F 5B = 3931 hours of the heat pump and 02 35 = 565 hours of the
+      electric element (menu 3931 and 565). The reporter saw the heat pump count rise to 3932 after an hour of heat
+      pump running.
+    - 0x0021 what is heating, eight bytes: idle 00 FF 00 00 00 00 00 00; with the heat pump running (fan icon on
+      the display, about 700 W measured at the supply) 01 FF 00 00 00 00 00 00. Bytes 3 and 4, which the Calypso
+      Connecte sets while its heat pump runs, stay 00. The reporter also read 01 FF 01 00 00 00 00 00 during a
+      boost (about 2650 W), which is not in the logs.
+
+  Community capture: no system key, and no authenticated bytes are included.
+source:
+  device: "Atlantic Calypso Split V2 200 L heat-pump water heater (node ECFD44)"
+  captured_with: sx1262
+  firmware: "main of 2026-12-11 with the register_00 probe, diagnostic_probes: true"
+  date: 2026-12-11
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/308"
+key: unknown
+node_map:
+  hub: C0FFEE
+frames:
+  - dir: rx
+    freq: 869850000
+    hex: "92 00 C0 FF EE EC FD 44 21 0C 60 00 17 01 03 00 5D 02 35"
+    crc: absent
+    note: "register 0x0017 (12:46:27): bottom of the tank, 01 03 = 25.9 C, menu 25.9"
+  - dir: rx
+    freq: 868950000
+    hex: "92 00 C0 FF EE EC FD 44 21 0C 60 00 18 01 ED 00 AF 02 67"
+    crc: absent
+    note: "register 0x0018 (12:46:28): top of the tank, 01 ED = 49.3 C, menu 49.3"
+  - dir: rx
+    freq: 868950000
+    hex: "92 00 C0 FF EE EC FD 44 21 0C 60 00 1A 00 6E FF D8 01 B8"
+    crc: absent
+    note: "register 0x001A (12:46:30): inlet air, 00 6E = 11.0 C, menu 11.0"
+  - dir: rx
+    freq: 868250000
+    hex: "90 00 C0 FF EE EC FD 44 21 0C 60 00 03 0F 5B 02 35"
+    crc: absent
+    note: "register 0x0003 (12:52:26): heat pump 0F 5B = 3931 h, element 02 35 = 565 h, menu 3931 and 565"
+  - dir: rx
+    freq: 869850000
+    hex: "94 00 C0 FF EE EC FD 44 21 0C 60 00 21 00 FF 00 00 00 00 00 00"
+    crc: absent
+    note: "register 0x0021 (12:53:14): idle"
+  - dir: rx
+    freq: 868950000
+    hex: "94 00 C0 FF EE EC FD 44 21 0C 60 00 21 01 FF 00 00 00 00 00 00"
+    crc: absent
+    note: "register 0x0021 (13:37:22): the heat pump running, fan icon on the display; bytes 3 and 4 stay 00"

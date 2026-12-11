@@ -61,19 +61,30 @@ water_heater:
   away. Without it the card shows 46 °C while the display shows 51 °C, the switch shows a boost while
   none runs, and away never shows. `electric_water_heater` for an electric storage water heater such as
   the [Sauter Guelma connecté](../devices/sauter-guelma.md), with `io_subtype: 0`, described in the section
-  on electric storage water heaters below.
+  on electric storage water heaters below. `calypso_split` for an
+  [Atlantic Calypso Split V2](../devices/atlantic-calypso-split.md), with `io_subtype: 0`: the card offers no
+  target, and the extra sensors below are available.
 - `energy` (Optional): A sensor of the energy the heater has used since it was installed, in kWh,
   with `device_class: energy` and `state_class: total_increasing`, so it fits the energy dashboard.
   Takes every [sensor](https://esphome.io/components/sensor/) option.
+- `heating` (Optional): A binary sensor, `device_class: running`, on while the heater heats. Experimental:
+  read from the heating register on one Calypso Split V2, where it is the only sign that the heat pump runs.
+  Not on an electric storage heater.
 - `heat_pump_running` (Optional): A binary sensor, `device_class: running`, on while the heat pump
-  runs. Not on an electric storage heater, nor are `electric_backup_running` and `heating_source`.
+  runs. Not on an electric storage heater, nor on a Calypso Split V2, which sets no heat pump flag.
   Takes every [binary sensor](https://esphome.io/components/binary_sensor/) option.
 - `electric_backup_running` (Optional): A binary sensor, `device_class: running`, on while the
-  electric element heats.
+  electric element heats. Not on an electric storage heater.
 - `heating_source` (Optional): A text sensor that says what heats the water: `heat pump`,
   `electric backup`, `heat pump and electric backup` or `idle`. It has no state until the heater has
-  reported its heating state. Takes every [text sensor](https://esphome.io/components/text_sensor/)
+  reported its heating state. Not on an electric storage heater, nor on a Calypso Split V2, because it
+  needs the heat pump flag. Takes every [text sensor](https://esphome.io/components/text_sensor/)
   option.
+- `top_temperature` and `air_temperature` (Optional, `io_model: calypso_split` only): Sensors of the probe at
+  the top of the tank and of the air the heat pump draws in, in °C. Experimental, one unit.
+- `heat_pump_hours` and `electric_backup_hours` (Optional, `io_model: calypso_split` only): Sensors of the
+  operating hours of the heat pump and of the electric element, in h, `state_class: total_increasing`.
+  Experimental, one unit.
 - `boost` (Optional): A switch, on while a boost runs. Turning it on starts a boost and turning it off
   ends it; a boost started here asks for a duration of 1, the value the heater showed during a boost
   started on its display. Confirmed on an Atlantic Calypso Connecté and an Atlantic Explorer V4. The
@@ -86,7 +97,7 @@ water_heater:
 | Field | Source |
 |---|---|
 | Current temperature | The water temperature the heater reports |
-| Target temperature | The target in the heater's status reply, 20–62 °C on a Calypso and 20–70 °C on an Explorer V4, step 1 °C; none in the heater's automatic mode |
+| Target temperature | The target in the heater's status reply (none on a Calypso Split V2), 20–62 °C on a Calypso and 20–70 °C on an Explorer V4, step 1 °C; none in the heater's automatic mode |
 | Mode | The heater's operating mode, shown as `eco`, `heat_pump` or `performance`; see [Heat-pump water heaters](../heating.md#heat-pump-water-heaters) |
 | Away | The heater's holiday mode, as its operating-mode word reports it (its target on an Explorer V4) |
 
@@ -156,6 +167,7 @@ status reply is never read. `io_model: electric_water_heater` declares one; it i
 ## See also
 
 - [Atlantic Calypso Connecté](../devices/atlantic-calypso.md)
+- [Atlantic Calypso Split V2](../devices/atlantic-calypso-split.md)
 - [Atlantic Explorer V4](../devices/atlantic-explorer-v4.md)
 - [Sauter Guelma connecté](../devices/sauter-guelma.md)
 - [Supported devices](../supported-devices.md)

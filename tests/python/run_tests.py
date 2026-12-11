@@ -1610,7 +1610,10 @@ def the_water_heaters_reading_keys_need_a_water_heater_and_are_not_a_heaters():
         try:
             pc.validate_reading_keys({**shutter, key: {}}, platform=pc.WATER_HEATER_PLATFORM)
         except cv.Invalid as err:
-            assert str(err).startswith(f"{key} needs a domestic hot water heater"), str(err)
+            # Each key names the kinds that carry its reading's capability (READING_FEATURE_HINTS): any domestic hot
+            # water heater for `energy:`, only those that report their heat pump for `heat_pump_running:`.
+            assert str(err).startswith(f"{key} needs a "), str(err)
+            assert "set io_device_type: domestic_hot_water" in str(err), str(err)
         else:
             raise AssertionError(f"accepted {key} on a roller shutter")
     # The climate platform does not take the water heater's keys, and the water heater platform not the heater's.
@@ -1663,6 +1666,49 @@ def an_electric_storage_water_heater_takes_its_own_keys_and_the_energy_but_not_t
 
 
 @case()
+def an_atlantic_calypso_split_takes_its_own_keys_and_heating_but_not_the_heat_pump_flag():
+    """`top_temperature:`, `air_temperature:`, `heat_pump_hours:` and `electric_backup_hours:` pass on
+    `io_model: calypso_split` and are refused without it, with the model to declare; `heating:` passes on every heater
+    with the Calypso's register map and not on the electric storage heater; `heat_pump_running:` and `heating_source:`
+    are refused on the model and still pass on the Calypso and the Explorer V4."""
+    import esphome.config_validation as cv
+    from esphome.components.home_io_control import hub_validators as v
+    from esphome.components.home_io_control import platform_common as pc
+    from esphome.components.home_io_control import water_heater as wh
+
+    calypso = {"io_device_type": v.DEVICE_TYPE_OPTIONS["domestic_hot_water"], "io_subtype": 0}
+    split = {**calypso, "io_model": "calypso_split"}
+    explorer = {**calypso, "io_model": "explorer_v4"}
+    electric = {**calypso, "io_model": "electric_water_heater"}
+    split_keys = ("top_temperature", "air_temperature", "heat_pump_hours", "electric_backup_hours")
+    for key in split_keys + ("heating", "electric_backup_running", "energy"):
+        cfg = {**split, key: {}}
+        assert pc.validate_reading_keys(cfg, platform=pc.WATER_HEATER_PLATFORM) is cfg, key
+    for key in split_keys:
+        for kind in (calypso, explorer, electric):
+            try:
+                pc.validate_reading_keys({**kind, key: {}}, platform=pc.WATER_HEATER_PLATFORM)
+            except cv.Invalid as err:
+                assert "io_model: calypso_split" in str(err), str(err)
+            else:
+                raise AssertionError(f"accepted {key} on {kind}")
+    for kind in (calypso, explorer, split):
+        cfg = {**kind, "heating": {}}
+        assert pc.validate_reading_keys(cfg, platform=pc.WATER_HEATER_PLATFORM) is cfg, kind
+    try:
+        pc.validate_reading_keys({**electric, "heating": {}}, platform=pc.WATER_HEATER_PLATFORM)
+    except cv.Invalid:
+        pass
+    else:
+        raise AssertionError("accepted heating on the electric storage heater")
+    for kind in (calypso, explorer):
+        cfg = {**kind, "heat_pump_running": {}, "heating_source": {}}
+        assert pc.validate_reading_keys(cfg, platform=pc.WATER_HEATER_PLATFORM) is cfg
+        assert wh._validate_heating_source_kind(cfg) is cfg
+    assert wh._validate_heating_source_kind(split) is split, "no heating_source key, nothing to refuse"
+
+
+@case()
 def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
     """The reading mirror drives the climate keys: each reading with a key has an entity kind, a capability the
     features list knows and a hint to give where the capability is missing, and the schema offers exactly those keys;
@@ -1706,6 +1752,10 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "hot_water",
         "hot_water_boost",
         "heating",
+        "top_temperature",
+        "air_temperature",
+        "heat_pump_hours",
+        "electric_backup_hours",
     }
     # A key belongs to one platform: the heater's `energy:` and the water heater's are two rows of two platforms. Two
     # rows of one platform share a key as the rows of one reading for two models (a water heater's energy, read under
@@ -1806,8 +1856,13 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         }, platform
     assert {str(key) for key in pc.reading_keys_schema(pc.WATER_HEATER_PLATFORM)} == {
         "energy",
+        "heating",
         "heat_pump_running",
         "electric_backup_running",
+        "top_temperature",
+        "air_temperature",
+        "heat_pump_hours",
+        "electric_backup_hours",
         "heating_power",
         "showers_available",
         "showers_target",
@@ -1871,11 +1926,6 @@ def the_sensor_platform_never_offers_a_heater_companion_or_status_reading():
     from esphome.components.home_io_control import sensor as sensor_platform
 
     offered = {str(key) for key in pc.reading_keys_schema(pc.SENSOR_PLATFORM)}
-    heater_keys = {
-        entry["key"]
-        for entry in v.DEVICE_READINGS.values()
-        if entry["key"] is not None and entry["source"] != "data_object"
-    }
     data_object_keys = {
         key
         for entry in v.DEVICE_READINGS.values()
@@ -1883,6 +1933,14 @@ def the_sensor_platform_never_offers_a_heater_companion_or_status_reading():
         for key in (entry["key"], entry.get("setting_key"))
         if key is not None
     }
+    # A key belongs to one platform, so a word may name a data object on `sensor:` and a register reading elsewhere
+    # (`heating:`, a boiler's heating switch and whether a water heater heats); only the other keys are heater-only.
+    heater_keys = {
+        entry["key"]
+        for entry in v.DEVICE_READINGS.values()
+        if entry["key"] is not None and entry["source"] != "data_object"
+    } - data_object_keys
+    assert heater_keys, "the mirror has register, derived and status readings with keys"
     assert not offered & heater_keys, offered
     assert offered == data_object_keys, offered
     assert not pc._reading_companions(pc.SENSOR_PLATFORM)
@@ -1990,8 +2048,33 @@ def the_water_heater_offers_its_companion_keys_with_their_home_assistant_metadat
             "device_class": "energy",
             "state_class": "total_increasing",
         },
+        "heating": {"device_class": "running"},
         "heat_pump_running": {"device_class": "running"},
         "electric_backup_running": {"device_class": "running"},
+        "top_temperature": {
+            "unit_of_measurement": "°C",
+            "accuracy_decimals": 1,
+            "device_class": "temperature",
+            "state_class": "measurement",
+        },
+        "air_temperature": {
+            "unit_of_measurement": "°C",
+            "accuracy_decimals": 1,
+            "device_class": "temperature",
+            "state_class": "measurement",
+        },
+        "heat_pump_hours": {
+            "unit_of_measurement": "h",
+            "accuracy_decimals": 0,
+            "device_class": "duration",
+            "state_class": "total_increasing",
+        },
+        "electric_backup_hours": {
+            "unit_of_measurement": "h",
+            "accuracy_decimals": 0,
+            "device_class": "duration",
+            "state_class": "total_increasing",
+        },
         "heating_source": {},
         "boost": {"restore_mode": "DISABLED"},
     }
@@ -2649,7 +2732,7 @@ def a_model_row_is_offered_only_by_its_kind_and_replaces_its_word():
     assert towel == 1
     assert v.device_models(t["electrical_heater"], 1) == ["heater_with_light", "towel_dryer"]
     assert v.device_models(t["electrical_heater"], 0) == ["pilot_wire_interface"]
-    assert v.device_models(t["domestic_hot_water"], 0) == ["electric_water_heater", "explorer_v4"]
+    assert v.device_models(t["domestic_hot_water"], 0) == ["calypso_split", "electric_water_heater", "explorer_v4"]
     electric = v.DEVICE_MODEL_OPTIONS["electric_water_heater"]
     assert v.device_features(t["domestic_hot_water"], 0, electric) == {
         "WATER_HEATER", "HOT_WATER_TARGET_SHOWER_STEPS", "HOT_WATER_BOOST_FLAG", "HOT_WATER_AWAY_FLAG",
@@ -2657,7 +2740,11 @@ def a_model_row_is_offered_only_by_its_kind_and_replaces_its_word():
     explorer = v.DEVICE_MODEL_OPTIONS["explorer_v4"]
     assert v.device_features(t["domestic_hot_water"], 0, explorer) == {
         "WATER_HEATER", "HOT_WATER_TARGET_20_70", "HOT_WATER_BOOST_FP16_INVERTED", "HOT_WATER_AWAY_MAIN_PARAMETER",
-        "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_OPERATING_MODE_WORD"}
+        "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD"}
+    split = v.DEVICE_MODEL_OPTIONS["calypso_split"]
+    assert v.device_features(t["domestic_hot_water"], 0, split) == {
+        "WATER_HEATER", "HOT_WATER_NO_TARGET", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16",
+        "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_SPLIT_REGISTERS", "HOT_WATER_OPERATING_MODE_WORD"}
     assert v.device_models(t["roller_shutter"]) == []
     assert v.device_models(0x14, 1) == [], "a raw type with no name has no models"
     assert "WINDOW_COMPANIONS" not in v.device_features(t["electrical_heater"], 1, towel)

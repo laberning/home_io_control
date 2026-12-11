@@ -47,6 +47,11 @@ constexpr RegisterPart ROOM_HUMIDITY_PART{
 constexpr RegisterPart ROOM_TEMPERATURE_PART{
     .first = HEATING_ROOM_SENSORS_TEMPERATURE_INDEX, .length = 2, .codec = ValueCodec::TENTHS_S16_LE};
 
+/// The two operating-hours counts of an Atlantic Calypso Split V2, slices of DeviceRegister::DHW_OPERATING_HOURS:
+/// whole hours as 16-bit big-endian words, the heat pump's first and the element's second.
+constexpr RegisterPart HEAT_PUMP_HOURS_PART{.first = 0, .length = 2, .codec = ValueCodec::U16_BE};
+constexpr RegisterPart ELECTRIC_BACKUP_HOURS_PART{.first = 2, .length = 2, .codec = ValueCodec::U16_BE};
+
 /// Low byte of a 16-bit main parameter.
 constexpr uint16_t STATUS_VALUE_LOW_BYTE_MASK = 0xFF;
 
@@ -296,7 +301,8 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::NOT_POLLED},
     // A water heater (issue #198): its registers in the order the poll reads them, then the readings its status read
     // answers. The three heating readings are bytes of one register: byte 0 is on while the heater heats at all, byte 2
-    // while the element runs (during a boost only) and bytes 3 and 4 while the heat pump runs (always set together).
+    // while the element runs (during a boost only) and bytes 3 and 4 while the heat pump runs (always set together). A
+    // heater without the heat pump bytes (DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP) has no heat pump reading.
     {.name = "hot_water_temperature",
      .source = RegisterSource{.fn = DeviceRegister::DHW_WATER_TEMPERATURE},
      .reading = DeviceReading::HOT_WATER_TEMPERATURE,
@@ -346,7 +352,7 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
                               .part = RegisterPart{.first = 3, .length = 2, .codec = ValueCodec::ANY_NONZERO}},
      .reading = DeviceReading::HOT_WATER_HEAT_PUMP,
      .poll = ReadingPoll::EVERY_POLL,
-     .feature = DeviceFeature::HOT_WATER_REGISTERS_CALYPSO},
+     .feature = DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP},
     {.name = "hot_water_boost_duration",
      .source = RegisterSource{.fn = DeviceRegister::DHW_BOOST_DURATION},
      .reading = DeviceReading::HOT_WATER_BOOST_DURATION,
@@ -362,6 +368,28 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::HOT_WATER_ENERGY,
      .poll = ReadingPoll::EVERY_POLL,
      .feature = DeviceFeature::HOT_WATER_REGISTERS_CALYPSO},
+    // An Atlantic Calypso Split V2's extra readings (issue #308): the tank's top and the inlet air as temperatures, the
+    // heat pump's and the element's operating hours as the two 16-bit counts of one register.
+    {.name = "hot_water_top_temperature",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_TOP_TEMPERATURE},
+     .reading = DeviceReading::HOT_WATER_TOP_TEMPERATURE,
+     .poll = ReadingPoll::EVERY_POLL,
+     .feature = DeviceFeature::HOT_WATER_SPLIT_REGISTERS},
+    {.name = "hot_water_air_temperature",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_AIR_TEMPERATURE},
+     .reading = DeviceReading::HOT_WATER_AIR_TEMPERATURE,
+     .poll = ReadingPoll::EVERY_POLL,
+     .feature = DeviceFeature::HOT_WATER_SPLIT_REGISTERS},
+    {.name = "hot_water_heat_pump_hours",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_OPERATING_HOURS, .part = HEAT_PUMP_HOURS_PART},
+     .reading = DeviceReading::HOT_WATER_HEAT_PUMP_HOURS,
+     .poll = ReadingPoll::EVERY_POLL,
+     .feature = DeviceFeature::HOT_WATER_SPLIT_REGISTERS},
+    {.name = "hot_water_electric_backup_hours",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_OPERATING_HOURS, .part = ELECTRIC_BACKUP_HOURS_PART},
+     .reading = DeviceReading::HOT_WATER_ELECTRIC_BACKUP_HOURS,
+     .poll = ReadingPoll::EVERY_POLL,
+     .feature = DeviceFeature::HOT_WATER_SPLIT_REGISTERS},
     {.name = "hot_water_brand",
      .source = RegisterSource{.fn = DeviceRegister::DHW_BRAND},
      .reading = DeviceReading::HOT_WATER_BRAND,
@@ -1572,6 +1600,8 @@ ValueWritePlan plan_value_write(const IoDevice &dev, const DeviceReadingRow &row
 }
 
 WaterHeaterTargetRefusal water_heater_takes_target(std::optional<bool> request_away, const IoDevice &dev) {
+  if (device_reading_row(dev, DeviceReading::HOT_WATER_TARGET) == nullptr)
+    return WaterHeaterTargetRefusal::NO_TARGET;
   // The request's own away wins over what the heater reported: a request that starts away sends no target, one that
   // ends it does. Any non-zero away reading is away; a heater not read yet is not.
   const bool away = request_away.value_or(reading_wire(dev, DeviceReading::HOT_WATER_AWAY) > 0);

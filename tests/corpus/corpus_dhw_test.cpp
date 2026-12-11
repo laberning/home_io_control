@@ -293,3 +293,117 @@ TEST(CorpusGuelma, ItsStatusReplyCarriesNothingToRead) {
   dev.features = device_features(dev.type, 0, dev.model);
   EXPECT_FALSE(device_has_status_reading(dev)) << "so its poll sends no status read";
 }
+
+// === An Atlantic Calypso Split V2 (issue #308) ===
+
+namespace {
+
+/// An Atlantic Calypso Split V2's record that has read one captured register reply, as the hub's poll stores it.
+template<size_t N> IoDevice split_stored_from(const uint8_t (&bytes)[N], DeviceRegister fn) {
+  IoDevice dev;
+  dev.entity_class = DeviceCapabilityClass::WATER_HEATER;
+  test::set_kind(dev, DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::CALYPSO_SPLIT);
+  // The value is a view into the frame, so the frame outlives it.
+  const auto frame = corpus_test::frame_of(bytes);
+  const auto value = register_reply_value(frame, fn);
+  EXPECT_TRUE(value.has_value()) << device_register_name(fn);
+  if (value) {
+    EXPECT_TRUE(store_register_reply(dev, fn, *value)) << device_register_name(fn);
+  }
+  return dev;
+}
+
+}  // namespace
+
+TEST(CorpusCalypsoSplit, TheBottomAndTheTopOfTheTankAreTwoSensorsWithTheCalypsosEncoding) {
+  const IoDevice bottom = split_stored_from(corpus::atlantic_calypso_exchange_split_v2_register_read_frame0_bytes,
+                                            DeviceRegister::DHW_WATER_TEMPERATURE);
+  EXPECT_FLOAT_EQ(test::number_read(bottom, DeviceReading::HOT_WATER_TEMPERATURE), 25.9F)
+      << "the card's current temperature stays register 0x17; the installer menu's bottom probe read 25.9";
+  const IoDevice top = split_stored_from(corpus::atlantic_calypso_exchange_split_v2_register_read_frame1_bytes,
+                                         DeviceRegister::DHW_TOP_TEMPERATURE);
+  EXPECT_FLOAT_EQ(test::number_read(top, DeviceReading::HOT_WATER_TOP_TEMPERATURE), 49.3F)
+      << "the installer menu's top probe read 49.3 at the same moment";
+}
+
+TEST(CorpusCalypsoSplit, TheInletAirIsTheMenusEleven) {
+  const IoDevice dev = split_stored_from(corpus::atlantic_calypso_exchange_split_v2_register_read_frame2_bytes,
+                                         DeviceRegister::DHW_AIR_TEMPERATURE);
+  EXPECT_FLOAT_EQ(test::number_read(dev, DeviceReading::HOT_WATER_AIR_TEMPERATURE), 11.0F);
+  const auto &bytes = corpus::atlantic_calypso_exchange_split_v2_register_read_frame2_bytes;
+  EXPECT_EQ((bytes[15] << 8) | bytes[16], 0xFFD8) << "the next two bytes are the menu's lowest value, -4.0, signed";
+}
+
+TEST(CorpusCalypsoSplit, TheOperatingHoursAreTheMenusHeatPumpAndElementCounts) {
+  const IoDevice dev = split_stored_from(corpus::atlantic_calypso_exchange_split_v2_register_read_frame3_bytes,
+                                         DeviceRegister::DHW_OPERATING_HOURS);
+  EXPECT_FLOAT_EQ(test::number_read(dev, DeviceReading::HOT_WATER_HEAT_PUMP_HOURS), 3931.0F);
+  EXPECT_FLOAT_EQ(test::number_read(dev, DeviceReading::HOT_WATER_ELECTRIC_BACKUP_HOURS), 565.0F);
+}
+
+TEST(CorpusCalypsoSplit, TheHeatingRegisterReadsOneWhileTheHeatPumpRunsAndNeverSetsTheCalypsosHeatPumpBytes) {
+  const IoDevice idle = split_stored_from(corpus::atlantic_calypso_exchange_split_v2_register_read_frame4_bytes,
+                                          DeviceRegister::DHW_HEATING);
+  EXPECT_EQ(reading_wire(idle, DeviceReading::HOT_WATER_HEATING), 0);
+  const IoDevice running = split_stored_from(corpus::atlantic_calypso_exchange_split_v2_register_read_frame5_bytes,
+                                             DeviceRegister::DHW_HEATING);
+  EXPECT_EQ(reading_wire(running, DeviceReading::HOT_WATER_HEATING), 1);
+  EXPECT_EQ(reading_wire(running, DeviceReading::HOT_WATER_ELECTRIC_BACKUP), 0);
+  // Bytes 3 and 4 stay 00 while it runs: a Calypso Connecte's row would say the heat pump does not run, which is what
+  // the reporter saw, so the model has no such row.
+  EXPECT_FALSE(device_can_have_reading(running, *find_device_reading(DeviceReading::HOT_WATER_HEAT_PUMP)));
+  IoDevice calypso = test::water_heater_record();
+  const auto frame = corpus_test::frame_of(corpus::atlantic_calypso_exchange_split_v2_register_read_frame5_bytes);
+  const auto value = register_reply_value(frame, DeviceRegister::DHW_HEATING);
+  ASSERT_TRUE(value.has_value());
+  ASSERT_TRUE(store_register_reply(calypso, DeviceRegister::DHW_HEATING, *value));
+  EXPECT_EQ(reading_wire(calypso, DeviceReading::HOT_WATER_HEAT_PUMP), 0);
+}
+
+namespace {
+
+/// An Atlantic Calypso Split V2's record that has read one captured status reply, as the hub's status decoder stores
+/// it.
+template<size_t N> IoDevice split_status_stored_from(const uint8_t (&bytes)[N]) {
+  IoDevice dev;
+  dev.entity_class = DeviceCapabilityClass::WATER_HEATER;
+  test::set_kind(dev, DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::CALYPSO_SPLIT);
+  test::apply_status_reply(dev, corpus_test::frame_of(bytes));
+  return dev;
+}
+
+/// What a status reply of the heater, at rest or with its heat pump running, holds for the readings of the model.
+void expect_split_status_readings(const IoDevice &dev) {
+  EXPECT_FALSE(reading_value(dev, DeviceReading::HOT_WATER_TARGET).has_value())
+      << "the main parameter CA E6 lies above the Calypso's scale, and the model has no target row";
+  EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_BOOST), 0) << "FP16 4A00: boost off";
+  EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_AWAY), 0) << "FP16 4A00: away off";
+  EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_CAPABILITIES) & (DHW_CAPABILITY_AWAY | DHW_CAPABILITY_BOOST),
+            DHW_CAPABILITY_AWAY | DHW_CAPABILITY_BOOST)
+      << "away and boost are supported, whether FP15 reads 000C or 800C";
+}
+
+}  // namespace
+
+TEST(CorpusCalypsoSplit, TheStatusReplyAtRestHoldsTheCalypsosOperatingWordsAndNoTarget) {
+  expect_split_status_readings(
+      split_status_stored_from(corpus::atlantic_calypso_probe_split_v2_status_fp_high_frame0_bytes));
+}
+
+TEST(CorpusCalypsoSplit, TheStatusReplyWithTheHeatPumpRunningHoldsTheSameReadings) {
+  expect_split_status_readings(
+      split_status_stored_from(corpus::atlantic_calypso_probe_split_v2_status_fp_high_frame1_bytes));
+}
+
+TEST(CorpusCalypsoSplit, TheStatusReplyWhileTheHeatPumpRunsDiffersFromTheOneAtRestInOneFp15Bit) {
+  uint16_t at_rest = 0;
+  uint16_t running = 0;
+  ASSERT_TRUE(decode_status_functional_parameter(
+      corpus_test::frame_of(corpus::atlantic_calypso_probe_split_v2_status_fp_high_frame0_bytes), DHW_FP_CAPABILITIES,
+      at_rest));
+  ASSERT_TRUE(decode_status_functional_parameter(
+      corpus_test::frame_of(corpus::atlantic_calypso_probe_split_v2_status_fp_high_frame1_bytes), DHW_FP_CAPABILITIES,
+      running));
+  EXPECT_EQ(at_rest, 0x000C);
+  EXPECT_EQ(running, 0x800C);
+}

@@ -234,6 +234,24 @@ enum class DeviceFeature : uint8_t {
   /// A water heater whose away mode is a flag register, written and read directly (the Sauter Guelma connecte). A
   /// member of the group HOT_WATER_AWAY.
   HOT_WATER_AWAY_FLAG,
+  /// A water heater that reports in the bytes 3 and 4 of its heating register (0x21) whether its heat pump runs, as
+  /// the Atlantic Calypso Connecté and Explorer V4 do (issue #198). Gates the `heat_pump_running:` key and the
+  /// `heating_source:` text sensor, which both need that flag; a heater that lacks it still reports whether it heats
+  /// at all (HOT_WATER_REGISTERS_CALYPSO).
+  HOT_WATER_REPORTS_HEAT_PUMP,
+  /// A water heater that keeps the water temperature at the top of its tank, the inlet air temperature and the
+  /// operating hours of its heat pump and electric element in registers 0x18, 0x1A and 0x03 (the Atlantic Calypso
+  /// Split V2, issue #308). Gates the `top_temperature:`, `air_temperature:`, `heat_pump_hours:` and
+  /// `electric_backup_hours:` keys.
+  /// \todo Experimental: read on one Atlantic Calypso Split V2 and checked against its installer menu (issue #308);
+  ///       confirm on a second unit.
+  HOT_WATER_SPLIT_REGISTERS,
+  /// A water heater whose target the hub does not read or write: the main parameter of its status reply lies on no
+  /// scale known (the Atlantic Calypso Split V2, issue #308). A member of the group HOT_WATER_TARGET that no row of
+  /// DeviceReading::HOT_WATER_TARGET carries, so the card shows and sends no target.
+  /// \todo The target scale is not known; a reading of it from an owner with the heater's display at hand would give
+  /// it.
+  HOT_WATER_NO_TARGET,
   /// A window with an integrated rain sensor that the hub may ask to allow an opening in rain, as its remote does
   /// after the user confirmed a warning: an EXECUTE with functional parameter 9 set to 900, then a move to 50 %
   /// (create_execute_rain_override(), the `open_in_rain_device` action, ADR 0154). Gates that action; no other
@@ -310,10 +328,10 @@ struct FeatureGroup {
   std::span<const DeviceFeature> members;  ///< The alternatives, mutually exclusive.
 };
 
-/// @brief The members of the group HOT_WATER_TARGET: which target range a water heater has.
-inline constexpr DeviceFeature HOT_WATER_TARGET_MEMBERS[] = {DeviceFeature::HOT_WATER_TARGET_20_62,
-                                                             DeviceFeature::HOT_WATER_TARGET_20_70,
-                                                             DeviceFeature::HOT_WATER_TARGET_SHOWER_STEPS};
+/// @brief The members of the group HOT_WATER_TARGET: which target range a water heater has, or none.
+inline constexpr DeviceFeature HOT_WATER_TARGET_MEMBERS[] = {
+    DeviceFeature::HOT_WATER_TARGET_20_62, DeviceFeature::HOT_WATER_TARGET_20_70,
+    DeviceFeature::HOT_WATER_TARGET_SHOWER_STEPS, DeviceFeature::HOT_WATER_NO_TARGET};
 
 /// @brief The members of the group HOT_WATER_BOOST: how a water heater's boost is read and written.
 inline constexpr DeviceFeature HOT_WATER_BOOST_MEMBERS[] = {DeviceFeature::HOT_WATER_BOOST_FP16,
@@ -328,6 +346,12 @@ inline constexpr DeviceFeature HOT_WATER_AWAY_MEMBERS[] = {DeviceFeature::HOT_WA
 /// @brief The members of the group HOT_WATER_REGISTER_MAP: which registers a water heater keeps its readings in.
 inline constexpr DeviceFeature HOT_WATER_REGISTER_MAP_MEMBERS[] = {DeviceFeature::HOT_WATER_REGISTERS_CALYPSO,
                                                                    DeviceFeature::HOT_WATER_REGISTERS_GUELMA};
+
+/// @brief The water heater capabilities that are in no group: each needs the base WATER_HEATER and means nothing
+///        without it (a water heater kind bound to another platform keeps none of them).
+inline constexpr DeviceFeature WATER_HEATER_OWN_FEATURES[] = {DeviceFeature::HOT_WATER_OPERATING_MODE_WORD,
+                                                              DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP,
+                                                              DeviceFeature::HOT_WATER_SPLIT_REGISTERS};
 
 /// @brief Every capability group.
 inline constexpr FeatureGroup FEATURE_GROUPS[] = {

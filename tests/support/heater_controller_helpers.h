@@ -47,6 +47,17 @@ inline IoDevice *make_water_heater(HeaterControllerFixture &fx) {
   return dev;
 }
 
+/// An Atlantic Calypso Split V2, a water heater model with no target row.
+inline IoDevice *make_calypso_split(HeaterControllerFixture &fx) {
+  DeviceConfig config;
+  config.type = DeviceType::DOMESTIC_HOT_WATER;
+  config.model = DeviceModel::CALYPSO_SPLIT;
+  config.entity_class = DeviceCapabilityClass::WATER_HEATER;
+  IoDevice *dev = fx.add_device(config);
+  EXPECT_NE(dev, nullptr);
+  return dev;
+}
+
 /// Write a water heater's mode as the water heater entity's queued request does: one mode step through
 /// HeaterController::run_write(), which reads the target after the mode because the mode's row names it.
 /// @return true when the heater acknowledged the mode.

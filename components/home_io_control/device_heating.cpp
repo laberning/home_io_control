@@ -322,6 +322,28 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .access = HeatingAccess::READ_WRITE,
      .codec = ValueCodec::BINARY,
      .register_high = DHW_REGISTER_HIGH_BYTE},
+    // An Atlantic Calypso Split V2's three extra registers (issue #308, corpus
+    // `atlantic_calypso_exchange_split_v2_register_read`): two temperatures that share the water temperature's
+    // encoding, and the operating hours of the heat pump and the element as two 16-bit counts.
+    {.name = "dhw_top_temperature",
+     .fn = DeviceRegister::DHW_TOP_TEMPERATURE,
+     .register_low = 0x18,
+     .access = HeatingAccess::READ_ONLY,
+     .codec = ValueCodec::TENTHS_S16_BE,
+     .register_high = DHW_REGISTER_HIGH_BYTE},
+    {.name = "dhw_air_temperature",
+     .fn = DeviceRegister::DHW_AIR_TEMPERATURE,
+     .register_low = 0x1A,
+     .access = HeatingAccess::READ_ONLY,
+     .codec = ValueCodec::TENTHS_S16_BE,
+     .register_high = DHW_REGISTER_HIGH_BYTE},
+    // Typed by the readings that are slices of it (device_readings.h), not as one value.
+    {.name = "dhw_operating_hours",
+     .fn = DeviceRegister::DHW_OPERATING_HOURS,
+     .register_low = 0x03,
+     .access = HeatingAccess::READ_ONLY,
+     .codec = ValueCodec::NONE,
+     .register_high = DHW_REGISTER_HIGH_BYTE},
 };
 
 /// The icons of a towel dryer's weather display (issue #285), in the order of their codes: a pair of codes shows one

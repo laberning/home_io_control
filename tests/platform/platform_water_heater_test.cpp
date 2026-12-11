@@ -181,6 +181,18 @@ TEST(PlatformWaterHeater, TheCardsRangeFollowsTheRangeOfTheHeatersTargetRow) {
   EXPECT_FLOAT_EQ(traits.get_max_temperature(), 70.0F);
 }
 
+TEST(PlatformWaterHeater, AModelWithoutATargetOffersNoTargetAndKeepsModeAwayAndTheCurrentTemperature) {
+  MockHubWaterHeater hub;
+  hub.water_heater_has_target_row = false;
+  IOHomeWaterHeater entity;
+  bind_water_heater(entity, hub);
+  const WaterHeaterTraits traits = entity.get_traits();
+  EXPECT_FALSE(traits.has_feature_flags(WATER_HEATER_SUPPORTS_TARGET_TEMPERATURE));
+  EXPECT_TRUE(traits.has_feature_flags(WATER_HEATER_SUPPORTS_CURRENT_TEMPERATURE));
+  EXPECT_TRUE(traits.has_feature_flags(WATER_HEATER_SUPPORTS_OPERATION_MODE));
+  EXPECT_TRUE(traits.has_feature_flags(WATER_HEATER_SUPPORTS_AWAY_MODE));
+}
+
 TEST(PlatformWaterHeater, TheCardsStepIsTheStepOfTheHeatersTargetRowAndAWholeDegreeWhenTheRowHasNone) {
   MockHubWaterHeater hub;
   IOHomeWaterHeater entity;

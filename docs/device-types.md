@@ -81,7 +81,7 @@ device are marked experimental; declaring one in YAML logs a warning when the co
 | `0x1C` | zone control | | Not supported yet |
 | `0x1D` | bioclimatic pergola | | Cover |
 | `0x1E` | siren | | Not supported yet |
-| `0x33` | domestic hot water | 0 domestic hot water (io_model: electric_water_heater / explorer_v4) | Water heater, confirmed on an [Atlantic Calypso Connecté](devices/atlantic-calypso.md), an [Atlantic Explorer V4](devices/atlantic-explorer-v4.md) (`io_model: explorer_v4`) and a [Sauter Guelma connecté](devices/sauter-guelma.md) (`io_model: electric_water_heater`); see [Water heaters](configuration/water-heater.md) |
+| `0x33` | domestic hot water | 0 domestic hot water (io_model: calypso_split / electric_water_heater / explorer_v4) | Water heater, confirmed on an [Atlantic Calypso Connecté](devices/atlantic-calypso.md), an [Atlantic Explorer V4](devices/atlantic-explorer-v4.md) (`io_model: explorer_v4`), a [Sauter Guelma connecté](devices/sauter-guelma.md) (`io_model: electric_water_heater`) and an [Atlantic Calypso Split V2](devices/atlantic-calypso-split.md) (`io_model: calypso_split`); see [Water heaters](configuration/water-heater.md) |
 | `0x34` | electrical heater | 0 electrical heater (io_model: pilot_wire_interface), 1 with adjustable setpoint (io_model: heater_with_light / towel_dryer) | Climate. Subtype 1 is a radiator with a setpoint, a towel dryer (`io_model: towel_dryer`) or a heater with a night light (`io_model: heater_with_light`); subtype 0 is a level heater or a pilot-wire interface (`io_model: pilot_wire_interface`). See [What each heater kind offers](heating.md#what-each-heater-kind-offers) |
 | `0x35` | heat recovery ventilation | | Not supported yet |
 | `0xFF` | central house control | | Not supported yet |

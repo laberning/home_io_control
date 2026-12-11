@@ -208,9 +208,9 @@ class HubDevicePort {
 /// returns at once and the hub runs the request when the radio is free, reporting each step and the end with the ticket
 /// it returned and the request's origin (add_heater_write_report_callback()), so an entity never blocks on the radio
 /// and cannot open an exchange of its own. A climate entity queues what the user asked for and the hub's heater
-/// controller reads what the heater runs, plans and writes. The water heater's card facts (water_heater_target_range(),
-/// water_heater_target_step(), water_heater_mode_name()), set_device_temperature_range(), set_run_length(),
-/// enable_device_reading() and enable_clock_sync() only read or record a setting and send nothing.
+/// controller reads what the heater runs, plans and writes. The water heater's card facts (water_heater_has_target(),
+/// water_heater_target_range(), water_heater_target_step(), water_heater_mode_name()), set_device_temperature_range(),
+/// set_run_length(), enable_device_reading() and enable_clock_sync() only read or record a setting and send nothing.
 class HubHeatingPort {
  public:
   // === Queued writes ===
@@ -260,6 +260,13 @@ class HubHeatingPort {
   virtual void enable_clock_sync(const std::string &device_id) = 0;
 
   // === A water heater's card ===
+
+  /// @brief Whether a water heater has a target the hub reads and writes, which its card then offers.
+  /// @details True when the heater's capabilities select a row of DeviceReading::HOT_WATER_TARGET; a model without one
+  ///          (DeviceFeature::HOT_WATER_NO_TARGET) shows and sends no target.
+  /// @param device_id Hexadecimal node ID string.
+  /// @return False for a heater that is known and has no target row; true for any other, an unknown device included.
+  [[nodiscard]] virtual bool water_heater_has_target(const std::string &device_id) const = 0;
 
   /// @brief The range a water heater's target is encoded over, which its card offers.
   /// @details The range of the heater's target row (ADR 0110), a fact of its model.

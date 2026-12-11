@@ -119,6 +119,41 @@ TEST(HeaterController, TheCardRangeOfAWaterHeaterIsTheRangeOfItsTargetRow) {
   EXPECT_TRUE(std::isnan(fx.controller.water_heater_target_range("FFFFFF").min_c)) << "an unknown device has none";
 }
 
+TEST(HeaterController, AWaterHeaterModelWithoutATargetRowHasNoTargetAndSendsNone) {
+  HeaterControllerFixture fx;
+  make_calypso_split(fx);
+  EXPECT_FALSE(fx.controller.water_heater_has_target("ABC123"));
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F),
+            HeaterWriteStepResult::NOT_SENT);
+  EXPECT_TRUE(fx.radio.get_sent_data().empty());
+  EXPECT_TRUE(fx.executes.empty());
+}
+
+TEST(HeaterController, ATargetStepOfAQueuedRequestIsNotSentToAModelWithoutATargetButTheModeIs) {
+  HeaterControllerFixture fx;
+  make_calypso_split(fx);
+  std::vector<std::pair<DeviceReading, HeaterWriteStepResult>> reported;
+  fx.controller.run_write({"ABC123",
+                           {{.target = DeviceReading::HOT_WATER_TARGET,
+                             .value = 54.0F,
+                             .condition = HeaterWriteCondition::WATER_HEATER_TAKES_TARGET}}},
+                          [&reported](const HeaterWriteReport &report) {
+                            if (report.kind == HeaterWriteReportKind::STEP)
+                              reported.emplace_back(std::get<DeviceReading>(report.step.target), report.result);
+                          });
+  ASSERT_EQ(reported.size(), 1u);
+  EXPECT_EQ(reported[0].second, HeaterWriteStepResult::NOT_SENT) << "judged by the refusal, before any frame";
+  EXPECT_TRUE(fx.radio.get_sent_data().empty());
+  EXPECT_TRUE(fx.executes.empty());
+}
+
+TEST(HeaterController, AKnownWaterHeaterWithATargetRowAndAnUnknownDeviceAreOfferedATarget) {
+  HeaterControllerFixture fx;
+  make_water_heater(fx);
+  EXPECT_TRUE(fx.controller.water_heater_has_target("ABC123"));
+  EXPECT_TRUE(fx.controller.water_heater_has_target("FFFFFF")) << "a card is not stripped before the device is known";
+}
+
 TEST(HeaterController, ARefusedTargetExecuteMovesNoPoll) {
   HeaterControllerFixture fx;
   make_water_heater(fx);

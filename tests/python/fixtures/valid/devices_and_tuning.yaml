@@ -165,6 +165,8 @@ water_heater:
     status_poll_interval: 120s
     energy:
       name: "Hot Water Energy"
+    heating:
+      name: "Hot Water Heating"
     heat_pump_running:
       name: "Hot Water Heat Pump"
     electric_backup_running:

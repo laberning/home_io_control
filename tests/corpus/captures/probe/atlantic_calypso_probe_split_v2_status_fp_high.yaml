@@ -1,0 +1,39 @@
+id: atlantic_calypso_probe_split_v2_status_fp_high
+description: >
+  An Atlantic Calypso Split V2 200 L heat-pump water heater with an outdoor unit (node ECFD44, type 51 subtype 0)
+  answering the hub's status read (CMD_PRIVATE 0x03, function 0x01, FPI1 00, FPI2 43) on two polls of the reporter's
+  SX1262 hub (issue #308, 2026-12-11). The hub's own address was redacted in the logs and is replaced by C0FFEE here.
+  Only the answers are in this capture.
+
+  Each answer is CMD_PRIVATE_RESP (0x04) with the payload `05 00 CA E6 00 43 00 00 <FP15> 4A 00`: result code 0, the
+  main parameter CA E6, FPI1 echo 00, FPI2 echo 43 (FP10, FP15 and FP16), then one 16-bit value each:
+    - FP10 = 0000;
+    - FP15 = 000C at rest, the operating-mode capabilities word of the Calypso Connecte (bits 2 and 3, away and
+      boost), and 800C in the answer read while the heat pump ran (display: fan icon on), the one bit that differs;
+      no meaning is claimed for it;
+    - FP16 = 4A00 in both, the Calypso Connecte's word with boost and away off.
+  The main parameter CA E6 lies above C8 00, the top of the Calypso Connecte's target scale (20-62 C), so it is no
+  target on a scale the hub knows.
+
+  Community capture: no system key, and no authenticated bytes are included.
+source:
+  device: "Atlantic Calypso Split V2 200 L heat-pump water heater (node ECFD44)"
+  captured_with: sx1262
+  firmware: "main of 2026-12-11 with the register_00 probe, diagnostic_probes: true"
+  date: 2026-12-11
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/308"
+key: unknown
+node_map:
+  hub: C0FFEE
+frames:
+  - dir: rx
+    freq: 869850000
+    hex: "94 00 C0 FF EE EC FD 44 04 05 00 CA E6 00 43 00 00 00 0C 4A 00"
+    crc: absent
+    note: "status read (13:02:57), at rest: main parameter CA E6, FP15 000C, FP16 4A00"
+  - dir: rx
+    freq: 869850000
+    hex: "94 00 C0 FF EE EC FD 44 04 05 00 CA E6 00 43 00 00 80 0C 4A 00"
+    crc: absent
+    note: "status read (13:37:21), heat pump running (fan icon on): main parameter CA E6, FP15 800C, FP16 4A00"

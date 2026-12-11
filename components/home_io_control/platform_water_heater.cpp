@@ -94,12 +94,17 @@ water_heater::WaterHeaterTraits IOHomeWaterHeater::traits() {
   water_heater::WaterHeaterTraits traits;
   // Both temperatures are filled only from a polled reply: until the first poll lands the card shows them
   // empty, which is the honest state.
-  traits.add_feature_flags(
-      water_heater::WATER_HEATER_SUPPORTS_CURRENT_TEMPERATURE | water_heater::WATER_HEATER_SUPPORTS_TARGET_TEMPERATURE |
-      water_heater::WATER_HEATER_SUPPORTS_OPERATION_MODE | water_heater::WATER_HEATER_SUPPORTS_AWAY_MODE);
+  traits.add_feature_flags(water_heater::WATER_HEATER_SUPPORTS_CURRENT_TEMPERATURE |
+                           water_heater::WATER_HEATER_SUPPORTS_OPERATION_MODE |
+                           water_heater::WATER_HEATER_SUPPORTS_AWAY_MODE);
+  // A heater whose model has no target row shows and sends no target.
+  const bool has_target =
+      this->heating_port_ == nullptr || this->heating_port_->water_heater_has_target(this->device_id_);
+  if (has_target)
+    traits.add_feature_flags(water_heater::WATER_HEATER_SUPPORTS_TARGET_TEMPERATURE);
   // The range and the step are facts of the heater's model, those of its target row (ADR 0110).
   float step_c = WATER_HEATER_TARGET_STEP_C;
-  if (this->heating_port_ != nullptr) {
+  if (this->heating_port_ != nullptr && has_target) {
     const HeatingCardRange range = this->heating_port_->water_heater_target_range(this->device_id_);
     if (!std::isnan(range.min_c) && !std::isnan(range.max_c)) {
       traits.set_min_temperature(range.min_c);
@@ -240,7 +245,7 @@ void IOHomeWaterHeater::on_device_update_(const IoDevice &dev) {
 void IOHomeWaterHeater::dump_config() {
   LOG_WATER_HEATER("", "IO-Homecontrol Water Heater", this);
   ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
-  if (this->heating_port_ != nullptr) {
+  if (this->heating_port_ != nullptr && this->heating_port_->water_heater_has_target(this->device_id_)) {
     const HeatingCardRange range = this->heating_port_->water_heater_target_range(this->device_id_);
     ESP_LOGCONFIG(TAG, "  Target temperature range: %.0f-%.0f C", static_cast<double>(range.min_c),
                   static_cast<double>(range.max_c));

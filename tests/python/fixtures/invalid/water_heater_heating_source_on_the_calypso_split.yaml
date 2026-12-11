@@ -1,0 +1,15 @@
+# expect-error: heating_source is not available on domestic_hot_water (io_model calypso_split): this heater reports no heat pump flag of its own; where it offers heating:, that shows whether it heats at all (remove heating_source:)
+# covers: platform_common.refuse_key_the_kind_lacks
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+water_heater:
+  - platform: home_io_control
+    name: "Hot Water"
+    io_device_id: "ECFD44"
+    io_device_type: domestic_hot_water
+    io_subtype: 0
+    io_model: calypso_split
+    heating_source:
+      name: "Hot Water Heating Source"

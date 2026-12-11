@@ -267,7 +267,8 @@ void resolve_device_features(IoDevice &dev) {
   // register probes) keeps none of it, so its frames stay what they were before that path existed.
   if (entity_class != DeviceCapabilityClass::WATER_HEATER) {
     features = features.without(device_feature::WATER_HEATER);
-    features = features.without(device_feature::HOT_WATER_OPERATING_MODE_WORD);
+    for (const DeviceFeature own : WATER_HEATER_OWN_FEATURES)
+      features = features.without(own);
   }
   // A capability group applies only with its base: a kind that lost the base drops the group's member too.
   for (const FeatureGroup &group : FEATURE_GROUPS) {

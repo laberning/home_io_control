@@ -40,6 +40,12 @@ constexpr uint8_t dhw_register_byte(DeviceRegister fn) {
       return 0x17;
     case DeviceRegister::DHW_HEATING:
       return 0x21;
+    case DeviceRegister::DHW_OPERATING_HOURS:
+      return 0x03;
+    case DeviceRegister::DHW_TOP_TEMPERATURE:
+      return 0x18;
+    case DeviceRegister::DHW_AIR_TEMPERATURE:
+      return 0x1A;
     default:
       return 0xFF;
   }

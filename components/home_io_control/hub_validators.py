@@ -483,6 +483,9 @@ FEATURES = (
     "HOT_WATER_TARGET_SHOWER_STEPS",
     "HOT_WATER_BOOST_FLAG",
     "HOT_WATER_AWAY_FLAG",
+    "HOT_WATER_REPORTS_HEAT_PUMP",
+    "HOT_WATER_SPLIT_REGISTERS",
+    "HOT_WATER_NO_TARGET",
     "RAIN_OVERRIDE",
 )
 
@@ -559,12 +562,16 @@ DEVICE_READINGS = {
     "STATUS_SETPOINT": {"feature": None, "source": "status", "platform": "climate", "registers": (), "key": None, "entity": None},
     "HOT_WATER_TEMPERATURE": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_WATER_TEMPERATURE",), "key": None, "entity": None},
     "HOT_WATER_MODE": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_MODE",), "key": None, "entity": None},
-    "HOT_WATER_HEATING": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING",), "key": None, "entity": None},
+    "HOT_WATER_HEATING": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING",), "key": "heating", "entity": "binary_sensor", "device_class": "running"},
     "HOT_WATER_ELECTRIC_BACKUP": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING",), "key": "electric_backup_running", "entity": "binary_sensor", "device_class": "running"},
-    "HOT_WATER_HEAT_PUMP": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING",), "key": "heat_pump_running", "entity": "binary_sensor", "device_class": "running"},
+    "HOT_WATER_HEAT_PUMP": {"feature": "HOT_WATER_REPORTS_HEAT_PUMP", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING",), "key": "heat_pump_running", "entity": "binary_sensor", "device_class": "running"},
     "HOT_WATER_BOOST_DURATION": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_BOOST_DURATION",), "key": None, "entity": None},
     "HOT_WATER_AWAY_DURATION": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_AWAY_DURATION",), "key": None, "entity": None},
     "HOT_WATER_ENERGY": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_ENERGY",), "key": "energy", "entity": "sensor", "unit": "kWh", "accuracy": 3, "device_class": "energy", "state_class": "total_increasing"},
+    "HOT_WATER_TOP_TEMPERATURE": {"feature": "HOT_WATER_SPLIT_REGISTERS", "source": "register", "platform": "water_heater", "registers": ("DHW_TOP_TEMPERATURE",), "key": "top_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement"},
+    "HOT_WATER_AIR_TEMPERATURE": {"feature": "HOT_WATER_SPLIT_REGISTERS", "source": "register", "platform": "water_heater", "registers": ("DHW_AIR_TEMPERATURE",), "key": "air_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement"},
+    "HOT_WATER_HEAT_PUMP_HOURS": {"feature": "HOT_WATER_SPLIT_REGISTERS", "source": "register", "platform": "water_heater", "registers": ("DHW_OPERATING_HOURS",), "key": "heat_pump_hours", "entity": "sensor", "unit": "h", "accuracy": 0, "device_class": "duration", "state_class": "total_increasing"},
+    "HOT_WATER_ELECTRIC_BACKUP_HOURS": {"feature": "HOT_WATER_SPLIT_REGISTERS", "source": "register", "platform": "water_heater", "registers": ("DHW_OPERATING_HOURS",), "key": "electric_backup_hours", "entity": "sensor", "unit": "h", "accuracy": 0, "device_class": "duration", "state_class": "total_increasing"},
     "HOT_WATER_BRAND": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_BRAND",), "key": None, "entity": None},
     "HOT_WATER_TARGET": {"feature": "HOT_WATER_TARGET_20_62", "source": "status", "platform": "water_heater", "registers": (), "key": None, "entity": None},
     "HOT_WATER_TARGET_20_70": {"feature": "HOT_WATER_TARGET_20_70", "source": "status", "platform": "water_heater", "registers": (), "key": None, "entity": None},
@@ -615,6 +622,8 @@ DEVICE_READINGS = {
 READING_FEATURE_HINTS = {
     "WATER_HEATER": "a domestic hot water heater: set io_device_type: domestic_hot_water",
     "HOT_WATER_REGISTERS_CALYPSO": "a domestic hot water heater with the Atlantic Calypso register map: set io_device_type: domestic_hot_water",
+    "HOT_WATER_REPORTS_HEAT_PUMP": "a heat-pump water heater that reports its heat pump: set io_device_type: domestic_hot_water, io_subtype: 0 and either no io_model (an Atlantic Calypso Connecté) or io_model: explorer_v4",
+    "HOT_WATER_SPLIT_REGISTERS": "an Atlantic Calypso Split V2: set io_device_type: domestic_hot_water, io_subtype: 0 and io_model: calypso_split",
     "HOT_WATER_REGISTERS_GUELMA": "an electric storage water heater: set io_device_type: domestic_hot_water, io_subtype: 0 and io_model: electric_water_heater",
     "CENTRAL_HEATING_MODE": "a towel dryer: set io_device_type: electrical_heater, io_subtype: 1 and io_model: towel_dryer",
     "OCCUPANCY": "a heater with occupancy detection: set io_device_type: electrical_heater, io_subtype: 1 and either no io_model (a radiator) or io_model: heater_with_light",
@@ -636,6 +645,7 @@ READING_FEATURE_HINTS = {
 # by capability: the declared kind is the right type, so the user is told to drop the key instead of what to declare.
 READING_REMOVE_HINTS = {
     "REPORTS_HEATING_LEVEL": "the hub reads no heating level from this heater; remove {key}:",
+    "HOT_WATER_REPORTS_HEAT_PUMP": "this heater reports no heat pump flag of its own; where it offers heating:, that shows whether it heats at all (remove {key}:)",
 }
 
 # The models a (type, subtype) can have below it (proto_device_kinds.h DeviceModel, the model rows of
@@ -648,6 +658,7 @@ DEVICE_MODEL_OPTIONS = {
     "pilot_wire_interface": 3,
     "explorer_v4": 4,
     "electric_water_heater": 5,
+    "calypso_split": 6,
 }
 
 # The capabilities of each row whose type has a YAML name, keyed "<name>" for subtype 0,
@@ -687,8 +698,9 @@ DEVICE_FEATURES = {
     "sliding_window": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
     "sliding_window/1": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
     "bioclimatic_pergola": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
-    "domestic_hot_water": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_20_62", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_OPERATING_MODE_WORD"}),
-    "domestic_hot_water/0/explorer_v4": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_20_70", "HOT_WATER_BOOST_FP16_INVERTED", "HOT_WATER_AWAY_MAIN_PARAMETER", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_OPERATING_MODE_WORD"}),
+    "domestic_hot_water": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_20_62", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD"}),
+    "domestic_hot_water/0/explorer_v4": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_20_70", "HOT_WATER_BOOST_FP16_INVERTED", "HOT_WATER_AWAY_MAIN_PARAMETER", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD"}),
+    "domestic_hot_water/0/calypso_split": frozenset({"WATER_HEATER", "HOT_WATER_NO_TARGET", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_SPLIT_REGISTERS", "HOT_WATER_OPERATING_MODE_WORD"}),
     "domestic_hot_water/0/electric_water_heater": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_SHOWER_STEPS", "HOT_WATER_BOOST_FLAG", "HOT_WATER_AWAY_FLAG", "HOT_WATER_REGISTERS_GUELMA"}),
     "electrical_heater": frozenset({"REPORTS_HEATING_LEVEL"}),
     "electrical_heater/1": frozenset({"WINDOW_COMPANIONS", "OCCUPANCY", "ENERGY_METER", "HEATER_CLOCK"}),

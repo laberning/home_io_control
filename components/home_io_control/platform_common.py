@@ -773,6 +773,16 @@ def reading_keys_schema(platform):
     return schemas
 
 
+def refuse_key_the_kind_lacks(config, key, feature):
+    """Raise when the declared kind lacks the capability a YAML key needs, and the declared type has it on other
+    kinds, so the user is told to drop the key (READING_REMOVE_HINTS) instead of what to declare. Returns normally when
+    the capability has no remove hint or the type never offers it."""
+    remove_hint = READING_REMOVE_HINTS.get(feature)
+    if remove_hint is not None and type_offers_feature(config.get(CONF_DEVICE_TYPE), feature):
+        label = _kind_label(config[CONF_DEVICE_TYPE], config.get(CONF_SUBTYPE, 0), config.get(CONF_MODEL))
+        raise cv.Invalid(f"{key} is not available on {label}: {remove_hint.format(key=key)}", path=[key])
+
+
 def validate_reading_keys(config, platform):
     """Accept each reading key of a platform only on a kind with the capability of its reading.
 
@@ -787,10 +797,7 @@ def validate_reading_keys(config, platform):
             declared_has_feature(config, row_feature) for row_feature in _reading_key_features(platform, key)
         ):
             continue
-        remove_hint = READING_REMOVE_HINTS.get(feature)
-        if remove_hint is not None and type_offers_feature(config.get(CONF_DEVICE_TYPE), feature):
-            label = _kind_label(config[CONF_DEVICE_TYPE], config.get(CONF_SUBTYPE, 0), config.get(CONF_MODEL))
-            raise cv.Invalid(f"{key} is not available on {label}: {remove_hint.format(key=key)}", path=[key])
+        refuse_key_the_kind_lacks(config, key, feature)
         # A key several readings share names the kind of each, one after the other.
         hints = "; or ".join(READING_FEATURE_HINTS[row_feature] for row_feature in _reading_key_features(platform, key))
         raise cv.Invalid(f"{key} needs {hints}", path=[key])
