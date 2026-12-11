@@ -113,6 +113,13 @@ halts and its real position arrives about a second later.
 It does not land on every attempt — press stop again if the shutter keeps moving, or use the wall
 remote.
 
+**When a paired shutter stops answering:** check its battery and solar panel before you reset or
+re-pair anything. A shutter whose battery runs low goes into a safe mode after a few moves and then
+ignores its wall remote and the hub alike, which looks like a lost pairing. One owner's shutter worked
+again with its remote and the hub after a new battery and a new solar panel; a new battery alone,
+fitted months earlier, had not lasted
+([issue #301](https://github.com/laberning/home_io_control/issues/301)).
+
 ### Through a KLR 200 key instead of a motor reset
 
 When a KLR 200 already runs other products in the house, an SSL can be added to the KLR 200 and then
@@ -365,7 +372,7 @@ the hub with the window's replies (issue #272).
 One capture holds the status polls of a whole close of a DSL blind (`velux_dsl_statuspoll_close_with_remaining_time_predicted_end_read_sx1262`, issue #57).
 
 Field reports: #17 (SML discovery), #74 (SML roller shutter, KLI 312 blind and FSC pleated blind 1W enrollment, SSS awning over 1W and two-way), #80 (KLR 200 extraction), #87 (roll-call preamble), #95 (MSU
-screen stop), #98 (INTEGRA probes), #112 and #114 (SSL solar roller shutter), #195 (KLF 200 extraction), #205 (roof window travel speed), #57 (mains-wired roller shutters, four DSL solar blackout blinds two-way), #230 (SML two-way pairing, shutters queued on one KUX 110), #240 (two SSL shutters behind a KLR 200 key), #241 (identify on a type 4/1 window), #242 (KLR 100 Copy system, five type 4/1 windows driven by this component), #249 (CVP roof windows behind a KLI 311), #272 (a CVP flat roof window two-way under a KLR 200 key).
+screen stop), #98 (INTEGRA probes), #112 and #114 (SSL solar roller shutter), #195 (KLF 200 extraction), #205 (roof window travel speed), #57 (mains-wired roller shutters, four DSL solar blackout blinds two-way), #230 (SML two-way pairing, shutters queued on one KUX 110), #240 (two SSL shutters behind a KLR 200 key), #241 (identify on a type 4/1 window), #242 (KLR 100 Copy system, five type 4/1 windows driven by this component), #249 (CVP roof windows behind a KLI 311), #272 (a CVP flat roof window two-way under a KLR 200 key), #301 (an SSL shutter that stopped answering on a low battery).
 
 ## See also
 
