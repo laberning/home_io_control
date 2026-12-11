@@ -99,7 +99,7 @@ bool IOHomeControlComponent::apply_optimistic_linked_state_(const OneWayFrameInf
     return false;
 
   const bool is_stop = info.main0 == POS_STOP;
-  const std::optional<float> target = is_stop ? std::nullopt : oneway_intent_to_target(info.main0, info.main1);
+  const std::optional<float> target = is_stop ? std::nullopt : oneway_frame_target(info);
 
   for (const auto &device_id : device_ids) {
     IoDevice *dev = this->registry_.get(device_id);

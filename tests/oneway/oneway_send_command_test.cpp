@@ -802,6 +802,26 @@ TEST_F(OneWaySendCommandTest, InvertedKindStillReportsTheUsersIntent) {
   EXPECT_EQ(send_user_position(id, 50, tuning_).intent, "position 50%") << "a user 50% is not FORCE_OPEN";
 }
 
+TEST_F(OneWaySendCommandTest, OnlyAPositionFramesReportIsMarkedAsAPosition) {
+  BurstRecorder recorder;
+  OneWayTransmitter transmitter(recorder.fn(), &tuning_, mock_preamble_bytes_for_ms);
+  transmitter.add_identity(make_identity("id", OWN_NET_NODE, DeviceType::ROLLER_SHUTTER, 0x11, 1));
+  transmitter.setup();
+  std::vector<OneWayCommandReport> reports;
+  transmitter.set_command_report_callback([&](const OneWayCommandReport &r) { reports.push_back(r); });
+
+  ASSERT_TRUE(transmitter.send_position("id", 50));
+  ASSERT_TRUE(transmitter.send_command("id", CoverCommand::STOP));
+
+  ASSERT_EQ(reports.size(), 2u);
+  EXPECT_EQ(reports[0].wire.main0, POS_FORCE_OPEN) << "50 % doubled is the byte a heard frame reads as force-open";
+  EXPECT_TRUE(reports[0].wire.main_is_position) << "the hub built a position, so its report says so";
+  const std::optional<float> target = oneway_frame_target(reports[0].wire);
+  ASSERT_TRUE(target.has_value());
+  EXPECT_FLOAT_EQ(*target, 50.0F);
+  EXPECT_FALSE(reports[1].wire.main_is_position) << "a named command is not a position";
+}
+
 TEST_F(OneWaySendCommandTest, InvertPositionFalseKeepsAnInvertedKindUnmirrored) {
   auto id = make_identity("id", OWN_NET_NODE, DeviceType::HORIZONTAL_AWNING, 0x11, 1);
   id.invert_override = false;

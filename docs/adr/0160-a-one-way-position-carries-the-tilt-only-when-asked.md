@@ -48,9 +48,6 @@ on its own, and a call with both drops the tilt.
 - The order of travel and slats rests on one bench report of the pull request's author and on no capture of the
   hub's own frame. The feature stays experimental until a blind confirms it, also at positions other than 50 %.
 - An action `oneway_set_position_and_tilt` reaches the same command for automations that set both at once.
-- A position of exactly 50 % shares its wire value with the force-open alias, and the cover does not read that value
-  as a position. A combined frame at 50 % changes the tilt the cover shows, but its position estimate stays where it
-  was, as for a plain position frame at 50 %.
 
 ## Considered options
 

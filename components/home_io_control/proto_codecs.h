@@ -208,6 +208,8 @@ void decode_1w_main_intent(uint8_t main0, uint8_t main1, char *out, size_t out_s
 /// empty for POS_STOP (the caller must clear any optimistic target instead — stop is not a
 /// target) and for codes with no settled position (FAVORITE/VENT/FORCE_OPEN/SECURED_TARGET/
 /// DEFAULT/UNKNOWN) — those cases still get a confirmation poll, just no optimistic claim.
+/// This is the reading of a heard frame; whatever follows a decoded frame reads it through oneway_frame_target(),
+/// which also knows the hub's own 50 %.
 /// @param main0 First main byte (position or special code).
 /// @param main1 Second main byte (modifier); unused by every branch that resolves a target.
 /// @return IO target position (0=open, 100=closed) if resolvable; empty otherwise.
@@ -279,10 +281,15 @@ struct OneWayFrameInfo {
   uint8_t originator{0};            ///< Originator byte (has_originator_acei only), e.g. ORIGINATOR_USER_REMOTE.
   uint8_t acei_level{0};            ///< ACEI priority level 0–7 (has_originator_acei only).
   char intent[ONEWAY_INTENT_BUFFER_SIZE]{};  ///< Human-readable command intent (e.g., "CLOSE").
-  /// First main byte (has_intent only); feeds oneway_intent_to_target(). A frame without main bytes gets those of the
+  /// First main byte (has_intent only); feeds oneway_frame_target(). A frame without main bytes gets those of the
   /// EXECUTE with the same intent.
   uint8_t main0{0};
-  uint8_t main1{0};          ///< Second main byte, likewise (has_intent only).
+  uint8_t main1{0};  ///< Second main byte, likewise (has_intent only).
+  /// True when the sender is known to mean a numeric position by its main bytes. decode_1w_frame() never sets it: a
+  /// heard frame cannot say whether `0x64` is 50 % or a remote's force-open button (POS_FORCE_OPEN). The hub sets it
+  /// on the report of a position frame it built itself, so its own 50 % is followed as a position
+  /// (oneway_frame_target()).
+  bool main_is_position{false};
   uint8_t data_len{0};       ///< Raw data length (for commands without decoded intent).
   bool has_sequence{false};  ///< True if the rolling sequence was read (see decode_1w_frame()).
   uint16_t sequence{0};      ///< The sender's rolling sequence; every copy of one press carries the same value.
@@ -304,6 +311,17 @@ struct OneWayFrameInfo {
     return std::nullopt;
   }
 };
+
+/// @brief The position a decoded one-way frame asks for, on the wire scale, or nothing.
+///
+/// The one reading of a frame's main bytes as a position, for everything that follows a frame (a cover, a driven
+/// or linked device). A heard frame is read by oneway_intent_to_target(), which takes `0x64` as the force-open
+/// alias and resolves no position. A frame whose sender is known to mean a position (`main_is_position`, the hub's
+/// own position frames) is read as its number, 50 % included.
+/// @param info The frame, from decode_1w_frame() or the hub's own report.
+/// @return 0-100 on the wire scale (0 = open for a kind that is not inverted), or empty when the frame names no
+///         position.
+[[nodiscard]] std::optional<float> oneway_frame_target(const OneWayFrameInfo &info);
 
 /// @brief Decode a parsed 1W frame into a structured OneWayFrameInfo.
 ///

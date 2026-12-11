@@ -379,6 +379,52 @@ TEST_F(HubOneWayCover, AFrameValueGoesOutAsOnePositionFrameAndTheCoverTravelsToI
   EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE);
 }
 
+TEST_F(HubOneWayCover, AFrameValueOfExactlyTheMiddleTravelsThereToo) {
+  start(DeviceType::VERTICAL_EXTERIOR_AWNING, std::nullopt, decisions::OneWaySliderWay::FRAME);
+  CoverCall call(&cover);
+  call.set_position(0.5F);
+
+  press(call);
+
+  ASSERT_EQ(bursts(), 1u);
+  EXPECT_EQ(burst_frame(0).main0, POS_FORCE_OPEN) << "50 % doubled: the byte a heard frame reads as force-open";
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_CLOSING) << "the hub's own 50 % is a position to travel to";
+  pass(CLOSE_MS);
+  EXPECT_NEAR(cover.position, 0.5F, 0.01F);
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE);
+}
+
+TEST_F(HubOneWayCover, AFollowedRemotesMiddleByteStaysTheForceOpenAliasAndMovesNothing) {
+  start(DeviceType::VERTICAL_EXTERIOR_AWNING, std::nullopt, decisions::OneWaySliderWay::FRAME);
+  press(close_call());
+  pass(CLOSE_MS);
+  ASSERT_FLOAT_EQ(cover.position, COVER_CLOSED);
+
+  hear_press(REMOTE_NODE, 50, 0x0200);
+
+  EXPECT_FLOAT_EQ(cover.position, COVER_CLOSED) << "a heard 0x64 may be a force-open button: no position";
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE);
+}
+
+TEST_F(HubOneWayCover, APositionOfExactlyTheMiddleAndATiltGoOutAsOneFrameAndTheCoverTravelsAndShowsTheTilt) {
+  start(DeviceType::EXTERIOR_VENETIAN_BLIND, std::nullopt, decisions::OneWaySliderWay::FRAME);
+  CoverCall call(&cover);
+  call.set_position(0.5F);
+  call.set_tilt(0.6F);
+
+  press(call);
+
+  ASSERT_EQ(bursts(), 1u);
+  const OneWayFrameInfo sent = burst_frame(0);
+  EXPECT_EQ(sent.main0, POS_FORCE_OPEN) << "50 % doubled";
+  EXPECT_EQ(sent.functional_parameter(3), std::optional<uint16_t>(tilt_parameter(60)));
+  EXPECT_FLOAT_EQ(cover.tilt, 0.6F);
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_CLOSING) << "the hub's own 50 % is a position, tilt or not";
+  pass(CLOSE_MS);
+  EXPECT_NEAR(cover.position, 0.5F, 0.01F);
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE);
+}
+
 TEST_F(HubOneWayCover, AFollowedRemotesPressDuringATimedRunTakesOverAndNoStaleStopGoesOut) {
   start(DeviceType::VERTICAL_EXTERIOR_AWNING, std::nullopt, decisions::OneWaySliderWay::TIMED);
   CoverCall call(&cover);

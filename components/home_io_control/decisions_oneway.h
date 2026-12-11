@@ -478,8 +478,9 @@ struct OneWayTilt {
 ///
 /// A stop is a stop, unless its main parameter only carries a tilt (a wheel step: oneway_main_only_carries_tilt()),
 /// which says nothing a cover can show. A position is treated as its nearer end. A named position (favourite,
-/// ventilation, ...), an unknown value, the wire value that 50 % shares with the force-open alias
-/// (oneway_intent_to_target() resolves none) and a frame without a command change nothing.
+/// ventilation, ...), an unknown value, a heard frame with the wire value that 50 % shares with the force-open alias
+/// (oneway_frame_target() resolves none; the hub's own 50 % is a position) and a frame without a command change
+/// nothing.
 ///
 /// The main byte is a wire value. An inverted identity's kind has wire 0 = closed, so its position is mirrored
 /// here; a stop needs no mirror.
@@ -493,7 +494,7 @@ struct OneWayTilt {
     return std::nullopt;
   if (info.main0 == POS_STOP)
     return OneWayCoverIntent::STOP;
-  const std::optional<float> wire_percent = oneway_intent_to_target(info.main0, info.main1);
+  const std::optional<float> wire_percent = oneway_frame_target(info);
   if (!wire_percent.has_value())
     return std::nullopt;
   const float user_percent = inverted ? ONEWAY_COVER_FULL_PERCENT - *wire_percent : *wire_percent;
@@ -515,7 +516,7 @@ struct OneWayTilt {
     return std::nullopt;
   if (info.main0 == POS_STOP)
     return TravelIntent::stop();
-  const std::optional<float> wire_percent = oneway_intent_to_target(info.main0, info.main1);
+  const std::optional<float> wire_percent = oneway_frame_target(info);
   if (!wire_percent.has_value())
     return std::nullopt;
   const float user_percent = inverted ? ONEWAY_COVER_FULL_PERCENT - *wire_percent : *wire_percent;

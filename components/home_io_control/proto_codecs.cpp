@@ -288,6 +288,13 @@ void encode_discovery_address(DeviceType type, uint8_t out[NODE_ID_SIZE]) {
   out[2] = static_cast<uint8_t>((out[2] & ~DEVICE_SUBTYPE_MASK) | ADDRESS_SUFFIX_DISCOVERY);
 }
 
+/// @brief The whole percent a position main byte carries (0 = open, 100 = closed on the wire scale).
+/// @param main0 A main byte at or below POSITION_WIRE_MAX.
+static uint8_t wire_position_percent(uint8_t main0) {
+  // The wire doubles the percent (0 = open, 200 = closed); whole percent first, as the intent label shows it.
+  return static_cast<uint8_t>(main0 / POSITION_WIRE_SCALE);
+}
+
 void decode_1w_main_intent(uint8_t main0, uint8_t main1, char *out, size_t out_size) {
   if (out_size == 0)
     return;
@@ -326,7 +333,7 @@ void decode_1w_main_intent(uint8_t main0, uint8_t main1, char *out, size_t out_s
   }
   // Numeric position: wire value is position_percent * POSITION_WIRE_SCALE (0=open, 200=closed).
   if (main0 <= POSITION_WIRE_MAX) {
-    uint8_t const percent = main0 / POSITION_WIRE_SCALE;
+    uint8_t const percent = wire_position_percent(main0);
     if (percent == 0) {
       snprintf(out, out_size, "OPEN");
       // NOLINTNEXTLINE(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -349,13 +356,17 @@ std::optional<float> oneway_intent_to_target(uint8_t main0, uint8_t main1) {
       main0 == POS_SECURED_TARGET || main0 == POS_DEFAULT) {
     return std::nullopt;
   }
-  // Wire value is position_percent * POSITION_WIRE_SCALE (0=open, 200=closed); divide as an
-  // integer first, matching decode_1w_main_intent()'s percent computation, then convert to float.
-  if (main0 <= POSITION_WIRE_MAX) {
-    uint8_t const percent = main0 / POSITION_WIRE_SCALE;
-    return static_cast<float>(percent);
-  }
+  if (main0 <= POSITION_WIRE_MAX)
+    return static_cast<float>(wire_position_percent(main0));
   return std::nullopt;
+}
+
+std::optional<float> oneway_frame_target(const OneWayFrameInfo &info) {
+  // The force-open alias is the one position byte a heard frame is not read as; a sender known to mean a position
+  // means 50 % by it.
+  if (info.main_is_position && info.main0 == POS_FORCE_OPEN)
+    return static_cast<float>(wire_position_percent(info.main0));
+  return oneway_intent_to_target(info.main0, info.main1);
 }
 
 /// @brief Minimum data bytes for decode of execute/activate‑mode intent fields.

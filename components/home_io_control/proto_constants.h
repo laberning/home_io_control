@@ -642,7 +642,8 @@ static constexpr uint16_t STORED_POSITION_CLEARED = 0xD100;
 static constexpr uint8_t POS_DEFAULT = 0xD3;
 
 /// @brief Ambiguous wire value used only for passive 1W-traffic intent decoding
-/// (decode_1w_main_intent() / oneway_intent_to_target() in proto_codecs.cpp).
+/// (decode_1w_main_intent() / oneway_intent_to_target() in proto_codecs.cpp). A frame whose sender is known to mean
+/// a position is read as 50 % instead (oneway_frame_target()).
 ///
 /// 0x64 (100) is simultaneously the ordinary doubled-position wire value for 50% and a value
 /// some physical 1W remotes send for their "force open" button — the protocol has no dedicated

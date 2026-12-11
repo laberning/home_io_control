@@ -215,6 +215,18 @@ TEST_F(OwnOneWayFollow, AnEnrollmentChangesNoDeviceState) {
   EXPECT_EQ(polls_queued_after(REMOTE_ACTIVITY_STATUS_POLL_DELAY_MS), 0u);
 }
 
+TEST_F(OwnOneWayFollow, APositionOfExactlyTheMiddleIsShownAsTheTargetToo) {
+  start(DeviceType::VERTICAL_EXTERIOR_AWNING);
+  add_device(DRIVEN, DeviceType::VERTICAL_EXTERIOR_AWNING);
+  hub.add_oneway_driven_device(IDENTITY_NODE_STR, DRIVEN);
+
+  hub.send_oneway_position(IDENTITY, 50, std::nullopt);
+  hub.loop();
+
+  EXPECT_EQ(device(DRIVEN).optimistic.target, 50.0f)
+      << "the hub's own 50 % is a position, though a heard frame with that byte is read as force-open";
+}
+
 TEST_F(OwnOneWayFollow, AnIdentityWithoutDrivesLeavesEveryDeviceAlone) {
   start(DeviceType::VERTICAL_EXTERIOR_AWNING);
   add_device(DRIVEN, DeviceType::VERTICAL_EXTERIOR_AWNING);

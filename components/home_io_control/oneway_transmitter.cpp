@@ -71,7 +71,7 @@ bool OneWayTransmitter::seed_sequence(const std::string &controller_id, uint16_t
 
 bool OneWayTransmitter::send_(const std::string &controller_id,
                               const std::function<bool(IoFrame &, const OneWayControllerIdentity &, uint16_t)> &build,
-                              const char *explicit_intent, bool enrollment, uint32_t ticket) {
+                              const char *explicit_intent, bool enrollment, uint32_t ticket, bool numeric_position) {
   const OneWayControllerIdentity *identity = this->identities_.get(controller_id);
   if (identity == nullptr) {
     ESP_LOGW(TAG, "1W tx: no controller identity '%s'", controller_id.c_str());
@@ -111,7 +111,10 @@ bool OneWayTransmitter::send_(const std::string &controller_id,
   // The wire values of what went out, for the hub to follow. An enrollment frame reports none: its
   // follow-up commands (the VELUX registration STOP and DOWN) belong to the gesture and must not move a
   // device the hub follows.
-  const OneWayFrameInfo wire = enrollment ? OneWayFrameInfo{} : decoded;
+  OneWayFrameInfo wire = enrollment ? OneWayFrameInfo{} : decoded;
+  // The hub knows what it meant: its own position frame is a number, also at the byte a heard frame's
+  // decode takes for the force-open alias (50 %).
+  wire.main_is_position = numeric_position && wire.has_intent;
   // Always the identity's own class, never the frame's decoded destination: with
   // `execute_broadcast: all` the wire dst is `00 00 3F` -> DeviceType::UNKNOWN, which would render
   // "unknown" in the sensor (the sensor has no distinct "all" case the way the frame log does via
@@ -198,7 +201,7 @@ bool OneWayTransmitter::send_position(const std::string &controller_id, uint8_t 
                                           identity.system_key, effective_execute_acei(identity),
                                           identity.execute_broadcast_all, fp);
       },
-      intent, /*enrollment=*/false, ticket);
+      intent, /*enrollment=*/false, ticket, /*numeric_position=*/true);
 }
 
 bool OneWayTransmitter::send_tilt(const std::string &controller_id, uint8_t tilt, uint32_t ticket) {

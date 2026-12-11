@@ -573,7 +573,7 @@ Assistant marks it as an assumed state (both arrows stay usable whatever it show
   cover without a position; it is anything but fully closed.
 - **A command that did not reach the radio** changes nothing.
 - **A position** sent with [`oneway_set_position`](actions.md#oneway_set_position) shows its nearer
-  end. A favorite, a ventilation position and a position of exactly 50 % change nothing.
+  end, and exactly 50 % shows open. A favorite and a ventilation position change nothing.
 - **A remote listed under `follows:`** moves the state the same way when the hub hears it, and the hub
   sends nothing for it, so the device sees one command, not two. Each press counts once however often
   the remote repeats it. A remote that is not listed never moves the state, so a neighbour's remote
@@ -659,9 +659,7 @@ A value reaches the device in one of two ways, chosen with `set_position:`:
   position stays wrong until the next run to an end.
 - **`frame`** sends one position frame with the percentage, and no stop. A device that ignores a position frame does
   nothing with `set_position: frame`, so try `timed` first on a cover nobody has tried it on. The cover shows the position travelling to the value at the travel rate, like any position it hears,
-  and a value of 0 or 100 % is the same frame as open or close. A value of exactly 50 % moves the device, but the
-  cover's position stays where it was: the frame of 50 % has the same byte as the force-open alias, which the hub does
-  not read as a position.
+  and a value of 0 or 100 % is the same frame as open or close.
 
 ```yaml
 home_io_control:
@@ -837,8 +835,6 @@ home_io_control:
   tilt the hub sends or hears corrects it.
 - `tilt_with_position:` without `set_position: frame`, or on a device kind without a one-way tilt, is a configuration
   error. A timed run never carries a tilt.
-- At a position of exactly 50 % the cover shows the new tilt, but its position stays where it was, as for any frame
-  of 50 % (see [A slider value on the cover](#a-slider-value-on-the-cover)).
 
 ## Continuous control
 

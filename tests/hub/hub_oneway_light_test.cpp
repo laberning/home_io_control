@@ -186,3 +186,22 @@ TEST_F(HubOneWayLight, AWallRemotesPressDuringAFadeTakesOverAndNoStaleStopGoesOu
   EXPECT_EQ(bursts(), 1u) << "the stop planned for 0.8 would be stale";
   EXPECT_FLOAT_EQ(shown(), 0.0F);
 }
+
+TEST_F(HubOneWayLight, AFrameValueOfExactlyHalfIsShownAtHalfThoughARemotesMiddleByteIsNot) {
+  start(decisions::OneWaySliderWay::FRAME);
+  ask(0.25F);
+  ASSERT_FLOAT_EQ(shown(), 0.25F);
+
+  ask(0.5F);
+
+  ASSERT_EQ(bursts(), 2u);
+  EXPECT_EQ(burst_frame(1).main0, POS_FORCE_OPEN) << "50 % doubled: the byte a heard frame reads as force-open";
+  EXPECT_FLOAT_EQ(shown(), 0.5F) << "the hub's own half is a level";
+
+  ask(1.0F);  // full fades, like on
+  pass(ON_MS);
+  ASSERT_FLOAT_EQ(shown(), 1.0F);
+  hear_press(50, 0x0300);
+  pass(60000);
+  EXPECT_FLOAT_EQ(shown(), 1.0F) << "a remote's 0x64 may be a force-open button: no level";
+}

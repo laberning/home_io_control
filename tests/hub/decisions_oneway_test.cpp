@@ -281,6 +281,42 @@ OneWayFrameInfo frame_with_main(uint8_t main0, bool has_intent = true) {
 
 }  // namespace
 
+TEST(DecisionsOneWay, TheHubsOwnFiftyPercentIsAPositionAndAHeardOneIsNot) {
+  // 0x64 is 50 % doubled and also the byte some remotes send for a force-open button. A heard frame cannot say
+  // which; the hub's own position frame can, and its report says so.
+  OneWayFrameInfo heard = frame_with_main(POS_FORCE_OPEN);
+  EXPECT_FALSE(oneway_frame_target(heard).has_value());
+  EXPECT_FALSE(decisions::oneway_cover_intent_from_frame(heard, false, /*reads_tilt=*/false).has_value());
+  EXPECT_FALSE(decisions::oneway_cover_travel_intent_from_frame(heard, false).has_value());
+
+  OneWayFrameInfo own = frame_with_main(POS_FORCE_OPEN);
+  own.main_is_position = true;
+  const std::optional<float> target = oneway_frame_target(own);
+  ASSERT_TRUE(target.has_value());
+  EXPECT_FLOAT_EQ(*target, 50.0F);
+  const auto travel = decisions::oneway_cover_travel_intent_from_frame(own, false);
+  ASSERT_TRUE(travel.has_value());
+  EXPECT_FLOAT_EQ(travel->level, 0.5F);
+  const auto mirrored = decisions::oneway_cover_travel_intent_from_frame(own, true);
+  ASSERT_TRUE(mirrored.has_value());
+  EXPECT_FLOAT_EQ(mirrored->level, 0.5F) << "50 % is its own mirror";
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(own, false, /*reads_tilt=*/false),
+            decisions::OneWayCoverIntent::OPEN)
+      << "a cover without travel times snaps a position to an end; exactly the middle counts as open";
+}
+
+TEST(DecisionsOneWay, TheMarkOfAPositionChangesNoOtherReading) {
+  for (const uint8_t main0 : {uint8_t{0x00}, uint8_t{0x28}, uint8_t{0x96}, uint8_t{0xC8}}) {
+    OneWayFrameInfo plain = frame_with_main(main0);
+    OneWayFrameInfo marked = frame_with_main(main0);
+    marked.main_is_position = true;
+    EXPECT_EQ(oneway_frame_target(plain), oneway_frame_target(marked)) << "main byte 0x" << std::hex << int(main0);
+  }
+  OneWayFrameInfo above = frame_with_main(POS_FAVORITE);
+  above.main_is_position = true;
+  EXPECT_FALSE(oneway_frame_target(above).has_value()) << "a byte above the position range is never a position";
+}
+
 TEST(DecisionsOneWay, EveryIntentShowsItsOwnEndStateWhateverCameBefore) {
   EXPECT_EQ(decisions::oneway_cover_state_after(decisions::OneWayCoverIntent::OPEN), decisions::OneWayCoverState::OPEN);
   EXPECT_EQ(decisions::oneway_cover_state_after(decisions::OneWayCoverIntent::CLOSE),

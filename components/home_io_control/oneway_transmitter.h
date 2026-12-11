@@ -318,9 +318,13 @@ class OneWayTransmitter {
   /// @param enrollment True for the frames of an enrollment gesture: the report then carries no wire
   ///        intent, so nothing the hub follows reacts to them.
   /// @param ticket Carried by the report of this attempt, failure included.
+  /// @param numeric_position True for send_position(): the report's frame is marked as a numeric position
+  ///        (OneWayFrameInfo::main_is_position), so what follows it reads the hub's own 50 % as a position
+  ///        and not as the force-open alias a heard frame with that byte is taken for.
   bool send_(const std::string &controller_id,
              const std::function<bool(IoFrame &, const OneWayControllerIdentity &, uint16_t)> &build,
-             const char *explicit_intent = "", bool enrollment = false, uint32_t ticket = 0);
+             const char *explicit_intent = "", bool enrollment = false, uint32_t ticket = 0,
+             bool numeric_position = false);
 
   /// send_enrollment()'s two gestures, split so each stays simple. The dispatcher resolves the
   /// identity once and hands it down.
