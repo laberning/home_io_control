@@ -770,7 +770,8 @@ bool create_limitation_status_read(IoFrame &f, const uint8_t *own, const uint8_t
 /// CMD_LIMITATION_STATUS_REQ (0x25) with data `{selector, 0x00, 0x00}`, byte for byte what the remote was heard
 /// sending (issue #272). Only the three selectors heard on the air are accepted (is_limitation_entry_selector()),
 /// so the builder cannot produce a limitation write. The window answers with LIMITATION_ENTRY_RESP_DATA_SIZE bytes
-/// (decode_limitation_entry()); whether it answers the hub's read at all is untested.
+/// (decode_limitation_entry()), to the hub's read as to the remote's (corpus
+/// `velux_window_probe_limitation_entry_rain_lock_sx1262` and its three siblings).
 /// @param f IoFrame to populate.
 /// @param own Controller's 3-byte node ID.
 /// @param dst Target device's 3-byte node ID.

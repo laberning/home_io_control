@@ -714,9 +714,26 @@ TEST(ProtoCommandsProbeBuilders, LimitationEntryReadMatchesTheCapturedRequestsOf
                                  });
 }
 
+TEST(ProtoCommandsProbeBuilders, LimitationEntryReadMatchesTheHubsOwnCapturedRequestsOfAllThreeSelectors) {
+  // The hub's own probe runs, answered by the window: frames 0, 2 and 4 are the reads `40 00 00`, `00 00 00` and
+  // `01 00 00`.
+  const struct {
+    size_t frame;
+    uint8_t selector;
+  } sent[] = {{0, LIMITATION_ENTRY_SELECTOR_HEARD_40},
+              {2, LIMITATION_ENTRY_SELECTOR_HEARD_00},
+              {4, LIMITATION_ENTRY_SELECTOR_HEARD_01}};
+  for (const auto &read : sent) {
+    expect_builder_matches_capture("velux_window_probe_limitation_entry_rain_lock_sx1262", read.frame,
+                                   [&read](IoFrame &f, const uint8_t *own, const uint8_t *dst) {
+                                     return create_limitation_entry_read(f, own, dst, read.selector,
+                                                                         /*low_power=*/false);
+                                   });
+  }
+}
+
 TEST(ProtoCommandsProbeBuilders, LimitationEntryReadSelectorOneIsTheSameFrameWithItsOwnSelectorByte) {
-  // Selector 01 is quoted in issue #272 as value bytes only; on the wire it differs from the captured reads in the
-  // selector byte.
+  // On the wire selector 01 differs from the other two reads in the selector byte only.
   IoFrame zero{};
   IoFrame one{};
   ASSERT_TRUE(

@@ -1,0 +1,66 @@
+id: velux_window_probe_limitation_entry_hub_override_sx1262
+description: >
+  The hub's `limitation_entry` probe to a VELUX INTEGRA CVP 060090 flat roof window with rain sensor (9592D3) 21 to
+  33 s after the hub's own rain override (`open_in_rain_device`, accepted at 12:41:41.1, the same two commands as in
+  tests/corpus/captures/exchange/velux_window_exchange_rain_override_by_hub.yaml), while it rained and the window stood
+  at 50 %, from the frame log of the reporter's hub (F2B3FF, issue #272). The answers name no originator and no time:
+  `40 00 00` reads `00 C8 00 00 00 00 00` and `00 00 00` and `01 00 00` read all zero, byte for byte the answers of
+  dry weather (tests/corpus/captures/probe/velux_window_probe_limitation_entry_dry_sx1262.yaml). The hub's own poll
+  (`80 00 00`) read a minimum limit of `00 00` (0 %) at the same time. A second run of the three probes 24 s later
+  drew the same three answers.
+
+  Each request and its answer are on one channel; the three runs are seconds apart. t_ms are from the log line
+  timestamps (the first request at 12:42:01.726).
+source:
+  device: "VELUX INTEGRA CVP 060090 flat roof window with rain sensor 9592D3, probed by the hub F2B3FF"
+  captured_with: sx1262
+  firmware: "main with the frame log on (Heltec WiFi LoRa32 V3)"
+  date: 2026-12-11
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/272"
+key: unknown
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 869850000
+    hex: "4B 00 95 92 D3 F2 B3 FF 25 40 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_REQ(0x25) from the hub, data `40 00 00`."
+  - dir: rx
+    t_ms: 5
+    freq: 869850000
+    hex: "8F 00 F2 B3 FF 95 92 D3 26 00 C8 00 00 00 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_RESP(0x26), 7 data bytes `00 C8 00 00 00 00 00`."
+  - dir: tx
+    t_ms: 5222
+    freq: 868950000
+    hex: "4B 00 95 92 D3 F2 B3 FF 25 00 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_REQ(0x25) from the hub, data `00 00 00`."
+  - dir: rx
+    t_ms: 5228
+    freq: 868950000
+    hex: "8F 00 F2 B3 FF 95 92 D3 26 00 00 00 00 00 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_RESP(0x26), 7 data bytes `00 00 00 00 00 00 00`."
+  - dir: tx
+    t_ms: 11978
+    freq: 869850000
+    hex: "4B 00 95 92 D3 F2 B3 FF 25 01 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_REQ(0x25) from the hub, data `01 00 00`."
+  - dir: rx
+    t_ms: 11990
+    freq: 869850000
+    hex: "8F 00 F2 B3 FF 95 92 D3 26 00 00 00 00 00 00 00"
+    crc: absent
+    note: "cmd=LIMITATION_STATUS_RESP(0x26), 7 data bytes `00 00 00 00 00 00 00`."
+expect:
+  frames:
+    - {cmd: 0x25, start: true, end: false, protocol: 2w}
+    - {cmd: 0x26, start: false, end: true, protocol: 2w}
+    - {cmd: 0x25, start: true, end: false, protocol: 2w}
+    - {cmd: 0x26, start: false, end: true, protocol: 2w}
+    - {cmd: 0x25, start: true, end: false, protocol: 2w}
+    - {cmd: 0x26, start: false, end: true, protocol: 2w}
