@@ -5,7 +5,7 @@
 
 ## Context
 
-`process_received_packet_()` (hub_status.cpp) runs only while the hub is idle — any exchange
+`process_received_packet_()` (hub_receive.cpp) runs only while the hub is idle — any exchange
 this hub itself initiates sets `busy_`, which suppresses this dispatcher for the duration, and
 the matching reply is consumed directly inside that blocking call instead. So by construction,
 every frame that reaches this dispatcher is one this hub did not ask for.

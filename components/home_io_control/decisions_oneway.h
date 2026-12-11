@@ -2,14 +2,16 @@
 
 /// @file decisions_oneway.h
 /// @brief Pure rules for one-way (1W) remote frames: burst de-duplication, background-poll deferral, the
-/// pairing-gesture shape, the state an assumed-state cover shows, the estimate of a one-way run and the command a
-/// slider value becomes.
+/// pairing-gesture shape, the state an assumed-state cover shows, the estimate of a one-way run, the command a
+/// slider value becomes and whether a typed frame is meant for another kind of device.
 /// @ingroup hioc_hub
 ///
 /// Inline, stateless helpers, testable without radio hardware or timing.
 
 #include "proto_codecs.h"
 #include "proto_constants.h"
+#include "proto_device_kinds.h"
+#include "proto_device_model.h"
 #include "oneway_controller.h"
 #include "oneway_sequence_store.h"
 #include "proto_frame.h"
@@ -44,6 +46,14 @@ enum class LinkedRemoteFollow : uint8_t {
 /// @return NOTHING for a known report, READ for every other frame.
 inline LinkedRemoteFollow follow_for_linked_remote_frame(const OneWayFrameInfo &info) {
   return !info.has_intent && info.report != OneWayReport::NONE ? LinkedRemoteFollow::NOTHING : LinkedRemoteFollow::READ;
+}
+
+/// @brief Whether a typed 1W frame (an "all awnings" broadcast, say) is meant for another kind of device.
+/// @param info Decoded 1W frame info.
+/// @param dev  Linked device; an unknown type on either side never mismatches.
+/// @return true when both types are known and differ: the device is polled but not moved or stopped by it.
+[[nodiscard]] inline bool frame_type_mismatches(const OneWayFrameInfo &info, const IoDevice &dev) {
+  return info.target_type != DeviceType::UNKNOWN && dev.type != DeviceType::UNKNOWN && dev.type != info.target_type;
 }
 
 /// @brief Key fields of the last processed 1W frame, used to collapse a remote's repeat burst.
@@ -172,7 +182,7 @@ inline bool defer_background_poll_for_1w_activity(bool next_op_is_background, ui
 /// set, addressed to the 1W broadcast address (0x00003F), with one of the three command bytes
 /// observed in the field capture — 0x20 (WRITE_PRIVATE), 0x39 (1W remove), or 0x2E (alternate
 /// discovery, 1W-flagged). Shared between PairingAdvisor (classifying recorded telemetry events,
-/// pairing_advisor.cpp) and the hub's normal passive RX path (hub_status.cpp), which remembers a
+/// pairing_advisor.cpp) and the hub's normal passive RX path (hub_receive.cpp), which remembers a
 /// recent sighting so a PROG press completed just before "Discover & Pair" is pressed isn't
 /// invisible to the advisor purely because of when the discovery telemetry window happened to
 /// open — see PairingTelemetry::record_recent_one_way_sighting().

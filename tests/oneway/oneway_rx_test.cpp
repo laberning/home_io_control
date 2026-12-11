@@ -1,5 +1,5 @@
 /// @file oneway_rx_test.cpp
-/// @brief Tests for the 1W sender Home Assistant event (hub_status.cpp, hub_internal.h).
+/// @brief Tests for the 1W sender Home Assistant event (hub_oneway_follow.cpp, hub_internal.h).
 
 #include "hub_core.h"
 #include "hub_event_fields.h"

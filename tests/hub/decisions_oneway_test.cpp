@@ -755,3 +755,28 @@ TEST(DecisionsLinkedRemoteFollow, EveryOtherFrameIsFollowed) {
   EXPECT_EQ(follow_of(0x77, {0x01, 0x02, 0x03}), LinkedRemoteFollow::READ);
   EXPECT_EQ(follow_of(0x81, {0xD1, 0x7F, 0x01, 0x0F, 0x00, 0xD2}), LinkedRemoteFollow::READ);
 }
+
+// ========================================================================================
+// A one-way frame for another kind of device
+// ========================================================================================
+
+TEST(DecisionsOneWay, ATypedFrameMismatchesADeviceOfAnotherKnownType) {
+  OneWayFrameInfo info{};
+  info.target_type = DeviceType::ROLLER_SHUTTER;
+  IoDevice dev{};
+  dev.type = DeviceType::EXTERIOR_VENETIAN_BLIND;
+  EXPECT_TRUE(decisions::frame_type_mismatches(info, dev));
+  dev.type = DeviceType::ROLLER_SHUTTER;
+  EXPECT_FALSE(decisions::frame_type_mismatches(info, dev));
+}
+
+TEST(DecisionsOneWay, AnUnknownTypeOnEitherSideNeverMismatches) {
+  OneWayFrameInfo info{};
+  IoDevice dev{};
+  dev.type = DeviceType::ROLLER_SHUTTER;
+  info.target_type = DeviceType::UNKNOWN;
+  EXPECT_FALSE(decisions::frame_type_mismatches(info, dev));
+  info.target_type = DeviceType::ROLLER_SHUTTER;
+  dev.type = DeviceType::UNKNOWN;
+  EXPECT_FALSE(decisions::frame_type_mismatches(info, dev));
+}

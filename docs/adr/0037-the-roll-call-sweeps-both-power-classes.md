@@ -90,7 +90,7 @@ share of real installs.
   preambles. Still a manually triggered action, not a concern unless scans are automated in a tight
   loop.
 - **A reply arriving after the sixth attempt is still lost** to the same passive-path fallback as
-  before (`hub_status.cpp`'s `unhandled_cmd` catch-all) — unchanged from the single-pass scan.
+  before (`hub_receive.cpp`'s `unhandled_cmd` catch-all) — unchanged from the single-pass scan.
 - **Whether `CTRL1_ACK` on a broadcast is safe for Somfy hardware is unmeasured.** `CTRL1_ACK` on a
   *directed* frame has silenced a Somfy awning in the past; whether the same holds for a broadcast
   roll-call has not been tested. If it does misbehave, the low-power pass's CTRL1 drops to `0x20`

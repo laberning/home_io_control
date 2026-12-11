@@ -15,7 +15,7 @@
 /// throwaway node-ID generation, transmitting replies, the auto-off timer, and the security log
 /// block — lives in the `KeyExtractionResponder` collaborator (`key_extraction_responder.h`/`.cpp`),
 /// which calls into this header from KeyExtractionResponder::try_handle_frame() for the
-/// 0x28/0x2C/0x31/0x32/0x36/0x3C frames that process_received_packet_() (hub_status.cpp) hands it.
+/// 0x28/0x2C/0x31/0x32/0x36/0x3C frames that process_received_packet_() (hub_receive.cpp) hands it.
 
 #include "proto_device_kinds.h"
 #include "proto_sizes.h"

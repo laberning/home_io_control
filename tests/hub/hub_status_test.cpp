@@ -1,7 +1,7 @@
 /// @file hub_status_test.cpp
-/// @brief Tests for the inbound status handling of hub_status.cpp: update_device_status_ and process_received_packet_
-/// decode a status reply, the optimistic overlay a decoded observation supersedes, the remaining travel time and the
-/// INFO2 and error responses.
+/// @brief Tests for the inbound status handling of hub_status.cpp and hub_receive.cpp: update_device_status_ and
+/// process_received_packet_ decode a status reply, the optimistic overlay a decoded observation supersedes, the
+/// remaining travel time and the INFO2 and error responses.
 ///
 /// The other subjects are in the hub_status_*_test.cpp files.
 

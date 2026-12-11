@@ -262,7 +262,7 @@ TEST(HubStatus, StatusUpdateWithShortPayloadIgnored) {
 }
 
 // ADR 0022: an unauthenticated CMD_PRIVATE_RESP/foreign-dst CMD_STATUS_UPDATE is never applied
-// to device state, regardless of what it claims — see hub_status.cpp's process_received_packet_.
+// to device state, regardless of what it claims — see hub_receive.cpp's process_received_packet_.
 // Both payloads below claim the device is *moving* to 100% (STATUS_STOPPED bit clear) — the
 // opposite of a fresh device's default (is_stopped=true, position=UNKNOWN_POSITION) — the same
 // shape the equivalent authenticated-path tests elsewhere in this file (e.g.

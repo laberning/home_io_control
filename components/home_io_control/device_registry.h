@@ -187,7 +187,7 @@ class DeviceRegistry {
   /// not a tilt-capable type. Nothing else can fill the gap: unlike a position command, a tilt
   /// command's own reply carries no slat angle this hub can use. The EXECUTE ack lays its payload
   /// out differently from a status reply and is not decoded for tilt at all (see the offset
-  /// constants in hub_status.cpp and
+  /// constants in hub_status_layout.h and
   /// tests/corpus/captures/exchange/tilt_cover_exchange_ack_tilt_block*.yaml), so without this the
   /// entity would keep showing the pre-command angle until the next status poll seconds later.
   ///

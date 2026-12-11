@@ -1,5 +1,5 @@
 /// @file hub_status_remote_activity_test.cpp
-/// @brief Tests for the traffic of other controllers in hub_status.cpp: the poll a remote's activity triggers, and the
+/// @brief Tests for the traffic of other controllers in hub_receive.cpp: the poll a remote's activity triggers, and the
 /// frames overheard while the hub polls.
 
 #include "hub_core.h"
@@ -394,7 +394,7 @@ TEST(HubStatus, LinkedRemotes_OneRemoteMultipleDevices) {
 }
 
 // ============================================================================
-// Overheard traffic from other controllers: when the hub polls (hub_status.cpp)
+// Overheard traffic from other controllers: when the hub polls (hub_receive.cpp)
 // ============================================================================
 
 namespace {

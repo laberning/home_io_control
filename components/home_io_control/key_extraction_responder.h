@@ -9,7 +9,7 @@
 /// replies, and the security-sensitive result log block. The pure state-transition decisions live
 /// in pairing_responder.h/.cpp; this collaborator owns a
 /// pairing_responder::ResponderContext and dispatches the six RX branches through
-/// try_handle_frame(), called from process_received_packet_() (hub_status.cpp).
+/// try_handle_frame(), called from process_received_packet_() (hub_receive.cpp).
 
 #include "hub_hooks.h"
 #include "pairing_responder.h"

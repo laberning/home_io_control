@@ -414,7 +414,7 @@ class ManagementActions {
   /// fixed window — 500 ms per attempt, ~2.4 s for a three-attempt sweep (a single-pass total
   /// under the 2550 ms cap) — was tried: it would have gone quiet after one warning, but it also
   /// caused real, correctly-decoded replies from registered devices to arrive after the window
-  /// had already closed, where the passive path drops them (`hub_status.cpp`'s `unhandled_cmd`
+  /// had already closed, where the passive path drops them (`hub_receive.cpp`'s `unhandled_cmd`
   /// catch-all). Losing devices from the report is worse than a recurring log line, so the long
   /// window won. Getting both would require restructuring this action to run across multiple
   /// scheduled `loop()` ticks so no single blocking unit approaches 2550 ms — not done here.

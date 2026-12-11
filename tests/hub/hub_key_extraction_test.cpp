@@ -1207,16 +1207,16 @@ TEST(HubKeyExtraction, AutoOffTimeoutCallbackDisarms) {
 // ========================================================================================
 // Node verification: 0x36 -> 0x37, hub-issued 0x3C -> 0x3D. Some hubs (Velux KLR200) run this
 // round after the key exchange to verify the backbone address they were handed; others (Velux
-// KIG300) never send it. Both must work through the real dispatch path in hub_status.cpp, not just
+// KIG300) never send it. Both must work through the real dispatch path in hub_receive.cpp, not just
 // the pure pairing_responder.cpp guards.
 // ========================================================================================
 
-/// Regression guard for the ordering fix in process_received_packet_() (hub_status.cpp): an
+/// Regression guard for the ordering fix in process_received_packet_() (hub_receive.cpp): an
 /// inbound 0x3C addressed to our throwaway ID must reach the key-extraction responder before
 /// is_exchange_internal_command()'s 0x3C/0x3D early-drop gets a chance to discard it. Without that
 /// ordering, this test fails with "0 sent 0x3D" -- the handler is never even called -- and it is
 /// the only test in this suite that would catch a future tidy-up that re-merges the two early
-/// returns in hub_status.cpp.
+/// returns in hub_receive.cpp.
 TEST(HubKeyExtraction, ChallengeReqReachesResponderBeforeExchangeInternalDrop) {
   TestableHubComponent comp;
   MockRadio radio;

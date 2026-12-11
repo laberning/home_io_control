@@ -26,7 +26,7 @@
 /// device-role replies, and the security-sensitive result log block. The pure state-transition
 /// decisions live in pairing_responder.h/.cpp; the six RX branches
 /// (0x28/0x2C/0x31/0x32/0x36/0x3C) dispatch through try_handle_frame(), called from
-/// process_received_packet_() (hub_status.cpp).
+/// process_received_packet_() (hub_receive.cpp).
 ///
 /// @note Hardware-confirmed 2026-08-02: a full extraction (0x28 through 0x33) between two real
 /// boards — SX1276 running this responder, SX1262 running this project's own PairingEngine as

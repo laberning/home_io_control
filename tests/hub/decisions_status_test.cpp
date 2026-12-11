@@ -590,3 +590,72 @@ TEST(Decisions, AnUnchangedLimitationReadsNoStatus) {
 TEST(Decisions, AChangeOfAReadingThatCannotMoveTheDeviceReadsNoStatus) {
   EXPECT_FALSE(decisions::reading_change_reads_status(false, 20.0F, 30.0F));
 }
+
+// ========================================================================================
+// Remaining time and settle delay of a status reply
+// ========================================================================================
+
+namespace {
+IoFrame status_reply_with(std::initializer_list<uint8_t> payload) {
+  IoFrame frame{};
+  const std::vector<uint8_t> bytes(payload);
+  set_cmd(frame, CMD_PRIVATE_RESP, bytes.data(), static_cast<uint8_t>(bytes.size()));
+  return frame;
+}
+}  // namespace
+
+TEST(Decisions, ARemainingTimeIsReadBigEndianFromBytesSixAndSevenOfATrustedStatusPollReply) {
+  const IoFrame reply = status_reply_with({0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x2C});
+  EXPECT_EQ(decisions::decode_remaining_time_s(reply, /*trust_position=*/true), std::optional<uint16_t>(300));
+}
+
+TEST(Decisions, AReplyThatIsNotATrustedStatusPollReplyCarriesNoRemainingTime) {
+  // The reply to a command lays its bytes out differently: these two hold something else there.
+  const IoFrame reply = status_reply_with({0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00});
+  EXPECT_FALSE(decisions::decode_remaining_time_s(reply, /*trust_position=*/false).has_value());
+}
+
+TEST(Decisions, AReplyTooShortForARemainingTimeCarriesNone) {
+  const IoFrame reply = status_reply_with({0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01});
+  EXPECT_FALSE(decisions::decode_remaining_time_s(reply, /*trust_position=*/true).has_value());
+}
+
+TEST(Decisions, AnAllOnesRemainingTimeMeansTheDeviceProvidesNone) {
+  const IoFrame reply = status_reply_with({0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF});
+  EXPECT_FALSE(decisions::decode_remaining_time_s(reply, /*trust_position=*/true).has_value());
+}
+
+TEST(Decisions, AZeroRemainingTimeIsAValueNotAnAbsence) {
+  const IoFrame reply = status_reply_with({0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
+  EXPECT_EQ(decisions::decode_remaining_time_s(reply, /*trust_position=*/true), std::optional<uint16_t>(0));
+}
+
+TEST(Decisions, AStoppedDeviceHasNoNextPollDelay) {
+  IoDevice dev{};
+  dev.is_stopped = true;
+  StatusPollPolicy policy;
+  EXPECT_EQ(decisions::compute_private_response_delay_ms(dev, std::optional<uint16_t>(5), policy, "aabbcc"), 0U);
+  EXPECT_EQ(decisions::compute_status_update_delay_ms(dev, policy, "aabbcc"), 0U);
+}
+
+TEST(Decisions, AMovingDeviceIsPolledAtTheDefaultDelayWhenItConfiguresNoIntervalAndSendsNoRemainingTime) {
+  IoDevice dev{};
+  dev.is_stopped = false;
+  StatusPollPolicy policy;
+  EXPECT_EQ(decisions::compute_private_response_delay_ms(dev, std::nullopt, policy, "aabbcc"),
+            DEFAULT_SETTLE_POLL_DELAY_MS);
+  EXPECT_EQ(decisions::compute_status_update_delay_ms(dev, policy, "aabbcc"), DEFAULT_SETTLE_POLL_DELAY_MS);
+}
+
+TEST(Decisions, ARemainingTimeShortensTheDelayByASecondOfMarginAndNeverLengthensIt) {
+  IoDevice dev{};
+  dev.is_stopped = false;
+  StatusPollPolicy policy;
+  policy.set_interval("aabbcc", 10000);
+  // 2 s left plus the 1 s margin: shorter than the 10 s interval.
+  EXPECT_EQ(decisions::compute_private_response_delay_ms(dev, std::optional<uint16_t>(2), policy, "aabbcc"), 3000U);
+  // 60 s left: the configured interval stays.
+  EXPECT_EQ(decisions::compute_private_response_delay_ms(dev, std::optional<uint16_t>(60), policy, "aabbcc"), 10000U);
+  // A device-originated update carries no remaining time: the interval.
+  EXPECT_EQ(decisions::compute_status_update_delay_ms(dev, policy, "aabbcc"), 10000U);
+}

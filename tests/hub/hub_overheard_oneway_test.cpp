@@ -1,6 +1,6 @@
 /// @file hub_overheard_oneway_test.cpp
 /// @brief Tests that a 1W remote press heard during the hub's own exchange is handled once the exchange
-///        has ended, exactly like a press heard while idle (hub_status.cpp, oneway_receiver.h).
+///        has ended, exactly like a press heard while idle (hub_oneway_follow.cpp, oneway_receiver.h).
 ///
 /// A MockRadio queues the press inside the wait of a status poll: the poll's exchange ignores it, the
 /// hub keeps it, and the next loop() pass runs the duplicate filter, burst window, sender event and

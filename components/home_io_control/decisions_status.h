@@ -2,8 +2,8 @@
 
 /// @file decisions_status.h
 /// @brief Pure rules about device status: overheard commands, rain limitation, execution state, stopped reports,
-/// status-update acknowledgement order, which overheard sources to name in the log, poll timer ids and the heater
-/// model check.
+/// status-update acknowledgement order, which overheard sources to name in the log, poll timer ids, the heater
+/// model check and the remaining time and settle delay of a status reply.
 /// @ingroup hioc_hub
 ///
 /// Inline, stateless helpers, testable without radio hardware or timing.
@@ -14,6 +14,7 @@
 #include "proto_device_model.h"
 #include "proto_frame.h"
 #include "proto_timing.h"
+#include "status_poll_policy.h"
 
 #include <array>
 #include <cstddef>
@@ -600,6 +601,73 @@ struct StoppedReportInput {
 [[nodiscard]] inline bool stopped_report_keeps_candidate(StoppedReport report) {
   return report == StoppedReport::STOPPED_CONFIRMED || report == StoppedReport::STOPPED_UNCONFIRMABLE ||
          report == StoppedReport::SETTLING;
+}
+
+// === Status reply layout and settle delay ===
+
+/// MSB of the 16-bit remaining travel time (seconds) in a status reply (0x04 to a 0x03 poll).
+constexpr uint8_t PRIVATE_RESPONSE_REMAINING_TIME_OFFSET = 6;
+/// A status reply shorter than this (a 6-byte VELUX reply) carries no remaining time.
+constexpr uint8_t PRIVATE_RESPONSE_REMAINING_TIME_MIN_DATA_LEN = 8;
+constexpr uint16_t PRIVATE_RESPONSE_REMAINING_TIME_NONE = 0xFFFF;    ///< All bits set: no remaining time provided.
+constexpr uint32_t PRIVATE_RESPONSE_REMAINING_TIME_SCALE_MS = 1000;  ///< The remaining time counts in seconds.
+/// Observed covers come to rest up to about a second after the count runs out (issue #178).
+constexpr uint32_t PRIVATE_RESPONSE_REMAINING_TIME_BIAS_MS = 1000;
+
+/// @brief Decode the remaining travel time of a status reply.
+///
+/// A 0x04 answering a status poll carries the device's remaining travel time in seconds at bytes
+/// 6-7 (big-endian), after status, functional-parameter indicator, target and current position:
+/// the order of the "main info" status answer in the VELUX KLF 200 API.
+/// The 0x04 answering a command (EXECUTE) has a request-dependent layout: there those bytes hold
+/// something else (`06 00` from a Somfy Izymo, a tilt block's `8D 00`), so they are read only when
+/// the reply's position is trusted, i.e. on a status-poll reply.
+/// @param frame The private response frame.
+/// @param trust_position True for a status-poll reply (see apply_private_response_status()).
+/// @return The remaining time in seconds, or nullopt when the reply carries none.
+[[nodiscard]] inline std::optional<uint16_t> decode_remaining_time_s(const IoFrame &frame, bool trust_position) {
+  if (!trust_position || frame.data_len < PRIVATE_RESPONSE_REMAINING_TIME_MIN_DATA_LEN)
+    return std::nullopt;
+  const uint16_t remaining = (frame.data[PRIVATE_RESPONSE_REMAINING_TIME_OFFSET] << 8) |
+                             frame.data[PRIVATE_RESPONSE_REMAINING_TIME_OFFSET + 1];
+  if (remaining == PRIVATE_RESPONSE_REMAINING_TIME_NONE)
+    return std::nullopt;
+  return remaining;
+}
+
+/// @brief Compute the delay before the next status poll for a private‑response device.
+/// @param dev Device record.
+/// @param remaining_s Usable remaining travel time in seconds (nullopt when there is none).
+/// @param policy Policy used to look up the configured poll interval.
+/// @param id Device ID for policy lookup.
+/// @return Delay in milliseconds, or 0 if the device is stopped.
+[[nodiscard]] inline uint32_t compute_private_response_delay_ms(const IoDevice &dev,
+                                                                std::optional<uint16_t> remaining_s,
+                                                                const StatusPollPolicy &policy, const std::string &id) {
+  if (effective_is_stopped(dev))
+    return 0;
+  // The remaining time plus a second is when the device should be at rest; settle_delay_ms()
+  // reconciles it with the configured interval and the default (it can only shorten them).
+  const uint32_t remaining_delay_ms =
+      remaining_s.has_value()
+          ? (*remaining_s * PRIVATE_RESPONSE_REMAINING_TIME_SCALE_MS) + PRIVATE_RESPONSE_REMAINING_TIME_BIAS_MS
+          : 0;
+  // A private response is the shared reply to both polls (0x03) and commands (0x00); it carries no
+  // marker for STOP, so the STOP cap is applied by the command path, not here.
+  return settle_delay_ms(policy.get_interval(id), remaining_delay_ms, /*cap_for_stop=*/false);
+}
+
+/// @brief Compute the delay before the next status poll for a device‑originated status update.
+/// @param dev Device record.
+/// @param policy Policy used to look up the configured poll interval.
+/// @param id Device ID for policy lookup.
+/// @return Delay in milliseconds for tracked polling; 0 if stopped.
+[[nodiscard]] inline uint32_t compute_status_update_delay_ms(const IoDevice &dev, const StatusPollPolicy &policy,
+                                                             const std::string &id) {
+  if (effective_is_stopped(dev))
+    return 0;
+  // Device-originated updates carry no remaining time and are never STOP replies.
+  return settle_delay_ms(policy.get_interval(id), /*remaining_delay_ms=*/0, /*cap_for_stop=*/false);
 }
 
 }  // namespace decisions

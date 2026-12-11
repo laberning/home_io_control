@@ -9,6 +9,7 @@
 /// `OneWayFrameInfo::address_class` / `::target_type`.
 
 #include "corpus_generated.h"
+#include "hub_status_layout.h"
 #include "proto_codecs.h"
 #include "proto_commands.h"
 #include "proto_constants.h"
@@ -26,30 +27,12 @@
 
 using namespace esphome::home_io_control;
 
-namespace {
-
-// Mirrors PRIVATE_RESPONSE_TARGET_OFFSET / PRIVATE_RESPONSE_CURRENT_OFFSET /
-// STATUS_STOPPED_FLAGS_OFFSET in hub_status.cpp — those constants are file-local (anonymous
-// namespace), so the documented CMD_PRIVATE_RESP (0x04) byte layout is reproduced here rather
-// than extracted out of components/ — this test deliberately does not modify component code.
-// decode_position_report() itself IS a callable pure function
-// (proto_device_model.h) and is exercised for real, not reimplemented.
-constexpr uint8_t PRIVATE_RESP_STOPPED_FLAGS_OFFSET = 0;
-constexpr uint8_t PRIVATE_RESP_TARGET_OFFSET = 2;
-constexpr uint8_t PRIVATE_RESP_CURRENT_OFFSET = 4;
-
-// Mirrors EXTENDED_TILT_RESPONSE_MIN_DATA_LEN / EXTENDED_TILT_SELECTOR_OFFSET / EXTENDED_TILT_MSB_OFFSET /
-// EXTENDED_TILT_LSB_OFFSET in hub_status.cpp — same file-local-constant situation as the position offsets
-// above. Only a status-poll reply (not our own EXECUTE-tilt ack) is long enough to carry this extended
-// block; hub_status.cpp additionally gates on device_feature::TILT, which this codec-layer test
-// has no device record to check, so it relies on the capture author only setting reported_tilt on frames
-// that are genuinely status-poll replies (see tests/corpus/README.md).
-constexpr uint8_t EXTENDED_TILT_RESPONSE_MIN_DATA_LEN = 15;
-constexpr uint8_t EXTENDED_TILT_SELECTOR_OFFSET = 12;
-constexpr uint8_t EXTENDED_TILT_MSB_OFFSET = 13;
-constexpr uint8_t EXTENDED_TILT_LSB_OFFSET = 14;
-
-}  // namespace
+// The CMD_PRIVATE_RESP (0x04) byte layout (stopped flags, target, current, the extended tilt block) comes from
+// hub_status_layout.h, the offsets the hub's status decoder reads, so this test checks the corpus against the real
+// layout and not a copy of it. decode_position_report() and decode_tilt_report() are the real decoders too. The hub
+// additionally gates the tilt block on device_feature::TILT, which this codec-layer test has no device record to
+// check, so it relies on the capture author only setting reported_tilt on frames that are genuinely status-poll
+// replies (see tests/corpus/README.md).
 
 class CorpusDecode : public ::testing::TestWithParam<const corpus::CorpusCapture *> {};
 
@@ -117,17 +100,17 @@ TEST_P(CorpusDecode, ExpectationsMatchDecodedFrames) {
       if (!cf.has_cmd || cf.cmd != CMD_PRIVATE_RESP)
         continue;
       IoFrame frame = corpus_test::parse_capture_frame(cf);
-      if (frame.data_len <= PRIVATE_RESP_CURRENT_OFFSET + 1)
+      if (frame.data_len <= PRIVATE_RESPONSE_CURRENT_OFFSET + 1)
         continue;  // too short to carry target/current — not a position-bearing 0x04 reply
       status_frames_seen++;
 
-      // Bitwise, not equality — mirrors hub_status.cpp :: apply_private_response_status()
+      // Bitwise, not equality, as in apply_private_response_status() (hub_status.cpp)
       // (`(frame.data[0] & STATUS_STOPPED) != 0`); STATUS_STOPPED is one flag bit among others.
-      const bool is_stopped = (frame.data[PRIVATE_RESP_STOPPED_FLAGS_OFFSET] & STATUS_STOPPED) != 0;
-      const uint16_t target_raw = (static_cast<uint16_t>(frame.data[PRIVATE_RESP_TARGET_OFFSET]) << 8) |
-                                  frame.data[PRIVATE_RESP_TARGET_OFFSET + 1];
-      const uint16_t current_raw = (static_cast<uint16_t>(frame.data[PRIVATE_RESP_CURRENT_OFFSET]) << 8) |
-                                   frame.data[PRIVATE_RESP_CURRENT_OFFSET + 1];
+      const bool is_stopped = (frame.data[STATUS_STOPPED_FLAGS_OFFSET] & STATUS_STOPPED) != 0;
+      const uint16_t target_raw = (static_cast<uint16_t>(frame.data[PRIVATE_RESPONSE_TARGET_OFFSET]) << 8) |
+                                  frame.data[PRIVATE_RESPONSE_TARGET_OFFSET + 1];
+      const uint16_t current_raw = (static_cast<uint16_t>(frame.data[PRIVATE_RESPONSE_CURRENT_OFFSET]) << 8) |
+                                   frame.data[PRIVATE_RESPONSE_CURRENT_OFFSET + 1];
       float target = 0.0F;
       float position = 0.0F;
       decode_position_report(target_raw, current_raw, is_stopped, target, position);
@@ -196,7 +179,7 @@ TEST(CorpusSkylightBlindMove, TheStatusReadsOfAMoveReadExecutingUntilTheBlindRes
     // The 0x04 that answers the EXECUTE has another layout; the answer to a status read is a 14-byte one.
     if (frame.cmd != CMD_PRIVATE_RESP || last_request != CMD_PRIVATE)
       continue;
-    ASSERT_GT(frame.data_len, PRIVATE_RESP_CURRENT_OFFSET + 1);
+    ASSERT_GT(frame.data_len, PRIVATE_RESPONSE_CURRENT_OFFSET + 1);
     const bool at_rest = positions.size() + 1 == expected.size();
     EXPECT_EQ(execution_state_of(frame.data[0]), at_rest ? ExecutionState::DONE : ExecutionState::EXECUTING);
     const auto read = [&frame](size_t at) {
@@ -204,7 +187,7 @@ TEST(CorpusSkylightBlindMove, TheStatusReadsOfAMoveReadExecutingUntilTheBlindRes
     };
     float target = 0.0F;
     float position = 0.0F;
-    decode_position_report(read(PRIVATE_RESP_TARGET_OFFSET), read(PRIVATE_RESP_CURRENT_OFFSET), at_rest, target,
+    decode_position_report(read(PRIVATE_RESPONSE_TARGET_OFFSET), read(PRIVATE_RESPONSE_CURRENT_OFFSET), at_rest, target,
                            position);
     EXPECT_FLOAT_EQ(target, 50.0F);
     positions.push_back(std::lround(position));
