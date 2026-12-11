@@ -8,6 +8,7 @@
 /// rules applied when operations are enqueued. Pure data and logic — no ESPHome
 /// dependencies, fully host-testable.
 
+#include "binary_entity_positions.h"
 #include "heater_write_request.h"
 #include "proto_device_kinds.h"
 
@@ -20,11 +21,6 @@
 
 namespace esphome {
 namespace home_io_control {
-
-/// Position value written for binary ON commands (light on, switch on, lock unlock).
-static constexpr uint8_t BINARY_ENTITY_ON_POSITION = 0;
-/// Position value written for binary OFF commands (light off, switch off, lock lock).
-static constexpr uint8_t BINARY_ENTITY_OFF_POSITION = 100;
 
 /// @brief Discriminator for entries in the pending-operation deque.
 enum class PendingOperationType : uint8_t {

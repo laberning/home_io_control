@@ -1,4 +1,4 @@
-/// @file proto_dhw_test.cpp
+/// @file device_dhw_test.cpp
 /// @brief Byte-exact tests for a water heater on the shared tables: its family-0x00 register requests and replies
 /// (device_heating.h), the readings that are its registers and status parameters (device_readings.h), the target
 /// on the main-parameter scale and the operating-mode word (device_dhw.h).
@@ -13,6 +13,7 @@
 #include "device_heating.h"
 #include "device_heating_profiles.h"
 #include "proto_private_registers.h"
+#include "operating_status_reply.h"
 #include "payload_frame.h"
 #include "reading_store.h"
 #include "test_helpers.h"
@@ -26,6 +27,7 @@
 #include <vector>
 
 using namespace esphome::home_io_control;
+using test::operating_reply;
 
 namespace {
 
@@ -38,13 +40,13 @@ std::vector<uint8_t> payload_of(const uint8_t (&out)[PRIVATE_REGISTER_PAYLOAD_MA
 
 // === Requests ===
 
-TEST(ProtoDhw, RegisterReadIsFamilyZeroGet) {
+TEST(DeviceDhw, RegisterReadIsFamilyZeroGet) {
   uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE] = {0};
   ASSERT_EQ(encode_heating_read(DeviceRegister::DHW_WATER_TEMPERATURE, out), 4U);
   EXPECT_EQ(payload_of(out, 4), (std::vector<uint8_t>{0x0C, 0x60, 0x00, 0x17}));
 }
 
-TEST(ProtoDhw, EveryWaterHeaterRegisterIsAFamilyZeroRegisterOfTheWire) {
+TEST(DeviceDhw, EveryWaterHeaterRegisterIsAFamilyZeroRegisterOfTheWire) {
   for (const DeviceRegister fn :
        {DeviceRegister::DHW_WATER_TEMPERATURE, DeviceRegister::DHW_MODE, DeviceRegister::DHW_HEATING,
         DeviceRegister::DHW_BOOST_DURATION, DeviceRegister::DHW_AWAY_DURATION, DeviceRegister::DHW_ENERGY,
@@ -62,7 +64,7 @@ TEST(ProtoDhw, EveryWaterHeaterRegisterIsAFamilyZeroRegisterOfTheWire) {
   EXPECT_EQ(high, HEATING_REGISTER_HIGH_BYTE) << "a heater's register keeps its family";
 }
 
-TEST(ProtoDhw, ModeWriteIsFamilyZeroSetOfRegisterSix) {
+TEST(DeviceDhw, ModeWriteIsFamilyZeroSetOfRegisterSix) {
   uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE] = {0};
   for (uint8_t mode = 0; mode <= 2; mode++) {
     ASSERT_EQ(encode_heating_write(DeviceRegister::DHW_MODE, static_cast<float>(mode), out), 5U)
@@ -71,7 +73,7 @@ TEST(ProtoDhw, ModeWriteIsFamilyZeroSetOfRegisterSix) {
   }
 }
 
-TEST(ProtoDhw, ModeWriteRefusesAValueTheHeaterHasNeverShown) {
+TEST(DeviceDhw, ModeWriteRefusesAValueTheHeaterHasNeverShown) {
   uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE] = {0};
   EXPECT_EQ(encode_heating_write(DeviceRegister::DHW_MODE, 3.0F, out), 0U);
   EXPECT_EQ(encode_heating_write(DeviceRegister::DHW_MODE, 255.0F, out), 0U);
@@ -80,7 +82,7 @@ TEST(ProtoDhw, ModeWriteRefusesAValueTheHeaterHasNeverShown) {
   EXPECT_EQ(encode_heating_write(DeviceRegister::DHW_MODE, -1.0F, out), 0U);
 }
 
-TEST(ProtoDhw, TheDurationWritesAreFamilyZeroSetsOfTheBoostAndAwayRegisters) {
+TEST(DeviceDhw, TheDurationWritesAreFamilyZeroSetsOfTheBoostAndAwayRegisters) {
   uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE] = {0};
   // What a start writes, as literals: boost one, away 255 (until turned off), each to its own register.
   const ValueWrite &boost = *find_device_reading(DeviceReading::HOT_WATER_BOOST)->write;
@@ -99,7 +101,7 @@ TEST(ProtoDhw, TheDurationWritesAreFamilyZeroSetsOfTheBoostAndAwayRegisters) {
   EXPECT_EQ(encode_heating_write(DeviceRegister::DHW_AWAY_DURATION, 256.0F, out), 0U) << "a byte, never wrapped";
 }
 
-TEST(ProtoDhw, TheReadOnlyRegistersAreNeverWritten) {
+TEST(DeviceDhw, TheReadOnlyRegistersAreNeverWritten) {
   uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE] = {0};
   for (const DeviceRegister fn : {DeviceRegister::DHW_WATER_TEMPERATURE, DeviceRegister::DHW_HEATING,
                                   DeviceRegister::DHW_ENERGY, DeviceRegister::DHW_BRAND}) {
@@ -112,27 +114,7 @@ TEST(ProtoDhw, TheReadOnlyRegistersAreNeverWritten) {
     EXPECT_TRUE(device_register_is_writable(fn)) << device_register_name(fn);
 }
 
-TEST(ProtoDhw, TheOperatingModeExecuteCarriesKeepAndOneOfThreeFixedWords) {
-  static constexpr uint8_t OWN[NODE_ID_SIZE] = {0xC0, 0xFF, 0xEE};
-  static constexpr uint8_t DST[NODE_ID_SIZE] = {0xAB, 0xC1, 0x23};
-  struct Case {
-    uint16_t word;
-    uint8_t high;
-    uint8_t low;
-  };
-  for (const Case c : {Case{DHW_OPERATING_MODE_BOOST_ON, 0x49, 0x00}, Case{DHW_OPERATING_MODE_OFF, 0x4A, 0x00},
-                       Case{DHW_OPERATING_MODE_AWAY_ON, 0x46, 0x00}}) {
-    IoFrame f{};
-    ASSERT_TRUE(create_execute_heating_with_fp16(f, OWN, DST, false, MAIN_PARAMETER_KEEP, c.word));
-    EXPECT_EQ(f.cmd, CMD_EXECUTE);
-    ASSERT_GE(f.data_len, 6U);
-    const uint8_t *tail = f.data + f.data_len - 6;
-    EXPECT_EQ(std::vector<uint8_t>(tail, tail + 6), (std::vector<uint8_t>{0xD4, 0x00, 0x00, 0x01, c.high, c.low}))
-        << "main parameter D400 (keep), no FP1-FP8, FP16 only";
-  }
-}
-
-TEST(ProtoDhw, TargetEncodesOnTheRelativeScaleOverTwentyToSixtyTwo) {
+TEST(DeviceDhw, TargetEncodesOnTheRelativeScaleOverTwentyToSixtyTwo) {
   const IoDevice dev = test::water_heater_record();
   const HeatingCardRange range = device_temperature_range(dev);
   EXPECT_FLOAT_EQ(range.min_c, DHW_TARGET_MIN_C);
@@ -148,7 +130,7 @@ TEST(ProtoDhw, TargetEncodesOnTheRelativeScaleOverTwentyToSixtyTwo) {
   EXPECT_EQ(mp, 0xBE7A);
 }
 
-TEST(ProtoDhw, TargetOutsideTheHeatersRangeIsNeverEncoded) {
+TEST(DeviceDhw, TargetOutsideTheHeatersRangeIsNeverEncoded) {
   const HeatingCardRange range = device_temperature_range(test::water_heater_record());
   uint16_t mp = 0x1234;
   EXPECT_EQ(encode_temperature_target(range, 19.9F, mp), HeatingRefusal::OUT_OF_RANGE);
@@ -158,7 +140,7 @@ TEST(ProtoDhw, TargetOutsideTheHeatersRangeIsNeverEncoded) {
   EXPECT_EQ(mp, 0x1234);
 }
 
-TEST(ProtoDhw, TheWaterHeatersRangeIsItsOwnWhateverTheRecordHolds) {
+TEST(DeviceDhw, TheWaterHeatersRangeIsItsOwnWhateverTheRecordHolds) {
   IoDevice dev = test::water_heater_record();
   dev.temperature_range_min_c = 5.0F;
   dev.temperature_range_max_c = 30.0F;
@@ -169,7 +151,7 @@ TEST(ProtoDhw, TheWaterHeatersRangeIsItsOwnWhateverTheRecordHolds) {
 
 // === Replies ===
 
-TEST(ProtoDhw, RegisterReplyYieldsTheValueAfterTheEcho) {
+TEST(DeviceDhw, RegisterReplyYieldsTheValueAfterTheEcho) {
   const IoFrame reply =
       test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x00, 0x04, 0x00, 0x1B, 0xF3, 0x42});
   const auto value = register_reply_value(reply, DeviceRegister::DHW_ENERGY);
@@ -177,7 +159,7 @@ TEST(ProtoDhw, RegisterReplyYieldsTheValueAfterTheEcho) {
   EXPECT_EQ(std::vector<uint8_t>(value->begin(), value->end()), (std::vector<uint8_t>{0x00, 0x1B, 0xF3, 0x42}));
 }
 
-TEST(ProtoDhw, AnIndexTheHeaterDoesNotHoldIsAnEmptyValue) {
+TEST(DeviceDhw, AnIndexTheHeaterDoesNotHoldIsAnEmptyValue) {
   const IoFrame reply = test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x00, 0x04});
   const auto value = register_reply_value(reply, DeviceRegister::DHW_ENERGY);
   ASSERT_TRUE(value.has_value());
@@ -186,7 +168,7 @@ TEST(ProtoDhw, AnIndexTheHeaterDoesNotHoldIsAnEmptyValue) {
   EXPECT_FALSE(decode_heating_reply(reply, DeviceRegister::DHW_ENERGY, decoded)) << "an empty value is no value";
 }
 
-TEST(ProtoDhw, RegisterReplyForAnotherIndexFamilyOrCommandIsRejected) {
+TEST(DeviceDhw, RegisterReplyForAnotherIndexFamilyOrCommandIsRejected) {
   const IoFrame mode = test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x00, 0x06, 0x01});
   EXPECT_TRUE(register_reply_value(mode, DeviceRegister::DHW_MODE).has_value());
   EXPECT_FALSE(register_reply_value(mode, DeviceRegister::DHW_ENERGY).has_value()) << "another index";
@@ -208,7 +190,7 @@ TEST(ProtoDhw, RegisterReplyForAnotherIndexFamilyOrCommandIsRejected) {
       << "a heater's mode register is another register";
 }
 
-TEST(ProtoDhw, WaterTemperatureIsSignedBigEndianTenths) {
+TEST(DeviceDhw, WaterTemperatureIsSignedBigEndianTenths) {
   const uint8_t warm[] = {0x01, 0xF0, 0x00, 0x5C, 0x02, 0x78};
   EXPECT_FLOAT_EQ(*decode_register_value(DeviceRegister::DHW_WATER_TEMPERATURE, warm), 49.6F);
   const uint8_t below_zero[] = {0xFF, 0xF2};
@@ -217,7 +199,7 @@ TEST(ProtoDhw, WaterTemperatureIsSignedBigEndianTenths) {
   EXPECT_FALSE(decode_register_value(DeviceRegister::DHW_WATER_TEMPERATURE, short_value).has_value());
 }
 
-TEST(ProtoDhw, ModeDecodesTheThreeValuesSeenAndNothingElse) {
+TEST(DeviceDhw, ModeDecodesTheThreeValuesSeenAndNothingElse) {
   for (uint8_t wire = 0; wire <= 2; wire++) {
     const auto mode = decode_register_value(DeviceRegister::DHW_MODE, std::span<const uint8_t>(&wire, 1));
     ASSERT_TRUE(mode.has_value());
@@ -233,7 +215,7 @@ TEST(ProtoDhw, ModeDecodesTheThreeValuesSeenAndNothingElse) {
   EXPECT_STREQ(dhw_mode_name(2), "manual eco off");
 }
 
-TEST(ProtoDhw, TheHeatingRegisterHasNoValueOfItsOwn) {
+TEST(DeviceDhw, TheHeatingRegisterHasNoValueOfItsOwn) {
   const uint8_t value[] = {0x01, 0xFF, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00};
   EXPECT_FALSE(decode_register_value(DeviceRegister::DHW_HEATING, value).has_value())
       << "its readings are slices of it";
@@ -242,7 +224,7 @@ TEST(ProtoDhw, TheHeatingRegisterHasNoValueOfItsOwn) {
       DeviceRegister::DHW_HEATING));
 }
 
-TEST(ProtoDhw, HeatingStateReadsTheThreeStatesSeen) {
+TEST(DeviceDhw, HeatingStateReadsTheThreeStatesSeen) {
   const struct {
     std::vector<uint8_t> value;
     int heating;
@@ -263,7 +245,7 @@ TEST(ProtoDhw, HeatingStateReadsTheThreeStatesSeen) {
   }
 }
 
-TEST(ProtoDhw, TheHeatPumpIsOnWhenEitherOfItsBytesIsSet) {
+TEST(DeviceDhw, TheHeatPumpIsOnWhenEitherOfItsBytesIsSet) {
   // Bytes 3 and 4 were always set together; either one alone still says the heat pump runs.
   for (const std::vector<uint8_t> &value : {std::vector<uint8_t>{0x01, 0xFF, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00},
                                             std::vector<uint8_t>{0x01, 0xFF, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00}}) {
@@ -273,7 +255,7 @@ TEST(ProtoDhw, TheHeatPumpIsOnWhenEitherOfItsBytesIsSet) {
   }
 }
 
-TEST(ProtoDhw, ACutOffHeatingValueStoresOnlyTheSlicesItHolds) {
+TEST(DeviceDhw, ACutOffHeatingValueStoresOnlyTheSlicesItHolds) {
   IoDevice dev = test::water_heater_record();
   // Three bytes: the heating byte and the element byte are there, the heat pump's two are not.
   ASSERT_TRUE(store_register_reply(dev, DeviceRegister::DHW_HEATING, std::vector<uint8_t>{0x01, 0xFF, 0x01}));
@@ -283,7 +265,7 @@ TEST(ProtoDhw, ACutOffHeatingValueStoresOnlyTheSlicesItHolds) {
   EXPECT_FALSE(store_register_reply(dev, DeviceRegister::DHW_HEATING, std::vector<uint8_t>{})) << "no byte at all";
 }
 
-TEST(ProtoDhw, ACutOffHeatingValueKeepsTheValuesOfTheSlicesItDoesNotHold) {
+TEST(DeviceDhw, ACutOffHeatingValueKeepsTheValuesOfTheSlicesItDoesNotHold) {
   IoDevice dev = test::water_heater_record();
   ASSERT_TRUE(store_register_reply(dev, DeviceRegister::DHW_HEATING,
                                    std::vector<uint8_t>{0x01, 0xFF, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00}));
@@ -297,7 +279,7 @@ TEST(ProtoDhw, ACutOffHeatingValueKeepsTheValuesOfTheSlicesItDoesNotHold) {
   EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_HEAT_PUMP), 1) << "the earlier value stays";
 }
 
-TEST(ProtoDhw, EnergyIsUnsignedBigEndianWattHoursShownInKilowattHours) {
+TEST(DeviceDhw, EnergyIsUnsignedBigEndianWattHoursShownInKilowattHours) {
   const uint8_t value[] = {0x00, 0x1B, 0xF3, 0x42};
   EXPECT_FLOAT_EQ(*decode_register_value(DeviceRegister::DHW_ENERGY, value), 1831.746F);
   const uint8_t top[] = {0xFF, 0xFF, 0xFF, 0xFF};
@@ -305,7 +287,7 @@ TEST(ProtoDhw, EnergyIsUnsignedBigEndianWattHoursShownInKilowattHours) {
   EXPECT_FALSE(decode_register_value(DeviceRegister::DHW_ENERGY, std::span<const uint8_t>(value, 3)).has_value());
 }
 
-TEST(ProtoDhw, ADurationIsTheFirstValueByte) {
+TEST(DeviceDhw, ADurationIsTheFirstValueByte) {
   const uint8_t all[] = {0xFF, 0x00};
   EXPECT_FLOAT_EQ(*decode_register_value(DeviceRegister::DHW_AWAY_DURATION, all), 255.0F)
       << "255 is 'until turned off'";
@@ -315,7 +297,7 @@ TEST(ProtoDhw, ADurationIsTheFirstValueByte) {
       decode_register_value(DeviceRegister::DHW_BOOST_DURATION, std::span<const uint8_t>(&zero, 0)).has_value());
 }
 
-TEST(ProtoDhw, TheBrandIsTheLetterItsByteSays) {
+TEST(DeviceDhw, TheBrandIsTheLetterItsByteSays) {
   const uint8_t letter = 'A';
   EXPECT_FLOAT_EQ(*decode_register_value(DeviceRegister::DHW_BRAND, std::span<const uint8_t>(&letter, 1)), 65.0F);
   EXPECT_FALSE(decode_register_value(DeviceRegister::DHW_BRAND, std::span<const uint8_t>(&letter, 0)).has_value());
@@ -334,7 +316,7 @@ std::optional<float> target_of(const IoFrame &reply) {
 
 }  // namespace
 
-TEST(ProtoDhw, TargetDecodesTheThreeMainParametersSeen) {
+TEST(DeviceDhw, TargetDecodesTheThreeMainParametersSeen) {
   const auto decode = [](uint8_t high, uint8_t low) {
     return target_of(test::make_payload_frame(CMD_PRIVATE_RESP, {0x2D, 0x00, high, low, 0x00, 0x00}));
   };
@@ -344,7 +326,7 @@ TEST(ProtoDhw, TargetDecodesTheThreeMainParametersSeen) {
   EXPECT_FLOAT_EQ(*decode(0x00, 0x00), 20.0F);
 }
 
-TEST(ProtoDhw, AMainParameterBeyondTheScaleIsNotATarget) {
+TEST(DeviceDhw, AMainParameterBeyondTheScaleIsNotATarget) {
   const auto decode = [](uint8_t high, uint8_t low) {
     return target_of(test::make_payload_frame(CMD_PRIVATE_RESP, {0x2D, 0x00, high, low, 0x00, 0x00}));
   };
@@ -353,7 +335,7 @@ TEST(ProtoDhw, AMainParameterBeyondTheScaleIsNotATarget) {
   EXPECT_FALSE(decode(0xD4, 0x00).has_value()) << "unknown position";
 }
 
-TEST(ProtoDhw, EveryEncodedTargetDecodesBackWithinATenth) {
+TEST(DeviceDhw, EveryEncodedTargetDecodesBackWithinATenth) {
   const HeatingCardRange range = device_temperature_range(test::water_heater_record());
   for (float t = DHW_TARGET_MIN_C; t <= DHW_TARGET_MAX_C; t += 0.5F) {
     uint16_t mp = 0;
@@ -369,14 +351,6 @@ TEST(ProtoDhw, EveryEncodedTargetDecodesBackWithinATenth) {
 
 namespace {
 
-/// The reply to a status read with FPI1 00 / FPI2 03: flags, b1, MP, FPI1, FPI2, FP15, FP16.
-IoFrame operating_reply(uint16_t fp16, uint16_t mp = 0xA1E8, uint16_t fp15 = 0x000C) {
-  return test::make_payload_frame(
-      CMD_PRIVATE_RESP, {0x05, 0x00, static_cast<uint8_t>(mp >> 8), static_cast<uint8_t>(mp & 0xFF), 0x00, 0x03,
-                         static_cast<uint8_t>(fp15 >> 8), static_cast<uint8_t>(fp15 & 0xFF),
-                         static_cast<uint8_t>(fp16 >> 8), static_cast<uint8_t>(fp16 & 0xFF)});
-}
-
 /// The record after the status decoder has stored a reply's functional parameter readings.
 IoDevice stored_from(const IoFrame &reply) {
   IoDevice dev = test::water_heater_record();
@@ -386,7 +360,7 @@ IoDevice stored_from(const IoFrame &reply) {
 
 }  // namespace
 
-TEST(ProtoDhw, OperatingStatusReadsCapabilitiesAndTheTwoFields) {
+TEST(DeviceDhw, OperatingStatusReadsCapabilitiesAndTheTwoFields) {
   IoDevice dev = stored_from(operating_reply(DHW_OPERATING_MODE_OFF));
   EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_CAPABILITIES), DHW_CAPABILITY_AWAY | DHW_CAPABILITY_BOOST);
   EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_BOOST), 0);
@@ -401,7 +375,7 @@ TEST(ProtoDhw, OperatingStatusReadsCapabilitiesAndTheTwoFields) {
   EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_AWAY), 1);
 }
 
-TEST(ProtoDhw, EachFeaturesOnWordSetsItsOwnFieldAndEndsTheOther) {
+TEST(DeviceDhw, EachFeaturesOnWordSetsItsOwnFieldAndEndsTheOther) {
   // The on words and the fields they are read from must agree: a word sent to start a feature reads back as
   // that feature on and the other off. The words are the data of the feature's write side.
   for (const DeviceReading which : {DeviceReading::HOT_WATER_BOOST, DeviceReading::HOT_WATER_AWAY}) {
@@ -420,7 +394,7 @@ TEST(ProtoDhw, EachFeaturesOnWordSetsItsOwnFieldAndEndsTheOther) {
   EXPECT_EQ(find_device_reading(DeviceReading::HOT_WATER_AWAY)->write->guard->value, DHW_CAPABILITY_AWAY);
 }
 
-TEST(ProtoDhw, OnlyAFieldValueOfOneIsOn) {
+TEST(DeviceDhw, OnlyAFieldValueOfOneIsOn) {
   // 0 keep, 2 off and 3 are not "on" in either field; bit 14 and the low byte do not matter.
   IoDevice dev = stored_from(operating_reply(0x4000));
   EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_BOOST), 0);
@@ -434,13 +408,13 @@ TEST(ProtoDhw, OnlyAFieldValueOfOneIsOn) {
       << "the word can say both; the decoder reports what it says";
 }
 
-TEST(ProtoDhw, OperatingStatusDecodesWhateverTheMainParameter) {
+TEST(DeviceDhw, OperatingStatusDecodesWhateverTheMainParameter) {
   // The main parameter is the setpoint reading's; an alias there does not fail the functional parameters.
   const IoDevice dev = stored_from(operating_reply(DHW_OPERATING_MODE_AWAY_ON, 0xD812));
   EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_AWAY), 1);
 }
 
-TEST(ProtoDhw, OperatingStatusSkipsOtherParametersOfTheEcho) {
+TEST(DeviceDhw, OperatingStatusSkipsOtherParametersOfTheEcho) {
   // The heater echoes FP10 when asked for 0x43: FPI2 43, values FP10, FP15, FP16 (issue #198).
   const IoDevice dev = stored_from(test::make_payload_frame(
       CMD_PRIVATE_RESP, {0x05, 0x00, 0xBE, 0x7A, 0x00, 0x43, 0x00, 0x00, 0x00, 0x0C, 0x4A, 0x00}));
@@ -449,20 +423,7 @@ TEST(ProtoDhw, OperatingStatusSkipsOtherParametersOfTheEcho) {
   EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_AWAY), 0);
 }
 
-TEST(ProtoDhw, AFunctionalParameterIsReadFromTheEchoItAnnounces) {
-  uint16_t word = 0xFFFF;
-  EXPECT_TRUE(decode_status_functional_parameter(operating_reply(0x4A00), DHW_FP_CAPABILITIES, word));
-  EXPECT_EQ(word, 0x000C);
-  EXPECT_TRUE(decode_status_functional_parameter(operating_reply(0x4A00), DHW_FP_OPERATING_MODE, word));
-  EXPECT_EQ(word, 0x4A00);
-  word = 0x1234;
-  EXPECT_FALSE(decode_status_functional_parameter(operating_reply(0x4A00), 10, word)) << "FP10 is not in the echo 03";
-  EXPECT_FALSE(decode_status_functional_parameter(operating_reply(0x4A00), 8, word)) << "an FPI1 parameter";
-  EXPECT_FALSE(decode_status_functional_parameter(operating_reply(0x4A00), 17, word)) << "beyond FP16";
-  EXPECT_EQ(word, 0x1234) << "untouched on failure";
-}
-
-TEST(ProtoDhw, OperatingStatusRefusesWhatItCannotRead) {
+TEST(DeviceDhw, OperatingStatusRefusesWhatItCannotRead) {
   const auto fp15_stored = [](const IoFrame &reply) {
     return reading_wire(stored_from(reply), DeviceReading::HOT_WATER_CAPABILITIES);
   };
@@ -494,7 +455,7 @@ TEST(ProtoDhw, OperatingStatusRefusesWhatItCannotRead) {
   EXPECT_EQ(fp15_stored(wrong_command), -1);
 }
 
-TEST(ProtoDhw, ASecondReplyWithoutTheParametersKeepsWhatWasStored) {
+TEST(DeviceDhw, ASecondReplyWithoutTheParametersKeepsWhatWasStored) {
   IoDevice dev = stored_from(operating_reply(DHW_OPERATING_MODE_BOOST_ON));
   EXPECT_EQ(store_status_parameter_readings(
                 dev, test::make_payload_frame(CMD_PRIVATE_RESP, {0x05, 0x00, 0xA1, 0xE8, 0x00, 0x00})),
@@ -518,7 +479,7 @@ TEST(DhwHeatingSource, HasNoNameUntilBothReadingsArrived) {
 
 // === Who takes a register ===
 
-TEST(ProtoDhw, AFamilyZeroRegisterGoesToAWaterHeaterOnlyAndAHeaterRegisterToAHeaterOnly) {
+TEST(DeviceDhw, AFamilyZeroRegisterGoesToAWaterHeaterOnlyAndAHeaterRegisterToAHeaterOnly) {
   const IoDevice water_heater = test::water_heater_record();
   IoDevice radiator;
   radiator.type = DeviceType::ELECTRICAL_HEATER;

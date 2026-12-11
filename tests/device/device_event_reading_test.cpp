@@ -1,4 +1,4 @@
-/// @file proto_event_reading_test.cpp
+/// @file device_event_reading_test.cpp
 /// @brief Shape checks of decode_event_reading() on the sun level and battery level rows.
 ///
 /// The captured answers themselves are checked in corpus_status_update_event_test.cpp. These tests
@@ -50,7 +50,7 @@ std::optional<float> battery_of(const IoFrame &frame) { return read_event(Device
 
 }  // namespace
 
-TEST(ProtoEventReading, SunLevelReadsTheBigEndianWordAfterTheTypeAndOneByteInLux) {
+TEST(DeviceEventReading, SunLevelReadsTheBigEndianWordAfterTheTypeAndOneByteInLux) {
   EXPECT_EQ(sun_of(event_report(EVENT_LOCAL_SENSOR, {0x06, 0x00, 0x02, 0xE8, 0xB9})), std::optional<float>(74400.0F))
       << "raw 744 at 100 lx per step";
   EXPECT_EQ(sun_of(event_report(EVENT_LOCAL_SENSOR, {0x06, 0x7F, 0xFF, 0xFF, 0x00})), std::optional<float>(6553500.0F))
@@ -60,7 +60,7 @@ TEST(ProtoEventReading, SunLevelReadsTheBigEndianWordAfterTheTypeAndOneByteInLux
   EXPECT_EQ(sun_of(event_report(EVENT_LOCAL_SENSOR, {0x06, 0x00, 0x00, 0x3D, 0x00})), std::optional<float>(6100.0F));
 }
 
-TEST(ProtoEventReading, SunLevelRefusesEveryOtherShape) {
+TEST(DeviceEventReading, SunLevelRefusesEveryOtherShape) {
   EXPECT_FALSE(sun_of(event_report(EVENT_LOCAL_SENSOR, {0x05, 0x00, 0x02, 0xE8, 0xB9}))) << "another sensor type byte";
   EXPECT_FALSE(sun_of(event_report(EVENT_LOCAL_SENSOR, {0x06, 0x00, 0x02, 0xE8}))) << "four data bytes";
   EXPECT_FALSE(sun_of(event_report(EVENT_LOCAL_SENSOR, {0x06, 0x00, 0x02, 0xE8, 0xB9, 0x00}))) << "six data bytes";
@@ -76,12 +76,12 @@ TEST(ProtoEventReading, SunLevelRefusesEveryOtherShape) {
   EXPECT_FALSE(sun_of(other_cmd)) << "not a CMD_STATUS_UPDATE";
 }
 
-TEST(ProtoEventReading, BatteryLevelReadsOneByteUpToOneHundred) {
+TEST(DeviceEventReading, BatteryLevelReadsOneByteUpToOneHundred) {
   EXPECT_EQ(battery_of(event_report(EVENT_BATTERY_LEVEL_CHANGE, {100})), std::optional<float>(100.0F));
   EXPECT_EQ(battery_of(event_report(EVENT_BATTERY_LEVEL_CHANGE, {0})), std::optional<float>(0.0F));
 }
 
-TEST(ProtoEventReading, BatteryLevelRefusesEveryOtherShape) {
+TEST(DeviceEventReading, BatteryLevelRefusesEveryOtherShape) {
   EXPECT_FALSE(battery_of(event_report(EVENT_BATTERY_LEVEL_CHANGE, {101}))) << "not a percentage";
   EXPECT_FALSE(battery_of(event_report(EVENT_BATTERY_LEVEL_CHANGE, {0x00, 0x64}))) << "two data bytes";
   EXPECT_FALSE(battery_of(event_report(EVENT_BATTERY_LEVEL_CHANGE, {}))) << "no data";

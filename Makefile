@@ -235,11 +235,13 @@ stub-sync:
 
 # Layering check: include direction between the component's layers (collaborators and entities
 # never include hub_internal.h; only listed files reach hub_core.h; protocol and radio files include
-# only their own layer) -- see scripts/check-include-graph.py.
+# only their own layer) -- see scripts/check-include-graph.py. Also runs the tests of the symbol-level check
+# (scripts/check-wire-symbols.py), which itself needs built objects and runs at the end of unit-test.
 include-graph:
 	@echo "Checking include-graph layering..."
 	@python3 scripts/check-include-graph.py
 	@python3 scripts/check_include_graph_test.py
+	@python3 scripts/check_wire_symbols_test.py
 
 # Cross-source check: board pinouts documented in the published Markdown (README.md and docs/**)
 # must match the single source of truth in config/boards/*.yaml -- see scripts/check-board-pinouts.py.
@@ -619,6 +621,12 @@ bridle-trace-check: unit-test tools
 	  $(BRIDLE_TOOLS_BIN)/bridle-session check "$$f" || { echo "^ $$f"; exit 1; }; n=$$((n+1)); \
 	done; echo "bridle-trace-check: OK ($$n traces)"
 
+# Symbol-level layering check on the objects of the default host build: no proto_* or radio_* object uses a symbol that a
+# device_* object defines out of line (ADR 0158) -- see scripts/check-wire-symbols.py for what it cannot see. Needs the
+# built objects, so it ends unit-test instead of running in lint; its own tests run in include-graph.
+wire-symbol-check:
+	@python3 scripts/check-wire-symbols.py $(HOST_OBJ_DIR)/components/home_io_control
+
 # Public entry point: corpus-gen runs first (ordering!), then a parallel sub-make builds/links.
 # Parallelism is scoped to this sub-make (not a global -j) so the docker/esphome targets in
 # this Makefile stay serial. A change to HOST_CXXFLAGS rebuilds the variant's objects (HOST_FLAGS_STAMP).
@@ -629,6 +637,7 @@ unit-test: corpus-gen bridle-gen
 	@$(MAKE) --no-print-directory -j$(shell nproc) host-run
 	@$(MAKE) --no-print-directory -j$(shell nproc) $(FRAME_LOG_VARIANT) host-run
 	@$(MAKE) --no-print-directory -j$(shell nproc) $(NOAPI_VARIANT) host-run
+	@$(MAKE) --no-print-directory wire-symbol-check
 
 # ASan/UBSan variant: same sources and rules as unit-test, built into a fully separate object
 # tree (build/host/asan/) so the two variants never poison each other. Uninstrumented system
@@ -737,7 +746,7 @@ test-unit: unit-test
 .PHONY: dashboard \
 		format format-check yamllint clang-tidy clang-tidy-default clang-tidy-switches tidy tuning-sync corpus-validate corpus-gen \
 		docs-link-check corpus-citation-check \
-		include-graph stub-sync \
+		include-graph wire-symbol-check stub-sync \
 		docs-prose-check \
 		key-material-scan private-path-check slow-run-check makefile-link-check lint-ci-check \
 		fullstack fullstack-build fullstack-bin fullstack-run bridle-sessions-regen \

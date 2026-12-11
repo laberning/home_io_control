@@ -638,12 +638,12 @@ constexpr uint32_t PRIVATE_RESPONSE_REMAINING_TIME_BIAS_MS = 1000;
 /// @brief Compute the delay before the next status poll for a private‑response device.
 /// @param dev Device record.
 /// @param remaining_s Usable remaining travel time in seconds (nullopt when there is none).
-/// @param policy Policy used to look up the configured poll interval.
-/// @param id Device ID for policy lookup.
+/// @param interval_ms The device's configured poll interval in ms, 0 when it has none
+/// (StatusPollPolicy::get_interval()).
 /// @return Delay in milliseconds, or 0 if the device is stopped.
 [[nodiscard]] inline uint32_t compute_private_response_delay_ms(const IoDevice &dev,
                                                                 std::optional<uint16_t> remaining_s,
-                                                                const StatusPollPolicy &policy, const std::string &id) {
+                                                                uint32_t interval_ms) {
   if (effective_is_stopped(dev))
     return 0;
   // The remaining time plus a second is when the device should be at rest; settle_delay_ms()
@@ -654,20 +654,19 @@ constexpr uint32_t PRIVATE_RESPONSE_REMAINING_TIME_BIAS_MS = 1000;
           : 0;
   // A private response is the shared reply to both polls (0x03) and commands (0x00); it carries no
   // marker for STOP, so the STOP cap is applied by the command path, not here.
-  return settle_delay_ms(policy.get_interval(id), remaining_delay_ms, /*cap_for_stop=*/false);
+  return settle_delay_ms(interval_ms, remaining_delay_ms, /*cap_for_stop=*/false);
 }
 
 /// @brief Compute the delay before the next status poll for a device‑originated status update.
 /// @param dev Device record.
-/// @param policy Policy used to look up the configured poll interval.
-/// @param id Device ID for policy lookup.
+/// @param interval_ms The device's configured poll interval in ms, 0 when it has none
+/// (StatusPollPolicy::get_interval()).
 /// @return Delay in milliseconds for tracked polling; 0 if stopped.
-[[nodiscard]] inline uint32_t compute_status_update_delay_ms(const IoDevice &dev, const StatusPollPolicy &policy,
-                                                             const std::string &id) {
+[[nodiscard]] inline uint32_t compute_status_update_delay_ms(const IoDevice &dev, uint32_t interval_ms) {
   if (effective_is_stopped(dev))
     return 0;
   // Device-originated updates carry no remaining time and are never STOP replies.
-  return settle_delay_ms(policy.get_interval(id), /*remaining_delay_ms=*/0, /*cap_for_stop=*/false);
+  return settle_delay_ms(interval_ms, /*remaining_delay_ms=*/0, /*cap_for_stop=*/false);
 }
 
 }  // namespace decisions

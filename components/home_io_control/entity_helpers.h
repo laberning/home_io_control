@@ -8,8 +8,8 @@
 /// Carries no dependency on the hub itself, so an entity can include this header instead of the
 /// hub's private helpers (make include-graph enforces that split).
 
+#include "binary_entity_positions.h"
 #include "log_helpers.h"
-#include "operation_queue.h"
 #include "proto_codecs.h"
 #include "proto_constants.h"
 #include "proto_device_kinds.h"
@@ -124,7 +124,7 @@ inline bool known_device_accepts_execute_tilt(const IoDevice &dev) {
 /// @return true if the device may be sent the command.
 inline bool accepts_named_position(const IoDevice &dev, const NamedPosition *named) {
   return known_device_matches_entity_class(dev, DeviceCapabilityClass::COVER) &&
-         (named == nullptr || device_accepts_main_parameter(dev.features, named->main_parameter));
+         (named == nullptr || device_accepts_main_parameter(dev.features, named_position_main_parameter(*named)));
 }
 
 /// @brief A cover whose kind has the favorite position.

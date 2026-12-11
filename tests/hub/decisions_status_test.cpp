@@ -634,17 +634,19 @@ TEST(Decisions, AStoppedDeviceHasNoNextPollDelay) {
   IoDevice dev{};
   dev.is_stopped = true;
   StatusPollPolicy policy;
-  EXPECT_EQ(decisions::compute_private_response_delay_ms(dev, std::optional<uint16_t>(5), policy, "aabbcc"), 0U);
-  EXPECT_EQ(decisions::compute_status_update_delay_ms(dev, policy, "aabbcc"), 0U);
+  EXPECT_EQ(
+      decisions::compute_private_response_delay_ms(dev, std::optional<uint16_t>(5), policy.get_interval("aabbcc")), 0U);
+  EXPECT_EQ(decisions::compute_status_update_delay_ms(dev, policy.get_interval("aabbcc")), 0U);
 }
 
 TEST(Decisions, AMovingDeviceIsPolledAtTheDefaultDelayWhenItConfiguresNoIntervalAndSendsNoRemainingTime) {
   IoDevice dev{};
   dev.is_stopped = false;
   StatusPollPolicy policy;
-  EXPECT_EQ(decisions::compute_private_response_delay_ms(dev, std::nullopt, policy, "aabbcc"),
+  EXPECT_EQ(decisions::compute_private_response_delay_ms(dev, std::nullopt, policy.get_interval("aabbcc")),
             DEFAULT_SETTLE_POLL_DELAY_MS);
-  EXPECT_EQ(decisions::compute_status_update_delay_ms(dev, policy, "aabbcc"), DEFAULT_SETTLE_POLL_DELAY_MS);
+  EXPECT_EQ(decisions::compute_status_update_delay_ms(dev, policy.get_interval("aabbcc")),
+            DEFAULT_SETTLE_POLL_DELAY_MS);
 }
 
 TEST(Decisions, ARemainingTimeShortensTheDelayByASecondOfMarginAndNeverLengthensIt) {
@@ -653,9 +655,13 @@ TEST(Decisions, ARemainingTimeShortensTheDelayByASecondOfMarginAndNeverLengthens
   StatusPollPolicy policy;
   policy.set_interval("aabbcc", 10000);
   // 2 s left plus the 1 s margin: shorter than the 10 s interval.
-  EXPECT_EQ(decisions::compute_private_response_delay_ms(dev, std::optional<uint16_t>(2), policy, "aabbcc"), 3000U);
+  EXPECT_EQ(
+      decisions::compute_private_response_delay_ms(dev, std::optional<uint16_t>(2), policy.get_interval("aabbcc")),
+      3000U);
   // 60 s left: the configured interval stays.
-  EXPECT_EQ(decisions::compute_private_response_delay_ms(dev, std::optional<uint16_t>(60), policy, "aabbcc"), 10000U);
+  EXPECT_EQ(
+      decisions::compute_private_response_delay_ms(dev, std::optional<uint16_t>(60), policy.get_interval("aabbcc")),
+      10000U);
   // A device-originated update carries no remaining time: the interval.
-  EXPECT_EQ(decisions::compute_status_update_delay_ms(dev, policy, "aabbcc"), 10000U);
+  EXPECT_EQ(decisions::compute_status_update_delay_ms(dev, policy.get_interval("aabbcc")), 10000U);
 }

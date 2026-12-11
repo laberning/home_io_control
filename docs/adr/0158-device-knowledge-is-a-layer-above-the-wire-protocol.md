@@ -55,6 +55,10 @@ table, and nothing stopped a builder from deciding by device type what the type 
 - A caller of a transfer builder states which objects it allows, so the allowlist in force is visible at
   the call.
 - A new device knowledge file is covered by its `device_` prefix; the checker keeps no list.
+- A check on the built objects (`scripts/check-wire-symbols.py`, the end of `make unit-test`) fails when a
+  `proto_*` or `radio_*` object has an undefined symbol that a `device_*` object defines out of line, so a
+  function declared by hand without an include does not slip past the include rules. Inline functions and
+  templates are not judged; a header-only file has no object of its own.
 - The file name tells the two halves apart: `proto_*` is the wire protocol, `device_*` is device knowledge.
 
 ## Considered options

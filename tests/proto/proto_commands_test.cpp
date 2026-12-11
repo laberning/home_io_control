@@ -1,7 +1,8 @@
 #include "corpus_generated.h"
 #include "corpus_test_helpers.h"
 #include "proto_commands.h"
-#include "device_readings.h"
+#include "device_dhw.h"
+#include "device_heating_profiles.h"
 #include "proto_crypto.h"
 #include "proto_frame.h"
 
@@ -11,6 +12,13 @@
 #include <vector>
 
 using namespace esphome::home_io_control;
+
+namespace {
+
+const uint8_t OWN[NODE_ID_SIZE] = {0x11, 0x22, 0x33};
+const uint8_t DST[NODE_ID_SIZE] = {0xAB, 0xC1, 0x23};
+
+}  // namespace
 
 // ============================================================================
 // Command builder tests
@@ -828,66 +836,6 @@ TEST(ProtoCommands, CreateExecuteCommandVentDiffersFromFavoriteInModifier) {
   EXPECT_EQ(fav_frame.data[3], 0x00) << "favorite modifier should be 0x00";
 }
 
-TEST(ProtoCommands, CoverCommandNameLookup) {
-  EXPECT_STREQ(cover_command_name(CoverCommand::STOP), "STOP");
-  EXPECT_STREQ(cover_command_name(CoverCommand::FAVORITE), "FAVORITE");
-  EXPECT_STREQ(cover_command_name(CoverCommand::VENT), "VENT");
-  EXPECT_STREQ(cover_command_name(CoverCommand::PARTIAL), "PARTIAL");
-  EXPECT_STREQ(cover_command_name(CoverCommand::PEDESTRIAN), "PEDESTRIAN");
-  EXPECT_STREQ(cover_command_name(CoverCommand::FORCE_OPEN), "FORCE_OPEN");
-}
-
-TEST(ProtoCommands, BatteryStateNameLookup) {
-  EXPECT_STREQ(battery_state_name(BatteryState::NOT_REPORTED), "not_reported");
-  EXPECT_STREQ(battery_state_name(BatteryState::LOW_CHARGE), "low");
-  EXPECT_STREQ(battery_state_name(BatteryState::NORMAL_CHARGE), "normal");
-  EXPECT_STREQ(battery_state_name(BatteryState::FULL_CHARGE), "full");
-}
-
-TEST(ProtoCommands, TravelSpeedNamesAreTheYamlValues) {
-  // cover.py's TRAVEL_SPEEDS uses the same three names, so the select's state reads back as YAML.
-  EXPECT_STREQ(travel_speed_name(TravelSpeed::MOTOR_DEFAULT), "default");
-  EXPECT_STREQ(travel_speed_name(TravelSpeed::SILENT), "silent");
-  EXPECT_STREQ(travel_speed_name(TravelSpeed::FAST), "fast");
-}
-
-TEST(ProtoCommands, ParseTravelSpeedAcceptsOnlyTheThreeNames) {
-  TravelSpeed speed = TravelSpeed::FAST;
-  EXPECT_TRUE(parse_travel_speed("default", speed));
-  EXPECT_EQ(speed, TravelSpeed::MOTOR_DEFAULT);
-  EXPECT_TRUE(parse_travel_speed("silent", speed));
-  EXPECT_EQ(speed, TravelSpeed::SILENT);
-  EXPECT_TRUE(parse_travel_speed("fast", speed));
-  EXPECT_EQ(speed, TravelSpeed::FAST);
-  EXPECT_FALSE(parse_travel_speed("Fast", speed));
-  EXPECT_FALSE(parse_travel_speed("", speed));
-  EXPECT_EQ(speed, TravelSpeed::FAST) << "a failed parse leaves the speed alone";
-}
-
-TEST(ProtoCommands, NewDeviceTravelsAtTheMotorsOwnSpeed) {
-  EXPECT_EQ(IoDevice{}.travel_speed, TravelSpeed::MOTOR_DEFAULT)
-      << "a cover without travel_speed: gets the short frame, with no speed block";
-}
-
-TEST(ProtoCommands, DecodeBatteryStateReadsBitsFiveAndSix) {
-  EXPECT_EQ(decode_battery_state(0x00), BatteryState::NOT_REPORTED);
-  EXPECT_EQ(decode_battery_state(0x20), BatteryState::LOW_CHARGE);
-  EXPECT_EQ(decode_battery_state(0x40), BatteryState::NORMAL_CHARGE);
-  EXPECT_EQ(decode_battery_state(0x60), BatteryState::FULL_CHARGE);
-}
-
-TEST(ProtoCommands, DecodeBatteryStateIgnoresTheOtherBits) {
-  // Seen on real devices: 0x61 (RS100 Solar EXECUTE ack, bit 0 undecoded) and 0x80 (mains Sunea,
-  // STATUS_EXPECTED).
-  EXPECT_EQ(decode_battery_state(0x61), BatteryState::FULL_CHARGE);
-  EXPECT_EQ(decode_battery_state(0x80), BatteryState::NOT_REPORTED);
-  EXPECT_EQ(decode_battery_state(0x9F), BatteryState::NOT_REPORTED);
-}
-
-TEST(ProtoCommands, NewDeviceStartsWithNoBatteryReported) {
-  EXPECT_EQ(battery_state_of(IoDevice{}), BatteryState::NOT_REPORTED);
-}
-
 // ============================================================================
 // Silent operation: the reference hub's slower travel profile, isolated by A/B capture on
 // 2026-08-15 with the Velux app's toggle flipped between otherwise identical close commands.
@@ -1011,4 +959,91 @@ TEST(ProtoCommands, TheRainOverrideOpenIsThePlainSixByteMoveToFiftyPercent) {
       create_execute_main_parameter(frame, test::OWN_ID, test::DST_ID, false, RAIN_OVERRIDE_OPEN_POSITION_PERCENT));
   const std::vector<uint8_t> expected{0x01, 0x63, 0x64, 0x00, 0x00, 0x00};
   EXPECT_EQ(std::vector<uint8_t>(frame.data, frame.data + frame.data_len), expected);
+}
+
+TEST(HeatingLevels, ExecuteFrameCarriesTheLevelAndTheBridgeBytes) {
+  for (const uint8_t level :
+       {heating_level::OFF, heating_level::FROST_PROTECTION, heating_level::ECO, heating_level::COMFORT_MINUS_2,
+        heating_level::COMFORT_MINUS_1, heating_level::COMFORT, heating_level::BOOST}) {
+    IoFrame f{};
+    ASSERT_TRUE(create_execute_heating_level(f, OWN, DST, false, level)) << +level;
+    EXPECT_EQ(f.cmd, CMD_EXECUTE);
+    // The eight data bytes a vendor bridge sends with every level (corpus: issue #228).
+    const uint8_t expected[] = {0x01, 0xE7, 0xFC, level, 0x00, 0x20, 0xFF, 0xFF};
+    ASSERT_EQ(f.data_len, sizeof(expected));
+    EXPECT_EQ(0, memcmp(f.data, expected, sizeof(expected))) << "level 0x" << std::hex << +level;
+    EXPECT_EQ(0, memcmp(f.dst, DST, NODE_ID_SIZE));
+    EXPECT_EQ(0, memcmp(f.src, OWN, NODE_ID_SIZE));
+  }
+}
+
+TEST(HeatingLevels, ExecuteFrameHonoursTheLowPowerFlagAndRejectsAnUndefinedLevel) {
+  IoFrame f{};
+  ASSERT_TRUE(create_execute_heating_level(f, OWN, DST, true, heating_level::ECO));
+  EXPECT_NE(f.ctrl1 & CTRL1_LOW_POWER, 0);
+  EXPECT_FALSE(create_execute_heating_level(f, OWN, DST, false, HEATING_LEVEL_MAX + 1));
+}
+
+TEST(HeatingTemperature, ExecuteFramesCarryTheMainParameterAndAtMostOneFunctionalParameter) {
+  IoFrame plain{};
+  ASSERT_TRUE(create_execute_heating_main_parameter(plain, OWN, DST, false, 0xD80F));
+  EXPECT_EQ(plain.cmd, CMD_EXECUTE);
+  ASSERT_EQ(plain.data_len, 6u);
+  EXPECT_EQ(plain.data[2], 0xD8);
+  EXPECT_EQ(plain.data[3], 0x0F);
+  EXPECT_EQ(plain.data[4], 0x00);
+  EXPECT_EQ(plain.data[5], 0x00);
+
+  IoFrame fp9{};
+  ASSERT_TRUE(create_execute_heating_with_mode_flags(fp9, OWN, DST, false, 25600, heating_mode_flags::MANUAL));
+  ASSERT_EQ(fp9.data_len, 8u);
+  EXPECT_EQ(fp9.data[2], 0x64);
+  EXPECT_EQ(fp9.data[3], 0x00);
+  EXPECT_EQ(fp9.data[4], 0x00) << "no FP1-FP8";
+  EXPECT_EQ(fp9.data[5], 0x80) << "the first bit of the second bitmap is FP9";
+  EXPECT_EQ(fp9.data[6], 0x00) << "every FP value is two bytes, high byte first";
+  EXPECT_EQ(fp9.data[7], 0x02) << "FP9: manual";
+  EXPECT_EQ(fp9.data[0], plain.data[0]) << "originator";
+  EXPECT_EQ(fp9.data[1], plain.data[1]) << "ACEI";
+
+  // The thermostat's mode frames: auto D80F, off D400, each with FP9 and a two-byte value.
+  IoFrame auto_mode{};
+  ASSERT_TRUE(create_execute_heating_with_mode_flags(auto_mode, OWN, DST, false, 0xD80F, heating_mode_flags::AUTO));
+  const uint8_t expected_auto[] = {0xD8, 0x0F, 0x00, 0x80, 0x00, 0x01};
+  EXPECT_EQ(0, memcmp(auto_mode.data + 2, expected_auto, sizeof(expected_auto)));
+  IoFrame off_mode{};
+  ASSERT_TRUE(
+      create_execute_heating_with_mode_flags(off_mode, OWN, DST, false, HEATING_OFF_MP, heating_mode_flags::OFF));
+  const uint8_t expected_off[] = {0xD4, 0x00, 0x00, 0x80, 0x00, 0x00};
+  EXPECT_EQ(0, memcmp(off_mode.data + 2, expected_off, sizeof(expected_off)));
+
+  IoFrame fp16{};
+  ASSERT_TRUE(create_execute_heating_with_fp16(fp16, OWN, DST, false, HEATING_OFF_MP, heating_fp16::OFF));
+  ASSERT_EQ(fp16.data_len, 8u);
+  EXPECT_EQ(fp16.data[2], 0xD4);
+  EXPECT_EQ(fp16.data[3], 0x00);
+  EXPECT_EQ(fp16.data[4], 0x00) << "no FP1-FP8";
+  EXPECT_EQ(fp16.data[5], 0x01) << "the last bit of the second bitmap is FP16";
+  EXPECT_EQ(fp16.data[6], 0x80);
+  EXPECT_EQ(fp16.data[7], 0x00) << "FP16: off";
+}
+
+TEST(ProtoCommands, TheOperatingModeExecuteCarriesKeepAndOneOfThreeFixedWords) {
+  static constexpr uint8_t OWN[NODE_ID_SIZE] = {0xC0, 0xFF, 0xEE};
+  static constexpr uint8_t DST[NODE_ID_SIZE] = {0xAB, 0xC1, 0x23};
+  struct Case {
+    uint16_t word;
+    uint8_t high;
+    uint8_t low;
+  };
+  for (const Case c : {Case{DHW_OPERATING_MODE_BOOST_ON, 0x49, 0x00}, Case{DHW_OPERATING_MODE_OFF, 0x4A, 0x00},
+                       Case{DHW_OPERATING_MODE_AWAY_ON, 0x46, 0x00}}) {
+    IoFrame f{};
+    ASSERT_TRUE(create_execute_heating_with_fp16(f, OWN, DST, false, MAIN_PARAMETER_KEEP, c.word));
+    EXPECT_EQ(f.cmd, CMD_EXECUTE);
+    ASSERT_GE(f.data_len, 6U);
+    const uint8_t *tail = f.data + f.data_len - 6;
+    EXPECT_EQ(std::vector<uint8_t>(tail, tail + 6), (std::vector<uint8_t>{0xD4, 0x00, 0x00, 0x01, c.high, c.low}))
+        << "main parameter D400 (keep), no FP1-FP8, FP16 only";
+  }
 }

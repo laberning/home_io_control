@@ -1,5 +1,4 @@
 #include "proto_frame.h"
-#include "device_types.h"
 
 #include "test_helpers.h"
 
@@ -180,25 +179,6 @@ TEST(ProtoFrame, EncodeDeviceNamePayloadRejectsMalformedUtf8) {
 }
 
 // ========================================================================================
-// Default inversion for device types
-// ========================================================================================
-
-TEST(ProtoFrame, DefaultInvertedForType) {
-  EXPECT_TRUE(
-      has_feature(device_features(DeviceType::HORIZONTAL_AWNING, 0, DeviceModel::NONE), device_feature::INVERTED))
-      << "horizontal awnings should be inverted";
-  EXPECT_FALSE(has_feature(device_features(DeviceType::ROLLER_SHUTTER, 0, DeviceModel::NONE), device_feature::INVERTED))
-      << "roller shutters should not be inverted";
-  EXPECT_FALSE(has_feature(device_features(DeviceType::VERTICAL_EXTERIOR_AWNING, 0, DeviceModel::NONE),
-                           device_feature::INVERTED))
-      << "standard awnings should not be inverted";
-  EXPECT_FALSE(has_feature(device_features(DeviceType::LIGHT, 0, DeviceModel::NONE), device_feature::INVERTED))
-      << "lights should not be inverted";
-  EXPECT_FALSE(has_feature(device_features(DeviceType::ON_OFF_SWITCH, 0, DeviceModel::NONE), device_feature::INVERTED))
-      << "switches should not be inverted";
-}
-
-// ========================================================================================
 // CRC-CCITT more vectors
 // ========================================================================================
 
@@ -214,65 +194,6 @@ TEST(ProtoFrame, CrcCcittAllOnes) {
   // Known value for 0xFFFF: 0xFFFF ^ 0xFFFF shifts through 16 bits = 0x1D0F? Let's just ensure non-zero.
   // We'll compute proper value later if needed; for now check it's not trivially zero.
   EXPECT_NE(crc, 0x0000) << "CRC-CCITT of all-ones should be non-zero";
-}
-
-// ========================================================================================
-// Device capability classification
-// ========================================================================================
-
-TEST(ProtoFrame, DeviceCapabilityClassClassification) {
-  EXPECT_EQ(device_capability_class(DeviceType::UNKNOWN, 0), DeviceCapabilityClass::UNKNOWN)
-      << "UNKNOWN should map to UNKNOWN";
-  EXPECT_EQ(device_capability_class(DeviceType::VERTICAL_INTERIOR_BLIND, 0), DeviceCapabilityClass::COVER)
-      << "blind should be COVER";
-  EXPECT_EQ(device_capability_class(DeviceType::INTERIOR_VENETIAN_BLIND, 0), DeviceCapabilityClass::COVER)
-      << "venetian blind should be COVER";
-  EXPECT_EQ(device_capability_class(DeviceType::ROLLER_SHUTTER, 0), DeviceCapabilityClass::COVER)
-      << "roller shutter should be COVER";
-  EXPECT_EQ(device_capability_class(DeviceType::SECURE_CONFIGURATION_DEVICE, 0), DeviceCapabilityClass::UNKNOWN)
-      << "a secure configuration device is no entity class";
-  EXPECT_EQ(device_capability_class(DeviceType::VERTICAL_EXTERIOR_AWNING, 0), DeviceCapabilityClass::COVER)
-      << "awning should be COVER";
-  EXPECT_EQ(device_capability_class(DeviceType::LIGHT, 0), DeviceCapabilityClass::LIGHT) << "light should be LIGHT";
-  EXPECT_EQ(device_capability_class(DeviceType::ON_OFF_SWITCH, 0), DeviceCapabilityClass::SWITCH)
-      << "on/off switch should be SWITCH";
-  EXPECT_EQ(device_capability_class(DeviceType::LOCK, 0), DeviceCapabilityClass::LOCK) << "lock should be LOCK";
-  EXPECT_EQ(device_capability_class(DeviceType::HEATING_TEMPERATURE_INTERFACE, 0), DeviceCapabilityClass::CLIMATE)
-      << "heating temperature interface should be CLIMATE";
-  EXPECT_EQ(device_capability_class(DeviceType::BEACON, 0), DeviceCapabilityClass::BEACON) << "beacon should be BEACON";
-  EXPECT_EQ(device_capability_class(DeviceType::INTRUSION_ALARM, 0), DeviceCapabilityClass::SENSOR)
-      << "intrusion alarm should be SENSOR";
-}
-
-TEST(ProtoFrame, DeviceCapabilityClassName) {
-  EXPECT_STREQ(device_capability_class_name(DeviceType::ROLLER_SHUTTER, 0), "cover")
-      << "roller shutter class name should be 'cover'";
-  EXPECT_STREQ(device_capability_class_name(DeviceType::LIGHT, 0), "light") << "light class name should be 'light'";
-  EXPECT_STREQ(device_capability_class_name(DeviceType::ON_OFF_SWITCH, 0), "switch")
-      << "switch class name should be 'switch'";
-  EXPECT_STREQ(device_capability_class_name(DeviceType::UNKNOWN, 0), "unknown")
-      << "unknown class name should be 'unknown'";
-}
-
-// ========================================================================================
-// Tilt report decoding
-// ========================================================================================
-
-TEST(ProtoFrame, DecodeTiltReport) {
-  // STATUS_POS_MAX = 0xC800 = 51200, tilt_raw = 0 → closed (100 - 0) = 100% tilt → 100
-  EXPECT_FLOAT_EQ(decode_tilt_report(0), 100.0f) << "tilt_raw=0 should decode to 100% (fully closed in tilt)";
-
-  // tilt_raw = STATUS_POS_MAX → open (100 - 100) = 0% tilt → 0
-  EXPECT_FLOAT_EQ(decode_tilt_report(STATUS_POS_MAX), 0.0f)
-      << "tilt_raw=STATUS_POS_MAX should decode to 0% (fully open in tilt)";
-
-  // tilt_raw = STATUS_POS_MAX / 2 → halfway: 100 - 50 = 50%
-  EXPECT_FLOAT_EQ(decode_tilt_report(STATUS_POS_MAX / 2), 50.0f)
-      << "tilt_raw=half should decode to 50% (mid position in tilt)";
-
-  // tilt_raw > STATUS_POS_MAX → UNKNOWN_POSITION
-  EXPECT_FLOAT_EQ(decode_tilt_report(STATUS_POS_MAX + 1), UNKNOWN_POSITION)
-      << "tilt_raw exceeding max should return UNKNOWN_POSITION";
 }
 
 TEST(ProtoFrame, FrameLengthAndFlagGetters) {
@@ -900,89 +821,6 @@ TEST(ProtoFrame, Decode1wFrameShortPayload) {
   EXPECT_EQ(info.data_len, 2);
 }
 
-// ============================================================================
-// decode_discovery_response tests
-// ============================================================================
-// Payload bytes match the real somfy_awning_discovery_spe_paired_rollcall corpus fixture
-// (04 00 30 E1 F2 02 CC FC 03): a CMD_DISCOVER_SPE_RESP with the full 9-byte
-// DISCOVERY_RESP_FULL_SIZE layout, identical to a CMD_DISCOVER_RESP payload.
-
-TEST(ProtoFrame, DecodeDiscoveryResponseFullPayload) {
-  IoFrame frame{};
-  init_frame(frame, true, true, true, false);
-  frame.src[0] = 0x30;
-  frame.src[1] = 0xE1;
-  frame.src[2] = 0xF2;
-  frame.dst[0] = 0x00;
-  frame.dst[1] = 0x00;
-  frame.dst[2] = 0x3B;
-  frame.cmd = CMD_DISCOVER_SPE_RESP;
-  const uint8_t payload[] = {0x04, 0x00, 0x30, 0xE1, 0xF2, 0x02, 0xCC, 0xFC, 0x03};
-  memcpy(frame.data, payload, sizeof(payload));
-  frame.data_len = sizeof(payload);
-
-  IoDevice device{};
-  std::string device_id;
-  DiscoveryResponseInfo info = decode_discovery_response(frame, device, device_id);
-
-  EXPECT_TRUE(info.metadata_complete);
-  EXPECT_TRUE(info.has_extended);
-  EXPECT_EQ(device.type, DeviceType::HORIZONTAL_AWNING);
-  EXPECT_EQ(device.subtype, 0u);
-  EXPECT_EQ(device_id, "30E1F2");
-  EXPECT_EQ(info.backbone[0], 0x30);
-  EXPECT_EQ(info.backbone[1], 0xE1);
-  EXPECT_EQ(info.backbone[2], 0xF2);
-  EXPECT_EQ(info.manufacturer, MANUFACTURER_SOMFY);
-  EXPECT_EQ(info.flags, 0xCC);
-  EXPECT_EQ(info.timestamp, 0xFC03);
-  EXPECT_EQ(device.position, UNKNOWN_POSITION);
-  EXPECT_EQ(device.target, UNKNOWN_POSITION);
-  EXPECT_TRUE(device.is_stopped);
-}
-
-TEST(ProtoFrame, DecodeDiscoveryResponseTruncatedPayload) {
-  IoFrame frame{};
-  init_frame(frame, true, true, true, false);
-  frame.src[0] = 0x9D;
-  frame.src[1] = 0x60;
-  frame.src[2] = 0x85;
-  frame.cmd = CMD_DISCOVER_SPE_RESP;
-  frame.data[0] = 0x04;
-  frame.data[1] = 0x00;
-  frame.data_len = DEVICE_METADATA_SIZE;  // 2 bytes: type/subtype only, no extended fields
-
-  IoDevice device{};
-  std::string device_id;
-  DiscoveryResponseInfo info = decode_discovery_response(frame, device, device_id);
-
-  EXPECT_TRUE(info.metadata_complete);
-  EXPECT_FALSE(info.has_extended);
-  EXPECT_EQ(device.type, DeviceType::HORIZONTAL_AWNING);
-  EXPECT_EQ(device_id, "9D6085");
-}
-
-TEST(ProtoFrame, DecodeDiscoveryResponseEmptyPayload) {
-  IoFrame frame{};
-  init_frame(frame, true, true, true, false);
-  frame.src[0] = 0x11;
-  frame.src[1] = 0x22;
-  frame.src[2] = 0x33;
-  frame.cmd = CMD_DISCOVER_SPE_RESP;
-  frame.data_len = 0;
-
-  IoDevice device{};
-  std::string device_id;
-  DiscoveryResponseInfo info = decode_discovery_response(frame, device, device_id);
-
-  EXPECT_FALSE(info.metadata_complete);
-  EXPECT_FALSE(info.has_extended);
-  EXPECT_EQ(device.type, DeviceType::UNKNOWN);
-  EXPECT_EQ(device.subtype, 0u);
-  EXPECT_FALSE(device.inverted);
-  EXPECT_EQ(device_id, "112233");
-}
-
 TEST(ProtoFrameExtended, DiscoveryTargetTypeReadsTheTypeBitsOfDiscoveryAddressesOnly) {
   const uint8_t remote[3] = {0x00, 0xFF, 0xFB};
   EXPECT_EQ(discovery_target_type(remote), DeviceType::REMOTE_CONTROLLER);
@@ -1067,4 +905,54 @@ TEST(ProtoFrame, Decode1wFrameActivateModeOutsideTheDimStepLayoutIsUnchanged) {
   EXPECT_EQ(decode_1w_frame(longer).main0, 0x11);
   EXPECT_EQ(decode_1w_frame(other).main0, 0x20);
   EXPECT_FALSE(decode_1w_frame(other).has_sequence);
+}
+
+// ============================================================================
+// 10-bit node type survives the wire decode
+// ============================================================================
+
+TEST(ProtoFrameExtended, RemoteControllerDecodesAsTypeNot255) {
+  EXPECT_EQ(decode_packed_device_type(0xFF, 0xC0), DeviceType::REMOTE_CONTROLLER)
+      << "packed bytes FF C0 are node type 1023, not the low byte 255";
+  EXPECT_EQ(decode_packed_device_subtype(0xC0), 0u);
+}
+
+TEST(ProtoFrameExtended, TestTypeDecodesAs1008) {
+  EXPECT_EQ(decode_packed_device_type(0xFC, 0x00), DeviceType::TEST_AND_EVALUATION);
+  EXPECT_EQ(decode_packed_device_type(0x3F, 0xC0), DeviceType::CENTRAL_HOUSE_CONTROL)
+      << "255 is a type of its own (packed 3F C0), distinct from 1023";
+}
+
+TEST(ProtoFrameExtended, PackedTypeAndSubtypeRoundTripAcrossTheTenBitRange) {
+  for (const DeviceType type :
+       {DeviceType::ROLLER_SHUTTER, DeviceType::ELECTRICAL_HEATER, DeviceType::CENTRAL_HOUSE_CONTROL,
+        DeviceType::TEST_AND_EVALUATION, DeviceType::REMOTE_CONTROLLER}) {
+    for (const uint8_t subtype : {0, 1, 2, 58}) {
+      uint8_t msb = 0;
+      uint8_t low = 0;
+      encode_packed_device_type(type, subtype, msb, low);
+      EXPECT_EQ(decode_packed_device_type(msb, low), type) << static_cast<unsigned>(type) << "/" << +subtype;
+      EXPECT_EQ(decode_packed_device_subtype(low), subtype);
+    }
+  }
+}
+
+TEST(ProtoFrameExtended, EncodeDropsBitsAboveTheWireField) {
+  uint8_t msb = 0;
+  uint8_t low = 0;
+  encode_packed_device_type(static_cast<DeviceType>(0x402), 5, msb, low);  // bit 10 is outside the field
+  EXPECT_EQ(decode_packed_device_type(msb, low), DeviceType::ROLLER_SHUTTER) << "must not alias into the subtype bits";
+  EXPECT_EQ(decode_packed_device_subtype(low), 5u);
+}
+
+TEST(ProtoFrameExtended, TypedBroadcastAddressCarriesTheFullTypeAndRoundTrips) {
+  uint8_t addr[NODE_ID_SIZE]{};
+  encode_broadcast_address(DeviceType::REMOTE_CONTROLLER, addr);
+  EXPECT_EQ(addr[0], 0x00);
+  EXPECT_EQ(addr[1], 0xFF);
+  EXPECT_EQ(addr[2], 0xFF) << "low type bits 11 plus the all-subtypes mask 3F";
+  EXPECT_EQ(broadcast_target_type(addr), DeviceType::REMOTE_CONTROLLER);
+
+  encode_broadcast_address(DeviceType::ELECTRICAL_HEATER, addr);
+  EXPECT_EQ(broadcast_target_type(addr), DeviceType::ELECTRICAL_HEATER);
 }

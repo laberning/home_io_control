@@ -48,12 +48,12 @@ static constexpr uint16_t MAIN_PARAMETER_PARTIAL = main_parameter_of(POS_FAVORIT
 /// @brief The main parameter a named command sends.
 /// @details STOP and the named positions are the commands that are main-parameter values; FORCE_OPEN is built from a
 ///          position, not from a named value. The frame builders for 2W and 1W both read their bytes here, so a value
-///          is written down once; NAMED_POSITIONS (device_types.h) pairs the same values with the capability a
-///          device needs.
+///          is written down once; NAMED_POSITIONS (device_types.h) pairs each named command with the capability a
+///          device needs and reads its value from here.
 /// @param command Cover command.
 /// @param main_parameter Receives the value on success.
 /// @return true for STOP and for every named position; false for any other command.
-inline bool command_main_parameter(CoverCommand command, uint16_t &main_parameter) {
+constexpr bool command_main_parameter(CoverCommand command, uint16_t &main_parameter) {
   switch (command) {
     case CoverCommand::STOP:
       main_parameter = MAIN_PARAMETER_STOP;

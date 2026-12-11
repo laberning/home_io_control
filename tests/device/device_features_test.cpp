@@ -226,9 +226,9 @@ TEST(DeviceAcceptsMainParameter, APercentPositionNeedsLevels) {
 
 TEST(DeviceAcceptsMainParameter, ANamedPositionNeedsItsOwnCapability) {
   for (const NamedPosition &named : NAMED_POSITIONS) {
-    EXPECT_TRUE(device_accepts_main_parameter(named.feature, named.main_parameter)) << named.name;
-    EXPECT_FALSE(device_accepts_main_parameter(DeviceFeatures{}, named.main_parameter)) << named.name;
-    EXPECT_FALSE(device_accepts_main_parameter(feature::LEVELS, named.main_parameter))
+    EXPECT_TRUE(device_accepts_main_parameter(named.feature, named_position_main_parameter(named))) << named.name;
+    EXPECT_FALSE(device_accepts_main_parameter(DeviceFeatures{}, named_position_main_parameter(named))) << named.name;
+    EXPECT_FALSE(device_accepts_main_parameter(feature::LEVELS, named_position_main_parameter(named)))
         << named.name << ": levels do not make a named position acceptable";
   }
   EXPECT_FALSE(device_accepts_main_parameter(feature::VENT, 0xD800))
@@ -248,15 +248,7 @@ TEST(DeviceAcceptsMainParameter, AnUnknownOrReservedValueIsNeverAccepted) {
   EXPECT_FALSE(device_accepts_main_parameter(everything, 0xFFFF));
 }
 
-TEST(PositionMainParameter, AScaledPercentIsTheDoubledWireValueInTheHighByte) {
-  EXPECT_EQ(position_main_parameter(0), 0x0000);
-  EXPECT_EQ(position_main_parameter(50), 0x6400);
-  EXPECT_EQ(position_main_parameter(100), 0xC800);
-}
-
-TEST(PositionMainParameter, StopIsTheStopMainParameter) { EXPECT_EQ(position_main_parameter(POS_STOP), 0xD200); }
-
-TEST(PositionMainParameter, AValueAboveOneHundredPercentIsInvalidAndNeverAccepted) {
+TEST(DeviceAcceptsMainParameter, AValueAboveOneHundredPercentIsInvalidAndNeverAccepted) {
   // The builder's uint8_t arithmetic wraps above 127 percent; the guard must not follow it.
   for (const uint8_t position : {uint8_t{101}, uint8_t{128}, uint8_t{200}, POS_UNKNOWN, uint8_t{255}}) {
     EXPECT_EQ(position_main_parameter(position), 0xFFFF) << +position;
@@ -272,13 +264,13 @@ TEST(NamedPositions, EachCommandFindsItsEntryAndOthersFindNone) {
   const NamedPosition *favorite = find_named_position(CoverCommand::FAVORITE);
   ASSERT_NE(favorite, nullptr);
   EXPECT_EQ(favorite->feature, feature::FAVORITE);
-  EXPECT_EQ(favorite->main_parameter, 0xD800);
+  EXPECT_EQ(named_position_main_parameter(*favorite), 0xD800);
   EXPECT_STREQ(favorite->name, "FAVORITE");
 
   const NamedPosition *vent = find_named_position(CoverCommand::VENT);
   ASSERT_NE(vent, nullptr);
   EXPECT_EQ(vent->feature, feature::VENT);
-  EXPECT_EQ(vent->main_parameter, 0xD803);
+  EXPECT_EQ(named_position_main_parameter(*vent), 0xD803);
   EXPECT_STREQ(vent->name, "VENT");
 
   EXPECT_EQ(find_named_position(CoverCommand::STOP), nullptr);
@@ -290,8 +282,10 @@ TEST(NamedPositions, ACommandMainParameterIsStopOrANamedPositionAndNothingElse) 
   ASSERT_TRUE(command_main_parameter(CoverCommand::STOP, main_parameter));
   EXPECT_EQ(main_parameter, 0xD200);
   for (const NamedPosition &named : NAMED_POSITIONS) {
-    ASSERT_TRUE(command_main_parameter(named.command, main_parameter)) << named.name;
-    EXPECT_EQ(main_parameter, named.main_parameter) << named.name;
+    main_parameter = MAIN_PARAMETER_INVALID;
+    EXPECT_TRUE(command_main_parameter(named.command, main_parameter)) << named.name << " has no value";
+    EXPECT_NE(main_parameter, MAIN_PARAMETER_INVALID) << named.name;
+    EXPECT_EQ(named_position_main_parameter(named), main_parameter) << named.name;
   }
   main_parameter = 0x1234;
   EXPECT_FALSE(command_main_parameter(CoverCommand::FORCE_OPEN, main_parameter));
@@ -308,7 +302,22 @@ TEST(NamedPositions, EachEntryIsWhatTheExecuteBuilderSendsForItsCommand) {
     IoFrame frame{};
     ASSERT_TRUE(create_execute_command(frame, test::OWN_ID, test::DST_ID, false, named.command)) << named.name;
     EXPECT_EQ(main_parameter_of(frame.data[EXECUTE_MAIN_BYTE_OFFSET], frame.data[EXECUTE_MAIN_BYTE_OFFSET + 1]),
-              named.main_parameter)
+              named_position_main_parameter(named))
         << named.name;
   }
+}
+
+TEST(DeviceFeaturesLookup, DefaultInvertedForType) {
+  EXPECT_TRUE(
+      has_feature(device_features(DeviceType::HORIZONTAL_AWNING, 0, DeviceModel::NONE), device_feature::INVERTED))
+      << "horizontal awnings should be inverted";
+  EXPECT_FALSE(has_feature(device_features(DeviceType::ROLLER_SHUTTER, 0, DeviceModel::NONE), device_feature::INVERTED))
+      << "roller shutters should not be inverted";
+  EXPECT_FALSE(has_feature(device_features(DeviceType::VERTICAL_EXTERIOR_AWNING, 0, DeviceModel::NONE),
+                           device_feature::INVERTED))
+      << "standard awnings should not be inverted";
+  EXPECT_FALSE(has_feature(device_features(DeviceType::LIGHT, 0, DeviceModel::NONE), device_feature::INVERTED))
+      << "lights should not be inverted";
+  EXPECT_FALSE(has_feature(device_features(DeviceType::ON_OFF_SWITCH, 0, DeviceModel::NONE), device_feature::INVERTED))
+      << "switches should not be inverted";
 }

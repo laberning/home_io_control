@@ -243,8 +243,8 @@ void apply_private_response_status(const std::string &id, IoDevice &dev, const I
   // already stays.
   const uint32_t frozen_backoff_ms =
       decisions::backs_off_frozen_count(dev.execution_state) ? policy.frozen_count_delay_ms(id) : 0;
-  uint32_t const delay_ms =
-      std::max(decisions::compute_private_response_delay_ms(dev, remaining_s, policy, id), frozen_backoff_ms);
+  uint32_t const delay_ms = std::max(
+      decisions::compute_private_response_delay_ms(dev, remaining_s, policy.get_interval(id)), frozen_backoff_ms);
   ESP_LOGD(detail::TAG,
            "Device %s: next status poll in %" PRIu32 " ms (remaining time=%s, configured interval=%" PRIu32 " ms)",
            id.c_str(), delay_ms, remaining_s.has_value() ? std::to_string(*remaining_s).append("s").c_str() : "none",
@@ -278,7 +278,7 @@ void apply_unsolicited_status_update(const std::string &id, IoDevice &dev, const
   if (!follow_moving_report(id, dev, policy))
     return;
 
-  policy.set_next_update(id, dev.last_status + decisions::compute_status_update_delay_ms(dev, policy, id));
+  policy.set_next_update(id, dev.last_status + decisions::compute_status_update_delay_ms(dev, policy.get_interval(id)));
 }
 
 /// @brief Record the coarse battery level a status payload carries, logging a change.

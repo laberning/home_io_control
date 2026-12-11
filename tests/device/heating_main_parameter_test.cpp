@@ -1,12 +1,11 @@
 /// @file heating_main_parameter_test.cpp
-/// @brief Tests for the heating-level codec, the level EXECUTE frame and the temperature in the main parameter.
+/// @brief Tests for the heating level a sensor shows (decode, names) and the profiles of the temperature heaters.
 
 #include "proto_codecs.h"
 #include "test_helpers.h"
 #include "heating_profiles.h"
 #include "payload_frame.h"
 #include "reading_store.h"
-#include "proto_commands.h"
 #include "device_types.h"
 #include "device_heating_profiles.h"
 
@@ -23,25 +22,7 @@
 
 using namespace esphome::home_io_control;
 
-namespace {
-
-const uint8_t OWN[NODE_ID_SIZE] = {0x11, 0x22, 0x33};
-const uint8_t DST[NODE_ID_SIZE] = {0xAB, 0xC1, 0x23};
-
-}  // namespace
-
 // === Heating level codec ===
-
-TEST(HeatingLevels, MainParameterCarriesThePrefixAndTheLevel) {
-  EXPECT_EQ(heating_level_main_parameter(heating_level::OFF), 0xFC00);
-  EXPECT_EQ(heating_level_main_parameter(heating_level::FROST_PROTECTION), 0xFC01);
-  EXPECT_EQ(heating_level_main_parameter(heating_level::ECO), 0xFC02);
-  EXPECT_EQ(heating_level_main_parameter(heating_level::COMFORT_MINUS_2), 0xFC03);
-  EXPECT_EQ(heating_level_main_parameter(heating_level::COMFORT_MINUS_1), 0xFC04);
-  EXPECT_EQ(heating_level_main_parameter(heating_level::COMFORT), 0xFC05);
-  EXPECT_EQ(heating_level_main_parameter(heating_level::BOOST), 0xFC07);
-  EXPECT_EQ(heating_level_main_parameter(heating_level::SECURED), 0xFC3F);
-}
 
 TEST(HeatingLevels, DecodeEveryLevelIncludingSecured) {
   for (const uint8_t level :
@@ -89,31 +70,6 @@ TEST(HeatingLevels, APositionIsNotALevel) {
   EXPECT_FALSE(decode(0xD4, 0x00)) << "unknown-position marker";
 }
 
-// === Level EXECUTE frame ===
-
-TEST(HeatingLevels, ExecuteFrameCarriesTheLevelAndTheBridgeBytes) {
-  for (const uint8_t level :
-       {heating_level::OFF, heating_level::FROST_PROTECTION, heating_level::ECO, heating_level::COMFORT_MINUS_2,
-        heating_level::COMFORT_MINUS_1, heating_level::COMFORT, heating_level::BOOST}) {
-    IoFrame f{};
-    ASSERT_TRUE(create_execute_heating_level(f, OWN, DST, false, level)) << +level;
-    EXPECT_EQ(f.cmd, CMD_EXECUTE);
-    // The eight data bytes a vendor bridge sends with every level (corpus: issue #228).
-    const uint8_t expected[] = {0x01, 0xE7, 0xFC, level, 0x00, 0x20, 0xFF, 0xFF};
-    ASSERT_EQ(f.data_len, sizeof(expected));
-    EXPECT_EQ(0, memcmp(f.data, expected, sizeof(expected))) << "level 0x" << std::hex << +level;
-    EXPECT_EQ(0, memcmp(f.dst, DST, NODE_ID_SIZE));
-    EXPECT_EQ(0, memcmp(f.src, OWN, NODE_ID_SIZE));
-  }
-}
-
-TEST(HeatingLevels, ExecuteFrameHonoursTheLowPowerFlagAndRejectsAnUndefinedLevel) {
-  IoFrame f{};
-  ASSERT_TRUE(create_execute_heating_level(f, OWN, DST, true, heating_level::ECO));
-  EXPECT_NE(f.ctrl1 & CTRL1_LOW_POWER, 0);
-  EXPECT_FALSE(create_execute_heating_level(f, OWN, DST, false, HEATING_LEVEL_MAX + 1));
-}
-
 // === Temperature in the main parameter (heating temperature interface 14, heat pump 22/0) ===
 
 TEST(HeatingTemperature, DefaultRangeIsMinus40ToPlus80AndMatchesTheDeviceRecord) {
@@ -123,36 +79,6 @@ TEST(HeatingTemperature, DefaultRangeIsMinus40ToPlus80AndMatchesTheDeviceRecord)
   EXPECT_FLOAT_EQ(dev.temperature_range_min_c, HEATING_TEMPERATURE_RANGE_MIN_C)
       << "IoDevice and the profile layer must name the same default range";
   EXPECT_FLOAT_EQ(dev.temperature_range_max_c, HEATING_TEMPERATURE_RANGE_MAX_C);
-}
-
-TEST(HeatingTemperature, DecodeIsTheInverseWithinTheStepSize) {
-  for (const float celsius : {-40.0F, -10.5F, 0.0F, 5.0F, 18.5F, 20.0F, 21.5F, 30.0F, 79.99F}) {
-    uint16_t mp = 0;
-    ASSERT_TRUE(encode_temperature_main_parameter(celsius, -40.0F, 80.0F, mp));
-    float back = 0.0F;
-    ASSERT_TRUE(decode_temperature_main_parameter(mp, -40.0F, 80.0F, back));
-    EXPECT_NEAR(back, celsius, 0.003F) << "one step is about 0.0023 C";
-  }
-  float c = 0.0F;
-  ASSERT_TRUE(decode_temperature_main_parameter(0xC800, -40.0F, 80.0F, c));
-  EXPECT_FLOAT_EQ(c, 80.0F);
-}
-
-TEST(HeatingTemperature, ACustomRangeChangesTheEncoding) {
-  uint16_t mp = 0;
-  ASSERT_TRUE(encode_temperature_main_parameter(20.0F, 10.0F, 30.0F, mp));
-  EXPECT_EQ(mp, 25600) << "20 C is the middle of 10..30";
-  float c = 0.0F;
-  ASSERT_TRUE(decode_temperature_main_parameter(25600, 10.0F, 30.0F, c));
-  EXPECT_FLOAT_EQ(c, 20.0F);
-}
-
-TEST(HeatingTemperature, AnAliasOrMarkerIsNotATemperature) {
-  float c = 123.0F;
-  EXPECT_FALSE(decode_temperature_main_parameter(0xD80F, -40.0F, 80.0F, c)) << "comfort alias";
-  EXPECT_FALSE(decode_temperature_main_parameter(0xD400, -40.0F, 80.0F, c)) << "unknown-position marker";
-  EXPECT_FALSE(decode_temperature_main_parameter(0x0000, 5.0F, 5.0F, c)) << "empty range";
-  EXPECT_FLOAT_EQ(c, 123.0F);
 }
 
 TEST(HeatingTemperature, AliasMainParametersMatchTheDocumentedValues) {
@@ -266,48 +192,4 @@ TEST(HeatingTemperature, NoRegisterFrameForTheTemperatureHeaters) {
   EXPECT_FALSE(device_uses_heating_temperature(DeviceType::ELECTRICAL_HEATER, 0));
   EXPECT_TRUE(device_has_no_motion(DeviceType::HEATING_TEMPERATURE_INTERFACE, 0));
   EXPECT_TRUE(device_has_no_motion(DeviceType::HEAT_PUMP, 0));
-}
-
-TEST(HeatingTemperature, ExecuteFramesCarryTheMainParameterAndAtMostOneFunctionalParameter) {
-  IoFrame plain{};
-  ASSERT_TRUE(create_execute_heating_main_parameter(plain, OWN, DST, false, 0xD80F));
-  EXPECT_EQ(plain.cmd, CMD_EXECUTE);
-  ASSERT_EQ(plain.data_len, 6u);
-  EXPECT_EQ(plain.data[2], 0xD8);
-  EXPECT_EQ(plain.data[3], 0x0F);
-  EXPECT_EQ(plain.data[4], 0x00);
-  EXPECT_EQ(plain.data[5], 0x00);
-
-  IoFrame fp9{};
-  ASSERT_TRUE(create_execute_heating_with_mode_flags(fp9, OWN, DST, false, 25600, heating_mode_flags::MANUAL));
-  ASSERT_EQ(fp9.data_len, 8u);
-  EXPECT_EQ(fp9.data[2], 0x64);
-  EXPECT_EQ(fp9.data[3], 0x00);
-  EXPECT_EQ(fp9.data[4], 0x00) << "no FP1-FP8";
-  EXPECT_EQ(fp9.data[5], 0x80) << "the first bit of the second bitmap is FP9";
-  EXPECT_EQ(fp9.data[6], 0x00) << "every FP value is two bytes, high byte first";
-  EXPECT_EQ(fp9.data[7], 0x02) << "FP9: manual";
-  EXPECT_EQ(fp9.data[0], plain.data[0]) << "originator";
-  EXPECT_EQ(fp9.data[1], plain.data[1]) << "ACEI";
-
-  // The thermostat's mode frames: auto D80F, off D400, each with FP9 and a two-byte value.
-  IoFrame auto_mode{};
-  ASSERT_TRUE(create_execute_heating_with_mode_flags(auto_mode, OWN, DST, false, 0xD80F, heating_mode_flags::AUTO));
-  const uint8_t expected_auto[] = {0xD8, 0x0F, 0x00, 0x80, 0x00, 0x01};
-  EXPECT_EQ(0, memcmp(auto_mode.data + 2, expected_auto, sizeof(expected_auto)));
-  IoFrame off_mode{};
-  ASSERT_TRUE(
-      create_execute_heating_with_mode_flags(off_mode, OWN, DST, false, HEATING_OFF_MP, heating_mode_flags::OFF));
-  const uint8_t expected_off[] = {0xD4, 0x00, 0x00, 0x80, 0x00, 0x00};
-  EXPECT_EQ(0, memcmp(off_mode.data + 2, expected_off, sizeof(expected_off)));
-
-  IoFrame fp16{};
-  ASSERT_TRUE(create_execute_heating_with_fp16(fp16, OWN, DST, false, HEATING_OFF_MP, heating_fp16::OFF));
-  ASSERT_EQ(fp16.data_len, 8u);
-  EXPECT_EQ(fp16.data[2], 0xD4);
-  EXPECT_EQ(fp16.data[3], 0x00);
-  EXPECT_EQ(fp16.data[4], 0x00) << "no FP1-FP8";
-  EXPECT_EQ(fp16.data[5], 0x01) << "the last bit of the second bitmap is FP16";
-  EXPECT_EQ(fp16.data[6], 0x80);
-  EXPECT_EQ(fp16.data[7], 0x00) << "FP16: off";
 }

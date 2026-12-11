@@ -4,7 +4,7 @@
 /// own rule, never rounded or clamped.
 ///
 /// The three registers are written and read back on one Thermor Allure 3 G (issue #285); the frames the writes become
-/// are pinned against the vendor bridge's own in proto_heating_test.cpp and the corpus.
+/// are pinned against the vendor bridge's own in device_heating_test.cpp and the corpus.
 
 #include "device_readings.h"
 #include "device_heating.h"

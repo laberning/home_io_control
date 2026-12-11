@@ -1,9 +1,15 @@
 #include "decisions_exchange.h"
+#include "proto_codecs.h"
+#include "proto_constants.h"
+#include "proto_frame.h"
 
+#include "status_update_frames.h"
 #include "test_helpers.h"
 
 using namespace esphome::home_io_control;
 using namespace test;
+using decisions::frame_matches_nodes;
+using decisions::is_exchange_internal_command;
 
 // ============================================================================
 // Exchange reply classification: first and final responses, challenge answers, subscription answers.
@@ -233,4 +239,104 @@ TEST(Decisions, ContinuousLoopIsNotWantedBeforeOrWithoutARadio) {
 
 TEST(Decisions, ContinuousLoopIsReleasedWhenTheRadioFails) {
   EXPECT_FALSE(decisions::wants_continuous_loop(true, true));
+}
+
+// ========================================================================================
+// is_device_event_report: a status update carrying an event is an event report, a position update is not
+// ========================================================================================
+
+TEST(Decisions, PositionUpdateIsNotAnEventReport) {
+  const IoFrame f = frame_with(CMD_STATUS_UPDATE, {0x05, 0x60, 0x10, 0x0A, 0x01, 0x00});
+  StatusUpdateEvent event;
+  ASSERT_TRUE(decode_status_update_event(f, event));
+  EXPECT_EQ(event.event_id, EVENT_STATUS_CHANGE);
+  EXPECT_FALSE(decisions::is_device_event_report(f));
+}
+
+TEST(Decisions, AnyConfigResponseIsAnEventReport) {
+  EXPECT_TRUE(decisions::is_device_event_report(frame_with(CMD_SET_CONFIG1_RESP, {0x01, 0x02})));
+}
+
+// ========================================================================================
+// frame_matches_nodes (also exercised through frame_matches_exchange_endpoints above)
+// ========================================================================================
+
+TEST(Decisions, FrameMatchesNodes_Positive) {
+  uint8_t src[3] = {0x44, 0x55, 0x66};
+  uint8_t dst[3] = {0x11, 0x22, 0x33};
+  IoFrame f{};
+  init_frame(f, true, true, false, false);
+  set_src(f, src);
+  set_dst(f, dst);
+
+  EXPECT_TRUE(frame_matches_nodes(f, src, dst)) << "frame with matching src/dst should match";
+}
+
+TEST(Decisions, FrameMatchesNodes_MismatchedSrc) {
+  uint8_t src[3] = {0x44, 0x55, 0x66};
+  uint8_t dst[3] = {0x11, 0x22, 0x33};
+  uint8_t wrong_src[3] = {0x99, 0x99, 0x99};
+  IoFrame f{};
+  init_frame(f, true, true, false, false);
+  set_src(f, src);
+  set_dst(f, dst);
+
+  EXPECT_FALSE(frame_matches_nodes(f, wrong_src, dst)) << "frame with mismatched src should not match";
+}
+
+TEST(Decisions, FrameMatchesNodes_MismatchedDst) {
+  uint8_t src[3] = {0x44, 0x55, 0x66};
+  uint8_t dst[3] = {0x11, 0x22, 0x33};
+  uint8_t wrong_dst[3] = {0x99, 0x99, 0x99};
+  IoFrame f{};
+  init_frame(f, true, true, false, false);
+  set_src(f, src);
+  set_dst(f, dst);
+
+  EXPECT_FALSE(frame_matches_nodes(f, src, wrong_dst)) << "frame with mismatched dst should not match";
+}
+
+TEST(Decisions, FrameMatchesNodes_ReverseIsNotMatch) {
+  // "reverse" means src==expected_dst AND dst==expected_src — this is an
+  // exchange-endpoints check, NOT a direct match. frame_matches_nodes must
+  // return false for the reverse.
+  uint8_t src[3] = {0x44, 0x55, 0x66};
+  uint8_t dst[3] = {0x11, 0x22, 0x33};
+  IoFrame f{};
+  init_frame(f, true, true, false, false);
+  set_src(f, src);
+  set_dst(f, dst);
+
+  // Caller reversed src/dst - direct match must be false
+  EXPECT_FALSE(frame_matches_nodes(f, dst, src)) << "swapped src/dst must not match directly";
+}
+
+// ========================================================================================
+// is_exchange_internal_command: true for CMD_CHALLENGE_REQ and CMD_CHALLENGE_RESP, the ephemeral cryptographic
+// handshake frames that carry no useful info for a passive observer.
+// ========================================================================================
+
+TEST(Decisions, IsExchangeInternalCommand_ChallengeReq) {
+  EXPECT_TRUE(is_exchange_internal_command(CMD_CHALLENGE_REQ))
+      << "CMD_CHALLENGE_REQ (0x3C) must be classified as exchange-internal";
+}
+
+TEST(Decisions, IsExchangeInternalCommand_ChallengeResp) {
+  EXPECT_TRUE(is_exchange_internal_command(CMD_CHALLENGE_RESP))
+      << "CMD_CHALLENGE_RESP (0x3D) must be classified as exchange-internal";
+}
+
+TEST(Decisions, IsExchangeInternalCommand_StatusRespNotInternal) {
+  EXPECT_FALSE(is_exchange_internal_command(CMD_PRIVATE_RESP))
+      << "CMD_PRIVATE_RESP (0x04) must NOT be exchange-internal — it carries real status data";
+}
+
+TEST(Decisions, IsExchangeInternalCommand_ExecuteNotInternal) {
+  EXPECT_FALSE(is_exchange_internal_command(CMD_EXECUTE))
+      << "CMD_EXECUTE (0x00) must NOT be exchange-internal — it is the user command";
+}
+
+TEST(Decisions, IsExchangeInternalCommand_ZeroNotInternal) {
+  // Edge value 0x00 should not be internal — it is CMD_EXECUTE
+  EXPECT_FALSE(is_exchange_internal_command(0x00)) << "command 0x00 must not be exchange-internal";
 }

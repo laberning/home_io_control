@@ -1,14 +1,16 @@
 /// @file device_types_table_test.cpp
 /// @brief Tests for the node-type / subtype table (device_types.h): lookups, names, platform
-///        and behaviour flags, and the 10-bit type field end to end.
+///        and behaviour flags, and its agreement with the node-type enumerators.
 
 #include "device_yaml_snippet.h"
+#include "proto_device_kinds.h"
 #include "proto_codecs.h"
 #include "device_model.h"
 #include "device_types.h"
 #include "device_heating_profiles.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <set>
 #include <span>
 #include <string>
@@ -18,16 +20,6 @@
 #include "test_helpers.h"
 
 using namespace esphome::home_io_control;
-
-// ============================================================================
-// 10-bit node type survives the wire decode
-// ============================================================================
-
-TEST(DeviceTypesTable, RemoteControllerDecodesAsTypeNot255) {
-  EXPECT_EQ(decode_packed_device_type(0xFF, 0xC0), DeviceType::REMOTE_CONTROLLER)
-      << "packed bytes FF C0 are node type 1023, not the low byte 255";
-  EXPECT_EQ(decode_packed_device_subtype(0xC0), 0u);
-}
 
 TEST(DeviceTypesTable, OnlyTheRemoteControllerTypeHandsOutItsKey) {
   EXPECT_TRUE(device_hands_out_key(DeviceType::REMOTE_CONTROLLER));
@@ -42,46 +34,6 @@ TEST(DeviceTypesTable, OnlyTheRemoteControllerTypeHandsOutItsKey) {
     EXPECT_EQ(device_hands_out_key(row.type), row.type == DeviceType::REMOTE_CONTROLLER)
         << format_device_ids(row.type, row.subtype);
   });
-}
-
-TEST(DeviceTypesTable, TestTypeDecodesAs1008) {
-  EXPECT_EQ(decode_packed_device_type(0xFC, 0x00), DeviceType::TEST_AND_EVALUATION);
-  EXPECT_EQ(decode_packed_device_type(0x3F, 0xC0), DeviceType::CENTRAL_HOUSE_CONTROL)
-      << "255 is a type of its own (packed 3F C0), distinct from 1023";
-}
-
-TEST(DeviceTypesTable, PackedTypeAndSubtypeRoundTripAcrossTheTenBitRange) {
-  for (const DeviceType type :
-       {DeviceType::ROLLER_SHUTTER, DeviceType::ELECTRICAL_HEATER, DeviceType::CENTRAL_HOUSE_CONTROL,
-        DeviceType::TEST_AND_EVALUATION, DeviceType::REMOTE_CONTROLLER}) {
-    for (const uint8_t subtype : {0, 1, 2, 58}) {
-      uint8_t msb = 0;
-      uint8_t low = 0;
-      encode_packed_device_type(type, subtype, msb, low);
-      EXPECT_EQ(decode_packed_device_type(msb, low), type) << static_cast<unsigned>(type) << "/" << +subtype;
-      EXPECT_EQ(decode_packed_device_subtype(low), subtype);
-    }
-  }
-}
-
-TEST(DeviceTypesTable, EncodeDropsBitsAboveTheWireField) {
-  uint8_t msb = 0;
-  uint8_t low = 0;
-  encode_packed_device_type(static_cast<DeviceType>(0x402), 5, msb, low);  // bit 10 is outside the field
-  EXPECT_EQ(decode_packed_device_type(msb, low), DeviceType::ROLLER_SHUTTER) << "must not alias into the subtype bits";
-  EXPECT_EQ(decode_packed_device_subtype(low), 5u);
-}
-
-TEST(DeviceTypesTable, TypedBroadcastAddressCarriesTheFullTypeAndRoundTrips) {
-  uint8_t addr[NODE_ID_SIZE]{};
-  encode_broadcast_address(DeviceType::REMOTE_CONTROLLER, addr);
-  EXPECT_EQ(addr[0], 0x00);
-  EXPECT_EQ(addr[1], 0xFF);
-  EXPECT_EQ(addr[2], 0xFF) << "low type bits 11 plus the all-subtypes mask 3F";
-  EXPECT_EQ(broadcast_target_type(addr), DeviceType::REMOTE_CONTROLLER);
-
-  encode_broadcast_address(DeviceType::ELECTRICAL_HEATER, addr);
-  EXPECT_EQ(broadcast_target_type(addr), DeviceType::ELECTRICAL_HEATER);
 }
 
 // ============================================================================
@@ -356,12 +308,13 @@ TEST(DeviceTypesTableFeatures, GarageOpenerRowsHaveNoFavourite) {
 TEST(DeviceTypesTableFeatures, NamedPositionValuesAreUniqueAboveTheClosedPositionAndOwnOneCapabilityEach) {
   DeviceFeatures seen;
   for (const NamedPosition &named : NAMED_POSITIONS) {
-    EXPECT_GT(named.main_parameter, MAIN_PARAMETER_CLOSED) << named.name;
+    EXPECT_GT(named_position_main_parameter(named), MAIN_PARAMETER_CLOSED) << named.name;
     EXPECT_FALSE(seen.intersects(named.feature)) << named.name << ": the capability is in more than one entry";
     seen |= named.feature;
     for (const NamedPosition &other : NAMED_POSITIONS) {
       if (&other != &named) {
-        EXPECT_NE(other.main_parameter, named.main_parameter) << named.name << " and " << other.name;
+        EXPECT_NE(named_position_main_parameter(other), named_position_main_parameter(named))
+            << named.name << " and " << other.name;
       }
     }
   }
@@ -680,4 +633,20 @@ TEST(DeviceTypesTable, TheRunTimersAreOnTheTowelDryerOnly) {
   EXPECT_FALSE(run_timers(DeviceType::ELECTRICAL_HEATER, 1, DeviceModel::HEATER_WITH_LIGHT));
   EXPECT_FALSE(run_timers(DeviceType::ELECTRICAL_HEATER, 0, DeviceModel::PILOT_WIRE_INTERFACE));
   EXPECT_FALSE(run_timers(DeviceType::ROLLER_SHUTTER, 0, DeviceModel::NONE));
+}
+
+// ============================================================================
+// The node-type enumerators and the table name the same types
+// ============================================================================
+
+/// Fails for an enumerator without a type row and for a row whose type has no enumerator: either way the
+/// two answers differ for that value. It walks every value the function takes, not only the 10-bit field,
+/// so the answer equals the table's for each of them.
+TEST(DeviceTypesTable, EveryValueAgreesWithTheTypeTable) {
+  for (uint32_t value = 0; value <= UINT16_MAX; ++value) {
+    const auto raw = static_cast<uint16_t>(value);
+    const bool in_table = raw != static_cast<uint16_t>(DeviceType::UNKNOWN) &&
+                          find_exact_device_type_info(static_cast<DeviceType>(raw), 0) != nullptr;
+    EXPECT_EQ(is_known_device_type(raw), in_table) << "node type " << raw;
+  }
 }

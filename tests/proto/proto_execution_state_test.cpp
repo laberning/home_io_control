@@ -3,7 +3,6 @@
 
 #include "proto_commands.h"
 #include "proto_constants.h"
-#include "device_model.h"
 
 #include <gtest/gtest.h>
 

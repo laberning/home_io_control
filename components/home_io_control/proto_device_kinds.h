@@ -99,7 +99,7 @@ enum class DeviceCapabilityClass : uint8_t {
 /// @details The enum is not contiguous (25 and 26 are undefined), so a range check is not enough.
 ///          UNKNOWN (0) is not "known". The switch has no `default`, so a new enumerator without a case
 ///          is a `-Wswitch` warning, which the host test build's `-Werror` makes an error (the firmware
-///          build only warns). tests/proto/known_device_type_test.cpp holds the list equal to the rows of
+///          build only warns). tests/device/device_types_table_test.cpp holds the list equal to the rows of
 ///          the node-type table for every value, in the host suite.
 /// @param raw Raw type value as decoded from an address or info frame.
 constexpr bool is_known_device_type(uint16_t raw) {

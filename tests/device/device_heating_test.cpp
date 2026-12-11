@@ -1,4 +1,4 @@
-/// @file proto_heating_test.cpp
+/// @file device_heating_test.cpp
 /// @brief Byte-exact tests for the heater register codec (CMD_WRITE_PRIVATE 0x20 / ack 0x21).
 
 #include "device_heating.h"
@@ -42,7 +42,7 @@ size_t write_len(DeviceRegister fn, float value) {
 
 // --- Reads: one table drives get as well as set ---
 
-TEST(ProtoHeating, ReadPayloadsAddressTheSameRegisterAsTheWrite) {
+TEST(DeviceHeating, ReadPayloadsAddressTheSameRegisterAsTheWrite) {
   EXPECT_EQ(encode_read(DeviceRegister::COMFORT_SETPOINT), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x03}));
   EXPECT_EQ(encode_read(DeviceRegister::OPERATING_MODE), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x00}));
   EXPECT_EQ(encode_read(DeviceRegister::OPEN_WINDOW_DETECTION), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x06}));
@@ -52,20 +52,20 @@ TEST(ProtoHeating, ReadPayloadsAddressTheSameRegisterAsTheWrite) {
   EXPECT_EQ(encode_read(DeviceRegister::WINDOW_OPEN), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x0E}));
 }
 
-TEST(ProtoHeating, PresenceRegisterIsReadAndWritten) {
+TEST(DeviceHeating, PresenceRegisterIsReadAndWritten) {
   EXPECT_EQ(encode_read(DeviceRegister::PRESENCE), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x10}));
   EXPECT_TRUE(device_register_is_readable(DeviceRegister::PRESENCE));
   EXPECT_TRUE(device_register_is_writable(DeviceRegister::PRESENCE));
 }
 
-TEST(ProtoHeating, AFunctionPastTheTableHasNoRow) {
+TEST(DeviceHeating, AFunctionPastTheTableHasNoRow) {
   EXPECT_FALSE(device_register_is_readable(DeviceRegister::COUNT));
   EXPECT_FALSE(device_register_is_writable(DeviceRegister::COUNT));
 }
 
 // --- Modes and ignored values ---
 
-TEST(ProtoHeating, OnlyTheExternalSetpointModeIsNotWritable) {
+TEST(DeviceHeating, OnlyTheExternalSetpointModeIsNotWritable) {
   for (const HeatingMode mode : {HeatingMode::AUTO, HeatingMode::MANUAL, HeatingMode::PROG, HeatingMode::OFF})
     EXPECT_TRUE(heating_mode_is_writable(mode)) << static_cast<int>(mode);
   EXPECT_FALSE(heating_mode_is_writable(HeatingMode::EXTERNAL_SETPOINT));
@@ -76,12 +76,12 @@ TEST(ProtoHeating, OnlyTheExternalSetpointModeIsNotWritable) {
         << static_cast<int>(v);
 }
 
-TEST(ProtoHeating, PowerOnAndMidnightIgnoreValue) {
+TEST(DeviceHeating, PowerOnAndMidnightIgnoreValue) {
   EXPECT_EQ(encode(DeviceRegister::PAIRED_DEVICES, 999.0f), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x2C}));
   EXPECT_EQ(encode(DeviceRegister::SETPOINT_BLOCK, std::nanf("")), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x30}));
 }
 
-TEST(ProtoHeating, ARegisterNumberNotInTheTableHasNoNameBytesOrDirection) {
+TEST(DeviceHeating, ARegisterNumberNotInTheTableHasNoNameBytesOrDirection) {
   const auto bogus = static_cast<DeviceRegister>(0x7F);
   uint8_t family = 0xFF;
   uint8_t reg = 0;
@@ -93,7 +93,7 @@ TEST(ProtoHeating, ARegisterNumberNotInTheTableHasNoNameBytesOrDirection) {
 
 // --- Decoding the device's reply ---
 
-TEST(ProtoHeating, DecodesRoomTemperatureInHundredths) {
+TEST(DeviceHeating, DecodesRoomTemperatureInHundredths) {
   float v = 0.0f;
   // 0x081B = 2075 -> 20.75 C
   ASSERT_TRUE(
@@ -107,7 +107,7 @@ TEST(ProtoHeating, DecodesRoomTemperatureInHundredths) {
   EXPECT_FLOAT_EQ(v, 16.25f);
 }
 
-TEST(ProtoHeating, RoomTemperatureSensorFaultDecodesAsNaN) {
+TEST(DeviceHeating, RoomTemperatureSensorFaultDecodesAsNaN) {
   float v = 0.0f;
   ASSERT_TRUE(
       decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x15, 0xFF, 0xFF}),
@@ -116,7 +116,7 @@ TEST(ProtoHeating, RoomTemperatureSensorFaultDecodesAsNaN) {
   EXPECT_TRUE(std::isnan(v));
 }
 
-TEST(ProtoHeating, DecodesSetpointAndMaximumInTenths) {
+TEST(DeviceHeating, DecodesSetpointAndMaximumInTenths) {
   float v = 0.0f;
   ASSERT_TRUE(
       decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x03, 0xC3, 0x00}),
@@ -128,7 +128,7 @@ TEST(ProtoHeating, DecodesSetpointAndMaximumInTenths) {
   EXPECT_FLOAT_EQ(v, 28.0f);
 }
 
-TEST(ProtoHeating, DecodesModeBytes) {
+TEST(DeviceHeating, DecodesModeBytes) {
   float v = -1.0f;
   for (uint8_t mode : {0, 1, 2, 3, 4}) {
     ASSERT_TRUE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x00, mode}),
@@ -140,7 +140,7 @@ TEST(ProtoHeating, DecodesModeBytes) {
       << "an undefined mode is not a value";
 }
 
-TEST(ProtoHeating, DecodesRegulatorStates) {
+TEST(DeviceHeating, DecodesRegulatorStates) {
   float v = -1.0f;
   for (uint8_t state : {0, 1, 2}) {
     ASSERT_TRUE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x17, state}),
@@ -151,7 +151,7 @@ TEST(ProtoHeating, DecodesRegulatorStates) {
                                     DeviceRegister::REGULATOR_STATE, v));
 }
 
-TEST(ProtoHeating, DecodesWindowSensor) {
+TEST(DeviceHeating, DecodesWindowSensor) {
   float v = -1.0f;
   ASSERT_TRUE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x0E, 0x00}),
                                    DeviceRegister::WINDOW_OPEN, v));
@@ -163,7 +163,7 @@ TEST(ProtoHeating, DecodesWindowSensor) {
                                     DeviceRegister::WINDOW_OPEN, v));
 }
 
-TEST(ProtoHeating, DecodesTheAckOfAWriteToo) {
+TEST(DeviceHeating, DecodesTheAckOfAWriteToo) {
   // A set is answered with the header of the set (0x61) followed by the value.
   float v = 0.0f;
   ASSERT_TRUE(
@@ -172,7 +172,7 @@ TEST(ProtoHeating, DecodesTheAckOfAWriteToo) {
   EXPECT_FLOAT_EQ(v, 20.5f);
 }
 
-TEST(ProtoHeating, ReplyWithoutAValueForThisRegisterIsNoValue) {
+TEST(DeviceHeating, ReplyWithoutAValueForThisRegisterIsNoValue) {
   float v = 123.0f;
   // Another register's answer.
   EXPECT_FALSE(
@@ -206,11 +206,11 @@ TEST(ProtoHeating, ReplyWithoutAValueForThisRegisterIsNoValue) {
 
 // --- Towel-dryer registers (values from two Atlantic Adelis units, issue #202) ---
 
-TEST(ProtoHeatingTowelDryer, DerogationIsReadFromItsRegister) {
+TEST(DeviceHeatingTowelDryer, DerogationIsReadFromItsRegister) {
   EXPECT_EQ(encode_read(DeviceRegister::DEROGATED_SETPOINT), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x1D}));
 }
 
-TEST(ProtoHeatingTowelDryer, DerogationRepliesDecodeToDegreesAndZero) {
+TEST(DeviceHeatingTowelDryer, DerogationRepliesDecodeToDegreesAndZero) {
   float value = NAN;
   ASSERT_TRUE(
       decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x1D, 0xA5, 0x00}),
@@ -222,7 +222,7 @@ TEST(ProtoHeatingTowelDryer, DerogationRepliesDecodeToDegreesAndZero) {
   EXPECT_FLOAT_EQ(value, 0.0F);
 }
 
-TEST(ProtoHeatingTowelDryer, ReadsAddressTheirRegisters) {
+TEST(DeviceHeatingTowelDryer, ReadsAddressTheirRegisters) {
   EXPECT_EQ(encode_read(DeviceRegister::TOWEL_MODE), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x36}));
   EXPECT_EQ(encode_read(DeviceRegister::TEMPORARY_STATE), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x3E}));
   EXPECT_EQ(encode_read(DeviceRegister::WORKING_RATE), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x26}));
@@ -232,7 +232,7 @@ TEST(ProtoHeatingTowelDryer, ReadsAddressTheirRegisters) {
       << "the action payload of a read-only register is its read";
 }
 
-TEST(ProtoHeatingTowelDryer, DecodesWhatTheAdelisReports) {
+TEST(DeviceHeatingTowelDryer, DecodesWhatTheAdelisReports) {
   float value = -1.0F;
   ASSERT_TRUE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x36, 0x03}),
                                    DeviceRegister::TOWEL_MODE, value));
@@ -248,7 +248,7 @@ TEST(ProtoHeatingTowelDryer, DecodesWhatTheAdelisReports) {
   EXPECT_FLOAT_EQ(value, 13.0F);
 }
 
-TEST(ProtoHeatingTowelDryer, DecodesTheTemperatureInForceAndTheEcoSetbackInTenths) {
+TEST(DeviceHeatingTowelDryer, DecodesTheTemperatureInForceAndTheEcoSetbackInTenths) {
   // Replies of unit BD684B in PROG (issue #202, corpus atlantic_adelis_probe_temperature_in_force) and the
   // setback of unit BB0B50 (corpus atlantic_adelis_probe_register_01_sweep).
   float value = -1.0F;
@@ -273,7 +273,7 @@ TEST(ProtoHeatingTowelDryer, DecodesTheTemperatureInForceAndTheEcoSetbackInTenth
       << "empty is no value";
 }
 
-TEST(ProtoHeatingRadiator, TheTemperatureInForceIsRegister012AInTenthsAndSharesTheReading) {
+TEST(DeviceHeatingRadiator, TheTemperatureInForceIsRegister012AInTenthsAndSharesTheReading) {
   EXPECT_EQ(encode_read(DeviceRegister::TEMPERATURE_IN_FORCE), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x2A}));
   float value = -1.0F;
   ASSERT_TRUE(
@@ -289,7 +289,7 @@ TEST(ProtoHeatingRadiator, TheTemperatureInForceIsRegister012AInTenthsAndSharesT
       << "the reply of another register is no value";
 }
 
-TEST(ProtoHeatingTowelDryer, AByteAboveTheRegistersRangeIsStillAnAnswerThatCarriesTheValue) {
+TEST(DeviceHeatingTowelDryer, AByteAboveTheRegistersRangeIsStillAnAnswerThatCarriesTheValue) {
   // The model check tells a towel dryer from a radiator by whether the heater has the mode register, so an answer
   // with a mode byte the codec refuses counts: the register is there.
   const IoFrame above_range = test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x36, 0x04});
@@ -314,7 +314,7 @@ TEST(ProtoHeatingTowelDryer, AByteAboveTheRegistersRangeIsStillAnAnswerThatCarri
       << "a register with no typed value carries none";
 }
 
-TEST(ProtoHeatingTowelDryer, OutOfRangeAndEmptyRepliesAreNoValue) {
+TEST(DeviceHeatingTowelDryer, OutOfRangeAndEmptyRepliesAreNoValue) {
   float value = -1.0F;
   EXPECT_FALSE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x36, 0x04}),
                                     DeviceRegister::TOWEL_MODE, value));
@@ -351,14 +351,14 @@ float night_light_percent_of(uint16_t raw) {
 
 }  // namespace
 
-TEST(ProtoHeatingNightLight, EveryPercentageReadsBackAsItself) {
+TEST(DeviceHeatingNightLight, EveryPercentageReadsBackAsItself) {
   for (unsigned percent = 0; percent <= HEATING_NIGHT_LIGHT_PERCENT_MAX; ++percent)
     EXPECT_NEAR(night_light_percent_of(night_light_register_of(static_cast<float>(percent))),
                 static_cast<float>(percent), 0.2F)
         << percent;
 }
 
-TEST(ProtoHeatingNightLight, TheScaleRisesAndEndsAtFullBrightness) {
+TEST(DeviceHeatingNightLight, TheScaleRisesAndEndsAtFullBrightness) {
   for (size_t i = 1; i < std::size(HEATING_NIGHT_LIGHT_SCALE); ++i) {
     EXPECT_GT(HEATING_NIGHT_LIGHT_SCALE[i].natural, HEATING_NIGHT_LIGHT_SCALE[i - 1].natural);
     EXPECT_GT(HEATING_NIGHT_LIGHT_SCALE[i].raw, HEATING_NIGHT_LIGHT_SCALE[i - 1].raw);
@@ -370,12 +370,12 @@ TEST(ProtoHeatingNightLight, TheScaleRisesAndEndsAtFullBrightness) {
   EXPECT_EQ(last.raw, HEATING_NIGHT_LIGHT_BRIGHTNESS_MAX);
 }
 
-TEST(ProtoHeatingNightLight, ReadsAddressTheirRegisters) {
+TEST(DeviceHeatingNightLight, ReadsAddressTheirRegisters) {
   EXPECT_EQ(encode_read(DeviceRegister::NIGHT_LIGHT), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x44}));
   EXPECT_EQ(encode_read(DeviceRegister::NIGHT_LIGHT_BRIGHTNESS), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x42}));
 }
 
-TEST(ProtoHeatingNightLight, DecodesWhatTheHeklaReports) {
+TEST(DeviceHeatingNightLight, DecodesWhatTheHeklaReports) {
   // The register_01 sweeps of issue #222: 0x0144 reads 01 with the light on and 00 with it off; 0x0142
   // reads 64 00 either way (the lowest of its four levels, 100 on the 0-10000 scale).
   float value = -1.0F;
@@ -407,7 +407,7 @@ TEST(ProtoHeatingNightLight, DecodesWhatTheHeklaReports) {
   EXPECT_FLOAT_EQ(value, 1.0F);
 }
 
-TEST(ProtoHeatingNightLight, OutOfRangeShortAndEmptyRepliesAreNoValue) {
+TEST(DeviceHeatingNightLight, OutOfRangeShortAndEmptyRepliesAreNoValue) {
   float value = -1.0F;
   EXPECT_FALSE(
       decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x42, 0x11, 0x27}),
@@ -429,11 +429,11 @@ TEST(ProtoHeatingNightLight, OutOfRangeShortAndEmptyRepliesAreNoValue) {
 
 // --- Central-heating mode (a mixed towel dryer, issue #243) ---
 
-TEST(ProtoHeatingCentralHeatingMode, ReadRequestAndRegister) {
+TEST(DeviceHeatingCentralHeatingMode, ReadRequestAndRegister) {
   EXPECT_EQ(encode_read(DeviceRegister::CENTRAL_HEATING_MODE), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x53}));
 }
 
-TEST(ProtoHeatingCentralHeatingMode, DecodesCentralHeatingAndElectric) {
+TEST(DeviceHeatingCentralHeatingMode, DecodesCentralHeatingAndElectric) {
   float value = -1.0F;
   ASSERT_TRUE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x53, 0x01}),
                                    DeviceRegister::CENTRAL_HEATING_MODE, value));
@@ -443,14 +443,14 @@ TEST(ProtoHeatingCentralHeatingMode, DecodesCentralHeatingAndElectric) {
   EXPECT_FLOAT_EQ(value, 0.0F);
 }
 
-TEST(ProtoHeatingCentralHeatingMode, IsNeverWritten) {
+TEST(DeviceHeatingCentralHeatingMode, IsNeverWritten) {
   // An Atlantic ADELIS 2 M refuses a write in both directions (issue #243), so the register is read only.
   EXPECT_FALSE(device_register_is_writable(DeviceRegister::CENTRAL_HEATING_MODE));
   EXPECT_FALSE(heating_write_accepts(DeviceRegister::CENTRAL_HEATING_MODE, 0.0F));
   EXPECT_FALSE(heating_write_accepts(DeviceRegister::CENTRAL_HEATING_MODE, 1.0F));
 }
 
-TEST(ProtoHeatingCentralHeatingMode, EmptyAndUnknownRepliesAreNoValue) {
+TEST(DeviceHeatingCentralHeatingMode, EmptyAndUnknownRepliesAreNoValue) {
   float value = -1.0F;
   EXPECT_FALSE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x53}),
                                     DeviceRegister::CENTRAL_HEATING_MODE, value))
@@ -462,11 +462,11 @@ TEST(ProtoHeatingCentralHeatingMode, EmptyAndUnknownRepliesAreNoValue) {
 
 // --- Occupancy detection and detected presence (Sauter Hekla, issue #222) ---
 
-TEST(ProtoHeatingOccupancy, DetectionIsReadFromRegister0x0101) {
+TEST(DeviceHeatingOccupancy, DetectionIsReadFromRegister0x0101) {
   EXPECT_EQ(encode_read(DeviceRegister::OCCUPANCY_DETECTION), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x01}));
 }
 
-TEST(ProtoHeatingOccupancy, DecodesTheSweepValuesOfTheDetectionAndThePresence) {
+TEST(DeviceHeatingOccupancy, DecodesTheSweepValuesOfTheDetectionAndThePresence) {
   float value = -1.0F;
   // The Hekla sweep: 0x0101 reads 00 with detection off and 01 with it on; 0x0110 reads 00 with nobody in
   // the room and 01 while someone walks around the heater.
@@ -484,7 +484,7 @@ TEST(ProtoHeatingOccupancy, DecodesTheSweepValuesOfTheDetectionAndThePresence) {
   EXPECT_FLOAT_EQ(value, 1.0F);
 }
 
-TEST(ProtoHeatingOccupancy, EmptyAndUnknownRepliesAreNoValue) {
+TEST(DeviceHeatingOccupancy, EmptyAndUnknownRepliesAreNoValue) {
   float value = -1.0F;
   EXPECT_FALSE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x10}),
                                     DeviceRegister::PRESENCE, value));
@@ -495,12 +495,12 @@ TEST(ProtoHeatingOccupancy, EmptyAndUnknownRepliesAreNoValue) {
 
 // --- Energy total (register 0x0116: whole kWh, most significant byte first) ---
 
-TEST(ProtoHeatingEnergy, TheTotalIsReadFromRegister0x0116) {
+TEST(DeviceHeatingEnergy, TheTotalIsReadFromRegister0x0116) {
   EXPECT_EQ(encode_read(DeviceRegister::ENERGY_TOTAL), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x16}));
   EXPECT_TRUE(device_register_is_readable(DeviceRegister::ENERGY_TOTAL));
 }
 
-TEST(ProtoHeatingEnergy, DecodesTheTotalMostSignificantByteFirst) {
+TEST(DeviceHeatingEnergy, DecodesTheTotalMostSignificantByteFirst) {
   float value = -1.0F;
   // The displays of two Sauter Tahual radiators, and a Thermor EMOTION 3 H's answer (not compared with its display).
   ASSERT_TRUE(
@@ -521,7 +521,7 @@ TEST(ProtoHeatingEnergy, DecodesTheTotalMostSignificantByteFirst) {
   EXPECT_FLOAT_EQ(value, 0.0F) << "a new heater";
 }
 
-TEST(ProtoHeatingEnergy, ATotalAboveWhatASignedSixteenBitIntegerHoldsDecodesExactly) {
+TEST(DeviceHeatingEnergy, ATotalAboveWhatASignedSixteenBitIntegerHoldsDecodesExactly) {
   float value = -1.0F;
   ASSERT_TRUE(
       decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x16, 0xFF, 0xFF}),
@@ -533,7 +533,7 @@ TEST(ProtoHeatingEnergy, ATotalAboveWhatASignedSixteenBitIntegerHoldsDecodesExac
       << "the store holds a number, not a signed 16-bit field";
 }
 
-TEST(ProtoHeatingEnergy, ATruncatedOrEmptyReplyIsNoValue) {
+TEST(DeviceHeatingEnergy, ATruncatedOrEmptyReplyIsNoValue) {
   float value = -1.0F;
   EXPECT_FALSE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x16}),
                                     DeviceRegister::ENERGY_TOTAL, value))
@@ -550,7 +550,7 @@ TEST(ProtoHeatingEnergy, ATruncatedOrEmptyReplyIsNoValue) {
 
 // --- Run timers of a towel dryer (registers 0x013A-0x013D, minutes) ---
 
-TEST(ProtoHeatingRunTimers, EachTimerIsReadFromItsRegister) {
+TEST(DeviceHeatingRunTimers, EachTimerIsReadFromItsRegister) {
   const std::pair<DeviceRegister, uint8_t> timers[] = {{DeviceRegister::BOOST_REMAINING, 0x3A},
                                                        {DeviceRegister::BOOST_DURATION, 0x3B},
                                                        {DeviceRegister::DRYING_REMAINING, 0x3C},
@@ -561,7 +561,7 @@ TEST(ProtoHeatingRunTimers, EachTimerIsReadFromItsRegister) {
   }
 }
 
-TEST(ProtoHeatingRunTimers, TheTimeLeftIsTheOneByteInMinutes) {
+TEST(DeviceHeatingRunTimers, TheTimeLeftIsTheOneByteInMinutes) {
   float value = -1.0F;
   ASSERT_TRUE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x3A, 0x3C}),
                                    DeviceRegister::BOOST_REMAINING, value));
@@ -577,7 +577,7 @@ TEST(ProtoHeatingRunTimers, TheTimeLeftIsTheOneByteInMinutes) {
   EXPECT_FLOAT_EQ(value, 255.0F) << "a count, not an enumeration: no upper bound but the byte";
 }
 
-TEST(ProtoHeatingRunTimers, TheDurationIsTheFirstOfTwoBytesAndTheSecondIsThePanelsMaximum) {
+TEST(DeviceHeatingRunTimers, TheDurationIsTheFirstOfTwoBytesAndTheSecondIsThePanelsMaximum) {
   float value = -1.0F;
   ASSERT_TRUE(
       decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x3B, 0x3C, 0x3C}),
@@ -593,7 +593,7 @@ TEST(ProtoHeatingRunTimers, TheDurationIsTheFirstOfTwoBytesAndTheSecondIsThePane
   EXPECT_FLOAT_EQ(value, 30.0F);
 }
 
-TEST(ProtoHeatingRunTimers, AnEmptyTruncatedOrForeignReplyIsNoValue) {
+TEST(DeviceHeatingRunTimers, AnEmptyTruncatedOrForeignReplyIsNoValue) {
   float value = -1.0F;
   EXPECT_FALSE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x60, 0x01, 0x3A}),
                                     DeviceRegister::BOOST_REMAINING, value))
@@ -609,13 +609,13 @@ TEST(ProtoHeatingRunTimers, AnEmptyTruncatedOrForeignReplyIsNoValue) {
 
 // --- A towel dryer's weather display (issue #285) ---
 
-TEST(ProtoHeatingWeatherDisplay, ReadsAddressTheThreeRegisters) {
+TEST(DeviceHeatingWeatherDisplay, ReadsAddressTheThreeRegisters) {
   EXPECT_EQ(encode_read(DeviceRegister::WEATHER_CONDITION), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x49}));
   EXPECT_EQ(encode_read(DeviceRegister::WEATHER_MIN_TEMPERATURE), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x50}));
   EXPECT_EQ(encode_read(DeviceRegister::WEATHER_MAX_TEMPERATURE), (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x51}));
 }
 
-TEST(ProtoHeatingWeatherDisplay, TheWritesAreTheFramesOfIssue285) {
+TEST(DeviceHeatingWeatherDisplay, TheWritesAreTheFramesOfIssue285) {
   EXPECT_EQ(encode(DeviceRegister::WEATHER_MIN_TEMPERATURE, -3.0F),
             (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x50, 0xFD}));
   EXPECT_EQ(encode(DeviceRegister::WEATHER_MIN_TEMPERATURE, -2.0F),
@@ -628,7 +628,7 @@ TEST(ProtoHeatingWeatherDisplay, TheWritesAreTheFramesOfIssue285) {
   EXPECT_EQ(encode(DeviceRegister::WEATHER_CONDITION, 13.0F), (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x49, 0x0D}));
 }
 
-TEST(ProtoHeatingWeatherDisplay, AForecastOfMinusOneDegreeIsTheByteFFAndReadsBackAsMinusOne) {
+TEST(DeviceHeatingWeatherDisplay, AForecastOfMinusOneDegreeIsTheByteFFAndReadsBackAsMinusOne) {
   EXPECT_EQ(encode(DeviceRegister::WEATHER_MIN_TEMPERATURE, -1.0F),
             (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x50, 0xFF}));
   float value = 99.0F;
@@ -638,7 +638,7 @@ TEST(ProtoHeatingWeatherDisplay, AForecastOfMinusOneDegreeIsTheByteFFAndReadsBac
   EXPECT_FLOAT_EQ(value, -1.0F);
 }
 
-TEST(ProtoHeatingWeatherDisplay, TheRepliesDecodeAsTheDryerHoldsThem) {
+TEST(DeviceHeatingWeatherDisplay, TheRepliesDecodeAsTheDryerHoldsThem) {
   float value = 99.0F;
   ASSERT_TRUE(decode_heating_reply(test::make_payload_frame(CMD_WRITE_PRIVATE_ACK, {0x0C, 0x61, 0x01, 0x50, 0xFD}),
                                    DeviceRegister::WEATHER_MIN_TEMPERATURE, value))
@@ -660,7 +660,7 @@ TEST(ProtoHeatingWeatherDisplay, TheRepliesDecodeAsTheDryerHoldsThem) {
       << "a dryer without the display answers without a value";
 }
 
-TEST(ProtoHeatingWeatherDisplay, ACodeAboveTwentyAndAFractionAreNeverEncoded) {
+TEST(DeviceHeatingWeatherDisplay, ACodeAboveTwentyAndAFractionAreNeverEncoded) {
   EXPECT_TRUE(encode(DeviceRegister::WEATHER_CONDITION, 21.0F).empty());
   EXPECT_TRUE(encode(DeviceRegister::WEATHER_CONDITION, 255.0F).empty());
   EXPECT_TRUE(encode(DeviceRegister::WEATHER_CONDITION, 4.5F).empty());
@@ -672,13 +672,13 @@ TEST(ProtoHeatingWeatherDisplay, ACodeAboveTwentyAndAFractionAreNeverEncoded) {
   EXPECT_TRUE(encode(DeviceRegister::WEATHER_MIN_TEMPERATURE, std::nanf("")).empty());
 }
 
-TEST(ProtoHeatingWeatherDisplay, TheRegistersAreNotFunctionsOfTheHeatingControlAction) {
+TEST(DeviceHeatingWeatherDisplay, TheRegistersAreNotFunctionsOfTheHeatingControlAction) {
   for (const DeviceRegister fn : {DeviceRegister::WEATHER_CONDITION, DeviceRegister::WEATHER_MIN_TEMPERATURE,
                                   DeviceRegister::WEATHER_MAX_TEMPERATURE})
     EXPECT_TRUE(heating_action_function_name(fn).empty()) << device_register_name(fn);
 }
 
-TEST(ProtoHeatingWeatherDisplay, EveryIconNamesItsPairOfCodesAndWritesOneOfThem) {
+TEST(DeviceHeatingWeatherDisplay, EveryIconNamesItsPairOfCodesAndWritesOneOfThem) {
   struct Expected {
     const char *name;
     uint8_t first;
@@ -710,7 +710,7 @@ TEST(ProtoHeatingWeatherDisplay, EveryIconNamesItsPairOfCodesAndWritesOneOfThem)
   }
 }
 
-TEST(ProtoHeatingWeatherDisplay, ACodeAboveTwentyAndAnUnknownNameHaveNoIcon) {
+TEST(DeviceHeatingWeatherDisplay, ACodeAboveTwentyAndAnUnknownNameHaveNoIcon) {
   for (const unsigned code : {21U, 22U, 100U, 255U})
     EXPECT_EQ(weather_condition_name(static_cast<uint8_t>(code)), nullptr) << code;
   for (const char *name : {"", "None", "sunny", "rain", "sun cloud"})

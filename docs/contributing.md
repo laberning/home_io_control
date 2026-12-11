@@ -244,7 +244,7 @@ you meet them. The structure behind them is described in the
 6. **Add the corpus capture.** Frames of the exchange that carries the value, with a provenance note,
    go under `tests/corpus/` as described in the
    [corpus README](https://github.com/laberning/home_io_control/blob/main/tests/corpus/README.md). A
-   test in `tests/proto/` decodes them with the new row.
+   test in `tests/device/` decodes them with the new row.
 7. **Write the docs.** A row for the device in [Supported devices](supported-devices.md), marked
    experimental until a capture or a reporter's hardware confirms the reading, and the reading key on
    the page of the device. A device that has no other entry is declared by a
@@ -342,7 +342,7 @@ new controller or card code:
 3. Give the model's row in the type table (`device_types.cpp`) `WATER_HEATER` and that member, and its
    mirror entry in `DEVICE_FEATURES`. Every kind with `WATER_HEATER` carries exactly one member of the group,
    and the rows of a reading with several rows are gated by members of one group; the group test in
-   `tests/proto/device_value_write_test.cpp` fails otherwise.
+   `tests/device/device_value_write_test.cpp` fails otherwise.
 4. Pin the range with the model's captured status replies: the test decodes the captured main parameters and
    encodes one target with the new row, as that file does with a test row.
 
@@ -354,7 +354,7 @@ The write side is tested on rows the production table does not have: `ScopedRead
 `ScopedRegisterTable` replace the reading and register tables for the length of a test (the hub follows the
 reading table too, so a hub test of a data-object row uses the same scope), so a model no hardware has
 confirmed can still be tested through the real controller (`tests/support/stepped_water_heater_rows.h` is such a
-shape, used by `tests/hub/heater_controller_stepped_test.cpp` and `tests/proto/value_write_side_test.cpp`).
+shape, used by `tests/hub/heater_controller_stepped_test.cpp` and `tests/device/value_write_side_test.cpp`).
 
 Tests sit on the lowest stage that fits. The codec and the lookup are tested without a radio. The
 schedule and the value store are tested on the hub with a reading table and recipe table of the test's

@@ -181,17 +181,16 @@ constexpr DeviceFeatures main_parameter_only_variant(DeviceFeatures type_feature
 
 // === Named positions ===
 
-/// @brief One named position: its capability, its main-parameter value and the command that sends it.
+/// @brief One named position: its capability and the command that sends it.
 /// @details Named positions are main-parameter values defined per actuator profile (VELUX KLF 200 API
-///          specification, section 14.2). NAMED_POSITIONS is the only place a value, its capability and its
-///          command are paired; the value check, the command names and the Python mirror all derive from it. The
-///          values themselves are the MAIN_PARAMETER_* constants of proto_main_parameters.h, which the frame builders
-///          read without the capability.
+///          specification, section 14.2). NAMED_POSITIONS is the only place a command and its capability are
+///          paired; the value check, the command names and the Python mirror all derive from it. The value itself
+///          is command_main_parameter()'s (proto_main_parameters.h), which the frame builders read without the
+///          capability; named_position_main_parameter() returns it for a row.
 struct NamedPosition {
-  DeviceFeatures feature;   ///< The capability a device needs to accept it.
-  uint16_t main_parameter;  ///< Value sent as the EXECUTE main parameter.
-  CoverCommand command;     ///< The command that sends it.
-  const char *name;         ///< cover_command_name() of the command ("FAVORITE", "VENT", "PEDESTRIAN", "PARTIAL").
+  DeviceFeatures feature;  ///< The capability a device needs to accept it.
+  CoverCommand command;    ///< The command that sends it.
+  const char *name;        ///< cover_command_name() of the command ("FAVORITE", "VENT", "PEDESTRIAN", "PARTIAL").
 };
 
 /// @brief The named positions.
@@ -202,11 +201,20 @@ struct NamedPosition {
 ///          Adding one is a capability (with its evidence), a row here, a CoverCommand value, the rows that
 ///          have it in the type table, and a companion button in the Python codegen.
 inline constexpr NamedPosition NAMED_POSITIONS[] = {
-    {device_feature::FAVORITE, MAIN_PARAMETER_FAVORITE, CoverCommand::FAVORITE, "FAVORITE"},
-    {device_feature::VENT, MAIN_PARAMETER_VENT, CoverCommand::VENT, "VENT"},
-    {device_feature::PEDESTRIAN, MAIN_PARAMETER_PEDESTRIAN, CoverCommand::PEDESTRIAN, "PEDESTRIAN"},
-    {device_feature::PARTIAL, MAIN_PARAMETER_PARTIAL, CoverCommand::PARTIAL, "PARTIAL"},
+    {device_feature::FAVORITE, CoverCommand::FAVORITE, "FAVORITE"},
+    {device_feature::VENT, CoverCommand::VENT, "VENT"},
+    {device_feature::PEDESTRIAN, CoverCommand::PEDESTRIAN, "PEDESTRIAN"},
+    {device_feature::PARTIAL, CoverCommand::PARTIAL, "PARTIAL"},
 };
+
+/// @brief The main-parameter value a named position sends as the EXECUTE main parameter.
+/// @param named A NAMED_POSITIONS row.
+/// @return The value command_main_parameter() gives the row's command; every row's command has one.
+constexpr uint16_t named_position_main_parameter(const NamedPosition &named) {
+  uint16_t main_parameter = MAIN_PARAMETER_INVALID;
+  command_main_parameter(named.command, main_parameter);
+  return main_parameter;
+}
 
 /// @brief The named position a command sends.
 /// @param command Cover command.
@@ -231,7 +239,7 @@ constexpr bool device_accepts_main_parameter(DeviceFeatures features, uint16_t m
   if (main_parameter < MAIN_PARAMETER_CLOSED)
     return has_feature(features, device_feature::LEVELS);
   for (const NamedPosition &named : NAMED_POSITIONS) {
-    if (named.main_parameter == main_parameter)
+    if (named_position_main_parameter(named) == main_parameter)
       return has_feature(features, named.feature);
   }
   return false;

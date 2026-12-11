@@ -7,6 +7,7 @@
 #include "device_readings.h"
 #include "device_heating.h"
 #include "device_heating_profiles.h"
+#include "float_specials.h"
 
 #include <gtest/gtest.h>
 
@@ -14,15 +15,14 @@
 #include <cmath>
 #include <cstdint>
 #include <iterator>
-#include <limits>
 #include <vector>
 
 using namespace esphome::home_io_control;
 
 namespace {
 
-constexpr float NAN_F = std::numeric_limits<float>::quiet_NaN();
-constexpr float INF_F = std::numeric_limits<float>::infinity();
+using test::INF_F;
+using test::NAN_F;
 
 /// The payload encode_heating_write() builds; empty when it refuses.
 std::vector<uint8_t> write_bytes(DeviceRegister fn, float value) {
@@ -332,45 +332,6 @@ TEST(NightLightWritePin, ARegisterValueShowsAsItsPercentageOnTheScale) {
 }
 
 // === The temperature main parameter ===
-
-TEST(MainParameterTemperaturePin, AnInRangeTemperatureEncodesOverTheDeviceRange) {
-  const struct {
-    float celsius;
-    float min_c;
-    float max_c;
-    uint16_t main_parameter;
-  } cases[] = {
-      {-40.0F, -40.0F, 80.0F, 0},   {80.0F, -40.0F, 80.0F, 51200}, {20.0F, -40.0F, 80.0F, 25600},
-      {0.0F, -40.0F, 80.0F, 17067}, {10.0F, 10.0F, 25.0F, 0},      {25.0F, 10.0F, 25.0F, 51200},
-      {17.5F, 10.0F, 25.0F, 25600}, {21.0F, 7.0F, 30.0F, 31165},
-  };
-  for (const auto &c : cases) {
-    uint16_t main_parameter = 0xFFFF;
-    ASSERT_TRUE(encode_temperature_main_parameter(c.celsius, c.min_c, c.max_c, main_parameter)) << c.celsius;
-    EXPECT_EQ(main_parameter, c.main_parameter) << c.celsius << " over " << c.min_c << ".." << c.max_c;
-  }
-}
-
-TEST(MainParameterTemperaturePin, ABadTemperatureOrRangeIsRefusedAndLeavesTheOutputUntouched) {
-  uint16_t main_parameter = 0x1234;
-  EXPECT_FALSE(encode_temperature_main_parameter(NAN_F, -40.0F, 80.0F, main_parameter));
-  EXPECT_FALSE(encode_temperature_main_parameter(INF_F, -40.0F, 80.0F, main_parameter));
-  EXPECT_FALSE(encode_temperature_main_parameter(20.0F, 80.0F, -40.0F, main_parameter));
-  EXPECT_FALSE(encode_temperature_main_parameter(20.0F, 10.0F, 10.0F, main_parameter));
-  EXPECT_FALSE(encode_temperature_main_parameter(20.0F, NAN_F, 30.0F, main_parameter));
-  EXPECT_EQ(main_parameter, 0x1234);
-}
-
-TEST(MainParameterTemperaturePin, ATemperatureOutsideTheRangeIsRefused) {
-  uint16_t main_parameter = 0x1234;
-  EXPECT_FALSE(encode_temperature_main_parameter(-100.0F, -40.0F, 80.0F, main_parameter));
-  EXPECT_FALSE(encode_temperature_main_parameter(500.0F, -40.0F, 80.0F, main_parameter));
-  EXPECT_FALSE(encode_temperature_main_parameter(80.1F, -40.0F, 80.0F, main_parameter)) << "just above the top";
-  EXPECT_FALSE(encode_temperature_main_parameter(28.0F, 10.0F, 25.0F, main_parameter))
-      << "a target above the YAML range is refused, not sent as its top";
-  EXPECT_FALSE(encode_temperature_main_parameter(5.0F, 10.0F, 25.0F, main_parameter));
-  EXPECT_EQ(main_parameter, 0x1234);
-}
 
 TEST(MainParameterTemperaturePin, AThermostatTargetOutsideItsYamlRangeIsRefused) {
   const HeatingProfile *thermostat =

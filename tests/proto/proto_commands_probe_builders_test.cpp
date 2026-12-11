@@ -11,12 +11,10 @@
 #include "corpus_test_helpers.h"
 #include "test_helpers.h"
 
-#include <algorithm>
 #include <cstring>
 #include <functional>
 #include <gtest/gtest.h>
 #include <iterator>
-#include <span>
 #include <vector>
 
 using namespace esphome::home_io_control;
@@ -488,9 +486,6 @@ TEST(ProtoCommandsProbeBuilders, PrivateFunctionCarriesChosenSubIndex) {
 // --- Data transport read (ADR 0062) --------------------------------------------------------------
 
 namespace {
-/// The object the probe row @p index opens (every probe row is a one-step recipe).
-const TransferObject &probe_object(size_t index) { return TRANSFER_RECIPES[index].opens.front().object; }
-
 /// The bytes a transfer-open frame to DST_ID carries from its CTRL0 on, for the given object and offset.
 std::vector<uint8_t> expected_open_bytes(const uint8_t own[3], const uint8_t dst[3], const TransferObject &object,
                                          uint16_t offset) {
@@ -536,23 +531,6 @@ TEST(ProtoCommandsProbeBuilders, TransferOpenBuildsTheReadBytesForEveryAllowlist
   }
 }
 
-TEST(ProtoCommandsProbeBuilders, AtlanticHeatPumpRecipeOpensThePrepareObjectThenTheDataObject) {
-  ASSERT_EQ(TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, 30u) << "first row behind the 30 probe rows";
-  const TransferRecipe &recipe = TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP];
-  ASSERT_EQ(recipe.opens.size(), 2u);
-  EXPECT_EQ(recipe.opens[0].object.object_class, 0x0C);
-  EXPECT_EQ(recipe.opens[0].object.id, 0x1001);
-  EXPECT_TRUE(recipe.opens[0].expect_empty) << "0x1001 answers empty: it only prepares";
-  EXPECT_EQ(recipe.opens[1].object.object_class, 0x0C);
-  EXPECT_EQ(recipe.opens[1].object.id, 0x1002);
-  EXPECT_FALSE(recipe.opens[1].expect_empty);
-  EXPECT_EQ(recipe.max_bytes, TRANSFER_BLOCK_SIZE);
-  EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x0023)) << "heating energy";
-  EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x0025)) << "hot-water energy";
-  EXPECT_TRUE(std::ranges::is_sorted(recipe.offsets));
-  EXPECT_EQ(std::ranges::adjacent_find(recipe.offsets), recipe.offsets.end()) << "no offset twice";
-}
-
 TEST(ProtoCommandsProbeBuilders, AtlanticHeatPumpOpensMatchTheCapturedTahomaPayload) {
   // Issue #244: a TaHoma opening the hot-water energy entry sent `46 08 0C 00 10 01 00 25 00 00`, then the same
   // open on object 0x1002.
@@ -571,20 +549,6 @@ TEST(ProtoCommandsProbeBuilders, AtlanticHeatPumpOpensMatchTheCapturedTahomaPayl
   EXPECT_EQ(0, std::memcmp(frame.data, data, sizeof(data)));
 }
 
-TEST(ProtoCommandsProbeBuilders, AtlanticBoilerRecipeOpensTheSameObjectsAtItsOwnOffsets) {
-  ASSERT_EQ(TRANSFER_RECIPE_ATLANTIC_BOILER, 31u) << "the row behind the heat pump's";
-  const TransferRecipe &recipe = TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_BOILER];
-  EXPECT_EQ(recipe.opens.data(), TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP].opens.data())
-      << "the same two opens as the heat pump's";
-  EXPECT_EQ(recipe.max_bytes, TRANSFER_BLOCK_SIZE) << "a table entry is 2 or 3 bytes";
-  EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x018A)) << "zone temperature";
-  EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x0104)) << "hot-water target";
-  EXPECT_FALSE(transfer_recipe_allows_offset(recipe, 0x0189)) << "the table, not its entry";
-  EXPECT_FALSE(transfer_recipe_allows_offset(recipe, 0x0023)) << "a heat pump offset";
-  EXPECT_TRUE(std::ranges::is_sorted(recipe.offsets));
-  EXPECT_EQ(std::ranges::adjacent_find(recipe.offsets), recipe.offsets.end()) << "no offset twice";
-}
-
 TEST(ProtoCommandsProbeBuilders, AtlanticBoilerOpensMatchTheCapturedPayload) {
   const TransferRecipe &recipe = TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_BOILER];
   const uint8_t prepare[TRANSFER_OPEN_DATA_SIZE] = {0x08, 0x0C, 0x00, 0x10, 0x01, 0x01, 0x8A, 0x00, 0x00};
@@ -600,23 +564,6 @@ TEST(ProtoCommandsProbeBuilders, AtlanticBoilerOpensMatchTheCapturedPayload) {
   EXPECT_EQ(0, std::memcmp(frame.data, data, sizeof(data)));
 }
 
-TEST(ProtoCommandsProbeBuilders, AtlanticBoilerEnergyRecipeOpensTheSameObjectsWithALongerOpenGap) {
-  ASSERT_EQ(TRANSFER_RECIPE_ATLANTIC_BOILER_ENERGY, 32u) << "the row behind the boiler's temperatures";
-  const TransferRecipe &recipe = TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_BOILER_ENERGY];
-  EXPECT_EQ(recipe.opens.data(), TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP].opens.data())
-      << "the same two opens as the heat pump's";
-  EXPECT_EQ(recipe.max_bytes, TRANSFER_BLOCK_SIZE) << "each counter entry is 3 bytes";
-  EXPECT_EQ(recipe.open_gap_ms, TRANSFER_BOILER_COUNTER_OPEN_GAP_MS);
-  EXPECT_EQ(TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_BOILER].open_gap_ms, TRANSFER_STEP_GAP_MS);
-  EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x0022)) << "total gas energy";
-  EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x0024)) << "heating gas energy";
-  EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0x0026)) << "hot-water gas energy";
-  EXPECT_FALSE(transfer_recipe_allows_offset(recipe, 0x018A)) << "a boiler temperature offset";
-  EXPECT_FALSE(transfer_recipe_allows_offset(recipe, 0x0023)) << "a heat pump offset";
-  EXPECT_TRUE(std::ranges::is_sorted(recipe.offsets));
-  EXPECT_EQ(std::ranges::adjacent_find(recipe.offsets), recipe.offsets.end()) << "no offset twice";
-}
-
 TEST(ProtoCommandsProbeBuilders, AtlanticOpenRefusesAnOffsetNotSeenOnAir) {
   IoFrame frame{};
   const TransferRecipe &recipe = TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP];
@@ -629,43 +576,6 @@ TEST(ProtoCommandsProbeBuilders, AtlanticOpenRefusesAnOffsetNotSeenOnAir) {
   // Another object of the same class is refused at an allowed offset.
   EXPECT_FALSE(
       create_transfer_open(frame, test::OWN_ID, test::DST_ID, {0x0C, 0x1003}, 0x0025, false, TRANSFER_RECIPES));
-}
-
-TEST(ProtoCommandsProbeBuilders, TransferOpenTableKeepsItsFirstIndexesAndClasses) {
-  // The probe index is a row of this table and is published, so existing rows never move.
-  EXPECT_EQ(probe_object(0).id, TRANSFER_OBJECT_ACTUATOR_CAPACITY);
-  EXPECT_EQ(probe_object(1).id, TRANSFER_OBJECT_ACTUATOR_STATE);
-  EXPECT_EQ(probe_object(2).id, TRANSFER_OBJECT_NAME);
-  EXPECT_EQ(probe_object(3).id, TRANSFER_OBJECT_GENERAL_INFO1);
-  EXPECT_EQ(probe_object(4).id, TRANSFER_OBJECT_GENERAL_INFO2);
-  for (uint8_t i = 0; i < 10; i++)
-    EXPECT_EQ(probe_object(i).object_class, TRANSFER_OBJECT_CLASS_DEVICE) << int(i);
-  ASSERT_EQ(TRANSFER_PROBE_RECIPE_COUNT, 30u) << "indexes are public: append rows, never remove one";
-  ASSERT_GE(TRANSFER_RECIPES.size(), TRANSFER_PROBE_RECIPE_COUNT);
-  for (uint8_t i = 10; i < TRANSFER_PROBE_RECIPE_COUNT; i++)
-    EXPECT_EQ(probe_object(i).object_class, TRANSFER_OBJECT_CLASS_SOMFY) << int(i);
-  EXPECT_EQ(probe_object(13).id, 0xA601);
-  EXPECT_EQ(probe_object(29).id, 0xA618);
-  // No pair appears twice.
-  for (size_t i = 0; i < TRANSFER_PROBE_RECIPE_COUNT; i++)
-    for (size_t j = i + 1; j < TRANSFER_PROBE_RECIPE_COUNT; j++)
-      EXPECT_FALSE(probe_object(i).object_class == probe_object(j).object_class &&
-                   probe_object(i).id == probe_object(j).id)
-          << i << " " << j;
-}
-
-TEST(ProtoCommandsProbeBuilders, EveryProbeRowIsAOneStepRecipeAtOffsetZeroWithTheProbeSizeCap) {
-  for (size_t i = 0; i < TRANSFER_PROBE_RECIPE_COUNT; i++) {
-    const TransferRecipe &recipe = TRANSFER_RECIPES[i];
-    SCOPED_TRACE(i);
-    EXPECT_EQ(recipe.opens.size(), 1u);
-    EXPECT_FALSE(recipe.opens.front().expect_empty);
-    EXPECT_TRUE(recipe.offsets.empty());
-    EXPECT_TRUE(transfer_recipe_allows_offset(recipe, 0));
-    EXPECT_FALSE(transfer_recipe_allows_offset(recipe, 1));
-    EXPECT_EQ(recipe.max_bytes, 432);
-    EXPECT_FALSE(recipe.retry_empty_open);
-  }
 }
 
 TEST(ProtoCommandsProbeBuilders, TransferOpenRefusesEveryObjectOutsideTheAllowlist) {

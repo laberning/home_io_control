@@ -187,7 +187,7 @@ Bytes wire_of(const IoFrame &frame) {
 
 /// The EXECUTE of a heater that carries a temperature or an alias in its main parameter, with functional parameter 9
 /// (the mode flags). The bytes come from the codec the controller sends with, whose layout
-/// tests/proto/heating_main_parameter_test.cpp pins byte by byte.
+/// tests/device/heating_main_parameter_test.cpp pins byte by byte.
 Frame temperature_execute_with_mode_flags(uint16_t main_parameter, uint16_t mode_flags, std::optional<Reply> reply,
                                           unsigned times = 1) {
   const uint8_t own[NODE_ID_SIZE] = {};
@@ -655,7 +655,7 @@ constexpr uint8_t REG_DRYER_MODE = 0x36;       ///< The towel dryer's mode.
 constexpr uint8_t REG_DRYER_TIMED_RUN = 0x3E;  ///< The towel dryer's timed run (boost, drying).
 constexpr uint8_t REG_DRYER_IN_FORCE = 0x37;   ///< The towel dryer's temperature in force.
 constexpr uint16_t THERMOSTAT_20_C =
-    25600;  ///< 20 C over the default encoding range (tests/proto/heating_main_parameter_test.cpp).
+    25600;  ///< 20 C over the default encoding range (tests/device/heating_main_parameter_test.cpp).
 constexpr uint16_t HEAT_PUMP_ECO_MP = 0xD812;      ///< The heat pump's eco alias.
 constexpr uint16_t HEAT_PUMP_SETBACK_MP = 0xD80E;  ///< The heat pump's "Setback" alias.
 /// The comfort alias a thermostat's auto and a heat pump's heat send.
