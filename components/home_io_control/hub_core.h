@@ -737,10 +737,6 @@ class IOHomeControlComponent : public Component,
   void add_heater_write_report_callback(HeaterWriteReportFn callback) override {
     this->heater_write_report_callbacks_.push_back(std::move(callback));
   }
-  /// @brief Whether a water heater has a target. @see HeaterController::water_heater_has_target()
-  [[nodiscard]] bool water_heater_has_target(const std::string &device_id) const override {
-    return this->heater_controller_.water_heater_has_target(device_id);
-  }
   /// @brief The range a water heater's target is encoded over. @see HeaterController::water_heater_target_range()
   [[nodiscard]] HeatingCardRange water_heater_target_range(const std::string &device_id) const override {
     return this->heater_controller_.water_heater_target_range(device_id);

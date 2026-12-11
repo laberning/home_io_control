@@ -450,12 +450,6 @@ class HeaterController {
   ///         its reason, here or by send_heating_command().
   HeaterWriteStepResult write_value(const std::string &device_id, DeviceReading reading, float value);
 
-  /// @brief Whether a water heater has a target: its capabilities select a row of DeviceReading::HOT_WATER_TARGET.
-  /// @param device_id Target device ID (hex string).
-  /// @return False for a heater that is known and has no target row (DeviceFeature::HOT_WATER_NO_TARGET); true for any
-  ///         other, an unknown device included, so a card is never stripped of its target before the device is known.
-  [[nodiscard]] bool water_heater_has_target(const std::string &device_id) const;
-
   /// @brief The range a water heater's target is encoded over, which is the range its card offers.
   /// @param device_id Target device ID (hex string).
   /// @return The range of the heater's target row; NaN at both ends for an unknown device.

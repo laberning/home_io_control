@@ -95,15 +95,16 @@ void apply_dhw_status_reply(const std::string &id, IoDevice &dev, const IoFrame 
              static_cast<unsigned>(std::max(0, reading_wire(dev, DeviceReading::HOT_WATER_CAPABILITIES))));
   }
 
-  // A water heater's main parameter is its target, over the range of the heater's model (the row its capabilities
-  // select): no level prefix applies.
+  // A water heater's main parameter is its target, over the range or in the fixed steps of the heater's model (the row
+  // its capabilities select): no level prefix applies.
   if (const StatusStore target = store_status_main_parameter(dev, DeviceReading::HOT_WATER_TARGET, main_parameter, 0);
       target.value) {
     if (target.changed)
       ESP_LOGI(detail::TAG, "Device %s: hot water target %.1f C", id.c_str(), static_cast<double>(*target.value));
     return;
   }
-  // An alias or an out-of-range value is not a target temperature: it is logged and the target shows unknown.
+  // An alias, an out-of-range value or a value that is none of the model's steps is not a target temperature: it is
+  // logged and the target shows unknown.
   ESP_LOGD(detail::TAG, "Device %s: status main parameter 0x%02X%02X is not a hot water target", id.c_str(),
            main_parameter[0], main_parameter[1]);
   clear_reading(dev, DeviceReading::HOT_WATER_TARGET);

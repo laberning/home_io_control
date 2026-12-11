@@ -246,12 +246,11 @@ enum class DeviceFeature : uint8_t {
   /// \todo Experimental: read on one Atlantic Calypso Split V2 and checked against its installer menu (issue #308);
   ///       confirm on a second unit.
   HOT_WATER_SPLIT_REGISTERS,
-  /// A water heater whose target the hub does not read or write: the main parameter of its status reply lies on no
-  /// scale known (the Atlantic Calypso Split V2, issue #308). A member of the group HOT_WATER_TARGET that no row of
-  /// DeviceReading::HOT_WATER_TARGET carries, so the card shows and sends no target.
-  /// \todo The target scale is not known; a reading of it from an owner with the heater's display at hand would give
-  /// it.
-  HOT_WATER_NO_TARGET,
+  /// A water heater whose target is the main parameter of its status reply, one of a few fixed values that fit no
+  /// scale: 50, 52 and 55 degrees, read and written as the value of the step (the Atlantic Calypso Split V2, issue
+  /// #308). A target between two steps is rounded to the nearest. A member of the group HOT_WATER_TARGET.
+  /// \todo Experimental: read and written on one 200 L unit (issue #308); another tank size may have other steps.
+  HOT_WATER_TARGET_STATUS_STEPS,
   /// A window with an integrated rain sensor that the hub may ask to allow an opening in rain, as its remote does
   /// after the user confirmed a warning: an EXECUTE with functional parameter 9 set to 900, then a move to 50 %
   /// (create_execute_rain_override(), the `open_in_rain_device` action, ADR 0154). Gates that action; no other
@@ -338,10 +337,10 @@ struct FeatureGroup {
   std::span<const DeviceFeature> members;  ///< The alternatives, mutually exclusive.
 };
 
-/// @brief The members of the group HOT_WATER_TARGET: which target range a water heater has, or none.
+/// @brief The members of the group HOT_WATER_TARGET: which target a water heater has: its range, or its fixed steps.
 inline constexpr DeviceFeature HOT_WATER_TARGET_MEMBERS[] = {
     DeviceFeature::HOT_WATER_TARGET_20_62, DeviceFeature::HOT_WATER_TARGET_20_70,
-    DeviceFeature::HOT_WATER_TARGET_SHOWER_STEPS, DeviceFeature::HOT_WATER_NO_TARGET};
+    DeviceFeature::HOT_WATER_TARGET_SHOWER_STEPS, DeviceFeature::HOT_WATER_TARGET_STATUS_STEPS};
 
 /// @brief The members of the group HOT_WATER_BOOST: how a water heater's boost is read and written.
 inline constexpr DeviceFeature HOT_WATER_BOOST_MEMBERS[] = {DeviceFeature::HOT_WATER_BOOST_FP16,

@@ -44,9 +44,13 @@ Adding each as code in the controller would repeat the problem the readings tabl
    - A **before-write** is a fixed register write sent first. Its failure is logged and the target is sent anyway, as
      the boost's duration register always was ([ADR 0081](0081-a-water-heaters-boost-and-away-travel-in-the-operating-mode-word.md)).
    - A **rounding policy** (`EXACT` by default, `NEAREST`, `DOWN`, `UP`, with an optional step) says what a value
-     between the steps of a stepped target becomes. The steps are the knots of a scaled register form, or the row's
-     step for a main parameter; no step means any value. `EXACT` refuses a value between steps without sending, so a
-     later change of the policy is one table word.
+     between the steps of a stepped target becomes. The steps are the knots of a scaled register form, the knots of a
+     main-parameter row, or the row's step for a main parameter; no step means any value. A main-parameter row's knots
+     are a few fixed targets, each paired with the main parameter that is read and sent for it, and may lie unevenly
+     apart: an Atlantic Calypso Split V2's 50, 52 and 55 °C, rounded with `NEAREST` because the heater pulls a value
+     to its nearest step itself ([issue #308](https://github.com/laberning/home_io_control/issues/308)); any other
+     main parameter reads as no value. `EXACT` refuses a value between steps without sending, so a later change of the policy
+     is one table word.
 3. **After a write the hub reads the row's read side again**: a register read for a register source, a status read for a
    status source. A write side carries no read-back of its own.
 4. **Several rows may play one part of a reading.** The device's capabilities select exactly one
@@ -55,10 +59,7 @@ Adding each as code in the controller would repeat the problem the readings tabl
    (`HOT_WATER_TARGET`: `HOT_WATER_TARGET_20_62`; boost and away follow as groups of their own). Every kind that has the
    base, model rows included, carries exactly one member of each group, and the rows of a reading with several rows are
    gated by the members of one group, so selection by capability is complete and unambiguous. A model row combines one
-   member per group. A kind that loses the base capability loses the members with it. A member may stand for the
-   absence of the reading and gate no row (`HOT_WATER_NO_TARGET`, a water heater whose target scale is not known): a
-   kind that carries it matches no row of that reading on purpose, so the hub reads and writes none, and the table test
-   holds that exactly those kinds match none.
+   member per group. A kind that loses the base capability loses the members with it.
 6. **The water heater's target is its own reading**, `HOT_WATER_TARGET`, whose row's status source carries the range
    (`StatusMainParameterSource::range`). The climate card keeps `STATUS_SETPOINT`. The target range is a product fact of
    the model, so it is a row, never a YAML key and never a profile table of its own. `device_temperature_range()`, the

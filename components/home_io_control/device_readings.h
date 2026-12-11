@@ -14,7 +14,7 @@
 ///    (proto_value_codecs.h), or one slice of it with a codec of its own; optionally only while another register
 ///    holds a value;
 ///  - StatusMainParameterSource: the main parameter of a status reply, as a heating level, a temperature (over the
-///    device's range, or a range of the row's own) or a flag that is on for one given value;
+///    device's range, a range of the row's own, or one of a few fixed values) or a flag that is on for one given value;
 ///  - StatusFunctionalParameterSource: one of the functional parameters FP9-FP16 of a status reply, as the whole word
 ///    or one two-bit field of it that equals a given value;
 ///  - DerivedSource: a value worked out from other readings (the minutes left of whichever run is active), with the
@@ -264,6 +264,12 @@ struct StatusMainParameterSource {
   /// of the row (MainParameterWrite) encodes over the same range.
   std::optional<ValueRange> range = std::nullopt;
   uint16_t equals{0};  ///< StatusValueForm::EQUALS: the main parameter that reads as 1.
+  /// StatusValueForm::TEMPERATURE: the only main parameters that are a target, each as `raw`, with its temperature as
+  /// `natural` (a heater that has a few fixed targets and fits no scale). A main parameter that is none of them is no
+  /// value, and the write side (MainParameterWrite) sends the `raw` of the step it rounds to. Empty: the temperature
+  /// is encoded over the range.
+  // The initializer keeps -Wmissing-field-initializers quiet for every row that names none.
+  std::span<const ValueScaleKnot> knots{};  // NOLINT(readability-redundant-member-init)
 };
 
 /// @brief How a functional parameter of a status reply becomes a reading.
@@ -412,7 +418,8 @@ struct RegisterWrite {
 
 /// @brief A write target that sends the value as the main parameter of an EXECUTE.
 /// @details The value is encoded over the range of the row's read side (StatusMainParameterSource::range), the same
-///          range that decodes the status reply, and a value outside it is refused, never clamped.
+///          range that decodes the status reply, and a value outside it is refused, never clamped. A read side with
+///          StatusMainParameterSource::knots sends the knot's `raw` of the step the value rounds to instead.
 struct MainParameterWrite {};
 
 /// @brief A write target that sets one functional parameter of an EXECUTE to a fixed word and keeps the main parameter.
@@ -468,9 +475,10 @@ enum class RoundingPolicy : uint8_t {
 
 /// @brief A write side's rounding policy and, for a main-parameter target, its step.
 /// @details The steps of a register target are the knots of its scale (a SCALED_BYTE register counts steps); the steps
-///          of a main-parameter target are `step` apart from the lowest value of the range. With no steps the value
-///          is any the target takes and the policy has nothing to decide. A value outside the first and last step is
-///          refused whatever the policy: rounding never clamps.
+///          of a main-parameter target are the knots of its read side when it has them
+///          (StatusMainParameterSource::knots), else `step` apart from the lowest value of the range. With no steps the
+///          value is any the target takes and the policy has nothing to decide. A value outside the first and last step
+///          is refused whatever the policy: rounding never clamps.
 struct ValueRounding {
   RoundingPolicy policy{RoundingPolicy::EXACT};  ///< What a value between two steps becomes.
   std::optional<float> step = std::nullopt;      ///< MainParameterWrite: the distance between two steps, degrees.
@@ -633,7 +641,8 @@ std::optional<float> decode_event_reading(const EventSource &source, const IoFra
 ///          over the range and rounded to tenths of a degree (a step of the scale is under a thousandth of a degree,
 ///          so 20 C would read 19.9998 unrounded) and clamped into the range, so a range end that is no whole tenth
 ///          stays a setpoint the range accepts, and a flag is 1 when the main parameter is the row's `equals` and 0
-///          otherwise.
+///          otherwise. A temperature of a row with StatusMainParameterSource::knots is the knot whose `raw` is the main
+///          parameter, and no value for any other.
 /// @param row A row with a StatusMainParameterSource (the row device_reading_row() selects for the device).
 /// @param main_parameter The two bytes of the main parameter as the status reply carries them.
 /// @param level_prefix High byte of a level or alias (HeatingProfile::mp_prefix, HEATING_LEVEL_MP_PREFIX).
@@ -844,17 +853,16 @@ struct ValueWritePlan {
 
 /// @brief Why a water heater takes no target now.
 enum class WaterHeaterTargetRefusal : uint8_t {
-  NONE,       ///< The heater takes a target.
-  NO_TARGET,  ///< The heater has no target row: the hub reads and writes none (DeviceFeature::HOT_WATER_NO_TARGET).
-  AWAY,       ///< Away: the heater holds no target then.
+  NONE,            ///< The heater takes a target.
+  AWAY,            ///< Away: the heater holds no target then.
   AUTOMATIC_MODE,  ///< The heater's automatic mode: it chooses its own target.
 };
 
 /// @brief Whether a water heater takes a target now.
-/// @details A target is not sent to a heater that has no target row, while away, nor while the heater holds its
-///          automatic mode, where it chooses its own. Away is the request's own (@p request_away) when it has one, else
-///          the heater's away reading; the mode is the heater's mode reading, so a request that changes the mode is
-///          judged after the heater's answer to it has been stored. A heater that has not been read yet takes a target.
+/// @details A target is not sent while away, nor while the heater holds its automatic mode, where it chooses its own.
+///          Away is the request's own (@p request_away) when it has one, else the heater's away reading; the mode is
+///          the heater's mode reading, so a request that changes the mode is judged after the heater's answer to it has
+///          been stored. A heater that has not been read yet takes a target.
 /// @param request_away Whether the request starts (true) or ends (false) away; nullopt when it says nothing about it.
 /// @param dev The water heater, with the readings stored so far.
 /// @return NONE when the target is sent, else the reason it is not.
@@ -869,14 +877,15 @@ enum class WaterHeaterTargetRefusal : uint8_t {
 
 /// @brief The distance between two steps of a row's write side, for a card that offers only steps.
 /// @param row The row of the reading.
-/// @return The row's step for a main-parameter target; for a register target with a scale, the distance of its knots
-///         when they are all the same distance apart; nullopt when the target takes any value or its steps are uneven.
+/// @return The row's step for a main-parameter target; for a target with knots, the distance of its knots when they
+///         are all the same distance apart; nullopt when the target takes any value or its steps are uneven.
 [[nodiscard]] std::optional<float> value_write_step(const DeviceReadingRow &row);
 
 /// @brief The values a stepped target accepts, lowest first.
 /// @param row The row of the reading.
-/// @return The knots of a register target with a scale, or the grid of a main-parameter step from the low end of the
-///         range to its last step; empty for a target that takes any value or a row without a write side.
+/// @return The knots of a register target with a scale or of a main-parameter target with knots, or the grid of a
+///         main-parameter step from the low end of the range to its last step; empty for a target that takes any value
+///         or a row without a write side.
 [[nodiscard]] std::vector<float> value_write_steps(const DeviceReadingRow &row);
 
 // === Replacing the table in a test ===

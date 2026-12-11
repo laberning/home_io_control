@@ -167,7 +167,7 @@ TEST(FeatureGroups, EveryProductionWaterHeaterTargetRowIsGatedByAMemberOfItsGrou
     ASSERT_TRUE(row.feature.has_value()) << row.name;
     EXPECT_EQ(group_member_count(*row.feature, FEATURE_GROUPS[0]), 1u) << row.name;
   }
-  EXPECT_EQ(rows, 3u) << "the Calypso's, the Explorer V4's and the Sauter Guelma's";
+  EXPECT_EQ(rows, 4u) << "the Calypso's, the Explorer V4's, the Sauter Guelma's and the Calypso Split's";
   EXPECT_EQ(find_device_reading(DeviceReading::HOT_WATER_TARGET)->feature, DeviceFeature::HOT_WATER_TARGET_20_62)
       << "the first row is the Calypso's";
 }
@@ -204,17 +204,15 @@ TEST(DeviceReadingRows, ADeviceThatWouldMatchNoRowOrTwoGetsNone) {
   EXPECT_EQ(device_reading_row(both, DeviceReading::HOT_WATER_TARGET, TEST_TABLE), nullptr);
 }
 
-TEST(DeviceReadingRows, EveryKindOfTheTypeTableThatHasAGroupsBaseMatchesExactlyOneRowOfItsReadingOrNoneByName) {
+TEST(DeviceReadingRows, EveryKindOfTheTypeTableThatHasAGroupsBaseMatchesExactlyOneRowOfItsReading) {
   const auto check = [](const DeviceTypeInfo &row) {
     if (!has_feature(row.features, DeviceFeature::WATER_HEATER))
       return;
     IoDevice dev;
     dev.features = row.features;
-    // A kind that names HOT_WATER_NO_TARGET has no target row, and no other kind lacks one.
-    const bool no_target = has_feature(row.features, DeviceFeature::HOT_WATER_NO_TARGET);
-    EXPECT_EQ(device_reading_row_matches(dev, DeviceReading::HOT_WATER_TARGET, device_readings()), no_target ? 0u : 1u)
-        << row.name;
-    EXPECT_EQ(device_reading_row(dev, DeviceReading::HOT_WATER_TARGET) == nullptr, no_target) << row.name;
+    // Every water heater kind names one member of the target group, so it has exactly one target row.
+    EXPECT_EQ(device_reading_row_matches(dev, DeviceReading::HOT_WATER_TARGET, device_readings()), 1u) << row.name;
+    EXPECT_NE(device_reading_row(dev, DeviceReading::HOT_WATER_TARGET), nullptr) << row.name;
   };
   test::for_each_table_row(check);
   test::for_each_model_row(check);

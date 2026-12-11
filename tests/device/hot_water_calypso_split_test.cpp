@@ -1,12 +1,16 @@
 /// @file hot_water_calypso_split_test.cpp
 /// @brief The Atlantic Calypso Split V2 as a model of the domestic hot water heater (issue #308): its capabilities,
-/// the readings that are its three extra registers, the heating register without the heat pump bytes, and the
-/// absence of a target. The replies are the bytes the reporter's heater answered (corpus
+/// the readings that are its three extra registers, the heating register without the heat pump bytes, and its target
+/// in three fixed steps. The replies are the bytes the reporter's heater answered (corpus
 /// `atlantic_calypso_exchange_split_v2_register_read`); the states the logs do not hold are written out here with the
-/// values the reporter gave.
+/// values the reporter gave (the target's three main parameters are from the same report).
 
 #include "device_dhw.h"
+#include "device_heating_profiles.h"
 #include "device_readings.h"
+#include "log_capture.h"
+#include "payload_frame.h"
+#include "proto_commands.h"
 #include "device_types.h"
 #include "device_heating.h"
 #include "reading_store.h"
@@ -16,6 +20,8 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <optional>
+#include <utility>
 #include <vector>
 
 using namespace esphome::home_io_control;
@@ -51,15 +57,17 @@ TEST(CalypsoSplit, ItsModelIsDeclaredByNameUnderTheWaterHeaterKindAndTheCalypsoW
                           DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP));
 }
 
-TEST(CalypsoSplit, ItHasTheCalypsosMapModeBoostAndAwayAndNoHeatPumpFlagAndNoTarget) {
+TEST(CalypsoSplit, ItHasTheCalypsosMapModeBoostAndAwayAndNoHeatPumpFlagAndItsOwnTargetRow) {
   const IoDevice dev = calypso_split();
   for (const DeviceFeature kept : {DeviceFeature::WATER_HEATER, DeviceFeature::HOT_WATER_REGISTERS_CALYPSO,
                                    DeviceFeature::HOT_WATER_OPERATING_MODE_WORD, DeviceFeature::HOT_WATER_BOOST_FP16,
                                    DeviceFeature::HOT_WATER_AWAY_FP16, DeviceFeature::HOT_WATER_SPLIT_REGISTERS,
-                                   DeviceFeature::HOT_WATER_NO_TARGET})
+                                   DeviceFeature::HOT_WATER_TARGET_STATUS_STEPS})
     EXPECT_TRUE(has_feature(dev.features, kept)) << static_cast<int>(kept);
   EXPECT_FALSE(has_feature(dev.features, DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP));
-  EXPECT_EQ(device_reading_row(dev, DeviceReading::HOT_WATER_TARGET), nullptr) << "no scale is known for it";
+  const DeviceReadingRow *target = device_reading_row(dev, DeviceReading::HOT_WATER_TARGET);
+  ASSERT_NE(target, nullptr);
+  EXPECT_STREQ(target->name, "hot_water_target_status_steps");
   const DeviceReadingRow *boost = device_reading_row(dev, DeviceReading::HOT_WATER_BOOST);
   ASSERT_NE(boost, nullptr);
   EXPECT_STREQ(boost->name, "hot_water_boost") << "the Calypso's FP16 boost, not the Explorer V4's inverted one";
@@ -88,7 +96,7 @@ TEST(CalypsoSplit, TheSplitCapabilitiesAreDroppedWhenTheKindIsBoundToAnotherPlat
   dev.entity_class = DeviceCapabilityClass::SWITCH;
   test::set_kind(dev, DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::CALYPSO_SPLIT);
   EXPECT_FALSE(has_feature(dev.features, DeviceFeature::HOT_WATER_SPLIT_REGISTERS));
-  EXPECT_FALSE(has_feature(dev.features, DeviceFeature::HOT_WATER_NO_TARGET));
+  EXPECT_FALSE(has_feature(dev.features, DeviceFeature::HOT_WATER_TARGET_STATUS_STEPS));
   EXPECT_TRUE(test::polled_registers(dev, ReadingPoll::EVERY_POLL).empty());
 }
 
@@ -170,22 +178,110 @@ TEST(CalypsoSplit, ItsHeatingRegisterTellsHeatsFromIdleAndTheElementFromTheHeatP
   }
 }
 
-// === No target ===
+// === The target in three steps ===
 
-TEST(CalypsoSplit, ItTakesNoTargetWhateverItsModeAndAway) {
-  IoDevice dev = calypso_split();
-  EXPECT_EQ(water_heater_takes_target(std::nullopt, dev), WaterHeaterTargetRefusal::NO_TARGET);
-  test::store_reading(dev, DeviceRegister::DHW_MODE, static_cast<float>(DhwMode::MANUAL_ECO_ON));
-  EXPECT_EQ(water_heater_takes_target(false, dev), WaterHeaterTargetRefusal::NO_TARGET)
-      << "not even in a manual mode, where the Calypso takes one";
-  EXPECT_EQ(water_heater_takes_target(true, dev), WaterHeaterTargetRefusal::NO_TARGET);
-  EXPECT_EQ(water_heater_takes_target(std::nullopt, test::water_heater_record()), WaterHeaterTargetRefusal::NONE)
-      << "the Calypso without a model takes one";
+namespace {
+
+/// What the device holds as its target after its status reply carried this main parameter.
+std::optional<float> target_after_main_parameter(IoDevice &dev, uint8_t high, uint8_t low) {
+  const uint8_t main_parameter[] = {high, low};
+  store_status_main_parameter(dev, DeviceReading::HOT_WATER_TARGET, main_parameter, 0);
+  return reading_value(dev, DeviceReading::HOT_WATER_TARGET);
 }
 
-TEST(CalypsoSplit, ItsStatusMainParameterOffAnyKnownScaleStoresNoTarget) {
+}  // namespace
+
+TEST(CalypsoSplit, ItsThreeMainParametersAreItsThreeTargets) {
+  // The display and the status reply read at the same moment (issue #308): 3, 4 and 5 showers.
+  const struct {
+    uint8_t high;
+    uint8_t low;
+    float celsius;
+  } steps[] = {{0xAD, 0xEA, 50.0F}, {0xB9, 0x82, 52.0F}, {0xC8, 0x00, 55.0F}};
+  for (const auto &step : steps) {
+    IoDevice dev = calypso_split();
+    EXPECT_EQ(target_after_main_parameter(dev, step.high, step.low), step.celsius) << step.celsius;
+  }
+}
+
+TEST(CalypsoSplit, AMainParameterThatIsNoStepStoresNoTargetAndKeepsWhatTheReadingHeld) {
+  for (const auto &word :
+       {std::pair<uint8_t, uint8_t>{0xCA, 0xE6}, {0xAD, 0xE9}, {0xB0, 0x00}, {0x00, 0x00}, {0xFF, 0xFF}}) {
+    IoDevice dev = calypso_split();
+    const uint8_t main_parameter[] = {word.first, word.second};
+    EXPECT_FALSE(store_status_main_parameter(dev, DeviceReading::HOT_WATER_TARGET, main_parameter, 0).value)
+        << "the automatic mode's CAE6, a value between two steps, and values outside them";
+    EXPECT_FALSE(reading_value(dev, DeviceReading::HOT_WATER_TARGET).has_value());
+  }
   IoDevice dev = calypso_split();
-  const uint8_t main_parameter[] = {0xCA, 0xE6};
-  EXPECT_FALSE(store_status_main_parameter(dev, DeviceReading::HOT_WATER_TARGET, main_parameter, 0).value);
+  EXPECT_EQ(target_after_main_parameter(dev, 0xB9, 0x82), 52.0F);
+  const uint8_t unknown[] = {0xCA, 0xE6};
+  EXPECT_FALSE(store_status_main_parameter(dev, DeviceReading::HOT_WATER_TARGET, unknown, 0).value);
+  EXPECT_EQ(reading_value(dev, DeviceReading::HOT_WATER_TARGET), 52.0F) << "the caller decides whether that clears it";
+}
+
+TEST(CalypsoSplit, TheStatusReplyOfTheIssueShowsTheFiftyDegreeSettingAndANonStepClearsItWithOneDebugLine) {
+  IoDevice dev = calypso_split();
+  // The reply of the heater at its 50 C setting (issue #308): main parameter ADEA, FP15 000C, FP16 4A00.
+  test::apply_status_reply(dev, test::make_payload_frame(CMD_PRIVATE_RESP, {0x05, 0x00, 0xAD, 0xEA, 0x00, 0x43, 0x00,
+                                                                            0x00, 0x00, 0x0C, 0x4A, 0x00}));
+  EXPECT_EQ(reading_value(dev, DeviceReading::HOT_WATER_TARGET), 50.0F);
+  EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_AWAY), 0);
+
+  // In automatic mode the heater answers CAE6, which is no target: the reading goes, with a DEBUG line and nothing
+  // louder.
+  const test::LogCapture log;
+  test::apply_status_reply(dev, test::make_payload_frame(CMD_PRIVATE_RESP, {0x05, 0x00, 0xCA, 0xE6, 0x00, 0x43, 0x00,
+                                                                            0x00, 0x00, 0x0C, 0x4A, 0x00}));
   EXPECT_FALSE(reading_value(dev, DeviceReading::HOT_WATER_TARGET).has_value());
+  EXPECT_EQ(log.count('D'), 1u);
+  EXPECT_EQ(log.count('W'), 0u);
+  EXPECT_EQ(log.count('E'), 0u);
+}
+
+TEST(CalypsoSplit, ItsCardOffersFiftyToFiftyFiveInTheThreeSteps) {
+  const IoDevice dev = calypso_split();
+  const DeviceReadingRow *row = device_reading_row(dev, DeviceReading::HOT_WATER_TARGET);
+  ASSERT_NE(row, nullptr);
+  const HeatingCardRange range = device_temperature_range(dev);
+  EXPECT_FLOAT_EQ(range.min_c, 50.0F);
+  EXPECT_FLOAT_EQ(range.max_c, 55.0F);
+  EXPECT_EQ(value_write_steps(*row), (std::vector<float>{50.0F, 52.0F, 55.0F}));
+  EXPECT_FALSE(value_write_step(*row).has_value()) << "the steps are 2 and 3 degrees apart: the card offers no step";
+}
+
+TEST(CalypsoSplit, ATargetIsSentAsTheMainParameterOfTheNearestStepAndHalfwayGoesUp) {
+  const IoDevice dev = calypso_split();
+  const DeviceReadingRow *row = device_reading_row(dev, DeviceReading::HOT_WATER_TARGET);
+  ASSERT_NE(row, nullptr);
+  const struct {
+    float asked;
+    uint16_t main_parameter;
+  } sent[] = {{50.0F, 0xADEA}, {52.0F, 0xB982}, {55.0F, 0xC800}, {50.9F, 0xADEA},
+              {51.0F, 0xB982}, {53.4F, 0xB982}, {53.5F, 0xC800}, {54.9F, 0xC800}};
+  for (const auto &case_ : sent) {
+    const ValueWritePlan plan = plan_value_write(dev, *row, case_.asked);
+    ASSERT_EQ(plan.refusal, ValueWriteRefusal::NONE) << case_.asked;
+    EXPECT_TRUE(plan.is_execute()) << case_.asked;
+    EXPECT_EQ(plan.main_parameter, case_.main_parameter) << case_.asked;
+  }
+}
+
+TEST(CalypsoSplit, ATargetOutsideTheStepsIsRefusedWhateverTheRounding) {
+  const IoDevice dev = calypso_split();
+  const DeviceReadingRow *row = device_reading_row(dev, DeviceReading::HOT_WATER_TARGET);
+  ASSERT_NE(row, nullptr);
+  for (const float asked : {49.9F, 55.1F, 20.0F, 62.0F})
+    EXPECT_EQ(plan_value_write(dev, *row, asked).refusal, ValueWriteRefusal::OUT_OF_RANGE) << asked;
+  EXPECT_EQ(plan_value_write(dev, *row, NAN).refusal, ValueWriteRefusal::UNENCODABLE);
+}
+
+TEST(CalypsoSplit, ATargetIsTakenInManualModesAndNotInAutomaticModeOrAway) {
+  IoDevice dev = calypso_split();
+  EXPECT_EQ(water_heater_takes_target(std::nullopt, dev), WaterHeaterTargetRefusal::NONE) << "not read yet";
+  test::store_reading(dev, DeviceRegister::DHW_MODE, static_cast<float>(DhwMode::MANUAL_ECO_ON));
+  EXPECT_EQ(water_heater_takes_target(false, dev), WaterHeaterTargetRefusal::NONE);
+  EXPECT_EQ(water_heater_takes_target(true, dev), WaterHeaterTargetRefusal::AWAY);
+  test::store_reading(dev, DeviceRegister::DHW_MODE, static_cast<float>(DhwMode::AUTO));
+  EXPECT_EQ(water_heater_takes_target(false, dev), WaterHeaterTargetRefusal::AUTOMATIC_MODE);
 }

@@ -62,8 +62,8 @@ water_heater:
   none runs, and away never shows. `electric_water_heater` for an electric storage water heater such as
   the [Sauter Guelma connecté](../devices/sauter-guelma.md), with `io_subtype: 0`, described in the section
   on electric storage water heaters below. `calypso_split` for an
-  [Atlantic Calypso Split V2](../devices/atlantic-calypso-split.md), with `io_subtype: 0`: the card offers no
-  target, and the extra sensors below are available.
+  [Atlantic Calypso Split V2](../devices/atlantic-calypso-split.md), with `io_subtype: 0`: the card offers the
+  heater's three targets, 50, 52 and 55 °C, and the extra sensors below are available.
 - `energy` (Optional): A sensor of the energy the heater has used since it was installed, in kWh,
   with `device_class: energy` and `state_class: total_increasing`, so it fits the energy dashboard.
   Takes every [sensor](https://esphome.io/components/sensor/) option.
@@ -97,7 +97,7 @@ water_heater:
 | Field | Source |
 |---|---|
 | Current temperature | The water temperature the heater reports |
-| Target temperature | The target in the heater's status reply (none on a Calypso Split V2), 20–62 °C on a Calypso and 20–70 °C on an Explorer V4, step 1 °C; none in the heater's automatic mode |
+| Target temperature | The target in the heater's status reply: 20–62 °C on a Calypso and 20–70 °C on an Explorer V4, step 1 °C, and one of 50, 52 and 55 °C on a Calypso Split V2 (a value between two is set to the nearest, halfway to the higher one); none in the heater's automatic mode |
 | Mode | The heater's operating mode, shown as `eco`, `heat_pump` or `performance`; see [Heat-pump water heaters](../heating.md#heat-pump-water-heaters) |
 | Away | The heater's holiday mode, as its operating-mode word reports it (its target on an Explorer V4) |
 

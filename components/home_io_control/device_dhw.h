@@ -37,6 +37,7 @@
 #include "device_heating.h"
 
 #include <cstdint>
+#include <iterator>
 
 namespace esphome {
 namespace home_io_control {
@@ -72,6 +73,22 @@ static constexpr uint16_t DHW_MANUAL_SHOWERS_MAX = 4;
 /// for 50, 60 and 70 C, read back in register 0x49 after each was set. These are its target's only steps.
 inline constexpr ValueScaleKnot DHW_MANUAL_SHOWER_KNOTS[] = {{50, 2}, {60, 3}, {70, DHW_MANUAL_SHOWERS_MAX}};
 static_assert(value_scale_rises(DHW_MANUAL_SHOWER_KNOTS));
+/// @brief An Atlantic Calypso Split V2's target steps (the row with DeviceFeature::HOT_WATER_TARGET_STATUS_STEPS): 3, 4
+/// and 5 showers on its display are 50, 52 and 55 C, and the main parameter of its status reply is `ADEA`, `B982` or
+/// `C800` for them (issue #308, one 200 L unit). The steps per degree differ (1484 and 1237), so no linear scale fits;
+/// the heater pulls a written value to the nearest of the three. Each knot pairs the target with that main parameter.
+/// \todo Experimental: read on one 200 L unit; another tank size may have other steps.
+inline constexpr ValueScaleKnot DHW_CALYPSO_SPLIT_TARGET_KNOTS[] = {{50, 0xADEA}, {52, 0xB982}, {55, 0xC800}};
+static_assert(value_scale_rises(DHW_CALYPSO_SPLIT_TARGET_KNOTS));
+/// @brief Lowest target of an Atlantic Calypso Split V2: its first step.
+static constexpr float DHW_CALYPSO_SPLIT_TARGET_MIN_C = 50.0F;
+/// @brief Highest target of an Atlantic Calypso Split V2: its last step.
+static constexpr float DHW_CALYPSO_SPLIT_TARGET_MAX_C = 55.0F;
+static_assert(
+    static_cast<float>(DHW_CALYPSO_SPLIT_TARGET_KNOTS[0].natural) == DHW_CALYPSO_SPLIT_TARGET_MIN_C &&
+        static_cast<float>(DHW_CALYPSO_SPLIT_TARGET_KNOTS[std::size(DHW_CALYPSO_SPLIT_TARGET_KNOTS) - 1].natural) ==
+            DHW_CALYPSO_SPLIT_TARGET_MAX_C,
+    "the range is the first and the last step");
 
 // === Operating mode (functional parameters 15 and 16) ===
 

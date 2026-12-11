@@ -46,8 +46,8 @@ normal, and reaching for the plug at that moment is the one reliable way to turn
 into a broken chip.
 
 Everything on this page has been run end to end on real hardware (a LilyGO T3-S3), including the
-bootloader update. The one exception is the `1.5` image, which this project has not flashed yet
-(see [Which version should I flash?](#which-version-should-i-flash)).
+bootloader update and the `1.5` image (see
+[Which version should I flash?](#which-version-should-i-flash)).
 
 ## Flashing transceiver firmware
 
@@ -125,9 +125,10 @@ the update is not urgent.
 On bootloader `0x2100` every image you can reach is a deprecated one; `1.3` is the newest of them.
 Reaching `1.5` takes the bootloader update described below.
 
-This project has flashed `1.3` and, through the bootloader update, `1.4` on a LilyGO T3-S3. The
-pairing of `1.5` with bootloader `0x2101` comes from the compatibility table of Semtech's update
-tool; `1.5` itself has not been flashed here yet.
+This project has flashed `1.3` and, through the bootloader update, `1.4` on a LilyGO T3-S3. It has
+also flashed `1.5` on that board, with bootloader `0x2101`, from `1.4`: one button press, the erase
+took 2.5 s and the write 2.0 s, the chip read back `1.5` and reported no device errors. A Somfy
+Izymo dimmer then answered ten of ten authenticated commands on the first try.
 
 The build refuses one published image, `lr1121_transceiver_A30101.bin`. It is the factory `1.1`
 with security fixes and needs bootloader `0x2101`, but Semtech's update tool expects the chip to

@@ -375,7 +375,7 @@ template<size_t N> IoDevice split_status_stored_from(const uint8_t (&bytes)[N]) 
 /// What a status reply of the heater, at rest or with its heat pump running, holds for the readings of the model.
 void expect_split_status_readings(const IoDevice &dev) {
   EXPECT_FALSE(reading_value(dev, DeviceReading::HOT_WATER_TARGET).has_value())
-      << "the main parameter CA E6 lies above the Calypso's scale, and the model has no target row";
+      << "the main parameter CA E6 is none of the model's three target steps";
   EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_BOOST), 0) << "FP16 4A00: boost off";
   EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_AWAY), 0) << "FP16 4A00: away off";
   EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_CAPABILITIES) & (DHW_CAPABILITY_AWAY | DHW_CAPABILITY_BOOST),

@@ -119,39 +119,87 @@ TEST(HeaterController, TheCardRangeOfAWaterHeaterIsTheRangeOfItsTargetRow) {
   EXPECT_TRUE(std::isnan(fx.controller.water_heater_target_range("FFFFFF").min_c)) << "an unknown device has none";
 }
 
-TEST(HeaterController, AWaterHeaterModelWithoutATargetRowHasNoTargetAndSendsNone) {
+namespace {
+
+/// The bytes of the target EXECUTE a heater with this main parameter is sent.
+std::vector<uint8_t> target_execute_bytes(const HeaterControllerFixture &fx, const IoDevice &dev,
+                                          uint16_t main_parameter) {
+  IoFrame expected;
+  EXPECT_TRUE(create_execute_heating_main_parameter(expected, fx.node_id, dev.node_id, false, main_parameter));
+  uint8_t raw[64];
+  return std::vector<uint8_t>(raw, raw + serialize(expected, raw, sizeof(raw)));
+}
+
+/// The bytes of the request the fixture saw as its `index`-th EXECUTE.
+std::vector<uint8_t> sent_execute_bytes(const HeaterControllerFixture &fx, size_t index) {
+  uint8_t raw[64];
+  return std::vector<uint8_t>(raw, raw + serialize(fx.executes.at(index).request, raw, sizeof(raw)));
+}
+
+}  // namespace
+
+TEST(HeaterController, ACalypsoSplitTargetIsSentAsTheMainParameterOfTheNearestOfItsThreeSteps) {
+  // The heater's three steps (issue #308): 50, 52 and 55 C are ADEA, B982 and C800; a value between two is rounded
+  // here, halfway between 52 and 55 to the higher one.
+  const struct {
+    float asked;
+    uint16_t main_parameter;
+  } cases[] = {{50.0F, 0xADEA}, {52.0F, 0xB982}, {55.0F, 0xC800}, {51.0F, 0xB982},
+               {50.4F, 0xADEA}, {53.4F, 0xB982}, {53.5F, 0xC800}, {54.0F, 0xC800}};
+  for (const auto &c : cases) {
+    HeaterControllerFixture fx;
+    const IoDevice *dev = make_calypso_split(fx);
+    EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, c.asked),
+              HeaterWriteStepResult::ACCEPTED)
+        << c.asked;
+    ASSERT_EQ(fx.executes.size(), 1u) << c.asked;
+    EXPECT_EQ(sent_execute_bytes(fx, 0), target_execute_bytes(fx, *dev, c.main_parameter)) << c.asked;
+    ASSERT_EQ(fx.status_reads.size(), 1u) << "the target is read back by the status read";
+  }
+}
+
+TEST(HeaterController, ACalypsoSplitTargetOutsideItsStepsIsNeverSent) {
   HeaterControllerFixture fx;
   make_calypso_split(fx);
-  EXPECT_FALSE(fx.controller.water_heater_has_target("ABC123"));
-  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 54.0F),
-            HeaterWriteStepResult::NOT_SENT);
+  for (const float asked : {49.9F, 55.1F, 20.0F, 62.0F, static_cast<float>(NAN)})
+    EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, asked),
+              HeaterWriteStepResult::NOT_SENT)
+        << asked;
   EXPECT_TRUE(fx.radio.get_sent_data().empty());
   EXPECT_TRUE(fx.executes.empty());
 }
 
-TEST(HeaterController, ATargetStepOfAQueuedRequestIsNotSentToAModelWithoutATargetButTheModeIs) {
-  HeaterControllerFixture fx;
-  make_calypso_split(fx);
-  std::vector<std::pair<DeviceReading, HeaterWriteStepResult>> reported;
-  fx.controller.run_write({"ABC123",
-                           {{.target = DeviceReading::HOT_WATER_TARGET,
-                             .value = 54.0F,
-                             .condition = HeaterWriteCondition::WATER_HEATER_TAKES_TARGET}}},
-                          [&reported](const HeaterWriteReport &report) {
-                            if (report.kind == HeaterWriteReportKind::STEP)
-                              reported.emplace_back(std::get<DeviceReading>(report.step.target), report.result);
-                          });
-  ASSERT_EQ(reported.size(), 1u);
-  EXPECT_EQ(reported[0].second, HeaterWriteStepResult::NOT_SENT) << "judged by the refusal, before any frame";
-  EXPECT_TRUE(fx.radio.get_sent_data().empty());
-  EXPECT_TRUE(fx.executes.empty());
-}
+TEST(HeaterController, ACalypsoSplitTargetStepOfAQueuedRequestIsNotSentInAutomaticModeNorAwayButTheModeIs) {
+  const HeaterWriteStep target{.target = DeviceReading::HOT_WATER_TARGET,
+                               .value = 52.0F,
+                               .condition = HeaterWriteCondition::WATER_HEATER_TAKES_TARGET};
+  const auto run = [&target](HeaterControllerFixture &fx) {
+    std::vector<HeaterWriteStepResult> reported;
+    fx.controller.run_write({"ABC123", {target}}, [&reported](const HeaterWriteReport &report) {
+      if (report.kind == HeaterWriteReportKind::STEP)
+        reported.push_back(report.result);
+    });
+    return reported;
+  };
 
-TEST(HeaterController, AKnownWaterHeaterWithATargetRowAndAnUnknownDeviceAreOfferedATarget) {
-  HeaterControllerFixture fx;
-  make_water_heater(fx);
-  EXPECT_TRUE(fx.controller.water_heater_has_target("ABC123"));
-  EXPECT_TRUE(fx.controller.water_heater_has_target("FFFFFF")) << "a card is not stripped before the device is known";
+  HeaterControllerFixture automatic;
+  IoDevice *dev = make_calypso_split(automatic);
+  store_reading(*dev, DeviceReading::HOT_WATER_MODE, static_cast<float>(DhwMode::AUTO));
+  EXPECT_EQ(run(automatic), (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_SENT}))
+      << "the heater chooses its own target in automatic mode";
+  EXPECT_TRUE(automatic.executes.empty());
+
+  HeaterControllerFixture away;
+  store_reading(*make_calypso_split(away), DeviceReading::HOT_WATER_AWAY, 1.0F);
+  EXPECT_EQ(run(away), (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_SENT}));
+  EXPECT_TRUE(away.executes.empty());
+
+  HeaterControllerFixture manual;
+  IoDevice *manual_dev = make_calypso_split(manual);
+  store_reading(*manual_dev, DeviceReading::HOT_WATER_MODE, static_cast<float>(DhwMode::MANUAL_ECO_ON));
+  EXPECT_EQ(run(manual), (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::ACCEPTED}));
+  ASSERT_EQ(manual.executes.size(), 1u);
+  EXPECT_EQ(sent_execute_bytes(manual, 0), target_execute_bytes(manual, *manual_dev, 0xB982));
 }
 
 TEST(HeaterController, ARefusedTargetExecuteMovesNoPoll) {

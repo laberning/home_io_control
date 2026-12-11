@@ -335,6 +335,18 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .write =
          ValueWrite{.target = MainParameterWrite{},
                     .rounding = ValueRounding{.policy = RoundingPolicy::EXACT, .step = DHW_EXPLORER_V4_TARGET_STEP_C}}},
+    // The Atlantic Calypso Split V2's target: the main parameter is one of three values (50, 52 and 55 C) that fit no
+    // scale, and the heater pulls a written value to the nearest of them, so a target between two is rounded to the
+    // nearest step here too. Any other main parameter is no target.
+    {.name = "hot_water_target_status_steps",
+     .source =
+         StatusMainParameterSource{.form = StatusValueForm::TEMPERATURE,
+                                   .range = ValueRange{DHW_CALYPSO_SPLIT_TARGET_MIN_C, DHW_CALYPSO_SPLIT_TARGET_MAX_C},
+                                   .knots = DHW_CALYPSO_SPLIT_TARGET_KNOTS},
+     .reading = DeviceReading::HOT_WATER_TARGET,
+     .poll = ReadingPoll::NOT_POLLED,
+     .feature = DeviceFeature::HOT_WATER_TARGET_STATUS_STEPS,
+     .write = ValueWrite{.target = MainParameterWrite{}, .rounding = ValueRounding{.policy = RoundingPolicy::NEAREST}}},
     {.name = "hot_water_heating",
      .source = RegisterSource{.fn = DeviceRegister::DHW_HEATING,
                               .part = RegisterPart{.first = 0, .length = 1, .codec = ValueCodec::ANY_NONZERO}},
@@ -1181,6 +1193,11 @@ std::optional<float> decode_status_reading(const DeviceReadingRow &row, std::spa
         return std::nullopt;
       return static_cast<float>(word & STATUS_VALUE_LOW_BYTE_MASK);
     case StatusValueForm::TEMPERATURE: {
+      // A row with fixed targets is one of them or no value.
+      if (!source->knots.empty()) {
+        const auto knot = std::ranges::find(source->knots, word, &ValueScaleKnot::raw);
+        return knot != source->knots.end() ? std::optional<float>(static_cast<float>(knot->natural)) : std::nullopt;
+      }
       float celsius = 0.0F;
       if (!decode_temperature_main_parameter(word, range_min_c, range_max_c, celsius))
         return std::nullopt;
@@ -1424,6 +1441,8 @@ std::optional<TargetSteps> target_steps(const DeviceReadingRow &row, const Value
     return TargetSteps{.knots = form->scale};
   }
   const auto *source = std::get_if<StatusMainParameterSource>(&row.source);
+  if (std::holds_alternative<MainParameterWrite>(write.target) && source != nullptr && source->knots.size() >= 2)
+    return TargetSteps{.knots = source->knots};
   if (std::holds_alternative<MainParameterWrite>(write.target) && source != nullptr && source->range &&
       write.rounding.step && *write.rounding.step > 0.0F)
     return TargetSteps{.first = source->range->min, .last = source->range->max, .spacing = *write.rounding.step};
@@ -1499,6 +1518,43 @@ ValueWritePlan plan_transfer_entry_write(const TransferWriteEntry &entry, float 
   return plan;
 }
 
+/// The plan of a main-parameter EXECUTE: the value encoded over the range its row's read side decodes over, or, for a
+/// row with fixed targets, the main parameter of the step the value was rounded to.
+ValueWritePlan plan_main_parameter_write(const DeviceReadingRow &row, const ValueWrite &write, float written) {
+  ValueWritePlan plan;
+  const auto *source = std::get_if<StatusMainParameterSource>(&row.source);
+  if (source == nullptr || !source->range) {
+    plan.refusal = ValueWriteRefusal::UNENCODABLE;
+    return plan;
+  }
+  if (!source->knots.empty()) {
+    const auto knot = std::ranges::find_if(source->knots, [written](const ValueScaleKnot &candidate) {
+      return std::fabs(static_cast<float>(candidate.natural) - written) < STEP_MATCH_TOLERANCE;
+    });
+    if (knot == source->knots.end()) {
+      plan.refusal = ValueWriteRefusal::UNENCODABLE;
+      return plan;
+    }
+    plan.refusal = ValueWriteRefusal::NONE;
+    plan.main_parameter = knot->raw;
+    plan.before = write.before;
+    return plan;
+  }
+  switch (encode_temperature_target({source->range->min, source->range->max}, written, plan.main_parameter)) {
+    case HeatingRefusal::NONE:
+      plan.refusal = ValueWriteRefusal::NONE;
+      plan.before = write.before;
+      break;
+    case HeatingRefusal::OUT_OF_RANGE:
+      plan.refusal = ValueWriteRefusal::OUT_OF_RANGE;
+      break;
+    default:
+      plan.refusal = ValueWriteRefusal::UNENCODABLE;
+      break;
+  }
+  return plan;
+}
+
 /// plan_value_write() before the value names are judged.
 ValueWritePlan plan_value_write_of_row(const IoDevice &dev, const DeviceReadingRow &row, float value) {
   if (!row.write)
@@ -1552,25 +1608,7 @@ ValueWritePlan plan_value_write_of_row(const IoDevice &dev, const DeviceReadingR
   }
   if (const auto *target = std::get_if<TransferEntryWrite>(&write.target))
     return plan_transfer_entry_write(target->entry, written);
-  // A main parameter is encoded over the range its row's read side decodes over.
-  const auto *source = std::get_if<StatusMainParameterSource>(&row.source);
-  if (source == nullptr || !source->range) {
-    plan.refusal = ValueWriteRefusal::UNENCODABLE;
-    return plan;
-  }
-  switch (encode_temperature_target({source->range->min, source->range->max}, written, plan.main_parameter)) {
-    case HeatingRefusal::NONE:
-      plan.refusal = ValueWriteRefusal::NONE;
-      plan.before = write.before;
-      break;
-    case HeatingRefusal::OUT_OF_RANGE:
-      plan.refusal = ValueWriteRefusal::OUT_OF_RANGE;
-      break;
-    default:
-      plan.refusal = ValueWriteRefusal::UNENCODABLE;
-      break;
-  }
-  return plan;
+  return plan_main_parameter_write(row, write, written);
 }
 
 }  // namespace
@@ -1600,8 +1638,6 @@ ValueWritePlan plan_value_write(const IoDevice &dev, const DeviceReadingRow &row
 }
 
 WaterHeaterTargetRefusal water_heater_takes_target(std::optional<bool> request_away, const IoDevice &dev) {
-  if (device_reading_row(dev, DeviceReading::HOT_WATER_TARGET) == nullptr)
-    return WaterHeaterTargetRefusal::NO_TARGET;
   // The request's own away wins over what the heater reported: a request that starts away sends no target, one that
   // ends it does. Any non-zero away reading is away; a heater not read yet is not.
   const bool away = request_away.value_or(reading_wire(dev, DeviceReading::HOT_WATER_AWAY) > 0);

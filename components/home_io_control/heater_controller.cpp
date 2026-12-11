@@ -632,10 +632,6 @@ WaterHeaterTargetRefusal HeaterController::step_refusal_(const HeaterWriteReques
   switch (refusal) {
     case WaterHeaterTargetRefusal::NONE:
       break;
-    case WaterHeaterTargetRefusal::NO_TARGET:
-      ESP_LOGW(detail::TAG, "Device %s: target ignored, the hub does not know this heater's target scale",
-               request.device_id.c_str());
-      break;
     case WaterHeaterTargetRefusal::AWAY:
       ESP_LOGW(detail::TAG, "Device %s: target ignored while away, the heater holds no target then",
                request.device_id.c_str());
@@ -1079,11 +1075,6 @@ void HeaterController::read_back_(const std::string &device_id, const DeviceRead
     // Queued, not run here: the transfer reader walks the read between loop passes and the entity shows its answer.
     this->hub_.read_data_object(device_id, row.reading, twice);
   }
-}
-
-bool HeaterController::water_heater_has_target(const std::string &device_id) const {
-  const IoDevice *dev = this->registry_.get(device_id);
-  return dev == nullptr || device_reading_row(*dev, DeviceReading::HOT_WATER_TARGET) != nullptr;
 }
 
 HeatingCardRange HeaterController::water_heater_target_range(const std::string &device_id) const {

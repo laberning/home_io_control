@@ -2774,7 +2774,7 @@ def a_model_row_is_offered_only_by_its_kind_and_replaces_its_word():
         "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD"}
     split = v.DEVICE_MODEL_OPTIONS["calypso_split"]
     assert v.device_features(t["domestic_hot_water"], 0, split) == {
-        "WATER_HEATER", "HOT_WATER_NO_TARGET", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16",
+        "WATER_HEATER", "HOT_WATER_TARGET_STATUS_STEPS", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16",
         "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_SPLIT_REGISTERS", "HOT_WATER_OPERATING_MODE_WORD"}
     assert v.device_models(t["roller_shutter"]) == []
     assert v.device_models(0x14, 1) == [], "a raw type with no name has no models"

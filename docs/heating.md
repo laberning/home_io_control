@@ -90,7 +90,7 @@ Which kind your product is:
 | [Atlantic Adelis](devices/atlantic-adelis.md), Sauter Alutu, Thermor Symphonik | Towel dryer |
 | [Thermor Interface Cozytouch for pilot-wire heaters](devices/thermor-pilot-wire-interface.md) | Pilot-wire interface |
 | [Atlantic Calypso Connecté](devices/atlantic-calypso.md) | Heat-pump water heater |
-| [Atlantic Calypso Split V2](devices/atlantic-calypso-split.md) | Heat-pump water heater without a target, declared with `io_model: calypso_split` |
+| [Atlantic Calypso Split V2](devices/atlantic-calypso-split.md) | Heat-pump water heater with three fixed targets, declared with `io_model: calypso_split` |
 | [Atlantic Explorer V4](devices/atlantic-explorer-v4.md) | Heat-pump water heater, declared with `io_model: explorer_v4` |
 | [Sauter Guelma connecté](devices/sauter-guelma.md) | Electric storage water heater, declared with `io_model: electric_water_heater` |
 
@@ -276,7 +276,7 @@ is the Home Assistant mode that describes what heats. The targets in the table a
   `heat pump and electric backup` or `idle`.
 - An Explorer V4 has the same three modes and is declared with `io_model: explorer_v4`. Its target scale
   runs to 70 °C, and in manual with ECO on it keeps at most 55 °C.
-- A Calypso Split V2 has the same three modes, no target and no heat pump flag; declare it with
+- A Calypso Split V2 has the same three modes and a target of 50, 52 or 55 °C, and no heat pump flag; declare it with
   `io_model: calypso_split` and read what heats from the experimental `heating:` sensor. See the
   [Atlantic Calypso Split V2](devices/atlantic-calypso-split.md).
 - An electric storage water heater has no heat pump, so its card offers two modes: `eco` (AUTO) and

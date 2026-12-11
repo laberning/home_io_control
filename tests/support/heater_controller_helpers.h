@@ -47,7 +47,7 @@ inline IoDevice *make_water_heater(HeaterControllerFixture &fx) {
   return dev;
 }
 
-/// An Atlantic Calypso Split V2, a water heater model with no target row.
+/// An Atlantic Calypso Split V2, a water heater model whose target is one of three fixed steps.
 inline IoDevice *make_calypso_split(HeaterControllerFixture &fx) {
   DeviceConfig config;
   config.type = DeviceType::DOMESTIC_HOT_WATER;

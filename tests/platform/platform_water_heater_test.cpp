@@ -181,18 +181,6 @@ TEST(PlatformWaterHeater, TheCardsRangeFollowsTheRangeOfTheHeatersTargetRow) {
   EXPECT_FLOAT_EQ(traits.get_max_temperature(), 70.0F);
 }
 
-TEST(PlatformWaterHeater, AModelWithoutATargetOffersNoTargetAndKeepsModeAwayAndTheCurrentTemperature) {
-  MockHubWaterHeater hub;
-  hub.water_heater_has_target_row = false;
-  IOHomeWaterHeater entity;
-  bind_water_heater(entity, hub);
-  const WaterHeaterTraits traits = entity.get_traits();
-  EXPECT_FALSE(traits.has_feature_flags(WATER_HEATER_SUPPORTS_TARGET_TEMPERATURE));
-  EXPECT_TRUE(traits.has_feature_flags(WATER_HEATER_SUPPORTS_CURRENT_TEMPERATURE));
-  EXPECT_TRUE(traits.has_feature_flags(WATER_HEATER_SUPPORTS_OPERATION_MODE));
-  EXPECT_TRUE(traits.has_feature_flags(WATER_HEATER_SUPPORTS_AWAY_MODE));
-}
-
 TEST(PlatformWaterHeater, TheCardsStepIsTheStepOfTheHeatersTargetRowAndAWholeDegreeWhenTheRowHasNone) {
   MockHubWaterHeater hub;
   IOHomeWaterHeater entity;
@@ -283,6 +271,35 @@ TEST(PlatformWaterHeater, AutomaticModeShowsNoTargetAndManualShowsTheReadOne) {
   readings.mode = static_cast<int16_t>(DhwMode::MANUAL_ECO_OFF);
   publish(hub, readings);
   EXPECT_FLOAT_EQ(entity.get_target_temperature(), 54.0F);
+}
+
+TEST(PlatformWaterHeater, ACalypsoSplitShowsItsStepAsTheTargetInAManualModeAndNoneInAutomaticModeOrAway) {
+  // The target is the status main parameter, so the heater repeats its last manual step in automatic mode and shows
+  // none while away (issue #308); the card shows neither.
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  entity.set_device_model(DeviceModel::CALYPSO_SPLIT);
+  bind_water_heater(entity, hub);
+
+  test::WaterHeaterValues readings;
+  readings.target_c = 50.0F;
+  readings.mode = static_cast<int16_t>(DhwMode::MANUAL_ECO_ON);
+  publish(hub, readings);
+  EXPECT_FLOAT_EQ(entity.get_target_temperature(), 50.0F);
+
+  readings.mode = static_cast<int16_t>(DhwMode::AUTO);
+  publish(hub, readings);
+  EXPECT_TRUE(std::isnan(entity.get_target_temperature())) << "automatic mode";
+
+  readings.mode = static_cast<int16_t>(DhwMode::MANUAL_ECO_OFF);
+  readings.target_c = 55.0F;
+  readings.away = 1;
+  publish(hub, readings);
+  EXPECT_TRUE(std::isnan(entity.get_target_temperature())) << "away";
+
+  readings.away = 0;
+  publish(hub, readings);
+  EXPECT_FLOAT_EQ(entity.get_target_temperature(), 55.0F);
 }
 
 TEST(PlatformWaterHeater, UpdatesForAnotherDeviceAreIgnored) {

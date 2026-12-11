@@ -86,7 +86,7 @@ const std::map<std::string, DeviceFeature> CPP_FEATURES = {
     {"HOT_WATER_AWAY_FLAG", device_feature::HOT_WATER_AWAY_FLAG},
     {"HOT_WATER_REPORTS_HEAT_PUMP", device_feature::HOT_WATER_REPORTS_HEAT_PUMP},
     {"HOT_WATER_SPLIT_REGISTERS", device_feature::HOT_WATER_SPLIT_REGISTERS},
-    {"HOT_WATER_NO_TARGET", device_feature::HOT_WATER_NO_TARGET},
+    {"HOT_WATER_TARGET_STATUS_STEPS", device_feature::HOT_WATER_TARGET_STATUS_STEPS},
     {"RAIN_OVERRIDE", device_feature::RAIN_OVERRIDE},
     {"ONEWAY_TILT", device_feature::ONEWAY_TILT},
 };
