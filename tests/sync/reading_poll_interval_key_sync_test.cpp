@@ -1,8 +1,8 @@
 /// @file reading_poll_interval_key_sync_test.cpp
 /// @brief Guards the YAML key that the hub names when it stops a refused reading poll against the codegen mirror.
 ///
-/// The warning of `stop_refused_reading_()` tells the user which key to remove from the cover. The key is spelled in
-/// C++ (`reading_poll_interval_key()`); the schema that accepts it is the `opt_in_key` of the reading in
+/// The warning of `DeviceReadingPoller::stop_refused_()` tells the user which key to remove from the cover. The key is
+/// spelled in C++ (`reading_poll_interval_key()`); the schema that accepts it is the `opt_in_key` of the reading in
 /// hub_validators.py `DEVICE_READINGS`. The test parses the mirror at runtime (see python_dict_parser.h), so a key
 /// renamed on one side only fails here and not in front of a user.
 

@@ -14,6 +14,7 @@
 #include "proto_constants.h"
 #include "proto_device_kinds.h"
 #include "proto_device_model.h"
+#include "proto_device_readings.h"
 #include "proto_device_types.h"
 #include "proto_frame.h"
 #include "proto_sizes.h"
@@ -132,6 +133,18 @@ inline bool accepts_named_position(const IoDevice &dev, const NamedPosition *nam
 inline bool accepts_a_favorite_position(const IoDevice &dev) {
   const NamedPosition *favorite = find_named_position(CoverCommand::FAVORITE);
   return favorite != nullptr && accepts_named_position(dev, favorite);
+}
+
+/// @brief The YAML key of a cover that declares the scheduled poll of a frame-read reading, whose value is the poll
+/// interval. The warning that says a poll has stopped names it so the user knows what to remove; the codegen mirror's
+/// `opt_in_key` (hub_validators.py `DEVICE_READINGS`) holds the same name, checked in
+/// tests/sync/reading_poll_interval_key_sync_test.cpp.
+/// @param row A reading whose source is an event or a limitation.
+/// @return `<name>_poll_interval` for an event reading, `rain_sensor_poll_interval` for the rain limitation read.
+inline std::string reading_poll_interval_key(const DeviceReadingRow &row) {
+  if (std::holds_alternative<LimitationSource>(row.source))
+    return "rain_sensor_poll_interval";
+  return std::string(row.name) + "_poll_interval";
 }
 
 // ============================================================================

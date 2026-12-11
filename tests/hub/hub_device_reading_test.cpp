@@ -84,14 +84,14 @@ struct HubRig {
   ~HubRig() { esphome::test_scheduler::clear(); }
 
   IoDevice &device() { return *comp.get_device(DEVICE_ID); }
-  std::string key() const { return TestableHubComponent::device_reading_key(DEVICE_ID, DeviceReading::ENERGY_TOTAL); }
+  std::string key() const { return DeviceReadingPoller::reading_key(DEVICE_ID, DeviceReading::ENERGY_TOTAL); }
   std::optional<float> counter() { return reading_value(device(), DeviceReading::ENERGY_TOTAL, TEST_READINGS); }
 
   void schedule(uint32_t interval_ms = HOUR_MS) {
     comp.set_device_reading_poll_interval(DEVICE_ID, DeviceReading::ENERGY_TOTAL, interval_ms);
   }
   void answer(TransferOutcome outcome, const std::vector<uint8_t> &data = {}) {
-    comp.apply_device_reading_answer_(DEVICE_ID, DeviceReading::ENERGY_TOTAL, outcome, data);
+    comp.readings_.apply_answer(DEVICE_ID, DeviceReading::ENERGY_TOTAL, outcome, data);
   }
 };
 
@@ -157,10 +157,10 @@ TEST(HubDeviceReading, AnUnknownDeviceOrAReadingWithoutADataObjectSourceIsNotSch
   rig.comp.set_device_reading_poll_interval(DEVICE_ID, DeviceReading::OCCUPANCY, HOUR_MS);
   EXPECT_EQ(rig.comp.device_reading_poll_policy_.get_interval(rig.key()), 0u);
   EXPECT_EQ(rig.comp.device_reading_poll_policy_.get_interval(
-                TestableHubComponent::device_reading_key("ABC999", DeviceReading::ENERGY_TOTAL)),
+                DeviceReadingPoller::reading_key("ABC999", DeviceReading::ENERGY_TOTAL)),
             0u);
   EXPECT_EQ(rig.comp.device_reading_poll_policy_.get_interval(
-                TestableHubComponent::device_reading_key(DEVICE_ID, DeviceReading::OCCUPANCY)),
+                DeviceReadingPoller::reading_key(DEVICE_ID, DeviceReading::OCCUPANCY)),
             0u);
 }
 
@@ -189,7 +189,7 @@ TEST(HubDeviceReading, AMovingDeviceIsNotReadAndAsksAgainSoon) {
   rig.device().is_stopped = false;
   rig.device().execution_state = ExecutionState::EXECUTING;
 
-  EXPECT_FALSE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
+  EXPECT_FALSE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
 
   EXPECT_FALSE(rig.comp.transfer_reader_.transfer_open_to(DEVICE_ID));
   EXPECT_LE(rig.comp.device_reading_poll_policy_.get_next_poll(rig.key()) - esphome::millis(),
@@ -226,7 +226,7 @@ size_t sends_of_one_read() {
   HubRig rig;
   rig.schedule();
   hold_device(rig);
-  rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL);
+  rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL);
   return run_reader_on_a_silent_device(rig);
 }
 
@@ -242,7 +242,7 @@ TEST(HubDeviceReading, AReadThatWaitsForAQuietDeviceIsNotQueuedAgainWhenTheInter
   rig.comp.loop();
   ASSERT_EQ(rig.comp.op_queue_.size(), 1u);
   rig.comp.process_pending_operation_();  // the read waits for the device to go quiet
-  ASSERT_FALSE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "in flight";
+  ASSERT_FALSE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "in flight";
 
   // The interval fires twice more while it waits.
   for (int i = 0; i < 2; ++i) {
@@ -260,12 +260,12 @@ TEST(HubDeviceReading, TheNextReadIsQueuedAfterTheFirstEnded) {
   HubRig rig;
   rig.schedule();
   hold_device(rig);
-  EXPECT_TRUE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
-  EXPECT_FALSE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "still in flight";
+  EXPECT_TRUE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
+  EXPECT_FALSE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "still in flight";
 
   rig.answer(TransferOutcome::READ, COUNTER_3262);
 
-  EXPECT_TRUE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
+  EXPECT_TRUE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
 }
 
 TEST(HubDeviceReading, EveryEndingOfAReadClearsItsInFlightNote) {
@@ -277,11 +277,11 @@ TEST(HubDeviceReading, EveryEndingOfAReadClearsItsInFlightNote) {
     HubRig rig;
     rig.schedule();
     hold_device(rig);
-    ASSERT_TRUE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
+    ASSERT_TRUE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
 
     rig.answer(outcome, COUNTER_3262);
 
-    EXPECT_TRUE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "asked again";
+    EXPECT_TRUE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "asked again";
   }
 }
 
@@ -291,13 +291,13 @@ TEST(HubDeviceReading, AReadTheDeviceReportsAbsentOrTheReaderRefusesIsNoLongerIn
     HubRig rig;
     rig.schedule();
     hold_device(rig);
-    ASSERT_TRUE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
+    ASSERT_TRUE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
     rig.answer(outcome);
-    ASSERT_FALSE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "absent";
+    ASSERT_FALSE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "absent";
 
     // A stored value ends absent (DeviceReadingValues::store()); the read that marked it must not be left in flight.
     rig.device().reading_values.store(reading_slot(DeviceReading::ENERGY_TOTAL), 1.0F);
-    EXPECT_TRUE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "not in flight";
+    EXPECT_TRUE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "not in flight";
   }
 }
 
@@ -305,7 +305,7 @@ TEST(HubDeviceReading, AReadTheReaderRefusesInsideTheCallIsEndedAtOnce) {
   HubRig rig;
   rig.schedule();
   rig.comp.transfer_reader_.set_recipes({});  // the reading's recipe row is gone, so the reader refuses at once
-  EXPECT_TRUE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
+  EXPECT_TRUE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
   EXPECT_TRUE(rig.device().reading_values.absent(reading_slot(DeviceReading::ENERGY_TOTAL)))
       << "the refusal was applied inside the call";
 }
@@ -341,7 +341,7 @@ TEST(HubDeviceReading, ADeviceWithTheOverridesCapabilityIsReadThroughTheOverride
   const ScopedReadingTable rows{ROWS};
   rig.comp.transfer_reader_.set_recipes(TWO_RECIPES);
   rig.schedule();
-  EXPECT_TRUE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
+  EXPECT_TRUE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
   EXPECT_FALSE(rig.device().reading_values.absent(reading_slot(DeviceReading::ENERGY_TOTAL)))
       << "recipe 0 allows the offset, so the reader queued the read";
 }
@@ -352,7 +352,7 @@ TEST(HubDeviceReading, ADeviceWithoutTheOverridesCapabilityIsReadThroughTheRowsR
   const ScopedReadingTable rows{ROWS};
   rig.comp.transfer_reader_.set_recipes(TWO_RECIPES);
   rig.schedule();
-  EXPECT_TRUE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
+  EXPECT_TRUE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL));
   EXPECT_TRUE(rig.device().reading_values.absent(reading_slot(DeviceReading::ENERGY_TOTAL)))
       << "recipe 1 refuses the offset inside the call";
 }
@@ -365,8 +365,8 @@ TEST(HubDeviceReading, AReadTheFullQueueAbandonsIsNoLongerInFlight) {
   for (size_t i = 0; i <= TransferReader::QUEUE_MAX + 1; ++i)
     rig.comp.transfer_reader_.read(DEVICE_ID, 0, 0x0010, [](TransferOutcome, const std::vector<uint8_t> &) {});
 
-  EXPECT_TRUE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "the call went through";
-  EXPECT_TRUE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL))
+  EXPECT_TRUE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "the call went through";
+  EXPECT_TRUE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL))
       << "the reader ended it ABANDONED inside the call, which cleared the note";
 }
 
@@ -441,7 +441,7 @@ TEST(HubDeviceReading, AnEmptyOrDeclinedOpenIsAMissThatKeepsTheValueAndIsReadAtT
     EXPECT_EQ(rig.counter(), kept) << "the last value stays";
     EXPECT_GT(rig.comp.device_reading_poll_policy_.get_interval(rig.key()), 0u) << "still on the schedule";
     EXPECT_GE(rig.comp.device_reading_poll_policy_.get_failures(rig.key()), 1u);
-    EXPECT_TRUE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "read again";
+    EXPECT_TRUE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "read again";
   }
 }
 
@@ -457,7 +457,7 @@ TEST(HubDeviceReading, ANoSuchObjectOrAHubSideRefusalMarksTheReadingAbsentAndItI
     EXPECT_TRUE(rig.device().reading_values.absent(reading_slot(DeviceReading::ENERGY_TOTAL)));
     EXPECT_FALSE(rig.counter().has_value());
     EXPECT_EQ(rig.comp.device_reading_poll_policy_.get_interval(rig.key()), 0u) << "off the schedule";
-    EXPECT_FALSE(rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "and never started";
+    EXPECT_FALSE(rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL)) << "and never started";
     esphome::test_clock::advance_ms(2 * HOUR_MS);
     rig.comp.loop();
     EXPECT_TRUE(rig.comp.op_queue_.empty());
@@ -483,7 +483,7 @@ bool read_back_twice(HubRig &rig) {
 }
 
 /// True while a read of the rig's reading is queued: a new request is then refused.
-bool read_queued(HubRig &rig) { return !rig.comp.request_device_reading_(DEVICE_ID, DeviceReading::ENERGY_TOTAL); }
+bool read_queued(HubRig &rig) { return !rig.comp.readings_.read(DEVICE_ID, DeviceReading::ENERGY_TOTAL); }
 
 }  // namespace
 
@@ -566,8 +566,7 @@ TEST(HubDeviceReading, ABoilerModeTheHubDoesNotWriteIsLoggedRawOnceWhenItIsRead)
   cfg.subtype = 2;
   comp.add_device(DEVICE_ID, cfg);
   const auto read_mode = [&comp](uint8_t mode) {
-    comp.apply_device_reading_answer_(DEVICE_ID, DeviceReading::BOILER_HEATING_MODE, TransferOutcome::READ,
-                                      {0x80, mode});
+    comp.readings_.apply_answer(DEVICE_ID, DeviceReading::BOILER_HEATING_MODE, TransferOutcome::READ, {0x80, mode});
   };
   const auto raw_lines = [](const test::LogCapture &log) {
     return std::ranges::count_if(log.lines(), [](const test::LogCapture::Line &line) {
@@ -599,8 +598,8 @@ TEST(HubDeviceReading, ABoilerHeatingTargetShowsNoValueAtOnceWhenItsHeatingStops
   cfg.subtype = 2;
   comp.add_device(DEVICE_ID, cfg);
   const auto read_target = [&comp](uint8_t tenths) {
-    comp.apply_device_reading_answer_(DEVICE_ID, DeviceReading::ATLANTIC_HEATING_TARGET, TransferOutcome::READ,
-                                      {0x80, 0x00, tenths});
+    comp.readings_.apply_answer(DEVICE_ID, DeviceReading::ATLANTIC_HEATING_TARGET, TransferOutcome::READ,
+                                {0x80, 0x00, tenths});
   };
   const auto target = [&comp] {
     return reading_value(*comp.get_device(DEVICE_ID), DeviceReading::ATLANTIC_HEATING_TARGET);
@@ -620,7 +619,7 @@ TEST(HubDeviceReading, ABoilerHeatingTargetShowsNoValueAtOnceWhenItsHeatingStops
   ASSERT_TRUE(target().has_value());
   EXPECT_TRUE(std::isnan(*target())) << "no target at once, not after three misses";
   EXPECT_EQ(comp.device_reading_poll_policy_.get_failures(
-                TestableHubComponent::device_reading_key(DEVICE_ID, DeviceReading::ATLANTIC_HEATING_TARGET)),
+                DeviceReadingPoller::reading_key(DEVICE_ID, DeviceReading::ATLANTIC_HEATING_TARGET)),
             0u);
   EXPECT_EQ(changes(log), 1) << "the second answer of none is no change";
   esphome::test_scheduler::clear();

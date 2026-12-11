@@ -569,15 +569,7 @@ HeaterControllerHub IOHomeControlComponent::make_heater_controller_hub_() {
     return this->transfer_reader_.device_in_use(device_id);
   };
   hub.read_data_object = [this](const std::string &device_id, DeviceReading reading, bool twice) {
-    const std::string key = device_reading_key(device_id, reading);
-    // A reading that the device has no schedule for has no entity to show it, so a read of it would only hold the
-    // device's transport.
-    if (std::ranges::find(this->device_reading_polls_, key, &DeviceReadingPoll::key) ==
-        this->device_reading_polls_.end())
-      return false;
-    if (twice)
-      this->read_back_twice_keys_.insert(key);
-    return this->request_device_reading_(device_id, reading);
+    return this->readings_.read_data_object(device_id, reading, twice);
   };
   return hub;
 }
@@ -601,6 +593,21 @@ ActuatorControllerHub IOHomeControlComponent::make_actuator_controller_hub_() {
   };
   hub.automatic_move_answered = [this](const std::string &device_id, const CommandAnswer &answer) {
     this->note_automatic_move_answer_(device_id, answer);
+  };
+  return hub;
+}
+
+DeviceReadingPollerHub IOHomeControlComponent::make_device_reading_poller_hub_() {
+  DeviceReadingPollerHub hub;
+  // A reading keeps the shared exchange bookkeeping but schedules no poll backoff and no warning for silence: a miss is
+  // counted by the reading's own schedule (retry_after_fail_ms = 0).
+  hub.exchange = [this](const std::string &device_id, const IoFrame &request, IoFrame &response, uint8_t max_tries) {
+    return this->exchange_and_record_(device_id, request, response, {false, 0, max_tries});
+  };
+  hub.queue_status_request = [this](const std::string &device_id) { this->queue_request_device_status(device_id); };
+  hub.queue_transfer_read = [this](const std::string &device_id, size_t recipe_index, uint16_t offset,
+                                   TransferReadDone done) {
+    this->transfer_reader_.read(device_id, recipe_index, offset, std::move(done));
   };
   return hub;
 }
@@ -721,35 +728,6 @@ void IOHomeControlComponent::set_periodic_poll_interval_(PeriodicPoll poll, cons
 
 void IOHomeControlComponent::set_device_status_refresh_interval(const std::string &device_id, uint32_t interval_ms) {
   this->set_periodic_poll_interval_(PeriodicPoll::STATUS_REFRESH, device_id, interval_ms);
-}
-
-std::string IOHomeControlComponent::device_reading_key(const std::string &device_id, DeviceReading reading) {
-  return device_id + "/" + std::to_string(static_cast<unsigned>(reading));
-}
-
-void IOHomeControlComponent::set_device_reading_poll_interval(const std::string &device_id, DeviceReading reading,
-                                                              uint32_t interval_ms) {
-  const IoDevice *dev = this->get_device(device_id);
-  const DeviceReadingRow *row = find_device_reading(reading);
-  if (dev == nullptr || row == nullptr || !reading_is_scheduled(*row))
-    return;
-  const bool data_object = std::holds_alternative<DataObjectSource>(row->source);
-  if (!device_can_have_reading(*dev, *row)) {
-    ESP_LOGW(TAG, "Device %s lacks the capability of the %s reading, which is not read", device_id.c_str(), row->name);
-    return;
-  }
-  const std::string key = device_reading_key(device_id, reading);
-  const bool known = std::ranges::any_of(this->device_reading_polls_,
-                                         [&key](const DeviceReadingPoll &poll) { return poll.key == key; });
-  if (!known && interval_ms != 0)
-    this->device_reading_polls_.push_back({key, device_id, reading});
-  // A data-object read holds the device for seconds: its first read waits for the boot burst to pass, then follows the
-  // interval (never below the minimum). A one-frame read starts at the random delay every scheduled poll starts at.
-  const uint32_t interval =
-      data_object && interval_ms != 0 ? std::max(interval_ms, DEVICE_READING_MIN_INTERVAL_MS) : interval_ms;
-  this->device_reading_poll_policy_.set_interval(key, interval, millis(), poll_jitter_random());
-  if (data_object)
-    this->device_reading_poll_policy_.set_first_poll(key, DEVICE_READING_FIRST_READ_DELAY_MS, millis());
 }
 
 void IOHomeControlComponent::note_status_reported_(const std::string &device_id) {

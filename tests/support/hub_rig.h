@@ -34,10 +34,8 @@ class TestableHub : public IOHomeControlComponent {
   void lift_setup_failure() { this->failed_ = false; }
 
   using IOHomeControlComponent::RequestOptions;
-  using IOHomeControlComponent::RequestResult;
   using IOHomeControlComponent::act_on_foreign_frame_;
   using IOHomeControlComponent::actuators_;
-  using IOHomeControlComponent::apply_device_reading_answer_;
   using IOHomeControlComponent::authenticate_request_;
   using IOHomeControlComponent::automation_lock_read_policy_;
   using IOHomeControlComponent::automation_lock_reads_ended_;
@@ -47,7 +45,6 @@ class TestableHub : public IOHomeControlComponent {
   using IOHomeControlComponent::convert_legacy_preamble_bytes_;
   using IOHomeControlComponent::cover_operation_report_callbacks_;
   using IOHomeControlComponent::defer_background_poll_;
-  using IOHomeControlComponent::device_reading_key;
   using IOHomeControlComponent::device_reading_poll_policy_;
   using IOHomeControlComponent::discover_and_pair_;
   using IOHomeControlComponent::exchange_and_record_;
@@ -85,9 +82,9 @@ class TestableHub : public IOHomeControlComponent {
   using IOHomeControlComponent::radio_failure_reason_;
   using IOHomeControlComponent::radio_state_dirty_;
   using IOHomeControlComponent::read_priority_lock_;
+  using IOHomeControlComponent::readings_;
   using IOHomeControlComponent::register_management_actions_;
   using IOHomeControlComponent::registry_;
-  using IOHomeControlComponent::request_device_reading_;
   using IOHomeControlComponent::request_device_status_;
   using IOHomeControlComponent::resolve_1w_target_devices_;
   using IOHomeControlComponent::schedule_status_poll_;

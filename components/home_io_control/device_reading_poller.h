@@ -1,0 +1,181 @@
+#pragma once
+
+/// @file device_reading_poller.h
+/// @brief The scheduled readings of a device (rain, sun level, battery, the data objects of an appliance) and the
+/// schedule entries they run on.
+/// @ingroup hioc_hub
+///
+/// DeviceReadingPoller owns what the hub does when a reading comes due: it reads one reading of the reading table
+/// (proto_device_readings.h) by its source, folds the answer into the device record and keeps the schedule entries of
+/// the readings (ADR 0157). An event or limitation reading is one exchange whose answer is applied at once; a
+/// data-object reading is handed to the transfer reader and its answer arrives later, through apply_answer(). A
+/// reading's value is a number, or empty for "no usable reading"; a miss keeps the last value until the poll policy
+/// counts the reading unusable.
+///
+/// The hub keeps the due-poll loop and the queue entry of a due reading; the poller reaches the exchange bookkeeping,
+/// the transfer reader and the status read queue through DeviceReadingPollerHub, three injected calls, and includes no
+/// hub header. The schedule itself is the PeriodicPollPolicy the hub hands in.
+
+#include "device_registry.h"
+#include "hub_exchange.h"
+#include "periodic_poll_policy.h"
+#include "proto_device_readings.h"
+#include "proto_frame.h"
+#include "radio_interface.h"
+#include "transfer_reader.h"
+
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace esphome {
+namespace home_io_control {
+
+/// @brief The hub capabilities a DeviceReadingPoller needs, injected by the hub in its initializer list.
+struct DeviceReadingPollerHub {
+  /// Runs one authenticated request on the command channel with the hub's exchange bookkeeping, but schedules no
+  /// status-poll backoff and logs no warning for silence: the poller counts a miss on the reading's own schedule.
+  /// @p max_tries is the attempt cap. Returns how the exchange ended; @p response is valid for REPLY and ERROR_REPLY.
+  std::function<RequestResult(const std::string &device_id, const IoFrame &request, IoFrame &response,
+                              uint8_t max_tries)>
+      exchange;
+  /// Queues a status read of the device (a changed limit may have moved it without a word to the hub).
+  std::function<void(const std::string &device_id)> queue_status_request;
+  /// Starts a queued transfer read of one data object; @p done runs when the read ends, possibly inside this call.
+  std::function<void(const std::string &device_id, size_t recipe_index, uint16_t offset, TransferReadDone done)>
+      queue_transfer_read;
+};
+
+/// @brief One scheduled reading: the key it has in the reading poll policy and what it names.
+struct DeviceReadingPoll {
+  std::string key;        ///< DeviceReadingPoller::reading_key() of the device and reading.
+  std::string device_id;  ///< The device the reading belongs to.
+  DeviceReading reading;  ///< Which reading.
+  bool in_flight{false};  ///< A data-object read of it is queued or running in the transfer reader (ADR 0108).
+};
+
+/// @brief Reads the scheduled readings of the devices and folds their answers into the device records.
+///
+/// Non-copyable: it holds references into hub members.
+/// @ingroup hioc_hub
+class DeviceReadingPoller {
+ public:
+  /// @param node_id      Controller 3-byte node ID, owned by the hub.
+  /// @param initialized  Pointer to the hub's initialized flag.
+  /// @param radio        Pointer to the hub's radio pointer (read per call, so a later assignment is seen); link
+  ///                     health and the capture log.
+  /// @param registry     Device registry for device lookups, readings and entity notification.
+  /// @param policy       The schedule of the readings, by reading_key(); a data-object reading and a one-frame
+  ///                     reading differ only in the first poll's delay.
+  /// @param hub          The injected hub calls.
+  DeviceReadingPoller(const uint8_t *node_id, const bool *initialized, RadioDriver *const *radio,
+                      DeviceRegistry &registry, PeriodicPollPolicy &policy, DeviceReadingPollerHub hub);
+
+  DeviceReadingPoller(const DeviceReadingPoller &) = delete;
+  DeviceReadingPoller &operator=(const DeviceReadingPoller &) = delete;
+
+  // === Reading ===
+
+  /// Read one reading that is a scheduled read: defer while the device moves, then ask for it by its source.
+  ///
+  /// A data-object reading queues a transfer read of its recipe; the answer arrives later, from the loop, and is
+  /// folded in by apply_answer(). An event or limitation reading is one exchange (the event subscription, the
+  /// limitation read) whose answer is the reading, accepted only inside it (ADR 0022, ADR 0064), so it never reaches
+  /// the position decode and cannot move a device's position or target; a moving device is not asked and the poll is
+  /// deferred instead.
+  /// @param device_id Target device ID.
+  /// @param reading A reading with a DataObjectSource, EventSource or LimitationSource.
+  /// A data-object reading whose last read is still queued or running is not queued again (ADR 0108).
+  /// @return true if a data-object read was queued or an answer of the captured shape arrived and was applied.
+  bool read(const std::string &device_id, DeviceReading reading);
+
+  /// Fold the end of a data-object read into the device record: a value is stored through the same rules as every
+  /// scheduled reading; a failed read, an empty open or an open the device declines with a status other than "no such
+  /// object" (busy, another transfer open) counts as a miss and keeps the last value; an error reply to the open, the
+  /// status "no such object" (3) or a read the hub itself refuses marks the reading absent until the next boot (one
+  /// warning); a read another controller cut off is asked again soon without counting (ADR 0102).
+  /// @param device_id Target device ID.
+  /// @param reading The reading that was read.
+  /// @param outcome How the transfer read ended.
+  /// @param data The bytes the read returned.
+  void apply_answer(const std::string &device_id, DeviceReading reading, TransferOutcome outcome,
+                    const std::vector<uint8_t> &data);
+
+  /// Read a data-object reading on behalf of a heater that has just written it, outside its schedule's turn.
+  /// Refused for a reading the device has no schedule entry for: it has no entity to show it, and the read would only
+  /// hold the device's transport.
+  /// @param device_id Target device ID.
+  /// @param reading The data-object reading.
+  /// @param twice True when the device is known to answer the first read with the value it held before the write
+  ///        (TransferWriteEntry::read_back_twice): the first answer is then not applied and the reading is read once
+  ///        more.
+  /// @return true if the read was queued.
+  bool read_data_object(const std::string &device_id, DeviceReading reading, bool twice);
+
+  // === The schedule ===
+
+  /// Opt a registered device into the scheduled read of one reading. A data-object reading is first read
+  /// DEVICE_READING_FIRST_READ_DELAY_MS after the call, then every interval (raised to
+  /// DEVICE_READING_MIN_INTERVAL_MS); an event or limitation reading starts at a random delay of
+  /// periodic_poll_first_delay_ms() and repeats every interval as given (the YAML validates its floor).
+  /// @param device_id Target device ID.
+  /// @param reading A reading with a DataObjectSource, EventSource or LimitationSource; any other is ignored, and so
+  ///        is a reading whose capability the device lacks.
+  /// @param interval_ms Read interval in milliseconds; zero removes the reading from the schedule.
+  void set_poll_interval(const std::string &device_id, DeviceReading reading, uint32_t interval_ms);
+
+  /// The schedule entry of a reading, by the key its schedule uses.
+  /// @param key A reading_key().
+  /// @return The entry, or nullptr when no reading has that key.
+  [[nodiscard]] const DeviceReadingPoll *find_poll(const std::string &key) const;
+
+  /// @return true when the reading has a schedule entry.
+  [[nodiscard]] bool has_poll(const std::string &device_id, DeviceReading reading) const;
+
+  /// The key under which the reading schedule holds a device's reading.
+  [[nodiscard]] static std::string reading_key(const std::string &device_id, DeviceReading reading);
+
+ private:
+  /// The exchange of an event or limitation reading: send the source kind's request, decode the answer, fold the
+  /// result into the device record. The device is registered, stopped and has the reading.
+  /// @param device_id Target device ID.
+  /// @param row The reading's row, whose source is an EventSource or a LimitationSource.
+  /// @return true if an answer of the captured shape arrived and was applied.
+  bool read_frame_(const std::string &device_id, const DeviceReadingRow &row);
+
+  /// A scheduled event or limitation reading the device refused with "command unknown" (ADR 0146): warn once, mark
+  /// the reading absent (which drops the stored value), take it off the schedule until the next boot and tell
+  /// subscribers, the way a data object the device does not have ends its poll. Counts no miss.
+  /// @param device_id Target device ID.
+  /// @param row The refused reading's row.
+  /// @param yaml_key The YAML key that declares the reading's poll, named in the warning.
+  void stop_refused_(const std::string &device_id, const DeviceReadingRow &row, const std::string &yaml_key);
+
+  /// Fold one scheduled read's outcome into the device record: a value replaces the stored one and clears the miss
+  /// count; a miss keeps the last value until PERIODIC_POLL_FAILURES_BEFORE_UNKNOWN, after which a reading with
+  /// ReadingStale::DROP loses it. Logs a change at INFO and tells subscribers in every case.
+  /// @param device_id Target device ID.
+  /// @param reading Which reading.
+  /// @param value The decoded value of an answered read, empty for a miss.
+  /// @param detail_text Extra text for the state-change log line, empty for a miss.
+  /// @param unanswered True when the device sent nothing back at all, so the miss is retried once
+  ///        after PERIODIC_POLL_MISS_RETRY_MS before it counts.
+  void apply_periodic_(const std::string &device_id, DeviceReading reading, const std::optional<float> &value,
+                       const std::string &detail_text, bool unanswered);
+
+  const uint8_t *node_id_;                ///< Controller node ID, owned by the hub.
+  const bool *initialized_;               ///< The hub's initialized flag.
+  RadioDriver *const *radio_;             ///< The hub's radio pointer, for link-health stamps and the capture log.
+  DeviceRegistry &registry_;              ///< Device records, readings and entity notification.
+  PeriodicPollPolicy &policy_;            ///< The schedule of the readings, by reading_key().
+  DeviceReadingPollerHub hub_;            ///< The injected hub calls.
+  std::vector<DeviceReadingPoll> polls_;  ///< Every reading with a schedule entry.
+  /// Keys of the entries written with TransferWriteEntry::read_back_twice that no read has reached since.
+  std::set<std::string> read_back_twice_keys_;
+};
+
+}  // namespace home_io_control
+}  // namespace esphome

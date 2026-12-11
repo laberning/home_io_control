@@ -294,6 +294,18 @@ struct ListenSpec {
   ListenStats *stats{nullptr};
 };
 
+/// @brief How one recorded request/response exchange of the hub ended (IOHomeControlComponent::exchange_and_record_()).
+///
+/// The hub's bookkeeping has been done when a caller sees it; what a reply means is the caller's to read.
+enum class RequestResult : uint8_t {
+  FAILED,               ///< No usable reply: silence.
+  ACCEPTED_NO_PAYLOAD,  ///< The device accepted a request that needs a payload (not a CMD_EXECUTE) but sent none;
+                        ///< bookkept as a failure exactly like FAILED, kept apart only so a caller can say so.
+  UNCONFIRMED,          ///< A CMD_EXECUTE the device accepted but never closed; counted as success, no reply frame.
+  ERROR_REPLY,          ///< The device refused with CMD_ERROR_RESP; the hub has recorded it.
+  REPLY,                ///< The device answered; the caller interprets the reply frame.
+};
+
 /// @brief The listen settings every wait for a broadcast's replies shares: a rotating policy with the
 /// preamble/sync guard, so a frame arriving while the radio retunes is not cut off.
 ///

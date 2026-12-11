@@ -54,6 +54,7 @@
 #include "management_actions.h"
 #include "native_api_link.h"
 #include "actuator_controller.h"
+#include "device_reading_poller.h"
 #include "heater_controller.h"
 #include "transfer_reader.h"
 #include "hub_ports.h"
@@ -143,6 +144,8 @@ class IOHomeControlComponent : public Component,
         heater_controller_(node_id_, &initialized_, &radio_, registry_, poll_policy_, exchange_engine_,
                            this->make_heater_controller_hub_()),
         actuators_(node_id_, &initialized_, registry_, poll_policy_, tuning_, this->make_actuator_controller_hub_()),
+        readings_(node_id_, &initialized_, &radio_, registry_, device_reading_poll_policy_,
+                  this->make_device_reading_poller_hub_()),
         transfer_reader_(node_id_, TRANSFER_RECIPES, this->make_transfer_reader_hub_()),
         // Capturing `this` is safe here: the callback is only ever invoked from send_burst(),
         // long after construction. It injects the *ability* to transmit rather than a reference
@@ -664,7 +667,7 @@ class IOHomeControlComponent : public Component,
   /// @brief The periodic polls, each with its own opt-in schedule (PeriodicPollPolicy).
   ///
   /// STATUS_REFRESH reads nothing of its own and queues an ordinary status request; DEVICE_READING reads one
-  /// reading of the reading table (a data object, an event or a limitation: see request_device_reading_()), one
+  /// reading of the reading table (a data object, an event or a limitation: see DeviceReadingPoller::read()), one
   /// schedule per device and reading; AUTOMATION_LOCK_READ asks a cover whether automations are locked (ADR 0156).
   enum class PeriodicPoll : uint8_t {
     STATUS_REFRESH,  ///< A status read for a device that reported nothing for a whole interval.
@@ -692,7 +695,9 @@ class IOHomeControlComponent : public Component,
   ///        is a reading whose capability the device lacks.
   /// @param interval_ms Read interval in milliseconds; zero removes the reading from the schedule.
   void set_device_reading_poll_interval(const std::string &device_id, DeviceReading reading,
-                                        uint32_t interval_ms) override;
+                                        uint32_t interval_ms) override {
+    this->readings_.set_poll_interval(device_id, reading, interval_ms);
+  }
 
   // --- Heating and hot water: one-line forwarders to HeaterController (ADR 0083) ---
   // The contracts are documented on the HeaterController methods.
@@ -916,18 +921,6 @@ class IOHomeControlComponent : public Component,
   /// @param device_id Target device ID.
   /// @return true if status frame was received and processed.
   bool request_device_status_(const std::string &device_id);
-  /// Read one reading that is a scheduled read: defer while the device moves, then ask for it by its source.
-  ///
-  /// A data-object reading queues a transfer read of its recipe; the answer arrives later, from the loop, and is
-  /// folded in by apply_device_reading_answer_(). An event or limitation reading is one exchange (the event
-  /// subscription, the limitation read) whose answer is the reading, accepted only inside it (ADR 0022, ADR 0064), so
-  /// it never reaches the position decode and cannot move a device's position or target; a moving device is not
-  /// asked and the poll is deferred instead.
-  /// @param device_id Target device ID.
-  /// @param reading A reading with a DataObjectSource, EventSource or LimitationSource.
-  /// A data-object reading whose last read is still queued or running is not queued again (ADR 0108).
-  /// @return true if a data-object read was queued or an answer of the captured shape arrived and was applied.
-  bool request_device_reading_(const std::string &device_id, DeviceReading reading);
   /// Discover and pair a device that is in pairing mode.
   /// @return true if pairing completed successfully; false otherwise.
   bool discover_and_pair_();
@@ -1257,49 +1250,6 @@ class IOHomeControlComponent : public Component,
   /// @param interval_ms Poll interval in milliseconds; zero removes the device from the schedule.
   void set_periodic_poll_interval_(PeriodicPoll poll, const std::string &device_id, uint32_t interval_ms);
 
-  /// The exchange of an event or limitation reading: send the source kind's request, decode the answer, fold the
-  /// result into the device record. The device is registered, stopped and has the reading.
-  /// @param device_id Target device ID.
-  /// @param row The reading's row, whose source is an EventSource or a LimitationSource.
-  /// @return true if an answer of the captured shape arrived and was applied.
-  bool request_frame_reading_(const std::string &device_id, const DeviceReadingRow &row);
-
-  /// A scheduled event or limitation reading the device refused with "command unknown" (ADR 0146): warn once, mark
-  /// the reading absent (which drops the stored value), take it off the schedule until the next boot and tell
-  /// subscribers, the way a data object the device does not have ends its poll. Counts no miss.
-  /// @param device_id Target device ID.
-  /// @param row The refused reading's row.
-  /// @param yaml_key The YAML key that declares the reading's poll, named in the warning.
-  void stop_refused_reading_(const std::string &device_id, const DeviceReadingRow &row, const std::string &yaml_key);
-
-  /// Fold one scheduled read's outcome into the device record: a value replaces the stored one and clears the miss
-  /// count; a miss keeps the last value until PERIODIC_POLL_FAILURES_BEFORE_UNKNOWN, after which a reading with
-  /// ReadingStale::DROP loses it. Logs a change at INFO and tells subscribers in every case.
-  /// @param device_id Target device ID.
-  /// @param reading Which reading.
-  /// @param value The decoded value of an answered read, empty for a miss.
-  /// @param detail_text Extra text for the state-change log line, empty for a miss.
-  /// @param unanswered True when the device sent nothing back at all, so the miss is retried once
-  ///        after PERIODIC_POLL_MISS_RETRY_MS before it counts.
-  void apply_periodic_reading_(const std::string &device_id, DeviceReading reading, const std::optional<float> &value,
-                               const std::string &detail_text, bool unanswered);
-
-  /// Fold the end of a data-object read into the device record: a value is stored through
-  /// apply_periodic_reading_(); a failed read, an empty open or an open the device declines with a status other than
-  /// "no such object" (busy, another transfer open) counts as a miss and keeps the last value; an error reply to the
-  /// open, the status "no such object" (3) or a read the hub itself refuses marks the reading absent until the next
-  /// boot (one warning); a read another controller cut off is asked again soon without
-  /// counting (ADR 0102).
-  /// @param device_id Target device ID.
-  /// @param reading The reading that was read.
-  /// @param outcome How the transfer read ended.
-  /// @param data The bytes the read returned.
-  void apply_device_reading_answer_(const std::string &device_id, DeviceReading reading, TransferOutcome outcome,
-                                    const std::vector<uint8_t> &data);
-
-  /// The key under which the DEVICE_READING schedule holds a device's reading.
-  [[nodiscard]] static std::string device_reading_key(const std::string &device_id, DeviceReading reading);
-
   /// Queue the priority-level read of a cover that comes due on the AUTOMATION_LOCK_READ schedule; executed in loop()
   /// as a background operation. Does nothing for a device the hub no longer knows.
   /// @param device_id Cover whose lock is read.
@@ -1349,16 +1299,6 @@ class IOHomeControlComponent : public Component,
   /// once more one catch-up delay later (StatusPollPolicy::take_due_catchup_retries(), ADR 0095); a
   /// second silence ends it.
   void queue_due_catchup_reads_();
-
-  /// @brief What exchange_and_record_() found.
-  enum class RequestResult : uint8_t {
-    FAILED,               ///< No usable reply: silence.
-    ACCEPTED_NO_PAYLOAD,  ///< The device accepted a request that needs a payload (not a CMD_EXECUTE) but sent none;
-                          ///< bookkept as a failure exactly like FAILED, kept apart only so a caller can say so.
-    UNCONFIRMED,          ///< A CMD_EXECUTE the device accepted but never closed; counted as success, no reply frame.
-    ERROR_REPLY,          ///< The device refused with CMD_ERROR_RESP; handle_error_response_() has recorded it.
-    REPLY,                ///< The device answered; the caller interprets the reply frame.
-  };
 
   /// @brief Per-request knobs of exchange_and_record_().
   struct RequestOptions {
@@ -1488,6 +1428,13 @@ class IOHomeControlComponent : public Component,
   /// every lambda only captures `this`.
   /// @return The injected calls.
   ActuatorControllerHub make_actuator_controller_hub_();
+  /// @brief Build the calls the device reading poller reaches the hub through (ADR 0157).
+  ///
+  /// Lives on the hub for the same reasons as make_heater_controller_hub_(): the calls need the exchange bookkeeping,
+  /// the status read queue and the transfer reader, which are not public. Called from the initializer list, so every
+  /// lambda only captures `this`.
+  /// @return The injected calls.
+  DeviceReadingPollerHub make_device_reading_poller_hub_();
   /// @brief Build the calls the management actions reach the hub through (ADR 0143).
   ///
   /// Lives on the hub for the same reasons as make_heater_controller_hub_(): the calls need the direct operations
@@ -1693,8 +1640,9 @@ class IOHomeControlComponent : public Component,
   bool diagnostic_probes_enabled_{false};
   decisions::HeardSourceLog heard_sources_;  ///< Which overheard request sources log_heard_controller_() names.
   StatusPollPolicy poll_policy_;
-  PeriodicPollPolicy status_refresh_policy_;        ///< Schedule of the opt-in status refresh at rest.
-  PeriodicPollPolicy device_reading_poll_policy_;   ///< Schedule of the scheduled readings, by device_reading_key().
+  PeriodicPollPolicy status_refresh_policy_;  ///< Schedule of the opt-in status refresh at rest.
+  /// Schedule of the scheduled readings, by DeviceReadingPoller::reading_key().
+  PeriodicPollPolicy device_reading_poll_policy_;
   PeriodicPollPolicy automation_lock_read_policy_;  ///< Schedule of the priority-level reads, by device id.
   /// Covers whose lock reads ended in this boot (not supported, silent, or contradicted by a refused move).
   std::set<std::string> automation_lock_reads_ended_;
@@ -1703,16 +1651,6 @@ class IOHomeControlComponent : public Component,
   /// Covers whose latest observation of the lock is a read that said free, until the next automatic move or a change
   /// of the lock: a refusal for priority right after it contradicts the read.
   std::set<std::string> automation_lock_read_said_free_;
-  /// One scheduled reading: the key it has in device_reading_poll_policy_ and what it names.
-  struct DeviceReadingPoll {
-    std::string key;
-    std::string device_id;
-    DeviceReading reading;
-    bool in_flight{false};  ///< A data-object read of it is queued or running in the transfer reader (ADR 0108).
-  };
-  std::vector<DeviceReadingPoll> device_reading_polls_;  ///< Every reading with a schedule entry.
-  /// Keys of the entries written with TransferWriteEntry::read_back_twice that no read has reached since.
-  std::set<std::string> read_back_twice_keys_;
   OperationQueue op_queue_;
   /// Per-attempt pairing telemetry. PairingEngine records into it and, during an attempt, attaches it
   /// to ExchangeEngine as its TransmitObserver.
@@ -1742,6 +1680,10 @@ class IOHomeControlComponent : public Component,
   /// (ADR 0157). Declared after registry_, poll_policy_, initialized_, node_id_ and tuning_, which it references, so
   /// member-init order matches the initializer list.
   ActuatorController actuators_;
+  /// Owns the scheduled readings of the devices and the schedule entries they run on (ADR 0157). Declared after
+  /// registry_, radio_, initialized_, node_id_ and device_reading_poll_policy_, which it references, so member-init
+  /// order matches the initializer list.
+  DeviceReadingPoller readings_;
   /// The local time of the `time:` entry `time_id:` names; empty without one (set_time_source()). Read through
   /// HeaterControllerHub::wall_clock, only for a heater that asked for its clock.
   std::function<std::optional<HeaterClock>()> time_source_;

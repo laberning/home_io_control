@@ -32,7 +32,7 @@ class ExposingHub : public IOHomeControlComponent {
   using IOHomeControlComponent::pair_declared_device_;
   using IOHomeControlComponent::pull_key_from_;
   using IOHomeControlComponent::read_priority_lock_;
-  using IOHomeControlComponent::request_device_reading_;
+  using IOHomeControlComponent::readings_;
   using IOHomeControlComponent::request_device_status_;
 };
 
@@ -54,7 +54,7 @@ HUB_CALL_CONCEPT(CanSetFanPosition, h.actuators_.set_fan_position(id, u8));
 HUB_CALL_CONCEPT(CanSetSwitchState, h.actuators_.set_switch_state(id, flag));
 HUB_CALL_CONCEPT(CanSetLockState, h.actuators_.set_lock_state(id, flag));
 HUB_CALL_CONCEPT(CanRequestDeviceStatus, h.request_device_status_(id));
-HUB_CALL_CONCEPT(CanRequestDeviceReading, h.request_device_reading_(id, reading));
+HUB_CALL_CONCEPT(CanRequestDeviceReading, h.readings_.read(id, reading));
 HUB_CALL_CONCEPT(CanRequestDeviceName, h.actuators_.read_name(id));
 HUB_CALL_CONCEPT(CanReadPriorityLock, h.read_priority_lock_(id));
 HUB_CALL_CONCEPT(CanDiscoverAndPair, h.discover_and_pair_());

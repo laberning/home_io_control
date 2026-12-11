@@ -211,7 +211,7 @@ TEST(HubExchangeRefusal, ARefusedExchangeEndsAsAFailedOneAndCountsNothingAgainst
 
   const auto result = rig.hub.exchange_and_record_("ABC123", rig.request(), response, {true, 1000, 3});
 
-  EXPECT_EQ(result, test::TestableHub::RequestResult::FAILED);
+  EXPECT_EQ(result, RequestResult::FAILED);
   EXPECT_EQ(log.count('E'), 1u) << "the refusal is logged once, where it is made";
   EXPECT_EQ(dev->exchange_timeout_count, timeouts_before);
   EXPECT_EQ(dev->exchange_attempt_count, attempts_before);

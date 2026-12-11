@@ -5,7 +5,7 @@
 **Status:** Accepted · **Recorded:** 2026-12
 
 Amends [ADR 0004](0004-hub-collaborator-decomposition.md) (the collaborator list gains
-`ActuatorController`). [ADR 0083](0083-heating-and-hot-water-live-in-their-own-collaborator.md) stands:
+`ActuatorController` and `DeviceReadingPoller`). [ADR 0083](0083-heating-and-hot-water-live-in-their-own-collaborator.md) stands:
 a heater's EXECUTE still runs through the shared execute path, which now belongs to this collaborator.
 
 ## Context
@@ -33,6 +33,16 @@ operations file became the most-changed file of the component. A test of one com
    the operation queue (ADR 0141, ADR 0143); the hub's dispatch calls the collaborator. A status read is
    routed by the hub: a heater's goes to `HeaterController`, every other to `ActuatorController`.
 
+5. **`DeviceReadingPoller` owns the scheduled readings.** What a device reports on a schedule, and the
+   schedule entries of those readings, are a second collaborator in `device_reading_poller.*`: reading
+   one reading of the reading table by its source (a data object, an event or a limitation), folding the
+   answer into the device record, counting a miss, dropping a value that has gone stale, and ending the poll
+   of a reading the device refuses. It is separate from `ActuatorController` because it owns other state, the
+   reading schedule entries, and has no prediction to roll back. It holds no hub pointer either: the hub
+   hands it the schedule, a call that runs the exchange with the shared bookkeeping, one that queues a status
+   read and one that starts a transfer read. The hub keeps the loop that finds the due readings and their
+   queue entry.
+
 ## Consequences
 
 - A command for a cover or another actuator is added and tested in the collaborator and its test
@@ -41,7 +51,9 @@ operations file became the most-changed file of the component. A test of one com
   queue and holds across the move.
 - The checks a command and the hub's queue entries share (whether a device takes a position, a tilt or
   a status read) live in `entity_helpers.h`, which both may include.
-- The hub wires one more struct of injected calls.
+- A new kind of scheduled reading is added and tested in `DeviceReadingPoller` and its test fixture, without a hub
+  object. The result of an exchange (`RequestResult`) is a type of `hub_exchange.h`, which both may include.
+- The hub wires one more struct of injected calls for each collaborator.
 
 ## Considered options
 
