@@ -422,7 +422,7 @@ bool create_clear_stored_position(IoFrame &f, const uint8_t *own, const uint8_t 
 /// always wire-position 0: IoDevice::inverted devices (e.g. horizontal awnings) have open/close
 /// swapped, so their fully-open wire position is 100. Hardcoding 0 here would, on a real inverted
 /// awning, target its already-*closed* resting position — a confirmed no-op rather than a lock
-/// bypass. The caller (execute_device_command_() in hub_operations.cpp) is responsible for
+/// bypass. The caller (ActuatorController::execute_device_command() in actuator_controller.cpp) is responsible for
 /// resolving the correct value from the target IoDevice.
 bool create_force_open(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power, uint8_t open_position) {
   init_request(f, own, dst, low_power);

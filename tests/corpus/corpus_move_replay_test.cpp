@@ -74,7 +74,7 @@ MoveRun replay_move(const corpus::CorpusCapture &capture) {
   comp.get_device(id)->travel_speed = TravelSpeed::FAST;
 
   MoveRun run;
-  EXPECT_TRUE(comp.set_device_position_(id, 0)) << "the command exchange of the capture succeeds";
+  EXPECT_TRUE(comp.actuators_.set_device_position(id, 0)) << "the command exchange of the capture succeeds";
 
   // The scheduler's job: sleep until the earliest planned read, then take it. The cap only stops a
   // policy that never runs dry from looping for ever.

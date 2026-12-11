@@ -230,7 +230,7 @@ TEST(HubExchangeRefusal, ACommandWhoseFrameCannotBeBuiltLeavesTheEarlierWindowAs
   const uint32_t deadline = rig.hub.poll_policy_.get_poll_deadline("ABC123");
   const uint32_t next_update = rig.hub.poll_policy_.get_next_update("ABC123");
 
-  const CommandAnswer answer = rig.hub.try_execute_operation_(
+  const CommandAnswer answer = rig.hub.actuators_.try_execute_operation(
       "ABC123", {"test command", false}, [](const IoDevice &) { return true; }, "any",
       [](IoFrame &, const IoDevice &) { return false; });
 
@@ -246,7 +246,7 @@ TEST(HubExchangeRefusal, ACommandAGuardRejectsEndsAsNotStartedWithOneWarning) {
   Rig rig;
   const test::LogCapture log;
 
-  const CommandAnswer answer = rig.hub.try_execute_operation_(
+  const CommandAnswer answer = rig.hub.actuators_.try_execute_operation(
       "ABC123", {"test command", false}, [](const IoDevice &) { return false; }, "any",
       [](IoFrame &, const IoDevice &) { return true; });
 
@@ -259,7 +259,7 @@ TEST(HubExchangeRefusal, ACommandWhoseFrameCannotBeBuiltEndsAsNotStartedWithOneW
   Rig rig;
   const test::LogCapture log(true);
 
-  const CommandAnswer answer = rig.hub.try_execute_operation_(
+  const CommandAnswer answer = rig.hub.actuators_.try_execute_operation(
       "ABC123", {"test command", false}, [](const IoDevice &) { return true; }, "any",
       [](IoFrame &, const IoDevice &) { return false; });
 
@@ -279,11 +279,13 @@ TEST(HubExchangeRefusal, ACommandForAnUnknownDeviceOrAnUnreadyHubEndsAsNotStarte
   const auto accepting = [](const IoDevice &) { return true; };
   const auto building = [](IoFrame &, const IoDevice &) { return true; };
 
-  EXPECT_EQ(rig.hub.try_execute_operation_("FFFFFF", {"test command", false}, accepting, "any", building).kind,
-            CommandAnswer::Kind::NOT_STARTED);
+  EXPECT_EQ(
+      rig.hub.actuators_.try_execute_operation("FFFFFF", {"test command", false}, accepting, "any", building).kind,
+      CommandAnswer::Kind::NOT_STARTED);
   rig.hub.initialized_ = false;
-  EXPECT_EQ(rig.hub.try_execute_operation_("ABC123", {"test command", false}, accepting, "any", building).kind,
-            CommandAnswer::Kind::NOT_STARTED);
+  EXPECT_EQ(
+      rig.hub.actuators_.try_execute_operation("ABC123", {"test command", false}, accepting, "any", building).kind,
+      CommandAnswer::Kind::NOT_STARTED);
   EXPECT_TRUE(rig.radio.get_tx_configs().empty());
 }
 

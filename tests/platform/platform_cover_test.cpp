@@ -540,7 +540,7 @@ TEST(PlatformCover, FailedCommandRevertsEntityToIdleAtLastKnownPosition) {
   cover.control(call);
   ASSERT_EQ(cover.current_operation, COVER_OPERATION_CLOSING);
 
-  // The command fails on the wire; run_execute_operation_() withdraws the prediction.
+  // The command fails on the wire; run_execute_operation() withdraws the prediction.
   ASSERT_TRUE(hub.rollback_optimistic("ABC123"));
 
   EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE) << "a withdrawn prediction must stop the animation";

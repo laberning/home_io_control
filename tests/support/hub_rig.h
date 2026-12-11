@@ -36,6 +36,7 @@ class TestableHub : public IOHomeControlComponent {
   using IOHomeControlComponent::RequestOptions;
   using IOHomeControlComponent::RequestResult;
   using IOHomeControlComponent::act_on_foreign_frame_;
+  using IOHomeControlComponent::actuators_;
   using IOHomeControlComponent::apply_device_reading_answer_;
   using IOHomeControlComponent::authenticate_request_;
   using IOHomeControlComponent::automation_lock_read_policy_;
@@ -43,7 +44,6 @@ class TestableHub : public IOHomeControlComponent {
   using IOHomeControlComponent::background_radio_allowed_;
   using IOHomeControlComponent::begin_status_poll_tracking_;
   using IOHomeControlComponent::busy_;
-  using IOHomeControlComponent::clear_favorite_position_;
   using IOHomeControlComponent::convert_legacy_preamble_bytes_;
   using IOHomeControlComponent::cover_operation_report_callbacks_;
   using IOHomeControlComponent::defer_background_poll_;
@@ -52,7 +52,6 @@ class TestableHub : public IOHomeControlComponent {
   using IOHomeControlComponent::discover_and_pair_;
   using IOHomeControlComponent::exchange_and_record_;
   using IOHomeControlComponent::exchange_engine_;
-  using IOHomeControlComponent::execute_device_command_;
   using IOHomeControlComponent::execute_request_and_update_;
   using IOHomeControlComponent::heater_controller_;
   using IOHomeControlComponent::hub_events_;
@@ -88,7 +87,6 @@ class TestableHub : public IOHomeControlComponent {
   using IOHomeControlComponent::read_priority_lock_;
   using IOHomeControlComponent::register_management_actions_;
   using IOHomeControlComponent::registry_;
-  using IOHomeControlComponent::request_device_name_;
   using IOHomeControlComponent::request_device_reading_;
   using IOHomeControlComponent::request_device_status_;
   using IOHomeControlComponent::resolve_1w_target_devices_;
@@ -96,20 +94,12 @@ class TestableHub : public IOHomeControlComponent {
   using IOHomeControlComponent::select_and_construct_radio_;
   using IOHomeControlComponent::send_and_receive_;
   using IOHomeControlComponent::set_automation_lock_;
-  using IOHomeControlComponent::set_device_position_;
-  using IOHomeControlComponent::set_device_position_automatic_;
-  using IOHomeControlComponent::set_device_tilt_;
-  using IOHomeControlComponent::set_fan_position_;
-  using IOHomeControlComponent::set_favorite_position_;
-  using IOHomeControlComponent::set_lock_state_;
-  using IOHomeControlComponent::set_switch_state_;
   using IOHomeControlComponent::settle_ended_status_tracking_;
   using IOHomeControlComponent::start_initialized_radio_;
   using IOHomeControlComponent::status_refresh_policy_;
   using IOHomeControlComponent::system_key_;
   using IOHomeControlComponent::transfer_reader_;
   using IOHomeControlComponent::transmit_frame_;
-  using IOHomeControlComponent::try_execute_operation_;
   using IOHomeControlComponent::tuning_;
   using IOHomeControlComponent::update_device_status_;
   using IOHomeControlComponent::warn_if_blocking_over_;

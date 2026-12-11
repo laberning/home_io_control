@@ -289,7 +289,7 @@ TEST(HubOperations, CommandAuthenticatedWithoutFinalResponseCountsAsSuccess) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.set_device_position_("ABC123", 100))
+  EXPECT_TRUE(comp.actuators_.set_device_position("ABC123", 100))
       << "the device challenged and we answered, so it has the command — that is not a failure";
   EXPECT_EQ(comp.poll_policy_.get_auth_poll_failures("ABC123"), 0u)
       << "an accepted command must not be recorded as an auth-shaped failure";
@@ -342,7 +342,7 @@ TEST(HubOperations, SilentExchangeFailureRollsBackOptimisticPrediction) {
   auto *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);
 
-  EXPECT_FALSE(comp.set_device_position_("ABC123", 40)) << "no response -> the command fails";
+  EXPECT_FALSE(comp.actuators_.set_device_position("ABC123", 40)) << "no response -> the command fails";
   EXPECT_TRUE(dev->optimistic.empty()) << "a failed command withdraws the prediction";
   EXPECT_TRUE(effective_is_stopped(*dev)) << "the entity falls back to the observed (stopped) state";
   EXPECT_EQ(dev->target, UNKNOWN_POSITION) << "the observed target was never touched";
@@ -366,7 +366,7 @@ TEST(HubOperations, ErrorResponseRollsBackOptimisticPrediction) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_FALSE(comp.set_device_position_("ABC123", 40));
+  EXPECT_FALSE(comp.actuators_.set_device_position("ABC123", 40));
   EXPECT_TRUE(dev->optimistic.empty()) << "a device refusal (LIMITATION_BY_WIND) also withdraws the prediction";
   EXPECT_TRUE(effective_is_stopped(*dev));
 }
@@ -381,7 +381,7 @@ TEST(HubOperations, ProfileGuardRejectionRollsBackOptimisticPrediction) {
   ASSERT_TRUE(comp.apply_optimistic_target("ABC123", 40.0f));
   test::set_kind(*dev, DeviceType::LIGHT);  // the cover-position guard now rejects a mid position
 
-  EXPECT_FALSE(comp.set_device_position_("ABC123", 50));
+  EXPECT_FALSE(comp.actuators_.set_device_position("ABC123", 50));
   EXPECT_TRUE(dev->optimistic.empty()) << "a guard rejection is still a command that will not happen";
 }
 
@@ -404,7 +404,7 @@ TEST(HubOperations, SuccessUnconfirmedExecuteRetainsOptimisticPrediction) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.set_device_position_("ABC123", 40)) << "an authenticated command is not a failure";
+  EXPECT_TRUE(comp.actuators_.set_device_position("ABC123", 40)) << "an authenticated command is not a failure";
   EXPECT_FALSE(dev->optimistic.empty()) << "an accepted command must keep its prediction";
   EXPECT_FLOAT_EQ(dev->optimistic.target, 40.0f);
   EXPECT_EQ(dev->optimistic.motion, OptimisticState::Motion::MOVING);
@@ -421,7 +421,7 @@ TEST(HubOperations, FailedStopRestoresTheMovementItReplaced) {
   ASSERT_TRUE(comp.apply_optimistic_target("ABC123", 100.0f));
   ASSERT_TRUE(comp.apply_optimistic_stop("ABC123"));
 
-  EXPECT_FALSE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted())
+  EXPECT_FALSE(comp.actuators_.execute_device_command("ABC123", CoverCommand::STOP).accepted())
       << "no response -> the STOP fails";
   EXPECT_EQ(dev->optimistic.motion, OptimisticState::Motion::MOVING);
   EXPECT_FLOAT_EQ(effective_target(*dev), 100.0f);
@@ -448,7 +448,7 @@ TEST(HubOperations, AcceptedStopForgetsTheMovementItReplaced) {
   pkt.freq_hz = FREQ_CH2;
   radio.queue_rx(pkt);
 
-  EXPECT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
+  EXPECT_TRUE(comp.actuators_.execute_device_command("ABC123", CoverCommand::STOP).accepted());
   EXPECT_EQ(dev->optimistic.motion, OptimisticState::Motion::STOPPED);
   EXPECT_FALSE(dev->optimistic.stop_replaced_movement);
 }
@@ -466,13 +466,13 @@ TEST(HubOperations, FailedTiltCommandRollsBackOptimisticTilt) {
   ASSERT_TRUE(comp.apply_optimistic_tilt("ABC123", 80.0f));
   ASSERT_FLOAT_EQ(effective_tilt(*dev), 80.0f);
 
-  EXPECT_FALSE(comp.set_device_tilt_("ABC123", 80)) << "no response -> the tilt command fails";
+  EXPECT_FALSE(comp.actuators_.set_device_tilt("ABC123", 80)) << "no response -> the tilt command fails";
   EXPECT_TRUE(dev->optimistic.empty());
   EXPECT_FLOAT_EQ(effective_tilt(*dev), 15.0f) << "effective tilt falls back to the last observed angle";
 }
 
 // A queue-time guard rejection also withdraws the prediction. control() predicts, then calls a
-// queue_*() method; a guard that rejects there never reaches run_execute_operation_(), so the
+// queue_*() method; a guard that rejects there never reaches run_execute_operation(), so the
 // queue method must roll back itself or the entity animates a command that will not happen.
 TEST(HubOperations, QueueTimeGuardRejectionRollsBackOptimisticPrediction) {
   TestableComponent comp;
@@ -507,7 +507,7 @@ TEST(HubOperations, ExecuteAnsweredWithAReplyMarksTheDeviceAsConfirming) {
   ASSERT_FALSE(dev->confirms_execute) << "nothing is known about a device until it has answered";
   radio.queue_rx(test::make_rx_packet(build_status_response(comp.node_id_)));
 
-  ASSERT_TRUE(comp.set_device_position_("ABC123", 50));
+  ASSERT_TRUE(comp.actuators_.set_device_position("ABC123", 50));
 
   EXPECT_TRUE(dev->confirms_execute);
 }
@@ -518,7 +518,7 @@ TEST(HubOperations, ExecuteAnsweredWithAnErrorStillMarksTheDeviceAsConfirming) {
   setup_cover_component(comp, radio);
   radio.queue_rx(test::make_rx_packet(build_error_response(comp.node_id_, RESULT_PRIORITY_LEVEL_LOCKED)));
 
-  EXPECT_FALSE(comp.set_device_position_("ABC123", 50)) << "the device refused the command";
+  EXPECT_FALSE(comp.actuators_.set_device_position("ABC123", 50)) << "the device refused the command";
 
   EXPECT_TRUE(comp.get_device("ABC123")->confirms_execute) << "a refusal still closes the exchange";
 }
@@ -545,7 +545,7 @@ TEST(HubOperations, UnconfirmedExecuteMarksAnUnknownDeviceAsLeavingItUnanswered)
   auto *dev = comp.get_device("ABC123");
   radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
 
-  ASSERT_TRUE(comp.set_device_position_("ABC123", 50)) << "an unconfirmed EXECUTE still counts as accepted";
+  ASSERT_TRUE(comp.actuators_.set_device_position("ABC123", 50)) << "an unconfirmed EXECUTE still counts as accepted";
 
   EXPECT_EQ(executes_sent_since(radio, 0), 2) << "nothing was known about the device, so it got the re-send";
   EXPECT_FALSE(dev->confirms_execute);
@@ -555,7 +555,7 @@ TEST(HubOperations, UnconfirmedExecuteMarksAnUnknownDeviceAsLeavingItUnanswered)
   // The next unconfirmed EXECUTE is not sent again: the device is now known not to close its exchanges.
   const size_t sent_before = radio.get_sent_data().size();
   radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
-  ASSERT_TRUE(comp.set_device_position_("ABC123", 20));
+  ASSERT_TRUE(comp.actuators_.set_device_position("ABC123", 20));
   EXPECT_EQ(executes_sent_since(radio, sent_before), 1);
 }
 
@@ -569,7 +569,7 @@ TEST(HubOperations, UnconfirmedFavoriteDoesNotMarkAnUnknownDevice) {
   auto *dev = comp.get_device("ABC123");
   radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
 
-  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::FAVORITE).accepted());
+  ASSERT_TRUE(comp.actuators_.execute_device_command("ABC123", CoverCommand::FAVORITE).accepted());
 
   EXPECT_EQ(executes_sent_since(radio, 0), 1) << "a favourite is never re-sent";
   EXPECT_FALSE(dev->confirms_execute);
@@ -579,7 +579,7 @@ TEST(HubOperations, UnconfirmedFavoriteDoesNotMarkAnUnknownDevice) {
   // The next movement still gets the re-send.
   const size_t sent_before = radio.get_sent_data().size();
   radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
-  ASSERT_TRUE(comp.set_device_position_("ABC123", 20));
+  ASSERT_TRUE(comp.actuators_.set_device_position("ABC123", 20));
   EXPECT_EQ(executes_sent_since(radio, sent_before), 2);
 }
 
@@ -595,7 +595,7 @@ TEST(HubOperations, AResendTheBusyChannelKeptOffTheAirDoesNotMarkAnUnknownDevice
   radio.set_rssi_default(-50);  // every later check finds it busy
   radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
 
-  ASSERT_TRUE(comp.set_device_position_("ABC123", 50));
+  ASSERT_TRUE(comp.actuators_.set_device_position("ABC123", 50));
 
   EXPECT_EQ(executes_sent_since(radio, 0), 1) << "the re-send found no free channel";
   EXPECT_GT(comp.exchange_engine_.counters().channel_busy_attempts, 0u) << "it was tried";
@@ -606,7 +606,7 @@ TEST(HubOperations, AResendTheBusyChannelKeptOffTheAirDoesNotMarkAnUnknownDevice
   radio.set_rssi_default(-120);
   const size_t sent_before = radio.get_sent_data().size();
   radio.queue_rx(test::make_rx_packet(build_challenge_request(dev->node_id, comp.node_id_)));
-  ASSERT_TRUE(comp.set_device_position_("ABC123", 20));
+  ASSERT_TRUE(comp.actuators_.set_device_position("ABC123", 20));
   EXPECT_EQ(executes_sent_since(radio, sent_before), 2);
 }
 
@@ -626,7 +626,7 @@ TEST(HubOperations, FirstExecuteAfterBootIsResentWhenItsClosingReplyIsLost) {
   radio.queue_rx_hold_until_sent(send_count_before + 4);
   radio.queue_rx(test::make_rx_packet(build_status_response(comp.node_id_)));
 
-  ASSERT_TRUE(comp.set_device_position_("ABC123", 100));
+  ASSERT_TRUE(comp.actuators_.set_device_position("ABC123", 100));
 
   EXPECT_EQ(executes_sent_since(radio, 0), 2);
   EXPECT_TRUE(dev->confirms_execute) << "the re-send was closed with a reply";
@@ -655,7 +655,7 @@ TEST(HubOperations, UnconfirmedStopIsSentTwiceOnceTheDeviceHasConfirmedACommand)
 
   // First command: answered with a reply, which is how the hub learns this device confirms.
   radio.queue_rx(test::make_rx_packet(build_status_response(comp.node_id_)));
-  ASSERT_TRUE(comp.set_device_position_("ABC123", 50));
+  ASSERT_TRUE(comp.actuators_.set_device_position("ABC123", 50));
   ASSERT_TRUE(dev->confirms_execute);
   const size_t sent_before = radio.get_sent_data().size();
   const int send_count_before = radio.get_send_count();
@@ -667,7 +667,7 @@ TEST(HubOperations, UnconfirmedStopIsSentTwiceOnceTheDeviceHasConfirmedACommand)
   radio.queue_rx_hold_until_sent(send_count_before + 4);
   radio.queue_rx(test::make_rx_packet(build_status_response(comp.node_id_)));
 
-  ASSERT_TRUE(comp.execute_device_command_("ABC123", CoverCommand::STOP).accepted());
+  ASSERT_TRUE(comp.actuators_.execute_device_command("ABC123", CoverCommand::STOP).accepted());
 
   EXPECT_EQ(executes_sent_since(radio, sent_before), 2)
       << "the STOP whose challenge answer went unconfirmed is sent once more";

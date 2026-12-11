@@ -41,33 +41,6 @@ namespace detail {
 // Capability and entity-profile helpers
 // ============================================================================
 
-/// @brief Is the given position value an on/off binary encoding?
-/// @param position Position value to test.
-/// @return true if position equals BINARY_ENTITY_ON_POSITION or BINARY_ENTITY_OFF_POSITION.
-inline bool is_binary_entity_position(uint8_t position) {
-  return position == BINARY_ENTITY_ON_POSITION || position == BINARY_ENTITY_OFF_POSITION;
-}
-
-/// @brief Does the device's (type, subtype) row match the expected HA entity class?
-/// UNKNOWN devices always match to keep imported/discovered devices working.
-/// @param dev IoDevice to check.
-/// @param expected Desired capability class (COVER, LIGHT, SWITCH, etc.).
-/// @return true if the device's row class matches or the type is UNKNOWN.
-inline bool known_device_matches_entity_class(const IoDevice &dev, DeviceCapabilityClass expected) {
-  return dev.type == DeviceType::UNKNOWN || device_capability_class(dev.type, dev.subtype) == expected;
-}
-
-/// @brief Does the device kind answer a status read at all?
-/// @details False for a kind with device_feature::NO_STATUS_READ, a device that has no state to poll: the hub
-///          never arms, queues or sends a status poll for it (the request after boot, a refresh, the poll after
-///          another controller's traffic, a heater's regular poll), while commands reach it as usual. Two kinds
-///          carry it: the Atlantic heat pump, which keeps its values in data objects, and the interface for
-///          pilot-wire heaters, whose status carries no heating level. The one place that rule lives.
-/// @param dev IoDevice to check.
-inline bool device_reads_status(const IoDevice &dev) {
-  return !has_feature(dev.features, device_feature::NO_STATUS_READ);
-}
-
 /// @brief Does the hub read the device's stored name on its own after boot?
 /// @details False for a device that is sent no status read (device_reads_status()) and is low power: the read would
 ///          be the only exchange the hub starts by itself, and every try of it a long wake-up. The pilot-wire
@@ -89,20 +62,6 @@ inline std::string reading_poll_interval_key(const DeviceReadingRow &row) {
   return std::string(row.name) + "_poll_interval";
 }
 
-/// @brief Does the device support status requests?
-/// UNKNOWN devices pass through.
-/// @param dev IoDevice to check.
-/// @return true if the device's (type, subtype) row is polled (status request or heater poll), or
-///         the type is UNKNOWN.
-inline bool known_device_supports_status_requests(const IoDevice &dev) {
-  // A heater is polled over its register protocol rather than with the 0x03 status request, but it
-  // is polled all the same, and so is a water heater (HeaterController::poll()).
-  return device_reads_status(dev) &&
-         (dev.type == DeviceType::UNKNOWN || device_takes_execute_position(dev.type, dev.subtype) ||
-          device_supports_climate_control(dev.type, dev.subtype) ||
-          has_feature(dev.features, device_feature::WATER_HEATER));
-}
-
 /// @brief Does the device report its movement through status replies?
 /// Covers, lights, switches and locks do: their 0x04 reply says whether they are travelling. A
 /// heater never moves (device_has_no_motion()), whether it takes a heat level in the position field
@@ -112,28 +71,6 @@ inline bool known_device_supports_status_requests(const IoDevice &dev) {
 inline bool known_device_reports_motion_through_status(const IoDevice &dev) {
   return dev.type == DeviceType::UNKNOWN ||
          (device_takes_execute_position(dev.type, dev.subtype) && !device_has_no_motion(dev.type, dev.subtype));
-}
-
-/// @brief Can this device accept an execute (position) command?
-/// The device's entity class must have an EXECUTE position path (cover, light, switch, lock, heater
-/// level; a device not yet typed passes), and the main parameter the position maps to must be one
-/// its features accept: open, close and stop always, a percent only with LEVELS
-/// (device_accepts_main_parameter()). A light's LEVELS come from its `dimmable:` key, a switch or
-/// lock never has them, so they stay binary.
-/// @param dev IoDevice to check.
-/// @param position Position value being sent (percent, or POS_STOP).
-/// @return true if operation is appropriate for this device.
-inline bool known_device_accepts_execute_position(const IoDevice &dev, uint8_t position) {
-  if (dev.type != DeviceType::UNKNOWN && !device_takes_execute_position(dev.type, dev.subtype))
-    return false;
-  return device_accepts_main_parameter(dev.features, position_main_parameter(position));
-}
-
-/// @brief Can this device accept a tilt command?
-/// @param dev IoDevice to check.
-/// @return true only if the device has device_feature::TILT.
-inline bool known_device_accepts_execute_tilt(const IoDevice &dev) {
-  return has_feature(dev.features, device_feature::TILT);
 }
 
 // ============================================================================

@@ -545,8 +545,8 @@ HeaterControllerHub IOHomeControlComponent::make_heater_controller_hub_() {
     const ExecuteRequestSpec spec{action, false};
     return decisions::heater_step_result_of(
         kind == HeaterExecuteKind::WITH_ROLLBACK
-            ? this->run_execute_operation_(device_id, spec, accepts, rejection_profile, build)
-            : this->try_execute_operation_(device_id, spec, accepts, rejection_profile, build));
+            ? this->actuators_.run_execute_operation(device_id, spec, accepts, rejection_profile, build)
+            : this->actuators_.try_execute_operation(device_id, spec, accepts, rejection_profile, build));
   };
   hub.status_read = [this](const std::string &device_id, const IoFrame &request, uint32_t retry_after_fail_ms,
                            uint8_t max_tries) {
@@ -582,6 +582,29 @@ HeaterControllerHub IOHomeControlComponent::make_heater_controller_hub_() {
   return hub;
 }
 
+ActuatorControllerHub IOHomeControlComponent::make_actuator_controller_hub_() {
+  ActuatorControllerHub hub;
+  hub.exchange_and_update = [this](const std::string &device_id, const IoFrame &request, bool warn_on_no_response,
+                                   uint32_t retry_after_fail_ms, const decisions::AttemptRequest &attempts,
+                                   IoFrame *reply_out) {
+    return this->exchange_and_update_(device_id, request, warn_on_no_response, retry_after_fail_ms, attempts,
+                                      reply_out);
+  };
+  hub.begin_status_poll_tracking = [this](const std::string &device_id, uint32_t initial_delay_ms) {
+    this->begin_status_poll_tracking_(device_id, initial_delay_ms);
+  };
+  hub.arm_confirmation_poll = [this](const std::string &device_id, bool for_stop) {
+    this->arm_execute_confirmation_poll_(device_id, for_stop);
+  };
+  hub.poll_backoff = [this](const std::string &device_id) {
+    this->schedule_background_poll_backoff_(device_id, this->exchange_engine_.get_debug().saw_challenge);
+  };
+  hub.automatic_move_answered = [this](const std::string &device_id, const CommandAnswer &answer) {
+    this->note_automatic_move_answer_(device_id, answer);
+  };
+  return hub;
+}
+
 ManagementActionsHub IOHomeControlComponent::make_management_actions_hub_() {
   ManagementActionsHub hub;
   hub.radio_work_running = [this]() { return this->radio_work_running(); };
@@ -592,7 +615,7 @@ ManagementActionsHub IOHomeControlComponent::make_management_actions_hub_() {
     return this->exchange_recorded_(device_id, request, response);
   };
   hub.probes.transfer_open_to = [this](const std::string &device_id) { return this->transfer_open_to(device_id); };
-  hub.read_device_name = [this](const std::string &device_id) { return this->request_device_name_(device_id); };
+  hub.read_device_name = [this](const std::string &device_id) { return this->actuators_.read_name(device_id); };
   // The heater controller is the one place that runs a register write or read (ADR 0143).
   hub.write_heating_register = [this](const std::string &device_id, DeviceRegister fn, float value) {
     return this->heater_controller_.send_heating_command(device_id, fn, value);

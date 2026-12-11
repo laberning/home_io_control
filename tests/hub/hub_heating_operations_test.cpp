@@ -477,7 +477,7 @@ TEST(HubOperations, ExteriorHeatingHeatLevelTravelsAsTheInvertedPosition) {
     radio.queue_rx(
         test::make_rx_packet(build_position_status_response(comp.node_id_, tc.position, test::STATUS_BYTE_AT_REST)));
 
-    EXPECT_TRUE(comp.set_fan_position_("ABC123", tc.position)) << +tc.heat;
+    EXPECT_TRUE(comp.actuators_.set_fan_position("ABC123", tc.position)) << +tc.heat;
 
     ASSERT_GE(radio.get_sent_data().size(), 1u);
     const auto &tx = radio.get_sent_data().front();
@@ -494,7 +494,7 @@ TEST(HubOperations, EveryExteriorHeaterIsSentTheMainParameterOnly) {
     make_exterior_heater(comp, radio, subtype);
     radio.queue_rx(test::make_rx_packet(build_position_status_response(comp.node_id_, 0, test::STATUS_BYTE_AT_REST)));
 
-    EXPECT_TRUE(comp.set_fan_position_("ABC123", 0)) << +subtype;
+    EXPECT_TRUE(comp.actuators_.set_fan_position("ABC123", 0)) << +subtype;
 
     const auto &tx = radio.get_sent_data().front();
     EXPECT_EQ(tx[8], CMD_EXECUTE);
@@ -512,12 +512,12 @@ TEST(HubOperations, SetFanPositionRefusesWhatIsNotAnExteriorHeater) {
   TestableComponent cover;
   MockRadio cover_radio;
   setup_cover_component(cover, cover_radio);  // ROLLER_SHUTTER
-  EXPECT_FALSE(cover.set_fan_position_("ABC123", 0));
+  EXPECT_FALSE(cover.actuators_.set_fan_position("ABC123", 0));
 
   TestableComponent heater;
   MockRadio heater_radio;
   make_heater(heater, heater_radio);  // 52/1 climate
-  EXPECT_FALSE(heater.set_fan_position_("ABC123", 0));
+  EXPECT_FALSE(heater.actuators_.set_fan_position("ABC123", 0));
   EXPECT_TRUE(cover_radio.get_sent_data().empty());
   EXPECT_TRUE(heater_radio.get_sent_data().empty());
 }
@@ -555,7 +555,7 @@ TEST(HubOperations, ExteriorHeatingReplyThatSaysMovingGetsOneFollowUpPollNotASer
   radio.queue_rx(
       test::make_rx_packet(build_position_status_response(comp.node_id_, 0, /*flags=*/test::STATUS_BYTE_MOVING)));
 
-  EXPECT_TRUE(comp.set_fan_position_("ABC123", 0));
+  EXPECT_TRUE(comp.actuators_.set_fan_position("ABC123", 0));
   EXPECT_TRUE(dev->is_stopped) << "an exterior heater has no motion, whatever its flags byte says";
   EXPECT_NE(comp.poll_policy_.get_next_update("ABC123"), 0u) << "one read-back poll is scheduled";
 

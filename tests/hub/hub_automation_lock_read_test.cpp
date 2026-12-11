@@ -258,7 +258,7 @@ TEST_F(LockReadHub, AnAutomaticMoveTheMotorTakesEndsTheHourlyRead) {
   // somfy_smoove_am_exchange_priority_lock_sx1262).
   queue_answer(CMD_PRIVATE_RESP, {0x05, 0x80, 0xD2, 0x00, 0xF7, 0xFF, 0x00, 0x00, 0x90, 0xDF, 0xDD, 0x01, 0x00, 0x00});
 
-  EXPECT_TRUE(comp.set_device_position_automatic_(DEVICE_ID, 0).accepted());
+  EXPECT_TRUE(comp.actuators_.set_device_position_automatic(DEVICE_ID, 0).accepted());
 
   EXPECT_EQ(device().automation_lock, AutomationLock::FREE);
   EXPECT_EQ(schedule().get_interval(DEVICE_ID), 0u) << "the motor took a level-7 move: no lock to watch";
@@ -281,7 +281,7 @@ TEST_F(LockReadHub, ALockThatTurnsOnOrOffByOtherMeansStartsAndEndsTheHourlyRead)
 TEST_F(LockReadHub, ARefusedAutomaticMoveStartsTheHourlyReadAndTheReadKeepsItsRecordedRefusal) {
   comp.set_automation_lock_(DEVICE_ID, AutomationLock::FREE);
   queue_error(RESULT_PRIORITY_LOCKED);
-  EXPECT_FALSE(comp.set_device_position_automatic_(DEVICE_ID, 0).accepted());
+  EXPECT_FALSE(comp.actuators_.set_device_position_automatic(DEVICE_ID, 0).accepted());
   ASSERT_EQ(device().automation_lock, AutomationLock::LOCKED);
   ASSERT_EQ(schedule().get_interval(DEVICE_ID), AUTOMATION_LOCK_READ_INTERVAL_MS);
   ASSERT_EQ(device().last_result_code, RESULT_PRIORITY_LOCKED);
@@ -452,7 +452,7 @@ TEST_F(LockReadHub, ARefusedMoveRightAfterAFreeReadEndsTheReadsOnceAndTheRefusal
   test::LogCapture log(/*with_text=*/true);
 
   queue_error(RESULT_PRIORITY_LOCKED);
-  EXPECT_FALSE(comp.set_device_position_automatic_(DEVICE_ID, 0).accepted());
+  EXPECT_FALSE(comp.actuators_.set_device_position_automatic(DEVICE_ID, 0).accepted());
 
   EXPECT_TRUE(logged(log, "lock read said free"));
   EXPECT_TRUE(comp.automation_lock_reads_ended_.contains(DEVICE_ID));
@@ -461,7 +461,7 @@ TEST_F(LockReadHub, ARefusedMoveRightAfterAFreeReadEndsTheReadsOnceAndTheRefusal
 
   log.clear();
   queue_error(RESULT_PRIORITY_LOCKED);
-  EXPECT_FALSE(comp.set_device_position_automatic_(DEVICE_ID, 0).accepted());
+  EXPECT_FALSE(comp.actuators_.set_device_position_automatic(DEVICE_ID, 0).accepted());
   EXPECT_FALSE(logged(log, "lock read said free")) << "said once";
 }
 
@@ -472,7 +472,7 @@ TEST_F(LockReadHub, ARefusedMoveAfterAFlipOrATakenMoveIsNoContradiction) {
   const test::LogCapture log(/*with_text=*/true);
 
   queue_error(RESULT_PRIORITY_LOCKED);
-  EXPECT_FALSE(comp.set_device_position_automatic_(DEVICE_ID, 0).accepted());
+  EXPECT_FALSE(comp.actuators_.set_device_position_automatic(DEVICE_ID, 0).accepted());
 
   EXPECT_FALSE(logged(log, "lock read said free"));
   EXPECT_FALSE(comp.automation_lock_reads_ended_.contains(DEVICE_ID));
@@ -483,7 +483,7 @@ TEST_F(LockReadHub, ARefusedMoveWithNoReadBeforeItIsNoContradiction) {
   const test::LogCapture log(/*with_text=*/true);
 
   queue_error(RESULT_PRIORITY_LOCKED);
-  EXPECT_FALSE(comp.set_device_position_automatic_(DEVICE_ID, 0).accepted());
+  EXPECT_FALSE(comp.actuators_.set_device_position_automatic(DEVICE_ID, 0).accepted());
 
   EXPECT_FALSE(logged(log, "lock read said free"));
   EXPECT_EQ(device().automation_lock, AutomationLock::LOCKED);

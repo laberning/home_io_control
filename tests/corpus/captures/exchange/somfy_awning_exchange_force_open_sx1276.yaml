@@ -3,7 +3,7 @@ description: >
   force_open_device management action against the Patio Awning (an IoDevice::inverted device):
   EXECUTE(0x00) at elevated ACEI priority (level 0, protection_human: data[1]=0x03) targeting
   wire position 100 (data[2]=0xC8, doubled), the device's actual "fully open" value once
-  inversion is resolved by execute_device_command_() (hub_operations.cpp). CONFIRMED WORKING
+  inversion is resolved by ActuatorController::execute_device_command(). CONFIRMED WORKING
   (2026-07-16, visually observed): the awning genuinely opens this time, position climbing
   0% -> 2% -> 6% -> 13% -> 17%... toward target=100% across the follow-up polls (not part of
   this capture — see the sibling tests/corpus/captures/exchange/somfy_awning_exchange_ack_reports_stale_target_*.yaml pattern for why the

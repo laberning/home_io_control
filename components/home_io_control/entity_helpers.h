@@ -9,6 +9,7 @@
 /// hub's private helpers (make include-graph enforces that split).
 
 #include "log_helpers.h"
+#include "operation_queue.h"
 #include "proto_codecs.h"
 #include "proto_constants.h"
 #include "proto_device_kinds.h"
@@ -46,6 +47,91 @@ inline constexpr float BINARY_ENTITY_ON_POSITION_THRESHOLD =
 /// @param dev Updated device record.
 inline bool is_settled_with_position(const IoDevice &dev) {
   return dev.position != UNKNOWN_POSITION && effective_is_stopped(dev);
+}
+
+// ============================================================================
+// Capability checks shared by the hub's queue entries and the actuator commands
+// ============================================================================
+
+/// @brief Is the given position value an on/off binary encoding?
+/// @param position Position value to test.
+/// @return true if position equals BINARY_ENTITY_ON_POSITION or BINARY_ENTITY_OFF_POSITION.
+inline bool is_binary_entity_position(uint8_t position) {
+  return position == BINARY_ENTITY_ON_POSITION || position == BINARY_ENTITY_OFF_POSITION;
+}
+
+/// @brief Does the device's (type, subtype) row match the expected HA entity class?
+/// UNKNOWN devices always match to keep imported/discovered devices working.
+/// @param dev IoDevice to check.
+/// @param expected Desired capability class (COVER, LIGHT, SWITCH, etc.).
+/// @return true if the device's row class matches or the type is UNKNOWN.
+inline bool known_device_matches_entity_class(const IoDevice &dev, DeviceCapabilityClass expected) {
+  return dev.type == DeviceType::UNKNOWN || device_capability_class(dev.type, dev.subtype) == expected;
+}
+
+/// @brief Does the device kind answer a status read at all?
+/// @details False for a kind with device_feature::NO_STATUS_READ, a device that has no state to poll: the hub
+///          never arms, queues or sends a status poll for it (the request after boot, a refresh, the poll after
+///          another controller's traffic, a heater's regular poll), while commands reach it as usual. Two kinds
+///          carry it: the Atlantic heat pump, which keeps its values in data objects, and the interface for
+///          pilot-wire heaters, whose status carries no heating level. The one place that rule lives.
+/// @param dev IoDevice to check.
+inline bool device_reads_status(const IoDevice &dev) {
+  return !has_feature(dev.features, device_feature::NO_STATUS_READ);
+}
+
+/// @brief Does the device support status requests?
+/// UNKNOWN devices pass through.
+/// @param dev IoDevice to check.
+/// @return true if the device's (type, subtype) row is polled (status request or heater poll), or
+///         the type is UNKNOWN.
+inline bool known_device_supports_status_requests(const IoDevice &dev) {
+  // A heater is polled over its register protocol rather than with the 0x03 status request, but it
+  // is polled all the same, and so is a water heater (HeaterController::poll()).
+  return device_reads_status(dev) &&
+         (dev.type == DeviceType::UNKNOWN || device_takes_execute_position(dev.type, dev.subtype) ||
+          device_supports_climate_control(dev.type, dev.subtype) ||
+          has_feature(dev.features, device_feature::WATER_HEATER));
+}
+
+/// @brief Can this device accept an execute (position) command?
+/// The device's entity class must have an EXECUTE position path (cover, light, switch, lock, heater
+/// level; a device not yet typed passes), and the main parameter the position maps to must be one
+/// its features accept: open, close and stop always, a percent only with LEVELS
+/// (device_accepts_main_parameter()). A light's LEVELS come from its `dimmable:` key, a switch or
+/// lock never has them, so they stay binary.
+/// @param dev IoDevice to check.
+/// @param position Position value being sent (percent, or POS_STOP).
+/// @return true if operation is appropriate for this device.
+inline bool known_device_accepts_execute_position(const IoDevice &dev, uint8_t position) {
+  if (dev.type != DeviceType::UNKNOWN && !device_takes_execute_position(dev.type, dev.subtype))
+    return false;
+  return device_accepts_main_parameter(dev.features, position_main_parameter(position));
+}
+
+/// @brief Can this device accept a tilt command?
+/// @param dev IoDevice to check.
+/// @return true only if the device has device_feature::TILT.
+inline bool known_device_accepts_execute_tilt(const IoDevice &dev) {
+  return has_feature(dev.features, device_feature::TILT);
+}
+
+/// @brief A cover whose kind has @p named's main parameter, or any cover when @p named is null, as a command that is
+/// not a named position goes to every cover.
+/// @param dev IoDevice to check.
+/// @param named The named position the command moves to; nullptr for a command that is not one.
+/// @return true if the device may be sent the command.
+inline bool accepts_named_position(const IoDevice &dev, const NamedPosition *named) {
+  return known_device_matches_entity_class(dev, DeviceCapabilityClass::COVER) &&
+         (named == nullptr || device_accepts_main_parameter(dev.features, named->main_parameter));
+}
+
+/// @brief A cover whose kind has the favorite position.
+/// @param dev IoDevice to check.
+/// @return true if the device may be sent a favorite-position command or write.
+inline bool accepts_a_favorite_position(const IoDevice &dev) {
+  const NamedPosition *favorite = find_named_position(CoverCommand::FAVORITE);
+  return favorite != nullptr && accepts_named_position(dev, favorite);
 }
 
 // ============================================================================

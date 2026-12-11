@@ -15,7 +15,7 @@ Numbers are stable identifiers, not a reading order. Grouped by theme:
 | # | Decision | In short |
 |---|---|---|
 | [0001](0001-layered-protocol-radio-hub-architecture.md) | Layered protocol / radio / hub architecture | Three layers, one composition root; the protocol never names a chip |
-| [0004](0004-hub-collaborator-decomposition.md) | Hub split into collaborators (amended by 0083, 0084) | Ten single-purpose objects (eleven with the compile-gated LR1121 controller) instead of one large controller class |
+| [0004](0004-hub-collaborator-decomposition.md) | Hub split into collaborators (amended by 0083, 0084, 0157) | Ten single-purpose objects (eleven with the compile-gated LR1121 controller) instead of one large controller class |
 | [0005](0005-pure-decision-logic-separated-from-io.md) | Pure decisions separated from I/O | Frame classification is side-effect-free and host-testable |
 | [0072](0072-diagnostic-probes-are-their-own-collaborator.md) | Diagnostic probes are their own collaborator (amends 0024) | `DiagnosticProbes` holds no hub pointer, only three injected calls; the isolation from the status decoder rests on that boundary |
 
@@ -140,6 +140,7 @@ Numbers are stable identifiers, not a reading order. Grouped by theme:
 | [0154](0154-a-windows-rain-protection-is-lifted-only-the-way-its-remote-does-it.md) | A window's rain protection is lifted only the way its remote does it | `open_in_rain_device` sends exactly the KLR 200's two commands (functional parameter 9 = 900, then a move to 50 %), the second only after the first is acknowledged, to a device with the rain-override capability; no free values |
 | [0155](0155-a-queued-actions-result-waits-for-the-devices-answer.md) | A queued action's result waits for the device's answer (amends 0137, 0138) | Cover operations get queue tickets and report their outcome by ticket; every action call publishes exactly one result, a queued one when the device has answered (taken, refused with code, no answer, not sent, dropped); no new event kind |
 | [0156](0156-the-hub-asks-a-covers-motor-whether-automations-are-locked.md) | The hub asks a cover's motor whether automations are locked (amends 0140) | A cover with `automation_lock: true` is asked `0x19` at level 7 once after boot and hourly while locked; `0x1A` turns the sensor on, `FE 05` off; the answer's data is not read |
+| [0157](0157-commands-to-actuators-live-in-their-own-collaborator.md) | Commands to actuators live in their own collaborator (amends 0004) | `ActuatorController` owns the execute path, the commands of covers, lights, fans, switches and locks and their status and name reads; it holds no hub pointer; the hub keeps the queue, the dispatch and the exchange bookkeeping |
 | [0120](0120-a-one-way-counter-that-wraps-is-lost-to-a-somfy-receiver.md) | A one-way counter that wraps is lost to a Somfy receiver (amends 0114) | Bench on an Izymo: any higher number is obeyed (up to +32000 tried), the same, lower and across-the-wrap numbers are ignored; a wrapped identity needs a new address; the hub's own skips stay under 100; VELUX not measured |
 | [0121](0121-one-way-copies-go-out-back-to-back.md) | One-way copies go out back to back (amends 0038) | The 40 ms wait between the four copies is removed, as a real Somfy remote sends them 4 to 7 ms apart; the channel check before each copy stays; measured gap 6 to 13 ms on four boards |
 | [0122](0122-an-unset-one-way-low-power-sends-four-short-copies.md) | An unset one-way `low_power:` sends four short copies for every manufacturer (supersedes 0041 and the default of 0119) | A real Somfy remote sends no wake-up copy and a mains Izymo obeyed four short copies 50/50 on four boards; `low_power: true` gives the wake-up copy, which a battery or solar device needs; the profile carries no default shape |
@@ -360,6 +361,7 @@ Every record, in number order (the tables above group them by theme).
 - [ADR 0154: A window's rain protection is lifted only the way its remote does it](0154-a-windows-rain-protection-is-lifted-only-the-way-its-remote-does-it.md)
 - [ADR 0155: A queued action's result waits for the device's answer](0155-a-queued-actions-result-waits-for-the-devices-answer.md)
 - [ADR 0156: The hub asks a cover's motor whether automations are locked](0156-the-hub-asks-a-covers-motor-whether-automations-are-locked.md)
+- [ADR 0157: Commands to actuators live in their own collaborator](0157-commands-to-actuators-live-in-their-own-collaborator.md)
 <!-- /doxygen-subpages -->
 
 ## Writing a new one

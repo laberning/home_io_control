@@ -64,7 +64,7 @@ TEST(HubDeviceFeatures, GarageOpener5_58RefusesFiftyPercentWithoutTransmittingAn
   comp.apply_optimistic_target("ABC123", 50.0f);
   ASSERT_EQ(effective_target(*comp.get_device("ABC123")), 50.0f);
 
-  EXPECT_FALSE(comp.set_device_position_("ABC123", 50));
+  EXPECT_FALSE(comp.actuators_.set_device_position("ABC123", 50));
 
   EXPECT_TRUE(radio.get_sent_data().empty()) << "the opener answers a percent position with FE 28, so none is sent";
   EXPECT_EQ(effective_target(*comp.get_device("ABC123")), UNKNOWN_POSITION)
@@ -75,13 +75,14 @@ TEST(HubDeviceFeatures, GarageOpener5_58TakesOnlyOpenAndCloseAtAutomationPriorit
   test::TestableHub refused;
   MockRadio refused_radio;
   setup_kind(refused, refused_radio, DeviceType::GARAGE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY);
-  EXPECT_FALSE(refused.set_device_position_automatic_("ABC123", 50).accepted());
+  EXPECT_FALSE(refused.actuators_.set_device_position_automatic("ABC123", 50).accepted());
   EXPECT_TRUE(refused_radio.get_sent_data().empty()) << "no percent position at any priority";
 
   test::TestableHub closing;
   MockRadio radio;
   setup_kind(closing, radio, DeviceType::GARAGE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY);
-  closing.set_device_position_automatic_("ABC123", 100);  // no reply queued: only the transmitted frame matters
+  closing.actuators_.set_device_position_automatic("ABC123",
+                                                   100);  // no reply queued: only the transmitted frame matters
   EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0xE7, 0xC8, 0x00, 0x00, 0x00}));
 }
 
@@ -92,7 +93,7 @@ TEST(HubDeviceFeatures, GarageOpener5_58SendsOpenCloseAndStopAsTheShortFrame) {
     MockRadio radio;
     setup_kind(comp, radio, DeviceType::GARAGE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY);
 
-    comp.set_device_position_("ABC123", position);  // no reply queued: only the transmitted frame matters
+    comp.actuators_.set_device_position("ABC123", position);  // no reply queued: only the transmitted frame matters
 
     EXPECT_EQ(first_sent_payload(radio), expected) << +position;
   }
@@ -100,7 +101,7 @@ TEST(HubDeviceFeatures, GarageOpener5_58SendsOpenCloseAndStopAsTheShortFrame) {
   test::TestableHub stopping;
   MockRadio stop_radio;
   setup_kind(stopping, stop_radio, DeviceType::GARAGE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY);
-  stopping.execute_device_command_("ABC123", CoverCommand::STOP);
+  stopping.actuators_.execute_device_command("ABC123", CoverCommand::STOP);
   EXPECT_EQ(first_sent_payload(stop_radio), STOP_SHORT);
 }
 
@@ -110,7 +111,7 @@ TEST(HubDeviceFeatures, GarageOpener5_58RefusesFavouriteVentAndPedestrianByTheir
     MockRadio radio;
     setup_kind(comp, radio, DeviceType::GARAGE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY);
 
-    EXPECT_FALSE(comp.execute_device_command_("ABC123", command).accepted()) << cover_command_name(command);
+    EXPECT_FALSE(comp.actuators_.execute_device_command("ABC123", command).accepted()) << cover_command_name(command);
     EXPECT_TRUE(radio.get_sent_data().empty()) << cover_command_name(command);
   }
 }
@@ -120,13 +121,13 @@ TEST(HubDeviceFeatures, GarageOpener5_0KeepsPercentPositionsButHasNoFavourite) {
   MockRadio radio;
   setup_kind(comp, radio, DeviceType::GARAGE_OPENER, 0);
 
-  comp.set_device_position_("ABC123", 50);
+  comp.actuators_.set_device_position("ABC123", 50);
   EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, 0x64, 0x00, 0x00, 0x00}));
 
   MockRadio favourite_radio;
   test::TestableHub favourite_comp;
   setup_kind(favourite_comp, favourite_radio, DeviceType::GARAGE_OPENER, 0);
-  EXPECT_FALSE(favourite_comp.execute_device_command_("ABC123", CoverCommand::FAVORITE).accepted());
+  EXPECT_FALSE(favourite_comp.actuators_.execute_device_command("ABC123", CoverCommand::FAVORITE).accepted());
   EXPECT_TRUE(favourite_radio.get_sent_data().empty());
 }
 
@@ -140,10 +141,10 @@ TEST(HubDeviceFeatures, SwingingShutter24_58RefusesFiftyPercentButSendsTheFavour
   MockRadio radio;
   setup_kind(comp, radio, DeviceType::SWINGING_SHUTTER, SUBTYPE_MAIN_PARAMETER_ONLY);
 
-  EXPECT_FALSE(comp.set_device_position_("ABC123", 50));
+  EXPECT_FALSE(comp.actuators_.set_device_position("ABC123", 50));
   EXPECT_TRUE(radio.get_sent_data().empty());
 
-  comp.execute_device_command_("ABC123", CoverCommand::FAVORITE);
+  comp.actuators_.execute_device_command("ABC123", CoverCommand::FAVORITE);
   EXPECT_EQ(first_sent_payload(radio), FAVORITE_SHORT);
 }
 
@@ -153,10 +154,10 @@ TEST(HubDeviceFeatures, GateOpener7_58SendsTheFavouriteAndRefusesIntermediatePos
   MockRadio radio;
   setup_kind(comp, radio, DeviceType::GATE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY);
 
-  EXPECT_FALSE(comp.set_device_position_("ABC123", 50));
+  EXPECT_FALSE(comp.actuators_.set_device_position("ABC123", 50));
   EXPECT_TRUE(radio.get_sent_data().empty());
 
-  comp.execute_device_command_("ABC123", CoverCommand::FAVORITE);
+  comp.actuators_.execute_device_command("ABC123", CoverCommand::FAVORITE);
   EXPECT_EQ(first_sent_payload(radio), FAVORITE_SHORT);
 }
 
@@ -164,13 +165,13 @@ TEST(HubDeviceFeatures, AVentPositionIsSentOnlyToAKindWithTheVentBit) {
   test::TestableHub window;
   MockRadio window_radio;
   setup_kind(window, window_radio, DeviceType::WINDOW_OPENER, 0);
-  window.execute_device_command_("ABC123", CoverCommand::VENT);
+  window.actuators_.execute_device_command("ABC123", CoverCommand::VENT);
   EXPECT_EQ(first_sent_payload(window_radio), VENT_SHORT);
 
   test::TestableHub shutter;
   MockRadio shutter_radio;
   setup_kind(shutter, shutter_radio, DeviceType::ROLLER_SHUTTER, 0);
-  EXPECT_FALSE(shutter.execute_device_command_("ABC123", CoverCommand::VENT).accepted());
+  EXPECT_FALSE(shutter.actuators_.execute_device_command("ABC123", CoverCommand::VENT).accepted());
   EXPECT_TRUE(shutter_radio.get_sent_data().empty());
 }
 
@@ -185,7 +186,7 @@ TEST(HubDeviceFeatures, GarageOpenersSendThePartialPositionAndRefuseThePedestria
     test::TestableHub comp;
     MockRadio radio;
     setup_kind(comp, radio, DeviceType::GARAGE_OPENER, subtype);
-    comp.execute_device_command_("ABC123", CoverCommand::PARTIAL);
+    comp.actuators_.execute_device_command("ABC123", CoverCommand::PARTIAL);
     EXPECT_EQ(first_sent_payload(radio), PARTIAL_SHORT) << "subtype " << static_cast<int>(subtype);
   }
 }
@@ -195,13 +196,13 @@ TEST(HubDeviceFeatures, GateOpenersSendThePedestrianPositionAndRefuseThePartialP
     test::TestableHub comp;
     MockRadio radio;
     setup_kind(comp, radio, DeviceType::GATE_OPENER, subtype);
-    comp.execute_device_command_("ABC123", CoverCommand::PEDESTRIAN);
+    comp.actuators_.execute_device_command("ABC123", CoverCommand::PEDESTRIAN);
     EXPECT_EQ(first_sent_payload(radio), PEDESTRIAN_SHORT) << "subtype " << static_cast<int>(subtype);
 
     test::TestableHub refused;
     MockRadio refused_radio;
     setup_kind(refused, refused_radio, DeviceType::GATE_OPENER, subtype);
-    EXPECT_FALSE(refused.execute_device_command_("ABC123", CoverCommand::PARTIAL).accepted());
+    EXPECT_FALSE(refused.actuators_.execute_device_command("ABC123", CoverCommand::PARTIAL).accepted());
     EXPECT_TRUE(refused_radio.get_sent_data().empty());
   }
 }
@@ -211,7 +212,7 @@ TEST(HubDeviceFeatures, ARollerShutterRefusesThePartialAndPedestrianPositions) {
     test::TestableHub comp;
     MockRadio radio;
     setup_kind(comp, radio, DeviceType::ROLLER_SHUTTER, 0);
-    EXPECT_FALSE(comp.execute_device_command_("ABC123", command).accepted()) << cover_command_name(command);
+    EXPECT_FALSE(comp.actuators_.execute_device_command("ABC123", command).accepted()) << cover_command_name(command);
     EXPECT_TRUE(radio.get_sent_data().empty()) << cover_command_name(command);
   }
 }
@@ -221,12 +222,12 @@ TEST(HubDeviceFeatures, ARollerShutterKeepsItsSliderAndItsFavourite) {
   MockRadio radio;
   setup_kind(comp, radio, DeviceType::ROLLER_SHUTTER, 0);
 
-  comp.set_device_position_("ABC123", 50);
+  comp.actuators_.set_device_position("ABC123", 50);
   EXPECT_EQ(first_sent_payload(radio), (std::vector<uint8_t>{0x01, 0x63, 0x64, 0x00, 0x00, 0x00}));
 
   MockRadio favourite_radio;
   test::TestableHub favourite_comp;
   setup_kind(favourite_comp, favourite_radio, DeviceType::ROLLER_SHUTTER, 0);
-  favourite_comp.execute_device_command_("ABC123", CoverCommand::FAVORITE);
+  favourite_comp.actuators_.execute_device_command("ABC123", CoverCommand::FAVORITE);
   EXPECT_EQ(first_sent_payload(favourite_radio), FAVORITE_SHORT);
 }

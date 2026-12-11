@@ -156,7 +156,9 @@ HAVE_DOT                = YES
 DOT_NUM_THREADS         = 0
 DOT_IMAGE_FORMAT        = svg
 INTERACTIVE_SVG         = YES
-DOT_GRAPH_MAX_NODES     = 50
+# The headers most files include (the device kinds, the frame container) are included by more than doxygen's
+# default of 50 files; a graph over the limit is an error, not a truncated picture.
+DOT_GRAPH_MAX_NODES     = 100
 MAX_DOT_GRAPH_DEPTH     = 3
 UML_LOOK                = YES
 TEMPLATE_RELATIONS      = YES

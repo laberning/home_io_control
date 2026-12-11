@@ -310,7 +310,7 @@ void apply_private_response_status(const std::string &id, IoDevice &dev, const I
   // "moving" for a device that just reported stopped. It matters for the ack to a STOP: a VELUX SSL
   // still reports "moving" while it winds down, and in that state it ignores the wake-up preamble,
   // so the settle poll after the STOP must lead short. A move's ack is overridden anyway:
-  // run_execute_operation_() stamps the evidence once the move is accepted, after this runs. On a
+  // ActuatorController::run_execute_operation() stamps the evidence once the move is accepted, after this runs. On a
   // trusted report a settling device has said "stopped": at rest a VELUX SSL hears only the wake-up
   // preamble, so the confirming poll must lead with it (issue #151).
   track_motion_evidence(dev, !reported_stopped, dev.last_status);
