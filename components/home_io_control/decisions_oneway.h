@@ -439,10 +439,39 @@ struct OneWayTiltIntent {
   return std::nullopt;
 }
 
-/// Whether a frame's main parameter is only the carrier of a tilt: "current position" with a tilt value behind it.
-/// Such a frame moves no travel and is not a stop, whatever its main byte says.
-[[nodiscard]] inline bool oneway_main_only_carries_tilt(const OneWayFrameInfo &info) {
-  return info.main0 == POS_STOP && oneway_tilt_intent_from_frame(info).has_value();
+/// The slat tilt a one-way cover of an identity that tilts believes its blind has, and whether it believes anything.
+///
+/// A blind without feedback does not report its slats, so there is no value until the hub has sent or heard an absolute
+/// tilt; a wheel step before then has nothing to turn.
+struct OneWayTilt {
+  float percent{0.0F};  ///< The tilt on the user scale, 0 (closed) to 100 (open); meaningless unless `known`.
+  bool known{false};    ///< Whether an absolute tilt was sent or followed since boot (not persisted, ADR 0018).
+};
+
+/// The tilt after a frame's tilt intent: an absolute tilt sets it and makes it known; a step turns it by its points and
+/// clamps it to 0..100, and only when it is known (a step before the first absolute tilt changes nothing).
+/// @param tilt The tilt before the frame.
+/// @param intent The frame's tilt intent, from oneway_tilt_intent_from_frame().
+/// @return The tilt after it.
+[[nodiscard]] inline OneWayTilt oneway_tilt_after(const OneWayTilt &tilt, const OneWayTiltIntent &intent) {
+  constexpr float tilt_max = 100.0F;
+  if (intent.kind == OneWayTiltIntent::Kind::SET)
+    return {.percent = std::clamp(intent.percent, 0.0F, tilt_max), .known = true};
+  if (!tilt.known)
+    return tilt;
+  return {.percent = std::clamp(tilt.percent + intent.percent, 0.0F, tilt_max), .known = true};
+}
+
+/// Whether a frame's main parameter is only the carrier of a tilt: "current" (main_parameter_is_current()) with a tilt
+/// value behind it. Such a frame moves no travel and is not a stop, whatever its main byte says.
+///
+/// Only an identity whose kind tilts reads functional parameter 3 as a tilt (oneway_identity_tilts()): on any other
+/// kind it means something else, so the frame stays the stop its main parameter says.
+/// @param info The frame, from decode_1w_frame().
+/// @param reads_tilt Whether the receiving identity's kind has the capability ONEWAY_TILT.
+[[nodiscard]] inline bool oneway_main_only_carries_tilt(const OneWayFrameInfo &info, bool reads_tilt) {
+  return reads_tilt && main_parameter_is_current(info.main0, info.main1) &&
+         oneway_tilt_intent_from_frame(info).has_value();
 }
 
 /// What a decoded one-way frame asks of a cover, or nothing when it says nothing a cover can show.
@@ -456,10 +485,11 @@ struct OneWayTiltIntent {
 /// here; a stop needs no mirror.
 /// @param info    The frame, from decode_1w_frame(): the hub's own transmission or a remote's press.
 /// @param inverted Whether the identity's open/close are mirrored on the wire (effective_inverted()).
+/// @param reads_tilt Whether the identity's kind has the capability ONEWAY_TILT (oneway_main_only_carries_tilt()).
 /// @return The intent, or an empty optional when the frame changes nothing.
 [[nodiscard]] inline std::optional<OneWayCoverIntent> oneway_cover_intent_from_frame(const OneWayFrameInfo &info,
-                                                                                     bool inverted) {
-  if (!info.has_intent || oneway_main_only_carries_tilt(info))
+                                                                                     bool inverted, bool reads_tilt) {
+  if (!info.has_intent || oneway_main_only_carries_tilt(info, reads_tilt))
     return std::nullopt;
   if (info.main0 == POS_STOP)
     return OneWayCoverIntent::STOP;

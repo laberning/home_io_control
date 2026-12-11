@@ -258,6 +258,16 @@ enum class DeviceFeature : uint8_t {
   /// command of the kind changes. An INTEGRA CVP 060090 window took the commands from the hub and closed again by
   /// itself after the time (corpus `velux_window_exchange_rain_override_by_hub`, issue #272).
   RAIN_OVERRIDE,
+  /// The kind may be sent a one-way tilt frame: the command "current" with an absolute slat orientation in functional
+  /// parameter 3 (`oneway_set_tilt`, the one-way cover's tilt slider; ADR 0159). Separate from TILT, which says the
+  /// two-way status and EXECUTE carry the slat angle: functional parameter 3 is the slat orientation of an exterior
+  /// venetian blind but the travel speed of an interior one (VELUX KLF 200 API v3.18, Appendix 2, Table 276), so a
+  /// kind gets the capability only once its parameter is known to be the slats. Read through
+  /// oneway_identity_tilts() only.
+  /// \todo Experimental: no hardware has confirmed the polarity of the absolute tilt (that 100 opens the slats) nor
+  ///       the direction of a wheel step on this blind; the frame shape is that of a Situo Variation remote's wheel
+  ///       steps (pull request #306).
+  ONEWAY_TILT,
   COUNT,  ///< Not a capability: the number of capabilities, for the storage check of DeviceFeatures.
 };
 

@@ -88,6 +88,7 @@ const std::map<std::string, DeviceFeature> CPP_FEATURES = {
     {"HOT_WATER_SPLIT_REGISTERS", device_feature::HOT_WATER_SPLIT_REGISTERS},
     {"HOT_WATER_NO_TARGET", device_feature::HOT_WATER_NO_TARGET},
     {"RAIN_OVERRIDE", device_feature::RAIN_OVERRIDE},
+    {"ONEWAY_TILT", device_feature::ONEWAY_TILT},
 };
 
 /// The names of the capabilities in a set.

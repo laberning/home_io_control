@@ -546,6 +546,15 @@ void IOHomeControlComponent::report_cover_operation_(uint32_t ticket, const Comm
 
 // === 1W transmit ===
 
+uint32_t IOHomeControlComponent::send_oneway_tilt(const std::string &controller_id, uint8_t tilt) {
+  if (!this->oneway_identity_tilts(controller_id)) {
+    ESP_LOGW(detail::TAG, "1W tilt: identity '%s' is unknown or its kind takes no one-way tilt; nothing queued",
+             controller_id.c_str());
+    return 0;
+  }
+  return this->op_queue_.enqueue_oneway_tilt(controller_id, tilt);
+}
+
 void IOHomeControlComponent::execute_oneway_command_(const std::string &controller_id, CoverCommand cmd,
                                                      uint32_t ticket) {
   this->execute_oneway_([&] { this->oneway_transmitter_.send_command(controller_id, cmd, ticket); });
@@ -554,6 +563,10 @@ void IOHomeControlComponent::execute_oneway_command_(const std::string &controll
 void IOHomeControlComponent::execute_oneway_position_(const std::string &controller_id, uint8_t position,
                                                       uint32_t ticket) {
   this->execute_oneway_([&] { this->oneway_transmitter_.send_position(controller_id, position, ticket); });
+}
+
+void IOHomeControlComponent::execute_oneway_tilt_(const std::string &controller_id, uint8_t tilt, uint32_t ticket) {
+  this->execute_oneway_([&] { this->oneway_transmitter_.send_tilt(controller_id, tilt, ticket); });
 }
 
 void IOHomeControlComponent::execute_oneway_enroll_(const std::string &controller_id) {
@@ -624,6 +637,11 @@ void IOHomeControlComponent::process_pending_operation_() {
       break;
     case PendingOperationType::ONEWAY_POSITION:
       this->execute_oneway_position_(operation.device_id, operation.position, operation.ticket);
+      break;
+    case PendingOperationType::ONEWAY_TILT:
+      // enqueue_oneway_tilt() always sets the value; an empty one is never turned into "closed".
+      if (operation.oneway_tilt.has_value())
+        this->execute_oneway_tilt_(operation.device_id, *operation.oneway_tilt, operation.ticket);
       break;
     case PendingOperationType::ONEWAY_ENROLL:
       this->execute_oneway_enroll_(operation.device_id);

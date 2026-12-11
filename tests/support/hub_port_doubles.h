@@ -353,6 +353,10 @@ class ControlPortDouble : public HubControlPort {
                ? this->oneway_tickets[this->reported_oneway_tickets++]
                : 0;
   }
+  uint32_t send_oneway_tilt(const std::string &controller_id, uint8_t tilt) override {
+    this->oneway_tilts.emplace_back(controller_id, tilt);
+    return this->take_oneway_ticket_();
+  }
   void send_oneway_enroll(const std::string &controller_id) override {
     this->oneway_enrollments.push_back(controller_id);
   }
@@ -365,6 +369,10 @@ class ControlPortDouble : public HubControlPort {
   }
   [[nodiscard]] bool oneway_identity_inverted(const std::string &controller_id) const override {
     return this->inverted_oneway_identities.count(controller_id) != 0;
+  }
+
+  [[nodiscard]] bool oneway_identity_tilts(const std::string &controller_id) const override {
+    return this->tilting_oneway_identities.count(controller_id) != 0;
   }
 
   [[nodiscard]] const std::string &last_device_event() const override { return this->device_event; }
@@ -443,7 +451,9 @@ class ControlPortDouble : public HubControlPort {
     OneWayPressFn callback;
   };
   std::vector<OnewayPressSubscription> oneway_press_subscriptions;
-  std::set<std::string> inverted_oneway_identities;  ///< Handles oneway_identity_inverted() answers true for.
+  std::vector<std::pair<std::string, uint8_t>> oneway_tilts;  ///< (controller, tilt percent), in order.
+  std::set<std::string> tilting_oneway_identities;            ///< Handles oneway_identity_tilts() answers true for.
+  std::set<std::string> inverted_oneway_identities;           ///< Handles oneway_identity_inverted() answers true for.
 };
 
 }  // namespace test

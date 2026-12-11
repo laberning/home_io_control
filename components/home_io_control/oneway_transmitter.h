@@ -194,6 +194,21 @@ class OneWayTransmitter {
   /// @return true if at least one copy reached the radio.
   bool send_position(const std::string &controller_id, uint8_t position, uint32_t ticket = 0);
 
+  /// @brief Send an absolute slat tilt as the identity's controller.
+  ///
+  /// Same contract as send_command(). The frame is the command "current" (it stops a running move to turn the slats)
+  /// with the tilt in functional parameter 3 (ONEWAY_ORIENTATION_FP). The tilt is an angle, so it is never mirrored for
+  /// an inverted identity, and a tilt above 100 is refused after the sequence was reserved, as send_position() does
+  /// with a position. The report names the intent `TILT n%` and carries the decoded frame, so a cover that follows
+  /// this identity shows the tilt once the frame reached the radio. Whether the identity's kind may be sent it
+  /// (oneway_identity_tilts()) is the caller's guard; this method sends what it is asked.
+  /// \todo Experimental: the polarity (100 opens the slats) is confirmed on no blind yet.
+  /// @param controller_id YAML handle of the controller identity to transmit as.
+  /// @param tilt Tilt 0-100 (0 = closed, 100 = open).
+  /// @param ticket Carried by the command's report (OneWayCommandReport::ticket); 0 for none.
+  /// @return true if at least one copy reached the radio.
+  bool send_tilt(const std::string &controller_id, uint8_t tilt, uint32_t ticket = 0);
+
   /// @brief Transmit one already-built, already-signed 1W frame as a burst.
   ///
   /// Sends the frame ONEWAY_BURST_REPEATS times, back to back, on FREQ_CH2.

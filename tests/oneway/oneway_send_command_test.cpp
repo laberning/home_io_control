@@ -1023,6 +1023,8 @@ TEST_F(OneWaySendCommandTest, EveryEntryPointHonoursTheIdentitysPowerClassOnEver
        [](OneWayTransmitter &t, const std::string &id) { return t.send_command(id, CoverCommand::STOP); }, 1},
       {"send_position", [](OneWayControllerIdentity &) {},
        [](OneWayTransmitter &t, const std::string &id) { return t.send_position(id, 50); }, 1},
+      {"send_tilt", [](OneWayControllerIdentity &) {},
+       [](OneWayTransmitter &t, const std::string &id) { return t.send_tilt(id, 40); }, 1},
       {"send_unenrollment", [](OneWayControllerIdentity &) {},
        [](OneWayTransmitter &t, const std::string &id) { return t.send_unenrollment(id); }, 1},
       {"Somfy enrollment (0x39 prelude + 0x30 add)",
@@ -1129,4 +1131,104 @@ TEST_F(OneWaySendCommandTest, NoEnrollmentReportCarriesAWireIntentNotEvenTheVelu
   ASSERT_EQ(reports.size(), 5u) << "0x39, the sweep, STOP, DOWN, and the standalone 0x39";
   for (const auto &report : reports)
     EXPECT_FALSE(report.wire.has_intent) << report.intent << " must not move any device the hub follows";
+}
+
+// ============================================================================
+// send_tilt(): one frame with the command "current" and the absolute tilt in functional parameter 3
+// ============================================================================
+
+TEST_F(OneWaySendCommandTest, ATiltBurstsOneFrameOfOneSequenceAndReportsTheTiltWithItsTicket) {
+  BurstRecorder recorder;
+  OneWayTransmitter transmitter(recorder.fn(), &tuning_, mock_preamble_bytes_for_ms);
+  transmitter.add_identity(make_identity("blind", OWN_NET_NODE, DeviceType::EXTERIOR_VENETIAN_BLIND, 0x11, 700));
+  transmitter.setup();
+  std::vector<OneWayCommandReport> reports;
+  transmitter.set_command_report_callback([&](const OneWayCommandReport &r) { reports.push_back(r); });
+
+  ASSERT_TRUE(transmitter.send_tilt("blind", 40, 31));
+
+  ASSERT_EQ(recorder.frames.size(), ONEWAY_BURST_REPEATS);
+  for (const IoFrame &frame : recorder.frames) {
+    ASSERT_EQ(frame.data_len, 16u) << "one functional parameter: 8 parameter bytes, sequence, MAC";
+    EXPECT_EQ((frame.data[8] << 8) | frame.data[9], 700) << "one tilt is one sequence";
+  }
+  uint16_t next = 0;
+  ASSERT_TRUE(transmitter.peek_sequence("blind", next));
+  EXPECT_EQ(next, 701);
+  ASSERT_EQ(reports.size(), 1u) << "one report for the whole burst";
+  EXPECT_EQ(reports[0].intent, "TILT 40%");
+  EXPECT_EQ(reports[0].ticket, 31u);
+  EXPECT_TRUE(reports[0].transmitted);
+  EXPECT_TRUE(reports[0].wire.has_intent);
+  EXPECT_EQ(reports[0].wire.main0, POS_STOP);
+  EXPECT_EQ(reports[0].wire.functional_parameter(3), std::optional<uint16_t>(0x7800));
+}
+
+TEST_F(OneWaySendCommandTest, ATiltIsNotMirroredForAnInvertedIdentity) {
+  BurstRecorder recorder;
+  OneWayTransmitter transmitter(recorder.fn(), &tuning_, mock_preamble_bytes_for_ms);
+  OneWayControllerIdentity inverted =
+      make_identity("blind", OWN_NET_NODE, DeviceType::EXTERIOR_VENETIAN_BLIND, 0x11, 1);
+  inverted.invert_override = true;
+  transmitter.add_identity(inverted);
+  transmitter.setup();
+  OneWayCommandReport report{};
+  transmitter.set_command_report_callback([&](const OneWayCommandReport &r) { report = r; });
+
+  ASSERT_TRUE(transmitter.send_tilt("blind", 100));
+
+  EXPECT_EQ(report.wire.functional_parameter(3), std::optional<uint16_t>(0x0000)) << "an angle, not a travel direction";
+  EXPECT_EQ(report.intent, "TILT 100%");
+}
+
+TEST_F(OneWaySendCommandTest, ATiltAboveOneHundredIsRefusedAndNothingGoesOnAir) {
+  BurstRecorder recorder;
+  OneWayTransmitter transmitter(recorder.fn(), &tuning_, mock_preamble_bytes_for_ms);
+  transmitter.add_identity(make_identity("blind", OWN_NET_NODE, DeviceType::EXTERIOR_VENETIAN_BLIND, 0x11, 40));
+  transmitter.setup();
+  std::vector<OneWayCommandReport> reports;
+  transmitter.set_command_report_callback([&](const OneWayCommandReport &r) { reports.push_back(r); });
+
+  EXPECT_FALSE(transmitter.send_tilt("blind", 101));
+
+  EXPECT_TRUE(recorder.frames.empty());
+  ASSERT_EQ(reports.size(), 1u);
+  EXPECT_FALSE(reports[0].transmitted);
+  EXPECT_FALSE(reports[0].wire.has_intent) << "a refused tilt moves nothing a follower shows";
+  EXPECT_TRUE(transmitter.send_tilt("blind", 100)) << "the top of the range is accepted";
+}
+
+TEST_F(OneWaySendCommandTest, ATiltOfAnUnknownIdentityOrAFailedRadioReportsNothingTransmitted) {
+  BurstRecorder recorder;
+  OneWayTransmitter transmitter(recorder.fn(), &tuning_, mock_preamble_bytes_for_ms);
+  transmitter.add_identity(make_identity("blind", OWN_NET_NODE, DeviceType::EXTERIOR_VENETIAN_BLIND, 0x11, 1));
+  transmitter.setup();
+  std::vector<OneWayCommandReport> reports;
+  transmitter.set_command_report_callback([&](const OneWayCommandReport &r) { reports.push_back(r); });
+
+  EXPECT_FALSE(transmitter.send_tilt("typo", 50, 5));
+  recorder.transmit_result = false;
+  EXPECT_FALSE(transmitter.send_tilt("blind", 50, 6));
+
+  ASSERT_EQ(reports.size(), 2u);
+  EXPECT_EQ(reports[0].ticket, 5u);
+  EXPECT_FALSE(reports[0].transmitted);
+  EXPECT_EQ(reports[1].ticket, 6u);
+  EXPECT_FALSE(reports[1].transmitted) << "the report tells a follower the tilt never reached the radio";
+}
+
+TEST_F(OneWaySendCommandTest, TheFrameOfExecuteFp1IsNotChangedByTheFunctionalParameterForm) {
+  // `execute_fp1:` still maps to FP1; the tilt frame carries FP3 and nothing of FP1.
+  BurstRecorder recorder;
+  OneWayTransmitter transmitter(recorder.fn(), &tuning_, mock_preamble_bytes_for_ms);
+  OneWayControllerIdentity with = make_identity("with", OWN_NET_NODE, DeviceType::LIGHT, 0x11, 1);
+  with.execute_fp1 = 0xD300;
+  transmitter.add_identity(with);
+  transmitter.setup();
+
+  ASSERT_TRUE(transmitter.send_position("with", 0));
+
+  EXPECT_EQ(recorder.frames.at(0).data[4], 0x80) << "FPI1 = FP1";
+  EXPECT_EQ(recorder.frames.at(0).data[5], 0xD3);
+  EXPECT_EQ(recorder.frames.at(0).data[6], 0x00);
 }

@@ -7,6 +7,7 @@
 #include "proto_codecs.h"
 #include "proto_commands.h"
 #include "proto_device_kinds.h"
+#include "proto_main_parameters.h"
 #include "proto_timing.h"
 #include "device_model.h"
 
@@ -142,13 +143,20 @@ void OneWayTransmitter::report_failure_(const std::string &controller_id, uint16
                         ticket);
 }
 
+/// @brief The functional parameter every EXECUTE of an identity carries (`execute_fp1:`), as the builders take it.
+static std::optional<OneWayExecuteFp> execute_fp_of(const OneWayControllerIdentity &identity) {
+  if (!identity.execute_fp1.has_value())
+    return std::nullopt;
+  return OneWayExecuteFp{.number = 1, .value = *identity.execute_fp1};
+}
+
 bool OneWayTransmitter::send_command(const std::string &controller_id, CoverCommand cmd, uint32_t ticket) {
   return this->send_(
       controller_id,
       [cmd](IoFrame &frame, const OneWayControllerIdentity &identity, uint16_t sequence) {
         return create_1w_execute_command(frame, identity.node_id, identity.io_device_type, cmd, sequence,
                                          identity.system_key, effective_execute_acei(identity),
-                                         identity.execute_broadcast_all, identity.execute_fp1);
+                                         identity.execute_broadcast_all, execute_fp_of(identity));
       },
       "", /*enrollment=*/false, ticket);
 }
@@ -174,9 +182,26 @@ bool OneWayTransmitter::send_position(const std::string &controller_id, uint8_t 
         const uint8_t wire_position = mirror ? static_cast<uint8_t>(ONEWAY_POSITION_FULLY_CLOSED - position) : position;
         return create_1w_execute_position(frame, identity.node_id, identity.io_device_type, wire_position, sequence,
                                           identity.system_key, effective_execute_acei(identity),
-                                          identity.execute_broadcast_all, identity.execute_fp1);
+                                          identity.execute_broadcast_all, execute_fp_of(identity));
       },
       intent, /*enrollment=*/false, ticket);
+}
+
+bool OneWayTransmitter::send_tilt(const std::string &controller_id, uint8_t tilt, uint32_t ticket) {
+  // The frame is the command STOP (main parameter "current": the blind stops to turn its slats) with the absolute
+  // tilt in the orientation parameter. A tilt is an angle, not a direction of travel: it is never mirrored for an
+  // inverted identity. The intent text comes from decoding the built frame ("TILT 40%").
+  return this->send_(
+      controller_id,
+      [tilt](IoFrame &frame, const OneWayControllerIdentity &identity, uint16_t sequence) {
+        if (tilt > POSITION_PERCENT_MAX)
+          return false;  // tilt_parameter() would clamp it; a request above 100 is refused instead
+        return create_1w_execute_command(
+            frame, identity.node_id, identity.io_device_type, CoverCommand::STOP, sequence, identity.system_key,
+            effective_execute_acei(identity), identity.execute_broadcast_all,
+            OneWayExecuteFp{.number = ONEWAY_ORIENTATION_FP, .value = tilt_parameter(tilt)});
+      },
+      "", /*enrollment=*/false, ticket);
 }
 
 bool OneWayTransmitter::send_enrollment(const std::string &controller_id) {

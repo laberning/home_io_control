@@ -25,7 +25,7 @@ TEST(ManagementRun, TheTableListsEveryActionOnceWithItsArguments) {
   for (const auto &row : rows)
     names.insert(row.name);
   EXPECT_EQ(names.size(), rows.size()) << "action names are unique";
-  EXPECT_EQ(rows.size(), 17u);
+  EXPECT_EQ(rows.size(), 18u);
 
   const auto row_of = [&rows](const char *name) -> const ManagementActionRow & {
     for (const auto &row : rows) {

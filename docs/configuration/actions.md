@@ -19,6 +19,7 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 | [`set_position_automatic`](#set_position_automatic) | Moves a cover at automation priority, which a locked motor (behind a wired A/M switch on M, for example) refuses. | Yes, when the motor answers the move |
 | [`scan_paired_devices`](#scan_paired_devices-roll-call) | Broadcasts a roll-call and reports every already-paired device that answers — no target `device_id`, no arguments at all. Also reachable as a one-tap button via `scan_paired_devices_button: true`. | No — nothing here is read back either |
 | [`oneway_set_position`](#oneway_set_position) | Sends a numeric position as a configured 1W controller identity. Takes `controller_id` and `position`, not a `device_id` — 1W addresses a device class. | No — 1W has no reply at all |
+| [`oneway_set_tilt`](#oneway_set_tilt) ⚠️ *experimental* | Turns the slats of a one-way exterior venetian blind to a tilt, as a configured 1W controller identity. Takes `controller_id` and `tilt`. | No — 1W has no reply at all |
 | [`oneway_set_sequence`](#oneway_set_sequence) | Sets the rolling number a 1W controller identity's next command carries, so a device that stopped reacting works again without a reflash. Takes `controller_id`, `sequence` and `allow_lower`. Sends nothing. | No — 1W has no reply at all |
 | [`oneway_remove_controller`](#oneway_remove_controller) | Removes a configured 1W controller identity from the receivers that are in their programming mode. Takes `controller_id`. | No — 1W has no reply at all |
 | [`heating_control`](#heating_control) ⚠️ *experimental* | Sends one heating/climate function (`CMD_WRITE_PRIVATE` 0x20) to a climate device. Takes `device_id`, `function`, `value`. | No — an acknowledged write is not a readback; `read_window_open` reports the sensor in the `message`, the `read_paired_devices` / `read_setpoint_block` reads are logged |
@@ -460,6 +461,31 @@ verified: false
 message: 1W position command queued
 ```
 
+## `oneway_set_tilt`
+
+⚠️ *Experimental.* Only an exterior venetian blind takes it and is tested, and no blind has confirmed the direction yet: check that `100` opens the slats before you rely on it.
+
+Fields: `controller_id` (required), `tilt` (required — a whole number from `0`, slats closed, to `100`, slats open, passed as a string).
+
+Sends the tilt as the 1W controller identity `controller_id`: one frame with the command "current position" and the tilt, in the four-copy burst of a generated button ([Sending 1W commands](oneway-transmit.md#tilting-the-slats)). A blind that is running stops to turn its slats. The tilt is an angle, so an inverted identity does not mirror it. A `controller_id` that no identity carries, an identity whose device kind takes no one-way tilt (only [`exterior_venetian_blind`](../device-types.md#named-device-types) does) and a `tilt` that is not a whole number from 0 to 100 are refused before anything is sent, and the result message says which.
+
+```yaml
+action: esphome.hioc_heltec_v2_oneway_set_tilt
+data:
+  controller_id: venetian_blind
+  tilt: "60"
+```
+
+The result event reports only that the command was **queued** and never `verified`:
+
+```yaml
+action: oneway_set_tilt
+device_id: venetian_blind
+success: true
+verified: false
+message: 1W tilt command queued
+```
+
 ## `oneway_set_sequence`
 
 Fields: `controller_id`, `sequence` (a whole number from `0` to `65535`, passed as a string) and `allow_lower` (`"true"` or `"false"`; an empty value counts as `"false"`). Home Assistant requires every field, so pass `allow_lower: "false"` for an ordinary step forward.
@@ -652,4 +678,4 @@ option and the same refusal apply as for [`probe_device`](#probe_device). See
 - [Pairing](../pairing.md) — `scan_paired_devices`, `pair_device` and the Discover & Pair button
 - [Heating and climate](climate.md) — `heating_control`
 - [Using the hub over MQTT](../mqtt.md) — the actions and the events from a system other than Home Assistant
-- [Sending 1W commands](oneway-transmit.md) — the 1W identities that `oneway_set_position`, `oneway_set_sequence` and `oneway_remove_controller` use
+- [Sending 1W commands](oneway-transmit.md) — the 1W identities that `oneway_set_position`, `oneway_set_tilt`, `oneway_set_sequence` and `oneway_remove_controller` use

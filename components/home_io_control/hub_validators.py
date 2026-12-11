@@ -487,6 +487,7 @@ FEATURES = (
     "HOT_WATER_SPLIT_REGISTERS",
     "HOT_WATER_NO_TARGET",
     "RAIN_OVERRIDE",
+    "ONEWAY_TILT",
 )
 
 # Python's mirror of the table of named device readings (device_readings.cpp), by the enumerator name of
@@ -686,7 +687,7 @@ DEVICE_FEATURES = {
     "dual_roller_shutter": frozenset({"LEVELS", "FAVORITE"}),
     "horizontal_awning": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME", "INVERTED"}),
     "horizontal_awning/1": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME", "INVERTED"}),
-    "exterior_venetian_blind": frozenset({"LEVELS", "TILT", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
+    "exterior_venetian_blind": frozenset({"LEVELS", "TILT", "FAVORITE", "EXTENDED_POSITION_FRAME", "ONEWAY_TILT"}),
     "louvre_blind": frozenset({"LEVELS", "TILT", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
     "curtain_track": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
     "heating_temperature_interface": frozenset({"TEMPERATURE_RANGE"}),
@@ -807,7 +808,7 @@ def device_features(device_type, subtype=0, model=0):
             return exact
     base = DEVICE_FEATURES.get(name, frozenset()) if name is not None else frozenset()
     if subtype == SUBTYPE_MAIN_PARAMETER_ONLY:
-        return (base - {"LEVELS", "TILT", "EXTENDED_POSITION_FRAME"}) | {"MAIN_PARAMETER_ONLY"}
+        return (base - {"LEVELS", "TILT", "ONEWAY_TILT", "EXTENDED_POSITION_FRAME"}) | {"MAIN_PARAMETER_ONLY"}
     return base
 
 
@@ -1198,6 +1199,7 @@ MANAGEMENT_ACTIONS = {
     "force_open_device": (("device_id",), False),
     "scan_paired_devices": ((), False),
     "oneway_set_position": (("controller_id", "position"), False),
+    "oneway_set_tilt": (("controller_id", "tilt"), False),
     "oneway_remove_controller": (("controller_id",), False),
     "oneway_set_sequence": (("controller_id", "sequence", "allow_lower"), False),
     "heating_control": (("device_id", "function", "value"), False),

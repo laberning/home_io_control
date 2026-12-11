@@ -287,3 +287,30 @@ TEST(OneWayControllerInversion, OverrideBeatsTheKindAndUnsetFollowsIt) {
   EXPECT_TRUE(effective_inverted(plain_kind));
   EXPECT_TRUE(has_invert_override(plain_kind));
 }
+
+// ============================================================================
+// oneway_identity_tilts(): the one question "can this identity tilt", answered by the capability
+// ============================================================================
+
+TEST(OneWayControllerTilt, OnlyTheKindWithTheCapabilityTilts) {
+  const auto kind = [](DeviceType type) {
+    OneWayControllerIdentity identity{};
+    identity.io_device_type = type;
+    return identity;
+  };
+
+  EXPECT_TRUE(oneway_identity_tilts(kind(DeviceType::EXTERIOR_VENETIAN_BLIND)));
+  EXPECT_FALSE(oneway_identity_tilts(kind(DeviceType::LOUVRE_BLIND))) << "two-way TILT is not one-way tilt";
+  EXPECT_FALSE(oneway_identity_tilts(kind(DeviceType::INTERIOR_VENETIAN_BLIND)))
+      << "functional parameter 3 is its travel speed";
+  EXPECT_FALSE(oneway_identity_tilts(kind(DeviceType::ROLLER_SHUTTER)));
+  EXPECT_FALSE(oneway_identity_tilts(kind(DeviceType::UNKNOWN)));
+}
+
+TEST(OneWayControllerTilt, AnInvertOverrideDoesNotChangeWhetherTheIdentityTilts) {
+  OneWayControllerIdentity identity{};
+  identity.io_device_type = DeviceType::EXTERIOR_VENETIAN_BLIND;
+  identity.invert_override = true;
+
+  EXPECT_TRUE(oneway_identity_tilts(identity));
+}

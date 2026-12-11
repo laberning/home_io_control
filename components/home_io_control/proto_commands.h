@@ -368,6 +368,15 @@ bool create_private_function(IoFrame &f, const uint8_t *own, const uint8_t *dst,
 // identity registry that own those concerns (OneWayControllerRegistry, oneway_controller.h)
 // arrive in a later step; until then callers are responsible for supplying both.
 
+/// @brief One functional parameter of a 1W EXECUTE: its number and its raw 16-bit value.
+/// @details The builders know functional parameters by number only; what a number means for a device (a light's FP1,
+///          a blind's tilt in FP3) is the caller's business. A tilt frame is the command STOP, whose main parameter is
+///          "current", with `{ONEWAY_ORIENTATION_FP, tilt_parameter(percent)}`.
+struct OneWayExecuteFp {
+  uint8_t number{0};  ///< Functional parameter number, 1-8 (FPI1 bit 7 = FP1 ... bit 0 = FP8).
+  uint16_t value{0};  ///< The value, sent raw, most significant byte first.
+};
+
 /// @brief Build a 1W position execute frame (CMD 0x00) targeting a device class.
 ///
 /// Encodes a 0–100 position into the 2-byte main field (wire value is `2 * position`, matching
@@ -396,21 +405,22 @@ bool create_private_function(IoFrame &f, const uint8_t *own, const uint8_t *dst,
 ///        oneway_controller.h's effective_execute_acei(); this builder just writes it.
 /// @param broadcast_all When true, address the all-devices broadcast `00 00 3F` instead of the
 ///        typed `target_type` class — what a handheld cover remote does (`execute_broadcast: all`).
-/// @param fp1 Optional functional parameter 1, sent raw (`FPI1 = 0x80`, then the two value bytes, then
+/// @param fp Optional functional parameter, sent raw (FPI1 = the bit of its number, then the two value bytes, then
 ///        `FPI2 = 0x00`; the frame grows by two bytes and the MAC span with it). Empty (the default) sends the
-///        6-byte form with no functional parameters. A Somfy Situo io press ends with a frame to the light
-///        class that carries FP1 = `0xC800`; from this builder, with that value, a Somfy White LED Receiver io
-///        switches instantly instead of fading, and with `0xD300` it still fades (issue #290).
+///        6-byte form with no functional parameters; a number of 0 or above 8 returns false. A Somfy Situo io press
+///        ends with a frame to the light class that carries FP1 = `0xC800`; from this builder, with that value, a Somfy
+///        White LED Receiver io switches instantly instead of fading, and with `0xD300` it still fades (issue #290).
 ///        The layout and the MAC span (the command byte through FPI2) reproduce a Somfy remote's light-class
 ///        frames byte for byte, MAC included
 ///        (tests/corpus/captures/oneway/somfy_smoove_oneway_held_press_on_air.yaml).
 ///        \todo Experimental: the instant switch is confirmed on one receiver unit only (issue #290).
-/// @return true on success; false if `position > 100` or if crypto::create_1w_hmac() fails — no
+/// @return true on success; false if `position > 100`, if `fp` names an impossible parameter or if
+/// crypto::create_1w_hmac() fails — no
 ///         partially-populated frame is left behind on failure.
 bool create_1w_execute_position(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type, uint8_t position,
                                 uint16_t sequence, const uint8_t controller_key[AES_KEY_SIZE],
                                 uint8_t acei = ONEWAY_EXECUTE_ACEI, bool broadcast_all = false,
-                                std::optional<uint16_t> fp1 = std::nullopt);
+                                std::optional<OneWayExecuteFp> fp = std::nullopt);
 
 /// @brief Build a 1W named-command execute frame (CMD 0x00) targeting a device class.
 ///
@@ -450,8 +460,9 @@ bool create_1w_execute_position(IoFrame &f, const uint8_t src[NODE_ID_SIZE], Dev
 /// known 1W encoding for a real force-open, so it is unimplemented rather than shipped on a
 /// mislabeled byte.
 ///
-/// The MAC span is the 7 bytes `cmd, origin, acei, main0, main1, fp1, fp2` — the command byte
-/// through fp2, stopping before the sequence, which is not frame data and never enters the MAC.
+/// The MAC span is the 7 bytes `cmd, origin, acei, main0, main1, fpi1, fpi2` — the command byte
+/// through FPI2, stopping before the sequence, which is not frame data and never enters the MAC; with a
+/// functional parameter its two value bytes sit between FPI1 and FPI2 and the span is 9 bytes.
 /// Pinned by the published IV vector at
 /// tests/corpus/captures/oneway/reference_1w_oneway_execute_iv_vector.yaml.
 /// This span is command-specific and does not generalise: CMD 0x30's span is `cmd + enc_key`
@@ -470,13 +481,13 @@ bool create_1w_execute_position(IoFrame &f, const uint8_t src[NODE_ID_SIZE], Dev
 /// @param acei ACEI byte for payload[1] — see create_1w_execute_position().
 /// @param broadcast_all Address `00 00 3F` instead of the typed class — see
 ///        create_1w_execute_position().
-/// @param fp1 Optional functional parameter 1 — see create_1w_execute_position().
+/// @param fp Optional functional parameter — see create_1w_execute_position().
 /// @return true on success; false if `cmd` is CoverCommand::FORCE_OPEN (no 1W encoding exists) or
 ///         if crypto::create_1w_hmac() fails.
 bool create_1w_execute_command(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type, CoverCommand cmd,
                                uint16_t sequence, const uint8_t controller_key[AES_KEY_SIZE],
                                uint8_t acei = ONEWAY_EXECUTE_ACEI, bool broadcast_all = false,
-                               std::optional<uint16_t> fp1 = std::nullopt);
+                               std::optional<OneWayExecuteFp> fp = std::nullopt);
 
 // ============================================================================
 // 1W Enrollment (CMD 0x30 add-controller / CMD 0x39 remove-controller)

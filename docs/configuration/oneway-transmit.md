@@ -750,6 +750,41 @@ ignored a command, the lamp was dimmed by hand or by a remote you did not list, 
 tell any of these from a correct fade. A full on or off corrects the level: send it and let it finish. After a reboot
 the light shows off; nothing is stored.
 
+## Tilting the slats
+
+⚠️ *Experimental.* The tilt command copies the frames of two captured remotes and has not been confirmed on a blind.
+Whether `100` opens the slats and which way a wheel step turns them are unconfirmed: both follow the two-way tilt scale
+and the labels of the captured wheel turns. Report what your blind does in an issue.
+
+An identity of kind [`exterior_venetian_blind`](../device-types.md#named-device-types) can turn the slats to an angle;
+it is the only kind that takes the command, and the only one tested. Tilt `0` is closed and `100` is open, the scale
+Home Assistant uses. The command is a frame with the main parameter "current position", so it moves no blind position,
+and the angle in the frame's third functional parameter, the shape of a captured Situo wheel turn. A blind that is
+running stops to turn its slats. Two ways reach it:
+
+- the [`oneway_set_tilt`](actions.md#oneway_set_tilt) action, which takes the identity's `controller_id` and a `tilt` of
+  `0` to `100`;
+- the tilt slider of the identity's cover, when you set `cover:`. The slider appears only for this device kind.
+
+Other device kinds are refused with a message that names the reason. The interior venetian blind is left out on
+purpose: its third functional parameter is the travel speed, so a tilt frame would set its speed. `execute_fp1:` is
+rejected on a kind that tilts, because the tilt frame carries its own parameter.
+
+With `execute_broadcast: all`, every device that enrolled this identity, whatever its type, stops on a tilt frame.
+
+A one-way blind never reports its slat angle, so the cover follows only what it knows:
+
+- An absolute tilt the hub sent, once the burst reached the radio, or one that a remote in `follows:` sent and the hub
+  heard, sets the tilt the cover shows. A tilt command that was queued but did not reach the radio changes nothing.
+- A wheel step of a followed remote changes the shown tilt only after that; before it the step changes nothing shown.
+  Afterwards a step adds its points and the result stays between `0` and `100`.
+- A call that carries a position and a tilt moves to the position and drops the tilt; send the tilt on its own.
+
+Until the cover knows a tilt, Home Assistant shows the slats at `100` (open): ESPHome has no "unknown" tilt, so read
+that value as "not known yet". The shown tilt is an assumption like the shown position, and it is not stored: after a
+reboot the cover is back at `100` until an absolute tilt is sent or heard again. A step of a remote you did not list,
+or one the hub missed, leaves the shown tilt off.
+
 ## Continuous control
 
 A cover with travel times has a slider ([A slider value on the cover](#a-slider-value-on-the-cover)), and a

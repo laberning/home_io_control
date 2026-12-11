@@ -56,6 +56,7 @@ inline constexpr const char *MANAGEMENT_ACTION_FORCE_OPEN_DEVICE = "force_open_d
 inline constexpr const char *MANAGEMENT_ACTION_OPEN_IN_RAIN_DEVICE = "open_in_rain_device";
 inline constexpr const char *MANAGEMENT_ACTION_SCAN_PAIRED_DEVICES = "scan_paired_devices";
 inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_POSITION = "oneway_set_position";
+inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_TILT = "oneway_set_tilt";
 inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_REMOVE_CONTROLLER = "oneway_remove_controller";
 inline constexpr const char *MANAGEMENT_ACTION_ONEWAY_SET_SEQUENCE = "oneway_set_sequence";
 inline constexpr const char *MANAGEMENT_ACTION_HEATING_CONTROL = "heating_control";
@@ -119,6 +120,8 @@ struct ManagementActionsHub {
   std::function<const OneWayControllerRegistry &()> oneway_identities;
   /// Queue a 1W position send as a controller identity.
   std::function<void(const std::string &controller_id, uint8_t position)> send_oneway_position;
+  /// Queue a 1W absolute tilt send as a controller identity (the hub guards the identity's kind again).
+  std::function<void(const std::string &controller_id, uint8_t tilt)> send_oneway_tilt;
   /// Queue a 1W remove-controller send as a controller identity.
   std::function<void(const std::string &controller_id)> send_oneway_unenroll;
   /// The next sequence of a controller identity's counter, without consuming it. False for an unknown identity.
@@ -304,6 +307,19 @@ class ManagementActions {
   /// @return Structured result; `device_id` carries the controller-identity handle.
   [[nodiscard]] ManagementActionResult oneway_set_position(const std::string &controller_id,
                                                            const std::string &position) const;
+
+  /// @brief Queue a 1W absolute slat tilt for a controller identity.
+  ///
+  /// The sibling of oneway_set_position(): the same lookup, the same strict whole-number parse (a value that silently
+  /// became 0 would close the slats of every blind that enrolled the identity) and the same "queued" result. It
+  /// refuses an unknown identity, an identity whose kind lacks device_feature::ONEWAY_TILT (functional parameter 3 is
+  /// not the slat orientation of every kind) and a malformed value, each with its own message. The tilt is the angle
+  /// as the user means it (0 closed, 100 open) and is never mirrored for an inverted identity.
+  /// \todo Experimental: confirmed on no blind yet; whether 100 opens the slats is to be checked on hardware.
+  /// @param controller_id Controller-identity handle from `oneway_controllers:`.
+  /// @param tilt Target tilt 0-100 as a decimal string.
+  /// @return Structured result; `device_id` carries the controller-identity handle.
+  [[nodiscard]] ManagementActionResult oneway_set_tilt(const std::string &controller_id, const std::string &tilt) const;
 
   /// @brief Queue a standalone 1W un-enrollment (remove-controller, CMD
   /// 0x39) for a controller identity.
@@ -511,6 +527,16 @@ class ManagementActions {
 
   /// Fill table_: one row per action, in the order the actions are offered.
   void build_table_();
+
+  /// The shared body of oneway_set_position() and oneway_set_tilt(): look the identity up, gate a tilt on the kind's
+  /// capability, parse each given value strictly and queue it through the hub's call. Exactly one of `position` and
+  /// `tilt` is given; a value that is absent is not parsed.
+  /// @param action Action name, for the result.
+  /// @param controller_id Controller-identity handle.
+  /// @param position The position, a whole number 0-100 as a string, or nullptr.
+  /// @param tilt The tilt, a whole number 0-100 as a string (gated on oneway_identity_tilts()), or nullptr.
+  [[nodiscard]] ManagementActionResult oneway_set_(const char *action, const std::string &controller_id,
+                                                   const std::string *position, const std::string *tilt) const;
 
   /// Shared body of identify_device() and identify_device_for(); `action` names the caller in the result.
   ManagementActionResult run_identify_(const char *action, const std::string &device_id, uint8_t wink_time);

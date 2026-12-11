@@ -561,6 +561,23 @@ def _light_problem(resolved):
     return None
 
 
+def _execute_fp1_problem(resolved):
+    """Error text when `execute_fp1:` is set on a kind that tilts, else None.
+
+    A kind with the ONEWAY_TILT capability sends its slat angle in functional parameter 3 of a tilt command, and the
+    fixed `execute_fp1:` value would sit in the same frame as a second parameter that kind's frames never carry.
+    Whether the kind tilts is the capability, read through the mirror of the type table (ADR 0098).
+    """
+    identity = resolved.identity
+    if CONF_EXECUTE_FP1 in identity and "ONEWAY_TILT" in device_features(identity[CONF_IO_DEVICE_TYPE]):
+        return (
+            f"oneway_controllers id '{resolved.identity_id}' has execute_fp1: on a device kind that tilts its slats. "
+            "A tilt command of that kind carries the slat angle in functional parameter 3, so a fixed first "
+            "parameter does not belong on its frames: remove execute_fp1:."
+        )
+    return None
+
+
 def _entity_problem(resolved):
     """Error text when the identity's `cover:` or `light:` entity cannot work, else None.
 
@@ -768,7 +785,11 @@ def validate_oneway_controllers(config):
 
         resolved = _resolve_identity_defaults(identity, config)
         _reject_collisions(resolved, seen_node_ids)
-        problem = _enrollment_manufacturer_problem(resolved) or _entity_problem(resolved)
+        problem = (
+            _enrollment_manufacturer_problem(resolved)
+            or _execute_fp1_problem(resolved)
+            or _entity_problem(resolved)
+        )
         if problem:
             raise cv.Invalid(problem)
         for rule in _WARNING_RULES:

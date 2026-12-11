@@ -245,6 +245,10 @@ void ManagementActions::build_table_() {
        {"controller_id", "position"},
        false,
        [this](const ManagementArgs &a) { return this->oneway_set_position(a[0], a[1]); }},
+      {MANAGEMENT_ACTION_ONEWAY_SET_TILT,
+       {"controller_id", "tilt"},
+       false,
+       [this](const ManagementArgs &a) { return this->oneway_set_tilt(a[0], a[1]); }},
       {MANAGEMENT_ACTION_ONEWAY_REMOVE_CONTROLLER,
        {"controller_id"},
        false,
@@ -736,32 +740,56 @@ void ManagementActions::run_heating_function_(const IoDevice &dev, DeviceRegiste
   }
 }
 
-ManagementActionResult ManagementActions::oneway_set_position(const std::string &controller_id,
-                                                              const std::string &position) const {
+ManagementActionResult ManagementActions::oneway_set_(const char *action, const std::string &controller_id,
+                                                      const std::string *position, const std::string *tilt) const {
   // device_id carries the controller-identity handle: 1W addresses a class, so there is no device
   // to name, and the identity is what the caller actually chose.
-  ManagementActionResult result = make_management_result(MANAGEMENT_ACTION_ONEWAY_SET_POSITION, controller_id);
+  ManagementActionResult result = make_management_result(action, controller_id);
 
-  if (hub_.oneway_identities().get(controller_id) == nullptr) {
+  const OneWayControllerIdentity *identity = hub_.oneway_identities().get(controller_id);
+  if (identity == nullptr) {
     result.message = "no oneway_controllers identity with that id";
     return result;
   }
-
-  // Parse the position string here and reject loudly on anything unparseable. Do NOT relax this to
-  // atoi()/strtoul()-with-default: a value that silently became 0 would send a fully-open command
-  // to every actuator bound to this 1W identity.
-  uint8_t parsed = 0;
-  if (!parse_whole_number_argument(position, ONEWAY_POSITION_FULLY_CLOSED, parsed)) {
-    result.message = "position must be a whole number between 0 and 100";
+  if (tilt != nullptr && !oneway_identity_tilts(*identity)) {
+    result.message = "this identity's device kind takes no one-way tilt";
     return result;
   }
 
-  hub_.send_oneway_position(controller_id, parsed);
+  // Parse each value string here and reject loudly on anything unparseable. Do NOT relax this to
+  // atoi()/strtoul()-with-default: a value that silently became 0 would send a fully-open position (or closed
+  // slats) to every actuator bound to this 1W identity.
+  uint8_t position_value = 0;
+  if (position != nullptr && !parse_whole_number_argument(*position, ONEWAY_POSITION_FULLY_CLOSED, position_value)) {
+    result.message = "position must be a whole number between 0 and 100";
+    return result;
+  }
+  uint8_t tilt_value = 0;
+  if (tilt != nullptr && !parse_whole_number_argument(*tilt, ONEWAY_POSITION_FULLY_CLOSED, tilt_value)) {
+    result.message = "tilt must be a whole number between 0 and 100";
+    return result;
+  }
+
+  if (tilt != nullptr) {
+    hub_.send_oneway_tilt(controller_id, tilt_value);
+  } else {
+    hub_.send_oneway_position(controller_id, position_value);
+  }
   result.success = true;
   // Deliberately "queued", not "sent" or "applied": 1W reports nothing back, and neither should
   // this. See the "Last 1W Command" sensor for what was actually transmitted.
-  result.message = "1W position command queued";
+  result.message = tilt != nullptr ? "1W tilt command queued" : "1W position command queued";
   return result;
+}
+
+ManagementActionResult ManagementActions::oneway_set_position(const std::string &controller_id,
+                                                              const std::string &position) const {
+  return this->oneway_set_(MANAGEMENT_ACTION_ONEWAY_SET_POSITION, controller_id, &position, /*tilt=*/nullptr);
+}
+
+ManagementActionResult ManagementActions::oneway_set_tilt(const std::string &controller_id,
+                                                          const std::string &tilt) const {
+  return this->oneway_set_(MANAGEMENT_ACTION_ONEWAY_SET_TILT, controller_id, /*position=*/nullptr, &tilt);
 }
 
 ManagementActionResult ManagementActions::oneway_remove_controller(const std::string &controller_id) const {

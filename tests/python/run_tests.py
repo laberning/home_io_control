@@ -2680,6 +2680,8 @@ def device_features_fall_back_like_the_cpp_lookup():
     assert v.device_features(t["roller_shutter"], 9) == roller, "an unnamed subtype takes the type row"
     assert v.device_features(t["roller_shutter"], 58) == {"MAIN_PARAMETER_ONLY", "FAVORITE"}
     assert "TILT" not in v.device_features(t["interior_venetian_blind"], 58)
+    assert "ONEWAY_TILT" in v.device_features(t["exterior_venetian_blind"])
+    assert "ONEWAY_TILT" not in v.device_features(t["exterior_venetian_blind"], 58), "sent in a functional parameter"
     # VELUX KLF 200 API specification, Appendix 2: types 1 and 13 take the short position frame, type 10 has no slat.
     assert "TILT" in v.device_features(t["interior_venetian_blind"])
     for short_frame in ("interior_venetian_blind", "dual_roller_shutter"):

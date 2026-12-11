@@ -38,7 +38,7 @@ class Cover {
   virtual CoverTraits get_traits() = 0;
 
   float position{COVER_OPEN};  // the real class starts open
-  float tilt{0.0f};
+  float tilt{COVER_OPEN};      // the real class starts open too
   CoverOperation current_operation{COVER_OPERATION_IDLE};
   void publish_state() { this->publish_count++; }
   int publish_count{0};  ///< Test stub only: how often publish_state() ran.

@@ -289,6 +289,13 @@ class OneWaySlider {
 /// followed remote's press cancel a pending stop, so a stale stop is never sent. Without travel times a slider
 /// value goes to its nearer end.
 ///
+/// An identity whose kind has the capability ONEWAY_TILT (oneway_identity_tilts()) gives the cover a tilt slider. A
+/// tilt-only call queues one tilt frame, cancels a pending timed stop and shows nothing yet: the tilt shown is set by
+/// the report that says the frame reached the radio (and so is the frozen position estimate, which a tilt frame stops).
+/// The cover shows no tilt before an absolute tilt was sent or followed; wheel steps heard after it adjust it and clamp
+/// it to 0..100, before it they change nothing shown. A call with a position and a tilt sends the position only.
+/// \todo Experimental: no hardware has confirmed the polarity of the absolute tilt or the direction of a step.
+///
 /// The state is an assumption. It is wrong after a press the hub did not hear and after a command the device
 /// ignored (out of range, a desynced counter, a rain or wind sensor's lock), and the hub cannot tell. The state is
 /// not persisted (ADR 0018): ESPHome's cover shows open until the first command or press, and assumed state keeps
@@ -347,6 +354,16 @@ class IOHomeOneWayCover : public cover::Cover, public Component, public OneWayCo
   /// @return The intent that moved the estimate, when the cover has travel times and the frame carried one.
   std::optional<decisions::TravelIntent> apply_frame_(const OneWayFrameInfo &wire);
 
+  /// @brief Whether the identity's kind takes a one-way tilt (HubControlPort::oneway_identity_tilts()); false before
+  /// the hub port is set.
+  [[nodiscard]] bool tilts_() const;
+
+  /// @brief Show the tilt a frame asks for, when the identity's kind tilts: an absolute tilt sets it, a wheel step
+  /// turns it once one is known (decisions::oneway_tilt_after()). Sets `tilt` and does not publish.
+  /// @param wire The frame, with wire values.
+  /// @return true when the tilt shown changed.
+  bool apply_tilt_(const OneWayFrameInfo &wire);
+
   /// @brief Move the estimate by an intent and publish it.
   void apply_travel_intent_(const decisions::TravelIntent &intent);
 
@@ -357,6 +374,8 @@ class IOHomeOneWayCover : public cover::Cover, public Component, public OneWayCo
   /// Where the cover is believed to be, once the travel times are set (opening rises, closing falls).
   OneWayTravel travel_;
   OneWaySlider slider_;  ///< What a slider value becomes, and its timed stop.
+  /// The tilt believed, once an absolute one was sent or followed; not persisted (ADR 0018).
+  decisions::OneWayTilt tilt_;
 };
 
 /// @brief Light entity of a one-way controller identity: on and off, and with `dimmable:` a brightness slider, with the

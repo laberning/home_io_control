@@ -663,6 +663,9 @@ ManagementActionsHub IOHomeControlComponent::make_management_actions_hub_() {
   hub.send_oneway_position = [this](const std::string &controller_id, uint8_t position) {
     this->send_oneway_position(controller_id, position);
   };
+  hub.send_oneway_tilt = [this](const std::string &controller_id, uint8_t tilt) {
+    this->send_oneway_tilt(controller_id, tilt);
+  };
   hub.send_oneway_unenroll = [this](const std::string &controller_id) { this->send_oneway_unenroll(controller_id); };
   hub.peek_oneway_sequence = [this](const std::string &controller_id, uint16_t &out) {
     return this->oneway_transmitter_.peek_sequence(controller_id, out);

@@ -464,7 +464,7 @@ bool format_1w_tilt_intent(uint8_t main0, uint8_t main1, uint16_t fp, char *out,
   } else {
     return false;
   }
-  if (main_parameter_of(main0, main1) == MAIN_PARAMETER_STOP) {
+  if (main_parameter_is_current(main0, main1)) {
     snprintf(out, out_size, "TILT %s", tilt);
     return true;
   }

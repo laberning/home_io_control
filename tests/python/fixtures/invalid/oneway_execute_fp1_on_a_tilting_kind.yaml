@@ -1,0 +1,13 @@
+# expect-error: execute_fp1: on a device kind that tilts its slats
+# covers: oneway_controllers.validate_oneway_controllers
+# The exterior venetian blind sends its slat angle in functional parameter 3.
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+home_io_control:
+  oneway_controllers:
+    - id: blind_remote
+      io_device_type: exterior_venetian_blind
+      manufacturer: somfy
+      execute_fp1: 0xD300

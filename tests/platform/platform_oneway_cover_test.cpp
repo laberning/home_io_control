@@ -720,3 +720,214 @@ TEST_F(OneWayTimedCoverTest, ThePositionFramesReportMakesTheCoverTravelToItAtThe
   EXPECT_NEAR(cover.position, 0.25F, 1e-4F);
   EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE);
 }
+
+// ============================================================================
+// The slats of a blind whose identity tilts
+// ============================================================================
+
+namespace {
+
+constexpr uint8_t FP3 = 3;
+constexpr uint16_t WIRE_TILT_75 = 0x3200;        ///< Relative value of an absolute 75 %.
+constexpr uint16_t WIRE_STEP_OPEN_7 = 0xCCA2;    ///< Percent+- value of a step of 7 points toward open.
+constexpr uint16_t WIRE_STEP_CLOSE_56 = 0xCF18;  ///< Percent+- value of a step of 56 points toward closed.
+
+/// A decoded frame with the main parameter "current" and the orientation parameter @p value.
+OneWayFrameInfo tilt_wire_frame(uint16_t value) {
+  OneWayFrameInfo info = wire_frame(POS_STOP);
+  info.functional_parameters[0] = {.number = FP3, .value = value};
+  info.functional_parameter_count = 1;
+  return info;
+}
+
+/// The report of a tilt frame of the identity that went out (or did not reach the radio).
+OneWayCommandReport tilt_sent(uint16_t value, bool transmitted = true) {
+  OneWayCommandReport report = sent(IDENTITY, POS_STOP, transmitted);
+  report.wire = tilt_wire_frame(value);
+  return report;
+}
+
+/// Until a tilt is known the cover keeps ESPHome's starting tilt, COVER_OPEN: ESPHome has no "unknown" tilt, so that
+/// is what "shows nothing" looks like in Home Assistant.
+class OneWayTiltCoverTest : public OneWayTimedCoverTest {
+ protected:
+  /// The identity's kind tilts; start untimed or timed afterwards.
+  void SetUp() override { hub.tilting_oneway_identities.insert(IDENTITY); }
+
+  /// What Home Assistant asks for: the tilt at @p tilt (0..1), with @p position when given.
+  void ask_tilt(float tilt, std::optional<float> position = std::nullopt) {
+    CoverCall call(&cover);
+    call.set_tilt(tilt);
+    if (position.has_value())
+      call.set_position(*position);
+    cover.control(call);
+  }
+};
+
+}  // namespace
+
+TEST_F(OneWayTiltCoverTest, TheCoverOffersATiltOnlyForAnIdentityWhoseKindTilts) {
+  start();
+  EXPECT_TRUE(cover.get_traits().get_supports_tilt());
+
+  hub.tilting_oneway_identities.clear();
+  EXPECT_FALSE(cover.get_traits().get_supports_tilt());
+}
+
+TEST_F(OneWayTiltCoverTest, ATiltOnlyCallQueuesOneTiltAndChangesNothingShownUntilItsReport) {
+  start();
+  const int published = cover.publish_count;
+
+  ask_tilt(0.6F);
+
+  ASSERT_EQ(hub.oneway_tilts.size(), 1u);
+  EXPECT_EQ(hub.oneway_tilts[0], std::make_pair(std::string(IDENTITY), uint8_t{60}));
+  EXPECT_TRUE(hub.oneway_actions.empty()) << "no stop frame and no position of its own";
+  EXPECT_TRUE(hub.oneway_positions.empty());
+  EXPECT_EQ(cover.publish_count, published) << "queued is not sent: no optimistic state";
+  EXPECT_EQ(cover.tilt, COVER_OPEN);
+}
+
+TEST_F(OneWayTiltCoverTest, TheTiltIsRoundedToAWholePercentLikeEveryOtherSliderValue) {
+  start();
+
+  ask_tilt(0.404F);
+  ask_tilt(0.996F);
+  ask_tilt(0.0F);
+
+  ASSERT_EQ(hub.oneway_tilts.size(), 3u);
+  EXPECT_EQ(hub.oneway_tilts[0].second, 40);
+  EXPECT_EQ(hub.oneway_tilts[1].second, 100);
+  EXPECT_EQ(hub.oneway_tilts[2].second, 0);
+}
+
+TEST_F(OneWayTiltCoverTest, TheTiltIsShownWhenTheReportSaysTheFrameReachedTheRadio) {
+  start();
+  ask_tilt(0.75F);
+  const int published = cover.publish_count;
+
+  hub.report_oneway_command(tilt_sent(WIRE_TILT_75, /*transmitted=*/false));
+  EXPECT_EQ(cover.publish_count, published) << "a burst that never reached the radio shows nothing";
+  EXPECT_EQ(cover.tilt, COVER_OPEN);
+
+  hub.report_oneway_command(tilt_sent(WIRE_TILT_75));
+  EXPECT_FLOAT_EQ(cover.tilt, 0.75F);
+  EXPECT_EQ(cover.publish_count, published + 1) << "one publish for the frame";
+}
+
+TEST_F(OneWayTiltCoverTest, WheelStepsBeforeAnAbsoluteTiltChangeNothingShown) {
+  start();
+  hub.report_oneway_command(sent(IDENTITY, WIRE_CLOSED));
+  ASSERT_EQ(cover.position, COVER_CLOSED);
+  const int published = cover.publish_count;
+
+  hub.press_oneway_remote(FOLLOWED_REMOTE, tilt_wire_frame(WIRE_STEP_OPEN_7));
+  hub.press_oneway_remote(FOLLOWED_REMOTE, tilt_wire_frame(WIRE_STEP_CLOSE_56));
+
+  EXPECT_EQ(cover.tilt, COVER_OPEN) << "there is no tilt to turn yet";
+  EXPECT_EQ(cover.position, COVER_CLOSED) << "a wheel step is no stop that opens a position-less cover";
+  EXPECT_EQ(cover.publish_count, published);
+}
+
+TEST_F(OneWayTiltCoverTest, StepsAfterAnAbsoluteTiltAdjustItAndClampItToTheScale) {
+  start();
+  hub.report_oneway_command(tilt_sent(WIRE_TILT_75));
+  ASSERT_FLOAT_EQ(cover.tilt, 0.75F);
+
+  hub.press_oneway_remote(FOLLOWED_REMOTE, tilt_wire_frame(WIRE_STEP_OPEN_7));
+  EXPECT_FLOAT_EQ(cover.tilt, 0.82F) << "a step of 7 toward open";
+
+  hub.press_oneway_remote(FOLLOWED_REMOTE, tilt_wire_frame(WIRE_STEP_OPEN_7));
+  hub.press_oneway_remote(FOLLOWED_REMOTE, tilt_wire_frame(WIRE_STEP_OPEN_7));
+  hub.press_oneway_remote(FOLLOWED_REMOTE, tilt_wire_frame(WIRE_STEP_OPEN_7));
+  EXPECT_FLOAT_EQ(cover.tilt, 1.0F) << "clamped at open";
+
+  hub.press_oneway_remote(FOLLOWED_REMOTE, tilt_wire_frame(WIRE_STEP_CLOSE_56));
+  EXPECT_FLOAT_EQ(cover.tilt, 0.44F);
+  hub.press_oneway_remote(FOLLOWED_REMOTE, tilt_wire_frame(WIRE_STEP_CLOSE_56));
+  EXPECT_FLOAT_EQ(cover.tilt, 0.0F) << "clamped at closed";
+  hub.press_oneway_remote(FOLLOWED_REMOTE, tilt_wire_frame(WIRE_STEP_OPEN_7));
+  EXPECT_FLOAT_EQ(cover.tilt, 0.07F) << "a clamped tilt is still known";
+}
+
+TEST_F(OneWayTiltCoverTest, AFollowedAbsoluteTiltMakesTheTiltKnownAndAnotherRemotesPressDoesNot) {
+  start();
+
+  hub.press_oneway_remote(OTHER_REMOTE, tilt_wire_frame(WIRE_TILT_75));
+  EXPECT_EQ(cover.tilt, COVER_OPEN) << "a remote that is not followed shows nothing";
+
+  hub.press_oneway_remote(FOLLOWED_REMOTE, tilt_wire_frame(WIRE_TILT_75));
+  EXPECT_FLOAT_EQ(cover.tilt, 0.75F);
+}
+
+TEST_F(OneWayTiltCoverTest, TheStopButtonOfARemoteWithCurrentInFp3IsStillAStop) {
+  start();
+  hub.report_oneway_command(sent(IDENTITY, WIRE_CLOSED));
+
+  hub.press_oneway_remote(FOLLOWED_REMOTE, tilt_wire_frame(MAIN_PARAMETER_STOP));
+
+  EXPECT_EQ(cover.position, COVER_OPEN) << "FP3 = current is no tilt: the press is the stop it always was";
+  EXPECT_EQ(cover.tilt, COVER_OPEN);
+}
+
+TEST_F(OneWayTiltCoverTest, AFrameThatCarriesATiltChangesTheTiltOfAKindThatTiltsAndIsAStopForAnyOther) {
+  start();
+  hub.report_oneway_command(sent(IDENTITY, WIRE_CLOSED));
+  hub.tilting_oneway_identities.clear();
+
+  hub.press_oneway_remote(FOLLOWED_REMOTE, tilt_wire_frame(WIRE_TILT_75));
+
+  EXPECT_EQ(cover.tilt, COVER_OPEN) << "functional parameter 3 is not read as a tilt on this kind";
+  EXPECT_EQ(cover.position, COVER_OPEN) << "so the frame is the stop its main parameter says";
+}
+
+TEST_F(OneWayTiltCoverTest, ATiltCallOnAnIdentityThatCannotTiltQueuesNothing) {
+  hub.tilting_oneway_identities.clear();
+  start();
+
+  ask_tilt(0.5F);
+
+  EXPECT_TRUE(hub.oneway_tilts.empty());
+  EXPECT_TRUE(hub.oneway_actions.empty());
+}
+
+TEST_F(OneWayTiltCoverTest, ACallWithAPositionAndATiltHandlesThePositionAndDropsTheTilt) {
+  start();
+
+  ask_tilt(0.5F, COVER_CLOSED);
+
+  EXPECT_TRUE(hub.oneway_tilts.empty()) << "no combined frame yet: the tilt is dropped";
+  ASSERT_EQ(hub.oneway_actions.size(), 1u);
+  EXPECT_EQ(hub.oneway_actions[0].second, OneWayButtonAction::CLOSE);
+}
+
+TEST_F(OneWayTiltCoverTest, ATiltCallCancelsTheStopPlannedForAnEarlierSliderValue) {
+  start_timed();
+  ask(0.5F);
+  reached_radio(WIRE_CLOSED);  // arms the timed stop
+  ASSERT_EQ(hub.oneway_actions.size(), 1u);
+
+  ask_tilt(0.5F);
+  pass(30000);
+
+  EXPECT_EQ(hub.oneway_actions.size(), 1u) << "a stop out of time would stop the blind where the tilt wants it moved";
+  ASSERT_EQ(hub.oneway_tilts.size(), 1u);
+}
+
+TEST_F(OneWayTiltCoverTest, TheEstimateOfATimedCoverFreezesWhenTheTiltFrameReachesTheRadio) {
+  start_timed();
+  ask(0.0F);
+  reached_radio(WIRE_CLOSED);
+  pass(3000);
+  ASSERT_EQ(cover.current_operation, COVER_OPERATION_CLOSING);
+
+  ask_tilt(0.5F);
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_CLOSING) << "queued is not sent";
+  hub.report_oneway_command(tilt_sent(WIRE_TILT_75));
+  const float frozen = cover.position;
+  pass(4000);
+
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE) << "the blind stops to turn its slats";
+  EXPECT_FLOAT_EQ(cover.position, frozen);
+  EXPECT_FLOAT_EQ(cover.tilt, 0.75F);
+}

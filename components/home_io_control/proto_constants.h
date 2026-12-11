@@ -990,8 +990,6 @@ static constexpr uint8_t ONEWAY_EXECUTE_FPI1_OFFSET = 4;
 static constexpr uint8_t ONEWAY_EXECUTE_FP1_OFFSET = ONEWAY_EXECUTE_FPI1_OFFSET + 1;
 static constexpr uint8_t ONEWAY_EXECUTE_FPI2_OFFSET_PLAIN = ONEWAY_EXECUTE_FPI1_OFFSET + 1;
 static constexpr uint8_t ONEWAY_EXECUTE_FPI2_OFFSET_WITH_FP1 = ONEWAY_EXECUTE_FP1_OFFSET + ONEWAY_EXECUTE_FP_VALUE_SIZE;
-/// FPI1 bit announcing FP1 (FPI1 bit 7 = FP1 ... bit 0 = FP8).
-static constexpr uint8_t ONEWAY_EXECUTE_FPI1_FP1 = 0x80;
 /// FPI1 / FPI2 of the frames without functional parameters: nothing announced.
 static constexpr uint8_t ONEWAY_EXECUTE_FPI_NONE = 0x00;
 /// Functional parameters one EXECUTE can carry: every bit of FPI1.

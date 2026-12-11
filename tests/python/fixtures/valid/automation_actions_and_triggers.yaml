@@ -41,6 +41,9 @@ interval:
       - home_io_control.oneway_set_position:
           controller_id: remote
           position: 40
+      - home_io_control.oneway_set_tilt:
+          controller_id: remote
+          tilt: 60
       - home_io_control.oneway_remove_controller:
           controller_id: remote
       - home_io_control.oneway_set_sequence:

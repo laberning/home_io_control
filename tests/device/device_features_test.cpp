@@ -38,6 +38,7 @@ constexpr DeviceFeatures EXT = feature::EXTENDED_POSITION_FRAME;
 constexpr DeviceFeatures WIN = feature::WINDOW_COMPANIONS;
 constexpr DeviceFeatures INV = feature::INVERTED;
 constexpr DeviceFeatures RAIN = feature::RAIN_OVERRIDE;
+constexpr DeviceFeatures OWT = feature::ONEWAY_TILT;
 
 /// Every row of the table. A row missing here, or listed with another set, fails the test below.
 const std::vector<ExpectedRow> EXPECTED_ROWS = {
@@ -70,7 +71,7 @@ const std::vector<ExpectedRow> EXPECTED_ROWS = {
     {DeviceType::ON_OFF_SWITCH, 2, DeviceFeatures{}},
     {DeviceType::HORIZONTAL_AWNING, 0, LV | FAV | EXT | INV},
     {DeviceType::HORIZONTAL_AWNING, 1, LV | FAV | EXT | INV},
-    {DeviceType::EXTERIOR_VENETIAN_BLIND, 0, LV | FAV | TI | EXT},
+    {DeviceType::EXTERIOR_VENETIAN_BLIND, 0, LV | FAV | TI | EXT | OWT},
     {DeviceType::LOUVRE_BLIND, 0, LV | FAV | TI | EXT},
     {DeviceType::CURTAIN_TRACK, 0, LV | FAV | EXT},
     {DeviceType::VENTILATION_POINT, 0, DeviceFeatures{}},
@@ -152,6 +153,10 @@ TEST(DeviceFeaturesLookup, ASubtype58WithoutARowIsTheMainParameterOnlyVariantOfI
       has_feature(device_features(DeviceType::INTERIOR_VENETIAN_BLIND, SUBTYPE_MAIN_PARAMETER_ONLY, DeviceModel::NONE),
                   feature::TILT))
       << "a variant has no functional parameter, so no slat angle";
+  EXPECT_FALSE(
+      has_feature(device_features(DeviceType::EXTERIOR_VENETIAN_BLIND, SUBTYPE_MAIN_PARAMETER_ONLY, DeviceModel::NONE),
+                  feature::ONEWAY_TILT))
+      << "nor a one-way tilt, which is sent in a functional parameter";
   EXPECT_TRUE(has_feature(device_features(DeviceType::WINDOW_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY, DeviceModel::NONE),
                           feature::VENT))
       << "a named position is a main-parameter value and survives the variant";
@@ -168,8 +173,8 @@ TEST(DeviceFeaturesLookup, AnUnnamedSubtypeTakesTheTypeRowAndAnUnknownTypeHasNoF
 }
 
 TEST(DeviceFeaturesLookup, TheVariantClearsLevelsTiltAndTheExtendedFrameAndKeepsTheRest) {
-  const DeviceFeatures all = feature::LEVELS | feature::TILT | feature::EXTENDED_POSITION_FRAME | feature::FAVORITE |
-                             feature::VENT | feature::INVERTED | feature::WINDOW_COMPANIONS;
+  const DeviceFeatures all = feature::LEVELS | feature::TILT | feature::ONEWAY_TILT | feature::EXTENDED_POSITION_FRAME |
+                             feature::FAVORITE | feature::VENT | feature::INVERTED | feature::WINDOW_COMPANIONS;
   EXPECT_EQ(main_parameter_only_variant(all), feature::MAIN_PARAMETER_ONLY | feature::FAVORITE | feature::VENT |
                                                   feature::INVERTED | feature::WINDOW_COMPANIONS);
 }

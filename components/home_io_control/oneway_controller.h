@@ -267,6 +267,18 @@ inline bool has_invert_override(const OneWayControllerIdentity &identity) {
   return identity.invert_override.has_value();
 }
 
+/// @brief Whether this identity's kind takes a one-way tilt frame (device_feature::ONEWAY_TILT).
+///
+/// The one place "can this identity tilt" is decided: the tilt slider of the cover, the hub's guard, the actions and
+/// the reading of a followed tilt all ask it, never a node type. It is false for a kind that has the two-way TILT
+/// capability but whose functional parameter 3 is not the slat orientation.
+/// \todo Experimental: offered for the exterior venetian blind only, and confirmed on no hardware yet.
+/// @param identity The controller identity.
+/// @return true when the identity's `io_device_type` carries ONEWAY_TILT.
+inline bool oneway_identity_tilts(const OneWayControllerIdentity &identity) {
+  return has_feature(device_features(identity.io_device_type, 0, DeviceModel::NONE), device_feature::ONEWAY_TILT);
+}
+
 // === Control surface ===
 
 /// User-scale position meaning "fully closed" (0 means fully open). Named here because the two

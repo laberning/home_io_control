@@ -172,7 +172,7 @@ TEST(OneWayCommands, OpenWithFp1CarriesTheSituoPayloadShape) {
   // FPI1 80 (FP1 present), FP1 D3 00, FPI2 00 (issue #290). The hub's frame differs only by the sequence and MAC.
   IoFrame frame{};
   ASSERT_TRUE(create_1w_execute_position(frame, SOMFY_REMOTE_SRC, DeviceType::LIGHT, 0, 0x1234, test::TEST_SYSTEM_KEY,
-                                         ONEWAY_EXECUTE_ACEI, false, uint16_t{0xD300}));
+                                         ONEWAY_EXECUTE_ACEI, false, OneWayExecuteFp{.number = 1, .value = 0xD300}));
   const uint8_t expected_params[] = {0x01, 0x43, 0x00, 0x00, 0x80, 0xD3, 0x00, 0x00};
   ASSERT_EQ(frame.data_len, sizeof(expected_params) + 2 + HMAC_SIZE) << "two bytes longer than the plain form";
   EXPECT_EQ(0, memcmp(frame.data, expected_params, sizeof(expected_params)));
@@ -211,11 +211,12 @@ TEST(OneWayCommands, Fp1FramesReproduceTheRemotesCapturedLightFramesByteForByte)
   };
   check(0, [](IoFrame &frame, uint16_t sequence) {
     return create_1w_execute_position(frame, SOMFY_REMOTE_SRC, DeviceType::LIGHT, 0, sequence, test::TEST_SYSTEM_KEY,
-                                      ONEWAY_EXECUTE_ACEI, false, uint16_t{0xD300});
+                                      ONEWAY_EXECUTE_ACEI, false, OneWayExecuteFp{.number = 1, .value = 0xD300});
   });
   check(25, [](IoFrame &frame, uint16_t sequence) {
     return create_1w_execute_command(frame, SOMFY_REMOTE_SRC, DeviceType::LIGHT, CoverCommand::STOP, sequence,
-                                     test::TEST_SYSTEM_KEY, ONEWAY_EXECUTE_ACEI, false, uint16_t{0xD200});
+                                     test::TEST_SYSTEM_KEY, ONEWAY_EXECUTE_ACEI, false,
+                                     OneWayExecuteFp{.number = 1, .value = 0xD200});
   });
 }
 
@@ -230,7 +231,8 @@ TEST(OneWayCommands, WithoutFp1TheFrameKeepsItsPlainForm) {
 TEST(OneWayCommands, NamedCommandWithFp1AlsoGrowsByTwoBytes) {
   IoFrame frame{};
   ASSERT_TRUE(create_1w_execute_command(frame, SOMFY_REMOTE_SRC, DeviceType::LIGHT, CoverCommand::STOP, 7,
-                                        test::TEST_SYSTEM_KEY, ONEWAY_EXECUTE_ACEI, false, uint16_t{0x0000}));
+                                        test::TEST_SYSTEM_KEY, ONEWAY_EXECUTE_ACEI, false,
+                                        OneWayExecuteFp{.number = 1, .value = 0x0000}));
   ASSERT_EQ(frame.data_len, EXECUTE_DATA_LEN + 2);
   EXPECT_EQ(frame.data[4], 0x80) << "FP1 = 0 is still announced: the key is set, the value is just zero";
 }
@@ -878,4 +880,148 @@ TEST(OneWayEnrollment, KeyMaterialIsMaskedInFrameLogs) {
   EXPECT_FALSE(contains_key_material(reinterpret_cast<const uint8_t *>(rendered.data()), rendered.size(),
                                      ADD_CONTROLLER_VECTOR_KEY))
       << "the plaintext controller key must never appear in rendered log text";
+}
+
+// ============================================================================
+// 1W tilt frame: the command "current" with an absolute orientation in functional parameter 3
+// ============================================================================
+
+namespace {
+
+/// tests/corpus/captures/oneway/somfy_situo_5_variation_oneway_venetian_blind_wheel_sx1262.yaml: a Situo 5 Variation
+/// remote, node 691392, ACEI 0x43, sending to all devices.
+const uint8_t SITUO_VARIATION_SRC[NODE_ID_SIZE] = {0x69, 0x13, 0x92};
+constexpr const char *WHEEL_CAPTURE = "somfy_situo_5_variation_oneway_venetian_blind_wheel_sx1262";
+constexpr uint8_t WHEEL_STEP_FRAME_INDEX = 3;  ///< "Wheel, open one detent", sequence 0x3AAE.
+constexpr uint16_t WHEEL_STEP_SEQUENCE = 0x3AAE;
+constexpr uint8_t SITUO_ACEI = 0x43;
+constexpr uint8_t TILT_FRAME_LEN = 25;     ///< Header 9, parameters 8, sequence 2, MAC 6.
+constexpr uint8_t CTRL1_OFFSET = 1;        ///< Second byte of the serialized frame.
+constexpr uint8_t FP3_VALUE_OFFSET = 14;   ///< First byte of FP3's value in the serialized frame.
+constexpr uint8_t FPI1_OFFSET = 13;        ///< FPI1 in the serialized frame.
+constexpr uint8_t TILT_MAC_OFFSET = 19;    ///< MAC in the serialized frame.
+constexpr uint8_t TILT_PARAMS_OFFSET = 9;  ///< First parameter byte (originator) in the serialized frame.
+constexpr uint8_t TILT_PARAMS_SIZE = 8;    ///< Originator, ACEI, main (2), FPI1, FP3 (2), FPI2.
+
+IoFrame build_tilt_frame(uint8_t tilt_percent, uint16_t sequence = WHEEL_STEP_SEQUENCE) {
+  IoFrame frame{};
+  EXPECT_TRUE(create_1w_execute_command(frame, SITUO_VARIATION_SRC, DeviceType::UNKNOWN, CoverCommand::STOP, sequence,
+                                        test::TEST_SYSTEM_KEY, SITUO_ACEI, /*broadcast_all=*/true,
+                                        OneWayExecuteFp{.number = 3, .value = tilt_parameter(tilt_percent)}));
+  return frame;
+}
+
+}  // namespace
+
+TEST(OneWayTilt, TheTiltEncoderIsTheInverseOfTheTiltReading) {
+  EXPECT_EQ(tilt_parameter(100), 0x0000) << "open is the open end of the Relative scale";
+  EXPECT_EQ(tilt_parameter(0), 0xC800) << "closed is its closed end";
+  EXPECT_EQ(tilt_parameter(50), 0x6400);
+  EXPECT_EQ(tilt_parameter(40), 0x7800);
+  for (unsigned percent = 0; percent <= 100; percent++) {
+    const auto read = tilt_percent_of(tilt_parameter(static_cast<uint8_t>(percent)));
+    ASSERT_TRUE(read.has_value()) << percent;
+    EXPECT_FLOAT_EQ(*read, static_cast<float>(percent)) << "tilt " << percent << " must read back as itself";
+  }
+  EXPECT_EQ(tilt_parameter(200), tilt_parameter(100)) << "a value above 100 never wraps";
+}
+
+TEST(OneWayTilt, TheTwoWayTiltBuildersCarryTheValueTheEncoderGives) {
+  const uint8_t own[NODE_ID_SIZE] = {0x01, 0x02, 0x03};
+  const uint8_t dst[NODE_ID_SIZE] = {0x0A, 0x0B, 0x0C};
+  for (unsigned percent = 0; percent <= 100; percent += 5) {
+    const uint16_t value = tilt_parameter(static_cast<uint8_t>(percent));
+    IoFrame tilt{};
+    ASSERT_TRUE(create_execute_tilt(tilt, own, dst, false, static_cast<uint8_t>(percent)));
+    EXPECT_EQ(tilt.data[5], value >> 8) << percent;
+    EXPECT_EQ(tilt.data[6], value & 0xFF) << percent;
+    IoFrame combined{};
+    ASSERT_TRUE(create_execute_position_and_tilt(combined, own, dst, false, 30, static_cast<uint8_t>(percent)));
+    EXPECT_EQ(combined.data[5], value >> 8) << percent;
+    EXPECT_EQ(combined.data[6], value & 0xFF) << percent;
+  }
+}
+
+TEST(OneWayTilt, ATiltFrameIsTheWheelFrameOfTheRemoteExceptCtrl1TheTiltAndTheMac) {
+  const auto *capture = corpus_test::capture_by_id(WHEEL_CAPTURE);
+  ASSERT_NE(capture, nullptr) << "corpus capture not found: was it renamed?";
+  ASSERT_GT(capture->frame_count, WHEEL_STEP_FRAME_INDEX);
+  const auto &wheel = capture->frames[WHEEL_STEP_FRAME_INDEX];
+  ASSERT_EQ(wheel.len, TILT_FRAME_LEN);
+
+  const IoFrame frame = build_tilt_frame(40);
+  uint8_t wire[FRAME_MAX_WIRE_SIZE] = {0};
+  ASSERT_EQ(serialize(frame, wire, sizeof(wire)), TILT_FRAME_LEN) << "25 bytes, as the remote's wheel frame";
+
+  for (uint8_t i = 0; i < TILT_FRAME_LEN; i++) {
+    const bool may_differ =
+        i == CTRL1_OFFSET || i == FP3_VALUE_OFFSET || i == FP3_VALUE_OFFSET + 1 || i >= TILT_MAC_OFFSET;
+    if (may_differ)
+      continue;
+    EXPECT_EQ(wire[i], wheel.bytes[i]) << "byte " << static_cast<unsigned>(i)
+                                       << ": command, addresses, main parameter, FPI1, FPI2 and sequence match";
+  }
+  EXPECT_EQ(wire[FPI1_OFFSET], 0x20) << "FPI1 announces FP3";
+  EXPECT_EQ(wire[FP3_VALUE_OFFSET], 0x78);
+  EXPECT_EQ(wire[FP3_VALUE_OFFSET + 1], 0x00) << "40 % is 0x7800 on the Relative scale";
+}
+
+TEST(OneWayTilt, TheMacOfATiltFrameCoversTheCommandAndAllEightParameterBytes) {
+  const IoFrame frame = build_tilt_frame(75);
+  uint8_t wire[FRAME_MAX_WIRE_SIZE] = {0};
+  ASSERT_EQ(serialize(frame, wire, sizeof(wire)), TILT_FRAME_LEN);
+
+  uint8_t span[1 + TILT_PARAMS_SIZE];
+  span[0] = CMD_EXECUTE;
+  memcpy(&span[1], &wire[TILT_PARAMS_OFFSET], TILT_PARAMS_SIZE);
+  uint8_t expected[HMAC_SIZE] = {0};
+  ASSERT_TRUE(crypto::create_1w_hmac(span, sizeof(span), WHEEL_STEP_SEQUENCE, test::TEST_SYSTEM_KEY, expected));
+  EXPECT_EQ(0, memcmp(&wire[TILT_MAC_OFFSET], expected, HMAC_SIZE));
+
+  const IoFrame other = build_tilt_frame(76);
+  uint8_t other_wire[FRAME_MAX_WIRE_SIZE] = {0};
+  ASSERT_EQ(serialize(other, other_wire, sizeof(other_wire)), TILT_FRAME_LEN);
+  EXPECT_NE(0, memcmp(&wire[TILT_MAC_OFFSET], &other_wire[TILT_MAC_OFFSET], HMAC_SIZE))
+      << "the tilt is under the signature";
+}
+
+TEST(OneWayTilt, ATiltFrameDecodesAsTheTiltItWasBuiltFrom) {
+  const OneWayFrameInfo info = decode_1w_frame(build_tilt_frame(40));
+  EXPECT_TRUE(info.has_intent);
+  EXPECT_STREQ(info.intent, "TILT 40%");
+  EXPECT_EQ(info.functional_parameter(3), std::optional<uint16_t>(0x7800));
+  EXPECT_EQ(info.sequence, WHEEL_STEP_SEQUENCE);
+}
+
+TEST(OneWayExecuteFpForm, EveryParameterNumberSetsItsOwnBitAndKeepsTheFrameLength) {
+  const struct {
+    uint8_t number;
+    uint8_t fpi1;
+  } cases[] = {{1, 0x80}, {2, 0x40}, {3, 0x20}, {4, 0x10}, {5, 0x08}, {6, 0x04}, {7, 0x02}, {8, 0x01}};
+  for (const auto &c : cases) {
+    IoFrame frame{};
+    ASSERT_TRUE(create_1w_execute_position(frame, SOMFY_REMOTE_SRC, DeviceType::LIGHT, 0, 7, test::TEST_SYSTEM_KEY,
+                                           ONEWAY_EXECUTE_ACEI, false,
+                                           OneWayExecuteFp{.number = c.number, .value = 0xABCD}))
+        << "FP" << static_cast<unsigned>(c.number);
+    EXPECT_EQ(frame.data_len, 16u);
+    EXPECT_EQ(frame.data[4], c.fpi1);
+    EXPECT_EQ(frame.data[5], 0xAB);
+    EXPECT_EQ(frame.data[6], 0xCD);
+    EXPECT_EQ(frame.data[7], 0x00) << "FPI2 stays empty";
+  }
+}
+
+TEST(OneWayExecuteFpForm, ANumberOfZeroOrAboveEightIsRefusedAndLeavesTheFrameUntouched) {
+  for (const uint8_t number : {uint8_t{0}, uint8_t{9}, uint8_t{16}, uint8_t{255}}) {
+    IoFrame frame{};
+    frame.cmd = 0x77;
+    EXPECT_FALSE(create_1w_execute_command(frame, SOMFY_REMOTE_SRC, DeviceType::LIGHT, CoverCommand::STOP, 7,
+                                           test::TEST_SYSTEM_KEY, ONEWAY_EXECUTE_ACEI, false,
+                                           OneWayExecuteFp{.number = number, .value = 0}))
+        << "FP" << static_cast<unsigned>(number);
+    EXPECT_EQ(frame.cmd, 0x77) << "no partially built frame is left behind";
+    EXPECT_FALSE(create_1w_execute_position(frame, SOMFY_REMOTE_SRC, DeviceType::LIGHT, 0, 7, test::TEST_SYSTEM_KEY,
+                                            ONEWAY_EXECUTE_ACEI, false, OneWayExecuteFp{.number = number, .value = 0}));
+  }
 }

@@ -291,39 +291,44 @@ TEST(DecisionsOneWay, EveryIntentShowsItsOwnEndStateWhateverCameBefore) {
 }
 
 TEST(DecisionsOneWay, ACoverReadsOpenCloseAndStopFromTheWireValues) {
-  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(0x00), false),
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(0x00), false, /*reads_tilt=*/false),
             decisions::OneWayCoverIntent::OPEN);
-  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(0xC8), false),
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(0xC8), false, /*reads_tilt=*/false),
             decisions::OneWayCoverIntent::CLOSE);
-  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(POS_STOP), false),
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(POS_STOP), false, /*reads_tilt=*/false),
             decisions::OneWayCoverIntent::STOP);
 }
 
 TEST(DecisionsOneWay, ACoverTreatsAPositionAsItsNearerEnd) {
   // Wire value = percent * 2: 0x28 = 20 %, 0x8C = 70 %.
-  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(0x28), false),
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(0x28), false, /*reads_tilt=*/false),
             decisions::OneWayCoverIntent::OPEN);
-  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(0x8C), false),
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(0x8C), false, /*reads_tilt=*/false),
             decisions::OneWayCoverIntent::CLOSE);
 }
 
 TEST(DecisionsOneWay, AnInvertedIdentitysWireValuesAreMirroredButItsStopIsNot) {
-  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(0x00), true), decisions::OneWayCoverIntent::CLOSE)
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(0x00), true, /*reads_tilt=*/false),
+            decisions::OneWayCoverIntent::CLOSE)
       << "wire 0 is closed on an inverted kind";
-  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(0xC8), true), decisions::OneWayCoverIntent::OPEN);
-  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(0x28), true), decisions::OneWayCoverIntent::CLOSE)
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(0xC8), true, /*reads_tilt=*/false),
+            decisions::OneWayCoverIntent::OPEN);
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(0x28), true, /*reads_tilt=*/false),
+            decisions::OneWayCoverIntent::CLOSE)
       << "20 % on the wire is 80 % for the user";
-  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(POS_STOP), true),
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(POS_STOP), true, /*reads_tilt=*/false),
             decisions::OneWayCoverIntent::STOP);
 }
 
 TEST(DecisionsOneWay, AFrameThatSaysNothingACoverCanShowChangesNothing) {
   for (const uint8_t named : {POS_FAVORITE, POS_UNKNOWN, POS_SECURED_TARGET, POS_DEFAULT, POS_FORCE_OPEN}) {
-    EXPECT_FALSE(decisions::oneway_cover_intent_from_frame(frame_with_main(named), false).has_value())
+    EXPECT_FALSE(
+        decisions::oneway_cover_intent_from_frame(frame_with_main(named), false, /*reads_tilt=*/false).has_value())
         << "named or unresolved main byte 0x" << std::hex << int(named);
   }
-  EXPECT_FALSE(
-      decisions::oneway_cover_intent_from_frame(frame_with_main(0x00, /*has_intent=*/false), false).has_value())
+  EXPECT_FALSE(decisions::oneway_cover_intent_from_frame(frame_with_main(0x00, /*has_intent=*/false), false,
+                                                         /*reads_tilt=*/false)
+                   .has_value())
       << "a frame without a command, whatever its main byte holds";
 }
 
@@ -827,13 +832,18 @@ TEST(DecisionsOneWayTilt, CurrentIgnoreOtherParametersAndSilentFramesAskForNoTil
 }
 
 TEST(DecisionsOneWayTilt, ACoverWithoutTravelTimesShowsNothingForAWheelStepButStillAStop) {
-  EXPECT_FALSE(decisions::oneway_cover_intent_from_frame(frame_with_parameter(POS_STOP, 3, 0xCCA2), false).has_value())
+  EXPECT_FALSE(
+      decisions::oneway_cover_intent_from_frame(frame_with_parameter(POS_STOP, 3, 0xCCA2), false, /*reads_tilt=*/true)
+          .has_value())
       << "closed stays closed";
-  EXPECT_FALSE(decisions::oneway_cover_intent_from_frame(frame_with_parameter(POS_STOP, 3, 0xCCA2), true).has_value());
-  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_parameter(POS_STOP, 3, MAIN_PARAMETER_STOP), false),
+  EXPECT_FALSE(
+      decisions::oneway_cover_intent_from_frame(frame_with_parameter(POS_STOP, 3, 0xCCA2), true, /*reads_tilt=*/true)
+          .has_value());
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_parameter(POS_STOP, 3, MAIN_PARAMETER_STOP), false,
+                                                      /*reads_tilt=*/true),
             decisions::OneWayCoverIntent::STOP)
       << "the remote's STOP carries FP3 = current";
-  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(POS_STOP), false),
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_main(POS_STOP), false, /*reads_tilt=*/false),
             decisions::OneWayCoverIntent::STOP);
 }
 
@@ -844,9 +854,77 @@ TEST(DecisionsOneWayTilt, ATimedCoverFreezesItsEstimateForAWheelStep) {
 }
 
 TEST(DecisionsOneWayTilt, AMoveWithATiltStillMovesTheCover) {
-  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_parameter(0xC8, 3, 0xCD2E), false),
-            decisions::OneWayCoverIntent::CLOSE);
+  EXPECT_EQ(
+      decisions::oneway_cover_intent_from_frame(frame_with_parameter(0xC8, 3, 0xCD2E), false, /*reads_tilt=*/true),
+      decisions::OneWayCoverIntent::CLOSE);
   const auto go = decisions::oneway_cover_travel_intent_from_frame(frame_with_parameter(0xC8, 3, 0xCD2E), false);
   ASSERT_TRUE(go.has_value());
   EXPECT_EQ(go->kind, TravelIntent::Kind::GO_TO);
+}
+
+TEST(DecisionsOneWayTilt, AWheelStepIsAStopOnAKindThatDoesNotReadFunctionalParameterThreeAsATilt) {
+  EXPECT_EQ(decisions::oneway_cover_intent_from_frame(frame_with_parameter(POS_STOP, 3, 0xCCA2), false,
+                                                      /*reads_tilt=*/false),
+            decisions::OneWayCoverIntent::STOP)
+      << "on another kind functional parameter 3 is something else, so the frame stays the stop it says";
+  EXPECT_FALSE(decisions::oneway_main_only_carries_tilt(frame_with_parameter(POS_STOP, 3, 0xCCA2), false));
+  EXPECT_TRUE(decisions::oneway_main_only_carries_tilt(frame_with_parameter(POS_STOP, 3, 0xCCA2), true));
+}
+
+TEST(DecisionsOneWayTilt, TheCarrierRuleAndTheIntentTextReadBothMainBytes) {
+  OneWayFrameInfo current = frame_with_parameter(POS_STOP, 3, 0xCCA2);
+  EXPECT_TRUE(decisions::oneway_main_only_carries_tilt(current, true));
+  char text[ONEWAY_INTENT_BUFFER_SIZE];
+  ASSERT_TRUE(format_1w_tilt_intent(POS_STOP, 0x00, 0xCCA2, text, sizeof(text)));
+  EXPECT_STREQ(text, "TILT +7%");
+
+  // The same main parameter in both: "current" has a second byte of 0, so another second byte is no "current".
+  current.main1 = 0x01;
+  EXPECT_FALSE(decisions::oneway_main_only_carries_tilt(current, true));
+  ASSERT_TRUE(format_1w_tilt_intent(POS_STOP, 0x01, 0xCCA2, text, sizeof(text)));
+  EXPECT_STRNE(text, "TILT +7%") << "the text follows the same rule as the decision";
+}
+
+TEST(DecisionsOneWayTilt, AnAbsoluteTiltSetsTheTiltAndMakesItKnown) {
+  const decisions::OneWayTilt unknown{};
+  EXPECT_FALSE(unknown.known);
+
+  const auto set = decisions::oneway_tilt_after(
+      unknown, decisions::OneWayTiltIntent{.kind = decisions::OneWayTiltIntent::Kind::SET, .percent = 75.0F});
+
+  EXPECT_TRUE(set.known);
+  EXPECT_FLOAT_EQ(set.percent, 75.0F);
+}
+
+TEST(DecisionsOneWayTilt, AStepBeforeAnyAbsoluteTiltLeavesTheTiltUnknown) {
+  const auto step = decisions::oneway_tilt_after(
+      decisions::OneWayTilt{},
+      decisions::OneWayTiltIntent{.kind = decisions::OneWayTiltIntent::Kind::STEP, .percent = 7.0F});
+
+  EXPECT_FALSE(step.known);
+  EXPECT_FLOAT_EQ(step.percent, 0.0F);
+}
+
+TEST(DecisionsOneWayTilt, AStepAfterAKnownTiltAddsItsPointsAndClampsToTheScale) {
+  const auto step = [](decisions::OneWayTilt tilt, float points) {
+    return decisions::oneway_tilt_after(
+        tilt, decisions::OneWayTiltIntent{.kind = decisions::OneWayTiltIntent::Kind::STEP, .percent = points});
+  };
+  const decisions::OneWayTilt at_50{.percent = 50.0F, .known = true};
+
+  EXPECT_FLOAT_EQ(step(at_50, 7.0F).percent, 57.0F);
+  EXPECT_FLOAT_EQ(step(at_50, -56.0F).percent, 0.0F) << "clamped at closed";
+  EXPECT_FLOAT_EQ(step(at_50, 56.0F).percent, 100.0F) << "clamped at open";
+  EXPECT_TRUE(step(at_50, -56.0F).known) << "a clamped tilt is still a tilt";
+  EXPECT_FLOAT_EQ(step(step(at_50, 56.0F), -7.0F).percent, 93.0F) << "a step from the clamped value, not the overshoot";
+}
+
+TEST(DecisionsOneWayTilt, AnAbsoluteTiltOutsideTheScaleIsClamped) {
+  const auto set = [](float percent) {
+    return decisions::oneway_tilt_after(
+        decisions::OneWayTilt{},
+        decisions::OneWayTiltIntent{.kind = decisions::OneWayTiltIntent::Kind::SET, .percent = percent});
+  };
+  EXPECT_FLOAT_EQ(set(120.0F).percent, 100.0F);
+  EXPECT_FLOAT_EQ(set(-3.0F).percent, 0.0F);
 }

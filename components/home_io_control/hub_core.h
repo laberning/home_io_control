@@ -466,6 +466,16 @@ class IOHomeControlComponent : public Component,
     return this->op_queue_.enqueue_oneway_position(controller_id, position);
   }
 
+  /// @brief Queue a 1W absolute slat tilt, sent as the given controller identity (HubControlPort).
+  ///
+  /// Guarded like the two-way tilt: an identity whose kind lacks device_feature::ONEWAY_TILT (or an unknown handle)
+  /// queues nothing, logs and returns 0, so no caller can send a functional-parameter-3 frame to a kind that reads it
+  /// as something else (VELUX KLF 200 API v3.18, Appendix 2, Table 276).
+  /// @param controller_id Controller-identity handle from `oneway_controllers:`.
+  /// @param tilt Target tilt 0-100 (0 closed, 100 open), sent as it is, never mirrored.
+  /// @return The ticket of the queued tilt, carried by its OneWayCommandReport; 0 when nothing was queued.
+  uint32_t send_oneway_tilt(const std::string &controller_id, uint8_t tilt) override;
+
   /// @brief Queue whichever of position/command a generated button's action resolves to.
   ///
   /// The mapping is applied here, at enqueue time, so the queue only ever holds concrete
@@ -524,6 +534,13 @@ class IOHomeControlComponent : public Component,
   [[nodiscard]] bool oneway_identity_inverted(const std::string &controller_id) const override {
     const OneWayControllerIdentity *identity = this->oneway_transmitter_.identities().get(controller_id);
     return identity != nullptr && effective_inverted(*identity);
+  }
+
+  /// @brief Whether the identity's kind takes a one-way tilt frame (HubControlPort, oneway_identity_tilts()).
+  /// @param controller_id Handle from `oneway_controllers:`.
+  [[nodiscard]] bool oneway_identity_tilts(const std::string &controller_id) const override {
+    const OneWayControllerIdentity *identity = this->oneway_transmitter_.identities().get(controller_id);
+    return identity != nullptr && ::esphome::home_io_control::oneway_identity_tilts(*identity);
   }
 
   /// @return The telemetry recorded for the most recent (or in-progress) pairing attempt.
@@ -1372,6 +1389,11 @@ class IOHomeControlComponent : public Component,
   /// @param position Target position 0–100.
   /// @param ticket The operation's ticket, carried by the report.
   void execute_oneway_position_(const std::string &controller_id, uint8_t position, uint32_t ticket);
+  /// Send a queued 1W absolute tilt. See execute_oneway_command_().
+  /// @param controller_id Controller-identity handle.
+  /// @param tilt Target tilt 0–100, never mirrored.
+  /// @param ticket The operation's ticket, carried by the report.
+  void execute_oneway_tilt_(const std::string &controller_id, uint8_t tilt, uint32_t ticket);
   /// Send a queued 1W enrollment (add-controller). See execute_oneway_command_().
   /// @param controller_id Controller-identity handle.
   void execute_oneway_enroll_(const std::string &controller_id);

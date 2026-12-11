@@ -257,17 +257,19 @@ void init_1w_broadcast_frame(IoFrame &f, const uint8_t src[NODE_ID_SIZE], Device
 /// derive `main0`/`main1`; every other byte on the wire is identical, so this is the one place
 /// that wiring lives — a second copy would risk drifting from the published IV vector this
 /// span is pinned against. See init_1w_broadcast_frame() above for why ctrl1 always comes out 0
-/// here. Without `fp1` the payload is the 14-byte form, with it 16 bytes: FPI1 = FP1 present, the
+/// here. Without `fp` the payload is the 14-byte form, with it 16 bytes: FPI1 = that parameter's bit, the
 /// two value bytes, then FPI2 (nothing). The MAC span grows with the parameters.
 bool build_1w_execute(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type, uint8_t main0, uint8_t main1,
                       uint16_t sequence, const uint8_t controller_key[AES_KEY_SIZE], uint8_t acei, bool broadcast_all,
-                      std::optional<uint16_t> fp1) {
+                      std::optional<OneWayExecuteFp> fp) {
+  if (fp.has_value() && (fp->number == 0 || fp->number > ONEWAY_EXECUTE_FP_MAX))
+    return false;
   uint8_t payload[ONEWAY_EXECUTE_PAYLOAD_SIZE_MAX] = {EXECUTE_ORIGINATOR, acei, main0, main1};
   uint8_t params_size = 0;
-  if (fp1.has_value()) {
-    payload[ONEWAY_EXECUTE_FPI1_OFFSET] = ONEWAY_EXECUTE_FPI1_FP1;
-    payload[ONEWAY_EXECUTE_FP1_OFFSET] = static_cast<uint8_t>(*fp1 >> BITS_PER_BYTE);
-    payload[ONEWAY_EXECUTE_FP1_OFFSET + 1] = static_cast<uint8_t>(*fp1 & MAIN_PARAMETER_LOW_BYTE_MASK);
+  if (fp.has_value()) {
+    payload[ONEWAY_EXECUTE_FPI1_OFFSET] = fp_bitmap_bit(fp->number);
+    payload[ONEWAY_EXECUTE_FP1_OFFSET] = static_cast<uint8_t>(fp->value >> BITS_PER_BYTE);
+    payload[ONEWAY_EXECUTE_FP1_OFFSET + 1] = static_cast<uint8_t>(fp->value & MAIN_PARAMETER_LOW_BYTE_MASK);
     payload[ONEWAY_EXECUTE_FPI2_OFFSET_WITH_FP1] = ONEWAY_EXECUTE_FPI_NONE;
     params_size = ONEWAY_EXECUTE_PARAMS_SIZE_WITH_FP1;
   } else {
@@ -515,11 +517,11 @@ bool create_execute_heating_level(IoFrame &f, const uint8_t *own, const uint8_t 
 /// for the full contract.
 bool create_1w_execute_position(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type, uint8_t position,
                                 uint16_t sequence, const uint8_t controller_key[AES_KEY_SIZE], uint8_t acei,
-                                bool broadcast_all, std::optional<uint16_t> fp1) {
+                                bool broadcast_all, std::optional<OneWayExecuteFp> fp) {
   if (position > POSITION_PERCENT_MAX)
     return false;
   return build_1w_execute(f, src, target_type, static_cast<uint8_t>(POSITION_WIRE_SCALE * position), 0x00, sequence,
-                          controller_key, acei, broadcast_all, fp1);
+                          controller_key, acei, broadcast_all, fp);
 }
 
 /// Build a 1W named-command execute frame (CMD 0x00) targeting a device class. See
@@ -530,7 +532,7 @@ bool create_1w_execute_position(IoFrame &f, const uint8_t src[NODE_ID_SIZE], Dev
 /// returns false, matching 2W's create_execute_command().
 bool create_1w_execute_command(IoFrame &f, const uint8_t src[NODE_ID_SIZE], DeviceType target_type, CoverCommand cmd,
                                uint16_t sequence, const uint8_t controller_key[AES_KEY_SIZE], uint8_t acei,
-                               bool broadcast_all, std::optional<uint16_t> fp1) {
+                               bool broadcast_all, std::optional<OneWayExecuteFp> fp) {
   // 1W has no partial or pedestrian encoding, so only these three commands are sent, whatever
   // NAMED_POSITIONS lists.
   if (cmd != CoverCommand::STOP && cmd != CoverCommand::FAVORITE && cmd != CoverCommand::VENT)
@@ -540,7 +542,7 @@ bool create_1w_execute_command(IoFrame &f, const uint8_t src[NODE_ID_SIZE], Devi
     return false;
   const auto main0 = static_cast<uint8_t>(main_parameter >> BITS_PER_BYTE);
   const auto main1 = static_cast<uint8_t>(main_parameter & MAIN_PARAMETER_LOW_BYTE_MASK);
-  return build_1w_execute(f, src, target_type, main0, main1, sequence, controller_key, acei, broadcast_all, fp1);
+  return build_1w_execute(f, src, target_type, main0, main1, sequence, controller_key, acei, broadcast_all, fp);
 }
 
 /// Build a 1W add-controller frame (CMD 0x30). See proto_commands.h for the full contract,
@@ -650,8 +652,7 @@ bool create_write_private(IoFrame &f, const uint8_t *own, const uint8_t *dst, bo
 bool create_execute_tilt(IoFrame &f, const uint8_t *own, const uint8_t *dst, bool low_power, uint8_t tilt_percent) {
   init_request(f, own, dst, low_power);
 
-  auto const tilt_value =
-      static_cast<uint16_t>((POSITION_PERCENT_MAX - tilt_percent) * STATUS_POS_MAX / POSITION_PERCENT_MAX);
+  const uint16_t tilt_value = tilt_parameter(tilt_percent);
   uint8_t d[EXECUTE_PAYLOAD_SIZE] = {EXECUTE_ORIGINATOR,
                                      EXECUTE_ACEI,
                                      POS_UNKNOWN,
@@ -670,8 +671,7 @@ bool create_execute_position_and_tilt(IoFrame &f, const uint8_t *own, const uint
     return false;
   init_request(f, own, dst, low_power);
 
-  auto const tilt_value =
-      static_cast<uint16_t>((POSITION_PERCENT_MAX - tilt_percent) * STATUS_POS_MAX / POSITION_PERCENT_MAX);
+  const uint16_t tilt_value = tilt_parameter(tilt_percent);
   uint8_t d[EXECUTE_PAYLOAD_SIZE] = {EXECUTE_ORIGINATOR,
                                      EXECUTE_ACEI,
                                      static_cast<uint8_t>(2 * position),

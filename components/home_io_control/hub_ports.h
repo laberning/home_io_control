@@ -360,6 +360,15 @@ class HubControlPort {
   /// @return The operation's ticket, as send_oneway_action().
   virtual uint32_t send_oneway_position(const std::string &controller_id, uint8_t position) = 0;
 
+  /// @brief Queue a one-way absolute slat tilt frame, sent as the given controller identity.
+  /// @details An identity whose kind lacks the capability ONEWAY_TILT (oneway_identity_tilts()) and an unknown handle
+  ///          queue nothing: the hub logs and returns 0. The tilt is never mirrored for an inverted identity.
+  /// \todo Experimental: no hardware has confirmed the polarity of the tilt (100 opens the slats).
+  /// @param controller_id Handle of the identity.
+  /// @param tilt Target tilt 0-100 (0 closed, 100 open).
+  /// @return The operation's ticket as send_oneway_action(); 0 when nothing was queued.
+  virtual uint32_t send_oneway_tilt(const std::string &controller_id, uint8_t tilt) = 0;
+
   /// @brief Queue a one-way enrollment of the given controller identity.
   /// @param controller_id Handle of the identity.
   virtual void send_oneway_enroll(const std::string &controller_id) = 0;
@@ -382,6 +391,12 @@ class HubControlPort {
   /// @param controller_id Handle of the identity.
   /// @return true for an inverted identity; false for any other, including an unknown handle.
   [[nodiscard]] virtual bool oneway_identity_inverted(const std::string &controller_id) const = 0;
+
+  /// @brief Whether a one-way identity's kind takes a tilt frame (device_feature::ONEWAY_TILT): the one question the
+  /// tilt slider, the tilt reading of a followed frame and the actions ask.
+  /// @param controller_id Handle of the identity.
+  /// @return true for an identity of a kind with the capability; false for any other, including an unknown handle.
+  [[nodiscard]] virtual bool oneway_identity_tilts(const std::string &controller_id) const = 0;
 
   // === Management actions and events ===
 

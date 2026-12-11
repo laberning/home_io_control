@@ -282,6 +282,64 @@ TEST_F(HubOneWayCover, AWheelStepFreezesTheEstimateOfATimedCoverWhereItIs) {
   EXPECT_FLOAT_EQ(cover.position, 0.6F);
 }
 
+// === Tilting the slats of a blind through the whole path ===
+
+TEST_F(HubOneWayCover, ATiltGoesOutAsOneFrameAndIsShownOnlyOnceItWasTransmittedThenWheelStepsAdjustIt) {
+  cover.add_follow(WHEEL_REMOTE);
+  start(DeviceType::EXTERIOR_VENETIAN_BLIND);
+  ASSERT_TRUE(cover.get_traits().get_supports_tilt());
+
+  hear_wheel_capture(WHEEL_FIRST_STEP);
+  EXPECT_EQ(cover.tilt, COVER_OPEN) << "a wheel step before any absolute tilt shows nothing";
+
+  CoverCall tilt(&cover);
+  tilt.set_tilt(0.4F);
+  cover.control(tilt);
+  EXPECT_EQ(cover.tilt, COVER_OPEN) << "queued is not sent";
+  ASSERT_EQ(bursts(), 0u);
+  hub.loop();
+
+  ASSERT_EQ(bursts(), 1u);
+  const OneWayFrameInfo sent = burst_frame(0);
+  EXPECT_STREQ(sent.intent, "TILT 40%");
+  EXPECT_EQ(sent.functional_parameter(3), std::optional<uint16_t>(tilt_parameter(40)));
+  EXPECT_FLOAT_EQ(cover.tilt, 0.4F);
+
+  hear_wheel_capture(WHEEL_FIRST_STEP + 1);  // open four detents: +28
+  EXPECT_FLOAT_EQ(cover.tilt, 0.68F);
+  hear_wheel_capture(WHEEL_LAST_STEP);  // close eight detents: -56
+  EXPECT_FLOAT_EQ(cover.tilt, 0.12F);
+  hear_wheel_capture(WHEEL_LAST_STEP - 1);  // close one detent: -7
+  hear_wheel_capture(WHEEL_LAST_STEP - 1);  // the same burst again is no new press
+  EXPECT_FLOAT_EQ(cover.tilt, 0.05F);
+}
+
+TEST_F(HubOneWayCover, ATiltToADeadRadioIsNotShown) {
+  start(DeviceType::EXTERIOR_VENETIAN_BLIND);
+  for (uint8_t copy = 0; copy < ONEWAY_BURST_REPEATS; copy++)
+    radio.queue_tx_result(false);
+
+  CoverCall tilt(&cover);
+  tilt.set_tilt(0.4F);
+  cover.control(tilt);
+  hub.loop();
+
+  EXPECT_EQ(cover.tilt, COVER_OPEN) << "the report says the frame never reached the radio";
+}
+
+TEST_F(HubOneWayCover, AKindThatDoesNotTiltOffersNoTiltAndReadsAWheelStepAsTheStopItsMainParameterSays) {
+  cover.add_follow(WHEEL_REMOTE);
+  start(DeviceType::ROLLER_SHUTTER);
+  EXPECT_FALSE(cover.get_traits().get_supports_tilt());
+
+  hear_wheel_capture(WHEEL_DOWN);
+  ASSERT_EQ(cover.position, COVER_CLOSED);
+  hear_wheel_capture(WHEEL_FIRST_STEP);
+
+  EXPECT_EQ(cover.tilt, COVER_OPEN);
+  EXPECT_EQ(cover.position, COVER_OPEN) << "functional parameter 3 is no tilt on this kind: the frame is a stop";
+}
+
 // === A slider value with travel times (ADR 0128) ===
 
 TEST_F(HubOneWayCover, ATimedValueGoesOutAsCloseThenOneStopAtTheValueAndThePositionFreezesThere) {

@@ -513,10 +513,46 @@ TEST(OperationQueue, AOneWayCommandDoesNotDropADeviceStatusPoll) {
   EXPECT_EQ(q[1].type, PendingOperationType::REQUEST_STATUS);
 }
 
+TEST(OperationQueue, ATiltIsATicketedControlOperationThatKeepsItsValueInItsOwnField) {
+  OperationQueue q;
+  q.enqueue_request_status("DEV");
+  const uint32_t ticket = q.enqueue_oneway_tilt("blind_remote", 40);
+
+  EXPECT_NE(ticket, 0u);
+  ASSERT_EQ(q.size(), 2u);
+  EXPECT_EQ(q[0].type, PendingOperationType::ONEWAY_TILT) << "a control operation runs before waiting polls";
+  EXPECT_EQ(q[0].device_id, "blind_remote");
+  EXPECT_EQ(q[0].ticket, ticket);
+  ASSERT_TRUE(q[0].oneway_tilt.has_value());
+  EXPECT_EQ(*q[0].oneway_tilt, 40);
+  EXPECT_EQ(q[0].position, 0) << "the value is not in the position field";
+}
+
+TEST(OperationQueue, TwoTiltsOfOneIdentityAreNeverMerged) {
+  // Each tilt is its own burst and its own sequence, as with positions.
+  OperationQueue q;
+  const uint32_t first = q.enqueue_oneway_tilt("blind_remote", 40);
+  const uint32_t second = q.enqueue_oneway_tilt("blind_remote", 40);
+  q.enqueue_oneway_position("blind_remote", 0);
+
+  EXPECT_EQ(q.size(), 3u);
+  EXPECT_NE(first, second);
+}
+
+TEST(OperationQueue, ATiltDoesNotCancelAStatusPollThatSharesItsHandle) {
+  OperationQueue q;
+  q.enqueue_request_status("SAME");
+  q.enqueue_oneway_tilt("SAME", 10);
+
+  ASSERT_EQ(q.size(), 2u) << "1W handles name identities, not devices";
+  EXPECT_EQ(q[1].type, PendingOperationType::REQUEST_STATUS);
+}
+
 TEST(OperationQueue, OneWayOpsAreNotBackgroundWork) {
   EXPECT_FALSE(OperationQueue::is_background_op(PendingOperationType::ONEWAY_COMMAND))
       << "a 1W press is a user command and must never yield to one";
   EXPECT_FALSE(OperationQueue::is_background_op(PendingOperationType::ONEWAY_POSITION));
+  EXPECT_FALSE(OperationQueue::is_background_op(PendingOperationType::ONEWAY_TILT));
   EXPECT_FALSE(OperationQueue::is_background_op(PendingOperationType::ONEWAY_ENROLL));
   EXPECT_FALSE(OperationQueue::is_background_op(PendingOperationType::ONEWAY_UNENROLL));
 }

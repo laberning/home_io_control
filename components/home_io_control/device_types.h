@@ -168,7 +168,7 @@ std::string format_device_ids(DeviceType type, uint8_t subtype);
 /// @brief The features of a subtype-58 variant of a kind.
 /// @details VELUX KLF 200 API specification Appendix 2 defines subtype 58 as "main parameter only" for
 ///          a few node types; this component applies the same rule to every type and, from issue #163,
-///          also reads it as "no intermediate values". The variant clears LEVELS, TILT and
+///          also reads it as "no intermediate values". The variant clears LEVELS, TILT, ONEWAY_TILT and
 ///          EXTENDED_POSITION_FRAME (each needs a functional parameter or an intermediate value) and sets
 ///          MAIN_PARAMETER_ONLY. Named positions are main-parameter values of the family's actuator
 ///          profile (KLF 200 section 14.2) and are kept. Used by the 58 rows and by the lookup fallback.
@@ -176,7 +176,7 @@ std::string format_device_ids(DeviceType type, uint8_t subtype);
 /// @return The variant's features.
 constexpr DeviceFeatures main_parameter_only_variant(DeviceFeatures type_features) {
   using namespace device_feature;
-  return type_features.without(LEVELS | TILT | EXTENDED_POSITION_FRAME) | MAIN_PARAMETER_ONLY;
+  return type_features.without(LEVELS | TILT | ONEWAY_TILT | EXTENDED_POSITION_FRAME) | MAIN_PARAMETER_ONLY;
 }
 
 // === Named positions ===

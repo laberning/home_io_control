@@ -178,7 +178,7 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
     {DeviceType::HORIZONTAL_AWNING, 1, NO_MODEL, "rail-guided pergola", CAP_COVER, SUBTYPE_PLATFORM, COVER | INVERTED},
 
     {DeviceType::EXTERIOR_VENETIAN_BLIND, 0, NO_MODEL, "exterior_venetian_blind", CAP_COVER, SELECTABLE_PLATFORM,
-     COVER_TILTING},
+     COVER_TILTING | device_feature::ONEWAY_TILT},
 
     {DeviceType::LOUVRE_BLIND, 0, NO_MODEL, "louvre_blind", CAP_COVER, SELECTABLE_PLATFORM, COVER_TILTING},
 

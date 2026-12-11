@@ -39,6 +39,7 @@ enum class PendingOperationType : uint8_t {
                             ///< position).
   ONEWAY_COMMAND,           ///< 1W named command sent as a controller identity.
   ONEWAY_POSITION,          ///< 1W numeric position sent as a controller identity.
+  ONEWAY_TILT,              ///< 1W absolute slat tilt sent as a controller identity (PendingOperation::oneway_tilt).
   ONEWAY_ENROLL,            ///< 1W add-controller (0x30) registering an identity.
   ONEWAY_UNENROLL,          ///< 1W remove-controller (0x39) un-registering an identity.
   HEATER_WRITE,             ///< A heater entity's write request (register or reading steps), run by HeaterController.
@@ -64,7 +65,7 @@ struct PendingOperation {
   uint8_t tilt{0};                           ///< Tilt value for SET_POSITION_AND_TILT (0–100).
   CoverCommand command{CoverCommand::STOP};  ///< Named command for DEVICE_COMMAND operations.
   uint8_t reading{0};                        ///< Number of the reading (DeviceReading) for REQUEST_DEVICE_READING.
-  /// Ticket of a ONEWAY_COMMAND, ONEWAY_POSITION, HEATER_WRITE, DEVICE_COMMAND, SET_POSITION_AUTOMATIC,
+  /// Ticket of a ONEWAY_COMMAND, ONEWAY_POSITION, ONEWAY_TILT, HEATER_WRITE, DEVICE_COMMAND, SET_POSITION_AUTOMATIC,
   /// SET_FAVORITE_POSITION or CLEAR_FAVORITE_POSITION (never 0), returned to the caller at enqueue and carried by the
   /// operation's reports (OneWayCommandReport, HeaterWriteReport, CoverOperationReport); 0 for every other operation.
   uint32_t ticket{0};
@@ -75,6 +76,9 @@ struct PendingOperation {
   std::vector<HeaterWriteStep> heater_steps{};  // NOLINT(readability-redundant-member-init)
   /// HEATER_WRITE only: who queued it (HeaterWriteRequest::origin), carried back by every report of it.
   HeaterWriteOrigin heater_origin{nullptr};
+  /// ONEWAY_TILT only: the tilt to send, 0-100 (0 closed, 100 open); empty for every other operation. Not `position`,
+  /// which a one-way tilt does not share the meaning of.
+  std::optional<uint8_t> oneway_tilt{};  // NOLINT(readability-redundant-member-init)
 };
 
 /// @brief Serialized pending-operation queue with coalescing, deduplication, and two-band ordering.
@@ -180,6 +184,13 @@ class OperationQueue {
   /// @param position Target position 0–100.
   /// @return The operation's ticket, as enqueue_oneway_command().
   uint32_t enqueue_oneway_position(const std::string &controller_id, uint8_t position);
+
+  /// Enqueue a 1W absolute tilt for a controller identity. A ticketed control operation like a position: never merged
+  /// with another and, like every 1W operation, it keeps a waiting status poll.
+  /// @param controller_id Controller-identity handle (see PendingOperation::device_id).
+  /// @param tilt Target tilt 0–100 (0 closed, 100 open).
+  /// @return The operation's ticket, as enqueue_oneway_command().
+  uint32_t enqueue_oneway_tilt(const std::string &controller_id, uint8_t tilt);
 
   /// Enqueue a 1W enrollment (add-controller) for a controller identity. Same no-coalesce,
   /// no-dedup contract as the other 1W ops, for the same reason.

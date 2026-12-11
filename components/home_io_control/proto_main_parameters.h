@@ -85,6 +85,18 @@ constexpr std::optional<float> tilt_percent_of(uint16_t value) {
   return 100.0F - (static_cast<float>(value) * 100.0F / static_cast<float>(ACCESS_RELATIVE_MAX));
 }
 
+/// @brief The Relative value that sets a tilt: the inverse of tilt_percent_of().
+/// @details The one tilt encoder: the two-way tilt builders and the one-way tilt frame write the value it returns
+///          (100 = open = 0x0000, 0 = closed = 0xC800). The polarity copies the two-way builder's.
+/// \todo Experimental for one-way blinds: no hardware has confirmed that 100 opens the slats of an exterior venetian
+///       blind that is sent this value in a one-way frame.
+/// @param percent Tilt on the user scale, 0 to 100; a larger value is treated as 100.
+/// @return The 16-bit value, 0x0000 to ACCESS_RELATIVE_MAX.
+constexpr uint16_t tilt_parameter(uint8_t percent) {
+  const unsigned closed_share = percent >= POSITION_PERCENT_MAX ? 0U : POSITION_PERCENT_MAX - percent;
+  return static_cast<uint16_t>(closed_share * ACCESS_RELATIVE_MAX / POSITION_PERCENT_MAX);
+}
+
 /// @brief A Percent+- value as a change of a tilt, in tenths of a percent on the scale of tilt_percent_of().
 /// @details A Percent+- value adds percentage points to the Relative value, which counts toward the closed end, so
 ///          a change toward open is a value below ACCESS_PERCENT_ZERO: 0xCCA2 (-7.0 on the wire) is +70 here. The one
@@ -99,6 +111,17 @@ constexpr std::optional<int16_t> tilt_step_tenths_of(uint16_t value) {
   if (!wire.has_value())
     return std::nullopt;
   return static_cast<int16_t>(-*wire);
+}
+
+/// @brief Whether a main parameter is "current": the command that keeps the position, which a stop and a tilt frame
+/// send.
+/// @details The one rule for both bytes: the intent text of a tilt (format_1w_tilt_intent()) and the decision whether a
+///          frame only carries a tilt (decisions::oneway_main_only_carries_tilt()) both ask it.
+/// @param main0 First main byte.
+/// @param main1 Second main byte.
+/// @return true for MAIN_PARAMETER_STOP.
+constexpr bool main_parameter_is_current(uint8_t main0, uint8_t main1) {
+  return main_parameter_of(main0, main1) == MAIN_PARAMETER_STOP;
 }
 
 /// @brief The main parameter a named command sends.
