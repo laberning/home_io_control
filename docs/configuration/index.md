@@ -268,7 +268,7 @@ they change.
 |---|---|---|
 | [esp32c3-supermini-bridle.yaml](https://github.com/laberning/home_io_control/blob/main/config/esp32c3-supermini-bridle.yaml) | ESP32-C3 SuperMini with a radio co-processor, 2.4 GHz | A hub over a UART (`radio_type: bridle`, `bridle_band: io_2g4`) with one awning and one light |
 | [esp32c3-supermini-bridle-868.yaml](https://github.com/laberning/home_io_control/blob/main/config/esp32c3-supermini-bridle-868.yaml) | ESP32-C3 SuperMini with a radio co-processor, 868 MHz | The same on `bridle_band: io_868` |
-| [heltec-wifi-lora-32-v2-all-types.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v2-all-types.yaml) | Heltec V2, SX1276 | Every supported device-bound platform — cover, light, lock, switch — with dummy device IDs ready to replace, plus `discover_and_pair_button: true` |
+| [heltec-wifi-lora-32-v2-all-types.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v2-all-types.yaml) | Heltec V2, SX1276 | Covers, lights, locks, switches and a water heater with dummy device IDs ready to replace, plus `discover_and_pair_button: true` |
 | [heltec-wifi-lora-32-v3-monitor.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v3-monitor.yaml) | Heltec V3/V3.2, SX1262 | A passive monitor: keeps the radio in RX, enables `IOHOME_FRAME_LOG`, creates no entities and no pairing button |
 
 Each development config of an 868 MHz board names its package like this:

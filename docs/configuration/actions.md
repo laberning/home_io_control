@@ -1,7 +1,7 @@
 # Hub actions
 <!-- doxygen-label: cfg_actions -->
 
-Beyond the entities generated from your `cover:`/`light:`/`lock:`/`switch:` YAML, Home IO Control
+Beyond the entities generated from your device YAML, Home IO Control
 offers **hub-level actions**. These are one-off and advanced operations that would clutter the
 entity UI if they were always-visible buttons, so most are only reachable from Developer Tools or
 an automation — `scan_paired_devices` is the exception, with an optional one-tap button. Home
@@ -442,6 +442,8 @@ action: esphome.hioc_heltec_v2_scan_paired_devices
 ## `oneway_set_position`
 
 Fields: `controller_id` (required), `position` (required — a whole number from `0`, fully open, to `100`, fully closed, passed as a string).
+This is the 1W scale of [Numeric positions](oneway-transmit.md#numeric-positions), the reverse of
+[`set_position_automatic`](#set_position_automatic), which counts like a Home Assistant cover.
 
 Sends the position as the 1W controller identity `controller_id`, with the same four-copy burst as a generated button ([Sending 1W commands](oneway-transmit.md#numeric-positions)). An identity of an inverted device kind mirrors the value on the wire, and the "Last 1W Command" sensor still names what you asked for. The devices the identity lists under [`drives:`](oneway-transmit.md#following-a-device-the-identity-drives) show the position at once and are read afterwards. A `controller_id` that no identity carries, or a `position` that is not a whole number from 0 to 100, is refused before anything is sent, and the result message says which.
 

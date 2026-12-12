@@ -28,11 +28,11 @@ that is how rows are added and move up. Open an issue here:
 
 - **The device:** vendor, model, and the catalogue number if you have it. Say whether it was paired
   with another hub before.
-- **What you tried:** Discover & Pair, key extraction, or 1W enrollment.
+- **What you tried:** Discover & Pair, key extraction, or one-way (1W) enrollment.
 - **What happened:** paired and moves, paired but nothing moves, never found, and so on. If the
   device only partly works, say what works and what does not.
 - **Your board and radio:** the board model, the radio chip and the full pin mapping, for example
-  Heltec V3 with `radio_type: sx1262`.
+  Heltec WiFi LoRa 32 V3 with `radio_type: sx1262`.
 - **The Last Pairing Result sensor**, if pairing got that far. It carries the device type, the
   node ID and a machine-readable outcome: see
   [Diagnosing a failed pairing attempt](pairing.md#diagnosing-a-failed-pairing-attempt).
@@ -152,6 +152,8 @@ the next. Leave out a section that has nothing to say.
 |---|---|
 | How-to, such as [Key extraction](key-extraction.md) | When to use this; What you need; the steps, numbered; What you should see; If it does not work; Limits; How it works; See also |
 | Platform reference, such as [Water heaters](configuration/water-heater.md) | What the entity is, with one status line; the smallest entry; `## Configuration variables:`; Supported device types; Entities this creates; how the entity behaves; one section per feature; Full example; See also |
+| Tutorial, [Getting started](getting-started.md) | What you get and how long it takes; Before you start; numbered steps, each with the result to expect; Check it works; Next steps |
+| A section of [Troubleshooting](troubleshooting.md) | What you see, as its heading and as a row of the start table; the likely causes; what to do, in order; links to the pages that explain more |
 | Tuning key, on [Radio tuning](configuration/tuning.md) | One line with the default, the range and when to change it; then what the key does and what has been observed |
 | Device page | See [Adding a device page](#adding-a-device-page) |
 
@@ -161,8 +163,10 @@ with the next entry.
 
 ### Terms
 
-One name for each thing. `make lint` fails on the spellings in the last column
-(`scripts/check-docs-terms.py`); the others are kept by review.
+One name for each thing. `make lint` (`scripts/check-docs-terms.py`) fails on the spellings in the
+last column of the protocol, key, key extraction, direction, route, vendor and "Other" rows and on
+other casings of LilyGO; the hub, co-processor, device, remote, status and Heltec rows are kept by
+review.
 
 | Concept | Write | Not |
 |---|---|---|
@@ -210,8 +214,9 @@ such as how the device appears on the radio.
 | `## Evidence` | The issues, with the board and the number of units, and the corpus captures |
 | `## See also` | The configuration page and related devices |
 
-Unit counts, boards and issue numbers belong in Evidence; the sections above it say what to do and
-what to expect. Keep a status label (experimental, untested, reported) on everything that hardware
+The opening gives the verdict and the number of units in one sentence; issue numbers and the
+board and units of each report belong in Evidence. The other sections say what to do and what to
+expect. Keep a status label (experimental, untested, reported) on everything that hardware
 has not confirmed.
 
 Register the page as above: a label `dev_<vendor>_<product>`, and a parent bullet in the "Device

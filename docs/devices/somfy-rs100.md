@@ -6,8 +6,9 @@ receiver and runs with `low_power: true`. The mains RS100 IO listens all the tim
 it. The roll-call reports `power_save=always_alive` for a mains motor, which is what the setting
 follows rather than the model name.
 
-Pairing usually works on the first press; when it doesn't, the key exchange is the step that
-stalls, and one motor has refused two-way altogether.
+Control and position feedback are confirmed on both. Pairing usually works on the first press; when
+it doesn't, the key exchange is the step that stalls, and one RS100 Solar io has refused two-way
+altogether, so the solar motor counts as partial.
 
 ## What works
 

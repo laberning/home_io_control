@@ -90,7 +90,7 @@ device are marked experimental; declaring one in YAML logs a warning when the co
 
 ## Named manufacturers
 
-The `manufacturer` key on a 1W `oneway_controllers:` identity accepts these named values, the
+The `manufacturer` key on a one-way (1W) `oneway_controllers:` identity accepts these named values, the
 IO-Homecontrol alliance's own manufacturer IDs:
 
 | Name | Hex ID | 1W profile | Name | Hex ID | 1W profile |
@@ -104,7 +104,7 @@ IO-Homecontrol alliance's own manufacturer IDs:
 
 A manufacturer not in this table can still be declared as a raw hex ID, e.g. `manufacturer: 0x0D`.
 
-**1W profile** marks the two vendors this project has a confirmed 1W `CMD_EXECUTE` wire profile for
+**1W profile** marks the vendors this project has a confirmed 1W `CMD_EXECUTE` wire profile for
 (the priority byte — `somfy` `0x43`, `velux` `0x61`). Any other value — named or raw — transmits
 with the `somfy`-shaped byte and, if it is an explicitly-set manufacturer on a transmitting
 identity, logs a build-time warning. Use `execute_acei:` to pin the byte yourself for an unprofiled

@@ -90,7 +90,7 @@ the table of which choice sends which order.
   On the SX1276, whose chip decodes the frames itself, issue #228 saw no closing reply: each
   command was accepted without one, the Unconfirmed Exchanges counter rose, and after a restart
   the hub sent the first command twice. Whether that chip also loses frames with pauses is not
-  verified.
+  tested.
 - **The hub never reads the interface's status.** The status carries no level, and the interface
   answered about one read in a hundred, each after a long wake-up (issue #228). So the hub sends it
   commands only, and `status_poll_interval` has no effect on this entry. It does not ask for the stored

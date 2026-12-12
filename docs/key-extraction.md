@@ -93,7 +93,7 @@ The switch always boots off, so a reboot never leaves it armed.
   in their connectivity menu, gets an answer of that type; no key has been extracted this way
   (issue #199).
 - **A scan after the reflash lists nothing.** Press Scan Paired Devices again, and read
-  [A device is missing from the scan](troubleshooting.md#a-device-is-missing-from-the-scan).
+  [If a device is missing](scan-paired-devices.md#if-a-device-is-missing).
 
 ## Limits
 

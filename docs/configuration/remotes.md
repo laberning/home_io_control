@@ -152,7 +152,7 @@ Every decoded 1W transmission is logged at DEBUG, whatever the configuration. Ad
 
 ### Why this is opt-in
 
-1W frames are unencrypted broadcasts to a type-class address (e.g., "all awning devices") — there is no ownership marker on the radio protocol. Your controller can overhear a neighbor's remote (or sensor) as easily as your own if it's in range. Firing an event for every overheard transmission could mean your automations see a neighbor's button presses, so `exposed_senders` defaults to an **empty list**: nothing fires an event until you explicitly add its node ID.
+1W frames are unencrypted broadcasts to a type-class address (e.g., "all awning devices") — there is no ownership marker on the radio protocol. Your hub can overhear a neighbour's remote (or sensor) as easily as your own if it's in range. Firing an event for every overheard transmission could mean your automations see a neighbour's button presses, so `exposed_senders` defaults to an **empty list**: nothing fires an event until you explicitly add its node ID.
 
 This is a separate mechanism from `linked_remotes` (which drives optimistic status polling for a device you own):
 

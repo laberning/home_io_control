@@ -775,7 +775,8 @@ data:
   position: "40"
 ```
 
-`position` runs 0 (fully open) to 100 (fully closed) and is passed as a string, like every argument
+`position` runs 0 (fully open) to 100 (fully closed), the reverse of a Home Assistant cover and of
+[`set_position_automatic`](actions.md#set_position_automatic), and is passed as a string, like every argument
 on this component's action surface; [`oneway_set_position`](actions.md#oneway_set_position) lists
 the fields and the result event. It is the position you mean: for an identity of an inverted kind
 (see `invert_position`) the hub mirrors it on the wire, and the "Last 1W Command" sensor still

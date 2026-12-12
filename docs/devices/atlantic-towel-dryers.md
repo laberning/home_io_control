@@ -23,7 +23,7 @@ weather display and clock, and the Thermor Symphonik is reported, with its extra
 ## Pairing a towel dryer of this family
 
 - **Sauter Alutu, Thermor Symphonik:** open the pairing entry of the dryer's connectivity menu and
-  press Discover & Pair. Each dryer hands over a key of its own:
+  press Discover & Pair. The dryer hands over its key:
   [Pairing an Atlantic, Thermor or Sauter heater](../pairing-heaters.md).
 - **Thermor Allure 3 G on a Cozytouch bridge:** the dryer holds the key of its Cozytouch
   installation. Give its entry that key and its address:

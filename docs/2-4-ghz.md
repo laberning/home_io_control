@@ -211,7 +211,8 @@ The frames are the 868 MHz frames byte for byte, behind a short fixed header. Th
 with their own start-of-frame delimiter on three channels, 2425, 2450 and 2475 MHz, in place of the three 868 MHz
 channels, and a sleeping device is woken by a train of short frames in place of a long preamble. The
 [corpus notes](https://github.com/laberning/home_io_control/blob/main/tests/corpus/README.md) describe the frame
-layout, and the captures named in the section before this one are real traffic.
+layout, and the captures named in
+[The captures behind the 2.4 GHz tests](#the-captures-behind-the-24-ghz-tests) are real traffic.
 
 ## Getting help
 

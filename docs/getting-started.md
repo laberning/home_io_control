@@ -314,6 +314,8 @@ there. Anyone on your network can use that page. To require a login, set the `au
   starts an automation — see
   [Linked remotes](configuration/remotes.md#linked-remotes).
 - **Read the full reference** at [Configuration](configuration/index.md) for every option.
+- **If the radio is unreliable**, [Radio tuning](configuration/tuning.md) covers timing
+  and discovery parameters.
 - **Pick up a fix as soon as it lands.** ESPHome downloads the component from GitHub at most once a
   day, so a rebuild right after a change can still use the old copy. Add `refresh: always` to the
   `external_components:` entry to download it on every build:
@@ -324,6 +326,4 @@ external_components:
     refresh: always
 ```
 
-  Remove the line again afterwards, since every build then waits for the download.
-- **If the radio is unreliable**, [Radio tuning](configuration/tuning.md) covers timing
-  and discovery parameters.
+Remove the line again afterwards, since every build then waits for the download.

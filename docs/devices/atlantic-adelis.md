@@ -79,6 +79,13 @@ mode, and the optional sensor for the comfort and eco periods of PROG.
 
 ## Limits
 
+- **The link gets weaker while the element heats.** On one dryer the received level fell from about
+  -47 dBm to between -62 and -70 dBm and reads failed more often (issue #202). A read that fails is
+  repeated at the next poll.
+- **The dryer's summer mode shows "Ete Chauffe suspendue" on its display**, heating suspended
+  (issue #202).
+- **The panel's own run lengths are one hour for a boost and 30 minutes for drying** on the reported
+  units (issue #202).
 - **Changes made on the dryer show up at the next poll.** The hub reads the dryer every five minutes
   by default, so a boost started on the dryer can take that long to appear. Set
   `status_poll_interval` on the entry to read it more often.

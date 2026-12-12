@@ -12,7 +12,7 @@ a LilyGO T3 V1.6.1 (SX1276) in issue #228.
 | Discover & Pair from the radiator's menu | ✅ Confirmed on two radiators |
 | Target temperature in `heat` | ✅ Confirmed on the display |
 | Occupancy (`occupancy:` binary sensor) | ✅ Confirmed on both radiators |
-| Energy total (`energy:` sensor) | ⚠️ Experimental — both radiators answer; nobody has compared the value with the display |
+| Energy total (`energy:` sensor) | ⚠️ Experimental — both radiators answer. The value rises in step with the total the Cozytouch app shows and reads about 2000 kWh above it (issue #228) |
 | A target set while the program runs (`auto`) | ⚠️ Partial: the radiator takes a temporary override in an eco period of PROG and refuses it in a comfort period and in AUTO (issue #228), so the hub writes the comfort temperature there; the hub's split has not run on the radiator yet |
 
 ## Pairing an EMOTION 3 H

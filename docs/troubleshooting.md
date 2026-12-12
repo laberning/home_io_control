@@ -48,9 +48,9 @@ files you own, not about the radio. [Setting up ESPHome](setup.md) describes the
   it there.
 - **`[...] is an invalid option`** for an option that the documentation names. ESPHome downloads
   the component at most once a day, so its copy can be older than the page you read. Add
-  `refresh: always` to the `external_components:` entry and build again. The last section of
-  [Getting started](getting-started.md) shows the line. Remove it afterwards, because with it every
-  build waits for the download.
+  `refresh: always` to the `external_components:` entry and build again.
+  [Next steps](getting-started.md#next-steps) in Getting started shows the line. Remove it
+  afterwards, because with it every build waits for the download.
 
 ## The device is never found
 

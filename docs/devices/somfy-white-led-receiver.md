@@ -3,7 +3,9 @@
 
 An IO-Homecontrol dimmer for 12/24 V white LED strips with four independent outputs (Somfy
 reference 1822611). It turns up in pergola kits alongside a Somfy motor, with a Situo io remote
-that drives both. The hub logs it under the name `LightVar_Wh_io`.
+that drives both. The hub logs it under the name `LightVar_Wh_io`. On, off and brightness
+with status readback are confirmed on an SX1262 board; an output that never answers pairing is
+confirmed one-way, without readback.
 
 Two things about this receiver are different from other lights, and both catch people out: each
 output pairs as a separate device, and an SX1262 board needs a wider receive filter to hear it.

@@ -83,6 +83,12 @@ shows no target and logs a line at debug level; another tank size is a new repor
 
 ## Limits
 
+- **The card's temperature is the bottom of the tank.** On the reported unit it falls to about 14 °C
+  after one shower while the top of the tank is still at about 50 °C, so add `top_temperature:` to
+  see how much hot water is left (issue #308).
+- **A heater whose clock was reset heats at the wrong hours.** The reported unit had fallen back to
+  a date in 2017, which moved its heating slots by about six hours. The hub does not read or set
+  this heater's clock; set it on the panel (issue #308).
 - **Without `io_model: calypso_split`** the heat pump sensor stays off while the heat pump runs, and the
   card offers a target on the Calypso Connecté's scale that shows no value; a target set there in a manual mode is sent
   on that scale, which this heater does not read the same way.

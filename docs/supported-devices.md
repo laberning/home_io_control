@@ -82,7 +82,7 @@ match.
 | **Izymo IO dimmer** | `light` | ✅ Confirmed | Discover & Pair or 1W enrollment | `dimmable: true`. Two-way and over 1W. [Somfy Izymo IO dimmer](devices/somfy-izymo-dimmer.md) |
 | **Izymo io on/off receiver** | `on_off_switch`, subtype 2 | 📣 Reported | Discover & Pair | Switches on and off and follows a linked Situo 1 io Pure II. Issues #57, #263 |
 | **White LED Receiver io** (4-output LED dimmer) | `light` | ✅ Confirmed | Discover & Pair or 1W enrollment | `dimmable: true`. [Somfy White LED Receiver io](devices/somfy-white-led-receiver.md) |
-| **Pergola light that reports itself as "LIGHT VAR io"** | `light` | 📣 Reported | Discover & Pair | Pairs after a PROG hold of about 2 s on its Situo. `dimmable: true`. A level set with the Situo's wheel is read back. Heltec V2 clone / SX1276, issue #304 |
+| **Pergola light that reports itself as "LIGHT VAR io"** | `light` | 📣 Reported | Discover & Pair | Pairs after a PROG hold of about 2 s on its Situo and is declared with `dimmable: true`; a level set with the Situo's wheel is read back. Heltec V2 clone / SX1276, issue #304 |
 
 Somfy motors are also sold under other brands. The two awnings this project was originally built
 for carry a "Heim & Haus" badge over a Somfy Sunea IO motor, so match your motor to a row by what
