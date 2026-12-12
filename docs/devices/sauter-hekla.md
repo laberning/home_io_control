@@ -26,12 +26,6 @@ the night light. Three heaters that were already paired with a Sauter Cozytouch 
 | Occupancy detection: switch (`occupancy_detection:`) and sensor (`occupancy:`) | ✅ Confirmed: the switch turns the detection on and off, and the sensor shows presence whether the detection is on or off. With the detection on, the heater goes to its comfort temperature when it sees someone and back to eco a few minutes after it sees no one; with it off, it ignores presence |
 | Energy total (`energy:` sensor) | ✅ Confirmed: the total reads correctly on three Heklas ([issue #222](https://github.com/laberning/home_io_control/issues/222)); see [Energy sensor](../configuration/climate.md#energy-sensor) |
 
-## Modes in Home Assistant
-
-The Hekla gets the card of a radiator with a setpoint: `off`, `heat` and `auto`, with the `Program`
-and `Auto` presets. [Radiators with a setpoint](../heating.md#radiators-with-a-setpoint) has the
-table and what a target does in each mode.
-
 ## Pairing a Hekla
 
 The pairing works as on the AGILIA radiator; only the menu differs. On the heater, unlock the expert
@@ -44,7 +38,7 @@ Every heater on one Cozytouch hands over the same key, so pair one heater and ad
 address: [The other heaters of the same Cozytouch installation](../pairing-heaters.md#the-other-heaters-of-the-same-cozytouch-installation).
 The heater stays controllable from the Cozytouch app.
 
-## Working YAML
+## Configuration
 
 ```yaml
 climate:
@@ -68,7 +62,13 @@ climate:
 behaves. Without them the heater works as a radiator without a light. The two occupancy blocks are
 described in [Occupancy detection](../configuration/climate.md#occupancy-detection).
 
-## Known quirks
+## What you get in Home Assistant
+
+The Hekla gets the card of a radiator with a setpoint: `off`, `heat` and `auto`, with the `Program`
+and `Auto` presets. [Radiators with a setpoint](../heating.md#radiators-with-a-setpoint) has the
+table and what a target does in each mode.
+
+## Limits
 
 - **A change made in the Cozytouch app shows at the next poll**, every `status_poll_interval`, or
   shortly after the hub hears the Cozytouch command the heater. A change made on the heater's panel

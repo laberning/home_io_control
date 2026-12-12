@@ -27,25 +27,7 @@ Two units are reported, one on a Heltec WiFi LoRa 32 V2 (SX1276); see
 | Starting and ending the holiday mode from Home Assistant | ✅ The card's away mode; runs until turned off; away on and off work on the heater |
 | Switching the heater off | ❌ Not offered: no off state has been seen |
 
-## Modes in Home Assistant
-
-The display's AUTO, manual with ECO on and manual with ECO off are the card's `eco`, `heat_pump` and
-`performance`. [Heat-pump water heaters](../heating.md#heat-pump-water-heaters) has the table, what
-heats in each mode, and why the card shows no target in `eco`.
-
-## Choosing an Explorer V4 target
-
-The target scale runs from 20 to 70 °C, where the Calypso's runs to 62 °C. The heater keeps whole
-degrees, so the card offers whole degrees only. In manual with ECO on it keeps at most 55 °C, and a
-higher target comes back as 55 °C, on the second unit too. In manual with ECO off it kept 59, 60 and
-62 °C, and the second unit kept 62 °C. The card shows the target the heater kept, read back right
-after the write.
-
-The heater answers a target it has to round with result code 10 ("parameter incoherence adjustment").
-The hub sends whole degrees only, so the card never gets that answer; a target with a fraction, from an
-automation for example, is refused before it is sent, and the log names it.
-
-## Working YAML
+## Configuration
 
 ```yaml
 water_heater:
@@ -69,7 +51,25 @@ water_heater:
 Discover & Pair and Scan Paired Devices print a `water_heater:` block without `io_model`, because the
 heater reports nothing that tells it from a Calypso. Add `io_model: explorer_v4` by hand.
 
-## Known quirks
+## What you get in Home Assistant
+
+The display's AUTO, manual with ECO on and manual with ECO off are the card's `eco`, `heat_pump` and
+`performance`. [Heat-pump water heaters](../heating.md#heat-pump-water-heaters) has the table, what
+heats in each mode, and why the card shows no target in `eco`.
+
+## Choosing an Explorer V4 target
+
+The target scale runs from 20 to 70 °C, where the Calypso's runs to 62 °C. The heater keeps whole
+degrees, so the card offers whole degrees only. In manual with ECO on it keeps at most 55 °C, and a
+higher target comes back as 55 °C, on the second unit too. In manual with ECO off it kept 59, 60 and
+62 °C, and the second unit kept 62 °C. The card shows the target the heater kept, read back right
+after the write.
+
+The heater answers a target it has to round with result code 10 ("parameter incoherence adjustment").
+The hub sends whole degrees only, so the card never gets that answer; a target with a fraction, from an
+automation for example, is refused before it is sent, and the log names it.
+
+## Limits
 
 - **Without `io_model: explorer_v4`** the card shows a target a few degrees below the display (46 °C
   for 51 °C, 49 °C for 55 °C), a target set from Home Assistant lands higher on the heater, the boost
@@ -82,7 +82,7 @@ heater reports nothing that tells it from a Calypso. Add `io_model: explorer_v4`
 - **The boost duration write is answered with 0** when no boost runs. The boost starts all the same,
   and the heater sets the duration to 1 itself.
 
-## What to report
+## Help confirm this product
 
 If you own this heater, these answers help:
 

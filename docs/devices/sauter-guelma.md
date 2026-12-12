@@ -7,6 +7,21 @@ the same node type as a heat-pump water heater, so it is declared with `io_model
 ([issue #247](https://github.com/laberning/home_io_control/issues/247)); see
 [Electric storage water heaters](../configuration/water-heater.md#electric-storage-water-heaters) for the options.
 
+## What works
+
+| Capability | Status |
+|---|---|
+| Water temperature and energy since installation | ✅ Read in every state |
+| Target temperature | ✅ The temperature the heater heats to, read in every state |
+| Automatic and manual mode from Home Assistant | ✅ The display follows both |
+| Boost from Home Assistant | ✅ Starts and ends on the display; a boost running survives a restart of the hub |
+| Absence from Home Assistant | ✅ Starts and ends on the display, and the heater returns to the mode it left |
+| Showers in manual mode from Home Assistant | ✅ The display follows 2, 3 and 4 showers, set as a target of 50, 60 or 70 °C |
+| Showers available and aimed for | ✅ Read; they match the display |
+| Heating power | ✅ Read; a separate energy meter measured the same 1000, 1500 and 2250 W levels |
+
+## Configuration
+
 ```yaml
 water_heater:
   - platform: home_io_control
@@ -27,24 +42,7 @@ water_heater:
       name: "Hot water boost"
 ```
 
-## What works
-
-| Capability | Status |
-|---|---|
-| Water temperature and energy since installation | ✅ Read in every state |
-| Target temperature | ✅ The temperature the heater heats to, read in every state |
-| Automatic and manual mode from Home Assistant | ✅ The display follows both |
-| Boost from Home Assistant | ✅ Starts and ends on the display; a boost running survives a restart of the hub |
-| Absence from Home Assistant | ✅ Starts and ends on the display, and the heater returns to the mode it left |
-| Showers in manual mode from Home Assistant | ✅ The display follows 2, 3 and 4 showers, set as a target of 50, 60 or 70 °C |
-| Showers available and aimed for | ✅ Read; they match the display |
-| Heating power | ✅ Read; a separate energy meter measured the same 1000, 1500 and 2250 W levels |
-
-Each register read and write above was checked on the heater, and the frames are in the corpus
-(`sauter_guelma_exchange_register_read`, `sauter_guelma_exchange_register_write`,
-`sauter_guelma_probe_status_fp_high`).
-
-## Modes and targets
+## What you get in Home Assistant
 
 | Heater display | Home Assistant mode |
 |---|---|
@@ -80,6 +78,13 @@ All in family `0x00`, read with `0C 60 00 <index>` and written with `0C 61 00 <i
 | `0x53` | Absence, 0 or 1 (written) |
 
 The Calypso's boost and away durations (`0x00`, `0x05`) and heating state (`0x21`) answer empty here.
+
+## Evidence
+
+One 80 L unit on an SX1262 board, [issue #247](https://github.com/laberning/home_io_control/issues/247).
+Each register read and write above was checked on the heater, and the frames are in the corpus
+(`sauter_guelma_exchange_register_read`, `sauter_guelma_exchange_register_write`,
+`sauter_guelma_probe_status_fp_high`).
 
 ## See also
 

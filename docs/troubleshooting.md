@@ -85,7 +85,7 @@ What to try, in order:
    the device to its first-time setup. If it has a local remote, register that again as the manual
    describes, then repeat step 2. The exception is a VELUX SSL solar roller shutter, which pairs
    right after its motor-side reset; see
-   [VELUX INTEGRA](devices/velux-integra.md#ssl-solar-roller-shutter).
+   [VELUX INTEGRA](devices/velux-ssl.md).
 4. **If a two-way hub already controls it**, one of the
    [hubs you can take a key from](supported-devices.md#hubs-you-can-take-a-key-from), use
    [key extraction](key-extraction.md). It is the route that brings a whole claimed installation

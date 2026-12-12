@@ -145,31 +145,40 @@ tells you exactly what is missing.
 
 ### Adding a device page
 
-A device gets a page under `docs/devices/` when it is confirmed on hardware and has facts of its own
-that do not fit its row in [Supported devices](supported-devices.md): a pairing menu, a quirk, a
-working YAML, evidence. A device that is set up exactly like another one stays a row that links to
-that device's page.
+A device gets a page under `docs/devices/` when it has facts of its own that do not fit its row in
+[Supported devices](supported-devices.md): a pairing gesture, a limit, a configuration that works,
+evidence. A device that does not work yet gets a page too when the page saves the next owner an
+evening: it says what was tried. A device that is set up exactly like another one stays a row that
+links to that device's page.
 
-Give a new page these sections, in this order. Leave out a section that has nothing to say, and add
-one of the device's own where it needs it, such as how the device appears on the radio or a check to
-make before pairing:
+Write the page for an owner who wants to use the product. Give it these sections, in this order.
+Leave out a section that has nothing to say, and add one of the device's own where it needs it,
+such as how the device appears on the radio.
 
 | Section | What goes in it |
 |---|---|
-| Opening paragraph | What the device is, what the hub does with it, how many units are confirmed on which board, and the issue |
-| `## What works` | A table of capabilities with ✅, ⚠️ or ❌ and one line each |
-| `## Modes in Home Assistant` | Heaters only: one or two sentences and a link to the device's kind in [Heaters and water heaters in Home Assistant](heating.md). The mode table lives there, once per kind |
-| A pairing section | The menu path on the device and what the hub prints; name it after the device ("Pairing a radiator") so other pages can link to it |
-| `## Working YAML` | One complete entry that works |
-| `## Known quirks` | What surprises an owner, one bullet each, with what to do about it |
-| `## Evidence` | Links to the corpus captures and the issue |
+| Opening paragraph | What the product is, then the verdict: what the hub does with it, whether that is confirmed, reported or not working, and on how many units |
+| `## Check that this is your product` | Only where a look-alike product does not work: how to tell them apart |
+| `## What works` | A table of capabilities with ✅, ⚠️, 📣 or ❌ and one line each |
+| `## What you need` | What the owner needs beyond the hub: a registered remote, a vendor hub, access to a button |
+| A pairing section | Numbered steps on the device and on the hub. Name it after the device ("Pairing a radiator") so other pages can link to it. A key source uses "Getting the key from ..." |
+| `## Configuration` | One complete entry that works, and what its keys are for |
+| `## What you get in Home Assistant` | What the card or entity offers. Heaters: one or two sentences and a link to the device's kind in [Heaters and water heaters in Home Assistant](heating.md); the mode table lives there, once per kind |
+| `## Limits` | What surprises an owner, one bullet each, with what to do about it |
+| `## If it does not work` | Symptoms that are specific to this product, each with its fix |
+| `## Help confirm this product` | Which report is missing, for a product that is reported or experimental |
+| `## Evidence` | The issues, with the board and the number of units, and the corpus captures |
 | `## See also` | The configuration page and related devices |
+
+Unit counts, boards and issue numbers belong in Evidence; the sections above it say what to do and
+what to expect. Keep a status label (experimental, untested, reported) on everything that hardware
+has not confirmed.
 
 Register the page as above: a label `dev_<vendor>_<product>`, and a parent bullet in the "Device
 pages" block of [Supported devices](supported-devices.md). Then shorten the device's row there to
-one line: type, a status from the legend, the route, and a note of at most two sentences with the
-issue or corpus id and a link to the page. A device without a page of its own goes on a family page
-(the Somfy garage and gate openers share one) rather than into a long row.
+one line: type, a status from the legend, the route, and a note of at most two sentences with a
+link to the page. A device without a page of its own goes on a family page (the Somfy garage and
+gate openers share one) and not into a long row.
 
 ## Adding a device reading
 

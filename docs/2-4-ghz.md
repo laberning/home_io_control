@@ -187,13 +187,31 @@ Not tried, or not supported:
   this exists for testing and development only. For 868 MHz devices, buy an ESP32 with a LoRa radio, as
   [Hardware for 868 MHz](hardware.md) describes.
 
+## The captures behind the 2.4 GHz tests
+
+Real traffic from the tests, replayed by the test suite:
+
+- **The hub and the blind:** `velux_skylight_blind_exchange_execute_answer_46ms_2g4` and
+  `velux_skylight_blind_exchange_execute_answer_47ms_2g4` (an authenticated open, and the longest
+  answer delay the blind accepts), `velux_skylight_blind_exchange_move_to_half_2g4` (the hub moves
+  the blind to 50 % and follows it to rest), `velux_skylight_blind_exchange_stop_short_train_2g4`
+  (the hub stops it while it opens).
+- **Status reads:** `velux_skylight_blind_statuspoll_rewake_after_stop_2g4`,
+  `velux_skylight_blind_statuspoll_hub_request_resting_2g4`,
+  `velux_skylight_blind_statuspoll_hub_request_setting_off_2g4` and
+  `velux_skylight_blind_statuspoll_rewake_after_remote_stop_2g4`.
+- **The KLR 200 remote:** `velux_klr200_exchange_execute_open_2g4`,
+  `velux_klr200_exchange_stop_while_moving_2g4` (a STOP from the remote while the blind moves) and
+  `velux_klr200_probe_status_poll_timed_2g4`.
+- **The KLF 200 gateway:** `velux_klf200_probe_status_poll_timed_2g4`.
+
 ## How it differs on the air
 
 The frames are the 868 MHz frames byte for byte, behind a short fixed header. They travel as IEEE 802.15.4 frames
 with their own start-of-frame delimiter on three channels, 2425, 2450 and 2475 MHz, in place of the three 868 MHz
 channels, and a sleeping device is woken by a train of short frames in place of a long preamble. The
 [corpus notes](https://github.com/laberning/home_io_control/blob/main/tests/corpus/README.md) describe the frame
-layout, and the captures named in [Supported devices](supported-devices.md#velux-on-24-ghz) are real traffic.
+layout, and the captures named in the section before this one are real traffic.
 
 ## Getting help
 

@@ -32,7 +32,7 @@ SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/2
 | Heating on and off | ✅ A switch for the first zone. Off sets the heating mode to stop, and on brings back the mode it had. Both were written from the hub and read back. The heating mode's stop and its other modes turn heating off and on too |
 | Zone 2 and up | ❌ Not read or written: the hub reads and writes the first zone only |
 
-## Declaring it
+## Configuration
 
 The boiler has no cover, light or climate entry, so a
 [`sensor:` entry](../configuration/sensor.md) declares it. It needs no `system_key:` of its own: the
@@ -197,3 +197,14 @@ above at index `31` and the three gas counter offsets (`0x0022`, `0x0024`, `0x00
 Index `30` reads the offsets this appliance shares with the heat pump, up to one block (18 bytes),
 among them the heating mode table (`0x002E`), the heating profile table (`0x0062`) and the heating on/off
 table (`0x01BB`).
+
+## Evidence
+
+One Atlantic Naia with one zone in use, on an SX1276 board beside the installation's TaHoma Switch
+([issue #281](https://github.com/laberning/home_io_control/issues/281)). The corpus captures are named in the section before this one.
+
+## See also
+
+- [Sensor-only devices](../configuration/sensor.md)
+- [Atlantic Alfea heat pump](atlantic-heat-pump.md): the appliance it shares its reads with
+- [Supported devices](../supported-devices.md)

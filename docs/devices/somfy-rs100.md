@@ -22,7 +22,7 @@ stalls, and one motor has refused two-way altogether.
 | Battery level (`battery: true`) | ⚠️ Coarse level only (full / normal / low); only `full` observed so far |
 | Sun level and battery percentage (`sun_level_poll_interval`, `battery_level_poll_interval`) | ⚠️ Experimental — read on one RS100 Solar io (issue #156); the sun sensor reads in lux with an estimated scale of 100 lux per step, to be confirmed with a lux meter |
 
-## Onboarding route that worked
+## Pairing an RS100
 
 **Discover & Pair, with `low_power: true`.** Two RS100 Solar io paired on the first press on a
 Heltec V3.2 (issue #156), and another on a Heltec V3 (issue #187). When it fails, the device has
@@ -49,10 +49,10 @@ motor. This is confirmed on that one unit.
 answered every discovery and then ignored every frame addressed to it, through key retries,
 longer and shorter preambles and a cleared low-power flag, while an identical motor next to it
 paired normally (issue #187). It still obeys one-way commands: enroll the hub as a remote, see
-[Sending 1W commands](../oneway-enrollment.md).
+[Enrolling the hub as a 1W remote](../oneway-enrollment.md).
 You get open, close and stop, without position feedback.
 
-## Working YAML
+## Configuration
 
 A solar motor:
 
@@ -80,7 +80,7 @@ cover:
     status_poll_interval: 2s
 ```
 
-## Known quirks
+## Limits
 
 - **Set `low_power: true` on a solar motor and leave it off on a mains one.** A solar actuator
   needs the long wake-up preamble, and every RS100 Solar io that paired in a report ran with it

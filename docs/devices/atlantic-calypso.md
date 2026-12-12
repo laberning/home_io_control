@@ -27,7 +27,32 @@ One 200 L unit is reported on an SX1276 board ([issue #198](https://github.com/l
 | Starting and ending the holiday mode from Home Assistant | ✅ The card's away mode; runs until turned off; away on and off work on the heater |
 | Switching the heater off | ❌ Not offered: no off state has been seen |
 
-## Modes in Home Assistant
+## Configuration
+
+```yaml
+water_heater:
+  - platform: home_io_control
+    name: "Hot water"
+    io_device_id: "F9CF0F"
+    io_device_type: domestic_hot_water
+    system_key: !secret calypso_key   # only when the heater holds a key of its own
+    # Optional companions:
+    energy:
+      name: "Hot water energy"
+    heat_pump_running:
+      name: "Hot water heat pump"
+    electric_backup_running:
+      name: "Hot water electric backup"
+    heating_source:                   # a text sensor
+      name: "Hot water heating source"
+    boost:                            # a switch
+      name: "Hot water boost"
+```
+
+`io_device_type: domestic_hot_water` is required on this platform. Discover & Pair and Scan Paired
+Devices print a `water_heater:` block with it.
+
+## What you get in Home Assistant
 
 The display's AUTO, manual with ECO on and manual with ECO off are the card's `eco`, `heat_pump` and
 `performance`. [Heat-pump water heaters](../heating.md#heat-pump-water-heaters) has the table, what
@@ -57,31 +82,6 @@ the heater reports, read back right after each change and at every poll, so they
 does not take the setting. The switch writes nothing when the board restarts, so a reboot does not end
 a running boost. Details: [Boost and away](../configuration/water-heater.md#boost-and-away).
 
-## Working YAML
-
-```yaml
-water_heater:
-  - platform: home_io_control
-    name: "Hot water"
-    io_device_id: "F9CF0F"
-    io_device_type: domestic_hot_water
-    system_key: !secret calypso_key   # only when the heater holds a key of its own
-    # Optional companions:
-    energy:
-      name: "Hot water energy"
-    heat_pump_running:
-      name: "Hot water heat pump"
-    electric_backup_running:
-      name: "Hot water electric backup"
-    heating_source:                   # a text sensor
-      name: "Hot water heating source"
-    boost:                            # a switch
-      name: "Hot water boost"
-```
-
-`io_device_type: domestic_hot_water` is required on this platform. Discover & Pair and Scan Paired
-Devices print a `water_heater:` block with it.
-
 ## What each value is
 
 - **Current temperature** is the water temperature at the tank's probe, in tenths of a degree.
@@ -103,7 +103,7 @@ once:
 Device F9CF0F reports hot water brand 'A' (0x41)
 ```
 
-## What to report
+## Help confirm this product
 
 If you own this heater, these answers help:
 

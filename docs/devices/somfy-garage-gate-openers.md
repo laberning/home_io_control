@@ -21,13 +21,13 @@ a percent position, so each shows in Home Assistant as a cover without a slider.
 | Elixo 3S io | Pedestrian Position button | Not reported yet |
 | Dexxo and Elixo | KeyGo io buttons as `linked_remotes` | 📣 Reported |
 
-## Onboarding routes that worked
+## Pairing a garage or gate opener
 
 - **MOTO 1000 io:** [Discover & Pair](../pairing.md), on a Heltec V3 (SX1262), issue #163.
 - **Dexxo Smart io 800 and Elixo 3S io:** [key extraction](../key-extraction.md) from a TaHoma
   Switch, which keeps working alongside, on a LilyGO T3 V2.1 (SX1276), issue #244.
 
-## Working YAML
+## Configuration
 
 Declare `io_subtype: 58` so the cover shows open, close and stop and no slider; see
 [Covers that only open and close](../configuration/cover.md#covers-that-only-open-and-close).
@@ -53,7 +53,7 @@ light:
 Each KeyGo io button transmits with its own sender address, so a four-button remote is up to four
 `linked_remotes` entries.
 
-## Known quirks
+## Limits
 
 - **The MOTO 1000 io refuses the regular position frame.** It answers that frame and a 50 %
   position with `PARAMETER_UNKNOWN`, so garage openers get the shorter frame and no Favorite

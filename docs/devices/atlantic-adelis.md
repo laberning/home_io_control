@@ -11,16 +11,6 @@ ADELIS 2 DIGIT units are reported on an SX1276 board
 SX1262 board (issue #202 and [issue #243](https://github.com/laberning/home_io_control/issues/243));
 see [Heating and climate](../configuration/climate.md) for the options.
 
-## Declaring it as a towel dryer
-
-The towel dryer reports the same device type and subtype as the AGILIA radiator, an electrical
-heater with an adjustable setpoint (`0x34/1`). The radio does not say which of the two a device is,
-so its `climate:` entry adds `io_model: towel_dryer`. The block that Discover & Pair or Scan Paired
-Devices prints names the type and subtype only, so add the line yourself.
-[Choosing `io_model:`](../configuration/climate.md#choosing-io_model) says what a towel dryer does
-without it, and how the hub's log helps you check the declaration: at the first poll it prints the
-model name, `ADELIS 2 DIGIT` or `ADELIS 2 M`.
-
 ## What works
 
 | Capability | Status |
@@ -44,13 +34,24 @@ model name, `ADELIS 2 DIGIT` or `ADELIS 2 M`.
 | Target set in `auto` in an eco period (temporary override) | ✅ The dryer takes the override, shows the new temperature and follows its program again at the next change of period; `set_derogated_setpoint` with `0` ends it (issue #202) |
 | Target set in `auto` in a comfort period | ⚠️ Changes the comfort temperature, as the dryer's panel does: the dryer ignores an override in a comfort period (issue #202), so the hub writes the comfort setpoint after reading the dryer's level. The comfort setpoint is confirmed in `heat`; please report whether the display follows in `auto` |
 
-## Modes in Home Assistant
+## Declaring it as a towel dryer
 
-The display's MANUEL, PROG and Off are the card's `heat`, `auto` and `off`; boost and drying are
-presets on top. [Towel dryers](../heating.md#towel-dryers) has the table, what a target does in each
-mode, and the optional sensor for the comfort and eco periods of PROG.
+The towel dryer reports the same device type and subtype as the AGILIA radiator, an electrical
+heater with an adjustable setpoint (`0x34/1`). The radio does not say which of the two a device is,
+so its `climate:` entry adds `io_model: towel_dryer`. The block that Discover & Pair or Scan Paired
+Devices prints names the type and subtype only, so add the line yourself.
+[Choosing `io_model:`](../configuration/climate.md#choosing-io_model) says what a towel dryer does
+without it, and how the hub's log helps you check the declaration: at the first poll it prints the
+model name, `ADELIS 2 DIGIT` or `ADELIS 2 M`.
 
-## Working YAML
+## Pairing a towel dryer
+
+The menu path is the AGILIA radiator's: on the towel dryer, open **Paramètres** → **Connectivité** →
+**Connexion**, then press **Discover & Pair** on the hub. Follow
+[Pairing an Atlantic, Thermor or Sauter heater](../pairing-heaters.md) for the key and the printed block,
+and add `io_model: towel_dryer` to the block before you flash.
+
+## Configuration
 
 ```yaml
 climate:
@@ -69,14 +70,13 @@ climate:
 
 Give every towel dryer its own entry with its own `system_key:`.
 
-## Pairing a towel dryer
+## What you get in Home Assistant
 
-The menu path is the AGILIA radiator's: on the towel dryer, open **Paramètres** → **Connectivité** →
-**Connexion**, then press **Discover & Pair** on the hub. Follow
-[Pairing an Atlantic, Thermor or Sauter heater](../pairing-heaters.md) for the key and the printed block,
-and add `io_model: towel_dryer` to the block before you flash.
+The display's MANUEL, PROG and Off are the card's `heat`, `auto` and `off`; boost and drying are
+presets on top. [Towel dryers](../heating.md#towel-dryers) has the table, what a target does in each
+mode, and the optional sensor for the comfort and eco periods of PROG.
 
-## Known quirks
+## Limits
 
 - **Changes made on the dryer show up at the next poll.** The hub reads the dryer every five minutes
   by default, so a boost started on the dryer can take that long to appear. Set

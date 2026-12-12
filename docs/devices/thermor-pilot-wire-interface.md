@@ -34,12 +34,6 @@ What the display of the reported heater showed for each pilot-wire order:
 | Frost protection | `H.Gel 7.0°`, "Ordre prioritaire" |
 | Off | "Délestage / Arrêt prioritaire", the load-shedding display |
 
-## Modes in Home Assistant
-
-The card offers `off` and `heat`, with one preset for each pilot-wire order and no boost.
-[Level heaters and pilot-wire interfaces](../heating.md#level-heaters-and-pilot-wire-interfaces) has
-the table of which choice sends which order.
-
 ## Getting the interface's key
 
 The interface's own pairing does not work with the hub, so the hub controls it with the key it
@@ -60,7 +54,7 @@ Cozytouch, such as a Thermor EMOTION 3 H, hands over that key.
 Leave the interface's own pairing mode alone. The 4-second press that starts it also gives the
 interface a new address, and the reporter had to pair it with the Cozytouch again afterwards.
 
-## Working YAML
+## Configuration
 
 ```yaml
 climate:
@@ -78,7 +72,13 @@ climate:
 Keep `low_power: true`, although the interface is mains-powered: every confirmed command was sent
 with it, and in an earlier run without it the interface answered only on the fifth try.
 
-## Known quirks
+## What you get in Home Assistant
+
+The card offers `off` and `heat`, with one preset for each pilot-wire order and no boost.
+[Level heaters and pilot-wire interfaces](../heating.md#level-heaters-and-pilot-wire-interfaces) has
+the table of which choice sends which order.
+
+## Limits
 
 - **The card shows what Home Assistant last sent.** The interface reports no level, so a change made
   at the heater or in the Cozytouch app does not show; see

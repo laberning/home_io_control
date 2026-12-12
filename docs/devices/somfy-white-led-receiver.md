@@ -51,7 +51,7 @@ On an LR1121 board the default filter is `117.3` kHz, as on the SX1262. This rec
 an LR1121 or an SX1276 board. If its replies go missing there, widen the filter the same way
 (`lr1121_rx_bandwidth: 156.2`, or `sx1276_rx_bandwidth: 83.3`).
 
-## Onboarding route that worked
+## Pairing an output of the receiver
 
 **Discover & Pair, once per output, started from the Situo channel that controls that output:**
 
@@ -95,7 +95,7 @@ home_io_control:
 Open then switches the strip on and Close switches it off; the Situo keeps working. Without a
 functional parameter the hub's on and off fade the strip in and out, where the Situo switches at
 once; [Switching instantly](#switching-instantly) makes the hub switch at once too. See
-[Enrolling this hub as a controller](../oneway-enrollment.md)
+[Enrolling the hub as a 1W remote](../oneway-enrollment.md)
 for the gesture in general and [A light for the identity](../configuration/oneway-transmit.md#a-light-for-the-identity)
 for a light entity on top of it. With `dimmable: true` and `set_position: frame`, the receiver reaches
 and holds each level the hub sends (50, 75 and 25 % were tested). Without `execute_fp1:` every
@@ -137,7 +137,7 @@ A spare output can answer the motor's pairing run, and it looks like a working l
 nothing is connected to it. Test every light entity against the real strip. If one does nothing,
 pair the lamp's output from its Situo channel, then remove the spare entry from your YAML.
 
-## Working YAML
+## Configuration
 
 ```yaml
 home_io_control:
@@ -156,7 +156,7 @@ light:
 `dimmable: true` gives you brightness control; without it the entity is on/off only. Add a second
 `light:` entry with its own `io_device_id` for each further output you pair.
 
-## Known quirks
+## Limits
 
 - **The reply to a command doesn't prove the lamp switched.** The state the receiver reports
   straight after an on or off can still be the previous one, and it looks the same on an output

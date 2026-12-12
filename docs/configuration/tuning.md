@@ -834,7 +834,7 @@ pass's frame — see [`scan_power_classes`](#scan_power_classes).
 outbound frame silences real Somfy awnings: they drop a frame carrying an unexpected `CTRL1` bit,
 with no error and no reply. Real VELUX hubs send their discovery broadcast with this bit set, and it
 is part of the confirmed pairing setup for a VELUX SSL solar roller shutter (see
-[VELUX INTEGRA](../devices/velux-integra.md#ssl-solar-roller-shutter)). For other families, turn it
+[VELUX INTEGRA](../devices/velux-ssl.md)). For other families, turn it
 on only to test a device that never answers `0x28`, and turn it back off if it doesn't help.
 
 #### `pairing_discovery_preamble_ms`

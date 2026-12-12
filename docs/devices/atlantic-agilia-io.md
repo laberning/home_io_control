@@ -22,14 +22,6 @@ platform; see [Heating and climate](../configuration/climate.md) for every optio
 | Occupancy detection (`occupancy_detection:` switch, `occupancy:` sensor) | ⚠️ Experimental: not tested on an AGILIA IO; a Sauter Hekla answers the registers ([Occupancy detection](../configuration/climate.md#occupancy-detection)) |
 | Energy total (`energy:` sensor) | ⚠️ Experimental: not tested on an AGILIA IO; a Sauter Tahual's total equals its display ([Energy sensor](../configuration/climate.md#energy-sensor)) |
 
-## Modes in Home Assistant
-
-The display's BASIC, AUTO, PROG and Off are the card's `heat`, `auto` and `off`, with the `Auto` and
-`Program` presets telling the two automatic modes apart.
-[Radiators with a setpoint](../heating.md#radiators-with-a-setpoint) has the table and what a target
-does in each mode. The modes themselves are described in the radiator's
-[installation manual](https://www.atlanticheat.co.uk/assets/uploads/general/Agilia_IO_Digital_Installation_Manual_no-lines.pdf).
-
 ## How a radiator appears on the radio
 
 Each radiator answers as two io-homecontrol nodes:
@@ -66,7 +58,7 @@ prints and what to do when it prints no block. On the radiator:
 
 The radiator then reports that the device was added ("Appareil ajouté avec succès").
 
-## Working YAML
+## Configuration
 
 ```yaml
 climate:
@@ -81,13 +73,21 @@ climate:
 `io_device_id` is the heater's address as the printed block shows it. Give
 every radiator its own entry with its own `system_key:`.
 
+## What you get in Home Assistant
+
+The display's BASIC, AUTO, PROG and Off are the card's `heat`, `auto` and `off`, with the `Auto` and
+`Program` presets telling the two automatic modes apart.
+[Radiators with a setpoint](../heating.md#radiators-with-a-setpoint) has the table and what a target
+does in each mode. The modes themselves are described in the radiator's
+[installation manual](https://www.atlanticheat.co.uk/assets/uploads/general/Agilia_IO_Digital_Installation_Manual_no-lines.pdf).
+
 ## Other heaters that pair this way
 
 The [Sauter Hekla](sauter-hekla.md), an electric heater from the same group, pairs and works the same
 way from a different menu, and adds a night light. The Thermor EMOTION 3 H pairs from the same menu as
 the AGILIA IO and is set up like it; see [Thermor EMOTION 3 H](thermor-emotion-3h.md).
 
-## Known quirks
+## Limits
 
 - **Heating / idle trails the radiator.** The hub reads the regulator when it polls: 45 seconds after
   a change from the hub, and every `status_poll_interval` otherwise. A change made at the
