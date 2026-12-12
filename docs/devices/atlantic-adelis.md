@@ -82,10 +82,8 @@ mode, and the optional sensor for the comfort and eco periods of PROG.
 - **The link gets weaker while the element heats.** On one dryer the received level fell from about
   -47 dBm to between -62 and -70 dBm and reads failed more often (issue #202). A read that fails is
   repeated at the next poll.
-- **The dryer's summer mode shows "Ete Chauffe suspendue" on its display**, heating suspended
-  (issue #202).
-- **The panel's own run lengths are one hour for a boost and 30 minutes for drying** on the reported
-  units (issue #202).
+- **The panel's default run lengths are one hour for a boost and 30 minutes for drying** on the
+  reported units; a run started on the panel lasts the length set there (issue #202).
 - **Changes made on the dryer show up at the next poll.** The hub reads the dryer every five minutes
   by default, so a boost started on the dryer can take that long to appear. Set
   `status_poll_interval` on the entry to read it more often.
@@ -94,7 +92,8 @@ mode, and the optional sensor for the comfort and eco periods of PROG.
   becomes the new comfort temperature, because the dryer ignores an override there. See
   [A target set while the heater's program runs](../heating.md#a-target-set-while-the-heaters-program-runs).
 - **Frost-free and summer show as MANUEL.** On the display, lowering the target below 12 °C reaches a
-  frost-free setting at 7.0 °C, and one more step reaches a summer setting at 0.0 °C. The dryer
+  frost-free setting at 7.0 °C, and one more step reaches a summer setting at 0.0 °C, in which the
+  display shows "Ete Chauffe suspendue" (heating suspended). The dryer
   reports both as the MANUEL mode, so the card shows `heat` with a target of 7.0 or 0.0 °C. There is
   no fourth mode to select (issue #202).
 - **The central-heating mode of an ADELIS 2 M keeps the element off.** The mixed model has a panel

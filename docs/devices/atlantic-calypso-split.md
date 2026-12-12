@@ -6,7 +6,7 @@ speaks IO-Homecontrol two-way and reports the same node type, subtype, name and 
 [Atlantic Calypso Connecté](atlantic-calypso.md), so only the YAML can tell them apart. It is declared
 with `io_model: calypso_split`, which gives it the readings of its two temperature probes and its
 operating hours and gives it a target in three fixed steps, and takes away what it does not report: a
-heat pump flag. One 200 L unit
+heat pump flag. One 200 L unit (commercial code 232515)
 is reported on an SX1262 board ([issue #308](https://github.com/laberning/home_io_control/issues/308)); see
 [Water heaters](../configuration/water-heater.md) for the options.
 
