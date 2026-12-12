@@ -36,17 +36,13 @@ table and what a target does in each mode.
 
 The pairing works as on the AGILIA radiator; only the menu differs. On the heater, unlock the expert
 menu and open **Menu expert** → **Paramétrages** → **Connectivité** → **Envoyer clé**, then press
-**Discover & Pair** on the hub. Follow [Pairing a radiator](atlantic-agilia-io.md#pairing-a-radiator)
+**Discover & Pair** on the hub. Follow [Pairing an Atlantic, Thermor or Sauter heater](../pairing-heaters.md)
 for the key and the printed block, and add `io_model: heater_with_light` to the block before you
 flash.
 
-- **One key for all heaters on a Cozytouch.** A heater paired with a Cozytouch holds the key of the
-  Cozytouch installation, so every heater on it hands over the same key. Pair one heater; for the
-  others you need only their address and the same `system_key:`. To find an address, set
-  `logger: level: DEBUG` and change that heater in the Cozytouch app: the Cozytouch's frames to the
-  heater show its address as `dst=` on the hub's `io_capture` log lines.
-- **The Cozytouch keeps working.** Pairing with the hub reads the heater's key and leaves it
-  unchanged, so the heater stays controllable from the Cozytouch app.
+Every heater on one Cozytouch hands over the same key, so pair one heater and add the others by
+address: [The other heaters of the same Cozytouch installation](../pairing-heaters.md#the-other-heaters-of-the-same-cozytouch-installation).
+The heater stays controllable from the Cozytouch app.
 
 ## Working YAML
 

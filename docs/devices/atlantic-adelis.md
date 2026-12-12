@@ -73,7 +73,7 @@ Give every towel dryer its own entry with its own `system_key:`.
 
 The menu path is the AGILIA radiator's: on the towel dryer, open **Paramètres** → **Connectivité** →
 **Connexion**, then press **Discover & Pair** on the hub. Follow
-[Pairing a radiator](atlantic-agilia-io.md#pairing-a-radiator) for the key and the printed block,
+[Pairing an Atlantic, Thermor or Sauter heater](../pairing-heaters.md) for the key and the printed block,
 and add `io_model: towel_dryer` to the block before you flash.
 
 ## Known quirks

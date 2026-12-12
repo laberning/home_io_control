@@ -20,7 +20,7 @@ a LilyGO T3 V1.6.1 (SX1276) in issue #228.
 **Discover & Pair, from the radiator's own menu.** Open "Paramètres" → "Connectivité" →
 "Connexion" on the radiator, then press Discover & Pair. The hub pulls the radiator's key, as on
 the AGILIA IO; see
-[Devices that hand over their own key](../pairing.md#devices-that-hand-over-their-own-key).
+[Pairing an Atlantic, Thermor or Sauter heater](../pairing-heaters.md).
 
 Both radiators hand over the same key, the one of their Cozytouch installation. That key also
 drives a [Thermor Interface Cozytouch](thermor-pilot-wire-interface.md) of the same installation.

@@ -85,10 +85,10 @@ What to try, in order:
    describes, then repeat step 2. The exception is a VELUX SSL solar roller shutter, which pairs
    right after its motor-side reset; see
    [VELUX INTEGRA](devices/velux-integra.md#ssl-solar-roller-shutter).
-4. **If a two-way hub already controls it** — a Somfy TaHoma, Connexoon or Connectivity Kit, a
-   VELUX KLF 200, KLR 100, KLR 200, KLR 300 or KIG 300 — use [key extraction](key-extraction.md). It is the route that
-   brings a whole claimed installation over at once. A 1W-only wall switch or remote does not
-   qualify; see [Key extraction](key-extraction.md) for why. To take one claimed device over
+4. **If a two-way hub already controls it**, one of the
+   [hubs you can take a key from](supported-devices.md#hubs-you-can-take-a-key-from), use
+   [key extraction](key-extraction.md). It is the route that brings a whole claimed installation
+   over at once. A 1W-only wall switch or remote does not qualify. To take one claimed device over
    without involving the hub that holds it, write its entity by hand as above and pair it by
    address instead: [Pairing a device by address](pairing.md#pairing-a-device-by-address).
 5. **Only then, tune discovery.** [Radio tuning](configuration/tuning.md) covers the parameters,
@@ -209,7 +209,7 @@ durably reserved, because reusing one is unrecoverable. This is a storage failur
 **The sensor updates but the device does not move.** In order of likelihood:
 
 1. **The device does not know this controller.** A 1W device obeys only source addresses it has
-   been *taught* — see [Enrolling this hub as a controller](configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller). This is established on real
+   been *taught* — see [Enrolling this hub as a controller](oneway-enrollment.md). This is established on real
    hardware, not inferred: devices holding the exact key the hub signed with, addressed correctly,
    did not react until the hub's own address was actually enrolled into them. **Enroll this
    identity first**, following the two-sided gesture exactly (durations matter), before working
@@ -244,7 +244,7 @@ durably reserved, because reusing one is unrecoverable. This is a storage failur
    action cannot bring a wrapped identity back.
    Pressing Enroll again for the same identity is not a remedy: a bench run on a Somfy Izymo showed
    that it takes an already-enrolled identity off
-   ([details](configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller)).
+   ([details](oneway-enrollment.md)).
 5. **Wrong burst shape.** A solar or battery receiver sleeps between listening windows and needs
    the long wake-up copy: set `low_power: true`. A sign that points to it (issue #279): stop and a change of direction work on the first
    press, because a moving receiver is awake, while a start from rest takes several presses. Unset `low_power:` sends four short copies for every manufacturer
@@ -285,9 +285,10 @@ is a general starting point, not a guarantee — different devices need differen
 2. **Check whether the device is already claimed by another hub.** This is the most common reason
    a device stays silent even after a correct PROG gesture and a factory reset (Double Power
    Cut) — a device that already holds a hub's key has nothing left to respond to a discovery with.
-   If you have (or can borrow) that hub — a Somfy TaHoma, Connexoon or Connectivity Kit, a VELUX
-   KLF200 or KLR200 — use [key extraction](key-extraction.md) against it instead of tuning
-   discovery parameters against the device.
+   If you have that hub, or can borrow it, and it is one of the
+   [hubs you can take a key from](supported-devices.md#hubs-you-can-take-a-key-from), use
+   [key extraction](key-extraction.md) against it instead of tuning discovery parameters against
+   the device.
 
 3. **If the device is genuinely factory-fresh** (never claimed by any hub) and still doesn't
    respond, the combined preset sends both broadcasts, in case the device expects to see `0x2E`

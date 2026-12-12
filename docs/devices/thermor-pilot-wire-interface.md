@@ -47,7 +47,7 @@ already holds: the key of the Cozytouch installation it belongs to. A radiator p
 Cozytouch, such as a Thermor EMOTION 3 H, hands over that key.
 
 1. Pair one radiator of the same Cozytouch installation with **Discover & Pair**, as described in
-   [Pairing a radiator](atlantic-agilia-io.md#pairing-a-radiator). The hub's log prints the key.
+   [Pairing an Atlantic, Thermor or Sauter heater](../pairing-heaters.md). The hub's log prints the key.
    Pairing only reads the radiator's key, so the radiator and the interface keep working with the
    Cozytouch.
 2. Put the key into `secrets.yaml` and use it as the `system_key:` of the interface's entry.

@@ -106,9 +106,10 @@ device for its new position. See [Linked remotes](configuration/remotes.md#linke
 ## Is my system key safe in the frame logs?
 
 Yes. Key-transfer payloads are always masked in frame logs (`[N bytes masked]`), and turning frame
-logging on does not change that. The one place the key appears in clear text is the ready-to-paste
-YAML block a successful key extraction prints. Leave that block out when you attach logs to an
-issue — see [Contributing](contributing.md#reporting-unsupported-devices).
+logging on does not change that. A key appears in clear text only in the blocks the log marks for it: the one a successful key
+extraction prints, and the block for a device that hands over a key of its own. Leave those blocks
+out when you attach logs to an issue: see
+[Reporting unsupported devices](contributing.md#reporting-unsupported-devices).
 
 ## How do I report a device that does not work?
 

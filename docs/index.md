@@ -54,6 +54,8 @@ These terms come up on every page:
   [Hardware for 868 MHz](hardware.md) and [Supported devices](supported-devices.md) with the device
   pages.
 - **Adding your devices**: [Pairing](pairing.md), [Key extraction](key-extraction.md),
+  [Pairing an Atlantic, Thermor or Sauter heater](pairing-heaters.md),
+  [Enrolling the hub as a 1W remote](oneway-enrollment.md),
   [Scan Paired Devices](scan-paired-devices.md) and
   [Heaters and water heaters in Home Assistant](heating.md).
 - **Reference**: the [Configuration reference](configuration/index.md) with a page per platform,

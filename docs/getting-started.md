@@ -133,11 +133,11 @@ home_io_control:
   node_id: "A1B2C3"                 # yours, from step 1
   system_key: !secret io_system_key # yours, from step 1
 
-  # Onboarding helpers for 2W devices (Routes A and B in step 3). A 1W-only device
-  # (Route C) needs none of them. Remove them once set up -- see "Tidying up".
-  discover_and_pair_button: true    # "Discover & Pair" button, for Route A, plus its
+  # Onboarding helpers for two-way devices. A 1W-only device needs none of them.
+  # Remove them once set up -- see "Tidying up".
+  discover_and_pair_button: true    # "Discover & Pair" button, plus its
                                     # "Last Pairing Result" sensor
-  accept_foreign_pairing: true      # "Recover System Key" switch, for Route B
+  accept_foreign_pairing: true      # "Recover System Key" switch, for key extraction
   scan_paired_devices_button: true  # "Scan Paired Devices" button, lists devices that
                                     # already trust your key
 ```
@@ -187,120 +187,24 @@ Home Assistant, [Where the buttons are](#where-the-buttons-are) lists the other 
 
 ## 3. Get your devices onto the hub
 
-### Which route
+What controls a device today decides how it joins the hub. Find your case in the table, follow the
+page it names, and come back here with the ready-to-paste block that the log printed.
 
-| What controls the device today | Route |
-|---|---|
-| Nothing: it is new, factory reset, or only wall remotes drive it | [Route A](#route-a--no-hub-has-claimed-it), Discover & Pair |
-| A VELUX KLF 200 (or a KLR 100, KLR 200, KLR 300, KIG 300) | [Route B](#route-b--a-hub-already-controls-it), key extraction, without a reset |
-| A Somfy TaHoma, Connexoon or Connectivity Kit | [Route B](#route-b--a-hub-already-controls-it), key extraction, without a reset |
-| A device that only takes 1W commands, such as the VELUX SML roller shutter | [Route C](#route-c--a-1w-only-device) |
+| What controls the device today | Route | Page |
+|---|---|---|
+| Nothing: it is new, factory reset, or only wall remotes drive it | Put the device into pairing mode, then press **Discover & Pair** | [Discover & Pair](pairing.md#discover--pair) |
+| A vendor hub, such as a TaHoma or a KLF 200 | Take that hub's key with the **Recover System Key** switch, replace the node ID and system key of step 1 with the printed ones, reflash, then press **Scan Paired Devices**. Nothing is reset | [Key extraction](key-extraction.md) |
+| A connected Atlantic, Thermor or Sauter radiator or towel dryer | Open the pairing entry of the heater's menu, then press **Discover & Pair** | [Pairing an Atlantic, Thermor or Sauter heater](pairing-heaters.md) |
+| A device that only takes one-way (1W) commands | Add a `oneway_controllers:` entry, put the device into its learn mode with a remote it obeys, then press **Enroll 1W Controller**. You get open, close and stop, and no position feedback | [Enrolling the hub as a 1W remote](oneway-enrollment.md) |
 
-The two dialects behind this table are explained next.
-
-### First, 1W and 2W
-
-IO-Homecontrol devices speak two dialects:
-
-- **1W (one-way)** is what an ordinary wall remote uses. It transmits and nothing answers back, so
-  the remote never learns whether the device actually moved.
-- **2W (two-way)** is what a hub uses. Commands are authenticated with the system key, and the
-  device replies with its real position and state.
-
-This component speaks both. 2W gives you position feedback, and it is what pairing sets up. Two
-questions pick your route:
-
-1. **Does the device speak 2W at all?** Most do. Some only take 1W commands, for example the VELUX
-   SML roller shutter. [Supported devices](supported-devices.md) marks them `1W`. Those take
-   Route C.
-2. **Is a 2W device already paired to a hub?** A paired device holds that hub's system key and no
-   longer answers discovery, so it takes Route B. Wall remotes don't claim a device this way; a
-   shutter driven by three wall remotes but never by a hub takes Route A.
-
-### Route A — no hub has claimed it
-
-For a device that is new, factory reset, or has only ever been driven by wall remotes.
-
-1. Put the device into pairing mode, usually a 2 second press of the device's own PROG button. If
-   that button is out of reach, hold PROG on a remote already registered to the device for about 2
-   seconds, and let go at the first jog. Keep only this one device in pairing mode: power down
-   anything else the same remote drives. A Double Power Cut is a reset step, not a pairing
-   gesture. After one, register the device's local remote again, if it has one, as its manual
-   describes, then use the remote gesture.
-2. Press **Discover & Pair** within a few seconds of that, in one of
-   [the places the buttons are](#where-the-buttons-are).
-3. Read the log. On success it prints a ready-to-paste block with the device's `io_device_id`,
-   `io_device_type` and `io_subtype`.
-
-**Expect this to take a few goes.** The pairing window is only a few seconds wide. The hub makes
-three attempts per press, and two or three presses are still common. Repeat the whole sequence
-before you change any settings, and give each attempt one PROG press: pressing PROG again while the
-device is still in pairing mode can close the window the first press opened. Pair one device at a
-time.
-
-A connected radiator of the Atlantic group pairs from the connectivity menu on its display and
-hands over a key of its own. The log then prints a block that includes that key; see
-[Devices that hand over their own key](pairing.md#devices-that-hand-over-their-own-key).
-
-[Pairing](pairing.md) has the full walkthrough and a decision tree.
-
-### Route B — a hub already controls it
-
-For a device controlled today by a Somfy TaHoma, Connexoon or Connectivity Kit, a VELUX KLF 200,
-KLR 100, KLR 200, KLR 300 or KIG 300, or similar.
-
-**Discover & Pair cannot reach these devices at all**, however carefully you time it. You have two
-ways forward.
-
-#### B1 — take the key from your existing hub
-
-Try this first: nothing gets reset, and every device stays paired exactly as it is.
-
-1. Turn on the **Recover System Key** switch, see [Where the buttons are](#where-the-buttons-are).
-   The hub arms for 10 minutes.
-2. Put your existing hub into its own "add a device" mode — the same wizard you would use to add a
-   new shutter to it. Your hub pairs to this component as though it were a new device.
-3. The log prints your installation's real `node_id` and `system_key`.
-4. Replace the values you made up in step 1: the `node_id` in your device YAML, and the
-   `system_key` as `io_system_key` in `secrets.yaml`. Then flash again.
-5. Press **Scan Paired Devices**. Every device that trusts that key answers with its own
-   ready-to-paste block.
-
-**If a device you expected is missing from the scan, press the button again.** The hub sweeps every
-radio channel, once per power class, on every scan, and an answer can still be missed. A repeat
-press has no side effects.
-
-**If a device never turns up**, you can still write its entity by hand; see
-[A device is missing from the scan](troubleshooting.md#a-device-is-missing-from-the-scan).
-
-[Key extraction](key-extraction.md) covers this route in detail.
-
-#### B2 — factory reset the device, then use Route A
-
-This works, but it drops the device from your existing hub, and you repeat it for every device.
-The reset is usually a Double Power Cut plus a device-specific sequence of button presses; check
-the device's manual for the exact gesture. A Somfy device, for one, comes out of a reset waiting for
-its local remote, so register that again before starting Route A.
-
-### Route C — a 1W-only device
-
-The hub joins the device as one more remote. You get open, close and stop buttons, and a cover card
-if you name one, but no position feedback, because a 1W device never answers.
-
-1. Add a `oneway_controllers:` entry with `enrollment: true`.
-2. Put the device into its learn mode with a remote it already obeys. The gesture depends on the
-   vendor.
-3. Press **Enroll 1W Controller**, see [Where the buttons are](#where-the-buttons-are).
-
-[Sending 1W commands](configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller) has
-the YAML, the gesture per vendor, and how to tell that it worked.
-[A cover for the identity](configuration/oneway-transmit.md#a-cover-for-the-identity) shows it as
-one cover card. Skip step 4 below: a 1W device is configured in the hub block, not as an entity of
-its own.
+[Which route should I use?](pairing.md#which-route-should-i-use) has the rarer cases and a decision
+tree. A 1W device is configured in the hub block and not as an entity of its own, so skip step 4
+for it; [A cover for the identity](configuration/oneway-transmit.md#a-cover-for-the-identity) shows
+it as one cover card.
 
 ## 4. Add your devices to the YAML
 
-Routes A and B end the same way: the log prints one ready-to-paste block per device, on the
+Every two-way route ends the same way: the log prints one ready-to-paste block per device, on the
 platform that matches what the device is. A shutter or awning gets a `cover:` block:
 
 ```yaml

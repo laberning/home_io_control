@@ -16,15 +16,32 @@ your testing results are valuable even when the outcome is "does not work yet".
   radio chip, wiring or pinout, YAML config, and logs.
 - Changed a radio driver or a board package? [Hardware verification](hardware-verification.md) lists the
   checks to run on a real board for each chip and the bridge, and what to put in the pull request.
-- If a device only partly works, include what does work and what does not. For example: pairing
-  succeeds but status never updates, or open and close work but stop does not.
 
 ## Reporting unsupported devices
 
-If pairing discovers a device type that is not yet supported, or the generated YAML snippet is
-incomplete, please open a GitHub issue and include enough data to reproduce the problem.
+A report is welcome whether the device worked or not. A clean failure is as useful as a success,
+and so is a device that works and has no row in [Supported devices](supported-devices.md) yet:
+that is how rows are added and move up. Open an issue here:
+[GitHub Issues](https://github.com/laberning/home_io_control/issues).
 
-Use this checklist when collecting logs:
+### What to include
+
+- **The device:** vendor, model, and the catalogue number if you have it. Say whether it was paired
+  with another hub before.
+- **What you tried:** Discover & Pair, key extraction, or 1W enrollment.
+- **What happened:** paired and moves, paired but nothing moves, never found, and so on. If the
+  device only partly works, say what works and what does not.
+- **Your board and radio:** the board model, the radio chip and the full pin mapping, for example
+  Heltec V3 with `radio_type: sx1262`.
+- **The Last Pairing Result sensor**, if pairing got that far. It carries the device type, the
+  node ID and a machine-readable outcome: see
+  [Diagnosing a failed pairing attempt](pairing.md#diagnosing-a-failed-pairing-attempt).
+- **The raw values the log printed**, especially `io_device_id`, `io_device_type` and `io_subtype`,
+  also when they are numbers such as `0x11`.
+- **Your YAML** for `spi:`, `home_io_control:` and the affected entity, without the system key.
+- **A log** of the attempt, captured as described next.
+
+### Capturing a log
 
 1. Enable debug and frame logging in your ESPHome config:
 
@@ -41,30 +58,27 @@ logger:
    [Tips and tricks](tips-and-tricks.md#quieting-frame-warnings-in-the-log)) in a log you attach to a
    report: its lines show why the hub ignored a frame.
 
-2. Trigger the action that shows the problem.
-   For new devices, put the device into pairing mode, press the Discover & Pair button, and capture
-   the log from the button press until the pairing flow finishes.
+2. Trigger the action that shows the problem. For a new device, put it into pairing mode, press
+   Discover & Pair, and capture the log from the button press until the pairing flow finishes.
+3. Attach the log as a file. Node IDs are not secret; a system key is.
 
-   A normal `-DIOHOME_FRAME_LOG` build never exposes your real system key: key-transfer (0x32)
-   payloads are always masked in frame logs (`[N bytes masked]`), and turning frame logging on
-   cannot disable that. It is still good practice not to paste pairing logs (commands
-   `0x31`/`0x32`/`0x33`) into a public issue unless they are what you are debugging.
+A normal `-DIOHOME_FRAME_LOG` build never exposes your real system key: key-transfer (0x32)
+payloads are always masked in frame logs (`[N bytes masked]`), and turning frame logging on
+cannot disable that. It is still good practice not to paste pairing logs (commands
+`0x31`/`0x32`/`0x33`) into a public issue unless they are what you are debugging.
 
-   If you would like your log to become a permanent regression fixture rather than a one-off
-   report, see the
-   [corpus README](https://github.com/laberning/home_io_control/blob/main/tests/corpus/README.md):
-   command and status logs can be contributed directly, and pairing logs go through
-   `ingest.py --rekey` first. Capturing the raw, unmasked `0x32` bytes for a re-keyed contribution
-   needs the opt-in `IOHOME_UNSAFE_LOG_KEY_MATERIAL` build flag; never use it for a bug-report log.
-3. Include the board model, radio chip, and full pin mapping you used.
-4. Include the device model or product name if you know it, and mention whether it was previously
-   paired with another hub.
-5. Include any raw values reported by the logs, especially `io_device_id`, `io_device_type`, and
-   `io_subtype`, even if they appear as numeric values such as `0x11`.
-6. Include the relevant YAML snippet you used for `spi:`, `home_io_control:`, and the affected
-   entity if one already exists.
+If you would like your log to become a permanent regression fixture rather than a one-off
+report, see the
+[corpus README](https://github.com/laberning/home_io_control/blob/main/tests/corpus/README.md):
+command and status logs can be contributed directly, and pairing logs go through
+`ingest.py --rekey` first. Capturing the raw, unmasked `0x32` bytes for a re-keyed contribution
+needs the opt-in `IOHOME_UNSAFE_LOG_KEY_MATERIAL` build flag; never use it for a bug-report log.
 
-Open issues here: [GitHub Issues](https://github.com/laberning/home_io_control/issues).
+### Finding a device's address
+
+A device you cannot pair or scan still shows its node ID on the air. Operate it from the hub or
+remote that drives it today and read the `src=`/`dst=` of its frames in the hub's log, as
+[The device is never found](troubleshooting.md#the-device-is-never-found) describes.
 
 ## Writing documentation
 

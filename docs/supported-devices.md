@@ -20,7 +20,7 @@ fails — see [Getting your device added](#getting-your-device-added).
 
 **Route** is how the device got onto the hub: [Discover & Pair](pairing.md),
 [key extraction](key-extraction.md) from a hub that already controls it, or
-[1W enrollment](configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller) for a device
+[1W enrollment](oneway-enrollment.md) for a device
 driven one-way. **Type** is the `io_device_type` to declare; the names are on
 [Device types and manufacturers](device-types.md).
 
@@ -160,23 +160,23 @@ Thermor, Sauter). What each one's card offers in Home Assistant is on
 
 ### Hubs you can take a key from
 
-A vendor hub you already own hands its installation key to this component, and keeps working
-alongside it. [Key extraction](key-extraction.md) describes the procedure.
+A vendor hub you already own hands its system key to this hub. [Key extraction](key-extraction.md)
+describes the procedure and what to choose on each vendor hub.
 
-| Hub | Status | What to press on the hub | Notes |
-|---|---|---|---|
-| **Somfy TaHoma Switch** | ✅ Confirmed | Its "add a device" wizard | Corpus `somfy_tahoma_pairing_key_extraction_success_sx1276` |
-| **Somfy Connectivity Kit** | ✅ Confirmed | Its "add a device" wizard, with a Smoove-type control point | Two extractions succeeded on SX1262 boards, issues #103 and #295. An earlier one stalled: corpus `somfy_connectivity_kit_pairing_key_extraction_stall` |
-| **VELUX KLR 200 control pad** | ✅ Confirmed | "Register product" | First attempt, including the node verification round. Corpus `velux_klr200_pairing_key_extraction_success` |
-| **VELUX KLR 300 control pad** | ✅ Confirmed | "Search for new products" | One tester on an SX1276 board, first attempt. Corpus `velux_klr300_pairing_key_extraction_success` |
-| **VELUX KLR 100 control pad** | 📣 Reported | "Register product" | Issue #87. Its Copy system answers a key request too, reported with another controller. While Copy system runs, the pad answers this component's discovery as a remote controller; the key pull through the hub is untested (issue #242) |
-| **VELUX KLF 200 gateway** | 📣 Reported | **SEARCH FOR PRODUCTS**, repeated while the switch is armed | LilyGO T-ETH-Elite / SX1276, issue #195, and Heltec V4.3 / SX1262, issue #98. COPY PRODUCTS is not a route |
-| **VELUX KIG 300 hub** | ⚠️ Partial | Not recorded | One extraction succeeded, one stalled. 4 corpus captures |
-| **Somfy Nina io remote** | ❌ Unsupported | Not recorded | The Nina finds the hub, and the key transfer never follows. Heltec V3 / SX1262, issue #162 |
-| **Freebox Delta** | ✅ Confirmed | "Share your network" in the Freebox app | Uses Discover & Pair with `pairing_key_transfer: pull`, not the Recover System Key switch. Issue #215. [Freebox Delta](devices/freebox-delta.md) |
+| Hub | Status | Notes |
+|---|---|---|
+| **Somfy TaHoma Switch** | ✅ Confirmed | Corpus `somfy_tahoma_pairing_key_extraction_success_sx1276` |
+| **Somfy Connectivity Kit** | ✅ Confirmed | Two extractions succeeded on SX1262 boards, issues #103 and #295. An earlier one stalled: corpus `somfy_connectivity_kit_pairing_key_extraction_stall` |
+| **VELUX KLR 200 control pad** | ✅ Confirmed | First attempt, including the node verification round. Corpus `velux_klr200_pairing_key_extraction_success` |
+| **VELUX KLR 300 control pad** | ✅ Confirmed | One tester on an SX1276 board, first attempt. Corpus `velux_klr300_pairing_key_extraction_success` |
+| **VELUX KLR 100 control pad** | 📣 Reported | Issue #87. Its Copy system answers a key request too, reported with another controller. While Copy system runs, the pad answers this component's discovery as a remote controller; the key pull through the hub is untested (issue #242) |
+| **VELUX KLF 200 gateway** | 📣 Reported | LilyGO T-ETH-Elite / SX1276, issue #195, and Heltec V4.3 / SX1262, issue #98. COPY PRODUCTS is not a route |
+| **VELUX KIG 300 hub** | ⚠️ Partial | One extraction succeeded, one stalled. 4 corpus captures |
+| **Somfy Nina io remote** | ❌ Unsupported | The Nina finds the hub, and the key transfer never follows. Heltec V3 / SX1262, issue #162 |
+| **Freebox Delta** | ✅ Confirmed | Uses Discover & Pair with `pairing_key_transfer: pull`, not the Recover System Key switch. Issue #215. [Freebox Delta](devices/freebox-delta.md) |
 
 The connected radiators of the Atlantic group need no hub for this: each hands over its key from
-its own menu; see [Devices that hand over their own key](pairing.md#devices-that-hand-over-their-own-key).
+its own menu; see [Pairing an Atlantic, Thermor or Sauter heater](pairing-heaters.md).
 
 ### Remotes and sensors you can listen to
 
@@ -244,23 +244,11 @@ These devices have enough evidence behind them to be worth a page of their own.
 
 ## Getting your device added
 
-A report is welcome whether the device worked or not — a clean failure is as useful as a success,
-and several rows above started as failures.
-
-Open an issue with:
-
-- **The device**: vendor, model, and the catalogue number if you have it.
-- **What you tried**: Discover & Pair, key extraction, or 1W enrollment.
-- **What happened**: paired and moves, paired but nothing moves, never found, and so on.
-- **Your board and radio**: for example Heltec V3 with `radio_type: sx1262`.
-- **The "Last Pairing Result" sensor**, if pairing got that far. It carries the device type, the
-  node ID, and a machine-readable outcome — see [Pairing](pairing.md).
-- **Logs** around the attempt, if you can capture them. Build with `-DIOHOME_FRAME_LOG` as well
-  as `DEBUG` logging. Both settings are in
-  [Reporting unsupported devices](contributing.md#reporting-unsupported-devices).
-
-If the device is listed above with a status you can improve on — you got a 📣 Reported row working,
-or you have a capture for a 🔍 row — that is worth an issue too. It is how rows move up.
+A report is welcome whether the device worked or not: a clean failure is as useful as a success,
+and several rows above started as failures. A device listed above with a status you can improve
+on, such as a 📣 Reported row you have a capture for, is worth an issue too.
+[Reporting unsupported devices](contributing.md#reporting-unsupported-devices) says what to include
+and how to capture a log.
 
 ## See also
 

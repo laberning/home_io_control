@@ -55,42 +55,16 @@ roll-call, so this pairing takes about 20 seconds.
 
 ## Pairing a radiator
 
-Pair one radiator at a time. The menus are in French.
+[Pairing an Atlantic, Thermor or Sauter heater](../pairing-heaters.md) has the steps, what the log
+prints and what to do when it prints no block. On the radiator:
 
-1. On the radiator, press the round button to open the menu.
+1. Press the round button to open the menu.
 2. Scroll down to **Paramètres** and press the round button.
 3. Choose **Connectivité** and press the round button.
 4. Choose **Connexion** and press the round button. The radiator shows an hourglass while it waits.
-5. Press **Discover & Pair** on the hub ([Where the buttons are](../getting-started.md#where-the-buttons-are)).
+5. Press **Discover & Pair** on the hub.
 
-The pairing takes a few seconds, or about 15 seconds when the hub has to fall back to a roll-call to
-find the heater. The radiator then reports that the device was added ("Appareil ajouté avec
-succès"). The hub's log prints a
-report between `DEVICE KEY RECEIVED -- DO NOT SHARE IT` and `END OF DEVICE KEY REPORT`, with a
-`climate:` block for the heater that includes the radiator's `system_key:`.
-
-1. Put the key into `secrets.yaml`, not into your main YAML.
-2. Paste the block under `climate:`, replace the key with `!secret ...`, and give it a name.
-3. Flash the hub.
-
-Until you flash, the hub controls the heater with the pulled key; after a reboot it needs the
-`system_key:` in your YAML.
-
-### When no block is printed
-
-If neither the direct read nor the roll-call reaches the heater, the log says `outcome=key_received`
-and prints the key without a block for the heater. Run Discover & Pair again with the radiator in
-**Connexion** mode, or put the key into a `climate:` entry's `system_key:`, flash, and press **Scan
-Paired Devices**. The heater answers only some roll-call requests, so repeat the scan if it finds
-nothing.
-
-A radiator that already holds the hub's own key (for example, one you paired before by setting its
-key as the hub's `system_key:`) gets a block without `system_key:`, because its heater uses the hub's
-key. If the hub cannot reach the heater, the attempt ends as `hub_key_returned`: press **Scan Paired
-Devices**, and again if nothing answers.
-
-Pairing the same radiator again before you flash prints its block again. Press Discover & Pair once
-per attempt: a press made while an attempt runs is ignored, with a log line saying so.
+The radiator then reports that the device was added ("Appareil ajouté avec succès").
 
 ## Working YAML
 

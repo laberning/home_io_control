@@ -95,7 +95,7 @@ home_io_control:
 Open then switches the strip on and Close switches it off; the Situo keeps working. Without a
 functional parameter the hub's on and off fade the strip in and out, where the Situo switches at
 once; [Switching instantly](#switching-instantly) makes the hub switch at once too. See
-[Enrolling this hub as a controller](../configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller)
+[Enrolling this hub as a controller](../oneway-enrollment.md)
 for the gesture in general and [A light for the identity](../configuration/oneway-transmit.md#a-light-for-the-identity)
 for a light entity on top of it. With `dimmable: true` and `set_position: frame`, the receiver reaches
 and holds each level the hub sends (50, 75 and 25 % were tested). Without `execute_fp1:` every

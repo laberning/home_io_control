@@ -46,9 +46,9 @@ A device joins the hub in one of a few ways, and what controls it today decides 
 |---|---|---|---|
 | A motor or light that only wall remotes drive, or a new device | Discover & Pair: put the device into pairing mode, press a button of the hub | Your remotes keep working | [Pairing](docs/pairing.md) |
 | Devices on a vendor hub, such as a Somfy TaHoma or Connectivity Kit or a VELUX KLR 200 or KLF 200 | Key extraction: the vendor hub hands its system key to your hub | Nothing is reset, and every device stays paired as it is | [Key extraction](docs/key-extraction.md) |
-| An Atlantic, Thermor or Sauter heater that pairs from its own menu, as for the Cozytouch app | Discover & Pair, started from the heater's connectivity menu | The heater's own key, which the hub then uses | [Devices that hand over their own key](docs/pairing.md#devices-that-hand-over-their-own-key) |
+| An Atlantic, Thermor or Sauter heater that pairs from its own menu, as for the Cozytouch app | Discover & Pair, started from the heater's connectivity menu | The heater stays on its Cozytouch bridge, if it has one | [Pairing an Atlantic, Thermor or Sauter heater](docs/pairing-heaters.md) |
 | A VELUX blind or shutter with only its wall switch | Discover & Pair after a press on the wall switch; if the product never answers, one-way enrollment | The wall switch keeps working | [VELUX INTEGRA](docs/devices/velux-integra.md) |
-| A device that only listens for a remote | One-way (1W) enrollment: the hub joins as one more remote, without position feedback | Your remotes keep working | [Sending 1W commands](docs/configuration/oneway-transmit.md) |
+| A device that only listens for a remote | One-way (1W) enrollment: the hub joins as one more remote, without position feedback | Your remotes keep working | [Enrolling the hub as a 1W remote](docs/oneway-enrollment.md) |
 
 [Which route should I use?](docs/pairing.md#which-route-should-i-use) covers the cases this table
 leaves out.

@@ -49,7 +49,7 @@ motor. This is confirmed on that one unit.
 answered every discovery and then ignored every frame addressed to it, through key retries,
 longer and shorter preambles and a cleared low-power flag, while an identical motor next to it
 paired normally (issue #187). It still obeys one-way commands: enroll the hub as a remote, see
-[Sending 1W commands](../configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller).
+[Sending 1W commands](../oneway-enrollment.md).
 You get open, close and stop, without position feedback.
 
 ## Working YAML

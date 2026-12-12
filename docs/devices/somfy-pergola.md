@@ -28,7 +28,7 @@ pergola, and the side screens. The kit's LED lighting has its own page,
 - **IO patio-roof motor:** two-way Discover & Pair got no answer. 1W enrollment worked: hold PROG on
   the existing Situo 1 until the roof jogs, then press Enroll. The entry uses
   `manufacturer: somfy`, `execute_broadcast: all` and `enrollment: true`; see
-  [Sending 1W commands](../configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller).
+  [Sending 1W commands](../oneway-enrollment.md).
   SX1276 board, issue #147.
 
 ## Working YAML

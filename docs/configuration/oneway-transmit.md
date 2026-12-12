@@ -85,8 +85,8 @@ home_io_control:
 | `execute_broadcast` | no | `typed` (default) addresses your `io_device_type` class; `all` addresses the all-devices broadcast, which is what a handheld cover remote of either vendor sends for open/close/stop. Set `all` to mimic a real remote. With `all` the frame carries no class at all, so `io_device_type` does not decide which devices are reached; it still decides the default of `invert_position` and the name in the "Last 1W Command" sensor. |
 | `execute_acei` | no | Raw override of the priority byte (payload[1]) in a 1W `CMD_EXECUTE` frame, e.g. `0x61`. Must be `1`–`0xFF` — `0x00` is rejected, since `0` is the sentinel for "not overridden". Normally left unset — it is derived from `manufacturer`. Use it only for a vendor this project has no profile for. |
 | `execute_fp1` | no | Experimental. Raw 16-bit value of functional parameter 1, e.g. `0xC800` (`0` to `0xFFFF`). Unset (the default), the frames carry no functional parameter. Set, every open, close, stop and position frame of this identity carries FP1 after the main parameter, so each frame is two bytes longer; enrollment frames do not change. A Somfy Situo io ends each press with a frame to the light class that carries FP1 = `0xC800`; with that value a White LED Receiver io switches and sets levels instantly instead of fading, confirmed on one unit ([issue #290](https://github.com/laberning/home_io_control/issues/290)). Combine it with `execute_broadcast: typed` and `io_device_type: light` to reach the light class as the Situo does. Your boot log prints `execute_fp1=0x....` for an identity that sets it. |
-| `enrollment` | no | Build flag (default `false`) for this identity's **"Enroll 1W Controller"** button — see "Enrolling this hub as a controller" below. |
-| `enrollment_classes` | no | Which device classes a **VELUX** enrollment `0x30` sweep targets, as a list of one to three `io_device_type` names, each at most once and none `unknown`. Unset → the profile default `[roller_shutter, vertical_exterior_awning, dual_roller_shutter]`, the exterior-shading set a KLI 310/313 uses. **Interior blinds need it set**: a KLI 312 uses `[vertical_interior_blind, interior_venetian_blind]`. To find the classes for your product, see "Finding your enrollment classes" below. **Ignored by the Somfy gesture**, which sends both bursts to the all-devices address `00003F` (issue #147), and ignored without `enrollment: true`; the build warns in both cases. See "Enrolling this hub as a controller" below. |
+| `enrollment` | no | Build flag (default `false`) for this identity's **"Enroll 1W Controller"** button — see [Enrolling this hub as a controller](#enrolling-this-hub-as-a-controller). |
+| `enrollment_classes` | no | Which device classes a **VELUX** enrollment `0x30` sweep targets, as a list of one to three `io_device_type` names, each at most once and none `unknown`. Unset → the profile default `[roller_shutter, vertical_exterior_awning, dual_roller_shutter]`, the exterior-shading set a KLI 310/313 uses. **Interior blinds need it set**: a KLI 312 uses `[vertical_interior_blind, interior_venetian_blind]`. To find the classes for your product, see [Finding your enrollment classes](../oneway-enrollment.md#finding-your-enrollment-classes). **Ignored by the Somfy gesture**, which sends both bursts to the all-devices address `00003F` (issue #147), and ignored without `enrollment: true`; the build warns in both cases. See "Enrolling this hub as a controller" below. |
 | `low_power` | no | The radio preamble every burst of this identity uses ([ADR 0038](../adr/0038-oneway-bursts-follow-the-identity-power-class.md)). Unset and `false` send four short copies at the live `start_preamble_ms` tuning value, whatever `manufacturer:` says ([ADR 0122](../adr/0122-an-unset-one-way-low-power-sends-four-short-copies.md)). That is what a real Somfy remote sends and what a mains-powered receiver needs. **A battery or solar receiver needs `low_power: true`**: it sends one wake-up copy first, which lasts [`low_power_wake_ms`](tuning.md#low_power_wake_ms) (default 510 ms, the same on every radio; [ADR 0115](../adr/0115-a-low-power-one-way-wake-up-lasts-the-hubs-wake-up-duration.md), [ADR 0118](../adr/0118-the-wake-up-preamble-defaults-to-510-ms.md)), then three short repeats. A Somfy receiver ignored most commands with a wake-up copy of 520 ms and every one from 530 ms, so keep `low_power_wake_ms` at the default 510 ms for it; the hub warns from 520 ms. Without the wake-up copy a sleeping receiver misses the command. Your boot log prints which shape the identity uses. Applies to every transmit from this identity: commands, positions, both enrollment gestures, and un-enrollment. The section "What one command puts on the air" below gives the time each shape takes. |
 | `invert_position` | no | Whether open, close and every position are mirrored on the wire (`0` ↔ `100`). Leave it unset and the device kind decides: a kind whose wire polarity is inverted, such as `horizontal_awning`, is mirrored, exactly as a 2W cover of that kind is, so the generated Open button opens the awning. Set `false` if your receiver turns out to follow the other polarity, or `true` to mirror a kind that is not inverted by default. Your boot log prints `inverted=yes (from kind)`, `inverted=yes (configured)` or `inverted=no`. With `execute_broadcast: all` the mirrored frame reaches every receiver of the broadcast, so the build warns when an inverted kind is combined with it and no explicit `invert_position`. STOP, favorite and vent are never mirrored. |
 | `drives` | no | The devices, by `io_device_id`, that follow this identity's commands: a list of covers or lights declared in the same configuration. After each command the hub transmits as this identity, every listed device shows the commanded state at once and is read a moment later. See [Following a device the identity drives](#following-a-device-the-identity-drives). |
@@ -115,7 +115,7 @@ wrong:
 | Warning | What it means |
 |---|---|
 | `manufacturer` has no 1W wire profile | An identity that transmits uses a vendor other than Somfy or VELUX, so it sends the Somfy priority byte `0x43`. Set `execute_acei:` if that is wrong for the device. |
-| VELUX interior blind with `enrollment: true` and no `enrollment_classes:` | The default sweep covers exterior shading and probably misses the blind; see "Finding your enrollment classes" below. |
+| VELUX interior blind with `enrollment: true` and no `enrollment_classes:` | The default sweep covers exterior shading and probably misses the blind; see [Finding your enrollment classes](../oneway-enrollment.md#finding-your-enrollment-classes). |
 | Inverted device kind with `execute_broadcast: all` and no `invert_position:` | Open and Close are mirrored for every receiver of the broadcast, including devices of other kinds. Set `invert_position` explicitly. |
 | `enrollment_classes:` without `manufacturer: velux` and `enrollment: true` | Only the VELUX enrollment gesture reads the list, so it is ignored here. |
 
@@ -185,31 +185,22 @@ lasts its setting plus 0.1 ms on the air; neither is in the corpus. Only the fir
 
 ## Enrolling this hub as a controller
 
-**This is the step that makes every command above actually move something.** A 1W device ignores
-any frame from a source it has not been taught, no matter how correctly it is built or signed —
-see the warning at the top of this section. Enrollment is what teaches it.
+A 1W device ignores every frame from a controller it has not been taught, however correctly the
+frame is built and signed. Enrollment teaches it this identity.
+[Enrolling the hub as a 1W remote](../oneway-enrollment.md) has the steps for Somfy and VELUX
+devices, what to check first and what you should see. This section documents the keys and what the
+hub transmits.
 
-Add `manufacturer:` and `enrollment: true` to an identity — see the full example above. `enrollment:
-true` is the build flag: its presence is the whole gate, and adding or removing the line and
-reflashing is the feature's entire lifecycle. Setting it creates one more entity for that identity:
-**"\<Identity\> Enroll 1W Controller"**, `entity_category: config`.
+- `manufacturer:` and `enrollment: true` on an identity create one more entity for it,
+  **"\<Identity\> Enroll 1W Controller"**, `entity_category: config`. Remove `enrollment: true` and
+  reflash when you are done: a build that can put a device into a controller table should not be
+  the build that runs permanently.
+- **Enrolling adds, it does not replace.** A device's controller table holds more than one entry,
+  each with its own key. A remote that was registered before keeps working.
+- **The device's own gesture is the safety interlock.** The hub cannot enroll into a device nobody
+  has walked up to, which is why this feature has no separate arming switch.
 
-**Enrolling is additive, not destructive.** A device's controller table holds more than one entry,
-each with its own key — enrolling this hub alongside an already-registered remote leaves that
-remote working exactly as before; the device answers commands from either.
-
-**The gesture is two-sided, and only one half is a button press.** What the receiver-side half looks
-like depends on your device's manufacturer — Somfy and VELUX differ, see below.
-
-| Half | Who does it | What it is |
-|---|---|---|
-| Receiver enters association mode | **you, physically** | a physical gesture on the receiver, confirmed by its own indicator — for **Somfy**, a **2 second** hold on the actuator's PROG button; **VELUX** uses a different gesture, see below |
-| Controller offers its credential | **the hub** | one **short** press of the "Enroll 1W Controller" entity |
-
-For Somfy, get the order and the durations right: 2 seconds on the receiver, *then* one press on the
-hub — not the other way around, and not a long hold on the hub's entity (there is nothing to hold; a
-press is a press). Getting the two halves' timing backwards is the most common failure mode here,
-not a protocol problem.
+### What the Enroll button sends for a Somfy identity
 
 The press sends two bursts back to back — `0x39` (remove; carries only this identity's own
 address, so it can never touch a different controller's entry), immediately followed by `0x30`
@@ -243,99 +234,29 @@ has wrapped. The run also left one identity that had been removed twice unpairab
 windows, for a reason that is not known. How VELUX receivers handle an identity they already know is
 not confirmed.
 
-### VELUX (`manufacturer: velux`) uses a different gesture
+### What the Enroll button sends for a VELUX identity
 
-A real VELUX KLI remote does not enroll the way a Somfy Smoove does, so with `manufacturer: velux`
-the Enroll button emits the KLI gesture instead
+A VELUX KLI wall switch enrolls differently from a Somfy remote, so with `manufacturer: velux` the
+Enroll button sends the KLI gesture
 ([ADR 0032](../adr/0032-oneway-velux-enrollment-gesture.md)):
 
 1. `0x39` clear to the all-devices address (not the identity's typed class).
 2. `0x30` add-controller **swept across the identity's enrollment classes** under one sequence. The
    actuator presumably filters by its own class, so only the matching frame registers the hub. The default is the
    exterior-shading set `roller_shutter`, `vertical_exterior_awning`, `dual_roller_shutter`. Interior blinds use other
-   classes: set `enrollment_classes:`, see "Finding your enrollment classes" below.
+   classes: set `enrollment_classes:`, see [Finding your enrollment classes](../oneway-enrollment.md#finding-your-enrollment-classes).
 3. A STOP then a DOWN command to the all-devices address — the KLI manual's "then press STOP then
    DOWN" registration-completion step.
-
-The receiver side of this gesture is **the Gear button ("open for registration"), pressed for
-about 1 second, on an already-registered VELUX control** (e.g. the KLI that already drives the
-product). A KLI also has a **Pair** button ("register"); that one belongs to the *new* control, and
-the hub's Enroll button takes its place. Don't press Pair on the existing control after Gear:
-Gear followed by Pair deletes all products from that wall switch.
-The product you are enrolling then runs a ready sequence, which on a shutter can take half a minute:
-it may first travel to about 10% closed, jog back and forth several times, and then return to where
-it started. **Wait until that sequence has finished, then press Enroll on the hub right away** — how
-long the product stays open for registration after that is not measured. If that control drives
-several products, every product that jogs is open for registration at the same time, so assume each
-of them will register the hub too — confirmed for real KLI remotes, unconfirmed for the hub, but the
-gesture is additive, the same as Somfy's. An identity registered in two products moves both, even
-though each product only obeys its own registered controllers. **For separately controllable covers,
-use one identity per product and make sure only that product runs its ready sequence** — press Gear on
-a control that drives only that product.
 
 Set `io_device_type:` to whatever the device actually is (it drives the control-frame destination).
 The enroll gesture ignores `io_device_type` and uses the enrollment classes. At the short preamble —
 which an unset `low_power:` gives you — the Enroll button blocks for about 0.6 seconds;
 with `low_power: true` for about 3.6 seconds (six bursts of about 0.6 s).
 
-```yaml
-oneway_controllers:
-  # Exterior shading behind a KLI 310/313, mains-powered (e.g. an SML roller shutter)
-  - id: velux_shutter
-    io_device_type: roller_shutter
-    manufacturer: velux
-    execute_broadcast: all
-    enrollment: true
-    commands: [open, close, stop]
-  # Interior blind behind a KLI 312, solar-powered
-  # (low_power: true adds the wake-up copy a duty-cycled receiver needs)
-  - id: velux_blind
-    io_device_type: interior_venetian_blind
-    manufacturer: velux
-    execute_broadcast: all
-    enrollment: true
-    enrollment_classes: [vertical_interior_blind, interior_venetian_blind]
-    low_power: true
-    commands: [open, close, stop]
-```
-
-#### Finding your enrollment classes
-
-The existing remote tells you. Enable DEBUG logging, press Gear on it, and look for its `0x2E`
-lines:
-
-```
-rx 1W remote 084374 dst-class=vertical_interior_blind: DISCOVER_ALT_REQ(0x2E) ...
-rx 1W remote 084374 dst-class=interior_venetian_blind: DISCOVER_ALT_REQ(0x2E) ...
-```
-
-Set `enrollment_classes:` to the classes those lines target (here `[vertical_interior_blind, interior_venetian_blind]`). If
-they are `roller_shutter`, `vertical_exterior_awning` and `dual_roller_shutter`, the default already fits and you can leave
-the key unset. The build warns when a VELUX `vertical_interior_blind` or `interior_venetian_blind` identity enrolls with
-the default classes, because that combination is unlikely to fit.
-
-> [!WARNING]
-> Pressing Enroll can physically move a cover. Step 3 is a real STOP then a real DOWN broadcast,
-> but a 1W receiver only acts on frames from a controller already in its own table — the hub
-> transmits under this identity's own address, never a remote's — so only a product that holds this
-> identity as a registered controller reacts, including one that has registered it a moment earlier
-> through the sweep in step 2. Any movement is the success signal: if nothing moves, nothing
-> registered, unless the cover is already fully closed, in which case the DOWN has nothing visible
-> to do. Not every product moves down: a VELUX SSS solar awning moved up at the end of enrollment
-> (issue #74). The ready sequence returns the product to where it started, so start from a partly
-> open position, or check with Open afterwards. This is the KLI registration gesture itself.
-
-> **VELUX 1W enrollment is confirmed** on a mains-powered SML roller shutter (SX1276, `low_power: false`,
-> default classes) and on KLI 312 interior blinds (SX1262, `low_power: true`,
-> `enrollment_classes: [vertical_interior_blind, interior_venetian_blind]`), both in issue #74. If it doesn't take, check the
-> enrollment classes first, then that Gear made the product run its ready sequence and you pressed
-> Enroll once it had finished. A solar or battery VELUX receiver wants `low_power: true`; a
-> mains-powered one needs nothing, since an unset `low_power:` already sends the short preamble.
-> The STOP+DOWN frames are reconstructed rather than byte-matched against a VELUX capture.
-
-**A hub cannot enroll into a device nobody has walked up to.** The receiver-side physical gesture is
-the real safety interlock here, stronger than any software confirmation could be — it is why this
-feature has no separate arming switch the way the (irreversible) LR1121 bootloader rewrite does.
+Step 3 is a real STOP and a real DOWN broadcast under this identity's own address. A 1W receiver
+acts only on frames from a controller in its own table, so only a product that holds this identity
+reacts, including one that registered it a moment earlier through the sweep of step 2. The STOP and
+DOWN frames are reconstructed and not byte-matched against a VELUX capture.
 
 ### Un-enrolling without re-enrolling
 
@@ -360,9 +281,6 @@ cannot remove a different remote's registration, and neither can the Enroll butt
 > open, the action changes nothing and the hub keeps controlling the dimmer. The Izymo is the only
 > receiver this is confirmed on; other receivers are untested.
 
-**When you are done enrolling**, remove `enrollment: true` from the identity and reflash. A build
-that can put a device into someone else's controller table should not be the build that runs
-permanently — the same reasoning as removing `recover_oneway_key: true` after a key recovery.
 
 
 ## Recovering a 1W controller key

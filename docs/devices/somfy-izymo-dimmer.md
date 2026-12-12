@@ -49,7 +49,7 @@ the wire says whether a light device supports intermediate positions.
 - **A 1W Smoove remote can be enrolled onto it**, and so can the hub's own 1W identity with the default
   enrollment frame, which carries no MAC ([ADR 0124](../adr/0124-enrollment-with-mac-is-removed.md)). Pressing Enroll for an
   identity the dimmer already knows takes it off instead; see
-  [Sending 1W commands](../configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller).
+  [Sending 1W commands](../oneway-enrollment.md).
 - **1W enrollment is a PROG hold, then Enroll.** Hold PROG on the dimmer, then press Enroll, with
   `manufacturer: somfy` and `enrollment: true` on the identity. With `low_power:` unset the hub sends
   the short burst shape the dimmer obeys
