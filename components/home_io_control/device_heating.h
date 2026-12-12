@@ -224,7 +224,8 @@ enum class DeviceRegister : uint8_t {
                            ///< starts a boost and 0 ends it; the heater ends it by itself too, and refuses one in
                            ///< absence (the flag reads 0 back).
   DHW_AWAY_FLAG,           ///< Family 0x00, register 0x53, read/write: a Sauter Guelma's absence, 0 or 1, written
-                           ///< and read as the boost flag is.
+                           ///< and read as the boost flag is; 2 while an absence between the dates of registers
+                           ///< 0x62 and 0x63 runs (DHW_AWAY_FLAG_DATED, ADR 0161).
   DHW_TOP_TEMPERATURE,     ///< Family 0x00, register 0x18, read-only: the water temperature at the top of an Atlantic
                            ///< Calypso Split V2's tank, signed big-endian tenths of a degree in the first two value
                            ///< bytes: 49.3 against the installer menu's 49.3 (issue #308). Four more bytes follow

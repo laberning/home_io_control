@@ -316,11 +316,14 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .access = HeatingAccess::READ_WRITE,
      .codec = ValueCodec::BINARY,
      .register_high = DHW_REGISTER_HIGH_BYTE},
+    // 0 and 1 as the boost flag; 2 while an absence between two dates runs (DHW_AWAY_FLAG_DATED, ADR 0161), which a
+    // vendor bridge writes and the heater acknowledges and reads back.
     {.name = "dhw_away_flag",
      .fn = DeviceRegister::DHW_AWAY_FLAG,
      .register_low = 0x53,
      .access = HeatingAccess::READ_WRITE,
-     .codec = ValueCodec::BINARY,
+     .codec = ValueCodec::BOUNDED_BYTE,
+     .max_value = DHW_AWAY_FLAG_DATED,
      .register_high = DHW_REGISTER_HIGH_BYTE},
     // An Atlantic Calypso Split V2's three extra registers (issue #308, corpus
     // `atlantic_calypso_exchange_split_v2_register_read`): two temperatures that share the water temperature's

@@ -563,6 +563,37 @@ verified: false
 message: 1W remove-controller (0x39) queued
 ```
 
+## `set_away_from_until`
+
+Fields: `device_id` (required), `from` (required, the start of the absence, or an empty string for now), `until`
+(required, the end). Dates are `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS` in the local time of the house; a `T` may
+stand for the space.
+
+Programs an absence of an electric storage water heater between two dates. The hub writes what the vendor's bridge
+writes for an absence with dates: the start and the end to two date registers of the heater, then its away flag. The
+heater keeps the dates and heats again at the end with no further frame from anyone, so it comes out of the absence on
+time even if the hub, Home Assistant or the network is down by then. Home Assistant's away mode on the card ends the
+absence earlier, as it ends any absence, and shows the flag the heater reads back.
+
+An empty `from` starts the absence now, from the hub's time, which needs a time source (`time_id:` on
+`home_io_control:`, see the [configuration reference](index.md)); a given `from` needs none. The end must be after the
+start, and after the hub's time when the hub has one. Otherwise, or with a date in another shape, nothing is sent and
+the result says why. Only a water heater declared with `io_model: electric_water_heater` takes it. The three writes go
+out one after the other, each acknowledged before the next; if one is not acknowledged, the ones after it are not sent
+and no absence is programmed.
+
+The frames are the bytes a vendor bridge sent to a Thermor Malicio when an absence was set from the vendor's cloud
+(ADR 0161, [Atlantic-group electric water heaters](../devices/sauter-guelma.md)). The bridge always sends a start of
+now; how the heater treats a start in the future is to be confirmed.
+
+```yaml
+action: esphome.hioc_heltec_v3_set_away_from_until
+data:
+  device_id: "32B415"
+  from: "2026-12-13 07:30"
+  until: "2026-12-13 15:00"
+```
+
 ## `heating_control`
 
 Fields: `device_id`, `function` and `value` (all required).

@@ -211,7 +211,7 @@ bool IOHomeWaterHeater::sync_from_readings_(const IoDevice &dev) {
   const DeviceReadingRow *target_row = device_reading_row(dev, DeviceReading::HOT_WATER_TARGET);
   const bool heats_to = target_row != nullptr && std::holds_alternative<RegisterSource>(target_row->source);
   const bool automatic = mode_wire == static_cast<int>(DhwMode::AUTO);
-  const float target = (!heats_to && (automatic || away == 1)) ? NAN : target_c;
+  const float target = (!heats_to && (automatic || away > 0)) ? NAN : target_c;
   if (detail::reading_changed(this->target_temperature_, target)) {
     this->set_target_temperature_(target);
     changed = true;

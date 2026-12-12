@@ -450,6 +450,26 @@ class HeaterController {
   ///         its reason, here or by send_heating_command().
   HeaterWriteStepResult write_value(const std::string &device_id, DeviceReading reading, float value);
 
+  /// @brief Program an absence of an electric storage water heater between two dates (ADR 0161).
+  /// @details Writes what a vendor bridge writes for a dated absence, in its order: the start to register 0x0062 and
+  ///          the end to register 0x0063 (each in the eight bytes of a heater clock, encode_clock_register_write()),
+  ///          then DHW_AWAY_FLAG_DATED to the away flag (DeviceRegister::DHW_AWAY_FLAG, through
+  ///          send_heating_command()). The heater keeps the dates: it leaves the absence at the end with no further
+  ///          frame from anyone, so a hub that goes away later leaves it heating again on time. Each write must be
+  ///          acknowledged before the next is sent; the away flag is then read back, so the entity shows it. Gated on
+  ///          DeviceFeature::HOT_WATER_AWAY_FLAG (the away flag register). Without @p from the start is the hub's time
+  ///          (`time_id:`), and nothing is sent while the hub has no valid time; with a time source, an end that is not
+  ///          after the hub's time is refused too.
+  /// @param device_id Target device ID (hex string).
+  /// @param from The start, in the local time of the house; nullopt: the hub's time now.
+  /// @param until The end, in the local time of the house; must be after the start.
+  /// @param why Set to the reason when the result is NOT_SENT or NOT_ACKNOWLEDGED (which write), for the action's
+  ///        result; may be null.
+  /// @return ACCEPTED when the three writes were acknowledged; NOT_ACKNOWLEDGED when one went out and was not (the ones
+  ///         after it are not sent); NOT_SENT when nothing was sent.
+  HeaterWriteStepResult set_dhw_away(const std::string &device_id, const std::optional<HeaterClock> &from,
+                                     const HeaterClock &until, std::string *why = nullptr);
+
   /// @brief The range a water heater's target is encoded over, which is the range its card offers.
   /// @param device_id Target device ID (hex string).
   /// @return The range of the heater's target row; NaN at both ends for an unknown device.

@@ -8,6 +8,8 @@
 
 #include "management_actions.h"
 
+#include "device_heater_clock.h"
+
 #include "decisions_oneway.h"
 #include "entity_helpers.h"
 #include "hub_event_fields.h"
@@ -289,6 +291,10 @@ void ManagementActions::build_table_() {
        {"device_id"},
        false,
        [this](const ManagementArgs &a) { return this->open_in_rain_device(a[0]); }},
+      {MANAGEMENT_ACTION_SET_AWAY_FROM_UNTIL,
+       {"device_id", "from", "until"},
+       false,  // a real user feature, gated by documentation not by diagnostic_probes:
+       [this](const ManagementArgs &a) { return this->set_away_from_until(a[0], a[1], a[2]); }},
       {MANAGEMENT_ACTION_PROBE_DEVICE,
        {"device_id", "probe", "index"},
        true,
@@ -639,6 +645,40 @@ ManagementActionResult ManagementActions::open_in_rain_device(const std::string 
     return result;
   }
   return this->awaiting_(std::move(result), ticket, "open in rain");
+}
+
+ManagementActionResult ManagementActions::set_away_from_until(const std::string &device_id, const std::string &from,
+                                                              const std::string &until) {
+  ManagementActionResult result;
+  auto *dev = resolve_device_(MANAGEMENT_ACTION_SET_AWAY_FROM_UNTIL, device_id, result);
+  if (dev == nullptr)
+    return result;
+  constexpr const char *SHAPE = "YYYY-MM-DD HH:MM or YYYY-MM-DD HH:MM:SS, in local time";
+  std::optional<HeaterClock> start;
+  if (!from.empty()) {
+    start = parse_heater_clock(from);
+    if (!start) {
+      result.message = std::string("from must be empty (now) or a date and time, ") + SHAPE + "; nothing was sent";
+      return result;
+    }
+  }
+  const std::optional<HeaterClock> end = parse_heater_clock(until);
+  if (!end) {
+    result.message = std::string("until must be a date and time, ") + SHAPE + "; nothing was sent";
+    return result;
+  }
+  std::string why;
+  const HeaterWriteStepResult sent =
+      this->call_hub_([&] { return hub_.set_water_heater_away(result.device_id, start, *end, &why); });
+  if (sent != HeaterWriteStepResult::ACCEPTED) {
+    result.message = why.empty() ? std::string("absence not programmed; the log says why") : why;
+    return result;
+  }
+  result.success = true;
+  // verified stays false: the heater acknowledged the frames; the entity shows the flag it reads back.
+  result.message = std::string("absence ") + (start ? "from " + format_heater_clock(*start) + " " : "from now ") +
+                   "until " + format_heater_clock(*end) + " acknowledged by device";
+  return result;
 }
 
 ManagementActionResult ManagementActions::heating_control(const std::string &device_id, const std::string &function,

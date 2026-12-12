@@ -243,3 +243,141 @@ TEST(GuelmaHeater, ABoostTheHeaterRefusesInAbsenceIsShownOffFromTheReadBack) {
 
   EXPECT_EQ(reading_wire(*dev, DeviceReading::HOT_WATER_BOOST), 0) << "the entity shows what the heater holds";
 }
+
+// === An absence that ends by itself (ADR 0161) ===
+
+namespace {
+
+/// Saturday 2026-12-12 15:32:52, when a vendor bridge set an absence on a Thermor Malicio (the same model row).
+constexpr HeaterClock BRIDGE_START{.year = 2026, .month = 12, .day = 12, .hour = 15, .minute = 32, .second = 52};
+/// The end the bridge wrote: a year later, a Sunday.
+constexpr HeaterClock BRIDGE_END{.year = 2027, .month = 12, .day = 12, .hour = 15, .minute = 32, .second = 52};
+
+/// The bridge's two date writes, as captured (registers 0x0062 and 0x0063).
+const std::vector<uint8_t> START_WRITE = {0x0C, 0x61, 0x00, 0x62, 0x34, 0x20, 0x0F, 0x0C, 0x05, 0x0C, 0xEA, 0x07};
+const std::vector<uint8_t> END_WRITE = {0x0C, 0x61, 0x00, 0x63, 0x34, 0x20, 0x0F, 0x0C, 0x06, 0x0C, 0xEB, 0x07};
+
+}  // namespace
+
+TEST(GuelmaHeater, AnAbsenceFromNowWritesTheBridgesFramesInItsOrderAndShowsTheFlagReadBack) {
+  HeaterControllerFixture fx;
+  fx.wall_clock_now = BRIDGE_START;
+  const IoDevice *dev = make_guelma(fx);
+  fx.queue_register_ack(START_WRITE);  // the heater echoes each write
+  fx.queue_register_ack(END_WRITE);
+  fx.queue_register_ack(write_payload(0x53, 0x02));       // the ack the Malicio sent to the bridge's flag write
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x02});  // the read-back: a dated absence runs
+
+  std::string why;
+  EXPECT_EQ(fx.controller.set_dhw_away("ABC123", std::nullopt, BRIDGE_END, &why), HeaterWriteStepResult::ACCEPTED)
+      << why;
+
+  const auto &sent = fx.radio.get_sent_data();
+  ASSERT_EQ(sent.size(), 4u) << "the start, the end, the flag, the flag's read-back";
+  EXPECT_EQ(sent_payload(sent[0], 12), START_WRITE);
+  EXPECT_EQ(sent_payload(sent[1], 12), END_WRITE);
+  EXPECT_EQ(sent_payload(sent[2], 5), write_payload(0x53, 0x02));
+  EXPECT_EQ(sent_payload(sent[3], 4), read_payload(0x53));
+  EXPECT_EQ(reading_wire(*dev, DeviceReading::HOT_WATER_AWAY), 2) << "a dated absence is away";
+  EXPECT_TRUE(fx.executes.empty());
+}
+
+TEST(GuelmaHeater, AnAbsenceFromNowIsRefusedWithoutAFrameWhenTheHubHasNoTime) {
+  HeaterControllerFixture fx;  // a time source that has no valid time yet
+  make_guelma(fx);
+  std::string why;
+  EXPECT_EQ(fx.controller.set_dhw_away("ABC123", std::nullopt, BRIDGE_END, &why), HeaterWriteStepResult::NOT_SENT);
+  EXPECT_NE(why.find("time_id"), std::string::npos) << why;
+  EXPECT_TRUE(fx.radio.get_sent_data().empty());
+
+  HeaterControllerFixture no_source(/*with_time_source=*/false);  // a hub without `time_id:`
+  make_guelma(no_source);
+  EXPECT_EQ(no_source.controller.set_dhw_away("ABC123", std::nullopt, BRIDGE_END), HeaterWriteStepResult::NOT_SENT);
+  EXPECT_TRUE(no_source.radio.get_sent_data().empty());
+}
+
+TEST(GuelmaHeater, AnAbsenceThatWouldEndBeforeItStartsIsRefusedWithoutAFrame) {
+  for (const HeaterClock &until : {BRIDGE_START, HeaterClock{.year = 2026, .month = 12, .day = 12, .hour = 15}}) {
+    HeaterControllerFixture fx;
+    fx.wall_clock_now = BRIDGE_START;
+    make_guelma(fx);
+    std::string why;
+    EXPECT_EQ(fx.controller.set_dhw_away("ABC123", std::nullopt, until, &why), HeaterWriteStepResult::NOT_SENT);
+    EXPECT_NE(why.find("not after the start"), std::string::npos) << why;
+    EXPECT_TRUE(fx.radio.get_sent_data().empty());
+  }
+}
+
+TEST(GuelmaHeater, AnUnacknowledgedDateStopsTheAbsenceBeforeTheFlag) {
+  HeaterControllerFixture fx;
+  fx.wall_clock_now = BRIDGE_START;
+  const IoDevice *dev = make_guelma(fx);
+  fx.queue_register_ack(START_WRITE);  // the start is taken; nothing answers the end
+
+  std::string why;
+  EXPECT_EQ(fx.controller.set_dhw_away("ABC123", std::nullopt, BRIDGE_END, &why),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+  EXPECT_NE(why.find("absence end"), std::string::npos) << why;
+  for (const auto &frame : fx.radio.get_sent_data())
+    EXPECT_NE(sent_payload(frame, 4), (std::vector<uint8_t>{0x0C, 0x61, 0x00, 0x53})) << "the flag is never sent";
+  EXPECT_LT(reading_wire(*dev, DeviceReading::HOT_WATER_AWAY), 1) << "nothing shows an absence";
+}
+
+TEST(GuelmaHeater, AWaterHeaterWhoseAbsenceIsNoRegisterTakesNoDatedAbsence) {
+  HeaterControllerFixture fx;
+  fx.wall_clock_now = BRIDGE_START;
+  DeviceConfig config;
+  config.type = DeviceType::DOMESTIC_HOT_WATER;  // an Atlantic Calypso: its absence is the operating-mode word
+  config.entity_class = DeviceCapabilityClass::WATER_HEATER;
+  ASSERT_NE(fx.add_device(config), nullptr);
+  EXPECT_EQ(fx.controller.set_dhw_away("ABC123", std::nullopt, BRIDGE_END), HeaterWriteStepResult::NOT_SENT);
+  EXPECT_TRUE(fx.radio.get_sent_data().empty());
+}
+
+TEST(GuelmaHeater, ThePollShowsADatedAbsenceAsAway) {
+  HeaterControllerFixture fx;
+  const IoDevice *dev = make_guelma(fx);
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x02});
+  float value = 0.0F;
+  ASSERT_TRUE(fx.controller.read_heating_register("ABC123", DeviceRegister::DHW_AWAY_FLAG, &value, 1));
+  EXPECT_FLOAT_EQ(value, 2.0F);
+  EXPECT_EQ(reading_wire(*dev, DeviceReading::HOT_WATER_AWAY), 2);
+}
+
+TEST(GuelmaHeater, AnAbsenceProgrammedForLaterWritesTheGivenStartWithoutNeedingTheHubsTime) {
+  HeaterControllerFixture fx(/*with_time_source=*/false);  // no `time_id:`: the start is given
+  make_guelma(fx);
+  fx.queue_register_ack(START_WRITE);
+  fx.queue_register_ack(END_WRITE);
+  fx.queue_register_ack(write_payload(0x53, 0x02));
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x02});
+
+  std::string why;
+  EXPECT_EQ(fx.controller.set_dhw_away("ABC123", BRIDGE_START, BRIDGE_END, &why), HeaterWriteStepResult::ACCEPTED)
+      << why;
+  const auto &sent = fx.radio.get_sent_data();
+  ASSERT_EQ(sent.size(), 4u);
+  EXPECT_EQ(sent_payload(sent[0], 12), START_WRITE) << "the start given, not a time of the hub's";
+  EXPECT_EQ(sent_payload(sent[1], 12), END_WRITE);
+}
+
+TEST(GuelmaHeater, AnAbsenceWhoseEndIsNotAfterItsStartOrTheHubsTimeIsRefusedWithoutAFrame) {
+  {
+    HeaterControllerFixture fx(/*with_time_source=*/false);
+    make_guelma(fx);
+    std::string why;
+    EXPECT_EQ(fx.controller.set_dhw_away("ABC123", BRIDGE_END, BRIDGE_START, &why), HeaterWriteStepResult::NOT_SENT);
+    EXPECT_NE(why.find("not after the start"), std::string::npos) << why;
+    EXPECT_TRUE(fx.radio.get_sent_data().empty());
+  }
+  {
+    // A start and an end both in the past: the hub's time says the absence would already be over.
+    HeaterControllerFixture fx;
+    fx.wall_clock_now = BRIDGE_END;
+    make_guelma(fx);
+    std::string why;
+    EXPECT_EQ(fx.controller.set_dhw_away("ABC123", BRIDGE_START, BRIDGE_END, &why), HeaterWriteStepResult::NOT_SENT);
+    EXPECT_NE(why.find("hub's time"), std::string::npos) << why;
+    EXPECT_TRUE(fx.radio.get_sent_data().empty());
+  }
+}

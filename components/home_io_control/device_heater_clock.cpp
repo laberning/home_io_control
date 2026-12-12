@@ -96,10 +96,11 @@ uint8_t heater_clock_weekday(const HeaterClock &clock) {
   return static_cast<uint8_t>(((days % WEEK_DAYS) + WEEK_DAYS) % WEEK_DAYS);
 }
 
-size_t encode_heater_clock_write(const HeaterClock &clock, uint8_t out[HEATER_CLOCK_PAYLOAD_SIZE]) {
+size_t encode_clock_register_write(uint8_t register_high, uint8_t register_low, const HeaterClock &clock,
+                                   uint8_t out[HEATER_CLOCK_PAYLOAD_SIZE]) {
   if (!heater_clock_is_valid(clock))
     return 0;
-  write_private_register_header(PRIVATE_REGISTER_DIRECTION_SET, HEATING_REGISTER_HIGH_BYTE, HEATER_CLOCK_REGISTER, out);
+  write_private_register_header(PRIVATE_REGISTER_DIRECTION_SET, register_high, register_low, out);
   uint8_t *value = out + PRIVATE_REGISTER_HEADER_SIZE;
   value[BYTE_SECOND] = clock.second;
   value[BYTE_MINUTE] = clock.minute;
@@ -110,6 +111,10 @@ size_t encode_heater_clock_write(const HeaterClock &clock, uint8_t out[HEATER_CL
   value[BYTE_YEAR_LOW] = static_cast<uint8_t>(clock.year & BYTE_MASK);
   value[BYTE_YEAR_HIGH] = static_cast<uint8_t>(clock.year >> BYTE_BITS);
   return HEATER_CLOCK_PAYLOAD_SIZE;
+}
+
+size_t encode_heater_clock_write(const HeaterClock &clock, uint8_t out[HEATER_CLOCK_PAYLOAD_SIZE]) {
+  return encode_clock_register_write(HEATING_REGISTER_HIGH_BYTE, HEATER_CLOCK_REGISTER, clock, out);
 }
 
 std::optional<DecodedHeaterClock> decode_heater_clock(std::span<const uint8_t> value) {
@@ -132,6 +137,63 @@ uint32_t heater_clock_seconds_apart(const HeaterClock &a, const HeaterClock &b) 
     return 0;
   const int64_t distance = seconds_since_epoch(a) - seconds_since_epoch(b);
   return static_cast<uint32_t>(distance < 0 ? -distance : distance);
+}
+
+bool heater_clock_before(const HeaterClock &a, const HeaterClock &b) {
+  if (!heater_clock_is_valid(a) || !heater_clock_is_valid(b))
+    return false;
+  return seconds_since_epoch(a) < seconds_since_epoch(b);
+}
+
+std::optional<HeaterClock> parse_heater_clock(std::string_view text) {
+  // `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS`: the positions of the separators and of the fields.
+  constexpr size_t SHORT_LENGTH = 16;
+  constexpr size_t LONG_LENGTH = 19;
+  constexpr size_t YEAR_AT = 0;
+  constexpr size_t YEAR_DIGITS = 4;
+  constexpr size_t MONTH_AT = 5;
+  constexpr size_t DAY_AT = 8;
+  constexpr size_t HOUR_AT = 11;
+  constexpr size_t MINUTE_AT = 14;
+  constexpr size_t SECOND_AT = 17;
+  constexpr size_t FIELD_DIGITS = 2;
+  constexpr unsigned DECIMAL_BASE = 10;
+  if (text.size() != SHORT_LENGTH && text.size() != LONG_LENGTH)
+    return std::nullopt;
+  const bool has_seconds = text.size() == LONG_LENGTH;
+  const char date_time_separator = text[HOUR_AT - 1];
+  if (text[MONTH_AT - 1] != '-' || text[DAY_AT - 1] != '-' ||
+      (date_time_separator != ' ' && date_time_separator != 'T') || text[MINUTE_AT - 1] != ':' ||
+      (has_seconds && text[SECOND_AT - 1] != ':'))
+    return std::nullopt;
+  const auto number = [&](size_t first, size_t digits, unsigned &out) {
+    out = 0;
+    for (size_t i = first; i < first + digits; i++) {
+      if (text[i] < '0' || text[i] > '9')
+        return false;
+      out = (out * DECIMAL_BASE) + static_cast<unsigned>(text[i] - '0');
+    }
+    return true;
+  };
+  unsigned year = 0;
+  unsigned month = 0;
+  unsigned day = 0;
+  unsigned hour = 0;
+  unsigned minute = 0;
+  unsigned second = 0;
+  if (!number(YEAR_AT, YEAR_DIGITS, year) || !number(MONTH_AT, FIELD_DIGITS, month) ||
+      !number(DAY_AT, FIELD_DIGITS, day) || !number(HOUR_AT, FIELD_DIGITS, hour) ||
+      !number(MINUTE_AT, FIELD_DIGITS, minute) || (has_seconds && !number(SECOND_AT, FIELD_DIGITS, second)))
+    return std::nullopt;
+  const HeaterClock clock{.year = static_cast<uint16_t>(year),
+                          .month = static_cast<uint8_t>(month),
+                          .day = static_cast<uint8_t>(day),
+                          .hour = static_cast<uint8_t>(hour),
+                          .minute = static_cast<uint8_t>(minute),
+                          .second = static_cast<uint8_t>(second)};
+  if (!heater_clock_is_valid(clock))
+    return std::nullopt;
+  return clock;
 }
 
 std::string format_heater_clock(const HeaterClock &clock) {

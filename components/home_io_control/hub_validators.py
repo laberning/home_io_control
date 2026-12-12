@@ -1211,6 +1211,7 @@ MANAGEMENT_ACTIONS = {
     "set_favorite_position": (("device_id", "position"), False),
     "clear_favorite_position": (("device_id",), False),
     "open_in_rain_device": (("device_id",), False),
+    "set_away_from_until": (("device_id", "from", "until"), False),
     "probe_device": (("device_id", "probe", "index"), True),
     "probe_sweep": (("device_id", "probe", "first_index", "last_index"), True),
 }

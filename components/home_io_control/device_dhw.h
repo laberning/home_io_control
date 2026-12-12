@@ -69,6 +69,23 @@ static constexpr float DHW_EXPLORER_V4_TARGET_STEP_C = 1.0F;
 /// @brief Highest count of a Sauter Guelma's manual shower register (DeviceRegister::DHW_MANUAL_SHOWERS): 4 showers.
 /// It reports its range, 2 to 4, in register 0x42 (corpus `sauter_guelma_exchange_register_read`).
 static constexpr uint16_t DHW_MANUAL_SHOWERS_MAX = 4;
+
+// === Absence of an electric storage water heater (io_model: electric_water_heater) ===
+
+/// @brief Value of DeviceRegister::DHW_AWAY_FLAG for an absence with no end: what the hub writes for Home Assistant's
+/// away mode, and what the heater holds after one (Sauter Guelma, issue #247; Thermor Malicio).
+static constexpr uint8_t DHW_AWAY_FLAG_ON = 1;
+/// @brief Value of DeviceRegister::DHW_AWAY_FLAG for an absence between the dates of DHW_ABSENCE_START_REGISTER and
+/// DHW_ABSENCE_END_REGISTER: the heater keeps it until the end date by itself, then heats again. A vendor bridge wrote
+/// it after the two dates, and the heater acknowledged it (Thermor Malicio, 2026-12-12; ADR 0161).
+static constexpr uint8_t DHW_AWAY_FLAG_DATED = 2;
+/// @brief Low byte of the register (family 0x00) that holds the start of a dated absence, in the eight bytes of a
+/// heater clock (device_heater_clock.h): second, minute, hour, day, weekday (Monday = 0), month, year (two bytes, low
+/// byte first), in the local time of the house.
+static constexpr uint8_t DHW_ABSENCE_START_REGISTER = 0x62;
+/// @brief Low byte of the register (family 0x00) that holds the end of a dated absence, laid out as
+/// DHW_ABSENCE_START_REGISTER.
+static constexpr uint8_t DHW_ABSENCE_END_REGISTER = 0x63;
 /// @brief A Sauter Guelma's manual shower counts and the temperatures its display shows for them: 2, 3 and 4 showers
 /// for 50, 60 and 70 C, read back in register 0x49 after each was set. These are its target's only steps.
 inline constexpr ValueScaleKnot DHW_MANUAL_SHOWER_KNOTS[] = {{50, 2}, {60, 3}, {70, DHW_MANUAL_SHOWERS_MAX}};

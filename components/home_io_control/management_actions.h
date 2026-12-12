@@ -32,6 +32,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -44,6 +45,7 @@ namespace home_io_control {
 struct TuningConfig;
 struct DeclaredPairingResult;
 struct PullKeyResult;
+struct HeaterClock;
 class OneWayControllerRegistry;
 enum class CoverCommand : uint8_t;
 
@@ -66,6 +68,7 @@ inline constexpr const char *MANAGEMENT_ACTION_PULL_KEY = "pull_key";
 inline constexpr const char *MANAGEMENT_ACTION_SET_POSITION_AUTOMATIC = "set_position_automatic";
 inline constexpr const char *MANAGEMENT_ACTION_SET_FAVORITE_POSITION = "set_favorite_position";
 inline constexpr const char *MANAGEMENT_ACTION_CLEAR_FAVORITE_POSITION = "clear_favorite_position";
+inline constexpr const char *MANAGEMENT_ACTION_SET_AWAY_FROM_UNTIL = "set_away_from_until";
 
 /// The arguments of an action as received, in the order of its row's `arg_names`.
 using ManagementArgs = std::vector<std::string>;
@@ -103,6 +106,11 @@ struct ManagementActionsHub {
   /// Read one heater register through the heater controller (HeaterController::read_heating_register()).
   std::function<bool(const std::string &device_id, DeviceRegister fn, float *value_out, uint8_t max_tries)>
       read_heating_register;
+  /// Program a dated absence of a water heater through the heater controller (HeaterController::set_dhw_away());
+  /// a null start is the hub's time; `why` gets the reason of a result that is not ACCEPTED.
+  std::function<HeaterWriteStepResult(const std::string &device_id, const std::optional<HeaterClock> &from,
+                                      const HeaterClock &until, std::string *why)>
+      set_water_heater_away;
   /// Pair a device the YAML declares, with no discovery (the hub holds busy and stamps the attempt).
   std::function<DeclaredPairingResult(const std::string &device_id)> pair_declared_device;
   /// Pull the key from a controller (NODE_ID_SIZE bytes), with no discovery.
@@ -294,6 +302,20 @@ class ManagementActions {
   /// @param device_id Target device ID (hex string, case-insensitive).
   /// @return The result known at the call: failed when nothing was queued, else awaiting the device's answer.
   ManagementActionResult open_in_rain_device(const std::string &device_id);
+
+  /// @brief Program an absence of an electric storage water heater between two dates (ADR 0161).
+  ///
+  /// Writes the start and the end of the absence to the heater's date registers, then its away flag
+  /// (HeaterController::set_dhw_away()). The heater keeps the dates and heats again at the end on its own, whatever
+  /// happens to the hub or Home Assistant after the action. Home Assistant's away mode ends it earlier, as any
+  /// absence. Only a water heater whose absence is a register takes it (io_model: electric_water_heater).
+  /// @param device_id Target device ID (hex string, case-insensitive).
+  /// @param from The start, `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS` (a `T` may stand for the space), in the local
+  ///        time of the house; empty: the hub's time now, which needs a time source (`time_id:`).
+  /// @param until The end, in the same shape; must be after the start, and after the hub's time when the hub has one.
+  /// @return Success when the three writes were acknowledged; the reason otherwise.
+  ManagementActionResult set_away_from_until(const std::string &device_id, const std::string &from,
+                                             const std::string &until);
 
   /// @brief Queue a 1W position for a controller identity.
   ///

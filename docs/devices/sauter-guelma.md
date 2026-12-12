@@ -36,6 +36,7 @@ water_heater:
 | Automatic and manual mode from Home Assistant | ✅ The display follows both |
 | Boost from Home Assistant | ✅ Starts and ends on the display; a boost running survives a restart of the hub |
 | Absence from Home Assistant | ✅ Starts and ends on the display, and the heater returns to the mode it left |
+| Absence that ends by itself | 🧪 The [`set_away_from_until`](../configuration/actions.md#set_away_from_until) action writes the bridge's frames, captured on a Thermor Malicio; see [An absence with an end date](#an-absence-with-an-end-date) |
 | Showers in manual mode from Home Assistant | ✅ The display follows 2, 3 and 4 showers, set as a target of 50, 60 or 70 °C |
 | Showers available and aimed for | ✅ Read; they match the display |
 | Heating power | ✅ Read; a separate energy meter measured the same 1000, 1500 and 2250 W levels |
@@ -77,9 +78,30 @@ All in family `0x00`, read with `0C 60 00 <index>` and written with `0C 61 00 <i
 | `0x49` | Temperature it heats to, tenths of a degree (the target) |
 | `0x4A` | Showers aimed for, 0 in absence |
 | `0x52` | Boost, 0 or 1 (written) |
-| `0x53` | Absence, 0 or 1 (written) |
+| `0x53` | Absence: 0 off, 1 on with no end (written), 2 between the dates of `0x62` and `0x63` (written) |
+| `0x62` | Start of a dated absence, eight bytes laid out as a heater clock (written) |
+| `0x63` | End of a dated absence, laid out as `0x62` (written) |
 
 The Calypso's boost and away durations (`0x00`, `0x05`) and heating state (`0x21`) answer empty here.
+
+## An absence with an end date
+
+The vendor's bridge sets an absence with two dates and a flag value of its own. A Thermor Malicio, a flat electric
+water heater of the same group declared with this model, was set to an absence from the vendor's cloud while the hub
+listened (ADR 0161). The bridge sent three writes, each acknowledged by the heater:
+
+| Register | Value sent | Meaning |
+|---|---|---|
+| `0x62` | `34 20 0F 0C 05 0C EA 07` | Start: Saturday 2026-12-12 15:32:52 |
+| `0x63` | `34 20 0F 0C 06 0C EB 07` | End: Sunday 2027-12-12 15:32:52 |
+| `0x53` | `02` | Absence between the two dates |
+
+The dates are the eight bytes of a heater clock (second, minute, hour, day, weekday from Monday = 0, month, year low
+byte first), in the local time of the house. Ending the absence from the cloud wrote `0x53` = `00` alone. The heater
+keeps the dates, so the absence ends at its end date with no further frame. The
+[`set_away_from_until`](../configuration/actions.md#set_away_from_until) action writes the same three frames, with the start it is given (the hub's
+time when it is given none); the card shows an absence the flag reads as 1 or 2. How the heater treats a start in the
+future is to be confirmed; not yet seen on a Sauter Guelma.
 
 ## See also
 
