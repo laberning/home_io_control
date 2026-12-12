@@ -7,10 +7,12 @@ When something does not work, or you want the result to be nicer to live with.
 - [Troubleshooting](troubleshooting.md)
 - [FAQ](faq.md)
 - [Tips and tricks](tips-and-tricks.md)
+- [Status display](status-display.md)
 <!-- /doxygen-subpages -->
 
 - **Troubleshooting** is indexed by what you see, from a build that fails to a device that stops
   answering.
 - **FAQ** answers the questions people ask before and shortly after they start.
-- **Tips and tricks** holds small recipes: grouping entities, a status display, a slider for a
-  one-way device.
+- **Tips and tricks** holds small recipes: grouping entities, a slider for a one-way device,
+  a quieter log.
+- **Status display** explains what the board's OLED shows and how to change it.

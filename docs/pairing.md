@@ -125,9 +125,8 @@ discovery; this route skips discovery.
 
 ### Steps
 
-1. Find the device's node ID. Turn on the `io_capture` log tag, operate the device from the hub or
-   remote that drives it today, and read the `src=`/`dst=` of its frames, as
-   [The device is never found](troubleshooting.md#the-device-is-never-found) describes.
+1. Find the device's node ID:
+   [Finding a device's address](contributing.md#finding-a-devices-address).
 2. Write the device's entity by hand with that `io_device_id`, and flash.
 3. Open the device's pairing window with the gesture its manual describes.
 4. Call the [`pair_device`](configuration/actions.md#pair_device) action with the device's ID.

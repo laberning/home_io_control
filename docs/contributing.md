@@ -76,9 +76,17 @@ needs the opt-in `IOHOME_UNSAFE_LOG_KEY_MATERIAL` build flag; never use it for a
 
 ### Finding a device's address
 
-A device you cannot pair or scan still shows its node ID on the air. Operate it from the hub or
-remote that drives it today and read the `src=`/`dst=` of its frames in the hub's log, as
-[The device is never found](troubleshooting.md#the-device-is-never-found) describes.
+A device you cannot pair or scan still shows its node ID on the air.
+
+1. Set the log level to `DEBUG`.
+2. Operate the device from the hub or remote that drives it today, and watch the hub's log.
+3. Read the addresses from the `src=` and `dst=` of the logged frames. The device is the address
+   that is neither your hub's `node_id` nor the controller you operated it from. A command from a
+   vendor hub carries the device as `dst=`; the device's answer carries it as `src=`.
+
+With `-DIOHOME_FRAME_LOG` each frame is also logged as raw bytes. Pairs three to five are the
+destination and pairs six to eight are the sender: in `4B 20 30 E1 F2 C0 FF EE 03` the device is
+`30E1F2` and the controller talking to it is `C0FFEE`.
 
 ## Writing documentation
 

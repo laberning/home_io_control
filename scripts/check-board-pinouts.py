@@ -143,7 +143,7 @@ DISPLAY_STARTERS = {
 DISPLAY_SHARED = REPO_ROOT / "config" / "display-status.yaml"
 DISPLAY_BEGIN = "# --- display: begin ---"
 DISPLAY_END = "# --- display: end ---"
-DISPLAY_DOCS_ANCHOR = "docs/hardware.md#status-display"
+DISPLAY_DOCS_ANCHOR = "docs/status-display.md"
 EXAMPLES_DIR = REPO_ROOT / "config" / "examples"
 SECRETS_EXAMPLE = EXAMPLES_DIR / "secrets.yaml.example"
 # The board package blocks a starter repeats whole.

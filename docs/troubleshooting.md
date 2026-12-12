@@ -1,7 +1,8 @@
 # Troubleshooting
 <!-- doxygen-label: troubleshooting -->
 
-Indexed by what you see, not by which subsystem is responsible.
+Find what you see in the table, then follow that section from the top. Each section names the
+likely causes and what to do, in order.
 
 ## Start here
 
@@ -89,36 +90,25 @@ What to try, in order:
    [hubs you can take a key from](supported-devices.md#hubs-you-can-take-a-key-from), use
    [key extraction](key-extraction.md). It is the route that brings a whole claimed installation
    over at once. A 1W-only wall switch or remote does not qualify. To take one claimed device over
-   without involving the hub that holds it, write its entity by hand as above and pair it by
-   address instead: [Pairing a device by address](pairing.md#pairing-a-device-by-address).
+   without involving the hub that holds it, pair it by address instead:
+   [Pairing a device by address](pairing.md#pairing-a-device-by-address).
 5. **Only then, tune discovery.** [Radio tuning](configuration/tuning.md) covers the parameters,
-   and [A tuning plan](#a-tuning-plan) below is the order to change them in.
+   and [A tuning plan](#a-tuning-plan) is the order to change them in.
 
 ## A device is missing from the scan
 
 Scan Paired Devices lists some devices of an installation and not the one you expect.
 
-**Press the button again first.** One scan can miss a device's answer. A repeat press has no side
-effects.
+1. **Press the button again.** One scan can miss a device's answer, and a repeat press has no side
+   effects.
+2. **Write the entity by hand** if the device never turns up. All you need is its `io_device_id`:
+   [Finding a device's address](contributing.md#finding-a-devices-address) shows how to read it
+   from the log while the device's own hub or remote operates it.
+3. **Pick `io_device_type`** from [Named device types](device-types.md#named-device-types) to
+   match what the device is.
 
-**If the device never turns up, write its entity by hand.** All you need is its `io_device_id`.
-Turn on frame logging:
-
-```yaml
-esphome:
-  build_flags:
-    - -DIOHOME_FRAME_LOG
-
-logger:
-  level: DEBUG
-```
-
-Reflash, then operate the device from its existing hub or remote while watching the log. Each
-logged frame ends in its raw bytes: pairs three to five are the destination address and pairs six
-to eight are the sender, so in `4B 20 30 E1 F2 C0 FF EE 03` the device is `30E1F2` and the
-controller talking to it is `C0FFEE`. Your device is whichever address is not your own hub's. Then
-pick `io_device_type` from [Named device types](device-types.md#named-device-types) to match
-what the device actually is.
+A resting solar or battery Somfy motor may not answer a scan although its status reads work
+(issue #187).
 
 ## Pairing succeeds but nothing moves
 
@@ -179,24 +169,26 @@ With that, every command on a reporter's Heltec V4.3 went on air within about 50
 
 ## Commands are ignored mid-motion
 
-`open` and `close` work, but `stop` does nothing while the device is travelling.
+`open` and `close` work, but `stop` does nothing while a solar or battery device is travelling.
 
-A `low_power:` device that is travelling is awake: it answers only the short start preamble
-and ignores the long wake-up preamble that reaches it at rest. The hub leads with the short
-preamble while it believes the device is awake
+- **Press stop again** if the device keeps moving. A mid-travel `stop` does not land on every
+  attempt. This is how a VELUX SSL solar roller shutter stops mid-travel.
+- **Leave `low_power_wake_belief` on.** The boot log states it (`Low-power wake belief: on`). With
+  it off, every `stop` goes out with the wake-up preamble and none lands mid-travel.
+- **Use the device's own remote** when a `stop` must land at once. On the VELUX MSU solar awning
+  screen one owner reports that a mid-travel `stop` works (issue #95); see
+  [VELUX INTEGRA](devices/velux-integra.md).
+
+A `low_power:` device that is travelling is awake. It answers only the short start preamble and
+ignores the long wake-up preamble that reaches it at rest, so the hub leads with the short preamble
+while it believes the device is awake
 ([`low_power_wake_belief`](configuration/tuning.md#low_power_wake_belief),
 [ADR 0040](adr/0040-low-power-start-preamble-follows-the-wake-belief.md)).
 
-- Leave `low_power_wake_belief` on; the boot log states it (`Low-power wake belief: on`). With it
-  off, every `stop` goes out with the wake-up preamble and none lands mid-travel.
-- A mid-travel `stop` does not land on every attempt, so press stop again if the device keeps
-  moving. This is how a VELUX SSL solar roller shutter stops mid-travel.
-- On the VELUX MSU solar awning screen one owner reports that a mid-travel `stop` works (issue #95);
-  if it does not land, press stop again or use its own remote (see [VELUX INTEGRA](devices/velux-integra.md)).
-
 ## 1W commands do nothing
 
-With no reply frames, this ladder is the diagnostic. Work down it in order.
+A 1W device never replies, so the Last 1W Command sensor and the log are all there is to read.
+Find your case and work down it in order.
 
 **Nothing appears in "Last 1W Command" after a press.** The command never reached the transmitter.
 Check that the button you pressed belongs to the identity you think it does (`<identity_id>_<command>`),
@@ -208,12 +200,9 @@ durably reserved, because reusing one is unrecoverable. This is a storage failur
 
 **The sensor updates but the device does not move.** In order of likelihood:
 
-1. **The device does not know this controller.** A 1W device obeys only source addresses it has
-   been *taught* — see [Enrolling this hub as a controller](oneway-enrollment.md). This is established on real
-   hardware, not inferred: devices holding the exact key the hub signed with, addressed correctly,
-   did not react until the hub's own address was actually enrolled into them. **Enroll this
-   identity first**, following the two-sided gesture exactly (durations matter), before working
-   through the rest of this list.
+1. **The device does not know this controller.** A 1W device obeys only the controllers it has
+   been taught, even when the frame is signed with a key the device holds. Enroll this identity
+   first: [Enrolling the hub as a 1W remote](oneway-enrollment.md).
 2. **Key mismatch.** The identity's `system_key` differs from the one this address enrolled with
    — most often because `system_key` was changed after enrollment, or an identity meant to reuse an
    existing network's key (see
@@ -224,36 +213,42 @@ durably reserved, because reusing one is unrecoverable. This is a storage failur
    on a command addressed to the awning class. Compare against the class you see in overheard 1W
    traffic from the real remote. With `execute_broadcast: all` the command carries no class, so
    this step cannot be the cause; go to step 7.
-4. **Desynced counter.** The device remembers the highest sequence it accepted from you and rejects
-   anything at or below it. If your counter fell behind — a replaced board, a restored backup — every
-   command is silently dropped. **Remedy:** call the
-   [`oneway_set_sequence`](configuration/actions.md#oneway_set_sequence) action with a `sequence`
-   above the last number the device obeyed, then press the identity's button; no reflash is needed.
-   That number is in the sensor, or, after a board replacement, in the sensor's history in Home
-   Assistant. The action refuses a number that is not above the current one unless you pass
-   `allow_lower: "true"`; do that only to undo a step that went too far, because a device that is
-   in step ignores a lower number until the counter passes its old one again.
-   `initial_sequence:` is the YAML form of the same step and needs a reflash; at boot a value at or
-   below the counter the hub already holds, or 32768 or more above it, changes nothing. A bench run on a
-   Somfy Izymo showed that it obeys any higher number, compared as a
-   plain number (jumps up to 32000 tested), so a large forward step is fine there; other receivers
-   are not measured, so prefer small steps. The same run showed that the Izymo ignores every step
-   across the 16-bit wrap (65535 to 0), so an identity whose counter wraps is lost to that device:
-   give it a new address (a new `node_id:`, or a new `id:` when the address is derived) and enroll
-   it again ([ADR 0120](adr/0120-a-one-way-counter-that-wraps-is-lost-to-a-somfy-receiver.md)); the
-   action cannot bring a wrapped identity back.
-   Pressing Enroll again for the same identity is not a remedy: a bench run on a Somfy Izymo showed
-   that it takes an already-enrolled identity off
-   ([details](oneway-enrollment.md)).
+4. **Desynced counter.** The device remembers the highest sequence it accepted from this identity
+   and drops anything at or below it. A replaced board or a restored backup leaves the counter
+   behind.
+   - **Fix:** call the [`oneway_set_sequence`](configuration/actions.md#oneway_set_sequence) action
+     with a `sequence` above the last number the device obeyed, then press the identity's button.
+     No reflash is needed. The number is in the Last 1W Command sensor, or in the sensor's history
+     in Home Assistant after a board replacement.
+   - **Prefer small steps.** A Somfy Izymo obeyed any higher number in a bench run (jumps up to
+     32000 tested); other receivers are not measured.
+   - **Going back:** the action refuses a number that is not above the current one unless you pass
+     `allow_lower: "true"`. Use that only to undo a step that went too far.
+   - **In YAML:** `initial_sequence:` does the same and needs a reflash. At boot a value at or below
+     the counter the hub holds, or 32768 or more above it, changes nothing.
+   - **A counter that wrapped (65535 to 0) is lost to a Somfy Izymo.** Give the identity a new
+     address (a new `node_id:`, or a new `id:` when the address is derived) and enroll it again
+     ([ADR 0120](adr/0120-a-one-way-counter-that-wraps-is-lost-to-a-somfy-receiver.md)).
+   - **Pressing Enroll again is not a fix.** On a Somfy Izymo it removes an identity the device
+     already knows: see [Before you press anything](oneway-enrollment.md#before-you-press-anything).
 5. **Wrong burst shape.** A solar or battery receiver sleeps between listening windows and needs
-   the long wake-up copy: set `low_power: true`. A sign that points to it (issue #279): stop and a change of direction work on the first
-   press, because a moving receiver is awake, while a start from rest takes several presses. Unset `low_power:` sends four short copies for every manufacturer
-   ([ADR 0122](adr/0122-an-unset-one-way-low-power-sends-four-short-copies.md)), which a mains-powered receiver obeys and a sleeping one misses. If a battery or solar device stopped obeying after an update and its identity leaves `low_power:` unset, set `low_power: true`: before this default an unset key gave every manufacturer but VELUX the wake-up copy. An awake VELUX receiver ignores a frame that
-   arrives behind the long wake-up, so a mains-powered one keeps `low_power:` unset or `false`. The TX line in the log lists the preamble of each copy in milliseconds, for
-   example `preamble 510/10/10/10 ms` for the wake-up on the first copy only, and the boot log names
-   the shape the identity uses. The wake-up length of a `low_power: true` identity is
-   [`low_power_wake_ms`](configuration/tuning.md#low_power_wake_ms): a Somfy receiver ignored most commands with a wake-up of 520 ms or longer in a bench run ([ADR 0118](adr/0118-the-wake-up-preamble-defaults-to-510-ms.md)), so do not raise it for one (the boot log warns), and `600` is advice for a resting VELUX device only. How long a burst takes
-   per shape is in [Sending 1W commands](configuration/oneway-transmit.md#what-one-command-puts-on-the-air).
+   the long wake-up copy.
+   - **A solar or battery device:** set `low_power: true`. A sign that points to it (issue #279):
+     stop and a change of direction work on the first press, because a moving receiver is awake,
+     while a start from rest takes several presses.
+   - **A mains-powered device:** leave `low_power:` unset or `false`. An unset key sends four short
+     copies ([ADR 0122](adr/0122-an-unset-one-way-low-power-sends-four-short-copies.md)), and an
+     awake VELUX receiver ignores a frame that arrives behind the long wake-up.
+   - **Check what was sent.** The TX line in the log lists the preamble of each copy in
+     milliseconds, for example `preamble 510/10/10/10 ms` for the wake-up on the first copy only,
+     and the boot log names the shape the identity uses.
+   - **Do not raise [`low_power_wake_ms`](configuration/tuning.md#low_power_wake_ms) for a Somfy
+     receiver.** One ignored most commands with a wake-up of 520 ms or longer in a bench run
+     ([ADR 0118](adr/0118-the-wake-up-preamble-defaults-to-510-ms.md)); `600` is advice for a
+     resting VELUX device only.
+
+   How long a burst takes per shape is in
+   [What one command puts on the air](configuration/oneway-transmit.md#what-one-command-puts-on-the-air).
 6. **Wrong manufacturer profile.** `manufacturer:` selects the priority byte of every open, close
    and stop frame: `0x43` for Somfy, `0x61` for VELUX. Press your real remote with DEBUG logging
    on: its `rx 1W remote ... EXECUTE(0x00)` line ends in `priority=user_high` for `0x43` and
@@ -382,18 +377,22 @@ you connected to the log after the boot.
 - **`Invalid node_id or system_key configuration`**: `node_id` must be 6 hex digits and `system_key`
   32. Fix the two keys in your `home_io_control:` block.
 - **A `Radio setup failed:` line** names the cause. Use the table below.
-- **A `Radio failed after setup:` line** means the radio started, then stopped responding
-  (typically a BUSY timeout). A short Wi-Fi stall or roam scan does not cause this, because the
-  radio wait is judged on a fresh reading once the stall is over. A line like this therefore points
-  at the chip, its wiring or its power. The component is not marked failed in that case, but
-  nothing the radio does works any more. When it happens the log also shows a one-time
-  `Radio stopped responding: <reason>; reboot the board` error, and the component sets ESPHome's
-  warning status, which makes a configured `status_led` blink. Every device's
-  Active Issue sensor shows `RADIO_STOPPED_RESPONDING` until the board is rebooted. Use the same
-  table, and reset the board. On a Bridle bridge the same line can say that the bridge needs a firmware
-  update (it runs its update loader without firmware, or its firmware speaks a protocol this hub does not
-  accept): the line then names the fix, and [Updating the bridge firmware](bridge-firmware-update.md)
-  describes it. No reboot is needed.
+- **A `Radio failed after setup:` line** means the radio started and then stopped responding,
+  typically with a BUSY timeout. Use the table below, and reboot the board: nothing the radio does
+  works until then.
+
+When the radio stops after setup, the hub also shows it in other places:
+
+- The log shows a one-time `Radio stopped responding: <reason>; reboot the board` error.
+- The component sets ESPHome's warning status, so a configured `status_led` blinks.
+- Every device's Active Issue sensor shows `RADIO_STOPPED_RESPONDING` until the reboot.
+
+A short Wi-Fi stall or roam scan does not cause this line, so it points at the chip, its wiring or
+its power.
+
+On a Bridle bridge the same line can say that the bridge needs a firmware update. The line then
+names the fix, [Updating the bridge firmware](bridge-firmware-update.md) describes it, and no
+reboot is needed.
 
 | Reason in the log | What to check |
 |---|---|

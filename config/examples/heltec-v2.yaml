@@ -69,7 +69,7 @@ home_io_control:
 # Status display of the Heltec WiFi LoRa 32 V2: "Home IO Control", the Wi-Fi network, the IP address and the API/MQTT state.
 # It goes dark five minutes after the last change and lights again on the next one. On a board without a display, delete
 # everything from here to `# --- display: end ---`. Showing a device's state and changing the time:
-# https://github.com/laberning/home_io_control/blob/main/docs/hardware.md#status-display
+# https://github.com/laberning/home_io_control/blob/main/docs/status-display.md
 i2c:
   sda: 4
   scl:

@@ -27,10 +27,9 @@ Yes. ESPHome's own `mqtt:` block publishes every entity of the hub to your broke
 from it, so a system such as FHEM, openHAB or ioBroker can use the hub, and `api:` is optional. The
 [hub actions](configuration/actions.md) and the remote-press events are available through ESPHome
 automations, and [Using the hub over MQTT](mqtt.md) has an example that connects them to MQTT topics.
-The test builds compile MQTT configurations with and without `api:`, and one reporter drives a VELUX
-roof window from FHEM over MQTT ([issue #272](https://github.com/laberning/home_io_control/issues/272));
-openHAB and ioBroker are not tried yet. The water heater entity is the one entity that is not on the
-broker: [Adding MQTT](mqtt.md#adding-mqtt) says what that means.
+One reporter drives a VELUX roof window from FHEM this way; [What is tested](mqtt.md#what-is-tested)
+has the details. The water heater entity is the one entity that is not on the broker:
+[Adding MQTT](mqtt.md#adding-mqtt) says what that means.
 
 ## Do I download or clone the repository?
 
@@ -69,9 +68,18 @@ downloaded copy. A fix to the component arrives with a rebuild;
 
 ## Which board should I buy?
 
-For devices on 868 MHz, which is everything sold in Europe: a Heltec WiFi LoRa 32 (V3). It is cheap, easy to find, has an OLED for status, and is the board
-these configs are exercised on most. [Hardware for 868 MHz](hardware.md) covers the alternatives. For VELUX products sold outside
-Europe, see [Hardware for 2.4 GHz](hardware-2-4-ghz.md) instead.
+For devices on 868 MHz, which is everything sold in Europe: a Heltec WiFi LoRa 32 V3. The
+[recommended board](hardware.md#recommended-board) section says why and names the alternatives.
+Boards with a CC1101 or an SX1268 radio do not work. For VELUX products sold outside Europe, see
+[Hardware for 2.4 GHz](hardware-2-4-ghz.md).
+
+## Can I move the hub to another board?
+
+Yes. Flash the new board with the same `node_id` and `system_key`, and the devices need no new
+pairing: a device trusts the key, not the board (issue #270). Do not run both boards at the same
+time with the same `node_id`. One-way identities are the exception: their counters live on the old
+board, so read
+[What is stored on the device](configuration/oneway-transmit.md#what-is-stored-on-the-device) first.
 
 ## Discover & Pair finds nothing. What now?
 
@@ -94,9 +102,9 @@ open; the real position follows with the first answered status read or the first
 
 ## Can it control a device that only works with a remote?
 
-Yes, one-way. The hub can transmit 1W commands, but it has to be enrolled into the device first,
-and 1W has no reply frames so nothing is confirmed. See
-[Sending 1W commands](configuration/oneway-transmit.md).
+Yes, one-way (1W). The hub sends the commands a remote sends, after you enroll it into the device,
+and nothing is confirmed because a 1W device never replies. See
+[Enrolling the hub as a 1W remote](oneway-enrollment.md).
 
 ## My wall remote moves the device but the entity does not follow.
 
