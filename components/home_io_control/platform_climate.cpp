@@ -12,6 +12,7 @@
 #include "esphome/core/log.h"
 
 #include <algorithm>
+#include <iterator>
 #include <cinttypes>
 #include <cmath>
 #include <string>
@@ -370,6 +371,89 @@ void IOHomeClimate::dump_config() {
       break;
   }
   ESP_LOGCONFIG(TAG, "  Status: %s", status);
+}
+
+// === IOHomeBoilerClimate ===
+
+namespace {
+
+/// @brief A boiler's heating mode and the card mode it shows as. The first entry of a card mode is the one it writes.
+struct BoilerModeCard {
+  BoilerHeatingMode mode;
+  HeatingHvacMode hvac;
+};
+constexpr BoilerModeCard BOILER_MODE_CARDS[] = {
+    {BoilerHeatingMode::STOP, HeatingHvacMode::OFF},
+    {BoilerHeatingMode::COMFORT, HeatingHvacMode::HEAT},
+    {BoilerHeatingMode::ECO, HeatingHvacMode::HEAT},
+    {BoilerHeatingMode::INTERNAL_SCHEDULING, HeatingHvacMode::AUTO},
+};
+
+}  // namespace
+
+void IOHomeBoilerClimate::setup() {
+  this->register_companion_binding_([this](const IoDevice &dev) { this->on_device_update_(dev); });
+  // Home Assistant shows what was asked until the entity publishes; the boiler's answer follows with the read-backs.
+  this->writes_.follow(this->heating_port_, [this](const HeaterWriteReport &report) {
+    if (report.kind == HeaterWriteReportKind::DONE)
+      this->publish_state();
+  });
+}
+
+climate::ClimateTraits IOHomeBoilerClimate::traits() {
+  climate::ClimateTraits traits;
+  traits.add_feature_flags(climate::CLIMATE_SUPPORTS_CURRENT_TEMPERATURE);
+  for (const HeatingHvacMode mode : {HeatingHvacMode::OFF, HeatingHvacMode::HEAT, HeatingHvacMode::AUTO})
+    traits.add_supported_mode(to_climate_mode(mode));
+  traits.set_visual_min_temperature(BOILER_HEATING_TARGET_MIN_C);
+  traits.set_visual_max_temperature(BOILER_HEATING_TARGET_MAX_C);
+  traits.set_visual_target_temperature_step(CLIMATE_TARGET_TEMP_STEP_C);
+  return traits;
+}
+
+void IOHomeBoilerClimate::control(const climate::ClimateCall &call) {
+  if (this->heating_port_ == nullptr)
+    return;
+  HeaterWriteRequest request{this->device_id_, {}};
+  HeatingHvacMode hvac{};
+  if (call.get_mode().has_value() && to_hvac_mode(*call.get_mode(), hvac)) {
+    const auto *entry = std::ranges::find(BOILER_MODE_CARDS, hvac, &BoilerModeCard::hvac);
+    request.steps.push_back({.target = DeviceReading::BOILER_HEATING_MODE, .value = static_cast<float>(entry->mode)});
+  }
+  if (call.get_target_temperature().has_value()) {
+    request.steps.push_back({.target = DeviceReading::BOILER_OVERRIDE_TARGET, .value = *call.get_target_temperature()});
+    request.steps.push_back({.target = DeviceReading::BOILER_OVERRIDE, .value = 1.0F});
+  }
+  if (!request.steps.empty())
+    this->writes_.queue(*this->heating_port_, request);
+}
+
+void IOHomeBoilerClimate::on_device_update_(const IoDevice &dev) {
+  bool changed = false;
+  const int mode = reading_wire(dev, DeviceReading::BOILER_HEATING_MODE);
+  const auto *entry = std::ranges::find_if(
+      BOILER_MODE_CARDS, [mode](const BoilerModeCard &e) { return static_cast<int>(e.mode) == mode; });
+  if (entry != std::end(BOILER_MODE_CARDS) && to_climate_mode(entry->hvac) != this->mode) {
+    this->mode = to_climate_mode(entry->hvac);
+    changed = true;
+  }
+  const float current = reading_value(dev, DeviceReading::ATLANTIC_ZONE_TEMPERATURE).value_or(NAN);
+  if (detail::reading_changed(this->current_temperature, current)) {
+    this->current_temperature = current;
+    changed = true;
+  }
+  const float target = reading_value(dev, DeviceReading::ATLANTIC_HEATING_TARGET).value_or(NAN);
+  if (detail::reading_changed(this->target_temperature, target)) {
+    this->target_temperature = target;
+    changed = true;
+  }
+  if (changed)
+    this->publish_state();
+}
+
+void IOHomeBoilerClimate::dump_config() {
+  LOG_CLIMATE("", "IO-Homecontrol Boiler Climate", this);
+  ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
 }
 
 }  // namespace home_io_control
