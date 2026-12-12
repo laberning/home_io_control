@@ -1,16 +1,29 @@
 # Sending 1W commands
 <!-- doxygen-label: cfg_oneway -->
 
-The hub can act as a **1W controller** — the kind of thing a wall remote is — and drive devices by
-transmitting. This is off unless you configure it, and it signs with a key you already hold: the
-same authorisation as any 2W command this component sends.
+The hub can act as a 1W remote and drive devices that only listen: you declare a controller
+identity, enroll it with the device, and get buttons, and optionally a cover or a light, that send
+as that identity. It is off unless you configure it, and it signs with a key you already hold.
 
-> [!WARNING]
-> A device only obeys a controller it has been taught. Real-hardware testing established that 1W
-> actuators keep a **table of registered controllers**. A frame that is correctly built, correctly
-> addressed and signed with a key the device accepts is still ignored if this hub's source address
-> is not in that table. Enrollment (below) is what registers it: do that first, for every identity,
-> before expecting any command to move a device.
+**A device only obeys a controller it has been taught.** A 1W device keeps a table of the
+controllers registered with it. A frame that is correctly built, correctly addressed and signed
+with a key the device accepts is still ignored when this hub's source address is not in that
+table. Enroll every identity first:
+[Enrolling the hub as a 1W remote](../oneway-enrollment.md).
+
+**Status:** confirmed on Somfy and VELUX devices; the keys marked experimental in the table below
+have not run on hardware.
+
+```yaml
+home_io_control:
+  # ... radio pins, node_id, system_key ...
+  oneway_controllers:
+    - id: velux_windows
+      io_device_type: window_opener
+      commands: [open, close, stop]
+```
+
+This is the smallest entry: it generates an Open, a Close and a Stop button.
 
 ## What 1W is, and what it is not
 
@@ -33,18 +46,7 @@ is the *controller* doing the transmitting. That triple — source address, netw
 — is a **controller identity**, and it takes the place node addressing has for 2W
 ([ADR 0027](../adr/0027-controller-identities-replace-node-addressing-for-1w.md)).
 
-**Minimal example** — the fewest fields that generate a working set of buttons:
-
-```yaml
-home_io_control:
-  # ... radio pins, node_id, system_key ...
-  oneway_controllers:
-    - id: velux_windows
-      io_device_type: window_opener
-      commands: [open, close, stop]
-```
-
-**Full example** — every optional key at once, so you can see the whole shape in one place:
+The example below sets every optional key at once, so you can see the whole shape in one place:
 
 ```yaml
 home_io_control:

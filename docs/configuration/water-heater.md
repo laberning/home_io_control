@@ -1,32 +1,15 @@
 # Water heaters
 <!-- doxygen-label: cfg_water_heater -->
 
-> [!NOTE]
-> The water heater platform is confirmed on heat-pump water heaters, an
-> [Atlantic Calypso Connecté](../devices/atlantic-calypso.md) and an
-> [Atlantic Explorer V4](../devices/atlantic-explorer-v4.md): readings, target, mode, boost and away.
-> An electric storage water heater, the [Sauter Guelma connecté](../devices/sauter-guelma.md), is confirmed too and is
-> declared with `io_model: electric_water_heater`; its modes, target and sensors are in the section on electric storage
-> water heaters below.
-> The Calypso takes only its own fixed targets; see
-> [Choosing a target](../devices/atlantic-calypso.md#choosing-a-calypso-target).
+A domestic hot water heater appears as a Home Assistant water heater: the water temperature, the
+target temperature and the operating mode, with away for its holiday mode. Optional companions show
+the energy used and what is heating, and a switch starts and ends a boost.
 
-The `water_heater:` entity drives a domestic hot water heater (node type 51, `domestic_hot_water`). It
-shows the water temperature, the target temperature and the operating mode. Optional companions
-show the energy used and what is heating, and an optional switch starts and ends a boost. The card's
-away mode starts and ends the heater's holiday mode. Which heater mode each of the card's modes stands
-for is on [Heat-pump water heaters](../heating.md#heat-pump-water-heaters). The design is recorded in
-[ADR 0068](../adr/0068-a-domestic-hot-water-device-is-a-water-heater.md); boost and away follow
-[ADR 0081](../adr/0081-a-water-heaters-boost-and-away-travel-in-the-operating-mode-word.md).
-
-ESPHome has no MQTT part for the `water_heater:` entity, so the entity itself is not on an MQTT
-broker. Its companion sensors and switches are, like every other entity; see
-[Using the hub over MQTT](../mqtt.md#adding-mqtt).
-
-The keys every entity platform shares (`name`, `io_device_id`, `io_subtype`, `low_power`,
-`system_key`, `linked_remotes`, `home_io_control_id`) are documented in
-[the configuration reference](index.md), along with the companion diagnostic sensors every entity
-gets.
+**Status:** confirmed on heat-pump water heaters, an
+[Atlantic Calypso Connecté](../devices/atlantic-calypso.md) and an
+[Atlantic Explorer V4](../devices/atlantic-explorer-v4.md), and on an electric storage water heater,
+the [Sauter Guelma connecté](../devices/sauter-guelma.md). An
+[Atlantic Calypso Split V2](../devices/atlantic-calypso-split.md) is partly experimental.
 
 ```yaml
 water_heater:
@@ -34,17 +17,6 @@ water_heater:
     name: "Hot water"
     io_device_id: "F9CF0F"
     io_device_type: domestic_hot_water
-    status_poll_interval: 5min  # optional; default 5 min, at least 60 s
-    energy:
-      name: "Hot water energy"
-    heat_pump_running:
-      name: "Hot water heat pump"
-    electric_backup_running:
-      name: "Hot water electric backup"
-    heating_source:             # a text sensor
-      name: "Hot water heating source"
-    boost:                      # a switch
-      name: "Hot water boost"
 ```
 
 ## Configuration variables:
@@ -60,10 +32,10 @@ water_heater:
   boost runs, where a Calypso reports 1) and reads away from its target, which drops to `0000` while
   away. Without it the card shows 46 °C while the display shows 51 °C, the switch shows a boost while
   none runs, and away never shows. `electric_water_heater` for an electric storage water heater such as
-  the [Sauter Guelma connecté](../devices/sauter-guelma.md), with `io_subtype: 0`, described in the section
-  on electric storage water heaters below. `calypso_split` for an
+  the [Sauter Guelma connecté](../devices/sauter-guelma.md), with `io_subtype: 0`, described in
+  [Electric storage water heaters](#electric-storage-water-heaters). `calypso_split` for an
   [Atlantic Calypso Split V2](../devices/atlantic-calypso-split.md), with `io_subtype: 0`: the card offers the
-  heater's three targets, 50, 52 and 55 °C, and the extra sensors below are available.
+  heater's three targets, 50, 52 and 55 °C, and its extra sensors are available.
 - `energy` (Optional): A sensor of the energy the heater has used since it was installed, in kWh,
   with `device_class: energy` and `state_class: total_increasing`, so it fits the energy dashboard.
   Takes every [sensor](https://esphome.io/components/sensor/) option.
@@ -92,6 +64,32 @@ water_heater:
   reboot does not end a running boost; `restore_mode` has no effect. Turning it off ends away mode
   too. Takes the other [switch](https://esphome.io/components/switch/) options.
 
+The keys every entity shares, such as `name`, `io_device_id`, `io_subtype` and `low_power`, are in
+[Options every entity shares](index.md#options-every-entity-shares).
+
+## Supported device types
+
+Node type 51, `domestic_hot_water`. Products that report the same type and subtype are told apart
+with `io_model:`:
+
+| Product | `io_model:` |
+|---|---|
+| [Atlantic Calypso Connecté](../devices/atlantic-calypso.md) | none |
+| [Atlantic Explorer V4](../devices/atlantic-explorer-v4.md) | `explorer_v4` |
+| [Atlantic Calypso Split V2](../devices/atlantic-calypso-split.md) | `calypso_split` |
+| [Sauter Guelma connecté](../devices/sauter-guelma.md), an electric storage water heater | `electric_water_heater` |
+
+## Entities this creates
+
+- The water heater entity.
+- One entity for each optional key you add: `energy`, `heating`, `heat_pump_running`,
+  `electric_backup_running`, `heating_source`, `boost`, and the model-specific sensors.
+- The [companion diagnostic entities](../diagnostic-entities.md) every device gets.
+
+ESPHome has no MQTT part for the `water_heater:` entity, so the entity itself is not on an MQTT
+broker. Its companion sensors and switches are, like every other entity; see
+[Using the hub over MQTT](../mqtt.md#adding-mqtt).
+
 ## What the card shows
 
 | Field | Source |
@@ -114,6 +112,10 @@ water_heater:
   hub polls the heater again 45 seconds later, so what is heating follows the change. Until the first
   read succeeds the card shows the last value the heater accepted.
 - When a poll fails the hub retries with a growing delay and keeps polling at the regular interval.
+
+Which heater mode each of the card's modes stands for is on
+[Heat-pump water heaters](../heating.md#heat-pump-water-heaters). The Calypso takes only its own
+fixed targets; see [Choosing a target](../devices/atlantic-calypso.md#choosing-a-calypso-target).
 
 ## Boost and away
 
@@ -164,6 +166,27 @@ status reply is never read. `io_model: electric_water_heater` declares one; it i
   - `showers_available`: the showers of hot water the heater holds now (the steady showers of its display).
   - `showers_target`: the showers it heats for; 0 in absence.
 
+## Full example
+
+```yaml
+water_heater:
+  - platform: home_io_control
+    name: "Hot water"
+    io_device_id: "F9CF0F"
+    io_device_type: domestic_hot_water
+    status_poll_interval: 5min  # optional; default 5 min, at least 60 s
+    energy:
+      name: "Hot water energy"
+    heat_pump_running:
+      name: "Hot water heat pump"
+    electric_backup_running:
+      name: "Hot water electric backup"
+    heating_source:             # a text sensor
+      name: "Hot water heating source"
+    boost:                      # a switch
+      name: "Hot water boost"
+```
+
 ## See also
 
 - [Atlantic Calypso Connecté](../devices/atlantic-calypso.md)
@@ -171,3 +194,6 @@ status reply is never read. `io_model: electric_water_heater` declares one; it i
 - [Atlantic Explorer V4](../devices/atlantic-explorer-v4.md)
 - [Sauter Guelma connecté](../devices/sauter-guelma.md)
 - [Supported devices](../supported-devices.md)
+- [ADR 0068](../adr/0068-a-domestic-hot-water-device-is-a-water-heater.md) and
+  [ADR 0081](../adr/0081-a-water-heaters-boost-and-away-travel-in-the-operating-mode-word.md): the
+  design of the entity and of boost and away

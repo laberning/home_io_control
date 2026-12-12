@@ -1,15 +1,24 @@
 # Linked remotes and sender events
 <!-- doxygen-label: cfg_remotes -->
 
-Two ways to make the hub react to a physical 1W remote or sensor: **linked remotes** keep an
-entity's state fresh when someone presses a wall switch, and **sender events** turn a press into a
-trigger for your automations. Both are receive-only — see [Sending 1W commands](oneway-transmit.md) for
-the transmit side. The hub's own one-way identities do not use `linked_remotes`: a device follows them
-through [`drives:`](oneway-transmit.md#following-a-device-the-identity-drives).
+The hub hears the one-way (1W) remotes and sensors of your installation. **Linked remotes** keep
+an entity's state fresh when someone presses a wall switch, and **sender events** turn a press
+into a trigger for your automations. Both only listen; [Sending 1W commands](oneway-transmit.md) is
+the transmit side.
+
+| You want | Key | Where |
+|---|---|---|
+| The cover in Home Assistant to follow a press on its remote | `linked_remotes:` on the entity | [Linked remotes](#linked-remotes) |
+| An automation to run when a button is pressed or a sensor fires | `exposed_senders:` on the hub | [Sender events](#sender-events-remote-buttons-and-sensors) |
+
+The hub's own one-way identities do not use `linked_remotes`: a device follows them through
+[`drives:`](oneway-transmit.md#following-a-device-the-identity-drives).
 
 ## Linked remotes
 
-Physical IO-Homecontrol remotes (wall switches, handheld remotes, wind sensors) use the 1W (one-way) protocol to send commands. Unlike 2W devices that address a specific device ID, 1W remotes broadcast to a type-class address (e.g., "all awning devices"). This means the controller cannot automatically detect which of your devices a particular remote controls — you need to configure the link explicitly.
+Wall switches, handheld remotes and wind sensors send 1W commands. A 1W remote does not address one
+device: it broadcasts to a class of devices, such as all awnings. The hub therefore cannot tell
+which of your devices a remote controls, so you name the link in the YAML.
 
 ### Why link a remote?
 
@@ -137,7 +146,7 @@ hub's polls that followed a press (a device that does not answer is read once mo
 
 ## Sender events (remote buttons and sensors)
 
-Every decoded 1W transmission is DEBUG-logged (see "Linked remotes" above), regardless of configuration. Additionally, senders on the `exposed_senders` allowlist fire an `esphome.home_io_control_sender_event` event to Home Assistant and run [`on_sender_event:`](#reacting-to-a-press-in-the-devices-own-automations) on the device, so you can trigger automations directly from a physical remote press — including a remote that doesn't control any device you own an entity for (e.g. a spare remote you want to repurpose as a trigger).
+Every decoded 1W transmission is logged at DEBUG, whatever the configuration. Additionally, senders on the `exposed_senders` allowlist fire an `esphome.home_io_control_sender_event` event to Home Assistant and run [`on_sender_event:`](#reacting-to-a-press-in-the-devices-own-automations) on the device, so you can trigger automations directly from a physical remote press — including a remote that doesn't control any device you own an entity for (e.g. a spare remote you want to repurpose as a trigger).
 
 "Sender" is deliberately not "remote": handheld/wall remotes and wind/rain sensors use the exact same 1W broadcast mechanism and the same node-ID addressing — a wind sensor is another device that broadcasts a command (e.g. "close due to wind") with `originator=wind_sensor` instead of `originator=user_remote`. From the radio's perspective they're indistinguishable except for that one payload byte, so `exposed_senders` (like `linked_remotes`) works identically for either: a wind or rain sensor's node ID can go in this list the same way a handheld remote's can.
 

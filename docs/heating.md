@@ -307,7 +307,7 @@ The towel dryer's rule is confirmed (issue #202). The radiator's rule follows th
 Thermor EMOTION 3 H (issue #228) and is experimental until it runs on one, and on other radiators.
 
 - **To end an override early**, call the
-  [`heating_control` action](configuration/climate.md#the-heating_control-action) with
+  [`heating_control` action](configuration/actions.md#heating_control) with
   `set_derogated_setpoint` and `0`. An override also ends by itself, as the heater decides.
   Selecting `auto` again cannot end it: Home Assistant sends no call when you select the mode the
   card already shows.
