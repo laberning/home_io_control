@@ -1,35 +1,9 @@
 # Diagnostic probes
 <!-- doxygen-label: diagnostic_probes -->
 
-Sending opcodes this project has not fully decoded yet, to learn what a device answers. This is a
-deliberately gated feature. Every probe but three is read-only reconnaissance; the exceptions,
-`subscribe_event` and `unsubscribe_event`, which change the device, and `execute_priority`, which sends a STOP, are
-marked as such below. `priority_level` is meant as a read; the two devices captured with no lock active answered it with `ERROR_RESP FE 05`, and two motors locked by their A/M switch answered the level they refuse commands at with a `0x1A` reply and kept working as before. A cover with `automation_lock: true` sends the same request at level 7 by itself, once after boot and then hourly while its Automation Locked sensor is on, and reads the answer (experimental until a reporter's hardware confirms it, see [Automation lock](configuration/cover.md#automation-lock)); the probe never changes a sensor.
-`read_object` reads a device object in several frames and is described in [Reading a device object](#reading-a-device-object). `register_00` and `register_01` read one register and are described in [Reading registers](#reading-registers).
-
-
-> [!WARNING]
-> **Sends opcodes this project has not decoded — use with caution.** A probe's reply format is,
-> by definition, not yet understood. Sending one to a real device is normally low-risk (most of
-> these are read-shaped requests real hubs send routinely), but it is not risk-free: an unknown
-> command could have effects on the target device that this project cannot predict. Probes only
-> ever reach devices already paired to this hub (see below).
-> Prefer the field-observed starting values given below over inventing your own, and prefer
-> testing on a light/switch over a motor when you do widen — see "Widen carefully" below.
-
-> [!WARNING]
-> **`subscribe_event` writes a subscription into the device, and no confirmed way to remove it is
-> known.** `unsubscribe_event` is an untested attempt at one. A battery-powered device may spend
-> battery on the reports it then sends. Use it on one device and one event at a time, start with
-> `index` 1, and read the table rows below before you run it.
-
-`home_io_control.diagnostic_probes: true` enables two hub actions, `probe_device` and
-`probe_sweep`, for sending a handful of opcodes this project has observed on the wire but never
-fully decoded, and for reading back the raw, uninterpreted reply. This is protocol-research
-tooling for closing exactly that kind of open question on hardware you own — see
-[ADR 0024](adr/0024-diagnostic-probes-gated-and-isolated-from-the-status-decoder.md) for how it is
-gated and isolated from the rest of this component, and
-[ADR 0060](adr/0060-a-state-changing-diagnostic-probe.md) for the one probe that changes a device.
+Diagnostic probes send a device a request this project has not fully decoded and show you the raw
+reply. Use them when a maintainer asks for a probe in an issue, or to explore a device you own.
+They are off until you enable them:
 
 ```yaml
 home_io_control:
@@ -38,14 +12,41 @@ home_io_control:
   diagnostic_probes: true
 ```
 
-**It only ever targets a device already paired to this hub.** `probe_device`/`probe_sweep`
-resolve their target the same way every other management action does — there is no path from this
-instrumentation to a device this hub has not already paired with and does not already hold a key
-for. Every probe additionally refuses while the target device's last known state is "moving" —
-an unknown frame is never sent into a device state machine that is already mid-transaction. This
-is the device's last reported movement state, not a check on anything in flight: it never applies
-to a light/switch, and it can be stale if the device was last moved from a physical remote the hub
-never saw.
+That adds two hub actions, `probe_device` and `probe_sweep`.
+
+## Before you send a probe
+
+**A probe's effect on a device is not fully known.** Most probes are read-shaped requests that
+vendor hubs send routinely, so sending one is normally low-risk, but it is not risk-free. Prefer
+the starting values this page gives over your own, and test on a light or switch before a motor
+when you widen a range: see [Widen carefully](#widen-carefully).
+
+> [!WARNING]
+> **`subscribe_event` writes a subscription into the device, and no confirmed way to remove it is
+> known.** `unsubscribe_event` is an untested attempt at one. A battery-powered device may spend
+> battery on the reports it then sends. Use it on one device and one event at a time, start with
+> `index` 1, and read the table rows below before you run it.
+
+- **Three probes are not reads.** `subscribe_event` and `unsubscribe_event` change the device, and
+  `execute_priority` sends a STOP. The tables below mark them.
+- **`priority_level` is meant as a read.** The two devices captured with no lock active answered it
+  with `ERROR_RESP FE 05`. Two motors locked by their A/M switch answered the level they refuse
+  commands at with a `0x1A` reply and kept working as before. A cover with `automation_lock: true`
+  sends the same request at level 7 by itself, once after boot and then hourly while its
+  Automation Locked sensor is on (experimental, see
+  [Automation lock](configuration/cover.md#automation-lock)); the probe never changes a sensor.
+- **A probe reaches only a device that is paired to this hub.** The actions find their target the
+  way every other hub action does, so a device the hub holds no key for cannot be probed.
+- **A probe is refused while the device's last known state is "moving".** That is the last
+  movement state the device reported. It never applies to a light or switch, and it can be stale
+  when the device was last moved from a remote the hub did not hear.
+- **`read_object`** reads a device object in several frames:
+  [Reading a device object](#reading-a-device-object). **`register_00` and `register_01`** read
+  one register: [Reading registers](#reading-registers).
+
+How the feature is gated and kept apart from the rest of the component is in
+[ADR 0024](adr/0024-diagnostic-probes-gated-and-isolated-from-the-status-decoder.md);
+[ADR 0060](adr/0060-a-state-changing-diagnostic-probe.md) covers the probe that changes a device.
 
 ## Calling the actions
 

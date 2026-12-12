@@ -64,7 +64,7 @@ Each KeyGo io button transmits with its own sender address, so a four-button rem
   After a partial move the drive keeps reporting "moving" for about half a minute.
 - **Keep `response_preamble_ms` at its default (3.5) or lower on the MOTO 1000 io.** The drive
   ignores a command whose authentication answer arrives late, as it did behind 6.7 ms; see
-  [A tuning plan](../troubleshooting.md#a-tuning-plan). The reporter's confirmed runs used 1.7 ms
+  [Tuning a device that does not pair](../configuration/tuning.md#tuning-a-device-that-does-not-pair). The reporter's confirmed runs used 1.7 ms
   (8 bytes on the SX1262). 3.5 ms is not yet tested on this drive, so if commands stop working, set
   [`response_preamble_ms`](../configuration/tuning.md#response_preamble_ms) to `1.7`.
 

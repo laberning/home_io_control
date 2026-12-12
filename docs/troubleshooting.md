@@ -20,7 +20,7 @@ likely causes and what to do, in order.
 | A 2.4 GHz hub says `the co-processor never answered`, `the co-processor speaks Bridle`, `link_in_use` or `messages arrive faster`, or the log names a Wi-Fi channel close to an io channel | [The co-processor does not start or does not answer](#the-co-processor-does-not-start-or-does-not-answer) |
 | The first build of a new config stops with an error about Git, a secret, a file it cannot read or an option | [The first build fails](#the-first-build-fails) |
 | The hub resets, or works differently on another USB port or cable | [Random resets or an unreliable link on USB power](#random-resets-or-an-unreliable-link-on-usb-power) |
-| Pairing works some of the time, or the link is unreliable | [A tuning plan](#a-tuning-plan) |
+| Pairing works some of the time, or the link is unreliable | [Tuning a device that does not pair](configuration/tuning.md#tuning-a-device-that-does-not-pair) |
 
 ## The first build fails
 
@@ -93,7 +93,7 @@ What to try, in order:
    without involving the hub that holds it, pair it by address instead:
    [Pairing a device by address](pairing.md#pairing-a-device-by-address).
 5. **Only then, tune discovery.** [Radio tuning](configuration/tuning.md) covers the parameters,
-   and [A tuning plan](#a-tuning-plan) is the order to change them in.
+   and [Tuning a device that does not pair](configuration/tuning.md#tuning-a-device-that-does-not-pair) is the order to change them in.
 
 ## A device is missing from the scan
 
@@ -263,108 +263,6 @@ durably reserved, because reusing one is unrecoverable. This is a storage failur
    horizontal awning. The boot log shows `inverted=yes (from kind)`, `inverted=yes (configured)` or
    `inverted=no` for each identity. Set `invert_position: true` or `false` to match what the
    device does.
-
-
-## A tuning plan
-
-If a device that should be in pairing mode does not pair with the defaults, work through the
-following in order, changing one thing at a time and checking the logs after each step. This
-is a general starting point, not a guarantee — different devices need different combinations.
-
-1. **Baseline & identify the target.** Enable `ui_controls: true` and `DEBUG` logging, then press
-   *Discover & Pair*. Confirm the hub transmits (`io_capture … stage=tx_frame`) and watch whether
-   any discovery response (`0x29`) comes back. While the device is in pairing mode, note whether
-   the *target device itself* transmits (by its own `src=` address) and to which `dst=` address —
-   that address is your best clue for the following steps.
-
-2. **Check whether the device is already claimed by another hub.** This is the most common reason
-   a device stays silent even after a correct PROG gesture and a factory reset (Double Power
-   Cut) — a device that already holds a hub's key has nothing left to respond to a discovery with.
-   If you have that hub, or can borrow it, and it is one of the
-   [hubs you can take a key from](supported-devices.md#hubs-you-can-take-a-key-from), use
-   [key extraction](key-extraction.md) against it instead of tuning discovery parameters against
-   the device.
-
-3. **If the device is genuinely factory-fresh** (never claimed by any hub) and still doesn't
-   respond, the combined preset sends both broadcasts, in case the device expects to see `0x2E`
-   alongside `0x28`. A broadcast `0x2E` on its own has never drawn a response from any device in
-   the corpus — see
-   [`pairing_discovery_commands`](configuration/tuning.md#pairing_discovery_commands):
-   ```yaml
-   pairing_discovery_commands: ["0x28", "0x2E"]
-   ```
-
-4. **Match the address the device is active on.** If the device announces itself on a particular
-   address (commonly `0x00003F`), force discovery to that exact address regardless of command,
-   using an explicit destination:
-   ```yaml
-   pairing_discovery_commands: ["0x28"]
-   pairing_discovery_destination: "0x00003F"
-   ```
-   …and try the reverse pairing of command and address too (`0x2E` to `0x00003B`). This decouples
-   the *command* from the *address*, since a device may only answer on the specific address it is
-   listening on — which is not always the command's conventional one.
-
-5. **If the device is confirmed genuinely unpaired and still doesn't answer** any of the above,
-   change the discovery broadcast's preamble — see
-   [`pairing_discovery_preamble_ms`](configuration/tuning.md#pairing_discovery_preamble_ms). Discovery
-   goes out behind the short start preamble by default, which VELUX shutters answer. A device that
-   may be a duty-cycled receiver can need the long wake-up burst instead:
-   ```yaml
-   pairing_discovery_preamble_ms: 300   # or go shorter: 2
-   ```
-
-6. **As a last resort, try the ACK-capable flag.** Real VELUX hubs send their discovery broadcast
-   with `CTRL1_ACK` set. It is off by default — read
-   [`pairing_discovery_ack_capable`](configuration/tuning.md#pairing_discovery_ack_capable) before
-   enabling it, and turn it back off if it doesn't help:
-   ```yaml
-   pairing_discovery_ack_capable: true
-   ```
-
-7. **If discovery is intermittent** (responses appear sometimes), widen the overall wait and
-   initial dwell — but leave the hop slice alone or shorten it, not the other way around. Don't
-   raise `sx1262_discovery_hop_slice_ms` here: the short default already reflects the measured
-   optimum (see [the hop-slice parameters](configuration/tuning.md#sx1276_discovery_hop_slice_ms--sx1262_discovery_hop_slice_ms)),
-   so widening it back toward a long dwell makes things worse,
-   not better:
-   ```yaml
-   pairing_discovery_wait_ms: 3000
-   pairing_discovery_initial_dwell_ms: 500
-   ```
-
-8. **If discovery succeeds but key exchange fails** (`saw_challenge=0`, or the exchange stops
-   after discovery), give the receiver more margin around the turnaround (SX1262 shown; on
-   LR1121 boards use the `lr1121_*` equivalents of the radio-specific keys instead). If the device's replies are missed, widen
-   the receive filter; only a noisy install gains from narrowing it. See
-   [`sx1262_rx_bandwidth`](configuration/tuning.md#sx1262_rx_bandwidth):
-   ```yaml
-   sx1262_post_tx_settle_us: 750    # then 1000
-   sx1262_rx_bandwidth: 156.2       # then 187.2; 78.2 or 58.6 only to reject noise
-   response_preamble_ms: 5          # then 7
-   ```
-
-   A longer response preamble also delays the hub's answer to the device's challenge. Some
-   devices reject a late answer: a Somfy MOTO 1000 io garage drive ignored all six test commands
-   behind a response preamble of about 6.7 ms (32 bytes on its SX1262 board) ([issue #163](https://github.com/laberning/home_io_control/issues/163)).
-   If commands stop working after you raise it, set it back.
-
-9. **If the logs show `channel busy` on a quiet channel** (`Try N ended: channel busy`), the hub is
-   reading noise as traffic. It learns the limit from your board's own quiet level, and warns when
-   a channel idles close to the highest limit it uses. Fix the limit a little above the level the
-   debug log names, but read
-   [Safety and compliance](configuration/tuning.md#safety-and-compliance) before you leave a
-   relaxed value in a permanent config:
-   ```yaml
-   lbt_rssi_threshold_dbm: -80
-   ```
-   The hub waits for a free channel and never sends onto a busy one; how long it waits and what
-   `lbt_force_when_busy` changes is described under
-   [Channel access](configuration/tuning.md#lbt_rssi_threshold_dbm--lbt_force_when_busy).
-
-After each step, record the tuning snapshot line and the outcome. When a combination works,
-paste that snapshot into your permanent `tuning:` block. If a combination makes an
-otherwise-unsupported device work, open an issue with it so the defaults can improve.
 
 
 ## The radio does not start

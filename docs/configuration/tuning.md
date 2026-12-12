@@ -1,21 +1,13 @@
 # Radio tuning
 <!-- doxygen-label: guide_radio -->
 
-IO-Homecontrol covers a wide range of motors and actuators, and every model can behave slightly
-differently during pairing — different discovery commands, timings, or radio settings. Nobody can
-test against every device in the field, so getting pairing to work reliably on a *specific* device
-sometimes needs per-device fine-tuning.
+The `tuning:` block changes the radio and pairing parameters that are normally fixed. Use it when
+one device does not pair or answer with the defaults: you try values live from Home Assistant,
+find the one that helps, and copy it into your YAML.
 
-The `tuning:` block exists for exactly that. It exposes the pairing and radio parameters that
-are normally fixed, so you can experiment on a stubborn device and find a working combination
-— then copy that combination back into your configuration.
-
-> [!NOTE]
-> **Use these carefully.** They change real RF and protocol behaviour. Aggressive or
-> mismatched values can cause failed or partial pairing, leave a device in an unexpected
-> state, or produce transmissions the device rejects. Change one thing at a time, watch the
-> logs, and revert anything that does not help. When you are done, keep only the values that
-> made a difference in your configuration.
+Most installations need no `tuning:` block. The values change what the hub transmits, so a wrong
+one can make pairing fail or make a device reject the hub's frames. Change one value at a time,
+and keep only the values that made a difference.
 
 ## Enabling the tuning UI
 
@@ -30,60 +22,50 @@ home_io_control:
     ui_controls: true
 ```
 
-`ui_controls: true` exposes every parameter as a `number` or `select` entity,
-so you can **change values live from the UI without reflashing** for each experiment. The
-entities appear under the device's **Configuration** section, grouped into `Radio …` and
-`Pairing …` names.
+Every parameter then appears as a `number` or `select` entity under the device's **Configuration**
+section, named `Radio …` or `Pairing …`, and a change applies without a reflash.
 
-> [!NOTE]
-> **Tuned values are not persisted.** Every value resets to its default on reboot. Once you
-> find a combination that works, copy it from the log snapshot into your YAML `tuning:` block
-> so it survives a restart. You can also set any parameter directly in YAML (without
-> `ui_controls`) once you know what you want.
+**Tuned values are not kept.** Every value returns to its default at a reboot. Copy a value that
+works from the log into your YAML `tuning:` block. A key in YAML works without `ui_controls`.
 
-## How to experiment
+## Tuning a device that does not pair
 
-1. **Turn on verbose logging.** Set the logger to `DEBUG` so you can see the pairing exchange
-   and the raw packet capture:
+Work through the steps in order. They are a starting point: different devices need different
+combinations.
 
-   ```yaml
-   logger:
-     level: DEBUG
-     # Or keep the global level higher and raise only these tags:
-     # logs:
-     #   home_io_control: DEBUG
-     #   home_io_control.exchange: DEBUG
-     #   io_capture: DEBUG          # per-frame TX/RX packet capture
-   ```
+### Before you start
 
-2. **Change one parameter at a time.** With several changes at once you cannot tell which one
-   mattered. Adjust a single value, trigger *Discover & Pair*, and read the result.
+1. **Turn on DEBUG logging**, so the log shows the pairing exchange and every frame:
 
-3. **Watch the logs for impact.** Useful signals:
-   - `io_capture … stage=tx_frame …` — a frame the hub transmitted.
-   - a discovery response (`0x29`) — the device heard a discovery command.
-   - `saw_challenge=1` in the exchange summary — the device answered the key-exchange start.
-   - the `Exchange failed … stage=…` line — where in the flow it stopped.
-   - the `src=` and `dst=` of *incoming* frames — a device in pairing mode announces itself and
-     reveals the **address it is active on** (often `0x00003F`); that address is a strong hint
-     for where to aim discovery. Be careful to confirm the `src=` is the device you are pairing:
-     remotes and other devices share the air and may look like the target. Disconnecting other
-     controllers during the test removes that noise.
+```yaml
+logger:
+  level: DEBUG
+  # Or keep the global level higher and raise only these tags:
+  # logs:
+  #   home_io_control: DEBUG
+  #   home_io_control.exchange: DEBUG
+  #   io_capture: DEBUG          # per-frame TX/RX packet capture
+```
 
-4. **Identify the target's own address first.** Before tuning, operate the device (or put it in
-   pairing mode) and watch which `src=` address *it* transmits from and which `dst=` it targets.
-   If the device you want never transmits at all, no discovery command will reach it — the issue
-   is the device's pairing mode, not a tuning value.
+2. **Find the address the device itself uses.** Operate the device or put it in pairing mode and
+   watch which `src=` address it transmits from and which `dst=` it targets (often `0x00003F`).
+   Remotes and other devices share the air, so confirm that the `src=` is your device; unplugging
+   other controllers during the test removes that noise. A device that never transmits and never
+   answers is not in pairing mode, and no tuning value changes that.
+3. **Change one parameter at a time**, press Discover & Pair, and read the result. With several
+   changes at once you cannot tell which one mattered.
+4. **Save the log of every attempt**, for example `esphome logs … > pairing-attempt-01.log`, with
+   the tuning line the hub prints. That lets you compare attempts later.
 
-5. **Expect a brief block during each attempt.** A pairing attempt runs to completion in one go,
-   so a `took a long time for an operation (… ms)` warning is normal and harmless. Its duration
-   grows with `pairing_discovery_wait_ms` × the number of commands × the fixed per-command
-   retries, so keep `pairing_discovery_wait_ms` modest when trying several commands at once.
+### What to look for in the log
 
-6. **Save your logs.** Keep a copy of the logs for each experiment (for example
-   `esphome logs … > pairing-attempt-01.log`). Together with the one-line tuning snapshot the
-   component prints, this lets you compare attempts later and reconstruct exactly which change
-   produced which result.
+- `io_capture … stage=tx_frame …`: a frame the hub transmitted.
+- A discovery response (`0x29`): the device heard a discovery command.
+- `saw_challenge=1` in the exchange summary: the device answered the start of the key exchange.
+- `Exchange failed … stage=…`: where in the flow it stopped.
+- `took a long time for an operation (… ms)`: expected. A pairing attempt runs to its end in one
+  go. Its length grows with `pairing_discovery_wait_ms` times the number of commands and retries,
+  so keep `pairing_discovery_wait_ms` modest when you try several commands at once.
 
 At boot and at the start of every pairing attempt, the component logs the active overrides:
 
@@ -102,6 +84,103 @@ Each UI change is also logged in YAML-compatible form, ready to paste back:
 ```
 [home_io_control] Tuning updated via HA: sx1262_post_tx_settle_us=750
 ```
+
+### The steps
+
+1. **Take a baseline and identify the target.** Press Discover & Pair with the defaults. Confirm the hub transmits (`io_capture … stage=tx_frame`) and watch whether
+   any discovery response (`0x29`) comes back. While the device is in pairing mode, note whether
+   the *target device itself* transmits (by its own `src=` address) and to which `dst=` address —
+   that address is your best clue for the following steps.
+
+2. **Check whether the device is already claimed by another hub.** This is the most common reason
+   a device stays silent even after a correct PROG gesture and a factory reset (Double Power
+   Cut) — a device that already holds a hub's key has nothing left to respond to a discovery with.
+   If you have that hub, or can borrow it, and it is one of the
+   [hubs you can take a key from](../supported-devices.md#hubs-you-can-take-a-key-from), use
+   [key extraction](../key-extraction.md) against it instead of tuning discovery parameters against
+   the device.
+
+3. **If the device is genuinely factory-fresh** (never claimed by any hub) and still doesn't
+   respond, the combined preset sends both broadcasts, in case the device expects to see `0x2E`
+   alongside `0x28`. A broadcast `0x2E` on its own has never drawn a response from any device in
+   the corpus — see
+   [`pairing_discovery_commands`](#pairing_discovery_commands):
+   ```yaml
+   pairing_discovery_commands: ["0x28", "0x2E"]
+   ```
+
+4. **Match the address the device is active on.** If the device announces itself on a particular
+   address (commonly `0x00003F`), force discovery to that exact address regardless of command,
+   using an explicit destination:
+   ```yaml
+   pairing_discovery_commands: ["0x28"]
+   pairing_discovery_destination: "0x00003F"
+   ```
+   …and try the reverse pairing of command and address too (`0x2E` to `0x00003B`). This decouples
+   the *command* from the *address*, since a device may only answer on the specific address it is
+   listening on — which is not always the command's conventional one.
+
+5. **If the device is confirmed genuinely unpaired and still doesn't answer** any of the above,
+   change the discovery broadcast's preamble — see
+   [`pairing_discovery_preamble_ms`](#pairing_discovery_preamble_ms). Discovery
+   goes out behind the short start preamble by default, which VELUX shutters answer. A device that
+   may be a duty-cycled receiver can need the long wake-up burst instead:
+   ```yaml
+   pairing_discovery_preamble_ms: 300   # or go shorter: 2
+   ```
+
+6. **As a last resort, try the ACK-capable flag.** Real VELUX hubs send their discovery broadcast
+   with `CTRL1_ACK` set. It is off by default — read
+   [`pairing_discovery_ack_capable`](#pairing_discovery_ack_capable) before
+   enabling it, and turn it back off if it doesn't help:
+   ```yaml
+   pairing_discovery_ack_capable: true
+   ```
+
+7. **If discovery is intermittent** (responses appear sometimes), widen the overall wait and
+   initial dwell — but leave the hop slice alone or shorten it, not the other way around. Don't
+   raise `sx1262_discovery_hop_slice_ms` here: the short default already reflects the measured
+   optimum (see [the hop-slice parameters](#sx1276_discovery_hop_slice_ms--sx1262_discovery_hop_slice_ms)),
+   so widening it back toward a long dwell makes things worse,
+   not better:
+   ```yaml
+   pairing_discovery_wait_ms: 3000
+   pairing_discovery_initial_dwell_ms: 500
+   ```
+
+8. **If discovery succeeds but key exchange fails** (`saw_challenge=0`, or the exchange stops
+   after discovery), give the receiver more margin around the turnaround (SX1262 shown; on
+   LR1121 boards use the `lr1121_*` equivalents of the radio-specific keys instead). If the device's replies are missed, widen
+   the receive filter; only a noisy install gains from narrowing it. See
+   [`sx1262_rx_bandwidth`](#sx1262_rx_bandwidth):
+   ```yaml
+   sx1262_post_tx_settle_us: 750    # then 1000
+   sx1262_rx_bandwidth: 156.2       # then 187.2; 78.2 or 58.6 only to reject noise
+   response_preamble_ms: 5          # then 7
+   ```
+
+   A longer response preamble also delays the hub's answer to the device's challenge. Some
+   devices reject a late answer: a Somfy MOTO 1000 io garage drive ignored all six test commands
+   behind a response preamble of about 6.7 ms (32 bytes on its SX1262 board) ([issue #163](https://github.com/laberning/home_io_control/issues/163)).
+   If commands stop working after you raise it, set it back.
+
+9. **If the logs show `channel busy` on a quiet channel** (`Try N ended: channel busy`), the hub is
+   reading noise as traffic. It learns the limit from your board's own quiet level, and warns when
+   a channel idles close to the highest limit it uses. Fix the limit a little above the level the
+   debug log names, but read
+   [Safety and compliance](#safety-and-compliance) before you leave a
+   relaxed value in a permanent config:
+   ```yaml
+   lbt_rssi_threshold_dbm: -80
+   ```
+   The hub waits for a free channel and never sends onto a busy one; how long it waits and what
+   `lbt_force_when_busy` changes is described under
+   [Channel access](#lbt_rssi_threshold_dbm--lbt_force_when_busy).
+
+After each step, note the tuning line and the outcome. When a combination works, paste it into
+your `tuning:` block. If it makes a device work that is not in
+[Supported devices](../supported-devices.md), please open an issue with it so the defaults can
+improve.
 
 ## Parameter reference
 
@@ -195,6 +274,8 @@ Configuring a co-processor is described in [Configuration](index.md), building o
 
 #### `sx1262_rx_bandwidth`
 
+**Default:** `117.3`. **Range:** `39.0` / `46.9` / `58.6` / `78.2` / `117.3` / `156.2` / `187.2` (kHz). **Change it when** one device's replies are missed (`wait_first_timeout`, or a challenge without its final response) while other devices answer, or the log counts `did not parse as a frame` warnings. Try `156.2`, then `187.2`.
+
 GFSK receiver bandwidth on the SX1262. Change it when frames arrive but fail to decode — the
 `did not parse as a frame` warnings in the log are a direct count of that.
 
@@ -258,6 +339,8 @@ needs the new one.
 
 #### `response_preamble_ms`
 
+**Default:** `3.5`. **Range:** 1.5–70 ms. **Change it when** the key exchange stalls right after discovery, above all with a device that was never paired. Raise it in small steps and check your other devices after each.
+
 How long a preamble the hub puts in front of its *reply* frames (the key-transfer and
 authentication responses), giving the peer time to lock on after the hub transmits. Raise it
 when key exchange stalls right after discovery, especially with a device that has never been paired
@@ -278,10 +361,12 @@ something longer. A longer preamble helps some devices and hurts others: it also
 delays the reply, and a Somfy garage drive stopped acting from an end position behind a 32-byte
 preamble ([issue #163](https://github.com/laberning/home_io_control/issues/163)). The setting applies
 to every device of the hub, so raise it in small steps and check your other devices after each; see
-[troubleshooting](../troubleshooting.md#a-tuning-plan). The same caution is why
+[Tuning a device that does not pair](#tuning-a-device-that-does-not-pair). The same caution is why
 `start_preamble_ms` (below) defaults to 10 ms rather than the floor.
 
 #### `sx1262_post_tx_settle_us`
+
+**Default:** `500`. **Range:** 0–2000 µs. **Change it when** fast replies (the challenge or the key frames) arrive corrupted on an SX1262 board.
 
 How long the SX1262 waits after transmitting before switching back to receive. Increase it when
 fast replies (the challenge or key frames) arrive corrupted.
@@ -292,6 +377,8 @@ transition. It works hand-in-hand with bandwidth — a narrower bandwidth genera
 longer settle.
 
 #### `exchange_start_response_wait_ms` / `exchange_response_wait_ms`
+
+**Defaults and ranges:** see the [quick reference](#quick-reference). **Change it when** a device is confirmed to answer late: `wait_ms` in the log is close to the window. A device that does not answer at all gains nothing from a longer window.
 
 How long the hub listens for a device's reply before giving up on a try. The radio's band gives
 the start window (`400` ms on 868 MHz) and, for a `low_power` device, the low-power window, so a
@@ -319,6 +406,8 @@ a stubborn device; lower it if slow failures are worse for you than missed comma
 
 #### `exchange_early_response_wait_ms`
 
+**Default:** `200`. **Range:** 150–1000 ms. **Change it when** a mains device's `wait_ms` in the `Try N answered` log line exceeds it.
+
 A mains-powered device answers within tens of milliseconds or not at all, so a command or a status
 read that gets no answer does not need to wait the whole start window before it
 is sent again. The hub sends such a request again without a gap: every attempt but the last listens
@@ -338,6 +427,8 @@ fit the budget the higher it goes, and a value above the start window has the sa
 effect as that window.
 
 #### `exchange_total_budget_ms`
+
+**Default:** `2500`. **Range:** 500–12000 ms. **Change it when** you raise one of the response-wait parameters: raise this too, or the later retries of a command are skipped.
 
 Wall-clock ceiling on one whole exchange, including retries. `exchange_start_response_wait_ms` and
 `exchange_response_wait_ms` set how long each try waits; this caps how long *all* of them together
@@ -378,6 +469,8 @@ the budget runs out.
 
 #### `sx1276_rx_bandwidth`
 
+**Default:** `41.7`. **Range:** `20.8` / `41.7` / `62.5` / `83.3` / `125.0` (kHz). **Change it when** discovery or key-exchange replies fail to decode on an SX1276 board at marginal range, or a device's transmitter drifts. The default has worked on every device tested.
+
 GFSK receiver bandwidth on the SX1276, written to both the RX and AFC bandwidth registers.
 Change it when discovery or key-exchange replies fail to decode cleanly on an SX1276 board.
 
@@ -392,6 +485,8 @@ at the cost of admitting more noise; narrow to `20.8` for maximum noise rejectio
 signal.
 
 #### `sx1276_discovery_hop_slice_ms` / `sx1262_discovery_hop_slice_ms`
+
+**Defaults and ranges:** see the [quick reference](#quick-reference). **Change it when** a device is clearly present and its discovery response or its roll-call reply is never caught.
 
 How long the receiver dwells on each channel while hopping. This governs every rotating listen in
 the project, not just discovery: pairing discovery and the `scan_paired_devices` broadcast
@@ -412,6 +507,8 @@ Values near that floor are for probing it, not for everyday tuning.
 
 #### `io2g4_hop_dwell_ms`
 
+**Default:** `2`. **Range:** 1–200 ms. **Change it when** a 2.4 GHz device is clearly present and its discovery reply is never caught.
+
 How long the receiver of a co-processor on 2.4 GHz dwells on each channel while the hub hops, in pairing
 discovery and in the `scan_paired_devices` roll-call. A retune costs the UART time of the receive
 command and the co-processor's ramp-up, about 0.3 ms at 1 Mbaud and 1.2 ms at 115 200 baud, so the
@@ -421,6 +518,8 @@ is clearly present but its discovery reply is never caught. The key applies to a
 only; see [the keys a hub with a co-processor reads](#keys-a-hub-with-a-co-processor-reads).
 
 #### `lr1121_rx_bandwidth` / `lr1121_post_tx_settle_us` / `lr1121_discovery_hop_slice_ms`
+
+**Defaults and ranges:** see the [quick reference](#quick-reference). **Change it when** you would change the matching SX1262 key, on an LR1121 board.
 
 The LR1121 equivalents of the three SX1262 knobs above — same meaning (`lr1121_discovery_hop_slice_ms`
 governs the roll-call as well as discovery, same as its SX1262/SX1276 counterparts), same
@@ -439,12 +538,16 @@ either leg of an exchange, which the existing per-command retry already absorbs.
 
 #### `cold_broadcast_reply_preamble_ms`
 
+**Default:** `20`. **Range:** 1.5–70 ms. **Change it when** a vendor hub does not hear the hub's discovery reply during key extraction.
+
 Sized independently of `response_preamble_ms`: it governs only the "Recover System Key" feature's
 discovery reply (0x29), the sole device-role reply that is `start=true` and therefore the one a
 hopping/scanning peer has to catch cold, rather than a peer already parked on a held channel. The
 default 20 ms is above the 13.9 ms preamble real devices put on a discovery reply.
 
 #### `key_extraction_type_word` and `key_extraction_multi_info`
+
+**Defaults and ranges:** see the [quick reference](#quick-reference). **Change it when** your vendor hub keeps searching during key extraction and never takes the hub as a device.
 
 These two set the bytes the "Recover System Key" responder uses to describe its pretend device in
 its discovery reply (0x29). Change them when your hub keeps searching but never takes the device:
@@ -490,6 +593,8 @@ home_io_control:
 
 #### `start_preamble_ms`
 
+**Default:** `10`. **Range:** 1.5–70 ms. **Change it when** a mains device on a marginal link misses start frames: raise it. Lower it toward the floor only when a start frame is still not heard.
+
 The preamble in front of a directed *start* frame (`EXECUTE`, status poll, `GET_NAME`, rename,
 identify, probe) whose target is **not** declared `low_power:`. An always-listening receiver does
 not need a wake-up burst of hundreds of milliseconds, and some receivers never lock onto one that long —
@@ -518,6 +623,8 @@ being heard, and raise it if a marginal always-alive link needs more. Because it
 live tuning knob, bisecting the right value needs no rebuild.
 
 #### `low_power_wake_ms`
+
+**Default:** `510`. **Range:** 300–1000 ms. **Change it when** a resting `low_power:` device answers too few tries: compare how often a try at rest is answered (`Try N answered … preamble=`). Lower it toward `300` for a shorter wake-up.
 
 The wake-up preamble, in milliseconds, on a directed start frame to a `low_power:` device believed at rest.
 The default is 510 ms, the same on every board ([ADR 0118](../adr/0118-the-wake-up-preamble-defaults-to-510-ms.md)):
@@ -559,6 +666,8 @@ discovery without the low-power flag keeps its own preamble. The wake-up copy of
 is on the air and how long a one-way command holds the radio (about 0.6 s at the default).
 
 #### `low_power_wake_belief`
+
+**Default:** `true`. **Range:** `true` / `false`. **Change it when** a device declared `low_power: true` got worse after an update: set it to `false` and report it.
 
 A diagnostic switch, on by default. If a device declared `low_power: true` got worse after
 updating, set this to `false` and report it.
@@ -629,6 +738,8 @@ is listening again after its answer. It includes the answer's own airtime.
 With the switch off, every try to a `low_power:` device uses the wake-up preamble.
 
 #### `lbt_rssi_threshold_dbm` / `lbt_force_when_busy`
+
+**Defaults and ranges:** see the [quick reference](#quick-reference). **Change it when** the log shows `channel busy` on a channel you know is quiet. Read [Safety and compliance](#safety-and-compliance) first.
 
 Channel access: before the hub sends a request (a command, a status or register read, a management
 request) it measures the channel it is about to use, up to five readings about 1 ms apart. One
@@ -720,6 +831,8 @@ defaults keep the behaviour without them. A frame of a linked remote that is a k
 
 #### `remote_activity_poll_delay_ms`
 
+**Default:** `2000`. **Range:** 0–120000 ms. **Change it when** presses on your remotes in the seconds after a first press are missed, or a `low_power` cover should be read once at rest and not followed through its travel.
+
 Delay from a linked-remote press to the first status poll of the devices it controls. The hub
 then follows the move as after any command. A STOP still polls at once. Polls after another
 two-way controller's traffic keep the 2-second delay.
@@ -731,6 +844,8 @@ that travel polls once at rest instead of tracking the move. That keeps the radi
 someone is at the remotes and needs fewer exchanges, at the cost of a later position update.
 
 #### `remote_activity_catchup_poll_ms`
+
+**Default:** `0` (off). **Range:** 0–600000 ms. **Change it when** a cover sometimes misses a press of a linked remote and stays wrong in Home Assistant.
 
 Off at `0`, the default. Otherwise a linked-remote press, or a command the hub sends as a one-way identity with
 [`drives:`](oneway-transmit.md#following-a-device-the-identity-drives), opens a burst, and every exchange the hub
@@ -761,6 +876,8 @@ instead. A press the hub missed without hearing any other press before it opens 
 
 #### `pairing_discovery_commands`
 
+**Default:** `["0x28"]`. **Range:** ordered list of `0x28` / `0x2E`. **Change it when** a device that was never on a hub does not answer the default discovery.
+
 Which discovery command(s) the hub broadcasts, and in what order; it sends them in sequence and
 stops at the first device response.
 
@@ -790,9 +907,11 @@ full-featured controllers (Tahoma) are seen broadcasting both `0x28` and `0x2E` 
 which is why the combined preset (`0x28,0x2E`) still exists in the tuning select — but
 on the evidence gathered so far, that's the controller hedging its bets, not `0x2E` actually
 reaching a device `0x28` couldn't. Don't reach for `0x2E` as a fix for a stuck device; see
-[A tuning plan](../troubleshooting.md#a-tuning-plan) for what to try instead.
+[Tuning a device that does not pair](#tuning-a-device-that-does-not-pair) for what to try instead.
 
 #### `pairing_discovery_destination`
+
+**Default:** `auto`. **Range:** `auto` / `0x00003B` / `0x00003F` / `0x0001BB` / `0x0001BF` / `0x00FFFB`. **Change it when** the device announces itself on another address than the one the command uses, or a light, dimmer or remote-controller class device never answers the ordinary discovery.
 
 The address the discovery frames are sent to. With `auto` each command uses its conventional
 address (above). An explicit `0x00003B` / `0x00003F` forces *every* configured command to that
@@ -812,9 +931,12 @@ offers its key answers that search as a remote controller
 ([issue #199](https://github.com/laberning/home_io_control/issues/199)). To take such a heater's key,
 start its key-sending function, then press Discover & Pair with this destination. The key comes by
 pull: `pairing_key_transfer: auto` already pulls from a device that answers as a remote controller,
-and `pull` forces it. No heater has yet handed its key to the hub this way.
+and `pull` forces it. No heater has yet handed its key to the hub this way; what a Tatou has
+answered so far is on [Atlantic Tatou](../devices/atlantic-tatou.md).
 
 #### `pairing_discovery_payload` / `pairing_discovery_low_power`
+
+**Defaults and ranges:** see the [quick reference](#quick-reference). **Change it when** you send `0x2E`. They have no effect on the plain `0x28`.
 
 An optional single `0x00` payload byte, and the `LOW_POWER` frame flag.
 
@@ -823,6 +945,8 @@ and `LOW_POWER` set, and some devices filter on them; they have no effect on the
 path, so only enable them alongside `0x2E`.
 
 #### `pairing_discovery_ack_capable`
+
+**Default:** `false`. **Range:** `true` / `false`. **Change it when** a device never answers `0x28`. Turn it back off if it does not help.
 
 Sets `CTRL1_ACK` ("sender can handle 2W responses") on the discovery broadcast (`0x28`/`0x2E`) only
 — not on any other frame in the pairing handshake. It has no effect on the `scan_paired_devices`
@@ -839,6 +963,8 @@ on only to test a device that never answers `0x28`, and turn it back off if it d
 
 #### `pairing_discovery_preamble_ms`
 
+**Default:** follows `start_preamble_ms`. **Range:** 1.5–300 ms. **Change it when** a device that is confirmed unpaired never answers discovery: `300` for one that may sleep, `2` for one that wants a shorter preamble.
+
 The preamble duration on the discovery broadcast itself (`0x28`/`0x2E`). Unset by default:
 discovery then follows [`start_preamble_ms`](#start_preamble_ms), the same duration every
 first frame to an always-awake device gets (10 ms). A
@@ -853,7 +979,7 @@ preamble (`low_power_wake_ms`). Changing `start_preamble_ms` moves discovery wit
 
 Setting a value overrides both. Use `300`, the top of the range and a wake-up burst on every radio,
 for a device that stays silent behind the short discovery and may be a duty-cycled receiver (see
-[A tuning plan](../troubleshooting.md#a-tuning-plan)); try `2` for one that wants it shorter still:
+[Tuning a device that does not pair](#tuning-a-device-that-does-not-pair)); try `2` for one that wants it shorter still:
 
 ```yaml
 tuning:
@@ -880,6 +1006,8 @@ its wake belief (see [`low_power_wake_belief`](#low_power_wake_belief)).
 
 #### `pairing_discovery_wait_ms` / `pairing_discovery_initial_dwell_ms`
 
+**Defaults and ranges:** see the [quick reference](#quick-reference). **Change it when** discovery responses appear only some of the time.
+
 How long to wait for a response after each discovery transmit, and an initial settle before the
 first transmit. `pairing_discovery_wait_ms` also sets the per-attempt listen window for the
 `scan_paired_devices` action (see [Scan Paired Devices](../scan-paired-devices.md)); at the
@@ -893,6 +1021,8 @@ without hopping across channels did **not** help in testing; the fix was the hop
 
 #### `pairing_key_exchange_retries`
 
+**Default:** `3`. **Range:** 1–5. **Change it when** the key exchange fails now and then after a successful discovery. If it always fails, change `response_preamble_ms` and `sx1262_post_tx_settle_us` first.
+
 How many times to retry the authenticated key exchange, each attempt using a fresh challenge.
 
 *Observations:* the key-transfer step is the most fragile part of the flow on SX1262 — a
@@ -902,6 +1032,8 @@ preamble/turnaround problem, so if extra retries alone don't help, address
 occasional transient decode failures.
 
 #### `scan_power_classes`
+
+**Default:** `both`. **Range:** `both` / `always_alive` / `low_power`. **Change it when** the installation has no solar or battery devices (`always_alive`, a shorter scan), or you test whether a sleeping device answers the low-power call (`low_power`).
 
 Which device power classes the `scan_paired_devices` roll-call calls (see
 [Scan Paired Devices](../scan-paired-devices.md)):
@@ -921,6 +1053,8 @@ to confirm which devices only answer the wake-up call, then `always_alive` alone
 rest still answer without it.
 
 #### `pairing_discover_confirm`
+
+**Default:** `send`. **Range:** `skip` / `send` / `send_with_ack`. **Change it when** the step appears to break a pairing that worked (`skip`), or a mains VELUX device does not pair with `send` (`send_with_ack`).
 
 Whether — and how — the hub sends `CMD_DISCOVER_CONFIRM` (0x2C) directly to a freshly-discovered
 device before proceeding to the key exchange (0x31). Every real controller this project has
@@ -952,6 +1086,8 @@ longer figure from the low-power target's wake-up preamble), pause included.
 
 #### `pairing_key_init_delay_ms`
 
+**Default:** `300`. **Range:** 0–10000 ms. **Change it when** a device answers the discover-confirm (`0x2C`) and stays silent to the key exchange.
+
 A pause after the discover-confirm step and before `CMD_KEY_INIT` (0x31), applied regardless of
 whether the device answered, refused, or stayed silent — for one simple rule instead of a
 per-outcome one. Real controllers leave several seconds here, and they appear to spend that time
@@ -961,6 +1097,8 @@ dimmer pairs with both `300` and `5000`. Raise it only for a device that answers
 stays silent to the key exchange. Has no effect when `pairing_discover_confirm` is `skip`.
 
 #### `pairing_discovery_listen_channels`
+
+**Default:** `skip_request`. **Range:** `skip_request` / `all`. **Change it when** a device never answers discovery at all: set `all`.
 
 Which of the three channels the hub listens on while waiting for a discovery response.
 
@@ -975,6 +1113,8 @@ already hear, so it cannot speak for one whose replies we might be missing entir
 third of the dwell on the other two channels and removes the only blind spot the default has.
 
 #### `pairing_discovery_send_channels`
+
+**Default:** `request`. **Range:** `request` / `all`. **Change it when** a device never answers discovery, to try whether it listens on one channel only. Experimental.
 
 Which of the three channels the hub sends its discovery requests on. Experimental.
 
@@ -991,6 +1131,8 @@ shows in the log. No device has been confirmed to need it yet; an Atlantic Tatou
 candidate.
 
 #### `pairing_key_transfer`
+
+**Default:** `auto`. **Range:** `auto` / `push` / `pull`. **Change it when** `auto` picks the wrong direction for your device.
 
 Which way the system key moves after discovery. `auto` is the default.
 
@@ -1073,5 +1215,4 @@ aggressive LBT values in a production configuration.
 ## See also
 
 - [Diagnostic probes](../diagnostic-probes.md) — asking a device directly what it answers to
-- [A tuning plan](../troubleshooting.md#a-tuning-plan) — these parameters in the order to try them
 - [Pairing](../pairing.md) — what the discovery parameters above are tuning
