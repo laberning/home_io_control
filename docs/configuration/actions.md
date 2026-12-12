@@ -71,7 +71,7 @@ sequence:
       device_id: "FEEB1E"
 ```
 
-Every action except `scan_paired_devices` and the two `oneway_` actions takes `device_id`: the 6-hex-character IO-Homecontrol device ID — the same value you set as `io_device_id` in the entity's YAML, and the same ID the pairing log prints. This is the protocol-level device ID, **not** the Home Assistant entity ID. `scan_paired_devices` takes no `data:` at all — it isn't aimed at one device. The two `oneway_` actions take `controller_id`, the `id` of a 1W controller identity, because 1W addresses a device class and no single device.
+Every action except `scan_paired_devices`, `pull_key` and the `oneway_` actions takes `device_id`: the 6-hex-character IO-Homecontrol device ID — the same value you set as `io_device_id` in the entity's YAML, and the same ID the pairing log prints. This is the protocol-level device ID, **not** the Home Assistant entity ID. `scan_paired_devices` takes no `data:` at all — it isn't aimed at one device. The `oneway_` actions take `controller_id`, the `id` of a 1W controller identity, because 1W addresses a device class and no single device. `pull_key` takes `controller_id` too, the node ID of the controller it asks.
 
 ## Calling an action from the device's own automations
 

@@ -37,7 +37,8 @@ give the gesture.
 | None found | Every route tried has failed |
 | Not recorded | The report does not say how the device got onto the hub |
 | — | The hub has not controlled the device |
- **Type** is the `io_device_type` to declare; the names are on
+
+**Type** is the `io_device_type` to declare; the names are on
 [Device types and manufacturers](device-types.md).
 
 The notes name the evidence. "Corpus" entries are golden-frame recordings in

@@ -18,6 +18,7 @@ likely causes and what to do, in order.
 | The log says `home_io_control is marked FAILED`, `Radio setup failed:`, `Radio failed after setup:` or `Radio stopped responding:`, or an Active Issue sensor shows `RADIO_STOPPED_RESPONDING` | [The radio does not start](#the-radio-does-not-start) |
 | The boot log shows `XOSC_START_ERR` on an SX1262 board, or `HF_XOSC_START_ERR` on an LR1121 board | [`XOSC_START_ERR` at boot](#xosc_start_err-at-boot) |
 | A 2.4 GHz hub says `the co-processor never answered`, `the co-processor speaks Bridle`, `link_in_use` or `messages arrive faster`, or the log names a Wi-Fi channel close to an io channel | [The co-processor does not start or does not answer](#the-co-processor-does-not-start-or-does-not-answer) |
+| A command takes a second or more and the log shows `TX timeout after N ms` | [The log shows a TX timeout](#the-log-shows-a-tx-timeout) |
 | The first build of a new config stops with an error about Git, a secret, a file it cannot read or an option | [The first build fails](#the-first-build-fails) |
 | The hub resets, or works differently on another USB port or cable | [Random resets or an unreliable link on USB power](#random-resets-or-an-unreliable-link-on-usb-power) |
 | Pairing works some of the time, or the link is unreliable | [Tuning a device that does not pair](configuration/tuning.md#tuning-a-device-that-does-not-pair) |
@@ -71,44 +72,27 @@ Most reports come down to these causes, and neither is fixed by radio tuning:
 What to try, in order:
 
 1. **Check the advisor codes** in the "Last Pairing Result" sensor, and the WARN lines in the log.
-   `1w_traffic` means a remote's PROG gesture, or an ordinary press that looks the same, was heard and no device answered. It says nothing
-   about the device's state on its own; the advisor codes list what to check. `rf_silent` means
-   nothing was heard during the attempt. It points at the antenna or the pins only if the rest of
-   the log shows no IO-Homecontrol traffic at all. See
-   [Pairing](pairing.md#diagnosing-a-failed-pairing-attempt).
-2. **Check the gesture, and that only one device is listening.** Put the device into pairing mode
-   first, then press Discover & Pair straight away. For a device without a reachable button of its
-   own, hold PROG on a remote already registered to it and let go at the first jog. If that remote
-   also drives other devices, power them down first. Give each attempt one PROG press — pressing it
-   again while the device is still in pairing mode can close the window the first press opened.
-3. **Don't treat a reset as a pairing gesture.** A Double Power Cut or factory reset only returns
-   the device to its first-time setup. If it has a local remote, register that again as the manual
-   describes, then repeat step 2. The exception is a VELUX SSL solar roller shutter, which pairs
-   right after its motor-side reset; see
-   [VELUX SSL solar roller shutter](devices/velux-ssl.md).
-4. **If a two-way hub already controls it**, one of the
+   [Advisor codes](pairing.md#advisor-codes) says what each one asks you to check; `rf_silent`
+   points at the antenna or the pins only if the rest of the log shows no IO-Homecontrol traffic
+   at all.
+2. **Check the gesture, and that only one device is listening**, as the steps of
+   [Discover & Pair](pairing.md#discover--pair) describe. A Double Power Cut or factory reset is
+   not a pairing gesture; a VELUX SSL solar roller shutter, which pairs right after its motor-side
+   reset, is the exception ([VELUX SSL solar roller shutter](devices/velux-ssl.md)).
+3. **If a two-way hub already controls it**, one of the
    [hubs you can take a key from](supported-devices.md#hubs-you-can-take-a-key-from), use
    [key extraction](key-extraction.md). It is the route that brings a whole claimed installation
    over at once. A 1W-only wall switch or remote does not qualify. To take one claimed device over
    without involving the hub that holds it, pair it by address instead:
    [Pairing a device by address](pairing.md#pairing-a-device-by-address).
-5. **Only then, tune discovery.** [Radio tuning](configuration/tuning.md) covers the parameters,
+4. **Only then, tune discovery.** [Radio tuning](configuration/tuning.md) covers the parameters,
    and [Tuning a device that does not pair](configuration/tuning.md#tuning-a-device-that-does-not-pair) is the order to change them in.
 
 ## A device is missing from the scan
 
-Scan Paired Devices lists some devices of an installation and not the one you expect.
-
-1. **Press the button again.** One scan can miss a device's answer, and a repeat press has no side
-   effects.
-2. **Write the entity by hand** if the device never turns up. All you need is its `io_device_id`:
-   [Finding a device's address](contributing.md#finding-a-devices-address) shows how to read it
-   from the log while the device's own hub or remote operates it.
-3. **Pick `io_device_type`** from [Named device types](device-types.md#named-device-types) to
-   match what the device is.
-
-A resting solar or battery Somfy motor may not answer a scan although its status reads work
-(issue #187).
+Scan Paired Devices lists some devices of an installation and not the one you expect. Press it
+again first, since one scan can miss an answer; if the device never turns up, write its entity by
+hand as [If a device is missing](scan-paired-devices.md#if-a-device-is-missing) describes.
 
 ## Pairing succeeds but nothing moves
 
@@ -190,7 +174,7 @@ while it believes the device is awake
 A 1W device never replies, so the Last 1W Command sensor and the log are all there is to read.
 Find your case and work down it in order.
 
-**Nothing appears in "Last 1W Command" after a press.** The command never reached the transmitter.
+**Nothing appears in "Last 1W Command" after a press.** The press never reached the 1W identity.
 Check that the button you pressed belongs to the identity you think it does (`<identity_id>_<command>`),
 and look for `no controller identity` in the log.
 

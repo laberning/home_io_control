@@ -61,8 +61,10 @@ display:
 Keep only one `cover:` key and one `display:` key in the file: put the cover entries into your existing
 `cover:` block and edit the `display:` block of the section. The same holds for every block of the section: if
 your file already has an `i2c:`, `font:`, `globals:`, `script:` or `interval:` block, move the section's entries
-into it, since ESPHome refuses a key that appears twice. The position shows as a percentage once the
-device has reported one, usually after its first move; before that it shows `--`.
+into it, since ESPHome refuses a key that appears twice. Until the device's first status reply the
+cover counts as fully open, so the row shows `Awning 100%`
+([Position and state](configuration/cover.md#position-and-state)); the `--` line guards against a
+value that is not a number.
 
 ## Making the display your own
 

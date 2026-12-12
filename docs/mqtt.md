@@ -123,7 +123,7 @@ home_io_control:
             root[field.first] = field.second;
 ```
 
-The example wires every action except the two probe actions of
+The example wires every action except the probe actions of
 [Diagnostic probes](diagnostic-probes.md); add a block of the same form when you use them. How an action works in a configuration of your own, with fixed or computed arguments, is on
 the [actions page](configuration/actions.md#calling-an-action-from-the-devices-own-automations), and
 the triggers' variables are listed there and on the

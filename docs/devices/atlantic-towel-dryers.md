@@ -3,8 +3,8 @@
 
 Connected towel dryers sold as Sauter and Thermor. The hub sets their mode, target, boost and drying
 run and reads them back, as on the [Atlantic Adelis](atlantic-adelis.md), and each is declared with
-`io_model: towel_dryer`. The Sauter Alutu and the Thermor Allure 3 G are confirmed; the Thermor
-Symphonik is reported, with its extra sensors untested.
+`io_model: towel_dryer`. The Sauter Alutu is confirmed, the Thermor Allure 3 G is confirmed for its
+weather display and clock, and the Thermor Symphonik is reported, with its extra sensors untested.
 
 ## What works
 
@@ -17,7 +17,7 @@ Symphonik is reported, with its extra sensors untested.
 | Energy total | ✅ Matches the dryer's display | Not reported | Read; not compared with the display |
 | Weather display ([`weather_*`](../configuration/climate.md#weather-display-of-a-towel-dryer)) | Not reported | ✅ Confirmed with the vendor bridge switched off | Not reported |
 | Clock from the hub ([`sync_clock:`](../configuration/climate.md#setting-the-clock-of-a-heater)) | Experimental and untested | ✅ Confirmed: it held for more than 13 hours | Experimental and untested |
-| Presence sensor ([`occupancy:`](../configuration/climate.md#presence-sensor-of-a-towel-dryer)) | Not reported | Not reported 
+| Presence sensor ([`occupancy:`](../configuration/climate.md#presence-sensor-of-a-towel-dryer)) | Not reported | Not reported | Experimental; no read with someone in the room is reported |
 | Humidity, room temperature, light level ([details](../configuration/climate.md#room-sensors-of-a-towel-dryer)) | Not reported | Not reported | Experimental; not compared with a hygrometer and a thermometer |
 
 ## Pairing a towel dryer of this family

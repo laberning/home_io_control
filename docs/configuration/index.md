@@ -53,7 +53,7 @@ home_io_control:
 - `dio4_pin` (Optional): SX1276 DIO4 preamble-detect pin. Most boards do not wire this.
 - `dio1_pin` (Optional): The chip's IRQ line — SX1262 DIO1, or LR1121 DIO9.
 - `busy_pin` (Optional): SX1262/LR1121 BUSY pin.
-- `node_id` (Required): 3-byte controller ID as exactly 6 hexadecimal characters.
+- `node_id` (Required): The hub's 3-byte node ID as exactly 6 hexadecimal characters.
 - `system_key` (Required): 16-byte system key as exactly 32 hexadecimal characters.
 - `tx_power` (Optional, default: `17`): Radio transmit power, `0` to `22`. On `radio_type: bridle` it is a power in dBm, `-40` to `22`, that the co-processor clamps to what its radio allows; left out, the co-processor uses its maximum.
 - `pa_pin` (Optional, default: `BOOST`): SX1276 PA path. Valid values are `BOOST` and `RFO`.
@@ -249,8 +249,8 @@ with a commented `mqtt:` block for a setup without Home Assistant. It has no dev
 |---|---|
 | [heltec-v2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v2.yaml) | Heltec WiFi LoRa 32 V2, SX1276 |
 | [heltec-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v3.yaml) | Heltec WiFi LoRa 32 V3, V3.2 and V3.4, SX1262 |
-| [heltec-v4-2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-2.yaml) | Heltec WiFi LoRa32 V4.2, SX1262 + GC1109 FEM, `tx_power: 1` |
-| [heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml) | Heltec WiFi LoRa32 V4.3, SX1262 + KCT8103L FEM, `tx_power: 1`. Validated on real hardware; its front end hears further than a V3 — see [Hardware](../hardware.md#recommended-board) |
+| [heltec-v4-2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-2.yaml) | Heltec V4.2, SX1262 + GC1109 FEM, `tx_power: 1` |
+| [heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml) | Heltec V4.3, SX1262 + KCT8103L FEM, `tx_power: 1`. Confirmed on real hardware; its front end hears further than a V3 — see [Hardware](../hardware.md#recommended-board) |
 | [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml) | LilyGO T3-S3, LR1121 |
 
 The
@@ -268,8 +268,8 @@ they change.
 |---|---|---|
 | [esp32c3-supermini-bridle.yaml](https://github.com/laberning/home_io_control/blob/main/config/esp32c3-supermini-bridle.yaml) | ESP32-C3 SuperMini with a radio co-processor, 2.4 GHz | A hub over a UART (`radio_type: bridle`, `bridle_band: io_2g4`) with one awning and one light |
 | [esp32c3-supermini-bridle-868.yaml](https://github.com/laberning/home_io_control/blob/main/config/esp32c3-supermini-bridle-868.yaml) | ESP32-C3 SuperMini with a radio co-processor, 868 MHz | The same on `bridle_band: io_868` |
-| [heltec-wifi-lora-32-v2-all-types.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v2-all-types.yaml) | Heltec LoRa32 V2, SX1276 | Every supported device-bound platform — cover, light, lock, switch — with dummy device IDs ready to replace, plus `discover_and_pair_button: true` |
-| [heltec-wifi-lora-32-v3-monitor.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v3-monitor.yaml) | Heltec WiFi LoRa32 V3/V3.2, SX1262 | A passive monitor: keeps the radio in RX, enables `IOHOME_FRAME_LOG`, creates no entities and no pairing button |
+| [heltec-wifi-lora-32-v2-all-types.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v2-all-types.yaml) | Heltec V2, SX1276 | Every supported device-bound platform — cover, light, lock, switch — with dummy device IDs ready to replace, plus `discover_and_pair_button: true` |
+| [heltec-wifi-lora-32-v3-monitor.yaml](https://github.com/laberning/home_io_control/blob/main/config/heltec-wifi-lora-32-v3-monitor.yaml) | Heltec V3/V3.2, SX1262 | A passive monitor: keeps the radio in RX, enables `IOHOME_FRAME_LOG`, creates no entities and no pairing button |
 
 Each development config of an 868 MHz board names its package like this:
 

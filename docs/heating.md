@@ -85,9 +85,9 @@ Which kind your product is:
 
 | Product | Heater kind |
 |---|---|
-| [Atlantic AGILIA IO](devices/atlantic-agilia-io.md), Thermor EMOTION 3 H | Radiator with a setpoint |
+| [Atlantic AGILIA IO](devices/atlantic-agilia-io.md), [Thermor EMOTION 3 H](devices/thermor-emotion-3h.md) | Radiator with a setpoint |
 | [Sauter Hekla](devices/sauter-hekla.md) | Radiator with a setpoint and a night light |
-| [Atlantic Adelis](devices/atlantic-adelis.md), Sauter Alutu, Thermor Symphonik | Towel dryer |
+| [Atlantic Adelis](devices/atlantic-adelis.md); Sauter Alutu, Thermor Allure 3 G and Thermor Symphonik ([towel dryers of the Atlantic group](devices/atlantic-towel-dryers.md)) | Towel dryer |
 | [Thermor Interface Cozytouch for pilot-wire heaters](devices/thermor-pilot-wire-interface.md) | Pilot-wire interface |
 | [Atlantic Calypso Connecté](devices/atlantic-calypso.md) | Heat-pump water heater |
 | [Atlantic Calypso Split V2](devices/atlantic-calypso-split.md) | Heat-pump water heater with three fixed targets, declared with `io_model: calypso_split` |

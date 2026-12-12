@@ -192,10 +192,10 @@ page it names, and come back here with the ready-to-paste block that the log pri
 
 | What controls the device today | Route | Page |
 |---|---|---|
-| Nothing: it is new, factory reset, or only wall remotes drive it | Put the device into pairing mode, then press **Discover & Pair** | [Discover & Pair](pairing.md#discover--pair) |
-| A vendor hub, such as a TaHoma or a KLF 200 | Take that hub's key with the **Recover System Key** switch, replace the node ID and system key of step 1 with the printed ones, reflash, then press **Scan Paired Devices**. Nothing is reset | [Key extraction](key-extraction.md) |
-| A connected Atlantic, Thermor or Sauter radiator or towel dryer | Open the pairing entry of the heater's menu, then press **Discover & Pair** | [Pairing an Atlantic, Thermor or Sauter heater](pairing-heaters.md) |
-| A device that only takes one-way (1W) commands | Add a `oneway_controllers:` entry, put the device into its learn mode with a remote it obeys, then press **Enroll 1W Controller**. You get open, close and stop, and no position feedback | [Enrolling the hub as a 1W remote](oneway-enrollment.md) |
+| Nothing: it is new, factory reset, or only wall remotes drive it | Discover & Pair | [Discover & Pair](pairing.md#discover--pair) |
+| A vendor hub, such as a TaHoma or a KLF 200 | Key extraction: the hub takes the vendor hub's key, and nothing is reset | [Key extraction](key-extraction.md) |
+| A connected Atlantic, Thermor or Sauter radiator or towel dryer | Discover & Pair, started from the heater's menu | [Pairing an Atlantic, Thermor or Sauter heater](pairing-heaters.md) |
+| A device that only takes one-way (1W) commands | 1W enrollment: you get open, close and stop, and no position feedback | [Enrolling the hub as a 1W remote](oneway-enrollment.md) |
 
 [Which route should I use?](pairing.md#which-route-should-i-use) has the rarer cases and a decision
 tree. A 1W device is configured in the hub block and not as an entity of its own, so skip step 4

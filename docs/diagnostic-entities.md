@@ -24,7 +24,7 @@ Other diagnostic sensors belong to specific features and are documented with the
 "Last Pairing Result" sensor that comes with the Discover & Pair button
 ([Pairing](pairing.md#diagnosing-a-failed-pairing-attempt)), the "Last 1W Command" sensor each
 1W controller identity gets
-([Sending 1W commands](configuration/oneway-transmit.md#the-last-1w-command-sensor)), and the
+([Sending 1W commands](configuration/oneway-transmit.md#the-last-1w-command-sensor)), the
 battery sensors a cover gets with `battery: true`
 ([Battery level](configuration/cover.md#battery-level)), and the "Last Device Event" sensor that
 `diagnostic_probes: true` adds ([Last Device Event](diagnostic-probes.md#last-device-event)).
@@ -70,11 +70,11 @@ poll or command successfully.
   hub's status read asks for answers with result code 5 and still sends the values it has, which
   the hub applies. The log notes the first such answer of a device at INFO level, once per boot
   (`status read answered with result code 5 PARAMETER_UNKNOWN`); any other non-zero code warns once
-  per device and code. Neither sets Active Issue or Last Result Code.
+  per device and code. Neither sets Active Issue.
 
 ## Link Health
 
-Three `sensor:` entities for radio and exchange health. They are low-level radio diagnostics
+The `sensor:` entities for radio and exchange health. They are low-level radio diagnostics
 rather than everyday values, which is why they are disabled by default.
 
 - **RSSI** (dBm): the signal strength of the device's frames, smoothed over the last frames and

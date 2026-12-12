@@ -80,8 +80,10 @@ Unknown:
 - **Press again.** One scan can miss an answer, and a scan has no side effects.
 - **A resting solar or battery Somfy motor may not answer a scan.** No such motor has been seen
   answering one at rest, although its status reads work (issue #187). Write its entity by hand.
-- **Write the entity by hand** when a device never turns up:
-  [A device is missing from the scan](troubleshooting.md#a-device-is-missing-from-the-scan).
+- **Write the entity by hand** when a device never turns up. All you need is its `io_device_id`:
+  [Finding a device's address](contributing.md#finding-a-devices-address) shows how to read it
+  from the log while the device's own hub or remote operates it. Pick `io_device_type` from
+  [Named device types](device-types.md#named-device-types) to match what the device is.
 
 ## Limits
 
@@ -114,7 +116,7 @@ Sleeping solar and battery devices need a long wake-up call that a mains-powered
 the hub calls each power class in turn on every radio channel: a low-power pass first, then the
 always-alive pass. An installation with no solar or battery devices can skip the low-power pass:
 [`scan_power_classes: always_alive`](configuration/tuning.md#scan_power_classes) gives a scan of
-about 6 seconds.
+about 6 seconds. The same key can call one class alone, to tell which class a missing device belongs to.
 
 ## The Scan Paired Devices button
 
@@ -132,3 +134,5 @@ about 6 seconds.
 - [Key extraction](key-extraction.md): how to obtain the key of an existing installation
 - [Pairing](pairing.md): Discover & Pair, for a device no hub has claimed
 - [Hub actions](configuration/actions.md): the action's result event
+- [A device is missing from the scan](troubleshooting.md#a-device-is-missing-from-the-scan): the
+  same steps, reached from the symptom

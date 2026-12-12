@@ -102,7 +102,7 @@ drives the device one-way; two-way use of that board is not reported.
 | LilyGO LoRa32 V1.3 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 14`, `dio0_pin: 26` | | Three awnings and five shutters (issue #57) |
 | LilyGO T3 V1.6.1 (TTGO LoRa32 V2.1) SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 23`, `dio0_pin: 26` | Same pins as the Heltec V2 except `rst_pin: 23` | Four users: VELUX SSL shutters, VELUX roof windows (issue #225), Thermor radiators (issue #228), a Somfy horizontal awning two-way with a Situo 1 io Pure II (issues #289, #291) |
 | LilyGO T-Beam v1.2 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 23`, `dio0_pin: 26` | Same pins as the T3 V1.6.1. See the notes below | Five mains Somfy RS100 IO roller shutters, two-way ([pull request #258](https://github.com/laberning/home_io_control/pull/258)) |
-| ESP32 DevKit + XL1262-P01 module (LLCC68, hand-wired) | LLCC68, as `sx1262` | `clk_pin: 18`, `mosi_pin: 23`, `miso_pin: 19` (the reporter's wiring) | `cs_pin: 26`, `rst_pin: 25`, `dio1_pin: 32`, `busy_pin: 27` | `tcxo_voltage: none`, `sx1262_rx_bandwidth: 156.2`; see the notes below | 1W only: a VELUX roller shutter (issue #177) |
+| ESP32 DevKit + XL1262-P01 module (LLCC68, hand-wired) | LLCC68, as `sx1262` | `clk_pin: 18`, `mosi_pin: 23`, `miso_pin: 19` (the reporter's wiring) | `cs_pin: 26`, `rst_pin: 25`, `dio1_pin: 32`, `busy_pin: 27` | `tcxo_voltage: none`, `sx1262_rx_bandwidth: 156.2`; see the notes below | 1W only: the key of a VELUX KLI 310 remote recovered, a VELUX roller shutter enrolled and driven (issue #177) |
 | ESP32-S3-Zero + RFM95 module (hand-wired) | SX1276 | `clk_pin: 6`, `mosi_pin: 7`, `miso_pin: 8` (the reporter's wiring) | `cs_pin: 9`, `rst_pin: 10`, `dio0_pin: 11` | Default `pa_pin: BOOST`, run at 10 dBm | Five VELUX roof windows polled, one moved ([issue #242](https://github.com/laberning/home_io_control/issues/242)) |
 | Seeed XIAO ESP32-S3 Sense + Wio-SX1262 (board-to-board kit) | SX1262 | `clk_pin: 7`, `mosi_pin: 9`, `miso_pin: 8` | `cs_pin: 41`, `rst_pin: 42`, `dio1_pin: 39`, `busy_pin: 40` | `tcxo_voltage: 1_8V`, `fem_pa_pin: 38` with `fem: none`. See the notes below | A VELUX SSS solar awning, over 1W and two-way (issues #74, #275) |
 | ESP32 (FireBeetle) + Seeed Wio-SX1262 module (hand-wired) | SX1262 | `clk_pin: 18`, `mosi_pin: 23`, `miso_pin: 19` (the reporter's wiring) | `cs_pin: 26`, `rst_pin: 13`, `dio1_pin: 17`, `busy_pin: 27` | `tcxo_voltage: 1_8V`; `fem: none` with `fem_pa_pin:` on the GPIO wired to the module's `RF_SW` line, see the notes below | A VELUX DSL MK06 solar blackout blind over 1W and two-way ([issue #279](https://github.com/laberning/home_io_control/issues/279)) |
@@ -164,7 +164,8 @@ show the pattern. The Heltec V3's radio pins include no strapping pin.
   wired it to a free GPIO and set that GPIO as `fem_pa_pin` with `fem: none`; the blind runs
   two-way this way (issue #279). A floating or low `RF_SW` can cost about 28 dB in receive
   (issue #275). Wiring `RF_SW` straight to 3.3 V is not measured.
-- **XL1262-P01 module (LLCC68):** set `radio_type: sx1262`, `tcxo_voltage: none`, and widen the
+- **XL1262-P01 module (LLCC68):** the LLCC68 is a reduced SX1262 that keeps the GFSK modem this
+  project uses, and the module has a plain crystal. Set `radio_type: sx1262`, `tcxo_voltage: none`, and widen the
   receive filter to 156.2 kHz with
   [`sx1262_rx_bandwidth`](configuration/tuning.md#sx1262_rx_bandwidth); without the wider filter it
   heard no remote. Keep DIO1 off GPIO12, a strapping pin. A hand-wired DIO1 needs a sound joint:

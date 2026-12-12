@@ -19,7 +19,7 @@ Discover & Pair and Scan Paired Devices print this block for your motor.
 
 ## Configuration variables:
 
-- `invert_position` (Optional): Explicitly override the open/close position mapping. When omitted, the controller uses the learned device profile and automatically inverts families such as horizontal awnings once their type is known.
+- `invert_position` (Optional): Explicitly override the open/close position mapping. When omitted, the hub uses the learned device profile and automatically inverts families such as horizontal awnings once their type is known.
 - `optimistic_state` (Optional, default: `true`): Show the requested position/movement direction immediately — for both commands to the entity (open/close/set-position/stop) and commands from a linked 1W remote — instead of waiting for the confirming poll or device response. The confirming poll/response always still runs and is the source of truth; optimistic state is a UX bridge only. Set `false` for a device where you don't want the entity to show assumed movement, for example one with an unreliable RF link where a stale optimistic state could be misleading.
 - `travel_speed` (Optional): The speed a position move asks the motor for: `default`, `silent` or `fast`. Without the key the hub sends the short frame a wall control pad sends, which leaves the speed to the motor (`default`). `silent` is the manufacturer app's "silent operation" speed, slower and quieter. `fast` asks for the fast speed profile. Only a kind that takes a travel-speed parameter accepts the key: config validation rejects it on garage openers, on interior venetian blinds, on dual roller shutters and on any device of subtype 58, and its message says to remove the key. On an interior venetian blind the first functional parameter is the slat orientation and on a dual roller shutter it is the upper curtain, so neither takes a speed there (experimental, see [Interior venetian blinds and dual roller shutters](cover.md#interior-venetian-blinds-and-dual-roller-shutters)). Nothing on the wire reports a device's current speed, so, like `invert_position`, this is a declared preference rather than a readback. Declaring the key generates a `<Cover Name> Travel Speed` select so the speed can be changed at runtime; the YAML value is the boot state. See [Travel speed](cover.md#travel-speed).
 - `silent` (Optional, deprecated): The two-way form of `travel_speed`, with a `<Cover Name> Silent Operation` switch instead of the select. It still works but logs a warning, and it will become a config error. Replace `silent: true` with `travel_speed: silent` and `silent: false` with `travel_speed: fast`, then point any automation or dashboard that used the switch at the `<Cover Name> Travel Speed` select. A cover takes one of the two keys, not both.
@@ -180,7 +180,8 @@ A two-way cover reads its position from the motor, so it needs no travel time. T
   is at rest. Polls the hub schedules while a move runs stay single tries with the wake-up frame
   and commands are unchanged. Experimental until a bench run has met such a read.
 
-A lambda that respects the position contract:
+A lambda that respects the position contract, for the cover of the full example below
+(`id: patio_awning`):
 
 ```yaml
 lambda: |-
@@ -298,8 +299,8 @@ What to expect:
   is logged at DEBUG only; a VELUX skylight blind answers a plain open from its own remote with it. Result
   code 9 (`PARAMETER_LIMITATION_ADJUSTMENT`) and any other non-zero code in the answer to a command log a
   warning the first time a device answers with that code in a boot, and a DEBUG line each time after, so
-  a device that answers every move alike does not fill the log. The Last Result Code and Active Issue
-  sensors keep reporting only results a device sent as an error.
+  a device that answers every move alike does not fill the log. The Active Issue sensor keeps
+  reporting only results a device sent as an error.
 - **The speeds were measured on one VELUX roof window** (issue #205,
   [ADR 0065](../adr/0065-a-covers-travel-speed-is-a-three-way-choice.md)). On a Somfy motor `fast`
   is what a Somfy hub sends for a normal move, and the motor answers it with result code 5.

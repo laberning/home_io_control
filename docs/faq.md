@@ -96,7 +96,7 @@ is.
 
 ## What does my cover show before its first report?
 
-Because the device has not reported one yet. Until its first status reply the cover counts as fully
+Fully open. Until its first status reply the hub knows no position, and the cover counts as fully
 open; the real position follows with the first answered status read or the first move. See
 [Position and state](configuration/cover.md#position-and-state).
 
@@ -115,7 +115,8 @@ device for its new position. See [Linked remotes](configuration/remotes.md#linke
 
 Yes. Key-transfer payloads are always masked in frame logs (`[N bytes masked]`), and turning frame
 logging on does not change that. A key appears in clear text only in the blocks the log marks for it: the one a successful key
-extraction prints, and the block for a device that hands over a key of its own. Leave those blocks
+extraction prints, the block for a device that hands over a key of its own, and the block a
+recovered 1W controller key prints. Leave those blocks
 out when you attach logs to an issue: see
 [Reporting unsupported devices](contributing.md#reporting-unsupported-devices).
 

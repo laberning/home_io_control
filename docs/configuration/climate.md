@@ -7,8 +7,9 @@ companion entities. What the card then offers, and what each mode, preset and ta
 heater, is on [Heaters and water heaters in Home Assistant](../heating.md).
 
 **Status:** confirmed on the [Atlantic AGILIA IO](../devices/atlantic-agilia-io.md) radiator, the
-[Atlantic Adelis](../devices/atlantic-adelis.md), Sauter Alutu and Thermor Allure 3 G
-[towel dryers](../devices/atlantic-towel-dryers.md), the [Sauter Hekla](../devices/sauter-hekla.md),
+[Atlantic Adelis](../devices/atlantic-adelis.md) and Sauter Alutu
+[towel dryers](../devices/atlantic-towel-dryers.md) (on a Thermor Allure 3 G the weather display
+and the clock), the [Sauter Hekla](../devices/sauter-hekla.md),
 the [Thermor EMOTION 3 H](../devices/thermor-emotion-3h.md) and a
 [Thermor pilot-wire interface](../devices/thermor-pilot-wire-interface.md). The heating temperature
 interface and the generic heat pump are untested. If you own a heater that is not on this list,
@@ -367,7 +368,7 @@ climate:
   interface and every other device, and the `occupancy:` sensor on a pilot-wire interface and every other device
   except a towel dryer (next section). A heater declared without `io_device_type` is rejected as well, because
   nothing says it has the registers.
-- The `set_presence` function of the [`heating_control` action](#the-heating_control-action) tells
+- The `set_presence` function of the [`heating_control` action](actions.md#heating_control) tells
   the heater that someone is there and writes the same register the sensor reads. It is refused on a
   towel dryer, like the switch.
 
@@ -602,7 +603,7 @@ climate:
 - The numbers take every [number](https://esphome.io/components/number/) option, are accepted on
   `io_model: towel_dryer` only, and are rejected on every other device and on an entry without `io_device_type`.
   Each number also reads its duration register once per poll, like the sensor.
-- The [`heating_control`](#the-heating_control-action) functions `set_boost_duration` and `set_drying_duration` write
+- The [`heating_control`](actions.md#heating_control) functions `set_boost_duration` and `set_drying_duration` write
   the time left of the run in progress and keep nothing.
 
 If your dryer behaves differently, report its model and the log in
@@ -665,7 +666,7 @@ climate:
   or for a forecast the bridge does not have.
 - The entities take every [number](https://esphome.io/components/number/) or
   [select](https://esphome.io/components/select/) option. The registers are not functions of the
-  [`heating_control`](#the-heating_control-action) action.
+  [`heating_control`](actions.md#heating_control) action.
 
 | Option | Icon on the display | Codes | Code sent |
 |---|---|---|---|
