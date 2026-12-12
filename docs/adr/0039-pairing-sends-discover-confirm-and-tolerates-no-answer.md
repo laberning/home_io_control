@@ -15,7 +15,7 @@ the only controller in the corpus that skipped straight from discovery to key-in
 
 Somfy's own tolerance for the missing step is partial evidence, not proof it is harmless
 everywhere. Two families this project has hardware-validated (Izymo, RS100) pair fine without it.
-A third capture (Sunilus) does *not* show tolerance: it answers `CMD_KEY_INIT` with a 0x3C, then
+A third capture (Sunea io 40/17) does *not* show tolerance: it answers `CMD_KEY_INIT` with a 0x3C, then
 rejects the following 0x32 with an undocumented `0xFE 0x80`, deterministically, in a sequence that
 also has no 0x2C — whether the missing step causes that specific rejection is unconfirmed, but it
 rules out treating "Somfy tolerates it" as a settled fact across every Somfy family.

@@ -1,4 +1,4 @@
-id: somfy_sunilus_pairing_key_transfer_rejected_error
+id: somfy_sunea_pairing_key_transfer_rejected_error
 description: >
   A pairing attempt that fails at the key-transfer step with an ERROR_RESP (0xFE) carrying result
   code 0x80 where a KEY_CONFIRM (0x33) was expected. Under the packed (code << 3) | state layout of
@@ -15,7 +15,7 @@ description: >
   a 0x32 frame that does not decrypt to the public corpus key cannot be committed. The 0x3C and
   0xFE frames sit adjacent below with a masked 0x32 omitted between them; see each frame note.
 source:
-  device: "Somfy Sunilus IO 50/12 (io) tubular motor (most likely — node A84B94, a never-paired motor distinct from the session's already-paired Sunea IO 70/17)"
+  device: "Somfy Sunea io 40/17 tubular motor (node A84B94, named SUNEA io in a later roll-call in the same issue; a never-paired motor distinct from the session's already-paired Sunea io 70/17)"
   captured_with: sx1262
   firmware: null
   date: 2026-08-14
