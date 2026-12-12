@@ -1656,6 +1656,8 @@ def the_water_heaters_reading_keys_need_a_water_heater_and_are_not_a_heaters():
         ("heat_pump_running", "IOHomeDeviceReadingBinarySensor"),
         ("electric_backup_running", "IOHomeDeviceReadingBinarySensor"),
         ("heating_source", "IOHomeDhwHeatingSourceSensor"),
+        ("absence_start", "IOHomeDhwAbsenceDateSensor"),
+        ("absence_end", "IOHomeDhwAbsenceDateSensor"),
         ("boost", "IOHomeDhwBoostSwitch"),
     ):
         checked = entries[key]({"name": f"Class of {key}"})
@@ -1735,6 +1737,28 @@ def an_atlantic_calypso_split_takes_its_own_keys_and_heating_but_not_the_heat_pu
         assert pc.validate_reading_keys(cfg, platform=pc.WATER_HEATER_PLATFORM) is cfg
         assert wh._validate_heating_source_kind(cfg) is cfg
     assert wh._validate_heating_source_kind(split) is split, "no heating_source key, nothing to refuse"
+
+
+@case("water_heater._validate_absence_dates_kind")
+def the_absence_dates_pass_only_on_a_heater_with_the_away_flag():
+    """`absence_start:` and `absence_end:` pass on `io_model: electric_water_heater`, whose away flag says when a dated
+    absence is held (ADR 0161), and are refused on a Calypso, which has no such flag."""
+    import esphome.config_validation as cv
+    from esphome.components.home_io_control import hub_validators as v
+    from esphome.components.home_io_control import water_heater as wh
+
+    calypso = {"io_device_type": v.DEVICE_TYPE_OPTIONS["domestic_hot_water"], "io_subtype": 0}
+    electric = {**calypso, "io_model": "electric_water_heater"}
+    for key in ("absence_start", "absence_end"):
+        cfg = {**electric, key: {}}
+        assert wh._validate_absence_dates_kind(cfg) is cfg
+        try:
+            wh._validate_absence_dates_kind({**calypso, key: {}})
+        except cv.Invalid as err:
+            assert key in str(err.path) or key in str(err), err
+        else:
+            raise AssertionError(f"accepted {key} on a Calypso")
+    assert wh._validate_absence_dates_kind(calypso) is calypso, "no date key, nothing to refuse"
 
 
 @case()
@@ -2105,6 +2129,8 @@ def the_water_heater_offers_its_companion_keys_with_their_home_assistant_metadat
             "state_class": "total_increasing",
         },
         "heating_source": {},
+        "absence_start": {},
+        "absence_end": {},
         "boost": {"restore_mode": "DISABLED"},
     }
     for key, metadata in expected.items():
@@ -2112,7 +2138,15 @@ def the_water_heater_offers_its_companion_keys_with_their_home_assistant_metadat
         checked = entries[key]({"name": f"Water heater {key}"})
         for field, value in metadata.items():
             assert checked.get(field) == value, (key, field, checked.get(field))
-    for key in ("energy", "heat_pump_running", "electric_backup_running", "heating_source", "boost"):
+    for key in (
+        "energy",
+        "heat_pump_running",
+        "electric_backup_running",
+        "heating_source",
+        "absence_start",
+        "absence_end",
+        "boost",
+    ):
         assert key in {str(k) for k in entries}, key
     assert {"min_temperature", "max_temperature", "heating_level", "occupancy"}.isdisjoint(entries), (
         "no heater key belongs on a water heater"

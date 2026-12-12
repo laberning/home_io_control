@@ -51,10 +51,15 @@ IOHomeWaterHeater = home_io_control_ns.class_("IOHomeWaterHeater", water_heater.
 IOHomeDhwHeatingSourceSensor = home_io_control_ns.class_(
     "IOHomeDhwHeatingSourceSensor", text_sensor.TextSensor, cg.Component
 )
+IOHomeDhwAbsenceDateSensor = home_io_control_ns.class_(
+    "IOHomeDhwAbsenceDateSensor", text_sensor.TextSensor, cg.Component
+)
 IOHomeDhwBoostSwitch = home_io_control_ns.class_("IOHomeDhwBoostSwitch", switch.Switch, cg.Component)
 
 CONF_HEATING_SOURCE = "heating_source"
 CONF_BOOST = "boost"
+CONF_ABSENCE_START = "absence_start"
+CONF_ABSENCE_END = "absence_end"
 
 
 def _validate_water_heater_kind(config):
@@ -86,6 +91,18 @@ def _validate_heating_source_kind(config):
     return config
 
 
+def _validate_absence_dates_kind(config):
+    """Accept `absence_start:` and `absence_end:` only on a heater that has the away flag: the dates are read only
+    while the flag says a dated absence is held (ADR 0161)."""
+    for key in (CONF_ABSENCE_START, CONF_ABSENCE_END):
+        if key in config and not declared_has_feature(config, "HOT_WATER_AWAY_FLAG"):
+            raise cv.Invalid(
+                f"{key} needs a heater that holds a dated absence: declare io_model: electric_water_heater",
+                path=[key],
+            )
+    return config
+
+
 def _inject_companion_ids(config):
     """Declare the auto-generated companion IDs during validation (ESPHome 2026.x StaticVector sizing).
 
@@ -97,7 +114,9 @@ def _inject_companion_ids(config):
 
 CONFIG_SCHEMA = cv.All(
     # First: the nested blocks need the sub-device before their schemas' duplicate-name check runs.
-    inherit_device_into_nested(nested_companion_keys(WATER_HEATER_PLATFORM, (CONF_HEATING_SOURCE, CONF_BOOST))),
+    inherit_device_into_nested(nested_companion_keys(
+            WATER_HEATER_PLATFORM, (CONF_HEATING_SOURCE, CONF_ABSENCE_START, CONF_ABSENCE_END, CONF_BOOST)
+        )),
     water_heater.water_heater_schema(IOHomeWaterHeater)
     .extend(platform_schema_extension())
     .extend(
@@ -105,6 +124,13 @@ CONFIG_SCHEMA = cv.All(
             # The energy and the two running sensors: readings of the mirror, with its units and classes.
             **reading_keys_schema(WATER_HEATER_PLATFORM),
             cv.Optional(CONF_HEATING_SOURCE): text_sensor.text_sensor_schema(IOHomeDhwHeatingSourceSensor).extend(
+                cv.COMPONENT_SCHEMA
+            ),
+            # The dates of a dated absence, empty while none is held (ADR 0161).
+            cv.Optional(CONF_ABSENCE_START): text_sensor.text_sensor_schema(IOHomeDhwAbsenceDateSensor).extend(
+                cv.COMPONENT_SCHEMA
+            ),
+            cv.Optional(CONF_ABSENCE_END): text_sensor.text_sensor_schema(IOHomeDhwAbsenceDateSensor).extend(
                 cv.COMPONENT_SCHEMA
             ),
             # Restore mode DISABLED: the switch shows what the heater reports and never writes at boot, so a
@@ -118,6 +144,7 @@ CONFIG_SCHEMA = cv.All(
     _validate_water_heater_kind,
     functools.partial(validate_reading_keys, platform=WATER_HEATER_PLATFORM),
     _validate_heating_source_kind,
+    _validate_absence_dates_kind,
     functools.partial(validate_register_poll_interval, platform="water_heater"),
     validate_device_model,
     warn_if_experimental_kind,
@@ -143,6 +170,13 @@ async def to_code(config):
             new_entity=text_sensor.new_text_sensor,
             entity_config=config[CONF_HEATING_SOURCE],
         )
+
+    for key, end in ((CONF_ABSENCE_START, False), (CONF_ABSENCE_END, True)):
+        if key in config:
+            sensor = await create_user_companion(
+                config, parent, new_entity=text_sensor.new_text_sensor, entity_config=config[key]
+            )
+            cg.add(sensor.set_end(end))
 
     if CONF_BOOST in config:
         await create_user_companion(

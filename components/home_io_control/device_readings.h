@@ -851,6 +851,15 @@ struct ValueWritePlan {
 /// @param value The value to judge.
 [[nodiscard]] bool named_value_is_writable(const DeviceReadingRow &row, uint8_t value);
 
+/// @brief Whether a water heater's absence is in force now, as the heater reports it.
+/// @details An absence with no end (the away reading 1) is in force while it is held. A dated absence (2,
+///          DHW_AWAY_FLAG_DATED) is held from the moment it is written but in force only between its dates, which the
+///          heater judges on its own clock: it is in force while the heater reports the temperature it heats to as
+///          DHW_ABSENCE_TARGET_C, as it does from the start to the end (ADR 0161). A heater not read yet is not away.
+/// @param dev The water heater, with the readings stored so far.
+/// @return true while the heater is away.
+[[nodiscard]] bool water_heater_away_in_force(const IoDevice &dev);
+
 /// @brief Why a water heater takes no target now.
 enum class WaterHeaterTargetRefusal : uint8_t {
   NONE,            ///< The heater takes a target.

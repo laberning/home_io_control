@@ -52,6 +52,16 @@ struct HeaterClock {
   uint8_t hour{0};    ///< 0 to 23.
   uint8_t minute{0};  ///< 0 to 59.
   uint8_t second{0};  ///< 0 to 59.
+  /// @return true when every field is the same.
+  [[nodiscard]] bool operator==(const HeaterClock &other) const = default;
+};
+
+/// @brief The start and the end of an electric water heater's dated absence, as it holds them (ADR 0161).
+struct DhwAbsenceWindow {
+  HeaterClock start;  ///< Register 0x0062.
+  HeaterClock end;    ///< Register 0x0063.
+  /// @return true when both are the same dates.
+  [[nodiscard]] bool operator==(const DhwAbsenceWindow &other) const = default;
 };
 
 /// @brief What the eight value bytes of register 0x010F spell.

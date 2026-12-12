@@ -198,6 +198,8 @@ bool IOHomeWaterHeater::sync_from_readings_(const IoDevice &dev) {
   const float target_c = reading_value(dev, DeviceReading::HOT_WATER_TARGET).value_or(NAN);
   const int mode_wire = reading_wire(dev, DeviceReading::HOT_WATER_MODE);
   const int away = reading_wire(dev, DeviceReading::HOT_WATER_AWAY);
+  // A dated absence is held from its writing but shown only while it is in force (ADR 0161).
+  const bool away_in_force = water_heater_away_in_force(dev);
   bool changed = false;
   if (detail::reading_changed(this->current_temperature_, water_c)) {
     this->set_current_temperature(water_c);
@@ -211,7 +213,7 @@ bool IOHomeWaterHeater::sync_from_readings_(const IoDevice &dev) {
   const DeviceReadingRow *target_row = device_reading_row(dev, DeviceReading::HOT_WATER_TARGET);
   const bool heats_to = target_row != nullptr && std::holds_alternative<RegisterSource>(target_row->source);
   const bool automatic = mode_wire == static_cast<int>(DhwMode::AUTO);
-  const float target = (!heats_to && (automatic || away > 0)) ? NAN : target_c;
+  const float target = (!heats_to && (automatic || away_in_force)) ? NAN : target_c;
   if (detail::reading_changed(this->target_temperature_, target)) {
     this->set_target_temperature_(target);
     changed = true;
@@ -225,8 +227,8 @@ bool IOHomeWaterHeater::sync_from_readings_(const IoDevice &dev) {
       changed = true;
     }
   }
-  if (away >= 0 && (away != 0) != this->is_away()) {
-    this->set_state_flag_(water_heater::WATER_HEATER_STATE_AWAY, away != 0);
+  if (away >= 0 && away_in_force != this->is_away()) {
+    this->set_state_flag_(water_heater::WATER_HEATER_STATE_AWAY, away_in_force);
     changed = true;
   }
   this->observed_ = this->observed_ || !std::isnan(water_c) || !std::isnan(target_c) || mode_wire >= 0;
@@ -266,6 +268,25 @@ void IOHomeDhwHeatingSourceSensor::setup() {
 
 void IOHomeDhwHeatingSourceSensor::dump_config() {
   ESP_LOGCONFIG(TAG, "IO-Homecontrol Water Heater Heating Source:");
+  ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
+}
+
+void IOHomeDhwAbsenceDateSensor::setup() {
+  this->register_companion_binding_([this](const IoDevice &dev) {
+    const int away = reading_wire(dev, DeviceReading::HOT_WATER_AWAY);
+    if (away < 0)
+      return;  // the flag has not been read: no state
+    // Empty while no dated absence is held, and while its dates have not been read yet.
+    std::string shown;
+    if (away == DHW_AWAY_FLAG_DATED && dev.dhw_absence)
+      shown = format_heater_clock(this->end_ ? dev.dhw_absence->end : dev.dhw_absence->start);
+    if (!this->has_state() || this->state != shown)
+      this->publish_state(shown);
+  });
+}
+
+void IOHomeDhwAbsenceDateSensor::dump_config() {
+  ESP_LOGCONFIG(TAG, "IO-Homecontrol Water Heater Absence %s:", this->end_ ? "End" : "Start");
   ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
 }
 

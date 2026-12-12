@@ -153,6 +153,27 @@ class IOHomeDhwHeatingSourceSensor : public IOHomeCompanionTextSensor {
   void dump_config() override;
 };
 
+/// @brief Text sensor of the start or the end of the heater's dated absence (ADR 0161).
+/// @ingroup hioc_platforms
+///
+/// Shows the date and time the heater holds in register 0x0062 (start) or 0x0063 (end), as `YYYY-MM-DD HH:MM:SS` in
+/// the heater's local time, while its away flag reads DHW_AWAY_FLAG_DATED; an empty state while no dated absence is
+/// held. No state until the first poll has read the flag. The hub reads the dates as a step of the poll, only while
+/// the flag says a dated absence is held (HeaterController::read_dhw_absence_()).
+class IOHomeDhwAbsenceDateSensor : public IOHomeCompanionTextSensor {
+ public:
+  /// @brief Choose which date the sensor shows.
+  /// @param end true for the end, false for the start.
+  void set_end(bool end) { this->end_ = end; }
+  /// @brief Subscribe to the device's updates and publish what is already known.
+  void setup() override;
+  /// @brief Dump sensor configuration to the log.
+  void dump_config() override;
+
+ protected:
+  bool end_{false};  ///< Shows the end (true) or the start (false).
+};
+
 /// @brief Switch that starts and ends the heater's boost.
 /// @ingroup hioc_platforms
 ///

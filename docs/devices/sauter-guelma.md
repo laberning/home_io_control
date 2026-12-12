@@ -36,7 +36,7 @@ water_heater:
 | Automatic and manual mode from Home Assistant | ✅ The display follows both |
 | Boost from Home Assistant | ✅ Starts and ends on the display; a boost running survives a restart of the hub |
 | Absence from Home Assistant | ✅ Starts and ends on the display, and the heater returns to the mode it left |
-| Absence that ends by itself | 🧪 The [`set_away_from_until`](../configuration/actions.md#set_away_from_until) action writes the bridge's frames, captured on a Thermor Malicio; see [An absence with an end date](#an-absence-with-an-end-date) |
+| Absence that ends by itself | 🧪 The [`set_away_from_until`](../configuration/actions.md#set_away_from_until) action writes the bridge's frames; on a Thermor Malicio, an absence programmed ten minutes ahead started and ended by itself. See [An absence with an end date](#an-absence-with-an-end-date) |
 | Showers in manual mode from Home Assistant | ✅ The display follows 2, 3 and 4 showers, set as a target of 50, 60 or 70 °C |
 | Showers available and aimed for | ✅ Read; they match the display |
 | Heating power | ✅ Read; a separate energy meter measured the same 1000, 1500 and 2250 W levels |
@@ -100,8 +100,18 @@ The dates are the eight bytes of a heater clock (second, minute, hour, day, week
 byte first), in the local time of the house. Ending the absence from the cloud wrote `0x53` = `00` alone. The heater
 keeps the dates, so the absence ends at its end date with no further frame. The
 [`set_away_from_until`](../configuration/actions.md#set_away_from_until) action writes the same three frames, with the start it is given (the hub's
-time when it is given none); the card shows an absence the flag reads as 1 or 2. How the heater treats a start in the
-future is to be confirmed; not yet seen on a Sauter Guelma.
+time when it is given none).
+
+Sent from the hub to a Thermor Malicio on 2026-12-12 with a start three minutes ahead and an end ten minutes after it,
+the three frames were acknowledged and the flag read back 2 at once. Until the start, the heater kept heating to 50 °C
+for one shower, and its display showed the absence symbol blinking with one shower lit: an absence programmed, not
+running. About a minute after the start it reported 7 °C and no shower aimed for, and its display showed the absence.
+After the end it was back at 50 °C and one shower, with the flag at 0, and no frame had been sent to it.
+
+So the flag reads 2 from the moment a dated absence is written, and the card shows away only while the heater reports
+its absence target of 7 °C, between the dates. While the flag reads 2, each poll also reads `0x62` and `0x63`, which the
+`absence_start` and `absence_end` text sensors of the [water heater](../configuration/water-heater.md) show, whether
+the absence was set by the hub or by the vendor's app. Not yet seen on a Sauter Guelma.
 
 ## See also
 

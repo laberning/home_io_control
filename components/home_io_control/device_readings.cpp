@@ -23,6 +23,9 @@ namespace home_io_control {
 
 namespace {
 
+/// Half a tenth of a degree: two temperatures read in tenths are the same within it.
+constexpr float VALUE_TENTH_TOLERANCE = 0.05F;
+
 /// One callable from a lambda per source kind, for std::visit: a kind added to ReadingSource without a lambda here
 /// fails to compile instead of falling through to "no value".
 template<class... Fs> struct Overloaded : Fs... {
@@ -1637,10 +1640,20 @@ ValueWritePlan plan_value_write(const IoDevice &dev, const DeviceReadingRow &row
   return plan;
 }
 
+bool water_heater_away_in_force(const IoDevice &dev) {
+  const int away = reading_wire(dev, DeviceReading::HOT_WATER_AWAY);
+  if (away != DHW_AWAY_FLAG_DATED)
+    return away > 0;
+  // A dated absence before its start (or after its end, until the heater clears the flag) still heats to its target.
+  const std::optional<float> target = reading_value(dev, DeviceReading::HOT_WATER_TARGET);
+  return target.has_value() && std::fabs(*target - DHW_ABSENCE_TARGET_C) < VALUE_TENTH_TOLERANCE;
+}
+
 WaterHeaterTargetRefusal water_heater_takes_target(std::optional<bool> request_away, const IoDevice &dev) {
   // The request's own away wins over what the heater reported: a request that starts away sends no target, one that
-  // ends it does. Any non-zero away reading is away; a heater not read yet is not.
-  const bool away = request_away.value_or(reading_wire(dev, DeviceReading::HOT_WATER_AWAY) > 0);
+  // ends it does. An absence counts once it is in force (a dated one only between its dates); a heater not read yet
+  // is not away.
+  const bool away = request_away.value_or(water_heater_away_in_force(dev));
   if (away)
     return WaterHeaterTargetRefusal::AWAY;
   // Judged on the mode the heater holds, not on a mode that was asked for: a refused mode write leaves it where it

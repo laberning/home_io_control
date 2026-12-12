@@ -79,6 +79,10 @@ static constexpr uint8_t DHW_AWAY_FLAG_ON = 1;
 /// DHW_ABSENCE_END_REGISTER: the heater keeps it until the end date by itself, then heats again. A vendor bridge wrote
 /// it after the two dates, and the heater acknowledged it (Thermor Malicio, 2026-12-12; ADR 0161).
 static constexpr uint8_t DHW_AWAY_FLAG_DATED = 2;
+/// @brief The temperature an electric storage water heater reports it heats to while an absence is in force (register
+/// 0x49): 7.0 on a Sauter Guelma (issue #247) and on a Thermor Malicio, whose dated absence showed 50.0 until its
+/// start and 7.0 from its start to its end (ADR 0161).
+static constexpr float DHW_ABSENCE_TARGET_C = 7.0F;
 /// @brief Low byte of the register (family 0x00) that holds the start of a dated absence, in the eight bytes of a
 /// heater clock (device_heater_clock.h): second, minute, hour, day, weekday (Monday = 0), month, year (two bytes, low
 /// byte first), in the local time of the house.

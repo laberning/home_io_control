@@ -80,6 +80,12 @@ water_heater:
   reported its heating state. Not on an electric storage heater, nor on a Calypso Split V2, because it
   needs the heat pump flag. Takes every [text sensor](https://esphome.io/components/text_sensor/)
   option.
+- `absence_start` and `absence_end` (Optional, `io_model: electric_water_heater` only): Text sensors of
+  the start and the end of a dated absence, as `YYYY-MM-DD HH:MM:SS` in the heater's local time, whether
+  it was set by the [`set_away_from_until`](actions.md) action or by the vendor app. They are empty while
+  no dated absence is held, and have no state until the heater's away flag has been read. The hub reads
+  the two dates at each poll only while a dated absence is held. Experimental, one unit (a Thermor
+  Malicio). Take every [text sensor](https://esphome.io/components/text_sensor/) option.
 - `top_temperature` and `air_temperature` (Optional, `io_model: calypso_split` only): Sensors of the probe at
   the top of the tank and of the air the heat pump draws in, in °C. Experimental, one unit.
 - `heat_pump_hours` and `electric_backup_hours` (Optional, `io_model: calypso_split` only): Sensors of the
@@ -99,7 +105,7 @@ water_heater:
 | Current temperature | The water temperature the heater reports |
 | Target temperature | The target in the heater's status reply: 20–62 °C on a Calypso and 20–70 °C on an Explorer V4, step 1 °C, and one of 50, 52 and 55 °C on a Calypso Split V2 (a value between two is set to the nearest, halfway to the higher one); none in the heater's automatic mode |
 | Mode | The heater's operating mode, shown as `eco`, `heat_pump` or `performance`; see [Heat-pump water heaters](../heating.md#heat-pump-water-heaters) |
-| Away | The heater's holiday mode, as its operating-mode word reports it (its target on an Explorer V4) |
+| Away | The heater's holiday mode, as its operating-mode word reports it (its target on an Explorer V4). On an electric storage heater, a dated absence shows only between its start and its end, while the heater reports its absence target of 7 °C |
 
 - Every value comes from the heater's replies; Home Assistant shows them after the first poll, about
   five seconds after boot. Each companion stays without a state until the heater has reported its

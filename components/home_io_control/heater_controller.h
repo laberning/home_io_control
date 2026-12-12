@@ -604,6 +604,15 @@ class HeaterController {
   /// The heaters that asked for their clock. A heater without an entry is never sent a clock frame.
   std::map<std::string, ClockSyncState> clock_sync_;
 
+  /// @brief The dates of an electric water heater's dated absence, read as a step of its poll (ADR 0161).
+  /// @details While the away flag reads DHW_AWAY_FLAG_DATED, reads registers 0x0062 and 0x0063 and keeps them on the
+  ///          device record (IoDevice::dhw_absence) for the entities that show them; with any other flag value, sends
+  ///          nothing and clears them. A read that misses keeps the dates the record has: the poll ends as it would
+  ///          without the step.
+  /// @param device_id Target device ID (hex string).
+  /// @param max_tries Attempts per read.
+  void read_dhw_absence_(const std::string &device_id, uint8_t max_tries);
+
   /// What a read of the clock register came to.
   enum class ClockRead : uint8_t {
     DECODED,    ///< Eight value bytes, which the heater gave as its own.

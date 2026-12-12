@@ -37,6 +37,7 @@
 #include <optional>
 #include <ranges>
 #include <span>
+#include <tuple>
 #include <string>
 #include <utility>
 #include <variant>
@@ -1435,11 +1436,51 @@ HeaterWriteStepResult HeaterController::set_dhw_away(const std::string &device_i
                             : "the heater took the dates but did not acknowledge the away flag");
   ESP_LOGI(detail::TAG, "Device %s: absence from %s until %s", device_id.c_str(), format_heater_clock(start).c_str(),
            format_heater_clock(until).c_str());
+  // The dates are the ones the heater acknowledged; the poll reads them back from it while the flag holds.
+  if (IoDevice *written = this->registry_.get(device_id); written != nullptr)
+    written->dhw_absence = DhwAbsenceWindow{.start = start, .end = until};
   // The entity shows what the heater holds: the flag is read back (a missed read-back does not undo the writes; the
-  // next poll reads it).
+  // next poll reads it). The read-back notifies the entities.
   float read_back = 0.0F;
   (void) this->read_back_heating_register_(device_id, DeviceRegister::DHW_AWAY_FLAG, &read_back);
   return HeaterWriteStepResult::ACCEPTED;
+}
+
+void HeaterController::read_dhw_absence_(const std::string &device_id, uint8_t max_tries) {
+  IoDevice *dev = this->registry_.get(device_id);
+  if (dev == nullptr || !has_feature(dev->features, device_feature::HOT_WATER_AWAY_FLAG))
+    return;
+  if (reading_wire(*dev, DeviceReading::HOT_WATER_AWAY) != DHW_AWAY_FLAG_DATED) {
+    // No dated absence held: the registers may still hold the dates of an earlier one, which nothing shows.
+    if (dev->dhw_absence) {
+      dev->dhw_absence.reset();
+      this->registry_.notify(device_id);
+    }
+    return;
+  }
+  DhwAbsenceWindow window;
+  for (const auto &[register_low, clock, label] :
+       {std::tuple{DHW_ABSENCE_START_REGISTER, &window.start, "absence start"},
+        std::tuple{DHW_ABSENCE_END_REGISTER, &window.end, "absence end"}}) {
+    IoFrame reply;
+    if (!this->read_private_register(device_id, DHW_REGISTER_HIGH_BYTE, register_low, label, reply, max_tries))
+      return;  // a miss keeps the dates already known; the next poll reads them again
+    const std::optional<DecodedHeaterClock> decoded = decode_heater_clock(std::span<const uint8_t>(
+        reply.data + PRIVATE_REGISTER_VALUE_OFFSET, reply.data_len - PRIVATE_REGISTER_VALUE_OFFSET));
+    if (!decoded || !decoded->fields_valid) {
+      ESP_LOGW(detail::TAG, "Device %s: register 0x%02X%02X (%s) answered no date and time; the dates are not shown",
+               device_id.c_str(), DHW_REGISTER_HIGH_BYTE, register_low, label);
+      return;
+    }
+    *clock = decoded->clock;
+  }
+  dev = this->registry_.get(device_id);  // the exchanges block; the record is looked up again
+  if (dev == nullptr || dev->dhw_absence == window)
+    return;
+  ESP_LOGI(detail::TAG, "Device %s: dated absence from %s until %s", device_id.c_str(),
+           format_heater_clock(window.start).c_str(), format_heater_clock(window.end).c_str());
+  dev->dhw_absence = window;
+  this->registry_.notify(device_id);
 }
 
 void HeaterController::poll_temperature_in_force_(const std::string &device_id, const HeatingProfile &profile,
@@ -1678,6 +1719,10 @@ bool HeaterController::poll_dhw_(const std::string &device_id) {
       for (const DeviceRegister fn : reads_of(ReadingPoll::ONCE_AFTER_BOOT))
         this->read_dhw_reading(device_id, fn, max_tries);
     }
+
+    // The dates of a dated absence, while the away flag just read says one is held (ADR 0161). No result either.
+    if (ok)
+      this->read_dhw_absence_(device_id, max_tries);
     return ok;
   });
 }

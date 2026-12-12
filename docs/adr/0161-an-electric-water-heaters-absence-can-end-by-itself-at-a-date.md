@@ -32,11 +32,21 @@ What is not known: what the heater does with a start date in the future, whether
 its own clock (the bridge keeps that clock; the hub does not set a water heater's clock), and whether a Sauter Guelma,
 the model's first unit, takes the same frames.
 
+The hub's frames were then sent to the same heater, with a start three minutes ahead and an end ten minutes later. The
+flag read back 2 at once. Until the start, the heater went on heating to 50 °C with one shower aimed for, and its
+display showed the absence symbol blinking with one shower lit. About a minute after the start it reported a target of
+7 °C and no shower aimed for (the vendor's cloud showed the same); after the end, the target was 50 °C, one shower and
+a flag of 0, with no frame sent to it. A dated absence is therefore held from its writing but runs only between its
+dates, and the flag alone cannot tell the two apart; the target can.
+
 ## Decision
 
 1. **The away flag register reads and writes 0, 1 and 2.** Its codec becomes a bounded byte with a maximum of 2
    (`DHW_AWAY_FLAG_DATED`), so a dated absence reads as an absence and the card shows it; the card itself still writes
-   0 and 1. A water heater whose target is a register shows an absence of any non-zero value as away.
+   0 and 1. The card shows away while an absence is in force (`water_heater_away_in_force()`): a flag of 1 always,
+   a flag of 2 only while the heater reports its absence target of 7 °C (`DHW_ABSENCE_TARGET_C`), so an absence
+   programmed for later is not shown before it starts, nor one the heater has just ended before the flag is read again.
+   The same rule decides whether a target set on the card is sent.
 2. **A dated absence is an action, `set_away_from_until`.** Arguments: the device, the start and the end, each as
    `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS` in local time. An empty start is the hub's time now, taken from the time
    source of [ADR 0144](0144-the-hub-keeps-a-register-heaters-clock-in-step-with-an-optional-time-source.md), and
@@ -50,7 +60,12 @@ the model's first unit, takes the same frames.
    rule) and is read back. The dates are encoded by the heater clock's encoder, generalised to any register of that
    layout (`encode_clock_register_write()`), and are not rows of the register table, for the reason ADR 0144 gives for
    the clock.
-4. **Gated on the flag register.** The action is offered to every hub and refused for a device without
+4. **The dates are read while one is held.** While the flag reads 2, the water heater's poll ends with reads of
+   `0x0062` and `0x0063`, decoded as heater clocks and kept on the device record (`IoDevice::dhw_absence`) for two
+   optional text sensors, `absence_start` and `absence_end`. With any other flag value nothing more is sent and the
+   dates are forgotten. A missed read keeps the dates known and does not fail the poll. A successful
+   `set_away_from_until` stores the dates it wrote. Two exchanges per poll, only during a dated absence.
+5. **Gated on the flag register.** The action is offered to every hub and refused for a device without
    `DeviceFeature::HOT_WATER_AWAY_FLAG`: the Calypso family keeps its holiday mode in the operating-mode word and has no
    such registers.
 
@@ -64,4 +79,8 @@ the model's first unit, takes the same frames.
 - The first frames are the bridge's, byte for byte, and the heater acknowledged them; the hub's own sending of them is
   pinned by unit tests on those bytes. That the heater leaves the absence at the end date is the vendor's behaviour and
   awaits a field report from the hub.
-- Home Assistant's away mode off ends a dated absence as it ends any absence (it writes 0, as the bridge does).
+- Home Assistant's away mode off ends a dated absence as it ends any absence (it writes 0, as the bridge does). A
+  dated absence programmed for later shows the card not away; turning away on then writes 1 and starts an absence
+  with no end.
+- An absence set from the vendor's app shows its dates in Home Assistant too.
+- On a Thermor Malicio the heater started and ended a programmed absence by itself, about a minute after each date.
