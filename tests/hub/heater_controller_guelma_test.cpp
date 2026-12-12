@@ -40,6 +40,8 @@ IoDevice *make_guelma(HeaterControllerFixture &fx) {
   config.entity_class = DeviceCapabilityClass::WATER_HEATER;
   IoDevice *dev = fx.add_device(config);
   EXPECT_NE(dev, nullptr);
+  if (dev != nullptr)
+    dev->dhw_shower_range = DhwShowerRange{.lowest = 2, .highest = 4};  // as its register 0x42 reads (corpus)
   return dev;
 }
 
@@ -678,5 +680,103 @@ TEST(GuelmaHeater, NoClockFrameWithoutAskingOrWithoutAValidHubTime) {
     queue_corpus_poll(fx);
     EXPECT_TRUE(fx.controller.poll("ABC123"));
     EXPECT_EQ(clock_frames(fx), 0u);
+  }
+}
+
+// === The shower range: a target's count on the heater's own scale ===
+
+namespace {
+
+const std::vector<uint8_t> GUELMA_SHOWER_RANGE = {0x0C, 0x60, 0x00, 0x42, 0x00, 0x02, 0x00, 0x04};
+const std::vector<uint8_t> MALICIO_SHOWER_RANGE = {0x0C, 0x60, 0x00, 0x42, 0x00, 0x01, 0x00, 0x03};
+
+/// A Guelma-model heater in manual mode whose shower range has not been read.
+IoDevice *heater_without_range(HeaterControllerFixture &fx) {
+  IoDevice *dev = guelma_in(fx, DhwMode::MANUAL_ECO_OFF);
+  dev->dhw_shower_range.reset();
+  return dev;
+}
+
+}  // namespace
+
+TEST(GuelmaHeater, TheShowerRangeDecodesOnlyARangeOfThreeCounts) {
+  const uint8_t guelma[] = {0x00, 0x02, 0x00, 0x04};
+  const uint8_t malicio[] = {0x00, 0x01, 0x00, 0x03};
+  EXPECT_EQ(decode_dhw_shower_range(guelma), (DhwShowerRange{.lowest = 2, .highest = 4}));
+  EXPECT_EQ(decode_dhw_shower_range(malicio), (DhwShowerRange{.lowest = 1, .highest = 3}));
+  EXPECT_EQ(dhw_manual_showers_shift(*decode_dhw_shower_range(guelma)), 0);
+  EXPECT_EQ(dhw_manual_showers_shift(*decode_dhw_shower_range(malicio)), -1);
+  const uint8_t four_counts[] = {0x00, 0x01, 0x00, 0x04};
+  const uint8_t zero[] = {0x00, 0x00, 0x00, 0x02};
+  const uint8_t wide[] = {0x01, 0x01, 0x00, 0x03};
+  const uint8_t short_value[] = {0x00, 0x01, 0x00};
+  EXPECT_FALSE(decode_dhw_shower_range(four_counts).has_value()) << "the hub knows the temperatures of three steps";
+  EXPECT_FALSE(decode_dhw_shower_range(zero).has_value());
+  EXPECT_FALSE(decode_dhw_shower_range(wide).has_value());
+  EXPECT_FALSE(decode_dhw_shower_range(short_value).has_value());
+}
+
+TEST(GuelmaHeater, ATargetIsNotSentBeforeTheShowerRangeIsKnown) {
+  HeaterControllerFixture fx;
+  heater_without_range(fx);
+  test::LogCapture log(/*with_text=*/true);
+
+  EXPECT_NE(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, 50.0F),
+            HeaterWriteStepResult::ACCEPTED);
+  EXPECT_TRUE(fx.radio.get_sent_data().empty());
+  EXPECT_TRUE(logged(log, "has not reported its shower range yet"));
+}
+
+TEST(GuelmaHeater, ThePollReadsTheShowerRangeOnceAfterItsRegisters) {
+  HeaterControllerFixture fx;
+  const IoDevice *dev = heater_without_range(fx);
+  queue_corpus_poll(fx);
+  fx.queue_register_ack(MALICIO_SHOWER_RANGE);
+
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+  const auto &sent = fx.radio.get_sent_data();
+  ASSERT_EQ(sent.size(), CORPUS_POLL_READS + 1);
+  EXPECT_EQ(sent_payload(sent.back(), 4), read_payload(0x42));
+  ASSERT_TRUE(dev->dhw_shower_range.has_value());
+  EXPECT_EQ(dev->dhw_shower_range->lowest, 1);
+
+  queue_later_poll(fx);
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+  for (size_t i = CORPUS_POLL_READS + 1; i < fx.radio.get_sent_data().size(); i++)
+    EXPECT_NE(sent_payload(fx.radio.get_sent_data()[i], 4), read_payload(0x42)) << "read once";
+}
+
+TEST(GuelmaHeater, AShowerRangeTheHubDoesNotKnowLeavesTheTargetUnsentAndIsReadAgain) {
+  HeaterControllerFixture fx;
+  const IoDevice *dev = heater_without_range(fx);
+  test::LogCapture log(/*with_text=*/true);
+  queue_corpus_poll(fx);
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x42, 0x00, 0x01, 0x00, 0x05});
+
+  EXPECT_TRUE(fx.controller.poll("ABC123")) << "the range is no part of the poll's result";
+  EXPECT_FALSE(dev->dhw_shower_range.has_value());
+  EXPECT_TRUE(logged(log, "not a shower range the hub knows"));
+
+  queue_later_poll(fx);
+  fx.queue_register_ack(GUELMA_SHOWER_RANGE);
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+  ASSERT_TRUE(dev->dhw_shower_range.has_value());
+  EXPECT_EQ(dev->dhw_shower_range->lowest, 2);
+}
+
+TEST(GuelmaHeater, OnAMalicioFiftySixtyAndSeventyDegreesAreOneTwoAndThreeShowers) {
+  // A Thermor Malicio reports 1 to 3 (corpus thermor_malicio_exchange_register_read); 50 C written as 2 showers made
+  // it heat to 60 C.
+  for (const auto &[target, showers] :
+       {std::pair{50.0F, uint8_t{1}}, std::pair{60.0F, uint8_t{2}}, std::pair{70.0F, uint8_t{3}}}) {
+    HeaterControllerFixture fx;
+    IoDevice *dev = guelma_in(fx, DhwMode::MANUAL_ECO_OFF);
+    dev->dhw_shower_range = DhwShowerRange{.lowest = 1, .highest = 3};
+    fx.queue_register_ack(write_payload(0x48, showers));
+
+    EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_TARGET, target),
+              HeaterWriteStepResult::ACCEPTED);
+    ASSERT_FALSE(fx.radio.get_sent_data().empty());
+    EXPECT_EQ(sent_payload(fx.radio.get_sent_data().front(), 5), write_payload(0x48, showers)) << target;
   }
 }

@@ -5,6 +5,8 @@
 
 #include "device_dhw.h"
 
+#include <iterator>
+
 namespace esphome {
 namespace home_io_control {
 
@@ -38,6 +40,20 @@ const char *dhw_electric_mode_name(uint8_t value) {
       break;
   }
   return nullptr;
+}
+
+std::optional<DhwShowerRange> decode_dhw_shower_range(std::span<const uint8_t> value) {
+  if (value.size() != DHW_SHOWER_RANGE_SIZE || value[0] != 0 || value[2] != 0)
+    return std::nullopt;  // two big-endian numbers that fit a byte
+  const DhwShowerRange range{.lowest = value[1], .highest = value[3]};
+  constexpr auto steps = static_cast<int>(std::size(DHW_MANUAL_SHOWER_KNOTS));
+  if (range.lowest == 0 || range.highest - range.lowest != steps - 1)
+    return std::nullopt;
+  return range;
+}
+
+int dhw_manual_showers_shift(const DhwShowerRange &range) {
+  return static_cast<int>(range.lowest) - static_cast<int>(DHW_MANUAL_SHOWER_KNOTS[0].raw);
 }
 
 }  // namespace home_io_control

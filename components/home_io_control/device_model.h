@@ -16,6 +16,7 @@
 #include "proto_device_kinds.h"
 #include "proto_frame.h"
 #include "device_heating.h"
+#include "device_dhw.h"
 #include "device_heater_clock.h"
 #include "proto_rssi.h"
 #include "proto_sizes.h"
@@ -420,6 +421,9 @@ struct IoDevice {
   /// heater answered registers 0x0062 and 0x0063 or as the hub wrote them (ADR 0161); empty while no dated absence is
   /// held, or before it has been read. Run-time only, never persisted.
   std::optional<DhwAbsenceWindow> dhw_absence;
+  /// The range of an electric storage water heater's manual shower count, as it reported it in register 0x42, read
+  /// once after boot; until then a target written as a shower count is not sent. Run-time only, never persisted.
+  std::optional<DhwShowerRange> dhw_shower_range;
   uint32_t last_overheard_named_ms{
       0};  ///< millis() of the last INFO line saying this device answered another controller, 0 = never
            ///< (decisions::names_overheard_status()). Runtime only, never persisted.

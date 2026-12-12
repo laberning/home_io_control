@@ -53,7 +53,10 @@ Each register read and write above was checked on the heater, and the frames are
 | Manual | `electric` |
 
 In manual mode the heater heats to 50, 60 or 70 °C for 2, 3 or 4 showers, so the card offers those three targets
-and nothing between them. A target is written as its shower count. In automatic mode and in absence the heater
+and nothing between them. A target is written as its shower count. The heater reports its range of counts in register
+`0x42`, which the hub reads once after it starts: a Thermor Malicio reports 1 to 3 and heats to 50 °C for 1 shower and
+60 °C for 2, so the hub writes the count shifted to the heater's own range. Until the range has been read, a target is
+not sent; a range of other than three counts is not one the hub knows the temperatures of, and a target stays unsent. In automatic mode and in absence the heater
 chooses its own target. The card still shows the temperature the heater heats to (42 or 61 °C in AUTO, 7 °C in
 absence), but a target set in Home Assistant then is not sent; the log says so.
 
@@ -74,8 +77,9 @@ All in family `0x00`, read with `0C 60 00 <index>` and written with `0C 61 00 <i
 | `0x17` | Water temperature, tenths of a degree |
 | `0x0F` | Clock, eight bytes laid out as a heater clock; answers empty when read (written) |
 | `0x32` | Heating power, W |
+| `0x42` | Range of the manual shower count: two 16-bit numbers, most significant byte first (`00 02 00 04`) |
 | `0x46` | Showers available |
-| `0x48` | Showers of manual mode, 2 to 4 (written for a target) |
+| `0x48` | Showers of manual mode, 2 to 4 (1 to 3 on a Thermor Malicio), written for a target |
 | `0x49` | Temperature it heats to, tenths of a degree (the target) |
 | `0x4A` | Showers aimed for, 0 in absence |
 | `0x52` | Boost, 0 or 1 (written) |

@@ -7,6 +7,7 @@
 
 #include "corpus_generated.h"
 #include "corpus_test_helpers.h"
+#include "device_dhw.h"
 #include "device_heater_clock.h"
 #include "proto_frame.h"
 
@@ -66,6 +67,15 @@ TEST(CorpusMalicio, RegisterFortyHoldsTheModelName) {
 }
 
 TEST(CorpusMalicio, TheAbsenceDateRegistersHoldEightBytesEach) {
-  EXPECT_EQ(value_of(corpus::thermor_malicio_exchange_register_read_frame3_bytes).size(), HEATER_CLOCK_VALUE_SIZE);
   EXPECT_EQ(value_of(corpus::thermor_malicio_exchange_register_read_frame4_bytes).size(), HEATER_CLOCK_VALUE_SIZE);
+  EXPECT_EQ(value_of(corpus::thermor_malicio_exchange_register_read_frame5_bytes).size(), HEATER_CLOCK_VALUE_SIZE);
+}
+
+TEST(CorpusMalicio, RegisterFortyTwoHoldsAShowerRangeShiftedByOneFromTheGuelmas) {
+  const std::vector<uint8_t> value = value_of(corpus::thermor_malicio_exchange_register_read_frame3_bytes);
+  const auto range = decode_dhw_shower_range(std::span<const uint8_t>(value));
+  ASSERT_TRUE(range.has_value());
+  EXPECT_EQ(range->lowest, 1);
+  EXPECT_EQ(range->highest, 3);
+  EXPECT_EQ(dhw_manual_showers_shift(*range), -1);
 }

@@ -37,7 +37,9 @@
 #include "device_heating.h"
 
 #include <cstdint>
-#include <iterator>
+#include <cstddef>
+#include <span>
+#include <optional>
 
 namespace esphome {
 namespace home_io_control {
@@ -93,10 +95,39 @@ static constexpr uint8_t DHW_ABSENCE_START_REGISTER = 0x62;
 /// @brief Low byte of the register (family 0x00) that holds the end of a dated absence, laid out as
 /// DHW_ABSENCE_START_REGISTER.
 static constexpr uint8_t DHW_ABSENCE_END_REGISTER = 0x63;
+/// @brief Low byte of the register (family 0x00) where an electric storage water heater reports the range of its
+/// manual shower count (DeviceRegister::DHW_MANUAL_SHOWERS): two 16-bit numbers, most significant byte first, the
+/// lowest count then the highest. A Sauter Guelma answers `00 02 00 04`, a Thermor Malicio `00 01 00 03`.
+static constexpr uint8_t DHW_SHOWER_RANGE_REGISTER = 0x42;
+/// @brief Byte count of DHW_SHOWER_RANGE_REGISTER's value.
+static constexpr size_t DHW_SHOWER_RANGE_SIZE = 4;
 /// @brief A Sauter Guelma's manual shower counts and the temperatures its display shows for them: 2, 3 and 4 showers
-/// for 50, 60 and 70 C, read back in register 0x49 after each was set. These are its target's only steps.
+/// for 50, 60 and 70 C, read back in register 0x49 after each was set. These are its target's only steps. A heater
+/// whose range (DHW_SHOWER_RANGE_REGISTER) starts elsewhere has the same three temperatures on its own counts: a
+/// Thermor Malicio heats to 50 C for 1 shower and to 60 C for 2. The hub writes the count shifted by the difference
+/// (dhw_manual_showers_shift()).
 inline constexpr ValueScaleKnot DHW_MANUAL_SHOWER_KNOTS[] = {{50, 2}, {60, 3}, {70, DHW_MANUAL_SHOWERS_MAX}};
 static_assert(value_scale_rises(DHW_MANUAL_SHOWER_KNOTS));
+/// @brief A heater's manual shower range as register DHW_SHOWER_RANGE_REGISTER reports it.
+struct DhwShowerRange {
+  uint8_t lowest{0};   ///< Count of the lowest step (50 C).
+  uint8_t highest{0};  ///< Count of the highest step (70 C).
+  /// @return true when both are the same counts.
+  [[nodiscard]] bool operator==(const DhwShowerRange &other) const = default;
+};
+
+/// @brief Decode register DHW_SHOWER_RANGE_REGISTER's value.
+/// @param value The value bytes (after `0C 60 00 42`).
+/// @return The range, or nullopt unless it is four bytes spelling a range with as many counts as
+///         DHW_MANUAL_SHOWER_KNOTS has steps (the hub knows the temperatures of no other range).
+[[nodiscard]] std::optional<DhwShowerRange> decode_dhw_shower_range(std::span<const uint8_t> value);
+
+/// @brief How far a heater's shower counts sit from DHW_MANUAL_SHOWER_KNOTS': the count the knots give for a
+/// temperature, plus this, is the count the heater takes for it (0 on a Sauter Guelma, -1 on a Thermor Malicio).
+/// @param range The range the heater reported.
+/// @return The shift.
+[[nodiscard]] int dhw_manual_showers_shift(const DhwShowerRange &range);
+
 /// @brief An Atlantic Calypso Split V2's target steps (the row with DeviceFeature::HOT_WATER_TARGET_STATUS_STEPS): 3, 4
 /// and 5 showers on its display are 50, 52 and 55 C, and the main parameter of its status reply is `ADEA`, `B982` or
 /// `C800` for them (issue #308, one 200 L unit). The steps per degree differ (1484 and 1237), so no linear scale fits;

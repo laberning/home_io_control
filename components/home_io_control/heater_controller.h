@@ -621,6 +621,16 @@ class HeaterController {
   /// @param max_tries Attempts per read.
   void read_dhw_absence_(const std::string &device_id, uint8_t max_tries);
 
+  /// @brief The range of a water heater's manual shower count, read once after boot as a step of its poll.
+  /// @details For a heater whose target is written as a shower count (DeviceFeature::HOT_WATER_TARGET_SHOWER_STEPS),
+  ///          reads register 0x42 until it has answered with a range the hub knows (decode_dhw_shower_range()) and
+  ///          keeps it on the device record (IoDevice::dhw_shower_range): the count of a target is shifted by where
+  ///          that range starts. A miss, or a range the hub does not know, leaves it unset and a target unsent; the
+  ///          next poll reads it again. Never fails the poll.
+  /// @param device_id Target device ID (hex string).
+  /// @param max_tries Attempts for the read.
+  void read_dhw_shower_range_(const std::string &device_id, uint8_t max_tries);
+
   /// What a read of the clock register came to.
   enum class ClockRead : uint8_t {
     DECODED,    ///< Eight value bytes, which the heater gave as its own.
