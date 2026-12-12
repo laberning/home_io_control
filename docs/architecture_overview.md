@@ -54,7 +54,7 @@ The [device layer](https://laberning.github.io/home_io_control/group__hioc__devi
 | `device_dhw.h` | The wire facts of a hot water heater that are not registers: the status read, the operating-mode word and the target scale. | [ADR 0068](adr/0068-a-domestic-hot-water-device-is-a-water-heater.md), [ADR 0081](adr/0081-a-water-heaters-boost-and-away-travel-in-the-operating-mode-word.md) |
 | `device_heater_clock.h` | A register heater's clock value in register `0x010F`; no time source. | [ADR 0144](adr/0144-the-hub-keeps-a-register-heaters-clock-in-step-with-an-optional-time-source.md) |
 | `device_transfer_tables.h` | The recipes and the write table that say which objects of which device a transfer may read and write. | [ADR 0152](adr/0152-an-atlantic-appliances-data-transport-writes-the-entries-of-a-write-table.md) |
-| `device_yaml_snippet.h` | The paste-ready ESPHome YAML for a device and the platform each kind maps to. | |
+| `device_yaml_snippet.h` | The ready-to-paste ESPHome YAML for a device and the platform each kind maps to. | |
 
 ## Radio driver layer
 
@@ -83,7 +83,7 @@ The [controller layer](https://laberning.github.io/home_io_control/group__hioc__
 |---|---|---|
 | `ExchangeEngine` | Authenticated exchanges, the one `listen()` primitive every radio wait runs through, `run_attempts()`, and `open_session()` for callers with their own wait loops. | [ADR 0133](adr/0133-pairing-and-the-key-pull-open-their-sessions-through-channel-access.md) |
 | `PairingEngine` | Discovery and pairing, with `KeyPull` (asks a device for its key and has it prove it) and `KeyHolderSearch` (finds the devices that hold a key). | |
-| `KeyExtractionResponder` | The "Recover System Key" responder, the device-role mirror of `PairingEngine`, driven by the pure rules in `pairing_responder.h`; confirmed against a VELUX KLR200 and a Somfy TaHoma ([Key extraction](key-extraction.md)). | [ADR 0012](adr/0012-key-extraction-responder-for-owned-devices.md) |
+| `KeyExtractionResponder` | The "Recover System Key" responder, the device-role mirror of `PairingEngine`, driven by the pure rules in `pairing_responder.h`; confirmed against a VELUX KLR 200 and a Somfy TaHoma ([Key extraction](key-extraction.md)). | [ADR 0012](adr/0012-key-extraction-responder-for-owned-devices.md) |
 | `ManagementActions` | The action table and `run()`, the one function that starts an action; owns `DiagnosticProbes`. | [ADR 0006](adr/0006-management-actions-as-native-api-actions.md), [ADR 0072](adr/0072-diagnostic-probes-are-their-own-collaborator.md) |
 | `ActuatorController` | Commands to covers, lights, locks, fans and switches, and the status and name reads. | [ADR 0157](adr/0157-commands-to-actuators-live-in-their-own-collaborator.md) |
 | `DeviceReadingPoller` | The scheduled readings of a device and the schedule entries they run on. | [ADR 0157](adr/0157-commands-to-actuators-live-in-their-own-collaborator.md) |
@@ -244,12 +244,12 @@ The device-name feature has separate read and write paths that share the same ca
 2. That sensor schedules a boot-time `GET_NAME` request through the hub's normal queued-operation path. The hub drops it for a low-power device it sends no status read.
 3. `CMD_GET_NAME_RESP` is decoded from Latin-1 wire bytes into cached UTF-8 text in the shared `IoDevice` record.
 4. The same device callback fan-out used by the primary entities updates the generated text sensor in Home Assistant.
-5. Name-request failures are isolated from movement/status behavior; unsupported devices keep an empty cached name.
+5. Name-request failures are isolated from movement/status behaviour; unsupported devices keep an empty cached name.
 
 ### Write path
 
 1. Home Assistant calls the node-scoped native API action `esphome.<node_name>_rename_device`, or an automation runs `home_io_control.rename_device`; both start it through `ManagementActions::run()`.
-2. `ManagementActions` validates the supplied IO-homecontrol device ID and normalizes the requested UTF-8 name into the protocol's fixed Latin-1 payload.
+2. `ManagementActions` validates the supplied IO-Homecontrol device ID and normalizes the requested UTF-8 name into the protocol's fixed Latin-1 payload.
 3. `ManagementActions` sends an authenticated `CMD_SET_NAME` exchange through the shared `ExchangeEngine`, like the other management operations.
 4. A successful acknowledgement triggers an immediate `GET_NAME` readback, which the hub runs through `ManagementActionsHub`, so the cached `IoDevice.name` field stays authoritative.
 5. `run()` publishes the result once through `HubEvents`, with success, verification and any decoded device refusal; the native API link sends it as `esphome.home_io_control_action_result`, so an automation can react without always-visible helper entities.
@@ -329,7 +329,7 @@ The anchors are grouped by layer. Each entry names the file and what it holds; t
 - Protocol frame model: [proto_frame.h](../components/home_io_control/proto_frame.h)
 - Device capabilities: [device_features.h](../components/home_io_control/device_features.h); the rows, the lookup and the named-position table: [device_types.h](../components/home_io_control/device_types.h); the Python mirror is `FEATURES`, `DEVICE_FEATURES` and `EXPERIMENTAL_KINDS` in [hub_validators.py](../components/home_io_control/hub_validators.py).
 - Device kinds: [proto_device_kinds.h](../components/home_io_control/proto_device_kinds.h); the runtime device record and the name lookups: [device_model.h](../components/home_io_control/device_model.h)
-- Paste-ready device YAML: [device_yaml_snippet.h](../components/home_io_control/device_yaml_snippet.h)
+- Ready-to-paste device YAML: [device_yaml_snippet.h](../components/home_io_control/device_yaml_snippet.h)
 - Private register transport: [proto_private_registers.h](../components/home_io_control/proto_private_registers.h)
 - A register heater's clock: [device_heater_clock.h](../components/home_io_control/device_heater_clock.h). The hub gets the local time through one seam, `IOHomeControlComponent::set_time_source()`, which the generated code instantiates with the `time:` entry named by `time_id:`; no component file includes ESPHome's time component ([ADR 0144](adr/0144-the-hub-keeps-a-register-heaters-clock-in-step-with-an-optional-time-source.md)).
 - Value codecs: [proto_value_codecs.h](../components/home_io_control/proto_value_codecs.h)

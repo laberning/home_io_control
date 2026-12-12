@@ -42,7 +42,7 @@ The second one shapes the whole feature. There is no failure you can be notified
 ## Controller identities
 
 Because nothing on the wire names a device, what distinguishes one 1W control surface from another
-is the *controller* doing the transmitting. That triple — source address, network key, device class
+is the *controller* doing the transmitting. That triple — source address, system key, device class
 — is a **controller identity**, and it takes the place node addressing has for 2W
 ([ADR 0027](../adr/0027-controller-identities-replace-node-addressing-for-1w.md)).
 
@@ -80,10 +80,10 @@ home_io_control:
 | `id` | yes | Handle the generated entities are named and ID'd from. |
 | `io_device_type` | yes | The device class this identity commands — see the [named device types table](../device-types.md#named-device-types) for the full list. |
 | `node_id` | no | Source address to transmit as. **Derived from your hub's `node_id` and this `id` when omitted**, deterministically at *compile* time — a derived address takes part in the same collision checks as an explicit one (a clash fails the build), and is printed at boot marked `(derived)`, since nothing in your YAML shows it otherwise. Asking you to invent a 3-byte radio address instead would be an unanswerable question: nothing tells you which addresses are safe, and colliding with a real remote in range silently desyncs both transmitters' counters. |
-| `system_key` | no | Network key for this identity. **Defaults to the hub's own** — every new identity works fine with the default. Only set this to a recovered key when reusing an existing, already-registered identity (see "Recovering a 1W controller key" below). |
+| `system_key` | no | System key for this identity. **Defaults to the hub's own** — every new identity works fine with the default. Only set this to a recovered key when reusing an existing, already-registered identity (see "Recovering a 1W controller key" below). |
 | `initial_sequence` | no | Seeds the rolling counter, from 0 to 65535 (default 0). It only ever moves the counter forward: raise it and reflash when a device has stopped accepting commands because its own count ran ahead. To fix that without a reflash, call [`oneway_set_sequence`](actions.md#oneway_set_sequence). At boot the hub uses it when nothing is stored yet, or when it is above the stored counter by less than 32768 (half the 16-bit range); otherwise the stored counter stands. A value at or below the stored counter changes nothing, and a counter that has wrapped past 65535 is not sent back to a value 32768 or more above it ([ADR 0114](../adr/0114-a-one-way-counter-resumes-from-its-persisted-value-across-the-wrap.md)). A bench run on a Somfy Izymo showed that it obeys any higher number (tested up to a jump of 32000) and ignores every step across the 16-bit wrap (65535 to 0), so an identity whose counter wraps is lost to that device: give it a new address (a new `node_id`, or a new `id` when the address is derived) and enroll it again ([ADR 0120](../adr/0120-a-one-way-counter-that-wraps-is-lost-to-a-somfy-receiver.md)). Other receivers are not measured, so prefer small steps. See [1W commands do nothing](../troubleshooting.md#1w-commands-do-nothing). |
 | `commands` | no | Which buttons to generate: `open`, `close`, `stop`, `vent`, `favorite`. `open`, `close` and `stop` match captured presses of a real Somfy remote. `vent` is not backed by any capture. `favorite` is extrapolated from the 2W encoding and contradicted by this project's own capture of a real My-button press, which encodes it differently; on a real dimmer it changes the brightness to an unverified target. Treat `vent` and `favorite` as untested. |
-| `manufacturer` | conditional | The manufacturer ID byte an enrollment frame carries on air — a named value such as `somfy`, or a raw integer; see the [named manufacturers table](../device-types.md#named-manufacturers) for the full list. **Required whenever `enrollment: true` is set** — the build fails otherwise, rather than silently broadcasting `0`. Also selects the **1W wire profile** (see "Matching your remote's vendor" below): `velux` sends `CMD_EXECUTE` frames with a different priority byte than `somfy`. Find the value in a key recovery report for this network (see "Recovering a 1W controller key" below), or in the device's own documentation. |
+| `manufacturer` | conditional | The manufacturer ID byte an enrollment frame carries on air — a named value such as `somfy`, or a raw integer; see the [named manufacturers table](../device-types.md#named-manufacturers) for the full list. **Required whenever `enrollment: true` is set** — the build fails otherwise, rather than silently broadcasting `0`. Also selects the **1W wire profile** (see "Matching your remote's vendor" below): `velux` sends `CMD_EXECUTE` frames with a different priority byte than `somfy`. Find the value in a 1W key recovery report for this network (see "Recovering a 1W controller key" below), or in the device's own documentation. |
 | `execute_broadcast` | no | `typed` (default) addresses your `io_device_type` class; `all` addresses the all-devices broadcast, which is what a handheld cover remote of either vendor sends for open/close/stop. Set `all` to mimic a real remote. With `all` the frame carries no class at all, so `io_device_type` does not decide which devices are reached; it still decides the default of `invert_position` and the name in the "Last 1W Command" sensor. |
 | `execute_acei` | no | Raw override of the priority byte (payload[1]) in a 1W `CMD_EXECUTE` frame, e.g. `0x61`. Must be `1`–`0xFF` — `0x00` is rejected, since `0` is the sentinel for "not overridden". Normally left unset — it is derived from `manufacturer`. Use it only for a vendor this project has no profile for. |
 | `execute_fp1` | no | Experimental. Raw 16-bit value of functional parameter 1, e.g. `0xC800` (`0` to `0xFFFF`). Unset (the default), the frames carry no functional parameter. Set, every open, close, stop and position frame of this identity carries FP1 after the main parameter, so each frame is two bytes longer; enrollment frames do not change. A Somfy Situo io ends each press with a frame to the light class that carries FP1 = `0xC800`; with that value a White LED Receiver io switches and sets levels instantly instead of fading, confirmed on one unit ([issue #290](https://github.com/laberning/home_io_control/issues/290)). Combine it with `execute_broadcast: typed` and `io_device_type: light` to reach the light class as the Situo does. Your boot log prints `execute_fp1=0x....` for an identity that sets it. |
@@ -136,7 +136,7 @@ for each identity; log a press of your real remote at DEBUG level and compare it
 `rx 1W remote ... EXECUTE(0x00)` line: `priority=user_high` is `0x43`, `priority=user_default` is
 `0x61`, and `dst-class=all` is the all-devices address.
 
-The VELUX profile is verified against KLI-class remotes for exterior shading (awnings, screens,
+The VELUX profile is confirmed against KLI-class remotes for exterior shading (awnings, screens,
 roller shutters such as the SML) and interior blinds (KLI 312). A VELUX window-opener or KLR-class remote
 may differ — use `execute_acei:` if so.
 
@@ -217,7 +217,7 @@ corpus-captured), not two independent actions. For Somfy, both bursts go to the 
 the receiver is reached; it addresses only the identity's commands. There is no "learn window" on
 the hub's side beyond that, because the device owns its own timeout and there is nothing further to
 wait for. **Only one device should be in association mode at a time**: the frames reach every
-device in range that is currently listening for them, so a second actuator in learn mode nearby
+device in range that is currently listening for them, so a second device in learn mode nearby
 would be taught too.
 
 The `0x30` half is the 29-byte frame real remotes send, with no MAC trailer
@@ -244,7 +244,7 @@ Enroll button sends the KLI gesture
 
 1. `0x39` clear to the all-devices address (not the identity's typed class).
 2. `0x30` add-controller **swept across the identity's enrollment classes** under one sequence. The
-   actuator presumably filters by its own class, so only the matching frame registers the hub. The default is the
+   device presumably filters by its own class, so only the matching frame registers the hub. The default is the
    exterior-shading set `roller_shutter`, `vertical_exterior_awning`, `dual_roller_shutter`. Interior blinds use other
    classes: set `enrollment_classes:`, see [Finding your enrollment classes](../oneway-enrollment.md#finding-your-enrollment-classes).
 3. A STOP then a DOWN command to the all-devices address — the KLI manual's "then press STOP then
@@ -292,12 +292,12 @@ cannot remove a different remote's registration, and neither can the Enroll butt
 > listens for a frame a 1W remote broadcasts during its key-copy gesture and decrypts it. The
 > decryption needs no secret of its own (see the security note below), so treat the recovered key
 > exactly as you would treat your `system_key`. Recover a key only from a remote or network you own
-> or are authorized to access — see the project [Disclaimer](../../README.md#disclaimer--license).
+> or are authorised to access — see the project [Disclaimer](../../README.md#disclaimer--license).
 
 One-way (1W) installations — a handheld remote driving a shutter or awning directly, with no hub —
-have their own network key. This feature recovers it by overhearing a single `0x30` "add
+have their own system key. This feature recovers it by overhearing a single `0x30` "add
 controller" broadcast, which is what a 1W remote sends while its **remote-to-remote key-copy mode**
-is active in order to hand its network key to a new remote.
+is active in order to hand its system key to a new remote.
 
 **For controlling a device, you almost never need this.** A device accepts whichever key arrives
 during its own association-mode window — enrolling this hub as a controller (see "Enrolling this
@@ -376,12 +376,12 @@ Two fields in the emitted block deserve a note:
 
 ### Security note
 
-Anyone within radio range of a key-copy gesture can recover the network key this way. The wrapped
+Anyone within radio range of a key-copy gesture can recover the system key this way. The wrapped
 key in that broadcast is protected only by a **publicly-known transfer key**, using an
 initialisation vector derived from the sender's own address — which is in the same frame's header,
 in plaintext. There is no secret involved in the unwrap.
 
-That is a property of io-homecontrol, not something this project introduces; the same framing
+That is a property of IO-Homecontrol, not something this project introduces; the same framing
 applies as to [key extraction](../key-extraction.md). The practical advice
 is the same as for any secret: perform the key copy **once**, indoors, and treat the recovered key
 as the credential it is. Raw `0x30` payloads are masked in this component's own frame logs for
@@ -393,7 +393,7 @@ that reason — the recovered key is printed in exactly one deliberate place, th
 Each name in `commands:` generates a button. Their **IDs follow `<identity_id>_<command>`** —
 `velux_windows` + `open` → `velux_windows_open` — and that rule is a documented contract, because
 you cannot compose against IDs you cannot predict. Entity names derive from the same pair
-("Velux Windows Open").
+("VELUX Windows Open").
 
 These are created from the `oneway_controllers:` block rather than declared as device-bound
 `button:` entries, deliberately. A platform entry would have to infer what the button *is* from

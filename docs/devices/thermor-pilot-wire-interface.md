@@ -1,7 +1,7 @@
 # Thermor Interface Cozytouch for pilot-wire heaters
 <!-- doxygen-label: dev_thermor_pilot_wire_interface -->
 
-A small mains-powered io-homecontrol module (Thermor reference 450 251) that sits in front of an
+A small mains-powered IO-Homecontrol module (Thermor reference 450 251) that sits in front of an
 electric heater with a pilot wire and passes the Cozytouch's orders on to it. The hub sets the
 heater's level through it: comfort, the two reduced comfort levels, eco, frost protection and off.
 One interface is reported on a LilyGO T3 V1.6.1 (SX1276) in
@@ -142,6 +142,6 @@ and `low_power: true`:
 
 - [Heaters and water heaters in Home Assistant](../heating.md)
 - [Heating and climate](../configuration/climate.md)
-- [Thermor EMOTION 3 H](thermor-emotion-3h.md) — a radiator that hands over the installation key
+- [Thermor EMOTION 3 H](thermor-emotion-3h.md) — a radiator that hands over the system key
 - [The other heaters](../supported-devices.md#heating-and-hot-water)
 - [Supported devices](../supported-devices.md)

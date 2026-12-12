@@ -8,14 +8,14 @@ your testing results are valuable even when the outcome is "does not work yet".
 
 ## Hardware and device testing
 
-- Test unvalidated boards, radios, or device families and report whether pairing, commands, and
+- Test untested boards, radios, or device families and report whether pairing, commands, and
   status feedback worked.
 - Confirm pin mappings for boards that are still marked as untested, or suggest corrected mappings
   when vendor documentation is incomplete or wrong.
 - Report negative results too. A failed setup is still useful when it includes the board model,
   radio chip, wiring or pinout, YAML config, and logs.
 - Changed a radio driver or a board package? [Hardware verification](hardware-verification.md) lists the
-  checks to run on a real board for each chip and the bridge, and what to put in the pull request.
+  checks to run on a real board for each chip and the co-processor, and what to put in the pull request.
 
 ## Reporting unsupported devices
 
@@ -131,7 +131,7 @@ The first line of `README.md` is a heading that holds the logo as a `<picture>`,
 the variant that fits the reader's light or dark theme. The site build replaces that line with a
 text heading made from the picture's `alt` text.
 
-Two things that catch people out:
+What catches people out:
 
 - **Link pages, not repeated headings.** Doxygen numbers duplicate heading anchors site-wide, so a
   link to `other.md#see-also` resolves on GitHub and lands nowhere on the site. Deep links to
@@ -142,6 +142,46 @@ Two things that catch people out:
 
 Run `make lint` before opening a pull request; it checks links, anchors, labels and parents, and
 tells you exactly what is missing.
+
+### Page structures
+
+A page of a kind follows the order of its kind, so a reader who knows one page finds their way on
+the next. Leave out a section that has nothing to say.
+
+| Kind of page | Sections, in order |
+|---|---|
+| How-to, such as [Key extraction](key-extraction.md) | When to use this; What you need; the steps, numbered; What you should see; If it does not work; Limits; How it works; See also |
+| Platform reference, such as [Water heaters](configuration/water-heater.md) | What the entity is, with one status line; the smallest entry; `## Configuration variables:`; Supported device types; Entities this creates; how the entity behaves; one section per feature; Full example; See also |
+| Tuning key, on [Radio tuning](configuration/tuning.md) | One line with the default, the range and when to change it; then what the key does and what has been observed |
+| Device page | See [Adding a device page](#adding-a-device-page) |
+
+A fact has one home. Explain a topic on its home page, and give other pages one sentence and a
+link. Do not state the size of a list the docs maintain ("the five routes"): the number goes stale
+with the next entry.
+
+### Terms
+
+One name for each thing. `make lint` fails on the spellings in the last column
+(`scripts/check-docs-terms.py`); the others are kept by review.
+
+| Concept | Write | Not |
+|---|---|---|
+| The protocol | IO-Homecontrol | io-homecontrol or IO-homecontrol in prose |
+| The ESP32 device | hub | controller, gateway (product names keep theirs) |
+| The nRF board, its firmware, its protocol | co-processor, Kite, Bridle | the bridge (YAML keys and entity names keep theirs) |
+| The key | system key | installation key, network key |
+| Getting the key from a vendor hub | key extraction; "recover" for the 1W key only | key recovery, key retrieval |
+| Direction | "one-way (1W)" and "two-way (2W)" at the first mention on a page, then 1W and 2W | bidirectional |
+| What the hub controls | device; motor when it is one; node only in "node ID" | actuator as a synonym |
+| A handset or wall switch | remote; sender only for sender events | transmitter |
+| How a device gets onto the hub | route, by its name (Discover & Pair, key extraction, 1W enrollment) | Route A, B, C |
+| Status | the words of the legend in [Supported devices](supported-devices.md): confirmed, partial, reported, experimental, untested, unsupported | validated, verified, proven as synonyms of confirmed |
+| Boards | "Heltec WiFi LoRa 32 V3" once on a page, then "Heltec V3"; LilyGO | Lilygo, LILYGO |
+| Vendors and products | VELUX, TaHoma, "KLR 200" with a space | Velux, Tahoma, KLR200 |
+| Other | Wi-Fi, Home Assistant, reflash, ready-to-paste block | WiFi outside a product name, re-flash, paste-ready |
+
+Spelling is British (behaviour, colour, centre). Words that name something in the Home Assistant or
+ESPHome UI keep the UI's spelling: Favorite Position, `enroll`, `color`.
 
 ### Adding a device page
 

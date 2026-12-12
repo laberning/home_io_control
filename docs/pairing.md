@@ -296,7 +296,7 @@ The controller sent no key to the `pull_key` request. Check the node ID by press
 
 Nothing at all was heard on any channel during the whole discovery window.
 
-Either the radio is not receiving (antenna, wiring, wrong tuning), or the channel was simply quiet for those few seconds. Look at the rest of the log first. If it shows other IO-Homecontrol frames being received (your remotes, a neighbour's devices), the radio works, and this reads as "the device did not answer". Only if nothing is ever received, check the antenna and radio tuning before pressing PROG again.
+Either the radio is not receiving (antenna, wiring, wrong tuning), or the channel was quiet for those few seconds. Look at the rest of the log first. If it shows other IO-Homecontrol frames being received (your remotes, a neighbour's devices), the radio works, and this reads as "the device did not answer". Only if nothing is ever received, check the antenna and radio tuning before pressing PROG again.
 
 ## See also
 

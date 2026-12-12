@@ -14,7 +14,7 @@ devices have been tried and pairing a device to the hub has not: see
 IO-Homecontrol exists on two radio bands. Devices sold in Europe use 868 MHz, and the rest of this documentation is
 about them. The 2.4 GHz variant is the same protocol on another radio, and needs different radio boards.
 
-- **VELUX sells it outside Europe.** VELUX lists the frequencies of its io-homecontrol products as
+- **VELUX sells it outside Europe.** VELUX lists the frequencies of its IO-Homecontrol products as
   868.25, 868.95 and 869.85 MHz for Europe and 2.425, 2.450 and 2.475 GHz for the rest of the world, in the product
   specification of the VELUX ACTIVE terms of use.
 - **How to tell.** The radio frequency band is part of a product's specification in its manual or on its label. A

@@ -2,7 +2,7 @@
 <!-- doxygen-label: dev_atlantic_heat_pump -->
 
 An air-to-water heat pump sold by Atlantic, with heating zones and a hot-water tank, that a TaHoma
-Switch or a Cozytouch reads over io-homecontrol (node type `0x16`, subtype 1). The hub reads its two
+Switch or a Cozytouch reads over IO-Homecontrol (node type `0x16`, subtype 1). The hub reads its two
 energy counters, the heating energy and the hot-water energy, in whole kilowatt-hours, and the
 first zone's temperature and target, the hot-water target and, experimentally, the outdoor
 temperature its sensor measures and the second zone's temperature and target. It writes nothing to the heat pump: no setpoint, no mode. One Atlantic Alfea Duo Extensa A.I. with two heating

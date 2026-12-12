@@ -227,7 +227,7 @@ add them. [Device types](device-types.md#named-device-types) lists every value.
 
 Worth knowing from the start:
 
-- **`low_power: true`** — set this on a solar or battery actuator. Leaving it off on such a device
+- **`low_power: true`** — set this on a solar or battery device. Leaving it off on such a device
   is a common reason a hub pairs successfully and then hears nothing back.
 - **`invert_position: true`** — if open and closed come out backwards.
 

@@ -122,7 +122,7 @@ Pairing reported `paired`, the entity exists, and commands do nothing.
   its own key (as each Atlantic radiator does, issue #165), is the key this device was paired with.
   `RADIO_STOPPED_RESPONDING` is not about the device: the hub's own radio stopped, see
   [The radio does not start](#the-radio-does-not-start).
-- **Check `low_power:`.** If this is a solar or battery actuator and `low_power: true` is not set,
+- **Check `low_power:`.** If this is a solar or battery device and `low_power: true` is not set,
   the hub addresses it with the wrong preamble and the device may never wake to hear the command.
   Pairing and Scan Paired Devices pre-fill the correct value in the snippet they print; if the
   device is already registered, a scan's `hint:` line calls out a mismatch between its YAML and its
@@ -289,7 +289,7 @@ A short Wi-Fi stall or roam scan does not cause this line, so it points at the c
 its power.
 
 On a Bridle bridge the same line can say that the bridge needs a firmware update. The line then
-names the fix, [Updating the bridge firmware](bridge-firmware-update.md) describes it, and no
+names the fix, [Updating the co-processor firmware](bridge-firmware-update.md) describes it, and no
 reboot is needed.
 
 | Reason in the log | What to check |

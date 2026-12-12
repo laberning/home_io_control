@@ -97,13 +97,13 @@ cover:
     rain_sensor_poll_interval: 15min
 ```
 
-This is hardware-validated on a VELUX INTEGRA roof-window actuator with a wired rain sensor (issue
+This is confirmed on a VELUX INTEGRA roof-window actuator with a wired rain sensor (issue
 #98). On a CVP 060090 flat roof window the sensor followed real rain in both directions, the start
 and the end of the rain ([issue #272](https://github.com/laberning/home_io_control/issues/272)).
 The reading is as fresh as the interval and uses transmit time on a shared band, so pick the
 interval with [Polling for rain](../configuration/cover.md#polling-for-rain). VELUX KLF 200 API
 specification v3.18 (section 8.1) describes the same arrangement: a gateway learns of rain only by
-asking the window. Only a VELUX window is validated for this reading; on another manufacturer's device the
+asking the window. Only a VELUX window is confirmed for this reading; on another manufacturer's device the
 Rain sensor is experimental.
 
 During an override the sensor keeps showing rain, whether the user opened the window with the remote or the hub did
@@ -217,7 +217,7 @@ got no answer, not even after a factory reset.
 ## Limits
 
 - **A solar or battery product needs `low_power: true` for directed commands; a mains product runs
-  without it.** Solar and battery actuators sleep between commands, and without the option the hub
+  without it.** Solar and battery devices sleep between commands, and without the option the hub
   addresses them with the wrong preamble. Mains-wired windows report themselves as always alive and
   answer the short preamble (issue #87). `scan_paired_devices` does not consult this property — its low-power pass is
   built specifically to reach a sleeping device and pre-fills `low_power: true` in the
@@ -226,7 +226,7 @@ got no answer, not even after a factory reset.
   device's scan result shows a `hint:` line, follow
   it: that means the registered YAML and the device's self-reported power class disagree.
 - **The KUX 110 powers the products; each KLI pairs with each product directly.** It feeds 24 V DC
-  to mains-powered products such as SML roller shutters, and the io-homecontrol receiver that the
+  to mains-powered products such as SML roller shutters, and the IO-Homecontrol receiver that the
   hub and the KLIs talk to is in each product's own motor. The KUX 110 also has an RF unit of its
   own according to its instructions, and products on one KUX 110 run one at a time (see the SML
   section above); what that RF unit does is not known. An SML can equally be powered from an
@@ -251,7 +251,7 @@ got no answer, not even after a factory reset.
 Corpus captures across the family: 5 for the INTEGRA roof-window actuator (probe replies, a dry and a
 rain-limited limitation read, and private-function sweeps dry and in the rain state, from issue #98),
 1 for a KLF 200 gateway polling nine devices at 868 MHz (issue #98), 1 for the successful KLR 200 key extraction (node `810BAB`, issue #80), 2 for a KLR 300 extraction and the node verification round after it (node `E2D1FF`, a community tester),
-4 for the KIG 300 hub (node `BEFEDB`), 3 for KLR200 ↔ KUX100 bridge traffic, 3 for the KLI 310
+4 for the KIG 300 hub (node `BEFEDB`), 3 for KLR 200 ↔ KUX 100 bridge traffic, 3 for the KLI 310
 and KLI 313 remotes, and 6 for the SSL solar roller shutter (a TaHoma pairing it; this hub pairing it,
 with the long preamble ignored and the short one answered; a set-position ack; a stop and status
 polls that go unanswered while it moves).

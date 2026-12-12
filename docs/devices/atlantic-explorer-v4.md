@@ -1,7 +1,7 @@
 # Atlantic Explorer V4 water heater
 <!-- doxygen-label: dev_atlantic_explorer_v4 -->
 
-A heat-pump water heater with an electric backup element, sold by Atlantic. It speaks io-homecontrol
+A heat-pump water heater with an electric backup element, sold by Atlantic. It speaks IO-Homecontrol
 two-way and reports the same node type, subtype, name and brand as the
 [Atlantic Calypso Connecté](atlantic-calypso.md), so the hub reads and sets the same things: water
 temperature, target, mode, what is heating, energy, boost and away. Its target scale and the way it

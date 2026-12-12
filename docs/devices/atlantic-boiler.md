@@ -2,7 +2,7 @@
 <!-- doxygen-label: dev_atlantic_boiler -->
 
 A gas boiler sold by Atlantic, with a heating zone and instantaneous hot water, that a TaHoma Switch
-and a Navilink room thermostat drive over io-homecontrol (node type `0x16`, subtype 2). The hub
+and a Navilink room thermostat drive over IO-Homecontrol (node type `0x16`, subtype 2). The hub
 reads the temperature of its zone, the target that zone is heating to, the comfort and eco targets
 it is set to, the temperature it heats hot water to, its three gas consumption counters, the period
 its zone heats in and its error code, and it sets the heating mode, the comfort and eco targets, the
@@ -69,7 +69,7 @@ sensor:
 
 ## Setting the mode and the targets
 
-Nine more keys of the same entry build the entities that write the boiler. Each shows what the boiler
+More keys of the same entry build the entities that write the boiler. Each shows what the boiler
 last reported for its entry, so it can be used without a sensor that shows the same value:
 
 | Key | Entity | Writes |

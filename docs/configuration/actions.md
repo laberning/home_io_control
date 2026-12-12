@@ -11,7 +11,7 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 
 | Action | What it does | `verified` can be `true`? |
 |---|---|---|
-| [`rename_device`](#rename_device) | Renames a paired actuator and reads the name back to confirm the write. | Yes |
+| [`rename_device`](#rename_device) | Renames a paired device and reads the name back to confirm the write. | Yes |
 | [`identify_device`](#identify_device) | Makes a device physically identify itself (jog/flash) for its own default time so you can tell which physical motor a device ID belongs to. | No — no readback exists for a jog |
 | [`identify_device_for`](#identify_device_for) ⚠️ *experimental* | Identifies for a number of seconds you choose, or stops a running identify with `0` (the stop is confirmed on a VELUX roof-window actuator). | No — no readback exists for a jog |
 | [`force_open_device`](#force_open_device) ⚠️ *experimental* | Requests a fully-open move at elevated protocol priority. A VELUX INTEGRA window under its rain protection keeps to its rain limit and stays closed. | Yes, when the device answers the command |
@@ -71,7 +71,7 @@ sequence:
       device_id: "FEEB1E"
 ```
 
-Every action except `scan_paired_devices` and the two `oneway_` actions takes `device_id`: the 6-hex-character IO-Homecontrol device ID — the same value you set as `io_device_id` in the entity's YAML, and the same ID the pairing log prints. This is the protocol-level actuator ID, **not** the Home Assistant entity ID. `scan_paired_devices` takes no `data:` at all — it isn't aimed at one device. The two `oneway_` actions take `controller_id`, the `id` of a 1W controller identity, because 1W addresses a device class and no single device.
+Every action except `scan_paired_devices` and the two `oneway_` actions takes `device_id`: the 6-hex-character IO-Homecontrol device ID — the same value you set as `io_device_id` in the entity's YAML, and the same ID the pairing log prints. This is the protocol-level device ID, **not** the Home Assistant entity ID. `scan_paired_devices` takes no `data:` at all — it isn't aimed at one device. The two `oneway_` actions take `controller_id`, the `id` of a 1W controller identity, because 1W addresses a device class and no single device.
 
 ## Calling an action from the device's own automations
 

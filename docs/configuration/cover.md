@@ -79,7 +79,7 @@ and the entities below, each only where its condition holds:
   button recalls can be written with the
   [`set_favorite_position`](actions.md#set_favorite_position) action.
 - **`<Cover Name> Ventilation Position`**: a second button, for covers with `io_device_type` set
-  to `window_opener` or `ventilation_point`. It moves the actuator to a predefined partially-open
+  to `window_opener` or `ventilation_point`. It moves the device to a predefined partially-open
   position suitable for air exchange.
 - **`<Cover Name> Partial Position`** (garage openers) and **`<Cover Name> Pedestrian Position`**
   (gate openers, experimental) — buttons disabled by default: enable them in Home Assistant before
@@ -105,7 +105,7 @@ Generating them is compile-time only. If `io_device_type` is omitted and learned
 traffic, the controller can still operate the cover normally, but it cannot add new ESPHome
 entities at runtime after boot, and it cannot drop the position slider of a device that only opens
 and closes. The same applies to the diagnostic sensors. Declare `io_device_type` and `io_subtype`
-as the paste-ready YAML from [Discover & Pair](../pairing.md#discover--pair) prints them.
+as the ready-to-paste YAML from [Discover & Pair](../pairing.md#discover--pair) prints them.
 
 ## Position and state
 
@@ -392,7 +392,7 @@ What to expect from the sensor:
   state either. A window that answers the request with "command unknown" is not asked again until
   the hub restarts, and the log says so once. Set `logger: level: DEBUG` to see what each poll received: the log shows the
   decoded limitation reply, or the raw frame when it does not fit.
-- **Only a VELUX window is validated.** A Somfy Sunea awning answers the request and reads "off" (dry), which is
+- **Only a VELUX window is confirmed.** A Somfy Sunea awning answers the request and reads "off" (dry), which is
   the measured case. No capture shows a Somfy device under a rain or wind lock, so whether it shows "on" when it
   is locked is unconfirmed; treat the sensor as experimental on any device other than a VELUX window.
 - **It shows the window's opening limit, and keeps rain shown during an override.** A limit of 89 % or more is rain.

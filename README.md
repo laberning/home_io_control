@@ -18,7 +18,7 @@ appear in Home Assistant as native entities, with the state the device itself re
 It is, if these hold:
 
 - **Your devices speak IO-Homecontrol.** Look for "io" in the product name (Somfy Sunea io,
-  RS100 io), the io-homecontrol logo on the remote or the manual, a VELUX INTEGRA product, or a
+  RS100 io), the IO-Homecontrol logo on the remote or the manual, a VELUX INTEGRA product, or a
   heater in the Cozytouch app. The [device matrix](docs/supported-devices.md#device-matrix) lists
   what has been tried, and what to do when yours is not there. Somfy RTS devices are another
   protocol and do not work.
@@ -77,7 +77,7 @@ And around that:
   [Linked remotes and sender events](docs/configuration/remotes.md).
 - **A plain-language advisor** when a pairing attempt fails, and diagnostic entities that show how
   well each device is heard. See [Diagnostic entities](docs/diagnostic-entities.md).
-- **SX1276, SX1262 and LR1121 radios**, each validated on real devices.
+- **SX1276, SX1262 and LR1121 radios**, each confirmed on real devices.
 
 ## Start here
 

@@ -1,7 +1,7 @@
 # Atlantic Calypso Connecté water heater
 <!-- doxygen-label: dev_atlantic_calypso -->
 
-A heat-pump water heater with an electric backup element, sold by Atlantic. It speaks io-homecontrol
+A heat-pump water heater with an electric backup element, sold by Atlantic. It speaks IO-Homecontrol
 two-way, so the hub reads its water temperature, target, mode, what is heating and its energy, and
 sets the target and the mode, and starts and ends a boost and the away mode.
 One 200 L unit is reported on an SX1276 board ([issue #198](https://github.com/laberning/home_io_control/issues/198)); see

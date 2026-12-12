@@ -2,14 +2,14 @@
 <!-- doxygen-label: dev_simu_t35_bhz -->
 
 A solar tubular motor for roller shutters, sold by SIMU as the **T3.5 E BHz DC** (Autosun 2 BHz;
-one report writes it "BHe"). It speaks io-homecontrol at 868 MHz, so the hub can pair it as a
+one report writes it "BHe"). It speaks IO-Homecontrol at 868 MHz, so the hub can pair it as a
 two-way device and read its position back. Six of these motors are confirmed on a Heltec V3
 (SX1262).
 
 ## Check that this is your product
 
 SIMU also sells a **T3.5 EHz DC**, without the B. That motor uses SIMU-Hz at 433 MHz and is not
-io-homecontrol, so this project cannot control it. Look for "E BHz" on the motor label or its box
+IO-Homecontrol, so this project cannot control it. Look for "E BHz" on the motor label or its box
 before you spend an evening on pairing.
 
 ## What works

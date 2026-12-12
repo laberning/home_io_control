@@ -16,6 +16,13 @@ fails — see [Getting your device added](#getting-your-device-added).
 | 🧪 **Experimental** | Worked on real devices in the first tests of the [2.4 GHz support](2-4-ghz.md), which is itself experimental. The notes name the capture; the behaviour without a capture was reported by the tester. |
 | ❌ **Unsupported** | Tried and failed. The cause is either understood or under investigation. |
 
+These words describe a single feature or key in the notes and on the pages:
+
+| Word | Meaning |
+|---|---|
+| **experimental** | The feature is built and has run on at most one device, or rests on the protocol's public description. Hardware has not confirmed it yet; a report is welcome. |
+| **untested** | No report from real hardware exists. |
+
 "Not recorded" in the Route column means the report does not say how the device got onto the hub.
 
 **Route** is how the device got onto the hub: [Discover & Pair](pairing.md),
@@ -31,7 +38,7 @@ refer to the project's [issue tracker](https://github.com/laberning/home_io_cont
 device has a page of its own, the details, the working YAML and the quirks are there.
 
 A device's absence is not a verdict. The protocol is the same across the alliance's members, so an
-unlisted cover-like actuator has a good chance of working with `io_device_type` set to the closest
+unlisted cover-like device has a good chance of working with `io_device_type` set to the closest
 match.
 
 ## Device matrix
@@ -122,7 +129,7 @@ captures.
 | **T3.5 E BHz DC solar tubular motor** (Autosun 2 BHz) | `roller_shutter` | ✅ Confirmed | Discover & Pair after PROG on its BHz transmitter | `low_power: true`. Six motors, issues #138, #149. [SIMU T3.5 E BHz DC](devices/simu-t35-bhz.md) |
 
 SIMU also sells a **T3.5 EHz DC**, without the B. That motor uses SIMU-Hz at 433 MHz, not
-io-homecontrol, so this project cannot control it. Check the motor label or its box for "E BHz"
+IO-Homecontrol, so this project cannot control it. Check the motor label or its box for "E BHz"
 before pairing; the [device page](devices/simu-t35-bhz.md#check-that-this-is-your-product) has the details.
 
 ### Heating and hot water
@@ -205,7 +212,7 @@ or to `exposed_senders:` to fire sender events; see
 | **Teleco RGB light receiver** (`RGB_TELECO`) | `light`, subtype 1 | 📣 Reported | Key extraction from a Somfy Connectivity Kit | Takes commands and reports levels back; nothing was wired to its output, so the effect is unseen. Issue #295 |
 
 Honeywell, Hörmann, Assa Abloy, Niko, WindowMaster, Renson, CIAT, Secuyou and Overkiz are names the
-schema accepts, not devices anyone has reported. Only `somfy` and `velux` have a verified 1W wire
+schema accepts, not devices anyone has reported. Only `somfy` and `velux` have a confirmed 1W wire
 profile; see [Named manufacturers](device-types.md#named-manufacturers).
 
 ## Device pages

@@ -160,7 +160,7 @@ status reply is never read. `io_model: electric_water_heater` declares one; it i
 - **Boost and away** are flags the heater keeps, written directly and shown from the value read back. The heater
   refuses a boost during an absence, and the switch then shows it off. The boost switch sends its command a moment
   after you press it, when the radio is free, and shows the new state once the heater has accepted it.
-- `energy` reads the same counter as on a heat-pump heater. Three more optional sensors take every
+- `energy` reads the same counter as on a heat-pump heater. More optional sensors take every
   [sensor](https://esphome.io/components/sensor/) option:
   - `heating_power`: the power the element draws now, in W, `device_class: power`.
   - `showers_available`: the showers of hot water the heater holds now (the steady showers of its display).

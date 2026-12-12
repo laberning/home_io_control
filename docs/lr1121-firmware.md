@@ -12,7 +12,7 @@ The LR1121 is a separate chip from the ESP32, and it runs its own software — n
 this ESPHome component or the firmware you flash over USB/OTA. That software comes in two pieces,
 and it helps to know which is which before you update anything:
 
-- **Transceiver firmware** — the radio program itself. This is what talks io-homecontrol. Semtech
+- **Transceiver firmware** — the radio program itself. This is what talks IO-Homecontrol. Semtech
   versions it `1.1`, `1.2`, `1.3`, `1.4`, `1.5`, … and publishes each release as a `.bin` file.
 - **Bootloader** — a much smaller program that runs first, checks the transceiver firmware is valid,
   and starts it. Crucially, the bootloader is *also* what makes replacing the transceiver firmware
@@ -33,7 +33,7 @@ in.
 
 | Updating | Risk | If it fails |
 |---|---|---|
-| **Transceiver firmware** | Low | Recoverable. The bootloader is untouched, so the chip can always be reached again — press the button once more and re-flash. Worst case the radio is silent until you do. |
+| **Transceiver firmware** | Low | Recoverable. The bootloader is untouched, so the chip can always be reached again — press the button once more and reflash. Worst case the radio is silent until you do. |
 | **Bootloader** | **High — not reversible** | The bootloader is what makes recovery possible. If a bootloader write is interrupted, there is nothing left to recover *with*, and this project cannot fix the chip. |
 
 So: updating transceiver firmware is routine and safe to try. Updating the bootloader is a
@@ -198,7 +198,7 @@ an entity you can see, so "is this armed?" is answerable by looking rather than 
 
 A completed (or failed) rewrite always ends in an ESP32 reboot, which clears the switch again — the
 window is armed-until-next-flash, not indefinitely armed. Once the bootloader is `0x2101`, the
-ordinary transceiver path above becomes the recovery mechanism for any future re-flash: the
+ordinary transceiver path above becomes the recovery mechanism for any future reflash: the
 `bootloader:` block goes inert (a same-bootloader chip has nothing left to upgrade) and every press
 uses the plain flash sequence.
 

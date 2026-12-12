@@ -65,7 +65,7 @@ These terms come up on every page:
   [Tips and tricks](tips-and-tricks.md).
 - **Advanced**: [Controlling 2.4 GHz devices](2-4-ghz.md), the
   [LR1121 firmware update](lr1121-firmware.md) and
-  [Updating the bridge firmware](bridge-firmware-update.md).
+  [Updating the co-processor firmware](bridge-firmware-update.md).
 - **Contribute**: [Contributing](contributing.md), the
   [Architecture overview](architecture_overview.md), [Development setup](development-setup.md),
   [Hardware verification](hardware-verification.md) and [Diagnostic probes](diagnostic-probes.md).

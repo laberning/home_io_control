@@ -182,7 +182,7 @@ Which pins the `home_io_control:` block needs depends on the radio chip, not on 
 | LR1121 | `cs_pin`, `rst_pin`, `dio1_pin`, `busy_pin` | — | `radio_type: lr1121`, `tcxo_voltage: 3_0V` |
 
 Always set `radio_type`. The hub does not detect the chip, so a mis-wired chip is never driven with
-the wrong command set. All three chips are validated on real devices.
+the wrong command set. All three chips are confirmed on real devices.
 
 ## Front-end module (FEM) support
 

@@ -5,7 +5,7 @@ Key extraction takes the node ID and the system key from a vendor hub you alread
 stay paired as they are, and once the hub holds the key,
 [Scan Paired Devices](scan-paired-devices.md) lists every one of them.
 
-> **⚠️ Use only on a hub and network you own or are authorized to modify** — see the project
+> **⚠️ Use only on a hub and network you own or are authorised to modify** — see the project
 > [Disclaimer](../README.md#disclaimer--license).
 
 ## When to use this

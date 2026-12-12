@@ -9,7 +9,7 @@ which case [key extraction](key-extraction.md) borrows its key rather than repla
 
 ## Will it work with my device?
 
-Probably, if it is an actuator from an IO-Homecontrol alliance member. The protocol is
+Probably, if it is a device from an IO-Homecontrol alliance member. The protocol is
 shared, so an unlisted device has a good chance of working with `io_device_type` set to
 the closest match. [Supported devices](supported-devices.md) lists everything anyone has reported.
 

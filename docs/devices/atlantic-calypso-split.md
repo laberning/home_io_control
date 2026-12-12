@@ -2,7 +2,7 @@
 <!-- doxygen-label: dev_atlantic_calypso_split -->
 
 A heat-pump water heater with an outdoor unit and an electric backup element, sold by Atlantic. It
-speaks io-homecontrol two-way and reports the same node type, subtype, name and brand as the
+speaks IO-Homecontrol two-way and reports the same node type, subtype, name and brand as the
 [Atlantic Calypso Connecté](atlantic-calypso.md), so only the YAML can tell them apart. It is declared
 with `io_model: calypso_split`, which gives it the readings of its two temperature probes and its
 operating hours and gives it a target in three fixed steps, and takes away what it does not report: a

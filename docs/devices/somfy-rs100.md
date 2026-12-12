@@ -1,7 +1,7 @@
 # Somfy RS100 IO
 <!-- doxygen-label: dev_somfy_rs100 -->
 
-An awning and shutter actuator sold in two power classes. The RS100 Solar io duty-cycles its
+An awning and shutter motor sold in two power classes. The RS100 Solar io duty-cycles its
 receiver and runs with `low_power: true`. The mains RS100 IO listens all the time and runs without
 it. The roll-call reports `power_save=always_alive` for a mains motor, which is what the setting
 follows rather than the model name.
@@ -82,7 +82,7 @@ cover:
 
 ## Limits
 
-- **Set `low_power: true` on a solar motor and leave it off on a mains one.** A solar actuator
+- **Set `low_power: true` on a solar motor and leave it off on a mains one.** A solar motor
   needs the long wake-up preamble, and every RS100 Solar io that paired in a report ran with it
   (issues #156, #187). On five mains motors the flag costs exchanges: ten boot reads took 18
   attempts and two of them failed with it, where without it all ten were answered on the first try

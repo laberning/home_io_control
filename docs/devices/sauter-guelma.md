@@ -1,7 +1,7 @@
 # Sauter Guelma connecté water heater
 <!-- doxygen-label: dev_sauter_guelma -->
 
-An electric storage water heater sold by Sauter (Atlantic group). It speaks io-homecontrol two-way and reports
+An electric storage water heater sold by Sauter (Atlantic group). It speaks IO-Homecontrol two-way and reports
 the same node type as a heat-pump water heater, so it is declared with `io_model: electric_water_heater`. One
 80 L unit is reported on an SX1262 board
 ([issue #247](https://github.com/laberning/home_io_control/issues/247)); see

@@ -10,7 +10,7 @@ board in issue #215.
 
 | Capability | Status |
 |---|---|
-| Obtaining the installation key | ✅ Confirmed, with Discover & Pair and `pairing_key_transfer: pull` |
+| Obtaining the system key | ✅ Confirmed, with Discover & Pair and `pairing_key_transfer: pull` |
 | Open, close, stop and status of the shutters behind it | ✅ Confirmed, alongside the Freebox |
 | Open and close of a Somfy gate behind it | ✅ Confirmed |
 | A move started from the Freebox app | ✅ Shows up in Home Assistant at the end of travel |

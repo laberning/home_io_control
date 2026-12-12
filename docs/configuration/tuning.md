@@ -222,7 +222,7 @@ your device may differ.
 | `exchange_early_response_wait_ms` | both | `200` | 150–1000 ms | How long every attempt but the last listens when a mains device is asked more than once. The last attempt listens the start reply window (the band's, or `exchange_start_response_wait_ms` when set). |
 | `exchange_response_wait_ms` | both | `500` | 200–4000 ms | How long to listen for a reply to a continuation frame, and for the post-auth final response. |
 | `exchange_total_budget_ms` | both | `2500` | 500–12000 ms | Wall-clock ceiling on one whole exchange, including retries. |
-| `lr1121_rx_bandwidth` | LR1121 | `117.3` | `39.0` / `46.9` / `58.6` / `78.2` / `117.3` / `156.2` / `187.2` (kHz) | Receiver bandwidth (double-sideband). `117.3` is validated on real LR1121 hardware. |
+| `lr1121_rx_bandwidth` | LR1121 | `117.3` | `39.0` / `46.9` / `58.6` / `78.2` / `117.3` / `156.2` / `187.2` (kHz) | Receiver bandwidth (double-sideband). `117.3` is confirmed on real LR1121 hardware. |
 | `lr1121_post_tx_settle_us` | LR1121 | `500` | 0–2000 µs | Settling delay after TX before switching back to RX. |
 | `lr1121_discovery_hop_slice_ms` | LR1121 | `7` | 0–500 ms | Per-channel dwell for any hopping listen — discovery and the `scan_paired_devices` roll-call alike. |
 | `io2g4_hop_dwell_ms` | 2.4 GHz co-processor | `2` | 1–200 ms | Per-channel dwell for any hopping listen of a co-processor on 2.4 GHz. See [`io2g4_hop_dwell_ms`](#io2g4_hop_dwell_ms). |
@@ -476,7 +476,7 @@ Change it when discovery or key-exchange replies fail to decode cleanly on an SX
 
 *Observations:* the values are single-sideband — half the filter's total width — so the default
 `41.7` kHz spans 83.4 kHz, just above the 76.8 kHz Semtech sizing figure for this waveform, and
-is validated against real devices. The SX1276 also re-centres on each packet's carrier
+is confirmed against real devices. The SX1276 also re-centres on each packet's carrier
 automatically, which absorbs a device's frequency offset that the SX1262 cannot. It has worked
 reliably at this default across the devices tested here, so this knob is
 exposed for marginal-range or drifting installs rather than because a change was needed. Widen
@@ -525,12 +525,12 @@ The LR1121 equivalents of the three SX1262 knobs above — same meaning (`lr1121
 governs the roll-call as well as discovery, same as its SX1262/SX1276 counterparts), same
 register-level reasoning (the LR1121's GFSK bandwidth encoding is register-identical to the
 SX1262's, and it needs the same standby→retune→RX hop cycle, no fast hop). All four share the
-SX1262's default values; the `117.3` kHz filter clears the 76.8 kHz sizing figure and is validated
+SX1262's default values; the `117.3` kHz filter clears the 76.8 kHz sizing figure and is confirmed
 on this chip. `lr1121_discovery_hop_slice_ms` is measured
-independently on LR1121 rather than merely inherited, since the two chips are validated
+independently on LR1121 rather than merely inherited, since the two chips are confirmed
 separately and could in principle diverge.
 
-*Observations:* the defaults were seeded from SX1262's validated values and are confirmed
+*Observations:* the defaults were seeded from the confirmed SX1262 values and are confirmed
 working on real LR1121 hardware — authenticated open/close/stop exchanges complete reliably
 against a real awning at the stock settings. The main variable that still matters in practice is RF link quality (RSSI)
 rather than these timing/bandwidth knobs — weak signal shows up as intermittent frame loss on
@@ -899,11 +899,11 @@ want, that is exactly what the `scan_paired_devices` hub action does — see
 
 *Observations:* plain `0x28` to `0x00003B` is what works. Broadcast `0x2E` has drawn **no
 response on every device this project has real hardware evidence for** — a Somfy Izymo dimmer and
-a Velux KLR200/KUX100 pair both went unanswered (see the `CMD_DISCOVER_ALT_REQ` doc comment in
+a VELUX KLR 200/KUX 100 pair both went unanswered (see the `CMD_DISCOVER_ALT_REQ` doc comment in
 `proto_constants.h`, and GitHub issue #27 where two independent reporters also tried it with no
 result). It only draws a response when *addressed* directly to an already-known node ID, which is
 no help for first-contact pairing where the node ID is exactly what you don't have yet. Real
-full-featured controllers (Tahoma) are seen broadcasting both `0x28` and `0x2E` during pairing,
+full-featured controllers (TaHoma) are seen broadcasting both `0x28` and `0x2E` during pairing,
 which is why the combined preset (`0x28,0x2E`) still exists in the tuning select — but
 on the evidence gathered so far, that's the controller hedging its bets, not `0x2E` actually
 reaching a device `0x28` couldn't. Don't reach for `0x2E` as a fix for a stuck device; see
@@ -1070,7 +1070,7 @@ captured sends this frame between the device's discovery response (0x29) and its
   short pause (`pairing_key_init_delay_ms`) follows the step before 0x31 is sent, whether or not
   the device answered.
 - **`send_with_ack`**: like `send`, but sets `CTRL1_ACK` for an always-alive target too (`0x10`) —
-  the shape captured VELUX hubs (KLR200, KIG300) and a Somfy Connectivity Kit use. A low-power
+  the shape captured VELUX hubs (KLR 200, KIG 300) and a Somfy Connectivity Kit use. A low-power
   target still gets `0x20`, identical to `send`. The Somfy Izymo dimmer never answers this shape
   (pairing still completes, after the full ~4.8 s no-answer wait), so don't use it for Somfy
   devices. It is only worth trying for an always-alive device (typically mains-powered VELUX) that
@@ -1170,7 +1170,7 @@ What happens next depends on that check:
 - The device sent a different key and proved it: the hub looks for the devices that hold that key
   and registers every one that has a platform, carrying the pulled key as its own until you reboot.
   For an AGILIA that is the heater, usually at the next address up, not the node that handed the key over. The log prints one report, framed by a single `DO NOT SHARE IT` banner,
-  with a paste-ready block per device that includes `system_key:`. The attempt ends as `paired` when
+  with a ready-to-paste block per device that includes `system_key:`. The attempt ends as `paired` when
   at least one device was registered. With no device registered it ends as `key_received`, the log
   prints the key once, and the advisor reports `pulled_key_received`. The key appears in the device
   log only, never in the Last Pairing Result sensor or an action result.

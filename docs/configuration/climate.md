@@ -789,7 +789,7 @@ The setpoint goes on the wire as a **16-bit little-endian value in tenths of a d
 (`round(10 × °C)`, so 28.0 °C is `18 01`). This component accepts 7.0–28.0 °C, 28.0 being the
 ceiling Atlantic radiator manuals document, and **rejects** anything outside that range rather than
 clamping or truncating. Setpoints above 25.5 °C need the second byte, and that part
-of the encoding is unverified on real hardware. If your radiator's own panel allows a different
+of the encoding is untested on real hardware. If your radiator's own panel allows a different
 maximum, that is worth reporting.
 
 7.0–12.0 °C is the frost-protection (*hors-gel*) band on these radiators, not a comfort setpoint;

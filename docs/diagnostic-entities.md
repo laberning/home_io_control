@@ -12,7 +12,7 @@ enable one from the device page in Home Assistant when you need it.
 | Companion | Kind | Enabled | What it reports |
 |---|---|---|---|
 | `<Name> Active Issue` | Text | ✅ Yes | Why a command was refused — a wind or rain lockout, for instance. Empty the rest of the time. |
-| `<Name> Device Name` | Text | No | The name stored inside the actuator itself, read once at boot. |
+| `<Name> Device Name` | Text | No | The name stored inside the device itself, read once at boot. |
 | `<Name> RSSI` | Sensor (dBm) | No | Signal strength of the last frame from this device. |
 | `<Name> Last Contact` | Sensor (s) | No | Seconds since the last frame from this device — an age that keeps counting up, not a timestamp. |
 | `<Name> Exchange Failures` | Sensor | No | Running total of exchanges that got no valid reply. |
@@ -31,7 +31,7 @@ battery sensors a cover gets with `battery: true`
 
 ## Device Name
 
-The name stored inside the actuator, the one the vendor's own app shows. The hub reads it once at
+The name stored inside the device, the one the vendor's own app shows. The hub reads it once at
 boot; a device that does not support the request keeps an empty name, and a failed request never
 affects control or status. A `low_power` device that is sent no status read (the
 [pilot-wire interface](devices/thermor-pilot-wire-interface.md)) is not asked, because the read would
@@ -56,7 +56,7 @@ poll or command successfully.
 | `NOT_EXECUTING` | The cover reported that it cannot run its command under the current conditions | It clears when the cover's next status reply says it runs or is done |
 | `EXECUTION_ERROR` | The cover reported an error during its last move: the motor was blocked before it reached its target. The position shows where it came to rest | Look at the cover. A shutter stopped a third of the way down in frost ([issue #282](https://github.com/laberning/home_io_control/issues/282)), and an awning's bar met the cassette while the motor still reported 8 % to go ([issue #303](https://github.com/laberning/home_io_control/issues/303)) |
 | `BAD_MAC` | The device rejected the hub's answer to its challenge: it does not hold the key the hub used | Check the hub's `system_key`, or the entity's own `system_key`: [Pairing succeeds but nothing moves](troubleshooting.md#pairing-succeeds-but-nothing-moves) |
-| `RADIO_STOPPED_RESPONDING`, on every device | The board's radio failed after boot. No command reaches any device | Reboot the board: [The radio does not start](troubleshooting.md#the-radio-does-not-start). A Bridle bridge whose firmware is the cause recovers once its firmware is updated: [Updating the bridge firmware](bridge-firmware-update.md#when-the-radio-is-out) |
+| `RADIO_STOPPED_RESPONDING`, on every device | The board's radio failed after boot. No command reaches any device | Reboot the board: [The radio does not start](troubleshooting.md#the-radio-does-not-start). A Bridle bridge whose firmware is the cause recovers once its firmware is updated: [Updating the co-processor firmware](bridge-firmware-update.md#when-the-radio-is-out) |
 
 - **The same name is in the log** at WARN level:
   `Device ABC123: command 0x00 returned limitation result=0xEB LIMITATION_BY_WIND (parameter was limited by a wind sensor)`.
@@ -160,7 +160,7 @@ Their limits:
   device, so it can lag behind reality between commands.
 - A foreign controller's node ID has no friendly name unless you recognise it yourself; there is no
   built-in ID-to-name mapping.
-- The originator decode is field-validated on roller shutters only, where it is a clean
+- The originator decode is confirmed in the field on roller shutters only, where it is a clean
   remote-versus-motor-button split. Other device classes (a mains gate, so far) have shown
   originator bytes with no defined name, which is what `unknown(0xXX)` is for.
 - The record is **not** read from the immediate reply to a command from the hub, whose payload

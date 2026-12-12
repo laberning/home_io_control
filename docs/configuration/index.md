@@ -54,11 +54,11 @@ home_io_control:
 - `dio1_pin` (Optional): The chip's IRQ line — SX1262 DIO1, or LR1121 DIO9.
 - `busy_pin` (Optional): SX1262/LR1121 BUSY pin.
 - `node_id` (Required): 3-byte controller ID as exactly 6 hexadecimal characters.
-- `system_key` (Required): 16-byte installation key as exactly 32 hexadecimal characters.
+- `system_key` (Required): 16-byte system key as exactly 32 hexadecimal characters.
 - `tx_power` (Optional, default: `17`): Radio transmit power, `0` to `22`. On `radio_type: bridle` it is a power in dBm, `-40` to `22`, that the co-processor clamps to what its radio allows; left out, the co-processor uses its maximum.
 - `pa_pin` (Optional, default: `BOOST`): SX1276 PA path. Valid values are `BOOST` and `RFO`.
 - `radio_type` (Required): The radio fitted to your board. Valid values are `sx1276`, `sx1262`, `lr1121` and `bridle` — see [Hardware for 868 MHz](../hardware.md); `bridle` is for the two-board builds of [Hardware for 2.4 GHz](../hardware-2-4-ghz.md).
-- `uart_id`, `bridle_band` (`radio_type: bridle` only): a radio co-processor behind a UART instead of a chip on an SPI bus; the boards are on [Hardware for 2.4 GHz](../hardware-2-4-ghz.md), and [Controlling 2.4 GHz devices](../2-4-ghz.md) takes you from the parts to a moving device. `uart_id` names the `uart:` block it is wired to and is required. The UART runs at 1 Mbaud unless the co-processor was built for another rate (115200, 230400, 460800 or 921600; set the same rate on both sides), and at least 460800 baud on `io_2g4`, where another controller's wake-up train puts a frame on the air every millisecond. Set `rx_buffer_size` of the UART to at least 1024. A co-processor has no SPI bus, so `cs_pin`, `busy_pin`, `dio0_pin`, `dio1_pin`, `dio4_pin` and `tcxo_voltage` are rejected. `bridle_band` (default `io_2g4`) is the band: `io_2g4` is io-homecontrol on 2.4 GHz over 802.15.4, and `io_868` is io-homecontrol on 868 MHz over a `gfsk_raw` radio ([ADR 0047](../adr/0047-home-io-control-drives-a-bridle-co-processor-as-one-more-radio-driver.md), [ADR 0048](../adr/0048-io-868-over-bridle.md)). A [tuning key](tuning.md#keys-a-hub-with-a-co-processor-reads) the band's radio ignores is rejected.
+- `uart_id`, `bridle_band` (`radio_type: bridle` only): a radio co-processor behind a UART instead of a chip on an SPI bus; the boards are on [Hardware for 2.4 GHz](../hardware-2-4-ghz.md), and [Controlling 2.4 GHz devices](../2-4-ghz.md) takes you from the parts to a moving device. `uart_id` names the `uart:` block it is wired to and is required. The UART runs at 1 Mbaud unless the co-processor was built for another rate (115200, 230400, 460800 or 921600; set the same rate on both sides), and at least 460800 baud on `io_2g4`, where another controller's wake-up train puts a frame on the air every millisecond. Set `rx_buffer_size` of the UART to at least 1024. A co-processor has no SPI bus, so `cs_pin`, `busy_pin`, `dio0_pin`, `dio1_pin`, `dio4_pin` and `tcxo_voltage` are rejected. `bridle_band` (default `io_2g4`) is the band: `io_2g4` is IO-Homecontrol on 2.4 GHz over 802.15.4, and `io_868` is IO-Homecontrol on 868 MHz over a `gfsk_raw` radio ([ADR 0047](../adr/0047-home-io-control-drives-a-bridle-co-processor-as-one-more-radio-driver.md), [ADR 0048](../adr/0048-io-868-over-bridle.md)). A [tuning key](tuning.md#keys-a-hub-with-a-co-processor-reads) the band's radio ignores is rejected.
   - On `io_2g4`, a try that gets no reply is retried on another channel after a short pause, and a device counts as `low_power` unless you set it otherwise (see `low_power` below). `oneway_controllers:` and `recover_oneway_key:` are refused at validation, because no one-way frame has been seen on 2.4 GHz; receiving one-way frames (`linked_remotes:`, `exposed_senders:`) still works.
   - 2.4 GHz is also the band of Wi-Fi. When the hub is connected, a request leaves out each io channel that lies within 15 MHz of the hub's own Wi-Fi channel (the middle channel, 2450 MHz, sits inside Wi-Fi channels 6 to 11), and the log shows one line after Wi-Fi connects naming the channel given up and the Wi-Fi channels that would keep it. The hub knows only its primary 20 MHz channel, so an access point on 40 MHz is wider than the guard.
 - `bridle_trace` (Optional, default: `false`, `radio_type: bridle` only): log every message between the hub and the co-processor, one `[bridle]` line per message in each direction, at the `DEBUG` log level. Use it for short captures while you investigate a problem and turn it off afterwards: every line costs serial time on the hub, and a busy band produces many messages. While the hub waits for a reply it provoked, nothing is printed; the lines follow when the wait ends.
@@ -69,7 +69,7 @@ home_io_control:
 - `tcxo_voltage` (Optional, default: `1_8V`): SX1262/LR1121 TCXO control voltage. Valid values are `1_6V`, `1_7V`, `1_8V`, `2_2V`, `2_4V`, `2_7V`, `3_0V`, `3_3V`, and `none`. Use `none` only on a board that has a bare crystal instead of a TCXO — the driver then skips all TCXO programming and calibrates off the crystal.
 - `exposed_senders` (Optional, default: empty list): List of 1W sender node IDs (6 hex characters each — remotes *or* sensors) allowed to fire the `esphome.home_io_control_sender_event` event to Home Assistant and to run `on_sender_event:`. Empty by default — see [Why this is opt-in](remotes.md#why-this-is-opt-in), and
   [Linked remotes](remotes.md#linked-remotes) for how this differs from `linked_remotes`.
-- `bridge_firmware_update` (Optional, `radio_type: bridle` only): The Kite firmware the hub carries for its bridge, and the entities that install it: a "Bridge Firmware" text sensor and an "Update Bridge Firmware" button (two presses within 15 seconds). See [Updating the bridge firmware](../bridge-firmware-update.md).
+- `bridge_firmware_update` (Optional, `radio_type: bridle` only): The Kite firmware the hub carries for its bridge, and the entities that install it: a "Bridge Firmware" text sensor and an "Update Bridge Firmware" button (two presses within 15 seconds). See [Updating the co-processor firmware](../bridge-firmware-update.md).
   - `board` (Required): The bridge's board: `feather_nrf52840`, `itsybitsy_nrf52840`, `xiao_nrf52840` or `xiao_nrf52840_sx1262`.
   - `release` (Optional): A Kite release tag such as `v0.11.0`. The build fetches the board's image and checks it against the release's `SHA256SUMS`.
   - `file` (Optional): A local Kite `.image` file instead of a release. Set exactly one of `release` and `file`.
@@ -118,12 +118,12 @@ keys. Platform-specific options are documented on each platform's own page.
 - `io_subtype` (Optional): The device's subtype, `0`–`63`.
 - `io_model` (Optional): The product model, for products that report the same type and subtype but
   need different handling. The radio does not carry the model, so the hub cannot learn it: you
-  declare it, together with `io_device_type` and `io_subtype`. Six models exist. Three sit under
+  declare it, together with `io_device_type` and `io_subtype`. These models sit under
   `io_device_type: electrical_heater`. With `io_subtype: 1`: `towel_dryer`, for a towel dryer
   such as the [Atlantic Adelis](../devices/atlantic-adelis.md), and `heater_with_light`, for a heater
   with a [night light](climate.md#heaters-with-a-night-light) such as the Sauter Hekla. With
   `io_subtype: 0`: `pilot_wire_interface`, for an
-  [interface for pilot-wire heaters](../heating.md#level-heaters-and-pilot-wire-interfaces). Three sit under
+  [interface for pilot-wire heaters](../heating.md#level-heaters-and-pilot-wire-interfaces). These sit under
   `io_device_type: domestic_hot_water` with `io_subtype: 0`: `calypso_split`, for an
   [Atlantic Calypso Split V2](../devices/atlantic-calypso-split.md), `explorer_v4`, for an
   [Atlantic Explorer V4](../devices/atlantic-explorer-v4.md) water heater, and `electric_water_heater`, for an
@@ -133,7 +133,7 @@ keys. Platform-specific options are documented on each platform's own page.
 - `status_poll_interval` (Optional): Follow-up poll cadence while movement is expected. See the
   note below.
 - `low_power` (Optional): Marks a battery or solar device, which changes how the hub addresses it
-  on the radio. Set this on solar and battery actuators; leaving it off on such a device is a
+  on the radio. Set this on solar and battery devices; leaving it off on such a device is a
   common cause of a hub that pairs but then hears nothing back. Left out, the device is
   mains-powered on the 868 MHz band; a radio on a band whose devices all sleep gives it the
   low-power class instead, and writing `low_power: false` keeps a mains device mains-powered there.

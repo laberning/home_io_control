@@ -2,7 +2,7 @@
 <!-- doxygen-label: dev_atlantic_agilia_io -->
 
 An electric radiator with a built-in display, sold by Atlantic mainly in France. It speaks
-io-homecontrol two-way, so the hub sets its temperature and mode and reads back the room temperature
+IO-Homecontrol two-way, so the hub sets its temperature and mode and reads back the room temperature
 and whether it is heating. Three radiators are confirmed on a Heltec V3 (SX1262) with the `climate:`
 platform; see [Heating and climate](../configuration/climate.md) for every option.
 
@@ -24,7 +24,7 @@ platform; see [Heating and climate](../configuration/climate.md) for every optio
 
 ## How a radiator appears on the radio
 
-Each radiator answers as two io-homecontrol nodes:
+Each radiator answers as two IO-Homecontrol nodes:
 
 - The **pairing node** answers Discover & Pair. It presents itself as a remote controller (node type
   1023), refuses a key from the hub, and hands over its own key instead.

@@ -3,7 +3,7 @@
 
 An electric towel dryer with a display, sold by Atlantic. Its display names the model
 "ADELIS 2 DIGIT". A mixed model, heated by the central-heating water loop or by its electric element,
-reports itself as "ADELIS 2 M". Both speak io-homecontrol two-way like the
+reports itself as "ADELIS 2 M". Both speak IO-Homecontrol two-way like the
 [Atlantic AGILIA IO](atlantic-agilia-io.md) radiator, so the hub sets their temperature, mode, boost
 and drying, and reads back all of them with the room temperature and whether the element heats. Two
 ADELIS 2 DIGIT units are reported on an SX1276 board

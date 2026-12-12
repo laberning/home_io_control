@@ -2,7 +2,7 @@
 <!-- doxygen-label: dev_sauter_hekla -->
 
 An electric heater with a display and a dimmable night light, sold by Sauter, a brand of the Atlantic
-group. It speaks io-homecontrol two-way like the [Atlantic AGILIA IO](atlantic-agilia-io.md) radiator,
+group. It speaks IO-Homecontrol two-way like the [Atlantic AGILIA IO](atlantic-agilia-io.md) radiator,
 so the hub sets its temperature and reads back the room temperature, and it adds a light entity for
 the night light. Three heaters that were already paired with a Sauter Cozytouch work with a Heltec V3
 (SX1262) in [issue #222](https://github.com/laberning/home_io_control/issues/222); see

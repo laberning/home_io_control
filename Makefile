@@ -271,12 +271,15 @@ corpus-citation-check:
 
 # Prose gate for the two writing rules a link checker cannot see: naming a local-only
 # path as the source of a fact, narrating this repo's own history, and a paragraph of the
-# architecture map over 120 words.
-# See scripts/check-docs-prose.py.
+# architecture map over 120 words. It also holds the fixed spellings of the names the
+# user docs use often (docs/contributing.md, "Terms").
+# See scripts/check-docs-prose.py and scripts/check-docs-terms.py.
 docs-prose-check:
-	@echo "Checking documentation prose (provenance, history, architecture page length)..."
+	@echo "Checking documentation prose (provenance, history, architecture page length, terms)..."
 	@python3 scripts/check-docs-prose.py
 	@python3 scripts/check_docs_prose_test.py
+	@python3 scripts/check-docs-terms.py
+	@python3 scripts/check_docs_terms_test.py
 
 # No tracked file may name a local-only path: a reader cannot open it.
 # Covers every tracked text file, not only the published docs.

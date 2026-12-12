@@ -3,7 +3,7 @@
 
 What the board's OLED shows, and how to change it.
 
-The starters for the Heltec V2, V3, V4.2 and V4.3 and the LilyGo T3-S3 drive the board's OLED, so you see the
+The starters for the Heltec V2, V3, V4.2 and V4.3 and the LilyGO T3-S3 drive the board's OLED, so you see the
 hub's status without opening Home Assistant. The section is the last block of the starter, between the lines
 `# --- display: begin ---` and `# --- display: end ---`.
 
