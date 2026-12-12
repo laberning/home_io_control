@@ -18,8 +18,8 @@ appear in Home Assistant as native entities, with the state the device itself re
 It is, if these hold:
 
 - **Your devices speak IO-Homecontrol.** Look for "io" in the product name (Somfy Sunea io,
-  RS100 io), the IO-Homecontrol logo on the remote or the manual, a VELUX INTEGRA product, or a
-  heater in the Cozytouch app. The [device matrix](docs/supported-devices.md#device-matrix) lists
+  RS100 io), the IO-Homecontrol logo on the remote or the manual, a VELUX INTEGRA product, or an
+  Atlantic, Thermor or Sauter heater with a connectivity entry in its menu. The [device matrix](docs/supported-devices.md#device-matrix) lists
   what has been tried, and what to do when yours is not there. Somfy RTS devices are another
   protocol and do not work.
 - **You run Home Assistant, or a system with an MQTT broker** such as FHEM, openHAB or ioBroker:
@@ -47,8 +47,8 @@ A device joins the hub in one of a few ways, and what controls it today decides 
 | A motor or light that only wall remotes drive, or a new device | Discover & Pair: put the device into pairing mode, press a button of the hub | Your remotes keep working | [Pairing](docs/pairing.md) |
 | Devices on a vendor hub, such as a Somfy TaHoma or Connectivity Kit or a VELUX KLR 200 or KLF 200 | Key extraction: the vendor hub hands its system key to your hub | Nothing is reset, and every device stays paired as it is | [Key extraction](docs/key-extraction.md) |
 | An Atlantic, Thermor or Sauter heater that pairs from its own menu, as for the Cozytouch app | Discover & Pair, started from the heater's connectivity menu | The heater stays on its Cozytouch bridge, if it has one | [Pairing an Atlantic, Thermor or Sauter heater](docs/pairing-heaters.md) |
-| A VELUX blind or shutter with only its wall switch | Discover & Pair after a press on the wall switch; if the product never answers, one-way enrollment | The wall switch keeps working | [VELUX INTEGRA](docs/devices/velux-integra.md) |
-| A device that only listens for a remote | One-way (1W) enrollment: the hub joins as one more remote, without position feedback | Your remotes keep working | [Enrolling the hub as a 1W remote](docs/oneway-enrollment.md) |
+| A VELUX blind or shutter with only its wall switch | Discover & Pair after a Gear press on the KLI wall switch (an SSL shutter after a motor-side reset); if the product never answers, one-way (1W) enrollment | The wall switch keeps working | [VELUX INTEGRA](docs/devices/velux-integra.md) |
+| A device that only listens for a remote | 1W enrollment: the hub joins as one more remote, without position feedback | Your remotes keep working | [Enrolling the hub as a 1W remote](docs/oneway-enrollment.md) |
 
 [Which route should I use?](docs/pairing.md#which-route-should-i-use) covers the cases this table
 leaves out.

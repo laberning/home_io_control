@@ -3,8 +3,8 @@
 
 A solar blackout blind for VELUX roof windows, delivered with a KLI 312 wall switch. The hub pairs
 it two-way after a Gear press on that wall switch and then reads its position and battery level.
-Four DSL MK04 blinds are confirmed by one reporter on a Heltec V4.3 (SX1262), and a DSL MK06 by a
-second. The blind also runs one-way (1W) as an enrolled remote, without position feedback.
+Four DSL MK04 blinds are confirmed by one reporter on a Heltec V4.3 (SX1262), and a second reporter runs a
+DSL MK06 (reported). The blind also runs one-way (1W) as an enrolled remote, without position feedback.
 
 ## What works
 
@@ -16,7 +16,7 @@ second. The blind also runs one-way (1W) as an enrolled remote, without position
 | Battery level (`battery: true`) | ✅ Confirmed |
 | Favourite position, stop mid-travel | 📣 Reported on the MK06 |
 | Sun level | ❌ The blind answers the request with "command unknown" |
-| Open, close, stop over 1W | ✅ Confirmed behind a KLI 312 |
+| Open, close, stop over 1W | 📣 Reported on the MK06 (issue #279) |
 
 ## Pairing a DSL blind
 
@@ -76,7 +76,7 @@ home_io_control:
   `velux_dsl_statuspoll_close_with_remaining_time_predicted_end_read_sx1262` holds the status reads
   of a whole close.
 - Issue #279: a DSL MK06 over 1W and two-way, on an ESP32 with a hand-wired Wio-SX1262.
-- Issue #74: interior blinds behind a KLI 312 over 1W.
+- Issue #74: interior blinds behind a KLI 312 over 1W (blind model not reported).
 
 ## See also
 

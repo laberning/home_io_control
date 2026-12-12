@@ -10,15 +10,15 @@ Symphonik is reported, with its extra sensors untested.
 
 | Capability | Sauter Alutu 1750W | Thermor Allure 3 G | Thermor Symphonik |
 |---|---|---|---|
-| Mode and target | ✅ Confirmed | ✅ Confirmed | 📣 Reported (target) |
+| Mode and target | ✅ Confirmed | Not reported | 📣 Reported (target) |
 | Boost and drying run | ✅ Confirmed | Not reported | 📣 Reported (boost) |
 | Boost and drying lengths | ✅ Read | Not reported | 📣 Read; setting them is [experimental and untested](../configuration/climate.md#setting-the-durations) |
 | Time left of a boost or drying run | ✅ Confirmed with `status_poll_interval: 60s` | Not reported | Not reported |
 | Energy total | ✅ Matches the dryer's display | Not reported | Read; not compared with the display |
-| Weather display ([`weather_*`](../configuration/climate.md#weather-display-of-a-towel-dryer)) | Not applicable | ✅ Confirmed with the vendor bridge switched off | Not reported |
+| Weather display ([`weather_*`](../configuration/climate.md#weather-display-of-a-towel-dryer)) | Not reported | ✅ Confirmed with the vendor bridge switched off | Not reported |
 | Clock from the hub ([`sync_clock:`](../configuration/climate.md#setting-the-clock-of-a-heater)) | Experimental and untested | ✅ Confirmed: it held for more than 13 hours | Experimental and untested |
-| Presence sensor ([`occupancy:`](../configuration/climate.md#presence-sensor-of-a-towel-dryer)) | Not applicable | Not applicable | Experimental; no read with someone in the room is reported |
-| Humidity, room temperature, light level ([details](../configuration/climate.md#room-sensors-of-a-towel-dryer)) | Not applicable | Not applicable | Experimental; not compared with a hygrometer and a thermometer |
+| Presence sensor ([`occupancy:`](../configuration/climate.md#presence-sensor-of-a-towel-dryer)) | Not reported | Not reported 
+| Humidity, room temperature, light level ([details](../configuration/climate.md#room-sensors-of-a-towel-dryer)) | Not reported | Not reported | Experimental; not compared with a hygrometer and a thermometer |
 
 ## Pairing a towel dryer of this family
 

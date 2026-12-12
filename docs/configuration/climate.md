@@ -505,7 +505,7 @@ climate:
 ## Boost and drying times
 
 A boost or a drying run started on a towel dryer's panel lasts the time set there (a boost up to an hour, a drying
-run up to two hours). Three optional sensors show the times, all in minutes.
+run up to two hours). Optional sensors show the times, all in minutes.
 
 ```yaml
 climate:
@@ -618,7 +618,7 @@ If your dryer behaves differently, report its model and the log in
 > shows no state for them. Please report your dryer's model and what its display did.
 
 Some towel dryers show a small weather block on their display: the day's lowest and highest temperature and one
-weather icon. Their vendor's bridge fills it. Three optional entities let you fill it instead, from any
+weather icon. Their vendor's bridge fills it. Optional entities let you fill it instead, from any
 forecast you choose.
 
 ```yaml

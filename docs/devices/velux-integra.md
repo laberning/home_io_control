@@ -12,7 +12,7 @@ press, or takes the hub as one more one-way (1W) remote.
 |---|---|---|---|
 | INTEGRA roof window, mains | ✅ Confirmed | Key extraction from a KLR 100, KLR 200 or KLF 200, then Scan Paired Devices | [Roof windows](#roof-windows) |
 | INTEGRA CVP flat roof window | ✅ Confirmed (one reporter) | Key extraction from a KLR 200; 1W enrollment behind a KLI 311 | [VELUX CVP flat roof window](velux-cvp.md) |
-| INTEGRA roller shutter, mains-wired | 📣 Reported | Key extraction from a KLR 100 or KLR 200, then Scan Paired Devices | A 230 V installation driven alongside two KLR 200s (issue #57). Two reporters on SX1262 boards see many unanswered commands (issue #87) |
+| INTEGRA roller shutter, mains-wired | 📣 Reported | Key extraction from a KLR 100 or KLR 200, then Scan Paired Devices | A 230 V installation driven alongside two KLR 200s (issue #57). Two reporters on SX1262 boards see many unanswered commands (issue #87); on one, a longer reply preamble ([`response_preamble_ms`](../configuration/tuning.md#response_preamble_ms)) made the shutter act on its commands, and whether the current default is enough is open |
 | SSL solar roller shutter | ⚠️ Partial | Discover & Pair after a motor-side reset, or the key of a KLR 200 | [VELUX SSL solar roller shutter](velux-ssl.md) |
 | SML electric roller shutter | ✅ Confirmed over 1W; 📣 reported two-way | 1W enrollment, or Discover & Pair after Gear on its KLI 310 | [SML electric roller shutter](#sml-electric-roller-shutter) |
 | DSL solar blackout blind | ✅ Confirmed (one reporter) | Discover & Pair after Gear on its KLI 312, or 1W enrollment | [VELUX DSL solar blackout blind](velux-dsl.md) |
@@ -31,7 +31,7 @@ The control pads and gateways that hand over a key are listed with their status 
 |---|---|
 | A KLR 100, KLR 200, KLR 300 or KLF 200 controls the products | [Key extraction](../key-extraction.md), then [Scan Paired Devices](../scan-paired-devices.md). Every product that holds the key answers with a ready-to-paste block |
 | Only a KLI wall switch, and the product is an SSL shutter | Discover & Pair after a motor-side reset: [VELUX SSL solar roller shutter](velux-ssl.md) |
-| Only a KLI wall switch, and the product is an SML shutter, a DSL blind or an SSS awning | Discover & Pair after a Gear press on the KLI; the product's section or page has the settings |
+| Only a KLI wall switch, and the product is an SML shutter, a DSL blind or an SSS awning | Discover & Pair after a Gear press on the KLI; the settings are under [SML](#sml-electric-roller-shutter), [VELUX DSL](velux-dsl.md) and [SSS](#sss-solar-blackout-awning) |
 | Only a KLI wall switch, and the product never answers Discover & Pair | [1W enrollment](../oneway-enrollment.md): open, close and stop without status |
 
 On a KLF 200, the search can end with "No product was found" without taking the hub. Press it
@@ -149,8 +149,8 @@ The mains-powered SML takes either route. 1W enrollment gives open, close and st
 status, as described in [Enrolling the hub as a 1W remote](../oneway-enrollment.md). Two-way pairing, reported by one user
 on an SX1262 board (issue #230), gives status, position and a working stop mid-travel as well.
 
-**Two-way pairing.** The shutter needs a short discovery preamble, as the [SSL](velux-ssl.md) does. Set
-`pairing_discovery_preamble_ms: 7`; with that line alone the reporter of issue #230 paired (with 32 bytes, 6.7 ms on their board), and
+**Two-way pairing.** The reporter of issue #230 paired with `pairing_discovery_preamble_ms: 7`
+alone (32 bytes, 6.7 ms on their board); the default, which is also short, was not tried, and
 `pairing_discovery_ack_capable` is not needed:
 
 ```yaml

@@ -85,6 +85,9 @@ single-device set in the corpus. They cover pairing, on/off, brightness at 50% a
 polls for each of those states, roll-call discovery, 1W enrollment and removal, and seven probe
 scenarios, across all three radio chips.
 
+Izymo io on/off receiver: an SX1262 module (issue #57) and a Heltec V2 / SX1276 with a linked
+remote (issue #263).
+
 ## See also
 
 - [Lights, locks and switches](../configuration/light-lock-switch.md)

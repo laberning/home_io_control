@@ -215,7 +215,7 @@ that wire carries.
 - Selecting `heat` sends the comfort level. Each preset sends its level.
 - The card has no target, no room temperature and no `heating` / `idle`.
 - **A pilot-wire interface** (`io_model: pilot_wire_interface`) has no boost: the interface ignores
-  one, so its card does not offer it. All five presets and `off` are confirmed on the heater's
+  one, so its card does not offer it. Every preset and `off` are confirmed on the heater's
   display behind a [Thermor Interface Cozytouch](devices/thermor-pilot-wire-interface.md)
   (issue #228), whose page lists what the display shows for each. The interface reports no level, so
   the card shows what the hub last sent.

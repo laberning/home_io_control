@@ -5,6 +5,9 @@ A connected radiator or towel dryer of the Atlantic group joins the hub from its
 heater hands over a key of its own, and the hub prints a ready-to-paste block that holds it. A
 heater on a Cozytouch bridge stays on that bridge.
 
+> **⚠️ Use only on a hub and network you own or are authorised to modify** — see the project
+> [Disclaimer](../README.md#disclaimer--license).
+
 ## When to use this
 
 - **You own a connected radiator or towel dryer** sold as Atlantic, Thermor or Sauter, with a
@@ -74,6 +77,7 @@ The printed block looks like this:
 - The key appears in the device log only. The Last Pairing Result sensor and the action results
   show the key's check value at most, so it is safe to share those. Remove the key from any log
   you post.
+- Pairing the same heater again before you flash prints its block again.
 
 ## The other heaters of the same Cozytouch installation
 
@@ -102,8 +106,7 @@ Cozytouch app.
 - **Nothing answers at all.** Bring the board closer for the pairing. One towel dryer did not pair
   at a received level of about -85 dBm and paired after the board was moved closer (issue #262).
 - **The heater searches by itself and never takes the hub's answer.** An Atlantic Tatou does this
-  and is not supported: see its row in
-  [Heating and hot water](supported-devices.md#heating-and-hot-water).
+  and is not supported: see [Atlantic Tatou](devices/atlantic-tatou.md).
 - **Any other outcome:** see
   [Diagnosing a failed pairing attempt](pairing.md#diagnosing-a-failed-pairing-attempt).
 

@@ -9,7 +9,7 @@ mid-travel, but not on every attempt. It also joins through the key of a KLR 200
 
 | Capability | Status |
 |---|---|
-| Discover & Pair right after a motor-side reset | ⚠️ Partial: works; repeat it if the first attempt finds nothing |
+| Discover & Pair right after a motor-side reset | ✅ Confirmed; repeat it if the first attempt finds nothing |
 | Open, close, set position, status | ✅ Confirmed from rest; a command can take up to three tries to reach a sleeping motor |
 | `stop` mid-travel | ⚠️ Partial: reaches the shutter, but not on every attempt |
 | Through the key of a KLR 200, with no motor reset | 📣 Reported: two shutters on a Heltec V4.3, issue #240 |

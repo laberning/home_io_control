@@ -33,6 +33,7 @@ see [Heating and climate](../configuration/climate.md) for the options.
 | Energy total (`energy:` sensor) | ⚠️ Experimental: two units answer the register, with totals that the displays were not compared with. On a Sauter Alutu towel dryer the same register matches the display (issue #262); see [Energy sensor](../configuration/climate.md#energy-sensor) |
 | Target set in `auto` in an eco period (temporary override) | ✅ The dryer takes the override, shows the new temperature and follows its program again at the next change of period; `set_derogated_setpoint` with `0` ends it (issue #202) |
 | Target set in `auto` in a comfort period | ⚠️ Changes the comfort temperature, as the dryer's panel does: the dryer ignores an override in a comfort period (issue #202), so the hub writes the comfort setpoint after reading the dryer's level. The comfort setpoint is confirmed in `heat`; please report whether the display follows in `auto` |
+| Clock from the hub ([`sync_clock:`](../configuration/climate.md#setting-the-clock-of-a-heater)) | ⚠️ Experimental and untested |
 
 ## Declaring it as a towel dryer
 

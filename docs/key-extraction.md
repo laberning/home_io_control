@@ -110,6 +110,9 @@ The switch always boots off, so a reboot never leaves it armed.
 
 ## Pulling the key from a controller you name
 
+> **⚠️ Use only on a controller and network you own or are authorised to modify** — see the project
+> [Disclaimer](../README.md#disclaimer--license).
+
 A controller that shares its key from a mode you start on it can be asked for the key directly.
 Call the [`pull_key`](configuration/actions.md#pull_key) action with the controller's node ID. The
 hub sends no discovery and asks that one node for its key. A key it proves is printed once in the

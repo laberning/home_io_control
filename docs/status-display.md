@@ -7,7 +7,7 @@ The starters for the Heltec V2, V3, V4.2 and V4.3 and the LilyGO T3-S3 drive the
 hub's status without opening Home Assistant. The section is the last block of the starter, between the lines
 `# --- display: begin ---` and `# --- display: end ---`.
 
-The display shows four rows:
+The display shows these rows:
 
 1. `Home IO Control`.
 2. The name of the Wi-Fi network the board is on, or `Wi-Fi not connected`.
@@ -106,7 +106,7 @@ Until Home Assistant has sent a value, the sensor has no state and the row reads
 
 ### A button that lights the display
 
-The board's own button wakes the display on demand, so it can stay dark otherwise. All five boards have the
+The board's own button wakes the display on demand, so it can stay dark otherwise. Every board with a starter has the
 user button on GPIO0: `PRG` on the Heltec boards, `BOOT` on the T3-S3. Add this block:
 
 ```yaml

@@ -12,7 +12,7 @@ home_io_control:
   diagnostic_probes: true
 ```
 
-That adds two hub actions, `probe_device` and `probe_sweep`.
+That adds the hub actions `probe_device` and `probe_sweep`.
 
 ## Before you send a probe
 

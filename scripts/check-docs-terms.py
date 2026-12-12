@@ -40,9 +40,9 @@ _spec.loader.exec_module(stage_docs)
 # (pattern, replacement advice). Patterns are case-sensitive on purpose: most rules
 # are about casing.
 RULES: "list[tuple[re.Pattern[str], str]]" = [
-    # The protocol's name. The right form itself does not match: the lower-case "h"
-    # is what every wrong form has in common, plus the forms without the hyphen.
-    (re.compile(r"\b(?:[Ii][Oo]-homecontrol|io-Homecontrol|[Ii][Oo] [Hh]omecontrol|[Ii][Oo][Hh]omecontrol)\b"),
+    # The protocol's name in any casing, with a hyphen, a space or neither, except the
+    # right form itself (the lookahead is case-sensitive, the rest is not).
+    (re.compile(r"\b(?!(?-i:IO-Homecontrol)\b)io[- ]?homecontrol\b", re.I),
      'write "IO-Homecontrol"'),
     (re.compile(r"\b(?:Velux|velux)\b"), 'write "VELUX"'),
     (re.compile(r"\b(?:Tahoma|TAHOMA|tahoma)\b"), 'write "TaHoma"'),
@@ -62,7 +62,7 @@ RULES: "list[tuple[re.Pattern[str], str]]" = [
     (re.compile(r"(?<!1W )\bkey (?:recovery|retrieval)\b", re.I), 'write "key extraction" ("1W key recovery" for the one-way key)'),
     (re.compile(r"\bbi-?directional\b", re.I), 'write "two-way (2W)"'),
     # Onboarding choices are named, not lettered.
-    (re.compile(r"\bRoutes? [ABC]\b"), "name the route (Discover & Pair, key extraction, 1W enrollment), not a letter"),
+    (re.compile(r"\b[Rr]outes? [ABC]\b"), "name the route (Discover & Pair, key extraction, 1W enrollment), not a letter"),
     (re.compile(r"\b(?:paste-ready|copy-paste(?:able)?|copy-pasteable)\b", re.I), 'write "ready-to-paste"'),
 ]
 

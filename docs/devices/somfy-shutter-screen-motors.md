@@ -17,7 +17,7 @@ tube, not by the name on the shutter or awning.
 | OXIMO io, OXIMO 50 io (mains) | `roller_shutter` | ✅ Confirmed | Open, close, stop, position |
 | Oximo 40 Solar | `roller_shutter` | 🔍 Traffic captured only | A status exchange is in the corpus |
 | Sonesse 40 io (interior blind) | `vertical_interior_blind` | 📣 Reported | Commands and status reads |
-| Sunilus IO 50/12 (awning) | `horizontal_awning` | ✅ Confirmed | Found by a scan after the pairing |
+| Sunilus IO 50/12 (awning) | `horizontal_awning` | 📣 Reported | Found by a scan after the pairing |
 | Sunilus io cassette awning | `horizontal_awning` | 📣 Reported | Open, close, position, follows its Situo 1 io |
 | Horizontal awning, model not reported | `horizontal_awning` | ✅ Confirmed | Position, follows a Situo 1 io Pure II |
 | Exterior venetian blinds, model not reported | `exterior_venetian_blind` | 📣 Reported | Open, close, stop, position and tilt |
@@ -55,10 +55,9 @@ exchange in a logged session (issue #196). It is declared as `vertical_interior_
 
 ## Sunilus awning motors
 
-- **Sunilus IO 50/12.** Its pairing result read `key_exchange_failed` although the motor had taken
-  the key, and [Scan Paired Devices](../scan-paired-devices.md) then listed it (issue #65, corpus
-  `somfy_sunilus_pairing_key_transfer_rejected_error`). Run a scan before you retry a pairing that
-  ended this way.
+- **Sunilus IO 50/12.** Discover & Pair reported no answer although the motor had taken the key,
+  and [Scan Paired Devices](../scan-paired-devices.md) then listed it (issue #65). Run a scan
+  before you retry a pairing that found nothing or ended in `key_exchange_failed`.
 - **Sunilus io in a cassette awning.** Open, close and position work on a Heltec V4.3 (SX1262), and
   the position follows a linked Situo 1 io. At the retracted end the motor stops with the bar
   against the cassette, reports 8 % open and shows `EXECUTION_ERROR` on Active Issue, from Home

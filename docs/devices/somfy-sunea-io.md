@@ -30,7 +30,8 @@ radios; the 70/17 and 40/17 awning motors are confirmed by a field report.
 
 If your motor has ever been paired to a TaHoma or a Connectivity Kit, start with
 [key extraction](../key-extraction.md) and not with discovery. A Sunea on a vertical screen that a
-TaHoma Switch holds runs this way, next to the TaHoma (issue #27).
+TaHoma Switch holds runs this way, next to the TaHoma (issue #27); corpus
+`somfy_awning_exchange_priority_level_sx1276` holds a query the TaHoma sent it.
 
 ## Configuration
 

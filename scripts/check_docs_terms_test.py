@@ -31,6 +31,8 @@ def test_every_fixed_spelling_is_caught():
         "It speaks io-homecontrol at 868 MHz.": "io-homecontrol",
         "The IO-homecontrol protocol.": "IO-homecontrol",
         "An IO Homecontrol motor.": "IO Homecontrol",
+        "An IO-HomeControl motor.": "IO-HomeControl",
+        "An iohomecontrol motor.": "iohomecontrol",
         "A Velux window.": "Velux",
         "A Tahoma Switch.": "Tahoma",
         "Hold the button on the KLR200.": "KLR200",
@@ -45,6 +47,7 @@ def test_every_fixed_spelling_is_caught():
         "Start with key recovery.": "key recovery",
         "A bidirectional motor.": "bidirectional",
         "Take Route B.": "Route B",
+        "Then take route C.": "route C",
         "A paste-ready block.": "paste-ready",
     }
     for text, form in cases.items():

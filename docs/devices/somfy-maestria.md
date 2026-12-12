@@ -23,7 +23,7 @@ Pick the route by the motor's history:
 | The motor | Route |
 |---|---|
 | Was never on a TaHoma or Connectivity Kit, only on its remote | [Discover & Pair](../pairing.md#discover--pair): hold PROG on the registered remote for about 2 seconds, let go at the first jog, press Discover & Pair |
-| Is on a Connectivity Kit or a TaHoma | [Key extraction](../key-extraction.md), then Scan Paired Devices |
+| Is on a Connectivity Kit or another two-way hub | [Key extraction](../key-extraction.md), then Scan Paired Devices |
 
 A motor that had been on a Connectivity Kit did not answer Discover & Pair after prolonged effort,
 and key extraction worked (issue #103).

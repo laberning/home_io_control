@@ -14,7 +14,7 @@ an SX1276 board, and two on a Heltec Wireless Stick Lite V3.1 (SX1262).
 | Position feedback | ✅ Confirmed |
 | Tilt from the tilt slider, with the tilt read back | ✅ Confirmed |
 | Position and tilt in one command | ✅ Confirmed from a Home Assistant script |
-| Following its Smoove 1 io remote with `linked_remotes` | ✅ Confirmed |
+| Following its remote with `linked_remotes` | ✅ Confirmed (issue #23) |
 
 ## What you need
 

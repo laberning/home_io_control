@@ -44,7 +44,8 @@ home_io_control:
   known identity removes it. To enroll again, give the identity a new address (a new `node_id:`,
   or a new `id:` when the address is derived) and enroll that.
 - **On a VELUX wall switch, never press Pair after Gear.** Gear followed by Pair deletes every
-  product from that wall switch.
+  product from that wall switch. Pair is the button of a new control; the hub's Enroll button
+  takes its place.
 - **Pressing Enroll with `manufacturer: velux` can move the product.** The gesture ends with a STOP
   and a DOWN command.
 
@@ -70,7 +71,8 @@ home_io_control:
 4. Wait for the product's ready sequence to finish. On a shutter it can take half a minute: the
    product may travel to about 10 % closed, jog back and forth several times, and return to where
    it started.
-5. Press **Enroll 1W Controller** on the hub right away.
+5. Press **Enroll 1W Controller** on the hub right away. How long the product stays open for
+   registration is not measured.
 6. Test with the identity's Open, Close and Stop buttons.
 
 ```yaml
@@ -94,7 +96,8 @@ oneway_controllers:
 ```
 
 If the wall switch drives several products, every product that jogs is open for registration at
-the same time and registers the hub too. An identity registered in two products moves both. For
+the same time. A real KLI remote registers in each of them; for the hub this is not confirmed, so
+assume it registers in each too. An identity registered in two products moves both. For
 covers you want to control separately, use one identity per product and press Gear on a control
 that drives only that product.
 

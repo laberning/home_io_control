@@ -42,7 +42,7 @@ touches, and say in the pull request which ones you ran ([Recording a run](#reco
 
 ## Checks every radio shares
 
-These six apply to every chip and to the co-processor. A chip section names a number here and adds only what
+These checks apply to every chip and to the co-processor. A chip section names a number here and adds only what
 differs on that chip. The repeat counts below (ten commands, ten presses, three roll-calls) are a
 suggestion, not a protocol figure: they are enough to compare a run before and after your change, and
 more repeats give a firmer comparison. Use the same count for both runs.

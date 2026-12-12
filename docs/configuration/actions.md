@@ -107,7 +107,7 @@ mqtt:
 A misspelled or missing argument is rejected when the configuration is validated, and so is an
 argument the action does not have. `id:` names the hub and is needed only with more than one.
 
-The two probe actions are available in YAML whether or not `diagnostic_probes: true` is set. Without
+The probe actions are available in YAML whether or not `diagnostic_probes: true` is set. Without
 it they fail when they run, with a result that names the option, and send nothing. Home Assistant is
 offered them only with the option.
 
@@ -613,6 +613,11 @@ its decoded result code in `result_code` / `result_code_name`. For `read_paired_
 read returns the ~17-byte setpoint block, which can help settle the 25.5-vs-28 °C question on real
 hardware.
 
+A command the hub refuses after it accepted the arguments (for example a duration before the device
+has reported its maximum) answers `success: false` with the message
+`heating <register> command not sent; the log says why`. A command that went out and got no
+acknowledgement answers `success: false` with `device did not acknowledge the <register> command`.
+
 ### Old function names
 
 The old names still work and send the same frames. Each call that uses one logs a warning and ends
@@ -628,11 +633,6 @@ the new ones before then.
 | `set_derogation` | `set_derogated_setpoint` |
 | `midnight_sync` | `read_setpoint_block` |
 | `window_open` | `read_window_open` |
-
-A command the hub refuses after it accepted the arguments (for example a duration before the device
-has reported its maximum) answers `success: false` with the message
-`heating <register> command not sent; the log says why`. A command that went out and got no
-acknowledgement answers `success: false` with `device did not acknowledge the <register> command`.
 
 ## `pair_device`
 

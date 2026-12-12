@@ -36,7 +36,8 @@ light:
   send a stream of commands that replace each other. Set `default_transition_length` if you want a
   fade anyway: a transition sends only its end value, as one command.
 - **The light shows the device's level** again once a command has been sent.
-- **A device type that is not a light is rejected** when the config is built.
+- **A command to a device whose known type is not a light is refused**, and the log shows a
+  `Rejecting light command` warning.
 
 ### Full example
 
@@ -83,7 +84,8 @@ lock:
 - **Lock and unlock** are the two commands. They are sent as the protocol's 0 and 100 positions.
 - **ESPHome's `open` and code-protected locking are not offered**, because how a lock takes them is
   not confirmed.
-- **A device type that is not a lock is rejected** when the config is built.
+- **A command to a device whose known type is not a lock is refused**, and the log shows a
+  `Rejecting lock command` warning.
 
 ## Switches
 
@@ -104,7 +106,8 @@ switch:
 - `io_device_type` (Optional): `on_off_switch`, or a raw integer such as `0x0F` from a pairing log.
 - All standard options from the ESPHome switch schema also apply.
 
-A device type that is not a switch is rejected when the config is built.
+A command to a device whose known type is not a switch is refused, and the log shows a
+`Rejecting switch command` warning.
 
 ## What a command carries
 

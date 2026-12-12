@@ -56,7 +56,7 @@ files you own, not about the radio. [Setting up ESPHome](setup.md) describes the
 Discover & Pair reports `no_response`, and the "Last Pairing Result" sensor shows `heard=0` or only
 rejected frames.
 
-Two causes account for most reports, and neither is fixed by radio tuning:
+Most reports come down to these causes, and neither is fixed by radio tuning:
 
 - **The device already holds a key.** A device paired to a two-way hub has nothing left to answer a
   discovery with (issues #98, #103). The key can also be this hub's own: an attempt that ended in
@@ -85,7 +85,7 @@ What to try, in order:
    the device to its first-time setup. If it has a local remote, register that again as the manual
    describes, then repeat step 2. The exception is a VELUX SSL solar roller shutter, which pairs
    right after its motor-side reset; see
-   [VELUX INTEGRA](devices/velux-ssl.md).
+   [VELUX SSL solar roller shutter](devices/velux-ssl.md).
 4. **If a two-way hub already controls it**, one of the
    [hubs you can take a key from](supported-devices.md#hubs-you-can-take-a-key-from), use
    [key extraction](key-extraction.md). It is the route that brings a whole claimed installation
@@ -288,7 +288,7 @@ When the radio stops after setup, the hub also shows it in other places:
 A short Wi-Fi stall or roam scan does not cause this line, so it points at the chip, its wiring or
 its power.
 
-On a Bridle bridge the same line can say that the bridge needs a firmware update. The line then
+On a 2.4 GHz hub (`radio_type: bridle`) the same line can say that the co-processor needs a firmware update. The line then
 names the fix, [Updating the co-processor firmware](bridge-firmware-update.md) describes it, and no
 reboot is needed.
 

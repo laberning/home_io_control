@@ -21,7 +21,7 @@ whole setup, and it sends you here for the boards.
 
 ## Kits
 
-Three pairs of boards are described here. Each row links to its wiring.
+These pairs of boards are described here. Each row links to its wiring.
 
 | Kit | Hub (ESP32 board) | Co-processor board | Kite image | Tested how |
 |---|---|---|---|---|
@@ -34,7 +34,7 @@ Any other ESP32 board with two free pins can be the hub. The co-processor has to
 
 ## Wire the two boards
 
-Every kit needs the same three connections, and a fourth is optional. The pins of each co-processor board are on
+Every kit needs the same connections; the reset wire is optional. The pins of each co-processor board are on
 [Kite's board page](https://github.com/laberning/kite/blob/main/docs/boards.md).
 
 | Connection | On the hub | On the co-processor |

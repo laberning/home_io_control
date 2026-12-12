@@ -61,8 +61,8 @@ These terms come up on every page:
 - **Reference**: the [Configuration reference](configuration/index.md) with a page per platform,
   [Using the hub over MQTT](mqtt.md), [Device types and manufacturers](device-types.md) and
   [Diagnostic entities](diagnostic-entities.md).
-- **Help**: [Troubleshooting](troubleshooting.md), [FAQ](faq.md) and
-  [Tips and tricks](tips-and-tricks.md).
+- **Help**: [Troubleshooting](troubleshooting.md), [FAQ](faq.md),
+  [Tips and tricks](tips-and-tricks.md) and [Status display](status-display.md).
 - **Advanced**: [Controlling 2.4 GHz devices](2-4-ghz.md), the
   [LR1121 firmware update](lr1121-firmware.md) and
   [Updating the co-processor firmware](bridge-firmware-update.md).

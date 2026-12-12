@@ -8,7 +8,7 @@ this page.
 
 | Your situation | Route |
 |---|---|
-| A vendor hub controls the device today: one of the [hubs you can take a key from](supported-devices.md#hubs-you-can-take-a-key-from) | [Key extraction](key-extraction.md), then [Scan Paired Devices](scan-paired-devices.md) |
+| A vendor hub controls the device today: one of the [hubs you can take a key from](supported-devices.md#hubs-you-can-take-a-key-from) | [Key extraction](key-extraction.md), then [Scan Paired Devices](scan-paired-devices.md). A factory reset instead drops each device from that hub, one by one |
 | The device is new or factory reset, or only wall remotes have ever driven it | [Discover & Pair](#discover--pair), on this page |
 | The device is a connected radiator or towel dryer sold as Atlantic, Thermor or Sauter | Discover & Pair from the heater's own menu: [Pairing an Atlantic, Thermor or Sauter heater](pairing-heaters.md) |
 | A VELUX blind, awning or shutter with only its wall switch | Discover & Pair after a Gear press on the wall switch, and 1W enrollment if the product never answers: [VELUX INTEGRA](devices/velux-integra.md) |
@@ -34,8 +34,8 @@ flowchart TD
 ```
 
 A wall remote does not claim a device the way a hub does: a shutter driven by several wall remotes
-and never by a hub is unclaimed. A device accepts several 1W remotes and one two-way hub. A device
-that holds a hub's key does not answer discovery, and no radio tuning changes that.
+and never by a hub is unclaimed. A device that holds a hub's key does not answer discovery, and no
+radio tuning changes that.
 
 ## Discover & Pair
 
@@ -224,7 +224,7 @@ Check in order:
    with a local remote expects that remote to be registered again, as its manual describes, so do
    that first, then repeat 2. Some families document a separate gesture: a VELUX SSL has a physical
    **P** button that opens a 10-minute 2W registration window (see
-   [VELUX INTEGRA](devices/velux-integra.md)).
+   [VELUX SSL solar roller shutter](devices/velux-ssl.md)).
 
 #### `channel_busy`
 

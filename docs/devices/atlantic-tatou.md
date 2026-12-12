@@ -26,7 +26,9 @@ connections.
 | Connexion → Jumelage | Recover System Key | The radiator searches for a controller. The hub answered as one, and no key followed |
 | Envoyer la clé | Recover System Key | Nothing heard |
 | Envoyer la clé | Discover & Pair | Nothing heard |
-| Recevoir la clé | Discover & Pair | Nothing heard |
+| Recevoir la clé | Discover & Pair | The radiator searches for a controller itself; both search and neither answers |
+| Recevoir la clé | Recover System Key | The hub answered the radiator's search; nothing followed |
+| Autoriser association | Discover & Pair | Nothing heard |
 
 Two Tatou radiators do exchange a key with each other: one on Envoyer la clé answers the search of
 the other within a second, also right after a reset of both. The hub's search gets no answer in the

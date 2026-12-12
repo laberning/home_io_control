@@ -276,8 +276,8 @@ Configuring a co-processor is described in [Configuration](index.md), building o
 
 **Default:** `117.3`. **Range:** `39.0` / `46.9` / `58.6` / `78.2` / `117.3` / `156.2` / `187.2` (kHz). **Change it when** one device's replies are missed (`wait_first_timeout`, or a challenge without its final response) while other devices answer, or the log counts `did not parse as a frame` warnings. Try `156.2`, then `187.2`.
 
-GFSK receiver bandwidth on the SX1262. Change it when frames arrive but fail to decode — the
-`did not parse as a frame` warnings in the log are a direct count of that.
+GFSK receiver bandwidth on the SX1262. The `did not parse as a frame` warnings in the log count
+the frames that arrive but fail to decode.
 
 The values are double-sideband: the total width of the filter, centred on the hub's own
 frequency. Semtech sizes a GFSK filter as bitrate + 2 × deviation + carrier offset, which is
@@ -342,9 +342,7 @@ needs the new one.
 **Default:** `3.5`. **Range:** 1.5–70 ms. **Change it when** the key exchange stalls right after discovery, above all with a device that was never paired. Raise it in small steps and check your other devices after each.
 
 How long a preamble the hub puts in front of its *reply* frames (the key-transfer and
-authentication responses), giving the peer time to lock on after the hub transmits. Raise it
-when key exchange stalls right after discovery, especially with a device that has never been paired
-before.
+authentication responses), giving the peer time to lock on after the hub transmits.
 
 *Observations:* a short preamble is marginal on the fast post-TX turnaround of the SX1262 and
 LR1121 radios. A real controller's replies carry about 2.6 ms of preamble, and 12 bytes from an
@@ -368,8 +366,7 @@ to every device of the hub, so raise it in small steps and check your other devi
 
 **Default:** `500`. **Range:** 0–2000 µs. **Change it when** fast replies (the challenge or the key frames) arrive corrupted on an SX1262 board.
 
-How long the SX1262 waits after transmitting before switching back to receive. Increase it when
-fast replies (the challenge or key frames) arrive corrupted.
+How long the SX1262 waits after transmitting before switching back to receive.
 
 *Observations:* experiments here established ~`500` µs as the minimum that keeps the
 demodulator from mangling the first bytes of a quick reply after the transmit→standby→receive
@@ -378,7 +375,7 @@ longer settle.
 
 #### `exchange_start_response_wait_ms` / `exchange_response_wait_ms`
 
-**Defaults and ranges:** see the [quick reference](#quick-reference). **Change it when** a device is confirmed to answer late: `wait_ms` in the log is close to the window. A device that does not answer at all gains nothing from a longer window.
+**Defaults and ranges:** see the [quick reference](#quick-reference). **Change it when** a device that is in range and correctly paired is confirmed to answer late (check `wait_ms` in the log first): raise it. Lower it if slow failures are worse for you than missed commands. A device that does not answer at all gains nothing from a longer window.
 
 How long the hub listens for a device's reply before giving up on a try. The radio's band gives
 the start window (`400` ms on 868 MHz) and, for a `low_power` device, the low-power window, so a
@@ -472,7 +469,6 @@ the budget runs out.
 **Default:** `41.7`. **Range:** `20.8` / `41.7` / `62.5` / `83.3` / `125.0` (kHz). **Change it when** discovery or key-exchange replies fail to decode on an SX1276 board at marginal range, or a device's transmitter drifts. The default has worked on every device tested.
 
 GFSK receiver bandwidth on the SX1276, written to both the RX and AFC bandwidth registers.
-Change it when discovery or key-exchange replies fail to decode cleanly on an SX1276 board.
 
 *Observations:* the values are single-sideband — half the filter's total width — so the default
 `41.7` kHz spans 83.4 kHz, just above the 76.8 kHz Semtech sizing figure for this waveform, and
@@ -538,7 +534,7 @@ either leg of an exchange, which the existing per-command retry already absorbs.
 
 #### `cold_broadcast_reply_preamble_ms`
 
-**Default:** `20`. **Range:** 1.5–70 ms. **Change it when** a vendor hub does not hear the hub's discovery reply during key extraction.
+**Default:** `20`. **Range:** 1.5–70 ms. **Change it when** testing key extraction only: the default sits above the 13.9 ms preamble real devices put on a discovery reply, and no case is known that needed a change.
 
 Sized independently of `response_preamble_ms`: it governs only the "Recover System Key" feature's
 discovery reply (0x29), the sole device-role reply that is `start=true` and therefore the one a
@@ -624,7 +620,7 @@ live tuning knob, bisecting the right value needs no rebuild.
 
 #### `low_power_wake_ms`
 
-**Default:** `510`. **Range:** 300–1000 ms. **Change it when** a resting `low_power:` device answers too few tries: compare how often a try at rest is answered (`Try N answered … preamble=`). Lower it toward `300` for a shorter wake-up.
+**Default:** `510`. **Range:** 300–1000 ms. **Change it when** a resting VELUX SSL's commands need a second press: set `600` on a hub that drives no Somfy device. Keep `510` for Somfy devices. Lower it toward `300` only for a shorter wake-up, and compare how often a try at rest is answered (`Try N answered … preamble=`).
 
 The wake-up preamble, in milliseconds, on a directed start frame to a `low_power:` device believed at rest.
 The default is 510 ms, the same on every board ([ADR 0118](../adr/0118-the-wake-up-preamble-defaults-to-510-ms.md)):
@@ -669,8 +665,7 @@ is on the air and how long a one-way command holds the radio (about 0.6 s at the
 
 **Default:** `true`. **Range:** `true` / `false`. **Change it when** a device declared `low_power: true` got worse after an update: set it to `false` and report it.
 
-A diagnostic switch, on by default. If a device declared `low_power: true` got worse after
-updating, set this to `false` and report it.
+A diagnostic switch, on by default.
 
 A duty-cycled receiver at rest needs the wake-up preamble. One that is travelling — a VELUX solar
 roller shutter mid-travel, for example — ignores that long preamble and answers only the short one,
@@ -958,7 +953,7 @@ pass's frame — see [`scan_power_classes`](#scan_power_classes).
 outbound frame silences real Somfy awnings: they drop a frame carrying an unexpected `CTRL1` bit,
 with no error and no reply. Real VELUX hubs send their discovery broadcast with this bit set, and it
 is part of the confirmed pairing setup for a VELUX SSL solar roller shutter (see
-[VELUX INTEGRA](../devices/velux-ssl.md)). For other families, turn it
+[VELUX SSL solar roller shutter](../devices/velux-ssl.md)). For other families, turn it
 on only to test a device that never answers `0x28`, and turn it back off if it doesn't help.
 
 #### `pairing_discovery_preamble_ms`
@@ -969,7 +964,7 @@ The preamble duration on the discovery broadcast itself (`0x28`/`0x2E`). Unset b
 discovery then follows [`start_preamble_ms`](#start_preamble_ms), the same duration every
 first frame to an always-awake device gets (10 ms). A
 short discovery is what VELUX SSL and SML shutters answer, so Discover & Pair needs no tuning entry
-for them. Some awake receivers never lock onto the 1024-byte wake-up burst, which is why the default
+for them. Some awake receivers never lock onto the long wake-up burst, which is why the default
 is short.
 
 Two cases change the default without setting this value. With
@@ -995,7 +990,7 @@ The log line `Tuning overrides active` names this setting only when it was set.
 **It also bounds the rest of pairing.** The frames the hub then sends directly to the discovered
 device (discover-confirm `0x2C`, key-init `0x31`, and the phase-3 `SetConfig1` `0x6F`) never use a
 longer preamble than discovery did. The device has just answered a discovery with that preamble, so
-it is listening and hears it, and some VELUX receivers ignore every frame behind the 1024-byte
+it is listening and hears it, and some VELUX receivers ignore every frame behind the long
 wake-up burst those frames would otherwise carry
 ([ADR 0029](../adr/0029-start-preamble-is-a-property-of-the-target.md),
 [ADR 0078](../adr/0078-discovery-follows-the-start-preamble.md)). With a set value the log says so

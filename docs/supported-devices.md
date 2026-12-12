@@ -23,12 +23,21 @@ These words describe a single feature or key in the notes and on the pages:
 | **experimental** | The feature is built and has run on at most one device, or rests on the protocol's public description. Hardware has not confirmed it yet; a report is welcome. |
 | **untested** | No report from real hardware exists. |
 
-"Not recorded" in the Route column means the report does not say how the device got onto the hub.
+**Route** is how the device got onto the hub, in these words; the notes and the device's page
+give the gesture.
 
-**Route** is how the device got onto the hub: [Discover & Pair](pairing.md),
-[key extraction](key-extraction.md) from a hub that already controls it, or
-[1W enrollment](oneway-enrollment.md) for a device
-driven one-way. **Type** is the `io_device_type` to declare; the names are on
+| Route | Meaning |
+|---|---|
+| Discover & Pair | [Discover & Pair](pairing.md), after the device's own pairing gesture or menu entry |
+| Key extraction | [Key extraction](key-extraction.md) from a hub that already controls the device |
+| 1W enrollment | [Enrolling the hub as a 1W remote](oneway-enrollment.md), for a device driven one-way |
+| Pairing by address | [Pairing a device by address](pairing.md#pairing-a-device-by-address) |
+| Shared key | The device uses the key of an installation the hub already holds a key for; it is declared, not paired |
+| No key | The device answers without a key |
+| None found | Every route tried has failed |
+| Not recorded | The report does not say how the device got onto the hub |
+| — | The hub has not controlled the device |
+ **Type** is the `io_device_type` to declare; the names are on
 [Device types and manufacturers](device-types.md).
 
 The notes name the evidence. "Corpus" entries are golden-frame recordings in
@@ -49,30 +58,30 @@ match.
 |---|---|---|---|---|
 | **Sunea IO awning motor** | `vertical_exterior_awning` | ✅ Confirmed | Discover & Pair | The project's reference motor, on all three radios; also driven over 1W. [Somfy Sunea IO](devices/somfy-sunea-io.md) |
 | **Sunea IO 70/17**, **Sunea IO 40/17** (awning motors) | `horizontal_awning` | ✅ Confirmed | Discover & Pair | Issue #65. [Somfy Sunea IO](devices/somfy-sunea-io.md) |
-| **Sunea IO on a vertical screen** | `vertical_exterior_awning` | 📣 Reported | Key extraction from a TaHoma Switch | Set position with position updates, next to the TaHoma. Issue #27 |
-| **MAESTRIA+ io** (screens, awnings) | `vertical_exterior_awning` | ✅ Confirmed | Discover & Pair for a motor that was never on a hub; key extraction for one on a Connectivity Kit | Eight motors in four reports. [Somfy MAESTRIA+ io](devices/somfy-maestria.md) |
+| **Sunea IO on a vertical screen** | `vertical_exterior_awning` | 📣 Reported | Key extraction | Key from a TaHoma Switch. Set position with position updates, next to the TaHoma. Issue #27 |
+| **MAESTRIA+ io** (screens, awnings) | `vertical_exterior_awning` | ✅ Confirmed | Discover & Pair or Key extraction | Eight motors in four reports. [Somfy MAESTRIA+ io](devices/somfy-maestria.md) |
 | **J406 io**, also "J406io Protect" (exterior venetian blind) | `exterior_venetian_blind` | ✅ Confirmed | Discover & Pair | Position and tilt. [Somfy J406 io](devices/somfy-j406.md) |
-| **RS100 IO** (mains) | `roller_shutter` | ✅ Confirmed | Discover & Pair; pairing by address for one a TaHoma holds | No `low_power:`. [Somfy RS100 IO](devices/somfy-rs100.md) |
-| **RS100 Solar** | `vertical_exterior_awning` / `roller_shutter` | ⚠️ Partial | Discover & Pair; retry if the key exchange stalls | `low_power: true`. One motor runs on 1W only (issue #187). [Somfy RS100 IO](devices/somfy-rs100.md) |
-| **WireFree io solar roller shutter** (motor model not reported) | `roller_shutter` | 📣 Reported | Discover & Pair after PROG on its Amy 1 Modes io | `low_power: true`, `battery: true`. Four motors, issue #282. [Somfy WireFree io](devices/somfy-wirefree.md) |
-| **OXIMO io**, **OXIMO 50 io** (mains roller shutter motors) | `roller_shutter` | ✅ Confirmed | Two-way pairing | Three motors on one hub, issue #178. [Somfy shutter, blind and awning motors](devices/somfy-shutter-screen-motors.md) |
+| **RS100 IO** (mains) | `roller_shutter` | ✅ Confirmed | Discover & Pair or Pairing by address | No `low_power:`. [Somfy RS100 IO](devices/somfy-rs100.md) |
+| **RS100 Solar** | `vertical_exterior_awning` / `roller_shutter` | ⚠️ Partial | Discover & Pair | `low_power: true`. One motor runs on 1W only (issue #187). [Somfy RS100 IO](devices/somfy-rs100.md) |
+| **WireFree io solar roller shutter** (motor model not reported) | `roller_shutter` | 📣 Reported | Discover & Pair | `low_power: true`, `battery: true`. Four motors, issue #282. [Somfy WireFree io](devices/somfy-wirefree.md) |
+| **OXIMO io**, **OXIMO 50 io** (mains roller shutter motors) | `roller_shutter` | ✅ Confirmed | Not recorded | Paired two-way; the report does not name the button. Three motors on one hub, issue #178. [Somfy shutter, blind and awning motors](devices/somfy-shutter-screen-motors.md) |
 | **Oximo 40 Solar** | `roller_shutter` | 🔍 Traffic captured only | — | Corpus `somfy_oximo40_statuspoll_sx1262`. [Somfy shutter, blind and awning motors](devices/somfy-shutter-screen-motors.md) |
 | **Sonesse 40 io** (interior blind motor) | `vertical_interior_blind` | 📣 Reported | Discover & Pair | Issue #196. [Somfy shutter, blind and awning motors](devices/somfy-shutter-screen-motors.md) |
-| **Sunilus IO 50/12**, **Sunilus io** cassette awning | `horizontal_awning` | ✅ Confirmed (50/12); 📣 Reported (cassette awning) | Discover & Pair (50/12); not recorded (cassette awning) | Issues #65, #303. [Somfy shutter, blind and awning motors](devices/somfy-shutter-screen-motors.md) |
+| **Sunilus IO 50/12**, **Sunilus io** cassette awning | `horizontal_awning` | 📣 Reported | Discover & Pair (50/12); Not recorded (cassette awning) | Issues #65, #303. [Somfy shutter, blind and awning motors](devices/somfy-shutter-screen-motors.md) |
 | **Horizontal awning**, model not reported | `horizontal_awning` | ✅ Confirmed | Discover & Pair | The hub inverts the direction by itself. [Somfy shutter, blind and awning motors](devices/somfy-shutter-screen-motors.md) |
-| **Exterior venetian blinds**, model not reported | `exterior_venetian_blind` | 📣 Reported | Key extraction from a TaHoma Switch | Ten blinds with position and tilt, issue #244. [Somfy shutter, blind and awning motors](devices/somfy-shutter-screen-motors.md) |
+| **Exterior venetian blinds**, model not reported | `exterior_venetian_blind` | 📣 Reported | Key extraction | Key from a TaHoma Switch. Ten blinds with position and tilt, issue #244. [Somfy shutter, blind and awning motors](devices/somfy-shutter-screen-motors.md) |
 | **Awning actuator (IO Vertical)** | `vertical_exterior_awning` | ✅ Confirmed | Discover & Pair | Discovery only. Corpus `somfy_awning_discovery_lab_response` |
 | **Pergola io motor** | `horizontal_awning` | ✅ Confirmed | Discover & Pair | One pergola needs `invert_position: true`. [Somfy pergola](devices/somfy-pergola.md) |
 | **Bioclimatic pergola louvers** | `bioclimatic_pergola` | ✅ Confirmed | Key extraction | `sx1262_rx_bandwidth: 156.2` on SX1262. [Somfy pergola](devices/somfy-pergola.md) |
 | **Sunea SCR 40 io** | not reported | ✅ Confirmed | Discover & Pair | Open, close, position. [Somfy pergola](devices/somfy-pergola.md) |
-| **IO patio-roof motor** | `horizontal_awning`, 1W | ✅ Confirmed | 1W enrollment; Discover & Pair got no answer | Enrollment only; commands afterwards not reported. [Somfy pergola](devices/somfy-pergola.md) |
+| **IO patio-roof motor** | `horizontal_awning`, 1W | ✅ Confirmed | 1W enrollment | Enrollment only; commands afterwards not reported. [Somfy pergola](devices/somfy-pergola.md) |
 | **MOTO 1000 io garage drive** (sold by Wisniowski) | `garage_opener`, subtype 58 | 📣 Reported | Discover & Pair | Open, close, stop, Partial Position; no percent positions. [Garage and gate openers](devices/somfy-garage-gate-openers.md) |
-| **Dexxo Smart io 800 garage door opener** | `garage_opener`, subtype 58 | 📣 Reported | Key extraction from a TaHoma Switch | Open, close, stop, built-in light. [Garage and gate openers](devices/somfy-garage-gate-openers.md) |
-| **Elixo 3S io swing gate opener** | `gate_opener`, subtype 58 | 📣 Reported | Key extraction from a TaHoma Switch | Open, close, stop, light output. [Garage and gate openers](devices/somfy-garage-gate-openers.md) |
-| **Izymo IO dimmer** | `light` | ✅ Confirmed | Discover & Pair; 1W enrollment | `dimmable: true`. Two-way and over 1W. [Somfy Izymo IO dimmer](devices/somfy-izymo-dimmer.md) |
+| **Dexxo Smart io 800 garage door opener** | `garage_opener`, subtype 58 | 📣 Reported | Key extraction | Key from a TaHoma Switch. Open, close, stop, built-in light. [Garage and gate openers](devices/somfy-garage-gate-openers.md) |
+| **Elixo 3S io swing gate opener** | `gate_opener`, subtype 58 | 📣 Reported | Key extraction | Key from a TaHoma Switch. Open, close, stop, light output. [Garage and gate openers](devices/somfy-garage-gate-openers.md) |
+| **Izymo IO dimmer** | `light` | ✅ Confirmed | Discover & Pair or 1W enrollment | `dimmable: true`. Two-way and over 1W. [Somfy Izymo IO dimmer](devices/somfy-izymo-dimmer.md) |
 | **Izymo io on/off receiver** | `on_off_switch`, subtype 2 | 📣 Reported | Discover & Pair | Switches on and off and follows a linked Situo 1 io Pure II. Issues #57, #263 |
-| **White LED Receiver io** (4-output LED dimmer) | `light` | ✅ Confirmed | Discover & Pair, once per output; 1W enrollment where an output never answers | `dimmable: true`. [Somfy White LED Receiver io](devices/somfy-white-led-receiver.md) |
-| **Pergola light that reports itself as "LIGHT VAR io"** | `light` | 📣 Reported | Discover & Pair after holding PROG on its Situo for about 2 s | `dimmable: true`. A level set with the Situo's wheel is read back. Heltec V2 clone / SX1276, issue #304 |
+| **White LED Receiver io** (4-output LED dimmer) | `light` | ✅ Confirmed | Discover & Pair or 1W enrollment | `dimmable: true`. [Somfy White LED Receiver io](devices/somfy-white-led-receiver.md) |
+| **Pergola light that reports itself as "LIGHT VAR io"** | `light` | 📣 Reported | Discover & Pair | Pairs after a PROG hold of about 2 s on its Situo. `dimmable: true`. A level set with the Situo's wheel is read back. Heltec V2 clone / SX1276, issue #304 |
 
 Somfy motors are also sold under other brands. The two awnings this project was originally built
 for carry a "Heim & Haus" badge over a Somfy Sunea IO motor, so match your motor to a row by what
@@ -89,16 +98,16 @@ rows and says which route fits which installation.
 
 | Device | Type | Status | Route | Notes |
 |---|---|---|---|---|
-| **INTEGRA roof-window actuator** | `window_opener` | ✅ Confirmed | Key extraction from a KLR 100, KLR 200 or KLF 200, then Scan Paired Devices | Adds a Ventilation Position button and, with `rain_sensor_poll_interval:`, a Rain sensor. [Roof windows](devices/velux-integra.md#roof-windows) |
-| **INTEGRA CVP flat roof window (060090)** | `window_opener`, subtype 1 | ✅ Confirmed (one reporter) | Key extraction from a KLR 200 | Position, rain sensor and opening in rain. [VELUX CVP flat roof window](devices/velux-cvp.md) |
-| **INTEGRA CVP roof window (060090)** behind a KLI 311 | `window_opener`, 1W | 📣 Reported | 1W enrollment; Discover & Pair got no answer | Enrollment only; commands afterwards not reported. [VELUX CVP flat roof window](devices/velux-cvp.md) |
-| **INTEGRA roller shutter, mains-wired** | `roller_shutter` | 📣 Reported | Key extraction from a KLR 100 or KLR 200, then Scan Paired Devices | Runs without `low_power`. Two reporters on SX1262 boards see many unanswered commands (issues #57, #87) |
-| **SSL solar roller shutter** | `roller_shutter` | ⚠️ Partial | Discover & Pair right after a motor-side reset, or the key of a KLR 200 | `low_power: true`. `stop` reaches it mid-travel, but not on every attempt. [VELUX SSL solar roller shutter](devices/velux-ssl.md) |
-| **SML electric roller shutter** | `roller_shutter`, 1W or two-way | ✅ Confirmed over 1W (SX1276); 📣 Reported two-way (SX1262) | 1W enrollment, or Discover & Pair after Gear on its KLI 310 | [SML electric roller shutter](devices/velux-integra.md#sml-electric-roller-shutter) |
-| **DSL solar blackout blind** (MK04, MK06) | `vertical_interior_blind` | ✅ Confirmed (one reporter) | Discover & Pair after Gear on its KLI 312, or 1W enrollment | `low_power: true`, `battery: true`. [VELUX DSL solar blackout blind](devices/velux-dsl.md) |
+| **INTEGRA roof-window actuator** | `window_opener` | ✅ Confirmed | Key extraction | Key from a KLR 100, KLR 200 or KLF 200, then Scan Paired Devices. Adds a Ventilation Position button and, with `rain_sensor_poll_interval:`, a Rain sensor. [Roof windows](devices/velux-integra.md#roof-windows) |
+| **INTEGRA CVP flat roof window (060090)** | `window_opener`, subtype 1 | ✅ Confirmed (one reporter) | Key extraction | Key from a KLR 200. Position, rain sensor and opening in rain. [VELUX CVP flat roof window](devices/velux-cvp.md) |
+| **INTEGRA CVP roof window (060090)** behind a KLI 311 | `window_opener`, 1W | 📣 Reported | 1W enrollment | Enrollment only; commands afterwards not reported. [VELUX CVP flat roof window](devices/velux-cvp.md) |
+| **INTEGRA roller shutter, mains-wired** | `roller_shutter` | 📣 Reported | Key extraction | Key from a KLR 100 or KLR 200, then Scan Paired Devices. Runs without `low_power`. Two reporters on SX1262 boards see many unanswered commands (issues #57, #87) |
+| **SSL solar roller shutter** | `roller_shutter` | ⚠️ Partial | Discover & Pair or Key extraction | `low_power: true`. `stop` reaches it mid-travel, but not on every attempt. [VELUX SSL solar roller shutter](devices/velux-ssl.md) |
+| **SML electric roller shutter** | `roller_shutter`, 1W or two-way | ✅ Confirmed over 1W (SX1276); 📣 Reported two-way (SX1262) | 1W enrollment or Discover & Pair | [SML electric roller shutter](devices/velux-integra.md#sml-electric-roller-shutter) |
+| **DSL solar blackout blind** (MK04, MK06) | `vertical_interior_blind` | ✅ Confirmed (one reporter) | Discover & Pair or 1W enrollment | `low_power: true`, `battery: true`. [VELUX DSL solar blackout blind](devices/velux-dsl.md) |
 | **Interior blinds behind a KLI 312**, model not reported | `interior_venetian_blind`, 1W | ✅ Confirmed | 1W enrollment | `low_power: true` and two `enrollment_classes`. [Enrolling the hub as a 1W remote](oneway-enrollment.md) |
-| **SSS solar blackout awning** | `roller_shutter` two-way, `vertical_exterior_awning` over 1W | 📣 Reported | Discover & Pair after Gear on its KLI 313, or 1W enrollment | `low_power: true`. [SSS solar blackout awning](devices/velux-integra.md#sss-solar-blackout-awning) |
-| **FSC solar pleated blind** (PK10) | `interior_venetian_blind`, 1W | 📣 Reported | 1W enrollment; Discover & Pair got no answer | [FSC solar pleated blind](devices/velux-integra.md#fsc-solar-pleated-blind) |
+| **SSS solar blackout awning** | `roller_shutter` two-way, `vertical_exterior_awning` over 1W | 📣 Reported | Discover & Pair or 1W enrollment | `low_power: true`. [SSS solar blackout awning](devices/velux-integra.md#sss-solar-blackout-awning) |
+| **FSC solar pleated blind** (PK10) | `interior_venetian_blind`, 1W | 📣 Reported | 1W enrollment | [FSC solar pleated blind](devices/velux-integra.md#fsc-solar-pleated-blind) |
 | **MSU 100100 5070WL solar awning screen** | `vertical_exterior_awning` | 📣 Reported | Not recorded | `low_power: true`. Open and close work; `stop` mid-travel is reported to work (one owner, issue #95) |
 | **INTEGRA SOLAR blinds** | `vertical_interior_blind` | 📣 Reported | Not recorded | `low_power: true`. No capture |
 | **KUX 100 / PK03 / PK04 wired bridge** | Bridge | 🔍 Traffic captured only | — | 3 corpus captures of KLR 200 ↔ KUX 100 traffic |
@@ -114,7 +123,7 @@ device to the hub's own key has not been tried on 2.4 GHz.
 
 | Device | Type | Status | Route | Notes |
 |---|---|---|---|---|
-| **VELUX skylight blind** | Not recorded | 🧪 Experimental | Key already known | Open, close, stop and position, with the position reported back; a move started from the KLR 200 is followed to its end. 8 corpus captures |
+| **VELUX skylight blind** | Not recorded | 🧪 Experimental | Not recorded | The key was known before the test. Open, close, stop and position, with the position reported back; a move started from the KLR 200 is followed to its end. 8 corpus captures |
 | **KLR 200 remote** | Remote | 🧪 Experimental | Key extraction | Drives the same blinds. Its system key was extracted through the hub twice, and the tester confirmed the key. 3 corpus captures |
 | **KLF 200 gateway** | Hub | 🔍 Traffic captured only | — | Corpus `velux_klf200_probe_status_poll_timed_2g4` |
 
@@ -126,7 +135,7 @@ captures.
 
 | Device | Type | Status | Route | Notes |
 |---|---|---|---|---|
-| **T3.5 E BHz DC solar tubular motor** (Autosun 2 BHz) | `roller_shutter` | ✅ Confirmed | Discover & Pair after PROG on its BHz transmitter | `low_power: true`. Six motors, issues #138, #149. [SIMU T3.5 E BHz DC](devices/simu-t35-bhz.md) |
+| **T3.5 E BHz DC solar tubular motor** (Autosun 2 BHz) | `roller_shutter` | ✅ Confirmed | Discover & Pair | `low_power: true`. Six motors, issues #138, #149. [SIMU T3.5 E BHz DC](devices/simu-t35-bhz.md) |
 
 SIMU also sells a **T3.5 EHz DC**, without the B. That motor uses SIMU-Hz at 433 MHz, not
 IO-Homecontrol, so this project cannot control it. Check the motor label or its box for "E BHz"
@@ -140,23 +149,23 @@ Thermor, Sauter). What each one's card offers in Home Assistant is on
 
 | Device | Kind | Status | Route | Notes |
 |---|---|---|---|---|
-| **Atlantic AGILIA IO** (electric radiator, display model) | Radiator with a setpoint | ✅ Confirmed | Discover & Pair from the radiator's menu | Three radiators, issue #165. [Atlantic AGILIA IO](devices/atlantic-agilia-io.md) |
-| **Thermor EMOTION 3 H** (electric radiator) | Radiator with a setpoint | ✅ Confirmed | Discover & Pair from the radiator's menu | Two radiators, issue #228. [Thermor EMOTION 3 H](devices/thermor-emotion-3h.md) |
-| **Sauter Hekla** (electric heater with a night light) | `io_model: heater_with_light` | ✅ Confirmed | Discover & Pair from the heater's menu | Three heaters, alongside a Cozytouch, issue #222. [Sauter Hekla](devices/sauter-hekla.md) |
+| **Atlantic AGILIA IO** (electric radiator, display model) | Radiator with a setpoint | ✅ Confirmed | Discover & Pair | Three radiators, issue #165. [Atlantic AGILIA IO](devices/atlantic-agilia-io.md) |
+| **Thermor EMOTION 3 H** (electric radiator) | Radiator with a setpoint | ✅ Confirmed | Discover & Pair | Two radiators, issue #228. [Thermor EMOTION 3 H](devices/thermor-emotion-3h.md) |
+| **Sauter Hekla** (electric heater with a night light) | `io_model: heater_with_light` | ✅ Confirmed | Discover & Pair | Three heaters, alongside a Cozytouch, issue #222. [Sauter Hekla](devices/sauter-hekla.md) |
 | **Sauter Tahual** (electric radiator) | Radiator with a setpoint | ⚠️ Partial | Not recorded | Declared like the AGILIA IO. Only the energy total is reported, and it equals the display on two radiators ([pull request 238](https://github.com/laberning/home_io_control/pull/238), corpus `sauter_tahual_probe_energy_register`). [Energy sensor](configuration/climate.md#energy-sensor) |
-| **Atlantic Adelis** (towel dryer, "ADELIS 2 DIGIT" and "ADELIS 2 M") | `io_model: towel_dryer` | ✅ Confirmed | Discover & Pair from the dryer's menu | Three units, issues #202, #243. [Atlantic Adelis](devices/atlantic-adelis.md) |
-| **Sauter Alutu 1750W** (towel dryer) | `io_model: towel_dryer` | ✅ Confirmed | Discover & Pair from the dryer's menu | Two units, issue #262. [Towel dryers of the Atlantic group](devices/atlantic-towel-dryers.md) |
-| **Thermor Allure 3 G** (towel dryer) | `io_model: towel_dryer` | ✅ Confirmed (one reporter) | The key of its Cozytouch installation | Weather display and clock set from the hub, issue #285. [Towel dryers of the Atlantic group](devices/atlantic-towel-dryers.md) |
-| **Thermor Symphonik** (towel dryer, right-hand version) | `io_model: towel_dryer` | 📣 Reported | Discover & Pair from the dryer's menu | One unit, issue #263; its extra sensors are experimental. [Towel dryers of the Atlantic group](devices/atlantic-towel-dryers.md) |
-| **Thermor Interface Cozytouch for pilot-wire heaters** (ref. 450 251), **Atlantic pilot-wire interface** (ref. 602 251) | `io_model: pilot_wire_interface` | ✅ Confirmed | The key of its Cozytouch installation; it cannot be paired on its own | All six orders work; no level is reported back. [Thermor Interface Cozytouch](devices/thermor-pilot-wire-interface.md) |
+| **Atlantic Adelis** (towel dryer, "ADELIS 2 DIGIT" and "ADELIS 2 M") | `io_model: towel_dryer` | ✅ Confirmed | Discover & Pair | Three units, issues #202, #243. [Atlantic Adelis](devices/atlantic-adelis.md) |
+| **Sauter Alutu 1750W** (towel dryer) | `io_model: towel_dryer` | ✅ Confirmed | Discover & Pair | Two units, issue #262. [Towel dryers of the Atlantic group](devices/atlantic-towel-dryers.md) |
+| **Thermor Allure 3 G** (towel dryer) | `io_model: towel_dryer` | ✅ Confirmed (one reporter) | Shared key | Weather display and clock set from the hub, issue #285. [Towel dryers of the Atlantic group](devices/atlantic-towel-dryers.md) |
+| **Thermor Symphonik** (towel dryer, right-hand version) | `io_model: towel_dryer` | 📣 Reported | Discover & Pair | One unit, issue #263; its extra sensors are experimental. [Towel dryers of the Atlantic group](devices/atlantic-towel-dryers.md) |
+| **Thermor Interface Cozytouch for pilot-wire heaters** (ref. 450 251), **Atlantic pilot-wire interface** (ref. 602 251) | `io_model: pilot_wire_interface` | ✅ Confirmed | Shared key | It cannot be paired on its own. All six orders work; no level is reported back. [Thermor Interface Cozytouch](devices/thermor-pilot-wire-interface.md) |
 | **Atlantic Tatou Pilotage Intelligent Connecté** (electric radiator) | — | ❌ Unsupported | None found | No route has produced its key, issue #199. [Atlantic Tatou](devices/atlantic-tatou.md) |
-| **Atlantic Alfea Duo Extensa A.I.** (air-to-water heat pump) | `sensor:` entry | ⚠️ Partial | The key of the installation it belongs to | Reads energy counters, temperatures and targets; writes nothing. Issue #244. [Atlantic Alfea heat pump](devices/atlantic-heat-pump.md) |
-| **Atlantic Naia** (gas boiler) | `sensor:` entry | ⚠️ Partial | No key: its reads are not authenticated | Reads temperatures, targets and gas counters; sets the modes and targets. Issue #281. [Atlantic Naia boiler](devices/atlantic-boiler.md) |
+| **Atlantic Alfea Duo Extensa A.I.** (air-to-water heat pump) | `sensor:` entry | ⚠️ Partial | Shared key | Reads energy counters, temperatures and targets; writes nothing. Issue #244. [Atlantic Alfea heat pump](devices/atlantic-heat-pump.md) |
+| **Atlantic Naia** (gas boiler) | `sensor:` entry | ⚠️ Partial | No key | Reads temperatures, targets and gas counters; sets the modes and targets. Issue #281. [Atlantic Naia boiler](devices/atlantic-boiler.md) |
 | **Atlantic Calypso Connecté** (heat-pump water heater) | Water heater | ✅ Confirmed | Discover & Pair | Readings, target, mode, boost and away. Issue #198. [Atlantic Calypso Connecté](devices/atlantic-calypso.md) |
 | **Atlantic Calypso Split V2** (heat-pump water heater with an outdoor unit, 200 L) | `io_model: calypso_split` | ⚠️ Partial | Discover & Pair | One unit; the target and the extra readings are experimental. Issue #308. [Atlantic Calypso Split V2](devices/atlantic-calypso-split.md) |
-| **Atlantic Explorer V4** (heat-pump water heater) | `io_model: explorer_v4` | ✅ Confirmed | Pairing | Readings, target, mode, boost and away on two units. [Atlantic Explorer V4](devices/atlantic-explorer-v4.md) |
+| **Atlantic Explorer V4** (heat-pump water heater) | `io_model: explorer_v4` | ✅ Confirmed | Not recorded | Paired; the reports do not name the button. Readings, target, mode, boost and away on two units. [Atlantic Explorer V4](devices/atlantic-explorer-v4.md) |
 | **Sauter Guelma connecté** (electric storage water heater, 80 L) | `io_model: electric_water_heater` | ✅ Confirmed | Not recorded | One heater, issue #247. [Sauter Guelma connecté](devices/sauter-guelma.md) |
-| **Sauter Pagosa Green** (heat-pump water heater, ref. 396007) | `domestic_hot_water`, subtype 0 | ❌ Unsupported | Discover & Pair is answered now and then; the key exchange never starts | Under investigation. LilyGO T3 V1.6.1 / SX1276, issue #310 |
+| **Sauter Pagosa Green** (heat-pump water heater, ref. 396007) | `domestic_hot_water`, subtype 0 | ❌ Unsupported | None found | Discover & Pair is answered now and then, and the heater never takes the key. Under investigation. LilyGO T3 V1.6.1 / SX1276, issue #310 |
 
 ### Hubs you can take a key from
 
@@ -208,8 +217,8 @@ or to `exposed_senders:` to fire sender events; see
 
 | Device | Type | Status | Route | Notes |
 |---|---|---|---|---|
-| **Teleco white light receiver** (`WHITE1_TELECO`) | `light` | 📣 Reported | Key extraction from a Somfy Connectivity Kit | On, off and levels with `dimmable: true`; the light reports levels set elsewhere back. Heltec V3.4 / SX1262, issue #295 |
-| **Teleco RGB light receiver** (`RGB_TELECO`) | `light`, subtype 1 | 📣 Reported | Key extraction from a Somfy Connectivity Kit | Takes commands and reports levels back; nothing was wired to its output, so the effect is unseen. Issue #295 |
+| **Teleco white light receiver** (`WHITE1_TELECO`) | `light` | 📣 Reported | Key extraction | Key from a Somfy Connectivity Kit. On, off and levels with `dimmable: true`; the light reports levels set elsewhere back. Heltec V3.4 / SX1262, issue #295 |
+| **Teleco RGB light receiver** (`RGB_TELECO`) | `light`, subtype 1 | 📣 Reported | Key extraction | Key from a Somfy Connectivity Kit. Takes commands and reports levels back; nothing was wired to its output, so the effect is unseen. Issue #295 |
 
 Honeywell, Hörmann, Assa Abloy, Niko, WindowMaster, Renson, CIAT, Secuyou and Overkiz are names the
 schema accepts, not devices anyone has reported. Only `somfy` and `velux` have a confirmed 1W wire

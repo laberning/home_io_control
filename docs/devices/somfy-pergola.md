@@ -2,7 +2,7 @@
 <!-- doxygen-label: dev_somfy_pergola -->
 
 The motors of a Somfy-driven pergola: the roof or screen motor, the louvers of a bioclimatic
-pergola, and the side screens. All are confirmed on the hub; the route differs per motor. The kit's LED lighting has its own page,
+pergola, and the side screens. The roof or screen motor, the louvers and the side screens are confirmed on the hub, and the patio-roof motor for enrollment only; the route differs per motor. The kit's LED lighting has its own page,
 [Somfy White LED Receiver io](somfy-white-led-receiver.md).
 
 ## What works

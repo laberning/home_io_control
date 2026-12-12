@@ -94,7 +94,7 @@ No, and you generally should not. If you own the hub that currently controls the
 [key extraction](key-extraction.md) recovers its key with every device left paired exactly as it
 is.
 
-## Why does my cover show no position when it boots?
+## What does my cover show before its first report?
 
 Because the device has not reported one yet. Until its first status reply the cover counts as fully
 open; the real position follows with the first answered status read or the first move. See

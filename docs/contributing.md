@@ -175,7 +175,7 @@ One name for each thing. `make lint` fails on the spellings in the last column
 | What the hub controls | device; motor when it is one; node only in "node ID" | actuator as a synonym |
 | A handset or wall switch | remote; sender only for sender events | transmitter |
 | How a device gets onto the hub | route, by its name (Discover & Pair, key extraction, 1W enrollment) | Route A, B, C |
-| Status | the words of the legend in [Supported devices](supported-devices.md): confirmed, partial, reported, experimental, untested, unsupported | validated, verified, proven as synonyms of confirmed |
+| Status | the words of the legend in [Supported devices](supported-devices.md): confirmed, partial, reported, traffic captured only, experimental, untested, unsupported | validated, verified, proven as synonyms of confirmed |
 | Boards | "Heltec WiFi LoRa 32 V3" once on a page, then "Heltec V3"; LilyGO | Lilygo, LILYGO |
 | Vendors and products | VELUX, TaHoma, "KLR 200" with a space | Velux, Tahoma, KLR200 |
 | Other | Wi-Fi, Home Assistant, reflash, ready-to-paste block | WiFi outside a product name, re-flash, paste-ready |
@@ -445,7 +445,7 @@ before implementation.
 ## See also
 
 - [Development setup](development-setup.md) — the toolchain, test targets and flash commands
-- [Hardware verification](hardware-verification.md) — the bench checks per chip and for the bridge
+- [Hardware verification](hardware-verification.md) — the bench checks per chip and for the co-processor
 - [Supported devices](supported-devices.md) — the matrix your device report feeds
 - [Architecture overview](architecture_overview.md) — how the component is put together, and the
   decision records behind it
