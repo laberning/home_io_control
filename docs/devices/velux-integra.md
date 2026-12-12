@@ -198,7 +198,7 @@ cover:
     io_device_id: "6544C6"
     io_device_type: "window_opener"
     io_subtype: 0
-    low_power: true
+    # low_power: true   # only for a solar or battery product; a mains window runs without it
 ```
 
 `io_device_type: "window_opener"` is what generates the **Ventilation Position** button, which
@@ -206,9 +206,10 @@ moves the window to its predefined air-exchange opening rather than fully open.
 
 ## Known quirks
 
-- **`low_power: true` is usually required for directed commands.** VELUX actuators are frequently
-  solar or battery powered and sleep between commands. Without this the hub addresses them with the
-  wrong preamble. `scan_paired_devices` does not consult this property — its low-power pass is
+- **A solar or battery product needs `low_power: true` for directed commands; a mains product runs
+  without it.** Solar and battery actuators sleep between commands, and without the option the hub
+  addresses them with the wrong preamble. Mains-wired windows report themselves as always alive and
+  answer the short preamble (issue #87). `scan_paired_devices` does not consult this property — its low-power pass is
   built specifically to reach a sleeping device and pre-fills `low_power: true` in the
   ready-to-paste snippet when it hears one — but a *directed* command (open/close/stop, status
   polls) still needs the property set to reach the device once it is registered. If a known

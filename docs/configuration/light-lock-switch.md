@@ -4,7 +4,7 @@
 Three platforms that share their configuration with the cover and differ only in what they control.
 The keys every entity platform shares — `name`, `io_device_id`, `io_device_type`, `io_subtype`,
 `status_poll_interval`, `low_power`, `linked_remotes`, `home_io_control_id` — are documented in
-[the configuration reference](index.md), along with the seven diagnostic companion entities each of
+[the configuration reference](index.md), along with the diagnostic companion entities each of
 these platforms generates.
 
 A command to a light, lock or switch carries the main parameter only (the short execute frame), because

@@ -15,7 +15,7 @@ parameter only, without a functional-parameter block, which is valid on any devi
 
 The keys every entity platform shares — `name`, `io_device_id`, `io_device_type`, `io_subtype`,
 `status_poll_interval`, `low_power`, `linked_remotes`, `home_io_control_id` — are documented in
-[the configuration reference](index.md), along with the seven diagnostic companion entities.
+[the configuration reference](index.md), along with the diagnostic companion entities.
 
 ```yaml
 fan:

@@ -36,7 +36,8 @@ heats in each mode, and why the card shows no target in `eco`.
 ## Choosing a Calypso target
 
 The heater accepts only its own fixed targets, one per number of showers on its display. Set one of
-them; the heater does not take a value between two steps. The steps known for the 200 L unit:
+them; the heater rounds a value between two steps up to the next step and never goes above the
+maximum of its mode ([issue #198](https://github.com/laberning/home_io_control/issues/198)). The steps known for the 200 L unit:
 
 | Showers | Target |
 |---|---|
@@ -109,7 +110,6 @@ If you own this heater, these answers help:
 - The full list of targets and shower counts for your tank size, from the heater's manual.
 - What the display shows while a boost or away mode started from Home Assistant runs.
 - Which boost durations the display offers.
-- What the heater does with a target between two of its steps.
 - What the entities show with the heater switched off.
 - What the entities show while a holiday absence runs.
 

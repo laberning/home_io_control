@@ -13,7 +13,7 @@ Physical IO-Homecontrol remotes (wall switches, handheld remotes, wind sensors) 
 
 ### Why link a remote?
 
-Without `linked_remotes`, when someone presses a wall remote, the device moves but the controller doesn't know about it until the next scheduled poll. With `linked_remotes` configured, the controller overhears the remote's radio traffic and immediately polls the device for its new position (with a configurable poll interval).
+Without `linked_remotes`, when someone presses a wall remote, the device moves and the hub does not learn of it until its next command or status refresh. With `linked_remotes` configured, the hub overhears the remote's radio traffic and immediately polls the device for its new position (with a configurable poll interval).
 
 ### Finding your remote's node ID
 
@@ -115,7 +115,7 @@ for a while after a press, and a second press on another remote a few seconds la
 hub's own transmissions. Then the device does not move, because the remote's frame never reached it,
 and the entity keeps its old state until the next press the hub hears, a command to the entity, or
 another controller's traffic to the device. Low-power devices make it likelier, because each wake-up
-preamble keeps the transmitter busy for about 0.2 s. See
+preamble keeps the transmitter busy for about half a second. See
 [issue #209](https://github.com/laberning/home_io_control/issues/209). On a cover,
 `status_refresh_interval` limits how long the old state can stay: see
 [Refreshing the status at rest](cover.md#refreshing-the-status-at-rest). Two tuning parameters

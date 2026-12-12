@@ -308,9 +308,9 @@ What to expect:
   lines end in `battery=not_reported`, and the log explains this once with `reports no battery
   state`.
 - **Only `full` has been seen on real hardware so far.** Solar Somfy motors report `full` in every
-  capture we hold, in daylight, and so does a VELUX DSL solar blind. If yours ever shows `normal` or `low`, please add it to
-  [issue #156](https://github.com/laberning/home_io_control/issues/156) along with the time and the
-  weather.
+  capture we hold, in daylight, and so does a VELUX DSL solar blind. If yours ever shows `normal` or `low`, please report it on the
+  [issue tracker](https://github.com/laberning/home_io_control/issues) along with the time and the
+  weather; the reports so far are in [issue #156](https://github.com/laberning/home_io_control/issues/156).
 
 For a percentage, see [Sun level and battery level](cover.md#sun-level-and-battery-level).
 

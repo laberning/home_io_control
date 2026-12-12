@@ -2,17 +2,17 @@
 <!-- doxygen-label: cfg_water_heater -->
 
 > [!NOTE]
-> The water heater platform is confirmed on two heaters, an
+> The water heater platform is confirmed on heat-pump water heaters, an
 > [Atlantic Calypso Connecté](../devices/atlantic-calypso.md) and an
 > [Atlantic Explorer V4](../devices/atlantic-explorer-v4.md): readings, target, mode, boost and away.
-> An electric storage water heater, the [Sauter Guelma connecté](../devices/sauter-guelma.md), is declared
-> with `io_model: electric_water_heater`; its modes, target and sensors are in the section on electric storage
+> An electric storage water heater, the [Sauter Guelma connecté](../devices/sauter-guelma.md), is confirmed too and is
+> declared with `io_model: electric_water_heater`; its modes, target and sensors are in the section on electric storage
 > water heaters below.
 > The Calypso takes only its own fixed targets; see
 > [Choosing a target](../devices/atlantic-calypso.md#choosing-a-calypso-target).
 
 The `water_heater:` entity drives a domestic hot water heater (node type 51, `domestic_hot_water`). It
-shows the water temperature, the target temperature and the operating mode. Four optional companions
+shows the water temperature, the target temperature and the operating mode. Optional companions
 show the energy used and what is heating, and an optional switch starts and ends a boost. The card's
 away mode starts and ends the heater's holiday mode. Which heater mode each of the card's modes stands
 for is on [Heat-pump water heaters](../heating.md#heat-pump-water-heaters). The design is recorded in

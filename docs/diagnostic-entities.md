@@ -1,8 +1,8 @@
 # Diagnostic entities
 <!-- doxygen-label: diagnostic_entities -->
 
-Every cover, light, lock, switch and climate entity comes with eight companion entities that report
-on the device behind it. They need no YAML: each is generated from the parent entity and named
+Every entity bound to a device comes with companion entities that report on the device behind
+it. They need no YAML: each is generated from the parent entity and named
 after it, so a cover called `Awning` gets `Awning Active Issue`, `Awning RSSI` and so on. If the
 parent has a `device_id:`, they group under the same Home Assistant device.
 

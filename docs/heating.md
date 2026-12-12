@@ -390,7 +390,7 @@ why the level is a sensor and not a preset.
 | Boost | A timed run on a towel dryer or a water heater; a level on a level heater | The `boost` preset; on a water heater the `boost` switch |
 | Drying | Adelis display: a timed run | The `Drying` preset |
 | Dérogation | A temporary change to the running program | A target set in `auto`; `set_derogated_setpoint` in the `heating_control` action |
-| Secured | A level a heater reports and a controller cannot set | `secured` on the level sensor; no preset |
+| Secured | On a level heater, a level the heater reports and a controller cannot set; on a thermostat, one of its named setpoints | `secured` on the level sensor and no preset of a level heater; the `Secured` preset of a thermostat |
 | Holiday, absence | Calypso display | The water heater card's away mode |
 
 ## See also

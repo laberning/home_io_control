@@ -9,7 +9,7 @@ preset and target does on the heater, is on
 
 > [!NOTE]
 > Confirmed on hardware: the [Atlantic AGILIA IO](../devices/atlantic-agilia-io.md) radiator, the
-> [Atlantic Adelis](../devices/atlantic-adelis.md) and Sauter Alutu towel dryers, the [Sauter Hekla](../devices/sauter-hekla.md),
+> [Atlantic Adelis](../devices/atlantic-adelis.md), Sauter Alutu and Thermor Allure 3 G towel dryers, the [Sauter Hekla](../devices/sauter-hekla.md),
 > the Thermor EMOTION 3 H and a [Thermor pilot-wire interface](../devices/thermor-pilot-wire-interface.md).
 > Untested: the heating temperature interface and the generic heat pump, which have not run on
 > hardware yet. **If you own a heater that is not on this list, please try it and report what

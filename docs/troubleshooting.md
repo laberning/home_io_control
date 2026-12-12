@@ -98,8 +98,8 @@ What to try, in order:
 
 Scan Paired Devices lists some devices of an installation and not the one you expect.
 
-**Press the button again first.** Paired devices duty-cycle across the three radio channels on
-their own schedule, so one scan can miss a device. A repeat press has no side effects.
+**Press the button again first.** One scan can miss a device's answer. A repeat press has no side
+effects.
 
 **If the device never turns up, write its entity by hand.** All you need is its `io_device_id`.
 Turn on frame logging:
@@ -144,9 +144,9 @@ Pairing reported `paired`, the entity exists, and commands do nothing.
 
 ## Position is unknown or state is stale
 
-- **Before the first move, position is genuinely unknown.** The protocol has no "report your
-  position" command that works from cold, so the cover shows no percentage until the device reports
-  one. This is expected on a fresh boot, not a fault.
+- **Before the device's first status reply the position is not known.** The cover counts as fully
+  open until then, as [Position and state](configuration/cover.md#position-and-state) describes.
+  This is expected on a fresh boot, not a fault.
 - **If state only updates when you command the device**, the change came from something the hub
   did not hear. The hub reads a cover after its own commands, after a linked remote's press and
   after another controller's traffic to it; on a cover `status_poll_interval` only paces the polls

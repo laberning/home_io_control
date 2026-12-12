@@ -162,7 +162,7 @@ climate:
 
 ### Companion entities
 
-Every entity on these platforms generates eight companion diagnostic entities named after the
+Every entity on these platforms generates companion diagnostic entities named after the
 parent: Active Issue (enabled by default), Device Name, RSSI, Last Contact, Exchange Failures,
 Unconfirmed Exchanges, Last Commanded By and Last Command Source.
 [Diagnostic entities](../diagnostic-entities.md) explains each one and when to enable it.
@@ -247,8 +247,8 @@ with a commented `mqtt:` block for a setup without Home Assistant. It has no dev
 
 | Starter | Board and radio |
 |---|---|
-| [heltec-v2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v2.yaml) | Heltec LoRa32 V2, SX1276 |
-| [heltec-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v3.yaml) | Heltec WiFi LoRa32 V3/V3.2, SX1262 |
+| [heltec-v2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v2.yaml) | Heltec WiFi LoRa 32 V2, SX1276 |
+| [heltec-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v3.yaml) | Heltec WiFi LoRa 32 V3, V3.2 and V3.4, SX1262 |
 | [heltec-v4-2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-2.yaml) | Heltec WiFi LoRa32 V4.2, SX1262 + GC1109 FEM, `tx_power: 1` |
 | [heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml) | Heltec WiFi LoRa32 V4.3, SX1262 + KCT8103L FEM, `tx_power: 1`. Validated on real hardware; its front end hears further than a V3 — see [Hardware](../hardware.md#recommended-board) |
 | [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml) | LilyGO T3-S3, LR1121 |

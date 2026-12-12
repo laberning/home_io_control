@@ -257,10 +257,9 @@ Try this first: nothing gets reset, and every device stays paired exactly as it 
 5. Press **Scan Paired Devices**. Every device that trusts that key answers with its own
    ready-to-paste block.
 
-**If a device you expected is missing from the scan, press the button again.** Paired devices
-duty-cycle across the three radio channels on their own schedule, so the hub sweeps all three,
-once per power class, on every scan — and one can still be missed. A repeat press has no side
-effects.
+**If a device you expected is missing from the scan, press the button again.** The hub sweeps every
+radio channel, once per power class, on every scan, and an answer can still be missed. A repeat
+press has no side effects.
 
 **If a device never turns up**, you can still write its entity by hand; see
 [A device is missing from the scan](troubleshooting.md#a-device-is-missing-from-the-scan).

@@ -87,9 +87,9 @@ is.
 
 ## Why does my cover show no position when it boots?
 
-Because nothing has told it one yet. The protocol has no command that reads a position from cold,
-so the entity has no percentage until the device reports one — after the first move, or the first
-status poll. See [Position is unknown or state is stale](troubleshooting.md#position-is-unknown-or-state-is-stale).
+Because the device has not reported one yet. Until its first status reply the cover counts as fully
+open; the real position follows with the first answered status read or the first move. See
+[Position and state](configuration/cover.md#position-and-state).
 
 ## Can it control a device that only works with a remote?
 

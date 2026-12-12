@@ -5,7 +5,7 @@ Everything about Home IO Control, from a first flash to the protocol internals.
 
 ## How it works
 
-IO-Homecontrol is the 868 MHz radio protocol behind the motorised shutters, blinds, awnings and
+IO-Homecontrol is the radio protocol behind the motorised shutters, blinds, awnings and
 window openers of Somfy, VELUX and SIMU, and behind the connected radiators and water heaters of
 Atlantic, Thermor and Sauter. Home IO Control turns an ESP32 with a
 LoRa radio into a controller for it: your devices appear in Home Assistant as native entities, with
@@ -20,7 +20,7 @@ It speaks the two-way (2W) protocol, so devices report their real position back 
 commanded blindly, and it can also transmit one-way (1W) commands for devices that only listen for
 a remote.
 
-Four terms come up on every page:
+These terms come up on every page:
 
 - **Node ID** — every participant on the radio has a 3-byte address, written as 6 hex characters
   such as `C0FFEE`. You choose one for the hub; each device has one from the factory.

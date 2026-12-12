@@ -1,8 +1,8 @@
 # Pairing
 <!-- doxygen-label: pairing -->
 
-Getting a device onto your hub. There are five routes, and picking the right one first saves more
-time than anything else on this page.
+Getting a device onto your hub. Picking the right route first saves more time than anything else on
+this page.
 
 ## Which route should I use?
 

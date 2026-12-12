@@ -1,8 +1,8 @@
 # Somfy Sunea IO
 <!-- doxygen-label: dev_somfy_sunea_io -->
 
-A family of IO-Homecontrol tubular motors for awnings and roller shutters. The awning variant is
-the project's reference actuator; the shutter variants come from field reports.
+A family of IO-Homecontrol tubular motors for awnings and screens. One awning motor is the
+project's reference actuator; the 70/17 and 40/17 awning motors come from a field report.
 
 ## What works
 
@@ -25,7 +25,7 @@ the project's reference actuator; the shutter variants come from field reports.
 
 ## Onboarding route that worked
 
-**Discover & Pair** for the awning and for the 70/17 and 40/17 shutter variants.
+**Discover & Pair** for the awning and for the 70/17 and 40/17 awning motors.
 
 The route for a MAESTRIA+ io depends on its history. Four motors in homes without a two-way hub paired with
 Discover & Pair on the first attempt (Heltec V2 / SX1276, issues #263 and #270). One that had been on
@@ -48,7 +48,8 @@ cover:
       - "9D6085"     # the Smoove wall switch
 ```
 
-For a roller-shutter variant use `io_device_type: "roller_shutter"` and drop `invert_position`.
+The 70/17 and 40/17 motors of issue #65 report `io_device_type: "horizontal_awning"`. Use the type the
+ready-to-paste block prints for your motor.
 
 ## Known quirks
 
@@ -80,7 +81,7 @@ A reporter's Heltec V4.3 with its board package delivered every two-way command 
 sessions, including stop during travel, and missed 3 of 14 status reads, all while the motor ran
 (issue #196).
 
-The shutter variants rest on issue #65. A horizontal awning pair and an IO Vertical awning are
+The 70/17 and 40/17 awning motors rest on issue #65. A horizontal awning pair and an IO Vertical awning are
 also captured. The MAESTRIA+ io rests on issues #103, #263 and #270.
 
 ## See also
