@@ -99,6 +99,11 @@ class IOHomeWaterHeater : public water_heater::WaterHeater, public Component, pu
   /// @return A new call.
   water_heater::WaterHeaterCallInternal make_call() override { return water_heater::WaterHeaterCallInternal(this); }
 
+  /// @brief Ask the hub to write this heater's clock from its time source (`sync_clock: true`, ADR 0162); the hub
+  /// marks the heater in setup().
+  /// @param enabled true to keep the clock set.
+  void set_sync_clock(bool enabled) { this->sync_clock_ = enabled; }
+
   /// @brief Apply a Home Assistant request: queue one request with a step for each field the call sets, in the order
   /// mode, away, target, and return at once (HubHeatingPort::queue_heater_write()). The mode is written to register
   /// 0x0006, away mode goes through the operating-mode word, a target is sent in an EXECUTE. The hub sends the steps
@@ -132,7 +137,8 @@ class IOHomeWaterHeater : public water_heater::WaterHeater, public Component, pu
   /// @brief The name the heater's mode row gives a mode (HubHeatingPort::water_heater_mode_name()).
   [[nodiscard]] const char *mode_name_(DhwMode mode) const;
 
-  bool observed_{false};  ///< True once a reading has been folded in.
+  bool observed_{false};    ///< True once a reading has been folded in.
+  bool sync_clock_{false};  ///< YAML `sync_clock:`.
 
   HeaterWriteFollower writes_;  ///< The entity's queued requests, every one followed to its end.
   bool showed_command_{false};  ///< True when a commanded value was shown and not yet published.

@@ -23,6 +23,7 @@ from esphome.components import switch, text_sensor, water_heater
 from esphome.const import CONF_ID
 
 from . import home_io_control_ns
+from .hub_names import CONF_SYNC_CLOCK
 from .hub_validators import inherit_device_into_nested
 from .platform_common import (
     WATER_HEATER_PLATFORM,
@@ -103,6 +104,18 @@ def _validate_absence_dates_kind(config):
     return config
 
 
+def _validate_sync_clock_kind(config):
+    """Accept `sync_clock: true` only on a water heater with a clock the hub may write (HOT_WATER_CLOCK, ADR 0162).
+    `sync_clock: false` is accepted everywhere; that the hub has a time source is a check of the whole YAML
+    (final_validation.py)."""
+    if config.get(CONF_SYNC_CLOCK) and not declared_has_feature(config, "HOT_WATER_CLOCK"):
+        raise cv.Invalid(
+            "sync_clock needs a water heater with a clock: declare io_model: electric_water_heater",
+            path=[CONF_SYNC_CLOCK],
+        )
+    return config
+
+
 def _inject_companion_ids(config):
     """Declare the auto-generated companion IDs during validation (ESPHome 2026.x StaticVector sizing).
 
@@ -126,6 +139,8 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_HEATING_SOURCE): text_sensor.text_sensor_schema(IOHomeDhwHeatingSourceSensor).extend(
                 cv.COMPONENT_SCHEMA
             ),
+            # Write the heater's clock from the hub's time source, at the first poll and then hourly (ADR 0162).
+            cv.Optional(CONF_SYNC_CLOCK, default=False): cv.boolean,
             # The dates of a dated absence, empty while none is held (ADR 0161).
             cv.Optional(CONF_ABSENCE_START): text_sensor.text_sensor_schema(IOHomeDhwAbsenceDateSensor).extend(
                 cv.COMPONENT_SCHEMA
@@ -145,6 +160,7 @@ CONFIG_SCHEMA = cv.All(
     functools.partial(validate_reading_keys, platform=WATER_HEATER_PLATFORM),
     _validate_heating_source_kind,
     _validate_absence_dates_kind,
+    _validate_sync_clock_kind,
     functools.partial(validate_register_poll_interval, platform="water_heater"),
     validate_device_model,
     warn_if_experimental_kind,
@@ -162,6 +178,9 @@ async def to_code(config):
     await create_companion_sensors(config, parent)
 
     await reading_keys_to_code(var, parent, config, WATER_HEATER_PLATFORM)
+
+    if config[CONF_SYNC_CLOCK]:
+        cg.add(var.set_sync_clock(True))
 
     if CONF_HEATING_SOURCE in config:
         await create_user_companion(

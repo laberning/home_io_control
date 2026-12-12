@@ -201,6 +201,12 @@ class HeaterController {
   ///          a row each set it and saw the write hold: it is not written again, with one WARN.
   ///          The write arms no post-write poll, and the step has no return value: it never fails the poll it runs
   ///          in.
+  ///          An electric storage water heater with device_feature::HOT_WATER_CLOCK holds its clock in register 0x000F,
+  ///          which reads back empty, so for it the step reads nothing: when due (the first poll that answered with a
+  ///          valid hub time, then once an hour) it writes the hub's local time and counts the heater's acknowledgement
+  ///          as the only confirmation. A write that is not acknowledged logs a WARN and is sent again at the next
+  ///          poll; nothing stops the writes for the boot (ADR 0162). It runs as the last step of the water heater's
+  ///          poll.
   /// \todo Experimental: no heater has been shown to take the write from the hub (issue #285 shows a vendor bridge's).
   /// @param device_id Target device ID.
   /// @param max_tries Transmit-attempt cap of the first read (the poll's); the write and its read-back use the full
@@ -208,7 +214,8 @@ class HeaterController {
   void check_heater_clock(const std::string &device_id, uint8_t max_tries);
 
   /// @brief Mark a heater as one whose clock the hub keeps in step (YAML `sync_clock: true`).
-  /// @details Only a device whose record has device_feature::HEATER_CLOCK is marked; for any other nothing changes.
+  /// @details Only a device whose record has device_feature::HEATER_CLOCK or device_feature::HOT_WATER_CLOCK is marked;
+  ///          for any other nothing changes.
   ///          Sends nothing. A heater that was never marked is never read or written by check_heater_clock().
   /// @param device_id Target device ID.
   void enable_clock_sync(const std::string &device_id);
@@ -599,6 +606,7 @@ class HeaterController {
     bool does_not_stay{false};  ///< Set decisions::HEATER_CLOCK_MAX_SETS_IN_A_ROW times in a row and off again: no
                                 ///< further clock frame in this boot (ADR 0144).
     uint8_t sets_in_a_row{0};   ///< Checks directly before now that each ended in a write that held.
+    bool written{false};        ///< A water heater's blind write was acknowledged once in this boot (ADR 0162).
   };
 
   /// The heaters that asked for their clock. A heater without an entry is never sent a clock frame.
@@ -638,6 +646,15 @@ class HeaterController {
   /// @return What the read came to.
   ClockRead read_heater_clock_(const std::string &device_id, uint8_t max_tries, ReadJudging judging,
                                DecodedHeaterClock &clock);
+
+  /// @brief Write the hub's local time to an electric storage water heater's clock register 0x000F, which cannot be
+  /// read: the water heater's form of the clock step (ADR 0162).
+  /// @details Sends nothing while the hub has no valid time. An acknowledged write sets the next write an hour later
+  ///          and is logged at INFO the first time in the boot, at DEBUG after; an unacknowledged one is logged at WARN
+  ///          and leaves the write due, so the next poll sends it again.
+  /// @param device_id Target device ID.
+  /// @param state The heater's clock state.
+  void write_dhw_clock_(const std::string &device_id, ClockSyncState &state);
 
   /// @brief Write the hub's time to a heater whose clock is off, read it back and log the outcome.
   /// @param device_id Target device ID.

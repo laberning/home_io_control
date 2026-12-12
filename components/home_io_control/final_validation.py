@@ -42,7 +42,7 @@ def final_validate_one_main_entity_per_device(config):
 
 
 def final_validate_sync_clock_needs_time_source(config):
-    """Reject a climate entry with `sync_clock: true` on a hub that has no `time_id:`.
+    """Reject a climate or water heater entry with `sync_clock: true` on a hub that has no `time_id:`.
 
     The clock is set from the hub's time source, so without one the key could never do anything; the message
     names both keys and the entry.

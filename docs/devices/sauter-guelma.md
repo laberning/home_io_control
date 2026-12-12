@@ -72,6 +72,7 @@ All in family `0x00`, read with `0C 60 00 <index>` and written with `0C 61 00 <i
 | `0x04` | Energy since installation, Wh, 32-bit |
 | `0x06` | Mode: 0 automatic, 2 manual |
 | `0x17` | Water temperature, tenths of a degree |
+| `0x0F` | Clock, eight bytes laid out as a heater clock; answers empty when read (written) |
 | `0x32` | Heating power, W |
 | `0x46` | Showers available |
 | `0x48` | Showers of manual mode, 2 to 4 (written for a target) |
@@ -83,6 +84,15 @@ All in family `0x00`, read with `0C 60 00 <index>` and written with `0C 61 00 <i
 | `0x63` | End of a dated absence, laid out as `0x62` (written) |
 
 The Calypso's boost and away durations (`0x00`, `0x05`) and heating state (`0x21`) answer empty here.
+
+## The clock
+
+The heater runs a dated absence on its own clock, register `0x0F`. A Thermor Malicio's vendor bridge wrote it right
+after it was plugged in again, in local time: `0C 61 00 0F 0D 10 13 0C 05 0C EA 07`, Saturday 2026-12-12 19:16:13.
+Read, the register answers empty, so the hub cannot tell how far off the clock is. With `sync_clock: true` on the
+[water heater](../configuration/water-heater.md) and `time_id:` on the hub, the hub writes it at the first poll once it
+has the time and then every hour, without reading it. After the bridge's write, an absence programmed for 19:45:00 to
+19:55:00 started and ended within about ten seconds of its dates. Not yet seen on a Sauter Guelma.
 
 ## An absence with an end date
 

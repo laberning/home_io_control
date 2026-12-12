@@ -449,6 +449,7 @@ water_heater:
     io_device_type: "domestic_hot_water"
     io_subtype: 0
     io_model: electric_water_heater
+    sync_clock: true
     energy:
       name: "Test Electric Water Heater Energy"
     heating_power:

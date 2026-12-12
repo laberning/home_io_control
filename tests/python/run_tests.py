@@ -1739,6 +1739,28 @@ def an_atlantic_calypso_split_takes_its_own_keys_and_heating_but_not_the_heat_pu
     assert wh._validate_heating_source_kind(split) is split, "no heating_source key, nothing to refuse"
 
 
+@case("water_heater._validate_sync_clock_kind")
+def a_water_heaters_sync_clock_passes_only_on_the_kind_with_a_clock_the_hub_may_write():
+    """`sync_clock: true` passes on `io_model: electric_water_heater` (HOT_WATER_CLOCK, ADR 0162) and is refused on a
+    Calypso; `sync_clock: false` passes everywhere."""
+    import esphome.config_validation as cv
+    from esphome.components.home_io_control import hub_validators as v
+    from esphome.components.home_io_control import water_heater as wh
+
+    calypso = {"io_device_type": v.DEVICE_TYPE_OPTIONS["domestic_hot_water"], "io_subtype": 0}
+    electric = {**calypso, "io_model": "electric_water_heater"}
+    cfg = {**electric, "sync_clock": True}
+    assert wh._validate_sync_clock_kind(cfg) is cfg
+    try:
+        wh._validate_sync_clock_kind({**calypso, "sync_clock": True})
+    except cv.Invalid as err:
+        assert "electric_water_heater" in str(err), err
+    else:
+        raise AssertionError("accepted sync_clock on a Calypso")
+    off = {**calypso, "sync_clock": False}
+    assert wh._validate_sync_clock_kind(off) is off
+
+
 @case("water_heater._validate_absence_dates_kind")
 def the_absence_dates_pass_only_on_a_heater_with_the_away_flag():
     """`absence_start:` and `absence_end:` pass on `io_model: electric_water_heater`, whose away flag says when a dated
@@ -2801,7 +2823,7 @@ def a_model_row_is_offered_only_by_its_kind_and_replaces_its_word():
     electric = v.DEVICE_MODEL_OPTIONS["electric_water_heater"]
     assert v.device_features(t["domestic_hot_water"], 0, electric) == {
         "WATER_HEATER", "HOT_WATER_TARGET_SHOWER_STEPS", "HOT_WATER_BOOST_FLAG", "HOT_WATER_AWAY_FLAG",
-        "HOT_WATER_REGISTERS_GUELMA"}
+        "HOT_WATER_REGISTERS_GUELMA", "HOT_WATER_CLOCK"}
     explorer = v.DEVICE_MODEL_OPTIONS["explorer_v4"]
     assert v.device_features(t["domestic_hot_water"], 0, explorer) == {
         "WATER_HEATER", "HOT_WATER_TARGET_20_70", "HOT_WATER_BOOST_FP16_INVERTED", "HOT_WATER_AWAY_MAIN_PARAMETER",

@@ -1225,7 +1225,8 @@ void HeaterController::check_heater_model(const std::string &device_id, uint8_t 
 
 void HeaterController::enable_clock_sync(const std::string &device_id) {
   const IoDevice *dev = this->registry_.get(device_id);
-  if (dev == nullptr || !has_feature(dev->features, device_feature::HEATER_CLOCK))
+  if (dev == nullptr || (!has_feature(dev->features, device_feature::HEATER_CLOCK) &&
+                         !has_feature(dev->features, device_feature::HOT_WATER_CLOCK)))
     return;
   this->clock_sync_.try_emplace(device_id);
 }
@@ -1277,12 +1278,19 @@ void HeaterController::check_heater_clock(const std::string &device_id, uint8_t 
   if (state.no_clock || state.write_failed || state.does_not_stay)
     return;
   const IoDevice *dev = this->registry_.get(device_id);
-  if (dev == nullptr || !has_feature(dev->features, device_feature::HEATER_CLOCK))
+  if (dev == nullptr)
+    return;
+  const bool water_heater_clock = has_feature(dev->features, device_feature::HOT_WATER_CLOCK);
+  if (!water_heater_clock && !has_feature(dev->features, device_feature::HEATER_CLOCK))
     return;
   if (state.next_check_ms && !decisions::clock_check_due(millis(), *state.next_check_ms))
     return;
   if (!this->hub_time_())
     return;  // the time source has no valid time yet: asked again at the next poll
+  if (water_heater_clock) {
+    this->write_dhw_clock_(device_id, state);  // its clock reads back empty: written, never read (ADR 0162)
+    return;
+  }
 
   DecodedHeaterClock heater;
   switch (this->read_heater_clock_(device_id, max_tries, ReadJudging::JUDGED, heater)) {
@@ -1322,6 +1330,38 @@ void HeaterController::check_heater_clock(const std::string &device_id, uint8_t 
     return;
   }
   this->set_heater_clock_(device_id, state, heater);
+}
+
+void HeaterController::write_dhw_clock_(const std::string &device_id, ClockSyncState &state) {
+  const IoDevice *dev = this->registry_.get(device_id);
+  const std::optional<HeaterClock> now = this->hub_time_();
+  if (dev == nullptr || !now)
+    return;  // nothing was sent; the next poll tries again
+  uint8_t payload[HEATER_CLOCK_PAYLOAD_SIZE];
+  const size_t payload_len = encode_clock_register_write(DHW_REGISTER_HIGH_BYTE, DHW_CLOCK_REGISTER, *now, payload);
+  IoFrame request;
+  if (payload_len == 0 ||
+      !create_write_private(request, this->node_id_, dev->node_id, dev->low_power, payload, payload_len)) {
+    ESP_LOGW(detail::TAG, "Device %s: the clock write could not be built from the hub's time %s", device_id.c_str(),
+             format_heater_clock(*now).c_str());
+    return;
+  }
+  // Not send_heating_command(): that arms the post-write poll of a setting, which a clock has no use for.
+  IoFrame response;
+  if (this->exchange_heating_(device_id, "clock", request, response, EXCHANGE_RETRY_COUNT) !=
+      HeatingExchangeEnd::ACKNOWLEDGED) {
+    ESP_LOGW(detail::TAG, "Device %s: the heater did not acknowledge its clock write (%s); sent again at the next poll",
+             device_id.c_str(), format_heater_clock(*now).c_str());
+    return;
+  }
+  if (state.written) {
+    ESP_LOGD(detail::TAG, "Device %s: clock written: %s", device_id.c_str(), format_heater_clock(*now).c_str());
+  } else {
+    ESP_LOGI(detail::TAG, "Device %s: clock set to %s (written each hour; this heater's clock cannot be read back)",
+             device_id.c_str(), format_heater_clock(*now).c_str());
+  }
+  state.written = true;
+  state.next_check_ms = millis() + decisions::HEATER_CLOCK_CHECK_INTERVAL_MS;
 }
 
 void HeaterController::set_heater_clock_(const std::string &device_id, ClockSyncState &state,
@@ -1720,9 +1760,12 @@ bool HeaterController::poll_dhw_(const std::string &device_id) {
         this->read_dhw_reading(device_id, fn, max_tries);
     }
 
-    // The dates of a dated absence, while the away flag just read says one is held (ADR 0161). No result either.
-    if (ok)
+    // The dates of a dated absence, while the away flag just read says one is held (ADR 0161), then the clock the
+    // absence runs on, for a heater that asked (ADR 0162). Neither has a result.
+    if (ok) {
       this->read_dhw_absence_(device_id, max_tries);
+      this->check_heater_clock(device_id, max_tries);
+    }
     return ok;
   });
 }

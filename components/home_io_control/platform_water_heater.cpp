@@ -88,6 +88,9 @@ void IOHomeWaterHeater::setup() {
                                  [this](const IoDevice &dev) { this->on_device_update_(dev); });
   this->writes_.follow(this->heating_port_,
                        [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
+
+  if (this->sync_clock_ && this->heating_port_ != nullptr)
+    this->heating_port_->enable_clock_sync(this->device_id_);
 }
 
 water_heater::WaterHeaterTraits IOHomeWaterHeater::traits() {
@@ -249,6 +252,8 @@ void IOHomeWaterHeater::dump_config() {
                   static_cast<double>(range.max_c));
   }
   this->log_poll_interval_config_(TAG, heater_poll_interval_ms);
+  if (this->sync_clock_)
+    ESP_LOGCONFIG(TAG, "  Clock: written from the hub's time source at the first poll, then hourly");
   ESP_LOGCONFIG(TAG, "  Status: readings, target, mode and away mode confirmed on hardware");
 }
 

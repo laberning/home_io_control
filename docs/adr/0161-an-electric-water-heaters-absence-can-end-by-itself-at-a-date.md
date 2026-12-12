@@ -4,7 +4,7 @@
 
 **Status:** Accepted, amends [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md) (the away
 flag register takes a third value) and [ADR 0144](0144-the-hub-keeps-a-register-heaters-clock-in-step-with-an-optional-time-source.md)
-(the time source has a second user) · **Recorded:** 2026-12
+(the time source has a second user); amended by [ADR 0162](0162-an-electric-water-heaters-clock-is-written-each-hour-and-never-read.md) (the clock the absence runs on) · **Recorded:** 2026-12
 
 ## Context
 
