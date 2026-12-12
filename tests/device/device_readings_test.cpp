@@ -818,7 +818,8 @@ TEST(DeviceReadings, AReadingsValueKindFollowsItsCodecOrNames) {
                       (parameter != nullptr && parameter->form == StatusParameterForm::FIELD_EQUALS) ||
                       (main != nullptr && main->form == StatusValueForm::EQUALS) ||
                       (derived != nullptr && derived->codec == ValueCodec::BINARY) ||
-                      (object != nullptr && object->codec == ValueCodec::MARKED_BINARY) ||
+                      (object != nullptr &&
+                       (object->codec == ValueCodec::MARKED_BINARY || object->codec == ValueCodec::BINARY_U16_BE)) ||
                       std::holds_alternative<LimitationSource>(row.source);
     EXPECT_EQ(reading_value_kind(row), flag ? ReadingValueKind::FLAG : ReadingValueKind::NUMBER) << row.name;
   }

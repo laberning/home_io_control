@@ -1,0 +1,72 @@
+id: atlantic_naia_probe_read_object_zone_count_sx1276
+description: >
+  An Atlantic Naia gas boiler (node type 0x16, subtype 2) answering the hub's read of the number of its
+  zones at offset 0x0007, 2 bytes `80 01`: one zone. The read is the prepare open of object 0x1001 and
+  the data open of object 0x1002 in class 0x0C, one block and a close.
+source:
+  device: "Atlantic Naia gas boiler (node type 0x16, subtype 2, node C4D038)"
+  captured_with: sx1276
+  firmware: null
+  date: 2026-12-12
+  origin: own-hardware
+  issue: "https://github.com/laberning/home_io_control/issues/281"
+key: unknown
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 868950000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 01 00 07 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), prepare open of the zone count: class 0x0C, object 0x1001, offset 0x0007"
+  - dir: rx
+    t_ms: 7
+    freq: 868950000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 00 00 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0, status 0, length 0 (empty)"
+  - dir: tx
+    t_ms: 702
+    freq: 869850000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 02 00 07 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), data open: object 0x1002, offset 0x0007"
+  - dir: rx
+    t_ms: 714
+    freq: 869850000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 21 01 00 02"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x21, status 1 (adapted), length 2"
+  - dir: tx
+    t_ms: 1393
+    freq: 868950000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 21 00 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x21, chunk 1"
+  - dir: rx
+    t_ms: 1402
+    freq: 868950000
+    hex: "8D 00 BA 11 AD C4 D0 38 4B 21 00 01 80 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x21, chunk 1, data 80 01 = 1 zone"
+  - dir: tx
+    t_ms: 2306
+    freq: 869850000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 21 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): close (chunk 0)"
+  - dir: rx
+    t_ms: 2314
+    freq: 869850000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 21 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): close echo"
+expect:
+  frames:
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}

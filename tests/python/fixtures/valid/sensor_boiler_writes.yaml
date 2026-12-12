@@ -31,3 +31,7 @@ sensor:
       name: "Boiler hot water boost"
     heating:
       name: "Boiler heating"
+    override_target:
+      name: "Boiler override target"
+    override:
+      name: "Boiler override"

@@ -17,9 +17,10 @@ from esphome.components import sensor
 from esphome.const import CONF_ID, CONF_INTERNAL, CONF_UPDATE_INTERVAL
 
 from . import home_io_control_ns
-from .hub_validators import inherit_device_into_nested, validate_device_reading_interval
+from .hub_validators import DEVICE_READINGS, inherit_device_into_nested, validate_device_reading_interval
 from .platform_common import (
     SENSOR_PLATFORM,
+    DeviceReading,
     create_companion_sensors,
     inject_companion_sensor_ids,
     nested_companion_keys,
@@ -85,3 +86,6 @@ async def to_code(config):
 
     # An update_interval: key reaches the entity as set_update_interval(), which register_component() emits.
     await reading_keys_to_code(var, parent, config, SENSOR_PLATFORM)
+    # The override's write is guarded by the boiler's zone count, which no key shows.
+    if "override" in config:
+        cg.add(var.add_scheduled_reading(DeviceReading.BOILER_ZONE_COUNT, DEVICE_READINGS["BOILER_ZONE_COUNT"]["update_interval_ms"]))

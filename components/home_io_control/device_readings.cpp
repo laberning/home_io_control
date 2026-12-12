@@ -89,6 +89,13 @@ constexpr DeviceReading BOILER_HOT_WATER_MODE_WRITE_CHANGES[] = {DeviceReading::
 constexpr DeviceReading BOILER_HOT_WATER_ON_OFF_WRITE_CHANGES[] = {DeviceReading::ATLANTIC_HOT_WATER_TARGET,
                                                                    DeviceReading::BOILER_HOT_WATER_MODE};
 
+/// The readings a write of a boiler's override target changes: the target in force follows it during an override.
+constexpr DeviceReading BOILER_OVERRIDE_TARGET_WRITE_CHANGES[] = {DeviceReading::ATLANTIC_HEATING_TARGET};
+
+/// The readings a start or end of a boiler's override changes: the target in force and the period.
+constexpr DeviceReading BOILER_OVERRIDE_WRITE_CHANGES[] = {DeviceReading::ATLANTIC_HEATING_TARGET,
+                                                           DeviceReading::BOILER_HEATING_PERIOD};
+
 /// The readings a water heater's mode write changes (ValueWrite::changes): the heater chooses its own target in
 /// automatic mode and holds its manual one otherwise, so the target is read right after the mode is written.
 constexpr DeviceReading MODE_WRITE_CHANGES[] = {DeviceReading::HOT_WATER_TARGET};
@@ -885,6 +892,49 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::HEAT_PUMP_SECOND_ZONE,
      .stale = ReadingStale::DROP},
+    {.name = "boiler_override_target",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x010A,
+                                .first = 0,
+                                .length = 3,
+                                .codec = ValueCodec::MARKED_TENTHS_S16_BE,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_OVERRIDE_TARGET,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_OVERRIDE_TARGET},
+                         .changes = BOILER_OVERRIDE_TARGET_WRITE_CHANGES}},
+    // One bit per zone after the marker, `80 00 01` while zone 1 has an override. The hub writes the whole word, so it
+    // writes it only on a boiler that reports one zone.
+    {.name = "boiler_override",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x02DD,
+                                .first = 1,
+                                .length = 2,
+                                .codec = ValueCodec::BINARY_U16_BE,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_OVERRIDE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_OVERRIDE},
+                         .guard = WriteGuard{.reading = DeviceReading::BOILER_ZONE_COUNT,
+                                             .test = WriteGuardTest::EQUALS,
+                                             .value = 1},
+                         .changes = BOILER_OVERRIDE_WRITE_CHANGES}},
+    // `80 01` on a boiler with one zone.
+    {.name = "boiler_zone_count",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x0007,
+                                .first = 0,
+                                .length = 2,
+                                .codec = ValueCodec::MARKED_BYTE,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_ZONE_COUNT,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .stale = ReadingStale::KEEP},
 };
 
 /// The rows every lookup walks: DEVICE_READINGS, or the rows of a ScopedReadingTable.
@@ -1064,7 +1114,7 @@ ReadingValueKind reading_value_kind(const DeviceReadingRow &row) {
     return ReadingValueKind::NAMED;
   const ValueCodec codec = reading_codec(row);
   return codec == ValueCodec::BINARY || codec == ValueCodec::ANY_NONZERO || codec == ValueCodec::FLAG_FIRST_OF_PAIR ||
-                 codec == ValueCodec::MARKED_BINARY
+                 codec == ValueCodec::MARKED_BINARY || codec == ValueCodec::BINARY_U16_BE
              ? ReadingValueKind::FLAG
              : ReadingValueKind::NUMBER;
 }

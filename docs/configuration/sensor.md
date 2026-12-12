@@ -19,8 +19,8 @@ Atlantic boiler (`io_subtype: 2`), with the same three keys and `comfort_target:
 `gas_heating_energy:` and `gas_hot_water_energy:`, its gas consumption counters in kWh,
 `heating_period:` and `error_code:`, and the keys `heating_mode:`, `comfort_target_setting:`,
 `eco_target_setting:`, `hot_water_comfort_target:`, `hot_water_eco_target:`, `hot_water_mode:`,
-`hot_water:`, `hot_water_boost:` and `heating:`, which build the selects, numbers and switches that
-write its settings ([Atlantic Naia
+`hot_water:`, `hot_water_boost:`, `heating:`, `override_target:` and `override:`, which build the
+selects, numbers and switches that write its settings ([Atlantic Naia
 boiler](../devices/atlantic-boiler.md#setting-the-mode-and-the-targets)). Neither kind has a status
 to read, so neither is sent one. A contributor adds a reading as described in [Adding a device
 reading](../contributing.md#adding-a-device-reading).

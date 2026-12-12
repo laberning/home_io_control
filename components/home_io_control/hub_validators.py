@@ -618,6 +618,9 @@ DEVICE_READINGS = {
     "BOILER_HEATING": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "heating", "entity": "switch", "update_interval_ms": 600000},
     "HEAT_PUMP_ZONE_2_TEMPERATURE": {"feature": "HEAT_PUMP_SECOND_ZONE", "source": "data_object", "platform": "sensor", "registers": (), "key": "zone_2_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000},
     "HEAT_PUMP_ZONE_2_HEATING_TARGET": {"feature": "HEAT_PUMP_SECOND_ZONE", "source": "data_object", "platform": "sensor", "registers": (), "key": "zone_2_heating_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000},
+    "BOILER_OVERRIDE_TARGET": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": None, "entity": None, "unit": "°C", "device_class": "temperature", "update_interval_ms": 3600000, "setting_key": "override_target", "setting_entity": "number", "setting_min": 5.0, "setting_max": 35.0, "setting_step": 0.5},
+    "BOILER_OVERRIDE": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "override", "entity": "switch", "update_interval_ms": 600000},
+    "BOILER_ZONE_COUNT": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": None, "entity": None, "update_interval_ms": 86400000},
 }
 
 # What to declare when a key of DEVICE_READINGS is used on a kind without its capability, by capability.
