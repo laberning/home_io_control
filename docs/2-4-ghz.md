@@ -203,7 +203,12 @@ Kite's and Bridle's own issue trackers are for people who build or port the firm
 
 ## See also
 
-- [Hardware for 2.4 GHz](hardware-2-4-ghz.md): the kits and their wiring
+<!-- doxygen-subpages -->
+- [Hardware for 2.4 GHz](hardware-2-4-ghz.md)
+<!-- /doxygen-subpages -->
+
+Hardware for 2.4 GHz holds the kits and their wiring. Further pages:
+
 - [Configuration reference](configuration/index.md): every key of `radio_type: bridle`
 - [Troubleshooting](troubleshooting.md#the-co-processor-does-not-start-or-does-not-answer): the co-processor's messages
 - [Kite](https://github.com/laberning/kite), [Bridle](https://github.com/laberning/bridle): the firmware and the protocol

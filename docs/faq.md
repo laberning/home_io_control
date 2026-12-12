@@ -36,7 +36,8 @@ broker: [Adding MQTT](mqtt.md#adding-mqtt) says what that means.
 
 No. ESPHome downloads the component from GitHub itself when you build, because your config contains
 `- source: github://laberning/home_io_control`. You write one device YAML and one
-`secrets.yaml`; [Setting up ESPHome](setup.md) says where they are and gives a starter config for
+`secrets.yaml`; [Setting up ESPHome](setup.md) says where they are, and
+[Getting started](getting-started.md#start-from-a-starter-config) gives a starter config for
 each board. The repository's own `config/` folder holds the developer's working files, which need
 files next to them that you do not have.
 

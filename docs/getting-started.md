@@ -16,9 +16,9 @@ You need these:
 - **A supported board.** An ESP32 with an SX1276, SX1262 or LR1121 radio at 868 MHz. If you have
   not bought one yet see [Hardware for 868 MHz](hardware.md) for some recommendations.
 - **A working ESPHome setup**, version 2026.6.0 or newer. An older ESPHome stops at the config
-  check with a message naming the version to update to
-  ([ADR 0134](adr/0134-the-component-supports-esphome-2026-6-and-newer.md)). If ESPHome is new to
-  you, [Setting up ESPHome](setup.md) tells you which tool to install and which two files you write.
+  check with a message naming the version to update to. If ESPHome is new to you, read
+  [Setting up ESPHome](setup.md) first: it tells you which tool to install and which files you
+  write.
 - **Home Assistant, or any system with an MQTT broker.** Home Assistant adopts the hub through its
   native connection. A system such as FHEM, openHAB or ioBroker reaches it over MQTT, see
   [Using the hub over MQTT](mqtt.md). Either gives you the hub's buttons, and
@@ -42,22 +42,55 @@ and nobody issues them to you.
 and the letters `A`–`F`. So `C0FFEE` is a valid node ID; `G0FFEE` is not, because `G` is not one of
 them. Upper and lower case both work.
 
-Two things worth knowing before you pick:
+Worth knowing before you pick:
 
 - **The system key is a credential**, not a serial number. Anyone who has it can drive your
   devices. Keep it out of public issue reports and put it in ESPHome's `secrets.yaml` rather than
   in the config you might paste somewhere.
 - **Keep both stable.** Changing either one after you have paired devices means pairing all of them
   again.
+- **A vendor hub changes this.** If a vendor hub such as a TaHoma or a KLF 200 controls your devices
+  today, key extraction in step 3 gives you that hub's node ID and system key, and they replace the
+  values you invent here. Invent them anyway: the hub needs both to boot.
 
 ## 2. Flash the component
 
 This config gives you a working radio and the entities you need to find your devices. It has no
 `cover:` or `light:` entries yet: your devices' addresses come in step 3.
 
-The pin block is for a **Heltec WiFi LoRa 32 (V3)**. For the other boards with a starter config,
-copy the starter instead: [Setting up ESPHome](setup.md#start-from-a-starter-config) lists them. For
-any other board, swap in its pins from [Hardware](hardware.md#all-supported-boards).
+### Start from a starter config
+
+A starter is one complete device YAML for one board. Its radio pins are right, and it has the
+onboarding controls that you need to find your devices.
+
+1. Create a new device in ESPHome's web interface. Name it `io-homecontrol`. On the command line,
+   create an empty file `io-homecontrol.yaml` instead.
+2. Open the starter of your board in the table below. On GitHub, the **Raw** button shows the
+   plain text.
+3. Replace the whole content of your device YAML with the starter's text, and save.
+4. Make the changes named at the top of the starter: your `node_id` from step 1, and your secrets.
+
+| Board | Starter |
+|---|---|
+| Heltec WiFi LoRa 32 V2 | [heltec-v2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v2.yaml) |
+| Heltec WiFi LoRa 32 V3, V3.2 and V3.4 | [heltec-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v3.yaml) |
+| Heltec WiFi LoRa 32 V4.2 | [heltec-v4-2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-2.yaml) |
+| Heltec WiFi LoRa 32 V4.3 | [heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml) |
+| LilyGO T3-S3 with the LR1121 | [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml) |
+
+The starter names the device `io-homecontrol`. If you change `name:` under `esphome:`, use your
+name wherever the guides write `io-homecontrol`.
+
+If the board already runs one of ESPHome's ready-made projects, such as a Bluetooth proxy, its device
+YAML has a `packages:` entry that loads that project. Replacing the whole content removes it, and
+that is what you want: the package sets the board up for the other project and can name the wrong
+chip variant.
+
+### Another board
+
+For a board without a starter, take the config below and swap in the pins of your board from
+[Hardware](hardware.md#all-supported-boards). The pin block shown is the one of a
+**Heltec WiFi LoRa 32 V3**, and the rest is what every starter holds.
 
 <!-- board-pinout: heltec-v3 -->
 ```yaml
@@ -109,10 +142,14 @@ home_io_control:
                                     # already trust your key
 ```
 
-The three `!secret` lines read their values from `secrets.yaml`, the file in the same folder as
-your device YAML. [Setting up ESPHome](setup.md#the-two-config-files-you-need) says where it is in each tool.
-Add the lines that are missing there. If ESPHome's web interface asked for your Wi-Fi, the two
-`wifi_` lines are already in the file; do not add them a second time.
+### The secrets
+
+The `!secret` lines of a starter and of the config above read their values from `secrets.yaml`,
+the file in the same folder as your device YAML. [Setting up ESPHome](setup.md#the-two-config-files-you-need) says where it is in each tool.
+Add the lines that are missing there. If ESPHome's web interface asked for your Wi-Fi, the
+`wifi_` lines are already in the file; do not add them a second time. The names a starter reads are
+listed in
+[secrets.yaml.example](https://github.com/laberning/home_io_control/blob/main/config/examples/secrets.yaml.example).
 
 ```yaml
 wifi_ssid: "MyNetwork"
@@ -125,12 +162,14 @@ every config you paste into an issue.
 
 `logger:` at `DEBUG` matters here: every route below reads its result out of the log.
 
+### Flash and check
+
 Flash it. The first flash goes over the USB cable, as in ESPHome's
 [first-device guide](https://esphome.io/install/getting-started/). The `ota:` block lets every later
 flash go over Wi-Fi. After the flash ESPHome shows the device's log. On the command line,
 `esphome logs io-homecontrol.yaml` opens it again.
 
-Check two things in the log:
+Check the log:
 
 1. **The radio starts.** A boot block names your chip and its version. If it is missing or reports
    errors, the SPI, reset or BUSY pins are wrong.
@@ -143,38 +182,8 @@ Check two things in the log:
 Don't go on to step 3 until both work.
 
 With Home Assistant, the hub appears as a discovered device after its first start. Add it, and its
-entities appear on its device page.
-
-## Where the buttons are
-
-The routes in step 3 ask you to press **Discover & Pair**, turn on **Recover System Key**, press
-**Scan Paired Devices** or press **Enroll 1W Controller**. The hub makes them as ordinary ESPHome
-entities, so you press them wherever your system shows the hub's entities:
-
-| Control | Home Assistant | MQTT topic and payload |
-|---|---|---|
-| **Discover & Pair** | Press the button on the device's page | `io-homecontrol/button/discover___pair/command`, payload `PRESS` |
-| **Recover System Key** | Turn the switch on | `io-homecontrol/switch/recover_system_key/command`, payload `ON` |
-| **Scan Paired Devices** | Press the button | `io-homecontrol/button/scan_paired_devices/command`, payload `PRESS` |
-| **Enroll 1W Controller** | Press the button | `io-homecontrol/button/<id>_enroll_1w_controller/command`, payload `PRESS`, with `<id>` the `id:` of the `oneway_controllers:` entry in lower case |
-
-The topics exist only when the config has an `mqtt:` block. Each starter config has one, ready to
-switch on, and [Using the hub over MQTT](mqtt.md) explains it. The first part of a topic is the
-`name:` under `esphome:`, here `io-homecontrol`. The rest comes from the entity name: ESPHome writes
-it in lower case and turns every character other than a letter, a digit or `-` into `_`. So the `&`
-and the two spaces of Discover & Pair become three underscores.
-
-**The device's own web page** is a third place. Add these lines to the config and flash again:
-
-```yaml
-web_server:
-  port: 80
-```
-
-Then open `http://io-homecontrol.local/` in a browser on the same network, or the device's IP
-address. The page lists the hub's entities, and you can press its buttons and switch its switches
-there. Anyone on your network can use that page. To require a login, set the `auth:` key of
-[`web_server:`](https://esphome.io/components/web_server/).
+entities appear on its device page. The buttons the next step asks you to press are there. Without
+Home Assistant, [Where the buttons are](#where-the-buttons-are) lists the other places.
 
 ## 3. Get your devices onto the hub
 
@@ -312,7 +321,7 @@ Keep `io_device_type` and `io_subtype` as the log printed them, including a raw 
 These choices are made when the firmware is built, so a type learned later over the radio cannot
 add them. [Device types](device-types.md#named-device-types) lists every value.
 
-Two options are worth knowing from the start:
+Worth knowing from the start:
 
 - **`low_power: true`** — set this on a solar or battery actuator. Leaving it off on such a device
   is a common reason a hub pairs successfully and then hears nothing back.
@@ -337,7 +346,7 @@ by what you are seeing rather than by subsystem, so start there and work from th
 
 ## Tidying up
 
-The three onboarding flags from step 2 have done their job once your devices are in the YAML. Drop
+The onboarding flags from step 2 have done their job once your devices are in the YAML. Drop
 `discover_and_pair_button:`, `accept_foreign_pairing:` and `scan_paired_devices_button:`, then
 reflash.
 
@@ -346,51 +355,10 @@ press in normal operation.
 
 ## The complete config
 
-After step 4 and the tidy-up, a hub with one cover is the step 2 config without the onboarding
-flags, plus the `cover:` entry. Again for a Heltec WiFi LoRa 32 (V3); `secrets.yaml` stays as in
-step 2.
+After step 4 and the tidy-up, a hub with one cover is the config of step 2 without the onboarding
+lines, plus the entity block the log printed:
 
-<!-- board-pinout: heltec-v3 -->
 ```yaml
-esphome:
-  name: io-homecontrol
-
-esp32:
-  variant: esp32s3
-  framework:
-    type: esp-idf
-
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-
-logger:
-  level: DEBUG
-
-ota:
-  - platform: esphome
-
-api:
-
-external_components:
-  - source: github://laberning/home_io_control
-
-spi:
-  clk_pin: 9
-  mosi_pin: 10
-  miso_pin: 11
-
-home_io_control:
-  cs_pin: 8
-  rst_pin: 12
-  dio1_pin: 14
-  busy_pin: 13
-  radio_type: sx1262
-  tcxo_voltage: 1_8V
-
-  node_id: "A1B2C3"                 # yours, from step 1
-  system_key: !secret io_system_key # yours, from step 1
-
 cover:
   - platform: home_io_control
     name: "Patio Awning"
@@ -402,6 +370,37 @@ cover:
 Home Assistant talks to the hub through `api:`. For a setup without Home Assistant, replace `api:`
 with an `mqtt:` block, as the commented one in each starter config shows;
 [Using the hub over MQTT](mqtt.md) has the rest.
+
+## Where the buttons are
+
+The routes in step 3 ask you to press **Discover & Pair**, turn on **Recover System Key**, press
+**Scan Paired Devices** or press **Enroll 1W Controller**. The hub makes them as ordinary ESPHome
+entities, so you press them wherever your system shows the hub's entities:
+
+| Control | Home Assistant | MQTT topic and payload |
+|---|---|---|
+| **Discover & Pair** | Press the button on the device's page | `io-homecontrol/button/discover___pair/command`, payload `PRESS` |
+| **Recover System Key** | Turn the switch on | `io-homecontrol/switch/recover_system_key/command`, payload `ON` |
+| **Scan Paired Devices** | Press the button | `io-homecontrol/button/scan_paired_devices/command`, payload `PRESS` |
+| **Enroll 1W Controller** | Press the button | `io-homecontrol/button/<id>_enroll_1w_controller/command`, payload `PRESS`, with `<id>` the `id:` of the `oneway_controllers:` entry in lower case |
+
+The topics exist only when the config has an `mqtt:` block. Each starter config has one, ready to
+switch on, and [Using the hub over MQTT](mqtt.md) explains it. The first part of a topic is the
+`name:` under `esphome:`, here `io-homecontrol`. The rest comes from the entity name: ESPHome writes
+it in lower case and turns every character other than a letter, a digit or `-` into `_`. So the `&`
+and the two spaces of Discover & Pair become three underscores.
+
+**The device's own web page** is another place. Add these lines to the config and flash again:
+
+```yaml
+web_server:
+  port: 80
+```
+
+Then open `http://io-homecontrol.local/` in a browser on the same network, or the device's IP
+address. The page lists the hub's entities, and you can press its buttons and switch its switches
+there. Anyone on your network can use that page. To require a login, set the `auth:` key of
+[`web_server:`](https://esphome.io/components/web_server/).
 
 ## Next steps
 

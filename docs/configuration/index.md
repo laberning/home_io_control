@@ -240,7 +240,7 @@ button automatically; which companion buttons a cover gets is listed under
 **Start from a starter.** Each starter in
 [config/examples/](https://github.com/laberning/home_io_control/tree/main/config/examples), listed
 below, is one complete config for one 868 MHz board and reads no other file. Copy its content
-into a new ESPHome device, as [Setting up ESPHome](../setup.md#start-from-a-starter-config)
+into a new ESPHome device, as [Getting started](../getting-started.md#start-from-a-starter-config)
 describes. Each starter holds the board's pins, `api:`, `ota:` and the three onboarding buttons,
 with a commented `mqtt:` block for a setup without Home Assistant. It has no devices yet:
 [Getting started](../getting-started.md) adds them.
@@ -295,5 +295,4 @@ what you need from the config.
 - [Linked remotes and sender events](remotes.md)
 - [Sending 1W commands](oneway-transmit.md)
 - [Radio tuning](tuning.md)
-- [Using the hub over MQTT](../mqtt.md)
 <!-- /doxygen-subpages -->
