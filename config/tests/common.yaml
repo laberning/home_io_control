@@ -410,6 +410,10 @@ sensor:
       name: "Test Boiler Hot Water Boost"
     heating:
       name: "Test Boiler Heating"
+    override_target:
+      name: "Test Boiler Override Target"
+    override:
+      name: "Test Boiler Override"
 
 water_heater:
   # Water heater platform: a domestic hot water heater read over its family-0x00 registers,

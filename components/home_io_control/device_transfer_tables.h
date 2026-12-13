@@ -134,9 +134,11 @@ static constexpr uint16_t TRANSFER_ATLANTIC_OFFSETS[] = {
 /// @brief The offsets that an Atlantic boiler's readings are read from, ascending.
 /// The three set values of a zone (the heating mode 0x002F and the comfort and eco targets 0x0089 and 0x009A), the two
 /// hot-water targets (0x0101 comfort, 0x0102 eco), the hot-water mode 0x005C, the boost 0x013D, heating on or off
-/// 0x01BC and hot water on or off 0x01DD are the entries the hub also writes (TRANSFER_WRITE_ENTRIES).
-static constexpr uint16_t TRANSFER_BOILER_OFFSETS[] = {0x002F, 0x005C, 0x0063, 0x0089, 0x009A, 0x00F1, 0x0101,
-                                                       0x0102, 0x0104, 0x013D, 0x018A, 0x01BC, 0x01DD, 0x02DA};
+/// 0x01BC, hot water on or off 0x01DD and the override's target 0x010A and on or off 0x02DD are the entries the hub
+/// also writes (TRANSFER_WRITE_ENTRIES).
+static constexpr uint16_t TRANSFER_BOILER_OFFSETS[] = {0x0007, 0x002F, 0x005C, 0x0063, 0x0089, 0x009A,
+                                                       0x00F1, 0x0101, 0x0102, 0x0104, 0x010A, 0x013D,
+                                                       0x018A, 0x01BC, 0x01DD, 0x02DA, 0x02DD};
 
 /// @brief The offsets that an Atlantic boiler's gas consumption counters are read from, ascending.
 static constexpr uint16_t TRANSFER_BOILER_ENERGY_OFFSETS[] = {0x0022, 0x0024, 0x0026};
@@ -316,13 +318,26 @@ static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HEATING = {
     .length = 1,
     .form = {.codec = ValueCodec::BINARY},
     .read_back_twice = true};
+static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_OVERRIDE_TARGET = {
+    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
+    .offset = transfer_zone_offset(0x010A, 1),
+    .length = 2,
+    .form = {.codec = ValueCodec::TENTHS_S16_BE,
+             .write_range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C}},
+    .read_back_twice = true};
+static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_OVERRIDE = {
+    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
+    .offset = 0x02DD,
+    .length = 2,
+    .form = {.codec = ValueCodec::BINARY_U16_BE},
+    .read_back_twice = true};
 /// @}
 
 /// @brief Every entry the hub may write: the write allowlist (ADR 0152), separate from the read recipes.
 ///
 /// create_transfer_write_open() and create_transfer_write_block() build a request only for an entry equal to a row of
 /// this table. Append a row and its write side; nothing else changes.
-static constexpr std::array<TransferWriteEntry, 9> TRANSFER_WRITE_ENTRIES = {{
+static constexpr std::array<TransferWriteEntry, 11> TRANSFER_WRITE_ENTRIES = {{
     TRANSFER_WRITE_BOILER_HEATING_MODE,
     TRANSFER_WRITE_BOILER_COMFORT_TARGET,
     TRANSFER_WRITE_BOILER_ECO_TARGET,
@@ -332,6 +347,8 @@ static constexpr std::array<TransferWriteEntry, 9> TRANSFER_WRITE_ENTRIES = {{
     TRANSFER_WRITE_BOILER_HOT_WATER,
     TRANSFER_WRITE_BOILER_HOT_WATER_BOOST,
     TRANSFER_WRITE_BOILER_HEATING,
+    TRANSFER_WRITE_BOILER_OVERRIDE_TARGET,
+    TRANSFER_WRITE_BOILER_OVERRIDE,
 }};
 
 }  // namespace home_io_control

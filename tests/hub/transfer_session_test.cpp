@@ -626,6 +626,32 @@ TEST(TransferSession, ReplaysTheReadsAfterTheCapturedHeatingModeStopWrite) {
             7.0F);
 }
 
+TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerOverrideReads) {
+  constexpr const char *ID = "atlantic_naia_probe_read_object_override_sx1276";
+  const std::vector<uint8_t> target = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x010A, 0, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_OVERRIDE_TARGET, target), 20.0F);
+  const std::vector<uint8_t> on = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x02DD, 8, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_OVERRIDE, on), 0.0F);
+}
+
+TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerZoneCountRead) {
+  const std::vector<uint8_t> zones = replay_capture("atlantic_naia_probe_read_object_zone_count_sx1276",
+                                                    TRANSFER_RECIPE_ATLANTIC_BOILER, 0x0007, 0, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_ZONE_COUNT, zones), 1.0F);
+}
+
+TEST(TransferSession, ReplaysTheReadsAfterTheCapturedOverrideStart) {
+  // Issue #281: the heating target becomes the override's 18.5 degrees and the period derogation.
+  constexpr const char *ID = "atlantic_naia_exchange_write_override_sx1276";
+  EXPECT_EQ(replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x02DD, 6, 8), (std::vector<uint8_t>{0x40}));
+  const std::vector<uint8_t> target = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x00F1, 14, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::ATLANTIC_HEATING_TARGET, target), 18.5F);
+  const std::vector<uint8_t> period = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x0063, 22, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HEATING_PERIOD, period), 7.0F);
+  const std::vector<uint8_t> on = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x02DD, 30, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_OVERRIDE, on), 1.0F);
+}
+
 TEST(TransferSession, RefusesOffsetsThatBelongOnlyToAnotherRecipeWithTheSameOpens) {
   // The heat pump, boiler temperature and boiler gas-counter rows share TRANSFER_ATLANTIC_STEPS, so
   // create_transfer_open() takes any row's offsets.

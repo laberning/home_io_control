@@ -201,7 +201,7 @@ TEST(ValueCodecs, EveryCodecReadsAsManyBytesAsItsEncodingHolds) {
       {ValueCodec::MARKED_TENTHS_S16_BE, 3},
       {ValueCodec::MARKED_BYTE, 2},
       {ValueCodec::MARKED_BINARY, 2},
-      {ValueCodec::THOUSANDTHS_U32_BE, 4},
+      {ValueCodec::BINARY_U16_BE, 2},
   };
   for (const auto &c : cases)
     EXPECT_EQ(value_codec_length(c.codec), c.length) << static_cast<int>(c.codec);
@@ -234,6 +234,8 @@ TEST(ValueCodecsEncode, EveryWritableFormDecodesBackToTheValueItEncoded) {
       {{.codec = ValueCodec::HUNDREDTHS_S16}, -1.0F},
       {{.codec = ValueCodec::BINARY}, 0.0F},
       {{.codec = ValueCodec::BINARY}, 1.0F},
+      {{.codec = ValueCodec::BINARY_U16_BE}, 0.0F},
+      {{.codec = ValueCodec::BINARY_U16_BE}, 1.0F},
       {{.codec = ValueCodec::BOUNDED_BYTE, .max_value = 100}, 100.0F},
       {{.codec = ValueCodec::BOUNDED_BYTE, .max_value = VALUE_BYTE_MAX}, 255.0F},
       {{.codec = ValueCodec::BOUNDED_U16, .max_value = 10000}, 10000.0F},
@@ -392,6 +394,14 @@ TEST(ValueCodecsEncode, TheReadOnlyFormsEncodeNothing) {
   EXPECT_TRUE(encode({.codec = ValueCodec::MARKED_BYTE}, 65.0F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::MARKED_BINARY}, 1.0F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::TENTHS_S16_LE}, 22.1F).empty());
+}
+
+TEST(ValueCodecsEncode, ATwoByteFlagIsItsLowByteBehindAZeroByte) {
+  // An Atlantic boiler's override on or off (issue #281): `00 01` starts the override of zone 1.
+  EXPECT_EQ(encode({.codec = ValueCodec::BINARY_U16_BE}, 1.0F), (std::vector<uint8_t>{0x00, 0x01}));
+  EXPECT_EQ(encode({.codec = ValueCodec::BINARY_U16_BE}, 0.0F), (std::vector<uint8_t>{0x00, 0x00}));
+  EXPECT_TRUE(encode({.codec = ValueCodec::BINARY_U16_BE}, 2.0F).empty());
+  EXPECT_TRUE(encode({.codec = ValueCodec::BINARY_U16_BE}, 0.5F).empty());
 }
 
 TEST(ValueCodecsEncode, ABufferThatIsTooShortTakesNothing) {

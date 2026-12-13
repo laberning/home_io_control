@@ -1,0 +1,111 @@
+id: atlantic_naia_probe_read_object_override_sx1276
+description: >
+  An Atlantic Naia gas boiler (node type 0x16, subtype 2) answering the hub's reads of its override
+  entries while no override runs: the override target at offset 0x010A, 3 bytes `80 00 C8` (20.0
+  degrees), and the override on or off at 0x02DD, `80 00 00` (off, one bit per zone). Each read is the
+  prepare open of object 0x1001 and the data open of object 0x1002 in class 0x0C, one block and a close.
+source:
+  device: "Atlantic Naia gas boiler (node type 0x16, subtype 2, node C4D038)"
+  captured_with: sx1276
+  firmware: null
+  date: 2026-12-09
+  origin: own-hardware
+  issue: "https://github.com/laberning/home_io_control/issues/281"
+key: unknown
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 869850000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 01 01 0A 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), prepare open of the override target: class 0x0C, object 0x1001, offset 0x010A"
+  - dir: rx
+    t_ms: 7
+    freq: 869850000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 00 00 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0, status 0, length 0 (empty)"
+  - dir: tx
+    t_ms: 702
+    freq: 868950000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 02 01 0A 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), data open: object 0x1002, offset 0x010A"
+  - dir: rx
+    t_ms: 710
+    freq: 868950000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 51 01 00 03"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x51, status 1 (adapted), length 3"
+  - dir: tx
+    t_ms: 1396
+    freq: 869850000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 51 00 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x51, chunk 1"
+  - dir: rx
+    t_ms: 1415
+    freq: 869850000
+    hex: "8E 00 BA 11 AD C4 D0 38 4B 51 00 01 80 00 C8"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x51, chunk 1, data 80 00 C8 = 20.0 degrees"
+  - dir: tx
+    t_ms: 2309
+    freq: 868950000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 51 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): close (chunk 0)"
+  - dir: rx
+    t_ms: 2313
+    freq: 868950000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 51 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): close echo"
+  - dir: tx
+    t_ms: 3002
+    freq: 869850000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 01 02 DD 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), prepare open of the override on or off: class 0x0C, object 0x1001, offset 0x02DD"
+  - dir: rx
+    t_ms: 3019
+    freq: 869850000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 00 00 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0, status 0, length 0 (empty)"
+  - dir: tx
+    t_ms: 3707
+    freq: 868950000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 02 02 DD 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), data open: object 0x1002, offset 0x02DD"
+  - dir: rx
+    t_ms: 3714
+    freq: 868950000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 52 01 00 03"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x52, status 1 (adapted), length 3"
+  - dir: tx
+    t_ms: 4395
+    freq: 869850000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 52 00 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x52, chunk 1"
+  - dir: rx
+    t_ms: 4405
+    freq: 869850000
+    hex: "8E 00 BA 11 AD C4 D0 38 4B 52 00 01 80 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x52, chunk 1, data 80 00 00 = off"
+  - dir: tx
+    t_ms: 5307
+    freq: 868950000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 52 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): close (chunk 0)"
+  - dir: rx
+    t_ms: 5314
+    freq: 868950000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 52 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): close echo"

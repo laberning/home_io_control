@@ -129,6 +129,19 @@ TEST(ValueWriteSide, AnEqualsGuardAllowsTheWriteOnlyInTheModeItNames) {
       << "the mode has not been read yet";
 }
 
+TEST(ValueWriteSide, ABoilersOverrideIsWrittenOnlyWhileTheBoilerReportsOneZone) {
+  // Issue #281: 0x02DD holds one bit per zone and is written whole, so a second zone's override would end too.
+  IoDevice boiler{};
+  test::set_kind(boiler, DeviceType::HEAT_PUMP, 2);
+  const DeviceReadingRow &override_row = row_of(DeviceReading::BOILER_OVERRIDE);
+  EXPECT_EQ(plan_value_write(boiler, override_row, 1.0F).refusal, ValueWriteRefusal::NONE) << "not read yet";
+  test::store_wire(boiler, DeviceReading::BOILER_ZONE_COUNT, 1);
+  EXPECT_EQ(plan_value_write(boiler, override_row, 1.0F).refusal, ValueWriteRefusal::NONE);
+  test::store_wire(boiler, DeviceReading::BOILER_ZONE_COUNT, 2);
+  for (const float flag : {1.0F, 0.0F})
+    EXPECT_EQ(plan_value_write(boiler, override_row, flag).refusal, ValueWriteRefusal::GUARD) << flag;
+}
+
 // === A stepped target ===
 
 namespace {
@@ -295,7 +308,8 @@ TEST(ValueWriteSide, OnlyTheModeRowsNameAReadingTheirWriteChanges) {
                 row.reading == DeviceReading::BOILER_HOT_WATER_COMFORT_TARGET ||
                 row.reading == DeviceReading::BOILER_HOT_WATER_ECO_TARGET ||
                 row.reading == DeviceReading::BOILER_HOT_WATER_MODE || row.reading == DeviceReading::BOILER_HOT_WATER ||
-                row.reading == DeviceReading::BOILER_HEATING)
+                row.reading == DeviceReading::BOILER_HEATING || row.reading == DeviceReading::BOILER_OVERRIDE_TARGET ||
+                row.reading == DeviceReading::BOILER_OVERRIDE)
         << row.name << ": naming a reading is a deliberate addition";
   }
 }
