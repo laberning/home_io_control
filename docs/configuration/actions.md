@@ -28,6 +28,7 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 | [`pull_key`](#pull_key) | Asks a controller you name by its node ID for its system key and proves it, with no discovery broadcast. Takes `controller_id`. | Yes, for a key the controller or the devices under it proved |
 | [`set_favorite_position`](#set_favorite_position) | Stores a position as a cover's favorite position, which its Favorite Position button recalls. Takes `device_id` and `position`. | Yes, when the device acknowledges the write; it acknowledges the position it was given rather than the one it stored |
 | [`clear_favorite_position`](#clear_favorite_position) ⚠️ *experimental* | Clears a cover's favorite position, so that its Favorite Position button moves nothing. Takes `device_id`. | Yes, when the device acknowledges the write; it acknowledges the value it was given, and only a `private2_short` read shows what it holds |
+| [`set_away_from_until`](#set_away_from_until) ⚠️ *experimental* | Programs an absence of an electric storage water heater that starts and ends by itself at the dates you give. Takes `device_id`, `from` and `until`. | No — the heater acknowledges the writes; its away mode and the optional date sensors show what it holds |
 
 The actions [`probe_device`](#probe_device) and [`probe_sweep`](#probe_sweep) exist behind a
 separate opt-in (`diagnostic_probes: true`) for sending opcodes this project hasn't fully decoded
@@ -565,6 +566,8 @@ message: 1W remove-controller (0x39) queued
 
 ## `set_away_from_until`
 
+⚠️ *Experimental: confirmed on one Thermor Malicio, untested on every other heater.*
+
 Fields: `device_id` (required), `from` (required, the start of the absence, or an empty string for now), `until`
 (required, the end). Dates are `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS` in the local time of the house; a `T` may
 stand for the space.
@@ -572,24 +575,47 @@ stand for the space.
 Programs an absence of an electric storage water heater between two dates. The hub writes what the vendor's bridge
 writes for an absence with dates: the start and the end to two date registers of the heater, then its away flag. The
 heater keeps the dates and heats again at the end with no further frame from anyone, so it comes out of the absence on
-time even if the hub, Home Assistant or the network is down by then. Home Assistant's away mode on the card ends the
-absence earlier, as it ends any absence, and shows the flag the heater reads back.
+time even if the hub, Home Assistant or the network is down by then.
+
+With a start in the future the heater keeps heating until then, and the card shows away only from the start to the end.
+To end the absence early, or to cancel it before it starts, turn away mode off. While the card already shows it off, call
+the action that sets it:
+
+```yaml
+action: water_heater.set_away_mode
+target:
+  entity_id: water_heater.hot_water
+data:
+  away_mode: false
+```
+
+Do not turn away mode on while an absence is programmed: that replaces it with one that has no end.
+
+The heater runs the absence on its own clock. Without the vendor's bridge, set `sync_clock: true` on the
+[water heater](water-heater.md) so that this clock is right. The dates are local time as the clock shows it, so when
+summer time starts or ends during the absence, the end follows the changed clock once the heater's clock has been set.
 
 An empty `from` starts the absence now, from the hub's time, which needs a time source (`time_id:` on
 `home_io_control:`, see the [configuration reference](index.md)); a given `from` needs none. The end must be after the
 start, and after the hub's time when the hub has one. Otherwise, or with a date in another shape, nothing is sent and
 the result says why. Only a water heater declared with `io_model: electric_water_heater` takes it. The three writes go
-out one after the other, each acknowledged before the next; if one is not acknowledged, the ones after it are not sent
-and no absence is programmed.
+out one after the other, each acknowledged before the next; if one is not acknowledged, the ones after it are not sent.
 
-The frames are the bytes a vendor bridge sent to a Thermor Malicio when an absence was set from the vendor's cloud
-(ADR 0161, [Atlantic-group electric water heaters](../devices/sauter-guelma.md)). The bridge always sends a start of
-now; how the heater treats a start in the future is to be confirmed.
+When the action fails because a write was not acknowledged, what the heater holds is not certain:
+
+- If no absence was programmed before, none runs, unless only the acknowledgement of the last write was lost.
+- If one was programmed before, it stays active, possibly with the new start and the old end.
+
+Run the action again, or turn away mode off. The `absence_start` and `absence_end` sensors of the
+[water heater](water-heater.md) show the dates the heater holds.
+
+The frames are the bytes a vendor bridge sent to a Thermor Malicio when an absence was set from the vendor's cloud; see
+[An absence with an end date](../devices/sauter-guelma.md#an-absence-with-an-end-date).
 
 ```yaml
 action: esphome.hioc_heltec_v3_set_away_from_until
 data:
-  device_id: "32B415"
+  device_id: "A1B2C3"
   from: "2026-12-13 07:30"
   until: "2026-12-13 15:00"
 ```

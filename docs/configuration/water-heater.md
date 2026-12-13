@@ -88,7 +88,7 @@ water_heater:
   `timezone:` on the `time:` entry). Experimental, one unit (a Thermor Malicio).
 - `absence_start` and `absence_end` (Optional, `io_model: electric_water_heater` only): Text sensors of
   the start and the end of a dated absence, as `YYYY-MM-DD HH:MM:SS` in the heater's local time, whether
-  it was set by the [`set_away_from_until`](actions.md) action or by the vendor app. They are empty while
+  it was set by the [`set_away_from_until`](actions.md#set_away_from_until) action or by the vendor app. They are empty while
   no dated absence is held, and have no state until the heater's away flag has been read. The hub reads
   the two dates at each poll only while a dated absence is held. Experimental, one unit (a Thermor
   Malicio). Take every [text sensor](https://esphome.io/components/text_sensor/) option.
@@ -164,7 +164,8 @@ status reply is never read. `io_model: electric_water_heater` declares one; it i
 
 - **Modes:** `eco` is the heater's automatic mode and `electric` its manual mode. The card offers no other.
 - **Target:** the temperature the heater heats to, shown in every mode (7 °C in absence). In manual mode the
-  card offers 50, 60 and 70 °C, the heater's 2, 3 and 4 showers, and a target is written as its shower count. A
+  card offers 50, 60 and 70 °C, the heater's 2, 3 and 4 showers (1, 2 and 3 on a Thermor Malicio), and a target is
+  written as its shower count once the heater has reported the range it counts in, usually with the first poll. A
   target between them is refused, and so is a target in automatic mode or in absence, where the heater chooses
   its own.
 - **Boost and away** are flags the heater keeps, written directly and shown from the value read back. The heater

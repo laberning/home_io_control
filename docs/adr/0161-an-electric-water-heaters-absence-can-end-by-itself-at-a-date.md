@@ -28,16 +28,14 @@ second, minute, hour, day, weekday from Monday = 0, month, year low byte first, 
 equals the local time of the command). The heater's display showed the absence; while the flag read 2 the hub's entity
 showed no absence, because the flag's codec only read 0 and 1.
 
-What is not known: what the heater does with a start date in the future, whether it ends the absence at the end date on
-its own clock (the bridge keeps that clock; the hub does not set a water heater's clock), and whether a Sauter Guelma,
-the model's first unit, takes the same frames.
-
-The hub's frames were then sent to the same heater, with a start three minutes ahead and an end ten minutes later. The
-flag read back 2 at once. Until the start, the heater went on heating to 50 °C with one shower aimed for, and its
-display showed the absence symbol blinking with one shower lit. About a minute after the start it reported a target of
-7 °C and no shower aimed for (the vendor's cloud showed the same); after the end, the target was 50 °C, one shower and
-a flag of 0, with no frame sent to it. A dated absence is therefore held from its writing but runs only between its
-dates, and the flag alone cannot tell the two apart; the target can.
+The overheard writes do not say what the heater does with a start in the future, nor whether it ends the absence at the
+end date by itself. The hub's frames were then sent to the same heater, with a start three minutes ahead and an end ten
+minutes later. The flag read back 2 at once. Until the start, the heater went on heating to 50 °C with one shower aimed
+for, and its display showed the absence symbol blinking with one shower lit. About a minute after the start it reported
+a target of 7 °C and no shower aimed for (the vendor's cloud showed the same); after the end, the target was 50 °C, one
+shower and a flag of 0, with no frame sent to it. A dated absence is therefore held from its writing but runs only
+between its dates, and the flag alone cannot tell the two apart; the target can. Whether a Sauter Guelma, the model's
+first unit, takes the same frames is not known.
 
 ## Decision
 
@@ -51,9 +49,9 @@ dates, and the flag alone cannot tell the two apart; the target can.
    `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS` in local time. An empty start is the hub's time now, taken from the time
    source of [ADR 0144](0144-the-hub-keeps-a-register-heaters-clock-in-step-with-an-optional-time-source.md), and
    nothing is sent while there is no valid time; a given start needs no time source. The end must be after the start,
-   and after the hub's time when the hub has one. A start in the future lets an automation program the absence ahead,
-   as the mode's name in the vendor's cloud (`prog`) suggests; the bridge has only been seen sending a start of now. A
-   card has no field for dates, so the away mode on the card keeps meaning an absence until turned off.
+   and after the hub's time when the hub has one. A start in the future lets an automation program the absence ahead;
+   the bridge has only been seen sending a start of now. A card has no field for dates, so the away mode on the card
+   keeps meaning an absence until turned off.
 3. **The bridge's frames, in its order.** `HeaterController::set_dhw_away()` writes the start to `0x0062`, the end
    to `0x0063` and 2 to the flag, each acknowledged before the next goes out; a write that is not acknowledged stops the
    sequence, so the flag is never set without both dates. The flag goes through `send_heating_command()` (the register's
@@ -74,13 +72,14 @@ dates, and the flag alone cannot tell the two apart; the target can.
 - An automation can program an absence that ends by itself, so a hub that is down at the end leaves the heater heating
   again on time. The intended use is heating in set windows: at the end of a window, an absence until the start of the
   next one.
-- The heater ends the absence on its own clock. With the vendor's bridge running, that clock is kept; on an
-  installation with the hub alone, nothing sets it yet, and a dated absence ends at the heater's idea of the time.
-- The first frames are the bridge's, byte for byte, and the heater acknowledged them; the hub's own sending of them is
-  pinned by unit tests on those bytes. That the heater leaves the absence at the end date is the vendor's behaviour and
-  awaits a field report from the hub.
+- The heater runs the absence on its own clock. With the vendor's bridge running, that clock is kept; on an installation
+  with the hub alone, the hub keeps it when asked to
+  ([ADR 0162](0162-an-electric-water-heaters-clock-is-written-each-hour-and-never-read.md)).
+- The frames are the bridge's, byte for byte, and pinned by unit tests on those bytes.
+- The sequence is not atomic. When the heater misses the write of the end while a dated absence is already held, it
+  holds the new start and the old end, and the action reports the failure. The date sensors show what it holds.
 - Home Assistant's away mode off ends a dated absence as it ends any absence (it writes 0, as the bridge does). A
-  dated absence programmed for later shows the card not away; turning away on then writes 1 and starts an absence
-  with no end.
+  dated absence programmed for later shows the card not away; setting away off still writes 0 and cancels it, while
+  turning away on writes 1 and starts an absence with no end.
 - An absence set from the vendor's app shows its dates in Home Assistant too.
 - On a Thermor Malicio the heater started and ended a programmed absence by itself, about a minute after each date.

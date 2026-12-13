@@ -21,9 +21,9 @@ about two seconds behind the hub's time. After that write, an absence programmed
 19:55:00 started between one and eight seconds after its start, by the hub's reads of the target, and ended between
 five and eleven seconds after its end.
 
-Read with the hub's register probe, `0x000F` answers with no value bytes, and so does `0x010F`: this heater ignores
-the high byte of a register number, and no register from `0x00` to `0x9F` holds a date and time. The clock can be
-written; it cannot be read. How often the bridge writes it other than when it starts is not known.
+Read with the hub's register probe, `0x000F` answers with no value bytes, and so does `0x010F`, the clock of a radiator.
+No register from `0x00` to `0x9F` holds a date and time. The clock can be written; it cannot be read. How often the
+bridge writes it other than when it starts is not known.
 
 ## Decision
 

@@ -4,7 +4,8 @@
 An electric storage water heater sold by Sauter (Atlantic group). It speaks io-homecontrol two-way and reports
 the same node type as a heat-pump water heater, so it is declared with `io_model: electric_water_heater`. One
 80 L unit is reported on an SX1262 board
-([issue #247](https://github.com/laberning/home_io_control/issues/247)); see
+([issue #247](https://github.com/laberning/home_io_control/issues/247)). A Thermor Malicio, a flat electric water heater
+of the same group, works with the same declaration; where it differs, this page says so. See
 [Electric storage water heaters](../configuration/water-heater.md#electric-storage-water-heaters) for the options.
 
 ```yaml
@@ -95,11 +96,13 @@ The Calypso's boost and away durations (`0x00`, `0x05`) and heating state (`0x21
 ## The clock
 
 The heater runs a dated absence on its own clock, register `0x0F`. A Thermor Malicio's vendor bridge wrote it right
-after it was plugged in again, in local time: `0C 61 00 0F 0D 10 13 0C 05 0C EA 07`, Saturday 2026-12-12 19:16:13.
-Read, the register answers empty, so the hub cannot tell how far off the clock is. With `sync_clock: true` on the
-[water heater](../configuration/water-heater.md) and `time_id:` on the hub, the hub writes it at the first poll once it
-has the time and then every hour, without reading it. After the bridge's write, an absence programmed for 19:45:00 to
-19:55:00 started and ended within about ten seconds of its dates. Not yet seen on a Sauter Guelma.
+after it was plugged in again, in local time: `0C 61 00 0F 0D 10 13 0C 05 0C EA 07`, Saturday 2026-12-12 19:16:13. Read,
+the register answers empty, so the hub cannot tell how far off the clock is. Whether the heater's acknowledgement
+repeats the time is not recorded; the hub compares it when it does. With `sync_clock: true` on the
+[water heater](../configuration/water-heater.md) and `time_id:` on the hub, the hub writes it at the first poll once it has the
+time and then every hour, without reading it. A write the heater does not take is sent again at the next poll, and
+hourly after three in a row. After the bridge's write, an absence programmed for 19:45:00 to 19:55:00 started and ended
+within about ten seconds of its dates. Not yet seen on a Sauter Guelma.
 
 ## An absence with an end date
 
