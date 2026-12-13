@@ -1,5 +1,5 @@
 /// @file
-/// @brief The 2.4 GHz io-homecontrol PHY profile.
+/// @brief The 2.4 GHz IO-Homecontrol PHY profile.
 /// @ingroup hioc_radio
 
 // IOHOME_BRIDLE is only visible after something pulls in esphome/core/defines.h (ESPHome codegen's
@@ -33,7 +33,7 @@ constexpr uint64_t frame_air_us(size_t body_len) {
 }  // namespace
 
 void Io2g4Phy::write_params(TlvWriter &params, const TuningConfig & /*tuning*/) const {
-  // The SFD is what tells io-homecontrol frames from standard 802.15.4 traffic.
+  // The SFD is what tells IO-Homecontrol frames from standard 802.15.4 traffic.
   params.add_u8(static_cast<uint8_t>(ParamId::SFD), IO2G4_SFD);
   // The strobe frames of a wake-up train (about one per millisecond for half a second) are shorter than
   // any io frame; the co-processor drops them instead of reporting each one over the host link. Like every

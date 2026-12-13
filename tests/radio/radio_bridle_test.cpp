@@ -655,7 +655,7 @@ TEST(RadioBridleHeldTrace, OneAuthenticatedExchangeWritesEightTraceLinesAndTheHo
 #endif
 }
 
-// === The frame log shows the frames of the bridge ===
+// === The frame log shows the frames of the co-processor ===
 // Only a build with the frame log writes these lines: `make unit-test` runs them in its frame-log variant.
 #ifdef IOHOME_FRAME_LOG
 
@@ -1655,7 +1655,7 @@ TEST(RadioBridleScenario, ACcaBusyThenClearSequenceGivesBusyThenSent) {
 
 namespace {
 
-/// A co-processor with one `gfsk_raw` radio, as the SX1262 behind a bridge.
+/// A co-processor with one `gfsk_raw` radio, an SX1262, as on the 868 MHz band.
 FakeCoprocessor::Config gfsk_only() {
   FakeCoprocessor::Config c;
   c.radios = {FakeCoprocessor::reference_gfsk_radio(0)};
@@ -1848,7 +1848,7 @@ TEST(RadioBridle868, AReceivedFrameIsFoundInItsRawBytes) {
   listen_on(rig);
   const auto frame =
       std::vector<uint8_t>{0x0E, 0x00, 0xD1, 0xD4, 0xFF, 0x8C, 0x08, 0x3C, 0x3C, 0x45, 0x51, 0x6F, 0xFE, 0x59, 0x80};
-  rig.cp.inject_rx_frame(FREQ_CH2, Bridge868::reply_payload(frame), FcsState::NOT_CHECKED);
+  rig.cp.inject_rx_frame(FREQ_CH2, Coprocessor868::reply_payload(frame), FcsState::NOT_CHECKED);
   RadioRxPacket packet;
   ASSERT_TRUE(rig.radio.wait_for_packet(packet, 50));
   EXPECT_EQ(std::vector<uint8_t>(packet.data, packet.data + packet.len), frame);

@@ -1,6 +1,6 @@
 #pragma once
 
-/// @file sim_bridge.h
+/// @file sim_coprocessor.h
 /// @brief A simulated co-processor as a Bridle peer for host tests: a Bridle simulator in a child process,
 ///        a lockstep adapter that makes its time follow the test's manual clock, and the control channel
 ///        to its simulated air (Bridle spec §11.1).
@@ -14,7 +14,7 @@
 /// for the driver, and tells an air handler about every frame the simulated radio put on the air, at the
 /// moment its transmission is over, so that a device model can answer on the air in time.
 ///
-/// Both clocks start at the same instant (the manual clock when the bridge is made is the simulator's
+/// Both clocks start at the same instant (the manual clock when the co-processor is made is the simulator's
 /// time zero), so a run is deterministic: no wall clock is read.
 
 #include <sys/types.h>
@@ -28,7 +28,7 @@
 #include "fake_byte_stream.h"
 #include "testable_radio_bridle.h"
 
-class SimBridge {
+class SimCoprocessor {
  public:
   /// A frame the simulated radio sent, as `air_log` lists it.
   struct AirTx {
@@ -46,10 +46,10 @@ class SimBridge {
 
   /// Starts the simulator at @p sim_path. Needs an active ManualClock. Throws std::runtime_error when the
   /// process cannot be started.
-  explicit SimBridge(const std::string &sim_path);
-  ~SimBridge();
-  SimBridge(const SimBridge &) = delete;
-  SimBridge &operator=(const SimBridge &) = delete;
+  explicit SimCoprocessor(const std::string &sim_path);
+  ~SimCoprocessor();
+  SimCoprocessor(const SimCoprocessor &) = delete;
+  SimCoprocessor &operator=(const SimCoprocessor &) = delete;
 
   /// The byte stream the driver is handed.
   FakeByteStream &stream() { return stream_; }
@@ -65,7 +65,7 @@ class SimBridge {
   /// order. It models a host link that is slow at that moment, e.g. a PC between the hub and the board.
   void set_uplink_delay_us(uint64_t delay_us) { uplink_delay_us_ = delay_us; }
 
-  /// Kills the simulator process, for a test of what the bridge does when it is gone: the next use of the link
+  /// Kills the simulator process, for a test of what the Bridle driver does when it is gone: the next use of the link
   /// throws std::runtime_error.
   void terminate_simulator();
 
@@ -113,5 +113,5 @@ class SimBridge {
   size_t air_seen_{0};
   bool pumping_{false};
   AirHandler air_handler_;
-  void (*previous_sigpipe_)(int){nullptr};  ///< SIGPIPE's handler before the bridge ignored it.
+  void (*previous_sigpipe_)(int){nullptr};  ///< SIGPIPE's handler before the co-processor ignored it.
 };

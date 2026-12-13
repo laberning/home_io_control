@@ -1,5 +1,5 @@
 /// @file
-/// @brief The hub's update of a Bridle bridge (the co-processor): what it shows and what the button does.
+/// @brief The hub's update of a Bridle co-processor: what it shows and what the button does.
 /// @ingroup hioc_hub
 
 #pragma once
@@ -15,7 +15,7 @@
 namespace esphome::home_io_control {
 
 /// What the controller needs from the hub: injected calls, so it holds no hub pointer and is tested without one.
-struct BridgeFirmwareUpdateHub {
+struct CoprocessorFirmwareUpdateHub {
   /// The radio driver, or nullptr when there is none.
   std::function<RadioDriver *()> radio;
   /// Whether radio work runs (an exchange, a hub action, another update): the update is refused then.
@@ -31,21 +31,21 @@ struct BridgeFirmwareUpdateHub {
 /// @brief The carried image, the two-press confirmation and the update itself.
 ///
 /// The image is the application a Kite release ships, checked at build time against the configured board. The
-/// controller shows whether the bridge runs it, and the button replaces the bridge's firmware with it after a second
-/// press within CONFIRM_WINDOW_MS. A press while radio work runs is ignored.
-class BridgeFirmwareUpdateController {
+/// controller shows whether the co-processor runs it, and the button replaces the co-processor's firmware with it after
+/// a second press within CONFIRM_WINDOW_MS. A press while radio work runs is ignored.
+class CoprocessorFirmwareUpdateController {
  public:
   /// Time the second press may follow the first.
   static constexpr uint32_t CONFIRM_WINDOW_MS = 15000;
 
-  /// What the bridge runs, compared with the carried image.
+  /// What the co-processor runs, compared with the carried image.
   enum class Verdict : uint8_t {
     UNKNOWN,         ///< No radio, or one that cannot be asked.
-    NOT_UPDATABLE,   ///< The bridge has no update loader on this link.
-    UP_TO_DATE,      ///< The bridge runs the carried version.
-    DIFFERS,         ///< The bridge runs another version than the one carried.
-    NO_FIRMWARE,     ///< The bridge sits in its loader with no valid firmware.
-    VERSION_REFUSED  ///< The bridge's firmware speaks a protocol this hub refuses; an update may still work.
+    NOT_UPDATABLE,   ///< The co-processor has no update loader on this link.
+    UP_TO_DATE,      ///< The co-processor runs the carried version.
+    DIFFERS,         ///< The co-processor runs another version than the one carried.
+    NO_FIRMWARE,     ///< The co-processor sits in its loader with no valid firmware.
+    VERSION_REFUSED  ///< The co-processor's firmware speaks a protocol this hub refuses; an update may still work.
   };
 
   /// @param hub The injected hub calls.
@@ -53,14 +53,14 @@ class BridgeFirmwareUpdateController {
   /// @param image_size Its size.
   /// @param image_version The firmware version the image states, read at build time; nullptr or empty when unknown.
   ///        The controller never reads the image itself: only the driver knows its format.
-  BridgeFirmwareUpdateController(BridgeFirmwareUpdateHub hub, const uint8_t *image, size_t image_size,
-                                 const char *image_version)
+  CoprocessorFirmwareUpdateController(CoprocessorFirmwareUpdateHub hub, const uint8_t *image, size_t image_size,
+                                      const char *image_version)
       : hub_(std::move(hub)),
         image_(image),
         image_size_(image_size),
         image_version_(image_version != nullptr ? image_version : "") {}
 
-  /// The verdict for the bridge as it is now.
+  /// The verdict for the co-processor as it is now.
   [[nodiscard]] Verdict verdict() const;
   /// The version of the carried image, empty when it is unknown.
   [[nodiscard]] std::string carried_version() const { return this->image_version_; }
@@ -75,7 +75,7 @@ class BridgeFirmwareUpdateController {
   void run_update_();
   void expire_();
 
-  BridgeFirmwareUpdateHub hub_;
+  CoprocessorFirmwareUpdateHub hub_;
   const uint8_t *image_;
   size_t image_size_;
   const char *image_version_;

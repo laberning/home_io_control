@@ -757,7 +757,7 @@ TEST(HubKeyExtraction, EachPreExtractionReplyAdvancesTheHoldDeadline) {
 /// scripts esp_random() (test_rng, tests/include/esp_random.h -- built for exactly this purpose,
 /// per its own doxygen) with the exact bytes
 /// tests/corpus/captures/pairing/velux_kig300_pairing_key_extraction_success.yaml records for a
-/// real Velux KIG300 pairing session, so generate_key_extraction_throwaway_id_() and
+/// real VELUX KIG 300 pairing session, so generate_key_extraction_throwaway_id_() and
 /// crypto::generate_challenge() reproduce that session's real values, then feeds the session's
 /// literal captured 0x28/0x2C/0x31 hub frames through the real dispatch path and checks the
 /// transmitted 0x29/0x2D/0x3C are byte-identical to what this project's own firmware actually
@@ -811,7 +811,7 @@ TEST(HubKeyExtraction, LiteralKig300CaptureReplayThroughRealDispatchReproducesHi
       found = true;
       ASSERT_EQ(sent.data_len, expected_discover_resp.data_len);
       // Bytes [0, DISCOVERY_RESP_FLAGS_OFFSET) -- type/subtype/backbone/manufacturer -- are
-      // unaffected by the flags/timestamp bytes and must still reproduce this real KIG300
+      // unaffected by the flags/timestamp bytes and must still reproduce this real KIG 300
       // session's captured 0x29 exactly.
       EXPECT_EQ(memcmp(sent.data, expected_discover_resp.data, DISCOVERY_RESP_FLAGS_OFFSET), 0)
           << "0x29 payload up to the flags byte must reproduce this real KIG300 session's captured 0x29";
@@ -1205,9 +1205,9 @@ TEST(HubKeyExtraction, AutoOffTimeoutCallbackDisarms) {
 }
 
 // ========================================================================================
-// Node verification: 0x36 -> 0x37, hub-issued 0x3C -> 0x3D. Some hubs (Velux KLR200) run this
-// round after the key exchange to verify the backbone address they were handed; others (Velux
-// KIG300) never send it. Both must work through the real dispatch path in hub_receive.cpp, not just
+// Node verification: 0x36 -> 0x37, hub-issued 0x3C -> 0x3D. Some hubs (VELUX KLR 200) run this
+// round after the key exchange to verify the backbone address they were handed; others (VELUX
+// KIG 300) never send it. Both must work through the real dispatch path in hub_receive.cpp, not just
 // the pure pairing_responder.cpp guards.
 // ========================================================================================
 
@@ -1238,7 +1238,7 @@ TEST(HubKeyExtraction, ChallengeReqReachesResponderBeforeExchangeInternalDrop) {
          "-- if this is 0, the reorder in process_received_packet_() regressed";
 }
 
-/// The full KLR200 sequence this feature exists for: discovery through the node-verification
+/// The full KLR 200 sequence this feature exists for: discovery through the node-verification
 /// round, driven through the real dispatch path with the project's own builders (not raw capture
 /// bytes -- the capture's own node IDs/key/challenge don't match this harness's generated
 /// throwaway ID or scripted key, so the frames are built the way the other full-exchange tests in
@@ -1292,7 +1292,7 @@ TEST(HubKeyExtraction, FullExchangeThroughAddressVerificationDisarmsAfterChallen
 
   // The honest payload assertion (per corpus_crypto_test.cpp's doxygen): equal to
   // create_hmac() over our own 0x37's [cmd, data...] using the hub's challenge and the key this
-  // harness actually recovered -- not the KLR200 capture's literal bytes, which were produced
+  // harness actually recovered -- not the KLR 200 capture's literal bytes, which were produced
   // under a different node ID/key/challenge triple.
   IoFrame our_node_verify_resp{};
   ASSERT_TRUE(create_node_verify_resp_device_role(our_node_verify_resp, throwaway_id, FOREIGN_HUB_ID));
@@ -1404,7 +1404,7 @@ TEST(HubKeyExtraction, LiteralKlr200CaptureReplayThroughRealDispatchAnswersCorre
   EXPECT_TRUE(found_0x3d);
 }
 
-/// Regression guard for the KIG300 family (issue #45): a hub that completes the key exchange and
+/// Regression guard for the KIG 300 family (issue #45): a hub that completes the key exchange and
 /// sends nothing further must still disarm, just after the grace window instead of immediately.
 TEST(HubKeyExtraction, GraceWindowExpiresWithoutNodeVerifyRequest) {
   TestableHubComponent comp;

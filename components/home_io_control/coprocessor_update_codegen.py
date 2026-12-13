@@ -1,5 +1,5 @@
 ## @file
-## @brief The `bridge_firmware_update:` block: fetch or read the Kite image, check it, carry it, create the entities.
+## @brief The `coprocessor_firmware_update:` block: fetch or read the Kite image, check and carry it, add the entities.
 ## @ingroup hioc_codegen
 ##
 ## The block's presence is the build flag (as for the LR1121 update): the image of the configured board is fetched from
@@ -21,14 +21,14 @@ from . import firmware_fetch, kite_firmware
 from .generated_entities import create_generated_entity, declare_generated_entity
 from .hub_names import (
     CONF_BOARD,
-    CONF_BRIDGE_FIRMWARE_SENSOR_ID,
-    CONF_BRIDGE_FIRMWARE_UPDATE,
-    CONF_BRIDGE_FIRMWARE_UPDATE_BUTTON_ID,
+    CONF_COPROCESSOR_FIRMWARE_SENSOR_ID,
+    CONF_COPROCESSOR_FIRMWARE_UPDATE,
+    CONF_COPROCESSOR_FIRMWARE_UPDATE_BUTTON_ID,
     CONF_FILE,
     CONF_RADIO_TYPE,
     CONF_RELEASE,
-    IOHomeBridgeFirmwareTextSensor,
-    IOHomeBridgeFirmwareUpdateButton,
+    IOHomeCoprocessorFirmwareTextSensor,
+    IOHomeCoprocessorFirmwareUpdateButton,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -56,11 +56,11 @@ def validate_kite_release(value):
 def _validate_one_source(config):
     """Exactly one of `release:` and `file:`."""
     if (CONF_RELEASE in config) == (CONF_FILE in config):
-        raise cv.Invalid(f"{CONF_BRIDGE_FIRMWARE_UPDATE}: set exactly one of {CONF_RELEASE} and {CONF_FILE}")
+        raise cv.Invalid(f"{CONF_COPROCESSOR_FIRMWARE_UPDATE}: set exactly one of {CONF_RELEASE} and {CONF_FILE}")
     return config
 
 
-BRIDGE_FIRMWARE_UPDATE_SCHEMA = cv.All(
+COPROCESSOR_FIRMWARE_UPDATE_SCHEMA = cv.All(
     cv.Schema(
         {
             cv.Required(CONF_BOARD): validate_kite_board,
@@ -72,27 +72,27 @@ BRIDGE_FIRMWARE_UPDATE_SCHEMA = cv.All(
 )
 
 
-def validate_bridge_firmware_update(config):
-    """Reject a block on a hub whose radio is no Bridle bridge, and declare the entity IDs (see declare_generated_entity)."""
-    if CONF_BRIDGE_FIRMWARE_UPDATE not in config:
+def validate_coprocessor_firmware_update(config):
+    """Reject a block on a hub whose radio is no Bridle co-processor, and declare the entity IDs (declare_generated_entity)."""
+    if CONF_COPROCESSOR_FIRMWARE_UPDATE not in config:
         return config
     if config[CONF_RADIO_TYPE] != "bridle":
-        raise cv.Invalid(f"{CONF_BRIDGE_FIRMWARE_UPDATE} updates a Bridle bridge: it needs radio_type: bridle")
+        raise cv.Invalid(f"{CONF_COPROCESSOR_FIRMWARE_UPDATE} updates a Bridle co-processor: it needs radio_type: bridle")
     parent_id = config[CONF_ID]
     base = parent_id.id if parent_id.id else "home_io_control"
     declare_generated_entity(
         config,
-        CONF_BRIDGE_FIRMWARE_UPDATE_BUTTON_ID,
-        f"{base}_bridge_firmware_update_button",
-        IOHomeBridgeFirmwareUpdateButton,
+        CONF_COPROCESSOR_FIRMWARE_UPDATE_BUTTON_ID,
+        f"{base}_coprocessor_firmware_update_button",
+        IOHomeCoprocessorFirmwareUpdateButton,
     )
     declare_generated_entity(
-        config, CONF_BRIDGE_FIRMWARE_SENSOR_ID, f"{base}_bridge_firmware_sensor", IOHomeBridgeFirmwareTextSensor
+        config, CONF_COPROCESSOR_FIRMWARE_SENSOR_ID, f"{base}_coprocessor_firmware_sensor", IOHomeCoprocessorFirmwareTextSensor
     )
     return config
 
 
-def load_bridge_image(block, cache_dir):
+def load_coprocessor_image(block, cache_dir):
     """The verified KiteImage the block names: a release (fetched, cached) or a local file."""
     environment = block[CONF_BOARD]
     if CONF_FILE in block:
@@ -104,36 +104,36 @@ def load_bridge_image(block, cache_dir):
     return kite_firmware.check_protocol(kite_firmware.fetch_release_image(block[CONF_RELEASE], environment, fetch))
 
 
-async def create_bridge_firmware_update(config, var):
+async def create_coprocessor_firmware_update(config, var):
     """Load the image, write its header, set the build flag and create the button and the text sensor."""
-    block = config[CONF_BRIDGE_FIRMWARE_UPDATE]
+    block = config[CONF_COPROCESSOR_FIRMWARE_UPDATE]
     try:
-        image = load_bridge_image(block, CORE.data_dir / "bridge_firmware_cache")
+        image = load_coprocessor_image(block, CORE.data_dir / "coprocessor_firmware_cache")
     except (kite_firmware.KiteFirmwareError, OSError) as err:
-        raise cv.Invalid(f"{CONF_BRIDGE_FIRMWARE_UPDATE}: {err}") from err
+        raise cv.Invalid(f"{CONF_COPROCESSOR_FIRMWARE_UPDATE}: {err}") from err
     _LOGGER.info(
-        "bridge firmware update: carrying Kite %s for %s (sha256 %s)",
+        "co-processor firmware update: carrying Kite %s for %s (sha256 %s)",
         image.version,
         block[CONF_BOARD],
         hashlib.sha256(image.data).hexdigest()[:12],
     )
-    write_file_if_changed(CORE.relative_src_path("bridge_firmware_image.h"), kite_firmware.render_header(image))
-    cg.add_define("IOHOME_BRIDGE_FIRMWARE_UPDATE")
+    write_file_if_changed(CORE.relative_src_path("coprocessor_firmware_image.h"), kite_firmware.render_header(image))
+    cg.add_define("IOHOME_COPROCESSOR_FIRMWARE_UPDATE")
     await create_generated_entity(
         config,
-        CONF_BRIDGE_FIRMWARE_UPDATE_BUTTON_ID,
+        CONF_COPROCESSOR_FIRMWARE_UPDATE_BUTTON_ID,
         var,
-        schema=button_component.button_schema(IOHomeBridgeFirmwareUpdateButton, entity_category=ENTITY_CATEGORY_CONFIG),
+        schema=button_component.button_schema(IOHomeCoprocessorFirmwareUpdateButton, entity_category=ENTITY_CATEGORY_CONFIG),
         new_entity=button_component.new_button,
-        values={CONF_NAME: "Update Bridge Firmware"},
+        values={CONF_NAME: "Update Co-processor Firmware"},
     )
     await create_generated_entity(
         config,
-        CONF_BRIDGE_FIRMWARE_SENSOR_ID,
+        CONF_COPROCESSOR_FIRMWARE_SENSOR_ID,
         var,
         schema=text_sensor_component.text_sensor_schema(
-            IOHomeBridgeFirmwareTextSensor, entity_category=ENTITY_CATEGORY_DIAGNOSTIC
+            IOHomeCoprocessorFirmwareTextSensor, entity_category=ENTITY_CATEGORY_DIAGNOSTIC
         ),
         new_entity=text_sensor_component.new_text_sensor,
-        values={CONF_NAME: "Bridge Firmware"},
+        values={CONF_NAME: "Co-processor Firmware"},
     )

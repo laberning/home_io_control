@@ -48,7 +48,7 @@ enum class DeviceNameValidationError : uint8_t {
   UNSUPPORTED_CHAR = 0x04,  ///< Name contains characters outside Latin-1.
 };
 
-/// @brief Decode a device-name payload from IO-homecontrol's Latin-1 wire format into UTF-8.
+/// @brief Decode a device-name payload from IO-Homecontrol's Latin-1 wire format into UTF-8.
 /// Some devices prepend an extra byte before the first character and many pad the payload with
 /// trailing 0x00 or 0x20 bytes. This helper normalizes those quirks and truncates the result to
 /// fit DEVICE_NAME_BUFFER_SIZE - 1 bytes when copied into IoDevice::name.
@@ -394,7 +394,7 @@ enum class OneWayMacStatus : uint8_t {
 /// @brief Recovered controller identity from a decoded CMD_ONEWAY_ADD_CONTROLLER (0x30) frame.
 ///
 /// Fixed-size, no heap, no `std::string`, no vectors. Deliberately carries no logging or
-/// `to_string()` helper: `system_key` is a real 1W installation's network key, and the surest
+/// `to_string()` helper: `system_key` is a real 1W installation's system key, and the surest
 /// way to leak a key is to make it convenient to print. Route `system_key` through the single
 /// intentional user-facing "adopted key" emission (a later step) and nowhere else — see
 /// `crypto::crypt_1w_key()`'s `@warning` in proto_crypto.h.

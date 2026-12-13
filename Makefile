@@ -183,9 +183,9 @@ fuzz-soft-phy: tools
 # or held-log switch or include a header that does (CLANG_TIDY_ONLY_FILES_WITH); the first build has the
 # switch off, so without it the code under IOHOME_FRAME_LOG is never analyzed.
 CLANG_TIDY_FRAME_LOG_CONFIG := config/tests/test-esp32-sx1262-fem.yaml
-# The third pass analyzes the bridge sources (IOHOME_BRIDLE) and the bridge firmware update
-# (IOHOME_BRIDGE_FIRMWARE_UPDATE) in a bridge build that carries an image and has the frame log on, so the trace's
-# frame-log code and the update's controller and entities are analyzed with them.
+# The third pass analyzes the co-processor sources (IOHOME_BRIDLE) and the co-processor firmware update
+# (IOHOME_COPROCESSOR_FIRMWARE_UPDATE) in a co-processor build that carries an image and has the frame log on, so the
+# trace's frame-log code and the update's controller and entities are analyzed with them.
 CLANG_TIDY_BRIDLE_CONFIG := config/tests/test-esp32-bridle-update.yaml
 # CI runs the default pass in two shards and the two switch passes in a job of their own (the `tidy` matrix in
 # ci.yml): every pass needs a firmware build for its compile database, so each job builds only what it analyzes.
@@ -202,7 +202,7 @@ clang-tidy-switches:
 	@echo "Running clang-tidy on a frame-log build..."
 	@CLANG_TIDY_ONLY_FILES_WITH='IOHOME_FRAME_LOG|IOHOME_HELD_LOG' scripts/run-clang-tidy.sh $(CLANG_TIDY_FRAME_LOG_CONFIG)
 	@echo "Running clang-tidy on the Bridle sources in a frame-log build..."
-	@CLANG_TIDY_ONLY_FILES_WITH='IOHOME_BRIDLE|IOHOME_BRIDGE_FIRMWARE_UPDATE' scripts/run-clang-tidy.sh $(CLANG_TIDY_BRIDLE_CONFIG)
+	@CLANG_TIDY_ONLY_FILES_WITH='IOHOME_BRIDLE|IOHOME_COPROCESSOR_FIRMWARE_UPDATE' scripts/run-clang-tidy.sh $(CLANG_TIDY_BRIDLE_CONFIG)
 
 # Cross-language check: tuning parameter names must match between tuning.py and the C++ registry
 tuning-sync:
@@ -219,7 +219,7 @@ key-material-scan:
 	@python3 scripts/check-key-material.py
 	@python3 scripts/check_key_material_test.py
 
-# Cross-language check: this component's hand-built paste-ready YAML emitters
+# Cross-language check: this component's hand-built ready-to-paste YAML emitters
 # (build_oneway_adoption_report(), build_key_extraction_report(), build_device_yaml_snippet()) must
 # emit keys that exist in their real ESPHome schemas -- see scripts/check-yaml-emitters.py.
 yaml-emitter-sync:
@@ -294,7 +294,8 @@ slow-run-check:
 	@echo "Checking the slow-run lock..."
 	@python3 scripts/slow_run_test.py
 
-# The host test binary's link stamp: what make rebuilds when a test file is added or deleted. See scripts/makefile_link_stamp_test.py.
+# The host test binary's link stamp: what make rebuilds when a test file is added or deleted. See
+# scripts/makefile_link_stamp_test.py.
 makefile-link-check:
 	@echo "Checking that the host test binary follows its object list..."
 	@python3 scripts/makefile_link_stamp_test.py
@@ -432,7 +433,7 @@ NOAPI_TEST_SRCS := $(sort $(wildcard tests/noapi/*_test.cpp))
 
 # The full-stack suite (tests/fullstack/) needs a simulator and is built and run by `make fullstack` on its own,
 # never into the unit-test binary.
-FULLSTACK_SRCS := $(sort $(wildcard tests/fullstack/*.cpp)) tests/support/io_blind_emulator.cpp tests/support/sim_bridge.cpp
+FULLSTACK_SRCS := $(sort $(wildcard tests/fullstack/*.cpp)) tests/support/io_blind_emulator.cpp tests/support/sim_coprocessor.cpp
 
 # Include paths (build/corpus holds the generated golden-frame corpus header — see corpus-gen below).
 # -Itests comes last: test files name shared harness headers relative to tests/ ("stubs/…",
@@ -457,9 +458,9 @@ INCLUDES := -Icomponents/home_io_control \
 # IOHOME_LR1121_BOOTLOADER_UPDATE is the same story one level down: normally only set when a
 # `bootloader:` sub-block is configured, but the 0x81xx primitives and the three-stage
 # orchestration it gates need to be always-on for their host tests to have anything to link.
-# IOHOME_BRIDLE compiles the Bridle radio sources (a firmware configuration with `radio_type: bridle` sets it). The Bridle
-# driver writes its trace through the held log, so IOHOME_HELD_LOG comes with it (log_frame.h), and the hold takes
-# HOST_HELD_LOG_LINES, the lines of a bridge build: 36 without the frame log (bridle_held_log_lines() in
+# IOHOME_BRIDLE compiles the Bridle radio sources (a firmware configuration with `radio_type: bridle` sets it). The
+# Bridle driver writes its trace through the held log, so IOHOME_HELD_LOG comes with it (log_frame.h), and the hold
+# takes HOST_HELD_LOG_LINES, the lines of a co-processor build: 36 without the frame log (bridle_held_log_lines() in
 # hub_validators.py; radio_bridle_trace.cpp fails to compile on another number). The frame log stays off, as in an SPI
 # build; the framelog variant (unit-test-framelog) runs the tests that need it.
 # USE_WIFI is what ESPHome defines in a build with the wifi component: the hub reads its Wi-Fi channel behind it
@@ -473,7 +474,7 @@ UNIT_TEST_DEFINES := $(API_DEFINES) \
 			 -DIOHOME_LR1121_FIRMWARE_UPDATE \
 			 -DIOHOME_LR1121_BOOTLOADER_UPDATE \
 			 -DIOHOME_BRIDLE \
-			 -DIOHOME_BRIDGE_FIRMWARE_UPDATE \
+			 -DIOHOME_COPROCESSOR_FIRMWARE_UPDATE \
 			 -DIOHOME_HELD_LOG \
 			 -DIOHOME_HELD_LOG_LINES=$(HOST_HELD_LOG_LINES) \
 			 -DUSE_WIFI
@@ -624,9 +625,9 @@ bridle-trace-check: unit-test tools
 	  $(BRIDLE_TOOLS_BIN)/bridle-session check "$$f" || { echo "^ $$f"; exit 1; }; n=$$((n+1)); \
 	done; echo "bridle-trace-check: OK ($$n traces)"
 
-# Symbol-level layering check on the objects of the default host build: no proto_* or radio_* object uses a symbol that a
-# device_* object defines out of line (ADR 0158) -- see scripts/check-wire-symbols.py for what it cannot see. Needs the
-# built objects, so it ends unit-test instead of running in lint; its own tests run in include-graph.
+# Symbol-level layering check on the objects of the default host build: no proto_* or radio_* object uses a symbol that
+# a device_* object defines out of line (ADR 0158) -- see scripts/check-wire-symbols.py for what it cannot see. Needs
+# the built objects, so it ends unit-test instead of running in lint; its own tests run in include-graph.
 wire-symbol-check:
 	@python3 scripts/check-wire-symbols.py $(HOST_OBJ_DIR)/components/home_io_control
 
@@ -646,7 +647,8 @@ unit-test: corpus-gen bridle-gen
 # tree (build/host/asan/) so the two variants never poison each other. Uninstrumented system
 # libgtest is fine to link against — ASan intercepts allocation globally.
 # The component is built with -O1, so GCC's flow-based warnings (with -Werror) see the shipped code; the tests are not
-# optimized, which takes a third to a half less time to compile and runs as fast. -g1 keeps file and line in the reports.
+# optimized, which takes a third to a half less time to compile and runs as fast. -g1 keeps file and line in the
+# reports.
 ASAN_HOST_FLAGS := -fsanitize=address,undefined -fno-sanitize-recover=all -g1 -fno-omit-frame-pointer
 ASAN_COMPONENT_FLAGS := -O1
 
@@ -655,9 +657,9 @@ unit-test-asan: corpus-gen bridle-gen
 	@$(SLOW_RUN) $(MAKE) --no-print-directory -j$(shell nproc) \
 		HOST_VARIANT=asan HOST_EXTRA_FLAGS="$(ASAN_HOST_FLAGS)" HOST_COMPONENT_FLAGS="$(ASAN_COMPONENT_FLAGS)" host-run
 
-# Frame-log variant: a bridge build with `-DIOHOME_FRAME_LOG`, whose hold also takes the frame log's own lines (48).
-# Built into its own object tree (build/host/framelog/) from the component and the tests that name the switch, so the
-# code that only exists with the frame log on runs under the same sanitizer flags as unit-test-asan. A test joins by
+# Frame-log variant: a co-processor build with `-DIOHOME_FRAME_LOG`, whose hold also takes the frame log's own lines
+# (48). Built into its own object tree (build/host/framelog/) from the component and the tests that name the switch, so
+# the code that only exists with the frame log on runs under the same sanitizer flags as unit-test-asan. A test joins by
 # naming IOHOME_FRAME_LOG (an `#ifdef` block with its expectations); there is no list to keep. A file that joins runs
 # whole in this binary. The default variant keeps the frame log off, as an SPI build has it.
 FRAME_LOG_TEST_SRCS := $(shell grep -l IOHOME_FRAME_LOG $(TEST_SRCS))
@@ -687,7 +689,7 @@ host-component-objs:
 
 # === Full-stack tests ===========================================================
 # The hub's exchange engine over the real Bridle driver over a simulated co-processor, with an emulated
-# 2.4 GHz blind on the simulated air (tests/fullstack/, tests/support/sim_bridge.h). The simulator is any
+# 2.4 GHz blind on the simulated air (tests/fullstack/, tests/support/sim_coprocessor.h). The simulator is any
 # program that speaks the simulator control channel of the Bridle specification (section 11.1) and has an
 # 802.15.4 radio: BRIDLE_SIM names its binary. The suite has its own object tree (build/host/fullstack/), so
 # the simulator-dependent sources never reach the unit-test binary. fullstack-build only compiles the suite

@@ -7,7 +7,7 @@ outside Europe, and firmware updates of the radio chips.
 <!-- doxygen-subpages -->
 - [Controlling 2.4 GHz devices](2-4-ghz.md)
 - [LR1121 firmware update](lr1121-firmware.md)
-- [Updating the co-processor firmware](bridge-firmware-update.md)
+- [Updating the co-processor firmware](coprocessor-firmware-update.md)
 <!-- /doxygen-subpages -->
 
 - **Controlling 2.4 GHz devices** takes you from two boards to a moving blind, and links to the

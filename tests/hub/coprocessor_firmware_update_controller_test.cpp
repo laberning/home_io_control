@@ -1,6 +1,6 @@
 /// @file
-/// @brief BridgeFirmwareUpdateController: the verdict and its text, the two-press confirmation, the refusal while radio
-///        work runs, and how an update's end is reported.
+/// @brief CoprocessorFirmwareUpdateController: the verdict and its text, the two-press confirmation, the refusal while
+///        radio work runs, and how an update's end is reported.
 
 #include <cstdio>
 #include <string>
@@ -8,7 +8,7 @@
 
 #include <gtest/gtest.h>
 
-#include "bridge_firmware_update_controller.h"
+#include "coprocessor_firmware_update_controller.h"
 #include "stubs/radio_test_common.h"
 
 using namespace esphome::home_io_control;
@@ -40,7 +40,7 @@ struct Rig {
   int busy_depth_during_update{-1};
   int busy_depth{0};
   std::vector<std::pair<bool, std::string>> reports;
-  BridgeFirmwareUpdateController controller;
+  CoprocessorFirmwareUpdateController controller;
 
   Rig() : controller(make_hub(), image.data(), image.size(), "2.0.0") {
     radio.on_update = [this] { busy_depth_during_update = busy_depth; };
@@ -49,8 +49,8 @@ struct Rig {
     radio.result.status = FirmwareUpdateStatus::DONE;
   }
   void set_version(const char *v) { std::snprintf(radio.info.version, sizeof(radio.info.version), "%s", v); }
-  BridgeFirmwareUpdateHub make_hub() {
-    BridgeFirmwareUpdateHub hub;
+  CoprocessorFirmwareUpdateHub make_hub() {
+    CoprocessorFirmwareUpdateHub hub;
     hub.radio = [this] { return &radio; };
     hub.radio_work_running = [this] { return work_running; };
     hub.with_busy = [this](const std::function<void()> &work) {
@@ -69,35 +69,35 @@ struct Rig {
 
 }  // namespace
 
-TEST(BridgeFirmwareUpdateController, ShowsWhetherTheBridgeRunsTheCarriedVersion) {
+TEST(CoprocessorFirmwareUpdateController, ShowsWhetherTheCoprocessorRunsTheCarriedVersion) {
   Rig rig;
-  EXPECT_EQ(rig.controller.verdict(), BridgeFirmwareUpdateController::Verdict::DIFFERS);
+  EXPECT_EQ(rig.controller.verdict(), CoprocessorFirmwareUpdateController::Verdict::DIFFERS);
   EXPECT_NE(rig.controller.status_text().find("1.0.0 (update to 2.0.0 available)"), std::string::npos);
   rig.set_version("2.0.0");
-  EXPECT_EQ(rig.controller.verdict(), BridgeFirmwareUpdateController::Verdict::UP_TO_DATE);
+  EXPECT_EQ(rig.controller.verdict(), CoprocessorFirmwareUpdateController::Verdict::UP_TO_DATE);
 }
 
-TEST(BridgeFirmwareUpdateController, NamesABridgeWithoutFirmwareAndOneWhoseVersionIsRefused) {
+TEST(CoprocessorFirmwareUpdateController, NamesACoprocessorWithoutFirmwareAndOneWhoseVersionIsRefused) {
   Rig rig;
   rig.radio.info.in_loader = true;
   rig.radio.info.firmware_valid = false;
-  EXPECT_EQ(rig.controller.verdict(), BridgeFirmwareUpdateController::Verdict::NO_FIRMWARE);
+  EXPECT_EQ(rig.controller.verdict(), CoprocessorFirmwareUpdateController::Verdict::NO_FIRMWARE);
   rig.radio.info = {};
   rig.radio.info.updatable = true;
   rig.radio.info.version_refused = true;
-  EXPECT_EQ(rig.controller.verdict(), BridgeFirmwareUpdateController::Verdict::VERSION_REFUSED);
+  EXPECT_EQ(rig.controller.verdict(), CoprocessorFirmwareUpdateController::Verdict::VERSION_REFUSED);
 }
 
-TEST(BridgeFirmwareUpdateController, ABridgeWithoutALoaderIsNotUpdatedAndSaysWhy) {
+TEST(CoprocessorFirmwareUpdateController, ACoprocessorWithoutALoaderIsNotUpdatedAndSaysWhy) {
   Rig rig;
   rig.radio.info.updatable = false;
-  EXPECT_EQ(rig.controller.verdict(), BridgeFirmwareUpdateController::Verdict::NOT_UPDATABLE);
+  EXPECT_EQ(rig.controller.verdict(), CoprocessorFirmwareUpdateController::Verdict::NOT_UPDATABLE);
   EXPECT_NE(rig.controller.status_text().find("USB"), std::string::npos);
   rig.controller.press();
   EXPECT_FALSE(rig.controller.armed());
 }
 
-TEST(BridgeFirmwareUpdateController, TheFirstPressOnlyArmsAndTheSecondUpdates) {
+TEST(CoprocessorFirmwareUpdateController, TheFirstPressOnlyArmsAndTheSecondUpdates) {
   Rig rig;
   rig.controller.press();
   EXPECT_TRUE(rig.controller.armed());
@@ -109,7 +109,7 @@ TEST(BridgeFirmwareUpdateController, TheFirstPressOnlyArmsAndTheSecondUpdates) {
   EXPECT_TRUE(rig.reports[0].first);
 }
 
-TEST(BridgeFirmwareUpdateController, TheWindowExpiresWithoutASecondPress) {
+TEST(CoprocessorFirmwareUpdateController, TheWindowExpiresWithoutASecondPress) {
   Rig rig;
   rig.controller.press();
   rig.expire();
@@ -118,7 +118,7 @@ TEST(BridgeFirmwareUpdateController, TheWindowExpiresWithoutASecondPress) {
   EXPECT_EQ(rig.radio.updates, 0);
 }
 
-TEST(BridgeFirmwareUpdateController, AStaleTimeoutDoesNotCloseANewWindow) {
+TEST(CoprocessorFirmwareUpdateController, AStaleTimeoutDoesNotCloseANewWindow) {
   Rig rig;
   rig.controller.press();
   auto stale = rig.expire;
@@ -128,7 +128,7 @@ TEST(BridgeFirmwareUpdateController, AStaleTimeoutDoesNotCloseANewWindow) {
   EXPECT_TRUE(rig.controller.armed());
 }
 
-TEST(BridgeFirmwareUpdateController, APressWhileRadioWorkRunsIsIgnored) {
+TEST(CoprocessorFirmwareUpdateController, APressWhileRadioWorkRunsIsIgnored) {
   Rig rig;
   rig.work_running = true;
   rig.controller.press();
@@ -136,7 +136,7 @@ TEST(BridgeFirmwareUpdateController, APressWhileRadioWorkRunsIsIgnored) {
   EXPECT_EQ(rig.radio.updates, 0);
 }
 
-TEST(BridgeFirmwareUpdateController, TheUpdateRunsUnderTheBusyStateAndAFailureIsReported) {
+TEST(CoprocessorFirmwareUpdateController, TheUpdateRunsUnderTheBusyStateAndAFailureIsReported) {
   Rig rig;
   rig.radio.result.status = FirmwareUpdateStatus::VERIFY_FAILED;
   rig.controller.press();
@@ -148,13 +148,13 @@ TEST(BridgeFirmwareUpdateController, TheUpdateRunsUnderTheBusyStateAndAFailureIs
   EXPECT_EQ(rig.busy_depth, 0);
 }
 
-TEST(BridgeFirmwareUpdateController, WithoutACarriedImageNothingIsArmed) {
+TEST(CoprocessorFirmwareUpdateController, WithoutACarriedImageNothingIsArmed) {
   UpdatableRadio radio;
   radio.info.updatable = true;
-  BridgeFirmwareUpdateHub hub;
+  CoprocessorFirmwareUpdateHub hub;
   hub.radio = [&] { return &radio; };
   hub.arm_timeout = [](uint32_t, std::function<void()>) {};
-  BridgeFirmwareUpdateController controller(hub, nullptr, 0, nullptr);
+  CoprocessorFirmwareUpdateController controller(hub, nullptr, 0, nullptr);
   controller.press();
   EXPECT_FALSE(controller.armed());
 }

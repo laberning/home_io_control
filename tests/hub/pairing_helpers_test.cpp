@@ -529,7 +529,7 @@ TEST(PairingHelpers, BuildDeviceYamlSnippet_LowPowerEmitsLowPowerLine) {
   const std::string snippet =
       build_device_yaml_snippet(DeviceType::LIGHT, 0, "415CE4", /*metadata_complete=*/true, /*low_power=*/true);
   EXPECT_NE(snippet.find("\n    low_power: true\n"), std::string::npos)
-      << "a device that reported POWER_SAVE_LOW_POWER must get a paste-ready low_power line";
+      << "a device that reported POWER_SAVE_LOW_POWER must get a ready-to-paste low_power line";
 }
 
 TEST(PairingHelpers, BuildDeviceYamlSnippet_NotLowPowerOmitsLowPowerLine) {

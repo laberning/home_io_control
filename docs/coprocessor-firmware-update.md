@@ -1,5 +1,5 @@
 # Updating the co-processor firmware
-<!-- doxygen-label: bridge_firmware_update -->
+<!-- doxygen-label: coprocessor_firmware_update -->
 
 A hub with `radio_type: bridle` talks to a radio co-processor. This page shows how to replace the co-processor's
 firmware (Kite) from the hub, over the UART wires, without a USB cable. Do not unplug the co-processor or the hub while an
@@ -11,7 +11,7 @@ update runs. If one is cut off, start the update again: the co-processor keeps i
   ship it in their `.uf2` file. A co-processor with older firmware, or with no loader, needs **one** install over USB first
   (double-tap its reset button and drag the release's `.uf2` onto the drive that appears). After that, updates need no
   cable.
-- The `bridge_firmware_update:` block in the hub's configuration. It names the board and the Kite release that the hub
+- The `coprocessor_firmware_update:` block in the hub's configuration. It names the board and the Kite release that the hub
   carries, so the hub itself holds the firmware it can install.
 
 ## Carrying a firmware in the hub
@@ -20,7 +20,7 @@ update runs. If one is cut off, start the update again: the co-processor keeps i
 home_io_control:
   radio_type: bridle
   # ...
-  bridge_firmware_update:
+  coprocessor_firmware_update:
     board: xiao_nrf52840
     release: v0.11.0
 ```
@@ -32,7 +32,7 @@ build with a message that names the cause. To carry a build of your own,
 set `file:` to a Kite `.image` file instead of `release:`:
 
 ```yaml
-  bridge_firmware_update:
+  coprocessor_firmware_update:
     board: xiao_nrf52840
     file: kite-custom.image
 ```
@@ -41,7 +41,7 @@ Set exactly one of `release:` and `file:`. See the [configuration reference](con
 
 ## Updating
 
-The block adds a text sensor, **Bridge Firmware**, and a button, **Update Bridge Firmware**.
+The block adds a text sensor, **Co-processor Firmware**, and a button, **Update Co-processor Firmware**.
 
 1. Read the sensor. It shows the version the co-processor runs and whether the carried image differs, for example
    `0.3.1 (update to 0.4.0 available)`.
@@ -50,7 +50,7 @@ The block adds a text sensor, **Bridge Firmware**, and a button, **Update Bridge
    starts the new firmware. The radio is down for the length of the transfer, about half a minute.
 
 The hub reports the result like every hub result: in the log, and through
-[`on_action_result:`](configuration/actions.md#reacting-to-a-result) with the action name `update_bridge_firmware`.
+[`on_action_result:`](configuration/actions.md#reacting-to-a-result) with the action name `update_coprocessor_firmware`.
 A press is ignored while the hub is busy with the radio.
 
 ## When the radio is out

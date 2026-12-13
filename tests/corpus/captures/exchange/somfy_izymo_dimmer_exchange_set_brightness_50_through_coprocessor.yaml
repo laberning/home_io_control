@@ -1,4 +1,4 @@
-id: somfy_izymo_dimmer_exchange_set_brightness_50_through_bridge
+id: somfy_izymo_dimmer_exchange_set_brightness_50_through_coprocessor
 description: >
   Izymo dimmer set to 50 % brightness in the 6-byte main-parameter EXECUTE form (main parameter 0x6400), sent by a hub whose 868 MHz radio is a Bridle co-processor: the
   challenge, the answer to it (HMAC re-keyed to the corpus key at ingest) and the execution answer, all on the first try.

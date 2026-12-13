@@ -1,9 +1,9 @@
 /// @file
-/// @brief The 868 MHz io-homecontrol PHY profile on a `gfsk_raw` radio: io frames UART-coded by the host.
+/// @brief The 868 MHz IO-Homecontrol PHY profile on a `gfsk_raw` radio: io frames UART-coded by the host.
 /// @ingroup hioc_radio
 ///
 /// A Bridle `gfsk_raw` radio has no framing: it sends a preamble, a sync word and the bytes it is given,
-/// and receives exactly `rx_capture_bytes` bytes behind the sync word. 868 MHz io-homecontrol is that waveform
+/// and receives exactly `rx_capture_bytes` bytes behind the sync word. 868 MHz IO-Homecontrol is that waveform
 /// with the host's own coding on top: every byte of the frame and of its CRC in a 10-bit UART cell,
 /// behind the sync word `57 FD 99`. This is the same coding the software PHY (`radio_soft_phy.h`)
 /// applies for the SX1262 and LR1121 drivers, so a frame from this profile is on air what theirs is.
@@ -28,7 +28,7 @@ namespace esphome::home_io_control::bridle {
 
 // === Modem (spec §5 example, vector `set_params_io868`) ===
 
-/// Line rate of 868 MHz io-homecontrol, in bit/s: the one every 868 MHz driver programs.
+/// Line rate of 868 MHz IO-Homecontrol, in bit/s: the one every 868 MHz driver programs.
 static constexpr uint32_t IO868_BITRATE_BPS = IO868_LINE_RATE_BPS;
 /// Frequency deviation, in Hz.
 static constexpr uint32_t IO868_FDEV_HZ = 19200;
@@ -46,8 +46,7 @@ static constexpr uint8_t IO868_PREAMBLE_DETECT_BITS = 16;
 
 /// Longest channel check before a request, in ms: the hub's own readings with their gaps
 /// (`RadioDriver::channel_check_ms()`). Bench maximum 11.32 ms over 207 attempts to a silent mains target (median
-/// 9.14 ms), rounded up; measured on a bridge with a Wio-SX1262 co-processor from its board's USB log, with no API log
-/// stream.
+/// 9.14 ms), rounded up; measured on a Wio-SX1262 co-processor from its board's USB log, with no API log stream.
 static constexpr uint32_t IO868_CHANNEL_CHECK_MS = 12;
 /// Longest setup around a transmit beyond its air time, in ms (`RadioDriver::tx_setup_ms()`): hop, bus traffic and
 /// the radio's own last reading inside `send_packet()`. Bench maximum 4.36 ms (median 2.73 ms) over the same
@@ -76,7 +75,7 @@ static constexpr uint16_t IO868_MIN_PREAMBLE_CAPACITY_BYTES = 4096;
 /// Dwell of the idle scan, per channel, in µs: the hub's own hop time.
 static constexpr uint16_t IO868_SCAN_DWELL_US = HOP_TIME_US;
 
-/// @brief 868 MHz io-homecontrol over a `gfsk_raw` radio.
+/// @brief 868 MHz IO-Homecontrol over a `gfsk_raw` radio.
 class Io868GfskPhy : public BridlePhy {
  public:
   [[nodiscard]] PhyProfile profile() const override { return PhyProfile::GFSK_RAW; }

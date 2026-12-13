@@ -309,7 +309,7 @@ void RadioSX1262::set_rx_packet_params() {
   // The variable-size packet engine recovers a stable 15-byte boundary, but that boundary is
   // too short for a full software UART decode and buffer reads past it are not trustworthy.
   // Probe again with a fixed raw packet size that matches typical UART-packed 23-25 byte
-  // IO-homecontrol frames (SOFT_PHY_RX_PROBE_PACKET_LEN, shared with LR1121 — see its doc
+  // IO-Homecontrol frames (SOFT_PHY_RX_PROBE_PACKET_LEN, shared with LR1121 — see its doc
   // comment in radio_soft_phy_driver_base.h).
   this->set_packet_params_(8, SOFT_PHY_RX_PROBE_PACKET_LEN, SX1262_GFSK_PACKET_TYPE_KNOWN_LENGTH, SX1262_GFSK_CRC_OFF);
 }

@@ -4,7 +4,7 @@ substitutions:
   device_friendly_name: Home IO Control ESP32-C3 SuperMini (Bridle 868 phantom bench)
 
 ## Home IO Control full hub config for an ESP32-C3 SuperMini driving a radio
-## co-processor over a UART (`radio_type: bridle`, 868 MHz io-homecontrol band, `gfsk_raw`).
+## co-processor over a UART (`radio_type: bridle`, 868 MHz IO-Homecontrol band, `gfsk_raw`).
 ## The UART and reset pins are those of config/boards/esp32c3-supermini-868.yaml, the wiring of esp32c3-supermini.yaml.
 
 esphome:

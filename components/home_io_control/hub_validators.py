@@ -5,12 +5,13 @@
 ## Radio type, PA pin, TCXO voltage and FEM profile tables (``validate_radio_transport`` checks
 ## that an SPI radio has its chip-select pin and a Bridle co-processor its UART, ``validate_tx_power`` the
 ## per-radio power range, ``validate_fem`` a profile's required pins and TX-power ceiling; the UART speed and
-## the 2.4 GHz one-way refusal of a Bridle bridge are final-validation checks), the device-type and manufacturer
+## the 2.4 GHz one-way refusal of a Bridle co-processor are final-validation checks), the device-type and manufacturer
 ## tables, and the validators for node IDs, system keys, device IDs, linked remotes and
 ## status-poll intervals that the hub schema and the platform modules share.
 ##
 ## DEVICE_TYPE_OPTIONS, DEVICE_MODEL_OPTIONS, DEVICE_FEATURES (with FEATURES, EXPERIMENTAL_KINDS, LIGHT_KINDS and
-## NAMED_POSITION_FEATURES), DEVICE_READINGS (with READING_FEATURE_HINTS and READING_REMOVE_HINTS), MANUFACTURER_OPTIONS, PA_PIN_OPTIONS, TCXO_VOLTAGE_OPTIONS and
+## NAMED_POSITION_FEATURES), DEVICE_READINGS (with READING_FEATURE_HINTS and READING_REMOVE_HINTS),
+## MANUFACTURER_OPTIONS, PA_PIN_OPTIONS, TCXO_VOLTAGE_OPTIONS and
 ## FEM_TX_POWER_MAX_QUIET, MANAGEMENT_ACTIONS and HUB_EVENTS mirror C++ tables; the ``tests/sync/`` host tests and
 ## ``make yaml-emitter-sync`` read them from this file by name.
 
@@ -104,14 +105,14 @@ BRIDLE_802154_MIN_BAUD_RATE = 460800
 # Receive buffer that holds a burst of frames between two loop() passes at 1 Mbaud (100 bytes/ms).
 BRIDLE_MIN_RX_BUFFER = 1024
 
-# Held-log lines a bridge build keeps per exchange (mirrors TRACE_HELD_LINES in radio_bridle_trace.h and
+# Held-log lines a co-processor build keeps per exchange (mirrors TRACE_HELD_LINES in radio_bridle_trace.h and
 # FRAME_LOG_OWN_HELD_LINES in log_frame.h; radio_bridle_trace.cpp checks the sum exactly at compile time). The
 # trace's lines come on top of the frame log's own, which only a build with `-DIOHOME_FRAME_LOG` has.
 BRIDLE_TRACE_HELD_LINES = 36
 FRAME_LOG_OWN_HELD_LINES = 12
 FRAME_LOG_BUILD_FLAG = "-DIOHOME_FRAME_LOG"
 
-# The `tx_power` range of the SPI radios (unchanged) and of a bridge (dBm, as the protocol's s8 and
+# The `tx_power` range of the SPI radios (unchanged) and of a co-processor (dBm, as the protocol's s8 and
 # real 2.4 GHz radios allow; the co-processor clamps it to its radio and reports what it applied).
 SPI_TX_POWER_RANGE = (0, 22)
 SPI_TX_POWER_DEFAULT = 17
@@ -237,7 +238,7 @@ def validate_radio_transport(config):
 
 def validate_tx_power(config):
     """Give ``tx_power`` its per-radio default and range. The SPI radios keep their 0..22 range and
-    default 17 (a PA setting whose meaning differs per chip); a bridge takes any dBm value the
+    default 17 (a PA setting whose meaning differs per chip); a co-processor takes any dBm value the
     protocol allows and, when it is unset, leaves the power to the radio, which knows its own
     maximum. Runs before ``validate_fem``, which reads the filled-in value."""
     radio_type = config[CONF_RADIO_TYPE]
@@ -316,7 +317,7 @@ def final_validate_no_oneway_on_io_2g4(config):
 
 
 def bridle_held_log_lines(frame_log_enabled):
-    """The `IOHOME_HELD_LOG_LINES` a bridge build needs: the trace's lines of one exchange, and the frame log's
+    """The `IOHOME_HELD_LOG_LINES` a co-processor build needs: the trace's lines of one exchange, and the frame log's
     own when the build has the frame log (the hold buffer is shared; log_frame.h, radio_bridle_trace.h)."""
     return BRIDLE_TRACE_HELD_LINES + (FRAME_LOG_OWN_HELD_LINES if frame_log_enabled else 0)
 
@@ -490,41 +491,40 @@ FEATURES = (
     "ONEWAY_TILT",
 )
 
-# Python's mirror of the table of named device readings (device_readings.cpp), by the enumerator name of
-# DeviceReading: the capability a device needs ("feature"), where the value comes from ("source": "register" for one
-# private register of a heater or a water heater, or a part of one, "derived" for a value worked out from other
-# readings, "data_object" for a slice of a data object read on a schedule, "status" for the main parameter of a status
-# reply, "status_parameter" for a functional parameter of one, "event" for the data of a device event answered to a
-# subscription sent on a schedule, "limitation" for the answer to a limitation read sent on a schedule,
-# "status_battery" for the battery byte of a status reply), the platform that offers the reading's YAML key or
-# companion ("platform": "climate", "water_heater", "sensor" or "cover"), the registers the hub's poll reads for it
-# ("registers", by DeviceRegister enumerator name; none for a data object, an event, a limitation or a status reply), and what the codegen builds
-# for it: the entity kind ("sensor", "binary_sensor", "switch" or "text_sensor"; the C++ value kind decides which fits; a
-# "setting_key" entity is built beside it),
-# the Home Assistant metadata of the entity ("unit", "accuracy", "device_class", "state_class") and how it is declared:
-# the YAML "key" under the main entity (None where no key declares it), or, for an entity every device of the
-# capability gets without asking, a "companion" (the suffix of its name after the main entity's), its "companion_id"
-# (the suffix of its ID, after the main entity's) and, optionally, "disabled_by_default". The optional "icon" and
-# "entity_category" complete the entity's metadata. An entry that is not named after its own enumerator (a model's row of a
-# reading that another entry names first) says which in "reading". A reading that can be written (a towel dryer's
-# durations, ADR 0110) can also name a "setting_key": the YAML key of
-# the entity that writes it, whose kind "setting_entity" names: a "number", with its range ("setting_min",
-# "setting_max"; the optional "setting_step" is 1, whole units, unless the entry says another) and the entry's "unit"
-# and "device_class", and, with "setting_kept": True, a number that is a setting the hub keeps (IOHomeRunLengthNumber,
-# ADR 0153: it shows the value the user set, saved in flash, not the register), or a "select" for a named reading, with its "setting_options" (the names the C++ row's value_name gives, each
-# one the row's value_for_name knows, except the names a "setting_read_only_options" lists: states the reading can show
-# that the entity never writes). A setting entity needs no "key": a reading that only the entity that writes it
-# shows has "key": None. A reading has a key or a companion, never both. A cover's reading
-# has an "opt_in_key" instead of a capability: the YAML key of the cover whose presence (and, for `battery`, a true
-# value) declares the reading and creates its companion; where the reading is read on a schedule ("event" or
-# "limitation"), the key's value is the interval. A reading with a key or a companion is offered by its platform only, so the two "energy" keys
-# (a heater's and a water heater's) are two rows on two platforms. A "data_object" reading is on the `sensor:` platform;
-# it also carries "update_interval_ms", the interval its YAML key reads at when the entry sets none. The recipe, offset,
-# byte range and codec of a data object, and the value names of a named reading, are C++ only.
-# tests/sync/device_features_sync_test.cpp checks names, capabilities, source kinds and registers against the C++ table,
-# the platform against the row's capability and source kind, and each entity kind against the C++ value kind; the other
-# entity fields are Python-only, since C++ never needs them. One entry per line: the sync test parses this file and
-# reads no expressions.
+# Python's mirror of the table of named device readings (device_readings.cpp), by the enumerator name of DeviceReading:
+# the capability a device needs ("feature"), where the value comes from ("source": "register" for one private register
+# of a heater or a water heater, or a part of one, "derived" for a value worked out from other readings, "data_object"
+# for a slice of a data object read on a schedule, "status" for the main parameter of a status reply, "status_parameter"
+# for a functional parameter of one, "event" for the data of a device event answered to a subscription sent on a
+# schedule, "limitation" for the answer to a limitation read sent on a schedule, "status_battery" for the battery byte
+# of a status reply), the platform that offers the reading's YAML key or companion ("platform": "climate",
+# "water_heater", "sensor" or "cover"), the registers the hub's poll reads for it ("registers", by DeviceRegister
+# enumerator name; none for a data object, an event, a limitation or a status reply), and what the codegen builds for
+# it: the entity kind ("sensor", "binary_sensor", "switch" or "text_sensor"; the C++ value kind decides which fits; a
+# "setting_key" entity is built beside it), the Home Assistant metadata of the entity ("unit", "accuracy",
+# "device_class", "state_class") and how it is declared: the YAML "key" under the main entity (None where no key
+# declares it), or, for an entity every device of the capability gets without asking, a "companion" (the suffix of its
+# name after the main entity's), its "companion_id" (the suffix of its ID, after the main entity's) and, optionally,
+# "disabled_by_default". The optional "icon" and "entity_category" complete the entity's metadata. An entry that is not
+# named after its own enumerator (a model's row of a reading that another entry names first) says which in "reading". A
+# reading that can be written (a towel dryer's durations, ADR 0110) can also name a "setting_key": the YAML key of the
+# entity that writes it, whose kind "setting_entity" names: a "number", with its range ("setting_min", "setting_max";
+# the optional "setting_step" is 1, whole units, unless the entry says another) and the entry's "unit" and
+# "device_class", and, with "setting_kept": True, a number that is a setting the hub keeps (IOHomeRunLengthNumber, ADR
+# 0153: it shows the value the user set, saved in flash, not the register), or a "select" for a named reading, with its
+# "setting_options" (the names the C++ row's value_name gives, each one the row's value_for_name knows, except the names
+# a "setting_read_only_options" lists: states the reading can show that the entity never writes). A setting entity needs
+# no "key": a reading that only the entity that writes it shows has "key": None. A reading has a key or a companion,
+# never both. A cover's reading has an "opt_in_key" instead of a capability: the YAML key of the cover whose presence
+# (and, for `battery`, a true value) declares the reading and creates its companion; where the reading is read on a
+# schedule ("event" or "limitation"), the key's value is the interval. A reading with a key or a companion is offered by
+# its platform only, so the two "energy" keys (a heater's and a water heater's) are two rows on two platforms. A
+# "data_object" reading is on the `sensor:` platform; it also carries "update_interval_ms", the interval its YAML key
+# reads at when the entry sets none. The recipe, offset, byte range and codec of a data object, and the value names of a
+# named reading, are C++ only. tests/sync/device_features_sync_test.cpp checks names, capabilities, source kinds and
+# registers against the C++ table, the platform against the row's capability and source kind, and each entity kind
+# against the C++ value kind; the other entity fields are Python-only, since C++ never needs them. One entry per line:
+# the sync test parses this file and reads no expressions.
 DEVICE_READINGS = {
     "CENTRAL_HEATING_MODE": {"feature": "CENTRAL_HEATING_MODE", "source": "register", "platform": "climate", "registers": ("CENTRAL_HEATING_MODE",), "key": "central_heating_mode", "entity": "binary_sensor"},
     "OCCUPANCY_DETECTION": {"feature": "OCCUPANCY", "source": "register", "platform": "climate", "registers": ("OCCUPANCY_DETECTION",), "key": "occupancy_detection", "entity": "switch"},

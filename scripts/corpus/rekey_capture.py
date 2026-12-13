@@ -6,7 +6,7 @@ hardware, `--system-key-from`). This tool covers the other case: a pairing captu
 from someone else's log (a `reference-material` capture, ADR 0023, or a contributor's), where the
 system key is a third party's and exists nowhere but inside the capture. The `0x32`
 CMD_KEY_TRANSFER payload (pushed after a 0x31/0x3C, or pulled after a 0x38) is encrypted under
-TRANSFER_KEY — public and identical in every io-homecontrol installation — so that key is
+TRANSFER_KEY — public and identical in every IO-Homecontrol installation — so that key is
 trivially recoverable from the bytes alone, which is exactly why such a capture can never be
 committed as transcribed.
 

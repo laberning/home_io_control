@@ -333,16 +333,16 @@ TEST(RadioBridleUpdate, ARefusedApplicationsLoaderStillChecksTheBoard) {
 TEST(RadioBridleUpdate, ARefusedApplicationIsReportedAsAnUnusableRadioWithTheWayOut) {
   RefusedRig rig;
   ASSERT_TRUE(rig.radio.is_failed());
-  EXPECT_NE(std::string(rig.radio.failure_reason()).find("bridge_firmware_update"), std::string::npos);
+  EXPECT_NE(std::string(rig.radio.failure_reason()).find("coprocessor_firmware_update"), std::string::npos);
   EXPECT_NE(std::string(rig.radio.failure_reason()).find("USB"), std::string::npos);
   ASSERT_TRUE(rig.update(make_image("fake-board", "fake-1.2", 100)).done());
-  EXPECT_FALSE(rig.radio.is_failed()) << "the updated bridge is a radio again";
+  EXPECT_FALSE(rig.radio.is_failed()) << "the updated co-processor is a radio again";
 }
 
 TEST(RadioBridleUpdate, ALoaderAtBootIsReportedAsAnUnusableRadioUntilItIsUpdated) {
   UpdateRig rig(true, true, true);
   ASSERT_TRUE(rig.radio.is_failed());
-  EXPECT_NE(std::string(rig.radio.failure_reason()).find("bridge_firmware_update"), std::string::npos);
+  EXPECT_NE(std::string(rig.radio.failure_reason()).find("coprocessor_firmware_update"), std::string::npos);
   ASSERT_TRUE(rig.update(make_image("fake-board", "fake-1.2", 100)).done());
   EXPECT_FALSE(rig.radio.is_failed());
 }

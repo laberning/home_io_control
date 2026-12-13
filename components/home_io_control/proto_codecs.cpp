@@ -635,7 +635,7 @@ OneWayAddControllerDecodeError decode_1w_add_controller(const IoFrame &frame, On
 
   const uint8_t *enc_key = &frame.data[ONEWAY_ADD_CONTROLLER_ENC_KEY_OFFSET];
   // Self-inverse wrap (crypto::crypt_1w_key()'s @warning) -- no direction flag: this same call
-  // decrypts the overheard ciphertext back to the plaintext network key.
+  // decrypts the overheard ciphertext back to the plaintext system key.
   if (!crypto::crypt_1w_key(frame.src, enc_key, out.system_key))
     return OneWayAddControllerDecodeError::KEY_UNWRAP_FAILED;
 

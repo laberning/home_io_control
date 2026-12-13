@@ -172,7 +172,7 @@ review.
 |---|---|---|
 | The protocol | IO-Homecontrol | io-homecontrol or IO-homecontrol in prose |
 | The ESP32 device | hub | controller, gateway (product names keep theirs) |
-| The nRF board, its firmware, its protocol | co-processor, Kite, Bridle | the bridge (YAML keys and entity names keep theirs) |
+| The nRF board, its firmware, its protocol | co-processor, Kite, Bridle | the bridge |
 | The key | system key | installation key, network key |
 | Getting the key from a vendor hub | key extraction; "recover" for the 1W key only | key recovery, key retrieval |
 | Direction | "one-way (1W)" and "two-way (2W)" at the first mention on a page, then 1W and 2W | bidirectional |

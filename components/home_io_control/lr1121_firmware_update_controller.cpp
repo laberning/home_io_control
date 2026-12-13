@@ -560,14 +560,14 @@ void Lr1121FirmwareUpdateController::trigger() {
   const bool proceeding = (verdict == FlashDecision::PROCEED) || this->lr1121_flash_confirmation_armed_;
   if (!proceeding) {
     // ALREADY_INSTALLED is the state a *successful* user spends the rest of the build's life
-    // in -- it must not read as a warning, and its "press again" follow-up talks about re-flashing
+    // in -- it must not read as a warning, and its "press again" follow-up talks about reflashing
     // rather than proceeding. Both facts are decided here, at the one call site where anything is
     // actually about to be armed; describe_flash_verdict() itself stays neutral about it (see that
     // function's comment) so the boot-time config dump never claims a window is armed.
     const bool already_installed = (verdict == FlashDecision::ALREADY_INSTALLED);
     const std::string confirm_suffix = " -- press \"Flash LR1121 Radio Firmware\" again within " +
                                        std::to_string(LR1121_FLASH_CONFIRM_WINDOW_MS / 1000) + "s to " +
-                                       (already_installed ? "re-flash anyway" : "proceed anyway");
+                                       (already_installed ? "reflash anyway" : "proceed anyway");
     const std::string message = this->describe_flash_verdict() + confirm_suffix;
     if (already_installed) {
       ESP_LOGI(detail::TAG, "%s", message.c_str());
@@ -671,7 +671,7 @@ void Lr1121FirmwareUpdateController::run_flash_sequence_() {
                                      write_elapsed_ms)) {
     ESP_LOGE(detail::TAG,
              "LR1121 firmware update: the radio firmware is now incomplete. This is recoverable: after this "
-             "reboot, press the button again to re-flash.");
+             "reboot, press the button again to reflash.");
     this->end_update_(false, "the LR1121 update failed: the erase or write did not finish, so the radio firmware is "
                              "incomplete; press the button again after the restart");
     return;

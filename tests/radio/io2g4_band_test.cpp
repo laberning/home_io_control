@@ -26,7 +26,7 @@ TEST(Io2g4Band, EveryChannelWakesALowPowerReceiver) { EXPECT_EQ(IO_2G4_BAND.wake
 TEST(Io2g4Band, TheBusyLimitBeforeAQuietLevelIsMinus75Dbm) {
   EXPECT_EQ(IO_2G4_BAND.busy_limit_until_quiet_level_dbm, -75);
   EXPECT_EQ(decisions::busy_limit_dbm(std::nullopt, IO_2G4_BAND.busy_limit_until_quiet_level_dbm), -75)
-      << "a bridge learns no quiet level, so this is its limit";
+      << "a co-processor learns no quiet level, so this is its limit";
 }
 
 TEST(Io2g4Band, BothReplyWindowsAreSixtyMillisecondsAndTheGapFifty) {

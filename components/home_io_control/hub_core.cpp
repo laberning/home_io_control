@@ -81,7 +81,7 @@ static const char *const TAG = detail::TAG;
 /// This is the main setup entry point called by ESPHome during startup.
 /// The sequence:
 ///   1. Parse node_id and system_key from hex strings (fails early if malformed).
-///   2. Initialize the SPI bus via spi_setup() when there is one (a bridge has none).
+///   2. Initialize the SPI bus via spi_setup() when there is one (a co-processor has none).
 ///   3. Construct the driver named by the required `radio_type` YAML field
 ///      ("sx1276", "sx1262", "lr1121" or, in a build configured for it, "bridle").
 ///   4. Allocate the appropriate RadioDriver (SX1276 needs DIO0; SX1262/LR1121 need BUSY+DIO1,
@@ -92,7 +92,7 @@ static const char *const TAG = detail::TAG;
 /// @note setup() raises ESPHome's blocking-warning threshold (warn_if_blocking_over_) for this
 ///       component to 2.5 s, because radio init and every exchange exceed the default 30–50 ms.
 void IOHomeControlComponent::setup() {
-  // IO-homecontrol exchanges are intentionally blocking and often take a few hundred
+  // IO-Homecontrol exchanges are intentionally blocking and often take a few hundred
   // milliseconds, so warn only past a whole exchange budget (the field is in centiseconds).
   this->warn_if_blocking_over_ = BLOCKING_WARNING_THRESHOLD_CS;
 #ifdef IOHOME_UNSAFE_LOG_KEY_MATERIAL
@@ -420,18 +420,18 @@ bool IOHomeControlComponent::radio_work_running() const {
   return this->busy_ || this->management_actions_.operation_owns_radio();
 }
 
-#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
-void IOHomeControlComponent::trigger_bridge_firmware_update() {
+#ifdef IOHOME_COPROCESSOR_FIRMWARE_UPDATE
+void IOHomeControlComponent::trigger_coprocessor_firmware_update() {
   if (this->radio_work_running()) {
-    ESP_LOGW(detail::TAG, "Bridge firmware update: radio work is running, ignoring press");
+    ESP_LOGW(detail::TAG, "Co-processor firmware update: radio work is running, ignoring press");
     return;
   }
-  this->bridge_firmware_update_.press();
+  this->coprocessor_firmware_update_.press();
 }
 
 #endif
 
-#if defined(IOHOME_BRIDGE_FIRMWARE_UPDATE) || defined(IOHOME_LR1121_FIRMWARE_UPDATE)
+#if defined(IOHOME_COPROCESSOR_FIRMWARE_UPDATE) || defined(IOHOME_LR1121_FIRMWARE_UPDATE)
 void IOHomeControlComponent::publish_firmware_update_result_(const char *action, bool success,
                                                              const std::string &message) {
   if (success) {
@@ -449,19 +449,19 @@ void IOHomeControlComponent::publish_firmware_update_result_(const char *action,
 }
 #endif
 
-#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
-BridgeFirmwareUpdateHub IOHomeControlComponent::make_bridge_firmware_update_hub_() {
-  BridgeFirmwareUpdateHub hub;
+#ifdef IOHOME_COPROCESSOR_FIRMWARE_UPDATE
+CoprocessorFirmwareUpdateHub IOHomeControlComponent::make_coprocessor_firmware_update_hub_() {
+  CoprocessorFirmwareUpdateHub hub;
   hub.radio = [this]() { return this->radio_; };
   hub.radio_work_running = [this]() { return this->radio_work_running(); };
   hub.with_busy = [this](const std::function<void()> &work) { this->with_busy_(work); };
   // The controller is the self key of the scheduler timeout (its own, apart from the hub's); the controller guards a
   // stale expiry itself.
   hub.arm_timeout = [this](uint32_t ms, std::function<void()> on_expiry) {
-    App.scheduler.set_timeout(static_cast<const void *>(&this->bridge_firmware_update_), ms, std::move(on_expiry));
+    App.scheduler.set_timeout(static_cast<const void *>(&this->coprocessor_firmware_update_), ms, std::move(on_expiry));
   };
   hub.report = [this](bool success, const std::string &message) {
-    this->publish_firmware_update_result_(ACTION_UPDATE_BRIDGE_FIRMWARE, success, message);
+    this->publish_firmware_update_result_(ACTION_UPDATE_COPROCESSOR_FIRMWARE, success, message);
   };
 
   return hub;
@@ -842,7 +842,7 @@ void IOHomeControlComponent::report_radio_failure_change_() {
   if (!this->radio_failure_reported_ && this->radio_->is_failed()) {
     this->radio_failure_reported_ = true;
     const char *const reason = this->radio_->failure_reason();
-    // A bridge that an update can bring back names that in its reason; any other failure needs a reboot.
+    // A co-processor that an update can bring back names that in its reason; any other failure needs a reboot.
     const char *const hint = this->radio_->firmware_info().updatable ? "" : "; reboot the board";
     ESP_LOGE(TAG, "Radio stopped responding: %s%s", reason != nullptr ? reason : "no recorded cause", hint);
     this->status_set_warning("radio stopped responding");
@@ -850,7 +850,7 @@ void IOHomeControlComponent::report_radio_failure_change_() {
     for (const auto &entry : this->registry_)
       this->notify_device_update_(entry.first);
   } else if (this->radio_failure_reported_ && !this->radio_->is_failed()) {
-    // A bridge that was updated is a radio again.
+    // A co-processor that was updated is a radio again.
     this->radio_failure_reported_ = false;
     this->status_clear_warning();
     for (const auto &entry : this->registry_)

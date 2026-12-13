@@ -273,7 +273,7 @@ A short Wi-Fi stall or roam scan does not cause this line, so it points at the c
 its power.
 
 On a 2.4 GHz hub (`radio_type: bridle`) the same line can say that the co-processor needs a firmware update. The line then
-names the fix, [Updating the co-processor firmware](bridge-firmware-update.md) describes it, and no
+names the fix, [Updating the co-processor firmware](coprocessor-firmware-update.md) describes it, and no
 reboot is needed.
 
 | Reason in the log | What to check |

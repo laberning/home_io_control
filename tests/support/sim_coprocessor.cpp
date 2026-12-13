@@ -1,8 +1,8 @@
-/// @file sim_bridge.cpp
-/// @brief The simulator bridge (see the header).
+/// @file sim_coprocessor.cpp
+/// @brief The simulator co-processor (see the header).
 /// @ingroup hioc_radio
 
-#include "sim_bridge.h"
+#include "sim_coprocessor.h"
 
 #include <fcntl.h>
 #include <signal.h>
@@ -56,9 +56,9 @@ void write_all(int fd, const void *data, size_t n) {
 
 }  // namespace
 
-SimBridge::SimBridge(const std::string &sim_path) {
+SimCoprocessor::SimCoprocessor(const std::string &sim_path) {
   if (!esphome::test_clock::is_manual())
-    throw std::runtime_error("SimBridge needs the manual clock");
+    throw std::runtime_error("SimCoprocessor needs the manual clock");
   if (::access(sim_path.c_str(), X_OK) != 0)
     throw std::runtime_error("the simulator binary is missing or not executable: " + sim_path + " (set BRIDLE_SIM)");
   // A write to a simulator that has gone must be an error the test sees, not a signal that ends the test binary.
@@ -95,7 +95,7 @@ SimBridge::SimBridge(const std::string &sim_path) {
   reset_.on_release = [this] { take_(request_("reset")); };
 }
 
-void SimBridge::terminate_simulator() {
+void SimCoprocessor::terminate_simulator() {
   if (pid_ > 0) {
     ::kill(pid_, SIGKILL);
     int status = 0;
@@ -104,7 +104,7 @@ void SimBridge::terminate_simulator() {
   }
 }
 
-SimBridge::~SimBridge() {
+SimCoprocessor::~SimCoprocessor() {
   // The simulator ends when its control channel closes.
   for (int fd : {control_w_, link0_w_, control_r_})
     if (fd >= 0)
@@ -116,7 +116,7 @@ SimBridge::~SimBridge() {
   ::signal(SIGPIPE, previous_sigpipe_);
 }
 
-std::vector<std::string> SimBridge::request_(const std::string &line) {
+std::vector<std::string> SimCoprocessor::request_(const std::string &line) {
   const std::string text = line + "\n";
   write_all(control_w_, text.data(), text.size());
   std::vector<std::string> data;
@@ -142,7 +142,7 @@ std::vector<std::string> SimBridge::request_(const std::string &line) {
   }
 }
 
-void SimBridge::take_(const std::vector<std::string> &lines) {
+void SimCoprocessor::take_(const std::vector<std::string> &lines) {
   namespace bridle = esphome::home_io_control::bridle;
   bool wrote = false;
   for (const std::string &line : lines) {
@@ -169,7 +169,7 @@ void SimBridge::take_(const std::vector<std::string> &lines) {
     refresh_air_();
 }
 
-void SimBridge::refresh_air_() {
+void SimCoprocessor::refresh_air_() {
   if (!air_handler_)
     return;
   const std::vector<AirTx> log = air_log();
@@ -180,7 +180,7 @@ void SimBridge::refresh_air_() {
   air_handler_(log, first_new);
 }
 
-std::vector<SimBridge::AirTx> SimBridge::air_log() {
+std::vector<SimCoprocessor::AirTx> SimCoprocessor::air_log() {
   std::vector<AirTx> out;
   for (const std::string &line : request_("air_log")) {
     std::istringstream in(line);
@@ -197,25 +197,27 @@ std::vector<SimBridge::AirTx> SimBridge::air_log() {
   return out;
 }
 
-void SimBridge::inject_air(uint32_t freq_hz, uint64_t start_us, const std::vector<uint8_t> &psdu, int level_dbm) {
+void SimCoprocessor::inject_air(uint32_t freq_hz, uint64_t start_us, const std::vector<uint8_t> &psdu, int level_dbm) {
   std::ostringstream line;
   line << "air {\"freq_hz\":" << freq_hz << ",\"t_us\":" << start_us << ",\"psdu_hex\":\"" << to_hex(psdu)
        << "\",\"level_dbm\":" << level_dbm << "}";
   take_(request_(line.str()));
 }
 
-void SimBridge::advance_(uint64_t us) { take_(request_("advance " + std::to_string(us) + " stop")); }
+void SimCoprocessor::advance_(uint64_t us) { take_(request_("advance " + std::to_string(us) + " stop")); }
 
-void SimBridge::write_to_sim_(const std::vector<uint8_t> &bytes) { write_all(link0_w_, bytes.data(), bytes.size()); }
+void SimCoprocessor::write_to_sim_(const std::vector<uint8_t> &bytes) {
+  write_all(link0_w_, bytes.data(), bytes.size());
+}
 
-void SimBridge::flush_due_writes_() {
+void SimCoprocessor::flush_due_writes_() {
   while (!held_.empty() && held_.front().due_us <= sim_now_us_) {
     write_to_sim_(held_.front().bytes);
     held_.pop_front();
   }
 }
 
-void SimBridge::on_host_write_(const uint8_t *data, size_t n) {
+void SimCoprocessor::on_host_write_(const uint8_t *data, size_t n) {
   pump();  // the bytes arrive at the simulator's present, which is the test's present
   const std::vector<uint8_t> bytes(data, data + n);
   if (uplink_delay_us_ == 0 && held_.empty()) {
@@ -226,7 +228,7 @@ void SimBridge::on_host_write_(const uint8_t *data, size_t n) {
   held_.push_back({due, bytes});
 }
 
-void SimBridge::pump() {
+void SimCoprocessor::pump() {
   if (pumping_)
     return;
   pumping_ = true;

@@ -657,7 +657,7 @@ def _entity_problem(resolved):
 
 
 def _warn_unprofiled_manufacturer(resolved):
-    """manufacturer: also drives the 1W CMD_EXECUTE ACEI byte (ADR 0031). Only Somfy and Velux
+    """manufacturer: also drives the 1W CMD_EXECUTE ACEI byte (ADR 0031). Only Somfy and VELUX
     have a verified wire profile; any other explicitly-named vendor falls back to the Somfy-shaped
     default, which is a guess. Only an identity that can emit an EXECUTE is flagged; an inert
     identity's wire shape does not matter yet."""

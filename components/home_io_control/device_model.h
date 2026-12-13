@@ -162,7 +162,7 @@ BatteryState decode_battery_state(uint8_t status_byte);
 // Position Report Decoding
 // ============================================================================
 
-/// Target-reached tolerance expressed in raw IO-homecontrol position units.
+/// Target-reached tolerance expressed in raw IO-Homecontrol position units.
 /// 100 raw units out of 51200 full-scale is about 0.195%, so this only absorbs
 /// tiny target/current mismatches from device rounding or early stopped flags.
 static constexpr uint16_t STATUS_POS_TOLERANCE_RAW = 100;

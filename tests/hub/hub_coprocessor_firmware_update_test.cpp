@@ -1,5 +1,6 @@
 /// @file
-/// @brief The hub's bridge update: the button's two presses reach the radio, and the result leaves through HubEvents.
+/// @brief The hub's co-processor update: the button's two presses reach the radio, and the result leaves through
+///        HubEvents.
 
 #include <gtest/gtest.h>
 
@@ -36,27 +37,28 @@ class UpdatableMockRadio : public MockRadio {
 
 }  // namespace
 
-TEST(HubBridgeFirmwareUpdate, TwoPressesUpdateAndTheResultIsAnActionResult) {
+TEST(HubCoprocessorFirmwareUpdate, TwoPressesUpdateAndTheResultIsAnActionResult) {
   UpdatableMockRadio radio;
   TestableHubComponent hub;
   hub.radio_ = &radio;
   test::RecordingEventListener listener;
   hub.add_event_listener(listener);
 
-  hub.trigger_bridge_firmware_update();
+  hub.trigger_coprocessor_firmware_update();
   EXPECT_EQ(radio.updates, 0) << "the first press only arms";
-  hub.trigger_bridge_firmware_update();
+  hub.trigger_coprocessor_firmware_update();
 
   EXPECT_EQ(radio.updates, 1);
   ASSERT_EQ(listener.count(HubEventKind::ACTION_RESULT), 1u);
   const HubEventFields &fields = listener.received.back().fields;
-  EXPECT_EQ(fields.at(detail::EVENT_FIELD_ACTION), "update_bridge_firmware");
+  EXPECT_EQ(fields.at(detail::EVENT_FIELD_ACTION), "update_coprocessor_firmware");
   EXPECT_EQ(fields.at(detail::EVENT_FIELD_SUCCESS), "true");
-  EXPECT_EQ(fields.at(detail::EVENT_FIELD_MESSAGE), "the bridge now runs 0.0.2") << "the version the bridge states";
+  EXPECT_EQ(fields.at(detail::EVENT_FIELD_MESSAGE), "the co-processor now runs 0.0.2")
+      << "the version the co-processor states";
   hub.radio_ = nullptr;  // the stack radio goes away first
 }
 
-TEST(HubBridgeFirmwareUpdate, AFailedUpdateIsAFailedActionResultThatNamesTheCause) {
+TEST(HubCoprocessorFirmwareUpdate, AFailedUpdateIsAFailedActionResultThatNamesTheCause) {
   UpdatableMockRadio radio;
   radio.result.status = FirmwareUpdateStatus::VERIFY_FAILED;
   TestableHubComponent hub;
@@ -64,8 +66,8 @@ TEST(HubBridgeFirmwareUpdate, AFailedUpdateIsAFailedActionResultThatNamesTheCaus
   test::RecordingEventListener listener;
   hub.add_event_listener(listener);
 
-  hub.trigger_bridge_firmware_update();
-  hub.trigger_bridge_firmware_update();
+  hub.trigger_coprocessor_firmware_update();
+  hub.trigger_coprocessor_firmware_update();
 
   ASSERT_EQ(listener.count(HubEventKind::ACTION_RESULT), 1u);
   const HubEventFields &fields = listener.received.back().fields;

@@ -1,9 +1,9 @@
 /// @file
 /// @brief The exchange engine over MockRadio and over RadioBridle on a scripted co-processor.
 ///
-/// Part one is typed: the same assertion holds for an SPI radio and for the bridge, which is what
-/// "the hub works unchanged over the bridge" means. Part two covers what MockRadio does not model and the
-/// bridge has: the wake-up train chosen per frame, the clear-channel check seen from the co-processor, the time
+/// Part one is typed: the same assertion holds for an SPI radio and for the co-processor, which is what
+/// "the hub works unchanged over the co-processor" means. Part two covers what MockRadio does not model and the
+/// co-processor has: the wake-up train chosen per frame, the clear-channel check seen from the co-processor, the time
 /// a train and the UART round trips take, the Wi-Fi guard on the 2.4 GHz band and the trace's silence while the
 /// hub waits for a reply. The band's rules themselves (windows, gap, channels) are tested over an invented band in
 /// exchange_band_test.cpp and exchange_transmit_test.cpp; these tests show that the real bands, through the real
@@ -54,7 +54,7 @@ struct OverBridle {
   }
 };
 
-/// The 868 MHz bridge: a `gfsk_raw` radio, the same coding as the SPI radios, the same airtime.
+/// The 868 MHz co-processor: a `gfsk_raw` radio, the same coding as the SPI radios, the same airtime.
 struct OverBridle868 {
   static std::unique_ptr<RadioStandIn> make() {
     auto stand_in = std::make_unique<BridleStandIn868>();
@@ -232,7 +232,7 @@ TYPED_TEST(ExchangeOverRadio, ALowPowerDeviceThatNeverAnswersKeepsItsThreeTriesW
     EXPECT_EQ(cfg.wake, TxWake::LONG);
 }
 
-// === Rules only the bridge has ===
+// === Rules only the co-processor has ===
 
 namespace {
 
@@ -259,14 +259,14 @@ struct RecordedTxs {
 // `tx` and the answer's, and the answer's `tx` carries no check, while the request's did.
 TEST(ExchangeOverBridle, NoChannelCheckPrecedesTheChallengeAnswerWhileTheRequestHadOne) {
   Rig<OverBridle> rig;
-  auto &bridge = static_cast<BridleStandIn &>(*rig.radio);
+  auto &stand_in = static_cast<BridleStandIn &>(*rig.radio);
   rig.challenge(CHALLENGE);
   rig.final_reply();
   IoFrame response{};
   ASSERT_EQ(rig.engine.send_and_receive(execute_request(false), response, FREQ_CH2),
             ExchangeOutcome::SUCCESS_WITH_RESPONSE);
 
-  RecordedTxs txs(bridge.coprocessor());
+  RecordedTxs txs(stand_in.coprocessor());
   ASSERT_EQ(txs.decoded.size(), 2u) << "the request, then the answer to the challenge";
   EXPECT_TRUE(txs.decoded[0].cca) << "the request opens the exchange: checked";
   EXPECT_EQ(txs.decoded[0].cca_threshold_dbm, rig.engine.busy_limit_dbm());
@@ -274,7 +274,7 @@ TEST(ExchangeOverBridle, NoChannelCheckPrecedesTheChallengeAnswerWhileTheRequest
 
   const uint64_t request_at = txs.commands[0].t_us;
   const uint64_t answer_at = txs.commands[1].t_us;
-  const auto reads = bridge.coprocessor().commands_of(MsgType::GET_RSSI);
+  const auto reads = stand_in.coprocessor().commands_of(MsgType::GET_RSSI);
   EXPECT_GE(reads.size(), static_cast<size_t>(CHANNEL_CHECK_READINGS) - 1u) << "the request's readings";
   for (const FakeCoprocessor::RecordedCommand *read : reads) {
     EXPECT_TRUE(read->t_us < request_at || read->t_us > answer_at)
@@ -288,12 +288,12 @@ TEST(ExchangeOverBridle, NoChannelCheckPrecedesTheChallengeAnswerWhileTheRequest
 // behind it refused as `radio_busy`; the channel check's forced retune drops it, so the request is checked and sent.
 TEST(ExchangeOverBridle, ARequestIsCheckedAndSentWhileTheCoprocessorHoldsAPreambleOnAnotherChannel) {
   Rig<OverBridle> rig;
-  auto &bridge = static_cast<BridleStandIn &>(*rig.radio);
+  auto &stand_in = static_cast<BridleStandIn &>(*rig.radio);
   rig.challenge(CHALLENGE);
   rig.final_reply();
-  bridge.driver().change_frequency(FREQ_CH1);
-  ASSERT_TRUE(bridge.driver().run_idle_scan());
-  bridge.coprocessor().hold_preamble(1000000);
+  stand_in.driver().change_frequency(FREQ_CH1);
+  ASSERT_TRUE(stand_in.driver().run_idle_scan());
+  stand_in.coprocessor().hold_preamble(1000000);
 
   IoFrame response{};
   ASSERT_EQ(rig.engine.send_and_receive(execute_request(false), response, FREQ_CH2),
@@ -307,11 +307,11 @@ TEST(ExchangeOverBridle, ARequestIsCheckedAndSentWhileTheCoprocessorHoldsAPreamb
 // asked: the channel check, the quiet-level learning of the idle hops and the ranking of a forced send.
 TEST(ExchangeOverBridle, ARequestIsNotSentOnAChannelWhoseRetuneTheCoprocessorRefused) {
   Rig<OverBridle> rig;
-  auto &bridge = static_cast<BridleStandIn &>(*rig.radio);
-  bridge.driver().set_mode_rx();
-  ASSERT_TRUE(bridge.driver().read_rssi().has_value()) << "the radio receives; its rx_on is through";
-  bridge.coprocessor().set_channel_rssi_dbm(-50);  // the busy channel the radio stays on: its level is not CH2's
-  bridge.coprocessor().reject_every_rx_on_to(rig.driver->band().air_hz_of(FREQ_CH2), ErrorCode::OUT_OF_RANGE);
+  auto &stand_in = static_cast<BridleStandIn &>(*rig.radio);
+  stand_in.driver().set_mode_rx();
+  ASSERT_TRUE(stand_in.driver().read_rssi().has_value()) << "the radio receives; its rx_on is through";
+  stand_in.coprocessor().set_channel_rssi_dbm(-50);  // the busy channel the radio stays on: its level is not CH2's
+  stand_in.coprocessor().reject_every_rx_on_to(rig.driver->band().air_hz_of(FREQ_CH2), ErrorCode::OUT_OF_RANGE);
 
   const ExchangeEngine::ChannelTransmit opened = rig.engine.open_session(status_read(), 8, 0);
 
@@ -324,9 +324,9 @@ TEST(ExchangeOverBridle, ARequestIsNotSentOnAChannelWhoseRetuneTheCoprocessorRef
 
 TEST(ExchangeOverBridle, ARequestIsSentOnAChannelTheCoprocessorRetunedTo) {
   Rig<OverBridle> rig;
-  auto &bridge = static_cast<BridleStandIn &>(*rig.radio);
-  bridge.driver().set_mode_rx();
-  bridge.coprocessor().set_channel_rssi_dbm(-120);
+  auto &stand_in = static_cast<BridleStandIn &>(*rig.radio);
+  stand_in.driver().set_mode_rx();
+  stand_in.coprocessor().set_channel_rssi_dbm(-120);
 
   EXPECT_EQ(rig.engine.open_session(status_read(), 8, 0).status, decisions::ChannelAccessStatus::SENT);
 }
@@ -342,32 +342,32 @@ TEST(ExchangeOverBridle, AForcedSendDoesNotRankAChannelWhoseRetuneTheCoprocessor
       rig.random_values.push_back(check % 2 == 0 ? 0 : 1);
       rig.random_values.push_back(0);
     }
-    auto &bridge = static_cast<BridleStandIn &>(*rig.radio);
-    bridge.driver().set_mode_rx();
-    EXPECT_TRUE(bridge.driver().read_rssi().has_value()) << "the radio receives; its rx_on is through";
-    bridge.coprocessor().set_channel_rssi_dbm(-50);  // every channel busy
-    return &bridge;
+    auto &stand_in = static_cast<BridleStandIn &>(*rig.radio);
+    stand_in.driver().set_mode_rx();
+    EXPECT_TRUE(stand_in.driver().read_rssi().has_value()) << "the radio receives; its rx_on is through";
+    stand_in.coprocessor().set_channel_rssi_dbm(-50);  // every channel busy
+    return &stand_in;
   };
   IoFrame response{};
 
   // How many readings the checks take before the ranking, with nothing refused and no forced send.
   const size_t check_readings = [&] {
     Rig<OverBridle> dry;
-    BridleStandIn *dry_bridge = start(dry);
-    const size_t before = dry_bridge->coprocessor().commands_of(MsgType::GET_RSSI).size();
+    BridleStandIn *dry_stand_in = start(dry);
+    const size_t before = dry_stand_in->coprocessor().commands_of(MsgType::GET_RSSI).size();
     dry.engine.send_and_receive(status_read(), response, FREQ_CH2, ExchangeOptions{1});
     EXPECT_EQ(dry.radio->send_count(), 0);
-    return dry_bridge->coprocessor().commands_of(MsgType::GET_RSSI).size() - before;
+    return dry_stand_in->coprocessor().commands_of(MsgType::GET_RSSI).size() - before;
   }();
 
   Rig<OverBridle> rig;
   rig.tuning.lbt_force_when_busy = true;
-  BridleStandIn *bridge = start(rig);
-  bridge->coprocessor().reject_every_rx_on_to(rig.driver->band().air_hz_of(FREQ_CH1), ErrorCode::OUT_OF_RANGE);
+  BridleStandIn *stand_in = start(rig);
+  stand_in->coprocessor().reject_every_rx_on_to(rig.driver->band().air_hz_of(FREQ_CH1), ErrorCode::OUT_OF_RANGE);
   for (size_t reading = 0; reading < check_readings; reading++)
-    bridge->coprocessor().queue_channel_level_dbm(-50);
-  bridge->coprocessor().queue_channel_level_dbm(-50);   // the ranking's reading of CH2
-  bridge->coprocessor().queue_channel_level_dbm(-120);  // what the radio reports after the refused retune to CH1
+    stand_in->coprocessor().queue_channel_level_dbm(-50);
+  stand_in->coprocessor().queue_channel_level_dbm(-50);   // the ranking's reading of CH2
+  stand_in->coprocessor().queue_channel_level_dbm(-120);  // what the radio reports after the refused retune to CH1
   rig.engine.send_and_receive(status_read(), response, FREQ_CH2, ExchangeOptions{1});
 
   ASSERT_EQ(rig.sent_channels().size(), 1u) << "the request went out on the quietest channel that has a reading";
@@ -385,9 +385,9 @@ TEST(ExchangeOverBridle, TheQuietLevelIsNotLearnedFromAReadingBehindARefusedHop)
   constexpr uint64_t REFUSAL_DELAY_US = HOP_TIME_US + 1 + (READING_US / 2);
   auto learned_limit_dbm = [](bool refuse) {
     Rig<OverBridle> rig;
-    auto &bridge = static_cast<BridleStandIn &>(*rig.radio);
-    bridge.coprocessor().set_channel_rssi_dbm(-113);
-    bridge.coprocessor().set_rssi_reply_delay_us(READING_US);
+    auto &stand_in = static_cast<BridleStandIn &>(*rig.radio);
+    stand_in.coprocessor().set_channel_rssi_dbm(-113);
+    stand_in.coprocessor().set_rssi_reply_delay_us(READING_US);
     rig.engine.reset_hop_timestamp();
     const int blocks = static_cast<int>(QUIET_LEVEL_MIN_READINGS) * 3 * 2;
     auto idle_hop = [&rig] {
@@ -395,11 +395,11 @@ TEST(ExchangeOverBridle, TheQuietLevelIsNotLearnedFromAReadingBehindARefusedHop)
       rig.engine.maybe_hop();
     };
     for (int block = 0; block < blocks; block++) {
-      bridge.driver().set_mode_rx();
+      stand_in.driver().set_mode_rx();
       for (int hop = 1; hop < QUIET_LEVEL_READING_EVERY_N_HOPS - 1; hop++)
         idle_hop();
       if (refuse)
-        bridge.coprocessor().reject_next(MsgType::RX_ON, ErrorCode::OUT_OF_RANGE, 1, 0, REFUSAL_DELAY_US);
+        stand_in.coprocessor().reject_next(MsgType::RX_ON, ErrorCode::OUT_OF_RANGE, 1, 0, REFUSAL_DELAY_US);
       idle_hop();  // the hop whose retune is refused
       idle_hop();  // the hop that takes the reading right behind it
     }
@@ -419,8 +419,8 @@ TEST(ExchangeOverBridle, TheStartFrameToALowPowerDeviceGetsTheLongTrainAndItsCon
   ASSERT_EQ(rig.engine.send_and_receive(execute_request(true), response, FREQ_CH2),
             ExchangeOutcome::SUCCESS_WITH_RESPONSE);
 
-  auto &bridge = static_cast<BridleStandIn &>(*rig.radio);
-  RecordedTxs txs(bridge.coprocessor());
+  auto &stand_in = static_cast<BridleStandIn &>(*rig.radio);
+  RecordedTxs txs(stand_in.coprocessor());
   ASSERT_EQ(txs.decoded.size(), 2u);
   EXPECT_TRUE(txs.decoded[0].has_strobe);
   EXPECT_EQ(txs.decoded[0].strobe.count, 510);
@@ -462,8 +462,8 @@ TEST(ExchangeOverBridle, AKeyExtractionBroadcastReplyIsAShortTrainNotALongOne) {
   Rig<OverBridle> rig;
   ASSERT_TRUE(rig.engine.transmit_frame(execute_request(false), FREQ_CH2,
                                         rig.engine.preamble_bytes_for_ms(rig.tuning.cold_broadcast_reply_preamble_ms)));
-  auto &bridge = static_cast<BridleStandIn &>(*rig.radio);
-  RecordedTxs txs(bridge.coprocessor());
+  auto &stand_in = static_cast<BridleStandIn &>(*rig.radio);
+  RecordedTxs txs(stand_in.coprocessor());
   ASSERT_EQ(txs.decoded.size(), 1u);
   EXPECT_EQ(rig.radio->tx_configs()[0].wake, TxWake::SHORT);
   ASSERT_TRUE(txs.decoded[0].has_strobe);
@@ -474,13 +474,13 @@ TEST(ExchangeOverBridle, AnAnswerThatArrivedBeforeOurTxDoneIsNotTakenForTheReply
   // The co-processor here reports a frame during our own transmission on purpose, which the trace
   // lint would (rightly) flag: this test writes no trace.
   Rig<OverBridle> rig([] { return std::make_unique<BridleStandIn>(/*trace_to_file=*/false); });
-  auto &bridge = static_cast<BridleStandIn &>(*rig.radio);
-  bridge.bridle().set_mode_rx();
+  auto &stand_in = static_cast<BridleStandIn &>(*rig.radio);
+  stand_in.bridle().set_mode_rx();
   // A stale final reply lands while the request is on the air; taken for the answer it would end
   // the exchange without any challenge. The real challenge and reply follow the transmission.
   RadioRxPacket stale_packet = test::make_rx_packet(exchange_test::build_status_response(test::DST_ID, test::OWN_ID));
   stale_packet.freq_hz = FREQ_CH2;
-  bridge.queue_rx_timed_after_send(stale_packet, /*send_index=*/0, /*offset_us=*/200);
+  stand_in.queue_rx_timed_after_send(stale_packet, /*send_index=*/0, /*offset_us=*/200);
   rig.challenge(CHALLENGE);
   rig.final_reply();
 
@@ -488,14 +488,14 @@ TEST(ExchangeOverBridle, AnAnswerThatArrivedBeforeOurTxDoneIsNotTakenForTheReply
   ASSERT_EQ(rig.engine.send_and_receive(execute_request(false), response, FREQ_CH2),
             ExchangeOutcome::SUCCESS_WITH_RESPONSE);
   EXPECT_EQ(rig.radio->sent_frames().size(), 2u) << "the exchange went through the challenge";
-  EXPECT_EQ(bridge.bridle().dropped_before_tx_done(), 1u);
+  EXPECT_EQ(stand_in.bridle().dropped_before_tx_done(), 1u);
 }
 
-// === The time a try takes over the bridge counts in the engine's budget ===
+// === The time a try takes over the co-processor counts in the engine's budget ===
 
 // The engine's estimate of a try (tx_time_ms(), what try_fits_budget_() and the attempt plan add up) is never below
-// the time the bridge really takes on the manual clock: the wake-up train, the `tx` command and its `tx_done` on the
-// UART. A bridge whose train was left out of the estimate would let a try start that the budget cannot hold.
+// the time the co-processor really takes on the manual clock: the wake-up train, the `tx` command and its `tx_done` on
+// the UART. A co-processor whose train was left out of the estimate would let a try start that the budget cannot hold.
 TEST(ExchangeOverBridle, TheEstimateOfATryNeverFallsShortOfTheTimeTheTrainAndTheUartTake) {
   for (const bool low_power : {false, true}) {
     Rig<OverBridle> rig;
@@ -515,8 +515,9 @@ TEST(ExchangeOverBridle, TheEstimateOfATryNeverFallsShortOfTheTimeTheTrainAndThe
   }
 }
 
-// A silent read to an always-alive device over the bridge ends inside the budget its plan was cut to: the plan counts
-// the `tx` command and its `tx_done` on the UART in every try, so the tries it lets in never run past the budget.
+// A silent read to an always-alive device over the co-processor ends inside the budget its plan was cut to: the plan
+// counts the `tx` command and its `tx_done` on the UART in every try, so the tries it lets in never run past the
+// budget.
 template<class Kind> void silent_read_ends_inside_its_budget() {
   Rig<Kind> rig;
   const IoFrame request = status_read();
@@ -545,9 +546,9 @@ TEST(ExchangeOverBridle868, ASilentReadEndsInsideTheBudgetItsPlanWasCutTo) {
   silent_read_ends_inside_its_budget<OverBridle868>();
 }
 
-// A budget-bound plan to a silent mains target over a bridge whose readings are slow sends every attempt it plans. The
-// plan counts the radio's own channel check and setup (ADR 0149); the 10 ms it counted before is less than the check
-// alone takes here, so a plan cut to the same budget with it promises a last attempt the guard then refuses.
+// A budget-bound plan to a silent mains target over a co-processor whose readings are slow sends every attempt it
+// plans. The plan counts the radio's own channel check and setup (ADR 0149); the 10 ms it counted before is less than
+// the check alone takes here, so a plan cut to the same budget with it promises a last attempt the guard then refuses.
 template<class Kind, class StandIn> void a_budget_bound_plan_sends_every_planned_attempt() {
   constexpr uint64_t SLOW_READING_US = 2000;  // the co-processor's time to read: a check of four readings is 12 ms
   constexpr uint8_t PROMISED_BY_TEN_MS = 6;
@@ -585,7 +586,7 @@ TEST(ExchangeOverBridle, ABudgetBoundPlanToASilentMainsTargetSendsEveryPlannedAt
   a_budget_bound_plan_sends_every_planned_attempt<OverBridle, BridleStandIn>();
 }
 
-// The default wake-up (510 ms) keeps each try's air time on the 868 MHz bridge, the command's UART time on top.
+// The default wake-up (510 ms) keeps each try's air time on the 868 MHz co-processor, the command's UART time on top.
 TEST(ExchangeOverBridle868, ThreeLongTriesEachTakeTheirModelledAirTime) {
   Rig<OverBridle868> rig;
   IoFrame response{};
@@ -599,8 +600,8 @@ TEST(ExchangeOverBridle868, ThreeLongTriesEachTakeTheirModelledAirTime) {
         << "a wake-up preamble alone is " << rig.tuning.low_power_wake_ms << " ms on air";
 }
 
-// The longest wake-up the key allows keeps its three tries over the bridge exactly as over an SPI radio: a wake-up
-// exchange is bounded by its tries (ADR 0095), however long they are.
+// The longest wake-up the key allows keeps its three tries over the co-processor exactly as over an SPI radio: a
+// wake-up exchange is bounded by its tries (ADR 0095), however long they are.
 template<class Kind> void longest_wake_keeps_three_tries() {
   Rig<Kind> rig;
   rig.tuning.low_power_wake_ms = 1000;
@@ -722,12 +723,12 @@ TEST(ExchangeOverBridle, TheTracePrintsNothingBetweenAChallengeAndItsAnswerAndAl
     (transmissions++ == 0 ? lines_at_the_request : lines_at_the_answer) = trace_lines_in(log);
     if (transmissions == 1) {
       const IoFrame challenge = exchange_test::build_challenge(test::DST_ID, test::OWN_ID, CHALLENGE);
-      rig.cp.inject_rx_frame(2450000000u, Bridge2g4::reply_payload(frame_bytes(challenge)), FcsState::OK,
-                             end_us + Bridge2g4::REPLY_DELAY_US - FakeCoprocessor::now_us());
+      rig.cp.inject_rx_frame(2450000000u, Coprocessor2g4::reply_payload(frame_bytes(challenge)), FcsState::OK,
+                             end_us + Coprocessor2g4::REPLY_DELAY_US - FakeCoprocessor::now_us());
     } else {
       const IoFrame reply = exchange_test::build_status_response(test::DST_ID, test::OWN_ID);
-      rig.cp.inject_rx_frame(2450000000u, Bridge2g4::reply_payload(frame_bytes(reply)), FcsState::OK,
-                             end_us + Bridge2g4::REPLY_DELAY_US - FakeCoprocessor::now_us());
+      rig.cp.inject_rx_frame(2450000000u, Coprocessor2g4::reply_payload(frame_bytes(reply)), FcsState::OK,
+                             end_us + Coprocessor2g4::REPLY_DELAY_US - FakeCoprocessor::now_us());
     }
   });
 
@@ -779,9 +780,9 @@ TEST(ExchangeOverBridle, AnExchangeWhoseRequestTheCoprocessorRefusesOnceKeepsEve
     const IoFrame frame = transmissions++ == 0 ? exchange_test::build_challenge(test::DST_ID, test::OWN_ID, CHALLENGE)
                                                : exchange_test::build_status_response(test::DST_ID, test::OWN_ID);
     // A co-processor reports each frame's start before the frame, on the channel the request went out on.
-    const uint64_t delay_us = end_us + Bridge2g4::REPLY_DELAY_US - FakeCoprocessor::now_us();
+    const uint64_t delay_us = end_us + Coprocessor2g4::REPLY_DELAY_US - FakeCoprocessor::now_us();
     rig.cp.inject_rx_start(rig.cp.freq_hz(), RxStage::SYNC, delay_us);
-    rig.cp.inject_rx_frame(rig.cp.freq_hz(), Bridge2g4::reply_payload(frame_bytes(frame)), FcsState::OK, delay_us);
+    rig.cp.inject_rx_frame(rig.cp.freq_hz(), Coprocessor2g4::reply_payload(frame_bytes(frame)), FcsState::OK, delay_us);
   });
 
   IoFrame response{};
@@ -840,6 +841,6 @@ TEST(ExchangeOverBridle, WithATraceDirectoryTheStandInWritesItsTraceWhenItGoesAw
 TEST(ExchangeOverBridle, WithoutATraceDirectoryNothingIsTracedOrWritten) {
   unsetenv("HIOC_BRIDLE_TRACE_DIR");
   Rig<OverBridle> rig;
-  auto &bridge = static_cast<BridleStandIn &>(*rig.radio);
-  EXPECT_TRUE(bridge.bridle().trace_lines.empty());
+  auto &stand_in = static_cast<BridleStandIn &>(*rig.radio);
+  EXPECT_TRUE(stand_in.bridle().trace_lines.empty());
 }

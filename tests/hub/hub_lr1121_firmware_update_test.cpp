@@ -193,7 +193,7 @@ TEST(HubLr1121FirmwareUpdate, NeedsConfirmationArmsWindowAndDoesNotFlashOnFirstP
 }
 
 // Regression guard for the rule that the confirmation auto-disarm must fire even when the hub
-// itself has failed (radio_->init() failed -- exactly the recovery path a re-flash exists for).
+// itself has failed (radio_->init() failed -- exactly the recovery path a reflash exists for).
 // ESPHome's scheduler skips any timeout scheduled via the Component-keyed set_timeout() overload
 // when that component is failed; the self-keyed App.scheduler.set_timeout(this, ...) overload
 // records no Component and is therefore never skipped that way. Asserting the callback landed on
@@ -525,7 +525,7 @@ TEST(HubLr1121FirmwareUpdate, R7_DescribeVerdictRendersDowngradeMessageDistinctF
 
 // The button-press log site is where the "press again" follow-up actually belongs (see
 // the note above), and it must say something different -- and log at a different level -- for
-// ALREADY_INSTALLED (a successful user, re-flashing is optional) than for a genuine
+// ALREADY_INSTALLED (a successful user, reflashing is optional) than for a genuine
 // NEEDS_CONFIRMATION (something is actually wrong or unverified). This can't be asserted through
 // captured log output (ESP_LOGCONFIG/ESP_LOGW/ESP_LOGI are no-ops in host tests -- see
 // tests/include/esphome/core/log.h), so it is asserted through describe_lr1121_flash_verdict_()

@@ -144,7 +144,7 @@ home_io_control:
 New fields of the event appear in `data` without any change to the variables.
 
 The two firmware-update buttons report their result here too, as an action result, though neither is an action you can
-call: `update_bridge_firmware` for the [bridge update](../bridge-firmware-update.md#updating) and
+call: `update_coprocessor_firmware` for the [co-processor update](../coprocessor-firmware-update.md#updating) and
 `update_lr1121_firmware` for the [LR1121 update](../lr1121-firmware.md). `success` says whether it worked and `message`
 says in a sentence what happened. The hub restarts right after an LR1121 update, so that event is sent just before the
 restart.

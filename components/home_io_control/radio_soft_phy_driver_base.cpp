@@ -408,7 +408,7 @@ bool SoftPhyDriverBase::read_rx_packet(RadioRxPacket &packet, bool blocking_wait
   if (raw_probe_len > 0)
     this->read_rx_buffer(rx_offset, rx_buf, raw_probe_len);
 
-  // Neither chip exposes the already-decoded IO-homecontrol frame the way SX1276 does. We first
+  // Neither chip exposes the already-decoded IO-Homecontrol frame the way SX1276 does. We first
   // capture the raw bytes exactly as reported by the chip, then recover the UART-packed protocol
   // stream in software and only pass a plausible frame up to the parser. This software recovery
   // path is the soft-PHY-specific adaptation to the same protocol.

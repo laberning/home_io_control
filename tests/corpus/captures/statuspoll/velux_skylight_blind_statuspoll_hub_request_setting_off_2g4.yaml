@@ -2,7 +2,7 @@ id: velux_skylight_blind_statuspoll_hub_request_setting_off_2g4
 description: >
   The Home IO Control hub's own status read (03 00 00, START and LOW_POWER, long wake train) sent by a bench tool to a VELUX skylight blind that a remote has just sent for the closed limit. The reply is a 14-byte 0x04: moving (flags 04), constant 60, target C800 (closed), current 060E (3.0 %), remaining travel 70 s, last commander 4D84A6, then 01 00 00. The blind reports its remaining travel in seconds, which the hub reads as its follow-up hint. The request and train are the bench tool's commanded ones, the reply is received.
 source:
-  device: "A bench tool on an nRF52840 bridge board sending as node C0FFEE to a VELUX skylight blind 516B10 on 2.4 GHz, the same installation as the KLR 200 4D84A6, heard and sent through the bridge's Bridle link"
+  device: "A bench tool on an nRF52840 co-processor board sending as node C0FFEE to a VELUX skylight blind 516B10 on 2.4 GHz, the same installation as the KLR 200 4D84A6, heard and sent through the co-processor's Bridle link"
   captured_with: other
   firmware: null
   date: 2026-10-13

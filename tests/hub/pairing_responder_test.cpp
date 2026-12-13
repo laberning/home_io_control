@@ -268,7 +268,7 @@ TEST(PairingResponder, KeyTransferWithBogusPayloadStillExtractsSomeKey) {
 }
 
 // ========================================================================================
-// Node verification (0x36 -> 0x37, hub-issued 0x3C -> 0x3D): the Velux KLR200 round some
+// Node verification (0x36 -> 0x37, hub-issued 0x3C -> 0x3D): the VELUX KLR 200 round some
 // hubs run after the key exchange to verify the backbone address they were handed.
 // ========================================================================================
 

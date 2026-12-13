@@ -1,7 +1,7 @@
-id: somfy_izymo_dimmer_statuspoll_brightness_50_through_bridge
+id: somfy_izymo_dimmer_statuspoll_brightness_50_through_coprocessor
 description: >
   Status poll (PRIVATE 0x03, no challenge round-trip) of the Izymo dimmer at 50 % brightness, sent by a hub whose 868 MHz radio is a Bridle co-processor.
-  It follows somfy_izymo_dimmer_exchange_set_brightness_50_through_bridge by about 3 s, the hub's own read-back of the command. Answered on the first try.
+  It follows somfy_izymo_dimmer_exchange_set_brightness_50_through_coprocessor by about 3 s, the hub's own read-back of the command. Answered on the first try.
   Own bench, ESP32-C3 hub with a XIAO nRF52840 + Wio-SX1262 as the 868 MHz radio (Bridle co-processor, sx1262). Timestamps are the co-processor's own clock,
   the start of each burst on air. Frame bytes are the payloads the hub exchanged with the co-processor, so the 0x3C/0x3D bytes that the frame log masks are in them.
 source:

@@ -101,9 +101,9 @@ inline std::unique_ptr<RadioStandIn> make_stand_in(const corpus::CorpusCapture &
   return std::make_unique<MockStandIn>();
 }
 
-/// The 868 MHz bridge a capture is replayed over: the Bridle driver on a scripted `gfsk_raw` co-processor,
+/// The 868 MHz co-processor a capture is replayed over: the Bridle driver on a scripted `gfsk_raw` co-processor,
 /// which reports each reply `rx_capture_bytes` bytes after its sync word. Needs an active ManualClock.
-inline std::unique_ptr<RadioStandIn> make_868_bridge_stand_in() { return std::make_unique<BridleStandIn868>(); }
+inline std::unique_ptr<RadioStandIn> make_868_coprocessor_stand_in() { return std::make_unique<BridleStandIn868>(); }
 
 /// Corpus captures matching `pred`, e.g. captures_where([](auto *c) { return c->has_exchange; }).
 inline std::vector<const corpus::CorpusCapture *> captures_where(

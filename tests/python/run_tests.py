@@ -317,7 +317,7 @@ def manufacturer_takes_a_name_or_a_byte():
 def radio_transport_keys_follow_the_radio_type():
     from esphome.components.home_io_control import hub_validators as v
 
-    # Every radio type but the Bridle bridge sits on the SPI bus; a new one has to be placed deliberately.
+    # Every radio type but the Bridle co-processor sits on the SPI bus; a new one has to be placed deliberately.
     assert set(v.RADIO_TYPE_OPTIONS) - set(v.SPI_RADIO_TYPES) == {"bridle"}
     with_cs = {"radio_type": "sx1262", "cs_pin": 8, "rst_pin": 12}
     assert v.validate_radio_transport(with_cs) is with_cs
@@ -331,9 +331,9 @@ def radio_transport_keys_follow_the_radio_type():
         expect_invalid(
             v.validate_radio_transport, {"radio_type": "bridle", "uart_id": "u", key: 1}, f"{key}: does not apply"
         )
-    bridge = {"radio_type": "bridle", "uart_id": "u", "spi_id": "generated"}
-    # The bridge config carries no rst_pin: validating it without raising is the check that the reset line is optional.
-    assert "spi_id" not in v.validate_radio_transport(bridge), "the generated spi_id is dropped"
+    coprocessor = {"radio_type": "bridle", "uart_id": "u", "spi_id": "generated"}
+    # The co-processor config has no rst_pin: validating it without raising checks that the reset line is optional.
+    assert "spi_id" not in v.validate_radio_transport(coprocessor), "the generated spi_id is dropped"
 
 
 @case()
@@ -352,12 +352,12 @@ def tx_power_is_per_radio():
     assert v.validate_tx_power({"radio_type": "sx1262", "tx_power": 3})["tx_power"] == 3
     expect_invalid(v.validate_tx_power, {"radio_type": "sx1262", "tx_power": -5}, "outside 0..22 for radio_type: sx1262")
     unset = v.validate_tx_power({"radio_type": "bridle"})
-    assert "tx_power" not in unset, "a bridge leaves the power to its radio"
+    assert "tx_power" not in unset, "a co-processor leaves the power to its radio"
     assert v.validate_tx_power({"radio_type": "bridle", "tx_power": -20})["tx_power"] == -20
 
 
 @case()
-def a_bridge_build_holds_the_trace_lines_and_those_of_the_frame_log_when_it_has_one():
+def a_coprocessor_build_holds_the_trace_lines_and_those_of_the_frame_log_when_it_has_one():
     """36 held lines carry the trace of one exchange whose request the co-processor refuses once for a busy channel; a
     build with the frame log adds the frame log's own 12.
     radio_bridle_trace.cpp checks the number the build gets, exactly, against the C++ constants."""
@@ -391,8 +391,8 @@ def one_way_transmit_is_refused_on_the_2g4_band_only():
 
 @case("tuning.validate_tuning_for_radio")
 def a_tuning_key_names_the_radio_and_band_it_applies_to():
-    """A key the radio ignores on that band (a radio type and, for a bridge, its band) is rejected with a message naming the
-    key and the band, and has no entity ID there. The three SPI radios keep every key but the 2.4 GHz hop dwell,
+    """A key the radio ignores on that band (a radio type and, for a co-processor, its band) is rejected with a message
+    naming the key and the band, and has no entity ID there. The three SPI radios keep every key but the 2.4 GHz hop dwell,
     so what they accept does not change."""
     from esphome.components.home_io_control import tuning as t
     from esphome.core import ID
@@ -401,8 +401,8 @@ def a_tuning_key_names_the_radio_and_band_it_applies_to():
     assert set(t._APPLIES_TO) <= set(t.UI_NAMES) | set(t._LEGACY_PREAMBLE_KEYS), "a row names a tuning key"
     assert set(t._APPLIES_TO) <= set(t._NUMBER_PARAMS) | set(t._SELECT_OPTIONS) | set(t._LEGACY_PREAMBLE_KEYS)
 
-    # What the 2.4 GHz bridge ignores: the other chips' keys, and every preamble duration whose value cannot change
-    # a train (ADR 0048). The set is spelled out so that a change is a decision.
+    # What the 2.4 GHz co-processor ignores: the other chips' keys, and every preamble duration whose value cannot
+    # change a train (ADR 0048). The set is spelled out so that a change is a decision.
     ignored_on_2g4 = {
         t.CONF_SX1262_RX_BANDWIDTH, t.CONF_SX1262_DISCOVERY_HOP_SLICE_MS, t.CONF_SX1262_POST_TX_SETTLE_US,
         t.CONF_SX1276_RX_BANDWIDTH, t.CONF_SX1276_DISCOVERY_HOP_SLICE_MS,
@@ -415,7 +415,7 @@ def a_tuning_key_names_the_radio_and_band_it_applies_to():
     assert {k for k in t._APPLIES_TO if not t.key_applies(k, t.PROFILE_BRIDLE_2G4)} == ignored_on_2g4
     assert t.key_applies(t.CONF_IO2G4_HOP_DWELL_MS, t.PROFILE_BRIDLE_2G4)
     assert not t.key_applies(t.CONF_IO2G4_HOP_DWELL_MS, t.PROFILE_BRIDLE_868)
-    # The 868 MHz bridge reads two SX1262 keys and the preamble durations; the rest of the chips' keys it ignores.
+    # The 868 MHz co-processor reads two SX1262 keys and the preamble durations; the rest of the chips' keys it ignores.
     assert {k for k in t._APPLIES_TO if not t.key_applies(k, t.PROFILE_BRIDLE_868)} == {
         t.CONF_IO2G4_HOP_DWELL_MS, t.CONF_SX1262_POST_TX_SETTLE_US, t.CONF_SX1276_RX_BANDWIDTH,
         t.CONF_SX1276_DISCOVERY_HOP_SLICE_MS, t.CONF_LR1121_RX_BANDWIDTH, t.CONF_LR1121_POST_TX_SETTLE_US,
@@ -530,47 +530,47 @@ def _kite_image(board="xiao-nrf52840", version="1.2.3", body=b"application", pro
     return bytes(header) + body
 
 
-@case("bridge_update_codegen.validate_kite_board")
+@case("coprocessor_update_codegen.validate_kite_board")
 def kite_board_is_one_of_the_release_environments():
-    from esphome.components.home_io_control import bridge_update_codegen as b
+    from esphome.components.home_io_control import coprocessor_update_codegen as b
 
     assert b.validate_kite_board("xiao_nrf52840_sx1262") == "xiao_nrf52840_sx1262"
     expect_invalid(b.validate_kite_board, "xiao_nrf52832", "unknown board")
 
 
-@case("bridge_update_codegen.validate_kite_release")
+@case("coprocessor_update_codegen.validate_kite_release")
 def kite_release_is_a_version_tag():
-    from esphome.components.home_io_control import bridge_update_codegen as b
+    from esphome.components.home_io_control import coprocessor_update_codegen as b
 
     assert b.validate_kite_release("v1.2.3") == "v1.2.3"
     expect_invalid(b.validate_kite_release, "main", "not a Kite release tag")
 
 
-@case("bridge_update_codegen._validate_one_source")
-def bridge_update_needs_exactly_one_source():
-    from esphome.components.home_io_control import bridge_update_codegen as b
+@case("coprocessor_update_codegen._validate_one_source")
+def coprocessor_update_needs_exactly_one_source():
+    from esphome.components.home_io_control import coprocessor_update_codegen as b
 
     assert b._validate_one_source({"release": "v1.2.3"}) == {"release": "v1.2.3"}
     expect_invalid(b._validate_one_source, {"board": "xiao_nrf52840"}, "exactly one of release and file")
     expect_invalid(b._validate_one_source, {"release": "v1.2.3", "file": "a.image"}, "exactly one of release and file")
 
 
-@case("bridge_update_codegen.validate_bridge_firmware_update")
-def bridge_update_needs_a_bridle_radio():
-    from esphome.components.home_io_control import bridge_update_codegen as b
+@case("coprocessor_update_codegen.validate_coprocessor_firmware_update")
+def coprocessor_update_needs_a_bridle_radio():
+    from esphome.components.home_io_control import coprocessor_update_codegen as b
 
-    assert b.validate_bridge_firmware_update({"radio_type": "sx1276"}) == {"radio_type": "sx1276"}
-    expect_invalid(b.validate_bridge_firmware_update, {"bridge_firmware_update": {}, "radio_type": "sx1276"},
+    assert b.validate_coprocessor_firmware_update({"radio_type": "sx1276"}) == {"radio_type": "sx1276"}
+    expect_invalid(b.validate_coprocessor_firmware_update, {"coprocessor_firmware_update": {}, "radio_type": "sx1276"},
                    "needs radio_type: bridle")
 
 
-@case("bridge_update_codegen.create_bridge_firmware_update")
-def bridge_image_errors_become_validation_errors():
+@case("coprocessor_update_codegen.create_coprocessor_firmware_update")
+def coprocessor_image_errors_become_validation_errors():
     """A wrong image in to_code() is reported as a config error naming the block. A local file needs no network."""
     import tempfile
 
     import esphome.config_validation as cv
-    from esphome.components.home_io_control import bridge_update_codegen as b
+    from esphome.components.home_io_control import coprocessor_update_codegen as b
     from esphome.core import CORE
 
     original = CORE.config_path
@@ -579,21 +579,21 @@ def bridge_image_errors_become_validation_errors():
         with tempfile.NamedTemporaryFile(suffix=".image") as image:
             image.write(_kite_image(board="itsybitsy-nrf52840"))
             image.flush()
-            config = {"bridge_firmware_update": {"board": "xiao_nrf52840", "file": image.name}}
+            config = {"coprocessor_firmware_update": {"board": "xiao_nrf52840", "file": image.name}}
             try:
-                asyncio.run(b.create_bridge_firmware_update(config, var=None))
+                asyncio.run(b.create_coprocessor_firmware_update(config, var=None))
                 raise AssertionError("a wrong board was accepted")
             except cv.Invalid as err:
-                assert str(err).startswith("bridge_firmware_update: the image is for board itsybitsy-nrf52840"), str(err)
+                assert str(err).startswith("coprocessor_firmware_update: the image is for board itsybitsy-nrf52840"), str(err)
         # An image whose firmware speaks another Bridle version than this hub is refused at build time.
         with tempfile.NamedTemporaryFile(suffix=".image") as image:
             from esphome.components.home_io_control import kite_firmware as _k
 
             image.write(_kite_image(proto=(_k.hub_protocol()[0], _k.hub_protocol()[1] + 1)))
             image.flush()
-            config = {"bridge_firmware_update": {"board": "xiao_nrf52840", "file": image.name}}
+            config = {"coprocessor_firmware_update": {"board": "xiao_nrf52840", "file": image.name}}
             try:
-                asyncio.run(b.create_bridge_firmware_update(config, var=None))
+                asyncio.run(b.create_coprocessor_firmware_update(config, var=None))
                 raise AssertionError("an image of another protocol version was accepted")
             except cv.Invalid as err:
                 assert "would refuse it" in str(err), str(err)
@@ -643,8 +643,8 @@ def kite_firmware_maps_boards_and_checks_images():
         raise AssertionError("another protocol version was accepted")
     except k.KiteFirmwareError as err:
         assert "would refuse it" in str(err)
-    assert "BRIDGE_FIRMWARE_IMAGE_SIZE = %d" % len(data) in header
-    assert 'BRIDGE_FIRMWARE_IMAGE_VERSION = "1.2.3"' in header
+    assert "COPROCESSOR_FIRMWARE_IMAGE_SIZE = %d" % len(data) in header
+    assert 'COPROCESSOR_FIRMWARE_IMAGE_VERSION = "1.2.3"' in header
 
 
 @case("lr1121_update_codegen.validate_checksum_md5")

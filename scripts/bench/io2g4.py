@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive a Bridle co-processor as a 2.4 GHz io-homecontrol controller, from a PC, with one board.
+"""Drive a Bridle co-processor as a 2.4 GHz IO-Homecontrol controller, from a PC, with one board.
 
     io2g4.py poll    --port P --dst NODE --src NODE [--repeat N] [--hub-request] [--legacy-timing] [--freq HZ]
                      [--trace FILE]

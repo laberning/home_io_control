@@ -631,7 +631,7 @@ void RadioBridle::enter_version_refused_(const Ready &ready) {
   this->set_link_(Link::LOADER, "the co-processor's protocol version is refused");
   this->clear_failed_();
   this->fail_("the co-processor's firmware speaks a protocol this firmware refuses: update it from the hub "
-              "(bridge_firmware_update) or install it once over USB");
+              "(coprocessor_firmware_update) or install it once over USB");
 }
 
 bool RadioBridle::accept_loader_ready_(const Ready &ready, bool latch_failure) {
@@ -676,7 +676,7 @@ bool RadioBridle::accept_loader_ready_(const Ready &ready, bool latch_failure) {
   this->set_link_(Link::LOADER, "the co-processor runs its loader");
   this->clear_failed_();
   this->fail_("the co-processor runs its update loader and holds no usable firmware: update it from the hub "
-              "(bridge_firmware_update) or install it over USB");
+              "(coprocessor_firmware_update) or install it over USB");
   return true;
 }
 

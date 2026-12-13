@@ -300,7 +300,7 @@ over a UART ([ADR 0047](adr/0047-home-io-control-drives-a-bridle-co-processor-as
 Run checks 2 to 5 through it in the band you changed (`bridle_band: io_2g4` or `io_868`), after the
 checks below. The
 868 MHz band is an option for testing and development
-([ADR 0148](adr/0148-real-devices-answer-through-the-868-mhz-bridge.md)).
+([ADR 0148](adr/0148-real-devices-answer-through-the-868-mhz-coprocessor.md)).
 
 - **The handshake.** `RadioBridle::handshake_()` resets the co-processor when `rst_pin` is set and waits
   for its `ready`, and asks with `hello` when none comes. The log must show one line per radio of the
@@ -315,17 +315,17 @@ checks below. The
   program, a radio that does not fit the band, each have a message in
   [The co-processor does not start or does not answer](troubleshooting.md#the-co-processor-does-not-start-or-does-not-answer);
   after a change to one of them, provoke it if you can and compare the message.
-- **The version sensor.** With `bridge_firmware_update:` configured, the Bridge Firmware text sensor
+- **The version sensor.** With `coprocessor_firmware_update:` configured, the Co-processor Firmware text sensor
   shows the running version and the verdict, for example `0.3.1 (up to date)` or `0.3.1 (update to
   0.4.0 available)`, and `no valid firmware (...)` when the co-processor holds only its loader
-  ([Updating the co-processor firmware](bridge-firmware-update.md#updating)).
-- **One update.** Press Update Bridge Firmware twice within 15 seconds
-  ([ADR 0150](adr/0150-the-hub-updates-its-bridle-bridge-through-the-loader.md)). The log shows
+  ([Updating the co-processor firmware](coprocessor-firmware-update.md#updating)).
+- **One update.** Press Update Co-processor Firmware twice within 15 seconds
+  ([ADR 0150](adr/0150-the-hub-updates-its-bridle-coprocessor-through-the-loader.md)). The log shows
   `firmware update: done, the co-processor runs <version> (N bytes, M resends)`, the action result
-  `update_bridge_firmware` reports success, and the sensor then reads `(up to date)`. While it runs the
+  `update_coprocessor_firmware` reports success, and the sensor then reads `(up to date)`. While it runs the
   radio is down for about half a minute and every device's Active Issue reads
   `RADIO_STOPPED_RESPONDING`; it must clear without a reboot
-  ([When the radio is out](bridge-firmware-update.md#when-the-radio-is-out)). Afterwards run checks 2 and
+  ([When the radio is out](coprocessor-firmware-update.md#when-the-radio-is-out)). Afterwards run checks 2 and
   3. Run it after a change to the update code, the image header check or the loader handshake. Do not
   unplug the co-processor during an update unless you are testing that case, where the co-processor keeps its
   loader, the sensor reads `no valid firmware (...)`, and two presses send the image again.
