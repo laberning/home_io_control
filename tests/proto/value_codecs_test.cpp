@@ -93,6 +93,13 @@ TEST(ValueCodecs, AMarkedTenthsWordIsSignedAndCarriesANumberOnlyBehindThePresent
   EXPECT_FLOAT_EQ(*decode(ValueCodec::MARKED_BINARY, {0x80, 0x00}), 0.0F);
   EXPECT_FALSE(decode(ValueCodec::MARKED_BINARY, {0x80, 0x02}).has_value()) << "not a flag";
   EXPECT_FALSE(decode(ValueCodec::MARKED_BINARY, {0x81, 0x01}).has_value()) << "the device's no-value marker";
+
+  // An Atlantic boiler's minutes left of an override (issue #281).
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::MARKED_U32_BE, {0x80, 0x00, 0x00, 0x00, 0x3C}), 60.0F);
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::MARKED_U32_BE, {0x80, 0x00, 0x01, 0x00, 0x00}), 65536.0F) << "wider than a word";
+  EXPECT_FALSE(decode(ValueCodec::MARKED_U32_BE, {0x81, 0xFF, 0xFF, 0xFF, 0xFF}).has_value())
+      << "the device's no-value marker";
+  EXPECT_FALSE(decode(ValueCodec::MARKED_U32_BE, {0x80, 0x00, 0x00, 0x3C}).has_value()) << "a cut-off value";
 }
 
 TEST(ValueCodecs, ASignedByteIsTwosComplementAndEveryByteIsAValue) {
@@ -393,6 +400,7 @@ TEST(ValueCodecsEncode, TheReadOnlyFormsEncodeNothing) {
   EXPECT_TRUE(encode({.codec = ValueCodec::MARKED_TENTHS_S16_BE}, 11.9F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::MARKED_BYTE}, 65.0F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::MARKED_BINARY}, 1.0F).empty());
+  EXPECT_TRUE(encode({.codec = ValueCodec::MARKED_U32_BE}, 60.0F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::TENTHS_S16_LE}, 22.1F).empty());
 }
 

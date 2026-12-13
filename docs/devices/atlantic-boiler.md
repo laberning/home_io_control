@@ -70,6 +70,8 @@ sensor:
       name: "Boiler heating period"
     error_code:
       name: "Boiler error code"
+    override_time_left:
+      name: "Boiler override time left"
 ```
 
 ## Setting the mode and the targets
@@ -135,13 +137,13 @@ hub writes the first zone only. The hub's write of stop and its read-back are in
 `tests/corpus/captures/exchange/atlantic_naia_exchange_write_heating_mode_sx1276.yaml`.
 
 The zone temperature, the heating target, the heating mode, the heating period, heating on or off,
-the error code, the hot-water boost and the override are read every 10 minutes, the comfort, eco
+the error code, the hot-water boost, the override and its time left are read every 10 minutes, the comfort, eco
 and override targets, the three hot-water targets, the hot-water mode, hot water on or off and the three gas consumption
 counters once an hour, unless the entry sets `update_interval` (at least 5 minutes), which then
 applies to every reading of the entry. A read opens the entry, reads one block and closes it, about
 2 seconds of radio traffic. A gas counter read waits 2.5 s between its two opens, about 4 seconds in
 all. The boiler is never sent a status read. After repeated missed reads the zone temperature, the
-heating target and the error code show no value rather than an old one, and the two modes, the
+heating target, the error code and the override's time left show no value rather than an old one, and the two modes, the
 heating period, the targets, the four switches and the gas counters keep their last value.
 
 ### Overriding the target
@@ -150,7 +152,8 @@ An override is a target for the first zone that holds for a number of hours, wha
 the mode says. The room thermostat starts one for 24 hours when its setpoint is changed. While it runs,
 the heating target is the override's and the heating period reads `derogation`. A new override target
 applies at once, and a change of the heating mode leaves the override running. It ends when it is switched
-off or its time is up, and the target of the schedule or the mode comes back. While heating is stopped,
+off or its time is up, and the target of the schedule or the mode comes back. The `override_time_left` key
+shows the minutes left (`0x012C`, `80 00 00 00 3C` is 60), 0 while no override runs. While heating is stopped,
 the boiler acknowledges a start and runs no override, so the switch reads back off.
 
 An override lasts the length the boiler holds (`0x011B`, in hours), the last one written: 24 hours after
@@ -228,6 +231,7 @@ nothing for a temperature, and entries 3 to 16 read absent:
 | Hot-water eco target | `0x0102` | none: it is not per zone |
 | Hot-water target | `0x0104` | none: it is not per zone |
 | Override target | `0x010A` | `0x0109`, not read |
+| Override time left | `0x012C` | `0x012B`, four bytes per zone |
 | Hot-water boost | `0x013D` | none: it is not per zone |
 | Zone temperature | `0x018A` | `0x0189` |
 | Heating on or off | `0x01BC` | `0x01BB` |

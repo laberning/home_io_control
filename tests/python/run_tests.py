@@ -2098,6 +2098,7 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "fault_code",
         "second_temperature",
         "anti_legionella",
+        "override_time_left",
     }
     # A key belongs to one platform: the heater's `energy:` and the water heater's are two rows of two platforms. Two
     # rows of one platform share a key as the rows of one reading for two models (a water heater's energy, read under
@@ -2248,6 +2249,7 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "hot_water_boost",
         "heating",
         "override",
+        "override_time_left",
         # The entities that write the boiler's settings, beside the sensors that show them.
         "comfort_target_setting",
         "eco_target_setting",

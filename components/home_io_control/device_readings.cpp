@@ -110,7 +110,8 @@ constexpr DeviceReading BOILER_OVERRIDE_TARGET_WRITE_CHANGES[] = {DeviceReading:
 
 /// The readings a start or end of a boiler's override changes: the target in force and the period.
 constexpr DeviceReading BOILER_OVERRIDE_WRITE_CHANGES[] = {DeviceReading::ATLANTIC_HEATING_TARGET,
-                                                           DeviceReading::BOILER_HEATING_PERIOD};
+                                                           DeviceReading::BOILER_HEATING_PERIOD,
+                                                           DeviceReading::BOILER_OVERRIDE_TIME_LEFT};
 
 /// The readings a water heater's mode write changes (ValueWrite::changes): the heater chooses its own target in
 /// automatic mode and holds its manual one otherwise, so the target is read right after the mode is written.
@@ -1051,6 +1052,17 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::KEEP},
+    {.name = "boiler_override_time_left",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x012C,
+                                .first = 0,
+                                .length = 5,
+                                .codec = ValueCodec::MARKED_U32_BE,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_OVERRIDE_TIME_LEFT,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .stale = ReadingStale::DROP},
 };
 
 /// The rows every lookup walks: DEVICE_READINGS, or the rows of a ScopedReadingTable.

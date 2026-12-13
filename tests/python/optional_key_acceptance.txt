@@ -61,6 +61,7 @@ sensor zone_2_temperature = entity: only heat_pump/1
 sensor zone_2_heating_target = entity: only heat_pump/1
 sensor override_target = entity: only heat_pump/2
 sensor override = entity: only heat_pump/2
+sensor override_time_left = entity: only heat_pump/2
 water_heater hot_water_volume = entity: only domestic_hot_water/0/electric_water_heater
 water_heater fault_code = entity: only domestic_hot_water/0/electric_water_heater
 water_heater second_temperature = entity: only domestic_hot_water/0/electric_water_heater

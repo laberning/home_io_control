@@ -372,6 +372,11 @@ TEST(DeviceReadings, ABoilersHotWaterSettingsReadTheirMarkedBytesAndAreWrittenAs
   EXPECT_TRUE(reads_back(DeviceReading::BOILER_HEATING_MODE, DeviceReading::BOILER_HEATING));
 }
 
+TEST(DeviceReadings, ABoilersOverrideTimeLeftIsReadInMinutes) {
+  const auto &left = std::get<DataObjectSource>(find_device_reading(DeviceReading::BOILER_OVERRIDE_TIME_LEFT)->source);
+  EXPECT_EQ(decode_data_object_reading(left, std::vector<uint8_t>{0x80, 0x00, 0x00, 0x00, 0x3C}), 60.0F);
+}
+
 TEST(DeviceReadings, AnAnyNonZeroSliceTheDataCutsOffIsNoValue) {
   // The any-non-zero form would decode the one byte that is there as a value; a cut-off slice is not read at all.
   constexpr DataObjectSource TWO_BYTE_FLAG{

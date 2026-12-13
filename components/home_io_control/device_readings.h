@@ -200,6 +200,7 @@ enum class DeviceReading : uint8_t {
   HOT_WATER_OPERATING_RANGE,         ///< The range a heat-pump water heater heats in (DhwOperatingRange): around the
                                      ///< clock, with the off-peak signal or in its heating slots. A named, writable
                                      ///< setting (ADR 0168).
+  BOILER_OVERRIDE_TIME_LEFT,  ///< The minutes left of an override of an Atlantic boiler's zone, 0 while none runs.
   COUNT,                             ///< Number of readings; not a reading.
 };
 

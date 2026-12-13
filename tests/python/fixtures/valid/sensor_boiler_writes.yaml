@@ -39,3 +39,5 @@ sensor:
       name: "Boiler override target"
     override:
       name: "Boiler override"
+    override_time_left:
+      name: "Boiler override time left"

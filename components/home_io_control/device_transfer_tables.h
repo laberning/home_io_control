@@ -137,8 +137,8 @@ static constexpr uint16_t TRANSFER_ATLANTIC_OFFSETS[] = {
 /// 0x01BC, hot water on or off 0x01DD and the override's target 0x010A and on or off 0x02DD are the entries the hub
 /// also writes (TRANSFER_WRITE_ENTRIES).
 static constexpr uint16_t TRANSFER_BOILER_OFFSETS[] = {0x0007, 0x002F, 0x005C, 0x0063, 0x0089, 0x009A,
-                                                       0x00F1, 0x0101, 0x0102, 0x0104, 0x010A, 0x013D,
-                                                       0x018A, 0x01BC, 0x01DD, 0x02DA, 0x02DD};
+                                                       0x00F1, 0x0101, 0x0102, 0x0104, 0x010A, 0x012C,
+                                                       0x013D, 0x018A, 0x01BC, 0x01DD, 0x02DA, 0x02DD};
 
 /// @brief The offsets that an Atlantic boiler's gas consumption counters are read from, ascending.
 static constexpr uint16_t TRANSFER_BOILER_ENERGY_OFFSETS[] = {0x0022, 0x0024, 0x0026};
