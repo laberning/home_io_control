@@ -2124,7 +2124,10 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
     for name, entry in v.DEVICE_READINGS.items():
         assert entry["feature"] in v.FEATURES or entry["feature"] is None, name
         assert entry["platform"] in ("climate", "water_heater", "sensor", "cover"), name
-        assert (entry["platform"] == "sensor") == (entry["source"] == "data_object"), name
+        # The `sensor:` platform's readings are data objects, and the length of a boiler's override, which the hub keeps
+        # and reads from nowhere (ADR 0173).
+        kept_length = entry["source"] == "derived" and entry.get("setting_kept", False) and not entry["registers"]
+        assert (entry["platform"] == "sensor") == (entry["source"] == "data_object" or kept_length), name
         # The water heater's capability, or one only water heater kinds carry (a member of a capability group built on
         # it, such as HOT_WATER_TARGET_20_62), so a model's own member needs no edit here.
         assert (entry["platform"] == "water_heater") == (entry["feature"] in water_heater_features), name
@@ -2145,7 +2148,7 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         # A data object, an event, a limitation and a status reply are read without a register of the poll, and
         # a cover's derived flag needs none.
         assert bool(entry["registers"]) == (
-            entry["source"] in ("register", "derived") and entry["platform"] != "cover"
+            entry["source"] in ("register", "derived") and entry["platform"] != "cover" and not kept_length
         ), name
         if entry["source"] == "data_object":
             assert entry["update_interval_ms"] >= v.MIN_DEVICE_READING_INTERVAL_MS, name
@@ -2178,11 +2181,13 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "override_target",
         # A heat-pump water heater's (ADR 0168).
         "operating_range",
+        "override_duration",
     }
     for name, entry in settings.items():
         assert entry["platform"] in ("climate", "sensor", "water_heater") and entry["feature"] in v.FEATURES, name
         # A setting of a data object is read on a schedule, and the entity that shows it is read at its interval.
-        assert (entry["source"] == "data_object") == (entry["platform"] == "sensor"), name
+        kept_length = entry["source"] == "derived" and entry.get("setting_kept", False)
+        assert (entry["source"] == "data_object" or kept_length) == (entry["platform"] == "sensor"), name
         assert entry["setting_entity"] in ("number", "select", "switch"), name
         if entry["key"] is None:
             # A reading only its own entity shows: no sensor key beside it, and nothing else builds for it.
@@ -2258,6 +2263,7 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "hot_water_eco_target_setting",
         "hot_water_mode",
         "override_target",
+        "override_duration",
     }
     # The companions are the window sensor and the detection switch, named and IDed from the mirror.
     companions = {
@@ -2322,7 +2328,7 @@ def the_sensor_platform_never_offers_a_heater_companion_or_status_reading():
     data_object_keys = {
         key
         for entry in v.DEVICE_READINGS.values()
-        if entry["source"] == "data_object"
+        if entry["platform"] == "sensor"
         for key in (entry["key"], entry.get("setting_key"))
         if key is not None
     }

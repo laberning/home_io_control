@@ -412,6 +412,16 @@ TEST(ValueCodecsEncode, ATwoByteFlagIsItsLowByteBehindAZeroByte) {
   EXPECT_TRUE(encode({.codec = ValueCodec::BINARY_U16_BE}, 0.5F).empty());
 }
 
+TEST(ValueCodecsEncode, ABigEndianWordStaysInsideTheWriteRangeOfItsForm) {
+  // An Atlantic boiler's override length in hours (issue #281): `00 18` is 24.
+  const ValueForm hours{.codec = ValueCodec::U16_BE, .write_range = ValueRange{1.0F, 24.0F}};
+  EXPECT_EQ(encode(hours, 24.0F), (std::vector<uint8_t>{0x00, 0x18}));
+  EXPECT_EQ(encode(hours, 1.0F), (std::vector<uint8_t>{0x00, 0x01}));
+  EXPECT_TRUE(encode(hours, 0.0F).empty());
+  EXPECT_TRUE(encode(hours, 25.0F).empty());
+  EXPECT_TRUE(encode(hours, 1.5F).empty()) << "a whole number of hours";
+}
+
 TEST(ValueCodecsEncode, ABufferThatIsTooShortTakesNothing) {
   std::array<uint8_t, 4> out{};
   EXPECT_EQ(encode_value({.codec = ValueCodec::TENTHS_U16}, 20.0F, std::span<uint8_t>(out.data(), 1)), 0u);

@@ -418,6 +418,8 @@ sensor:
       name: "Test Boiler Override Target"
     override:
       name: "Test Boiler Override"
+    override_duration:
+      name: "Test Boiler Override Duration"
     override_time_left:
       name: "Test Boiler Override Time Left"
     climate:

@@ -325,12 +325,14 @@ void HeaterController::set_device_temperature_range(const std::string &device_id
   dev->temperature_range_max_c = max_c;
 }
 
-void HeaterController::set_run_length(const std::string &device_id, DeviceReading reading, float minutes) {
+void HeaterController::set_run_length(const std::string &device_id, DeviceReading reading, float length) {
   IoDevice *dev = this->registry_.get(device_id);
-  const HeatingProfile *profile = dev != nullptr ? find_heating_profile(*dev) : nullptr;
-  const HeatingPresetEntry *preset = profile != nullptr ? find_run_length_preset(*profile, reading) : nullptr;
-  if (preset != nullptr)
-    set_run_length_setting(*dev, reading, minutes);
+  if (dev == nullptr)
+    return;
+  const HeatingProfile *profile = find_heating_profile(*dev);
+  if ((profile != nullptr && find_run_length_preset(*profile, reading) != nullptr) ||
+      reading_is_run_length_of_write(*dev, reading))
+    set_run_length_setting(*dev, reading, length);
 }
 
 void HeaterController::enable_device_reading(const std::string &device_id, DeviceReading reading) {
@@ -1012,6 +1014,9 @@ HeaterWriteStepResult HeaterController::write_value(const std::string &device_id
              name, static_cast<double>(value));
     return HeaterWriteStepResult::NOT_SENT;
   }
+  const HeaterWriteStepResult length = this->write_run_length_before_start_(device_id, *row, value);
+  if (length != HeaterWriteStepResult::ACCEPTED)
+    return length;
   if (plan.transfer_entry)
     return this->write_transfer_entry_(device_id, *row, plan);
   // Only FP16 has a frame builder; a row that names another parameter is a table fault, refused before the
@@ -1044,6 +1049,22 @@ HeaterWriteStepResult HeaterController::write_value(const std::string &device_id
   this->read_back_(device_id, *row);
   this->read_back_changes_(device_id, *row);
   return HeaterWriteStepResult::ACCEPTED;
+}
+
+HeaterWriteStepResult HeaterController::write_run_length_before_start_(const std::string &device_id,
+                                                                       const DeviceReadingRow &row, float value) {
+  if (!row.write || !row.write->run_length || value == 0.0F)
+    return HeaterWriteStepResult::ACCEPTED;
+  const IoDevice *dev = this->registry_.get(device_id);
+  const std::optional<float> length = dev != nullptr ? run_length_setting(*dev, *row.write->run_length) : std::nullopt;
+  if (!length)
+    return HeaterWriteStepResult::ACCEPTED;
+  const HeaterWriteStepResult written = this->write_value(device_id, *row.write->run_length, *length);
+  if (written != HeaterWriteStepResult::ACCEPTED) {
+    ESP_LOGW(detail::TAG, "Device %s: %s not started: its length of %g was not written", device_id.c_str(), row.name,
+             static_cast<double>(*length));
+  }
+  return written;
 }
 
 HeaterWriteStepResult HeaterController::write_transfer_entry_(const std::string &device_id, const DeviceReadingRow &row,

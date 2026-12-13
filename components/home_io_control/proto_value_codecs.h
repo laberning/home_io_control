@@ -31,7 +31,8 @@ enum class ValueCodec : uint8_t {
                        ///< a count; 255 for a byte with no bound (minutes left of a run).
   BOUNDED_U16,         ///< Unsigned 16-bit little-endian integer from 0 to the row's `max_value`.
   U16_BE,              ///< Unsigned 16-bit whole units, most significant byte first: the one register family whose
-                       ///< 16-bit value is not little-endian (an energy total in kilowatt-hours).
+                       ///< 16-bit value is not little-endian (an energy total in kilowatt-hours). A write stays
+                       ///< inside the form's `write_range`.
   MARKED_U16_BE,       ///< Three bytes: a value marker, then an unsigned 16-bit whole number, most significant byte
                        ///< first (a counter of a data object, `80 0C BE` = 3262). Any other marker is the device's
                        ///< no-value pattern (`81 FF FF`), which decodes as no value.

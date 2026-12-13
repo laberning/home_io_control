@@ -350,7 +350,8 @@ TEST(DeviceValueWrite, OnlyTheRowsThatSayHowAreWritable) {
         row.reading == DeviceReading::BOILER_HOT_WATER_ECO_TARGET ||
         row.reading == DeviceReading::BOILER_HOT_WATER_MODE || row.reading == DeviceReading::BOILER_HOT_WATER ||
         row.reading == DeviceReading::BOILER_HOT_WATER_BOOST || row.reading == DeviceReading::BOILER_HEATING ||
-        row.reading == DeviceReading::BOILER_OVERRIDE_TARGET || row.reading == DeviceReading::BOILER_OVERRIDE)
+        row.reading == DeviceReading::BOILER_OVERRIDE_TARGET || row.reading == DeviceReading::BOILER_OVERRIDE ||
+        row.reading == DeviceReading::BOILER_OVERRIDE_DURATION)
         << row.name << ": a write side is a deliberate addition";
   }
 }

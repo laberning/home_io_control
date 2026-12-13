@@ -54,12 +54,13 @@ std::vector<std::vector<uint8_t>> run_accepted(TransferWriteSession &session, ui
   return sent;
 }
 
-/// Replays the write in the first six frames of capture @p id through a session of @p entry writing @p value.
-void replay_write(const char *id, const TransferWriteEntry &entry, float value) {
+/// Replays the write in the six frames of capture @p id from frame @p first through a session of @p entry writing
+/// @p value.
+void replay_write(const char *id, const TransferWriteEntry &entry, float value, size_t first = 0) {
   const corpus::CorpusCapture *capture = corpus_test::capture_by_id(id);
   ASSERT_NE(capture, nullptr) << id;
   TransferWriteSession session(entry, value);
-  for (size_t i = 0; i < 6; i++) {
+  for (size_t i = first; i < first + 6; i++) {
     SCOPED_TRACE(i);
     const IoFrame parsed = corpus_test::parse_capture_frame(capture->frames[i]);
     if (capture->frames[i].tx) {
@@ -118,6 +119,13 @@ TEST(TransferWriteSession, TheCapturedHeatingModeStopWriteReplaysFrameForFrame) 
 
 TEST(TransferWriteSession, TheCapturedOverrideStartReplaysFrameForFrame) {
   replay_write("atlantic_naia_exchange_write_override_sx1276", TRANSFER_WRITE_BOILER_OVERRIDE, 1.0F);
+}
+
+TEST(TransferWriteSession, TheCapturedOverrideLengthAndStartReplayFrameForFrame) {
+  // Issue #281: the length the user set, 24 hours, then the start, each a session of its own.
+  constexpr const char *ID = "atlantic_naia_exchange_write_override_length_sx1276";
+  replay_write(ID, TRANSFER_WRITE_BOILER_OVERRIDE_DURATION, 24.0F);
+  replay_write(ID, TRANSFER_WRITE_BOILER_OVERRIDE, 1.0F, 6);
 }
 
 TEST(TransferWriteSession, ATargetIsWrittenAsBigEndianTenths) {

@@ -371,7 +371,8 @@ size_t encode_value(const ValueForm &form, float value, std::span<uint8_t> out) 
       return encode_scaled(form, value, out);
 
     case ValueCodec::U16_BE:
-      if (!value_is_bounded_integer(value, UINT16_MAX))
+      if (!value_is_bounded_integer(value, UINT16_MAX) ||
+          !within_write_range(form, value, {0.0F, static_cast<float>(UINT16_MAX)}))
         return 0;
       out[0] = static_cast<uint8_t>(static_cast<uint16_t>(value) >> BITS_PER_BYTE);
       out[1] = static_cast<uint8_t>(static_cast<uint16_t>(value) & LOW_BYTE_MASK);

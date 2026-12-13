@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0153 -->
 
-**Status:** Accepted, amends [ADR 0025](0025-persist-monotonic-counters-as-the-only-exception-to-0018.md) · **Recorded:** 2026-12
+**Status:** Accepted, amends [ADR 0025](0025-persist-monotonic-counters-as-the-only-exception-to-0018.md), amended by [ADR 0173](0173-a-boilers-override-length-is-a-setting-the-hub-keeps-and-writes-before-the-start.md) (a row's write can start a run, with the length written before) · **Recorded:** 2026-12
 
 ## Context
 

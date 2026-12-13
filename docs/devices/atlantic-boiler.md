@@ -29,7 +29,7 @@ SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/2
 | Hot water on and off | ✅ A switch. Off sets the hot-water mode to stop, and on brings back the mode it had. Both were written from the hub and read back |
 | Hot-water boost | ✅ A switch, written on and off from the hub and read back. The target in force stayed at 60 °C during the boost. While hot water is off the boost entry answers no value and the switch keeps its state, and a boost that was on is on again when hot water comes back |
 | Heating on and off | ✅ A switch for the first zone. Off sets the heating mode to stop, and on brings back the mode it had. Both were written from the hub and read back. The heating mode's stop and its other modes turn heating off and on too |
-| Override | ✅ A number for the override target and a switch that starts and ends the override of the first zone. 18.5 °C was started from the hub during the schedule's eco period and the heating target read 18.5, the period `derogation`. Off brought back the eco target ([Overriding the target](#overriding-the-target)) |
+| Override | ✅ A number for the override target, a switch that starts and ends the override of the first zone and a number for its length, which the hub keeps. 18.5 °C was started from the hub during the schedule's eco period and the heating target read 18.5, the period `derogation`. Off brought back the eco target ([Overriding the target](#overriding-the-target)) |
 | Climate card | ✅ A thermostat card of the first zone built on the readings above ([The climate card](#the-climate-card)). Auto, heat, off and targets in scheduling and eco were set from the card and read back |
 | Zone 2 and up | ❌ Not read or written: the hub reads and writes the first zone only |
 
@@ -92,6 +92,7 @@ last reported for its entry, so it can be used without a sensor that shows the s
 | `heating` | switch | Heating of the first zone on or off. Off is the heating mode stop |
 | `override_target` | number, 5.0 to 35.0 °C, step 0.5 | The target of an override of the first zone |
 | `override` | switch | An override of the first zone, on or off |
+| `override_duration` | number, 1 to 24 hours | The length of the next override, a setting the hub keeps |
 
 ```yaml
 sensor:
@@ -156,13 +157,21 @@ off or its time is up, and the target of the schedule or the mode comes back. Th
 shows the minutes left (`0x012C`, `80 00 00 00 3C` is 60), 0 while no override runs. While heating is stopped,
 the boiler acknowledges a start and runs no override, so the switch reads back off.
 
-An override lasts the length the boiler holds (`0x011B`, in hours), the last one written: 24 hours after
-the room thermostat started one. The boiler answers no read of it, and the hub does not write it. The
+The boiler takes the length of an override (`0x011B`, in hours) when the override starts, and answers a
+read of it with one byte and no value. A length written during an override applies to the next one. So
+`override_duration` is a setting the hub keeps
+([ADR 0173](../adr/0173-a-boilers-override-length-is-a-setting-the-hub-keeps-and-writes-before-the-start.md)):
+it shows the hours you set, has no value until you set one, and keeps them across reboots and firmware
+updates. Before each start, from the switch or the climate card, the hub writes that length, and the
+start is not sent when the boiler does not take it. Without a set length an override lasts the length
+the boiler last took, 24 hours after the room thermostat started one. The
 on/off entry `0x02DD` holds one bit per zone, and the hub writes it whole (`00 01` or `00 00`), which
 would also end another zone's override. So the hub reads the number of zones (`0x0007`, `80 01` here)
 once a day and refuses the switch, with a log line, on a boiler that reports more than one. Before that
 read, about a minute after boot, the switch is not refused. The hub's start is in the corpus as
-`tests/corpus/captures/exchange/atlantic_naia_exchange_write_override_sx1276.yaml`, the reads of the
+`tests/corpus/captures/exchange/atlantic_naia_exchange_write_override_sx1276.yaml`, the length and the
+start written one after the other as
+`tests/corpus/captures/exchange/atlantic_naia_exchange_write_override_length_sx1276.yaml`, the reads of the
 two entries as `tests/corpus/captures/probe/atlantic_naia_probe_read_object_override_sx1276.yaml` and the
 read of the zone count as `tests/corpus/captures/probe/atlantic_naia_probe_read_object_zone_count_sx1276.yaml`.
 

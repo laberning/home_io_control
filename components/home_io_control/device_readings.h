@@ -201,7 +201,9 @@ enum class DeviceReading : uint8_t {
                                      ///< clock, with the off-peak signal or in its heating slots. A named, writable
                                      ///< setting (ADR 0168).
   BOILER_OVERRIDE_TIME_LEFT,  ///< The minutes left of an override of an Atlantic boiler's zone, 0 while none runs.
-  COUNT,                             ///< Number of readings; not a reading.
+  BOILER_OVERRIDE_DURATION,   ///< The hours that an override of an Atlantic boiler lasts, a setting the hub keeps
+                              ///< and writes before each start.
+  COUNT,                      ///< Number of readings; not a reading.
 };
 
 /// @brief The heating modes an Atlantic boiler's zone reports (ADR 0152).
@@ -554,6 +556,10 @@ struct ValueWrite {
   /// that has no source the hub can read on request, is skipped. Empty: the write changes nothing else.
   // The initializer keeps -Wmissing-field-initializers quiet for every row that names nothing.
   std::span<const DeviceReading> changes{};  // NOLINT(readability-redundant-member-init)
+  /// The reading of the length of the run that a value other than 0 starts (a boiler's override). The length the user
+  /// set for it (IoDevice::run_lengths) is written first, and the run starts only once it is. None: the write starts no
+  /// run.
+  std::optional<DeviceReading> run_length = std::nullopt;
 };
 
 /// @brief One row of the reading table.
@@ -643,6 +649,12 @@ std::span<const DeviceReadingRow> device_readings();
 /// @param reading The reading.
 /// @return The row, or nullptr when no row or more than one applies.
 [[nodiscard]] const DeviceReadingRow *device_reading_row(const IoDevice &dev, DeviceReading reading);
+
+/// @brief Whether a write of one of the device's rows starts a run whose length is @p reading (ValueWrite::run_length).
+/// @param dev The device record.
+/// @param reading The reading.
+/// @return true when a row the device can have names it.
+[[nodiscard]] bool reading_is_run_length_of_write(const IoDevice &dev, DeviceReading reading);
 
 /// @brief The length the user set for a kind of timed run.
 /// @param dev The device record.

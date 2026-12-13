@@ -113,6 +113,11 @@ constexpr DeviceReading BOILER_OVERRIDE_WRITE_CHANGES[] = {DeviceReading::ATLANT
                                                            DeviceReading::BOILER_HEATING_PERIOD,
                                                            DeviceReading::BOILER_OVERRIDE_TIME_LEFT};
 
+/// The length of a boiler's override that the user set.
+std::optional<float> boiler_override_duration(const IoDevice &dev) {
+  return run_length_setting(dev, DeviceReading::BOILER_OVERRIDE_DURATION);
+}
+
 /// The readings a water heater's mode write changes (ValueWrite::changes): the heater chooses its own target in
 /// automatic mode and holds its manual one otherwise, so the target is read right after the mode is written.
 constexpr DeviceReading MODE_WRITE_CHANGES[] = {DeviceReading::HOT_WATER_TARGET};
@@ -1039,7 +1044,8 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
                          .guard = WriteGuard{.reading = DeviceReading::BOILER_ZONE_COUNT,
                                              .test = WriteGuardTest::EQUALS,
                                              .value = 1},
-                         .changes = BOILER_OVERRIDE_WRITE_CHANGES}},
+                         .changes = BOILER_OVERRIDE_WRITE_CHANGES,
+                         .run_length = DeviceReading::BOILER_OVERRIDE_DURATION}},
     // `80 01` on a boiler with one zone.
     {.name = "boiler_zone_count",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
@@ -1063,6 +1069,15 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::DROP},
+    // The boiler takes the length when an override starts and answers a read of it with one byte, so the length is the
+    // one the user set, which the hub keeps.
+    {.name = "boiler_override_duration",
+     .source = DerivedSource{.value = boiler_override_duration, .polls = {}},
+     .reading = DeviceReading::BOILER_OVERRIDE_DURATION,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_OVERRIDE_DURATION}}},
 };
 
 /// The rows every lookup walks: DEVICE_READINGS, or the rows of a ScopedReadingTable.
@@ -1268,6 +1283,12 @@ ValueCodec reading_codec(const DeviceReadingRow &row) {
 }
 
 }  // namespace
+
+bool reading_is_run_length_of_write(const IoDevice &dev, DeviceReading reading) {
+  return std::ranges::any_of(active_table, [&](const DeviceReadingRow &row) {
+    return row.write && row.write->run_length == reading && device_can_have_reading(dev, row);
+  });
+}
 
 ReadingValueKind reading_value_kind(const DeviceReadingRow &row) {
   if (row.value_name != nullptr)

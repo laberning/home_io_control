@@ -884,10 +884,10 @@ async def reading_keys_to_code(var, parent, config, platform):
             continue
         reading = getattr(DeviceReading, name)
         # The entity shows the reading it writes, so the hub reads it like the sensor's: a data object on its schedule,
-        # a register at every poll.
+        # a register at every poll. A length only the hub keeps is read from nowhere.
         if entry["source"] == "data_object":
             schedule_data_object(name, entry)
-        else:
+        elif entry["registers"]:
             cg.add(var.add_device_reading(reading))
         entity = await create_user_companion(
             config,

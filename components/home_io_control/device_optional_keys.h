@@ -122,6 +122,7 @@ inline constexpr OptionalKeyRow OPTIONAL_KEY_ROWS[] = {
     {.platform = "sensor", .line = "override_target: {name: \"Override target\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
     {.platform = "sensor", .line = "override: {name: \"Override\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
     {.platform = "sensor", .line = "override_time_left: {name: \"Override time left\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
+    {.platform = "sensor", .line = "override_duration: {name: \"Override duration\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
     {.platform = "sensor", .line = "update_interval: 1h"},
     {.platform = "sensor", .line = "climate: {name: \"Zone\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
 };
