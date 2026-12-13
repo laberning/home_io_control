@@ -14,6 +14,7 @@
 #include <cinttypes>
 #include <cmath>
 #include <cstring>
+#include <utility>
 #include <variant>
 
 namespace esphome {
@@ -283,7 +284,7 @@ void IOHomeDhwAbsenceDateSensor::setup() {
       return;  // the flag has not been read: no state
     // Empty while no dated absence is held, and while its dates have not been read yet.
     std::string shown;
-    if (away == DHW_AWAY_FLAG_DATED && dev.dhw_absence)
+    if (std::cmp_equal(away, DHW_AWAY_FLAG_DATED) && dev.dhw_absence)
       shown = format_heater_clock(this->end_ ? dev.dhw_absence->end : dev.dhw_absence->start);
     if (!this->has_state() || this->state != shown)
       this->publish_state(shown);

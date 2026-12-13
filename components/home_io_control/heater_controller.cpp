@@ -403,10 +403,13 @@ HeaterWriteStepResult HeaterController::send_heating_command(const std::string &
     return HeaterWriteStepResult::NOT_SENT;
   }
 
-  // A register bounded by the maximum the device reported is refused above it, and while the device has reported none.
+  // A register bounded by the maximum the device reported is refused above it, and while the device has reported none;
+  // so is one whose steps the device counts on a range of its own.
   switch (register_limit_refusal(*dev, fn, value)) {
     case ValueWriteRefusal::LIMIT_UNKNOWN:
-      ESP_LOGW(detail::TAG, "Heating command %s for device %s not sent: the device has not reported its limit yet",
+      ESP_LOGW(detail::TAG,
+               "Heating command %s for device %s not sent: the device has not reported its limit or range yet, or a "
+               "range the hub does not know",
                device_register_name(fn), device_id.c_str());
       return HeaterWriteStepResult::NOT_SENT;
     case ValueWriteRefusal::NONE:
@@ -418,24 +421,12 @@ HeaterWriteStepResult HeaterController::send_heating_command(const std::string &
       return HeaterWriteStepResult::NOT_SENT;
   }
   uint8_t payload[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE];
-  const size_t payload_len = encode_heating_payload(fn, value, payload);
+  // The encoder puts a step on the device's own range of the register, which the check above found to be known.
+  const size_t payload_len = encode_heating_payload(fn, value, payload, register_scale_shift(*dev, fn).value_or(0));
   if (payload_len == 0) {
     ESP_LOGW(detail::TAG, "Heating command %s for device %s rejected: value %.2f out of range",
              device_register_name(fn), device_id.c_str(), value);
     return HeaterWriteStepResult::NOT_SENT;
-  }
-  // A shower count stands for a temperature on the heater's own range: the knots give a Sauter Guelma's counts, and a
-  // heater whose range starts elsewhere takes them shifted (a Thermor Malicio heats to 50 C for 1 shower, not 2).
-  if (fn == DeviceRegister::DHW_MANUAL_SHOWERS) {
-    if (!dev->dhw_shower_range) {
-      ESP_LOGW(detail::TAG,
-               "Heating command %s for device %s not sent: the heater has not reported its shower range yet "
-               "(register 0x%02X%02X, read at the next poll)",
-               device_register_name(fn), device_id.c_str(), DHW_REGISTER_HIGH_BYTE, DHW_SHOWER_RANGE_REGISTER);
-      return HeaterWriteStepResult::NOT_SENT;
-    }
-    payload[payload_len - 1] =
-        static_cast<uint8_t>(payload[payload_len - 1] + dhw_manual_showers_shift(*dev->dhw_shower_range));
   }
 
   IoFrame request;
@@ -955,7 +946,9 @@ HeaterWriteStepResult HeaterController::write_value(const std::string &device_id
     return HeaterWriteStepResult::NOT_SENT;
   }
   if (plan.refusal == ValueWriteRefusal::LIMIT_UNKNOWN) {
-    ESP_LOGW(detail::TAG, "Device %s: %s %.1f not sent: the device has not reported its limit for it yet",
+    ESP_LOGW(detail::TAG,
+             "Device %s: %s %.1f not sent: the device has not reported its limit or range for it yet, or a "
+             "range the hub does not know",
              device_id.c_str(), name, static_cast<double>(value));
     return HeaterWriteStepResult::NOT_SENT;
   }
@@ -1499,35 +1492,6 @@ HeaterWriteStepResult HeaterController::set_dhw_away(const std::string &device_i
   return HeaterWriteStepResult::ACCEPTED;
 }
 
-void HeaterController::read_dhw_shower_range_(const std::string &device_id, uint8_t max_tries) {
-  const IoDevice *dev = this->registry_.get(device_id);
-  if (dev == nullptr || dev->dhw_shower_range ||
-      !has_feature(dev->features, device_feature::HOT_WATER_TARGET_SHOWER_STEPS))
-    return;
-  IoFrame reply;
-  if (!this->read_private_register(device_id, DHW_REGISTER_HIGH_BYTE, DHW_SHOWER_RANGE_REGISTER, "shower range", reply,
-                                   max_tries))
-    return;  // read again at the next poll
-  const std::span<const uint8_t> value(reply.data + PRIVATE_REGISTER_VALUE_OFFSET,
-                                       reply.data_len - PRIVATE_REGISTER_VALUE_OFFSET);
-  const std::optional<DhwShowerRange> range = decode_dhw_shower_range(value);
-  if (!range) {
-    char hex[3 * PRIVATE_REGISTER_PAYLOAD_MAX_SIZE + 4];
-    bytes_to_hex(value.data(), static_cast<uint8_t>(value.size()), hex, sizeof(hex));
-    ESP_LOGW(detail::TAG,
-             "Device %s: register 0x%02X%02X answered %s, not a shower range the hub knows the temperatures of; a "
-             "target is not sent",
-             device_id.c_str(), DHW_REGISTER_HIGH_BYTE, DHW_SHOWER_RANGE_REGISTER, hex);
-    return;
-  }
-  IoDevice *record = this->registry_.get(device_id);  // the exchange blocks; the record is looked up again
-  if (record == nullptr)
-    return;
-  record->dhw_shower_range = range;
-  ESP_LOGI(detail::TAG, "Device %s: manual shower count from %u to %u (50 C at %u)", device_id.c_str(), range->lowest,
-           range->highest, range->lowest);
-}
-
 void HeaterController::read_dhw_absence_(const std::string &device_id, uint8_t max_tries) {
   IoDevice *dev = this->registry_.get(device_id);
   if (dev == nullptr || !has_feature(dev->features, device_feature::HOT_WATER_AWAY_FLAG))
@@ -1796,7 +1760,7 @@ bool HeaterController::poll_dhw_(const std::string &device_id) {
       ok = this->read_dhw_reading(device_id, fn, max_tries);
     }
 
-    // The brand never changes: read until it has been read once. A miss is not a poll failure.
+    // The brand and the shower range never change: read until they have been read once. A miss is not a poll failure.
     if (ok) {
       for (const DeviceRegister fn : reads_of(ReadingPoll::ONCE_AFTER_BOOT))
         this->read_dhw_reading(device_id, fn, max_tries);
@@ -1805,7 +1769,6 @@ bool HeaterController::poll_dhw_(const std::string &device_id) {
     // The dates of a dated absence, while the away flag just read says one is held (ADR 0161), then the clock the
     // absence runs on, for a heater that asked (ADR 0162). Neither has a result.
     if (ok) {
-      this->read_dhw_shower_range_(device_id, max_tries);
       this->read_dhw_absence_(device_id, max_tries);
       this->check_heater_clock(device_id, max_tries);
     }

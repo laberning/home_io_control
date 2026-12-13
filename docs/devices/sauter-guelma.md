@@ -53,11 +53,14 @@ Each register read and write above was checked on the heater, and the frames are
 | Manual | `electric` |
 
 In manual mode the heater heats to 50, 60 or 70 °C for 2, 3 or 4 showers, so the card offers those three targets
-and nothing between them. A target is written as its shower count. The heater reports its range of counts in register
-`0x42`, which the hub reads once after it starts: a Thermor Malicio reports 1 to 3 and heats to 50 °C for 1 shower and
-60 °C for 2, so the hub writes the count shifted to the heater's own range. Until the range has been read, a target is
-not sent; a range of other than three counts is not one the hub knows the temperatures of, and a target stays unsent. In automatic mode and in absence the heater
-chooses its own target. The card still shows the temperature the heater heats to (42 or 61 °C in AUTO, 7 °C in
+and nothing between them. A target is written as its shower count.
+
+The count differs between heaters. Each reports its own range in register `0x42`, which the hub reads once after it
+starts. A Thermor Malicio reports 1 to 3 and heats to 50 °C for 1 shower and to 60 °C for 2, so the hub writes the count
+on the heater's own range; 70 °C for 3 showers is not confirmed yet. A target is not sent until the range has been read,
+usually with the first poll, nor to a heater that reports more or fewer than three counts. The log says so.
+
+In automatic mode and in absence the heater chooses its own target. The card still shows the temperature the heater heats to (42 or 61 °C in AUTO, 7 °C in
 absence), but a target set in Home Assistant then is not sent; the log says so.
 
 The heater refuses a boost during an absence: the flag reads back off, and the switch shows it off. End the

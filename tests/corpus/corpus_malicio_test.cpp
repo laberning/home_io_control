@@ -9,10 +9,15 @@
 #include "corpus_test_helpers.h"
 #include "device_dhw.h"
 #include "device_heater_clock.h"
+#include "device_heating.h"
+#include "device_readings.h"
 #include "proto_frame.h"
+#include "reading_store.h"
+#include "test_helpers.h"
 
 #include <gtest/gtest.h>
 
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -31,6 +36,14 @@ template<size_t N> std::vector<uint8_t> register_and_value(const uint8_t (&bytes
 template<size_t N> std::vector<uint8_t> value_of(const uint8_t (&bytes)[N]) {
   const std::vector<uint8_t> all = register_and_value(bytes);
   return std::vector<uint8_t>(all.begin() + 2, all.end());
+}
+
+/// The record of a heater declared as `io_model: electric_water_heater`.
+IoDevice electric_water_heater() {
+  IoDevice dev;
+  dev.entity_class = DeviceCapabilityClass::WATER_HEATER;
+  test::set_kind(dev, DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::ELECTRIC_WATER_HEATER);
+  return dev;
 }
 
 }  // namespace
@@ -71,11 +84,11 @@ TEST(CorpusMalicio, TheAbsenceDateRegistersHoldEightBytesEach) {
   EXPECT_EQ(value_of(corpus::thermor_malicio_exchange_register_read_frame5_bytes).size(), HEATER_CLOCK_VALUE_SIZE);
 }
 
-TEST(CorpusMalicio, RegisterFortyTwoHoldsAShowerRangeShiftedByOneFromTheGuelmas) {
-  const std::vector<uint8_t> value = value_of(corpus::thermor_malicio_exchange_register_read_frame3_bytes);
-  const auto range = decode_dhw_shower_range(std::span<const uint8_t>(value));
-  ASSERT_TRUE(range.has_value());
-  EXPECT_EQ(range->lowest, 1);
-  EXPECT_EQ(range->highest, 3);
-  EXPECT_EQ(dhw_manual_showers_shift(*range), -1);
+TEST(CorpusMalicio, RegisterFortyTwoPutsTheShowerCountsOneBelowTheGuelmas) {
+  IoDevice malicio = electric_water_heater();
+  ASSERT_TRUE(store_register_reply(malicio, DeviceRegister::DHW_SHOWER_RANGE,
+                                   value_of(corpus::thermor_malicio_exchange_register_read_frame3_bytes)));
+  EXPECT_EQ(test::wire_read(malicio, DeviceReading::HOT_WATER_SHOWERS_LOWEST), 1);
+  EXPECT_EQ(test::wire_read(malicio, DeviceReading::HOT_WATER_SHOWERS_HIGHEST), 3);
+  EXPECT_EQ(register_scale_shift(malicio, DeviceRegister::DHW_MANUAL_SHOWERS), std::optional<int>{-1});
 }

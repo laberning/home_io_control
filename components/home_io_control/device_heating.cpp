@@ -15,6 +15,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace esphome {
 namespace home_io_control {
@@ -347,6 +348,12 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .access = HeatingAccess::READ_ONLY,
      .codec = ValueCodec::NONE,
      .register_high = DHW_REGISTER_HIGH_BYTE},
+    {.name = "dhw_shower_range",
+     .fn = DeviceRegister::DHW_SHOWER_RANGE,
+     .register_low = 0x42,
+     .access = HeatingAccess::READ_ONLY,
+     .codec = ValueCodec::NONE,
+     .register_high = DHW_REGISTER_HIGH_BYTE},
 };
 
 /// The icons of a towel dryer's weather display (issue #285), in the order of their codes: a pair of codes shows one
@@ -589,11 +596,21 @@ std::optional<ValueRange> heating_write_range(DeviceRegister fn) {
   return d != nullptr && d->access != HeatingAccess::READ_ONLY ? d->write_range : std::nullopt;
 }
 
-size_t encode_heating_payload(DeviceRegister fn, float value, uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE]) {
+size_t encode_heating_payload(DeviceRegister fn, float value, uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE],
+                              int scale_shift) {
   const DeviceRegisterRow *d = descriptor_for(fn);
   if (d == nullptr)
     return 0;
-  return d->access == HeatingAccess::READ_ONLY ? encode_heating_read(fn, out) : encode_heating_write(fn, value, out);
+  if (d->access == HeatingAccess::READ_ONLY)
+    return encode_heating_read(fn, out);
+  const size_t length = encode_heating_write(fn, value, out);
+  if (length == 0 || d->codec != ValueCodec::SCALED_BYTE)
+    return length;
+  const int shifted = static_cast<int>(out[PRIVATE_REGISTER_VALUE_OFFSET]) + scale_shift;
+  if (!std::in_range<uint8_t>(shifted))
+    return 0;
+  out[PRIVATE_REGISTER_VALUE_OFFSET] = static_cast<uint8_t>(shifted);
+  return length;
 }
 
 std::optional<std::span<const uint8_t>> register_reply_value(const IoFrame &reply, DeviceRegister fn) {

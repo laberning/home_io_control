@@ -55,6 +55,10 @@ constexpr RegisterPart ROOM_TEMPERATURE_PART{
 constexpr RegisterPart HEAT_PUMP_HOURS_PART{.first = 0, .length = 2, .codec = ValueCodec::U16_BE};
 constexpr RegisterPart ELECTRIC_BACKUP_HOURS_PART{.first = 2, .length = 2, .codec = ValueCodec::U16_BE};
 
+/// The two ends of an electric storage water heater's manual shower count, slices of DeviceRegister::DHW_SHOWER_RANGE.
+constexpr RegisterPart SHOWERS_LOWEST_PART{.first = 0, .length = 2, .codec = ValueCodec::U16_BE};
+constexpr RegisterPart SHOWERS_HIGHEST_PART{.first = 2, .length = 2, .codec = ValueCodec::U16_BE};
+
 /// Low byte of a 16-bit main parameter.
 constexpr uint16_t STATUS_VALUE_LOW_BYTE_MASK = 0xFF;
 
@@ -508,10 +512,26 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::HOT_WATER_TARGET,
      .poll = ReadingPoll::EVERY_POLL,
      .feature = DeviceFeature::HOT_WATER_TARGET_SHOWER_STEPS,
-     .write = ValueWrite{.target = RegisterWrite{DeviceRegister::DHW_MANUAL_SHOWERS},
-                         .guard = WriteGuard{.reading = DeviceReading::HOT_WATER_MODE,
-                                             .test = WriteGuardTest::EQUALS,
-                                             .value = static_cast<uint16_t>(DhwMode::MANUAL_ECO_OFF)}}},
+     .write =
+         ValueWrite{
+             .target =
+                 RegisterWrite{.fn = DeviceRegister::DHW_MANUAL_SHOWERS,
+                               .scale_range = ReportedScaleRange{.lowest = DeviceReading::HOT_WATER_SHOWERS_LOWEST,
+                                                                 .highest = DeviceReading::HOT_WATER_SHOWERS_HIGHEST}},
+             .guard = WriteGuard{.reading = DeviceReading::HOT_WATER_MODE,
+                                 .test = WriteGuardTest::EQUALS,
+                                 .value = static_cast<uint16_t>(DhwMode::MANUAL_ECO_OFF)}}},
+    // The heater's own range of that count: which of its counts the first of the three temperatures is.
+    {.name = "hot_water_showers_lowest",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_SHOWER_RANGE, .part = SHOWERS_LOWEST_PART},
+     .reading = DeviceReading::HOT_WATER_SHOWERS_LOWEST,
+     .poll = ReadingPoll::ONCE_AFTER_BOOT,
+     .feature = DeviceFeature::HOT_WATER_TARGET_SHOWER_STEPS},
+    {.name = "hot_water_showers_highest",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_SHOWER_RANGE, .part = SHOWERS_HIGHEST_PART},
+     .reading = DeviceReading::HOT_WATER_SHOWERS_HIGHEST,
+     .poll = ReadingPoll::ONCE_AFTER_BOOT,
+     .feature = DeviceFeature::HOT_WATER_TARGET_SHOWER_STEPS},
     // Boost and absence are flag registers, written and read directly. The heater refuses a boost in absence: the flag
     // reads 0 back, which the entity shows.
     {.name = "hot_water_boost_flag",
@@ -1275,7 +1295,33 @@ std::optional<uint8_t> register_reported_limit(const IoDevice &dev, DeviceRegist
              : std::nullopt;
 }
 
+std::optional<int> register_scale_shift(const IoDevice &dev, DeviceRegister fn) {
+  const ReportedScaleRange *range = nullptr;
+  for (const DeviceReadingRow &row : active_table) {
+    const auto *target = row.write ? std::get_if<RegisterWrite>(&row.write->target) : nullptr;
+    if (target != nullptr && target->fn == fn && target->scale_range)
+      range = &*target->scale_range;
+  }
+  if (range == nullptr)
+    return 0;
+  const std::optional<ValueForm> form = device_register_form(fn);
+  const std::optional<float> lowest = reading_value(dev, range->lowest);
+  const std::optional<float> highest = reading_value(dev, range->highest);
+  if (!form || form->scale.empty() || !lowest || !highest || !value_is_bounded_integer(*lowest, VALUE_BYTE_MAX) ||
+      !value_is_bounded_integer(*highest, VALUE_BYTE_MAX))
+    return std::nullopt;
+  const int first = form->scale.front().raw;
+  const int last = form->scale.back().raw;
+  const int lowest_value = static_cast<int>(*lowest);
+  // The scale says what each of its steps stands for, so only a range of as many steps fits; 0 counts no step.
+  if (lowest_value == 0 || static_cast<int>(*highest) - lowest_value != last - first)
+    return std::nullopt;
+  return lowest_value - first;
+}
+
 ValueWriteRefusal register_limit_refusal(const IoDevice &dev, DeviceRegister fn, float value) {
+  if (!register_scale_shift(dev, fn))
+    return ValueWriteRefusal::LIMIT_UNKNOWN;
   if (!register_limit_reading(fn))
     return ValueWriteRefusal::NONE;
   const std::optional<uint8_t> limit = register_reported_limit(dev, fn);
@@ -1642,7 +1688,7 @@ ValueWritePlan plan_value_write(const IoDevice &dev, const DeviceReadingRow &row
 
 bool water_heater_away_in_force(const IoDevice &dev) {
   const int away = reading_wire(dev, DeviceReading::HOT_WATER_AWAY);
-  if (away != DHW_AWAY_FLAG_DATED)
+  if (std::cmp_not_equal(away, DHW_AWAY_FLAG_DATED))
     return away > 0;
   // A dated absence before its start (or after its end, until the heater clears the flag) still heats to its target.
   const std::optional<float> target = reading_value(dev, DeviceReading::HOT_WATER_TARGET);

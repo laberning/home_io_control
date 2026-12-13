@@ -264,7 +264,7 @@ struct StopCandidate {
 ///          A value that is stored is no longer absent; a reading found absent holds no value. Every reading read
 ///          through reading_value() is held here, whichever source filled it.
 struct DeviceReadingValues {
-  static constexpr size_t SLOTS = 82;  ///< Number of readings the store can hold.
+  static constexpr size_t SLOTS = 87;  ///< Number of readings the store can hold.
 
   /// @brief Keep a value; the slot is no longer absent. A NaN is a value too (a sensor the device reports as faulty).
   void store(size_t slot, float value) {
@@ -421,9 +421,6 @@ struct IoDevice {
   /// heater answered registers 0x0062 and 0x0063 or as the hub wrote them (ADR 0161); empty while no dated absence is
   /// held, or before it has been read. Run-time only, never persisted.
   std::optional<DhwAbsenceWindow> dhw_absence;
-  /// The range of an electric storage water heater's manual shower count, as it reported it in register 0x42, read
-  /// once after boot; until then a target written as a shower count is not sent. Run-time only, never persisted.
-  std::optional<DhwShowerRange> dhw_shower_range;
   uint32_t last_overheard_named_ms{
       0};  ///< millis() of the last INFO line saying this device answered another controller, 0 = never
            ///< (decisions::names_overheard_status()). Runtime only, never persisted.
