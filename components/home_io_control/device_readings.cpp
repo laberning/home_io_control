@@ -1740,7 +1740,7 @@ bool water_heater_away_in_force(const IoDevice &dev) {
   const int away = reading_wire(dev, DeviceReading::HOT_WATER_AWAY);
   if (std::cmp_not_equal(away, DHW_AWAY_FLAG_DATED))
     return away > 0;
-  // A dated absence before its start (or after its end, until the heater clears the flag) still heats to its target.
+  // A dated absence before its start still heats to its target.
   const std::optional<float> target = reading_value(dev, DeviceReading::HOT_WATER_TARGET);
   return target.has_value() && std::fabs(*target - DHW_ABSENCE_TARGET_C) < VALUE_TENTH_TOLERANCE;
 }

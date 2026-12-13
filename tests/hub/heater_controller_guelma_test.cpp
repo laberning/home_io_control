@@ -277,7 +277,8 @@ TEST(GuelmaHeater, AnAbsenceFromNowWritesTheBridgesFramesInItsOrderAndShowsTheFl
   HeaterControllerFixture fx;
   fx.wall_clock_now = BRIDGE_START;
   const IoDevice *dev = make_guelma(fx);
-  fx.queue_register_ack(START_WRITE);  // the heater echoes each write
+  fx.queue_register_ack(write_payload(0x53, 0x00));  // the heater echoes each write
+  fx.queue_register_ack(START_WRITE);
   fx.queue_register_ack(END_WRITE);
   fx.queue_register_ack(write_payload(0x53, 0x02));       // the ack the Malicio sent to the bridge's flag write
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x02});  // the read-back: a dated absence runs
@@ -287,11 +288,12 @@ TEST(GuelmaHeater, AnAbsenceFromNowWritesTheBridgesFramesInItsOrderAndShowsTheFl
       << why;
 
   const auto &sent = fx.radio.get_sent_data();
-  ASSERT_EQ(sent.size(), 4u) << "the start, the end, the flag, the flag's read-back";
-  EXPECT_EQ(sent_payload(sent[0], 12), START_WRITE);
-  EXPECT_EQ(sent_payload(sent[1], 12), END_WRITE);
-  EXPECT_EQ(sent_payload(sent[2], 5), write_payload(0x53, 0x02));
-  EXPECT_EQ(sent_payload(sent[3], 4), read_payload(0x53));
+  ASSERT_EQ(sent.size(), 5u) << "any absence before it ended, the start, the end, the flag, the flag's read-back";
+  EXPECT_EQ(sent_payload(sent[0], 5), write_payload(0x53, 0x00));
+  EXPECT_EQ(sent_payload(sent[1], 12), START_WRITE);
+  EXPECT_EQ(sent_payload(sent[2], 12), END_WRITE);
+  EXPECT_EQ(sent_payload(sent[3], 5), write_payload(0x53, 0x02));
+  EXPECT_EQ(sent_payload(sent[4], 4), read_payload(0x53));
   EXPECT_EQ(reading_wire(*dev, DeviceReading::HOT_WATER_AWAY), 2) << "a dated absence is away";
   EXPECT_TRUE(fx.executes.empty());
 }
@@ -326,6 +328,7 @@ TEST(GuelmaHeater, AnUnacknowledgedDateStopsTheAbsenceBeforeTheFlag) {
   HeaterControllerFixture fx;
   fx.wall_clock_now = BRIDGE_START;
   const IoDevice *dev = make_guelma(fx);
+  fx.queue_register_ack(write_payload(0x53, 0x00));
   fx.queue_register_ack(START_WRITE);  // the start is taken; nothing answers the end
 
   std::string why;
@@ -333,8 +336,38 @@ TEST(GuelmaHeater, AnUnacknowledgedDateStopsTheAbsenceBeforeTheFlag) {
             HeaterWriteStepResult::NOT_ACKNOWLEDGED);
   EXPECT_NE(why.find("absence end"), std::string::npos) << why;
   for (const auto &frame : fx.radio.get_sent_data())
-    EXPECT_NE(sent_payload(frame, 4), (std::vector<uint8_t>{0x0C, 0x61, 0x00, 0x53})) << "the flag is never sent";
+    EXPECT_NE(sent_payload(frame, 5), write_payload(0x53, 0x02)) << "the dated flag is never sent";
   EXPECT_LT(reading_wire(*dev, DeviceReading::HOT_WATER_AWAY), 1) << "nothing shows an absence";
+}
+
+TEST(GuelmaHeater, AnAbsenceWhoseEarlierOneIsNotAcknowledgedAsEndedWritesNoDate) {
+  HeaterControllerFixture fx;
+  fx.wall_clock_now = BRIDGE_START;
+  IoDevice *dev = make_guelma(fx);
+  test::store_reading(*dev, DeviceReading::HOT_WATER_AWAY, DHW_AWAY_FLAG_ON);
+  // Nothing answers the flag's 0.
+  std::string why;
+  EXPECT_EQ(fx.controller.set_dhw_away("ABC123", std::nullopt, BRIDGE_END, &why),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+  EXPECT_NE(why.find("absence before it"), std::string::npos) << why;
+  for (const auto &frame : fx.radio.get_sent_data())
+    EXPECT_EQ(sent_payload(frame, 5), write_payload(0x53, 0x00));
+}
+
+TEST(GuelmaHeater, AnAbsenceTheHeaterAcknowledgesButDoesNotHoldIsReportedAsFailed) {
+  HeaterControllerFixture fx;
+  fx.wall_clock_now = BRIDGE_START;
+  make_guelma(fx);
+  fx.queue_register_ack(write_payload(0x53, 0x00));
+  fx.queue_register_ack(START_WRITE);
+  fx.queue_register_ack(END_WRITE);
+  fx.queue_register_ack(write_payload(0x53, 0x02));
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x00});  // acknowledged, not kept
+
+  std::string why;
+  EXPECT_EQ(fx.controller.set_dhw_away("ABC123", std::nullopt, BRIDGE_END, &why),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+  EXPECT_NE(why.find("does not hold it"), std::string::npos) << why;
 }
 
 TEST(GuelmaHeater, AWaterHeaterWhoseAbsenceIsNoRegisterTakesNoDatedAbsence) {
@@ -361,6 +394,7 @@ TEST(GuelmaHeater, ThePollShowsADatedAbsenceAsAway) {
 TEST(GuelmaHeater, AnAbsenceProgrammedForLaterWritesTheGivenStartWithoutNeedingTheHubsTime) {
   HeaterControllerFixture fx(/*with_time_source=*/false);  // no `time_id:`: the start is given
   make_guelma(fx);
+  fx.queue_register_ack(write_payload(0x53, 0x00));
   fx.queue_register_ack(START_WRITE);
   fx.queue_register_ack(END_WRITE);
   fx.queue_register_ack(write_payload(0x53, 0x02));
@@ -370,9 +404,9 @@ TEST(GuelmaHeater, AnAbsenceProgrammedForLaterWritesTheGivenStartWithoutNeedingT
   EXPECT_EQ(fx.controller.set_dhw_away("ABC123", BRIDGE_START, BRIDGE_END, &why), HeaterWriteStepResult::ACCEPTED)
       << why;
   const auto &sent = fx.radio.get_sent_data();
-  ASSERT_EQ(sent.size(), 4u);
-  EXPECT_EQ(sent_payload(sent[0], 12), START_WRITE) << "the start given, not a time of the hub's";
-  EXPECT_EQ(sent_payload(sent[1], 12), END_WRITE);
+  ASSERT_EQ(sent.size(), 5u);
+  EXPECT_EQ(sent_payload(sent[1], 12), START_WRITE) << "the start given, not a time of the hub's";
+  EXPECT_EQ(sent_payload(sent[2], 12), END_WRITE);
 }
 
 TEST(GuelmaHeater, AnAbsenceWhoseEndIsNotAfterItsStartOrTheHubsTimeIsRefusedWithoutAFrame) {
@@ -407,15 +441,15 @@ std::vector<uint8_t> date_answer(const std::vector<uint8_t> &write) {
   return answer;
 }
 
-/// Queues the answers of a poll whose away flag reads 2 (a dated absence held), with the given target answer. No two
-/// registers in a row answer the same bytes, so the poll sends no control read.
-void queue_poll_with_dated_absence(HeaterControllerFixture &fx, const std::vector<uint8_t> &target) {
-  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x17, 0x01, 0x8E});              // water 39.8 C
-  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x06, 0x02});                    // manual
-  fx.queue_register_ack(target);                                            // 0x49
-  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x52, 0x00});                    // boost off
-  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x02});                    // a dated absence is held
-  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x46, 0x01});                    // one shower available
+/// Queues the answers of a poll whose away flag reads `flag` (2: a dated absence held, 1: an absence that runs), with
+/// the given target answer. No two registers in a row answer the same bytes, so the poll sends no control read.
+void queue_poll_with_absence(HeaterControllerFixture &fx, const std::vector<uint8_t> &target, uint8_t flag) {
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x17, 0x01, 0x8E});  // water 39.8 C
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x06, 0x02});        // manual
+  fx.queue_register_ack(target);                                // 0x49
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x52, 0x00});        // boost off
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, flag});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x46, 0x03});                    // three showers available
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x4A, 0x00});                    // none aimed for
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x32, 0x00, 0x00});              // 0 W
   fx.queue_register_ack({0x0C, 0x60, 0x00, 0x04, 0x00, 0xEA, 0x94, 0x74});  // energy
@@ -432,7 +466,7 @@ TEST(GuelmaHeater, ADatedAbsenceIsAwayOnlyWhileTheHeaterHeatsToItsAbsenceTarget)
   EXPECT_FALSE(water_heater_away_in_force(*dev)) << "nothing read";
 
   test::store_reading(*dev, DeviceReading::HOT_WATER_AWAY, 1);
-  EXPECT_TRUE(water_heater_away_in_force(*dev)) << "an absence with no end is away while held";
+  EXPECT_TRUE(water_heater_away_in_force(*dev)) << "an absence that runs";
 
   // Test 1 on a Thermor Malicio: the flag reads 2 from the writing on, the target 50 C until the start, 7 C after it.
   test::store_reading(*dev, DeviceReading::HOT_WATER_AWAY, DHW_AWAY_FLAG_DATED);
@@ -455,7 +489,7 @@ TEST(GuelmaHeater, ADatedAbsenceIsAwayOnlyWhileTheHeaterHeatsToItsAbsenceTarget)
 TEST(GuelmaHeater, ThePollReadsTheDatesOfADatedAbsenceAfterItsRegisters) {
   HeaterControllerFixture fx;
   const IoDevice *dev = make_guelma(fx);
-  queue_poll_with_dated_absence(fx, TARGET_7);
+  queue_poll_with_absence(fx, TARGET_7, DHW_AWAY_FLAG_DATED);
   fx.queue_register_ack(date_answer(START_WRITE));
   fx.queue_register_ack(date_answer(END_WRITE));
 
@@ -476,7 +510,7 @@ TEST(GuelmaHeater, AMissedDateReadKeepsTheDatesKnownAndThePollSucceeds) {
   HeaterControllerFixture fx;
   IoDevice *dev = make_guelma(fx);
   dev->dhw_absence = DhwAbsenceWindow{.start = BRIDGE_START, .end = BRIDGE_END};
-  queue_poll_with_dated_absence(fx, TARGET_50);
+  queue_poll_with_absence(fx, TARGET_50, DHW_AWAY_FLAG_DATED);
   // Nothing answers the dates.
 
   EXPECT_TRUE(fx.controller.poll("ABC123")) << "the dates are no part of the poll's result";
@@ -513,6 +547,139 @@ TEST(GuelmaHeater, APollWithNoDatedAbsenceReadsNoDateAndForgetsTheOldOnes) {
   EXPECT_FALSE(dev->dhw_absence.has_value());
 }
 
+// A Thermor Malicio's flag reads 1 while a dated absence runs, and its date registers answer minute 0 (corpus
+// `thermor_malicio_exchange_dated_absence_answers`).
+namespace {
+
+constexpr HeaterClock at(uint8_t hour, uint8_t minute) {
+  return {.year = 2026, .month = 12, .day = 13, .hour = hour, .minute = minute};
+}
+/// 14:25 to 14:35, as the action wrote it.
+constexpr DhwAbsenceWindow WRITTEN{.start = at(14, 25), .end = at(14, 35)};
+
+std::vector<uint8_t> date_read(uint8_t register_low, uint8_t hour) {
+  return {0x0C, 0x60, 0x00, register_low, 0x00, 0x00, hour, 0x0D, 0x06, 0x0C, 0xEA, 0x07};
+}
+
+/// Polls a heater in absence whose date registers answer the two hours.
+void poll_absence(HeaterControllerFixture &fx, uint8_t flag, uint8_t start_hour, uint8_t end_hour) {
+  queue_poll_with_absence(fx, flag == DHW_AWAY_FLAG_ON ? TARGET_7 : TARGET_50, flag);
+  fx.queue_register_ack(date_read(0x62, start_hour));
+  fx.queue_register_ack(date_read(0x63, end_hour));
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+}
+
+}  // namespace
+
+TEST(GuelmaHeater, TheDatesTheHubWroteKeepTheirMinutesBeforeAndDuringTheAbsence) {
+  for (const uint8_t flag : {DHW_AWAY_FLAG_DATED, DHW_AWAY_FLAG_ON}) {
+    HeaterControllerFixture fx(/*with_time_source=*/false);
+    IoDevice *dev = make_guelma(fx);
+    dev->dhw_absence = WRITTEN;
+    poll_absence(fx, flag, 14, 14);
+    EXPECT_EQ(dev->dhw_absence, WRITTEN) << "flag " << static_cast<int>(flag);
+  }
+}
+
+TEST(GuelmaHeater, KnownDatesGoOnceTheHourOfTheirEndIsOverWhileAnAbsenceStillRuns) {
+  // The dated absence ended and one with no end began between two polls: both polls read the flag as 1.
+  const struct {
+    HeaterClock now;
+    bool shown;
+    const char *why;
+  } cases[] = {
+      {at(14, 24), true, "the heater's clock is a little ahead: its absence runs already"},
+      {at(14, 59), true, "the hour of the end"},
+      {at(15, 0), false, "the end is over"},
+  };
+  for (const auto &c : cases) {
+    HeaterControllerFixture fx;
+    fx.wall_clock_now = c.now;
+    IoDevice *dev = make_guelma(fx);
+    dev->dhw_absence = WRITTEN;
+    poll_absence(fx, DHW_AWAY_FLAG_ON, 14, 14);
+    EXPECT_EQ(dev->dhw_absence, c.shown ? std::optional(WRITTEN) : std::nullopt) << c.why;
+  }
+}
+
+TEST(GuelmaHeater, OtherDatesReplaceTheOnesTheHubWrote) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_guelma(fx);
+  dev->dhw_absence = WRITTEN;
+  poll_absence(fx, DHW_AWAY_FLAG_DATED, 14, 18);
+  ASSERT_TRUE(dev->dhw_absence.has_value());
+  EXPECT_EQ(dev->dhw_absence->start, WRITTEN.start);
+  EXPECT_EQ(dev->dhw_absence->end, at(18, 0)) << "set from the vendor's app: the hour is all the heater tells";
+}
+
+TEST(GuelmaHeater, ARunningAbsenceTheHubDidNotSeeProgrammedShowsItsDatesWhenTheyCoverTheHubsTime) {
+  const struct {
+    std::optional<HeaterClock> now;
+    bool shown;
+    const char *why;
+  } cases[] = {
+      {at(14, 30), true, "in the hour the end names: its minutes are not known"},
+      {at(13, 59), false, "before the start"},
+      {at(15, 0), false, "the end is over: dates of an earlier absence"},
+      {std::nullopt, false, "no time to judge them by"},
+  };
+  for (const auto &c : cases) {
+    HeaterControllerFixture fx;
+    fx.wall_clock_now = c.now;
+    const IoDevice *dev = make_guelma(fx);
+    poll_absence(fx, DHW_AWAY_FLAG_ON, 14, 14);
+    EXPECT_EQ(dev->dhw_absence.has_value(), c.shown) << c.why;
+  }
+}
+
+TEST(GuelmaHeater, AnAbsenceWithNoEndStartedByTheHubShowsNoDatesUntilItIsOver) {
+  HeaterControllerFixture fx;
+  fx.wall_clock_now = at(14, 30);
+  IoDevice *dev = make_guelma(fx);
+  test::store_reading(*dev, DeviceReading::HOT_WATER_AWAY, DHW_AWAY_FLAG_DATED);
+  dev->dhw_absence = WRITTEN;
+  fx.queue_register_ack(write_payload(0x53, 0x01));
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x01});
+  ASSERT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 1.0F), HeaterWriteStepResult::ACCEPTED);
+  EXPECT_FALSE(dev->dhw_absence.has_value());
+
+  const size_t before = fx.radio.get_sent_data().size();
+  queue_poll_with_absence(fx, TARGET_7, DHW_AWAY_FLAG_ON);
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+  EXPECT_EQ(fx.radio.get_sent_data().size() - before, 9u) << "no date is read";
+  EXPECT_FALSE(dev->dhw_absence.has_value());
+
+  queue_poll_with_absence(fx, TARGET_50, 0);
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+  EXPECT_FALSE(dev->dhw_absence_without_end);
+}
+
+TEST(GuelmaHeater, AwayOnDuringARunningDatedAbsenceKeepsItsDates) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_guelma(fx);
+  test::store_reading(*dev, DeviceReading::HOT_WATER_AWAY, DHW_AWAY_FLAG_ON);
+  dev->dhw_absence = WRITTEN;
+  fx.queue_register_ack(write_payload(0x53, 0x01));
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x01});
+  ASSERT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 1.0F), HeaterWriteStepResult::ACCEPTED);
+  EXPECT_EQ(dev->dhw_absence, WRITTEN) << "the flag already read 1: the dated absence goes on";
+}
+
+TEST(GuelmaHeater, AwayOnAfterAnOffWhoseReadBackWasMissedStartsAnAbsenceWithNoEnd) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_guelma(fx);
+  test::store_reading(*dev, DeviceReading::HOT_WATER_AWAY, DHW_AWAY_FLAG_ON);
+  dev->dhw_absence = WRITTEN;
+  fx.queue_register_ack(write_payload(0x53, 0x00));  // the dated absence ends; nothing answers the read-back
+  fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 0.0F);
+  ASSERT_EQ(reading_wire(*dev, DeviceReading::HOT_WATER_AWAY), DHW_AWAY_FLAG_ON) << "the last flag read is old";
+
+  fx.queue_register_ack(write_payload(0x53, 0x01));
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x01});
+  ASSERT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 1.0F), HeaterWriteStepResult::ACCEPTED);
+  EXPECT_TRUE(dev->dhw_absence_without_end) << "the registers still hold the dates of the one that was ended";
+}
+
 TEST(GuelmaHeater, AwayOffCancelsADatedAbsenceThatHasNotStarted) {
   HeaterControllerFixture fx;
   IoDevice *dev = guelma_in(fx, DhwMode::MANUAL_ECO_OFF);
@@ -532,6 +699,7 @@ TEST(GuelmaHeater, AnAcceptedDatedAbsenceKeepsItsDatesForTheEntities) {
   HeaterControllerFixture fx;
   fx.wall_clock_now = BRIDGE_START;
   const IoDevice *dev = make_guelma(fx);
+  fx.queue_register_ack(write_payload(0x53, 0x00));
   fx.queue_register_ack(START_WRITE);
   fx.queue_register_ack(END_WRITE);
   fx.queue_register_ack(write_payload(0x53, 0x02));

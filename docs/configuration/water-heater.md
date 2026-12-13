@@ -89,9 +89,15 @@ water_heater:
 - `absence_start` and `absence_end` (Optional, `io_model: electric_water_heater` only): Text sensors of
   the start and the end of a dated absence, as `YYYY-MM-DD HH:MM:SS` in the heater's local time, whether
   it was set by the [`set_away_from_until`](actions.md#set_away_from_until) action or by the vendor app. They are empty while
-  no dated absence is held, and have no state until the heater's away flag has been read. The hub reads
-  the two dates at each poll only while a dated absence is held. Experimental, one unit (a Thermor
-  Malicio). Take every [text sensor](https://esphome.io/components/text_sensor/) option.
+  no dated absence is held, and have no state until the heater's away flag has been read. A date
+  set in the vendor app is exact to the hour only, because the heater reports no minutes; after a
+  restart of the hub, so are the dates the hub wrote. Set `time_id:` on `home_io_control:` too. Without it, the dates
+  stay empty when the hub first sees an absence that already runs, because it needs the time to tell them
+  from the dates of an earlier absence. An absence with no end can show the dates of an earlier one
+  if their end is still to come and the absence was started outside Home Assistant or before a
+  restart of the hub. The hub reads the two dates at each poll only while the heater is in absence or
+  has one programmed. Experimental, one unit (a Thermor Malicio). Take every
+  [text sensor](https://esphome.io/components/text_sensor/) option.
 - `top_temperature` and `air_temperature` (Optional, `io_model: calypso_split` only): Sensors of the probe at
   the top of the tank and of the air the heat pump draws in, in °C. Experimental, one unit.
 - `heat_pump_hours` and `electric_backup_hours` (Optional, `io_model: calypso_split` only): Sensors of the

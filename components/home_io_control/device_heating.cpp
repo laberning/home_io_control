@@ -317,8 +317,8 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .access = HeatingAccess::READ_WRITE,
      .codec = ValueCodec::BINARY,
      .register_high = DHW_REGISTER_HIGH_BYTE},
-    // 0 and 1 as the boost flag; 2 while an absence between two dates runs (DHW_AWAY_FLAG_DATED, ADR 0161), which a
-    // vendor bridge writes and the heater acknowledges and reads back.
+    // 0 and 1 as the boost flag; 2 programs an absence between two dates and reads back until it starts
+    // (DHW_AWAY_FLAG_DATED, ADR 0161).
     {.name = "dhw_away_flag",
      .fn = DeviceRegister::DHW_AWAY_FLAG,
      .register_low = 0x53,

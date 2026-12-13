@@ -305,7 +305,7 @@ class ManagementActions {
 
   /// @brief Program an absence of an electric storage water heater between two dates (ADR 0161).
   ///
-  /// Writes the start and the end of the absence to the heater's date registers, then its away flag
+  /// Ends an absence that runs, then writes the start and the end to the heater's date registers and its away flag
   /// (HeaterController::set_dhw_away()). The heater keeps the dates and heats again at the end on its own, whatever
   /// happens to the hub or Home Assistant after the action. Home Assistant's away mode ends it earlier, as any
   /// absence. Only a water heater whose absence is a register takes it (io_model: electric_water_heater).
@@ -313,7 +313,7 @@ class ManagementActions {
   /// @param from The start, `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS` (a `T` may stand for the space), in the local
   ///        time of the house; empty: the hub's time now, which needs a time source (`time_id:`).
   /// @param until The end, in the same shape; must be after the start, and after the hub's time when the hub has one.
-  /// @return Success when the three writes were acknowledged; the reason otherwise.
+  /// @return Success when the writes were acknowledged and the heater holds an absence; the reason otherwise.
   ManagementActionResult set_away_from_until(const std::string &device_id, const std::string &from,
                                              const std::string &until);
 

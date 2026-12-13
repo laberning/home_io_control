@@ -417,10 +417,13 @@ struct IoDevice {
                                               ///< stable signal instead of stalling up to RSSI_EMA_SCALE−1 dBm
                                               ///< away. RSSI_UNKNOWN_DBM before the first sample.
   uint32_t last_seen_ms{0};  ///< millis() of the last frame received from this device (any command), 0 = never.
-  /// The start and the end of an electric water heater's absence while its away flag reads DHW_AWAY_FLAG_DATED, as the
-  /// heater answered registers 0x0062 and 0x0063 or as the hub wrote them (ADR 0161); empty while no dated absence is
-  /// held, or before it has been read. Run-time only, never persisted.
+  /// The start and the end of an electric water heater's dated absence, from its writing to its end, as the hub wrote
+  /// them or as the heater answered registers 0x0062 and 0x0063 (ADR 0161); empty while no dated absence is held, or
+  /// before it has been read. Run-time only, never persisted.
   std::optional<DhwAbsenceWindow> dhw_absence;
+  /// The hub itself started the electric water heater's present absence, with no end: the dates the registers still
+  /// hold are those of an earlier one. Run-time only, never persisted.
+  bool dhw_absence_without_end{false};
   uint32_t last_overheard_named_ms{
       0};  ///< millis() of the last INFO line saying this device answered another controller, 0 = never
            ///< (decisions::names_overheard_status()). Runtime only, never persisted.

@@ -572,14 +572,15 @@ Fields: `device_id` (required), `from` (required, the start of the absence, or a
 (required, the end). Dates are `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS` in the local time of the house; a `T` may
 stand for the space.
 
-Programs an absence of an electric storage water heater between two dates. The hub writes what the vendor's bridge
-writes for an absence with dates: the start and the end to two date registers of the heater, then its away flag. The
-heater keeps the dates and heats again at the end with no further frame from anyone, so it comes out of the absence on
-time even if the hub, Home Assistant or the network is down by then.
+Programs an absence of an electric storage water heater between two dates. The hub first ends an absence that
+already runs, because the heater ignores a new one during it. Then it writes what the vendor's bridge writes for an
+absence with dates: the start and the end to two date registers of the heater, then its away flag. The heater keeps the
+dates and heats again at the end with no further frame from anyone, so it comes out of the absence on time even if the
+hub, Home Assistant or the network is down by then.
 
-With a start in the future the heater keeps heating until then, and the card shows away only from the start to the end.
-To end the absence early, or to cancel it before it starts, turn away mode off. While the card already shows it off, call
-the action that sets it:
+With a start in the future the heater heats until then, even when it was in absence before, and the card shows away only
+from the start to the end. To end the absence early, or to cancel it before it starts, turn away mode off.
+While the card already shows it off, call the action that sets it:
 
 ```yaml
 action: water_heater.set_away_mode
@@ -598,16 +599,18 @@ summer time starts or ends during the absence, the end follows the changed clock
 An empty `from` starts the absence now, from the hub's time, which needs a time source (`time_id:` on
 `home_io_control:`, see the [configuration reference](index.md)); a given `from` needs none. The end must be after the
 start, and after the hub's time when the hub has one. Otherwise, or with a date in another shape, nothing is sent and
-the result says why. Only a water heater declared with `io_model: electric_water_heater` takes it. The three writes go
+the result says why. Only a water heater declared with `io_model: electric_water_heater` takes it. The writes go
 out one after the other, each acknowledged before the next; if one is not acknowledged, the ones after it are not sent.
+At the end the hub reads the away flag, and the action fails when the heater does not hold the absence.
 
-When the action fails because a write was not acknowledged, what the heater holds is not certain:
+When the action fails because a write was not acknowledged, the message names the write:
 
-- If no absence was programmed before, none runs, unless only the acknowledgement of the last write was lost.
-- If one was programmed before, it stays active, possibly with the new start and the old end.
+- The end of the absence before it: that absence probably still runs or stays programmed.
+- A later one: the earlier absence has ended and no new one runs, so the heater heats, unless only the acknowledgement of
+  the last write was lost.
 
 Run the action again, or turn away mode off. The `absence_start` and `absence_end` sensors of the
-[water heater](water-heater.md) show the dates the heater holds.
+[water heater](water-heater.md) show the dates of the absence the heater holds.
 
 The frames are the bytes a vendor bridge sent to a Thermor Malicio when an absence was set from the vendor's cloud; see
 [An absence with an end date](../devices/sauter-guelma.md#an-absence-with-an-end-date).

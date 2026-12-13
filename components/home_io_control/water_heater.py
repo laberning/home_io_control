@@ -94,7 +94,7 @@ def _validate_heating_source_kind(config):
 
 def _validate_absence_dates_kind(config):
     """Accept `absence_start:` and `absence_end:` only on a heater that has the away flag: the dates are read only
-    while the flag says a dated absence is held (ADR 0161)."""
+    while the flag says an absence is held (ADR 0161)."""
     for key in (CONF_ABSENCE_START, CONF_ABSENCE_END):
         if key in config and not declared_has_feature(config, "HOT_WATER_AWAY_FLAG"):
             raise cv.Invalid(

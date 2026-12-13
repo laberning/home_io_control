@@ -471,6 +471,8 @@ HeaterWriteStepResult HeaterController::send_heating_command(const std::string &
   IoDevice *written = this->registry_.get(device_id);
   if (written != nullptr && clear_readings_read_only_while(fn, *written))
     this->registry_.notify(device_id);
+  if (fn == DeviceRegister::DHW_AWAY_FLAG)
+    this->note_away_flag_written_(device_id, value);
   // The regulator answers the new setpoint or mode only after a while: poll the heater again soon, so
   // heating / idle catches up without waiting a whole poll interval.
   this->schedule_poll(device_id, HEATING_POST_WRITE_POLL_DELAY_MS);
@@ -1489,6 +1491,41 @@ HeaterWriteStepResult HeaterController::set_dhw_away(const std::string &device_i
   if (now && !heater_clock_before(*now, until))
     return refuse(HeaterWriteStepResult::NOT_SENT, "the end is not after the hub's time " + format_heater_clock(*now));
 
+  std::string failure;
+  const HeaterWriteStepResult written = this->write_absence_(device_id, start, until, failure);
+  if (written != HeaterWriteStepResult::ACCEPTED)
+    return refuse(written, failure);
+  ESP_LOGI(detail::TAG, "Device %s: absence from %s until %s", device_id.c_str(), format_heater_clock(start).c_str(),
+           format_heater_clock(until).c_str());
+  // The dates are the ones the heater acknowledged; its registers may answer them without the minutes.
+  if (IoDevice *held = this->registry_.get(device_id); held != nullptr)
+    held->dhw_absence = DhwAbsenceWindow{.start = start, .end = until};
+  // The entity shows what the heater holds: the flag is read back (a missed read-back does not undo the writes; the
+  // next poll reads it). The read-back notifies the entities. It reads 2, or 1 once the absence runs.
+  float read_back = 0.0F;
+  if (this->read_back_heating_register_(device_id, DeviceRegister::DHW_AWAY_FLAG, &read_back) == HeatingRead::VALUE &&
+      read_back == 0.0F) {
+    return refuse(HeaterWriteStepResult::NOT_ACKNOWLEDGED,
+                  "the heater acknowledged the absence but does not hold it: its away flag reads 0");
+  }
+  return HeaterWriteStepResult::ACCEPTED;
+}
+
+HeaterWriteStepResult HeaterController::write_absence_(const std::string &device_id, const HeaterClock &start,
+                                                       const HeaterClock &until, std::string &failure) {
+  const auto fail = [&failure](HeaterWriteStepResult result, const std::string &reason) {
+    failure = reason;
+    return result;
+  };
+  // A heater in absence acknowledges the dated flag and keeps the absence it has, which may have no end. The absence is
+  // ended first, whatever the last poll read: the heater's own display may have started one since.
+  const HeaterWriteStepResult ended = this->send_heating_command(device_id, DeviceRegister::DHW_AWAY_FLAG, 0.0F);
+  if (ended != HeaterWriteStepResult::ACCEPTED) {
+    return fail(ended, ended == HeaterWriteStepResult::NOT_SENT
+                           ? "the away flag was not sent; the log says why"
+                           : "the heater did not acknowledge the end of the absence before it");
+  }
+
   // The two dates, start then end, each acknowledged before the next frame goes out; the flag is written last, as the
   // bridge does, so the heater has its dates when the absence is programmed.
   struct DateWrite {
@@ -1499,52 +1536,73 @@ HeaterWriteStepResult HeaterController::set_dhw_away(const std::string &device_i
   const DateWrite dates[] = {{DHW_ABSENCE_START_REGISTER, &start, "absence start"},
                              {DHW_ABSENCE_END_REGISTER, &until, "absence end"}};
   for (const DateWrite &date : dates) {
-    uint8_t payload[HEATER_CLOCK_PAYLOAD_SIZE];
-    const size_t payload_len =
-        encode_clock_register_write(DHW_REGISTER_HIGH_BYTE, date.register_low, *date.clock, payload);
-    const IoDevice *target = this->registry_.get(device_id);
-    IoFrame request;
-    if (target == nullptr || payload_len == 0 ||
-        !create_write_private(request, this->node_id_, target->node_id, target->low_power, payload, payload_len)) {
-      return refuse(HeaterWriteStepResult::NOT_SENT, std::string("the ") + date.label + " write could not be built");
-    }
-    IoFrame response;
-    if (this->exchange_heating_(device_id, date.label, request, response, EXCHANGE_RETRY_COUNT) !=
-        HeatingExchangeEnd::ACKNOWLEDGED) {
-      return refuse(HeaterWriteStepResult::NOT_ACKNOWLEDGED,
-                    std::string("the heater did not acknowledge the ") + date.label + " write");
+    const HeaterWriteStepResult written =
+        this->write_absence_date_(device_id, date.register_low, *date.clock, date.label);
+    if (written != HeaterWriteStepResult::ACCEPTED) {
+      return fail(written, written == HeaterWriteStepResult::NOT_SENT
+                               ? std::string("the ") + date.label + " write could not be built"
+                               : std::string("the heater did not acknowledge the ") + date.label + " write");
     }
   }
 
   const HeaterWriteStepResult flag =
       this->send_heating_command(device_id, DeviceRegister::DHW_AWAY_FLAG, DHW_AWAY_FLAG_DATED);
   if (flag != HeaterWriteStepResult::ACCEPTED) {
-    return refuse(flag, flag == HeaterWriteStepResult::NOT_SENT
-                            ? "the away flag was not sent; the log says why"
-                            : "the heater took the dates but did not acknowledge the away flag");
+    return fail(flag, flag == HeaterWriteStepResult::NOT_SENT
+                          ? "the away flag was not sent; the log says why"
+                          : "the heater took the dates but did not acknowledge the away flag");
   }
-  ESP_LOGI(detail::TAG, "Device %s: absence from %s until %s", device_id.c_str(), format_heater_clock(start).c_str(),
-           format_heater_clock(until).c_str());
-  // The dates are the ones the heater acknowledged; the poll reads them back from it while the flag holds.
-  if (IoDevice *written = this->registry_.get(device_id); written != nullptr)
-    written->dhw_absence = DhwAbsenceWindow{.start = start, .end = until};
-  // The entity shows what the heater holds: the flag is read back (a missed read-back does not undo the writes; the
-  // next poll reads it). The read-back notifies the entities.
-  float read_back = 0.0F;
-  (void) this->read_back_heating_register_(device_id, DeviceRegister::DHW_AWAY_FLAG, &read_back);
   return HeaterWriteStepResult::ACCEPTED;
+}
+
+HeaterWriteStepResult HeaterController::write_absence_date_(const std::string &device_id, uint8_t register_low,
+                                                            const HeaterClock &clock, const char *label) {
+  uint8_t payload[HEATER_CLOCK_PAYLOAD_SIZE];
+  const size_t payload_len = encode_clock_register_write(DHW_REGISTER_HIGH_BYTE, register_low, clock, payload);
+  const IoDevice *target = this->registry_.get(device_id);
+  IoFrame request;
+  if (target == nullptr || payload_len == 0 ||
+      !create_write_private(request, this->node_id_, target->node_id, target->low_power, payload, payload_len))
+    return HeaterWriteStepResult::NOT_SENT;
+  IoFrame response;
+  return this->exchange_heating_(device_id, label, request, response, EXCHANGE_RETRY_COUNT) ==
+                 HeatingExchangeEnd::ACKNOWLEDGED
+             ? HeaterWriteStepResult::ACCEPTED
+             : HeaterWriteStepResult::NOT_ACKNOWLEDGED;
+}
+
+void HeaterController::note_away_flag_written_(const std::string &device_id, float flag) {
+  IoDevice *dev = this->registry_.get(device_id);
+  if (dev == nullptr)
+    return;
+  const bool on = static_cast<uint8_t>(flag) == DHW_AWAY_FLAG_ON;
+  if (on && dev->dhw_absence && reading_wire(*dev, DeviceReading::HOT_WATER_AWAY) == DHW_AWAY_FLAG_ON)
+    return;
+  dev->dhw_absence_without_end = on;
+  if (dev->dhw_absence) {
+    dev->dhw_absence.reset();
+    this->registry_.notify(device_id);
+  }
 }
 
 void HeaterController::read_dhw_absence_(const std::string &device_id, uint8_t max_tries) {
   IoDevice *dev = this->registry_.get(device_id);
   if (dev == nullptr || !has_feature(dev->features, device_feature::HOT_WATER_AWAY_FLAG))
     return;
-  if (reading_wire(*dev, DeviceReading::HOT_WATER_AWAY) != DHW_AWAY_FLAG_DATED) {
-    // No dated absence held: the registers may still hold the dates of an earlier one, which nothing shows.
+  const auto forget_dates = [&] {
     if (dev->dhw_absence) {
       dev->dhw_absence.reset();
       this->registry_.notify(device_id);
     }
+  };
+  // The flag reads 2 until a dated absence starts and 1 while it runs; 1 is also an absence with no end.
+  const int away = reading_wire(*dev, DeviceReading::HOT_WATER_AWAY);
+  const bool programmed = std::cmp_equal(away, DHW_AWAY_FLAG_DATED);
+  if (std::cmp_not_equal(away, DHW_AWAY_FLAG_ON))
+    dev->dhw_absence_without_end = false;
+  if (away <= 0 || dev->dhw_absence_without_end) {
+    // No dated absence held: the registers may still hold the dates of an earlier one, which nothing shows.
+    forget_dates();
     return;
   }
   DhwAbsenceWindow window;
@@ -1557,14 +1615,28 @@ void HeaterController::read_dhw_absence_(const std::string &device_id, uint8_t m
     const std::optional<DecodedHeaterClock> decoded = decode_heater_clock(std::span<const uint8_t>(
         reply.data + PRIVATE_REGISTER_VALUE_OFFSET, reply.data_len - PRIVATE_REGISTER_VALUE_OFFSET));
     if (!decoded || !decoded->fields_valid) {
-      ESP_LOGW(detail::TAG, "Device %s: register 0x%02X%02X (%s) answered no date and time; the dates are not shown",
-               device_id.c_str(), DHW_REGISTER_HIGH_BYTE, register_low, label);
+      // An absence with no end may never have had dates, so only a programmed one is worth a warning.
+      if (programmed) {
+        ESP_LOGW(detail::TAG, "Device %s: register 0x%02X%02X (%s) answered no date and time; the dates are not shown",
+                 device_id.c_str(), DHW_REGISTER_HIGH_BYTE, register_low, label);
+      }
       return;
     }
     *clock = decoded->clock;
   }
   dev = this->registry_.get(device_id);  // the exchanges block; the record is looked up again
-  if (dev == nullptr || dev->dhw_absence == window)
+  if (dev == nullptr)
+    return;
+  if (dev->dhw_absence) {
+    window.start = decisions::absence_date_from_answer(window.start, dev->dhw_absence->start);
+    window.end = decisions::absence_date_from_answer(window.end, dev->dhw_absence->end);
+  }
+  const bool known = dev->dhw_absence == window;
+  if (!programmed && decisions::absence_dates_are_of_an_earlier_one(window, known, this->hub_time_())) {
+    forget_dates();
+    return;
+  }
+  if (known)
     return;
   ESP_LOGI(detail::TAG, "Device %s: dated absence from %s until %s", device_id.c_str(),
            format_heater_clock(window.start).c_str(), format_heater_clock(window.end).c_str());

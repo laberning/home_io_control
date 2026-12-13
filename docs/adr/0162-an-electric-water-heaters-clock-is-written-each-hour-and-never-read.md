@@ -43,9 +43,9 @@ bridge writes it other than when it starts is not known.
    written to no more often than one that does. ADR 0144 stops a radiator's writes for the boot after a write that did
    not hold, because its read-back can prove the write wrong; here nothing can, so the hub keeps trying. An
    acknowledgement for another register counts as a miss, and so does one that carries a time more than ten seconds (ADR
-   0144's tolerance for a read-back) from the one sent: the heater kept its own. One that carries no value counts as
-   taken, because the register reads back empty too, and no acknowledgement of this write has been recorded yet. The
-   writes never fail the poll.
+   0144's tolerance for a read-back) from the one sent: the heater kept its own. A Thermor Malicio's acknowledgement
+   repeats the time sent (corpus `thermor_malicio_exchange_dated_absence_answers`). One that carries no value counts as
+   taken, because the register reads back empty too. The writes never fail the poll.
 5. **Logging.** The first acknowledged write of a boot is logged at INFO with the time written, the later ones at DEBUG.
    The first miss is a warning; the misses that follow it directly are logged at DEBUG, next to the line every failed
    exchange logs.

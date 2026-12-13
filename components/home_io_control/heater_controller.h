@@ -464,12 +464,15 @@ class HeaterController {
   HeaterWriteStepResult write_value(const std::string &device_id, DeviceReading reading, float value);
 
   /// @brief Program an absence of an electric storage water heater between two dates (ADR 0161).
-  /// @details Writes what a vendor bridge writes for a dated absence, in its order: the start to register 0x0062 and
+  /// @details First writes 0 to the away flag, which ends an absence that runs or is programmed: a heater whose flag
+  ///          reads 1 acknowledges the dated value and keeps the absence it has. Then writes what a vendor bridge
+  ///          writes for a dated absence, in its order: the start to register 0x0062 and
   ///          the end to register 0x0063 (each in the eight bytes of a heater clock, encode_clock_register_write()),
   ///          then DHW_AWAY_FLAG_DATED to the away flag (DeviceRegister::DHW_AWAY_FLAG, through
   ///          send_heating_command()). The heater keeps the dates: it leaves the absence at the end with no further
   ///          frame from anyone, so a hub that goes away later leaves it heating again on time. Each write must be
-  ///          acknowledged before the next is sent; the away flag is then read back, so the entity shows it. Gated on
+  ///          acknowledged before the next is sent; the away flag is then read back, so the entity shows it, and an
+  ///          absence the heater does not hold is reported as not acknowledged (a missed read-back is not). Gated on
   ///          DeviceFeature::HOT_WATER_AWAY_FLAG (the away flag register). Without @p from the start is the hub's time
   ///          (`time_id:`), and nothing is sent while the hub has no valid time; with a time source, an end that is not
   ///          after the hub's time is refused too.
@@ -478,8 +481,9 @@ class HeaterController {
   /// @param until The end, in the local time of the house; must be after the start.
   /// @param why Set to the reason when the result is NOT_SENT or NOT_ACKNOWLEDGED (which write), for the action's
   ///        result; may be null.
-  /// @return ACCEPTED when the three writes were acknowledged; NOT_ACKNOWLEDGED when one went out and was not (the ones
-  ///         after it are not sent); NOT_SENT when nothing was sent.
+  /// @return ACCEPTED when the four writes were acknowledged and the flag did not read back 0; NOT_ACKNOWLEDGED when
+  ///         one went out and was not (the ones after it are not sent), or the flag read back 0; NOT_SENT when nothing
+  ///         was sent.
   HeaterWriteStepResult set_dhw_away(const std::string &device_id, const std::optional<HeaterClock> &from,
                                      const HeaterClock &until, std::string *why = nullptr);
 
@@ -620,13 +624,42 @@ class HeaterController {
   std::map<std::string, ClockSyncState> clock_sync_;
 
   /// @brief The dates of an electric water heater's dated absence, read as a step of its poll (ADR 0161).
-  /// @details While the away flag reads DHW_AWAY_FLAG_DATED, reads registers 0x0062 and 0x0063 and keeps them on the
-  ///          device record (IoDevice::dhw_absence) for the entities that show them; with any other flag value, sends
-  ///          nothing and clears them. A read that misses keeps the dates the record has: the poll ends as it would
-  ///          without the step.
+  /// @details While the away flag says an absence is held, reads registers 0x0062 and 0x0063 and keeps them on the
+  ///          device record (IoDevice::dhw_absence) for the entities that show them, with the minutes the record
+  ///          already has (decisions::absence_date_from_answer()). With a flag of 0, and during an absence the hub
+  ///          started with no end, it sends nothing and clears them. A flag of 1 does not say whether the absence has
+  ///          an end, so the dates are then judged by the hub's time
+  ///          (decisions::absence_dates_are_of_an_earlier_one()). A read that misses keeps the dates the record has:
+  ///          the poll ends as it would without the step.
   /// @param device_id Target device ID (hex string).
   /// @param max_tries Attempts per read.
   void read_dhw_absence_(const std::string &device_id, uint8_t max_tries);
+
+  /// @brief Send the writes of set_dhw_away(), in their order, up to the first that is not acknowledged.
+  /// @param device_id Target device ID (hex string).
+  /// @param start The start, already checked.
+  /// @param until The end, already checked.
+  /// @param failure Set to the reason when the result is not ACCEPTED: which write failed.
+  /// @return ACCEPTED when every write was acknowledged; the result of the write that was not otherwise.
+  HeaterWriteStepResult write_absence_(const std::string &device_id, const HeaterClock &start, const HeaterClock &until,
+                                       std::string &failure);
+
+  /// @brief Write one date of a dated absence to its register.
+  /// @param device_id Target device ID (hex string).
+  /// @param register_low Low byte of the register: DHW_ABSENCE_START_REGISTER or DHW_ABSENCE_END_REGISTER.
+  /// @param clock The date.
+  /// @param label What the log calls the write.
+  /// @return ACCEPTED when the heater acknowledged it, NOT_ACKNOWLEDGED when it did not, NOT_SENT when no frame could
+  ///         be built.
+  HeaterWriteStepResult write_absence_date_(const std::string &device_id, uint8_t register_low,
+                                            const HeaterClock &clock, const char *label);
+
+  /// @brief Drop what the record knows of a water heater's absence after an acknowledged write of its away flag.
+  /// @details Keeps it when 1 goes to a heater whose flag already reads 1 and whose dates are known: the dated absence
+  ///          that runs is taken to go on.
+  /// @param device_id Target device ID (hex string).
+  /// @param flag The value written.
+  void note_away_flag_written_(const std::string &device_id, float flag);
 
   /// What a read of the clock register came to.
   enum class ClockRead : uint8_t {
