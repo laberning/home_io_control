@@ -89,6 +89,13 @@ void IOHomeHeaterSettingNumber::control(float value) {
   this->writes_.queue(*this->heating_port_, {this->device_id_, {{.target = this->reading_, .value = value}}});
 }
 
+namespace {
+
+/// @return @p value on the number's step: a length between two steps is one its row refuses to write.
+float on_step(float value, float step) { return step > 0.0F ? std::round(value / step) * step : value; }
+
+}  // namespace
+
 void IOHomeRunLengthNumber::setup() {
   this->writes_.follow(this->heating_port_,
                        [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
@@ -96,8 +103,10 @@ void IOHomeRunLengthNumber::setup() {
   float restored = NAN;
   // A value outside the number's range (a range narrowed by an update) is dropped like a missing one, so the hub never
   // holds a length the number could not have been set to.
-  if (!this->pref_.load(&restored) || !std::isfinite(restored) || restored < this->traits.get_min_value() ||
-      restored > this->traits.get_max_value())
+  if (!this->pref_.load(&restored) || !std::isfinite(restored))
+    return;
+  restored = on_step(restored, this->traits.get_step());
+  if (restored < this->traits.get_min_value() || restored > this->traits.get_max_value())
     return;
   this->saved_ = restored;
   this->publish_state(restored);
@@ -106,6 +115,7 @@ void IOHomeRunLengthNumber::setup() {
 }
 
 void IOHomeRunLengthNumber::control(float value) {
+  value = on_step(value, this->traits.get_step());
   this->publish_state(value);
   // Only a change is saved: ESPHome batches the flash writes, and a repeated value has nothing to keep.
   if (value != this->saved_) {

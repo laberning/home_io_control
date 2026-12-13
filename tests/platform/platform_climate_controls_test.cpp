@@ -1331,6 +1331,24 @@ TEST(PlatformRunLengthNumber, ASavedValueThatIsNotANumberIsIgnored) {
   EXPECT_TRUE(hub.run_lengths.empty());
 }
 
+TEST(PlatformRunLengthNumber, ALengthBetweenTwoStepsIsKeptOnTheNearestStep) {
+  // A number call checks only the range, and the run-length row refuses a length off its step, so every later start
+  // would go without its length.
+  RunLengthHub hub;
+  TestableRunLengthNumber number;
+  number.set_device_id("ABC123");
+  number.traits.set_step(1.0F);
+  const float saved = 25.6F;
+  esphome::global_preferences->make_preference<float>(number.key()).save(&saved);
+  bind(number, hub);
+  EXPECT_FLOAT_EQ(number.state, 26.0F);
+
+  number.trigger_write(20.4F);
+  EXPECT_FLOAT_EQ(number.state, 20.0F);
+  EXPECT_FLOAT_EQ(hub.run_lengths.back().minutes, 20.0F);
+  EXPECT_EQ(saved_value(number), std::optional<float>(20.0F));
+}
+
 TEST(PlatformRunLengthNumber, ASavedValueOutsideTheNumbersRangeIsIgnored) {
   RunLengthHub hub;
   TestableRunLengthNumber number;
