@@ -13,34 +13,33 @@ Flash an ESP32 with a LoRa radio and it talks to your devices directly: locally,
 with no vendor hub and no cloud. Shutters, awnings, windows, lights, heaters and water heaters
 appear in Home Assistant as native entities, with the state the device itself reports.
 
-## Is it for you?
-
-It is, if these hold:
+## Requirements
 
 - **Your devices speak IO-Homecontrol.** Look for "io" in the product name (Somfy Sunea io,
   RS100 io), the IO-Homecontrol logo on the remote or the manual, a VELUX INTEGRA product, or an
   Atlantic, Thermor or Sauter heater with a connectivity entry in its menu. The [device matrix](docs/supported-devices.md#device-matrix) lists
   what has been tried, and what to do when yours is not there. Somfy RTS devices are another
   protocol and do not work.
-- **You run Home Assistant, or a system with an MQTT broker** such as FHEM, openHAB or ioBroker:
+- **You run Home Assistant**, where the devices appear on their own.
+- **Or you run another system with an MQTT broker**, such as FHEM, openHAB or ioBroker:
   see [Using the hub over MQTT](docs/mqtt.md).
-- **You are willing to edit a text file and flash a board.** ESPHome does the building; you copy a
-  starter config and fill in a few values. [Setting up ESPHome](docs/setup.md) starts from zero.
+- **You are willing to edit a text file and flash a board.** ESPHome does the building, as an app
+  in Home Assistant OS, a desktop app, a Docker container or a command line; you copy a starter
+  config and fill in a few values. [Setting up ESPHome](docs/setup.md) starts from zero.
+- **You have about an hour** for the first device, most of it flashing and waiting.
 
-## What you need
+## Hardware
 
 - **One ESP32 board with an SX1276, SX1262 or LR1121 radio for 868 MHz**, the band of everything
   sold in Europe. The [recommended board](docs/hardware.md#recommended-board) is widely stocked and inexpensive.
   [Hardware for 868 MHz](docs/hardware.md) lists the known boards and the pins each one needs.
-- **ESPHome**, as an app in Home Assistant OS, a desktop app, a Docker container or a command line.
-- **About an hour** for the first device, most of it flashing and waiting.
 - **For VELUX products sold outside Europe, which use 2.4 GHz:** an ESP32 and a second small board
   in place of the LoRa radio. That support is experimental;
   [Controlling 2.4 GHz devices](docs/2-4-ghz.md) tells which devices these are.
 
-## What you own decides the route
+## Ways to add a device
 
-A device joins the hub in one of a few ways, and what controls it today decides which.
+Find what controls your device today; the row names the way to add it and where to start.
 
 | What you own | Route | What you keep | Start at |
 |---|---|---|---|
@@ -53,9 +52,9 @@ A device joins the hub in one of a few ways, and what controls it today decides 
 [Which route should I use?](docs/pairing.md#which-route-should-i-use) covers the cases this table
 leaves out.
 
-## What you get
+## Features
 
-What it controls:
+Device types:
 
 - **Covers**: shutters, blinds, awnings, pergolas, curtain tracks, and window, garage and gate
   openers. Open, close, stop and a position from 0 to 100 %, with the real position reported by the
@@ -79,7 +78,7 @@ And around that:
   well each device is heard. See [Diagnostic entities](docs/diagnostic-entities.md).
 - **SX1276, SX1262 and LR1121 radios**, each confirmed on real devices.
 
-## Start here
+## Quick start
 
 1. Buy a board: [Hardware for 868 MHz](docs/hardware.md).
 2. Install ESPHome and learn which files you write: [Setting up ESPHome](docs/setup.md).
@@ -97,7 +96,7 @@ external_components:
 Both the `esp-idf` and `arduino` frameworks are supported, though testing and development mostly
 happen on `esp-idf`.
 
-## Where to go next
+## Documentation
 
 | If you want to… | Go to |
 |---|---|

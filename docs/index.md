@@ -22,8 +22,6 @@ identity, plus one entity per device.
 
 ## Terms
 
-These terms come up on every page:
-
 - **Hub**: the ESP32 board that runs this component. A vendor hub is the box a manufacturer sells
   for the same job, such as a TaHoma or a KLF 200.
 - **Node ID**: every participant on the radio has a 3-byte address, written as 6 hex characters
