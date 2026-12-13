@@ -364,6 +364,9 @@ static constexpr uint16_t RAIN_MINIMUM_LIMIT_RAW = POSITION_RAW_PER_PERCENT * RA
 /// time the command asked for (RAIN_OVERRIDE_DURATION_S) plus one limitation time step, so a window that counts the
 /// time in whole steps has ended its override by then.
 static constexpr uint32_t OWN_RAIN_OVERRIDE_HOLD_MS = (RAIN_OVERRIDE_DURATION_S + LIMITATION_TIME_STEP_S) * 1000U;
+/// The minimum limit a window reads during a rain override the hub started: none, like dry weather (corpus
+/// `velux_window_probe_limitation_entry_hub_override_sx1262`, issue #272).
+static constexpr uint16_t OWN_RAIN_OVERRIDE_MINIMUM_LIMIT_RAW = 0x0000;
 
 /// @brief Whether the rain override that the hub started itself still runs.
 /// @details After the hub's own override the window reads like dry weather in every limitation read (corpus
@@ -395,13 +398,12 @@ static constexpr uint32_t OWN_RAIN_OVERRIDE_HOLD_MS = (RAIN_OVERRIDE_DURATION_S 
 ///            because the limit says nothing about the weather then (dry when none was known, the value rule).
 ///          The entry is read only for a limit that rain_poll_needs_entry_read() accepts; a missing or refused
 ///          entry leaves the value rule.
+///          One VELUX window confirmed the rule in rain, through a remote's override and the hub's own (issue #272).
 /// @param status The decoded minimum-limitation reply.
 /// @param entry The decoded entry answer, empty when none was asked for or none came.
 /// @param previous The rain state before this poll, empty when none was known.
 /// @param own_override_running own_rain_override_running() of the device.
 /// @return nullopt for a non-zero result code or a value that is not a percentage, else the rain state.
-/// \todo Built on one VELUX window's answers (issue #272: a rain lock, a remote's override, the hub's override and
-///       dry weather); no hardware run has confirmed it yet.
 [[nodiscard]] inline std::optional<bool> rain_from_limitation_answers(const LimitationStatus &status,
                                                                       const std::optional<LimitationEntry> &entry,
                                                                       std::optional<bool> previous,
@@ -434,6 +436,19 @@ static constexpr uint32_t OWN_RAIN_OVERRIDE_HOLD_MS = (RAIN_OVERRIDE_DURATION_S 
 [[nodiscard]] inline bool reading_change_reads_status(bool may_move_device, const std::optional<float> &before,
                                                       const std::optional<float> &now) {
   return may_move_device && before.has_value() && now.has_value() && *before != *now;
+}
+
+/// @brief Whether a changed minimum limit is a reason to read the device's status.
+/// @details The rain state can stay the same while the limit changes: it stays on through a rain override
+///          (rain_from_limitation_answers()), and a window closes by itself when the override ends and its limit comes
+///          back. So the limit is compared as well as the reading (reading_change_reads_status()).
+///          The first limit after boot says nothing about a change.
+/// @param before IoDevice::minimum_limit_raw before the poll.
+/// @param now IoDevice::minimum_limit_raw after the poll.
+/// @return True when both limits are known and differ.
+[[nodiscard]] inline bool limit_change_reads_status(const std::optional<uint16_t> &before,
+                                                    const std::optional<uint16_t> &now) {
+  return before.has_value() && now.has_value() && *before != *now;
 }
 
 // === Execution state ===

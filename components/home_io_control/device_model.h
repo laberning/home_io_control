@@ -484,6 +484,12 @@ struct IoDevice {
   /// on, empty otherwise; the rain poll empties it once decisions::own_rain_override_running() says it is over.
   /// Run-time only, never persisted.
   std::optional<uint32_t> own_rain_override_started_ms;
+  /// The minimum limit as the hub last learned it (0x0000 to 0xC800), empty until the first value: what the last
+  /// limitation poll read, or decisions::OWN_RAIN_OVERRIDE_MINIMUM_LIMIT_RAW once the window took the hub's own rain
+  /// override in rain. The next poll compares with it. It outlives a rain reading that went unknown, so the first
+  /// answer after the gap still shows a change.
+  /// Run-time only, never persisted.
+  std::optional<uint16_t> minimum_limit_raw;
 };
 
 /// @brief The length the user set for a kind of timed run.

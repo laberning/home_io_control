@@ -724,6 +724,14 @@ TEST(Decisions, AnUnchangedLimitationReadsNoStatus) {
   EXPECT_FALSE(decisions::reading_change_reads_status(true, 1.0F, 1.0F));
 }
 
+TEST(Decisions, AChangedLimitReadsTheStatusOnlyBetweenTwoKnownLimits) {
+  EXPECT_TRUE(decisions::limit_change_reads_status(uint16_t{0x0000}, uint16_t{0xC800})) << "an override ended in rain";
+  EXPECT_TRUE(decisions::limit_change_reads_status(uint16_t{0xC800}, uint16_t{0x6400})) << "a remote's override began";
+  EXPECT_FALSE(decisions::limit_change_reads_status(uint16_t{0xC800}, uint16_t{0xC800}));
+  EXPECT_FALSE(decisions::limit_change_reads_status(std::nullopt, uint16_t{0xC800})) << "the first limit after boot";
+  EXPECT_FALSE(decisions::limit_change_reads_status(uint16_t{0xC800}, std::nullopt));
+}
+
 TEST(Decisions, AChangeOfAReadingThatCannotMoveTheDeviceReadsNoStatus) {
   EXPECT_FALSE(decisions::reading_change_reads_status(false, 20.0F, 30.0F));
 }

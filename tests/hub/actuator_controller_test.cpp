@@ -9,6 +9,7 @@
 /// the hub in hub_operations_test.cpp, hub_operations_status_request_test.cpp and hub_management_test.cpp.
 
 #include "actuator_controller.h"
+#include "decisions_status.h"
 #include "proto_commands.h"
 #include "proto_device_kinds.h"
 #include "proto_frame.h"
@@ -275,6 +276,7 @@ TEST(ActuatorController, AnAcceptedRainOverrideWhileItRainsIsRememberedForTheRai
   EXPECT_TRUE(fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
   EXPECT_TRUE(dev->own_rain_override_started_ms.has_value());
+  EXPECT_EQ(dev->minimum_limit_raw, decisions::OWN_RAIN_OVERRIDE_MINIMUM_LIMIT_RAW) << "the override lifted the limit";
 }
 
 TEST(ActuatorController, ARainOverrideWhoseMoveEndedUnconfirmedIsRemembered) {
@@ -325,8 +327,10 @@ TEST(ActuatorController, ARainOverrideThatWasNotTakenInBothCommandsIsNotRemember
   {
     ActuatorControllerFixture fx;
     IoDevice *dev = window_with_rain(fx, 1.0F);
+    dev->minimum_limit_raw = STATUS_POS_MAX;
     fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::REFUSED});
     fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
+    EXPECT_EQ(dev->minimum_limit_raw, STATUS_POS_MAX) << "the rain limit stands";
     EXPECT_FALSE(dev->own_rain_override_started_ms.has_value()) << "the move was refused";
   }
 }

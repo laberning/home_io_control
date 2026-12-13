@@ -7,6 +7,7 @@
 #include "actuator_controller.h"
 
 #include "decisions_attempts.h"
+#include "decisions_status.h"
 #include "entity_helpers.h"
 #include "proto_commands.h"
 #include "proto_constants.h"
@@ -303,6 +304,9 @@ CommandAnswer ActuatorController::open_in_rain_(const std::string &device_id) {
   const bool moved = opened.kind == CommandAnswer::Kind::TAKEN || opened.kind == CommandAnswer::Kind::UNCONFIRMED;
   if (moved && dev != nullptr && reading_value(*dev, DeviceReading::RAIN) == std::optional<float>(1.0F)) {
     dev->own_rain_override_started_ms = allowed_at_ms;
+    // The override lifted the rain limit. Noting that here lets the first poll after the override see the limit come
+    // back, and so read the closed window's status, even when no poll ran during the override.
+    dev->minimum_limit_raw = decisions::OWN_RAIN_OVERRIDE_MINIMUM_LIMIT_RAW;
   }
   return opened;
 }

@@ -107,8 +107,9 @@ asking the window. Only a VELUX window is confirmed for this reading; on another
 Rain sensor is experimental.
 
 During an override the sensor keeps showing rain, whether the user opened the window with the remote or the hub did
-with `open_in_rain_device`; [Polling for rain](../configuration/cover.md#polling-for-rain) says how, and that this has
-not run on hardware yet.
+with `open_in_rain_device`; a CVP 060090 confirmed both
+([issue #272](https://github.com/laberning/home_io_control/issues/272)), and
+[Polling for rain](../configuration/cover.md#polling-for-rain) says how it works.
 
 ### How it relates to Active Issue
 

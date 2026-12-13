@@ -328,9 +328,9 @@ which it reads the device. A change it hears nothing of stays unseen until the n
 whole exchange between the device and another controller can fall into a moment the hub is
 transmitting or listening on another channel. A window that a rain sensor closes tells nobody
 either, unless [`rain_sensor_poll_interval`](cover.md#polling-for-rain) is set: the hub reads the
-window as soon as that poll sees the rain sensor change. `status_refresh_interval` remains for the
-changes the hub reads nothing of. With `status_refresh_interval` set, the hub reads the cover's
-status whenever the cover has reported none for that long.
+window as soon as that poll sees the rain sensor or the window's limit change.
+`status_refresh_interval` remains for the changes the hub reads nothing of. With it set, the hub
+reads the cover's status whenever the cover has reported none for that long.
 
 ```yaml
 cover:
@@ -410,15 +410,17 @@ What to expect from the sensor:
   sensor showed rain, the sensor stays on until the window reports closed and stopped or until the override time of
   15 minutes (plus 30 seconds) has passed, whichever comes first; then the next poll decides. In dry weather the action
   does not turn the sensor on. The memory is not kept over a restart.
-- **This rule is not run on hardware yet.** It rests on one VELUX CVP 060090's answers to the same questions (a rain
-  lock, a remote's override, the hub's override and dry weather, issue #272); a hardware report confirms it.
+- **The override rule is confirmed on one window.** On a VELUX CVP 060090 the sensor stayed on in rain through the
+  remote's override and the hub's own ([issue #272](https://github.com/laberning/home_io_control/issues/272)).
 - **A reading is as fresh as the interval.** A shower that starts right after a poll shows up at the
   next one.
-- **A change of the sensor makes the hub read the window.** When a poll turns the sensor on or off
-  (rain starts, rain stops, or a remote's override lowers the limit), the hub reads the window's
-  status once right after the poll, so Home Assistant shows the position the window moved to
-  without waiting for the next command. A window that is still moving is followed until it stops.
-  The first answer after a restart and a sensor that goes back to no state read nothing. The hub
+- **A change of the sensor or of the limit makes the hub read the window.** When a poll turns the
+  sensor on or off, or finds that the limit changed, the hub reads the window's status once right
+  after the poll, so Home Assistant shows the position the window moved to without waiting for the
+  next command. That covers the end of an override in rain, when the window closes by itself while
+  the sensor stays on. A remote's override that starts and ends between two polls goes unseen; an
+  interval of 10 minutes or less avoids that. A window that is still moving is followed until it
+  stops. The first answer after a restart and a sensor that goes back to no state read nothing. The hub
   does the same for a linked remote's press: it hears a hint and reads the device (see
   [Linked remotes and sender events](remotes.md)).
 - **It does not replace Active Issue.** Rain sensor reports the window's opening limit right now;
