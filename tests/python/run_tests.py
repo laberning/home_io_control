@@ -3618,7 +3618,7 @@ def every_starter_config_validates_with_the_example_secrets_against_the_working_
     import tempfile
 
     starters = sorted(path for path in (REPO / "config" / "examples").glob("*.yaml") if path.name != "mqtt-actions.yaml")
-    assert len(starters) == 5, f"expected one starter per 868 MHz SPI board package, found {[p.name for p in starters]}"
+    assert len(starters) == 6, f"expected one starter per 868 MHz SPI board package, found {[p.name for p in starters]}"
     local_source = f"  - source:\n      type: local\n      path: {COMPONENT_DIR.parent}\n"
     for starter in starters:
         text = starter.read_text(encoding="utf-8")
