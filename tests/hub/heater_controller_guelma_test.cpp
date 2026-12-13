@@ -18,8 +18,10 @@
 #include "heater_controller_helpers.h"
 #include "test_helpers.h"
 
+#include <algorithm>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -662,6 +664,81 @@ TEST(GuelmaHeater, AClockWriteTheHeaterDoesNotAcknowledgeWarnsAndIsSentAgainAtTh
   EXPECT_EQ(clock_frames(fx), after_first + 1) << "due again at the next poll, not an hour later";
 }
 
+TEST(GuelmaHeater, AHeaterThatNeverTakesItsClockIsWarnedAboutOnceAndWrittenHourlyAfterThreeMisses) {
+  esphome::test_clock::ManualClock clock;
+  HeaterControllerFixture fx;
+  make_guelma_asking_for_its_clock(fx);
+  test::LogCapture log(/*with_text=*/true);
+  // Every warning counts but the exchange engine's own line, which each failed exchange of the hub logs.
+  const auto warnings = [&log] {
+    return std::ranges::count_if(
+        log.lines(), [](const auto &line) { return line.level == 'W' && !line.text.starts_with("Exchange failed:"); });
+  };
+  // Each poll that tries sends at least one clock frame; nothing answers it.
+  const auto poll_tries = [&fx](bool first) {
+    const size_t before = clock_frames(fx);
+    first ? queue_corpus_poll(fx) : queue_later_poll(fx);
+    EXPECT_TRUE(fx.controller.poll("ABC123")) << "the clock step never fails the poll";
+    return clock_frames(fx) > before;
+  };
+
+  EXPECT_TRUE(poll_tries(true));
+  for (int miss = 2; miss <= 3; miss++) {
+    esphome::test_clock::advance_ms(5 * 60 * 1000);
+    EXPECT_TRUE(poll_tries(false)) << "miss " << miss;
+  }
+  esphome::test_clock::advance_ms(5 * 60 * 1000);
+  EXPECT_FALSE(poll_tries(false)) << "three misses: the next try waits for the hour";
+  esphome::test_clock::advance_ms(decisions::HEATER_CLOCK_CHECK_INTERVAL_MS);
+  EXPECT_TRUE(poll_tries(false));
+  esphome::test_clock::advance_ms(5 * 60 * 1000);
+  EXPECT_FALSE(poll_tries(false)) << "still hourly";
+  EXPECT_EQ(warnings(), 1);
+
+  // A write that is taken ends the run: the next miss is warned about and tried again at once.
+  esphome::test_clock::advance_ms(decisions::HEATER_CLOCK_CHECK_INTERVAL_MS);
+  queue_later_poll(fx);
+  queue_clock_ack(fx);
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+  esphome::test_clock::advance_ms(decisions::HEATER_CLOCK_CHECK_INTERVAL_MS);
+  EXPECT_TRUE(poll_tries(false));
+  EXPECT_EQ(warnings(), 2);
+  esphome::test_clock::advance_ms(5 * 60 * 1000);
+  EXPECT_TRUE(poll_tries(false));
+}
+
+TEST(GuelmaHeater, AClockWriteIsTakenUnlessTheAnswerHoldsAnotherTimeOrAnotherRegister) {
+  std::vector<uint8_t> a_second_on = BRIDGE_CLOCK_WRITE;
+  a_second_on[4]++;
+  std::vector<uint8_t> a_minute_on = BRIDGE_CLOCK_WRITE;
+  a_minute_on[5]++;
+  const std::vector<uint8_t> cut_short(BRIDGE_CLOCK_WRITE.begin(), BRIDGE_CLOCK_WRITE.begin() + 6);
+  const std::vector<uint8_t> another_register = {0x0C, 0x61, 0x00, 0x53, 0x00};
+  for (const auto &[ack, taken, reason] :
+       {std::tuple{BRIDGE_CLOCK_WRITE, true, ""}, std::tuple{a_second_on, true, ""},
+        std::tuple{a_minute_on, false, "with another value [0D 11 13 0C 05 0C EA 07 ]"},
+        std::tuple{cut_short, false, "with another value [0D 10 ]"},
+        std::tuple{another_register, false, "for another register"}}) {
+    esphome::test_clock::ManualClock clock;
+    HeaterControllerFixture fx;
+    make_guelma_asking_for_its_clock(fx);
+    test::LogCapture log(/*with_text=*/true);
+    queue_corpus_poll(fx);
+    fx.queue_register_ack(ack);
+
+    EXPECT_TRUE(fx.controller.poll("ABC123"));
+    EXPECT_EQ(logged(log, "clock set to 2026-12-12 19:16:13"), taken);
+    EXPECT_TRUE(taken || logged(log, reason)) << reason;
+
+    const size_t before = clock_frames(fx);
+    esphome::test_clock::advance_ms(5 * 60 * 1000);
+    queue_later_poll(fx);
+    queue_clock_ack(fx);
+    EXPECT_TRUE(fx.controller.poll("ABC123"));
+    EXPECT_EQ(clock_frames(fx) > before, !taken) << "a write that was not taken stays due";
+  }
+}
+
 TEST(GuelmaHeater, NoClockFrameWithoutAskingOrWithoutAValidHubTime) {
   {
     HeaterControllerFixture fx;  // did not ask
@@ -768,6 +845,21 @@ TEST(GuelmaHeater, AMissedShowerRangeDoesNotFailThePollAndIsReadAtTheNextOne) {
   fx.queue_register_ack(GUELMA_SHOWER_RANGE);
   EXPECT_TRUE(fx.controller.poll("ABC123"));
   EXPECT_EQ(register_scale_shift(*dev, DeviceRegister::DHW_MANUAL_SHOWERS), std::optional<int>{0});
+}
+
+TEST(GuelmaHeater, AShowerRangeAnsweredWithItsFirstHalfAloneIsReadAgain) {
+  HeaterControllerFixture fx;
+  const IoDevice *dev = heater_without_range(fx);
+  queue_corpus_poll(fx);
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x42, 0x00, 0x01});
+
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+  EXPECT_EQ(register_scale_shift(*dev, DeviceRegister::DHW_MANUAL_SHOWERS), std::nullopt);
+
+  queue_later_poll(fx);
+  fx.queue_register_ack(MALICIO_SHOWER_RANGE);
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+  EXPECT_EQ(register_scale_shift(*dev, DeviceRegister::DHW_MANUAL_SHOWERS), std::optional<int>{-1});
 }
 
 TEST(GuelmaHeater, AShowerRangeTheHubDoesNotKnowLeavesTheTargetUnsent) {

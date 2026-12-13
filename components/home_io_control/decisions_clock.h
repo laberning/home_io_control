@@ -80,6 +80,20 @@ inline bool clock_check_due(uint32_t now_ms, uint32_t due_ms) { return static_ca
 /// @return true while fewer than HEATER_CLOCK_MAX_SETS_IN_A_ROW sets came in a row.
 inline bool clock_set_allowed(uint8_t sets_in_a_row) { return sets_in_a_row < HEATER_CLOCK_MAX_SETS_IN_A_ROW; }
 
+// == A clock that is written without a read ==
+
+/// How many writes in a row may miss before the hub waits HEATER_CLOCK_CHECK_INTERVAL_MS between two tries (ADR 0162).
+constexpr uint8_t HEATER_CLOCK_MAX_QUICK_RETRIES = 3;
+
+/// Is a missed write of a clock that cannot be read sent again at the next poll?
+/// @details A lost frame or two is made up for at once; a heater that never takes the write is written to no more
+///          often than one that does.
+/// @param misses_in_a_row How many writes directly before now were not taken, the last one included.
+/// @return true while the next poll tries again; false when the next try waits for the interval.
+inline bool clock_write_retries_at_next_poll(uint8_t misses_in_a_row) {
+  return misses_in_a_row < HEATER_CLOCK_MAX_QUICK_RETRIES;
+}
+
 }  // namespace decisions
 }  // namespace home_io_control
 }  // namespace esphome

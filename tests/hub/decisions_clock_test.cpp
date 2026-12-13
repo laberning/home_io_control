@@ -121,3 +121,12 @@ TEST(DecisionsClock, AClockMayBeSetUntilItWasSetThreeTimesInARow) {
   EXPECT_FALSE(decisions::clock_set_allowed(3));
   EXPECT_FALSE(decisions::clock_set_allowed(255));
 }
+
+// === A clock that is written without a read ===
+
+TEST(DecisionsClock, AMissedBlindWriteIsTriedAtTheNextPollUntilTheThirdMissInARow) {
+  EXPECT_TRUE(decisions::clock_write_retries_at_next_poll(1));
+  EXPECT_TRUE(decisions::clock_write_retries_at_next_poll(2));
+  EXPECT_FALSE(decisions::clock_write_retries_at_next_poll(3));
+  EXPECT_FALSE(decisions::clock_write_retries_at_next_poll(255));
+}

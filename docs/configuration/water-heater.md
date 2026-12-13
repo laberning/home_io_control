@@ -84,7 +84,7 @@ water_heater:
   from the hub's time source: at the first poll once the hub has the time, then every hour. The heater's dated
   absence runs on that clock, so an installation without the vendor's bridge needs it. This clock cannot be read
   back: the hub writes it without reading it and takes the heater's acknowledgement as the only confirmation, and a
-  write that is not acknowledged is sent again at the next poll. Needs `time_id:` on `home_io_control:` (set
+  write that is not acknowledged is sent again at the next poll, and hourly after three in a row. Needs `time_id:` on `home_io_control:` (set
   `timezone:` on the `time:` entry). Experimental, one unit (a Thermor Malicio).
 - `absence_start` and `absence_end` (Optional, `io_model: electric_water_heater` only): Text sensors of
   the start and the end of a dated absence, as `YYYY-MM-DD HH:MM:SS` in the heater's local time, whether

@@ -135,6 +135,12 @@ class HeaterController {
     BY_CALLER,  ///< The caller notifies a reply that echoes the register once it has stored what the reply holds.
   };
 
+  /// @brief How loudly the exchange reports that the device did not acknowledge.
+  enum class MissLog : uint8_t {
+    WARN,   ///< As a warning: the caller reports nothing itself.
+    DEBUG,  ///< At DEBUG: the caller decides whether the miss deserves a warning.
+  };
+
   /// @param node_id      Controller 3-byte node ID, owned by the hub.
   /// @param initialized  Pointer to the hub's initialized flag.
   /// @param radio        Pointer to the hub's radio pointer (read per call, so a later assignment is seen).
@@ -600,13 +606,14 @@ class HeaterController {
   /// What the clock step knows of a heater that asked for it, per device and boot; nothing is persisted.
   struct ClockSyncState {
     std::optional<uint32_t>
-        next_check_ms;          ///< The hub's millisecond counter when the next check is due; empty: due now.
-    bool no_clock{false};       ///< The heater answered the clock read as one without the register.
-    bool write_failed{false};   ///< A write did not hold: no further clock frame in this boot.
-    bool does_not_stay{false};  ///< Set decisions::HEATER_CLOCK_MAX_SETS_IN_A_ROW times in a row and off again: no
-                                ///< further clock frame in this boot (ADR 0144).
-    uint8_t sets_in_a_row{0};   ///< Checks directly before now that each ended in a write that held.
-    bool written{false};        ///< A water heater's blind write was acknowledged once in this boot (ADR 0162).
+        next_check_ms;           ///< The hub's millisecond counter when the next check is due; empty: due now.
+    bool no_clock{false};        ///< The heater answered the clock read as one without the register.
+    bool write_failed{false};    ///< A write did not hold: no further clock frame in this boot.
+    bool does_not_stay{false};   ///< Set decisions::HEATER_CLOCK_MAX_SETS_IN_A_ROW times in a row and off again: no
+                                 ///< further clock frame in this boot (ADR 0144).
+    uint8_t sets_in_a_row{0};    ///< Checks directly before now that each ended in a write that held.
+    bool written{false};         ///< A water heater's blind write was acknowledged once in this boot (ADR 0162).
+    uint8_t misses_in_a_row{0};  ///< Blind writes directly before now that the heater did not take (ADR 0162).
   };
 
   /// The heaters that asked for their clock. A heater without an entry is never sent a clock frame.
@@ -650,8 +657,12 @@ class HeaterController {
   /// @brief Write the hub's local time to an electric storage water heater's clock register 0x000F, which cannot be
   /// read: the water heater's form of the clock step (ADR 0162).
   /// @details Sends nothing while the hub has no valid time. An acknowledged write sets the next write an hour later
-  ///          and is logged at INFO the first time in the boot, at DEBUG after; an unacknowledged one is logged at WARN
-  ///          and leaves the write due, so the next poll sends it again.
+  ///          and is logged at INFO the first time in the boot, at DEBUG after; a write the heater does not
+  ///          acknowledge, or acknowledges for another register or with another time
+  ///          (more than decisions::HEATER_CLOCK_CONFIRM_TOLERANCE_S off), is logged at WARN once per run of misses and
+  ///          stays due, so the next poll sends it again; after decisions::HEATER_CLOCK_MAX_QUICK_RETRIES misses in a
+  ///          row the next try waits an hour. An acknowledgement without a value counts as taken: the register reads
+  ///          back empty too.
   /// @param device_id Target device ID.
   /// @param state The heater's clock state.
   void write_dhw_clock_(const std::string &device_id, ClockSyncState &state);
@@ -707,9 +718,11 @@ class HeaterController {
   /// @param[out] response The device's reply; valid when ACKNOWLEDGED is returned.
   /// @param max_tries Transmit-attempt cap.
   /// @param notify Who notifies the entities of an acknowledged reply (see read_private_register()).
+  /// @param miss_log The level at which a missing acknowledgement is logged.
   /// @return ACKNOWLEDGED only if the reply is a CMD_WRITE_PRIVATE_ACK; NOT_ACKNOWLEDGED for every other end.
   HeatingExchangeEnd exchange_heating_(const std::string &device_id, const char *label, const IoFrame &request,
-                                       IoFrame &response, uint8_t max_tries, AckNotify notify = AckNotify::NOW);
+                                       IoFrame &response, uint8_t max_tries, AckNotify notify = AckNotify::NOW,
+                                       MissLog miss_log = MissLog::WARN);
 
   /// @brief After a climate step that wrote a preset starting a timed run: write the length the user set for the run
   /// to the run's time-left register (ADR 0153).

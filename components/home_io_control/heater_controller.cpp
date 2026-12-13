@@ -346,7 +346,7 @@ void HeaterController::enable_device_reading(const std::string &device_id, Devic
 
 HeatingExchangeEnd HeaterController::exchange_heating_(const std::string &device_id, const char *label,
                                                        const IoFrame &request, IoFrame &response, uint8_t max_tries,
-                                                       AckNotify notify) {
+                                                       AckNotify notify, MissLog miss_log) {
   // A read and a write of the same register share the label, so the log names which one it was: a
   // read-back that fails after an acknowledged write must not read as a refused write.
   const bool is_read = request.data_len > 1 && request.data[1] == PRIVATE_REGISTER_DIRECTION_GET;
@@ -373,8 +373,13 @@ HeatingExchangeEnd HeaterController::exchange_heating_(const std::string &device
 
   if (!acknowledged) {
     this->engine_.log_debug(device_id.c_str());
-    ESP_LOGW(detail::TAG, "Heating %s %s: no CMD_WRITE_PRIVATE_ACK from device %s", direction, label,
-             device_id.c_str());
+    if (miss_log == MissLog::WARN) {
+      ESP_LOGW(detail::TAG, "Heating %s %s: no CMD_WRITE_PRIVATE_ACK from device %s", direction, label,
+               device_id.c_str());
+    } else {
+      ESP_LOGD(detail::TAG, "Heating %s %s: no CMD_WRITE_PRIVATE_ACK from device %s", direction, label,
+               device_id.c_str());
+    }
     return HeatingExchangeEnd::NOT_ACKNOWLEDGED;
   }
 
@@ -1352,14 +1357,47 @@ void HeaterController::write_dhw_clock_(const std::string &device_id, ClockSyncS
              format_heater_clock(*now).c_str());
     return;
   }
+  // A write the heater did not take is warned about once per run of misses; what is left of a later one is the
+  // exchange's own line, hourly at most.
+  const auto missed = [&](const std::string &reason) {
+    if (state.misses_in_a_row < UINT8_MAX)
+      state.misses_in_a_row++;
+    if (state.misses_in_a_row == 1) {
+      ESP_LOGW(detail::TAG,
+               "Device %s: %s (%s); sent again at the next polls, then hourly. This warning is not repeated",
+               device_id.c_str(), reason.c_str(), format_heater_clock(*now).c_str());
+    } else {
+      ESP_LOGD(detail::TAG, "Device %s: %s, %u times in a row", device_id.c_str(), reason.c_str(),
+               static_cast<unsigned>(state.misses_in_a_row));
+    }
+    if (!decisions::clock_write_retries_at_next_poll(state.misses_in_a_row))
+      state.next_check_ms = millis() + decisions::HEATER_CLOCK_CHECK_INTERVAL_MS;
+  };
+
   // Not send_heating_command(): that arms the post-write poll of a setting, which a clock has no use for.
   IoFrame response;
-  if (this->exchange_heating_(device_id, "clock", request, response, EXCHANGE_RETRY_COUNT) !=
-      HeatingExchangeEnd::ACKNOWLEDGED) {
-    ESP_LOGW(detail::TAG, "Device %s: the heater did not acknowledge its clock write (%s); sent again at the next poll",
-             device_id.c_str(), format_heater_clock(*now).c_str());
+  if (this->exchange_heating_(device_id, "clock", request, response, EXCHANGE_RETRY_COUNT, AckNotify::NOW,
+                              MissLog::DEBUG) != HeatingExchangeEnd::ACKNOWLEDGED) {
+    missed("the heater did not acknowledge its clock write");
     return;
   }
+  if (!private_reply_echoes_register(response, DHW_REGISTER_HIGH_BYTE, DHW_CLOCK_REGISTER)) {
+    missed("the heater answered its clock write for another register");
+    return;
+  }
+  // The register reads back empty, so the acknowledgement may be empty too, which says nothing against the write. Only
+  // one that carries another time shows that the heater kept its own; its clock may have run on since the write.
+  const std::span<const uint8_t> answered = reply_value_bytes(response);
+  const std::optional<DecodedHeaterClock> kept = decode_heater_clock(answered);
+  if (!answered.empty() &&
+      (!kept || decisions::classify_heater_clock(*kept, *now, decisions::HEATER_CLOCK_CONFIRM_TOLERANCE_S) !=
+                    decisions::HeaterClockVerdict::IN_STEP)) {
+    char answered_hex[FRAME_LOG_HEX_BUFFER_SIZE];
+    bytes_to_hex(answered.data(), answered.size(), answered_hex, sizeof(answered_hex));
+    missed(std::string("the heater acknowledged its clock write with another value [") + answered_hex + "]");
+    return;
+  }
+  state.misses_in_a_row = 0;
   if (state.written) {
     ESP_LOGD(detail::TAG, "Device %s: clock written: %s", device_id.c_str(), format_heater_clock(*now).c_str());
   } else {
