@@ -369,7 +369,10 @@ the hub writes the value; the read side's form encodes it, so a range or a scale
 A register that holds a value followed by a limit of its own (`ValueCodec::FIRST_BYTE_OF_PAIR`, the durations of a towel
 dryer) is written as the new value and the limit the device last reported. The limit is a reading of its own (a slice
 of the same register), named in the row's `RegisterWrite::limit`; `plan_value_write()` refuses the write while the
-device has reported none, and `HeaterController::send_heating_command()` never makes the byte up. An entity that
+device has reported none, and `HeaterController::send_heating_command()` never makes the byte up. A register that
+counts the steps of a scale (`ValueCodec::SCALED_BYTE`) and starts its count elsewhere on another device names the two
+readings of the device's own range in `RegisterWrite::scale_range`; `register_scale_shift()` puts the count on it, and a
+write is refused while the device has reported no range that fits the scale. An entity that
 writes a reading is the mirror entry's `setting_key` and `setting_entity` (`hub_validators.py`), built by
 `platform_common.py`: a number with a range, shown by `IOHomeHeaterSettingNumber` (the sync test checks the range
 against `value_write_range()` of the row), a select for a named reading, shown by `IOHomeHeaterSettingSelect` (the

@@ -99,6 +99,11 @@ class IOHomeWaterHeater : public water_heater::WaterHeater, public Component, pu
   /// @return A new call.
   water_heater::WaterHeaterCallInternal make_call() override { return water_heater::WaterHeaterCallInternal(this); }
 
+  /// @brief Ask the hub to write this heater's clock from its time source (`sync_clock: true`, ADR 0162); the hub
+  /// marks the heater in setup().
+  /// @param enabled true to keep the clock set.
+  void set_sync_clock(bool enabled) { this->sync_clock_ = enabled; }
+
   /// @brief Apply a Home Assistant request: queue one request with a step for each field the call sets, in the order
   /// mode, away, target, and return at once (HubHeatingPort::queue_heater_write()). The mode is written to register
   /// 0x0006, away mode goes through the operating-mode word, a target is sent in an EXECUTE. The hub sends the steps
@@ -132,7 +137,8 @@ class IOHomeWaterHeater : public water_heater::WaterHeater, public Component, pu
   /// @brief The name the heater's mode row gives a mode (HubHeatingPort::water_heater_mode_name()).
   [[nodiscard]] const char *mode_name_(DhwMode mode) const;
 
-  bool observed_{false};  ///< True once a reading has been folded in.
+  bool observed_{false};    ///< True once a reading has been folded in.
+  bool sync_clock_{false};  ///< YAML `sync_clock:`.
 
   HeaterWriteFollower writes_;  ///< The entity's queued requests, every one followed to its end.
   bool showed_command_{false};  ///< True when a commanded value was shown and not yet published.
@@ -151,6 +157,27 @@ class IOHomeDhwHeatingSourceSensor : public IOHomeCompanionTextSensor {
   void setup() override;
   /// @brief Dump sensor configuration to the log.
   void dump_config() override;
+};
+
+/// @brief Text sensor of the start or the end of the heater's dated absence (ADR 0161).
+/// @ingroup hioc_platforms
+///
+/// Shows the start (register 0x0062) or the end (0x0063) as `YYYY-MM-DD HH:MM:SS` in the heater's local time, from the
+/// programming of the absence to its end; an empty state while no dated absence is held. No state until the first poll
+/// has read the away flag. The hub reads the dates as a step of the poll and keeps the minutes of an absence it wrote
+/// itself (HeaterController::read_dhw_absence_()).
+class IOHomeDhwAbsenceDateSensor : public IOHomeCompanionTextSensor {
+ public:
+  /// @brief Choose which date the sensor shows.
+  /// @param end true for the end, false for the start.
+  void set_end(bool end) { this->end_ = end; }
+  /// @brief Subscribe to the device's updates and publish what is already known.
+  void setup() override;
+  /// @brief Dump sensor configuration to the log.
+  void dump_config() override;
+
+ protected:
+  bool end_{false};  ///< Shows the end (true) or the start (false).
 };
 
 /// @brief Switch that starts and ends the heater's boost.

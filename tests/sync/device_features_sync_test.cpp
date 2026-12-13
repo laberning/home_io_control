@@ -89,6 +89,7 @@ const std::map<std::string, DeviceFeature> CPP_FEATURES = {
     {"HOT_WATER_TARGET_STATUS_STEPS", device_feature::HOT_WATER_TARGET_STATUS_STEPS},
     {"RAIN_OVERRIDE", device_feature::RAIN_OVERRIDE},
     {"ONEWAY_TILT", device_feature::ONEWAY_TILT},
+    {"HOT_WATER_CLOCK", device_feature::HOT_WATER_CLOCK},
 };
 
 /// The names of the capabilities in a set.
@@ -513,7 +514,9 @@ TEST(DeviceFeaturesSync, EveryRowIsNamedAfterItsEnumeratorAndTheMirrorKeepsTheRu
         ASSERT_TRUE(row.write.has_value()) << name;
         const auto *entry = std::get_if<TransferEntryWrite>(&row.write->target);
         ASSERT_NE(entry, nullptr) << name;
-        EXPECT_EQ(entry->entry.form.codec, ValueCodec::BINARY) << name << ": a switch writes 0 or 1";
+        EXPECT_TRUE(entry->entry.form.codec == ValueCodec::BINARY ||
+                    entry->entry.form.codec == ValueCodec::BINARY_U16_BE)
+            << name << ": a switch writes 0 or 1";
       }
     }
     if (keyed && test::quoted_strings_of(field_text(entry, "platform")) == std::vector<std::string>{"climate"}) {
@@ -622,8 +625,8 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
       ADD_FAILURE() << name << ": the kinds are number and select, not " << kind.front();
     }
   }
-  EXPECT_EQ(numbers, 8u) << "a towel dryer's two durations and its forecast's two temperatures, and an Atlantic "
-                            "boiler's four targets";
+  EXPECT_EQ(numbers, 9u) << "a towel dryer's two durations and its forecast's two temperatures, and an Atlantic "
+                            "boiler's five targets";
   EXPECT_EQ(selects, 3u) << "the icon of a towel dryer's weather display and the heating and hot-water modes of an "
                             "Atlantic boiler";
 }

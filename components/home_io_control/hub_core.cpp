@@ -642,6 +642,10 @@ ManagementActionsHub IOHomeControlComponent::make_management_actions_hub_() {
                                      uint8_t max_tries) {
     return this->heater_controller_.read_heating_register(device_id, fn, value_out, max_tries);
   };
+  hub.set_water_heater_away = [this](const std::string &device_id, const std::optional<HeaterClock> &from,
+                                     const HeaterClock &until, std::string *why) {
+    return this->heater_controller_.set_dhw_away(device_id, from, until, why);
+  };
   hub.pair_declared_device = [this](const std::string &device_id) { return this->pair_declared_device_(device_id); };
   hub.pull_key_from = [this](const uint8_t *controller) { return this->pull_key_from_(controller); };
   hub.queue_set_device_position_automatic = [this](const std::string &device_id, uint8_t position) {

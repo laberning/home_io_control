@@ -1,0 +1,43 @@
+id: thermor_malicio_exchange_register_read
+description: >
+  A Thermor Malicio flat electric water heater's answers to register reads `0C 60 <high> <low>` from the hub's
+  register probe. Register `0x000F`, the clock its bridge writes, answers with no value bytes, and so does `0x010F`,
+  the radiators' clock. Register `0x0040` holds the model name, and `0x0042` the
+  range of the manual shower count, 1 to 3. Registers
+  `0x0060` to `0x0063` hold eight bytes each, zero after an absence was ended from the vendor's cloud; `0x0062` and
+  `0x0063` hold the start and the end of a dated absence while one is set. The node IDs are remapped.
+source:
+  device: "Thermor Malicio flat electric water heater (Cozytouch), declared as io_model: electric_water_heater"
+  captured_with: sx1262
+  firmware: "home_io_control with diagnostic_probes: true, Heltec WiFi LoRa 32 V3"
+  date: 2026-12-12
+  origin: own-hardware
+node_map:
+  hub: "C0FFEE"
+  device: "A1B2C3"
+key: unknown
+frames:
+  - dir: rx
+    hex: "8C 00 C0 FF EE A1 B2 C3 21 0C 60 00 0F"
+    crc: absent
+    note: "0x000F, the clock: no value bytes"
+  - dir: rx
+    hex: "8C 00 C0 FF EE A1 B2 C3 21 0C 60 01 0F"
+    crc: absent
+    note: "0x010F, the radiators' clock register: no value bytes"
+  - dir: rx
+    hex: "94 00 C0 FF EE A1 B2 C3 21 0C 60 00 40 4D 41 4C 49 43 49 4F 20"
+    crc: absent
+    note: "0x0040: \"MALICIO \""
+  - dir: rx
+    hex: "90 00 C0 FF EE A1 B2 C3 21 0C 60 00 42 00 01 00 03"
+    crc: absent
+    note: "0x0042, the range of the manual shower count: 1 to 3 (a Sauter Guelma answers 2 to 4)"
+  - dir: rx
+    hex: "94 00 C0 FF EE A1 B2 C3 21 0C 60 00 62 00 00 00 00 00 00 00 00"
+    crc: absent
+    note: "0x0062, start of a dated absence: zero, none set"
+  - dir: rx
+    hex: "94 00 C0 FF EE A1 B2 C3 21 0C 60 00 63 00 00 00 00 00 00 00 00"
+    crc: absent
+    note: "0x0063, end of a dated absence: zero, none set"

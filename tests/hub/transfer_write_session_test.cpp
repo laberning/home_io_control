@@ -116,6 +116,10 @@ TEST(TransferWriteSession, TheCapturedHeatingModeStopWriteReplaysFrameForFrame) 
   replay_write("atlantic_naia_exchange_write_heating_mode_sx1276", TRANSFER_WRITE_BOILER_HEATING_MODE, 7.0F);
 }
 
+TEST(TransferWriteSession, TheCapturedOverrideStartReplaysFrameForFrame) {
+  replay_write("atlantic_naia_exchange_write_override_sx1276", TRANSFER_WRITE_BOILER_OVERRIDE, 1.0F);
+}
+
 TEST(TransferWriteSession, ATargetIsWrittenAsBigEndianTenths) {
   TransferWriteSession session(TRANSFER_WRITE_BOILER_COMFORT_TARGET, 21.5F);
   const auto sent = run_accepted(session, 2);

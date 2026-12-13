@@ -37,7 +37,9 @@
 #include "device_heating.h"
 
 #include <cstdint>
-#include <iterator>
+#include <cstddef>
+#include <span>
+#include <optional>
 
 namespace esphome {
 namespace home_io_control {
@@ -69,8 +71,41 @@ static constexpr float DHW_EXPLORER_V4_TARGET_STEP_C = 1.0F;
 /// @brief Highest count of a Sauter Guelma's manual shower register (DeviceRegister::DHW_MANUAL_SHOWERS): 4 showers.
 /// It reports its range, 2 to 4, in register 0x42 (corpus `sauter_guelma_exchange_register_read`).
 static constexpr uint16_t DHW_MANUAL_SHOWERS_MAX = 4;
+
+// === Absence of an electric storage water heater (io_model: electric_water_heater) ===
+
+/// @brief Value of DeviceRegister::DHW_AWAY_FLAG while an absence runs. Written, it starts one with no end: what the
+/// hub writes for Home Assistant's away mode (Sauter Guelma, issue #247; Thermor Malicio). Read, it also stands for a
+/// dated absence between its start and its end (Thermor Malicio, corpus
+/// `thermor_malicio_exchange_dated_absence_answers`).
+static constexpr uint8_t DHW_AWAY_FLAG_ON = 1;
+/// @brief Value of DeviceRegister::DHW_AWAY_FLAG that programs an absence between the dates of
+/// DHW_ABSENCE_START_REGISTER and DHW_ABSENCE_END_REGISTER. It reads back until the start; from then on the flag reads
+/// DHW_AWAY_FLAG_ON, and 0 after the end, by the heater itself. A vendor bridge writes it after the two dates (Thermor
+/// Malicio, corpus `thermor_malicio_exchange_vendor_absence`; ADR 0161). Written while the flag reads
+/// DHW_AWAY_FLAG_ON it changes nothing: the flag has to be 0 first.
+static constexpr uint8_t DHW_AWAY_FLAG_DATED = 2;
+/// @brief The temperature an electric storage water heater reports it heats to while an absence is in force (register
+/// 0x49): 7.0 on a Sauter Guelma (issue #247) and on a Thermor Malicio, whose dated absence showed 50.0 until its
+/// start and 7.0 from its start to its end (ADR 0161).
+static constexpr float DHW_ABSENCE_TARGET_C = 7.0F;
+/// @brief Low byte of the register (family 0x00) that holds an electric storage water heater's wall clock, in the
+/// eight bytes of a heater clock; written by a vendor bridge when it starts, read back empty (ADR 0162).
+static constexpr uint8_t DHW_CLOCK_REGISTER = 0x0F;
+/// @brief Low byte of the register (family 0x00) that holds the start of a dated absence, in the eight bytes of a
+/// heater clock (device_heater_clock.h): second, minute, hour, day, weekday (Monday = 0), month, year (two bytes, low
+/// byte first), in the local time of the house. A Thermor Malicio keeps the minutes but answers a read with minute 0.
+static constexpr uint8_t DHW_ABSENCE_START_REGISTER = 0x62;
+/// @brief Low byte of the register (family 0x00) that holds the end of a dated absence, laid out as
+/// DHW_ABSENCE_START_REGISTER.
+static constexpr uint8_t DHW_ABSENCE_END_REGISTER = 0x63;
 /// @brief A Sauter Guelma's manual shower counts and the temperatures its display shows for them: 2, 3 and 4 showers
-/// for 50, 60 and 70 C, read back in register 0x49 after each was set. These are its target's only steps.
+/// for 50, 60 and 70 C, read back in register 0x49 after each was set. These are its target's only steps. A heater
+/// whose reported range (DeviceRegister::DHW_SHOWER_RANGE) starts elsewhere has the same three temperatures on its own
+/// counts: a Thermor Malicio heats to 50 C for 1 shower and to 60 C for 2. The hub writes the count shifted to that
+/// range (register_scale_shift()).
+/// \todo Experimental: a Malicio takes 3 showers and its display aims for them; that it then heats to 70 C is not
+///       confirmed.
 inline constexpr ValueScaleKnot DHW_MANUAL_SHOWER_KNOTS[] = {{50, 2}, {60, 3}, {70, DHW_MANUAL_SHOWERS_MAX}};
 static_assert(value_scale_rises(DHW_MANUAL_SHOWER_KNOTS));
 /// @brief An Atlantic Calypso Split V2's target steps (the row with DeviceFeature::HOT_WATER_TARGET_STATUS_STEPS): 3, 4

@@ -791,6 +791,44 @@ TEST(PlatformWaterHeater, HeatingSourceNamesWhatHeatsAndShowsNothingBeforeTheRea
   EXPECT_EQ(source.state, "idle");
 }
 
+// === The dates of a dated absence (ADR 0161) ===
+
+TEST(PlatformWaterHeater, TheAbsenceDatesShowFromTheProgrammingToTheEndAndAreEmptyOtherwise) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  entity.set_device_model(DeviceModel::ELECTRIC_WATER_HEATER);
+  bind_water_heater(entity, hub);
+  IOHomeDhwAbsenceDateSensor start;
+  IOHomeDhwAbsenceDateSensor end;
+  end.set_end(true);
+  for (IOHomeDhwAbsenceDateSensor *sensor : {&start, &end}) {
+    sensor->set_parent(&hub);
+    sensor->set_device_id("ABC123");
+    sensor->setup();
+    EXPECT_FALSE(sensor->has_state()) << "the flag has not been read";
+  }
+
+  const auto publish_absence = [&](int16_t flag, const std::optional<DhwAbsenceWindow> &window) {
+    IoDevice dev = *hub.get_device("ABC123");
+    test::WaterHeaterValues readings;
+    readings.away = flag;
+    test::store_water_heater_values(dev, readings);
+    dev.dhw_absence = window;
+    hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
+  };
+  const DhwAbsenceWindow window{.start = {.year = 2026, .month = 12, .day = 13, .hour = 14, .minute = 25},
+                                .end = {.year = 2026, .month = 12, .day = 13, .hour = 14, .minute = 35}};
+  for (const uint8_t flag : {DHW_AWAY_FLAG_DATED, DHW_AWAY_FLAG_ON}) {
+    publish_absence(flag, window);
+    EXPECT_EQ(start.state, "2026-12-13 14:25:00") << "flag " << static_cast<int>(flag);
+    EXPECT_EQ(end.state, "2026-12-13 14:35:00") << "flag " << static_cast<int>(flag);
+  }
+  publish_absence(DHW_AWAY_FLAG_ON, std::nullopt);
+  EXPECT_EQ(end.state, "") << "an absence with no end";
+  publish_absence(0, window);
+  EXPECT_EQ(start.state, "") << "over";
+}
+
 // === Boost switch ===
 
 TEST(PlatformDhwBoostSwitch, SetupWritesNothingAndShowsNothingBeforeTheFirstRead) {

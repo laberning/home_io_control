@@ -149,3 +149,66 @@ TEST(HeaterClockDistance, AClockThatIsNotValidIsNoDistance) {
 TEST(HeaterClockFormat, WritesTheFieldsAsADateAndATime) {
   EXPECT_EQ(format_heater_clock(clock_of(2026, 11, 29, 9, 10, 1)), "2026-11-29 09:10:01");
 }
+
+// === A date register of an electric water heater (ADR 0161) ===
+
+namespace {
+
+Bytes encoded_register(uint8_t register_low, const HeaterClock &clock) {
+  uint8_t payload[HEATER_CLOCK_PAYLOAD_SIZE] = {};
+  const size_t length = encode_clock_register_write(0x00, register_low, clock, payload);
+  return Bytes(payload, payload + length);
+}
+
+}  // namespace
+
+TEST(HeaterClockEncode, TheBridgesAbsenceDatesToAThermorMalicioAreReproducedByteForByte) {
+  // The two writes a vendor bridge sent to a Thermor Malicio when an absence was set from the vendor's cloud on
+  // Saturday 2026-12-12 at 15:32:52, with the end a year later (a Sunday): registers 0x0062 and 0x0063.
+  EXPECT_EQ(encoded_register(0x62, clock_of(2026, 12, 12, 15, 32, 52)),
+            (Bytes{0x0C, 0x61, 0x00, 0x62, 0x34, 0x20, 0x0F, 0x0C, 0x05, 0x0C, 0xEA, 0x07}));
+  EXPECT_EQ(encoded_register(0x63, clock_of(2027, 12, 12, 15, 32, 52)),
+            (Bytes{0x0C, 0x61, 0x00, 0x63, 0x34, 0x20, 0x0F, 0x0C, 0x06, 0x0C, 0xEB, 0x07}));
+}
+
+TEST(HeaterClockEncode, TheClockWriteIsTheDateRegisterWriteOfRegister0x010F) {
+  const HeaterClock clock = clock_of(2026, 11, 29, 9, 10, 1);
+  uint8_t payload[HEATER_CLOCK_PAYLOAD_SIZE] = {};
+  ASSERT_EQ(encode_clock_register_write(0x01, 0x0F, clock, payload), HEATER_CLOCK_PAYLOAD_SIZE);
+  EXPECT_EQ(Bytes(payload, payload + HEATER_CLOCK_PAYLOAD_SIZE), encoded(clock));
+}
+
+TEST(HeaterClockEncode, ADateRegisterWriteOfAFieldOutOfRangeEncodesNothing) {
+  EXPECT_TRUE(encoded_register(0x63, clock_of(2026, 2, 29, 12, 0, 0)).empty()) << "2026 is no leap year";
+}
+
+// === Order ===
+
+TEST(HeaterClockBefore, IsStrictAndRightAcrossAYearEnd) {
+  EXPECT_TRUE(heater_clock_before(clock_of(2026, 12, 31, 23, 59, 59), clock_of(2027, 1, 1, 0, 0, 0)));
+  EXPECT_FALSE(heater_clock_before(clock_of(2027, 1, 1, 0, 0, 0), clock_of(2026, 12, 31, 23, 59, 59)));
+  EXPECT_FALSE(heater_clock_before(clock_of(2026, 12, 12, 15, 0, 0), clock_of(2026, 12, 12, 15, 0, 0)));
+}
+
+TEST(HeaterClockBefore, AClockThatIsNotValidIsNeverBefore) {
+  EXPECT_FALSE(heater_clock_before(clock_of(2026, 13, 1), clock_of(2027, 1, 1)));
+  EXPECT_FALSE(heater_clock_before(clock_of(2026, 1, 1), clock_of(2026, 13, 1)));
+}
+
+// === Parsing ===
+
+TEST(HeaterClockParse, ReadsADateAndATimeToTheMinuteOrToTheSecond) {
+  const auto minute = parse_heater_clock("2026-12-13 05:30");
+  ASSERT_TRUE(minute.has_value());
+  EXPECT_EQ(format_heater_clock(*minute), "2026-12-13 05:30:00");
+  const auto second = parse_heater_clock("2026-12-13T05:30:15");
+  ASSERT_TRUE(second.has_value());
+  EXPECT_EQ(format_heater_clock(*second), "2026-12-13 05:30:15");
+}
+
+TEST(HeaterClockParse, RefusesEveryOtherShapeAndAnyDateThatIsNone) {
+  for (const char *text : {"", "2026-12-13", "2026-12-13 5:30", "2026-12-13 05:30:1", "2026/12/13 05:30",
+                           "2026-12-13 05:30Z", "2026-12-13 05:30:00+01:00", "2026-12-13 05h30", "2026-02-29 05:30",
+                           "2026-12-13 24:00", "2026-12-32 05:30", "1999-12-13 05:30", "2026-12-13 05:3a"})
+    EXPECT_FALSE(parse_heater_clock(text).has_value()) << text;
+}

@@ -135,6 +135,12 @@ class HeaterController {
     BY_CALLER,  ///< The caller notifies a reply that echoes the register once it has stored what the reply holds.
   };
 
+  /// @brief How loudly the exchange reports that the device did not acknowledge.
+  enum class MissLog : uint8_t {
+    WARN,   ///< As a warning: the caller reports nothing itself.
+    DEBUG,  ///< At DEBUG: the caller decides whether the miss deserves a warning.
+  };
+
   /// @param node_id      Controller 3-byte node ID, owned by the hub.
   /// @param initialized  Pointer to the hub's initialized flag.
   /// @param radio        Pointer to the hub's radio pointer (read per call, so a later assignment is seen).
@@ -201,6 +207,12 @@ class HeaterController {
   ///          a row each set it and saw the write hold: it is not written again, with one WARN.
   ///          The write arms no post-write poll, and the step has no return value: it never fails the poll it runs
   ///          in.
+  ///          An electric storage water heater with device_feature::HOT_WATER_CLOCK holds its clock in register 0x000F,
+  ///          which reads back empty, so for it the step reads nothing: when due (the first poll that answered with a
+  ///          valid hub time, then once an hour) it writes the hub's local time and counts the heater's acknowledgement
+  ///          as the only confirmation. A write that is not acknowledged logs a WARN and is sent again at the next
+  ///          poll; nothing stops the writes for the boot (ADR 0162). It runs as the last step of the water heater's
+  ///          poll.
   /// \todo Experimental: no heater has been shown to take the write from the hub (issue #285 shows a vendor bridge's).
   /// @param device_id Target device ID.
   /// @param max_tries Transmit-attempt cap of the first read (the poll's); the write and its read-back use the full
@@ -208,7 +220,8 @@ class HeaterController {
   void check_heater_clock(const std::string &device_id, uint8_t max_tries);
 
   /// @brief Mark a heater as one whose clock the hub keeps in step (YAML `sync_clock: true`).
-  /// @details Only a device whose record has device_feature::HEATER_CLOCK is marked; for any other nothing changes.
+  /// @details Only a device whose record has device_feature::HEATER_CLOCK or device_feature::HOT_WATER_CLOCK is marked;
+  ///          for any other nothing changes.
   ///          Sends nothing. A heater that was never marked is never read or written by check_heater_clock().
   /// @param device_id Target device ID.
   void enable_clock_sync(const std::string &device_id);
@@ -450,6 +463,30 @@ class HeaterController {
   ///         its reason, here or by send_heating_command().
   HeaterWriteStepResult write_value(const std::string &device_id, DeviceReading reading, float value);
 
+  /// @brief Program an absence of an electric storage water heater between two dates (ADR 0161).
+  /// @details First writes 0 to the away flag, which ends an absence that runs or is programmed: a heater whose flag
+  ///          reads 1 acknowledges the dated value and keeps the absence it has. Then writes what a vendor bridge
+  ///          writes for a dated absence, in its order: the start to register 0x0062 and
+  ///          the end to register 0x0063 (each in the eight bytes of a heater clock, encode_clock_register_write()),
+  ///          then DHW_AWAY_FLAG_DATED to the away flag (DeviceRegister::DHW_AWAY_FLAG, through
+  ///          send_heating_command()). The heater keeps the dates: it leaves the absence at the end with no further
+  ///          frame from anyone, so a hub that goes away later leaves it heating again on time. Each write must be
+  ///          acknowledged before the next is sent; the away flag is then read back, so the entity shows it, and an
+  ///          absence the heater does not hold is reported as not acknowledged (a missed read-back is not). Gated on
+  ///          DeviceFeature::HOT_WATER_AWAY_FLAG (the away flag register). Without @p from the start is the hub's time
+  ///          (`time_id:`), and nothing is sent while the hub has no valid time; with a time source, an end that is not
+  ///          after the hub's time is refused too.
+  /// @param device_id Target device ID (hex string).
+  /// @param from The start, in the local time of the house; nullopt: the hub's time now.
+  /// @param until The end, in the local time of the house; must be after the start.
+  /// @param why Set to the reason when the result is NOT_SENT or NOT_ACKNOWLEDGED (which write), for the action's
+  ///        result; may be null.
+  /// @return ACCEPTED when the four writes were acknowledged and the flag did not read back 0; NOT_ACKNOWLEDGED when
+  ///         one went out and was not (the ones after it are not sent), or the flag read back 0; NOT_SENT when nothing
+  ///         was sent.
+  HeaterWriteStepResult set_dhw_away(const std::string &device_id, const std::optional<HeaterClock> &from,
+                                     const HeaterClock &until, std::string *why = nullptr);
+
   /// @brief The range a water heater's target is encoded over, which is the range its card offers.
   /// @param device_id Target device ID (hex string).
   /// @return The range of the heater's target row; NaN at both ends for an unknown device.
@@ -573,16 +610,56 @@ class HeaterController {
   /// What the clock step knows of a heater that asked for it, per device and boot; nothing is persisted.
   struct ClockSyncState {
     std::optional<uint32_t>
-        next_check_ms;          ///< The hub's millisecond counter when the next check is due; empty: due now.
-    bool no_clock{false};       ///< The heater answered the clock read as one without the register.
-    bool write_failed{false};   ///< A write did not hold: no further clock frame in this boot.
-    bool does_not_stay{false};  ///< Set decisions::HEATER_CLOCK_MAX_SETS_IN_A_ROW times in a row and off again: no
-                                ///< further clock frame in this boot (ADR 0144).
-    uint8_t sets_in_a_row{0};   ///< Checks directly before now that each ended in a write that held.
+        next_check_ms;           ///< The hub's millisecond counter when the next check is due; empty: due now.
+    bool no_clock{false};        ///< The heater answered the clock read as one without the register.
+    bool write_failed{false};    ///< A write did not hold: no further clock frame in this boot.
+    bool does_not_stay{false};   ///< Set decisions::HEATER_CLOCK_MAX_SETS_IN_A_ROW times in a row and off again: no
+                                 ///< further clock frame in this boot (ADR 0144).
+    uint8_t sets_in_a_row{0};    ///< Checks directly before now that each ended in a write that held.
+    bool written{false};         ///< A water heater's blind write was acknowledged once in this boot (ADR 0162).
+    uint8_t misses_in_a_row{0};  ///< Blind writes directly before now that the heater did not take (ADR 0162).
   };
 
   /// The heaters that asked for their clock. A heater without an entry is never sent a clock frame.
   std::map<std::string, ClockSyncState> clock_sync_;
+
+  /// @brief The dates of an electric water heater's dated absence, read as a step of its poll (ADR 0161).
+  /// @details While the away flag says an absence is held, reads registers 0x0062 and 0x0063 and keeps them on the
+  ///          device record (IoDevice::dhw_absence) for the entities that show them, with the minutes the record
+  ///          already has (decisions::absence_date_from_answer()). With a flag of 0, and during an absence the hub
+  ///          started with no end, it sends nothing and clears them. A flag of 1 does not say whether the absence has
+  ///          an end, so the dates are then judged by the hub's time
+  ///          (decisions::absence_dates_are_of_an_earlier_one()). A read that misses keeps the dates the record has:
+  ///          the poll ends as it would without the step.
+  /// @param device_id Target device ID (hex string).
+  /// @param max_tries Attempts per read.
+  void read_dhw_absence_(const std::string &device_id, uint8_t max_tries);
+
+  /// @brief Send the writes of set_dhw_away(), in their order, up to the first that is not acknowledged.
+  /// @param device_id Target device ID (hex string).
+  /// @param start The start, already checked.
+  /// @param until The end, already checked.
+  /// @param failure Set to the reason when the result is not ACCEPTED: which write failed.
+  /// @return ACCEPTED when every write was acknowledged; the result of the write that was not otherwise.
+  HeaterWriteStepResult write_absence_(const std::string &device_id, const HeaterClock &start, const HeaterClock &until,
+                                       std::string &failure);
+
+  /// @brief Write one date of a dated absence to its register.
+  /// @param device_id Target device ID (hex string).
+  /// @param register_low Low byte of the register: DHW_ABSENCE_START_REGISTER or DHW_ABSENCE_END_REGISTER.
+  /// @param clock The date.
+  /// @param label What the log calls the write.
+  /// @return ACCEPTED when the heater acknowledged it, NOT_ACKNOWLEDGED when it did not, NOT_SENT when no frame could
+  ///         be built.
+  HeaterWriteStepResult write_absence_date_(const std::string &device_id, uint8_t register_low,
+                                            const HeaterClock &clock, const char *label);
+
+  /// @brief Drop what the record knows of a water heater's absence after an acknowledged write of its away flag.
+  /// @details Keeps it when 1 goes to a heater whose flag already reads 1 and whose dates are known: the dated absence
+  ///          that runs is taken to go on.
+  /// @param device_id Target device ID (hex string).
+  /// @param flag The value written.
+  void note_away_flag_written_(const std::string &device_id, float flag);
 
   /// What a read of the clock register came to.
   enum class ClockRead : uint8_t {
@@ -609,6 +686,19 @@ class HeaterController {
   /// @return What the read came to.
   ClockRead read_heater_clock_(const std::string &device_id, uint8_t max_tries, ReadJudging judging,
                                DecodedHeaterClock &clock);
+
+  /// @brief Write the hub's local time to an electric storage water heater's clock register 0x000F, which cannot be
+  /// read: the water heater's form of the clock step (ADR 0162).
+  /// @details Sends nothing while the hub has no valid time. An acknowledged write sets the next write an hour later
+  ///          and is logged at INFO the first time in the boot, at DEBUG after; a write the heater does not
+  ///          acknowledge, or acknowledges for another register or with another time
+  ///          (more than decisions::HEATER_CLOCK_CONFIRM_TOLERANCE_S off), is logged at WARN once per run of misses and
+  ///          stays due, so the next poll sends it again; after decisions::HEATER_CLOCK_MAX_QUICK_RETRIES misses in a
+  ///          row the next try waits an hour. An acknowledgement without a value counts as taken: the register reads
+  ///          back empty too.
+  /// @param device_id Target device ID.
+  /// @param state The heater's clock state.
+  void write_dhw_clock_(const std::string &device_id, ClockSyncState &state);
 
   /// @brief Write the hub's time to a heater whose clock is off, read it back and log the outcome.
   /// @param device_id Target device ID.
@@ -661,9 +751,11 @@ class HeaterController {
   /// @param[out] response The device's reply; valid when ACKNOWLEDGED is returned.
   /// @param max_tries Transmit-attempt cap.
   /// @param notify Who notifies the entities of an acknowledged reply (see read_private_register()).
+  /// @param miss_log The level at which a missing acknowledgement is logged.
   /// @return ACKNOWLEDGED only if the reply is a CMD_WRITE_PRIVATE_ACK; NOT_ACKNOWLEDGED for every other end.
   HeatingExchangeEnd exchange_heating_(const std::string &device_id, const char *label, const IoFrame &request,
-                                       IoFrame &response, uint8_t max_tries, AckNotify notify = AckNotify::NOW);
+                                       IoFrame &response, uint8_t max_tries, AckNotify notify = AckNotify::NOW,
+                                       MissLog miss_log = MissLog::WARN);
 
   /// @brief After a climate step that wrote a preset starting a timed run: write the length the user set for the run
   /// to the run's time-left register (ADR 0153).

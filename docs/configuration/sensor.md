@@ -55,7 +55,8 @@ Which readings a kind offers is part of the device's support, and the device's p
 
 The boiler also takes keys that build the selects, numbers and switches that write its settings:
 `heating_mode:`, `comfort_target_setting:`, `eco_target_setting:`, `hot_water_comfort_target:`,
-`hot_water_eco_target:`, `hot_water_mode:`, `hot_water:`, `hot_water_boost:` and `heating:`. See
+`hot_water_eco_target:`, `hot_water_mode:`, `hot_water:`, `hot_water_boost:`, `heating:`,
+`override_target:` and `override:`. See
 [Setting the mode and the targets](../devices/atlantic-boiler.md#setting-the-mode-and-the-targets).
 
 A contributor adds a reading as described in

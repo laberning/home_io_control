@@ -23,6 +23,9 @@ namespace home_io_control {
 
 namespace {
 
+/// Half a tenth of a degree: two temperatures read in tenths are the same within it.
+constexpr float VALUE_TENTH_TOLERANCE = 0.05F;
+
 /// One callable from a lambda per source kind, for std::visit: a kind added to ReadingSource without a lambda here
 /// fails to compile instead of falling through to "no value".
 template<class... Fs> struct Overloaded : Fs... {
@@ -51,6 +54,10 @@ constexpr RegisterPart ROOM_TEMPERATURE_PART{
 /// whole hours as 16-bit big-endian words, the heat pump's first and the element's second.
 constexpr RegisterPart HEAT_PUMP_HOURS_PART{.first = 0, .length = 2, .codec = ValueCodec::U16_BE};
 constexpr RegisterPart ELECTRIC_BACKUP_HOURS_PART{.first = 2, .length = 2, .codec = ValueCodec::U16_BE};
+
+/// The two ends of an electric storage water heater's manual shower count, slices of DeviceRegister::DHW_SHOWER_RANGE.
+constexpr RegisterPart SHOWERS_LOWEST_PART{.first = 0, .length = 2, .codec = ValueCodec::U16_BE};
+constexpr RegisterPart SHOWERS_HIGHEST_PART{.first = 2, .length = 2, .codec = ValueCodec::U16_BE};
 
 /// Low byte of a 16-bit main parameter.
 constexpr uint16_t STATUS_VALUE_LOW_BYTE_MASK = 0xFF;
@@ -88,6 +95,13 @@ constexpr DeviceReading BOILER_HOT_WATER_MODE_WRITE_CHANGES[] = {DeviceReading::
 /// The readings a write of a boiler's hot water on or off changes: off is the mode stop, and on brings the mode back.
 constexpr DeviceReading BOILER_HOT_WATER_ON_OFF_WRITE_CHANGES[] = {DeviceReading::ATLANTIC_HOT_WATER_TARGET,
                                                                    DeviceReading::BOILER_HOT_WATER_MODE};
+
+/// The readings a write of a boiler's override target changes: the target in force follows it during an override.
+constexpr DeviceReading BOILER_OVERRIDE_TARGET_WRITE_CHANGES[] = {DeviceReading::ATLANTIC_HEATING_TARGET};
+
+/// The readings a start or end of a boiler's override changes: the target in force and the period.
+constexpr DeviceReading BOILER_OVERRIDE_WRITE_CHANGES[] = {DeviceReading::ATLANTIC_HEATING_TARGET,
+                                                           DeviceReading::BOILER_HEATING_PERIOD};
 
 /// The readings a water heater's mode write changes (ValueWrite::changes): the heater chooses its own target in
 /// automatic mode and holds its manual one otherwise, so the target is read right after the mode is written.
@@ -505,10 +519,26 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::HOT_WATER_TARGET,
      .poll = ReadingPoll::EVERY_POLL,
      .feature = DeviceFeature::HOT_WATER_TARGET_SHOWER_STEPS,
-     .write = ValueWrite{.target = RegisterWrite{DeviceRegister::DHW_MANUAL_SHOWERS},
-                         .guard = WriteGuard{.reading = DeviceReading::HOT_WATER_MODE,
-                                             .test = WriteGuardTest::EQUALS,
-                                             .value = static_cast<uint16_t>(DhwMode::MANUAL_ECO_OFF)}}},
+     .write =
+         ValueWrite{
+             .target =
+                 RegisterWrite{.fn = DeviceRegister::DHW_MANUAL_SHOWERS,
+                               .scale_range = ReportedScaleRange{.lowest = DeviceReading::HOT_WATER_SHOWERS_LOWEST,
+                                                                 .highest = DeviceReading::HOT_WATER_SHOWERS_HIGHEST}},
+             .guard = WriteGuard{.reading = DeviceReading::HOT_WATER_MODE,
+                                 .test = WriteGuardTest::EQUALS,
+                                 .value = static_cast<uint16_t>(DhwMode::MANUAL_ECO_OFF)}}},
+    // The heater's own range of that count: which of its counts the first of the three temperatures is.
+    {.name = "hot_water_showers_lowest",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_SHOWER_RANGE, .part = SHOWERS_LOWEST_PART},
+     .reading = DeviceReading::HOT_WATER_SHOWERS_LOWEST,
+     .poll = ReadingPoll::ONCE_AFTER_BOOT,
+     .feature = DeviceFeature::HOT_WATER_TARGET_SHOWER_STEPS},
+    {.name = "hot_water_showers_highest",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_SHOWER_RANGE, .part = SHOWERS_HIGHEST_PART},
+     .reading = DeviceReading::HOT_WATER_SHOWERS_HIGHEST,
+     .poll = ReadingPoll::ONCE_AFTER_BOOT,
+     .feature = DeviceFeature::HOT_WATER_TARGET_SHOWER_STEPS},
     // Boost and absence are flag registers, written and read directly. The heater refuses a boost in absence: the flag
     // reads 0 back, which the entity shows.
     {.name = "hot_water_boost_flag",
@@ -885,6 +915,49 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::HEAT_PUMP_SECOND_ZONE,
      .stale = ReadingStale::DROP},
+    {.name = "boiler_override_target",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x010A,
+                                .first = 0,
+                                .length = 3,
+                                .codec = ValueCodec::MARKED_TENTHS_S16_BE,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_OVERRIDE_TARGET,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_OVERRIDE_TARGET},
+                         .changes = BOILER_OVERRIDE_TARGET_WRITE_CHANGES}},
+    // One bit per zone after the marker, `80 00 01` while zone 1 has an override. The hub writes the whole word, so it
+    // writes it only on a boiler that reports one zone.
+    {.name = "boiler_override",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x02DD,
+                                .first = 1,
+                                .length = 2,
+                                .codec = ValueCodec::BINARY_U16_BE,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_OVERRIDE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_OVERRIDE},
+                         .guard = WriteGuard{.reading = DeviceReading::BOILER_ZONE_COUNT,
+                                             .test = WriteGuardTest::EQUALS,
+                                             .value = 1},
+                         .changes = BOILER_OVERRIDE_WRITE_CHANGES}},
+    // `80 01` on a boiler with one zone.
+    {.name = "boiler_zone_count",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+                                .offset = 0x0007,
+                                .first = 0,
+                                .length = 2,
+                                .codec = ValueCodec::MARKED_BYTE,
+                                .max_value = 0},
+     .reading = DeviceReading::BOILER_ZONE_COUNT,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .stale = ReadingStale::KEEP},
 };
 
 /// The rows every lookup walks: DEVICE_READINGS, or the rows of a ScopedReadingTable.
@@ -1064,7 +1137,7 @@ ReadingValueKind reading_value_kind(const DeviceReadingRow &row) {
     return ReadingValueKind::NAMED;
   const ValueCodec codec = reading_codec(row);
   return codec == ValueCodec::BINARY || codec == ValueCodec::ANY_NONZERO || codec == ValueCodec::FLAG_FIRST_OF_PAIR ||
-                 codec == ValueCodec::MARKED_BINARY
+                 codec == ValueCodec::MARKED_BINARY || codec == ValueCodec::BINARY_U16_BE
              ? ReadingValueKind::FLAG
              : ReadingValueKind::NUMBER;
 }
@@ -1272,7 +1345,33 @@ std::optional<uint8_t> register_reported_limit(const IoDevice &dev, DeviceRegist
              : std::nullopt;
 }
 
+std::optional<int> register_scale_shift(const IoDevice &dev, DeviceRegister fn) {
+  const ReportedScaleRange *range = nullptr;
+  for (const DeviceReadingRow &row : active_table) {
+    const auto *target = row.write ? std::get_if<RegisterWrite>(&row.write->target) : nullptr;
+    if (target != nullptr && target->fn == fn && target->scale_range)
+      range = &*target->scale_range;
+  }
+  if (range == nullptr)
+    return 0;
+  const std::optional<ValueForm> form = device_register_form(fn);
+  const std::optional<float> lowest = reading_value(dev, range->lowest);
+  const std::optional<float> highest = reading_value(dev, range->highest);
+  if (!form || form->scale.empty() || !lowest || !highest || !value_is_bounded_integer(*lowest, VALUE_BYTE_MAX) ||
+      !value_is_bounded_integer(*highest, VALUE_BYTE_MAX))
+    return std::nullopt;
+  const int first = form->scale.front().raw;
+  const int last = form->scale.back().raw;
+  const int lowest_value = static_cast<int>(*lowest);
+  // The scale says what each of its steps stands for, so only a range of as many steps fits; 0 counts no step.
+  if (lowest_value == 0 || static_cast<int>(*highest) - lowest_value != last - first)
+    return std::nullopt;
+  return lowest_value - first;
+}
+
 ValueWriteRefusal register_limit_refusal(const IoDevice &dev, DeviceRegister fn, float value) {
+  if (!register_scale_shift(dev, fn))
+    return ValueWriteRefusal::LIMIT_UNKNOWN;
   if (!register_limit_reading(fn))
     return ValueWriteRefusal::NONE;
   const std::optional<uint8_t> limit = register_reported_limit(dev, fn);
@@ -1637,10 +1736,20 @@ ValueWritePlan plan_value_write(const IoDevice &dev, const DeviceReadingRow &row
   return plan;
 }
 
+bool water_heater_away_in_force(const IoDevice &dev) {
+  const int away = reading_wire(dev, DeviceReading::HOT_WATER_AWAY);
+  if (std::cmp_not_equal(away, DHW_AWAY_FLAG_DATED))
+    return away > 0;
+  // A dated absence before its start still heats to its target.
+  const std::optional<float> target = reading_value(dev, DeviceReading::HOT_WATER_TARGET);
+  return target.has_value() && std::fabs(*target - DHW_ABSENCE_TARGET_C) < VALUE_TENTH_TOLERANCE;
+}
+
 WaterHeaterTargetRefusal water_heater_takes_target(std::optional<bool> request_away, const IoDevice &dev) {
   // The request's own away wins over what the heater reported: a request that starts away sends no target, one that
-  // ends it does. Any non-zero away reading is away; a heater not read yet is not.
-  const bool away = request_away.value_or(reading_wire(dev, DeviceReading::HOT_WATER_AWAY) > 0);
+  // ends it does. An absence counts once it is in force (a dated one only between its dates); a heater not read yet
+  // is not away.
+  const bool away = request_away.value_or(water_heater_away_in_force(dev));
   if (away)
     return WaterHeaterTargetRefusal::AWAY;
   // Judged on the mode the heater holds, not on a mode that was asked for: a refused mode write leaves it where it
