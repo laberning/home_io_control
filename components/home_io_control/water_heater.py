@@ -127,9 +127,11 @@ def _inject_companion_ids(config):
 
 CONFIG_SCHEMA = cv.All(
     # First: the nested blocks need the sub-device before their schemas' duplicate-name check runs.
-    inherit_device_into_nested(nested_companion_keys(
+    inherit_device_into_nested(
+        nested_companion_keys(
             WATER_HEATER_PLATFORM, (CONF_HEATING_SOURCE, CONF_ABSENCE_START, CONF_ABSENCE_END, CONF_BOOST)
-        )),
+        )
+    ),
     water_heater.water_heater_schema(IOHomeWaterHeater)
     .extend(platform_schema_extension())
     .extend(

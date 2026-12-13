@@ -147,17 +147,17 @@ bool heater_clock_before(const HeaterClock &a, const HeaterClock &b) {
 
 std::optional<HeaterClock> parse_heater_clock(std::string_view text) {
   // `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS`: the positions of the separators and of the fields.
-  constexpr size_t SHORT_LENGTH = 16;
-  constexpr size_t LONG_LENGTH = 19;
-  constexpr size_t YEAR_AT = 0;
-  constexpr size_t YEAR_DIGITS = 4;
-  constexpr size_t MONTH_AT = 5;
-  constexpr size_t DAY_AT = 8;
-  constexpr size_t HOUR_AT = 11;
-  constexpr size_t MINUTE_AT = 14;
-  constexpr size_t SECOND_AT = 17;
-  constexpr size_t FIELD_DIGITS = 2;
-  constexpr unsigned DECIMAL_BASE = 10;
+  static constexpr size_t SHORT_LENGTH = 16;
+  static constexpr size_t LONG_LENGTH = 19;
+  static constexpr size_t YEAR_AT = 0;
+  static constexpr size_t YEAR_DIGITS = 4;
+  static constexpr size_t MONTH_AT = 5;
+  static constexpr size_t DAY_AT = 8;
+  static constexpr size_t HOUR_AT = 11;
+  static constexpr size_t MINUTE_AT = 14;
+  static constexpr size_t SECOND_AT = 17;
+  static constexpr size_t FIELD_DIGITS = 2;
+  static constexpr unsigned DECIMAL_BASE = 10;
   if (text.size() != SHORT_LENGTH && text.size() != LONG_LENGTH)
     return std::nullopt;
   const bool has_seconds = text.size() == LONG_LENGTH;

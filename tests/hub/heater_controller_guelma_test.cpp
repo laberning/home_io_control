@@ -513,6 +513,21 @@ TEST(GuelmaHeater, APollWithNoDatedAbsenceReadsNoDateAndForgetsTheOldOnes) {
   EXPECT_FALSE(dev->dhw_absence.has_value());
 }
 
+TEST(GuelmaHeater, AwayOffCancelsADatedAbsenceThatHasNotStarted) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = guelma_in(fx, DhwMode::MANUAL_ECO_OFF);
+  test::store_reading(*dev, DeviceReading::HOT_WATER_AWAY, DHW_AWAY_FLAG_DATED);
+  test::store_reading(*dev, DeviceReading::HOT_WATER_TARGET, 50.0F);
+  ASSERT_FALSE(water_heater_away_in_force(*dev)) << "programmed, not running: the card shows away off";
+  fx.queue_register_ack(write_payload(0x53, 0x00));
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x00});
+
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HOT_WATER_AWAY, 0.0F), HeaterWriteStepResult::ACCEPTED);
+  ASSERT_FALSE(fx.radio.get_sent_data().empty());
+  EXPECT_EQ(sent_payload(fx.radio.get_sent_data().front(), 5), write_payload(0x53, 0x00));
+  EXPECT_EQ(reading_wire(*dev, DeviceReading::HOT_WATER_AWAY), 0);
+}
+
 TEST(GuelmaHeater, AnAcceptedDatedAbsenceKeepsItsDatesForTheEntities) {
   HeaterControllerFixture fx;
   fx.wall_clock_now = BRIDGE_START;

@@ -653,7 +653,7 @@ ManagementActionResult ManagementActions::set_away_from_until(const std::string 
   auto *dev = resolve_device_(MANAGEMENT_ACTION_SET_AWAY_FROM_UNTIL, device_id, result);
   if (dev == nullptr)
     return result;
-  constexpr const char *SHAPE = "YYYY-MM-DD HH:MM or YYYY-MM-DD HH:MM:SS, in local time";
+  static constexpr const char *SHAPE = "YYYY-MM-DD HH:MM or YYYY-MM-DD HH:MM:SS, in local time";
   std::optional<HeaterClock> start;
   if (!from.empty()) {
     start = parse_heater_clock(from);

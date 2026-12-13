@@ -1471,16 +1471,18 @@ HeaterWriteStepResult HeaterController::set_dhw_away(const std::string &device_i
   const IoDevice *dev = this->registry_.get(device_id);
   if (dev == nullptr || !*this->initialized_)
     return refuse(HeaterWriteStepResult::NOT_SENT, "the device is not known to the hub, or the hub is not set up");
-  if (!has_feature(dev->features, device_feature::HOT_WATER_AWAY_FLAG))
+  if (!has_feature(dev->features, device_feature::HOT_WATER_AWAY_FLAG)) {
     return refuse(HeaterWriteStepResult::NOT_SENT,
                   "the device is no water heater whose absence is a register (io_model: electric_water_heater)");
+  }
   if (!heater_clock_is_valid(until) || (from && !heater_clock_is_valid(*from)))
     return refuse(HeaterWriteStepResult::NOT_SENT, "the start or the end is not a date and time");
   const std::optional<HeaterClock> now = this->hub_time_();
-  if (!from && !now)
+  if (!from && !now) {
     return refuse(HeaterWriteStepResult::NOT_SENT,
                   "the hub has no time to start the absence from (give a start, or set time_id: on home_io_control: "
                   "to a time source that has the time)");
+  }
   const HeaterClock start = from.value_or(now.value_or(HeaterClock{}));
   if (!heater_clock_before(start, until))
     return refuse(HeaterWriteStepResult::NOT_SENT, "the end is not after the start " + format_heater_clock(start));
@@ -1503,21 +1505,24 @@ HeaterWriteStepResult HeaterController::set_dhw_away(const std::string &device_i
     const IoDevice *target = this->registry_.get(device_id);
     IoFrame request;
     if (target == nullptr || payload_len == 0 ||
-        !create_write_private(request, this->node_id_, target->node_id, target->low_power, payload, payload_len))
+        !create_write_private(request, this->node_id_, target->node_id, target->low_power, payload, payload_len)) {
       return refuse(HeaterWriteStepResult::NOT_SENT, std::string("the ") + date.label + " write could not be built");
+    }
     IoFrame response;
     if (this->exchange_heating_(device_id, date.label, request, response, EXCHANGE_RETRY_COUNT) !=
-        HeatingExchangeEnd::ACKNOWLEDGED)
+        HeatingExchangeEnd::ACKNOWLEDGED) {
       return refuse(HeaterWriteStepResult::NOT_ACKNOWLEDGED,
                     std::string("the heater did not acknowledge the ") + date.label + " write");
+    }
   }
 
   const HeaterWriteStepResult flag =
       this->send_heating_command(device_id, DeviceRegister::DHW_AWAY_FLAG, DHW_AWAY_FLAG_DATED);
-  if (flag != HeaterWriteStepResult::ACCEPTED)
+  if (flag != HeaterWriteStepResult::ACCEPTED) {
     return refuse(flag, flag == HeaterWriteStepResult::NOT_SENT
                             ? "the away flag was not sent; the log says why"
                             : "the heater took the dates but did not acknowledge the away flag");
+  }
   ESP_LOGI(detail::TAG, "Device %s: absence from %s until %s", device_id.c_str(), format_heater_clock(start).c_str(),
            format_heater_clock(until).c_str());
   // The dates are the ones the heater acknowledged; the poll reads them back from it while the flag holds.

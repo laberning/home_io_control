@@ -3671,27 +3671,29 @@ def sync_clock_is_accepted_on_a_register_heater_kind_and_false_everywhere():
 
 @case()
 def the_time_source_and_the_clock_opt_in_generate_their_calls_only_where_declared():
-    """With `time_id:` on the hub and `sync_clock: true` on one climate entry, the generated code hands the time source to
-    the hub (`set_time_source(...)`) and sets the opt-in on that one entity (`set_sync_clock(true)`, once, although the
-    configuration has other climate entries); the same configuration without the `time:` entry, `time_id:` and
-    `sync_clock:` generates neither call."""
+    """With `time_id:` on the hub and `sync_clock: true` on one climate and one water heater entry, the generated code
+    hands the time source to the hub (`set_time_source(...)`) and sets the opt-in on those two entities alone
+    (`set_sync_clock(true)`, although the configuration has other entries of both platforms); the same configuration
+    without the `time:` entry, `time_id:` and `sync_clock:` generates neither call."""
     import re
     import tempfile
 
     from esphome import yaml_util
 
     config = yaml_util.load_yaml(REPO / "config" / "tests" / "test-esp32-esp-idf.yaml")
-    assert len(config["climate"]) > 1, "the configuration has climate entries without the key"
-    assert sum(1 for entry in config["climate"] if entry.get("sync_clock")) == 1
+    for platform in ("climate", "water_heater"):
+        assert len(config[platform]) > 1, f"the configuration has {platform} entries without the key"
+        assert sum(1 for entry in config[platform] if entry.get("sync_clock")) == 1, platform
     with tempfile.TemporaryDirectory() as workdir:
         main_cpp = generated_main_cpp(config, workdir)
     assert re.search(r"\bset_time_source\(test_time\);", main_cpp), "the time source is not handed to the hub"
-    assert len(re.findall(r"\bset_sync_clock\(true\);", main_cpp)) == 1, "exactly one entity asks for its clock"
+    opt_ins = re.findall(r"\bset_sync_clock\(true\);", main_cpp)
+    assert len(opt_ins) == 2, "one climate and one water heater ask for their clock"
 
     config = yaml_util.load_yaml(REPO / "config" / "tests" / "test-esp32-esp-idf.yaml")
     config.pop("time")
     config["home_io_control"].pop("time_id")
-    for entry in config["climate"]:
+    for entry in (*config["climate"], *config["water_heater"]):
         entry.pop("sync_clock", None)
     with tempfile.TemporaryDirectory() as workdir:
         main_cpp = generated_main_cpp(config, workdir)
