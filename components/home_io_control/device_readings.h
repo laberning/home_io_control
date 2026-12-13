@@ -177,6 +177,10 @@ enum class DeviceReading : uint8_t {
   HOT_WATER_AIR_TEMPERATURE,  ///< The inlet air temperature of an Atlantic Calypso Split V2's heat pump, degrees.
   HOT_WATER_HEAT_PUMP_HOURS,  ///< The hours an Atlantic Calypso Split V2's heat pump has run, whole hours.
   HOT_WATER_ELECTRIC_BACKUP_HOURS,  ///< The hours an Atlantic Calypso Split V2's electric element has run, whole hours.
+  BOILER_OVERRIDE_TARGET,           ///< The temperature that an Atlantic boiler's zone heats to during an override,
+                                    ///< degrees. A writable setting.
+  BOILER_OVERRIDE,                  ///< 1 while an override runs in an Atlantic boiler's zone. A writable setting.
+  BOILER_ZONE_COUNT,                ///< The number of zones an Atlantic boiler reports.
   COUNT,                            ///< Number of readings; not a reading.
 };
 

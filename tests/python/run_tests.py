@@ -1831,6 +1831,7 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "air_temperature",
         "heat_pump_hours",
         "electric_backup_hours",
+        "override",
     }
     # A key belongs to one platform: the heater's `energy:` and the water heater's are two rows of two platforms. Two
     # rows of one platform share a key as the rows of one reading for two models (a water heater's energy, read under
@@ -1902,6 +1903,7 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "hot_water_comfort_target",
         "hot_water_eco_target",
         "hot_water_mode",
+        "override_target",
     }
     for name, entry in settings.items():
         assert entry["platform"] in ("climate", "sensor") and entry["feature"] in v.READING_FEATURE_HINTS, name
@@ -1962,6 +1964,7 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "hot_water",
         "hot_water_boost",
         "heating",
+        "override",
         # The entities that write the boiler's settings, beside the sensors that show them.
         "comfort_target_setting",
         "eco_target_setting",
@@ -1969,6 +1972,7 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "hot_water_comfort_target",
         "hot_water_eco_target",
         "hot_water_mode",
+        "override_target",
     }
     # The companions are the window sensor and the detection switch, named and IDed from the mirror.
     companions = {

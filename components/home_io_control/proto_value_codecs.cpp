@@ -58,6 +58,26 @@ std::optional<float> marked_flag(std::span<const uint8_t> bytes) {
   return static_cast<float>(bytes[1]);
 }
 
+/// @return The flag of a 16-bit word, most significant byte first, or no value for a word that is not 0 or 1.
+std::optional<float> flag_u16_be(std::span<const uint8_t> bytes) {
+  const uint16_t raw = read_u16_be(bytes.data());
+  return raw > 1 ? std::nullopt : std::optional<float>{static_cast<float>(raw)};
+}
+
+/// Write a flag as one byte (BINARY) or as a 16-bit word, most significant byte first (BINARY_U16_BE).
+/// @return The bytes written, or 0 for a value that is not 0 or 1.
+size_t encode_flag(ValueCodec codec, float value, std::span<uint8_t> out) {
+  if (value != 0.0F && value != 1.0F)
+    return 0;
+  if (codec == ValueCodec::BINARY) {
+    out[0] = static_cast<uint8_t>(value);
+    return 1;
+  }
+  out[0] = 0;
+  out[1] = static_cast<uint8_t>(value);
+  return 2;
+}
+
 /// Write `raw` little-endian into the first two bytes of `out`.
 void put_little_endian_u16(uint16_t raw, std::span<uint8_t> out) {
   out[0] = static_cast<uint8_t>(raw & LOW_BYTE_MASK);
@@ -161,6 +181,7 @@ size_t value_codec_length(ValueCodec codec) {
     case ValueCodec::FLAG_FIRST_OF_PAIR:
     case ValueCodec::TENTHS_S16_BE:
     case ValueCodec::TENTHS_S16_LE:
+    case ValueCodec::BINARY_U16_BE:
       return 2;
     case ValueCodec::MARKED_U16_BE:
     case ValueCodec::MARKED_TENTHS_S16_BE:
@@ -266,6 +287,9 @@ std::optional<float> decode_value(const ValueForm &form, std::span<const uint8_t
     case ValueCodec::MARKED_BINARY:
       return marked_flag(bytes);
 
+    case ValueCodec::BINARY_U16_BE:
+      return flag_u16_be(bytes);
+
     case ValueCodec::THOUSANDTHS_U32_BE:
       return static_cast<float>(big_endian_u32(bytes)) / VALUE_THOUSANDTHS_PER_UNIT;
 
@@ -310,10 +334,8 @@ size_t encode_value(const ValueForm &form, float value, std::span<uint8_t> out) 
     }
 
     case ValueCodec::BINARY:
-      if (value != 0.0F && value != 1.0F)
-        return 0;
-      out[0] = static_cast<uint8_t>(value);
-      return 1;
+    case ValueCodec::BINARY_U16_BE:
+      return encode_flag(form.codec, value, out);
 
     case ValueCodec::BOUNDED_BYTE:
       if (!value_is_bounded_integer(value, std::min(form.max_value, VALUE_BYTE_MAX)) ||
