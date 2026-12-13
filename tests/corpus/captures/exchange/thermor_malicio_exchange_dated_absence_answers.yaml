@@ -1,0 +1,61 @@
+id: thermor_malicio_exchange_dated_absence_answers
+description: >
+  A Thermor Malicio flat electric water heater's answers around dated absences the hub programmed with
+  `set_away_from_until`. While an absence between two dates runs, the away flag `0x0053` reads 1, not the 2 that
+  was written, and the target `0x0049` reads 7.0 °C; the heater still ends the absence by itself at the end it holds
+  (here 14:00, after which the flag reads 0 and the target 50.0 °C, with no frame from the hub). The date writes
+  are acknowledged with the bytes sent (14:25 and 14:35), but the date registers read back without the minutes
+  (14:00 and 14:00). The heater acknowledges a clock write with the time sent. The logger printed the value bytes
+  of each answer; the header of each frame is rebuilt from them in the layout of the heater's other answers. The
+  node IDs are remapped.
+source:
+  device: "Thermor Malicio flat electric water heater (Cozytouch), declared as io_model: electric_water_heater"
+  captured_with: sx1262
+  firmware: "home_io_control 706555e with logger level DEBUG, Heltec WiFi LoRa 32 V3"
+  date: 2026-12-13
+  origin: own-hardware
+node_map:
+  hub: "C0FFEE"
+  device: "A1B2C3"
+key: unknown
+frames:
+  - dir: rx
+    hex: "8D 00 C0 FF EE A1 B2 C3 21 0C 60 00 53 01"
+    crc: absent
+    note: "13:59:19, during a dated absence (written with the flag 2, until 14:00): the flag reads 1"
+  - dir: rx
+    hex: "8E 00 C0 FF EE A1 B2 C3 21 0C 60 00 49 00 46"
+    crc: absent
+    note: "13:59:19, same poll: target 7.0 C, the absence target"
+  - dir: rx
+    hex: "8D 00 C0 FF EE A1 B2 C3 21 0C 60 00 53 00"
+    crc: absent
+    note: "14:04:25, after the end the heater held: the flag reads 0"
+  - dir: rx
+    hex: "8E 00 C0 FF EE A1 B2 C3 21 0C 60 00 49 01 F4"
+    crc: absent
+    note: "14:04:25, same poll: target 50.0 C again"
+  - dir: rx
+    hex: "94 00 C0 FF EE A1 B2 C3 21 0C 61 00 62 00 19 0E 0D 06 0C EA 07"
+    crc: absent
+    note: "14:12:06, acknowledgement of the start write: Sunday 2026-12-13 14:25:00"
+  - dir: rx
+    hex: "94 00 C0 FF EE A1 B2 C3 21 0C 61 00 63 00 23 0E 0D 06 0C EA 07"
+    crc: absent
+    note: "14:12:06, acknowledgement of the end write: Sunday 2026-12-13 14:35:00"
+  - dir: rx
+    hex: "8D 00 C0 FF EE A1 B2 C3 21 0C 60 00 53 02"
+    crc: absent
+    note: "14:12:52, before the start: the flag reads 2"
+  - dir: rx
+    hex: "94 00 C0 FF EE A1 B2 C3 21 0C 60 00 62 00 00 0E 0D 06 0C EA 07"
+    crc: absent
+    note: "14:12:52, the start read back: 14:00:00, the minutes are gone"
+  - dir: rx
+    hex: "94 00 C0 FF EE A1 B2 C3 21 0C 60 00 63 00 00 0E 0D 06 0C EA 07"
+    crc: absent
+    note: "14:12:52, the end read back: 14:00:00"
+  - dir: rx
+    hex: "94 00 C0 FF EE A1 B2 C3 21 0C 61 00 0F 06 28 0E 0D 06 0C EA 07"
+    crc: absent
+    note: "14:40:07, acknowledgement of the hub's clock write: Sunday 2026-12-13 14:40:06, the time sent"
