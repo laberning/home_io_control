@@ -277,14 +277,14 @@ is the Home Assistant mode that describes what heats. The targets in the table a
 - An Explorer V4 has the same three modes and is declared with `io_model: explorer_v4`. Its target scale
   runs to 70 °C, and in manual with ECO on it keeps at most 55 °C.
 - A Calypso Split V2 has the same three modes and a target of 50, 52 or 55 °C, and no heat pump flag; declare it with
-  `io_model: calypso_split` and read what heats from the experimental `heating:` sensor. See the
+  `io_model: calypso_split` and read whether it heats from the `heating:` sensor. See the
   [Atlantic Calypso Split V2](devices/atlantic-calypso-split.md).
 - An electric storage water heater has no heat pump, so its card offers two modes: `eco` (AUTO) and
   `electric` (manual, where only the element heats). See
   [Electric storage water heaters](configuration/water-heater.md#electric-storage-water-heaters).
 
-All three modes, the target, boost and away are confirmed on one Calypso (issue #198) and on one
-Explorer V4. That manual ECO on heats with the heat pump alone comes from the Calypso's manual and has
+All three modes, the target, boost and away are confirmed on one Calypso (issue #198), one Calypso
+Split V2 (issue #308) and one Explorer V4. That manual ECO on heats with the heat pump alone comes from the Calypso's manual and has
 not been confirmed by watching the element; the `heating_source` sensor shows what runs, so you can
 check it.
 

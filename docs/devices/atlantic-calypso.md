@@ -103,6 +103,22 @@ once:
 Device F9CF0F reports hot water brand 'A' (0x41)
 ```
 
+## The wall-mounted Calypso V2
+
+One wall-mounted Calypso V2 is reported, next to a Cozytouch bridge whose key the hub took
+([issue #313](https://github.com/laberning/home_io_control/issues/313)). It reports the same node type and
+subtype. Declare it like the Calypso Connecté, **without `io_model`**: the water temperature, the
+modes, boost and away work that way. With the heater set to 50 °C its status carries `8EDB`, which is
+50.0 °C on this page's target scale.
+
+`io_model: calypso_split` is for the [split model](atlantic-calypso-split.md). On the wall-mounted one
+it shows the air temperature and the operating hours correctly, but the target stays empty and the top
+temperature has no probe behind it. The default declaration offers no hours and no air temperature.
+
+Setting the target from Home Assistant and the `heat_pump_running:` sensor are untested on this heater.
+The report names 50, 52 and 55 °C for 3, 4 and 5 showers on the display, without saying whether the
+wall-mounted heater offers the same as the split one next to it. Please report what you see.
+
 ## Help confirm this product
 
 If you own this heater, these answers help:
@@ -131,6 +147,7 @@ The design is recorded in
 
 ## See also
 
+- [Atlantic Calypso Split V2 water heater](atlantic-calypso-split.md)
 - [Heaters and water heaters in Home Assistant](../heating.md)
 - [Water heaters](../configuration/water-heater.md)
 - [Supported devices](../supported-devices.md)

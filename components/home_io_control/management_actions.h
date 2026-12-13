@@ -340,7 +340,6 @@ class ManagementActions {
   /// refuses an unknown identity, an identity whose kind lacks device_feature::ONEWAY_TILT (functional parameter 3 is
   /// not the slat orientation of every kind) and a malformed value, each with its own message. The tilt is the angle
   /// as the user means it (0 closed, 100 open) and is never mirrored for an inverted identity.
-  /// \todo Experimental: confirmed on no blind yet; whether 100 opens the slats is to be checked on hardware.
   /// @param controller_id Controller-identity handle from `oneway_controllers:`.
   /// @param tilt Target tilt 0-100 as a decimal string.
   /// @return Structured result; `device_id` carries the controller-identity handle.
@@ -353,7 +352,6 @@ class ManagementActions {
   /// oneway_set_position(): an unknown identity, a kind without device_feature::ONEWAY_TILT, a malformed position and
   /// a malformed tilt are each refused with their own message. The position is mirrored on the wire for an inverted
   /// identity, the tilt never is.
-  /// \todo Experimental: confirmed on no blind by a capture of the hub's own frame yet.
   /// @param controller_id Controller-identity handle from `oneway_controllers:`.
   /// @param position Target position 0-100 as a decimal string.
   /// @param tilt Target tilt 0-100 as a decimal string.

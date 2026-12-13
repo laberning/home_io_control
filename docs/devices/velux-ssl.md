@@ -3,7 +3,7 @@
 
 A solar roller shutter for VELUX roof windows, delivered with a KLI wall switch. The hub pairs it
 two-way without a VELUX hub: open, close, position and status work, and a `stop` reaches it
-mid-travel, but not on every attempt. It also joins through the key of a KLR 200.
+mid-travel, but not on every attempt. It also joins through the key of a KLR 200 or a KLR 100.
 
 ## What works
 
@@ -13,12 +13,13 @@ mid-travel, but not on every attempt. It also joins through the key of a KLR 200
 | Open, close, set position, status | ✅ Confirmed from rest; a command can take up to three tries to reach a sleeping motor |
 | `stop` mid-travel | ⚠️ Partial: reaches the shutter, but not on every attempt |
 | Through the key of a KLR 200, with no motor reset | 📣 Reported: two shutters on a Heltec V4.3, issue #240 |
+| Through the key of a KLR 100 | 📣 Reported: shutters on a LilyGO T3 V1.6.1, no difference seen from using a KLF 200, issue #57 |
 
 ## What you need
 
 - For the direct route: access to the motor's button, under the top-casing cover, and a paperclip
   for the wall switch.
-- For the KLR 200 route: the key of the KLR 200, from [Key extraction](../key-extraction.md).
+- For the route through a control pad: the key of the KLR 200 or KLR 100, from [Key extraction](../key-extraction.md).
 
 ## Pairing an SSL shutter
 
@@ -114,7 +115,7 @@ cover:
 ## Evidence
 
 - Issues #112 and #114: pairing and control. Issue #151: the wake-up measurements. Issue #240: two
-  shutters behind a KLR 200 key. Issue #301: the low-battery safe mode.
+  shutters behind a KLR 200 key. Issue #57: shutters behind a KLR 100 key. Issue #301: the low-battery safe mode.
 - 6 corpus captures: a TaHoma pairing the shutter; this hub pairing it, with the long preamble
   ignored and the short one answered; a set-position answer; a stop and status polls that go
   unanswered while it moves.

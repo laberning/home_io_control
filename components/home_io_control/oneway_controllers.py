@@ -280,7 +280,7 @@ ONEWAY_CONTROLLER_SCHEMA = cv.Schema(
         # times: "timed" (default) sends on/open or off/close and a stop when the estimate reaches the value; "frame"
         # sends one position frame.
         cv.Optional(CONF_SET_POSITION): cv.one_of("timed", "frame", lower=True),
-        # Experimental: the cover sends its last absolute tilt (sent or followed) along with a position strictly between
+        # The cover sends its last absolute tilt (sent or followed) along with a position strictly between
         # the ends, in one frame. Only a position frame can carry it (`set_position: frame`), and only a kind that
         # tilts (ONEWAY_TILT); _tilt_with_position_problem() checks both.
         cv.Optional(CONF_TILT_WITH_POSITION): cv.boolean,

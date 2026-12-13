@@ -6,10 +6,10 @@ target temperature and the operating mode, with away for its holiday mode. Optio
 the energy used and what is heating, and a switch starts and ends a boost.
 
 **Status:** confirmed on heat-pump water heaters, an
-[Atlantic Calypso Connecté](../devices/atlantic-calypso.md) and an
+[Atlantic Calypso Connecté](../devices/atlantic-calypso.md), an
+[Atlantic Calypso Split V2](../devices/atlantic-calypso-split.md) and an
 [Atlantic Explorer V4](../devices/atlantic-explorer-v4.md), and on an electric storage water heater,
-the [Sauter Guelma connecté](../devices/sauter-guelma.md). An
-[Atlantic Calypso Split V2](../devices/atlantic-calypso-split.md) is partly experimental.
+the [Sauter Guelma connecté](../devices/sauter-guelma.md).
 
 ```yaml
 water_heater:
@@ -39,8 +39,8 @@ water_heater:
 - `energy` (Optional): A sensor of the energy the heater has used since it was installed, in kWh,
   with `device_class: energy` and `state_class: total_increasing`, so it fits the energy dashboard.
   Takes every [sensor](https://esphome.io/components/sensor/) option.
-- `heating` (Optional): A binary sensor, `device_class: running`, on while the heater heats. Experimental:
-  read from the heating register on one Calypso Split V2, where it is the only sign that the heat pump runs.
+- `heating` (Optional): A binary sensor, `device_class: running`, on while the heater heats.
+  Confirmed on one Calypso Split V2, where it is the only sign that the heat pump runs; experimental on the others.
   Not on an electric storage heater.
 - `heat_pump_running` (Optional): A binary sensor, `device_class: running`, on while the heat pump
   runs. Not on an electric storage heater, nor on a Calypso Split V2, which sets no heat pump flag.
@@ -71,14 +71,13 @@ water_heater:
   has one programmed. Experimental, one unit (a Thermor Malicio). Take every
   [text sensor](https://esphome.io/components/text_sensor/) option.
 - `top_temperature` and `air_temperature` (Optional, `io_model: calypso_split` only): Sensors of the probe at
-  the top of the tank and of the air the heat pump draws in, in °C. Experimental, one unit.
+  the top of the tank and of the air the heat pump draws in, in °C.
 - `heat_pump_hours` and `electric_backup_hours` (Optional, `io_model: calypso_split` only): Sensors of the
   operating hours of the heat pump and of the electric element, in h, `state_class: total_increasing`.
-  Experimental, one unit.
 - `boost` (Optional): A switch, on while a boost runs. Turning it on starts a boost and turning it off
   ends it; a boost started here asks for a duration of 1, the value the heater showed during a boost
-  started on its display. Confirmed on an Atlantic Calypso Connecté and an Atlantic Explorer V4. The
-  switch shows what the heater reports in its operating-mode word and writes nothing at boot, so a
+  started on its display. Confirmed on an Atlantic Calypso Connecté, an Atlantic
+  Calypso Split V2 and an Atlantic Explorer V4. The switch shows what the heater reports in its operating-mode word and writes nothing at boot, so a
   reboot does not end a running boost; `restore_mode` has no effect. Turning it off ends away mode
   too. Takes the other [switch](https://esphome.io/components/switch/) options.
 
@@ -92,7 +91,7 @@ with `io_model:`:
 
 | Product | `io_model:` |
 |---|---|
-| [Atlantic Calypso Connecté](../devices/atlantic-calypso.md) | none |
+| [Atlantic Calypso Connecté](../devices/atlantic-calypso.md), and the [wall-mounted Calypso V2](../devices/atlantic-calypso.md#the-wall-mounted-calypso-v2) | none |
 | [Atlantic Explorer V4](../devices/atlantic-explorer-v4.md) | `explorer_v4` |
 | [Atlantic Calypso Split V2](../devices/atlantic-calypso-split.md) | `calypso_split` |
 | [Sauter Guelma connecté](../devices/sauter-guelma.md), an electric storage water heater | `electric_water_heater` |

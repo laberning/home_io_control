@@ -353,7 +353,7 @@ class HubControlPort {
   /// @param tilt A slat tilt 0-100 (0 closed, 100 open) that goes out in the same frame, never mirrored; none for the
   ///        plain position frame. A tilt for an identity whose kind lacks the capability ONEWAY_TILT
   ///        (oneway_identity_tilts()) queues nothing: the hub logs and returns 0.
-  /// \todo Experimental: no hardware has confirmed the combined frame's polarity or its order (travel, then slats).
+  ///        The blind travels first and then sets its slats (three blinds, pull request #306).
   /// @return The operation's ticket, as send_oneway_action(); 0 when nothing was queued.
   virtual uint32_t send_oneway_position(const std::string &controller_id, uint8_t position,
                                         std::optional<uint8_t> tilt) = 0;
@@ -361,7 +361,6 @@ class HubControlPort {
   /// @brief Queue a one-way absolute slat tilt frame, sent as the given controller identity.
   /// @details An identity whose kind lacks the capability ONEWAY_TILT (oneway_identity_tilts()) and an unknown handle
   ///          queue nothing: the hub logs and returns 0. The tilt is never mirrored for an inverted identity.
-  /// \todo Experimental: no hardware has confirmed the polarity of the tilt (100 opens the slats).
   /// @param controller_id Handle of the identity.
   /// @param tilt Target tilt 0-100 (0 closed, 100 open).
   /// @return The operation's ticket as send_oneway_action(); 0 when nothing was queued.

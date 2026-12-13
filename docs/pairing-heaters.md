@@ -25,8 +25,10 @@ It is not the route in these cases:
 - **A water heater, a boiler or a heat pump.** Each has its own page under
   [Supported devices](supported-devices.md#device-pages).
 
-[Key extraction](key-extraction.md) from a Cozytouch bridge yields no key: the bridge finds the hub
-and then sends none (issue #222).
+[Key extraction](key-extraction.md) from a Cozytouch bridge is the other way to the installation's
+key, and it suits a water heater whose menu offers no pairing while it is on the bridge. It worked
+for one owner with two water heaters (issue #313); another bridge found the hub and sent no key
+(issue #222).
 
 ## What you need
 

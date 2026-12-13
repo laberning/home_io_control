@@ -20,9 +20,10 @@ It is not the route in these cases:
 
 - **The only control is a one-way (1W) wall switch or remote**, such as a VELUX KLI or a Somfy
   Smoove. These run no wizard and hold no two-way key. Use [Pairing](pairing.md).
-- **A heater of the Atlantic group** (Atlantic, Thermor, Sauter). Each heater hands over a key
-  from its own menu, and the Cozytouch bridge sends none: see
-  [Pairing an Atlantic, Thermor or Sauter heater](pairing-heaters.md).
+- **A radiator or towel dryer of the Atlantic group** (Atlantic, Thermor, Sauter). It hands over a
+  key from its own menu, which is the surer way: see
+  [Pairing an Atlantic, Thermor or Sauter heater](pairing-heaters.md). A Cozytouch bridge gave its
+  key in one of two reports, so it is worth a try for a device without such a menu entry.
 - **A controller that shares its key from a mode you start on it**, such as a remote's "copy
   system" function: see [Pulling the key from a controller you name](#pulling-the-key-from-a-controller-you-name).
 
@@ -65,6 +66,7 @@ home_io_control:
 | VELUX KLR 200, VELUX KLR 100 | "Register product" | Repeat while the switch is armed |
 | VELUX KLR 300 | "Search for new products" | Repeat while the switch is armed |
 | VELUX KLF 200 | **SEARCH FOR PRODUCTS** on the Products page of its web interface | Press it again while the switch is armed when it reports "No product was found" (issue #195). COPY PRODUCTS is not a route |
+| Atlantic Cozytouch bridge | Start adding a new device in the Cozytouch app | One bridge sent its key within seconds (issue #313); another found the hub and sent none (issue #222). Repeat it once, then use the [heater's own menu](pairing-heaters.md) |
 | VELUX KIG 300 | Not recorded: use its way of adding a product | One extraction succeeded and one stalled, so repeat it |
 
 ## What you should see

@@ -53,8 +53,8 @@ The cover has to show something. It never hears the blind, and it cannot know an
 ## Consequences
 
 - The polarity of the absolute value and the direction of a step are taken from the two-way scale and the
-  labels of the captured wheel turns; no blind has confirmed them, so the feature is documented as
-  experimental.
+  labels of the captured wheel turns. The author of pull request #306 confirmed both on three exterior
+  venetian blinds: 100 opens the slats, and one wheel click toward more light reads +7.
 - An identity that enrolled on several devices stops all of them on a tilt frame, as on any frame whose
   main parameter is "current position"; with `execute_broadcast: all` that includes devices of other types.
 - ESPHome has no "unknown" tilt, so until a tilt is known Home Assistant shows the cover's starting tilt, open; the

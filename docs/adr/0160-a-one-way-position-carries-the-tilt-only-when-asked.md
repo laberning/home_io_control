@@ -45,8 +45,9 @@ on its own, and a call with both drops the tilt.
   or heard; the documentation says so. With it on, the hub repeats a value it never confirmed, which is why the
   option is opt-in.
 - Home Assistant shows 100 until a tilt is known (ADR 0159); the option sends nothing before then.
-- The order of travel and slats rests on one bench report of the pull request's author and on no capture of the
-  hub's own frame. The feature stays experimental until a blind confirms it, also at positions other than 50 %.
+- The order of travel and slats is confirmed by the author of pull request #306 on three exterior venetian blinds:
+  the hub's own combined frame travels first and then sets the slats, also at the closed end (a fully raised blind
+  has no slats to set), and with the option on the slats end at the known tilt after a move.
 - An action `oneway_set_position_and_tilt` reaches the same command for automations that set both at once.
 
 ## Considered options

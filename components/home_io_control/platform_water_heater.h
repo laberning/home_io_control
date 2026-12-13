@@ -47,8 +47,10 @@
 /// That heater accepts only its own fixed targets (one per shower count, all whole degrees), so a value
 /// between two steps is not taken.
 ///
-/// \todo The mode mapping and the target steps rest on that one heater (and on its manual for the heat-pump-only
-/// setting); confirm them on a second one, and confirm that the element never runs in manual ECO on.
+/// The mode mapping also holds on two Atlantic Calypso Split V2 units (issues #308 and #313).
+///
+/// \todo The Connecte's target steps rest on that one heater, and the heat-pump-only setting on its manual; confirm
+/// the steps on a second one, and confirm that the element never runs in manual ECO on.
 
 #include "esphome/components/switch/switch.h"
 #include "esphome/components/water_heater/water_heater.h"

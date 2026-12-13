@@ -68,6 +68,9 @@ Unknown:
 - Each line names the device as `<type>, <subtype>`; the
   [node types table](device-types.md#node-types-and-subtypes) lists them. A responder whose type
   no platform drives gets `not supported yet` in place of the block.
+- Two devices of the same type are told apart by their address. If a vendor app shows a device URL
+  such as `io://1234-5678-9012/3463792`, its last number is the address in decimal: `3463792` is
+  `34DA70` (issue #313).
 - `rssi=n/a` means the radio could not take the signal strength from that reply.
 - A `hint:` line on a known device means its own report disagrees with your YAML: its power class
   with your `low_power:`, or the key it answered under with your `system_key:`. Follow the hint. It

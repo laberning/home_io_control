@@ -6,30 +6,26 @@ speaks IO-Homecontrol two-way and reports the same node type, subtype, name and 
 [Atlantic Calypso Connecté](atlantic-calypso.md), so only the YAML can tell them apart. It is declared
 with `io_model: calypso_split`, which gives it the readings of its two temperature probes and its
 operating hours and gives it a target in three fixed steps, and takes away what it does not report: a
-heat pump flag. One 200 L unit (commercial code 232515)
-is reported on an SX1262 board ([issue #308](https://github.com/laberning/home_io_control/issues/308)); see
+heat pump flag. Two units are reported on SX1262 boards: a 200 L one (commercial code 232515,
+[issue #308](https://github.com/laberning/home_io_control/issues/308)) and one next to a Cozytouch bridge ([issue #313](https://github.com/laberning/home_io_control/issues/313)); see
 [Water heaters](../configuration/water-heater.md) for the options.
-
-> [!NOTE]
-> Everything beyond the water temperature, mode, energy, boost and the electric backup sensor rests on
-> one unit and is experimental until a second unit confirms it.
 
 ## What works
 
 | Capability | Status |
 |---|---|
-| Pairing | ✅ Discover & Pair, one unit. A connectivity reset on the heater gives it a new address, so pair it again |
+| Pairing | ✅ Discover & Pair on one unit, the key of a Cozytouch bridge ([Key extraction](../key-extraction.md)) on the other. A connectivity reset on the heater gives it a new address, so pair it again |
 | Water temperature | ✅ Read; it is the probe at the bottom of the tank |
-| Mode read-back | ✅ Read in automatic mode, shown as `eco`; the manual modes and setting the mode are not confirmed on this heater |
+| Mode | ✅ Read and set: the display follows all three modes, and a mode chosen on the display shows at the next poll |
 | Energy since installation | ✅ Read; it matches the display |
 | Boost | ✅ Read and written |
 | Electric backup running | ✅ Read |
-| `heating:` sensor, on while the heater heats | ⚠️ Experimental: read from the heating register, which reads 1 while the heat pump runs and during a boost, one unit |
-| `top_temperature:` | ⚠️ Experimental: the probe at the top of the tank; 49.3 °C matched the installer menu, one unit |
-| `air_temperature:` | ⚠️ Experimental: the air the heat pump draws in; 11.0 °C matched the installer menu, one unit |
-| `heat_pump_hours:` and `electric_backup_hours:` | ⚠️ Experimental: the heat pump's and the element's operating hours; 3931 and 565 matched the installer menu, one unit |
-| Away | ⚠️ Not confirmed on this heater |
-| Target temperature | ⚠️ Experimental: read and written in the heater's three steps, 50, 52 and 55 °C (3, 4 and 5 showers on the display), none in automatic mode or away; one 200 L unit, [issue #308](https://github.com/laberning/home_io_control/issues/308) |
+| `heating:` sensor, on while the heater heats | ✅ Read: on with the heat pump alone and during a boost, off after the cycle; one unit |
+| `top_temperature:` | ✅ Read: the probe at the top of the tank; matches the heater's menu on both units |
+| `air_temperature:` | ✅ Read: the air the heat pump draws in; matches the heater's menu on both units |
+| `heat_pump_hours:` and `electric_backup_hours:` | ✅ Read: the heat pump's and the element's operating hours; they match the heater's menu on both units |
+| Away | ✅ Read and written from the card; runs until turned off |
+| Target temperature | ✅ Read and written in the heater's three steps, 50, 52 and 55 °C (3, 4 and 5 showers on the display, the same on both units), none in automatic mode or away |
 | Heat pump running (`heat_pump_running:`, `heating_source:`) | ❌ Not offered: the heater does not set the heat pump flag while the heat pump runs; use `heating:` |
 
 ## Configuration
@@ -67,7 +63,8 @@ Discover & Pair and Scan Paired Devices print a `water_heater:` block without `i
 ## What you get in Home Assistant
 
 The card shows the water temperature, the mode, boost and away as on the
-[Calypso Connecté](atlantic-calypso.md). Its target range is 50 to 55 °C, and the heater has exactly
+[Calypso Connecté](atlantic-calypso.md). What the Connecté's display calls ECO is "renewable energy only"
+here: manual with it on is `heat_pump`, and with it off `performance`. The target range is 50 to 55 °C, and the heater has exactly
 three targets in it: 50, 52 and 55 °C. The card shows the heater's setting in a manual mode. In
 automatic mode it shows no target, because the heater only repeats its last manual setting there, and
 while away it shows none, as on the Calypso Connecté.
@@ -78,23 +75,24 @@ halfway between two to the higher one: 51 °C becomes 52 °C and 53.5 °C become
 sent. A target set in automatic mode or away is not sent, and the log says why. The card's current
 temperature stays the bottom probe; the top probe is the separate `top_temperature:` sensor.
 
-The three steps are those of the reported 200 L unit. A heater that reports another value as its target
+The three steps are those of the two reported units. A heater that reports another value as its target
 shows no target and logs a line at debug level; another tank size is a new report.
 
 ## Limits
 
-- **The card's temperature is the bottom of the tank.** On the reported unit it falls to about 14 °C
+- **The card's temperature is the bottom of the tank.** On the 200 L unit it falls to about 14 °C
   after one shower while the top of the tank is still at about 50 °C, so add `top_temperature:` to
   see how much hot water is left (issue #308).
-- **A heater whose clock was reset heats at the wrong hours.** The reported unit had fallen back to
+- **A heater whose clock was reset heats at the wrong hours.** The same unit had fallen back to
   a date in 2017, which moved its heating slots by about six hours. The hub does not read or set
   this heater's clock; set it on the panel (issue #308).
 - **Without `io_model: calypso_split`** the heat pump sensor stays off while the heat pump runs, and the
   card offers a target on the Calypso Connecté's scale that shows no value; a target set there in a manual mode is sent
   on that scale, which this heater does not read the same way.
-- **The heater has reported `CAE6` as its main parameter once**, in automatic mode after an
-  anti-legionella cycle. The hub shows no target for it and logs one debug line; what the value means
-  is not known.
+- **The main parameter `CAE6` is no target.** One heater reported it within minutes after
+  anti-legionella was switched on in automatic mode, and until the next mode change. It did not heat toward
+  it: the heating cycle that followed stopped at 55.3 °C at the bottom of the tank. The hub shows no target, which is right in
+  automatic mode, and logs a debug line.
 - **The heating register is the only sign that the heat pump runs.** `heating:` is on while the heat
   pump runs alone and during a boost, when the element runs too.
 
@@ -102,15 +100,17 @@ shows no target and logs a line at debug level; another tank size is a new repor
 
 If you own this heater, these answers help:
 
-- Whether the top temperature, the air temperature and the hours match the installer menu on your unit.
-- What `CAE6`, the main parameter the heater reported in automatic mode, stands for.
 - The targets the display offers on a tank size other than 200 L.
-- Whether away works from Home Assistant.
+- What `heating:` shows during an anti-legionella cycle, when the element heats alone;
+  `electric_backup_running:` is on then.
 
 ## Evidence
 
-One Atlantic Calypso Split V2 200 L, read beside its installer menu and display, on an SX1262 board
-([issue #308](https://github.com/laberning/home_io_control/issues/308)). The register replies are in the
+One Atlantic Calypso Split V2 200 L, read and commanded beside its installer menu and display, on an SX1262
+board ([issue #308](https://github.com/laberning/home_io_control/issues/308)): the modes, away, boost, the
+targets 50, 52 and 55 °C, and 51 and 54 °C, which became 52 and 55 °C. A second unit on a LilyGO T3-S3 confirmed
+the readings, the three mode names and the three targets of the display
+([issue #313](https://github.com/laberning/home_io_control/issues/313)). The register replies are in the
 corpus as `atlantic_calypso_exchange_split_v2_register_read`, and two status replies, at rest and while the
 heat pump runs, as `atlantic_calypso_probe_split_v2_status_fp_high`. The target's three main parameters,
 `ADEA`, `B982` and `C800`, and the heater's adjustment of a written value to the nearest step (result code 10)

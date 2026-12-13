@@ -110,9 +110,10 @@ inline constexpr ValueScaleKnot DHW_MANUAL_SHOWER_KNOTS[] = {{50, 2}, {60, 3}, {
 static_assert(value_scale_rises(DHW_MANUAL_SHOWER_KNOTS));
 /// @brief An Atlantic Calypso Split V2's target steps (the row with DeviceFeature::HOT_WATER_TARGET_STATUS_STEPS): 3, 4
 /// and 5 showers on its display are 50, 52 and 55 C, and the main parameter of its status reply is `ADEA`, `B982` or
-/// `C800` for them (issue #308, one 200 L unit). The steps per degree differ (1484 and 1237), so no linear scale fits;
-/// the heater pulls a written value to the nearest of the three. Each knot pairs the target with that main parameter.
-/// \todo Experimental: read on one 200 L unit; another tank size may have other steps.
+/// `C800` for them (issue #308, one 200 L unit; a second unit's display names the same steps, issue #313). The steps
+/// per degree differ (1484 and 1237), so no linear scale fits; the heater pulls a written value to the nearest of the
+/// three. Each knot pairs the target with that main parameter.
+/// \todo Another tank size may have other steps.
 inline constexpr ValueScaleKnot DHW_CALYPSO_SPLIT_TARGET_KNOTS[] = {{50, 0xADEA}, {52, 0xB982}, {55, 0xC800}};
 static_assert(value_scale_rises(DHW_CALYPSO_SPLIT_TARGET_KNOTS));
 /// @brief Lowest target of an Atlantic Calypso Split V2: its first step.

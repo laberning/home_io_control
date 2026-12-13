@@ -100,7 +100,7 @@ home_io_control:
 | `on_duration`, `off_duration` | no | How long the light takes to fade from off to full and from full to off, for example `4.7s`. Set both or neither, each above zero, and only with `dimmable: true`. With them the light shows an estimated level while it fades, and a slider value reaches the device. |
 | `set_position` | no | How a slider value reaches the device: `timed` (default) or `frame`. Only with `open_duration` and `close_duration` on a cover, or with `on_duration` and `off_duration` on a light. See [A slider value on the cover](#a-slider-value-on-the-cover) and [A light for the identity](#a-light-for-the-identity). |
 | `open_duration`, `close_duration` | no | How long the cover takes for a full run from closed to open and from open to closed, for example `30s`. Set both or neither, each above zero, and only with `cover`. With them the cover shows an estimated position and shows opening or closing while it moves ([ADR 0127](../adr/0127-a-one-way-cover-shows-a-position-from-its-travel-time.md)). See [A position from the travel time](#a-position-from-the-travel-time). Time a full run once with a stopwatch and type it in. |
-| `tilt_with_position` | no | Experimental, default `false`. The cover sends the last absolute tilt it knows along with a position strictly between the ends, in one frame. Needs `set_position: frame` and the device kind `exterior_venetian_blind`; the build fails otherwise. See [Position and tilt in one command](#position-and-tilt-in-one-command). |
+| `tilt_with_position` | no | Default `false`. The cover sends the last absolute tilt it knows along with a position strictly between the ends, in one frame. Needs `set_position: frame` and the device kind `exterior_venetian_blind`; the build fails otherwise. See [Position and tilt in one command](#position-and-tilt-in-one-command). |
 
 ## What the build checks
 
@@ -673,12 +673,12 @@ the light shows off; nothing is stored.
 
 ## Tilting the slats
 
-⚠️ *Experimental.* The tilt command copies the frames of two captured remotes and has not been confirmed on a blind.
-Whether `100` opens the slats and which way a wheel step turns them are unconfirmed: both follow the two-way tilt scale
-and the labels of the captured wheel turns. Report what your blind does in an issue.
+Confirmed by one owner on three exterior venetian blinds that a Somfy remote drives
+([pull request #306](https://github.com/laberning/home_io_control/pull/306)): `100` opens the slats, and a wheel
+step that lets more light in reads as a positive tilt. If your blind does something else, please report it in an issue.
 
 An identity of kind [`exterior_venetian_blind`](../device-types.md#named-device-types) can turn the slats to an angle;
-it is the only kind that takes the command, and the only one tested. Tilt `0` is closed and `100` is open, the scale
+it is the only kind that takes the command. Tilt `0` is closed and `100` is open, the scale
 Home Assistant uses. The command is a frame with the main parameter "current position", so it moves no blind position,
 and the angle in the frame's third functional parameter, the shape of a captured Situo wheel turn. A blind that is
 running stops to turn its slats. Two ways reach it:
@@ -709,10 +709,10 @@ or one the hub missed, leaves the shown tilt off.
 
 ### Position and tilt in one command
 
-⚠️ *Experimental.* The combined frame is the position frame with the tilt in its third functional parameter. One
-bench report (pull request #306) says a blind sets its slats after it has travelled; no capture of this hub's own frame
-confirms that yet, and the direction of the tilt scale is not confirmed either. Report what your blind does in an
-issue.
+The combined frame is the position frame with the tilt in its third functional parameter. On three exterior
+venetian blinds it always travels first and sets the slats afterwards, at the closed end too
+([pull request #306](https://github.com/laberning/home_io_control/pull/306)). Position `0` with tilt `0` raises the blind
+and leaves the slats alone, because a raised blind has none to turn.
 
 A blind turns its slats while it travels, so two single commands do not reach a position and an angle. A tilt sent after
 a position stops the travel where it is; a tilt sent before is lost. One frame with both avoids that: the blind travels

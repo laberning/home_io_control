@@ -204,7 +204,7 @@ A remote that tilts the slats of a venetian blind sends the tilt in the frame's 
 
 The text assumes a blind whose third parameter is the slat orientation, as for exterior venetian blinds; the same parameter means the travel speed on an interior venetian blind. A linked cover of an exterior venetian blind adjusts the tilt it shows by the step once it knows a tilt, as [Tilting the slats](oneway-transmit.md#tilting-the-slats) describes; before that, and on any other kind, a step leaves the shown state as it is (a closed cover stays closed, and a cover with travel times stops its estimate where it is, because the blind stops to turn the slats). A linked two-way device is read after the frame as after any other. Captures: `tests/corpus/captures/oneway/somfy_situo_5_variation_oneway_venetian_blind_wheel_sx1262.yaml` and, from another remote with a step of 8 points, `tests/corpus/captures/statuspoll/tilt_cover_statuspoll_linked_remote_triggers.yaml`.
 
-The direction of a step is not yet confirmed on a blind: it follows the two-way tilt scale and the labels of the captured wheel turns. If a turn that opens your slats reads `TILT -7%`, report it in an issue with the log line.
+One click toward more light reads `TILT +7%` on a Somfy Situo 5 Variation io with exterior venetian blinds ([pull request #306](https://github.com/laberning/home_io_control/pull/306)). If a turn that opens your slats reads `TILT -7%`, report it in an issue with the log line.
 
 ### Auto/manual switches
 

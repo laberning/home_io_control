@@ -243,13 +243,13 @@ enum class DeviceFeature : uint8_t {
   /// operating hours of its heat pump and electric element in registers 0x18, 0x1A and 0x03 (the Atlantic Calypso
   /// Split V2, issue #308). Gates the `top_temperature:`, `air_temperature:`, `heat_pump_hours:` and
   /// `electric_backup_hours:` keys.
-  /// \todo Experimental: read on one Atlantic Calypso Split V2 and checked against its installer menu (issue #308);
-  ///       confirm on a second unit.
+  /// Two Atlantic Calypso Split V2 units read the values of their installer menus (issues #308 and #313).
   HOT_WATER_SPLIT_REGISTERS,
   /// A water heater whose target is the main parameter of its status reply, one of a few fixed values that fit no
   /// scale: 50, 52 and 55 degrees, read and written as the value of the step (the Atlantic Calypso Split V2, issue
   /// #308). A target between two steps is rounded to the nearest. A member of the group HOT_WATER_TARGET.
-  /// \todo Experimental: read and written on one 200 L unit (issue #308); another tank size may have other steps.
+  /// Read and written on one 200 L unit (issue #308); the display of a second unit names the same steps (issue #313).
+  /// \todo Another tank size may have other steps.
   HOT_WATER_TARGET_STATUS_STEPS,
   /// A window with an integrated rain sensor that the hub may ask to allow an opening in rain, as its remote does
   /// after the user confirmed a warning: an EXECUTE with functional parameter 9 set to 900, then a move to 50 %
@@ -263,9 +263,8 @@ enum class DeviceFeature : uint8_t {
   /// venetian blind but the travel speed of an interior one (VELUX KLF 200 API v3.18, Appendix 2, Table 276), so a
   /// kind gets the capability only once its parameter is known to be the slats. Read through
   /// oneway_identity_tilts() only.
-  /// \todo Experimental: no hardware has confirmed the polarity of the absolute tilt (that 100 opens the slats) nor
-  ///       the direction of a wheel step on this blind; the frame shape is that of a Situo Variation remote's wheel
-  ///       steps (pull request #306).
+  /// The frame shape is that of a Situo Variation remote's wheel steps. One owner confirmed on three exterior
+  /// venetian blinds that 100 opens the slats and that a wheel step toward more light is positive (pull request #306).
   ONEWAY_TILT,
   /// A water heater whose wall clock is register 0x000F, in the eight bytes of a heater clock
   /// (encode_clock_register_write()), which a vendor bridge writes when it starts and which reads back empty: it can

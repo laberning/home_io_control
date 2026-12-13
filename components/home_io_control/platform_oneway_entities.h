@@ -300,8 +300,6 @@ class OneWaySlider {
 /// other modes the position is sent and the tilt dropped. With `tilt_with_position:` a position strictly between the
 /// ends carries the known tilt too (decisions::oneway_tilt_for_position()); a position at an end, open and close stay
 /// plain. Without the option a run turns the slats and the tilt shown goes stale until the next tilt is sent or heard.
-/// \todo Experimental: no hardware has confirmed that the combined frame travels first and then sets the slats.
-/// \todo Experimental: no hardware has confirmed the polarity of the absolute tilt or the direction of a step.
 ///
 /// The state is an assumption. It is wrong after a press the hub did not hear and after a command the device
 /// ignored (out of range, a desynced counter, a rain or wind sensor's lock), and the hub cannot tell. The state is
