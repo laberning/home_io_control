@@ -9,7 +9,7 @@ which case [key extraction](key-extraction.md) borrows its key rather than repla
 
 ## Will it work with my device?
 
-Probably, if it is an actuator from an IO-Homecontrol alliance member. The protocol is
+Probably, if it is a device from an IO-Homecontrol alliance member. The protocol is
 shared, so an unlisted device has a good chance of working with `io_device_type` set to
 the closest match. [Supported devices](supported-devices.md) lists everything anyone has reported.
 
@@ -27,16 +27,16 @@ Yes. ESPHome's own `mqtt:` block publishes every entity of the hub to your broke
 from it, so a system such as FHEM, openHAB or ioBroker can use the hub, and `api:` is optional. The
 [hub actions](configuration/actions.md) and the remote-press events are available through ESPHome
 automations, and [Using the hub over MQTT](mqtt.md) has an example that connects them to MQTT topics.
-The test builds compile MQTT configurations with and without `api:`, and one reporter drives a VELUX
-roof window from FHEM over MQTT ([issue #272](https://github.com/laberning/home_io_control/issues/272));
-openHAB and ioBroker are not tried yet. The water heater entity is the one entity that is not on the
-broker: [Adding MQTT](mqtt.md#adding-mqtt) says what that means.
+One reporter drives a VELUX roof window from FHEM this way; [What is tested](mqtt.md#what-is-tested)
+has the details. The water heater entity is the one entity that is not on the broker:
+[Adding MQTT](mqtt.md#adding-mqtt) says what that means.
 
 ## Do I download or clone the repository?
 
 No. ESPHome downloads the component from GitHub itself when you build, because your config contains
 `- source: github://laberning/home_io_control`. You write one device YAML and one
-`secrets.yaml`; [Setting up ESPHome](setup.md) says where they are and gives a starter config for
+`secrets.yaml`; [Setting up ESPHome](setup.md) says where they are, and
+[Getting started](getting-started.md#start-from-a-starter-config) gives a starter config for
 each board. The repository's own `config/` folder holds the developer's working files, which need
 files next to them that you do not have.
 
@@ -68,9 +68,19 @@ downloaded copy. A fix to the component arrives with a rebuild;
 
 ## Which board should I buy?
 
-For devices on 868 MHz, which is everything sold in Europe: a Heltec WiFi LoRa 32 (V3). It is cheap, easy to find, has an OLED for status, and is the board
-these configs are exercised on most. [Hardware for 868 MHz](hardware.md) covers the alternatives. For VELUX products sold outside
-Europe, see [Hardware for 2.4 GHz](hardware-2-4-ghz.md) instead.
+For devices on 868 MHz, which is everything sold in Europe: a Heltec WiFi LoRa 32 V3 or a LilyGO
+T3-S3 V1.3 with the LR1121 radio. [Recommended boards](hardware.md#recommended-boards) compares
+the two and names the alternatives.
+Boards with a CC1101 or an SX1268 radio do not work. For VELUX products sold outside Europe, see
+[Hardware for 2.4 GHz](hardware-2-4-ghz.md).
+
+## Can I move the hub to another board?
+
+Yes. Flash the new board with the same `node_id` and `system_key`, and the devices need no new
+pairing: a device trusts the key, not the board (issue #270). Do not run both boards at the same
+time with the same `node_id`. One-way identities are the exception: their counters live on the old
+board, so read
+[What is stored on the device](configuration/oneway-transmit.md#what-is-stored-on-the-device) first.
 
 ## Discover & Pair finds nothing. What now?
 
@@ -85,17 +95,17 @@ No, and you generally should not. If you own the hub that currently controls the
 [key extraction](key-extraction.md) recovers its key with every device left paired exactly as it
 is.
 
-## Why does my cover show no position when it boots?
+## What does my cover show before its first report?
 
-Because nothing has told it one yet. The protocol has no command that reads a position from cold,
-so the entity has no percentage until the device reports one — after the first move, or the first
-status poll. See [Position is unknown or state is stale](troubleshooting.md#position-is-unknown-or-state-is-stale).
+Fully open. Until its first status reply the hub knows no position, and the cover counts as fully
+open; the real position follows with the first answered status read or the first move. See
+[Position and state](configuration/cover.md#position-and-state).
 
 ## Can it control a device that only works with a remote?
 
-Yes, one-way. The hub can transmit 1W commands, but it has to be enrolled into the device first,
-and 1W has no reply frames so nothing is confirmed. See
-[Sending 1W commands](configuration/oneway-transmit.md).
+Yes, one-way (1W). The hub sends the commands a remote sends, after you enroll it into the device,
+and nothing is confirmed because a 1W device never replies. See
+[Enrolling the hub as a 1W remote](oneway-enrollment.md).
 
 ## My wall remote moves the device but the entity does not follow.
 
@@ -105,9 +115,11 @@ device for its new position. See [Linked remotes](configuration/remotes.md#linke
 ## Is my system key safe in the frame logs?
 
 Yes. Key-transfer payloads are always masked in frame logs (`[N bytes masked]`), and turning frame
-logging on does not change that. The one place the key appears in clear text is the ready-to-paste
-YAML block a successful key extraction prints. Leave that block out when you attach logs to an
-issue — see [Contributing](contributing.md#reporting-unsupported-devices).
+logging on does not change that. A key appears in clear text only in the blocks the log marks for it: the one a successful key
+extraction prints, the block for a device that hands over a key of its own, and the block a
+recovered 1W controller key prints. Leave those blocks
+out when you attach logs to an issue: see
+[Reporting unsupported devices](contributing.md#reporting-unsupported-devices).
 
 ## How do I report a device that does not work?
 

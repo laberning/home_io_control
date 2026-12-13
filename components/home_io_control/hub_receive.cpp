@@ -225,7 +225,7 @@ void IOHomeControlComponent::process_received_packet_(const RadioRxPacket &packe
         return;
       }
       // Device-originated updates may arrive while the sender and receiver are not aligned on the
-      // same hop channel anymore. Broadcasting the ACK across all three IO-homecontrol channels
+      // same hop channel anymore. Broadcasting the ACK across all three IO-Homecontrol channels
       // matched the behavior of real controllers and made updates reliable in practice. The channel
       // the exchange ran on goes first: the device is listening there, and in #163 a motor whose
       // exchange ran on CH3 got its acknowledgement last and re-sent its challenge answer once.

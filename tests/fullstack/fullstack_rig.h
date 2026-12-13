@@ -8,7 +8,7 @@
 /// Nothing in the chain is scripted: the engine and the driver are production code, the co-processor
 /// is a Bridle simulator (any program that speaks the simulator control channel of Bridle spec §11.1 and
 /// has an 802.15.4 radio) on a simulated radio and air, and the only model is the blind (io_blind_emulator.h).
-/// Time is the manual clock, which the simulator follows in lockstep (sim_bridge.h), so every run is the
+/// Time is the manual clock, which the simulator follows in lockstep (sim_coprocessor.h), so every run is the
 /// same and a timing assertion is about the exchange, not the machine.
 
 #include <algorithm>
@@ -24,7 +24,7 @@
 #include "io_blind_emulator.h"
 #include "proto_commands.h"
 #include "radio_io2g4_phy.h"
-#include "sim_bridge.h"
+#include "sim_coprocessor.h"
 #include "test_helpers.h"
 #include "testable_radio_bridle.h"
 
@@ -42,12 +42,13 @@ class Rig {
   using HeardLog = std::vector<HeardFrame>;
 
   explicit Rig(const IoBlindEmulator::Config &blind_config = default_blind_config())
-      : bridge_(sim_path()),
+      : coprocessor_(sim_path()),
         blind_(blind_config),
-        radio_(&bridge_.stream(), esphome::home_io_control::bridle::io2g4_phy(), &bridge_.reset_line(), std::nullopt),
+        radio_(&coprocessor_.stream(), esphome::home_io_control::bridle::io2g4_phy(), &coprocessor_.reset_line(),
+               std::nullopt),
         engine_(&driver_, test::OWN_ID, test::TEST_SYSTEM_KEY, &tuning_) {
-    bridge_.set_air_handler(
-        [this](const std::vector<SimBridge::AirTx> &log, size_t first_new) { on_air_(log, first_new); });
+    coprocessor_.set_air_handler(
+        [this](const std::vector<SimCoprocessor::AirTx> &log, size_t first_new) { on_air_(log, first_new); });
     // The channel draw is fixed so a run is the same every time: 0 picks the first channel the request may use.
     engine_.set_random_source([]() -> uint32_t { return 0; });
     initialised_ = radio_.init();
@@ -57,7 +58,7 @@ class Rig {
   esphome::home_io_control::ExchangeEngine &engine() { return engine_; }
   esphome::home_io_control::TuningConfig &tuning() { return tuning_; }
   IoBlindEmulator &blind() { return blind_; }
-  SimBridge &bridge() { return bridge_; }
+  SimCoprocessor &coprocessor() { return coprocessor_; }
   TestableRadioBridle &radio() { return radio_; }
   /// The hub's frames the blind was told about, in order.
   [[nodiscard]] const HeardLog &heard() const { return heard_; }
@@ -65,16 +66,16 @@ class Rig {
   [[nodiscard]] const std::vector<EmulatorEvent> &events() const { return blind_.events(); }
 
   /// Simulator time as the blind sees it, for an assertion about a frame's position in an exchange.
-  [[nodiscard]] uint64_t sim_now_us() const { return bridge_.sim_now_us(); }
+  [[nodiscard]] uint64_t sim_now_us() const { return coprocessor_.sim_now_us(); }
 
   /// Called with every frame of the hub the blind hears of, before the blind answers it.
   void set_on_hub_frame(std::function<void(const HeardFrame &)> hook) { on_hub_frame_ = std::move(hook); }
 
  private:
-  void on_air_(const std::vector<SimBridge::AirTx> &log, size_t first_new) {
+  void on_air_(const std::vector<SimCoprocessor::AirTx> &log, size_t first_new) {
     namespace bridle = esphome::home_io_control::bridle;
     for (size_t i = first_new; i < log.size(); i++) {
-      const SimBridge::AirTx &tx = log[i];
+      const SimCoprocessor::AirTx &tx = log[i];
       if (tx.psdu.size() == sizeof(bridle::IO2G4_STROBE_TEMPLATE) + bridle::IO2G4_FCS_SIZE) {
         if (wake_frames_++ == 0)  // a wake-train frame: `00 <counter>` and its FCS
           first_wake_start_us_ = tx.start_us;
@@ -97,12 +98,12 @@ class Rig {
         std::vector<uint8_t> psdu(bridle::IO2G4_PSDU_HEADER,
                                   bridle::IO2G4_PSDU_HEADER + bridle::IO2G4_PSDU_HEADER_SIZE);
         psdu.insert(psdu.end(), reply.io.begin(), reply.io.end());
-        bridge_.inject_air(reply.freq_hz, reply.start_us, psdu);
+        coprocessor_.inject_air(reply.freq_hz, reply.start_us, psdu);
       }
     }
   }
 
-  SimBridge bridge_;
+  SimCoprocessor coprocessor_;
   IoBlindEmulator blind_;
   TestableRadioBridle radio_;
   esphome::home_io_control::RadioDriver *driver_{&radio_};

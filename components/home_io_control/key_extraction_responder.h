@@ -206,7 +206,7 @@ class KeyExtractionResponder {
   /// Handle an inbound CMD_KEY_TRANSFER (0x32) addressed to our throwaway node ID while armed.
   void handle_key_transfer_(const IoFrame &frame);
   /// Handle an inbound CMD_NODE_VERIFY_REQ (0x36) addressed to our throwaway node ID while armed.
-  /// Some hubs (Velux KLR200) send this after completing the key exchange, to verify the backbone
+  /// Some hubs (VELUX KLR 200) send this after completing the key exchange, to verify the backbone
   /// address they were given — see pairing_responder::on_node_verify_req().
   void handle_node_verify_req_(const IoFrame &frame);
   /// Handle an inbound CMD_CHALLENGE_REQ (0x3C) addressed to our throwaway node ID while armed and

@@ -1,7 +1,7 @@
 # Thermor Interface Cozytouch for pilot-wire heaters
 <!-- doxygen-label: dev_thermor_pilot_wire_interface -->
 
-A small mains-powered io-homecontrol module (Thermor reference 450 251) that sits in front of an
+A small mains-powered IO-Homecontrol module (Thermor reference 450 251) that sits in front of an
 electric heater with a pilot wire and passes the Cozytouch's orders on to it. The hub sets the
 heater's level through it: comfort, the two reduced comfort levels, eco, frost protection and off.
 One interface is reported on a LilyGO T3 V1.6.1 (SX1276) in
@@ -34,12 +34,6 @@ What the display of the reported heater showed for each pilot-wire order:
 | Frost protection | `H.Gel 7.0°`, "Ordre prioritaire" |
 | Off | "Délestage / Arrêt prioritaire", the load-shedding display |
 
-## Modes in Home Assistant
-
-The card offers `off` and `heat`, with one preset for each pilot-wire order and no boost.
-[Level heaters and pilot-wire interfaces](../heating.md#level-heaters-and-pilot-wire-interfaces) has
-the table of which choice sends which order.
-
 ## Getting the interface's key
 
 The interface's own pairing does not work with the hub, so the hub controls it with the key it
@@ -47,7 +41,7 @@ already holds: the key of the Cozytouch installation it belongs to. A radiator p
 Cozytouch, such as a Thermor EMOTION 3 H, hands over that key.
 
 1. Pair one radiator of the same Cozytouch installation with **Discover & Pair**, as described in
-   [Pairing a radiator](atlantic-agilia-io.md#pairing-a-radiator). The hub's log prints the key.
+   [Pairing an Atlantic, Thermor or Sauter heater](../pairing-heaters.md). The hub's log prints the key.
    Pairing only reads the radiator's key, so the radiator and the interface keep working with the
    Cozytouch.
 2. Put the key into `secrets.yaml` and use it as the `system_key:` of the interface's entry.
@@ -60,7 +54,7 @@ Cozytouch, such as a Thermor EMOTION 3 H, hands over that key.
 Leave the interface's own pairing mode alone. The 4-second press that starts it also gives the
 interface a new address, and the reporter had to pair it with the Cozytouch again afterwards.
 
-## Working YAML
+## Configuration
 
 ```yaml
 climate:
@@ -78,7 +72,13 @@ climate:
 Keep `low_power: true`, although the interface is mains-powered: every confirmed command was sent
 with it, and in an earlier run without it the interface answered only on the fifth try.
 
-## Known quirks
+## What you get in Home Assistant
+
+The card offers `off` and `heat`, with one preset for each pilot-wire order and no boost.
+[Level heaters and pilot-wire interfaces](../heating.md#level-heaters-and-pilot-wire-interfaces) has
+the table of which choice sends which order.
+
+## Limits
 
 - **The card shows what Home Assistant last sent.** The interface reports no level, so a change made
   at the heater or in the Cozytouch app does not show; see
@@ -90,7 +90,7 @@ with it, and in an earlier run without it the interface answered only on the fif
   On the SX1276, whose chip decodes the frames itself, issue #228 saw no closing reply: each
   command was accepted without one, the Unconfirmed Exchanges counter rose, and after a restart
   the hub sent the first command twice. Whether that chip also loses frames with pauses is not
-  verified.
+  tested.
 - **The hub never reads the interface's status.** The status carries no level, and the interface
   answered about one read in a hundred, each after a long wake-up (issue #228). So the hub sends it
   commands only, and `status_poll_interval` has no effect on this entry. It does not ask for the stored
@@ -142,6 +142,6 @@ and `low_power: true`:
 
 - [Heaters and water heaters in Home Assistant](../heating.md)
 - [Heating and climate](../configuration/climate.md)
-- [Thermor EMOTION 3 H](thermor-emotion-3h.md) — a radiator that hands over the installation key
+- [Thermor EMOTION 3 H](thermor-emotion-3h.md) — a radiator that hands over the system key
 - [The other heaters](../supported-devices.md#heating-and-hot-water)
 - [Supported devices](../supported-devices.md)

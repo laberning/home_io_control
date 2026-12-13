@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-language sync check for this component's hand-built paste-ready YAML emitters, and for
+"""Cross-language sync check for this component's hand-built ready-to-paste YAML emitters, and for
 the two named-option tables' documented copies.
 
 Three C++ functions build a YAML snippet as a plain string, for a user to copy into their own

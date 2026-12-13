@@ -8,23 +8,40 @@ your testing results are valuable even when the outcome is "does not work yet".
 
 ## Hardware and device testing
 
-- Test unvalidated boards, radios, or device families and report whether pairing, commands, and
+- Test untested boards, radios, or device families and report whether pairing, commands, and
   status feedback worked.
 - Confirm pin mappings for boards that are still marked as untested, or suggest corrected mappings
   when vendor documentation is incomplete or wrong.
 - Report negative results too. A failed setup is still useful when it includes the board model,
   radio chip, wiring or pinout, YAML config, and logs.
 - Changed a radio driver or a board package? [Hardware verification](hardware-verification.md) lists the
-  checks to run on a real board for each chip and the bridge, and what to put in the pull request.
-- If a device only partly works, include what does work and what does not. For example: pairing
-  succeeds but status never updates, or open and close work but stop does not.
+  checks to run on a real board for each chip and the co-processor, and what to put in the pull request.
 
 ## Reporting unsupported devices
 
-If pairing discovers a device type that is not yet supported, or the generated YAML snippet is
-incomplete, please open a GitHub issue and include enough data to reproduce the problem.
+A report is welcome whether the device worked or not. A clean failure is as useful as a success,
+and so is a device that works and has no row in [Supported devices](supported-devices.md) yet:
+that is how rows are added and move up. Open an issue here:
+[GitHub Issues](https://github.com/laberning/home_io_control/issues).
 
-Use this checklist when collecting logs:
+### What to include
+
+- **The device:** vendor, model, and the catalogue number if you have it. Say whether it was paired
+  with another hub before.
+- **What you tried:** Discover & Pair, key extraction, or one-way (1W) enrollment.
+- **What happened:** paired and moves, paired but nothing moves, never found, and so on. If the
+  device only partly works, say what works and what does not.
+- **Your board and radio:** the board model, the radio chip and the full pin mapping, for example
+  Heltec WiFi LoRa 32 V3 with `radio_type: sx1262`.
+- **The Last Pairing Result sensor**, if pairing got that far. It carries the device type, the
+  node ID and a machine-readable outcome: see
+  [Diagnosing a failed pairing attempt](pairing.md#diagnosing-a-failed-pairing-attempt).
+- **The raw values the log printed**, especially `io_device_id`, `io_device_type` and `io_subtype`,
+  also when they are numbers such as `0x11`.
+- **Your YAML** for `spi:`, `home_io_control:` and the affected entity, without the system key.
+- **A log** of the attempt, captured as described next.
+
+### Capturing a log
 
 1. Enable debug and frame logging in your ESPHome config:
 
@@ -41,30 +58,35 @@ logger:
    [Tips and tricks](tips-and-tricks.md#quieting-frame-warnings-in-the-log)) in a log you attach to a
    report: its lines show why the hub ignored a frame.
 
-2. Trigger the action that shows the problem.
-   For new devices, put the device into pairing mode, press the Discover & Pair button, and capture
-   the log from the button press until the pairing flow finishes.
+2. Trigger the action that shows the problem. For a new device, put it into pairing mode, press
+   Discover & Pair, and capture the log from the button press until the pairing flow finishes.
+3. Attach the log as a file. Node IDs are not secret; a system key is.
 
-   A normal `-DIOHOME_FRAME_LOG` build never exposes your real system key: key-transfer (0x32)
-   payloads are always masked in frame logs (`[N bytes masked]`), and turning frame logging on
-   cannot disable that. It is still good practice not to paste pairing logs (commands
-   `0x31`/`0x32`/`0x33`) into a public issue unless they are what you are debugging.
+A normal `-DIOHOME_FRAME_LOG` build never exposes your real system key: key-transfer (0x32)
+payloads are always masked in frame logs (`[N bytes masked]`), and turning frame logging on
+cannot disable that. It is still good practice not to paste pairing logs (commands
+`0x31`/`0x32`/`0x33`) into a public issue unless they are what you are debugging.
 
-   If you would like your log to become a permanent regression fixture rather than a one-off
-   report, see the
-   [corpus README](https://github.com/laberning/home_io_control/blob/main/tests/corpus/README.md):
-   command and status logs can be contributed directly, and pairing logs go through
-   `ingest.py --rekey` first. Capturing the raw, unmasked `0x32` bytes for a re-keyed contribution
-   needs the opt-in `IOHOME_UNSAFE_LOG_KEY_MATERIAL` build flag; never use it for a bug-report log.
-3. Include the board model, radio chip, and full pin mapping you used.
-4. Include the device model or product name if you know it, and mention whether it was previously
-   paired with another hub.
-5. Include any raw values reported by the logs, especially `io_device_id`, `io_device_type`, and
-   `io_subtype`, even if they appear as numeric values such as `0x11`.
-6. Include the relevant YAML snippet you used for `spi:`, `home_io_control:`, and the affected
-   entity if one already exists.
+If you would like your log to become a permanent regression fixture rather than a one-off
+report, see the
+[corpus README](https://github.com/laberning/home_io_control/blob/main/tests/corpus/README.md):
+command and status logs can be contributed directly, and pairing logs go through
+`ingest.py --rekey` first. Capturing the raw, unmasked `0x32` bytes for a re-keyed contribution
+needs the opt-in `IOHOME_UNSAFE_LOG_KEY_MATERIAL` build flag; never use it for a bug-report log.
 
-Open issues here: [GitHub Issues](https://github.com/laberning/home_io_control/issues).
+### Finding a device's address
+
+A device you cannot pair or scan still shows its node ID on the air.
+
+1. Set the log level to `DEBUG`.
+2. Operate the device from the hub or remote that drives it today, and watch the hub's log.
+3. Read the addresses from the `src=` and `dst=` of the logged frames. The device is the address
+   that is neither your hub's `node_id` nor the controller you operated it from. A command from a
+   vendor hub carries the device as `dst=`; the device's answer carries it as `src=`.
+
+With `-DIOHOME_FRAME_LOG` each frame is also logged as raw bytes. Pairs three to five are the
+destination and pairs six to eight are the sender: in `4B 20 30 E1 F2 C0 FF EE 03` the device is
+`30E1F2` and the controller talking to it is `C0FFEE`.
 
 ## Writing documentation
 
@@ -109,7 +131,7 @@ The first line of `README.md` is a heading that holds the logo as a `<picture>`,
 the variant that fits the reader's light or dark theme. The site build replaces that line with a
 text heading made from the picture's `alt` text.
 
-Two things that catch people out:
+What catches people out:
 
 - **Link pages, not repeated headings.** Doxygen numbers duplicate heading anchors site-wide, so a
   link to `other.md#see-also` resolves on GitHub and lands nowhere on the site. Deep links to
@@ -121,33 +143,87 @@ Two things that catch people out:
 Run `make lint` before opening a pull request; it checks links, anchors, labels and parents, and
 tells you exactly what is missing.
 
+### Page structures
+
+A page of a kind follows the order of its kind, so a reader who knows one page finds their way on
+the next. Leave out a section that has nothing to say.
+
+| Kind of page | Sections, in order |
+|---|---|
+| How-to, such as [Key extraction](key-extraction.md) | When to use this; What you need; the steps, numbered; What you should see; If it does not work; Limits; How it works; See also |
+| Platform reference, such as [Water heaters](configuration/water-heater.md) | What the entity is, with one status line; the smallest entry; `## Configuration variables:`; Supported device types; Entities this creates; how the entity behaves; one section per feature; Full example; See also |
+| Tutorial, [Getting started](getting-started.md) | What you get and how long it takes; Before you start; numbered steps, each with the result to expect; Check it works; Next steps |
+| A section of [Troubleshooting](troubleshooting.md) | What you see, as its heading and as a row of the start table; the likely causes; what to do, in order; links to the pages that explain more |
+| Tuning key, on [Radio tuning](configuration/tuning.md) | One line with the default, the range and when to change it; then what the key does and what has been observed |
+| Device page | See [Adding a device page](#adding-a-device-page) |
+
+A fact has one home. Explain a topic on its home page, and give other pages one sentence and a
+link. Do not state the size of a list the docs maintain ("the five routes"): the number goes stale
+with the next entry.
+
+### Terms
+
+One name for each thing. `make lint` (`scripts/check-docs-terms.py`) fails on the spellings in the
+last column of the protocol, key, key extraction, direction, route, vendor and "Other" rows and on
+other casings of LilyGO; the hub, co-processor, device, remote, status and Heltec rows are kept by
+review.
+
+| Concept | Write | Not |
+|---|---|---|
+| The protocol | IO-Homecontrol | io-homecontrol or IO-homecontrol in prose |
+| The ESP32 device | hub | controller, gateway (product names keep theirs) |
+| The nRF board, its firmware, its protocol | co-processor, Kite, Bridle | the bridge |
+| The key | system key | installation key, network key |
+| Getting the key from a vendor hub | key extraction; "recover" for the 1W key only | key recovery, key retrieval |
+| Direction | "one-way (1W)" and "two-way (2W)" at the first mention on a page, then 1W and 2W | bidirectional |
+| What the hub controls | device; motor when it is one; node only in "node ID" | actuator as a synonym |
+| A handset or wall switch | remote; sender only for sender events | transmitter |
+| How a device gets onto the hub | route, by its name (Discover & Pair, key extraction, 1W enrollment) | Route A, B, C |
+| Status | the words of the legend in [Supported devices](supported-devices.md): confirmed, partial, reported, traffic captured only, experimental, untested, unsupported | validated, verified, proven as synonyms of confirmed |
+| Boards | "Heltec WiFi LoRa 32 V3" once on a page, then "Heltec V3"; LilyGO | Lilygo, LILYGO |
+| Vendors and products | VELUX, TaHoma, "KLR 200" with a space | Velux, Tahoma, KLR200 |
+| Other | Wi-Fi, Home Assistant, reflash, ready-to-paste block | WiFi outside a product name, re-flash, paste-ready |
+
+Spelling is British (behaviour, colour, centre). Words that name something in the Home Assistant or
+ESPHome UI keep the UI's spelling: Favorite Position, `enroll`, `color`.
+
 ### Adding a device page
 
-A device gets a page under `docs/devices/` when it is confirmed on hardware and has facts of its own
-that do not fit its row in [Supported devices](supported-devices.md): a pairing menu, a quirk, a
-working YAML, evidence. A device that is set up exactly like another one stays a row that links to
-that device's page.
+A device gets a page under `docs/devices/` when it has facts of its own that do not fit its row in
+[Supported devices](supported-devices.md): a pairing gesture, a limit, a configuration that works,
+evidence. A device that does not work yet gets a page too when the page saves the next owner an
+evening: it says what was tried. A device that is set up exactly like another one stays a row that
+links to that device's page.
 
-Give a new page these sections, in this order. Leave out a section that has nothing to say, and add
-one of the device's own where it needs it, such as how the device appears on the radio or a check to
-make before pairing:
+Write the page for an owner who wants to use the product. Give it these sections, in this order.
+Leave out a section that has nothing to say, and add one of the device's own where it needs it,
+such as how the device appears on the radio.
 
 | Section | What goes in it |
 |---|---|
-| Opening paragraph | What the device is, what the hub does with it, how many units are confirmed on which board, and the issue |
-| `## What works` | A table of capabilities with ✅, ⚠️ or ❌ and one line each |
-| `## Modes in Home Assistant` | Heaters only: one or two sentences and a link to the device's kind in [Heaters and water heaters in Home Assistant](heating.md). The mode table lives there, once per kind |
-| A pairing section | The menu path on the device and what the hub prints; name it after the device ("Pairing a radiator") so other pages can link to it |
-| `## Working YAML` | One complete entry that works |
-| `## Known quirks` | What surprises an owner, one bullet each, with what to do about it |
-| `## Evidence` | Links to the corpus captures and the issue |
+| Opening paragraph | What the product is, then the verdict: what the hub does with it, whether that is confirmed, reported or not working, and on how many units |
+| `## Check that this is your product` | Only where a look-alike product does not work: how to tell them apart |
+| `## What works` | A table of capabilities with ✅, ⚠️, 📣 or ❌ and one line each |
+| `## What you need` | What the owner needs beyond the hub: a registered remote, a vendor hub, access to a button |
+| A pairing section | Numbered steps on the device and on the hub. Name it after the device ("Pairing a radiator") so other pages can link to it. A key source uses "Getting the key from ..." |
+| `## Configuration` | One complete entry that works, and what its keys are for |
+| `## What you get in Home Assistant` | What the card or entity offers. Heaters: one or two sentences and a link to the device's kind in [Heaters and water heaters in Home Assistant](heating.md); the mode table lives there, once per kind |
+| `## Limits` | What surprises an owner, one bullet each, with what to do about it |
+| `## If it does not work` | Symptoms that are specific to this product, each with its fix |
+| `## Help confirm this product` | Which report is missing, for a product that is reported or experimental |
+| `## Evidence` | The issues, with the board and the number of units, and the corpus captures |
 | `## See also` | The configuration page and related devices |
+
+The opening gives the verdict and the number of units in one sentence; issue numbers and the
+board and units of each report belong in Evidence. The other sections say what to do and what to
+expect. Keep a status label (experimental, untested, reported) on everything that hardware
+has not confirmed.
 
 Register the page as above: a label `dev_<vendor>_<product>`, and a parent bullet in the "Device
 pages" block of [Supported devices](supported-devices.md). Then shorten the device's row there to
-one line: type, a status from the legend, the route, and a note of at most two sentences with the
-issue or corpus id and a link to the page. A device without a page of its own goes on a family page
-(the Somfy garage and gate openers share one) rather than into a long row.
+one line: type, a status from the legend, the route, and a note of at most two sentences with a
+link to the page. A device without a page of its own goes on a family page (the Somfy garage and
+gate openers share one) and not into a long row.
 
 ## Adding a device reading
 
@@ -377,7 +453,7 @@ before implementation.
 ## See also
 
 - [Development setup](development-setup.md) — the toolchain, test targets and flash commands
-- [Hardware verification](hardware-verification.md) — the bench checks per chip and for the bridge
+- [Hardware verification](hardware-verification.md) — the bench checks per chip and for the co-processor
 - [Supported devices](supported-devices.md) — the matrix your device report feeds
 - [Architecture overview](architecture_overview.md) — how the component is put together, and the
   decision records behind it

@@ -191,7 +191,7 @@ std::string known_responder_hints(const ScanResponder &responder, const IoDevice
   return hints;
 }
 
-/// The paste-ready part of an unknown responder's entry, or the "not supported yet" line.
+/// The ready-to-paste part of an unknown responder's entry, or the "not supported yet" line.
 /// @param key The per-device key it answered under, or nullptr for the hub key.
 std::string unknown_responder_block(const ScanResponder &responder, const std::string &device_id, const uint8_t *key,
                                     RollCallKeyDisplay display, bool low_power) {

@@ -436,7 +436,7 @@ class ManagementActions {
   ///
   /// Sweeps two passes, low-power first, then always-alive — six attempts total (three channels
   /// per pass): CH2/CH1/CH3 with `CTRL1 = LOW_POWER | ACK` and the wake-up preamble (the header a real
-  /// VELUX KLR300 uses for its own roll-call, whose low-power shutters answered it), then
+  /// VELUX KLR 300 uses for its own roll-call, whose low-power shutters answered it), then
   /// CH2/CH1/CH3 with `CTRL1 = 0x00` and the tunable `start_preamble_ms`. Low-power first so a sleeper that answers
   /// late is still collected by the later always-alive windows; in the opposite order a late
   /// low-power reply would fall off the end of the scan. The low-power pass listens on all three
@@ -500,7 +500,7 @@ class ManagementActions {
   /// @brief Send one 2W heating/climate function (CMD_WRITE_PRIVATE 0x20) to a registered climate
   /// device.
   ///
-  /// A real user feature, but an unvalidated one — the register protocol has never been exercised
+  /// A real user feature, but an untested one — the register protocol has never been exercised
   /// against real Atlantic/Thermor/Sauter hardware (see docs/configuration/climate.md's experimental
   /// banner). It is NOT diagnostic-gated; the guard is documentation, not `diagnostic_probes:`.
   ///

@@ -1,5 +1,5 @@
 /// @file
-/// @brief The 868 MHz io-homecontrol PHY profile on a `gfsk_raw` radio.
+/// @brief The 868 MHz IO-Homecontrol PHY profile on a `gfsk_raw` radio.
 /// @ingroup hioc_radio
 
 // IOHOME_BRIDLE is only visible after something pulls in esphome/core/defines.h (ESPHome codegen's

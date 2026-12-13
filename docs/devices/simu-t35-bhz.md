@@ -2,14 +2,14 @@
 <!-- doxygen-label: dev_simu_t35_bhz -->
 
 A solar tubular motor for roller shutters, sold by SIMU as the **T3.5 E BHz DC** (Autosun 2 BHz;
-one report writes it "BHe"). It speaks io-homecontrol at 868 MHz, so the hub can pair it as a
+one report writes it "BHe"). It speaks IO-Homecontrol at 868 MHz, so the hub can pair it as a
 two-way device and read its position back. Six of these motors are confirmed on a Heltec V3
 (SX1262).
 
-## Check the motor first
+## Check that this is your product
 
 SIMU also sells a **T3.5 EHz DC**, without the B. That motor uses SIMU-Hz at 433 MHz and is not
-io-homecontrol, so this project cannot control it. Look for "E BHz" on the motor label or its box
+IO-Homecontrol, so this project cannot control it. Look for "E BHz" on the motor label or its box
 before you spend an evening on pairing.
 
 ## What works
@@ -51,7 +51,7 @@ Try route 1 first. The same user paired a motor with route 1 alone, so the first
 route 2 may not be needed, and nobody has compared the two on the same motor yet. If route 1 finds
 nothing after a few attempts, route 2 is the next thing to try.
 
-## Working YAML
+## Configuration
 
 ```yaml
 cover:
@@ -65,7 +65,7 @@ cover:
 `low_power: true` is what the pairing log recommended for these motors. The ID above is an example;
 Discover & Pair prints the real one together with a ready-to-paste snippet.
 
-## Known quirks
+## Limits
 
 - **Check the model before troubleshooting.** A motor that never answers discovery, with a manual
   that mentions "radio standby" or SIMU-Hz, is most likely the 433 MHz EHz model.

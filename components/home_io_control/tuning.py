@@ -225,9 +225,10 @@ KEY_TRANSFER_MODE_OPTIONS = {
 }
 
 
-# The radios a tuning key is about. A profile is a radio type, and for the bridge its band too, because the band's
-# profile decides what the bridge reads: the three SPI radios, the bridge on 868 MHz (a `gfsk_raw` radio that carries
-# the same coding as the SX1262) and the bridge on 2.4 GHz (an 802.15.4 radio with no preamble to set).
+# The radios a tuning key is about. A profile is a radio type, and for the co-processor its band too, because the band's
+# profile decides what the co-processor reads: the three SPI radios, the co-processor on 868 MHz (a `gfsk_raw` radio
+# that carries the same coding as the SX1262) and the co-processor on 2.4 GHz (an 802.15.4 radio with no preamble to
+# set).
 PROFILE_SX1276 = "sx1276"
 PROFILE_SX1262 = "sx1262"
 PROFILE_LR1121 = "lr1121"
@@ -251,18 +252,19 @@ _PROFILE_NAMES = {
 # that is not listed and drops its companion entity ID, and to_code() creates the entities of the keys that apply. A
 # key applies to a profile when the profile's driver reads it, or the hub reads it whatever the driver. The SPI
 # radios keep every key whatever their chip (an LR1121 key on an SX1276 board is accepted); the rows below only take
-# keys away from a bridge, and add the one key that only the 2.4 GHz bridge reads. The evidence for each row is in ADR 0048 and in the drivers:
-#  - A chip's key is read by that chip's driver alone (RadioSX1262, RadioSX1276, RadioLR1121). The 868 MHz bridge
+# keys away from a co-processor, and add the one key that only the 2.4 GHz co-processor reads. The evidence for each row
+# is in ADR 0048 and in the drivers:
+#  - A chip's key is read by that chip's driver alone (RadioSX1262, RadioSX1276, RadioLR1121). The 868 MHz co-processor
 #    reads two SX1262 keys, `sx1262_rx_bandwidth` (Io868GfskPhy::write_params) and `sx1262_discovery_hop_slice_ms`
 #    (Io868GfskPhy::hop_dwell_ms); its co-processor owns the turnaround after a transmission, so the post-TX settles
-#    are not read. The 2.4 GHz bridge reads none (Io2g4Phy::write_params takes no tuning), and its hop dwell is
+#    are not read. The 2.4 GHz co-processor reads none (Io2g4Phy::write_params takes no tuning), and its hop dwell is
 #    `io2g4_hop_dwell_ms` (Io2g4Phy::hop_dwell_ms).
-#  - A preamble duration reaches the 2.4 GHz bridge only as the wake level it labels (tx_wake_for(): a start frame is
-#    LONG from WAKE_PREAMBLE_MIN_MS, else SHORT), and Io2g4Phy::tx_shape() ignores the length. `start_preamble_ms`
+#  - A preamble duration reaches the 2.4 GHz co-processor only as the wake level it labels (tx_wake_for(): a start frame
+#    is LONG from WAKE_PREAMBLE_MIN_MS, else SHORT), and Io2g4Phy::tx_shape() ignores the length. `start_preamble_ms`
 #    and `cold_broadcast_reply_preamble_ms` stop below 70 ms (always SHORT), `low_power_wake_ms` starts at 300 ms
-#    (always LONG), and a response frame opens no session (no wake). `pairing_discovery_preamble_ms` reaches
-#    300 ms, so it can pick the long train and stays; its deprecated byte key stops at 1024 bytes, about 213 ms on
-#    this radio (always SHORT), and goes.
+#    (always LONG), and a response frame opens no session (no wake). `pairing_discovery_preamble_ms` reaches 300 ms, so
+#    it can pick the long train and stays; its deprecated byte key stops at 1024 bytes, about 213 ms on this radio
+#    (always SHORT), and goes.
 _APPLIES_TO = {
     CONF_SX1262_RX_BANDWIDTH: (*_SPI_PROFILES, PROFILE_BRIDLE_868),
     CONF_SX1262_DISCOVERY_HOP_SLICE_MS: (*_SPI_PROFILES, PROFILE_BRIDLE_868),
@@ -290,7 +292,7 @@ _APPLIES_TO = {
 
 
 def radio_profile(config):
-    """The profile of a hub config: its `radio_type`, and for a bridge `radio_type` and `bridle_band`."""
+    """The profile of a hub config: its `radio_type`, and for a co-processor `radio_type` and `bridle_band`."""
     radio_type = config[CONF_RADIO_TYPE]
     if radio_type != "bridle":
         return radio_type
@@ -427,7 +429,7 @@ _NUMBER_PARAMS = {
     CONF_PAIRING_DISCOVERY_WAIT_MS: (500, 5000, 50, "ms"),
     CONF_PAIRING_DISCOVERY_INITIAL_DWELL_MS: (0, 500, 10, "ms"),
     CONF_PAIRING_KEY_EXCHANGE_RETRIES: (1, 5, 1, ""),
-    # Ceiling covers KLR300's observed 0x2C -> 0x31 gap (~8.1 s) with headroom; step 100 matches
+    # Ceiling covers KLR 300's observed 0x2C -> 0x31 gap (~8.1 s) with headroom; step 100 matches
     # the other pairing-phase millisecond knobs.
     CONF_PAIRING_KEY_INIT_DELAY_MS: (0, 10000, 100, "ms"),
     # The two bytes of the key-extraction responder's discovery answer (0x29) that describe the

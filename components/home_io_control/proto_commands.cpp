@@ -60,7 +60,7 @@ constexpr uint8_t EXECUTE_ORIGINATOR = ORIGINATOR_USER_REMOTE;
 /// ACEI byte for execute commands — composed from priority and validity bits.
 ///
 /// Level=3 (user_default), matching what a real 2W hub puts on the air: a third-party capture of a
-/// Velux KIG300 commanding a Somfy RS100 shows its EXECUTE payload as `01 63 C8 00 80 32 00 00` —
+/// VELUX KIG 300 commanding a Somfy RS100 shows its EXECUTE payload as `01 63 C8 00 80 32 00 00` —
 /// ACEI 0x63, level 3. The 0x43 (user_high) alternative comes from a 1W remote's published vector
 /// (tests/corpus/captures/oneway/reference_1w_oneway_execute_iv_vector.yaml), not a 2W hub, and a
 /// handheld remote claiming a higher priority than a home-automation hub is unsurprising.
@@ -126,7 +126,7 @@ constexpr uint8_t EXECUTE_POSITION_PROFILE = 0x06;
 ///
 /// A Somfy hub commanding one RS100, same command and direction, with only the app's "silent
 /// operation" toggle flipped, differs by exactly this one byte (`... D8 06 00` normal vs.
-/// `... D8 05 00` silent); this hub follows Somfy's encoding rather than Velux's (which uses a
+/// `... D8 05 00` silent); this hub follows Somfy's encoding rather than VELUX's (which uses a
 /// different byte, `80 32 00 00`, and omits the extended block entirely for a normal move) because
 /// this hub's own hardware matches Somfy byte for byte. A cover set to TravelSpeed::MOTOR_DEFAULT
 /// gets that block-less form (create_execute_main_parameter()).
@@ -922,8 +922,8 @@ bool create_discovery_request(IoFrame &f, const uint8_t *own, uint8_t command, c
       uint8_t nonce[HMAC_SIZE];
       crypto::generate_challenge(nonce);
       // The HMAC covers the command byte *alone*, with the nonce as the challenge — not the
-      // nonce as transcript data, which is what this built until real bytes settled it (a Velux
-      // KLR200's own 0x2A, tests/corpus/captures/pairing/velux_kux100_pairing_full.yaml, recomputed
+      // nonce as transcript data, which is what this built until real bytes settled it (a VELUX
+      // KLR 200's own 0x2A, tests/corpus/captures/pairing/velux_kux100_pairing_full.yaml, recomputed
       // under that installation's key). The old [cmd, nonce] transcript produced an HMAC no
       // device could verify, so every 0x2A we emitted was silently unanswerable.
       uint8_t hmac[HMAC_SIZE];
@@ -1057,15 +1057,15 @@ bool recover_key_from_pull(const IoFrame &request, const uint8_t transfer_payloa
 
 /// Build a key-init request (0x31) to start the pairing key exchange with a discovered device.
 bool create_key_init(IoFrame &f, const uint8_t *own, const uint8_t *dst) {
-  // low_power=true, no ACK: the pairing key-init keeps the fixed `48 20` shape it was
-  // hardware-validated at (ADR 0029's out-of-scope note).
+  // low_power=true, no ACK: the pairing key-init keeps the fixed `48 20` shape that was
+  // confirmed on hardware (ADR 0029's out-of-scope note).
   return create_controller_start_frame(f, own, dst, CMD_KEY_INIT, /*low_power=*/true, /*ack=*/false);
 }
 
 /// Build a key-transfer frame (0x32) containing the system key encrypted with the transfer key.
 bool create_key_transfer(IoFrame &f, IoFrame &old_frame, const uint8_t *dst, const uint8_t *src,
                          const uint8_t key[AES_KEY_SIZE], const uint8_t challenge[HMAC_SIZE]) {
-  // low_power=true: the pairing key-transfer keeps a fixed frame shape, hardware-validated as-is.
+  // low_power=true: the pairing key-transfer keeps a fixed frame shape, confirmed on hardware as-is.
   // It is a non-start continuation frame and stays outside the per-device low_power rule (ADR 0029).
   init_two_way(f, FramePart::CONTINUATION, src, dst, /*low_power=*/true);
   // The pairing capture we matched derives the IV from the previous command byte only. Treating
@@ -1156,7 +1156,7 @@ bool create_challenge_resp(IoFrame &f, const uint8_t *dst, const uint8_t *src, c
 /// TODO(hardware-verify): ctrl1 is 0x00 here (no CTRL1_PRIORITY), matching every other device-role
 /// builder in this file, but the one real capture of this command
 /// (tests/corpus/captures/pairing/velux_kux100_pairing_full.yaml line 87) shows CTRL1_PRIORITY set on the
-/// KLR200's 0x37. In that same capture the device also mirrors CTRL1_PRIORITY from whatever the
+/// KLR 200's 0x37. In that same capture the device also mirrors CTRL1_PRIORITY from whatever the
 /// hub's preceding request set, and its 0x36 request is the one request in the whole exchange that
 /// sets PRIORITY — but every other device-role builder here also emits ctrl1=0 against frames that
 /// same capture shows with reserved/other bits set, and those builders are hardware-confirmed
@@ -1180,7 +1180,7 @@ bool create_challenge_resp_device_role(IoFrame &f, const uint8_t *dst, const uin
 /// The response is sent on all 3 channels to ensure the device receives it.
 bool create_status_update_resp(IoFrame &f, const uint8_t *own, const uint8_t *dst) {
   // end=true: final frame. low_power=true: this device-role response keeps a fixed shape,
-  // hardware-validated as-is, and stays outside the per-device low_power rule (ADR 0029).
+  // confirmed on hardware as-is, and stays outside the per-device low_power rule (ADR 0029).
   init_two_way(f, FramePart::FINAL, own, dst, /*low_power=*/true);
   return set_cmd(f, CMD_STATUS_UPDATE_RESP, STATUS_UPDATE_ACK_PAYLOAD, sizeof(STATUS_UPDATE_ACK_PAYLOAD));
 }
@@ -1188,8 +1188,8 @@ bool create_status_update_resp(IoFrame &f, const uint8_t *own, const uint8_t *ds
 /// Build a set-config command (0x6F) to tell the device to automatically send status updates
 /// when controlled by any remote (not just us). Not all devices support this.
 bool create_set_config1(IoFrame &f, const uint8_t *own, const uint8_t *dst) {
-  // low_power=true: this pairing phase-3 config write keeps the fixed `4D 20` CTRL bytes it was
-  // hardware-validated at; the per-device low_power rule deliberately does not reach pairing
+  // low_power=true: this pairing phase-3 config write keeps the fixed `4D 20` CTRL bytes that were
+  // confirmed on hardware; the per-device low_power rule deliberately does not reach pairing
   // frames (ADR 0029). Its preamble is chosen by the pairing engine, not by this flag alone.
   init_request(f, own, dst, /*low_power=*/true);
   // Set-config payload matched from working controller captures.

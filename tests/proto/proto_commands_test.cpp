@@ -92,7 +92,7 @@ TEST(ProtoCommands, CreateDiscoverConfirmAck) {
 }
 
 // Byte-exact against two real captures: TaHoma -> VELUX SSL (low-power target) and this
-// project's own key-extraction responder answering a real KIG300 (always-alive target). Node IDs
+// project's own key-extraction responder answering a real KIG 300 (always-alive target). Node IDs
 // below are transcribed from those captures, not test::OWN_ID/DST_ID, so the comparison is against
 // a real frame, not a self-consistent guess.
 TEST(ProtoCommands, CreateDiscoverConfirmMatchesRealCaptureFraming) {
@@ -111,9 +111,9 @@ TEST(ProtoCommands, CreateDiscoverConfirmMatchesRealCaptureFraming) {
       << "low_power=true, ack=false must reproduce the TaHoma->SSL capture byte-for-byte";
 
   // tests/corpus/captures/pairing/velux_kig300_pairing_key_extraction_success.yaml: a real VELUX
-  // KIG300 hub (BEFEDB) -> this project's own key-extraction responder, emulating a throwaway
+  // KIG 300 hub (BEFEDB) -> this project's own key-extraction responder, emulating a throwaway
   // device identity (53F26E), always-alive target, ACK set: "48 10 53 F2 6E BE FE DB 2C". The
-  // builder is controller-role, so `own`/`dst` here play the KIG300's/the device's roles even
+  // builder is controller-role, so `own`/`dst` here play the KIG 300's/the device's roles even
   // though our code was on the *device* side of that particular capture.
   const uint8_t kig300[NODE_ID_SIZE] = {0xBE, 0xFE, 0xDB};
   const uint8_t throwaway_device[NODE_ID_SIZE] = {0x53, 0xF2, 0x6E};
@@ -838,7 +838,7 @@ TEST(ProtoCommands, CreateExecuteCommandVentDiffersFromFavoriteInModifier) {
 
 // ============================================================================
 // Silent operation: the reference hub's slower travel profile, isolated by A/B capture on
-// 2026-08-15 with the Velux app's toggle flipped between otherwise identical close commands.
+// 2026-08-15 with the VELUX app's toggle flipped between otherwise identical close commands.
 // ============================================================================
 
 TEST(ProtoCommands, CreateExecutePositionSilentOnlyChangesTheProfileByte) {

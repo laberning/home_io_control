@@ -162,7 +162,7 @@ TEST(DeviceTypesTable, DimmableLightRowsAreTheRgbAndTunableWhiteSubtypes) {
 }
 
 // ============================================================================
-// Paste-ready YAML
+// Ready-to-paste YAML
 // ============================================================================
 
 TEST(DeviceTypesTable, HeaterWithSetpointGetsAClimateSnippet) {

@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0048 -->
 
-**Status:** Accepted, amended by [ADR 0148](0148-real-devices-answer-through-the-868-mhz-bridge.md) (a real dimmer and a real awning have answered through the bridge; replaces the last item of its Consequences) · **Recorded:** 2026-10
+**Status:** Accepted, amended by [ADR 0148](0148-real-devices-answer-through-the-868-mhz-coprocessor.md) (a real dimmer and a real awning have answered through the co-processor; replaces the last item of its Consequences) · **Recorded:** 2026-10
 
 ## Context
 
@@ -17,7 +17,7 @@ sync word. The io frame coding is therefore the host's to do.
 
 - **Code the frame in the co-processor.** The firmware would then know io-homecontrol, and every
   coding fix would need a re-flash of the radio.
-- **A second `RadioDriver` for the 868 bridge.** Duplicates the supervised link, the single receive
+- **A second `RadioDriver` for the 868 co-processor.** Duplicates the supervised link, the single receive
   path and the transmit sequence.
 - **`Io868GfskPhy` beside `Io2g4Phy`** (chosen). The driver stays band-agnostic.
 
@@ -46,10 +46,10 @@ sync word. The io frame coding is therefore the host's to do.
   the key and the band in the message, and no entity is created for it. The table speaks of the radio only: a key
   that depends on a feature the hub offers, such as the key-extraction responder's, is read whatever the band and
   stays accepted.
-  - *868 MHz bridge* rejects `io2g4_hop_dwell_ms`, `sx1262_post_tx_settle_us`, `lr1121_post_tx_settle_us`, the
+  - *868 MHz co-processor* rejects `io2g4_hop_dwell_ms`, `sx1262_post_tx_settle_us`, `lr1121_post_tx_settle_us`, the
     SX1276 and LR1121 bandwidth and discovery-slice keys, and the response-preamble byte keys of every chip. It
     reads the preamble durations, as it sends the long preamble.
-  - *2.4 GHz bridge* reads no chip key: `Io2g4Phy` sends no tuned param, and its dwell is `io2g4_hop_dwell_ms`. A
+  - *2.4 GHz co-processor* reads no chip key: `Io2g4Phy` sends no tuned param, and its dwell is `io2g4_hop_dwell_ms`. A
     preamble duration reaches it only as a wake level, and its train is fixed, so it rejects `start_preamble_ms`,
     `cold_broadcast_reply_preamble_ms`, `response_preamble_ms` and `low_power_wake_ms` (and their deprecated byte
     keys) as well. `pairing_discovery_preamble_ms` stays: at its ceiling of 300 ms it selects the long train. Its
@@ -80,6 +80,6 @@ sync word. The io frame coding is therefore the host's to do.
   hub adds none ([ADR 0135](0135-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)); the reply bound
   of a `gfsk_raw` radio is 1100 µs. A preamble held for the 250 ms sync timeout would keep an unforced retune
   waiting, so the channel check's retune is forced ([ADR 0135](0135-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)).
-- **No real io-homecontrol device has been addressed through the bridge yet.** The SX1262 board
+- **No real io-homecontrol device has been addressed through the co-processor yet.** The SX1262 board
   with the Wio module stays listed as not validated in [Hardware](../hardware.md) until a real device has
   answered.

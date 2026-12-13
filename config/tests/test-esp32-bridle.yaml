@@ -1,9 +1,9 @@
 # Compile test for `radio_type: bridle` (a radio co-processor behind a UART).
 #
 # Standalone rather than `<<: !include common.yaml`: common.yaml declares an spi: bus and SX1276
-# pins, and a bridge has neither. It is the one compile test that builds the Bridle sources
+# pins, and a co-processor has neither. It is the one compile test that builds the Bridle sources
 # (IOHOME_BRIDLE) against the committed Bridle enum header. It builds with the frame log, so the held log of a
-# bridge build holds the trace's 12 lines and the frame log's 12 (24, set by codegen); the sibling
+# co-processor build holds the trace's 12 lines and the frame log's 12 (24, set by codegen); the sibling
 # test-esp32-bridle-868.yaml builds without it (12), and radio_bridle_trace.cpp checks the exact number in both.
 substitutions:
   device_name: test-bridle

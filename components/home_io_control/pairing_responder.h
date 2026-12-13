@@ -33,8 +33,8 @@ enum class ResponderState : uint8_t {
   SENT_DISCOVER_RESP,     ///< Replied to discovery (0x29); waiting for discovery-confirm (0x2C) or key-init (0x31).
   SENT_CONFIRM_ACK,       ///< Acknowledged discovery-confirm (0x2D); waiting for key-init (0x31).
   SENT_CHALLENGE,         ///< Replied to key-init with our challenge (0x3C); waiting for key-transfer (0x32).
-  EXTRACTED,              ///< System key recovered from a valid 0x32. Some hubs (KIG300) need nothing more and
-                          ///< the responder disarms after a grace window; others (KLR200) follow up with a
+  EXTRACTED,              ///< System key recovered from a valid 0x32. Some hubs (KIG 300) need nothing more and
+                          ///< the responder disarms after a grace window; others (KLR 200) follow up with a
                           ///< node verification request (0x36) — see SENT_NODE_VERIFY_RESP.
   SENT_NODE_VERIFY_RESP,  ///< Answered a hub's CMD_NODE_VERIFY_REQ (0x36) with our CMD_NODE_VERIFY_RESP (0x37);
                           ///< waiting for the hub's own CMD_CHALLENGE_REQ (0x3C) challenging it, or a

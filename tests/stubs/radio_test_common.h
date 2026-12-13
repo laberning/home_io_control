@@ -370,7 +370,7 @@ class MockRadio : public esphome::home_io_control::RadioDriver {
   void queue_tx_result(bool success) { tx_results_.push_back(success); }
   /// Queue the next RSSI reading: a send's clear-channel check or a direct read_rssi() pops it.
   void queue_rssi(int16_t rssi) { rssi_queue_.push_back(rssi); }
-  /// Queue the next reading as one the radio could not give (a bridge that answers busy or not at all).
+  /// Queue the next reading as one the radio could not give (a co-processor that answers busy or not at all).
   void queue_no_reading() { rssi_queue_.push_back(std::nullopt); }
   /// Whether the radio gives readings at all: false makes every read_rssi() and clear-channel check come
   /// back without one, whatever is queued or set.

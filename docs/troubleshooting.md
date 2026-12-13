@@ -1,7 +1,8 @@
 # Troubleshooting
 <!-- doxygen-label: troubleshooting -->
 
-Indexed by what you see, not by which subsystem is responsible.
+Find what you see in the table, then follow that section from the top. Each section names the
+likely causes and what to do, in order.
 
 ## Start here
 
@@ -17,9 +18,10 @@ Indexed by what you see, not by which subsystem is responsible.
 | The log says `home_io_control is marked FAILED`, `Radio setup failed:`, `Radio failed after setup:` or `Radio stopped responding:`, or an Active Issue sensor shows `RADIO_STOPPED_RESPONDING` | [The radio does not start](#the-radio-does-not-start) |
 | The boot log shows `XOSC_START_ERR` on an SX1262 board, or `HF_XOSC_START_ERR` on an LR1121 board | [`XOSC_START_ERR` at boot](#xosc_start_err-at-boot) |
 | A 2.4 GHz hub says `the co-processor never answered`, `the co-processor speaks Bridle`, `link_in_use` or `messages arrive faster`, or the log names a Wi-Fi channel close to an io channel | [The co-processor does not start or does not answer](#the-co-processor-does-not-start-or-does-not-answer) |
+| A command takes a second or more and the log shows `TX timeout after N ms` | [The log shows a TX timeout](#the-log-shows-a-tx-timeout) |
 | The first build of a new config stops with an error about Git, a secret, a file it cannot read or an option | [The first build fails](#the-first-build-fails) |
 | The hub resets, or works differently on another USB port or cable | [Random resets or an unreliable link on USB power](#random-resets-or-an-unreliable-link-on-usb-power) |
-| Pairing works some of the time, or the link is unreliable | [A tuning plan](#a-tuning-plan) |
+| Pairing works some of the time, or the link is unreliable | [Tuning a device that does not pair](configuration/tuning.md#tuning-a-device-that-does-not-pair) |
 
 ## The first build fails
 
@@ -46,16 +48,16 @@ files you own, not about the radio. [Setting up ESPHome](setup.md) describes the
   it there.
 - **`[...] is an invalid option`** for an option that the documentation names. ESPHome downloads
   the component at most once a day, so its copy can be older than the page you read. Add
-  `refresh: always` to the `external_components:` entry and build again. The last section of
-  [Getting started](getting-started.md) shows the line. Remove it afterwards, because with it every
-  build waits for the download.
+  `refresh: always` to the `external_components:` entry and build again.
+  [Next steps](getting-started.md#next-steps) in Getting started shows the line. Remove it
+  afterwards, because with it every build waits for the download.
 
 ## The device is never found
 
 Discover & Pair reports `no_response`, and the "Last Pairing Result" sensor shows `heard=0` or only
 rejected frames.
 
-Two causes account for most reports, and neither is fixed by radio tuning:
+Most reports come down to these causes, and neither is fixed by radio tuning:
 
 - **The device already holds a key.** A device paired to a two-way hub has nothing left to answer a
   discovery with (issues #98, #103). The key can also be this hub's own: an attempt that ended in
@@ -70,55 +72,27 @@ Two causes account for most reports, and neither is fixed by radio tuning:
 What to try, in order:
 
 1. **Check the advisor codes** in the "Last Pairing Result" sensor, and the WARN lines in the log.
-   `1w_traffic` means a remote's PROG gesture, or an ordinary press that looks the same, was heard and no device answered. It says nothing
-   about the device's state on its own; the advisor codes list what to check. `rf_silent` means
-   nothing was heard during the attempt. It points at the antenna or the pins only if the rest of
-   the log shows no IO-Homecontrol traffic at all. See
-   [Pairing](pairing.md#diagnosing-a-failed-pairing-attempt).
-2. **Check the gesture, and that only one device is listening.** Put the device into pairing mode
-   first, then press Discover & Pair straight away. For a device without a reachable button of its
-   own, hold PROG on a remote already registered to it and let go at the first jog. If that remote
-   also drives other devices, power them down first. Give each attempt one PROG press — pressing it
-   again while the device is still in pairing mode can close the window the first press opened.
-3. **Don't treat a reset as a pairing gesture.** A Double Power Cut or factory reset only returns
-   the device to its first-time setup. If it has a local remote, register that again as the manual
-   describes, then repeat step 2. The exception is a VELUX SSL solar roller shutter, which pairs
-   right after its motor-side reset; see
-   [VELUX INTEGRA](devices/velux-integra.md#ssl-solar-roller-shutter).
-4. **If a two-way hub already controls it** — a Somfy TaHoma, Connexoon or Connectivity Kit, a
-   VELUX KLF 200, KLR 100, KLR 200, KLR 300 or KIG 300 — use [key extraction](key-extraction.md). It is the route that
-   brings a whole claimed installation over at once. A 1W-only wall switch or remote does not
-   qualify; see [Key extraction](key-extraction.md) for why. To take one claimed device over
-   without involving the hub that holds it, write its entity by hand as above and pair it by
-   address instead: [Pairing a device by address](pairing.md#pairing-a-device-by-address).
-5. **Only then, tune discovery.** [Radio tuning](configuration/tuning.md) covers the parameters,
-   and [A tuning plan](#a-tuning-plan) below is the order to change them in.
+   [Advisor codes](pairing.md#advisor-codes) says what each one asks you to check; `rf_silent`
+   points at the antenna or the pins only if the rest of the log shows no IO-Homecontrol traffic
+   at all.
+2. **Check the gesture, and that only one device is listening**, as the steps of
+   [Discover & Pair](pairing.md#discover--pair) describe. A Double Power Cut or factory reset is
+   not a pairing gesture; a VELUX SSL solar roller shutter, which pairs right after its motor-side
+   reset, is the exception ([VELUX SSL solar roller shutter](devices/velux-ssl.md)).
+3. **If a two-way hub already controls it**, one of the
+   [hubs you can take a key from](supported-devices.md#hubs-you-can-take-a-key-from), use
+   [key extraction](key-extraction.md). It is the route that brings a whole claimed installation
+   over at once. A 1W-only wall switch or remote does not qualify. To take one claimed device over
+   without involving the hub that holds it, pair it by address instead:
+   [Pairing a device by address](pairing.md#pairing-a-device-by-address).
+4. **Only then, tune discovery.** [Radio tuning](configuration/tuning.md) covers the parameters,
+   and [Tuning a device that does not pair](configuration/tuning.md#tuning-a-device-that-does-not-pair) is the order to change them in.
 
 ## A device is missing from the scan
 
-Scan Paired Devices lists some devices of an installation and not the one you expect.
-
-**Press the button again first.** Paired devices duty-cycle across the three radio channels on
-their own schedule, so one scan can miss a device. A repeat press has no side effects.
-
-**If the device never turns up, write its entity by hand.** All you need is its `io_device_id`.
-Turn on frame logging:
-
-```yaml
-esphome:
-  build_flags:
-    - -DIOHOME_FRAME_LOG
-
-logger:
-  level: DEBUG
-```
-
-Reflash, then operate the device from its existing hub or remote while watching the log. Each
-logged frame ends in its raw bytes: pairs three to five are the destination address and pairs six
-to eight are the sender, so in `4B 20 30 E1 F2 C0 FF EE 03` the device is `30E1F2` and the
-controller talking to it is `C0FFEE`. Your device is whichever address is not your own hub's. Then
-pick `io_device_type` from [Named device types](device-types.md#named-device-types) to match
-what the device actually is.
+Scan Paired Devices lists some devices of an installation and not the one you expect. Press it
+again first, since one scan can miss an answer; if the device never turns up, write its entity by
+hand as [If a device is missing](scan-paired-devices.md#if-a-device-is-missing) describes.
 
 ## Pairing succeeds but nothing moves
 
@@ -132,7 +106,7 @@ Pairing reported `paired`, the entity exists, and commands do nothing.
   its own key (as each Atlantic radiator does, issue #165), is the key this device was paired with.
   `RADIO_STOPPED_RESPONDING` is not about the device: the hub's own radio stopped, see
   [The radio does not start](#the-radio-does-not-start).
-- **Check `low_power:`.** If this is a solar or battery actuator and `low_power: true` is not set,
+- **Check `low_power:`.** If this is a solar or battery device and `low_power: true` is not set,
   the hub addresses it with the wrong preamble and the device may never wake to hear the command.
   Pairing and Scan Paired Devices pre-fill the correct value in the snippet they print; if the
   device is already registered, a scan's `hint:` line calls out a mismatch between its YAML and its
@@ -144,9 +118,9 @@ Pairing reported `paired`, the entity exists, and commands do nothing.
 
 ## Position is unknown or state is stale
 
-- **Before the first move, position is genuinely unknown.** The protocol has no "report your
-  position" command that works from cold, so the cover shows no percentage until the device reports
-  one. This is expected on a fresh boot, not a fault.
+- **Before the device's first status reply the position is not known.** The cover counts as fully
+  open until then, as [Position and state](configuration/cover.md#position-and-state) describes.
+  This is expected on a fresh boot, not a fault.
 - **If state only updates when you command the device**, the change came from something the hub
   did not hear. The hub reads a cover after its own commands, after a linked remote's press and
   after another controller's traffic to it; on a cover `status_poll_interval` only paces the polls
@@ -179,26 +153,28 @@ With that, every command on a reporter's Heltec V4.3 went on air within about 50
 
 ## Commands are ignored mid-motion
 
-`open` and `close` work, but `stop` does nothing while the device is travelling.
+`open` and `close` work, but `stop` does nothing while a solar or battery device is travelling.
 
-A `low_power:` device that is travelling is awake: it answers only the short start preamble
-and ignores the long wake-up preamble that reaches it at rest. The hub leads with the short
-preamble while it believes the device is awake
+- **Press stop again** if the device keeps moving. A mid-travel `stop` does not land on every
+  attempt. This is how a VELUX SSL solar roller shutter stops mid-travel.
+- **Leave `low_power_wake_belief` on.** The boot log states it (`Low-power wake belief: on`). With
+  it off, every `stop` goes out with the wake-up preamble and none lands mid-travel.
+- **Use the device's own remote** when a `stop` must land at once. On the VELUX MSU solar awning
+  screen one owner reports that a mid-travel `stop` works (issue #95); see
+  [VELUX INTEGRA](devices/velux-integra.md).
+
+A `low_power:` device that is travelling is awake. It answers only the short start preamble and
+ignores the long wake-up preamble that reaches it at rest, so the hub leads with the short preamble
+while it believes the device is awake
 ([`low_power_wake_belief`](configuration/tuning.md#low_power_wake_belief),
 [ADR 0040](adr/0040-low-power-start-preamble-follows-the-wake-belief.md)).
 
-- Leave `low_power_wake_belief` on; the boot log states it (`Low-power wake belief: on`). With it
-  off, every `stop` goes out with the wake-up preamble and none lands mid-travel.
-- A mid-travel `stop` does not land on every attempt, so press stop again if the device keeps
-  moving. This is how a VELUX SSL solar roller shutter stops mid-travel.
-- On the VELUX MSU solar awning screen one owner reports that a mid-travel `stop` works (issue #95);
-  if it does not land, press stop again or use its own remote (see [VELUX INTEGRA](devices/velux-integra.md)).
-
 ## 1W commands do nothing
 
-With no reply frames, this ladder is the diagnostic. Work down it in order.
+A 1W device never replies, so the Last 1W Command sensor and the log are all there is to read.
+Find your case and work down it in order.
 
-**Nothing appears in "Last 1W Command" after a press.** The command never reached the transmitter.
+**Nothing appears in "Last 1W Command" after a press.** The press never reached the 1W identity.
 Check that the button you pressed belongs to the identity you think it does (`<identity_id>_<command>`),
 and look for `no controller identity` in the log.
 
@@ -208,12 +184,9 @@ durably reserved, because reusing one is unrecoverable. This is a storage failur
 
 **The sensor updates but the device does not move.** In order of likelihood:
 
-1. **The device does not know this controller.** A 1W device obeys only source addresses it has
-   been *taught* — see [Enrolling this hub as a controller](configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller). This is established on real
-   hardware, not inferred: devices holding the exact key the hub signed with, addressed correctly,
-   did not react until the hub's own address was actually enrolled into them. **Enroll this
-   identity first**, following the two-sided gesture exactly (durations matter), before working
-   through the rest of this list.
+1. **The device does not know this controller.** A 1W device obeys only the controllers it has
+   been taught, even when the frame is signed with a key the device holds. Enroll this identity
+   first: [Enrolling the hub as a 1W remote](oneway-enrollment.md).
 2. **Key mismatch.** The identity's `system_key` differs from the one this address enrolled with
    — most often because `system_key` was changed after enrollment, or an identity meant to reuse an
    existing network's key (see
@@ -224,36 +197,42 @@ durably reserved, because reusing one is unrecoverable. This is a storage failur
    on a command addressed to the awning class. Compare against the class you see in overheard 1W
    traffic from the real remote. With `execute_broadcast: all` the command carries no class, so
    this step cannot be the cause; go to step 7.
-4. **Desynced counter.** The device remembers the highest sequence it accepted from you and rejects
-   anything at or below it. If your counter fell behind — a replaced board, a restored backup — every
-   command is silently dropped. **Remedy:** call the
-   [`oneway_set_sequence`](configuration/actions.md#oneway_set_sequence) action with a `sequence`
-   above the last number the device obeyed, then press the identity's button; no reflash is needed.
-   That number is in the sensor, or, after a board replacement, in the sensor's history in Home
-   Assistant. The action refuses a number that is not above the current one unless you pass
-   `allow_lower: "true"`; do that only to undo a step that went too far, because a device that is
-   in step ignores a lower number until the counter passes its old one again.
-   `initial_sequence:` is the YAML form of the same step and needs a reflash; at boot a value at or
-   below the counter the hub already holds, or 32768 or more above it, changes nothing. A bench run on a
-   Somfy Izymo showed that it obeys any higher number, compared as a
-   plain number (jumps up to 32000 tested), so a large forward step is fine there; other receivers
-   are not measured, so prefer small steps. The same run showed that the Izymo ignores every step
-   across the 16-bit wrap (65535 to 0), so an identity whose counter wraps is lost to that device:
-   give it a new address (a new `node_id:`, or a new `id:` when the address is derived) and enroll
-   it again ([ADR 0120](adr/0120-a-one-way-counter-that-wraps-is-lost-to-a-somfy-receiver.md)); the
-   action cannot bring a wrapped identity back.
-   Pressing Enroll again for the same identity is not a remedy: a bench run on a Somfy Izymo showed
-   that it takes an already-enrolled identity off
-   ([details](configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller)).
+4. **Desynced counter.** The device remembers the highest sequence it accepted from this identity
+   and drops anything at or below it. A replaced board or a restored backup leaves the counter
+   behind.
+   - **Fix:** call the [`oneway_set_sequence`](configuration/actions.md#oneway_set_sequence) action
+     with a `sequence` above the last number the device obeyed, then press the identity's button.
+     No reflash is needed. The number is in the Last 1W Command sensor, or in the sensor's history
+     in Home Assistant after a board replacement.
+   - **Prefer small steps.** A Somfy Izymo obeyed any higher number in a bench run (jumps up to
+     32000 tested); other receivers are not measured.
+   - **Going back:** the action refuses a number that is not above the current one unless you pass
+     `allow_lower: "true"`. Use that only to undo a step that went too far.
+   - **In YAML:** `initial_sequence:` does the same and needs a reflash. At boot a value at or below
+     the counter the hub holds, or 32768 or more above it, changes nothing.
+   - **A counter that wrapped (65535 to 0) is lost to a Somfy Izymo.** Give the identity a new
+     address (a new `node_id:`, or a new `id:` when the address is derived) and enroll it again
+     ([ADR 0120](adr/0120-a-one-way-counter-that-wraps-is-lost-to-a-somfy-receiver.md)).
+   - **Pressing Enroll again is not a fix.** On a Somfy Izymo it removes an identity the device
+     already knows: see [Before you press anything](oneway-enrollment.md#before-you-press-anything).
 5. **Wrong burst shape.** A solar or battery receiver sleeps between listening windows and needs
-   the long wake-up copy: set `low_power: true`. A sign that points to it (issue #279): stop and a change of direction work on the first
-   press, because a moving receiver is awake, while a start from rest takes several presses. Unset `low_power:` sends four short copies for every manufacturer
-   ([ADR 0122](adr/0122-an-unset-one-way-low-power-sends-four-short-copies.md)), which a mains-powered receiver obeys and a sleeping one misses. If a battery or solar device stopped obeying after an update and its identity leaves `low_power:` unset, set `low_power: true`: before this default an unset key gave every manufacturer but VELUX the wake-up copy. An awake VELUX receiver ignores a frame that
-   arrives behind the long wake-up, so a mains-powered one keeps `low_power:` unset or `false`. The TX line in the log lists the preamble of each copy in milliseconds, for
-   example `preamble 510/10/10/10 ms` for the wake-up on the first copy only, and the boot log names
-   the shape the identity uses. The wake-up length of a `low_power: true` identity is
-   [`low_power_wake_ms`](configuration/tuning.md#low_power_wake_ms): a Somfy receiver ignored most commands with a wake-up of 520 ms or longer in a bench run ([ADR 0118](adr/0118-the-wake-up-preamble-defaults-to-510-ms.md)), so do not raise it for one (the boot log warns), and `600` is advice for a resting VELUX device only. How long a burst takes
-   per shape is in [Sending 1W commands](configuration/oneway-transmit.md#what-one-command-puts-on-the-air).
+   the long wake-up copy.
+   - **A solar or battery device:** set `low_power: true`. A sign that points to it (issue #279):
+     stop and a change of direction work on the first press, because a moving receiver is awake,
+     while a start from rest takes several presses.
+   - **A mains-powered device:** leave `low_power:` unset or `false`. An unset key sends four short
+     copies ([ADR 0122](adr/0122-an-unset-one-way-low-power-sends-four-short-copies.md)), and an
+     awake VELUX receiver ignores a frame that arrives behind the long wake-up.
+   - **Check what was sent.** The TX line in the log lists the preamble of each copy in
+     milliseconds, for example `preamble 510/10/10/10 ms` for the wake-up on the first copy only,
+     and the boot log names the shape the identity uses.
+   - **Do not raise [`low_power_wake_ms`](configuration/tuning.md#low_power_wake_ms) for a Somfy
+     receiver.** One ignored most commands with a wake-up of 520 ms or longer in a bench run
+     ([ADR 0118](adr/0118-the-wake-up-preamble-defaults-to-510-ms.md)); `600` is advice for a
+     resting VELUX device only.
+
+   How long a burst takes per shape is in
+   [What one command puts on the air](configuration/oneway-transmit.md#what-one-command-puts-on-the-air).
 6. **Wrong manufacturer profile.** `manufacturer:` selects the priority byte of every open, close
    and stop frame: `0x43` for Somfy, `0x61` for VELUX. Press your real remote with DEBUG logging
    on: its `rx 1W remote ... EXECUTE(0x00)` line ends in `priority=user_high` for `0x43` and
@@ -270,107 +249,6 @@ durably reserved, because reusing one is unrecoverable. This is a storage failur
    device does.
 
 
-## A tuning plan
-
-If a device that should be in pairing mode does not pair with the defaults, work through the
-following in order, changing one thing at a time and checking the logs after each step. This
-is a general starting point, not a guarantee — different devices need different combinations.
-
-1. **Baseline & identify the target.** Enable `ui_controls: true` and `DEBUG` logging, then press
-   *Discover & Pair*. Confirm the hub transmits (`io_capture … stage=tx_frame`) and watch whether
-   any discovery response (`0x29`) comes back. While the device is in pairing mode, note whether
-   the *target device itself* transmits (by its own `src=` address) and to which `dst=` address —
-   that address is your best clue for the following steps.
-
-2. **Check whether the device is already claimed by another hub.** This is the most common reason
-   a device stays silent even after a correct PROG gesture and a factory reset (Double Power
-   Cut) — a device that already holds a hub's key has nothing left to respond to a discovery with.
-   If you have (or can borrow) that hub — a Somfy TaHoma, Connexoon or Connectivity Kit, a VELUX
-   KLF200 or KLR200 — use [key extraction](key-extraction.md) against it instead of tuning
-   discovery parameters against the device.
-
-3. **If the device is genuinely factory-fresh** (never claimed by any hub) and still doesn't
-   respond, the combined preset sends both broadcasts, in case the device expects to see `0x2E`
-   alongside `0x28`. A broadcast `0x2E` on its own has never drawn a response from any device in
-   the corpus — see
-   [`pairing_discovery_commands`](configuration/tuning.md#pairing_discovery_commands):
-   ```yaml
-   pairing_discovery_commands: ["0x28", "0x2E"]
-   ```
-
-4. **Match the address the device is active on.** If the device announces itself on a particular
-   address (commonly `0x00003F`), force discovery to that exact address regardless of command,
-   using an explicit destination:
-   ```yaml
-   pairing_discovery_commands: ["0x28"]
-   pairing_discovery_destination: "0x00003F"
-   ```
-   …and try the reverse pairing of command and address too (`0x2E` to `0x00003B`). This decouples
-   the *command* from the *address*, since a device may only answer on the specific address it is
-   listening on — which is not always the command's conventional one.
-
-5. **If the device is confirmed genuinely unpaired and still doesn't answer** any of the above,
-   change the discovery broadcast's preamble — see
-   [`pairing_discovery_preamble_ms`](configuration/tuning.md#pairing_discovery_preamble_ms). Discovery
-   goes out behind the short start preamble by default, which VELUX shutters answer. A device that
-   may be a duty-cycled receiver can need the long wake-up burst instead:
-   ```yaml
-   pairing_discovery_preamble_ms: 300   # or go shorter: 2
-   ```
-
-6. **As a last resort, try the ACK-capable flag.** Real VELUX hubs send their discovery broadcast
-   with `CTRL1_ACK` set. It is off by default — read
-   [`pairing_discovery_ack_capable`](configuration/tuning.md#pairing_discovery_ack_capable) before
-   enabling it, and turn it back off if it doesn't help:
-   ```yaml
-   pairing_discovery_ack_capable: true
-   ```
-
-7. **If discovery is intermittent** (responses appear sometimes), widen the overall wait and
-   initial dwell — but leave the hop slice alone or shorten it, not the other way around. Don't
-   raise `sx1262_discovery_hop_slice_ms` here: the short default already reflects the measured
-   optimum (see [the hop-slice parameters](configuration/tuning.md#sx1276_discovery_hop_slice_ms--sx1262_discovery_hop_slice_ms)),
-   so widening it back toward a long dwell makes things worse,
-   not better:
-   ```yaml
-   pairing_discovery_wait_ms: 3000
-   pairing_discovery_initial_dwell_ms: 500
-   ```
-
-8. **If discovery succeeds but key exchange fails** (`saw_challenge=0`, or the exchange stops
-   after discovery), give the receiver more margin around the turnaround (SX1262 shown; on
-   LR1121 boards use the `lr1121_*` equivalents of the radio-specific keys instead). If the device's replies are missed, widen
-   the receive filter; only a noisy install gains from narrowing it. See
-   [`sx1262_rx_bandwidth`](configuration/tuning.md#sx1262_rx_bandwidth):
-   ```yaml
-   sx1262_post_tx_settle_us: 750    # then 1000
-   sx1262_rx_bandwidth: 156.2       # then 187.2; 78.2 or 58.6 only to reject noise
-   response_preamble_ms: 5          # then 7
-   ```
-
-   A longer response preamble also delays the hub's answer to the device's challenge. Some
-   devices reject a late answer: a Somfy MOTO 1000 io garage drive ignored all six test commands
-   behind a response preamble of about 6.7 ms (32 bytes on its SX1262 board) ([issue #163](https://github.com/laberning/home_io_control/issues/163)).
-   If commands stop working after you raise it, set it back.
-
-9. **If the logs show `channel busy` on a quiet channel** (`Try N ended: channel busy`), the hub is
-   reading noise as traffic. It learns the limit from your board's own quiet level, and warns when
-   a channel idles close to the highest limit it uses. Fix the limit a little above the level the
-   debug log names, but read
-   [Safety and compliance](configuration/tuning.md#safety-and-compliance) before you leave a
-   relaxed value in a permanent config:
-   ```yaml
-   lbt_rssi_threshold_dbm: -80
-   ```
-   The hub waits for a free channel and never sends onto a busy one; how long it waits and what
-   `lbt_force_when_busy` changes is described under
-   [Channel access](configuration/tuning.md#lbt_rssi_threshold_dbm--lbt_force_when_busy).
-
-After each step, record the tuning snapshot line and the outcome. When a combination works,
-paste that snapshot into your permanent `tuning:` block. If a combination makes an
-otherwise-unsupported device work, open an issue with it so the defaults can improve.
-
-
 ## The radio does not start
 
 No device responds, and the `IO-Homecontrol:` block of the log either ends with
@@ -381,18 +259,22 @@ you connected to the log after the boot.
 - **`Invalid node_id or system_key configuration`**: `node_id` must be 6 hex digits and `system_key`
   32. Fix the two keys in your `home_io_control:` block.
 - **A `Radio setup failed:` line** names the cause. Use the table below.
-- **A `Radio failed after setup:` line** means the radio started, then stopped responding
-  (typically a BUSY timeout). A short Wi-Fi stall or roam scan does not cause this, because the
-  radio wait is judged on a fresh reading once the stall is over. A line like this therefore points
-  at the chip, its wiring or its power. The component is not marked failed in that case, but
-  nothing the radio does works any more. When it happens the log also shows a one-time
-  `Radio stopped responding: <reason>; reboot the board` error, and the component sets ESPHome's
-  warning status, which makes a configured `status_led` blink. Every device's
-  Active Issue sensor shows `RADIO_STOPPED_RESPONDING` until the board is rebooted. Use the same
-  table, and reset the board. On a Bridle bridge the same line can say that the bridge needs a firmware
-  update (it runs its update loader without firmware, or its firmware speaks a protocol this hub does not
-  accept): the line then names the fix, and [Updating the bridge firmware](bridge-firmware-update.md)
-  describes it. No reboot is needed.
+- **A `Radio failed after setup:` line** means the radio started and then stopped responding,
+  typically with a BUSY timeout. Use the table below, and reboot the board: nothing the radio does
+  works until then.
+
+When the radio stops after setup, the hub also shows it in other places:
+
+- The log shows a one-time `Radio stopped responding: <reason>; reboot the board` error.
+- The component sets ESPHome's warning status, so a configured `status_led` blinks.
+- Every device's Active Issue sensor shows `RADIO_STOPPED_RESPONDING` until the reboot.
+
+A short Wi-Fi stall or roam scan does not cause this line, so it points at the chip, its wiring or
+its power.
+
+On a 2.4 GHz hub (`radio_type: bridle`) the same line can say that the co-processor needs a firmware update. The line then
+names the fix, [Updating the co-processor firmware](coprocessor-firmware-update.md) describes it, and no
+reboot is needed.
 
 | Reason in the log | What to check |
 |---|---|

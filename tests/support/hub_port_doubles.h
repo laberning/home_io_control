@@ -383,9 +383,9 @@ class ControlPortDouble : public HubControlPort {
       callback();
   }
 
-#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
-  void trigger_bridge_firmware_update() override { ++this->bridge_updates; }
-  [[nodiscard]] std::string bridge_firmware_status() const override { return this->bridge_status; }
+#ifdef IOHOME_COPROCESSOR_FIRMWARE_UPDATE
+  void trigger_coprocessor_firmware_update() override { ++this->coprocessor_updates; }
+  [[nodiscard]] std::string coprocessor_firmware_status() const override { return this->coprocessor_status; }
 #endif
 #ifdef IOHOME_LR1121_FIRMWARE_UPDATE
   void trigger_lr1121_firmware_update() override { ++this->lr1121_updates; }
@@ -416,9 +416,9 @@ class ControlPortDouble : public HubControlPort {
 
   int discover_presses{0};
   int scan_presses{0};
-#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
-  int bridge_updates{0};
-  std::string bridge_status;
+#ifdef IOHOME_COPROCESSOR_FIRMWARE_UPDATE
+  int coprocessor_updates{0};
+  std::string coprocessor_status;
 #endif
   int lr1121_updates{0};
   bool key_extraction_armed{false};

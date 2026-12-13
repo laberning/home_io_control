@@ -4,7 +4,7 @@
 /// @brief One scripting surface for the radios the hub is tested over: MockRadio and the Bridle
 ///        driver on a scripted co-processor.
 ///
-/// A test written against RadioStandIn asserts the same rules for an SPI radio and for the bridge:
+/// A test written against RadioStandIn asserts the same rules for an SPI radio and for the co-processor:
 /// what the hub transmitted, what it listened for, what it did about a busy channel. Only the
 /// subset both can express is here; what only one models (the ordering rule of a Bridle link, a
 /// strobe) is tested on that stand-in alone.
@@ -39,7 +39,7 @@ class RadioStandIn {
                                           std::vector<uint8_t> anchor_frame, uint64_t offset_us) = 0;
   /// The next `times` clear-channel checks find the channel at `level_dbm`.
   virtual void queue_channel_busy(int16_t level_dbm, uint8_t times = 1) = 0;
-  /// Make a transmission take its time on air. The bridge always does.
+  /// Make a transmission take its time on air. The co-processor always does.
   virtual void set_model_tx_airtime(bool on) = 0;
 
   // === What the hub did ===
@@ -50,7 +50,7 @@ class RadioStandIn {
   virtual const std::vector<esphome::home_io_control::RadioTxConfig> &tx_configs() const = 0;
   /// Every channel the hub retuned to.
   virtual const std::vector<uint32_t> &freq_history() const = 0;
-  /// Manual-clock milliseconds at each transmission (a busy one included on the bridge).
+  /// Manual-clock milliseconds at each transmission (a busy one included on the co-processor).
   virtual std::vector<uint32_t> send_times_ms() const = 0;
   /// Every timeout the hub handed to wait_for_packet().
   virtual const std::vector<uint32_t> &wait_timeouts() const = 0;

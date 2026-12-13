@@ -2,7 +2,7 @@
 <!-- doxygen-label: dev_atlantic_heat_pump -->
 
 An air-to-water heat pump sold by Atlantic, with heating zones and a hot-water tank, that a TaHoma
-Switch or a Cozytouch reads over io-homecontrol (node type `0x16`, subtype 1). The hub reads its two
+Switch or a Cozytouch reads over IO-Homecontrol (node type `0x16`, subtype 1). The hub reads its two
 energy counters, the heating energy and the hot-water energy, in whole kilowatt-hours, and the
 first zone's temperature and target, the hot-water target and, experimentally, the outdoor
 temperature its sensor measures and the second zone's temperature and target. It writes nothing to the heat pump: no setpoint, no mode. One Atlantic Alfea Duo Extensa A.I. with two heating
@@ -22,7 +22,7 @@ zones is reported on an SX1276 board
 | Running state, water temperatures | ❌ Not available: a sweep of every entry the heat pump answers found no compressor, defrost or backup-heater state and no flow, return or tank temperature |
 | Other setpoints, modes | ❌ Not offered: entries the TaHoma reads, readable with the `read_object` probe but not decoded as readings |
 
-## Declaring it
+## Configuration
 
 The heat pump has no cover, light or climate entry, so a [`sensor:` entry](../configuration/sensor.md)
 declares it. The hub needs the system key of the installation the heat pump belongs to, the one of
@@ -98,3 +98,15 @@ that has no value answers `81 FF FF`. The reads are in the corpus as
 The other entries the TaHoma reads can be read with the
 [`read_object` probe](../diagnostic-probes.md#reading-a-device-object) at index `30`, for example
 `30:0x02D8`. Apart from the ones above, nothing in them is decoded yet.
+
+## Evidence
+
+One Atlantic Alfea Duo Extensa A.I. with two heating zones, on an SX1276 board beside the
+installation's TaHoma Switch ([issue #244](https://github.com/laberning/home_io_control/issues/244)). The corpus
+captures are named in the section before this one.
+
+## See also
+
+- [Sensor-only devices](../configuration/sensor.md)
+- [Atlantic Naia boiler](atlantic-boiler.md)
+- [Supported devices](../supported-devices.md)

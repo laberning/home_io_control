@@ -96,7 +96,7 @@ PairingEngine::PairingEngine(RadioDriver **radio_ptr, const uint8_t *node_id, co
 /// Listens with per-chip frequency hopping between slices. Distinguishes between
 /// NO_RESPONSE (no packets at all) and INVALID (packets seen but none valid).
 ///
-/// Frequency hopping: hops between the 2 non-request IO-homecontrol channels after each slice —
+/// Frequency hopping: hops between the 2 non-request IO-Homecontrol channels after each slice —
 /// the request channel (CH2 unless pairing_discovery_send_channels rotates it, see
 /// run_discovery_phase_()), and a discovery reply essentially never lands back on that channel
 /// (see ListenPolicy's own doc comment for why), so dwelling there is wasted listening time. Same policy as

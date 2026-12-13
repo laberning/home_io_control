@@ -38,7 +38,7 @@
 /// @todo The Boost level and the temperature EXECUTE path are unconfirmed on hardware; confirm with a
 ///       capture from a heater that takes a boost, a heating temperature interface or a heat pump.
 ///
-/// @warning The temperature EXECUTE profiles are unvalidated on hardware. See
+/// @warning The temperature EXECUTE profiles are untested on hardware. See
 ///          docs/heating.md.
 
 #include "esphome/components/climate/climate.h"

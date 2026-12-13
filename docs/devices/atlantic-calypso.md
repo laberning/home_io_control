@@ -1,7 +1,7 @@
 # Atlantic Calypso Connecté water heater
 <!-- doxygen-label: dev_atlantic_calypso -->
 
-A heat-pump water heater with an electric backup element, sold by Atlantic. It speaks io-homecontrol
+A heat-pump water heater with an electric backup element, sold by Atlantic. It speaks IO-Homecontrol
 two-way, so the hub reads its water temperature, target, mode, what is heating and its energy, and
 sets the target and the mode, and starts and ends a boost and the away mode.
 One 200 L unit is reported on an SX1276 board ([issue #198](https://github.com/laberning/home_io_control/issues/198)); see
@@ -27,36 +27,7 @@ One 200 L unit is reported on an SX1276 board ([issue #198](https://github.com/l
 | Starting and ending the holiday mode from Home Assistant | ✅ The card's away mode; runs until turned off; away on and off work on the heater |
 | Switching the heater off | ❌ Not offered: no off state has been seen |
 
-## Modes in Home Assistant
-
-The display's AUTO, manual with ECO on and manual with ECO off are the card's `eco`, `heat_pump` and
-`performance`. [Heat-pump water heaters](../heating.md#heat-pump-water-heaters) has the table, what
-heats in each mode, and why the card shows no target in `eco`.
-
-## Choosing a Calypso target
-
-The heater accepts only its own fixed targets, one per number of showers on its display. Set one of
-them; the heater does not take a value between two steps. The steps known for the 200 L unit:
-
-| Showers | Target |
-|---|---|
-| 3 | 50 °C |
-| 4 | 54 °C |
-| 5 | 62 °C |
-
-The heater's manual lists every step for each tank size. The card offers 20 to 62 °C in 1 °C steps,
-so pick a listed value there.
-
-## Starting a boost or away mode
-
-The `boost:` option creates a switch. Turn it on to start a boost and off to end it. The card's away
-mode starts and ends the heater's holiday mode, which runs until you turn it off. Both are set through
-the heater's operating-mode setting; turning either off ends both. The switch and the card show what
-the heater reports, read back right after each change and at every poll, so they stay off if the heater
-does not take the setting. The switch writes nothing when the board restarts, so a reboot does not end
-a running boost. Details: [Boost and away](../configuration/water-heater.md#boost-and-away).
-
-## Working YAML
+## Configuration
 
 ```yaml
 water_heater:
@@ -81,6 +52,36 @@ water_heater:
 `io_device_type: domestic_hot_water` is required on this platform. Discover & Pair and Scan Paired
 Devices print a `water_heater:` block with it.
 
+## What you get in Home Assistant
+
+The display's AUTO, manual with ECO on and manual with ECO off are the card's `eco`, `heat_pump` and
+`performance`. [Heat-pump water heaters](../heating.md#heat-pump-water-heaters) has the table, what
+heats in each mode, and why the card shows no target in `eco`.
+
+## Choosing a Calypso target
+
+The heater accepts only its own fixed targets, one per number of showers on its display. Set one of
+them; the heater rounds a value between two steps up to the next step and never goes above the
+maximum of its mode ([issue #198](https://github.com/laberning/home_io_control/issues/198)). The steps known for the 200 L unit:
+
+| Showers | Target |
+|---|---|
+| 3 | 50 °C |
+| 4 | 54 °C |
+| 5 | 62 °C |
+
+The heater's manual lists every step for each tank size. The card offers 20 to 62 °C in 1 °C steps,
+so pick a listed value there.
+
+## Starting a boost or away mode
+
+The `boost:` option creates a switch. Turn it on to start a boost and off to end it. The card's away
+mode starts and ends the heater's holiday mode, which runs until you turn it off. Both are set through
+the heater's operating-mode setting; turning either off ends both. The switch and the card show what
+the heater reports, read back right after each change and at every poll, so they stay off if the heater
+does not take the setting. The switch writes nothing when the board restarts, so a reboot does not end
+a running boost. Details: [Boost and away](../configuration/water-heater.md#boost-and-away).
+
 ## What each value is
 
 - **Current temperature** is the water temperature at the tank's probe, in tenths of a degree.
@@ -102,14 +103,13 @@ once:
 Device F9CF0F reports hot water brand 'A' (0x41)
 ```
 
-## What to report
+## Help confirm this product
 
 If you own this heater, these answers help:
 
 - The full list of targets and shower counts for your tank size, from the heater's manual.
 - What the display shows while a boost or away mode started from Home Assistant runs.
 - Which boost durations the display offers.
-- What the heater does with a target between two of its steps.
 - What the entities show with the heater switched off.
 - What the entities show while a holiday absence runs.
 

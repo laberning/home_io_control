@@ -355,7 +355,7 @@ void IOHomeClimate::dump_config() {
   // The register profiles have run on hardware all the way: an Atlantic AGILIA IO radiator (issue #165) and an
   // Atlantic Adelis towel dryer (issue #202). The heating-level profile has run on a Thermor pilot-wire
   // interface (issue #228): every level but Boost, which the interface ignores.
-  const char *status = "experimental, unvalidated on hardware";
+  const char *status = "experimental, untested on hardware";
   switch (heating_hardware_status(this->profile_())) {
     case HeatingHardwareStatus::WRITES_EXPERIMENTAL:
       status = "readings and setpoint confirmed on hardware; mode and preset writes experimental";

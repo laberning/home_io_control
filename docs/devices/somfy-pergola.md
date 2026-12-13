@@ -2,7 +2,7 @@
 <!-- doxygen-label: dev_somfy_pergola -->
 
 The motors of a Somfy-driven pergola: the roof or screen motor, the louvers of a bioclimatic
-pergola, and the side screens. The kit's LED lighting has its own page,
+pergola, and the side screens. The roof or screen motor, the louvers and the side screens are confirmed on the hub, and the patio-roof motor for enrollment only; the route differs per motor. The kit's LED lighting has its own page,
 [Somfy White LED Receiver io](somfy-white-led-receiver.md).
 
 ## What works
@@ -14,7 +14,7 @@ pergola, and the side screens. The kit's LED lighting has its own page,
 | Sunea SCR 40 io screen motor | not reported | ✅ Confirmed — open, close, position |
 | IO patio-roof motor (logs as a "Somfy IO motor", behaves as a horizontal awning) | `horizontal_awning`, 1W | ✅ Confirmed for enrollment (the roof moved on Enroll); commands afterwards not reported |
 
-## Onboarding routes that worked
+## Pairing a pergola motor
 
 - **Pergola io motor:** [Discover & Pair](../pairing.md) after a single PROG hold on its Situo, on a
   Heltec V3 (SX1262), issue #121. For the rest of the kit see
@@ -28,10 +28,10 @@ pergola, and the side screens. The kit's LED lighting has its own page,
 - **IO patio-roof motor:** two-way Discover & Pair got no answer. 1W enrollment worked: hold PROG on
   the existing Situo 1 until the roof jogs, then press Enroll. The entry uses
   `manufacturer: somfy`, `execute_broadcast: all` and `enrollment: true`; see
-  [Sending 1W commands](../configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller).
+  [Enrolling the hub as a 1W remote](../oneway-enrollment.md).
   SX1276 board, issue #147.
 
-## Working YAML
+## Configuration
 
 ```yaml
 cover:
@@ -47,7 +47,16 @@ home_io_control:
     sx1262_rx_bandwidth: 156.2   # SX1262 boards only
 ```
 
-## Known quirks
+## The pergola's light
+
+- **A light that reports itself as "LIGHT VAR io"** pairs with Discover & Pair after a PROG hold
+  of about 2 seconds on its Situo, and is declared as a `light:` with `dimmable: true`. On, off and
+  levels work, and a level set with the Situo's wheel is read back (Heltec V2 clone / SX1276,
+  issue #304).
+- **A White LED Receiver io** has its own page:
+  [Somfy White LED Receiver io](somfy-white-led-receiver.md).
+
+## Limits
 
 - **One pergola io motor needs [`invert_position: true`](../configuration/cover.md).** Without the
   key its cover shows open as folded (issue #304).
@@ -57,13 +66,16 @@ home_io_control:
 - **The louvers stop about 1 % off target**, and report no position after a STOP.
 - **The patio-roof motor's enrollment gesture is a broadcast.** The full Somfy enrollment gesture
   goes to `00003F`.
+- **A weak link to a Sunea SCR 40 io loses status replies.** On one board about 30 % of its status
+  reads lost the motor's last reply at a received level of about -83 to -86 dBm. After a change to
+  an 868 MHz dipole whip antenna it ran two weeks without a loss (issue #245).
 
 ## Evidence
 
 - Bioclimatic pergola louvers: pull request #157, with corpus captures
   `somfy_pergola_louver_probe_get_info2_sx1262` and
   `somfy_pergola_louver_exchange_open_close_position_stop_sx1262`.
-- Pergola io motor: issues #121 and #304. Sunea SCR 40 io: issue #143. IO patio-roof motor: issue #147.
+- Pergola io motor: issues #121 and #304. Sunea SCR 40 io: issues #143 and #245. IO patio-roof motor: issue #147.
 
 ## See also
 

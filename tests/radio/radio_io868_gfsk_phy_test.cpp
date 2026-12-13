@@ -115,7 +115,7 @@ TEST(RadioIo868GfskPhy, ItsConstantsMatchTheSoftPhysProbeLengthAndLineRate) {
 
 namespace {
 
-/// The SX1262 behind a bridge, with `change` applied.
+/// The SX1262 behind a co-processor, with `change` applied.
 template<class F> RadioDescriptor gfsk_radio_with(F change) {
   RadioDescriptor d = FakeCoprocessor::reference_gfsk_radio(0);
   change(d);
@@ -190,7 +190,7 @@ TEST(RadioIo868GfskPhy, WrapIsWhatTheSoftPhyWritesToTheChipForTheSameFrame) {
       written.assign(tx.begin() + 2, tx.end());  // opcode and offset, then the data
   }
   ASSERT_FALSE(written.empty());
-  EXPECT_EQ(wrapped(kFrame), written) << "the bridge's payload is the software PHY's, byte for byte";
+  EXPECT_EQ(wrapped(kFrame), written) << "the co-processor's payload is the software PHY's, byte for byte";
 }
 
 TEST(RadioIo868GfskPhy, WrappedSizeIsWhatWrapProduces) {

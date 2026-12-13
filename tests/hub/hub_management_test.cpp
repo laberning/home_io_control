@@ -1835,14 +1835,14 @@ TEST(HubManagement, ScanPairedDevicesLateLowPowerReplyInNormalPassStillGetsLowPo
 }
 
 TEST(HubManagement, ScanPairedDevicesLowPowerPassHeaderMatchesTheKlr300RollCall) {
-  // Corpus-grounded: our low-power pass's frame shape must match a real VELUX KLR300's own
+  // Corpus-grounded: our low-power pass's frame shape must match a real VELUX KLR 300's own
   // roll-call, not just a comment's claim that it does.
   const auto *capture = corpus_test::capture_by_id("velux_klr300_discovery_rollcall_node_verification");
   ASSERT_NE(capture, nullptr) << "corpus capture renamed?";
 
   const corpus::CorpusFrame *rollcall_cf = nullptr;
   for (uint8_t i = 0; i < capture->frame_count; i++) {
-    // Every frame in this capture is dir: rx (it is entirely the KLR300's own traffic, heard by
+    // Every frame in this capture is dir: rx (it is entirely the KLR 300's own traffic, heard by
     // the tester's board), so filtering on cmd alone is enough.
     if (capture->frames[i].has_cmd && capture->frames[i].cmd == CMD_DISCOVER_SPE_REQ) {
       rollcall_cf = &capture->frames[i];

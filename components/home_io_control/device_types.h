@@ -43,7 +43,7 @@ namespace device_type_flags {
 /// (hub_validators.py `DEVICE_TYPE_OPTIONS` lists exactly these).
 static constexpr uint8_t YAML_SELECTABLE = 1U << 0U;
 /// An ESPHome platform of the row's capability class can drive this (type, subtype). Rows without
-/// it are reported as "not supported yet" and get no paste-ready YAML.
+/// it are reported as "not supported yet" and get no ready-to-paste YAML.
 static constexpr uint8_t HAS_PLATFORM = 1U << 1U;
 /// Subtype rows only: `name` already is the complete description ("window lock") and is printed
 /// alone, instead of being appended to the type's name ("roller shutter, with projection").
@@ -138,7 +138,7 @@ DeviceCapabilityClass device_capability_class(DeviceType type, uint8_t subtype);
 /// @param type Node type.
 /// @param subtype Subtype.
 /// @param model Declared model (IoDevice::model); DeviceModel::NONE where no model is declared, such
-///        as discovery and the paste-ready YAML, which only know the wire type.
+///        as discovery and the ready-to-paste YAML, which only know the wire type.
 /// @return The feature set.
 DeviceFeatures device_features(DeviceType type, uint8_t subtype, DeviceModel model);
 

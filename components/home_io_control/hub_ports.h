@@ -425,14 +425,14 @@ class HubControlPort {
   /// @param callback Called with no arguments.
   virtual void add_radio_state_callback(std::function<void()> callback) = 0;
 
-#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
-  // === Bridge update ===
+#ifdef IOHOME_COPROCESSOR_FIRMWARE_UPDATE
+  // === Co-processor update ===
 
-  /// @brief The bridge update button: the first press arms the confirmation, a second within its window runs the
+  /// @brief The co-processor update button: the first press arms the confirmation, a second within its window runs the
   /// update. Ignored while radio work runs.
-  virtual void trigger_bridge_firmware_update() = 0;
-  /// @brief One line on the bridge's firmware: the version it runs and whether the carried image differs.
-  [[nodiscard]] virtual std::string bridge_firmware_status() const = 0;
+  virtual void trigger_coprocessor_firmware_update() = 0;
+  /// @brief One line on the co-processor's firmware: the version it runs and whether the carried image differs.
+  [[nodiscard]] virtual std::string coprocessor_firmware_status() const = 0;
 #endif
 
 #ifdef IOHOME_LR1121_FIRMWARE_UPDATE

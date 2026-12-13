@@ -1,5 +1,6 @@
 # expect: valid
-# The 868 MHz bridge takes the SX1262 bandwidth and discovery slice and every preamble duration; its entities exist.
+# The 868 MHz co-processor takes the SX1262 bandwidth and discovery slice and every preamble duration, and has their
+# entities.
 packages:
   common: !include ../_common.yaml
 

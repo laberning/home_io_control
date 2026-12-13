@@ -308,7 +308,7 @@ TEST(HubWifi, TheLoopEvaluatesTheHintUntilWifiHasAChannel) {
   comp.radio_ = nullptr;
 }
 
-// === A Bridle bridge: the composition root builds the driver over the configured UART ===
+// === A Bridle co-processor: the composition root builds the driver over the configured UART ===
 
 namespace {
 /// The UART bus the hub is configured with, backed by a scripted co-processor's byte stream.
@@ -400,8 +400,8 @@ TEST(HubCore, RadioTypeBridleWithoutAUartBuildsNoDriver) {
   EXPECT_NE(comp.radio_failure_reason_.find("bridle"), std::string::npos) << comp.radio_failure_reason_;
 }
 
-TEST(HubCore, SetupBringsUpTheBridgeAndStartsTheHub) {
-  BridleHub<Bridge2g4> hub("io_2g4");
+TEST(HubCore, SetupBringsUpTheCoprocessorAndStartsTheHub) {
+  BridleHub<Coprocessor2g4> hub("io_2g4");
 
   hub.comp.setup();
 
@@ -414,10 +414,10 @@ TEST(HubCore, SetupBringsUpTheBridgeAndStartsTheHub) {
   hub.comp.radio_ = nullptr;
 }
 
-// setup() makes the hub the driver's state listener: a bridge that restarts with other firmware while the hub runs
-// reaches the radio state callbacks from the hub's own loop, with no poll.
-TEST(HubCore, SetupListensToTheDriverSoABridgeRestartWithOtherFirmwareReachesTheCallbacks) {
-  BridleHub<Bridge2g4> hub("io_2g4");
+// setup() makes the hub the driver's state listener: a co-processor that restarts with other firmware while the hub
+// runs reaches the radio state callbacks from the hub's own loop, with no poll.
+TEST(HubCore, SetupListensToTheDriverSoACoprocessorRestartWithOtherFirmwareReachesTheCallbacks) {
+  BridleHub<Coprocessor2g4> hub("io_2g4");
   size_t callbacks = 0;
   std::string seen_version;
   hub.comp.add_radio_state_callback([&] {
@@ -445,7 +445,7 @@ TEST(HubCore, SetupListensToTheDriverSoABridgeRestartWithOtherFirmwareReachesThe
 // The call in setup() that hands the band's default to the registry (ADR 0132): a device that declares no
 // `low_power:` takes it, a declared value stays.
 TEST(HubCore, AfterSetupOnThe2g4BandADeviceWithoutLowPowerIsLowPowerAndOneDeclaringFalseIsNot) {
-  BridleHub<Bridge2g4> hub("io_2g4");
+  BridleHub<Coprocessor2g4> hub("io_2g4");
   hub.comp.setup();
   ASSERT_TRUE(hub.comp.initialized_) << hub.comp.radio_failure_reason_;
 
@@ -465,7 +465,7 @@ TEST(HubCore, AfterSetupOnThe2g4BandADeviceWithoutLowPowerIsLowPowerAndOneDeclar
 }
 
 TEST(HubCore, AfterSetupOnThe868BandADeviceWithoutLowPowerIsNotLowPower) {
-  BridleHub<Bridge868> hub("io_868");
+  BridleHub<Coprocessor868> hub("io_868");
   hub.comp.setup();
   ASSERT_TRUE(hub.comp.initialized_) << hub.comp.radio_failure_reason_;
 
@@ -480,7 +480,7 @@ TEST(HubCore, AfterSetupOnThe868BandADeviceWithoutLowPowerIsNotLowPower) {
   hub.comp.radio_ = nullptr;
 }
 
-TEST(HubCore, DumpConfigNamesTheBridgesLinkBandAndTxPower) {
+TEST(HubCore, DumpConfigNamesTheCoprocessorsLinkBandAndTxPower) {
   TestableHubComponent comp;
   comp.set_radio_type("bridle");
   comp.set_bridle_band("io_2g4");
@@ -765,7 +765,7 @@ TEST(HubCore, LoopReportsARadioThatFailsAfterSetupOnce) {
 }
 
 TEST(HubCore, LoopClearsTheReportWhenTheRadioTakesItsFailureBack) {
-  // A bridge in its loader is reported as a failed radio; the update that brings it back clears the
+  // A co-processor in its loader is reported as a failed radio; the update that brings it back clears the
   // warning and the devices' Active Issue without a reboot, and a later failure is reported again.
   TestableHubComponent comp;
   auto *radio = new LatchingRadio();

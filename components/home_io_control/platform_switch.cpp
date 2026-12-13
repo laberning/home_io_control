@@ -14,7 +14,7 @@ static const char *const TAG = "home_io_control.switch";
 
 void IOHomeSwitch::setup() {
   // Register and subscribe exactly like covers so the controller keeps one shared view of all
-  // known IO-homecontrol devices, regardless of which ESPHome entity type wraps them.
+  // known IO-Homecontrol devices, regardless of which ESPHome entity type wraps them.
   this->register_device_binding_(this, DeviceCapabilityClass::SWITCH,
                                  [this](const IoDevice &dev) { this->on_device_update_(dev); });
 }

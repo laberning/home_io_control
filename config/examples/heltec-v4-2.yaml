@@ -71,17 +71,17 @@ home_io_control:
   node_id: "A1B2C3"                  # yours, from step 1
   system_key: !secret io_system_key  # yours, from step 1
 
-  # Onboarding helpers for 2W devices (Routes A and B in step 3). A 1W-only device (Route C) needs none of them.
+  # Onboarding helpers for two-way devices (step 3 of Getting started). A 1W-only device needs none of them.
   # Remove them once your devices are set up.
-  discover_and_pair_button: true     # "Discover & Pair" button, for Route A, plus its "Last Pairing Result" sensor
-  accept_foreign_pairing: true       # "Recover System Key" switch, for Route B
+  discover_and_pair_button: true     # "Discover & Pair" button, plus its "Last Pairing Result" sensor
+  accept_foreign_pairing: true       # "Recover System Key" switch, for key extraction
   scan_paired_devices_button: true   # "Scan Paired Devices" button, lists devices that already trust your key
 
 # --- display: begin ---
 # Status display of the Heltec WiFi LoRa 32 V4.2 (not tried on a board: written from Heltec's pinout): "Home IO Control", the Wi-Fi network, the IP address and the API/MQTT state.
 # It goes dark five minutes after the last change and lights again on the next one. On a board without a display, delete
 # everything from here to `# --- display: end ---`. Showing a device's state and changing the time:
-# https://github.com/laberning/home_io_control/blob/main/docs/hardware.md#status-display
+# https://github.com/laberning/home_io_control/blob/main/docs/status-display.md
 i2c:
   sda: 17
   scl: 18

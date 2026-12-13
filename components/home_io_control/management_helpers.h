@@ -37,7 +37,7 @@ struct ManagementActionResult {
   uint8_t result_code{0};             ///< The device's CMD_ERROR_RESP result byte, or the result code of a reply in
                                       ///< which the device kept to a limit of its own, in the same form.
   std::string action;                 ///< Action name, e.g. "rename_device".
-  std::string device_id;              ///< Target IO-homecontrol device ID.
+  std::string device_id;              ///< Target IO-Homecontrol device ID.
   std::string target_noun{"device"};  ///< What `device_id` names in the log line ("device", or "controller" for
                                       ///< pull_key); set by parse_management_node_id().
   std::string message;                ///< Human-readable outcome summary. Published as the action-result event, which

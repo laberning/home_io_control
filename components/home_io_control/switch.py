@@ -52,6 +52,6 @@ async def to_code(config):
 
     parent = await cg.get_variable(config[CONF_HOME_IO_CONTROL_ID])
     # The runtime entity stays small: Python codegen only wires it to the shared controller and
-    # provides the validated IO-homecontrol device ID.
+    # provides the validated IO-Homecontrol device ID.
     await wire_device_binding(var, parent, config)
     await create_companion_sensors(config, parent)

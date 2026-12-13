@@ -33,7 +33,7 @@
 /// the "hub" — recovered the hub's node_id/system_key byte-for-byte. That validates the crypto,
 /// the state machine, and the radio wiring end-to-end on real RF hardware.
 /// @warning What that test does NOT validate: compatibility with a genuine third-party hub
-/// (Somfy TaHoma/Smoove, Velux KLF200, etc.). The device-role frames built here
+/// (Somfy TaHoma/Smoove, VELUX KLF 200, etc.). The device-role frames built here
 /// (create_discover_resp(), create_challenge_req(), create_key_confirm()) were reverse-engineered
 /// from this project's own encoder and a small number of captures. The self-test above
 /// necessarily agrees with those conventions (it's the same codebase on both ends); a real hub's
@@ -424,7 +424,7 @@ void KeyExtractionResponder::handle_key_transfer_(const IoFrame &frame) {
            " more seconds in case the hub verifies this device (CMD_NODE_VERIFY_REQ/0x36) — leave the "
            "switch on until it turns off on its own.",
            KEY_EXTRACTION_POST_EXTRACT_GRACE_MS / 1000);
-  // Don't disarm immediately: some hubs (Velux KLR200) follow the key exchange with a node
+  // Don't disarm immediately: some hubs (VELUX KLR 200) follow the key exchange with a node
   // verification request (0x36) and a challenge (0x3C) against our answer, and disarming here would make the
   // responder deaf to that round before it can happen. A *different* hub attempting to pair
   // mid-window still cannot succeed and produce a second, confusing log block — every pure guard in

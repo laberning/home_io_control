@@ -1,5 +1,5 @@
 /// @file device_yaml_snippet.cpp
-/// @brief Platform names and the paste-ready YAML snippet for a device.
+/// @brief Platform names and the ready-to-paste YAML snippet for a device.
 /// @ingroup hioc_devices
 
 #include "device_yaml_snippet.h"

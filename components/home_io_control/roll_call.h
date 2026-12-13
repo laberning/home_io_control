@@ -90,7 +90,7 @@ struct RollCallPass {
 /// regardless of which pass is currently running); in the opposite order a late low-power reply
 /// would fall off the end of the scan with nothing left to catch it.
 ///
-/// Low-power pass, `CTRL1 = 0x30` (LOW_POWER | ACK): the exact header a real VELUX KLR300 uses
+/// Low-power pass, `CTRL1 = 0x30` (LOW_POWER | ACK): the exact header a real VELUX KLR 300 uses
 /// for its own roll-call, whose low-power shutters answered it. Setting CTRL1_LOW_POWER selects
 /// the wake-up preamble (`low_power_wake_ms`) through the shared start-preamble rule (request_preamble_for()) —
 /// no preamble is picked here. `ROTATE_ALL_CHANNELS`: those VELUX low-power replies were observed landing on the
@@ -246,7 +246,7 @@ std::string build_hub_key_pull_report(const PulledKeyReportInfo &info, const Sca
 /// (PulledKeyReportInfo::searched; a pull that stops at the proof reports no search).
 ///
 /// One DO-NOT-SHARE banner frames the whole report (device log only; it carries the key). Each
-/// responder gets its summary line and a paste-ready block with `system_key:` added
+/// responder gets its summary line and a ready-to-paste block with `system_key:` added
 /// (RollCallKeyDisplay::PLAIN); a responder of a type no platform drives yet gets the "not supported
 /// yet" line and its key. With no responder, the report gives the key once for the pairing node
 /// itself. Nothing here registers a device.

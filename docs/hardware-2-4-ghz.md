@@ -21,7 +21,7 @@ whole setup, and it sends you here for the boards.
 
 ## Kits
 
-Three pairs of boards are described here. Each row links to its wiring.
+These pairs of boards are described here. Each row links to its wiring.
 
 | Kit | Hub (ESP32 board) | Co-processor board | Kite image | Tested how |
 |---|---|---|---|---|
@@ -34,7 +34,7 @@ Any other ESP32 board with two free pins can be the hub. The co-processor has to
 
 ## Wire the two boards
 
-Every kit needs the same three connections, and a fourth is optional. The pins of each co-processor board are on
+Every kit needs the same connections; the reset wire is optional. The pins of each co-processor board are on
 [Kite's board page](https://github.com/laberning/kite/blob/main/docs/boards.md).
 
 | Connection | On the hub | On the co-processor |
@@ -131,6 +131,6 @@ driver for it yet. If you design PCBs and would like to build such a board, plea
 
 - [Controlling 2.4 GHz devices](2-4-ghz.md): the whole setup, from flashing the co-processor to a moving blind
 - [Hardware for 868 MHz](hardware.md): the boards for devices sold in Europe
-- [Updating the bridge firmware](bridge-firmware-update.md): replace the co-processor firmware from the hub, without USB
+- [Updating the co-processor firmware](coprocessor-firmware-update.md): replace the co-processor firmware from the hub, without USB
 - [Configuration reference](configuration/index.md): every key of `radio_type: bridle`
 - [Kite's board page](https://github.com/laberning/kite/blob/main/docs/boards.md): the pins of each co-processor board

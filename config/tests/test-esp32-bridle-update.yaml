@@ -1,8 +1,9 @@
-# Compile test for the bridge firmware update block (`bridge_firmware_update:`) on a Bridle bridge: a local image file
-# stands in for a Kite release so the build needs no network. The image is a test fixture, not firmware.
+# Compile test for the co-processor firmware update block (`coprocessor_firmware_update:`) on a Bridle co-processor: a
+# local image file stands in for a Kite release so the build needs no network. The image is a test fixture, not
+# firmware.
 #
-# test-esp32-bridle.yaml plus the block: standalone for the same reason (a bridge has no spi: bus), and built with the
-# frame log like it. make lint's Bridle clang-tidy pass analyzes this build, so the update's controller and entities
+# test-esp32-bridle.yaml plus the block: standalone for the same reason (a co-processor has no spi: bus), and built with
+# the frame log like it. make lint's Bridle clang-tidy pass analyzes this build, so the update's controller and entities
 # are analyzed too.
 substitutions:
   device_name: test-bridle-update
@@ -49,9 +50,9 @@ home_io_control:
   node_id: C0FFEE
   system_key: 0123456789ABCDEF0123456789ABCDEF
   discover_and_pair_button: true
-  bridge_firmware_update:
+  coprocessor_firmware_update:
     board: xiao_nrf52840
-    file: bridge-update-test.image
+    file: coprocessor-update-test.image
   # The tuning entities of the keys that apply to the band: none of the other chips' keys exist here.
   tuning:
     ui_controls: true

@@ -57,9 +57,9 @@ program, is a separate sensor (section "The level a heater applies" below).
   whether it heats. The values appear after the first poll, about five seconds after the board starts.
   Until that first read succeeds, the card shows the mode, target or preset you last sent that the heater
   accepted.
-- **A climate mode, preset or target, a heater setting, the night light or any water heater control**
-  that you change goes out a moment later, when the radio is free, and shows once the
-  heater has accepted it. Until then the entity shows the previous value.
+- **A change you make** goes out a moment later, when the radio is free, and shows once the
+  heater has accepted it. Until then the entity shows the previous value. This holds for a climate
+  mode, preset or target, a heater setting, the night light and every water heater control.
 - **A change made outside the hub**, on the heater's panel or in the vendor's app, shows at the
   next poll. The poll interval is the entry's
   [`status_poll_interval`](configuration/climate.md#polling-and-read-back).
@@ -85,9 +85,9 @@ Which kind your product is:
 
 | Product | Heater kind |
 |---|---|
-| [Atlantic AGILIA IO](devices/atlantic-agilia-io.md), Thermor EMOTION 3 H | Radiator with a setpoint |
+| [Atlantic AGILIA IO](devices/atlantic-agilia-io.md), [Thermor EMOTION 3 H](devices/thermor-emotion-3h.md) | Radiator with a setpoint |
 | [Sauter Hekla](devices/sauter-hekla.md) | Radiator with a setpoint and a night light |
-| [Atlantic Adelis](devices/atlantic-adelis.md), Sauter Alutu, Thermor Symphonik | Towel dryer |
+| [Atlantic Adelis](devices/atlantic-adelis.md); Sauter Alutu, Thermor Allure 3 G and Thermor Symphonik ([towel dryers of the Atlantic group](devices/atlantic-towel-dryers.md)) | Towel dryer |
 | [Thermor Interface Cozytouch for pilot-wire heaters](devices/thermor-pilot-wire-interface.md) | Pilot-wire interface |
 | [Atlantic Calypso Connecté](devices/atlantic-calypso.md) | Heat-pump water heater |
 | [Atlantic Calypso Split V2](devices/atlantic-calypso-split.md) | Heat-pump water heater with three fixed targets, declared with `io_model: calypso_split` |
@@ -215,7 +215,7 @@ that wire carries.
 - Selecting `heat` sends the comfort level. Each preset sends its level.
 - The card has no target, no room temperature and no `heating` / `idle`.
 - **A pilot-wire interface** (`io_model: pilot_wire_interface`) has no boost: the interface ignores
-  one, so its card does not offer it. All five presets and `off` are confirmed on the heater's
+  one, so its card does not offer it. Every preset and `off` are confirmed on the heater's
   display behind a [Thermor Interface Cozytouch](devices/thermor-pilot-wire-interface.md)
   (issue #228), whose page lists what the display shows for each. The interface reports no level, so
   the card shows what the hub last sent.
@@ -290,68 +290,55 @@ check it.
 
 ## A target set while the heater's program runs
 
-*Both a towel dryer (issue #202) and a Thermor EMOTION 3 H radiator (issue #228) refuse the override in a comfort period. The towel dryer's rule is confirmed; the radiator's rule follows the EMOTION 3 H's results and is experimental until it runs on one, and on other radiators.*
-
 A heater with its own weekly program shows `auto` while that program runs: PROG on a towel dryer,
-PROG and AUTO on a radiator with a setpoint. A target you set then is a temporary override of the
-program. *Dérogation* is the French word for such an exception, which is where the action's
+PROG and AUTO on a radiator with a setpoint. What a target does then depends on the period the
+program is in:
+
+| The heater runs | A target you set | How long it holds |
+|---|---|---|
+| Its program, in an eco period | A temporary override of the program | Until the program's next change. The comfort temperature is not touched |
+| Its program, in a comfort period, or AUTO on a radiator | The new comfort temperature | Until you change it again |
+| `heat` | The comfort temperature, as on the heater's display | Until you change it again |
+| A boost or a drying run on a towel dryer | The comfort temperature | Until you change it again |
+
+The same gesture is temporary in an eco period and lasting in a comfort period, because the heater
+ignores an override in a comfort period, as its own panel changes the comfort temperature there.
+The towel dryer's rule is confirmed (issue #202). The radiator's rule follows the results of a
+Thermor EMOTION 3 H (issue #228) and is experimental until it runs on one, and on other radiators.
+
+- **To end an override early**, call the
+  [`heating_control` action](configuration/actions.md#heating_control) with
+  `set_derogated_setpoint` and `0`. An override also ends by itself, as the heater decides.
+  Selecting `auto` again cannot end it: Home Assistant sends no call when you select the mode the
+  card already shows.
+- **To change the program's comfort temperature**, select `heat`, set the target there and select
+  `auto` again, or change it on the heater.
+- **The weekly program is edited on the heater.** The hub cannot change it. To schedule from your
+  home automation system instead, use `heat` and change the target or the mode from an automation.
+
+*Dérogation* is the French word for such an exception, which is where the action's
 `set_derogated_setpoint` function gets its name.
 
-- **While the program runs** a target is written to the heater's override register (`0x011D`) and
-  read back. If the heater takes it, it holds until the program's next change. The program's comfort
-  temperature is not touched. A towel dryer and a radiator do this in an eco period only; see the
-  next item.
-- **A towel dryer or a radiator in a comfort period** ignores the override, as its own panel changes the
-  comfort temperature there. So a target you set while the program is in a comfort period is written
-  as the new comfort temperature, and it stays until you change it again. The same gesture is
-  temporary in an eco period and lasting in a comfort period. The hub works out the period just before
-  the write. A towel dryer reports it as its level. A radiator does not, so the hub reads its override,
-  its temperature in force and its comfort temperature: a running override or a temperature in force
-  below the comfort temperature is an eco period, a temperature in force equal to it is a comfort
-  period. AUTO counts as a comfort period, which is what both radiators showed there. During a boost
-  or a drying run the target is the comfort temperature too.
-- **In `heat`** a target is the comfort temperature, as on the heater's own display. So is a target
-  set while a towel dryer runs a boost or a drying run on top of its program.
-- **The card's target in `auto`** is the temperature the heater holds right now, read at every poll
-  (register `0x0137` on a towel dryer, `0x012A` on a radiator). When you switch the card to `auto`,
-  the hub reads it right after the heater confirms the mode, so the card shows it straight away. If
-  the heater does not answer that read, the next poll shows it.
-- **A target first asks the heater what it runs.** Which register a target belongs in depends on what
-  the heater runs at that moment, and the heater can change that on its own: you switch it on its
-  panel, or a boost or drying run ends on its timer. So before it writes, the hub reads the heater's
-  mode and, on a towel dryer in its program, whether a boost or drying run is on top. While the
-  program runs and the heater has not reported a temperature in force since the restart, the hub
-  reads that too. A towel dryer in its program is then asked for its level, and a radiator for its
-  override, temperature in force and comfort temperature, which tell a comfort from an eco period. The
-  card shows what these reads found. Presets and mode changes are sent without a read.
-- **If the heater does not answer these reads**, a towel dryer in its program gives no comfort or
-  eco level, or a radiator's values fit neither period (a temperature in force above the comfort
-  temperature), the hub changes nothing and logs a warning with the device id. The entity's
-  target stays the previous one, although an open Home Assistant card can show your value until
-  you open it again. Set the target again when the heater is in range. The hub never falls back to the comfort
-  temperature here, because that would change the program for good.
-- **A heater that does not hold the register** answers the temperature-in-force read without a
-  value. The hub then stops asking until the next restart, the card's target stays the comfort
-  temperature, and a target writes the comfort temperature. A heater that has reported a temperature
-  in force once keeps the override rule until the next restart, even when a later read of that
-  register gets no reply or no value.
-- **A heater that refuses the override** is logged as a warning with the device id, the value asked
-  for and what the register holds. Nothing else is written, and the card shows the heater's own
-  target again at once. A Thermor EMOTION 3 H radiator refuses it in a comfort period and in AUTO: the
-  write is acknowledged and the register reads back 0 (issue #228), which is why the hub writes the
-  comfort temperature there.
-- **To end an override early**, call the
-  [`heating_control` action](configuration/climate.md#the-heating_control-action) with
-  `set_derogated_setpoint` and `0`. An override also ends by itself, as the heater decides. Home Assistant
-  sends no call when you select the mode the card already shows, so selecting `auto` again cannot
-  end it.
+### What the card shows and when nothing is written
 
-To change a program's comfort temperature, select `heat`, set the target there and select `auto`
-again, or change it on the heater. The weekly program itself is edited on the heater; the hub
-cannot change it. To schedule from your home automation system instead, use `heat` and change the
-target or the mode from an automation.
+- **The card's target in `auto`** is the temperature the heater holds right now, read at every
+  poll. When you switch the card to `auto`, the hub reads it right after the heater confirms the
+  mode. If the heater does not answer that read, the next poll shows it.
+- **A target first asks the heater what it runs**, because the heater can change that on its own:
+  you switch it on its panel, or a boost or drying run ends on its timer. The card shows what
+  these reads found. Presets and mode changes are sent without a read.
+- **If the heater does not answer these reads, or its values fit no period,** the hub changes
+  nothing and logs a warning with the device id. The entity's target stays the previous one,
+  although an open Home Assistant card can show your value until you open it again. Set the target
+  again when the heater is in range. The hub never falls back to the comfort temperature here,
+  because that would change the program for good.
+- **A heater without an override** gets the comfort temperature written instead, and the card's
+  target stays the comfort temperature. The hub decides this once after a restart.
+- **A heater that refuses the override** is logged as a warning with the device id, the value
+  asked for and what the heater holds. Nothing else is written, and the card shows the heater's
+  own target again at once.
 
-The rule and the reasons for it are recorded in
+How the hub tells the periods apart, and the registers it reads and writes, are recorded in
 [ADR 0092](adr/0092-a-target-set-in-auto-is-a-temporary-override.md).
 
 ## The level a heater applies
@@ -390,7 +377,7 @@ why the level is a sensor and not a preset.
 | Boost | A timed run on a towel dryer or a water heater; a level on a level heater | The `boost` preset; on a water heater the `boost` switch |
 | Drying | Adelis display: a timed run | The `Drying` preset |
 | Dérogation | A temporary change to the running program | A target set in `auto`; `set_derogated_setpoint` in the `heating_control` action |
-| Secured | A level a heater reports and a controller cannot set | `secured` on the level sensor; no preset |
+| Secured | On a level heater, a level the heater reports and a controller cannot set; on a thermostat, one of its named setpoints | `secured` on the level sensor and no preset of a level heater; the `Secured` preset of a thermostat |
 | Holiday, absence | Calypso display | The water heater card's away mode |
 
 ## See also

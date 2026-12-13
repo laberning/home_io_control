@@ -61,7 +61,7 @@ static constexpr uint8_t UART_PROBE_MAX_BIT_OFFSET = 10;
 /// @brief Idle bits decode_uart_probe() skips between two cells before it requires a start bit.
 ///
 /// A UART line rests high between characters, and a transmitter that hands its UART the next byte
-/// late leaves it there for a bit time or more. The Atlantic io-homecontrol pilot-wire interface
+/// late leaves it there for a bit time or more. The Atlantic IO-Homecontrol pilot-wire interface
 /// (ref. 602 251) pauses one or two bit times inside most of its frames, most often right after the
 /// destination address, as received on an SX1262. Read at a fixed 10-bit stride, each such frame was
 /// lost from the pause on — `decoded_len=5` and a "did not parse as a frame" line for a frame whose

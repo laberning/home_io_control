@@ -77,7 +77,7 @@ int last_tx_with_opcode(const ScriptedSpi &spi, uint8_t opcode) {
 // ============================================================================
 
 TEST(RadioSX1262, UartEncodeDecodeRoundTrip) {
-  // A valid IO-homecontrol frame with CRC appended should encode and decode cleanly.
+  // A valid IO-Homecontrol frame with CRC appended should encode and decode cleanly.
   const uint8_t frame[] = {0xCE, 0x00, 0xC0, 0xFF, 0xEE, 0xAA, 0xBB, 0xCC, 0x3C, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06};
   const uint8_t frame_len = sizeof(frame);
 

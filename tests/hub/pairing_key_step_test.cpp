@@ -85,7 +85,7 @@ TEST(DiscoveryNodeType, RemoteControllerTypeSurvivesInFull) {
 }
 
 TEST(DiscoveryNodeType, ActuatorTypeMatchesDeviceType) {
-  // 0x04 0x00 = type 0x10 (horizontal awning), as in the Sunilus corpus capture's family.
+  // 0x04 0x00 = type 0x10 (horizontal awning), as in the Sunea corpus capture's family.
   EXPECT_EQ(decode_packed_device_type(0x04, 0x00), DeviceType::HORIZONTAL_AWNING);
 }
 

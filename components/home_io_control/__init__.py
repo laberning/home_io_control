@@ -35,7 +35,7 @@ from .hub_names import (
     CONF_FEM,
     CONF_FEM_EN_PIN,
     CONF_FEM_PA_PIN,
-    CONF_BRIDGE_FIRMWARE_UPDATE,
+    CONF_COPROCESSOR_FIRMWARE_UPDATE,
     CONF_LR1121_FIRMWARE_UPDATE,
     CONF_NODE_ID,
     CONF_ONEWAY_CONTROLLERS,
@@ -72,10 +72,10 @@ from .hub_validators import (
     validate_node_id,
     validate_sensitive_system_key,
 )
-from .bridge_update_codegen import (
-    BRIDGE_FIRMWARE_UPDATE_SCHEMA,
-    create_bridge_firmware_update,
-    validate_bridge_firmware_update,
+from .coprocessor_update_codegen import (
+    COPROCESSOR_FIRMWARE_UPDATE_SCHEMA,
+    create_coprocessor_firmware_update,
+    validate_coprocessor_firmware_update,
 )
 from .lr1121_update_codegen import (
     LR1121_FIRMWARE_UPDATE_SCHEMA,
@@ -158,7 +158,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_BUSY_PIN): pins.internal_gpio_input_pin_schema,
             cv.Required(CONF_NODE_ID): validate_node_id,
             cv.Required(CONF_SYSTEM_KEY): validate_sensitive_system_key,
-            # No default: validate_tx_power() gives the SPI radios their 17 and leaves a bridge's power
+            # No default: validate_tx_power() gives the SPI radios their 17 and leaves a co-processor's power
             # to the radio. The widest range any radio takes is checked here, the per-radio one there.
             cv.Optional(CONF_TX_POWER): cv.int_range(min=BRIDLE_TX_POWER_RANGE[0], max=22),
             cv.Optional(CONF_PA_PIN, default="BOOST"): cv.enum(
@@ -169,7 +169,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_VFEM_PIN): pins.internal_gpio_output_pin_schema,
             cv.Optional(CONF_FEM_PA_PIN): pins.internal_gpio_output_pin_schema,
             cv.Optional(CONF_FEM, default="none"): cv.one_of(*FEM_PROFILES, lower=True),
-            # No schema default, so that a bridge (which has no TCXO to configure) can reject the key;
+            # No schema default, so that a co-processor (which has no TCXO to configure) can reject the key;
             # validate_radio_transport() gives an SPI radio its 1.8 V default.
             cv.Optional(CONF_TCXO_VOLTAGE): cv.enum(TCXO_VOLTAGE_OPTIONS, upper=True),
             # radio_type: bridle -- the co-processor's UART, the band it is asked for, message trace
@@ -190,7 +190,7 @@ CONFIG_SCHEMA = cv.All(
             # The `time:` entry a heater's clock is set from (a climate entry's `sync_clock: true`, ADR 0144).
             cv.Optional(CONF_TIME_ID): cv.use_id(time_component.RealTimeClock),
             cv.Optional(CONF_LR1121_FIRMWARE_UPDATE): LR1121_FIRMWARE_UPDATE_SCHEMA,
-            cv.Optional(CONF_BRIDGE_FIRMWARE_UPDATE): BRIDGE_FIRMWARE_UPDATE_SCHEMA,
+            cv.Optional(CONF_COPROCESSOR_FIRMWARE_UPDATE): COPROCESSOR_FIRMWARE_UPDATE_SCHEMA,
             cv.Optional(tuning_module.CONF_TUNING): tuning_module.TUNING_CONFIG_SCHEMA,
             # on_action_result: and on_sender_event: (hub_automations.py)
             **trigger_schema_entries(),
@@ -206,7 +206,7 @@ CONFIG_SCHEMA = cv.All(
     inject_device_event_sensor_id,
     validate_oneway_controllers,
     validate_lr1121_firmware_update,
-    validate_bridge_firmware_update,
+    validate_coprocessor_firmware_update,
     validate_radio_transport,
     validate_tx_power,
     validate_fem,
@@ -221,8 +221,8 @@ def _frame_log_enabled():
 
 async def _bridle_to_code(config, var):
     """The code only a `radio_type: bridle` build has: the Bridle sources, their held log and the link's settings."""
-    # ESPHome compiles every .cpp of the component; the Bridle sources exist only in a build that asks for a bridge
-    # (their files include esphome/core/hal.h first, which is where this define becomes visible).
+    # ESPHome compiles every .cpp of the component; the Bridle sources exist only in a build that asks for a
+    # co-processor (their files include esphome/core/hal.h first, which is where this define becomes visible).
     cg.add_define("IOHOME_BRIDLE")
     # The driver writes its trace through the frame log's hold, and one hold must take the lines of a whole exchange:
     # build flags, so every translation unit sees the same size (a define would reach only those that include
@@ -353,8 +353,8 @@ async def to_code(config):
 
     if CONF_LR1121_FIRMWARE_UPDATE in config:
         await create_lr1121_firmware_update(config, var)
-    if CONF_BRIDGE_FIRMWARE_UPDATE in config:
-        await create_bridge_firmware_update(config, var)
+    if CONF_COPROCESSOR_FIRMWARE_UPDATE in config:
+        await create_coprocessor_firmware_update(config, var)
 
     await triggers_to_code(config, var)
 

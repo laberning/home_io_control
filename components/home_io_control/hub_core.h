@@ -71,9 +71,9 @@
 // Lr1121FirmwareUpdater so lr1121_firmware_decisions.h and radio_lr1121_firmware_updater.h are
 // NOT pulled into hub_core.h — that header weight stays in the collaborator's .cpp alone.
 #include "lr1121_firmware_update_controller.h"
-#include "bridge_firmware_update_controller.h"
-#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
-#include "bridge_firmware_image.h"  // generated: the carried image
+#include "coprocessor_firmware_update_controller.h"
+#ifdef IOHOME_COPROCESSOR_FIRMWARE_UPDATE
+#include "coprocessor_firmware_image.h"  // generated: the carried image
 #endif
 #ifdef IOHOME_BRIDLE
 #include "uart_byte_stream.h"
@@ -175,10 +175,10 @@ class IOHomeControlComponent : public Component,
             [this](const char *name, uint32_t delay_ms, std::function<void()> cb) {
               this->set_timeout(name, delay_ms, std::move(cb));
             })
-#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
+#ifdef IOHOME_COPROCESSOR_FIRMWARE_UPDATE
         ,
-        bridge_firmware_update_(make_bridge_firmware_update_hub_(), BRIDGE_FIRMWARE_IMAGE, BRIDGE_FIRMWARE_IMAGE_SIZE,
-                                BRIDGE_FIRMWARE_IMAGE_VERSION)
+        coprocessor_firmware_update_(make_coprocessor_firmware_update_hub_(), COPROCESSOR_FIRMWARE_IMAGE,
+                                     COPROCESSOR_FIRMWARE_IMAGE_SIZE, COPROCESSOR_FIRMWARE_IMAGE_VERSION)
 #endif
 #ifdef IOHOME_LR1121_FIRMWARE_UPDATE
         // Guarded initializer for the guarded member. `busy_`/`warn_if_blocking_over_` are
@@ -676,7 +676,7 @@ class IOHomeControlComponent : public Component,
   /// @return Pointer to IoDevice, or nullptr.
   IoDevice *get_device(const std::string &device_id) override;
   /// True once loop() has acted on the radio's notification that it latched a failure (a runtime BUSY timeout, for
-  /// example). Sticky until a reboot, or until the driver takes its failure back (a bridge whose update made it
+  /// example). Sticky until a reboot, or until the driver takes its failure back (a co-processor whose update made it
   /// usable). Every device's Active Issue sensor reports it.
   [[nodiscard]] bool radio_stopped_responding() const override { return this->radio_failure_reported_; }
   /// Select a device's travel speed at runtime (see IOHomeCoverTravelSpeedSelect and
@@ -886,11 +886,12 @@ class IOHomeControlComponent : public Component,
   /// @param locked Desired locked/unlocked state.
   void queue_set_lock_state(const std::string &device_id, bool locked) override;
 
-#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
-  /// The bridge update button: forwards to the BridgeFirmwareUpdateController, after the radio-work check (ADR 0141).
-  void trigger_bridge_firmware_update() override;
-  [[nodiscard]] std::string bridge_firmware_status() const override {
-    return this->bridge_firmware_update_.status_text();
+#ifdef IOHOME_COPROCESSOR_FIRMWARE_UPDATE
+  /// The co-processor update button: forwards to the CoprocessorFirmwareUpdateController, after the radio-work check
+  /// (ADR 0141).
+  void trigger_coprocessor_firmware_update() override;
+  [[nodiscard]] std::string coprocessor_firmware_status() const override {
+    return this->coprocessor_firmware_update_.status_text();
   }
 #endif
 
@@ -1102,7 +1103,7 @@ class IOHomeControlComponent : public Component,
   void settle_ended_status_tracking_();
 
   /// Say once, when the driver's failed state changes: an error line, ESPHome's warning status and every device's
-  /// Active Issue sensor; and say when it ends (a bridge that was updated).
+  /// Active Issue sensor; and say when it ends (a co-processor that was updated).
   void report_radio_failure_change_();
   /// Hold ESPHome's continuous-loop request while the radio is set up and has not failed, release it
   /// otherwise (decisions::wants_continuous_loop()). Idempotent; called from loop() after the radio's state changed
@@ -1571,7 +1572,7 @@ class IOHomeControlComponent : public Component,
   std::string system_key_str_;
   std::string radio_type_;  ///< "sx1276", "sx1262", "lr1121" or "bridle"; required by the YAML schema.
 #ifdef IOHOME_BRIDLE
-  /// dump_config() lines of a Bridle bridge: its UART, band, trace switch and requested TX power.
+  /// dump_config() lines of a Bridle co-processor: its UART, band, trace switch and requested TX power.
   void dump_bridle_config_();
   UartByteStream uart_stream_;                 ///< The byte stream to a Bridle co-processor.
   std::optional<int8_t> bridle_tx_power_dbm_;  ///< Requested TX power; unset = the radio's maximum.
@@ -1697,22 +1698,22 @@ class IOHomeControlComponent : public Component,
   /// (which it references) and after oneway_key_adoption_ so member-init order matches the
   /// initializer list.
   KeyExtractionResponder key_extraction_;
-#if defined(IOHOME_BRIDGE_FIRMWARE_UPDATE) || defined(IOHOME_LR1121_FIRMWARE_UPDATE)
+#if defined(IOHOME_COPROCESSOR_FIRMWARE_UPDATE) || defined(IOHOME_LR1121_FIRMWARE_UPDATE)
   /// Action names of the firmware-update results, as `on_action_result` and the native API event carry them.
-  static constexpr const char *ACTION_UPDATE_BRIDGE_FIRMWARE = "update_bridge_firmware";
+  static constexpr const char *ACTION_UPDATE_COPROCESSOR_FIRMWARE = "update_coprocessor_firmware";
   static constexpr const char *ACTION_UPDATE_LR1121_FIRMWARE = "update_lr1121_firmware";
   /// Say that a firmware update finished: the log line, and the ACTION_RESULT event through HubEvents. The one path for
-  /// both the bridge update and the LR1121 update.
-  /// @param action Name of the result (`update_bridge_firmware`, `update_lr1121_firmware`).
+  /// both the co-processor update and the LR1121 update.
+  /// @param action Name of the result (`update_coprocessor_firmware`, `update_lr1121_firmware`).
   void publish_firmware_update_result_(const char *action, bool success, const std::string &message);
 #endif
-#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
-  /// The update of the Bridle bridge's firmware (bridge_firmware_update_controller.h): the carried image, the
-  /// two-press confirmation and the update run. Guarded member and guarded initializer.
-  BridgeFirmwareUpdateController bridge_firmware_update_;
+#ifdef IOHOME_COPROCESSOR_FIRMWARE_UPDATE
+  /// The update of the Bridle co-processor's firmware (coprocessor_firmware_update_controller.h): the carried image,
+  /// the two-press confirmation and the update run. Guarded member and guarded initializer.
+  CoprocessorFirmwareUpdateController coprocessor_firmware_update_;
   /// The calls the controller gets: the radio, the radio-work question, the busy state, the confirmation timeout and
   /// the result event.
-  BridgeFirmwareUpdateHub make_bridge_firmware_update_hub_();
+  CoprocessorFirmwareUpdateHub make_coprocessor_firmware_update_hub_();
 #endif
 #ifdef IOHOME_LR1121_FIRMWARE_UPDATE
   /// Orchestrates the compile-gated LR1121 transceiver-firmware-update feature

@@ -298,7 +298,7 @@ TEST_P(CorpusCryptoPullKeyTransfer, PulledKeyDecryptsToCorpusKey) {
 /// alone] — no 0x3C/0x3D round trip, which is what lets it be broadcast. Asserts the real C++
 /// crypto reproduces the captured HMAC, mirroring scripts/corpus/validate.py's enforcement of the
 /// same frames, so the two crypto ports cannot drift apart on this shape either. The rule itself
-/// was established from real KLR200 bytes (velux_kux100_pairing_full.yaml, recomputed under that
+/// was established from real KLR 200 bytes (velux_kux100_pairing_full.yaml, recomputed under that
 /// installation's own key before re-keying) and is what create_discovery_request() builds.
 class CorpusCryptoSelfAuthenticated : public ::testing::TestWithParam<const corpus::CorpusCapture *> {};
 
@@ -323,7 +323,7 @@ TEST_P(CorpusCryptoSelfAuthenticated, SelfAuthenticatedPayloadVerifiesUnderCorpu
   EXPECT_GT(checked, 0) << "selection admitted a capture without a self-authenticated frame";
 }
 
-/// Reproduces the KLR200 pairing capture's node-verification 0x3D literally, byte-for-byte,
+/// Reproduces the KLR 200 pairing capture's node-verification 0x3D literally, byte-for-byte,
 /// under the corpus key -- the one claim in this feature's design that rests on hand-verified
 /// crypto rather than a general rule. Kept separate from HubKeyExtraction's end-to-end replay
 /// (tests/hub/hub_key_extraction_test.cpp): that suite drives the real dispatch/handler code but with

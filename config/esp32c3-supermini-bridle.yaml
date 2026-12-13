@@ -4,7 +4,7 @@ substitutions:
   device_friendly_name: Home IO Control ESP32-C3 SuperMini (Bridle)
 
 ## Home IO Control full hub config for an ESP32-C3 SuperMini driving a radio
-## co-processor over a UART (`radio_type: bridle`, 2.4 GHz io-homecontrol band).
+## co-processor over a UART (`radio_type: bridle`, 2.4 GHz IO-Homecontrol band).
 ## The UART and reset pins are the tested wiring of config/boards/esp32c3-supermini.yaml.
 
 esphome:

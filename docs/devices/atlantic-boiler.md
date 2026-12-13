@@ -2,7 +2,7 @@
 <!-- doxygen-label: dev_atlantic_boiler -->
 
 A gas boiler sold by Atlantic, with a heating zone and instantaneous hot water, that a TaHoma Switch
-and a Navilink room thermostat drive over io-homecontrol (node type `0x16`, subtype 2). The hub
+and a Navilink room thermostat drive over IO-Homecontrol (node type `0x16`, subtype 2). The hub
 reads the temperature of its zone, the target that zone is heating to, the comfort and eco targets
 it is set to, the temperature it heats hot water to, its three gas consumption counters, the period
 its zone heats in and its error code, and it sets the heating mode, the comfort and eco targets, the
@@ -32,7 +32,7 @@ SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/2
 | Override | ✅ A number for the override target and a switch that starts and ends the override of the first zone. 18.5 °C was started from the hub during the schedule's eco period and the heating target read 18.5, the period `derogation`. Off brought back the eco target ([Overriding the target](#overriding-the-target)) |
 | Zone 2 and up | ❌ Not read or written: the hub reads and writes the first zone only |
 
-## Declaring it
+## Configuration
 
 The boiler has no cover, light or climate entry, so a
 [`sensor:` entry](../configuration/sensor.md) declares it. It needs no `system_key:` of its own: the
@@ -69,7 +69,7 @@ sensor:
 
 ## Setting the mode and the targets
 
-Eleven more keys of the same entry build the entities that write the boiler. Each shows what the boiler
+More keys of the same entry build the entities that write the boiler. Each shows what the boiler
 last reported for its entry, so it can be used without a sensor that shows the same value:
 
 | Key | Entity | Writes |
@@ -221,3 +221,14 @@ above at index `31` and the three gas counter offsets (`0x0022`, `0x0024`, `0x00
 Index `30` reads the offsets this appliance shares with the heat pump, up to one block (18 bytes),
 among them the heating mode table (`0x002E`), the heating profile table (`0x0062`) and the heating on/off
 table (`0x01BB`).
+
+## Evidence
+
+One Atlantic Naia with one zone in use, on an SX1276 board beside the installation's TaHoma Switch
+([issue #281](https://github.com/laberning/home_io_control/issues/281)). The corpus captures are named in the section before this one.
+
+## See also
+
+- [Sensor-only devices](../configuration/sensor.md)
+- [Atlantic Alfea heat pump](atlantic-heat-pump.md): the appliance it shares its reads with
+- [Supported devices](../supported-devices.md)

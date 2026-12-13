@@ -41,7 +41,7 @@ TEST(Redaction, ContainsKeyMaterial_ShortBufferNeverMatches) {
 // ============================================================================
 // contains_key_material() — also covers 1W-recovered keys (crypt_1w_key())
 // ============================================================================
-// The 1W key-wrap primitive (crypt_1w_key(), Phase 3A Step 1) recovers a plaintext network key
+// The 1W key-wrap primitive (crypt_1w_key(), Phase 3A Step 1) recovers a plaintext system key
 // from an overheard CMD_ONEWAY_ADD_CONTROLLER (0x30) frame. That recovered key is exactly the
 // kind of "real key material" contains_key_material() exists to catch — verify the generic
 // scanner works on a 1W key with zero 1W-specific code, so a later step that reports/logs the
@@ -65,7 +65,7 @@ TEST(Redaction, ContainsKeyMaterial_DetectsRecovered1wKey) {
 
   // The ciphertext that actually rides on the wire is not the recovered key — logging the raw
   // 0x30 payload bytes (as any un-redacted frame log already does today) does not by itself leak
-  // the plaintext network key, unlike the 2W CMD_KEY_TRANSFER payload.
+  // the plaintext system key, unlike the 2W CMD_KEY_TRANSFER payload.
   EXPECT_FALSE(contains_key_material(wire_ciphertext, sizeof(wire_ciphertext), recovered_key))
       << "the wire ciphertext must not equal the recovered plaintext key";
 }
@@ -78,7 +78,7 @@ TEST(Redaction, CommandCarriesKeyMaterial_KeyTransferAndChallengePair) {
   EXPECT_TRUE(command_carries_key_material(CMD_KEY_TRANSFER));
   EXPECT_TRUE(command_carries_key_material(CMD_CHALLENGE_REQ));
   EXPECT_TRUE(command_carries_key_material(CMD_CHALLENGE_RESP));
-  // The 1W add-controller payload unwraps to the network key using only public inputs (the
+  // The 1W add-controller payload unwraps to the system key using only public inputs (the
   // TRANSFER_KEY and the sender address in the same frame header), so rendering it verbatim is
   // equivalent to printing the key.
   EXPECT_TRUE(command_carries_key_material(CMD_ONEWAY_ADD_CONTROLLER));

@@ -1,7 +1,7 @@
 # Hub actions
 <!-- doxygen-label: cfg_actions -->
 
-Beyond the entities generated from your `cover:`/`light:`/`lock:`/`switch:` YAML, Home IO Control
+Beyond the entities generated from your device YAML, Home IO Control
 offers **hub-level actions**. These are one-off and advanced operations that would clutter the
 entity UI if they were always-visible buttons, so most are only reachable from Developer Tools or
 an automation — `scan_paired_devices` is the exception, with an optional one-tap button. Home
@@ -11,7 +11,7 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 
 | Action | What it does | `verified` can be `true`? |
 |---|---|---|
-| [`rename_device`](#rename_device) | Renames a paired actuator and reads the name back to confirm the write. | Yes |
+| [`rename_device`](#rename_device) | Renames a paired device and reads the name back to confirm the write. | Yes |
 | [`identify_device`](#identify_device) | Makes a device physically identify itself (jog/flash) for its own default time so you can tell which physical motor a device ID belongs to. | No — no readback exists for a jog |
 | [`identify_device_for`](#identify_device_for) ⚠️ *experimental* | Identifies for a number of seconds you choose, or stops a running identify with `0` (the stop is confirmed on a VELUX roof-window actuator). | No — no readback exists for a jog |
 | [`force_open_device`](#force_open_device) ⚠️ *experimental* | Requests a fully-open move at elevated protocol priority. A VELUX INTEGRA window under its rain protection keeps to its rain limit and stays closed. | Yes, when the device answers the command |
@@ -72,7 +72,7 @@ sequence:
       device_id: "FEEB1E"
 ```
 
-Every action except `scan_paired_devices` and the two `oneway_` actions takes `device_id`: the 6-hex-character IO-Homecontrol device ID — the same value you set as `io_device_id` in the entity's YAML, and the same ID the pairing log prints. This is the protocol-level actuator ID, **not** the Home Assistant entity ID. `scan_paired_devices` takes no `data:` at all — it isn't aimed at one device. The two `oneway_` actions take `controller_id`, the `id` of a 1W controller identity, because 1W addresses a device class and no single device.
+Every action except `scan_paired_devices`, `pull_key` and the `oneway_` actions takes `device_id`: the 6-hex-character IO-Homecontrol device ID — the same value you set as `io_device_id` in the entity's YAML, and the same ID the pairing log prints. This is the protocol-level device ID, **not** the Home Assistant entity ID. `scan_paired_devices` takes no `data:` at all — it isn't aimed at one device. The `oneway_` actions take `controller_id`, the `id` of a 1W controller identity, because 1W addresses a device class and no single device. `pull_key` takes `controller_id` too, the node ID of the controller it asks.
 
 ## Calling an action from the device's own automations
 
@@ -108,7 +108,7 @@ mqtt:
 A misspelled or missing argument is rejected when the configuration is validated, and so is an
 argument the action does not have. `id:` names the hub and is needed only with more than one.
 
-The two probe actions are available in YAML whether or not `diagnostic_probes: true` is set. Without
+The probe actions are available in YAML whether or not `diagnostic_probes: true` is set. Without
 it they fail when they run, with a result that names the option, and send nothing. Home Assistant is
 offered them only with the option.
 
@@ -145,7 +145,7 @@ home_io_control:
 New fields of the event appear in `data` without any change to the variables.
 
 The two firmware-update buttons report their result here too, as an action result, though neither is an action you can
-call: `update_bridge_firmware` for the [bridge update](../bridge-firmware-update.md#updating) and
+call: `update_coprocessor_firmware` for the [co-processor update](../coprocessor-firmware-update.md#updating) and
 `update_lr1121_firmware` for the [LR1121 update](../lr1121-firmware.md). `success` says whether it worked and `message`
 says in a sentence what happened. The hub restarts right after an LR1121 update, so that event is sent just before the
 restart.
@@ -443,6 +443,8 @@ action: esphome.hioc_heltec_v2_scan_paired_devices
 ## `oneway_set_position`
 
 Fields: `controller_id` (required), `position` (required — a whole number from `0`, fully open, to `100`, fully closed, passed as a string).
+This is the 1W scale of [Numeric positions](oneway-transmit.md#numeric-positions), the reverse of
+[`set_position_automatic`](#set_position_automatic), which counts like a Home Assistant cover.
 
 Sends the position as the 1W controller identity `controller_id`, with the same four-copy burst as a generated button ([Sending 1W commands](oneway-transmit.md#numeric-positions)). An identity of an inverted device kind mirrors the value on the wire, and the "Last 1W Command" sensor still names what you asked for. The devices the identity lists under [`drives:`](oneway-transmit.md#following-a-device-the-identity-drives) show the position at once and are read afterwards. A `controller_id` that no identity carries, or a `position` that is not a whole number from 0 to 100, is refused before anything is sent, and the result message says which.
 
@@ -625,18 +627,10 @@ data:
 
 ## `heating_control`
 
-Fields: `device_id`, `function` and `value` (all required).
+Fields: `device_id`, `function` and `value` (all required). Experimental.
 
-Sends one heating function to a climate device; `value` is ignored by the functions that read. Which
-functions exist and what values they take is described in [Heating and climate](climate.md). The time
-left of a towel dryer's running boost and drying run is set by the experimental functions `set_boost_duration` and
-`set_drying_duration`, which take whole minutes and keep nothing for later runs ([Setting the durations](climate.md#setting-the-durations)).
-A function for a part the kind of heater lacks is refused and nothing is sent: the durations on any heater but a
-towel dryer, presence, open-window detection and the window sensor on a towel dryer ([The `heating_control` action](climate.md#the-heating_control-action)).
-A command the hub refuses after it accepted the arguments (for example a duration before the device has reported its
-maximum) answers `success: false` with the message `heating <register> command not sent; the log says why`; a command
-that went out and got no acknowledgement answers `success: false` with
-`device did not acknowledge the <register> command`.
+Sends one heating function to a climate device; `value` is ignored by the functions that read. Use
+it for what the climate card does not offer.
 
 ```yaml
 action: esphome.hioc_heltec_v2_heating_control
@@ -645,6 +639,62 @@ data:
   function: set_comfort_setpoint
   value: "20.5"
 ```
+
+It reaches heaters that use the private register protocol
+(`io_subtype: 1`); a plain heater is commanded through the `climate:` entity only. Each function
+writes what it is told, whatever the heater runs. A function for a part only some heaters have is
+refused on a kind of heater without that part, and nothing is sent: the durations exist on
+`io_model: towel_dryer` only, and presence, open-window detection and
+the window sensor on every other heater with a setpoint, not on a towel dryer. These are the kinds
+that accept the matching YAML keys. A bare `set_comfort_setpoint` takes effect without a prior mode
+write (confirmed on an AGILIA IO). `verified` is always `false`: an
+acknowledged write means the heater took the frame, and the climate entity reads the register back to
+show the result.
+
+A function is named after the register it runs: `set_` plus the register's name for a register the
+action writes, `read_` plus the name for one it reads. The name is also the register's label in the
+device log.
+
+| `function` | `value` | Effect |
+|---|---|---|
+| `read_paired_devices` | *(ignored)* | Reads the paired-device list (register `0x012C`); the ACK payload is logged at DEBUG. |
+| `set_comfort_setpoint` | float °C, `7.0`–`28.0` | Setpoint (the comfort temperature, register `0x0103`), written whatever the heater runs. |
+| `set_derogated_setpoint` | float °C, `7.0`–`28.0`, or `0` | A temporary override of the program (register `0x011D`) on a towel dryer or a radiator with a setpoint: it holds until the program's next change; any value that equals zero (`0`, `0.0`) cancels it. Confirmed in an eco period, `0` included, on a towel dryer (issue #202) and on a Thermor EMOTION 3 H radiator (issue #228); both refuse it in a comfort period; experimental on other heaters. See [A target set while the heater's program runs](../heating.md#a-target-set-while-the-heaters-program-runs). Refused on heaters without a program. |
+| `set_operating_mode` | `auto` \| `manual` \| `prog` \| `off` | Operating mode. |
+| `set_presence` | `on` \| `off` | Presence / absence (register `0x0110`). The AGILIA IO acknowledges it; no visible effect observed. A Sauter Hekla reports detected presence in the same register, which the `occupancy:` sensor shows. |
+| `set_open_window_detection` | `on` \| `off` | Switches the heater's open-window detection on or off (register `0x0106`). |
+| `set_boost_duration` | whole minutes, `1`–`60` | Sets the time left of a towel dryer's running boost by writing one byte of minutes to register `0x013A`, the one the dryer counts a boost down in. Experimental: on an ADELIS 2 M it is dropped while no boost runs, and it keeps no length for later runs (the [`boost_duration_setting:`](climate.md#setting-the-durations) number does). Refused until the dryer has reported its maximum, and for a value above it. |
+| `set_drying_duration` | whole minutes, `1`–`120` | Sets the time left of a running drying run the same way, through register `0x013C`. Experimental. |
+| `read_window_open` | *(ignored)* | Reads the heater's window sensor (register `0x010E`) and reports `window open` or `window closed` in the result `message`. |
+| `read_setpoint_block` | *(ignored)* | Reads register `0x0130` (the comfort/eco/auto setpoint block). The payload is a `0x60` **read**; the device's clock register is `0x010F`, which the hub writes only for a heater with `sync_clock: true` (see [Setting the clock of a heater](climate.md#setting-the-clock-of-a-heater)). Provided for protocol exploration; the ACK payload is logged at DEBUG. |
+
+An unknown function, an out-of-range temperature, or a non-climate `device_id` is reported in the
+result event's `message` and nothing is transmitted. A `CMD_ERROR_RESP` from the device surfaces
+its decoded result code in `result_code` / `result_code_name`. For `read_paired_devices` and
+`read_setpoint_block` the `0x21` ACK payload is written to the DEBUG log; a `read_setpoint_block`
+read returns the ~17-byte setpoint block, which can help settle the 25.5-vs-28 °C question on real
+hardware.
+
+A command the hub refuses after it accepted the arguments (for example a duration before the device
+has reported its maximum) answers `success: false` with the message
+`heating <register> command not sent; the log says why`. A command that went out and got no
+acknowledgement answers `success: false` with `device did not acknowledge the <register> command`.
+
+### Old function names
+
+The old names still work and send the same frames. Each call that uses one logs a warning and ends
+the result event's `message` with the new name. The old names stop working after June 2027
+([ADR 0109](../adr/0109-an-action-function-is-retired-in-two-stages.md)); change your automations to
+the new ones before then.
+
+| Old name | New name |
+|---|---|
+| `power_on` | `read_paired_devices` |
+| `set_temperature` | `set_comfort_setpoint` |
+| `set_mode` | `set_operating_mode` |
+| `set_derogation` | `set_derogated_setpoint` |
+| `midnight_sync` | `read_setpoint_block` |
+| `window_open` | `read_window_open` |
 
 ## `pair_device`
 

@@ -1,0 +1,31 @@
+# Board pinout — LilyGO T3-S3 with the SX1262 radio (ESP32-S3 + Semtech SX1262).
+#
+# The single source of truth for this board's SPI bus and radio pin assignment, repeated in the
+# starter config/examples/t3s3-sx1262.yaml (checked by scripts/check-board-pinouts.py). Holds ONLY
+# what is genuinely per-board: the esp32 variant/framework, the SPI pin block, and the radio pin
+# subset of home_io_control:.
+#
+# Reported by a user who runs the board two-way (issue #209); it has not been run in this project.
+# The same board as config/boards/t3s3.yaml with another radio chip: the SPI bus, chip select, reset
+# and BUSY pins are the same, the interrupt line is DIO1 on GPIO33, and the TCXO runs at 1.8 V.
+
+esp32:
+  variant: esp32s3
+  framework:
+    type: esp-idf
+
+spi:
+  clk_pin: 5
+  mosi_pin: 6
+  miso_pin:
+    number: 3
+    # GPIO3 is a strapping pin on the ESP32-S3; it is only ever driven as SPI MISO here.
+    ignore_strapping_warning: true
+
+home_io_control:
+  cs_pin: 7
+  rst_pin: 8
+  busy_pin: 34
+  dio1_pin: 33
+  radio_type: sx1262
+  tcxo_voltage: 1_8V

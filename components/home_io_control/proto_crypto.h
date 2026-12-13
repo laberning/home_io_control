@@ -14,7 +14,7 @@
 /// and decryption; the operation is symmetric.
 ///
 /// crypt_1w_key() is a sibling of crypt_key() for the one-way (1W) protocol: it wraps a
-/// network key inside a CMD_ONEWAY_ADD_CONTROLLER (0x30) frame with the exact same
+/// system key inside a CMD_ONEWAY_ADD_CONTROLLER (0x30) frame with the exact same
 /// encrypt-under-TRANSFER_KEY-then-XOR core, differing only in how the IV is built
 /// (construct_iv_1w_node() vs. construct_iv()). The two share that core rather than
 /// duplicating it — see xor_with_encrypted_iv() in proto_crypto.cpp.
@@ -176,7 +176,7 @@ bool crypt_key(const uint8_t *data, uint8_t len, const uint8_t challenge[HMAC_SI
 /// @param node 3‑byte sender node address (from the frame header, plaintext).
 /// @param in Input key (plaintext to encrypt, or ciphertext to decrypt).
 /// @param out Output key.
-/// @warning `in`/`out` are real key material (a 1W installation's network key). Callers must
+/// @warning `in`/`out` are real key material (a 1W installation's system key). Callers must
 ///          never log, print, or otherwise let these bytes reach any path other than the one
 ///          intentional, user-facing "adopted key" emission.
 /// @return true on success.

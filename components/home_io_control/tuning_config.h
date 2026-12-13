@@ -107,10 +107,10 @@ enum class DiscoverConfirmMode : uint8_t {
                   ///< CTRL1_LOW_POWER, not CTRL1_ACK, that follows the target's power class — see
                   ///< create_discover_confirm()'s `ack` param doc and
                   ///< PairingEngine::run_discover_confirm_step_() for where that split lives.
-                  ///< Hardware-validated on a Somfy Izymo dimmer (always-alive): it answers the
+                  ///< Confirmed on a Somfy Izymo dimmer (always-alive): it answers the
                   ///< `0x00` shape with 0x2D within ~25 ms.
   SEND_WITH_ACK,  ///< Like SEND, but also sets CTRL1_ACK for an always-alive target (`0x10`) — the
-                  ///< shape every corpus hub (VELUX KLR200/KIG300, Somfy Connectivity Kit) uses
+                  ///< shape every corpus hub (VELUX KLR 200/KIG 300, Somfy Connectivity Kit) uses
                   ///< there. A low-power target still gets `0x20`, identical to SEND. Not the
                   ///< default: the Somfy Izymo dimmer never answers the `0x10` shape with 0x2D
                   ///< (pairing still completes, after the full no-answer wait). Kept for an

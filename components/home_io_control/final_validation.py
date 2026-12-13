@@ -1,6 +1,6 @@
 ## @file
 ## @brief Checks that need the whole YAML: every device declared once, no hub address used twice, and the
-## UART and one-way settings a Bridle bridge allows.
+## UART and one-way settings a Bridle co-processor allows.
 ## @ingroup hioc_codegen
 ##
 ## FINAL_VALIDATE_SCHEMA of the hub block (`final_validate()`). Only final validation sees the entries of the

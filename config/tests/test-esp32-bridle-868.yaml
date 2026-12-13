@@ -1,7 +1,7 @@
 # Compile test for `radio_type: bridle` on the 868 MHz band (`bridle_band: io_868`, `gfsk_raw`).
 #
 # Standalone rather than `<<: !include common.yaml`: common.yaml declares an spi: bus and SX1276
-# pins, and a bridge has neither. The sibling test-esp32-bridle.yaml covers io_2g4; this one
+# pins, and a co-processor has neither. The sibling test-esp32-bridle.yaml covers io_2g4; this one
 # proves the other band's host PHY compiles in.
 substitutions:
   device_name: test-bridle-868

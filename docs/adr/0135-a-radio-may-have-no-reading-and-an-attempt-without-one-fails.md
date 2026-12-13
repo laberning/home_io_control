@@ -29,7 +29,7 @@ it do before. Reading it as busy would keep the radio off the air for a fault th
 
 - **A reading is optional.** `RadioDriver::read_rssi()` and `RadioDriver::measure_channel_level()` return
   `std::optional<int16_t>`: a level in dBm, or nothing when the radio could not take one. The SPI radios
-  always return a level. A bridge returns nothing when its link is down, while it scans, when the
+  always return a level. A co-processor returns nothing when its link is down, while it scans, when the
   co-processor answers `radio_busy` or any other `error`, and when no reply comes within the wait for it.
 - **An attempt without a reading fails.** When a reading of the channel check is missing, the engine ends the
   attempt as `NO_READING`: nothing is sent, the attempt counts in `no_reading_attempts` and in neither
@@ -42,15 +42,15 @@ it do before. Reading it as busy would keep the radio off the air for a fault th
 - **Quiet-level learning skips a missing reading.** A fault of the co-processor never moves the learned limit.
 - **A forced send ranks only the channels that have a reading** (`lbt_force_when_busy`). When none of the
   channels the request may use has one, the attempt fails instead of picking a channel by guessing.
-- **A reading is of the channel it is asked for.** A bridge cannot tell from its recorded frequency where its
+- **A reading is of the channel it is asked for.** A co-processor cannot tell from its recorded frequency where its
   receiver is (`RadioDriver::reading_needs_retune()`): a scan hides its channel, and an unforced retune to that
   very frequency may still wait behind a frame. Every channel check therefore starts with a retune, and
-  `read_rssi()` on a bridge that scans gives nothing. An idle bridge is told to receive before a reading, so the
+  `read_rssi()` on a co-processor that scans gives nothing. An idle co-processor is told to receive before a reading, so the
   first check after a reset reads the air instead of failing on `not_receiving`.
 - **A reading is used only when the retune before it was accepted.** A co-processor that refuses a retune stays on
-  the old channel and the `get_rssi` right behind it reports that channel's level, so a bridge's `read_rssi()`, the
+  the old channel and the `get_rssi` right behind it reports that channel's level, so a co-processor's `read_rssi()`, the
   one place every caller reads through, gives nothing while its newest receive command stands refused, forced or not.
-- **A bridge retunes for a channel check with a forced `rx_on`.** The retune of a channel check
+- **A co-processor retunes for a channel check with a forced `rx_on`.** The retune of a channel check
   (`RadioDriver::retune_for_reading()`, which `measure_channel_level()` calls; the default is
   `change_frequency()`, because the SPI radios retune at once) sets `force` (Bridle 0.8, §3.1). A frame in
   progress on another channel, a preamble held for `sync_timeout_us` included, is then dropped as
@@ -60,13 +60,13 @@ it do before. Reading it as busy would keep the radio off the air for a fault th
   arriving on that channel is not dropped. The forced retune is sent once per channel check, before its first
   reading, and again after any hop, scan, `idle` or send in between: until then it is the driver's newest command,
   and nothing can wait behind it. A check that follows another on the same channel with nothing sent in between (a
-  back-off on a request that may use one channel only) needs none of its own for the same reason. On an idle bridge
+  back-off on a request that may use one channel only) needs none of its own for the same reason. On an idle co-processor
   the forced `rx_on` also starts the receiver. The abort is not a fault: the driver ends its frame-in-progress
   state and nothing else. Every other retune waits for the frame (the idle hop,
   a rotating listen, the key-extraction session channel, a locked channel, the `rx_on` of `set_mode_rx()`,
   a `tx`, and an `rx_scan`, which has no `force`), so a frame the hub wants is never cut off by a retune it sent
   before it saw the frame.
-- **The bridge profiles carry no settle time.** `cca_settle_us()` of the bridge is 0: the co-processor holds
+- **The co-processor profiles carry no settle time.** `cca_settle_us()` of the co-processor is 0: the co-processor holds
   the reply until it has read, so no figure that belongs to one co-processor firmware stays in the hub. The SPI
   radios keep their chip's settle.
 - **The wait for a reply is link supervision: the command reply timeout.** A `get_rssi` waits as long as every
@@ -94,15 +94,15 @@ it do before. Reading it as busy would keep the radio off the air for a fault th
 
 - A co-processor that cannot read costs requests their attempts. It never causes a send into a channel nobody
   measured or a false "channel busy".
-- A `radio_busy` answer to a reading is possible only during or right after the bridge's own transmission (or its
+- A `radio_busy` answer to a reading is possible only during or right after the co-processor's own transmission (or its
   turn back to receive): the forced retune before a channel check's first reading, sent again after any hop,
   scan, `idle` or send in between, leaves no retune waiting behind a frame, a preamble held for `sync_timeout_us`
   included, whatever frequency the driver had recorded. A check on a channel the receiver is already on costs one
   `rx_on` (12 bytes) and its `ack` (7 bytes), about 190 µs on the wire at 1 Mbaud, once per check; the co-processor
   does nothing for it. The engine asks for a reading after a retune and after listening, not directly after its own
   transmission, so such an answer is rare; the counter shows how often it happens.
-- **The readings of a check are further apart over the bridge.** [ADR 0096](0096-the-hubs-requests-take-a-free-channel-and-are-never-forced-onto-a-busy-one.md)
-  takes up to five readings about 1 ms apart, which is the SPI radios' spacing. Over the bridge a reading is a
+- **The readings of a check are further apart over the co-processor.** [ADR 0096](0096-the-hubs-requests-take-a-free-channel-and-are-never-forced-onto-a-busy-one.md)
+  takes up to five readings about 1 ms apart, which is the SPI radios' spacing. Over the co-processor a reading is a
   round trip, so the next one follows the link's round trip plus the pause between readings. Measured in the hub's
   clock, from one request to the next: on 868 MHz about 2 ms (median 2.2, minimum 1.8, 99th percentile 5.0, maximum
   7.7 ms), a whole check about 9 ms and at most 17 ms (median 9.2, maximum 16.5 ms); on 2.4 GHz (802.15.4) about

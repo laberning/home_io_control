@@ -4,7 +4,7 @@
 /// @brief IO-Homecontrol 2W frame container: control bytes, IoFrame and (de)serialization.
 /// @ingroup hioc_protocol
 ///
-/// IO-Homecontrol is a proprietary wireless protocol used by Somfy, Velux, and other
+/// IO-Homecontrol is a proprietary wireless protocol used by Somfy, VELUX, and other
 /// manufacturers for controlling shutters, awnings, blinds, and similar devices.
 /// "2W" means two-way: the controller sends commands and receives status feedback.
 ///

@@ -2,7 +2,7 @@
 <!-- doxygen-label: dev_sauter_hekla -->
 
 An electric heater with a display and a dimmable night light, sold by Sauter, a brand of the Atlantic
-group. It speaks io-homecontrol two-way like the [Atlantic AGILIA IO](atlantic-agilia-io.md) radiator,
+group. It speaks IO-Homecontrol two-way like the [Atlantic AGILIA IO](atlantic-agilia-io.md) radiator,
 so the hub sets its temperature and reads back the room temperature, and it adds a light entity for
 the night light. Three heaters that were already paired with a Sauter Cozytouch work with a Heltec V3
 (SX1262) in [issue #222](https://github.com/laberning/home_io_control/issues/222); see
@@ -19,35 +19,26 @@ the night light. Three heaters that were already paired with a Sauter Cozytouch 
 | The Cozytouch keeps working alongside the hub | ✅ Confirmed |
 | Night light: on and off, read and switched from Home Assistant | ✅ Confirmed |
 | Night light: brightness | ✅ Confirmed: the light dims with the brightness set in Home Assistant |
-| Off, Heat, Auto and the presets | ⚠️ Not confirmed on a Hekla yet |
+| `auto` with the `Auto` and `Program` presets | ✅ Confirmed: the card follows the heater's AUTO and PROG, and the heater takes a change made on the card (issue #222) |
+| `off` and `heat` | ⚠️ Not confirmed on a Hekla yet |
 | Target set in `auto` | ⚠️ Experimental: in a comfort period and in AUTO the target changes the comfort temperature, in an eco period of PROG it is a temporary override. One Hekla in AUTO refused the override (the write is acknowledged and the register reads back 0, issue #222), which is why the comfort temperature is written there. In an eco period of PROG a Hekla took the override: 20 °C set during its 19 °C eco period read back as the temperature in force, and the heater started heating (issue #222). The comfort-temperature write in a comfort period has not run on a Hekla yet |
 | Level the heater applies (`heating_level:` sensor) | ❌ Not available: the hub reads no level from a Hekla, so a `heating_level:` block on it is a configuration error and has to be removed |
 | Occupancy detection: switch (`occupancy_detection:`) and sensor (`occupancy:`) | ✅ Confirmed: the switch turns the detection on and off, and the sensor shows presence whether the detection is on or off. With the detection on, the heater goes to its comfort temperature when it sees someone and back to eco a few minutes after it sees no one; with it off, it ignores presence |
 | Energy total (`energy:` sensor) | ✅ Confirmed: the total reads correctly on three Heklas ([issue #222](https://github.com/laberning/home_io_control/issues/222)); see [Energy sensor](../configuration/climate.md#energy-sensor) |
 
-## Modes in Home Assistant
-
-The Hekla gets the card of a radiator with a setpoint: `off`, `heat` and `auto`, with the `Program`
-and `Auto` presets. [Radiators with a setpoint](../heating.md#radiators-with-a-setpoint) has the
-table and what a target does in each mode.
-
 ## Pairing a Hekla
 
 The pairing works as on the AGILIA radiator; only the menu differs. On the heater, unlock the expert
 menu and open **Menu expert** → **Paramétrages** → **Connectivité** → **Envoyer clé**, then press
-**Discover & Pair** on the hub. Follow [Pairing a radiator](atlantic-agilia-io.md#pairing-a-radiator)
+**Discover & Pair** on the hub. Follow [Pairing an Atlantic, Thermor or Sauter heater](../pairing-heaters.md)
 for the key and the printed block, and add `io_model: heater_with_light` to the block before you
 flash.
 
-- **One key for all heaters on a Cozytouch.** A heater paired with a Cozytouch holds the key of the
-  Cozytouch installation, so every heater on it hands over the same key. Pair one heater; for the
-  others you need only their address and the same `system_key:`. To find an address, set
-  `logger: level: DEBUG` and change that heater in the Cozytouch app: the Cozytouch's frames to the
-  heater show its address as `dst=` on the hub's `io_capture` log lines.
-- **The Cozytouch keeps working.** Pairing with the hub reads the heater's key and leaves it
-  unchanged, so the heater stays controllable from the Cozytouch app.
+Every heater on one Cozytouch hands over the same key, so pair one heater and add the others by
+address: [The other heaters of the same Cozytouch installation](../pairing-heaters.md#the-other-heaters-of-the-same-cozytouch-installation).
+The heater stays controllable from the Cozytouch app.
 
-## Working YAML
+## Configuration
 
 ```yaml
 climate:
@@ -71,7 +62,13 @@ climate:
 behaves. Without them the heater works as a radiator without a light. The two occupancy blocks are
 described in [Occupancy detection](../configuration/climate.md#occupancy-detection).
 
-## Known quirks
+## What you get in Home Assistant
+
+The Hekla gets the card of a radiator with a setpoint: `off`, `heat` and `auto`, with the `Program`
+and `Auto` presets. [Radiators with a setpoint](../heating.md#radiators-with-a-setpoint) has the
+table and what a target does in each mode.
+
+## Limits
 
 - **A change made in the Cozytouch app shows at the next poll**, every `status_poll_interval`, or
   shortly after the hub hears the Cozytouch command the heater. A change made on the heater's panel

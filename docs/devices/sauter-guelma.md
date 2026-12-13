@@ -1,12 +1,28 @@
 # Sauter Guelma connecté water heater
 <!-- doxygen-label: dev_sauter_guelma -->
 
-An electric storage water heater sold by Sauter (Atlantic group). It speaks io-homecontrol two-way and reports
+An electric storage water heater sold by Sauter (Atlantic group). It speaks IO-Homecontrol two-way and reports
 the same node type as a heat-pump water heater, so it is declared with `io_model: electric_water_heater`. One
 80 L unit is reported on an SX1262 board
 ([issue #247](https://github.com/laberning/home_io_control/issues/247)). A Thermor Malicio, a flat electric water heater
 of the same group, works with the same declaration; where it differs, this page says so. See
 [Electric storage water heaters](../configuration/water-heater.md#electric-storage-water-heaters) for the options.
+
+## What works
+
+| Capability | Status |
+|---|---|
+| Water temperature and energy since installation | ✅ Read in every state |
+| Target temperature | ✅ The temperature the heater heats to, read in every state |
+| Automatic and manual mode from Home Assistant | ✅ The display follows both |
+| Boost from Home Assistant | ✅ Starts and ends on the display; a boost running survives a restart of the hub |
+| Absence from Home Assistant | ✅ Starts and ends on the display, and the heater returns to the mode it left |
+| Absence that ends by itself | ⚠️ Experimental. The [`set_away_from_until`](../configuration/actions.md#set_away_from_until) action writes the frames the vendor bridge sends; on a Thermor Malicio, programmed absences started and ended by themselves, and one cancelled before its start did not start. See [An absence with an end date](#an-absence-with-an-end-date) |
+| Showers in manual mode from Home Assistant | ✅ The display follows 2, 3 and 4 showers, set as a target of 50, 60 or 70 °C |
+| Showers available and aimed for | ✅ Read; they match the display |
+| Heating power | ✅ Read; a separate energy meter measured the same 1000, 1500 and 2250 W levels |
+
+## Configuration
 
 ```yaml
 water_heater:
@@ -28,25 +44,7 @@ water_heater:
       name: "Hot water boost"
 ```
 
-## What works
-
-| Capability | Status |
-|---|---|
-| Water temperature and energy since installation | ✅ Read in every state |
-| Target temperature | ✅ The temperature the heater heats to, read in every state |
-| Automatic and manual mode from Home Assistant | ✅ The display follows both |
-| Boost from Home Assistant | ✅ Starts and ends on the display; a boost running survives a restart of the hub |
-| Absence from Home Assistant | ✅ Starts and ends on the display, and the heater returns to the mode it left |
-| Absence that ends by itself | 🧪 The [`set_away_from_until`](../configuration/actions.md#set_away_from_until) action writes the bridge's frames; on a Thermor Malicio, programmed absences started and ended by themselves, and one cancelled before its start did not start. See [An absence with an end date](#an-absence-with-an-end-date) |
-| Showers in manual mode from Home Assistant | ✅ The display follows 2, 3 and 4 showers, set as a target of 50, 60 or 70 °C |
-| Showers available and aimed for | ✅ Read; they match the display |
-| Heating power | ✅ Read; a separate energy meter measured the same 1000, 1500 and 2250 W levels |
-
-Each register read and write above was checked on the heater, and the frames are in the corpus
-(`sauter_guelma_exchange_register_read`, `sauter_guelma_exchange_register_write`,
-`sauter_guelma_probe_status_fp_high`).
-
-## Modes and targets
+## What you get in Home Assistant
 
 | Heater display | Home Assistant mode |
 |---|---|
@@ -134,6 +132,17 @@ only between the dates. While the flag reads 1 or 2, each poll also reads `0x62`
 `absence_end` text sensors of the [water heater](../configuration/water-heater.md). The two registers answer without the
 minutes: an absence written as 14:25 to 14:35 read 14:00 to 14:00. The sensors therefore show the dates the hub wrote to
 the minute, and those of an absence set in the vendor's app to the hour. Not yet seen on a Sauter Guelma.
+
+## Evidence
+
+One 80 L unit on an SX1262 board, [issue #247](https://github.com/laberning/home_io_control/issues/247).
+Each register read and write above was checked on the heater, and the frames are in the corpus
+(`sauter_guelma_exchange_register_read`, `sauter_guelma_exchange_register_write`,
+`sauter_guelma_probe_status_fp_high`).
+
+One Thermor Malicio on a Heltec V3, next to its Cozytouch (pull requests #315 to #319). Its frames are in
+the corpus (`thermor_malicio_exchange_register_read`, `thermor_malicio_exchange_bridge_writes`,
+`thermor_malicio_exchange_vendor_absence`, `thermor_malicio_exchange_dated_absence_answers`).
 
 ## See also
 

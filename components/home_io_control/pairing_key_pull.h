@@ -86,7 +86,7 @@ class KeyPull {
   /// response preamble, as an immediate answer to the 0x32, the repeats with the 0x38's start preamble,
   /// since the device may no longer be listening on the channel by then. A proven key becomes
   /// `context.pulled_key` (OTHER_KEY); one with no 0x3D at all is kept there unprinted (UNPROVEN) for a
-  /// roll-call to prove. The hub's own key is never replaced. Hardware-validated on an Atlantic AGILIA IO
+  /// roll-call to prove. The hub's own key is never replaced. Confirmed on an Atlantic AGILIA IO
   /// radiator (issue #165).
   /// @param context Pairing context populated by the discovery phase.
   /// @return See Result.

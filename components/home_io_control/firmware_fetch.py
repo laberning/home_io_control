@@ -1,4 +1,4 @@
-"""Download and on-disk cache shared by the build-time firmware fetches (the LR1121 image and the bridge's Kite image).
+"""Download and on-disk cache shared by the build-time firmware fetches (the LR1121 image, the Kite image).
 
 Each fetch names the hash its source publishes (MD5 for the LR1121 sidecars, SHA-256 for a Kite release's SHA256SUMS)
 and the exception classes its own module raises, so a caller keeps its own error type.

@@ -158,7 +158,7 @@ TEST(FullStackExchange, AnAnswerHeldFor47MsIsIgnoredByThisBlindAndTheExchangeEnd
   // starts that much later than the hub would have sent it.
   rig.set_on_hub_frame([&rig](const fullstack::HeardFrame &frame) {
     if (frame.io.size() > 8 && frame.io[8] == CMD_EXECUTE)
-      rig.bridge().set_uplink_delay_us(47000);
+      rig.coprocessor().set_uplink_delay_us(47000);
   });
   IoFrame response{};
   const ExchangeOutcome outcome = rig.engine().send_and_receive(execute_closed(), response, FREQ_CH2);

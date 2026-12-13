@@ -253,7 +253,7 @@ void resolve_device_features(IoDevice &dev) {
     features = device_features(dev.type, dev.subtype, dev.model);
   }
   // `dimmable:` has a schema default of false, so it decides a light's levels outright; the row's
-  // LEVELS only drives the paste-ready snippet and the on/off-only rejection.
+  // LEVELS only drives the ready-to-paste snippet and the on/off-only rejection.
   if (entity_class == DeviceCapabilityClass::LIGHT) {
     features = features.without(device_feature::LEVELS);
     if (dev.dimmable && !has_feature(features, device_feature::MAIN_PARAMETER_ONLY))

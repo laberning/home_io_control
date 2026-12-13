@@ -1,13 +1,14 @@
 # Somfy RS100 IO
 <!-- doxygen-label: dev_somfy_rs100 -->
 
-An awning and shutter actuator sold in two power classes. The RS100 Solar io duty-cycles its
+An awning and shutter motor sold in two power classes. The RS100 Solar io duty-cycles its
 receiver and runs with `low_power: true`. The mains RS100 IO listens all the time and runs without
 it. The roll-call reports `power_save=always_alive` for a mains motor, which is what the setting
 follows rather than the model name.
 
-Pairing usually works on the first press; when it doesn't, the key exchange is the step that
-stalls, and one motor has refused two-way altogether.
+Control and position feedback are confirmed on both. Pairing usually works on the first press; when
+it doesn't, the key exchange is the step that stalls, and one RS100 Solar io has refused two-way
+altogether, so the solar motor counts as partial.
 
 ## What works
 
@@ -22,7 +23,7 @@ stalls, and one motor has refused two-way altogether.
 | Battery level (`battery: true`) | ⚠️ Coarse level only (full / normal / low); only `full` observed so far |
 | Sun level and battery percentage (`sun_level_poll_interval`, `battery_level_poll_interval`) | ⚠️ Experimental — read on one RS100 Solar io (issue #156); the sun sensor reads in lux with an estimated scale of 100 lux per step, to be confirmed with a lux meter |
 
-## Onboarding route that worked
+## Pairing an RS100
 
 **Discover & Pair, with `low_power: true`.** Two RS100 Solar io paired on the first press on a
 Heltec V3.2 (issue #156), and another on a Heltec V3 (issue #187). When it fails, the device has
@@ -49,10 +50,10 @@ motor. This is confirmed on that one unit.
 answered every discovery and then ignored every frame addressed to it, through key retries,
 longer and shorter preambles and a cleared low-power flag, while an identical motor next to it
 paired normally (issue #187). It still obeys one-way commands: enroll the hub as a remote, see
-[Sending 1W commands](../configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller).
+[Enrolling the hub as a 1W remote](../oneway-enrollment.md).
 You get open, close and stop, without position feedback.
 
-## Working YAML
+## Configuration
 
 A solar motor:
 
@@ -80,9 +81,9 @@ cover:
     status_poll_interval: 2s
 ```
 
-## Known quirks
+## Limits
 
-- **Set `low_power: true` on a solar motor and leave it off on a mains one.** A solar actuator
+- **Set `low_power: true` on a solar motor and leave it off on a mains one.** A solar motor
   needs the long wake-up preamble, and every RS100 Solar io that paired in a report ran with it
   (issues #156, #187). On five mains motors the flag costs exchanges: ten boot reads took 18
   attempts and two of them failed with it, where without it all ten were answered on the first try

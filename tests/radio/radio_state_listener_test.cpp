@@ -1,6 +1,6 @@
 /// @file
 /// @brief RadioDriver's state notification: what makes a driver tell its listener, and that it stays silent otherwise;
-///        the bridge driver over the fake co-processor (restart with other firmware, loader, refused version, a
+///        the Bridle driver over the fake co-processor (restart with other firmware, loader, refused version, a
 ///        failed handshake, an update).
 
 #include <string>
@@ -110,12 +110,12 @@ TEST(RadioStateListener, SettingAListenerDoesNotCallIt) {
   EXPECT_EQ(listener.calls, 0u);
 }
 
-// === The bridge driver ===
+// === The Bridle driver ===
 
 namespace {
 
-/// A bridge driver with a listener set before init(), so the handshake's own changes are seen.
-struct ListenedBridge {
+/// A Bridle driver with a listener set before init(), so the handshake's own changes are seen.
+struct ListenedCoprocessor {
   esphome::test_clock::ManualClock clock;
   FakeByteStream stream;
   FakeCoprocessor cp;
@@ -131,7 +131,7 @@ struct ListenedBridge {
       c.proto_minor = static_cast<uint8_t>(minor);
     return c;
   }
-  explicit ListenedBridge(bool in_loader = false, int minor = -1, bool init_now = true)
+  explicit ListenedCoprocessor(bool in_loader = false, int minor = -1, bool init_now = true)
       : cp(stream, config(minor)), radio(&stream, io2g4_phy(), &reset, std::nullopt) {
     reset.on_release = [this] { cp.boot(); };
     if (in_loader)
@@ -169,107 +169,108 @@ std::vector<uint8_t> image_for(const char *version) {
 }  // namespace
 
 TEST(RadioStateListenerBridle, TheStartNotifiesAndEveryCallShowsAChange) {
-  ListenedBridge bridge;
-  ASSERT_EQ(bridge.radio.link_state(), Link::RUNNING);
-  ASSERT_GE(bridge.listener.calls, 1u);
-  EXPECT_TRUE(bridge.listener.every_call_changed_something());
-  EXPECT_STREQ(bridge.listener.firmware.back().version, "fake-0.0");
-  EXPECT_TRUE(bridge.listener.firmware.back().updatable);
-  EXPECT_FALSE(bridge.listener.failed.back());
+  ListenedCoprocessor coprocessor;
+  ASSERT_EQ(coprocessor.radio.link_state(), Link::RUNNING);
+  ASSERT_GE(coprocessor.listener.calls, 1u);
+  EXPECT_TRUE(coprocessor.listener.every_call_changed_something());
+  EXPECT_STREQ(coprocessor.listener.firmware.back().version, "fake-0.0");
+  EXPECT_TRUE(coprocessor.listener.firmware.back().updatable);
+  EXPECT_FALSE(coprocessor.listener.failed.back());
 }
 
 TEST(RadioStateListenerBridle, ARestartWithOtherFirmwareNotifiesTheNewVersion) {
-  ListenedBridge bridge;
-  size_t const before = bridge.listener.calls;
+  ListenedCoprocessor coprocessor;
+  size_t const before = coprocessor.listener.calls;
 
-  bridge.cp.set_advertised_fw_version("fake-9.9");
-  bridge.cp.reboot(ResetCause::SOFT);
-  bridge.run_until_reconfigured();
+  coprocessor.cp.set_advertised_fw_version("fake-9.9");
+  coprocessor.cp.reboot(ResetCause::SOFT);
+  coprocessor.run_until_reconfigured();
 
-  ASSERT_EQ(bridge.radio.link_state(), Link::RUNNING);
-  EXPECT_GT(bridge.listener.calls, before);
-  EXPECT_TRUE(bridge.listener.every_call_changed_something());
-  EXPECT_STREQ(bridge.listener.firmware.back().version, "fake-9.9");
+  ASSERT_EQ(coprocessor.radio.link_state(), Link::RUNNING);
+  EXPECT_GT(coprocessor.listener.calls, before);
+  EXPECT_TRUE(coprocessor.listener.every_call_changed_something());
+  EXPECT_STREQ(coprocessor.listener.firmware.back().version, "fake-9.9");
 }
 
 TEST(RadioStateListenerBridle, ARestartWithTheSameFirmwareEndsWhereItBeganWithoutAFinalChange) {
-  ListenedBridge bridge;
-  bridge.cp.reboot(ResetCause::SOFT);
-  bridge.run_until_reconfigured();
-  ASSERT_EQ(bridge.radio.link_state(), Link::RUNNING);
+  ListenedCoprocessor coprocessor;
+  coprocessor.cp.reboot(ResetCause::SOFT);
+  coprocessor.run_until_reconfigured();
+  ASSERT_EQ(coprocessor.radio.link_state(), Link::RUNNING);
 
-  EXPECT_TRUE(bridge.listener.every_call_changed_something());
-  EXPECT_STREQ(bridge.listener.firmware.back().version, "fake-0.0");
-  EXPECT_TRUE(bridge.listener.firmware.back().updatable) << "the last state the listener saw is the driver's state";
+  EXPECT_TRUE(coprocessor.listener.every_call_changed_something());
+  EXPECT_STREQ(coprocessor.listener.firmware.back().version, "fake-0.0");
+  EXPECT_TRUE(coprocessor.listener.firmware.back().updatable)
+      << "the last state the listener saw is the driver's state";
 }
 
 TEST(RadioStateListenerBridle, ACoprocessorInItsLoaderNotifiesOnceWithTheFailureAndTheLoaderState) {
-  ListenedBridge bridge(/*in_loader=*/true);
-  ASSERT_EQ(bridge.radio.link_state(), Link::LOADER);
+  ListenedCoprocessor coprocessor(/*in_loader=*/true);
+  ASSERT_EQ(coprocessor.radio.link_state(), Link::LOADER);
 
   // The failure latch is cleared and set again inside one step (the old reason is replaced): one call, not a flicker.
-  ASSERT_EQ(bridge.listener.calls, 1u);
-  EXPECT_TRUE(bridge.listener.failed.back());
-  EXPECT_TRUE(bridge.listener.firmware.back().in_loader);
-  EXPECT_FALSE(bridge.listener.firmware.back().firmware_valid);
+  ASSERT_EQ(coprocessor.listener.calls, 1u);
+  EXPECT_TRUE(coprocessor.listener.failed.back());
+  EXPECT_TRUE(coprocessor.listener.firmware.back().in_loader);
+  EXPECT_FALSE(coprocessor.listener.firmware.back().firmware_valid);
 }
 
 TEST(RadioStateListenerBridle, ARefusedProtocolVersionNotifiesTheRefusal) {
-  ListenedBridge bridge(/*in_loader=*/false, PROTO_MINOR + 1);
+  ListenedCoprocessor coprocessor(/*in_loader=*/false, PROTO_MINOR + 1);
 
-  ASSERT_EQ(bridge.listener.calls, 1u) << "the link, the stored firmware and the latch change in one step";
-  EXPECT_TRUE(bridge.listener.failed.back());
-  EXPECT_TRUE(bridge.listener.firmware.back().version_refused);
+  ASSERT_EQ(coprocessor.listener.calls, 1u) << "the link, the stored firmware and the latch change in one step";
+  EXPECT_TRUE(coprocessor.listener.failed.back());
+  EXPECT_TRUE(coprocessor.listener.firmware.back().version_refused);
 }
 
 TEST(RadioStateListenerBridle, AHandshakeThatNeverGetsAnAnswerLatchesAndNotifiesTheFailure) {
-  ListenedBridge bridge(false, -1, /*init_now=*/false);
-  bridge.cp.set_silent(true);
+  ListenedCoprocessor coprocessor(false, -1, /*init_now=*/false);
+  coprocessor.cp.set_silent(true);
 
-  EXPECT_FALSE(bridge.radio.init());
+  EXPECT_FALSE(coprocessor.radio.init());
 
-  EXPECT_EQ(bridge.listener.calls, 1u);
-  EXPECT_TRUE(bridge.listener.failed.back());
+  EXPECT_EQ(coprocessor.listener.calls, 1u);
+  EXPECT_TRUE(coprocessor.listener.failed.back());
 }
 
 TEST(RadioStateListenerBridle, AnUpdateFromTheLoaderNotifiesTheRecovery) {
-  ListenedBridge bridge(/*in_loader=*/true);
-  size_t const before = bridge.listener.calls;
+  ListenedCoprocessor coprocessor(/*in_loader=*/true);
+  size_t const before = coprocessor.listener.calls;
   auto const image = image_for("fake-1.2");
 
-  ASSERT_TRUE(bridge.radio.update_firmware(image.data(), image.size()).done());
+  ASSERT_TRUE(coprocessor.radio.update_firmware(image.data(), image.size()).done());
 
-  EXPECT_GT(bridge.listener.calls, before);
-  EXPECT_TRUE(bridge.listener.every_call_changed_something());
-  EXPECT_FALSE(bridge.listener.failed.back());
-  EXPECT_STREQ(bridge.listener.firmware.back().version, "fake-1.2");
-  EXPECT_FALSE(bridge.listener.firmware.back().in_loader);
+  EXPECT_GT(coprocessor.listener.calls, before);
+  EXPECT_TRUE(coprocessor.listener.every_call_changed_something());
+  EXPECT_FALSE(coprocessor.listener.failed.back());
+  EXPECT_STREQ(coprocessor.listener.firmware.back().version, "fake-1.2");
+  EXPECT_FALSE(coprocessor.listener.firmware.back().in_loader);
 }
 
 TEST(RadioStateListenerBridle, AnUpdateThatFailsAfterTheLoaderWasEnteredNotifiesTheLoaderWithoutFirmware) {
-  ListenedBridge bridge;
-  bridge.cp.fail_next_hash_check();
+  ListenedCoprocessor coprocessor;
+  coprocessor.cp.fail_next_hash_check();
   auto const image = image_for("fake-1.2");
 
-  EXPECT_FALSE(bridge.radio.update_firmware(image.data(), image.size()).done());
+  EXPECT_FALSE(coprocessor.radio.update_firmware(image.data(), image.size()).done());
 
-  EXPECT_TRUE(bridge.listener.every_call_changed_something());
-  EXPECT_TRUE(bridge.listener.failed.back());
-  EXPECT_TRUE(bridge.listener.firmware.back().in_loader);
-  EXPECT_FALSE(bridge.listener.firmware.back().firmware_valid);
+  EXPECT_TRUE(coprocessor.listener.every_call_changed_something());
+  EXPECT_TRUE(coprocessor.listener.failed.back());
+  EXPECT_TRUE(coprocessor.listener.firmware.back().in_loader);
+  EXPECT_FALSE(coprocessor.listener.firmware.back().firmware_valid);
 }
 
 TEST(RadioStateListenerBridle, AnUpdateThatBreaksOffInTheTransferNotifiesThatTheStoredFirmwareIsGone) {
   // No `ready` follows a failed chunk: the driver's own note after `fw_begin` is the one that tells the listener.
-  ListenedBridge bridge(/*in_loader=*/false);
-  bridge.cp.fail_next_flash_write();
+  ListenedCoprocessor coprocessor(/*in_loader=*/false);
+  coprocessor.cp.fail_next_flash_write();
   auto const image = image_for("fake-1.2");
 
-  FirmwareUpdateResult const result = bridge.radio.update_firmware(image.data(), image.size());
+  FirmwareUpdateResult const result = coprocessor.radio.update_firmware(image.data(), image.size());
 
   ASSERT_EQ(result.status, FirmwareUpdateStatus::TRANSFER_FAILED);
-  EXPECT_TRUE(bridge.listener.every_call_changed_something());
-  EXPECT_TRUE(bridge.listener.firmware.back().in_loader);
-  EXPECT_FALSE(bridge.listener.firmware.back().firmware_valid);
-  EXPECT_STREQ(bridge.listener.firmware.back().version, "");
+  EXPECT_TRUE(coprocessor.listener.every_call_changed_something());
+  EXPECT_TRUE(coprocessor.listener.firmware.back().in_loader);
+  EXPECT_FALSE(coprocessor.listener.firmware.back().firmware_valid);
+  EXPECT_STREQ(coprocessor.listener.firmware.back().version, "");
 }

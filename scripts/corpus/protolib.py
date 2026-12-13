@@ -82,7 +82,7 @@ def is_oneway(ctrl0: int) -> bool:
     return bool(ctrl0 & CTRL0_PROTOCOL_1W)
 
 
-# --- 2.4 GHz io-homecontrol (802.15.4 O-QPSK framing) ------------------------------------------
+# --- 2.4 GHz IO-Homecontrol (802.15.4 O-QPSK framing) ------------------------------------------
 # An io frame travels as an 802.15.4 PSDU: this 3-byte header ("\x01io"), the io frame (CTRL0 ...
 # data, no io CRC) and the 802.15.4 FCS, which is CRC-16/KERMIT, i.e. crc_ccitt() above, over
 # header + io frame, low byte first. Wake frames carry no header: `00` + a big-endian 16-bit

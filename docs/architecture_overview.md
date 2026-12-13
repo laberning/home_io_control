@@ -54,7 +54,7 @@ The [device layer](https://laberning.github.io/home_io_control/group__hioc__devi
 | `device_dhw.h` | The wire facts of a hot water heater that are not registers: the status read, the operating-mode word and the target scale. | [ADR 0068](adr/0068-a-domestic-hot-water-device-is-a-water-heater.md), [ADR 0081](adr/0081-a-water-heaters-boost-and-away-travel-in-the-operating-mode-word.md) |
 | `device_heater_clock.h` | A register heater's clock value in register `0x010F`; no time source. | [ADR 0144](adr/0144-the-hub-keeps-a-register-heaters-clock-in-step-with-an-optional-time-source.md) |
 | `device_transfer_tables.h` | The recipes and the write table that say which objects of which device a transfer may read and write. | [ADR 0152](adr/0152-an-atlantic-appliances-data-transport-writes-the-entries-of-a-write-table.md) |
-| `device_yaml_snippet.h` | The paste-ready ESPHome YAML for a device and the platform each kind maps to. | |
+| `device_yaml_snippet.h` | The ready-to-paste ESPHome YAML for a device and the platform each kind maps to. | |
 
 ## Radio driver layer
 
@@ -71,7 +71,7 @@ The [radio driver layer](https://laberning.github.io/home_io_control/group__hioc
 | `RadioBridle` | The driver for a radio co-processor behind a UART, over `ByteStreamAccess`; compiled only under `IOHOME_BRIDLE`. | [ADR 0047](adr/0047-home-io-control-drives-a-bridle-co-processor-as-one-more-radio-driver.md) |
 | `BridlePhy` | The band half of a Bridle radio: `Io2g4Phy` for 2.4 GHz, `Io868GfskPhy` for 868 MHz. | [ADR 0048](adr/0048-io-868-over-bridle.md) |
 | `UartByteStream` | The byte stream over an ESPHome UART in `uart_byte_stream.h`. | |
-| `radio_bridle_update.h` | The pure rules of a firmware update over a Bridle link. | [ADR 0150](adr/0150-the-hub-updates-its-bridle-bridge-through-the-loader.md) |
+| `radio_bridle_update.h` | The pure rules of a firmware update over a Bridle link. | [ADR 0150](adr/0150-the-hub-updates-its-bridle-coprocessor-through-the-loader.md) |
 | `radio_preamble_hold.h` | The renewable idle preamble hold every driver uses. | [ADR 0086](adr/0086-the-idle-receiver-keeps-the-loop-running-so-its-channel-scan-follows-the-protocol-dwell.md) |
 | `radio_lr1121_firmware_updater.h` | The LR1121 bootloader-mode SPI transport. | |
 
@@ -83,7 +83,7 @@ The [controller layer](https://laberning.github.io/home_io_control/group__hioc__
 |---|---|---|
 | `ExchangeEngine` | Authenticated exchanges, the one `listen()` primitive every radio wait runs through, `run_attempts()`, and `open_session()` for callers with their own wait loops. | [ADR 0133](adr/0133-pairing-and-the-key-pull-open-their-sessions-through-channel-access.md) |
 | `PairingEngine` | Discovery and pairing, with `KeyPull` (asks a device for its key and has it prove it) and `KeyHolderSearch` (finds the devices that hold a key). | |
-| `KeyExtractionResponder` | The "Recover System Key" responder, the device-role mirror of `PairingEngine`, driven by the pure rules in `pairing_responder.h`; confirmed against a VELUX KLR200 and a Somfy TaHoma ([Key extraction](key-extraction.md)). | [ADR 0012](adr/0012-key-extraction-responder-for-owned-devices.md) |
+| `KeyExtractionResponder` | The "Recover System Key" responder, the device-role mirror of `PairingEngine`, driven by the pure rules in `pairing_responder.h`; confirmed against a VELUX KLR 200 and a Somfy TaHoma ([Key extraction](key-extraction.md)). | [ADR 0012](adr/0012-key-extraction-responder-for-owned-devices.md) |
 | `ManagementActions` | The action table and `run()`, the one function that starts an action; owns `DiagnosticProbes`. | [ADR 0006](adr/0006-management-actions-as-native-api-actions.md), [ADR 0072](adr/0072-diagnostic-probes-are-their-own-collaborator.md) |
 | `ActuatorController` | Commands to covers, lights, locks, fans and switches, and the status and name reads. | [ADR 0157](adr/0157-commands-to-actuators-live-in-their-own-collaborator.md) |
 | `DeviceReadingPoller` | The scheduled readings of a device and the schedule entries they run on. | [ADR 0157](adr/0157-commands-to-actuators-live-in-their-own-collaborator.md) |
@@ -149,7 +149,7 @@ These invariants keep the layers independent; changes preserve them.
 2. The controller layer is chip-agnostic: hub and engine code reaches the radio only through `RadioDriver` virtuals such as `response_preamble()`, `hop_dwell_ms()`, `has_fast_tx_rx_turnaround()`, `run_idle_scan()`, `tx_air_time_us()` and `apply_tuning()`. Chip-specific behavior belongs in a driver override, not in an `if (chip == …)` branch; `chip_name()` is for logging only.
 3. A transmission is described in chip-neutral terms on `RadioTxConfig`: its channel, preamble length, clear-channel threshold ([ADR 0045](adr/0045-listen-before-talk-is-part-of-sending.md)) and wake-up level (`TxWake`), so a driver never infers intent from a preamble length. Every preamble is set as a duration, and each driver converts it with `preamble_bits_per_byte()` ([ADR 0097](adr/0097-every-preamble-is-set-as-a-duration-the-same-on-every-radio.md)). The driver states how long a transmission takes and how a channel reading is taken (`measure_channel_level()`, `cca_settle_us()`), and an attempt without a reading fails ([ADR 0135](adr/0135-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)). So a request's channel access reads the same on every chip ([ADR 0096](adr/0096-the-hubs-requests-take-a-free-channel-and-are-never-forced-onto-a-busy-one.md)), and the engine starts a try only if it ends inside the exchange budget ([ADR 0044](adr/0044-chip-neutral-transmit-intent-wake-level-idle-scanning-and-air-time.md)).
 4. Chip-specific constants live in the driver header (`radio_sx1276.h`, `radio_sx1262.h`, `radio_lr1121.h`) or, when they are user-tunable defaults, next to their `TuningConfig` fields in `tuning_config.h`.
-5. The composition root is `hub_core.cpp` `setup()`: the only place that names concrete driver classes, selected by the required `radio_type` YAML field (`sx1276`, `sx1262`, `lr1121` or `bridle`, which builds `RadioBridle` over a `UartByteStream` with the profile `bridle_band` names). A bridge has no SPI bus, so `setup()` registers the SPI device only when there is one, and a configuration without a bridge compiles none of the Bridle code ([ADR 0047](adr/0047-home-io-control-drives-a-bridle-co-processor-as-one-more-radio-driver.md), [ADR 0048](adr/0048-io-868-over-bridle.md)).
+5. The composition root is `hub_core.cpp` `setup()`: the only place that names concrete driver classes, selected by the required `radio_type` YAML field (`sx1276`, `sx1262`, `lr1121` or `bridle`, which builds `RadioBridle` over a `UartByteStream` with the profile `bridle_band` names). A co-processor has no SPI bus, so `setup()` registers the SPI device only when there is one, and a configuration without a co-processor compiles none of the Bridle code ([ADR 0047](adr/0047-home-io-control-drives-a-bridle-co-processor-as-one-more-radio-driver.md), [ADR 0048](adr/0048-io-868-over-bridle.md)).
 6. Only the hub's own `hub_*.cpp` files include the hub's private `hub_internal.h`; collaborators and entities use `log_helpers.h` and `entity_helpers.h`. Only the hub's own files and the tuning entities reach `hub_core.h`, directly or through another header: the entity platforms (`platform_*`) use the hub only through `hub_ports.h` ([ADR 0084](adr/0084-entities-reach-the-hub-only-through-ports.md)), and the management actions reach it through `ManagementActionsHub`. Only `native_api_link.h` and `native_api_link.cpp` include an ESPHome API header or name `api::` ([ADR 0137](adr/0137-the-native-api-is-an-optional-link-behind-one-collaborator.md)).
 7. Protocol files include only protocol headers. Radio files include only protocol and radio headers and the chip-neutral `tuning_config.h`, `log_frame.h` and `redaction.h`. The wire protocol reaches no `device_*` header, directly or through another header, and device knowledge includes only `proto_*` and `device_*` headers ([ADR 0158](adr/0158-device-knowledge-is-a-layer-above-the-wire-protocol.md)). `make unit-test` also compares the symbol tables of the built objects: a `proto_*` or `radio_*` object that uses a function or variable a `device_*` file defines out of line fails, even when no include shows it.
 8. `make include-graph` (part of `make lint`) fails on a break of rules 6 and 7. Its lists in `scripts/check-include-graph.py` are the one place to widen them, each entry with its reason: `HUB_CORE_ALLOWLIST` for the files that reach `hub_core.h`, `RADIO_EXTRA_HEADERS` for the radio support headers. The native API rule has no list: a file that needs the API is a sign that the link should offer it.
@@ -244,12 +244,12 @@ The device-name feature has separate read and write paths that share the same ca
 2. That sensor schedules a boot-time `GET_NAME` request through the hub's normal queued-operation path. The hub drops it for a low-power device it sends no status read.
 3. `CMD_GET_NAME_RESP` is decoded from Latin-1 wire bytes into cached UTF-8 text in the shared `IoDevice` record.
 4. The same device callback fan-out used by the primary entities updates the generated text sensor in Home Assistant.
-5. Name-request failures are isolated from movement/status behavior; unsupported devices keep an empty cached name.
+5. Name-request failures are isolated from movement/status behaviour; unsupported devices keep an empty cached name.
 
 ### Write path
 
 1. Home Assistant calls the node-scoped native API action `esphome.<node_name>_rename_device`, or an automation runs `home_io_control.rename_device`; both start it through `ManagementActions::run()`.
-2. `ManagementActions` validates the supplied IO-homecontrol device ID and normalizes the requested UTF-8 name into the protocol's fixed Latin-1 payload.
+2. `ManagementActions` validates the supplied IO-Homecontrol device ID and normalizes the requested UTF-8 name into the protocol's fixed Latin-1 payload.
 3. `ManagementActions` sends an authenticated `CMD_SET_NAME` exchange through the shared `ExchangeEngine`, like the other management operations.
 4. A successful acknowledgement triggers an immediate `GET_NAME` readback, which the hub runs through `ManagementActionsHub`, so the cached `IoDevice.name` field stays authoritative.
 5. `run()` publishes the result once through `HubEvents`, with success, verification and any decoded device refusal; the native API link sends it as `esphome.home_io_control_action_result`, so an automation can react without always-visible helper entities.
@@ -306,7 +306,7 @@ The anchors are grouped by layer. Each entry names the file and what it holds; t
 - Keyed roll-call sweep and the reports built from it: [roll_call.h](../components/home_io_control/roll_call.h)
 - One-way transmit: [oneway_transmitter.h](../components/home_io_control/oneway_transmitter.h), [oneway_sequence_store.h](../components/home_io_control/oneway_sequence_store.h); receive-only key adoption: [oneway_key_adoption.h](../components/home_io_control/oneway_key_adoption.h)
 - LR1121 firmware update (compile-gated): [lr1121_firmware_update_controller.h](../components/home_io_control/lr1121_firmware_update_controller.h) orchestrates, [lr1121_firmware_decisions.h](../components/home_io_control/lr1121_firmware_decisions.h) holds the pure acceptance rules
-- Bridle bridge update (compile-gated by `IOHOME_BRIDGE_FIRMWARE_UPDATE`): [bridge_firmware_update_controller.h](../components/home_io_control/bridge_firmware_update_controller.h) with the two-press confirmation, built by `bridge_update_codegen.py` and `kite_firmware.py`, the download shared in `firmware_fetch.py`
+- Bridle co-processor update (compile-gated by `IOHOME_COPROCESSOR_FIRMWARE_UPDATE`): [coprocessor_firmware_update_controller.h](../components/home_io_control/coprocessor_firmware_update_controller.h) with the two-press confirmation, built by `coprocessor_update_codegen.py` and `kite_firmware.py`, the download shared in `firmware_fetch.py`
 
 ### Radio driver files
 
@@ -320,7 +320,7 @@ The anchors are grouped by layer. Each entry names the file and what it holds; t
 - Bridle radio driver, `RadioBridle`: [radio_bridle.h](../components/home_io_control/radio_bridle.h); its PHY profile interface: [radio_bridle_phy.h](../components/home_io_control/radio_bridle_phy.h)
 - 2.4 GHz PHY profile and band (`IO_2G4_BAND`): [radio_io2g4_phy.h](../components/home_io_control/radio_io2g4_phy.h); 868 MHz PHY profile on a `gfsk_raw` radio: [radio_io868_gfsk_phy.h](../components/home_io_control/radio_io868_gfsk_phy.h)
 - Bridle trace lines, written through the frame log's hold: [radio_bridle_trace.h](../components/home_io_control/radio_bridle_trace.h)
-- Bridle firmware update ([ADR 0150](adr/0150-the-hub-updates-its-bridle-bridge-through-the-loader.md)): pure rules in [radio_bridle_update.h](../components/home_io_control/radio_bridle_update.h), the operation in `radio_bridle_update.cpp`
+- Bridle firmware update ([ADR 0150](adr/0150-the-hub-updates-its-bridle-coprocessor-through-the-loader.md)): pure rules in [radio_bridle_update.h](../components/home_io_control/radio_bridle_update.h), the operation in `radio_bridle_update.cpp`
 - Bridle codes (message types, params, error codes), the generated header of a [Bridle](https://github.com/laberning/bridle/blob/bridle-v0.11.0/README.md) release, updated only by `scripts/bridle-update.sh`: `radio_bridle_protocol.h`
 - Renewable idle preamble hold: [radio_preamble_hold.h](../components/home_io_control/radio_preamble_hold.h); preemption-safe poll helper for blocking radio waits: [radio_poll.h](../components/home_io_control/radio_poll.h)
 
@@ -329,7 +329,7 @@ The anchors are grouped by layer. Each entry names the file and what it holds; t
 - Protocol frame model: [proto_frame.h](../components/home_io_control/proto_frame.h)
 - Device capabilities: [device_features.h](../components/home_io_control/device_features.h); the rows, the lookup and the named-position table: [device_types.h](../components/home_io_control/device_types.h); the Python mirror is `FEATURES`, `DEVICE_FEATURES` and `EXPERIMENTAL_KINDS` in [hub_validators.py](../components/home_io_control/hub_validators.py).
 - Device kinds: [proto_device_kinds.h](../components/home_io_control/proto_device_kinds.h); the runtime device record and the name lookups: [device_model.h](../components/home_io_control/device_model.h)
-- Paste-ready device YAML: [device_yaml_snippet.h](../components/home_io_control/device_yaml_snippet.h)
+- Ready-to-paste device YAML: [device_yaml_snippet.h](../components/home_io_control/device_yaml_snippet.h)
 - Private register transport: [proto_private_registers.h](../components/home_io_control/proto_private_registers.h)
 - A register heater's clock: [device_heater_clock.h](../components/home_io_control/device_heater_clock.h). The hub gets the local time through one seam, `IOHomeControlComponent::set_time_source()`, which the generated code instantiates with the `time:` entry named by `time_id:`; no component file includes ESPHome's time component ([ADR 0144](adr/0144-the-hub-keeps-a-register-heaters-clock-in-step-with-an-optional-time-source.md)).
 - Value codecs: [proto_value_codecs.h](../components/home_io_control/proto_value_codecs.h)

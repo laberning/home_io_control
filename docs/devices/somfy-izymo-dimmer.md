@@ -1,8 +1,9 @@
 # Somfy Izymo IO dimmer
 <!-- doxygen-label: dev_somfy_izymo_dimmer -->
 
-An IO-Homecontrol in-wall light receiver with brightness control. This is the device the `light:`
-platform is validated against.
+An in-wall light receiver with brightness control. The hub pairs it two-way with Discover & Pair,
+switches and dims it and reads its level back, and it also runs one-way (1W). It is the device the
+`light:` platform is confirmed on, with corpus captures on all three radios.
 
 ## What works
 
@@ -21,13 +22,13 @@ platform is validated against.
 All three radios are confirmed against this device: SX1276, SX1262 and LR1121 each have their own
 on, off, brightness and status-poll captures.
 
-## Onboarding route that worked
+## Pairing an Izymo dimmer
 
 **Discover & Pair**, straightforwardly. Put the dimmer into pairing mode by holding its PROG
 button for 10 seconds; when the light flashes, release it and hold the CFG button for 10 seconds
 until it flashes again.
 
-## Working YAML
+## Configuration
 
 ```yaml
 light:
@@ -42,14 +43,29 @@ light:
 `dimmable: true` is the part that matters. Without it the entity is on/off only, because nothing on
 the wire says whether a light device supports intermediate positions.
 
-## Known quirks
+## The Izymo io on/off receiver
+
+The on/off receiver of the same range is a `switch:`, not a light. It is reported by two owners:
+it switches on and off and follows a linked Situo 1 io Pure II (issues #57 and #263). Discover &
+Pair prints this block for it:
+
+```yaml
+switch:
+  - platform: home_io_control
+    name: "Garden light"
+    io_device_id: "A1B2C3"
+    io_device_type: "on_off_switch"
+    io_subtype: 2
+```
+
+## Limits
 
 - **The alternate discovery command draws no response.** A `0x2E` broadcast is not answered by this
   device, which is consistent with every other device in the corpus.
 - **A 1W Smoove remote can be enrolled onto it**, and so can the hub's own 1W identity with the default
   enrollment frame, which carries no MAC ([ADR 0124](../adr/0124-enrollment-with-mac-is-removed.md)). Pressing Enroll for an
   identity the dimmer already knows takes it off instead; see
-  [Sending 1W commands](../configuration/oneway-transmit.md#enrolling-this-hub-as-a-controller).
+  [Enrolling the hub as a 1W remote](../oneway-enrollment.md).
 - **1W enrollment is a PROG hold, then Enroll.** Hold PROG on the dimmer, then press Enroll, with
   `manufacturer: somfy` and `enrollment: true` on the identity. With `low_power:` unset the hub sends
   the short burst shape the dimmer obeys
@@ -68,6 +84,9 @@ dimmer takes a new address each time it is reset) — the largest
 single-device set in the corpus. They cover pairing, on/off, brightness at 50% and 75%, status
 polls for each of those states, roll-call discovery, 1W enrollment and removal, and seven probe
 scenarios, across all three radio chips.
+
+Izymo io on/off receiver: an SX1262 module (issue #57) and a Heltec V2 / SX1276 with a linked
+remote (issue #263).
 
 ## See also
 

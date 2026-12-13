@@ -47,10 +47,10 @@ cover:
 
 ## Composing a slider from 1W buttons
 
-This section is for a device the hub drives only over 1W. A two-way cover reports its own position and,
+This section is for a device the hub drives only over one-way (1W). A two-way (2W) cover reports its own position and,
 with `linked_remotes:`, follows your remote; it needs none of this.
 
-A one-way identity can show an [assumed-state cover](configuration/oneway-transmit.md#a-cover-for-the-identity)
+A 1W identity can show an [assumed-state cover](configuration/oneway-transmit.md#a-cover-for-the-identity)
 with open, close and stop, which also follows your wall remote without an automation. With
 `open_duration:` and `close_duration:` it also [shows a position from the travel time](configuration/oneway-transmit.md#a-position-from-the-travel-time)
 and its slider [moves it to a percentage](configuration/oneway-transmit.md#a-slider-value-on-the-cover) with a timed stop.
@@ -76,7 +76,7 @@ hub, so the estimate drifts until the next full open or close re-synchronises it
 
 ## Following the wall remote with a time-based cover
 
-This section is also for a device the hub drives only over 1W. A two-way cover with `linked_remotes:` follows your
+This section is also for a device the hub drives only over 1W. A 2W cover with `linked_remotes:` follows your
 remote without it.
 
 The cover above does not see a press on the physical remote. If open, close and stop are enough, list the
@@ -93,7 +93,7 @@ home_io_control:
   exposed_senders: ["9D6085"]
 ```
 
-Then create an automation that reacts to the sender event and calls the matching cover service.
+Then create an automation that reacts to the sender event and calls the matching cover action.
 Replace the remote ID and the cover entity:
 
 ```yaml

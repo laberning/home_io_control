@@ -130,7 +130,7 @@ class DeviceBoundEntity {
     this->device_port_ = detail::port_of<HubDevicePort>(hub);
     this->heating_port_ = detail::port_of<HubHeatingPort>(hub);
   }
-  /// @brief Set the unique IO-homecontrol device ID (from YAML).
+  /// @brief Set the unique IO-Homecontrol device ID (from YAML).
   /// @param id Hexadecimal node ID string (e.g., "123ABC").
   void set_device_id(const std::string &id) { this->device_id_ = id; }
   /// @brief Set the declared device type (from YAML).

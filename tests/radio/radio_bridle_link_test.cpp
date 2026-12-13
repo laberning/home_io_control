@@ -258,7 +258,7 @@ TEST(RadioBridleLink, ACoprocessorThatComesBackWithAnotherVersionWaitsForAnUpdat
   rig.pass();
   rig.advance_ms(150);
   rig.pass();
-  // A co-processor re-flashed meanwhile advertises another version.
+  // A co-processor reflashed meanwhile advertises another version.
   rig.cp.set_silent(false);
   rig.cp.set_advertised_minor(PROTO_MINOR + 1);
   rig.run_until([&] { return rig.radio.link_state() == Link::LOADER; }, 60000, 20);

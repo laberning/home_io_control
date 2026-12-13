@@ -24,7 +24,7 @@ touches, and say in the pull request which ones you ran ([Recording a run](#reco
 | Pairing, discovery or the key transfer | Checks 5 and 6 |
 | The `fem:` profiles or a board package with a front-end module | Checks 1 to 4 and the [SX1262 front-end checks](#sx1262-front-end-checks) |
 | The LR1121 updater | The [LR1121 firmware checks](#lr1121-firmware-checks) |
-| The Bridle driver, its codec or the bridge update | The [bridge checks](#bridge-checks) and checks 2 to 5 through the bridge |
+| The Bridle driver, its codec or the co-processor update | The [co-processor checks](#co-processor-checks) and checks 2 to 5 through the co-processor |
 | A new board package | Checks 1 to 5 and the chip's own section |
 
 ## Before you start
@@ -42,7 +42,7 @@ touches, and say in the pull request which ones you ran ([Recording a run](#reco
 
 ## Checks every radio shares
 
-These six apply to every chip and to the bridge. A chip section names a number here and adds only what
+These checks apply to every chip and to the co-processor. A chip section names a number here and adds only what
 differs on that chip. The repeat counts below (ten commands, ten presses, three roll-calls) are a
 suggestion, not a protocol figure: they are enough to compare a run before and after your change, and
 more repeats give a firmer comparison. Use the same count for both runs.
@@ -53,8 +53,8 @@ more repeats give a firmer comparison. Use the same count for both runs.
 
 *See:* One line `<chip> initialized` from the driver (`SX1276 initialized`, `SX1262 initialized`,
 `LR1121 initialized`), no `Radio setup failed:` and no `marked FAILED` line in the log or the config
-dump, and no `device errors after init` warning. A bridge prints `using radio N of <board>, firmware
-<version>` instead ([bridge checks](#bridge-checks)). A failure names its cause; the table in
+dump, and no `device errors after init` warning. A co-processor prints `using radio N of <board>, firmware
+<version>` instead ([co-processor checks](#co-processor-checks)). A failure names its cause; the table in
 [The radio does not start](troubleshooting.md#the-radio-does-not-start) lists each reason and what to check.
 
 *Run it after:* any change to a driver's `init()`, to the reset or BUSY handling, to the board packages,
@@ -262,7 +262,7 @@ and the board package supplies every pin
 - **Filter, settle and hop slice.** The receive filter, the post-transmit settle and the discovery hop
   slice share the SX1262's default values
   ([`lr1121_rx_bandwidth` and related keys](configuration/tuning.md#lr1121_rx_bandwidth--lr1121_post_tx_settle_us--lr1121_discovery_hop_slice_ms)),
-  but the two chips are validated separately. A change to one of the three needs check 2 (and check 5
+  but the two chips are confirmed separately. A change to one of the three needs check 2 (and check 5
   for the hop slice) on this chip, not only on an SX1262.
 - **Transmit completion.** A `TX timeout chip state: stat2 ... (mode=...)` line is read as for the SX1262.
 
@@ -293,14 +293,14 @@ verdict. Read [LR1121 firmware update](lr1121-firmware.md) first, and give the b
 > run lists its stages, and the `Stage 1b checkpoint` line is the one to watch: everything before it is
 > still recoverable.
 
-## Bridge checks
+## Co-processor checks
 
 A hub with `radio_type: bridle` ([Controlling 2.4 GHz devices](2-4-ghz.md)) talks to a co-processor
 over a UART ([ADR 0047](adr/0047-home-io-control-drives-a-bridle-co-processor-as-one-more-radio-driver.md)).
 Run checks 2 to 5 through it in the band you changed (`bridle_band: io_2g4` or `io_868`), after the
 checks below. The
 868 MHz band is an option for testing and development
-([ADR 0148](adr/0148-real-devices-answer-through-the-868-mhz-bridge.md)).
+([ADR 0148](adr/0148-real-devices-answer-through-the-868-mhz-coprocessor.md)).
 
 - **The handshake.** `RadioBridle::handshake_()` resets the co-processor when `rst_pin` is set and waits
   for its `ready`, and asks with `hello` when none comes. The log must show one line per radio of the
@@ -315,19 +315,19 @@ checks below. The
   program, a radio that does not fit the band, each have a message in
   [The co-processor does not start or does not answer](troubleshooting.md#the-co-processor-does-not-start-or-does-not-answer);
   after a change to one of them, provoke it if you can and compare the message.
-- **The version sensor.** With `bridge_firmware_update:` configured, the Bridge Firmware text sensor
+- **The version sensor.** With `coprocessor_firmware_update:` configured, the Co-processor Firmware text sensor
   shows the running version and the verdict, for example `0.3.1 (up to date)` or `0.3.1 (update to
-  0.4.0 available)`, and `no valid firmware (...)` when the bridge holds only its loader
-  ([Updating the bridge firmware](bridge-firmware-update.md#updating)).
-- **One update.** Press Update Bridge Firmware twice within 15 seconds
-  ([ADR 0150](adr/0150-the-hub-updates-its-bridle-bridge-through-the-loader.md)). The log shows
+  0.4.0 available)`, and `no valid firmware (...)` when the co-processor holds only its loader
+  ([Updating the co-processor firmware](coprocessor-firmware-update.md#updating)).
+- **One update.** Press Update Co-processor Firmware twice within 15 seconds
+  ([ADR 0150](adr/0150-the-hub-updates-its-bridle-coprocessor-through-the-loader.md)). The log shows
   `firmware update: done, the co-processor runs <version> (N bytes, M resends)`, the action result
-  `update_bridge_firmware` reports success, and the sensor then reads `(up to date)`. While it runs the
+  `update_coprocessor_firmware` reports success, and the sensor then reads `(up to date)`. While it runs the
   radio is down for about half a minute and every device's Active Issue reads
   `RADIO_STOPPED_RESPONDING`; it must clear without a reboot
-  ([When the radio is out](bridge-firmware-update.md#when-the-radio-is-out)). Afterwards run checks 2 and
+  ([When the radio is out](coprocessor-firmware-update.md#when-the-radio-is-out)). Afterwards run checks 2 and
   3. Run it after a change to the update code, the image header check or the loader handshake. Do not
-  unplug the bridge during an update unless you are testing that case, where the bridge keeps its
+  unplug the co-processor during an update unless you are testing that case, where the co-processor keeps its
   loader, the sensor reads `no valid firmware (...)`, and two presses send the image again.
 - **A wake-up that fits.** A `low_power_wake_ms` that needs a longer preamble than the radio holds is
   refused with a line naming the bytes needed: at boot the radio setup fails with
@@ -339,7 +339,7 @@ checks below. The
 Put the record in the pull request description, so a reviewer can see what was and was not run:
 
 - The commit, the board and its revision (a V4.2 is not a V4.3), the radio chip, and for an LR1121 or a
-  bridge the transceiver or co-processor firmware version from the boot log.
+  co-processor the transceiver or co-processor firmware version from the boot log.
 - The config name or the `home_io_control:` block, with the key and node ID left out.
 - Each check by number or name, with *pass*, *fail* or *not run* and a reason for the last.
 - For check 2, the tries needed and the Exchange Failures and Unconfirmed Exchanges counts before and

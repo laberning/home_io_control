@@ -196,7 +196,7 @@ void RadioSX1276::configure_radio_() {
   // IoHomeOn is critical: it enables hardware CRC (CCITT) and enforces the exact
   // frame structure expected by the IO‑Homecontrol protocol. Without it, the radio
   // would not recognize frames or compute correct CRCs. Every register value below
-  // has been validated against working Somfy/Velux captures and Semtech's recommended
+  // has been validated against working Somfy/VELUX captures and Semtech's recommended
   // configuration for IoHomeOn. Do not change unless you have on‑air captures to
   // prove compatibility.
   this->write_register_(REG_OP_MODE, 0x00);  // FSK + Sleep
