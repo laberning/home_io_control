@@ -15,15 +15,37 @@ Europe use 2.4 GHz, and no board on this page reaches them: see
 Other radio chips do not work. There is no driver for the CC1101 (issue #177), and the SX1268 does
 not cover 868 MHz.
 
-## Recommended board
+## Recommended boards
 
-**Heltec WiFi LoRa 32 V3**, sold as V3, V3.2 or V3.4. Each works.
+Most of this project's development and testing happens on these two boards, and both work well.
 
-- It is the board this project is developed and tested on most.
-- It is widely stocked and inexpensive.
-- The on-board OLED shows the hub's status without extra wiring: see
-  [Status display](status-display.md).
-- Cases for it are easy to find.
+| | Heltec WiFi LoRa 32 V3 | LilyGO T3-S3 V1.3 LR1121 |
+|---|---|---|
+| Radio | SX1262 | LR1121 |
+| Radio firmware | Fixed at the factory | The hub can update it: see [LR1121 firmware update](lr1121-firmware.md) |
+| Other users | The most common board in user reports | Fewer reports |
+| 868 MHz antenna connector | IPEX (U.FL) | SMA |
+| Battery | SH1.25 socket, with charging | PH2.0 socket, with charging, and a solar input |
+| Flash | 8 MB | 4 MB, plus 2 MB of PSRAM |
+| Extras | None | microSD card slot and a QWIIC socket |
+| Case | Heltec sells a plastic shell as an order option | None from LilyGO; users publish models for 3D printing |
+
+Both have a USB-C port and a 128x64 OLED that the starter config drives: see
+[Status display](status-display.md).
+
+- **Choose the Heltec V3** for the board most other users have: a problem you meet has probably
+  been met before, and cases for it are easy to find.
+- **Choose the T3-S3 V1.3 LR1121** for a radio that can receive fixes: the hub can update the
+  LR1121's own firmware.
+
+Both cost roughly 20 to 30 euros or US dollars. Availability and shipping differ by region, so
+check which of the two is easier to get where you live.
+
+If you already own a different board from the tables below, use it.
+
+### Heltec WiFi LoRa 32 V3
+
+The board is sold as V3, V3.2 and V3.4, and each works. Order the 863–870 MHz option.
 
 Start from
 [its starter config](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v3.yaml),
@@ -48,18 +70,50 @@ home_io_control:
 `clk_pin`, `mosi_pin` and `miso_pin` belong to ESPHome's own `spi:` bus. The `home_io_control:` block
 takes only the pins that go to the radio chip.
 
-If you already own a different board from the tables below, use it.
+### LilyGO T3-S3 V1.3 LR1121
 
-### The Heltec V4.3, when the device is far away
+LilyGO sells the T3-S3 with several radios. Order the "T3 S3 V1.3" with the LR1121 radio for
+868 MHz: that is the board this project runs. The earlier "T3 S3 LR1121" has the same radio and
+the same pins, so it should work too. The T3-S3 with the SX1262 radio is listed under
+[Boards reported by users](#boards-reported-by-users).
 
-The **Heltec WiFi LoRa 32 V4.3** hears weaker signals than the V3: its front-end module adds a
-measured 25 dB of receive gain. Choose it when the device is far away or behind a wall, and start
-from
+Updating the radio's firmware is optional. Release `1.5` is a security release and needs a newer
+bootloader than most boards ship with:
+[LR1121 firmware update](lr1121-firmware.md) describes both updates.
+
+Start from
+[its starter config](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml).
+Its pin block:
+
+<!-- board-pinout: t3s3 -->
+```yaml
+spi:
+  clk_pin: 5
+  mosi_pin: 6
+  miso_pin:
+    number: 3
+    ignore_strapping_warning: true
+
+home_io_control:
+  cs_pin: 7
+  rst_pin: 8
+  busy_pin: 34
+  dio1_pin: 36
+  radio_type: lr1121
+  tcxo_voltage: 3_0V
+```
+
+`dio1_pin` carries the LR1121's DIO9 interrupt line.
+
+### The Heltec V4.3, for a device that is far away
+
+The **Heltec WiFi LoRa 32 V4.3** has a front-end module that amplifies what the radio receives and
+what it sends. It may help with a device that is far away or behind a wall; how much range it adds
+is not measured. Start from
 [its starter config](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml).
 
-The same module also amplifies transmission, so `tx_power` on a V4.3 means something different
-from `tx_power` on every other board. Read
-[Front-end module (FEM) support](#front-end-module-fem-support) before you choose it.
+The module makes `tx_power` on a V4.3 mean something different from `tx_power` on every other
+board. Read [Front-end module (FEM) support](#front-end-module-fem-support) before you choose it.
 
 ### More range
 
@@ -68,6 +122,10 @@ hear the reply. A better antenna is the more promising route, because it helps i
 directions (issue #110). On one board about 30 % of the status
 reads of a screen motor lost the device's last reply; after a change to an 868 MHz dipole whip
 antenna it ran two weeks without a loss (issue #245).
+
+Some boards are also sold in a "PA" version. A power amplifier (PA) raises the transmit power
+above what the radio chip delivers alone. IO-Homecontrol does not need it, for the reason above,
+so the version without is the one to get.
 
 ## All supported boards
 
@@ -83,7 +141,7 @@ These boards have run against real IO-Homecontrol devices here.
 | Heltec WiFi LoRa32 v2 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 14`, `dio0_pin: 26` | Starter: [heltec-v2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v2.yaml) |
 | Heltec WiFi LoRa 32 V3 / V3.2 / V3.4 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`. Starter: [heltec-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v3.yaml) |
 | Heltec WiFi LoRa32 V4.3 | SX1262 | `clk_pin: 9`, `mosi_pin: 10`, `miso_pin: 11` | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V`, `fem: kct8103l` and the FEM pins; also covers the `heltec_v4_r8` variant. Starter: [heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml) |
-| LilyGO T3-S3 LR1121 | LR1121 | `clk_pin: 5`, `mosi_pin: 6`, `miso_pin: 3` | `cs_pin: 7`, `rst_pin: 8`, `dio1_pin: 36`, `busy_pin: 34` | `tcxo_voltage: 3_0V`; `dio1_pin` carries the LR1121's DIO9 interrupt line. The same silkscreen and form factor as the other T3-S3 boards, with a different radio chip. Starter: [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml) |
+| LilyGO T3-S3 V1.3 LR1121 | LR1121 | `clk_pin: 5`, `mosi_pin: 6`, `miso_pin: 3` | `cs_pin: 7`, `rst_pin: 8`, `dio1_pin: 36`, `busy_pin: 34` | `tcxo_voltage: 3_0V`; `dio1_pin` carries the LR1121's DIO9 interrupt line. The same silkscreen and form factor as the other T3-S3 boards, with a different radio chip. Starter: [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml) |
 
 ### Boards reported by users
 
@@ -98,7 +156,7 @@ drives the device one-way; two-way use of that board is not reported.
 | Heltec Wireless Paper V1.2 | SX1262 | Not reported | `cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14`, `busy_pin: 13` | `tcxo_voltage: 1_8V` | 1W only: two VELUX roof windows (issue #249) |
 | LilyGO T-ETH-Elite (ESP32-S3) + LoRa shield SX1276 | SX1276 | `interface: spi2`, `clk_pin: 10`, `mosi_pin: 11`, `miso_pin: 9` | `cs_pin: 40`, `rst_pin: 46`, `dio0_pin: 8` | See the notes below | Key extraction from a VELUX KLF 200 (issue #195) |
 | LilyGO T-ETH-Elite (ESP32-S3) + LoRa shield SX1262 | SX1262 | `interface: spi3`, `clk_pin: 10`, `mosi_pin: 11`, `miso_pin: 9` | `cs_pin: 40`, `rst_pin: 46`, `dio1_pin: 8`, `busy_pin: 16` | `tcxo_voltage: 1_8V`; no `fem:` and no RF-switch setting, since the radio's DIO2 drives the RF switch. See the notes below | Two Atlantic/Thermor pilot-wire interfaces, two-way ([pull request #302](https://github.com/laberning/home_io_control/pull/302)) |
-| LilyGO T3-S3 SX1262 | SX1262 | `clk_pin: 5`, `mosi_pin: 6`, `miso_pin: 3` | `cs_pin: 7`, `rst_pin: 8`, `dio1_pin: 33`, `busy_pin: 34` | `tcxo_voltage: 1_8V`. Should have the same mapping on v1.2 and v1.3 | Two VELUX solar screens, two-way, with their 1W remotes linked (issue #209) |
+| LilyGO T3-S3 SX1262 | SX1262 | `clk_pin: 5`, `mosi_pin: 6`, `miso_pin: 3` | `cs_pin: 7`, `rst_pin: 8`, `dio1_pin: 33`, `busy_pin: 34` | `tcxo_voltage: 1_8V`. Should have the same mapping on v1.2 and v1.3. Starter: [t3s3-sx1262.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-sx1262.yaml) | Two VELUX solar screens, two-way, with their 1W remotes linked (issue #209) |
 | LilyGO LoRa32 V1.3 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 14`, `dio0_pin: 26` | | Three awnings and five shutters (issue #57) |
 | LilyGO T3 V1.6.1 (TTGO LoRa32 V2.1) SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 23`, `dio0_pin: 26` | Same pins as the Heltec V2 except `rst_pin: 23` | Four users: VELUX SSL shutters, VELUX roof windows (issue #225), Thermor radiators (issue #228), a Somfy horizontal awning two-way with a Situo 1 io Pure II (issues #289, #291) |
 | LilyGO T-Beam v1.2 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 23`, `dio0_pin: 26` | Same pins as the T3 V1.6.1. See the notes below | Five mains Somfy RS100 IO roller shutters, two-way ([pull request #258](https://github.com/laberning/home_io_control/pull/258)) |
@@ -114,7 +172,7 @@ The pins come from vendor documentation and still need a run against a real IO-H
 
 | Board | Radio | `spi:` pins | `home_io_control:` pins | Notes |
 |-------|-------|-------------|-------------------------|-------|
-| LilyGO T3-S3 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 6`, `miso_pin: 3` | `cs_pin: 7`, `rst_pin: 8`, `dio0_pin: 9` | Same board as the T3-S3 LR1121 with another radio chip |
+| LilyGO T3-S3 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 6`, `miso_pin: 3` | `cs_pin: 7`, `rst_pin: 8`, `dio0_pin: 9` | Same board as the T3-S3 V1.3 LR1121 with another radio chip |
 | LilyGO T-Beam 1W SX1262 | SX1262 | `clk_pin: 13`, `mosi_pin: 11`, `miso_pin: 12` | `cs_pin: 15`, `rst_pin: 3`, `dio1_pin: 1`, `busy_pin: 38` | `fem: xy16p35`, `vfem_pin: 40` ("LDO EN"), `fem_pa_pin: 21` ("LoRa Ctrl"), per LilyGO's own T-Beam 1W SX1262 docs and schematic. The TCXO control voltage is not yet confirmed: do not build from this row until a board package ships |
 | Any other ESP32 + SX1276/SX1262/LR1121 | Any | Board-specific | Board-specific | Use the chip pinout and set the matching `radio_type` |
 

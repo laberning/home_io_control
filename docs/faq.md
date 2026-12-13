@@ -68,8 +68,9 @@ downloaded copy. A fix to the component arrives with a rebuild;
 
 ## Which board should I buy?
 
-For devices on 868 MHz, which is everything sold in Europe: a Heltec WiFi LoRa 32 V3. The
-[recommended board](hardware.md#recommended-board) section says why and names the alternatives.
+For devices on 868 MHz, which is everything sold in Europe: a Heltec WiFi LoRa 32 V3 or a LilyGO
+T3-S3 V1.3 with the LR1121 radio. [Recommended boards](hardware.md#recommended-boards) compares
+the two and names the alternatives.
 Boards with a CC1101 or an SX1268 radio do not work. For VELUX products sold outside Europe, see
 [Hardware for 2.4 GHz](hardware-2-4-ghz.md).
 

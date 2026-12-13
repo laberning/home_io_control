@@ -1,0 +1,159 @@
+# Starter config: LilyGO T3-S3 with the SX1262 radio (ESP32-S3).
+#
+# The pins are those a user runs the board with (issue #209); the board has not been run in this project. The display
+# section is the one of the T3-S3 with the LR1121, which has the same display wiring, and has not been tried on this board.
+#
+# Copy this whole file into a new ESPHome device and change two things:
+#   1. `node_id` below: six hex characters you invent (step 1 of "Getting started").
+#   2. Your `secrets.yaml`: add the names that this file reads with `!secret`, with your own values. The list is in
+#      https://github.com/laberning/home_io_control/blob/main/config/examples/secrets.yaml.example
+#      `io_system_key` is the 32 hex characters you invent in the same step. Each name may appear only once.
+# Then continue with step 2 of https://github.com/laberning/home_io_control/blob/main/docs/getting-started.md: flash it.
+#
+# Everything else stays as it is. ESPHome downloads the component from GitHub itself; do not clone the repository.
+# The commented `mqtt:` block below `api:` is for a setup without Home Assistant.
+
+esphome:
+  name: io-homecontrol
+
+esp32:
+  variant: esp32s3
+  framework:
+    type: esp-idf
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+logger:
+  level: DEBUG
+
+# Later builds go to the board over Wi-Fi, so only the first flash needs the USB cable.
+ota:
+  - platform: esphome
+
+# Home Assistant talks to the hub through `api:`.
+api:
+
+# No Home Assistant: delete `api:` above. Then remove the `# ` (hash and one space) at the start of the four lines
+# below. Put in the address of your own MQTT broker. If the broker needs no login, delete the two `!secret` lines.
+# mqtt:
+#   broker: 192.168.1.10
+#   username: !secret mqtt_user
+#   password: !secret mqtt_password
+
+external_components:
+  - source: github://laberning/home_io_control
+
+spi:
+  clk_pin: 5
+  mosi_pin: 6
+  miso_pin:
+    number: 3
+    # GPIO3 is a strapping pin on the ESP32-S3; it is only ever driven as SPI MISO here.
+    ignore_strapping_warning: true
+
+home_io_control:
+  cs_pin: 7
+  rst_pin: 8
+  busy_pin: 34
+  dio1_pin: 33
+  radio_type: sx1262
+  tcxo_voltage: 1_8V
+
+  node_id: "A1B2C3"                  # yours, from step 1
+  system_key: !secret io_system_key  # yours, from step 1
+
+  # Onboarding helpers for two-way devices (step 3 of Getting started). A 1W-only device needs none of them.
+  # Remove them once your devices are set up.
+  discover_and_pair_button: true     # "Discover & Pair" button, plus its "Last Pairing Result" sensor
+  accept_foreign_pairing: true       # "Recover System Key" switch, for key extraction
+  scan_paired_devices_button: true   # "Scan Paired Devices" button, lists devices that already trust your key
+
+# --- display: begin ---
+# Status display of the LilyGo T3-S3: "Home IO Control", the Wi-Fi network, the IP address and the API/MQTT state.
+# It goes dark five minutes after the last change and lights again on the next one. On a board without a display, delete
+# everything from here to `# --- display: end ---`. Showing a device's state and changing the time:
+# https://github.com/laberning/home_io_control/blob/main/docs/status-display.md
+i2c:
+  sda: 18
+  scl: 17
+  frequency: 400kHz
+
+font:
+  - file: "gfonts://Roboto"
+    id: display_font_title
+    size: 14
+  - file: "gfonts://Roboto"
+    id: display_font_text
+    size: 12
+
+globals:
+  - id: display_ssid_row
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: display_ip_row
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: display_link_row
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+
+script:
+  - id: display_wake
+    mode: restart
+    then:
+      - lambda: 'id(status_display).turn_on();'
+      - delay: 5min
+      - lambda: 'id(status_display).turn_off();'
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          std::string ssid_row = "Wi-Fi not connected";
+          std::string ip_row = "IP: -";
+          if (wifi::global_wifi_component->is_connected()) {
+            char ssid[wifi::SSID_BUFFER_SIZE];
+            char address[network::IP_ADDRESS_BUFFER_SIZE];
+            ssid_row = wifi::global_wifi_component->wifi_ssid_to(ssid);
+            ip_row = std::string("IP: ") + wifi::global_wifi_component->get_ip_addresses()[0].str_to(address);
+          }
+          // The defines are set only when `api:` or `mqtt:` is in the file, so this builds with either, both or neither.
+          std::string link_row;
+          #ifdef USE_API
+          const bool api_up = api::global_api_server != nullptr && api::global_api_server->is_connected();
+          #endif
+          #ifdef USE_MQTT
+          const bool mqtt_up = mqtt::global_mqtt_client != nullptr && mqtt::global_mqtt_client->is_connected();
+          #endif
+          #if defined(USE_API) && defined(USE_MQTT)
+          link_row = std::string("API ") + (api_up ? "up" : "down") + "  MQTT " + (mqtt_up ? "up" : "down");
+          #elif defined(USE_API)
+          link_row = api_up ? "API: connected" : "API: waiting";
+          #elif defined(USE_MQTT)
+          link_row = mqtt_up ? "MQTT: connected" : "MQTT: waiting";
+          #endif
+          if (ssid_row != id(display_ssid_row) || ip_row != id(display_ip_row) || link_row != id(display_link_row)) {
+            id(display_ssid_row) = ssid_row;
+            id(display_ip_row) = ip_row;
+            id(display_link_row) = link_row;
+            id(display_wake).execute();
+          }
+
+display:
+  - platform: ssd1306_i2c
+    id: status_display
+    model: "SSD1306 128x64"
+    address: 0x3C
+    rotation: 180°
+    update_interval: 1s
+    lambda: |-
+      it.printf(0, 0, id(display_font_title), "Home IO Control");
+      it.printf(0, 17, id(display_font_text), "%s", id(display_ssid_row).c_str());
+      it.printf(0, 31, id(display_font_text), "%s", id(display_ip_row).c_str());
+      it.printf(0, 45, id(display_font_text), "%s", id(display_link_row).c_str());
+# --- display: end ---

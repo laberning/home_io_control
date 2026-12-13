@@ -45,7 +45,7 @@ blocks the device for a few seconds and it will go briefly unavailable — that'
 normal, and reaching for the plug at that moment is the one reliable way to turn a safe operation
 into a broken chip.
 
-Everything on this page has been run end to end on real hardware (a LilyGO T3-S3), including the
+Everything on this page has been run end to end on real hardware (a LilyGO T3-S3 V1.3 LR1121), including the
 bootloader update and the `1.5` image (see
 [Which version should I flash?](#which-version-should-i-flash)).
 
@@ -125,7 +125,7 @@ the update is not urgent.
 On bootloader `0x2100` every image you can reach is a deprecated one; `1.3` is the newest of them.
 Reaching `1.5` takes the bootloader update described below.
 
-This project has flashed `1.3` and, through the bootloader update, `1.4` on a LilyGO T3-S3. It has
+This project has flashed `1.3` and, through the bootloader update, `1.4` on a LilyGO T3-S3 V1.3 LR1121. It has
 also flashed `1.5` on that board, with bootloader `0x2101`, from `1.4`: one button press, the erase
 took 2.5 s and the write 2.0 s, the chip read back `1.5` and reported no device errors. A Somfy
 Izymo dimmer then answered ten of ten authenticated commands on the first try.

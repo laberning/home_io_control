@@ -31,7 +31,7 @@ appear in Home Assistant as native entities, with the state the device itself re
 ## Hardware
 
 - **One ESP32 board with an SX1276, SX1262 or LR1121 radio for 868 MHz**, the band of everything
-  sold in Europe. The [recommended board](docs/hardware.md#recommended-board) is widely stocked and inexpensive.
+  sold in Europe. Both [recommended boards](docs/hardware.md#recommended-boards) cost about 20 to 30 euros.
   [Hardware for 868 MHz](docs/hardware.md) lists the known boards and the pins each one needs.
 - **For VELUX products sold outside Europe, which use 2.4 GHz:** an ESP32 and a second small board
   in place of the LoRa radio. That support is experimental;

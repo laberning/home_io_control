@@ -23,7 +23,8 @@ bus starts and leave it on; the panel itself goes dark.
 
 The panel is a 128x64 OLED at address `0x3C`, driven with ESPHome's `ssd1306_i2c` model `SSD1306 128x64`. The
 pins come from each vendor's published pinout. The V4.2 section is written from Heltec's V4.2 datasheet and
-schematic and has not been tried on a board.
+schematic and has not been tried on a board. The section of the T3-S3 SX1262 starter is the one of the T3-S3 LR1121
+and has not been tried on that board.
 
 ## Showing a device's state
 

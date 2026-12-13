@@ -76,7 +76,8 @@ onboarding controls that you need to find your devices.
 | Heltec WiFi LoRa 32 V3, V3.2 and V3.4 | [heltec-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v3.yaml) |
 | Heltec WiFi LoRa 32 V4.2 | [heltec-v4-2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-2.yaml) |
 | Heltec WiFi LoRa 32 V4.3 | [heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml) |
-| LilyGO T3-S3 with the LR1121 | [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml) |
+| LilyGO T3-S3 V1.3 with the LR1121 | [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml) |
+| LilyGO T3-S3 with the SX1262 | [t3s3-sx1262.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-sx1262.yaml) |
 
 The starter names the device `io-homecontrol`. If you change `name:` under `esphome:`, use your
 name wherever the guides write `io-homecontrol`.

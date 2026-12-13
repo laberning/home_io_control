@@ -250,8 +250,9 @@ with a commented `mqtt:` block for a setup without Home Assistant. It has no dev
 | [heltec-v2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v2.yaml) | Heltec WiFi LoRa 32 V2, SX1276 |
 | [heltec-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v3.yaml) | Heltec WiFi LoRa 32 V3, V3.2 and V3.4, SX1262 |
 | [heltec-v4-2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-2.yaml) | Heltec V4.2, SX1262 + GC1109 FEM, `tx_power: 1` |
-| [heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml) | Heltec V4.3, SX1262 + KCT8103L FEM, `tx_power: 1`. Confirmed on real hardware; its front end hears further than a V3 — see [Hardware](../hardware.md#recommended-board) |
-| [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml) | LilyGO T3-S3, LR1121 |
+| [heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml) | Heltec V4.3, SX1262 + KCT8103L FEM, `tx_power: 1`. Confirmed on real hardware; it may help with a distant device — see [Hardware](../hardware.md#the-heltec-v43-for-a-device-that-is-far-away) |
+| [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml) | LilyGO T3-S3 V1.3, LR1121 |
+| [t3s3-sx1262.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-sx1262.yaml) | LilyGO T3-S3, SX1262. Reported by a user (issue #209), not run in this project |
 
 The
 [example of the hub's actions over MQTT](https://github.com/laberning/home_io_control/blob/main/config/examples/mqtt-actions.yaml)
@@ -280,7 +281,7 @@ packages:
 
 The per-board pinouts live once in
 [config/boards/](https://github.com/laberning/home_io_control/tree/main/config/boards) —
-`heltec-v2.yaml`, `heltec-v3.yaml`, `heltec-v4-2.yaml`, `heltec-v4-3.yaml`, `t3s3.yaml`. To reuse a
+`heltec-v2.yaml`, `heltec-v3.yaml`, `heltec-v4-2.yaml`, `heltec-v4-3.yaml`, `t3s3.yaml`, `t3s3-sx1262.yaml`. To reuse a
 development config, copy the whole `config/` directory, or take the starter of your board and add
 what you need from the config.
 
