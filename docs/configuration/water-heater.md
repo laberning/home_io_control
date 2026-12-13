@@ -80,6 +80,24 @@ water_heater:
   reported its heating state. Not on an electric storage heater, nor on a Calypso Split V2, because it
   needs the heat pump flag. Takes every [text sensor](https://esphome.io/components/text_sensor/)
   option.
+- `sync_clock` (Optional, default: `false`, `io_model: electric_water_heater` only): Write the heater's clock
+  from the hub's time source: at the first poll once the hub has the time, then every hour. The heater's dated
+  absence runs on that clock, so an installation without the vendor's bridge needs it. This clock cannot be read
+  back: the hub writes it without reading it and takes the heater's acknowledgement as the only confirmation, and a
+  write that is not acknowledged is sent again at the next poll, and hourly after three in a row. Needs `time_id:` on `home_io_control:` (set
+  `timezone:` on the `time:` entry). Experimental, one unit (a Thermor Malicio).
+- `absence_start` and `absence_end` (Optional, `io_model: electric_water_heater` only): Text sensors of
+  the start and the end of a dated absence, as `YYYY-MM-DD HH:MM:SS` in the heater's local time, whether
+  it was set by the [`set_away_from_until`](actions.md#set_away_from_until) action or by the vendor app. They are empty while
+  no dated absence is held, and have no state until the heater's away flag has been read. A date
+  set in the vendor app is exact to the hour only, because the heater reports no minutes; after a
+  restart of the hub, so are the dates the hub wrote. Set `time_id:` on `home_io_control:` too. Without it, the dates
+  stay empty when the hub first sees an absence that already runs, because it needs the time to tell them
+  from the dates of an earlier absence. An absence with no end can show the dates of an earlier one
+  if their end is still to come and the absence was started outside Home Assistant or before a
+  restart of the hub. The hub reads the two dates at each poll only while the heater is in absence or
+  has one programmed. Experimental, one unit (a Thermor Malicio). Take every
+  [text sensor](https://esphome.io/components/text_sensor/) option.
 - `top_temperature` and `air_temperature` (Optional, `io_model: calypso_split` only): Sensors of the probe at
   the top of the tank and of the air the heat pump draws in, in °C. Experimental, one unit.
 - `heat_pump_hours` and `electric_backup_hours` (Optional, `io_model: calypso_split` only): Sensors of the
@@ -99,7 +117,7 @@ water_heater:
 | Current temperature | The water temperature the heater reports |
 | Target temperature | The target in the heater's status reply: 20–62 °C on a Calypso and 20–70 °C on an Explorer V4, step 1 °C, and one of 50, 52 and 55 °C on a Calypso Split V2 (a value between two is set to the nearest, halfway to the higher one); none in the heater's automatic mode |
 | Mode | The heater's operating mode, shown as `eco`, `heat_pump` or `performance`; see [Heat-pump water heaters](../heating.md#heat-pump-water-heaters) |
-| Away | The heater's holiday mode, as its operating-mode word reports it (its target on an Explorer V4) |
+| Away | The heater's holiday mode, as its operating-mode word reports it (its target on an Explorer V4). On an electric storage heater, a dated absence shows only between its start and its end, while the heater reports its absence target of 7 °C |
 
 - Every value comes from the heater's replies; Home Assistant shows them after the first poll, about
   five seconds after boot. Each companion stays without a state until the heater has reported its
@@ -152,7 +170,8 @@ status reply is never read. `io_model: electric_water_heater` declares one; it i
 
 - **Modes:** `eco` is the heater's automatic mode and `electric` its manual mode. The card offers no other.
 - **Target:** the temperature the heater heats to, shown in every mode (7 °C in absence). In manual mode the
-  card offers 50, 60 and 70 °C, the heater's 2, 3 and 4 showers, and a target is written as its shower count. A
+  card offers 50, 60 and 70 °C, the heater's 2, 3 and 4 showers (1, 2 and 3 on a Thermor Malicio), and a target is
+  written as its shower count once the heater has reported the range it counts in, usually with the first poll. A
   target between them is refused, and so is a target in automatic mode or in absence, where the heater chooses
   its own.
 - **Boost and away** are flags the heater keeps, written directly and shown from the value read back. The heater

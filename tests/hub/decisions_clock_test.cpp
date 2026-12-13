@@ -1,15 +1,18 @@
 /// @file decisions_clock_test.cpp
 /// @brief The pure rules that keep a register heater's clock in step (decisions_clock.h): in step or to be set, the
-/// check interval across the 32-bit wrap of the millisecond counter.
+/// check interval across the 32-bit wrap of the millisecond counter; and what the date registers of an absence tell.
 
 #include "decisions_clock.h"
 
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 using namespace esphome::home_io_control;
+using decisions::absence_date_from_answer;
+using decisions::absence_dates_cover;
 using decisions::classify_heater_clock;
 using decisions::clock_check_due;
 using decisions::HeaterClockVerdict;
@@ -120,4 +123,42 @@ TEST(DecisionsClock, AClockMayBeSetUntilItWasSetThreeTimesInARow) {
   EXPECT_TRUE(decisions::clock_set_allowed(2));
   EXPECT_FALSE(decisions::clock_set_allowed(3));
   EXPECT_FALSE(decisions::clock_set_allowed(255));
+}
+
+// === A clock that is written without a read ===
+
+TEST(DecisionsClock, AMissedBlindWriteIsTriedAtTheNextPollUntilTheThirdMissInARow) {
+  EXPECT_TRUE(decisions::clock_write_retries_at_next_poll(1));
+  EXPECT_TRUE(decisions::clock_write_retries_at_next_poll(2));
+  EXPECT_FALSE(decisions::clock_write_retries_at_next_poll(3));
+  EXPECT_FALSE(decisions::clock_write_retries_at_next_poll(255));
+}
+
+// --- The dates of a dated absence (ADR 0161) ---
+
+namespace {
+
+constexpr HeaterClock absence_at(uint8_t hour, uint8_t minute) {
+  return {.year = 2026, .month = 12, .day = 13, .hour = hour, .minute = minute};
+}
+
+}  // namespace
+
+TEST(DecisionsClock, AnAbsenceDateReadOnTheFullHourKeepsTheKnownMinutesOfThatHourOnly) {
+  const HeaterClock known = absence_at(14, 25);
+  EXPECT_EQ(absence_date_from_answer(absence_at(14, 0), known), known);
+  EXPECT_EQ(absence_date_from_answer(absence_at(15, 0), known), absence_at(15, 0)) << "another hour";
+  EXPECT_EQ(absence_date_from_answer(absence_at(14, 10), known), absence_at(14, 10)) << "a heater that tells minutes";
+  EXPECT_EQ(absence_date_from_answer(absence_at(14, 0), std::nullopt), absence_at(14, 0)) << "nothing known";
+  HeaterClock next_day = absence_at(14, 0);
+  next_day.day = 14;
+  EXPECT_EQ(absence_date_from_answer(next_day, known), next_day) << "another day";
+}
+
+TEST(DecisionsClock, AbsenceDatesCoverTheTimeFromTheirStartToTheLastMinuteOfTheEndsHour) {
+  const DhwAbsenceWindow window{.start = absence_at(14, 0), .end = absence_at(16, 0)};
+  EXPECT_FALSE(absence_dates_cover(window, absence_at(13, 59)));
+  EXPECT_TRUE(absence_dates_cover(window, absence_at(14, 0)));
+  EXPECT_TRUE(absence_dates_cover(window, absence_at(16, 59)));
+  EXPECT_FALSE(absence_dates_cover(window, absence_at(17, 0)));
 }

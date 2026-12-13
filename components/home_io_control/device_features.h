@@ -267,6 +267,14 @@ enum class DeviceFeature : uint8_t {
   ///       the direction of a wheel step on this blind; the frame shape is that of a Situo Variation remote's wheel
   ///       steps (pull request #306).
   ONEWAY_TILT,
+  /// A water heater whose wall clock is register 0x000F, in the eight bytes of a heater clock
+  /// (encode_clock_register_write()), which a vendor bridge writes when it starts and which reads back empty: it can
+  /// be written, never read (a Thermor Malicio declared as `io_model: electric_water_heater`, ADR 0162). Its dated
+  /// absence (ADR 0161) runs on that clock. Gates the water heater's `sync_clock:` key; the hub writes the clock blind
+  /// (check_heater_clock()).
+  /// \todo Experimental: the bridge's write was heard and the hub's taken on one Thermor Malicio; not seen on a
+  ///       Sauter Guelma, the model's first unit.
+  HOT_WATER_CLOCK,
   COUNT,  ///< Not a capability: the number of capabilities, for the storage check of DeviceFeatures.
 };
 
@@ -358,9 +366,9 @@ inline constexpr DeviceFeature HOT_WATER_REGISTER_MAP_MEMBERS[] = {DeviceFeature
 
 /// @brief The water heater capabilities that are in no group: each needs the base WATER_HEATER and means nothing
 ///        without it (a water heater kind bound to another platform keeps none of them).
-inline constexpr DeviceFeature WATER_HEATER_OWN_FEATURES[] = {DeviceFeature::HOT_WATER_OPERATING_MODE_WORD,
-                                                              DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP,
-                                                              DeviceFeature::HOT_WATER_SPLIT_REGISTERS};
+inline constexpr DeviceFeature WATER_HEATER_OWN_FEATURES[] = {
+    DeviceFeature::HOT_WATER_OPERATING_MODE_WORD, DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP,
+    DeviceFeature::HOT_WATER_SPLIT_REGISTERS, DeviceFeature::HOT_WATER_CLOCK};
 
 /// @brief Every capability group.
 inline constexpr FeatureGroup FEATURE_GROUPS[] = {

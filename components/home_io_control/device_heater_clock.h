@@ -23,6 +23,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace esphome {
 namespace home_io_control {
@@ -51,6 +52,16 @@ struct HeaterClock {
   uint8_t hour{0};    ///< 0 to 23.
   uint8_t minute{0};  ///< 0 to 59.
   uint8_t second{0};  ///< 0 to 59.
+  /// @return true when every field is the same.
+  [[nodiscard]] bool operator==(const HeaterClock &other) const = default;
+};
+
+/// @brief The start and the end of an electric water heater's dated absence, as it holds them (ADR 0161).
+struct DhwAbsenceWindow {
+  HeaterClock start;  ///< Register 0x0062.
+  HeaterClock end;    ///< Register 0x0063.
+  /// @return true when both are the same dates.
+  [[nodiscard]] bool operator==(const DhwAbsenceWindow &other) const = default;
 };
 
 /// @brief What the eight value bytes of register 0x010F spell.
@@ -73,6 +84,19 @@ struct DecodedHeaterClock {
 /// @return 0 (Monday) to 6 (Sunday); 0 for a clock that is not valid.
 [[nodiscard]] uint8_t heater_clock_weekday(const HeaterClock &clock);
 
+/// @brief Encode the write of a register that holds a date and time in the clock's eight bytes: `0C 61 <high> <low>`
+/// and the eight value bytes.
+/// @details Besides the clock, an electric water heater keeps the start and the end of its absence in this layout
+///          (registers 0x0062 and 0x0063, device_dhw.h). The weekday byte is worked out from the date. Refuses a clock
+///          that is not valid.
+/// @param register_high The register's family (high byte).
+/// @param register_low The register (low byte).
+/// @param clock The date and time to write.
+/// @param out Output buffer of HEATER_CLOCK_PAYLOAD_SIZE bytes.
+/// @return HEATER_CLOCK_PAYLOAD_SIZE, or 0 (nothing written) when a field is out of range.
+size_t encode_clock_register_write(uint8_t register_high, uint8_t register_low, const HeaterClock &clock,
+                                   uint8_t out[HEATER_CLOCK_PAYLOAD_SIZE]);
+
 /// @brief Encode the write of the clock: `0C 61 01 0F` and the eight value bytes.
 /// @details The weekday byte is worked out from the date (heater_clock_weekday()), so a payload never carries a weekday
 ///          that disagrees with its date. Refuses a clock that is not valid.
@@ -92,6 +116,20 @@ size_t encode_heater_clock_write(const HeaterClock &clock, uint8_t out[HEATER_CL
 /// @param b The other clock.
 /// @return The absolute distance in seconds; 0 when either clock is not valid.
 [[nodiscard]] uint32_t heater_clock_seconds_apart(const HeaterClock &a, const HeaterClock &b);
+
+/// @brief Is one clock earlier than another, by their fields alone (no time zone, no epoch).
+/// @param a One clock; must be valid.
+/// @param b The other; must be valid.
+/// @return true when @p a is strictly earlier than @p b; false when either is not valid.
+[[nodiscard]] bool heater_clock_before(const HeaterClock &a, const HeaterClock &b);
+
+/// @brief Read a date and time typed by a person: `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS`, with a space or a `T`
+/// between the date and the time.
+/// @details The text is the local time of the house, as the heater keeps it; nothing else (a time zone, a fraction of a
+///          second) is accepted.
+/// @param text The text.
+/// @return The clock; nullopt when the text has another shape or is not a valid date and time.
+[[nodiscard]] std::optional<HeaterClock> parse_heater_clock(std::string_view text);
 
 /// @brief A clock as text for a log line, `2026-11-29 09:10:01`.
 /// @param clock The fields; a field out of range is printed as it is.

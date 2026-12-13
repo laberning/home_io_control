@@ -265,7 +265,7 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
      SELECTABLE_PLATFORM,
      device_feature::WATER_HEATER | device_feature::HOT_WATER_TARGET_SHOWER_STEPS |
          device_feature::HOT_WATER_BOOST_FLAG | device_feature::HOT_WATER_AWAY_FLAG |
-         device_feature::HOT_WATER_REGISTERS_GUELMA},
+         device_feature::HOT_WATER_REGISTERS_GUELMA | device_feature::HOT_WATER_CLOCK},
 
     // Both rows have a heating profile (device_heating_profiles.cpp): the plain heater is commanded with
     // heating levels in the standard EXECUTE, the one with an adjustable setpoint over the private

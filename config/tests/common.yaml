@@ -453,6 +453,7 @@ water_heater:
     io_device_type: "domestic_hot_water"
     io_subtype: 0
     io_model: electric_water_heater
+    sync_clock: true
     energy:
       name: "Test Electric Water Heater Energy"
     heating_power:
@@ -461,6 +462,10 @@ water_heater:
       name: "Test Electric Water Heater Showers Available"
     showers_target:
       name: "Test Electric Water Heater Showers Target"
+    absence_start:
+      name: "Test Electric Water Heater Absence Start"
+    absence_end:
+      name: "Test Electric Water Heater Absence End"
     boost:
       name: "Test Electric Water Heater Boost"
   # An Atlantic Calypso Split V2 reports the same type and subtype; io_model gives it its extra readings and no target

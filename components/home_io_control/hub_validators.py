@@ -488,6 +488,7 @@ FEATURES = (
     "HOT_WATER_TARGET_STATUS_STEPS",
     "RAIN_OVERRIDE",
     "ONEWAY_TILT",
+    "HOT_WATER_CLOCK",
 )
 
 # Python's mirror of the table of named device readings (device_readings.cpp), by the enumerator name of
@@ -589,6 +590,8 @@ DEVICE_READINGS = {
     "HOT_WATER_AWAY_FLAG": {"feature": "HOT_WATER_AWAY_FLAG", "source": "register", "platform": "water_heater", "registers": ("DHW_AWAY_FLAG",), "key": None, "entity": None},
     "HOT_WATER_SHOWERS_AVAILABLE": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_SHOWERS_AVAILABLE",), "key": "showers_available", "entity": "sensor", "accuracy": 0, "state_class": "measurement"},
     "HOT_WATER_SHOWERS_TARGET": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_TARGET_SHOWERS",), "key": "showers_target", "entity": "sensor", "accuracy": 0, "state_class": "measurement"},
+    "HOT_WATER_SHOWERS_LOWEST": {"feature": "HOT_WATER_TARGET_SHOWER_STEPS", "source": "register", "platform": "water_heater", "registers": ("DHW_SHOWER_RANGE",), "key": None, "entity": None},
+    "HOT_WATER_SHOWERS_HIGHEST": {"feature": "HOT_WATER_TARGET_SHOWER_STEPS", "source": "register", "platform": "water_heater", "registers": ("DHW_SHOWER_RANGE",), "key": None, "entity": None},
     "HOT_WATER_HEATING_POWER": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING_POWER",), "key": "heating_power", "entity": "sensor", "unit": "W", "accuracy": 0, "device_class": "power", "state_class": "measurement"},
     "HOT_WATER_ENERGY_GUELMA": {"reading": "HOT_WATER_ENERGY", "feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_ENERGY",), "key": "energy", "entity": "sensor", "unit": "kWh", "accuracy": 3, "device_class": "energy", "state_class": "total_increasing"},
     "RAIN": {"feature": None, "source": "limitation", "platform": "cover", "registers": (), "key": None, "opt_in_key": "rain_sensor_poll_interval", "min_interval_ms": MIN_READING_POLL_INTERVAL_MS, "entity": "binary_sensor", "device_class": "moisture", "companion": "Rain sensor", "companion_id": "rain_sensor"},
@@ -706,7 +709,7 @@ DEVICE_FEATURES = {
     "domestic_hot_water": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_20_62", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD"}),
     "domestic_hot_water/0/explorer_v4": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_20_70", "HOT_WATER_BOOST_FP16_INVERTED", "HOT_WATER_AWAY_MAIN_PARAMETER", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD"}),
     "domestic_hot_water/0/calypso_split": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_STATUS_STEPS", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_SPLIT_REGISTERS", "HOT_WATER_OPERATING_MODE_WORD"}),
-    "domestic_hot_water/0/electric_water_heater": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_SHOWER_STEPS", "HOT_WATER_BOOST_FLAG", "HOT_WATER_AWAY_FLAG", "HOT_WATER_REGISTERS_GUELMA"}),
+    "domestic_hot_water/0/electric_water_heater": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_SHOWER_STEPS", "HOT_WATER_BOOST_FLAG", "HOT_WATER_AWAY_FLAG", "HOT_WATER_REGISTERS_GUELMA", "HOT_WATER_CLOCK"}),
     "electrical_heater": frozenset({"REPORTS_HEATING_LEVEL"}),
     "electrical_heater/1": frozenset({"WINDOW_COMPANIONS", "OCCUPANCY", "ENERGY_METER", "HEATER_CLOCK"}),
     "electrical_heater/1/towel_dryer": frozenset({"CENTRAL_HEATING_MODE", "ENERGY_METER", "RUN_TIMERS", "REPORTS_HEATING_LEVEL", "ROOM_OCCUPANCY", "ROOM_SENSORS", "WEATHER_DISPLAY", "HEATER_CLOCK"}),
@@ -1214,6 +1217,7 @@ MANAGEMENT_ACTIONS = {
     "set_favorite_position": (("device_id", "position"), False),
     "clear_favorite_position": (("device_id",), False),
     "open_in_rain_device": (("device_id",), False),
+    "set_away_from_until": (("device_id", "from", "until"), False),
     "probe_device": (("device_id", "probe", "index"), True),
     "probe_sweep": (("device_id", "probe", "first_index", "last_index"), True),
 }

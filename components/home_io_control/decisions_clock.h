@@ -15,6 +15,7 @@
 #include "device_heater_clock.h"
 
 #include <cstdint>
+#include <optional>
 
 namespace esphome {
 namespace home_io_control {
@@ -79,6 +80,77 @@ inline bool clock_check_due(uint32_t now_ms, uint32_t due_ms) { return static_ca
 ///        the clock in step starts the count again.
 /// @return true while fewer than HEATER_CLOCK_MAX_SETS_IN_A_ROW sets came in a row.
 inline bool clock_set_allowed(uint8_t sets_in_a_row) { return sets_in_a_row < HEATER_CLOCK_MAX_SETS_IN_A_ROW; }
+
+// == A clock that is written without a read ==
+
+/// How many writes in a row may miss before the hub waits HEATER_CLOCK_CHECK_INTERVAL_MS between two tries (ADR 0162).
+constexpr uint8_t HEATER_CLOCK_MAX_QUICK_RETRIES = 3;
+
+/// Is a missed write of a clock that cannot be read sent again at the next poll?
+/// @details A lost frame or two is made up for at once; a heater that never takes the write is written to no more
+///          often than one that does.
+/// @param misses_in_a_row How many writes directly before now were not taken, the last one included.
+/// @return true while the next poll tries again; false when the next try waits for the interval.
+inline bool clock_write_retries_at_next_poll(uint8_t misses_in_a_row) {
+  return misses_in_a_row < HEATER_CLOCK_MAX_QUICK_RETRIES;
+}
+
+// == The dates of an electric water heater's absence (ADR 0161) ==
+
+/// A clock at the start of its hour: minute and second 0.
+/// @param clock The clock.
+/// @return The same date and hour.
+inline HeaterClock start_of_hour(HeaterClock clock) {
+  clock.minute = 0;
+  clock.second = 0;
+  return clock;
+}
+
+/// The date of an absence, from what its register answered and what the hub knew of it.
+/// @details A Thermor Malicio keeps the minutes it was given but answers the register with minute 0 (14:25 written,
+///          14:00 read; corpus `thermor_malicio_exchange_dated_absence_answers`). So an answer on the full hour that
+///          the known date lies in does not contradict that date, and the known one, with its minutes, stays.
+/// @param read The date as read.
+/// @param known The date the hub wrote or kept, if any.
+/// @return The known date when the answer agrees with it to the hour, the answer otherwise.
+inline HeaterClock absence_date_from_answer(const HeaterClock &read, const std::optional<HeaterClock> &known) {
+  return known && read.minute == 0 && start_of_hour(read) == start_of_hour(*known) ? *known : read;
+}
+
+/// Is the end of an absence over, whatever its minutes are?
+/// @details Judged to the hour, because the minutes may be missing from the heater's answer.
+/// @param end The end, as read or as known.
+/// @param now The hub's local time; must be valid.
+/// @return true when the end is in an hour before this one.
+inline bool absence_end_is_past(const HeaterClock &end, const HeaterClock &now) {
+  return heater_clock_before(end, start_of_hour(now));
+}
+
+/// Can an absence between these dates be running now?
+/// @details The away flag reads 1 both for a dated absence that runs and for one with no end, and the date registers
+///          may hold the dates of an earlier absence. Dates that do not cover the hub's time belong to an earlier one.
+/// @param window The dates, as read.
+/// @param now The hub's local time; must be valid.
+/// @return true when the start is not after now and the end is not past (absence_end_is_past()).
+inline bool absence_dates_cover(const DhwAbsenceWindow &window, const HeaterClock &now) {
+  return !heater_clock_before(now, window.start) && !absence_end_is_past(window.end, now);
+}
+
+/// While the away flag reads 1: do these dates belong to an earlier absence than the one that runs?
+/// @details The heater starts and ends an absence on its own clock, so the start of dates the hub already knew is not
+///          judged; only an end that is past says that another absence runs. Dates new to the hub have to cover its
+///          time.
+/// @param window The dates.
+/// @param known Whether the hub already knew these dates.
+/// @param now The hub's local time; nullopt without a time source, when known dates count as the present ones and new
+///        ones do not.
+/// @return true when the dates are not to be shown.
+inline bool absence_dates_are_of_an_earlier_one(const DhwAbsenceWindow &window, bool known,
+                                                const std::optional<HeaterClock> &now) {
+  if (!now)
+    return !known;
+  return known ? absence_end_is_past(window.end, *now) : !absence_dates_cover(window, *now);
+}
 
 }  // namespace decisions
 }  // namespace home_io_control

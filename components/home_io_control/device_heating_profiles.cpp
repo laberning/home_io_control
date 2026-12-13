@@ -704,13 +704,13 @@ HeaterPollList device_poll_reads(const IoDevice &dev, ReadingPoll policy) {
     const auto *source = std::get_if<RegisterSource>(&row.source);
     if (row.poll != policy || source == nullptr || !reading_applies(profile, dev, row))
       continue;
-    // The slices of one register are one read.
+    // The slices of one register are one read; a register read until it holds a value needs one for each of them.
     const std::span<const DeviceRegister> listed = reads.registers();
     if (std::ranges::find(listed, source->fn) != listed.end())
       continue;
     if (policy == ReadingPoll::WHEN_ASKED && !register_reading_wanted(dev, source->fn))
       continue;
-    if (policy == ReadingPoll::ONCE_AFTER_BOOT && register_value(dev, source->fn).has_value())
+    if (policy == ReadingPoll::ONCE_AFTER_BOOT && reading_value(dev, row.reading).has_value())
       continue;
     reads.push_back(source->fn);
   }

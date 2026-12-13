@@ -79,9 +79,11 @@ home_io_control:
   [Scan Paired Devices](../scan-paired-devices.md).
 - `discover_and_pair_button` (Optional, default: `false`): Adds a "Discover & Pair" button entity that starts discovery and pairing, plus its companion "Last Pairing Result" diagnostic sensor. See
   [Discover & Pair](../pairing.md#discover--pair).
-- `time_id` (Optional): The `time:` entry (`homeassistant`, `sntp`, ...) that gives the hub the local time of day. Only a
-  climate entry with `sync_clock: true` uses it, to set its heater's clock (confirmed on a Thermor Allure 3 G, experimental on other heaters); without `time_id:` the hub
-  has no time source and `sync_clock: true` is refused. Set `timezone:` on the `time:` entry: the heater is given that
+- `time_id` (Optional): The `time:` entry (`homeassistant`, `sntp`, ...) that gives the hub the local time of day. A
+  climate entry with `sync_clock: true` uses it, to set its heater's clock (confirmed on a Thermor Allure 3 G, experimental on other heaters), a
+  water heater entry with `sync_clock: true` writes it to an electric storage water heater's clock each hour, and the
+  [`set_away_from_until`](actions.md#set_away_from_until) action takes an absence's start from it when none is given;
+  without `time_id:` the hub has no time source, `sync_clock: true` is refused and `set_away_from_until` needs a start. Set `timezone:` on the `time:` entry: the heater is given that
   local time. See [Setting the clock of a heater](climate.md#setting-the-clock-of-a-heater).
 - `diagnostic_probes` (Optional, default: `false`): Enables the `probe_device`/`probe_sweep` actions for sending opcodes this project hasn't fully decoded yet. See
   [Diagnostic probes](../diagnostic-probes.md#calling-the-actions).
