@@ -1,0 +1,40 @@
+id: thermor_malicio_exchange_vendor_absence
+description: >
+  An absence set from the vendor's app (Cozytouch) and cancelled a minute later, overheard by the hub on a
+  Thermor Malicio flat electric water heater. Before writing, the bridge read about twenty registers (not kept
+  here). It then wrote the start of the absence to register `0x0062` (now, Sunday 2026-12-13 14:53:15), its end to
+  `0x0063` (Tuesday 2026-12-15 15:03:02), each in the eight bytes of a heater clock (second, minute, hour, day,
+  weekday from Monday = 0, month, year low byte first), and the away flag `0x0053` to 2, which the heater
+  acknowledged. Cancelling from the app wrote the flag 0 alone, with no date. The bridge's own acknowledgements of
+  the two date writes were not logged. The node IDs are remapped; the bridge and the hub share one node ID.
+source:
+  device: "Thermor Malicio flat electric water heater (Cozytouch), declared as io_model: electric_water_heater"
+  captured_with: sx1262
+  firmware: "home_io_control 706555e with logger level DEBUG (frame capture), Heltec WiFi LoRa 32 V3"
+  date: 2026-12-13
+  origin: own-hardware
+node_map:
+  hub: "C0FFEE"
+  device: "A1B2C3"
+key: unknown
+frames:
+  - dir: tx
+    hex: "54 00 A1 B2 C3 C0 FF EE 20 0C 61 00 62 0F 35 0E 0D 06 0C EA 07"
+    crc: absent
+    note: "absence start 0x0062: Sunday 2026-12-13 14:53:15, the time of the command"
+  - dir: tx
+    hex: "54 00 A1 B2 C3 C0 FF EE 20 0C 61 00 63 02 03 0F 0F 01 0C EA 07"
+    crc: absent
+    note: "absence end 0x0063: Tuesday 2026-12-15 15:03:02"
+  - dir: tx
+    hex: "4D 00 A1 B2 C3 C0 FF EE 20 0C 61 00 53 02"
+    crc: absent
+    note: "away flag 2: an absence between two dates"
+  - dir: rx
+    hex: "8D 00 C0 FF EE A1 B2 C3 21 0C 61 00 53 02"
+    crc: absent
+    note: "the heater acknowledges the flag 2"
+  - dir: tx
+    hex: "4D 00 A1 B2 C3 C0 FF EE 20 0C 61 00 53 00"
+    crc: absent
+    note: "cancelled from the app 71 s later: the flag 0 alone"

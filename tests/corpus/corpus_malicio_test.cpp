@@ -1,6 +1,7 @@
 /// @file corpus_malicio_test.cpp
 /// @brief A Thermor Malicio flat electric water heater (`io_model: electric_water_heater`): the writes its vendor
-/// bridge was overheard sending, and its answers to the hub's register reads.
+/// bridge was overheard sending (a clock, an absence set and cancelled from the vendor's app), and its answers to the
+/// hub's register reads and to a dated absence the hub programmed.
 ///
 /// The bridge's clock write is decoded with the heater clock's decoder (ADR 0144): the layout is that of register
 /// 0x010F of a radiator, at register 0x000F. The reads show that the clock cannot be read back.
@@ -30,6 +31,20 @@ template<size_t N> std::vector<uint8_t> register_and_value(const uint8_t (&bytes
 template<size_t N> std::vector<uint8_t> value_of(const uint8_t (&bytes)[N]) {
   const std::vector<uint8_t> all = register_and_value(bytes);
   return std::vector<uint8_t>(all.begin() + 2, all.end());
+}
+
+/// The date and time a register frame carries as a heater clock, formatted, or "" when it carries none.
+template<size_t N> std::string clock_of(const uint8_t (&bytes)[N]) {
+  const std::vector<uint8_t> value = value_of(bytes);
+  const auto clock = decode_heater_clock(std::span<const uint8_t>(value));
+  return clock.has_value() && clock->fields_valid ? format_heater_clock(clock->clock) : std::string();
+}
+
+/// The weekday byte of a register frame's heater clock (Monday = 0), or -1 when it carries none.
+template<size_t N> int weekday_of(const uint8_t (&bytes)[N]) {
+  const std::vector<uint8_t> value = value_of(bytes);
+  const auto clock = decode_heater_clock(std::span<const uint8_t>(value));
+  return clock.has_value() ? clock->weekday_byte : -1;
 }
 
 }  // namespace
@@ -68,4 +83,65 @@ TEST(CorpusMalicio, RegisterFortyHoldsTheModelName) {
 TEST(CorpusMalicio, TheAbsenceDateRegistersHoldEightBytesEach) {
   EXPECT_EQ(value_of(corpus::thermor_malicio_exchange_register_read_frame3_bytes).size(), HEATER_CLOCK_VALUE_SIZE);
   EXPECT_EQ(value_of(corpus::thermor_malicio_exchange_register_read_frame4_bytes).size(), HEATER_CLOCK_VALUE_SIZE);
+}
+
+// --- An absence set and cancelled from the vendor's app ---
+
+TEST(CorpusMalicio, TheVendorAppWritesTheStartThenTheEndThenTheFlagTwo) {
+  EXPECT_EQ(register_and_value(corpus::thermor_malicio_exchange_vendor_absence_frame0_bytes)[1], 0x62);
+  EXPECT_EQ(clock_of(corpus::thermor_malicio_exchange_vendor_absence_frame0_bytes), "2026-12-13 14:53:15");
+  EXPECT_EQ(weekday_of(corpus::thermor_malicio_exchange_vendor_absence_frame0_bytes), 6) << "Sunday, Monday = 0";
+  EXPECT_EQ(register_and_value(corpus::thermor_malicio_exchange_vendor_absence_frame1_bytes)[1], 0x63);
+  EXPECT_EQ(clock_of(corpus::thermor_malicio_exchange_vendor_absence_frame1_bytes), "2026-12-15 15:03:02");
+  EXPECT_EQ(weekday_of(corpus::thermor_malicio_exchange_vendor_absence_frame1_bytes), 1) << "Tuesday";
+  EXPECT_EQ(register_and_value(corpus::thermor_malicio_exchange_vendor_absence_frame2_bytes),
+            (std::vector<uint8_t>{0x00, 0x53, 0x02}));
+  EXPECT_EQ(register_and_value(corpus::thermor_malicio_exchange_vendor_absence_frame3_bytes),
+            (std::vector<uint8_t>{0x00, 0x53, 0x02}));
+}
+
+TEST(CorpusMalicio, TheVendorAppCancelsWithTheFlagZeroAlone) {
+  EXPECT_EQ(register_and_value(corpus::thermor_malicio_exchange_vendor_absence_frame4_bytes),
+            (std::vector<uint8_t>{0x00, 0x53, 0x00}));
+}
+
+// --- The heater's answers around a dated absence ---
+
+TEST(CorpusMalicio, WhileADatedAbsenceRunsTheFlagReadsOneAndTheTargetSevenDegrees) {
+  EXPECT_EQ(value_of(corpus::thermor_malicio_exchange_dated_absence_answers_frame0_bytes),
+            (std::vector<uint8_t>{0x01}));
+  EXPECT_EQ(value_of(corpus::thermor_malicio_exchange_dated_absence_answers_frame1_bytes),
+            (std::vector<uint8_t>{0x00, 0x46}))
+      << "70 tenths of a degree";
+}
+
+TEST(CorpusMalicio, AfterItsEndTheFlagReadsZeroAndTheTargetFiftyDegrees) {
+  EXPECT_EQ(value_of(corpus::thermor_malicio_exchange_dated_absence_answers_frame2_bytes),
+            (std::vector<uint8_t>{0x00}));
+  EXPECT_EQ(value_of(corpus::thermor_malicio_exchange_dated_absence_answers_frame3_bytes),
+            (std::vector<uint8_t>{0x01, 0xF4}))
+      << "500 tenths of a degree";
+}
+
+TEST(CorpusMalicio, TheDateWritesAreAcknowledgedWithTheMinutesSent) {
+  EXPECT_EQ(clock_of(corpus::thermor_malicio_exchange_dated_absence_answers_frame4_bytes), "2026-12-13 14:25:00");
+  EXPECT_EQ(clock_of(corpus::thermor_malicio_exchange_dated_absence_answers_frame5_bytes), "2026-12-13 14:35:00");
+}
+
+TEST(CorpusMalicio, BeforeTheStartTheFlagReadsTwo) {
+  EXPECT_EQ(value_of(corpus::thermor_malicio_exchange_dated_absence_answers_frame6_bytes),
+            (std::vector<uint8_t>{0x02}));
+}
+
+TEST(CorpusMalicio, TheDateRegistersReadBackWithoutTheMinutes) {
+  EXPECT_EQ(clock_of(corpus::thermor_malicio_exchange_dated_absence_answers_frame7_bytes), "2026-12-13 14:00:00");
+  EXPECT_EQ(clock_of(corpus::thermor_malicio_exchange_dated_absence_answers_frame8_bytes), "2026-12-13 14:00:00");
+}
+
+TEST(CorpusMalicio, AClockWriteIsAcknowledgedWithTheTimeSent) {
+  const std::vector<uint8_t> all =
+      register_and_value(corpus::thermor_malicio_exchange_dated_absence_answers_frame9_bytes);
+  ASSERT_GE(all.size(), 2u);
+  EXPECT_EQ(all[1], 0x0F);
+  EXPECT_EQ(clock_of(corpus::thermor_malicio_exchange_dated_absence_answers_frame9_bytes), "2026-12-13 14:40:06");
 }
