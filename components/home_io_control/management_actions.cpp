@@ -378,8 +378,32 @@ void ManagementActions::publish_result_(const ManagementActionResult &result) {
 
 namespace {
 
-/// What a queued command's end says, to follow the action's subject in the final message.
-std::string queued_outcome_text(const CoverOperationReport &report) {
+/// The rain override's duration in minutes, for the text of a result.
+constexpr uint16_t RAIN_OVERRIDE_MINUTES = RAIN_OVERRIDE_DURATION_S / 60;
+
+/// What an open in rain says when the window took it (CoverOperationOutcome::TAKEN) or received it without ever closing
+/// the exchange (UNCONFIRMED): which way it went.
+/// @param way Which way the open went; not RainOpeningWay::NONE.
+/// @param confirmed True when the window closed the exchange with a reply, false when it never did.
+std::string rain_opening_text(RainOpeningWay way, bool confirmed) {
+  if (way == RainOpeningWay::NORMAL_OPEN) {
+    return confirmed ? "the window took the normal open"
+                     : "the window received the normal open but never closed the exchange, so no rain override was "
+                       "sent; see the cover state";
+  }
+  const std::string reason = way == RainOpeningWay::OVERRIDE_AGAIN
+                                 ? "the hub's rain override was still running"
+                                 : "the window kept to its rain limit on the normal open";
+  const std::string position = std::to_string(RAIN_OVERRIDE_OPEN_POSITION_PERCENT) + " %";
+  const std::string duration = std::to_string(RAIN_OVERRIDE_MINUTES) + " minutes";
+  if (confirmed)
+    return reason + ", so the rain override opened it to " + position + " for " + duration;
+  return reason + ", so the rain override was sent for " + duration + "; the window received the move to " + position +
+         " but never closed the exchange; see the cover state";
+}
+
+/// What the end of a queued command says, without the way of an open in rain.
+std::string plain_outcome_text(const CoverOperationReport &report) {
   switch (report.outcome) {
     case CoverOperationOutcome::TAKEN:
       return "the device took the command";
@@ -400,6 +424,18 @@ std::string queued_outcome_text(const CoverOperationReport &report) {
       return "not run; the command left the queue before it was sent";
   }
   return {};
+}
+
+/// What a queued command's end says, to follow the action's subject in the final message.
+std::string queued_outcome_text(const CoverOperationReport &report) {
+  const bool taken = report.outcome == CoverOperationOutcome::TAKEN;
+  if ((taken || report.outcome == CoverOperationOutcome::UNCONFIRMED) && report.way != RainOpeningWay::NONE)
+    return rain_opening_text(report.way, taken);
+  std::string text = plain_outcome_text(report);
+  // A failed normal open ends the open in rain; any other way failed on one of the override's two commands.
+  if (report.way != RainOpeningWay::NONE)
+    text += report.way == RainOpeningWay::NORMAL_OPEN ? "; no rain override was sent" : "; the rain override was sent";
+  return text;
 }
 
 }  // namespace
@@ -618,6 +654,13 @@ ManagementActionResult ManagementActions::force_open_device(const std::string &d
   if (dev == nullptr)
     return result;
 
+  // A window with a rain sensor answers this open with result code 9 in rain; the action that opens it in any weather
+  // is open_in_rain_device (ADR 0165).
+  if (has_feature(dev->features, device_feature::RAIN_OVERRIDE)) {
+    result.message = std::string("a window with a rain sensor does not take a force open in rain; use ") +
+                     MANAGEMENT_ACTION_OPEN_IN_RAIN_DEVICE + " to open it in any weather; nothing was sent";
+    return result;
+  }
   // Delegate to the hub's normal cover-command dispatch path (capability gating, poll tracking,
   // settle handling, backoff already live there) instead of talking to the radio directly.
   const uint32_t ticket = hub_.queue_device_command(result.device_id, CoverCommand::FORCE_OPEN);

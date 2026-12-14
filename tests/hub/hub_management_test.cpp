@@ -423,6 +423,35 @@ TEST(HubManagement, ForceOpenDeviceEnqueuesForceOpenCommand) {
   EXPECT_EQ(component.op_queue_.front().device_id, "ABC123");
 }
 
+TEST(HubManagement, ForceOpenDeviceRefusesAWindowWithARainSensorAndNamesOpenInRainDevice) {
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  test::set_kind(*component.get_device("ABC123"), DeviceType::WINDOW_OPENER, 1);
+
+  const auto result = component.management_actions_.force_open_device("ABC123");
+
+  EXPECT_FALSE(result.success);
+  EXPECT_EQ(result.awaiting_ticket, 0u);
+  EXPECT_NE(result.message.find("open_in_rain_device"), std::string::npos) << result.message;
+  EXPECT_NE(result.message.find("nothing was sent"), std::string::npos) << result.message;
+  EXPECT_TRUE(component.op_queue_.empty());
+  EXPECT_TRUE(radio.get_sent_data().empty());
+}
+
+TEST(HubManagement, ForceOpenDeviceStillQueuesForAWindowWithoutARainSensor) {
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  test::set_kind(*component.get_device("ABC123"), DeviceType::WINDOW_OPENER, 0);
+
+  const auto result = component.management_actions_.force_open_device("ABC123");
+
+  EXPECT_NE(result.awaiting_ticket, 0u);
+  ASSERT_EQ(component.op_queue_.size(), 1u);
+  EXPECT_EQ(component.op_queue_.front().command, CoverCommand::FORCE_OPEN);
+}
+
 TEST(HubManagement, OpenInRainDeviceEnqueuesTheRainOverrideCommandForAWindowWithARainSensor) {
   TestableManagementComponent component;
   MockRadio radio;

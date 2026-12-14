@@ -15,6 +15,16 @@
 namespace esphome {
 namespace home_io_control {
 
+/// @brief Which way an open in rain went (ADR 0165), for the one command that has more than one: the normal open or
+/// the rain override.
+enum class RainOpeningWay : uint8_t {
+  NONE,            ///< Not an open in rain, or nothing was sent.
+  NORMAL_OPEN,     ///< The normal open ended the command: taken, or refused or unanswered with no override after it.
+  OVERRIDE,        ///< The window kept to its rain limit, so the override's two commands decided the end.
+  OVERRIDE_AGAIN,  ///< The hub's own override still ran, so no normal open was sent and the override's two commands
+                   ///< decided the end.
+};
+
 /// @brief How a queued cover operation ended.
 enum class CoverOperationOutcome : uint8_t {
   TAKEN,        ///< The device closed the exchange with a reply.
@@ -35,6 +45,7 @@ struct CoverOperationReport {
   CoverOperationOutcome outcome{CoverOperationOutcome::NO_ANSWER};
   uint8_t result_code{0};  ///< REFUSED: the result byte of the refusal (0 for a refusal without one). LIMITED: the
                            ///< reply's result code in the same form. 0 for every other outcome.
+  RainOpeningWay way{RainOpeningWay::NONE};  ///< Which way an open in rain went; NONE for every other operation.
 };
 
 /// @brief Receives the reports of queued cover operations, from the main loop.

@@ -119,7 +119,7 @@ const FrameReadingKind LIMITATION_READING_KIND = {
         [](IoFrame &request, const uint8_t *own, const IoDevice &dev, const IoFrame &response) {
           LimitationStatus status;
           if (response.cmd != CMD_LIMITATION_STATUS_RESP || !decode_limitation_status(response, status) ||
-              !decisions::rain_poll_needs_entry_read(status, decisions::own_rain_override_running(dev, millis())))
+              !decisions::rain_poll_needs_entry_read(status, decisions::own_rain_override_shows_rain(dev, millis())))
             return false;
           return create_limitation_entry_read(request, own, dev.node_id, LIMITATION_ENTRY_SELECTOR_HEARD_00,
                                               dev.low_power);
@@ -155,9 +155,10 @@ const FrameReadingKind LIMITATION_READING_KIND = {
       const std::optional<float> previous_value = reading_value(dev, DeviceReading::RAIN);
       const std::optional<bool> previous =
           previous_value.has_value() ? std::optional<bool>(*previous_value != 0.0F) : std::nullopt;
-      const bool own_override = decisions::own_rain_override_running(dev, millis());
+      const uint32_t now = millis();
+      const bool own_override = decisions::own_rain_override_shows_rain(dev, now);
       // An override that is over is forgotten, so the millis() counter wrapping can never bring it back.
-      if (!own_override)
+      if (!decisions::own_rain_override_running(dev, now))
         dev.own_rain_override_started_ms.reset();
       const std::optional<bool> rain = decisions::rain_from_limitation_answers(status, entry, previous, own_override);
       if (!rain.has_value())

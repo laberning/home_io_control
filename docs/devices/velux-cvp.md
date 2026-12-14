@@ -3,7 +3,7 @@
 
 An electric flat roof window with a built-in rain sensor (CVP 060090). Under the key of its
 KLR 200 the hub opens and closes it, sets and reads its position, reads its rain sensor and opens
-it in rain the way the KLR 200 does. One window is confirmed by one reporter on a Heltec V3
+it in any weather, with the KLR 200's own rain override when the window keeps to its rain limit. One window is confirmed by one reporter on a Heltec V3
 (SX1262). Behind a KLI 311 wall switch the window enrolls the hub one-way (1W); commands after
 that enrollment are not reported.
 
@@ -14,8 +14,8 @@ that enrollment are not reported.
 | Key extraction from its KLR 200, then Scan Paired Devices | ✅ Confirmed (one reporter) |
 | Open, close, set position, position feedback | ✅ Confirmed |
 | Rain sensor (`rain_sensor_poll_interval:`) | ✅ Confirmed: it followed real rain in both directions and reads 100 % when wet |
-| Opening in rain with [`open_in_rain_device`](../configuration/actions.md#open_in_rain_device) | ✅ Confirmed: the window opened to 50 % and closed again by itself after about 15 minutes |
-| [`force_open_device`](../configuration/actions.md#force_open_device) in rain | ❌ Refused with result code 9; the window stays closed |
+| Opening in rain with [`open_in_rain_device`](../configuration/actions.md#open_in_rain_device) | ✅ Confirmed for the override it sends in rain: the window opened to 50 % and closed again by itself after about 15 minutes. ⚠️ The normal open it sends first is untested on this window |
+| [`force_open_device`](../configuration/actions.md#force_open_device) in rain | ❌ Refused with result code 9; the window stays closed. The hub refuses the action for this window and names `open_in_rain_device` |
 | Following the KLR 200 with `linked_remotes` | ✅ Confirmed |
 | Entities and a hub action over MQTT, from FHEM | ✅ Confirmed |
 | 1W enrollment behind a KLI 311 | 📣 Reported: two windows moved on Enroll; commands afterwards not reported |
@@ -50,10 +50,11 @@ cover:
 
 ## Opening the window in rain
 
-A wet rain sensor closes the window and keeps it closed. To open it anyway, call
-[`open_in_rain_device`](../configuration/actions.md#open_in_rain_device). It sends the two commands
-of the KLR 200's own rain override: the window opens to 50 % and closes again by itself after about
-15 minutes. A second open during the override is refused and does not extend it. The Rain sensor
+A wet rain sensor closes the window and keeps it closed. To open it in any weather, call
+[`open_in_rain_device`](../configuration/actions.md#open_in_rain_device). It sends a normal open first;
+in dry weather the window opens fully. In rain the window answers with result code 9, and the action sends
+the two commands of the KLR 200's own rain override: the window opens to 50 % and closes again by itself
+after about 15 minutes. A second open during the override is refused and does not extend it. The Rain sensor
 keeps showing rain during an override.
 
 [Rain protection](velux-integra.md#rain-protection) explains the Rain sensor and how it relates to
@@ -62,7 +63,7 @@ Active Issue.
 ## Limits
 
 - **In rain the window closes fully**, not to a ventilation position.
-- **`force_open_device` does not lift the rain protection.**
+- **`force_open_device` does not lift the rain protection**, and the hub refuses it for this window.
 
 ## Evidence
 

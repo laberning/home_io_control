@@ -224,16 +224,37 @@ class ActuatorController {
   bool read_name(const std::string &device_id);
 
  private:
-  /// Open a window in rain the way its remote does (CoverCommand::RAIN_OVERRIDE_OPEN, ADR 0154): the rain-override
-  /// EXECUTE (create_execute_rain_override()), then, only when the window closed that exchange with a reply, the move
-  /// to RAIN_OVERRIDE_OPEN_POSITION_PERCENT. A refusal, no answer or a challenge it never closed ends the command with
-  /// the second frame unsent. Both go through the normal authenticated exchange, one after the other, in the radio work
-  /// of the command that called this.
+  /// Open a window in any weather (CoverCommand::RAIN_OVERRIDE_OPEN, ADR 0165): the normal open first, through the path
+  /// every normal open takes. A window that takes it, or ends it with anything but a reply that says it kept to its
+  /// limit (result code 9, CommandAnswer::Kind::LIMITED), ends the command: nothing more is sent. Only that reply leads
+  /// to open_with_rain_override_(). While the hub's own override runs (decisions::own_rain_override_running()) the
+  /// normal open is skipped.
   /// @param device_id Target device ID.
-  /// @return How the command ended: the move's answer when the window took the override; NOT_STARTED if the device
-  ///         lacks device_feature::RAIN_OVERRIDE (nothing is sent); the override's own answer when the window refused
-  ///         it or did not answer, with a challenge it never closed counted as no answer (no move follows it).
+  /// @return How the command ended, with CommandAnswer::way naming the normal open, the override or its repeat;
+  /// NOT_STARTED if the
+  ///         device lacks device_feature::RAIN_OVERRIDE (nothing is sent).
   CommandAnswer open_in_rain_(const std::string &device_id);
+
+  /// The rain override of a window's remote (ADR 0154): the rain-override EXECUTE (create_execute_rain_override()),
+  /// then, only when the window closed that exchange with a reply, the move to RAIN_OVERRIDE_OPEN_POSITION_PERCENT.
+  /// A refusal, no answer or a challenge it never closed ends the command with the second frame unsent. Both go
+  /// through the normal authenticated exchange, one after the other, in the radio work of the command that called this.
+  /// Once the window took the first frame the override is remembered (IoDevice::own_rain_override_started_ms).
+  /// @param device_id Target device ID.
+  /// @return The move's answer when the window took the override; NOT_STARTED if the device lacks
+  ///         device_feature::RAIN_OVERRIDE (nothing is sent); the override's own answer when the window refused it or
+  ///         did not answer, with a challenge it never closed counted as no answer (no move follows it).
+  CommandAnswer open_with_rain_override_(const std::string &device_id);
+
+  /// The execute of set_device_position() with its guard and rejection profile given, so a command that opens a
+  /// position through another capability check uses the same frame form and settle handling.
+  /// @param device_id Target device ID.
+  /// @param position Wire-scale position.
+  /// @param accepts Guard that lets the device through.
+  /// @param rejection_profile Name of what the guard expects, for the log of a rejection.
+  /// @return How the command ended; NOT_STARTED for an unknown device.
+  CommandAnswer execute_position_(const std::string &device_id, uint8_t position, const ExecuteAcceptsFn &accepts,
+                                  const char *rejection_profile);
 
   /// The one exchange of set_favorite_position() and clear_favorite_position(): a stored-position write to a cover
   /// that has a favorite position, with the acknowledgement logged.

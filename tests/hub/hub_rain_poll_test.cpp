@@ -92,9 +92,10 @@ class RainPollHub : public ::testing::Test {
     ASSERT_TRUE(comp.readings_.read(DEVICE_ID, DeviceReading::RAIN));
   }
 
-  /// Leave the record as the hub's own rain override in rain does (ActuatorController::open_in_rain_()).
+  /// Leave the record as the hub's own rain override in rain does (ActuatorController::open_with_rain_override_()).
   void start_own_rain_override() {
     device().own_rain_override_started_ms = esphome::millis();
+    device().own_rain_override_in_rain = true;
     device().minimum_limit_raw = decisions::OWN_RAIN_OVERRIDE_MINIMUM_LIMIT_RAW;
   }
 
@@ -255,6 +256,7 @@ TEST_F(RainPollHub, TheHubsOwnRainOverrideKeepsRainShownInOneRequestWhileItRuns)
   poll_with_reply(0xBA00);
   const size_t before = radio.get_sent_data().size();
   device().own_rain_override_started_ms = esphome::millis();
+  device().own_rain_override_in_rain = true;
 
   poll_with_reply(0x0000);  // the window reads like dry weather after the hub's override
 
@@ -262,9 +264,20 @@ TEST_F(RainPollHub, TheHubsOwnRainOverrideKeepsRainShownInOneRequestWhileItRuns)
   EXPECT_EQ(radio.get_sent_data().size(), before + 1);
 }
 
+TEST_F(RainPollHub, AnOwnRainOverrideStartedInDryWeatherLeavesTheSensorDryAndIsStillRemembered) {
+  poll_with_reply(0x0000);
+  device().own_rain_override_started_ms = esphome::millis();
+
+  poll_with_reply(0x0000);
+
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), DRY);
+  EXPECT_TRUE(device().own_rain_override_started_ms.has_value()) << "the next open in rain still needs it";
+}
+
 TEST_F(RainPollHub, TheHubsOwnRainOverrideIsOverAfterItsTime) {
   poll_with_reply(0xBA00);
   device().own_rain_override_started_ms = esphome::millis() - decisions::OWN_RAIN_OVERRIDE_HOLD_MS;
+  device().own_rain_override_in_rain = true;
 
   poll_with_reply(0x0000);
 
@@ -277,6 +290,7 @@ TEST_F(RainPollHub, APartialLimitDuringTheHubsOwnRainOverrideAsksNothingMore) {
   poll_with_reply(0xBA00);
   const size_t before = radio.get_sent_data().size();
   device().own_rain_override_started_ms = esphome::millis();
+  device().own_rain_override_in_rain = true;
 
   poll_with_reply(PARTIAL_LIMIT_RAW);
 

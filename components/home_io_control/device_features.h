@@ -260,9 +260,12 @@ enum class DeviceFeature : uint8_t {
   HOT_WATER_TARGET_STATUS_STEPS,
   /// A window with an integrated rain sensor that the hub may ask to allow an opening in rain, as its remote does
   /// after the user confirmed a warning: an EXECUTE with functional parameter 9 set to 900, then a move to 50 %
-  /// (create_execute_rain_override(), the `open_in_rain_device` action, ADR 0154). Gates that action; no other
-  /// command of the kind changes. An INTEGRA CVP 060090 window took the commands from the hub and closed again by
-  /// itself after the time (corpus `velux_window_exchange_rain_override_by_hub`, issue #272).
+  /// (create_execute_rain_override()). Gates the `open_in_rain_device` action, which sends a normal open first and
+  /// these two commands only when the window answers it with result code 9 (ADR 0154, ADR 0165), and makes
+  /// `force_open_device` refuse the window. No other command of the kind changes. An INTEGRA CVP 060090 window took the
+  /// override from the hub and closed again by itself after the time (corpus
+  /// `velux_window_exchange_rain_override_by_hub`, issue #272).
+  /// \todo The normal open as the action's first step is untested on a window.
   RAIN_OVERRIDE,
   /// The kind may be sent a one-way tilt frame: the command "current" with an absolute slat orientation in functional
   /// parameter 3 (`oneway_set_tilt`, the one-way cover's tilt slider; ADR 0159). Separate from TILT, which says the

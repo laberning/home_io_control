@@ -281,24 +281,26 @@ class ManagementActions {
   /// movement arrives later via the device's normal cover-state/polling pipeline.
   /// @note The elevated-priority mechanism (see EXECUTE_ACEI_FORCE_OPEN in proto_commands.cpp) is
   ///       confirmed on real hardware to move an unlocked device to fully open. It does not lift
-  ///       the rain protection of a VELUX INTEGRA CVP 060090 window (result code 9, issue #272);
-  ///       whether it gets past a wind lock is unconfirmed.
+  ///       the rain protection of a VELUX INTEGRA CVP 060090 window (result code 9, issue #272), so a device with
+  ///       device_feature::RAIN_OVERRIDE is refused here and nothing is queued: open_in_rain_device() is its action
+  ///       (ADR 0165). Whether it gets past a wind lock is unconfirmed.
   /// @param device_id Target device ID (hex string, case-insensitive).
   /// @return The result known at the call: failed when nothing was queued, else awaiting the device's answer.
   ManagementActionResult force_open_device(const std::string &device_id);
 
-  /// @brief Open a window with a rain sensor in rain the way its own remote does (ADR 0154).
+  /// @brief Open a window with a rain sensor in any weather (ADR 0165, ADR 0154).
   ///
-  /// Safety-sensitive: it asks the window to lift its rain protection for RAIN_OVERRIDE_DURATION_S seconds and moves it
-  /// to RAIN_OVERRIDE_OPEN_POSITION_PERCENT, the two commands of a VELUX KLR 200 remote after the user confirmed its
-  /// rain warning, with the remote's own values and no argument for either. Only a device with
-  /// device_feature::RAIN_OVERRIDE takes it; any other device is refused here and nothing is queued. Queues
-  /// CoverCommand::RAIN_OVERRIDE_OPEN onto the hub's normal cover-command dispatch (IOHomeControlComponent::
-  /// queue_device_command()), which sends the two exchanges and reads the status afterwards. The result is published
-  /// when the second exchange has ended, or the first has failed, and carries the window's answer to it (see run()):
-  /// a window that keeps its rain lock answers the allowance with a refusal and gets no move. A VELUX INTEGRA CVP
-  /// 060090 took both commands from the hub and closed again by itself after the time (corpus
-  /// `velux_window_exchange_rain_override_by_hub`, issue #272).
+  /// Safety-sensitive: in rain it lifts the window's rain protection. It queues CoverCommand::RAIN_OVERRIDE_OPEN onto
+  /// the hub's normal cover-command dispatch (IOHomeControlComponent::queue_device_command()). The hub sends the normal
+  /// open first; a window that takes it opens fully and nothing more is sent. A window that answers it with result code
+  /// 9 (it kept to its rain limit) gets the two commands of a VELUX KLR 200 remote after the user confirmed its rain
+  /// warning: the override for RAIN_OVERRIDE_DURATION_S seconds, then the move to RAIN_OVERRIDE_OPEN_POSITION_PERCENT,
+  /// with the remote's own values and no argument for either. Any other refusal, no answer or an exchange the window
+  /// never closed ends the action with no override sent. Only a device with device_feature::RAIN_OVERRIDE takes it;
+  /// any other device is refused here and nothing is queued. The result is published when the command has ended and
+  /// says which way it went (see run()). A VELUX INTEGRA CVP 060090 took both override commands from the hub and
+  /// closed again by itself after the time (corpus `velux_window_exchange_rain_override_by_hub`, issue #272). The
+  /// normal open as its first step has not been confirmed on a window.
   /// @param device_id Target device ID (hex string, case-insensitive).
   /// @return The result known at the call: failed when nothing was queued, else awaiting the device's answer.
   ManagementActionResult open_in_rain_device(const std::string &device_id);

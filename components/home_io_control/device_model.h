@@ -484,10 +484,14 @@ struct IoDevice {
                                        ///< model name read, declared-model hint) so far; the check stops after
                                        ///< it completes or after a bounded number of runs. Runtime only.
   bool model_checked{false};           ///< The model check completed: both of its reads were answered.
-  /// millis() at which the window took the allowance of the hub's own `open_in_rain_device` while the rain reading was
-  /// on, empty otherwise; the rain poll empties it once decisions::own_rain_override_running() says it is over.
+  /// millis() at which the window took the first command of the hub's own rain override (`open_in_rain_device`), empty
+  /// when there was none, whatever the rain reading showed. The rain poll and the next open in rain empty it once
+  /// decisions::own_rain_override_running() says it is over.
   /// Run-time only, never persisted.
   std::optional<uint32_t> own_rain_override_started_ms;
+  /// The override of own_rain_override_started_ms opened the window while the rain reading was on, so that reading is
+  /// held on (decisions::own_rain_override_shows_rain()). Run-time only, never persisted.
+  bool own_rain_override_in_rain{false};
   /// The minimum limit as the hub last learned it (0x0000 to 0xC800), empty until the first value: what the last
   /// limitation poll read, or decisions::OWN_RAIN_OVERRIDE_MINIMUM_LIMIT_RAW once the window took the hub's own rain
   /// override in rain. The next poll compares with it. It outlives a rain reading that went unknown, so the first

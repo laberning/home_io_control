@@ -42,6 +42,8 @@ struct Case {
   std::function<void(TestableComponent &)> queue;  ///< The public queue entry under test.
   int replies;                                     ///< Plain status replies the radio answers with, in order.
   std::vector<std::string> frames;                 ///< The first frames sent, as space-separated hex.
+  /// The radio answers the first frame with a reply that says the device kept to its limit; @ref replies follow it.
+  bool first_limited{false};
 };
 
 /// One frame as lower-case hex bytes separated by spaces.
@@ -88,6 +90,8 @@ std::vector<std::string> frames_sent_by(const Case &c) {
     return {};
   dev->inverted = c.device.inverted;
 
+  if (c.first_limited)
+    queue_status_reply(radio, build_limited_status_response(comp.node_id_));
   for (int i = 0; i < c.replies; i++)
     queue_status_reply(radio, build_status_response(comp.node_id_));
   c.queue(comp);
@@ -206,17 +210,25 @@ const std::vector<Case> CASES = {
      [](auto &c) { c.queue_device_command(ID, CoverCommand::FORCE_OPEN); },
      0,
      {"50 00 ab c1 23 c0 ff ee 00 01 03 c8 00 80 d8 06 00"}},
-    // === Rain override: the allowance, then the move once the window acknowledged it ===
-    {"rain_override_both_frames",
+    // === Open in rain: the normal open, then the override when the window kept to its limit ===
+    {"open_in_rain_taken_by_the_normal_open",
+     RAIN_WINDOW,
+     [](auto &c) { c.queue_device_command(ID, CoverCommand::RAIN_OVERRIDE_OPEN); },
+     1,
+     {"4e 00 ab c1 23 c0 ff ee 00 01 63 00 00 00 00"}},
+    {"rain_override_all_frames",
      RAIN_WINDOW,
      [](auto &c) { c.queue_device_command(ID, CoverCommand::RAIN_OVERRIDE_OPEN); },
      2,
-     {"50 00 ab c1 23 c0 ff ee 00 01 63 d4 00 00 80 03 84", "4e 00 ab c1 23 c0 ff ee 00 01 63 64 00 00 00"}},
+     {"4e 00 ab c1 23 c0 ff ee 00 01 63 00 00 00 00", "50 00 ab c1 23 c0 ff ee 00 01 63 d4 00 00 80 03 84",
+      "4e 00 ab c1 23 c0 ff ee 00 01 63 64 00 00 00"},
+     true},
     {"rain_override_allowance_unanswered",
      RAIN_WINDOW,
      [](auto &c) { c.queue_device_command(ID, CoverCommand::RAIN_OVERRIDE_OPEN); },
      0,
-     {"50 00 ab c1 23 c0 ff ee 00 01 63 d4 00 00 80 03 84"}},
+     {"4e 00 ab c1 23 c0 ff ee 00 01 63 00 00 00 00", "50 00 ab c1 23 c0 ff ee 00 01 63 d4 00 00 80 03 84"},
+     true},
     // === Automatic position ===
     {"automatic_position",
      ROLLER,

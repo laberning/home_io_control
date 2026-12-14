@@ -405,11 +405,12 @@ What to expect from the sensor:
   keeps the state it had before and does not turn off; right after a restart, with no state yet, it reads off. If it
   was the rain sensor, the sensor turns on. A window that does not answer the second question is judged by the limit
   alone, and a window with no limit or a limit of 89 % or more is asked nothing extra.
-- **After [`open_in_rain_device`](actions.md#open_in_rain_device) the sensor stays on.** The window reads like dry
-  weather during an override that the hub started, so the hub remembers it: when the action was accepted while the
-  sensor showed rain, the sensor stays on until the window reports closed and stopped or until the override time of
-  15 minutes (plus 30 seconds) has passed, whichever comes first; then the next poll decides. In dry weather the action
-  does not turn the sensor on. The memory is not kept over a restart.
+- **After [`open_in_rain_device`](actions.md#open_in_rain_device) with an override the sensor stays on.** The window
+  reads like dry weather during an override that the hub started, so the hub remembers it: when the override was
+  accepted while the sensor showed rain, the sensor stays on until the window reports closed and stopped or until the
+  override time of 15 minutes (plus 30 seconds) has passed, whichever comes first; then the next poll decides. In dry
+  weather the action does not turn the sensor on, and a normal open that the window takes leaves the sensor as it was.
+  The memory is not kept over a restart.
 - **The override rule is confirmed on one window.** On a VELUX CVP 060090 the sensor stayed on in rain through the
   remote's override and the hub's own ([issue #272](https://github.com/laberning/home_io_control/issues/272)).
 - **A reading is as fresh as the interval.** A shower that starts right after a poll shows up at the

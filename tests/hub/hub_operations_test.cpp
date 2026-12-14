@@ -323,6 +323,8 @@ std::vector<uint8_t> sent_payload(const MockRadio &radio, size_t index) {
   return {frame.begin() + WIRE_DATA_OFFSET, frame.end()};
 }
 
+/// The normal open of a window: the 6-byte position EXECUTE at the normal priority, fully open.
+const std::vector<uint8_t> RAIN_NORMAL_OPEN_FRAME{0x01, 0x63, 0x00, 0x00, 0x00, 0x00};
 const std::vector<uint8_t> RAIN_OVERRIDE_FRAME{0x01, 0x63, 0xD4, 0x00, 0x00, 0x80, 0x03, 0x84};
 const std::vector<uint8_t> RAIN_OVERRIDE_OPEN_FRAME{0x01, 0x63, 0x64, 0x00, 0x00, 0x00};
 
@@ -331,18 +333,37 @@ template<size_t N> std::vector<uint8_t> captured_bytes(const uint8_t (&bytes)[N]
 
 }  // namespace
 
-TEST(HubOperations, RainOverrideSendsTheRemotesTwoFramesWhenTheWindowAcknowledgesTheFirst) {
+TEST(HubOperations, OpenInRainSendsAFullNormalOpenAndNothingMoreWhenTheWindowTakesIt) {
   TestableComponent comp;
   MockRadio radio;
   make_rain_window(comp, radio);
   queue_reply(radio, build_status_response(comp.node_id_));
   queue_reply(radio, build_status_response(comp.node_id_));
 
-  EXPECT_TRUE(comp.actuators_.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
+  const CommandAnswer answer = comp.actuators_.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
 
-  ASSERT_EQ(radio.get_sent_data().size(), 2u);
-  EXPECT_EQ(sent_payload(radio, 0), RAIN_OVERRIDE_FRAME);
-  EXPECT_EQ(sent_payload(radio, 1), RAIN_OVERRIDE_OPEN_FRAME);
+  EXPECT_EQ(answer.kind, CommandAnswer::Kind::TAKEN);
+  EXPECT_EQ(answer.way, RainOpeningWay::NORMAL_OPEN);
+  ASSERT_EQ(radio.get_sent_data().size(), 1u) << "a window that took the open needs no override";
+  EXPECT_EQ(sent_payload(radio, 0), RAIN_NORMAL_OPEN_FRAME);
+}
+
+TEST(HubOperations, OpenInRainSendsTheRemotesTwoFramesAfterTheWindowKeptToItsLimitOnTheNormalOpen) {
+  TestableComponent comp;
+  MockRadio radio;
+  make_rain_window(comp, radio);
+  queue_reply(radio, build_limited_status_response(comp.node_id_));
+  queue_reply(radio, build_status_response(comp.node_id_));
+  queue_reply(radio, build_status_response(comp.node_id_));
+
+  const CommandAnswer answer = comp.actuators_.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
+
+  EXPECT_TRUE(answer.accepted());
+  EXPECT_EQ(answer.way, RainOpeningWay::OVERRIDE);
+  ASSERT_EQ(radio.get_sent_data().size(), 3u);
+  EXPECT_EQ(sent_payload(radio, 0), RAIN_NORMAL_OPEN_FRAME);
+  EXPECT_EQ(sent_payload(radio, 1), RAIN_OVERRIDE_FRAME);
+  EXPECT_EQ(sent_payload(radio, 2), RAIN_OVERRIDE_OPEN_FRAME);
 }
 
 TEST(HubOperations, RainOverrideSendsTheFramesTheReportersWindowTookFromTheHub) {
@@ -357,27 +378,34 @@ TEST(HubOperations, RainOverrideSendsTheFramesTheReportersWindowTookFromTheHub) 
   window_config.type = DeviceType::WINDOW_OPENER;
   comp.add_device("9592D3", window_config);
   test::set_kind(*comp.get_device("9592D3"), DeviceType::WINDOW_OPENER, 1);
+  // The normal open that leads to the override is answered with the window's limit; the captured exchange follows.
+  IoFrame limited = build_limited_status_response(HUB);
+  constexpr uint8_t WINDOW[NODE_ID_SIZE] = {0x95, 0x92, 0xD3};
+  set_src(limited, WINDOW);
+  queue_reply(radio, limited);
   queue_reply(radio, corpus_test::frame_of(corpus::velux_window_exchange_rain_override_by_hub_frame1_bytes));
   queue_reply(radio, corpus_test::frame_of(corpus::velux_window_exchange_rain_override_by_hub_frame3_bytes));
 
   EXPECT_TRUE(comp.actuators_.execute_device_command("9592D3", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
-  ASSERT_EQ(radio.get_sent_data().size(), 2u);
-  EXPECT_EQ(radio.get_sent_data()[0], captured_bytes(corpus::velux_window_exchange_rain_override_by_hub_frame0_bytes));
-  EXPECT_EQ(radio.get_sent_data()[1], captured_bytes(corpus::velux_window_exchange_rain_override_by_hub_frame2_bytes));
+  ASSERT_EQ(radio.get_sent_data().size(), 3u);
+  EXPECT_EQ(sent_payload(radio, 0), RAIN_NORMAL_OPEN_FRAME);
+  EXPECT_EQ(radio.get_sent_data()[1], captured_bytes(corpus::velux_window_exchange_rain_override_by_hub_frame0_bytes));
+  EXPECT_EQ(radio.get_sent_data()[2], captured_bytes(corpus::velux_window_exchange_rain_override_by_hub_frame2_bytes));
 }
 
 TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowRefusesTheFirstFrame) {
   TestableComponent comp;
   MockRadio radio;
   make_rain_window(comp, radio);
+  queue_reply(radio, build_limited_status_response(comp.node_id_));
   queue_reply(radio, build_error_response(comp.node_id_, RESULT_PARAMETER_LIMITATION_ADJUSTMENT));
   queue_reply(radio, build_status_response(comp.node_id_));
 
   EXPECT_FALSE(comp.actuators_.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
-  ASSERT_EQ(radio.get_sent_data().size(), 1u) << "the move is never sent after a refusal";
-  EXPECT_EQ(sent_payload(radio, 0), RAIN_OVERRIDE_FRAME);
+  ASSERT_EQ(radio.get_sent_data().size(), 2u) << "the move is never sent after a refusal";
+  EXPECT_EQ(sent_payload(radio, 1), RAIN_OVERRIDE_FRAME);
 }
 
 TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowKeepsToItsLimitOnTheFirstFrame) {
@@ -385,14 +413,15 @@ TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowKeepsToItsLimitOnTheFirs
   MockRadio radio;
   make_rain_window(comp, radio);
   queue_reply(radio, build_limited_status_response(comp.node_id_));
+  queue_reply(radio, build_limited_status_response(comp.node_id_));
   queue_reply(radio, build_status_response(comp.node_id_));
 
   const CommandAnswer answer = comp.actuators_.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
 
   EXPECT_EQ(answer.kind, CommandAnswer::Kind::LIMITED);
   EXPECT_EQ(answer.result_code, RESULT_PARAMETER_LIMITATION_ADJUSTMENT);
-  ASSERT_EQ(radio.get_sent_data().size(), 1u) << "the limit stands, so the move would only meet it";
-  EXPECT_EQ(sent_payload(radio, 0), RAIN_OVERRIDE_FRAME);
+  ASSERT_EQ(radio.get_sent_data().size(), 2u) << "the limit stands, so the move would only meet it";
+  EXPECT_EQ(sent_payload(radio, 1), RAIN_OVERRIDE_FRAME);
 }
 
 TEST(HubOperations, ACoverCommandAnsweredWithALimitStillCountsAsDelivered) {
@@ -409,16 +438,65 @@ TEST(HubOperations, ACoverCommandAnsweredWithALimitStillCountsAsDelivered) {
   EXPECT_EQ(radio.get_sent_data().size(), 1u);
 }
 
-TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowDoesNotAnswerTheFirstFrame) {
+TEST(HubOperations, OpenInRainSendsNoOverrideWhenTheWindowDoesNotAnswerTheNormalOpen) {
   TestableComponent comp;
   MockRadio radio;
   make_rain_window(comp, radio);  // no reply queued
 
-  EXPECT_FALSE(comp.actuators_.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
+  const CommandAnswer answer = comp.actuators_.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
 
+  EXPECT_EQ(answer.kind, CommandAnswer::Kind::NONE);
+  EXPECT_EQ(answer.way, RainOpeningWay::NORMAL_OPEN);
   ASSERT_FALSE(radio.get_sent_data().empty());
   for (size_t i = 0; i < radio.get_sent_data().size(); i++)
-    EXPECT_EQ(sent_payload(radio, i), RAIN_OVERRIDE_FRAME) << "only the override frame goes out, try " << i;
+    EXPECT_EQ(sent_payload(radio, i), RAIN_NORMAL_OPEN_FRAME) << "only the normal open goes out, try " << i;
+}
+
+TEST(HubOperations, OpenInRainSendsNoOverrideWhenTheWindowRefusesTheNormalOpenForAnotherReason) {
+  TestableComponent comp;
+  MockRadio radio;
+  make_rain_window(comp, radio);
+  queue_reply(radio, build_error_response(comp.node_id_, RESULT_PRIORITY_LOCKED));
+  queue_reply(radio, build_status_response(comp.node_id_));
+
+  const CommandAnswer answer = comp.actuators_.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
+
+  EXPECT_EQ(answer.kind, CommandAnswer::Kind::REFUSED);
+  EXPECT_EQ(answer.way, RainOpeningWay::NORMAL_OPEN);
+  ASSERT_EQ(radio.get_sent_data().size(), 1u);
+  EXPECT_EQ(sent_payload(radio, 0), RAIN_NORMAL_OPEN_FRAME);
+}
+
+TEST(HubOperations, OpenInRainSendsNoOverrideWhenTheNormalOpenWasChallengedAndNeverClosed) {
+  TestableComponent comp;
+  MockRadio radio;
+  make_rain_window(comp, radio);
+  const IoDevice *dev = comp.get_device("ABC123");
+  ASSERT_NE(dev, nullptr);
+  queue_reply(radio, build_challenge_request(dev->node_id, comp.node_id_));
+
+  const CommandAnswer answer = comp.actuators_.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
+
+  EXPECT_EQ(answer.kind, CommandAnswer::Kind::UNCONFIRMED) << "an open the window may have taken counts as delivered";
+  EXPECT_EQ(answer.way, RainOpeningWay::NORMAL_OPEN);
+  ASSERT_FALSE(radio.get_sent_data().empty());
+  EXPECT_EQ(sent_payload(radio, 0), RAIN_NORMAL_OPEN_FRAME);
+  for (size_t i = 0; i < radio.get_sent_data().size(); i++)
+    EXPECT_NE(sent_payload(radio, i), RAIN_OVERRIDE_FRAME) << "no override after the open, frame " << i;
+}
+
+TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowDoesNotAnswerTheFirstFrame) {
+  TestableComponent comp;
+  MockRadio radio;
+  make_rain_window(comp, radio);
+  queue_reply(radio, build_limited_status_response(comp.node_id_));  // then nothing
+
+  EXPECT_FALSE(comp.actuators_.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
+
+  ASSERT_GT(radio.get_sent_data().size(), 1u);
+  EXPECT_EQ(sent_payload(radio, 0), RAIN_NORMAL_OPEN_FRAME);
+  for (size_t i = 1; i < radio.get_sent_data().size(); i++)
+    EXPECT_EQ(sent_payload(radio, i), RAIN_OVERRIDE_FRAME) << "only the override frame goes out after it, try " << i;
 }
 
 TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowChallengesTheFirstFrameButNeverClosesIt) {
@@ -429,12 +507,13 @@ TEST(HubOperations, RainOverrideSendsNoMoveWhenTheWindowChallengesTheFirstFrameB
   make_rain_window(comp, radio);
   const IoDevice *dev = comp.get_device("ABC123");
   ASSERT_NE(dev, nullptr);
+  queue_reply(radio, build_limited_status_response(comp.node_id_));
   queue_reply(radio, build_challenge_request(dev->node_id, comp.node_id_));  // authenticated, never closed
 
   EXPECT_FALSE(comp.actuators_.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
-  ASSERT_FALSE(radio.get_sent_data().empty());
-  EXPECT_EQ(sent_payload(radio, 0), RAIN_OVERRIDE_FRAME);
+  ASSERT_GT(radio.get_sent_data().size(), 1u);
+  EXPECT_EQ(sent_payload(radio, 1), RAIN_OVERRIDE_FRAME);
   for (size_t i = 0; i < radio.get_sent_data().size(); i++)
     EXPECT_NE(sent_payload(radio, i), RAIN_OVERRIDE_OPEN_FRAME) << "no move after an unconfirmed override, frame " << i;
 }
@@ -443,13 +522,14 @@ TEST(HubOperations, RainOverrideFailsWhenTheWindowRefusesTheMove) {
   TestableComponent comp;
   MockRadio radio;
   make_rain_window(comp, radio);
+  queue_reply(radio, build_limited_status_response(comp.node_id_));
   queue_reply(radio, build_status_response(comp.node_id_));
   queue_reply(radio, build_error_response(comp.node_id_, RESULT_PARAMETER_LIMITATION_ADJUSTMENT));
 
   EXPECT_FALSE(comp.actuators_.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
-  ASSERT_EQ(radio.get_sent_data().size(), 2u);
-  EXPECT_EQ(sent_payload(radio, 1), RAIN_OVERRIDE_OPEN_FRAME);
+  ASSERT_EQ(radio.get_sent_data().size(), 3u);
+  EXPECT_EQ(sent_payload(radio, 2), RAIN_OVERRIDE_OPEN_FRAME);
 }
 
 TEST(HubOperations, RainOverrideIsRefusedWithoutTransmittingForADeviceWithoutTheCapability) {

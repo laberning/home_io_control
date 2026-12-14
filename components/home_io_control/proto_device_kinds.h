@@ -166,10 +166,10 @@ enum class CoverCommand : uint8_t {
   PARTIAL = 4,             ///< Move to the stored partial position (garage openers; issue #163).
   PEDESTRIAN = 5,          ///< Move to the pedestrian position (gate openers); experimental.
                            ///< \todo Confirm on a real gate opener that 0xD807 opens it to a pedestrian position.
-  RAIN_OVERRIDE_OPEN = 6,  ///< Open a window with a rain sensor in rain the way its remote does: two EXECUTEs, the
-                           ///< second only after the first was acknowledged (device_feature::RAIN_OVERRIDE, ADR 0154).
+  RAIN_OVERRIDE_OPEN = 6,  ///< Open a window with a rain sensor in any weather: a normal open, then, when the window
+                           ///< kept to its limit, the two EXECUTEs of its remote's rain override
+                           ///< (device_feature::RAIN_OVERRIDE, ADR 0154, ADR 0165).
                            ///< Not a named position, and no 1W encoding.
-                           ///< \todo Experimental: confirm with a capture that a window takes it from the hub.
 };
 
 }  // namespace home_io_control

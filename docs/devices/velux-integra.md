@@ -107,7 +107,7 @@ asking the window. Only a VELUX window is confirmed for this reading; on another
 Rain sensor is experimental.
 
 During an override the sensor keeps showing rain, whether the user opened the window with the remote or the hub did
-with `open_in_rain_device`; a CVP 060090 confirmed both
+with `open_in_rain_device` (when the window kept to its rain limit on the normal open); a CVP 060090 confirmed both
 ([issue #272](https://github.com/laberning/home_io_control/issues/272)), and
 [Polling for rain](../configuration/cover.md#polling-for-rain) says how it works.
 
@@ -127,11 +127,14 @@ Other signs of a rain closure, without the poll:
 - The cover stops at the ventilation position (about 93 % closed on the INTEGRA window that
   reported this, fully closed on a CVP 060090) instead of opening fully.
 - The action [`force_open_device`](../configuration/actions.md#force_open_device) does not lift
-  the rain protection: a CVP 060090 answered it with result code 9 and stayed closed.
-- To open a window with a rain sensor while it rains, use
-  [`open_in_rain_device`](../configuration/actions.md#open_in_rain_device), which sends the two commands
-  of the KLR 200 remote's rain override. A CVP 060090 opened to 50 % on it and closed again by itself
-  after about 15 minutes (issue #272, corpus `velux_window_exchange_rain_override_by_hub`). It needs
+  the rain protection: a CVP 060090 answered it with result code 9 and stayed closed. The hub refuses
+  it for a window with a rain sensor and names `open_in_rain_device`.
+- To open a window with a rain sensor in any weather, use
+  [`open_in_rain_device`](../configuration/actions.md#open_in_rain_device). It opens a window fully when
+  the window takes a normal open; one that answers with result code 9 gets the two commands of the KLR 200
+  remote's rain override. A CVP 060090 opened to 50 % on those and closed again by itself
+  after about 15 minutes (issue #272, corpus `velux_window_exchange_rain_override_by_hub`). The normal open
+  as the first step is not yet tested on a window. The action needs
   `io_subtype: 1` on the window's cover (a window with an integrated rain sensor, as Scan Paired
   Devices reports it).
 

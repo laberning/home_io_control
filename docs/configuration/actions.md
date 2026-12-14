@@ -14,8 +14,8 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 | [`rename_device`](#rename_device) | Renames a paired device and reads the name back to confirm the write. | Yes |
 | [`identify_device`](#identify_device) | Makes a device physically identify itself (jog/flash) for its own default time so you can tell which physical motor a device ID belongs to. | No — no readback exists for a jog |
 | [`identify_device_for`](#identify_device_for) ⚠️ *experimental* | Identifies for a number of seconds you choose, or stops a running identify with `0` (the stop is confirmed on a VELUX roof-window actuator). | No — no readback exists for a jog |
-| [`force_open_device`](#force_open_device) ⚠️ *experimental* | Requests a fully-open move at elevated protocol priority. A VELUX INTEGRA window under its rain protection keeps to its rain limit and stays closed. | Yes, when the device answers the command |
-| [`open_in_rain_device`](#open_in_rain_device) | Opens a VELUX roof window with a rain sensor while it rains, the way its own remote does: allows an opening for 15 minutes, then moves the window to 50 %. Takes `device_id` only. | Yes, when the window answers the move |
+| [`force_open_device`](#force_open_device) ⚠️ *experimental* | Requests a fully-open move at elevated protocol priority. A VELUX window with a rain sensor is refused and nothing is sent: use `open_in_rain_device`. | Yes, when the device answers the command |
+| [`open_in_rain_device`](#open_in_rain_device) | Opens a VELUX roof window with a rain sensor in any weather: fully when it is dry, to 50 % for 15 minutes when it rains. Takes `device_id` only. | Yes, when the window answers the move |
 | [`set_position_automatic`](#set_position_automatic) | Moves a cover at automation priority, which a locked motor (behind a wired A/M switch on M, for example) refuses. | Yes, when the motor answers the move |
 | [`scan_paired_devices`](#scan_paired_devices-roll-call) | Broadcasts a roll-call and reports every already-paired device that answers — no target `device_id`, no arguments at all. Also reachable as a one-tap button via `scan_paired_devices_button: true`. | No — nothing here is read back either |
 | [`oneway_set_position`](#oneway_set_position) | Sends a numeric position as a configured 1W controller identity. Takes `controller_id` and `position`, not a `device_id` — 1W addresses a device class. | No — 1W has no reply at all |
@@ -197,8 +197,19 @@ once. A queued command's result says what the device did:
 The second row applies to a move only. The third row applies to `force_open_device`, `open_in_rain_device` and
 `set_position_automatic`: the device answers with result code 9 in a normal reply, which is no refusal, and the result
 carries that code under the number a refusal would use for it. A favorite position write that the device challenges
-and never closes, and an `open_in_rain_device` allowance that the window challenges and never closes, end as
-`no answer from the device`: the write needs the device's reply, and no move follows an allowance that was not closed.
+and never closes, and the first command of an `open_in_rain_device` override that the window challenges and never
+closes, end as `no answer from the device`: the write needs the device's reply, and no move follows a first command that
+was not closed.
+
+`open_in_rain_device` says in its message which way it went:
+
+- `the window took the normal open`: it opens fully.
+- `the window kept to its rain limit on the normal open, so the rain override opened it to 50 % for 15 minutes`. When an
+  earlier call's override was still running, the message starts with `the hub's rain override was still running`.
+- A window that received the last command and never closed the exchange gets a message that names this command, the
+  normal open or the move to 50 %, and ends with `see the cover state`.
+- A failure keeps the text of the table and adds `; no rain override was sent` when the normal open failed, or
+  `; the rain override was sent` when one of the override's two commands did.
 
 A reboot loses a result that was still to come: nothing a queued command waits for survives it. `verified` here means
 the device acknowledged the command, not that the cover has reached its position.
@@ -285,10 +296,10 @@ Fields: `device_id` (required).
 > adjustment), so it answered, kept to its rain limit and stayed closed
 > ([issue #272](https://github.com/laberning/home_io_control/issues/272)). Whether the action
 > overrides a wind lock, or a lock of another make, is not confirmed. If you can test that safely,
-> the result is worth an issue. To open a VELUX roof window in rain, use
-> [`open_in_rain_device`](#open_in_rain_device).
+> the result is worth an issue. A VELUX roof window with a rain sensor (`io_subtype: 1`) is refused by this action and
+> nothing is sent; its action is [`open_in_rain_device`](#open_in_rain_device), which opens it in any weather.
 
-Queued through the same dispatch path as the cover entity and its buttons (capability gating, poll tracking, settle handling, backoff) rather than sent directly, so a non-cover device is rejected the same way any other cover command would be. The result event arrives when the device has answered the command (see [Result events](#result-events)): `success` and `verified` say it took the command, and a refusal carries the device's result code. A window under rain protection answers with result code 9 and stays closed: the result then has `success: false`, `result_code: "48"` and `result_code_name: PARAMETER_LIMITATION_ADJUSTMENT`, and its message says the device kept to its limit. The actual movement shows up later through the device's normal cover-state/polling pipeline, the same as any other cover command.
+Queued through the same dispatch path as the cover entity and its buttons (capability gating, poll tracking, settle handling, backoff) rather than sent directly, so a non-cover device is rejected the same way any other cover command would be. The result event arrives when the device has answered the command (see [Result events](#result-events)): `success` and `verified` say it took the command, and a refusal carries the device's result code. A window under rain protection that the hub does not know to have a rain sensor (no `io_subtype: 1` on its cover) answers with result code 9 and stays closed: the result then has `success: false`, `result_code: "48"` and `result_code_name: PARAMETER_LIMITATION_ADJUSTMENT`, and its message says the device kept to its limit. The actual movement shows up later through the device's normal cover-state/polling pipeline, the same as any other cover command.
 
 ```yaml
 action: esphome.hioc_heltec_v2_force_open_device
@@ -300,22 +311,32 @@ data:
 
 Fields: `device_id` (required).
 
-Opens a VELUX roof window with an integrated rain sensor while it rains, the way its own remote does after you confirm
-the remote's rain warning. The hub sends the two commands the remote sends: the first asks the window to allow an
-opening for 900 seconds (15 minutes), and only when the window has acknowledged it, the second moves the window to
-50 %. If the window refuses the first command or does not answer it, the move is not sent: the log names the result
-code and the window stays where it is. When the time ends, the window's own rain protection takes over again and
-closes it.
+Opens a VELUX roof window with an integrated rain sensor in any weather, so an automation needs no look at the rain
+sensor. The hub first sends the normal open. A window that takes it opens fully and nothing more is sent. A window that
+answers it with result code 9 (it kept to its rain limit) gets the two commands that its own remote sends after you
+confirm the remote's rain warning: the first asks the window to allow an opening for 900 seconds (15 minutes), and only
+when the window has acknowledged it, the second moves the window to 50 %. When the time ends, the window's own rain
+protection takes over again and closes it. Any other refusal, no answer, or an exchange the window never closed ends
+the action: no override is sent and the log names what happened.
 
-The action takes no duration and no position: the values are the remote's, because they are the only ones seen to work.
-While the override runs, the window's opening limit reads 0 %, like dry weather. A [rain sensor](../devices/velux-integra.md#rain-protection)
+While an override that the hub started still runs, the window reads like dry weather and could take a full open in rain.
+A second call in that time therefore skips the normal open and sends the override's two commands at once. The hub does
+not remember its override over a restart.
+
+Calling the action is your consent to open in rain, and the normal open stays refused: schedules, scenes and the
+cover's own buttons still do not open the window in rain. The normal open as the first step is not yet tested on a
+window; the override after it is confirmed on one (below). In rain the action costs one more exchange.
+
+The action takes no duration and no position: the override's values are the remote's, because they are the only ones
+seen to work. While the override runs, the window's opening limit reads 0 %, like dry weather. A [rain sensor](../devices/velux-integra.md#rain-protection)
 that showed rain when the action was accepted therefore stays on until the window reports closed and stopped or the
 override time (15 minutes plus 30 seconds) has passed; see
 [Polling for rain](cover.md#polling-for-rain). In dry weather the action does not turn the sensor on.
 
 The hub knows a window has a rain sensor from its cover's `io_subtype: 1` (node type `window_opener`, subtype 1, as
 [Scan Paired Devices](#scan_paired_devices-roll-call) reports it). Set it on the window's cover, or the action refuses
-the window. A device that is not a window with a rain sensor is refused and nothing is sent.
+the window. A device that is not a window with a rain sensor is refused and nothing is sent; the other way round,
+[`force_open_device`](#force_open_device) refuses such a window and names this action.
 
 The two commands are the bytes a VELUX KLR 200 remote sent to an INTEGRA CVP 060090 flat roof window with rain
 sensor, captured twice (corpus `velux_klr200_exchange_rain_override_execute_pair`). The same window took them from the
@@ -323,9 +344,10 @@ hub in rain, acknowledged both, opened to 50 % and closed again by itself after 
 the window's replies are corpus capture `velux_window_exchange_rain_override_by_hub`
 ([issue #272](https://github.com/laberning/home_io_control/issues/272)).
 
-The result event arrives when the second command has been answered, or when the first has failed (see
-[Result events](#result-events)). A window that keeps its rain lock answers the first command with a refusal, and the
-result carries its result code. A window that challenged the first command and never closed the exchange counts as not
+The result event arrives when the action has ended: the normal open was taken or failed, or the override's second
+command was answered or its first failed (see [Result events](#result-events)), and it says which way it went. A
+window that keeps its rain lock after the override's first command answers with a refusal, and the result carries its
+result code. If the window challenged the override's first command and never closed the exchange, it counts as not
 answering, since no move is sent after it. The movement shows up through the cover's normal status reads.
 
 ```yaml
