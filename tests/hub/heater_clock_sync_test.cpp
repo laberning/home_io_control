@@ -277,6 +277,26 @@ TEST(HeaterClockSync, AClockThatIsOffIsWrittenWithTheHubsTimeReadBackAndLoggedAt
   EXPECT_EQ(log.count('W'), 0u);
 }
 
+TEST(HeaterClockSync, ARadiatorIsGivenTheHubsOwnSecondAndItsReadBackNoMoreThanTenSeconds) {
+  // A water heater's clock is set to the whole minute and judged with that rounding on top (ADR 0164); this one is not.
+  esphome::test_clock::ManualClock clock;
+  HeaterControllerFixture fx;
+  make_asking_heater(fx);
+  test::LogCapture log(/*with_text=*/true);
+  const HeaterClock hub_at_write = later(HUB_TIME, 32);  // 09:10:33
+  fx.wall_clock_now = hub_at_write;
+  queue_clock_read(fx, later(hub_at_write, -600));
+  queue_clock_write_ack(fx);
+  queue_clock_read(fx, later(hub_at_write, -11));
+
+  fx.controller.check_heater_clock("ABC123", ONE_TRY);
+
+  ASSERT_EQ(clock_frames(fx).size(), 3u);
+  EXPECT_EQ(clock_frames(fx)[1],
+            (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x0F, 0x21, 0x0A, 0x09, 0x1D, 0x06, 0x0B, 0xEA, 0x07}));
+  EXPECT_EQ(lines_saying(log, 'W', "setting its clock did not hold"), 1u);
+}
+
 TEST(HeaterClockSync, TheWriteIsNotFollowedByTheSettingWritesPostWritePoll) {
   esphome::test_clock::ManualClock clock;
   HeaterControllerFixture fx;

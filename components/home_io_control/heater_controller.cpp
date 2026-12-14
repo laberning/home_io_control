@@ -1501,16 +1501,20 @@ void HeaterController::write_dhw_clock_(const std::string &device_id, ClockSyncS
 void HeaterController::set_heater_clock_(const std::string &device_id, const ReadableClockKind &kind,
                                          ClockSyncState &state, const DecodedHeaterClock &before) {
   const IoDevice *dev = this->registry_.get(device_id);
-  const std::optional<HeaterClock> to_write = this->hub_time_();
-  if (dev == nullptr || !to_write)
+  const std::optional<HeaterClock> hub_at_write = this->hub_time_();
+  if (dev == nullptr || !hub_at_write)
     return;  // nothing was sent; the next poll checks again
+  const HeaterClock to_write = kind.set_to_whole_minute ? heater_clock_nearest_minute(*hub_at_write) : *hub_at_write;
+  // The read-back may be off by what the rounding moved the clock, on top of the usual tolerance.
+  const uint32_t confirm_tolerance_s =
+      decisions::HEATER_CLOCK_CONFIRM_TOLERANCE_S + heater_clock_seconds_apart(to_write, *hub_at_write);
   uint8_t payload[HEATER_CLOCK_PAYLOAD_SIZE];
-  const size_t payload_len = encode_clock_register_write(kind.register_high, kind.register_low, *to_write, payload);
+  const size_t payload_len = encode_clock_register_write(kind.register_high, kind.register_low, to_write, payload);
   IoFrame request;
   if (payload_len == 0 ||
       !create_write_private(request, this->node_id_, dev->node_id, dev->low_power, payload, payload_len)) {
     ESP_LOGW(detail::TAG, "Device %s: the clock write could not be built from the hub's time %s", device_id.c_str(),
-             format_heater_clock(*to_write).c_str());
+             format_heater_clock(*hub_at_write).c_str());
     return;
   }
 
@@ -1519,7 +1523,7 @@ void HeaterController::set_heater_clock_(const std::string &device_id, const Rea
     state.write_failed = true;
     state.next_check_ms =
         millis() + decisions::HEATER_CLOCK_CHECK_INTERVAL_MS;  // read on, where the difference is shown
-    log_clock_write_failed(device_id, before, *to_write, reason);
+    log_clock_write_failed(device_id, before, to_write, reason);
   };
 
   // Not send_heating_command(): that arms the post-write poll of a setting, which a clock has no use for.
@@ -1541,8 +1545,8 @@ void HeaterController::set_heater_clock_(const std::string &device_id, const Rea
     return;  // cannot judge the read-back; the next check compares again
   if (state.show)
     this->note_clock_difference_(device_id, decisions::heater_clock_difference_s(after, *hub_now));
-  if (decisions::classify_heater_clock(after, *hub_now, decisions::HEATER_CLOCK_CONFIRM_TOLERANCE_S,
-                                       kind.weekday_may_be_unreported) != decisions::HeaterClockVerdict::IN_STEP) {
+  if (decisions::classify_heater_clock(after, *hub_now, confirm_tolerance_s, kind.weekday_may_be_unreported) !=
+      decisions::HeaterClockVerdict::IN_STEP) {
     const std::string reason = "the read-back shows " + format_heater_clock(after.clock);
     not_held(reason.c_str());
     return;

@@ -287,9 +287,9 @@ enum class DeviceFeature : uint8_t {
   /// A water heater whose wall clock is register 0x000F and answers a read, in the eight bytes of a heater clock with
   /// a weekday byte of 0xFF where a radiator gives the weekday (an Atlantic Calypso Connecté, issue #198, and a
   /// Calypso Split V2, issue #308). The clock is read before it is set (ADR 0164): the water heater's `sync_clock:`
-  /// sets it by the rule of ADR 0144, `clock_difference:` shows how far it is off. Nothing has written the register
-  /// on such a heater, and nothing has read it on an Explorer V4 (which has the capability).
-  /// \todo Experimental: the write is untested on every kind with this capability.
+  /// sets it by the rule of ADR 0144, `clock_difference:` shows how far it is off. One Calypso Split V2 took the
+  /// hub's write (issue #308); nothing has read the register on an Explorer V4 (which has the capability).
+  /// \todo Experimental: the write is untested on a Calypso Connecté and an Explorer V4.
   HOT_WATER_READABLE_CLOCK,
   /// A heat-pump water heater with two daily heating slots (register 0x000B, eight bytes) and an operating range
   /// (register 0x000A, one byte) that says whether the heat pump and the element follow them (ADR 0168): an Atlantic

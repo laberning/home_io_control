@@ -19,6 +19,7 @@ constexpr int64_t SECONDS_PER_HOUR = 3600;
 constexpr int64_t SECONDS_PER_DAY = 86400;
 constexpr uint8_t HOURS_PER_DAY = 24;
 constexpr uint8_t MINUTES_PER_HOUR = 60;
+constexpr uint8_t HALF_MINUTE_S = 30;
 constexpr uint8_t MONTHS_PER_YEAR = 12;
 constexpr uint8_t BYTE_BITS = 8;
 constexpr uint8_t BYTE_MASK = 0xFF;
@@ -94,6 +95,27 @@ uint8_t heater_clock_weekday(const HeaterClock &clock) {
     return 0;
   const int64_t days = days_since_epoch(clock) + EPOCH_WEEKDAY;
   return static_cast<uint8_t>(((days % WEEK_DAYS) + WEEK_DAYS) % WEEK_DAYS);
+}
+
+HeaterClock heater_clock_nearest_minute(const HeaterClock &clock) {
+  if (!heater_clock_is_valid(clock))
+    return clock;
+  HeaterClock nearest = clock;
+  nearest.second = 0;
+  if (clock.second < HALF_MINUTE_S || ++nearest.minute < MINUTES_PER_HOUR)
+    return nearest;
+  nearest.minute = 0;
+  if (++nearest.hour < HOURS_PER_DAY)
+    return nearest;
+  nearest.hour = 0;
+  if (++nearest.day <= days_in_month(clock.year, clock.month))
+    return nearest;
+  nearest.day = 1;
+  if (++nearest.month <= MONTHS_PER_YEAR)
+    return nearest;
+  nearest.month = 1;
+  nearest.year++;
+  return nearest;
 }
 
 size_t encode_clock_register_write(uint8_t register_high, uint8_t register_low, const HeaterClock &clock,

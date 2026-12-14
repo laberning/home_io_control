@@ -340,8 +340,8 @@ TEST(WaterHeaterClock, AClockThatIsOffIsWrittenWithTheRealWeekdayReadBackAndLogg
   const auto frames = clock_frames(fx);
   ASSERT_EQ(frames.size(), 3u);
   EXPECT_EQ(frames[0], (std::vector<uint8_t>{0x0C, 0x60, 0x00, 0x0F}));
-  EXPECT_EQ(frames[1], (std::vector<uint8_t>{0x0C, 0x61, 0x00, 0x0F, 0x01, 0x0A, 0x09, 0x1D, 0x06, 0x0B, 0xEA, 0x07}))
-      << "the hub's time with Sunday as 6, never the FF the heater answers";
+  EXPECT_EQ(frames[1], (std::vector<uint8_t>{0x0C, 0x61, 0x00, 0x0F, 0x00, 0x0A, 0x09, 0x1D, 0x06, 0x0B, 0xEA, 0x07}))
+      << "the hub's time at the whole minute with Sunday as 6, never the FF the heater answers";
   EXPECT_EQ(frames[2], (std::vector<uint8_t>{0x0C, 0x60, 0x00, 0x0F}));
   EXPECT_EQ(lines_saying(log, 'I', "clock set from 2026-11-29 07:10:01 to 2026-11-29 09:10:02"), 1u);
   EXPECT_EQ(log.count('W'), 0u);
@@ -396,6 +396,90 @@ TEST(WaterHeaterClock, AClockThatWasNeverSetIsWrittenWhenTheEntrySetsIt) {
   fx.controller.check_heater_clock("ABC123", ONE_TRY);
 
   EXPECT_EQ(clock_writes(fx), 1u);
+}
+
+TEST(WaterHeaterClock, AClockSetLateInTheMinuteGetsTheNextWholeMinuteAndTheWriteHolds) {
+  // Issue #308: a Calypso Split V2 takes the minute of a write and starts it at second 0.
+  esphome::test_clock::ManualClock clock;
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_setting_calypso(fx);
+  fx.controller.enable_clock_difference("ABC123");
+  test::LogCapture log(/*with_text=*/true);
+  fx.wall_clock_now = later(HUB_TIME, 32);  // 09:10:33
+  queue_clock_read(fx, later(HUB_TIME, -600));
+  queue_clock_write_ack(fx);
+  queue_clock_read(fx, later(HUB_TIME, 59));  // 09:11:00
+
+  fx.controller.check_heater_clock("ABC123", ONE_TRY);
+
+  ASSERT_EQ(clock_frames(fx).size(), 3u);
+  EXPECT_EQ(clock_frames(fx)[1],
+            (std::vector<uint8_t>{0x0C, 0x61, 0x00, 0x0F, 0x00, 0x0B, 0x09, 0x1D, 0x06, 0x0B, 0xEA, 0x07}));
+  EXPECT_EQ(dev->clock_difference_s, std::optional<int64_t>(27)) << "half a minute at most";
+  EXPECT_EQ(log.count('W'), 0u);
+
+  // The next check finds it within the minute and leaves it alone.
+  esphome::test_clock::advance_ms(HOUR_MS);
+  fx.wall_clock_now = later(HUB_TIME, 3632);
+  queue_clock_read(fx, later(HUB_TIME, 3659));
+  fx.controller.check_heater_clock("ABC123", ONE_TRY);
+  EXPECT_EQ(clock_writes(fx), 1u);
+}
+
+TEST(WaterHeaterClock, AWriteThatTookSecondsJustBeforeTheHalfMinuteHoldsAndIsNotRepeatedAnHourLater) {
+  // The most a clock that was set may lag: 29 seconds of rounding and the ten seconds the exchange may take.
+  esphome::test_clock::ManualClock clock;
+  HeaterControllerFixture fx;
+  make_setting_calypso(fx);
+  test::LogCapture log(/*with_text=*/true);
+  const HeaterClock hub_at_write = later(HUB_TIME, 28);  // 09:10:29
+  fx.wall_clock_now = hub_at_write;
+  queue_clock_read(fx, later(hub_at_write, -600));
+  queue_clock_write_ack(fx);
+  queue_clock_read(fx, later(hub_at_write, -39));
+  fx.controller.check_heater_clock("ABC123", ONE_TRY);
+  ASSERT_EQ(clock_writes(fx), 1u);
+  EXPECT_EQ(clock_frames(fx)[1][PRIVATE_REGISTER_HEADER_SIZE + 1], 10) << "this minute, not the next";
+  EXPECT_EQ(log.count('W'), 0u);
+
+  esphome::test_clock::advance_ms(HOUR_MS);
+  fx.wall_clock_now = later(hub_at_write, 3600);
+  queue_clock_read(fx, later(hub_at_write, 3600 - 39));
+  fx.controller.check_heater_clock("ABC123", ONE_TRY);
+  EXPECT_EQ(clock_writes(fx), 1u) << "in step: not written again";
+}
+
+TEST(WaterHeaterClock, AClockSetJustBeforeMidnightGetsTheNextDayAndItsWeekday) {
+  esphome::test_clock::ManualClock clock;
+  HeaterControllerFixture fx;
+  make_setting_calypso(fx);
+  test::LogCapture log(/*with_text=*/true);
+  fx.wall_clock_now = HeaterClock{.year = 2026, .month = 11, .day = 29, .hour = 23, .minute = 59, .second = 45};
+  queue_clock_read(fx, HUB_TIME);
+  queue_clock_write_ack(fx);
+  queue_clock_read(fx, HeaterClock{.year = 2026, .month = 11, .day = 30});
+
+  fx.controller.check_heater_clock("ABC123", ONE_TRY);
+
+  ASSERT_EQ(clock_frames(fx).size(), 3u);
+  EXPECT_EQ(clock_frames(fx)[1],
+            (std::vector<uint8_t>{0x0C, 0x61, 0x00, 0x0F, 0x00, 0x00, 0x00, 0x1E, 0x00, 0x0B, 0xEA, 0x07}))
+      << "Monday the 30th at 00:00:00";
+  EXPECT_EQ(log.count('W'), 0u);
+}
+
+TEST(WaterHeaterClock, AReadBackFurtherOffThanTheRoundingMovedTheClockDidNotHold) {
+  esphome::test_clock::ManualClock clock;
+  HeaterControllerFixture fx;
+  make_setting_calypso(fx);
+  test::LogCapture log(/*with_text=*/true);
+  queue_clock_read(fx, later(HUB_TIME, -600));
+  queue_clock_write_ack(fx);
+  queue_clock_read(fx, later(HUB_TIME, -12));  // the write moved the clock by one second: 11 is the limit
+
+  fx.controller.check_heater_clock("ABC123", ONE_TRY);
+
+  EXPECT_EQ(lines_saying(log, 'W', "setting its clock did not hold"), 1u);
 }
 
 // === The two stops end the writes only ===

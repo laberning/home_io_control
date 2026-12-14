@@ -126,3 +126,41 @@ TEST(DecisionsClockReadable, TheCapabilitiesSelectTheClockKind) {
   EXPECT_FALSE(readable_clock_kind(DeviceFeature::HOT_WATER_CLOCK).has_value()) << "the blind one cannot be read";
   EXPECT_FALSE(readable_clock_kind(DeviceFeatures{}).has_value());
 }
+
+// === The nearest whole minute ===
+
+TEST(HeaterClockNearestMinute, TheFirstHalfOfAMinuteGoesBackAndTheSecondHalfForward) {
+  const auto at = [](uint8_t second) {
+    return HeaterClock{.year = 2026, .month = 12, .day = 14, .hour = 11, .minute = 22, .second = second};
+  };
+  const HeaterClock next{.year = 2026, .month = 12, .day = 14, .hour = 11, .minute = 23, .second = 0};
+  EXPECT_EQ(heater_clock_nearest_minute(at(0)), at(0));
+  EXPECT_EQ(heater_clock_nearest_minute(at(29)), at(0));
+  EXPECT_EQ(heater_clock_nearest_minute(at(30)), next);
+  EXPECT_EQ(heater_clock_nearest_minute(at(59)), next);
+}
+
+TEST(HeaterClockNearestMinute, TheNextMinuteIsRightAcrossAnHourAMonthEndAndAYearEnd) {
+  EXPECT_EQ(heater_clock_nearest_minute({.year = 2026, .month = 12, .day = 14, .hour = 11, .minute = 59, .second = 30}),
+            (HeaterClock{.year = 2026, .month = 12, .day = 14, .hour = 12}));
+  EXPECT_EQ(heater_clock_nearest_minute({.year = 2028, .month = 2, .day = 28, .hour = 23, .minute = 59, .second = 45}),
+            (HeaterClock{.year = 2028, .month = 2, .day = 29}))
+      << "a leap year";
+  EXPECT_EQ(heater_clock_nearest_minute({.year = 2026, .month = 2, .day = 28, .hour = 23, .minute = 59, .second = 45}),
+            (HeaterClock{.year = 2026, .month = 3, .day = 1}));
+  EXPECT_EQ(heater_clock_nearest_minute({.year = 2026, .month = 12, .day = 31, .hour = 23, .minute = 59, .second = 59}),
+            (HeaterClock{.year = 2027, .month = 1, .day = 1}));
+}
+
+TEST(HeaterClockNearestMinute, TheLastHalfMinuteOfTheLastYearLeavesTheRangeAndTheEncoderRefusesIt) {
+  const HeaterClock nearest = heater_clock_nearest_minute(
+      {.year = HEATER_CLOCK_YEAR_MAX, .month = 12, .day = 31, .hour = 23, .minute = 59, .second = 30});
+  EXPECT_FALSE(heater_clock_is_valid(nearest));
+  uint8_t payload[HEATER_CLOCK_PAYLOAD_SIZE];
+  EXPECT_EQ(encode_clock_register_write(0x00, 0x0F, nearest, payload), 0u);
+}
+
+TEST(HeaterClockNearestMinute, AClockThatIsNotValidStaysAsItIs) {
+  const HeaterClock never_set{};
+  EXPECT_EQ(heater_clock_nearest_minute(never_set), never_set);
+}

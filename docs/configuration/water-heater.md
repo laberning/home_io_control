@@ -67,8 +67,8 @@ water_heater:
   writes its clock at the first poll once it has the time and then every hour, and takes the heater's
   acknowledgement as the only confirmation. See
   [The clock of a water heater](#the-clock-of-a-water-heater). Needs `time_id:` on `home_io_control:` (set
-  `timezone:` on the `time:` entry). Experimental: not confirmed on any heat-pump water heater, and on one electric
-  storage water heater only (a Thermor Malicio).
+  `timezone:` on the `time:` entry). The write is confirmed on one Calypso Split V2 and one Thermor Malicio (an
+  electric storage water heater), and experimental on every other water heater.
 - `clock_difference` (Optional, no `io_model`, `calypso_split` or `explorer_v4`): A sensor of how far the heater's
   clock is from the hub's time, in seconds, negative when the heater is behind. The hub reads the heater's clock
   once an hour for it and never writes; the sensor has no value until the hub has the time and the heater has
@@ -245,8 +245,9 @@ The hub looks at the clock once an hour, at the end of the heater's poll, with t
    does not belong to the date still counts as a wrong clock.
 3. With `clock_difference:` the difference is shown from every read, also after a write.
 4. With `sync_clock: true`, a clock within a minute of the hub's time is left alone. Any other clock, one that was never
-   set included, is written with the hub's local time and the real weekday (Monday is 0), then read back, which must be
-   within ten seconds of the hub's time.
+   set included, is set to the nearest whole minute of the hub's local time with the real weekday (Monday is 0), because
+   a Calypso Split V2 starts the minute it is given at second 0. The clock can therefore be up to about half a minute
+   off after it was set. The hub reads it back to check that the write held.
 5. A write that the heater does not acknowledge, or a read-back that is still off or silent, logs one warning and the
    hub writes no more to that heater until the next restart. The same happens when the clock is off again after three
    sets in a row. With `clock_difference:` the clock is still read every hour, so the sensor keeps showing that it is
@@ -255,9 +256,9 @@ The hub looks at the clock once an hour, at the end of the heater's poll, with t
 When summer time starts or ends, the difference jumps by an hour until the next check sets the clock.
 
 > [!NOTE]
-> The write is experimental: nobody has written the clock on a Calypso, a Calypso Split V2 or an Explorer V4 yet. Please
-> report what the log says and whether the heater's display followed. The time slots of the heater are not read or set
-> by the hub.
+> One Calypso Split V2 took the write and kept its time slots
+> ([issue #308](https://github.com/laberning/home_io_control/issues/308)). On a Calypso Connecté and an Explorer V4 the
+> write is experimental and untested: please report what the log says and whether the heater's display followed.
 
 An electric storage water heater (`io_model: electric_water_heater`) cannot be read: its clock register answers
 empty. With `sync_clock: true` the hub writes it without reading it, as described in

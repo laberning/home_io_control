@@ -207,9 +207,11 @@ class HeaterController {
   ///          reply, means the heater has no clock: it is logged once at INFO and the heater is left alone for the
   ///          boot. A missing or unsettled answer changes nothing and is asked again at the next poll. A clock within
   ///          decisions::HEATER_CLOCK_TOLERANCE_S of the hub's time and with the weekday of its own date is left alone
-  ///          (DEBUG log); any other is written with the hub's local time, then read back, which must be within
-  ///          decisions::HEATER_CLOCK_CONFIRM_TOLERANCE_S. A write the heater does not acknowledge, or a read-back
-  ///          that is off or silent, is logged once at WARN and the heater is sent no further clock frame in this boot.
+  ///          (DEBUG log); any other is written with the hub's local time, to the nearest whole minute where
+  ///          ReadableClockKind::set_to_whole_minute says so, then read back, which must be within
+  ///          decisions::HEATER_CLOCK_CONFIRM_TOLERANCE_S plus what that rounding moved it. A write the heater does
+  ///          not acknowledge, or a read-back that is off or silent, is logged once at WARN and the heater is sent no
+  ///          further clock frame in this boot.
   ///          The same holds for a clock that is off again after decisions::HEATER_CLOCK_MAX_SETS_IN_A_ROW checks in
   ///          a row each set it and saw the write hold: it is not written again, with one WARN.
   ///          The write arms no post-write poll, and the step has no return value: it never fails the poll it runs
@@ -220,7 +222,8 @@ class HeaterController {
   ///          as the only confirmation. A write that is not acknowledged logs a WARN and is sent again at the next
   ///          poll; nothing stops the writes for the boot (ADR 0162). It runs as the last step of the water heater's
   ///          poll.
-  /// \todo Experimental: no heater has been shown to take the write from the hub (issue #285 shows a vendor bridge's).
+  /// \todo Experimental except on the heaters that were shown to take the hub's write: a Thermor Allure 3 G (issue
+  ///       #285), a Calypso Split V2 (issue #308) and a Thermor Malicio (ADR 0162).
   /// @param device_id Target device ID.
   /// @param max_tries Transmit-attempt cap of the first read (the poll's); the write and its read-back use the full
   ///        retry budget.
@@ -804,6 +807,8 @@ class HeaterController {
   void write_dhw_clock_(const std::string &device_id, ClockSyncState &state);
 
   /// @brief Write the hub's time to a heater whose clock is off, read it back and log the outcome.
+  /// @details The time is the nearest whole minute where ReadableClockKind::set_to_whole_minute says so; the read-back
+  ///          may then be off by that rounding on top of decisions::HEATER_CLOCK_CONFIRM_TOLERANCE_S.
   /// @param device_id Target device ID.
   /// @param kind The clock register of the heater's kind.
   /// @param state The heater's clock state; receives the next check and one more set in a row, or the stop after a

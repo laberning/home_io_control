@@ -27,7 +27,7 @@ heat pump flag. Two units are reported on SX1262 boards: a 200 L one (commercial
 | `heat_pump_hours:` and `electric_backup_hours:` | ✅ Read: the heat pump's and the element's operating hours; they match the heater's menu on both units |
 | Away | ✅ Read and written from the card; runs until turned off |
 | `clock_difference:`, the heater's clock against the hub's time | ✅ Read: the clock register answers with its weekday as `FF` ([issue #308](https://github.com/laberning/home_io_control/issues/308)) |
-| Clock from the hub (`sync_clock:`) | ⚠️ Experimental and untested: read first, written only when more than a minute off. See [The clock of a water heater](../configuration/water-heater.md#the-clock-of-a-water-heater) |
+| Clock from the hub (`sync_clock:`) | ✅ One reporter: the heater takes the write and keeps its time slots ([issue #308](https://github.com/laberning/home_io_control/issues/308)). Read first, written only when more than a minute off. See [The clock of a water heater](../configuration/water-heater.md#the-clock-of-a-water-heater) |
 | `heating_slots:` | ⚠️ Read ([issue #308](https://github.com/laberning/home_io_control/issues/308)); writing is experimental and untested. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
 | `operating_range:` | ⚠️ The register answers with the code of `time_slots` ([issue #308](https://github.com/laberning/home_io_control/issues/308)), not compared with the display; writing is experimental and untested. Same page |
 | Target temperature | ✅ Read and written in the heater's three steps, 50, 52 and 55 °C (3, 4 and 5 showers on the display, the same on both units), none in automatic mode or away |
@@ -100,7 +100,7 @@ shows no target and logs a line at debug level; another tank size is a new repor
   shows no temperature.
 - **A heater whose clock was reset heats at the wrong hours.** The same unit had fallen back to
   a date in 2017, which moved its heating slots by about six hours. Add `clock_difference:` to see how far the
-  clock is off, and `sync_clock: true` to have the hub set it (experimental, untested); both need `time_id:` on
+  clock is off, and `sync_clock: true` to have the hub set it; both need `time_id:` on
   the hub. Without `sync_clock:`, set the clock on the panel (issue #308).
 - **Without `io_model: calypso_split`** the heat pump sensor stays off while the heat pump runs, and the
   card offers a target on the Calypso Connecté's scale that shows no value; a target set there in a manual mode is sent

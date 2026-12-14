@@ -13,7 +13,8 @@
 /// that the time source hands over; the decisions about when to read or set it are in decisions_clock.h (ADR 0144).
 ///
 /// A water heater holds its clock in register 0x000F of family 0x00, in the same eight bytes. An Atlantic Calypso
-/// answers a read of it with a weekday byte of 0xFF where a radiator gives the weekday (ReadableClockKind, ADR 0164).
+/// answers a read of it with a weekday byte of 0xFF where a radiator gives the weekday, and a Calypso Split V2 starts
+/// the minute of a write at second 0 (ReadableClockKind, ADR 0164).
 ///
 /// Evidence: the eight bytes of the register read on two Atlantic Adelis towel dryers (corpus captures
 /// `atlantic_adelis_probe_register_01_sweep` and `atlantic_adelis_probe_register_01_sweep_drying`) and a Sauter Hekla
@@ -76,16 +77,22 @@ struct ReadableClockKind {
   /// The heater may answer the weekday byte as HEATER_CLOCK_WEEKDAY_UNREPORTED. The clock is then judged by its date
   /// and time alone; any other weekday that does not belong to the date still marks a wrong clock.
   bool weekday_may_be_unreported;
+  /// The clock is set to the nearest whole minute (heater_clock_nearest_minute()). For a heater that takes the minute
+  /// of a write and starts it at second 0: the hub's own second would leave such a clock up to a minute behind.
+  bool set_to_whole_minute;
 };
 
 /// @brief The clock of a register heater (a radiator, a towel dryer): register 0x010F, a weekday in every answer.
 inline constexpr ReadableClockKind RADIATOR_CLOCK{.register_high = HEATING_REGISTER_HIGH_BYTE,
                                                   .register_low = HEATER_CLOCK_REGISTER,
-                                                  .weekday_may_be_unreported = false};
+                                                  .weekday_may_be_unreported = false,
+                                                  .set_to_whole_minute = false};
 
 /// @brief The clock of a heat-pump water heater that answers a read: register 0x000F, weekday 0xFF in the answers seen.
-inline constexpr ReadableClockKind WATER_HEATER_READABLE_CLOCK{
-    .register_high = DHW_REGISTER_HIGH_BYTE, .register_low = DHW_CLOCK_REGISTER, .weekday_may_be_unreported = true};
+inline constexpr ReadableClockKind WATER_HEATER_READABLE_CLOCK{.register_high = DHW_REGISTER_HIGH_BYTE,
+                                                               .register_low = DHW_CLOCK_REGISTER,
+                                                               .weekday_may_be_unreported = true,
+                                                               .set_to_whole_minute = true};
 
 /// @brief The readable clock a kind of device has, from its capabilities.
 /// @param features The device's capabilities.
@@ -163,6 +170,14 @@ size_t encode_heater_clock_write(const HeaterClock &clock, uint8_t out[HEATER_CL
 /// @param b The clock to measure from.
 /// @return a minus b in seconds; nullopt when either clock is not valid.
 [[nodiscard]] std::optional<int64_t> heater_clock_signed_seconds(const HeaterClock &a, const HeaterClock &b);
+
+/// @brief The whole minute a clock is nearest to: second 0 of this minute, or of the next one from second 30 on.
+/// @details Right across an hour, midnight, a month end and a year end.
+/// @param clock The clock.
+/// @return The date and time at second 0, at most 30 seconds from @p clock; a clock that is not valid unchanged. The
+///         last half minute of HEATER_CLOCK_YEAR_MAX gives the first of the next year, which is not valid and is
+///         refused by the encoder.
+[[nodiscard]] HeaterClock heater_clock_nearest_minute(const HeaterClock &clock);
 
 /// @brief Is one clock earlier than another, by their fields alone (no time zone, no epoch).
 /// @param a One clock; must be valid.

@@ -26,7 +26,9 @@ namespace decisions {
 /// A clock this close to the hub's time, with the right weekday, is left alone (seconds).
 constexpr uint32_t HEATER_CLOCK_TOLERANCE_S = 60;
 
-/// A read-back this close to the hub's time counts as a write that held (seconds).
+/// A read-back this close to the hub's time counts as a write that held (seconds). Where the clock is set to a whole
+/// minute (ReadableClockKind::set_to_whole_minute) the rounding, at most 30 seconds, comes on top; the sum stays below
+/// HEATER_CLOCK_TOLERANCE_S, so a clock whose write held is in step and not set again at the next check.
 constexpr uint32_t HEATER_CLOCK_CONFIRM_TOLERANCE_S = 10;
 
 /// How long a clock that was found in step, or was set and confirmed, is left before it is read again (ms). A change
