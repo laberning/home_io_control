@@ -341,6 +341,12 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .access = HeatingAccess::READ_ONLY,
      .codec = ValueCodec::TENTHS_S16_BE,
      .register_high = DHW_REGISTER_HIGH_BYTE},
+    {.name = "dhw_evaporator_temperature",
+     .fn = DeviceRegister::DHW_EVAPORATOR_TEMPERATURE,
+     .register_low = 0x1B,
+     .access = HeatingAccess::READ_ONLY,
+     .codec = ValueCodec::TENTHS_S16_BE,
+     .register_high = DHW_REGISTER_HIGH_BYTE},
     // Typed by the readings that are slices of it (device_readings.h), not as one value.
     {.name = "dhw_operating_hours",
      .fn = DeviceRegister::DHW_OPERATING_HOURS,

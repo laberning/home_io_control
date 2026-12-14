@@ -239,12 +239,19 @@ enum class DeviceFeature : uint8_t {
   /// `heating_source:` text sensor, which both need that flag; a heater that lacks it still reports whether it heats
   /// at all (HOT_WATER_REGISTERS_CALYPSO).
   HOT_WATER_REPORTS_HEAT_PUMP,
-  /// A water heater that keeps the water temperature at the top of its tank, the inlet air temperature and the
-  /// operating hours of its heat pump and electric element in registers 0x18, 0x1A and 0x03 (the Atlantic Calypso
-  /// Split V2, issue #308). Gates the `top_temperature:`, `air_temperature:`, `heat_pump_hours:` and
-  /// `electric_backup_hours:` keys.
-  /// Two Atlantic Calypso Split V2 units read the values of their installer menus (issues #308 and #313).
-  HOT_WATER_SPLIT_REGISTERS,
+  /// A water heater that reports the operating hours of its heat pump and electric element and the temperature of the
+  /// air the heat pump draws in, in registers 0x03 and 0x1A (the Atlantic Calypso Connecté, issue #198; a wall-mounted
+  /// Calypso, issue #313; the Calypso Split V2, issues #308 and #313). Gates the `heat_pump_hours:`,
+  /// `electric_backup_hours:` and `air_temperature:` keys.
+  /// \todo The Explorer V4 is not known to answer them; nobody has read them there.
+  HOT_WATER_HOURS_AND_AIR,
+  /// A water heater that keeps the water temperature at the top of its tank in register 0x18 (the Atlantic Calypso
+  /// Split V2, issue #308; the Connecté answers it empty). Gates the `top_temperature:` key.
+  HOT_WATER_TOP_PROBE,
+  /// A water heater that reports the temperature at its evaporator in register 0x1B, a probe whose value falls
+  /// while the heat pump runs (the Atlantic Calypso Connecté, issue #198; a wall-mounted Calypso, issue #313; the
+  /// Split V2 answers it empty). Gates the `evaporator_temperature:` key.
+  HOT_WATER_EVAPORATOR_PROBE,
   /// A water heater whose target is the main parameter of its status reply, one of a few fixed values that fit no
   /// scale: 50, 52 and 55 degrees, read and written as the value of the step (the Atlantic Calypso Split V2, issue
   /// #308). A target between two steps is rounded to the nearest. A member of the group HOT_WATER_TARGET.
@@ -367,7 +374,8 @@ inline constexpr DeviceFeature HOT_WATER_REGISTER_MAP_MEMBERS[] = {DeviceFeature
 ///        without it (a water heater kind bound to another platform keeps none of them).
 inline constexpr DeviceFeature WATER_HEATER_OWN_FEATURES[] = {
     DeviceFeature::HOT_WATER_OPERATING_MODE_WORD, DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP,
-    DeviceFeature::HOT_WATER_SPLIT_REGISTERS, DeviceFeature::HOT_WATER_CLOCK};
+    DeviceFeature::HOT_WATER_HOURS_AND_AIR,       DeviceFeature::HOT_WATER_TOP_PROBE,
+    DeviceFeature::HOT_WATER_EVAPORATOR_PROBE,    DeviceFeature::HOT_WATER_CLOCK};
 
 /// @brief Every capability group.
 inline constexpr FeatureGroup FEATURE_GROUPS[] = {

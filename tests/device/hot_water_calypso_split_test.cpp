@@ -52,7 +52,7 @@ TEST(CalypsoSplit, ItsModelIsDeclaredByNameUnderTheWaterHeaterKindAndTheCalypsoW
   ASSERT_NE(row, nullptr);
   EXPECT_STREQ(row->name, "calypso_split");
   EXPECT_FALSE(has_feature(device_features(DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::NONE),
-                           DeviceFeature::HOT_WATER_SPLIT_REGISTERS));
+                           DeviceFeature::HOT_WATER_TOP_PROBE));
   EXPECT_TRUE(has_feature(device_features(DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::NONE),
                           DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP));
 }
@@ -61,9 +61,10 @@ TEST(CalypsoSplit, ItHasTheCalypsosMapModeBoostAndAwayAndNoHeatPumpFlagAndItsOwn
   const IoDevice dev = calypso_split();
   for (const DeviceFeature kept : {DeviceFeature::WATER_HEATER, DeviceFeature::HOT_WATER_REGISTERS_CALYPSO,
                                    DeviceFeature::HOT_WATER_OPERATING_MODE_WORD, DeviceFeature::HOT_WATER_BOOST_FP16,
-                                   DeviceFeature::HOT_WATER_AWAY_FP16, DeviceFeature::HOT_WATER_SPLIT_REGISTERS,
-                                   DeviceFeature::HOT_WATER_TARGET_STATUS_STEPS})
+                                   DeviceFeature::HOT_WATER_AWAY_FP16, DeviceFeature::HOT_WATER_HOURS_AND_AIR,
+                                   DeviceFeature::HOT_WATER_TOP_PROBE, DeviceFeature::HOT_WATER_TARGET_STATUS_STEPS})
     EXPECT_TRUE(has_feature(dev.features, kept)) << static_cast<int>(kept);
+  EXPECT_FALSE(has_feature(dev.features, DeviceFeature::HOT_WATER_EVAPORATOR_PROBE)) << "it answers 0x1B empty";
   EXPECT_FALSE(has_feature(dev.features, DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP));
   const DeviceReadingRow *target = device_reading_row(dev, DeviceReading::HOT_WATER_TARGET);
   ASSERT_NE(target, nullptr);
@@ -87,7 +88,7 @@ TEST(CalypsoSplit, OnlyTheCalypsoAndTheExplorerCarryTheHeatPumpFlag) {
     EXPECT_TRUE(device_can_have_reading(dev, *find_device_reading(DeviceReading::HOT_WATER_HEAT_PUMP)))
         << static_cast<int>(model);
     EXPECT_FALSE(device_can_have_reading(dev, *find_device_reading(DeviceReading::HOT_WATER_TOP_TEMPERATURE)))
-        << "the Split's readings are its own";
+        << "the top of the tank is the Split's own";
   }
 }
 
@@ -95,20 +96,28 @@ TEST(CalypsoSplit, TheSplitCapabilitiesAreDroppedWhenTheKindIsBoundToAnotherPlat
   IoDevice dev;
   dev.entity_class = DeviceCapabilityClass::SWITCH;
   test::set_kind(dev, DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::CALYPSO_SPLIT);
-  EXPECT_FALSE(has_feature(dev.features, DeviceFeature::HOT_WATER_SPLIT_REGISTERS));
+  EXPECT_FALSE(has_feature(dev.features, DeviceFeature::HOT_WATER_HOURS_AND_AIR));
+  EXPECT_FALSE(has_feature(dev.features, DeviceFeature::HOT_WATER_TOP_PROBE));
   EXPECT_FALSE(has_feature(dev.features, DeviceFeature::HOT_WATER_TARGET_STATUS_STEPS));
   EXPECT_TRUE(test::polled_registers(dev, ReadingPoll::EVERY_POLL).empty());
 }
 
-TEST(CalypsoSplit, ItsPollReadsTheCalypsosRegistersThenItsThreeOwn) {
-  const IoDevice dev = calypso_split();
+TEST(CalypsoSplit, ItsPollReadsTheCalypsosRegistersAndItsThreeOwnOnlyForTheEntitiesThatAskForThem) {
+  IoDevice dev = calypso_split();
   EXPECT_EQ(test::polled_registers(dev, ReadingPoll::EVERY_POLL),
             (std::vector<DeviceRegister>{DeviceRegister::DHW_WATER_TEMPERATURE, DeviceRegister::DHW_MODE,
                                          DeviceRegister::DHW_HEATING, DeviceRegister::DHW_BOOST_DURATION,
-                                         DeviceRegister::DHW_AWAY_DURATION, DeviceRegister::DHW_ENERGY,
-                                         DeviceRegister::DHW_TOP_TEMPERATURE, DeviceRegister::DHW_AIR_TEMPERATURE,
+                                         DeviceRegister::DHW_AWAY_DURATION, DeviceRegister::DHW_ENERGY}));
+  EXPECT_TRUE(test::polled_registers(dev, ReadingPoll::WHEN_ASKED).empty()) << "nothing declared, nothing read";
+  for (const DeviceReading reading :
+       {DeviceReading::HOT_WATER_TOP_TEMPERATURE, DeviceReading::HOT_WATER_AIR_TEMPERATURE,
+        DeviceReading::HOT_WATER_HEAT_PUMP_HOURS, DeviceReading::HOT_WATER_ELECTRIC_BACKUP_HOURS,
+        DeviceReading::HOT_WATER_EVAPORATOR_TEMPERATURE})
+    ask_reading(dev, reading);
+  EXPECT_EQ(test::polled_registers(dev, ReadingPoll::WHEN_ASKED),
+            (std::vector<DeviceRegister>{DeviceRegister::DHW_TOP_TEMPERATURE, DeviceRegister::DHW_AIR_TEMPERATURE,
                                          DeviceRegister::DHW_OPERATING_HOURS}))
-      << "the hours are two readings of one register: one read";
+      << "the hours are two readings of one register: one read; the evaporator is no reading of this model";
 }
 
 // === The three extra registers ===

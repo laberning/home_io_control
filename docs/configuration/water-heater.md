@@ -70,10 +70,18 @@ water_heater:
   restart of the hub. The hub reads the two dates at each poll only while the heater is in absence or
   has one programmed. Experimental, one unit (a Thermor Malicio). Take every
   [text sensor](https://esphome.io/components/text_sensor/) option.
-- `top_temperature` and `air_temperature` (Optional, `io_model: calypso_split` only): Sensors of the probe at
-  the top of the tank and of the air the heat pump draws in, in °C.
-- `heat_pump_hours` and `electric_backup_hours` (Optional, `io_model: calypso_split` only): Sensors of the
-  operating hours of the heat pump and of the electric element, in h, `state_class: total_increasing`.
+- `heat_pump_hours` and `electric_backup_hours` (Optional, no `io_model` or `io_model: calypso_split`): Sensors of
+  the operating hours of the heat pump and of the electric element, in h, `state_class: total_increasing`.
+- `air_temperature` (Optional, no `io_model` or `io_model: calypso_split`): Sensor of the air the heat pump draws in,
+  in °C.
+- `evaporator_temperature` (Optional, no `io_model`): Sensor of the probe at the evaporator, in °C. It falls while
+  the heat pump runs. The Calypso Split V2 answers this register empty, so it has no such sensor.
+- `top_temperature` (Optional, `io_model: calypso_split` only): Sensor of the probe at the top of the tank, in °C.
+
+  The hub reads the registers behind these five sensors only for the ones you declare, so a sensor you leave out
+  costs no radio traffic. A heater that answers one of them empty keeps that sensor without a state, and the hub
+  does not ask again until the next restart. The Explorer V4 offers none of them, because nobody has read these
+  registers there, and neither do the electric storage heaters, which have no heat pump.
 - `boost` (Optional): A switch, on while a boost runs. Turning it on starts a boost and turning it off
   ends it; a boost started here asks for a duration of 1, the value the heater showed during a boost
   started on its display. Confirmed on an Atlantic Calypso Connecté, an Atlantic

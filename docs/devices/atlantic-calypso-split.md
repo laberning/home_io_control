@@ -28,6 +28,10 @@ heat pump flag. Two units are reported on SX1262 boards: a 200 L one (commercial
 | Target temperature | ✅ Read and written in the heater's three steps, 50, 52 and 55 °C (3, 4 and 5 showers on the display, the same on both units), none in automatic mode or away |
 | Heat pump running (`heat_pump_running:`, `heating_source:`) | ❌ Not offered: the heater does not set the heat pump flag while the heat pump runs; use `heating:` |
 
+The hub reads the registers behind `top_temperature:`, `air_temperature:`, `heat_pump_hours:` and
+`electric_backup_hours:` only for the sensors you declare. The heater answers the evaporator register of the
+Connecté empty, so `evaporator_temperature:` is refused on this model.
+
 ## Configuration
 
 ```yaml

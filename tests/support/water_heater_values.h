@@ -46,6 +46,8 @@ constexpr uint8_t dhw_register_byte(DeviceRegister fn) {
       return 0x18;
     case DeviceRegister::DHW_AIR_TEMPERATURE:
       return 0x1A;
+    case DeviceRegister::DHW_EVAPORATOR_TEMPERATURE:
+      return 0x1B;
     default:
       return 0xFF;
   }

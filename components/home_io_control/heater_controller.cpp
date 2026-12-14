@@ -1875,6 +1875,12 @@ bool HeaterController::poll_dhw_(const std::string &device_id) {
       ok = this->read_dhw_reading(device_id, fn, max_tries);
     }
 
+    // The registers an entity of the YAML asks for (the hours, the air and the evaporator temperature, the tank's top)
+    // are read only where it is declared; a heater under a kind that has the capability may still lack one, so a miss
+    // is not a poll failure and an empty answer ends the asking until the next boot.
+    if (ok)
+      this->poll_asked_registers_(device_id, max_tries);
+
     // The brand and the shower range never change: read until they have been read once. A miss is not a poll failure.
     if (ok) {
       for (const DeviceRegister fn : reads_of(ReadingPoll::ONCE_AFTER_BOOT))

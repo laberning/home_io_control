@@ -231,18 +231,24 @@ enum class DeviceRegister : uint8_t {
                            ///< bytes: 49.3 against the installer menu's 49.3 (issue #308). Four more bytes follow
                            ///< that the installer menu shows as the lowest and highest value seen; they are not
                            ///< read.
-  DHW_AIR_TEMPERATURE,     ///< Family 0x00, register 0x1A, read-only: the inlet air temperature of an Atlantic Calypso
-                           ///< Split V2's heat pump, encoded as DHW_TOP_TEMPERATURE: 11.0 against the installer
-                           ///< menu's 11.0, with a lowest value of -4.0 as `FF D8` (issue #308).
-  DHW_OPERATING_HOURS,     ///< Family 0x00, register 0x03, read-only: the operating hours of an Atlantic Calypso Split
-                           ///< V2's heat pump (bytes 0 and 1) and electric element (bytes 2 and 3), each a 16-bit
-                           ///< big-endian count of whole hours: `0F 5B 02 35` is 3931 and 565, the installer
-                           ///< menu's values (issue #308). No typed value of its own: each count is a reading that is
-                           ///< a slice of it.
-  DHW_SHOWER_RANGE,        ///< Family 0x00, register 0x42, read-only: the range of an electric storage water heater's
-                           ///< manual shower count (DHW_MANUAL_SHOWERS), the lowest count then the highest, each a
-                           ///< 16-bit big-endian number: `00 02 00 04` on a Sauter Guelma, `00 01 00 03` on a Thermor
-                           ///< Malicio. No typed value of its own: each count is a reading that is a slice of it.
+  DHW_AIR_TEMPERATURE,  ///< Family 0x00, register 0x1A, read-only: the inlet air temperature of an Atlantic Calypso's
+                        ///< heat pump, encoded as DHW_TOP_TEMPERATURE: 11.0 against the installer menu's 11.0
+                        ///< on a Split V2, with a lowest value of -4.0 as `FF D8` (issue #308).
+  /// Family 0x00, register 0x1B, read-only: the temperature of the probe at the evaporator of an Atlantic Calypso's
+  /// heat pump, encoded as DHW_TOP_TEMPERATURE. It falls from about 10.5 to 7 degrees while the heat pump runs, `00 6B`
+  /// then `00 4E` (issue #198); `00 AC` is 17.2 on a wall-mounted unit whose display agrees (issue #313). A Split V2
+  /// answers it empty.
+  DHW_EVAPORATOR_TEMPERATURE,
+  /// Family 0x00, register 0x03, read-only: the operating hours of an Atlantic Calypso's heat pump (bytes 0 and 1) and
+  /// electric element (bytes 2 and 3), each a 16-bit big-endian count of whole hours: `0F 5B 02 35` is 3931 and 565,
+  /// the installer menu's values on a Split V2 (issue #308). No typed value of its own: each count is a reading that is
+  /// a slice of it.
+  DHW_OPERATING_HOURS,
+  /// Family 0x00, register 0x42, read-only: the range of an electric storage water heater's manual shower count
+  /// (DHW_MANUAL_SHOWERS), the lowest count then the highest, each a 16-bit big-endian number: `00 02 00 04` on a
+  /// Sauter Guelma, `00 01 00 03` on a Thermor Malicio. No typed value of its own: each count is a reading that is a
+  /// slice of it.
+  DHW_SHOWER_RANGE,
   /// Register 0x0140, read-only: what a towel dryer's room sensors measure. Seven bytes (HEATING_ROOM_SENSORS_SIZE): a
   /// presence byte that the hub does not read (ROOM_OCCUPANCY is the one source of presence), then the light level as
   /// an unsigned 16-bit word, the relative humidity in tenths of a percent as an unsigned 16-bit word and the

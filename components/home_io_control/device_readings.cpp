@@ -50,7 +50,7 @@ constexpr RegisterPart ROOM_HUMIDITY_PART{
 constexpr RegisterPart ROOM_TEMPERATURE_PART{
     .first = HEATING_ROOM_SENSORS_TEMPERATURE_INDEX, .length = 2, .codec = ValueCodec::TENTHS_S16_LE};
 
-/// The two operating-hours counts of an Atlantic Calypso Split V2, slices of DeviceRegister::DHW_OPERATING_HOURS:
+/// The two operating-hours counts of an Atlantic Calypso, slices of DeviceRegister::DHW_OPERATING_HOURS:
 /// whole hours as 16-bit big-endian words, the heat pump's first and the element's second.
 constexpr RegisterPart HEAT_PUMP_HOURS_PART{.first = 0, .length = 2, .codec = ValueCodec::U16_BE};
 constexpr RegisterPart ELECTRIC_BACKUP_HOURS_PART{.first = 2, .length = 2, .codec = ValueCodec::U16_BE};
@@ -116,9 +116,9 @@ constexpr DeviceReading MODE_WRITE_CHANGES[] = {DeviceReading::HOT_WATER_TARGET}
 /// dryer's minutes left of a run are read only while that run is on (HeatingReadCondition), so an idle dryer costs no
 /// read for them; the minutes left of whichever run is active are derived from the two registers, which are rows of
 /// their own. The room temperature leads the registers every poll reads: it is the value a user looks at, so a poll
-/// that dies half-way still delivered it. The water heater's rows (capability WATER_HEATER) follow the heater's, in
-/// the order its poll reads them; the three readings that are slices of its heating register name the register once in
-/// the poll.
+/// that dies half-way still delivered it. The water heater's rows (capability WATER_HEATER) follow the heater's of
+/// the same policy, in the order its poll reads them; the three readings that are slices of its heating register name
+/// the register once in the poll.
 constexpr DeviceReadingRow DEVICE_READINGS[] = {
     {.name = "occupancy",
      .source = RegisterSource{.fn = DeviceRegister::PRESENCE},
@@ -186,6 +186,36 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::ROOM_OCCUPANCY,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::ROOM_OCCUPANCY},
+    // The extra readings of an Atlantic Calypso heat pump (a water heater's rows, in the order of their registers
+    // among the others asked for): read only where an entity of the YAML declares them, as a heater of a kind that
+    // has the capability may still lack the register, and nobody pays airtime for a sensor that is not declared. The
+    // tank's top (a Split V2, issue #308), the inlet air and the evaporator as temperatures, the heat pump's and the
+    // element's operating hours as the two 16-bit counts of one register.
+    {.name = "hot_water_top_temperature",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_TOP_TEMPERATURE},
+     .reading = DeviceReading::HOT_WATER_TOP_TEMPERATURE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HOT_WATER_TOP_PROBE},
+    {.name = "hot_water_air_temperature",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_AIR_TEMPERATURE},
+     .reading = DeviceReading::HOT_WATER_AIR_TEMPERATURE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HOT_WATER_HOURS_AND_AIR},
+    {.name = "hot_water_evaporator_temperature",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_EVAPORATOR_TEMPERATURE},
+     .reading = DeviceReading::HOT_WATER_EVAPORATOR_TEMPERATURE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HOT_WATER_EVAPORATOR_PROBE},
+    {.name = "hot_water_heat_pump_hours",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_OPERATING_HOURS, .part = HEAT_PUMP_HOURS_PART},
+     .reading = DeviceReading::HOT_WATER_HEAT_PUMP_HOURS,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HOT_WATER_HOURS_AND_AIR},
+    {.name = "hot_water_electric_backup_hours",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_OPERATING_HOURS, .part = ELECTRIC_BACKUP_HOURS_PART},
+     .reading = DeviceReading::HOT_WATER_ELECTRIC_BACKUP_HOURS,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HOT_WATER_HOURS_AND_AIR},
     // A towel dryer's room sensors (issues #263 and #285): three slices of one register, so one read feeds them
     // all. A dryer without the sensors answers a pattern that the register refuses as a whole.
     {.name = "room_humidity",
@@ -394,28 +424,6 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::HOT_WATER_ENERGY,
      .poll = ReadingPoll::EVERY_POLL,
      .feature = DeviceFeature::HOT_WATER_REGISTERS_CALYPSO},
-    // An Atlantic Calypso Split V2's extra readings (issue #308): the tank's top and the inlet air as temperatures, the
-    // heat pump's and the element's operating hours as the two 16-bit counts of one register.
-    {.name = "hot_water_top_temperature",
-     .source = RegisterSource{.fn = DeviceRegister::DHW_TOP_TEMPERATURE},
-     .reading = DeviceReading::HOT_WATER_TOP_TEMPERATURE,
-     .poll = ReadingPoll::EVERY_POLL,
-     .feature = DeviceFeature::HOT_WATER_SPLIT_REGISTERS},
-    {.name = "hot_water_air_temperature",
-     .source = RegisterSource{.fn = DeviceRegister::DHW_AIR_TEMPERATURE},
-     .reading = DeviceReading::HOT_WATER_AIR_TEMPERATURE,
-     .poll = ReadingPoll::EVERY_POLL,
-     .feature = DeviceFeature::HOT_WATER_SPLIT_REGISTERS},
-    {.name = "hot_water_heat_pump_hours",
-     .source = RegisterSource{.fn = DeviceRegister::DHW_OPERATING_HOURS, .part = HEAT_PUMP_HOURS_PART},
-     .reading = DeviceReading::HOT_WATER_HEAT_PUMP_HOURS,
-     .poll = ReadingPoll::EVERY_POLL,
-     .feature = DeviceFeature::HOT_WATER_SPLIT_REGISTERS},
-    {.name = "hot_water_electric_backup_hours",
-     .source = RegisterSource{.fn = DeviceRegister::DHW_OPERATING_HOURS, .part = ELECTRIC_BACKUP_HOURS_PART},
-     .reading = DeviceReading::HOT_WATER_ELECTRIC_BACKUP_HOURS,
-     .poll = ReadingPoll::EVERY_POLL,
-     .feature = DeviceFeature::HOT_WATER_SPLIT_REGISTERS},
     {.name = "hot_water_brand",
      .source = RegisterSource{.fn = DeviceRegister::DHW_BRAND},
      .reading = DeviceReading::HOT_WATER_BRAND,

@@ -579,10 +579,9 @@ WATER_HEATER_PLATFORM = "water_heater"
 SENSOR_PLATFORM = "sensor"
 COVER_PLATFORM = "cover"
 
-# The platforms whose entities ask the hub to read a reading (`add_device_reading()`): a heater polls the registers its
-# YAML declares. A water heater is polled by its kind's capability and a `sensor:` entry reads its data objects on a
-# schedule, so neither asks.
-PLATFORMS_THAT_ASK_FOR_REGISTER_READS = (CLIMATE_PLATFORM,)
+# The platforms whose entities ask the hub to read a reading (`add_device_reading()`): a heater and a water heater poll
+# the optional registers their YAML declares. A `sensor:` entry reads its data objects on a schedule, so it does not ask.
+PLATFORMS_THAT_ASK_FOR_REGISTER_READS = (CLIMATE_PLATFORM, WATER_HEATER_PLATFORM)
 
 # The mirror's source kinds whose value arrives in a status reply: a platform asks the hub for nothing for these.
 STATUS_READING_SOURCES = ("status", "status_parameter", "status_battery")
@@ -862,7 +861,7 @@ async def reading_keys_to_code(var, parent, config, platform):
     platforms that ask: PLATFORMS_THAT_ASK_FOR_REGISTER_READS), or to read its data object on a schedule
     (`add_scheduled_reading()`, with the reading's default interval, which the entry's `update_interval:` replaces on
     the entity), and the entity that shows the reading is created, named after it. A status reading (the heating level)
-    is read by the status read, and a water heater's readings by its poll, so the hub is asked nothing.
+    is read by the status read, so the hub is asked nothing.
     """
     scheduled = set()  # a reading shown by a key and written by a setting entity is scheduled once
 

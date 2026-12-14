@@ -910,7 +910,8 @@ class HeaterController {
   /// @return true when every poll register answered.
   bool read_poll_registers_(const std::string &device_id, const HeatingProfile &profile, uint8_t max_tries);
 
-  /// @brief Read the registers of the readings a heater's YAML asked for, in the order of the reading table.
+  /// @brief Read the registers of the readings that the YAML of a heater or a water heater asked for, in the order of
+  /// the reading table.
   /// @details An answer without a value (a heater without the register, or a byte the register does not use)
   ///          marks that reading absent, so its entity has no state, stops the read of that register until the next
   ///          boot (or until another read answers it with a value, mark_register_reading_absent()) and logs once
@@ -990,10 +991,11 @@ class HeaterController {
   /// @return true when the status read was answered.
   bool poll_status_read_(const std::string &device_id);
 
-  /// @brief Poll a water heater: the status read, then its registers (stopping at the first failure), then
-  /// its brand until it has been read once (logged at INFO).
+  /// @brief Poll a water heater: the status read, then its registers (stopping at the first failure), then the
+  /// registers the YAML's optional entities ask for (poll_asked_registers_(), a miss is no failure), then its brand
+  /// until it has been read once (logged at INFO).
   /// @param device_id Target device ID.
-  /// @return true when the status read and every register were answered.
+  /// @return true when the status read and every register read on every poll were answered.
   bool poll_dhw_(const std::string &device_id);
 
   const uint8_t *node_id_;     ///< Controller node ID, owned by the hub.

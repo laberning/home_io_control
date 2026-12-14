@@ -173,8 +173,7 @@ void IOHomeClimate::setup() {
   if (this->has_range_)
     this->heating_port_->set_device_temperature_range(this->device_id_, this->range_min_c_, this->range_max_c_);
 
-  for (const DeviceReading reading : this->device_readings_)
-    this->heating_port_->enable_device_reading(this->device_id_, reading);
+  this->enable_asked_readings_();
 
   if (this->sync_clock_)
     this->heating_port_->enable_clock_sync(this->device_id_);

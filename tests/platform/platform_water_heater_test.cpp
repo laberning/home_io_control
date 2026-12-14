@@ -202,6 +202,22 @@ TEST(PlatformWaterHeater, SetupRegistersTheDeviceAsAWaterHeater) {
   EXPECT_TRUE(has_feature(dev->features, device_feature::WATER_HEATER));
 }
 
+TEST(PlatformWaterHeater, DeclaredReadingEntitiesAskTheHubToReadTheirReadings) {
+  MockHubWaterHeater asked;
+  IOHomeWaterHeater with_entities;
+  with_entities.add_device_reading(DeviceReading::HOT_WATER_EVAPORATOR_TEMPERATURE);
+  with_entities.add_device_reading(DeviceReading::HOT_WATER_HEAT_PUMP_HOURS);
+  bind_water_heater(with_entities, asked);
+  EXPECT_EQ(asked.device_readings, (std::vector<std::pair<std::string, DeviceReading>>{
+                                       {"ABC123", DeviceReading::HOT_WATER_EVAPORATOR_TEMPERATURE},
+                                       {"ABC123", DeviceReading::HOT_WATER_HEAT_PUMP_HOURS}}));
+
+  MockHubWaterHeater not_asked;
+  IOHomeWaterHeater without_entities;
+  bind_water_heater(without_entities, not_asked);
+  EXPECT_TRUE(not_asked.device_readings.empty()) << "no entity, no extra read";
+}
+
 TEST(PlatformWaterHeater, SetupFailsAKindThatIsNoWaterHeater) {
   MockHubWaterHeater hub;
   IOHomeWaterHeater entity;

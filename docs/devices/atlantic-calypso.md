@@ -20,6 +20,9 @@ One 200 L unit is reported on an SX1276 board ([issue #198](https://github.com/l
 | Boost and away state | ✅ Read from the heater's operating-mode word; a boost started on the display shows in Home Assistant |
 | Starting and ending a boost from Home Assistant | ✅ Sets the operating mode with a duration of 1; boost on and off work on the heater |
 | Energy since installation | ✅ Read; matches the display's "since start" total |
+| `heat_pump_hours:` and `electric_backup_hours:` | ✅ Read: the heat pump's and the element's operating hours, two counts of one register ([issue #198](https://github.com/laberning/home_io_control/issues/198)) |
+| `air_temperature:` | ✅ Read: the air the heat pump draws in ([issue #198](https://github.com/laberning/home_io_control/issues/198)) |
+| `evaporator_temperature:` | ✅ Read: the probe at the evaporator, which falls while the heat pump runs ([issue #198](https://github.com/laberning/home_io_control/issues/198)) |
 | Setting the target from Home Assistant | ✅ Works for the heater's own temperature steps; see [Choosing a target](#choosing-a-calypso-target) |
 | Changing the mode from Home Assistant | ✅ The display follows all three modes |
 | Holiday absence | ✅ Read: the heater reports no target and the heat pump stops; the card shows no target |
@@ -45,6 +48,14 @@ water_heater:
       name: "Hot water electric backup"
     heating_source:                   # a text sensor
       name: "Hot water heating source"
+    heat_pump_hours:
+      name: "Hot water heat pump hours"
+    electric_backup_hours:
+      name: "Hot water electric backup hours"
+    air_temperature:
+      name: "Hot water air temperature"
+    evaporator_temperature:
+      name: "Hot water evaporator temperature"
     boost:                            # a switch
       name: "Hot water boost"
 ```
@@ -92,12 +103,19 @@ a running boost. Details: [Boost and away](../configuration/water-heater.md#boos
   heater. It fits the Home Assistant energy dashboard.
 - **Heat pump running** is on while the compressor runs, **electric backup running** while the electric
   element heats (seen during boost only).
+- **Heat pump hours** and **electric backup hours** count the hours each has run, in whole hours.
+- **Air temperature** is the air the heat pump draws in; **evaporator temperature** is the probe at the evaporator.
+  It read 10.7 °C with the heat pump idle and 7.8 °C while it ran
+  ([issue #198](https://github.com/laberning/home_io_control/issues/198)), so a falling value tells you the
+  heat pump works. This heater answers the register of the top of the tank empty; `top_temperature:` is the
+  [Split V2's](atlantic-calypso-split.md).
 - **Boost** and **away** are on while the heater's operating-mode word says so. Its boost and away
   duration registers are read and logged, but they do not decide the state.
 
 The hub polls the heater every five minutes by default: one status read and six register reads,
-each answered in about 10 ms. At the first poll it also reads the heater's brand letter and logs it
-once:
+each answered in about 10 ms. The air temperature and the evaporator temperature add one read each where you declare
+them, and the two operating hours sensors one read together. At the first poll the hub also reads the heater's brand
+letter and logs it once:
 
 ```text
 Device F9CF0F reports hot water brand 'A' (0x41)
@@ -111,9 +129,12 @@ subtype. Declare it like the Calypso Connecté, **without `io_model`**: the wate
 modes, boost and away work that way. With the heater set to 50 °C its status carries `8EDB`, which is
 50.0 °C on this page's target scale.
 
-`io_model: calypso_split` is for the [split model](atlantic-calypso-split.md). On the wall-mounted one
-it shows the air temperature and the operating hours correctly, but the target stays empty and the top
-temperature has no probe behind it. The default declaration offers no hours and no air temperature.
+`io_model: calypso_split` is for the [split model](atlantic-calypso-split.md) and not for this heater: its
+target stays empty and the top temperature has no probe behind it. The default declaration offers the operating
+hours, the air temperature and the evaporator temperature, and the reporter's display agreed with the values the
+heater sent: the hours, the air temperature and 17.2 °C at the evaporator, with -6.7 °C as its lowest and
+42.9 °C as its highest value ([issue #313](https://github.com/laberning/home_io_control/issues/313)). The report calls
+this probe the condenser; the hub names it after the Connecté, where its value falls while the heat pump runs.
 
 Setting the target from Home Assistant and the `heat_pump_running:` sensor are untested on this heater.
 The report names 50, 52 and 55 °C for 3, 4 and 5 showers on the display, without saying whether the
@@ -137,7 +158,7 @@ Home Assistant, are confirmed on an Atlantic Calypso Connecté
 
 Corpus captures from issue #198, on an SX1276 board:
 
-- [Register reads in the display's states](https://github.com/laberning/home_io_control/blob/main/tests/corpus/captures/exchange/atlantic_calypso_exchange_register_read.yaml)
+- [Register reads in the display's states](https://github.com/laberning/home_io_control/blob/main/tests/corpus/captures/exchange/atlantic_calypso_exchange_register_read.yaml), including the operating hours, the air and the evaporator temperature
 - [The status reads that carry the target](https://github.com/laberning/home_io_control/blob/main/tests/corpus/captures/probe/atlantic_calypso_probe_status_mp_fp.yaml)
 - [The status reads that carry the operating-mode capabilities and word](https://github.com/laberning/home_io_control/blob/main/tests/corpus/captures/probe/atlantic_calypso_probe_status_fp_high.yaml)
 

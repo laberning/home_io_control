@@ -90,6 +90,8 @@ void IOHomeWaterHeater::setup() {
   this->writes_.follow(this->heating_port_,
                        [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
 
+  this->enable_asked_readings_();
+
   if (this->sync_clock_ && this->heating_port_ != nullptr)
     this->heating_port_->enable_clock_sync(this->device_id_);
 }

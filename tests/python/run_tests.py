@@ -1697,11 +1697,13 @@ def an_electric_storage_water_heater_takes_its_own_keys_and_the_energy_but_not_t
 
 
 @case()
-def an_atlantic_calypso_split_takes_its_own_keys_and_heating_but_not_the_heat_pump_flag():
-    """`top_temperature:`, `air_temperature:`, `heat_pump_hours:` and `electric_backup_hours:` pass on
-    `io_model: calypso_split` and are refused without it, with the model to declare; `heating:` passes on every heater
-    with the Calypso's register map and not on the electric storage heater; `heat_pump_running:` and `heating_source:`
-    are refused on the model and still pass on the Calypso and the Explorer V4."""
+def the_calypso_models_take_their_own_probe_and_hours_keys_and_the_heat_pump_flag_follows_the_model():
+    """`heat_pump_hours:`, `electric_backup_hours:` and `air_temperature:` pass on the normal Calypso entry and on
+    `io_model: calypso_split`; `evaporator_temperature:` passes on the normal entry only and `top_temperature:` on the
+    split only, each refused elsewhere with the kind to declare; the Explorer V4 and the electric storage heater take
+    none of the five; `heating:` passes on every heater with the Calypso's register map and not on the electric
+    storage heater; `heat_pump_running:` and `heating_source:` are refused on the split and still pass on the
+    Calypso and the Explorer V4."""
     import esphome.config_validation as cv
     from esphome.components.home_io_control import hub_validators as v
     from esphome.components.home_io_control import platform_common as pc
@@ -1711,21 +1713,39 @@ def an_atlantic_calypso_split_takes_its_own_keys_and_heating_but_not_the_heat_pu
     split = {**calypso, "io_model": "calypso_split"}
     explorer = {**calypso, "io_model": "explorer_v4"}
     electric = {**calypso, "io_model": "electric_water_heater"}
-    split_keys = ("top_temperature", "air_temperature", "heat_pump_hours", "electric_backup_hours")
-    for key in split_keys + ("heating", "electric_backup_running", "energy"):
-        cfg = {**split, key: {}}
-        assert pc.validate_reading_keys(cfg, platform=pc.WATER_HEATER_PLATFORM) is cfg, key
-    for key in split_keys:
-        for kind in (calypso, explorer, electric):
+    accepted = {
+        "air_temperature": (calypso, split),
+        "heat_pump_hours": (calypso, split),
+        "electric_backup_hours": (calypso, split),
+        "evaporator_temperature": (calypso,),
+        "top_temperature": (split,),
+    }
+    refused = {
+        # the kinds to refuse, and the declaration the message names
+        "air_temperature": ((explorer, electric), "io_model: calypso_split"),
+        "heat_pump_hours": ((explorer, electric), "io_model: calypso_split"),
+        "electric_backup_hours": ((explorer, electric), "io_model: calypso_split"),
+        "evaporator_temperature": ((split, explorer, electric), "no io_model"),
+        "top_temperature": ((calypso, explorer, electric), "io_model: calypso_split"),
+    }
+    assert set(accepted) == set(refused)
+    for key, kinds in accepted.items():
+        for kind in kinds:
+            cfg = {**kind, key: {}}
+            assert pc.validate_reading_keys(cfg, platform=pc.WATER_HEATER_PLATFORM) is cfg, (key, kind)
+    for key, (kinds, declare) in refused.items():
+        for kind in kinds:
             try:
                 pc.validate_reading_keys({**kind, key: {}}, platform=pc.WATER_HEATER_PLATFORM)
             except cv.Invalid as err:
-                assert "io_model: calypso_split" in str(err), str(err)
+                assert declare in str(err) and str(err).startswith(key), (key, kind, str(err))
             else:
                 raise AssertionError(f"accepted {key} on {kind}")
     for kind in (calypso, explorer, split):
         cfg = {**kind, "heating": {}}
         assert pc.validate_reading_keys(cfg, platform=pc.WATER_HEATER_PLATFORM) is cfg, kind
+    cfg = {**split, "electric_backup_running": {}, "energy": {}}
+    assert pc.validate_reading_keys(cfg, platform=pc.WATER_HEATER_PLATFORM) is cfg
     try:
         pc.validate_reading_keys({**electric, "heating": {}}, platform=pc.WATER_HEATER_PLATFORM)
     except cv.Invalid:
@@ -1737,6 +1757,48 @@ def an_atlantic_calypso_split_takes_its_own_keys_and_heating_but_not_the_heat_pu
         assert pc.validate_reading_keys(cfg, platform=pc.WATER_HEATER_PLATFORM) is cfg
         assert wh._validate_heating_source_kind(cfg) is cfg
     assert wh._validate_heating_source_kind(split) is split, "no heating_source key, nothing to refuse"
+
+
+@case()
+def a_water_heaters_optional_keys_ask_the_hub_to_read_their_registers():
+    """The water heater platform asks the hub for the registers of `evaporator_temperature:` and `heat_pump_hours:`, as
+    the climate platform does for its opt-in keys: the optional readings are read only where declared."""
+    import asyncio
+
+    import esphome.codegen as cg
+    from esphome.components.home_io_control import hub_validators as v
+    from esphome.components.home_io_control import platform_common as pc
+
+    calypso = {"io_device_type": v.DEVICE_TYPE_OPTIONS["domestic_hot_water"], "io_subtype": 0}
+
+    class Recorder:
+        def __init__(self):
+            self.readings = []
+
+        def add_device_reading(self, reading):
+            self.readings.append(str(reading).split("::")[-1])
+
+    class Entity:
+        def set_reading(self, reading):
+            pass
+
+    async def emit(key):
+        recorder = Recorder()
+        original_add, original_create = cg.add, pc.create_user_companion
+
+        async def create_entity(*args, **kwargs):
+            return Entity()
+
+        cg.add = lambda expression: None
+        pc.create_user_companion = create_entity
+        try:
+            await pc.reading_keys_to_code(recorder, None, {**calypso, key: {}}, pc.WATER_HEATER_PLATFORM)
+        finally:
+            cg.add, pc.create_user_companion = original_add, original_create
+        return recorder.readings
+
+    assert asyncio.run(emit("evaporator_temperature")) == ["HOT_WATER_EVAPORATOR_TEMPERATURE"]
+    assert asyncio.run(emit("heat_pump_hours")) == ["HOT_WATER_HEAT_PUMP_HOURS"]
 
 
 @case("water_heater._validate_sync_clock_kind")
@@ -1829,6 +1891,7 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "heating",
         "top_temperature",
         "air_temperature",
+        "evaporator_temperature",
         "heat_pump_hours",
         "electric_backup_hours",
         "override",
@@ -1938,6 +2001,7 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "electric_backup_running",
         "top_temperature",
         "air_temperature",
+        "evaporator_temperature",
         "heat_pump_hours",
         "electric_backup_hours",
         "heating_power",
@@ -2137,6 +2201,12 @@ def the_water_heater_offers_its_companion_keys_with_their_home_assistant_metadat
             "state_class": "measurement",
         },
         "air_temperature": {
+            "unit_of_measurement": "°C",
+            "accuracy_decimals": 1,
+            "device_class": "temperature",
+            "state_class": "measurement",
+        },
+        "evaporator_temperature": {
             "unit_of_measurement": "°C",
             "accuracy_decimals": 1,
             "device_class": "temperature",
@@ -2835,7 +2905,7 @@ def a_model_row_is_offered_only_by_its_kind_and_replaces_its_word():
     split = v.DEVICE_MODEL_OPTIONS["calypso_split"]
     assert v.device_features(t["domestic_hot_water"], 0, split) == {
         "WATER_HEATER", "HOT_WATER_TARGET_STATUS_STEPS", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16",
-        "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_SPLIT_REGISTERS", "HOT_WATER_OPERATING_MODE_WORD"}
+        "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_HOURS_AND_AIR", "HOT_WATER_TOP_PROBE", "HOT_WATER_OPERATING_MODE_WORD"}
     assert v.device_models(t["roller_shutter"]) == []
     assert v.device_models(0x14, 1) == [], "a raw type with no name has no models"
     assert "WINDOW_COMPANIONS" not in v.device_features(t["electrical_heater"], 1, towel)

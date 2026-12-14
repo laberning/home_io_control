@@ -165,6 +165,11 @@ class DeviceBoundEntity {
   void add_scheduled_reading(DeviceReading reading, uint32_t interval_ms) {
     this->scheduled_readings_.push_back({reading, interval_ms});
   }
+  /// @brief Declare an opt-in entity (`air_temperature:`, `occupancy:`, `energy:`, ...): the heater's polls then read
+  /// the registers of its reading, on a kind with the reading's capability only. Applied to the device by
+  /// enable_asked_readings_() in setup().
+  /// @param reading The reading the entity shows.
+  void add_device_reading(DeviceReading reading) { this->asked_readings_.push_back(reading); }
 
  protected:
   /// One reading the YAML asked for and the interval it is read at unless the entity says otherwise.
@@ -182,6 +187,16 @@ class DeviceBoundEntity {
       this->device_port_->set_device_reading_poll_interval(this->device_id_, scheduled.reading,
                                                            interval_of(scheduled, override_interval_ms));
     }
+  }
+
+  /// @brief Tell the hub which readings the YAML's opt-in entities show, so its polls read them
+  /// (HubHeatingPort::enable_device_reading()).
+  /// @details Call after register_device_binding_(): the hub only marks a reading of a registered device.
+  void enable_asked_readings_() const {
+    if (this->heating_port_ == nullptr)
+      return;
+    for (const DeviceReading reading : this->asked_readings_)
+      this->heating_port_->enable_device_reading(this->device_id_, reading);
   }
 
   /// @brief Emit one dump_config() line per scheduled reading: its name and interval.
@@ -304,6 +319,7 @@ class DeviceBoundEntity {
   DeviceModel model_{DeviceModel::NONE};
   uint32_t status_poll_interval_ms_{0};
   std::vector<ScheduledReading> scheduled_readings_;  ///< The readings the YAML declared to be read on a schedule.
+  std::vector<DeviceReading> asked_readings_;         ///< The readings of the opt-in entities the YAML declared.
   std::optional<bool> low_power_;  ///< Set only when the YAML declares `low_power:`; empty takes the band's default.
   bool has_system_key_{false};
   uint8_t system_key_[AES_KEY_SIZE]{};  ///< Key material: never logged.

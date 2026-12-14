@@ -433,6 +433,14 @@ water_heater:
       name: "Test Hot Water Electric Backup"
     heating_source:
       name: "Test Hot Water Heating Source"
+    heat_pump_hours:
+      name: "Test Hot Water Heat Pump Hours"
+    electric_backup_hours:
+      name: "Test Hot Water Electric Backup Hours"
+    air_temperature:
+      name: "Test Hot Water Air Temperature"
+    evaporator_temperature:
+      name: "Test Hot Water Evaporator Temperature"
     boost:
       name: "Test Hot Water Boost"
   # An Atlantic Explorer V4 reports the same type and subtype; io_model selects its 20..70 C target and how it
