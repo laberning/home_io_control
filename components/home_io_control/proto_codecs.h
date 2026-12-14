@@ -56,6 +56,23 @@ enum class DeviceNameValidationError : uint8_t {
 /// @param len Raw payload length in bytes.
 /// @return Normalized UTF-8 name, or an empty string when the payload carries no usable characters.
 std::string decode_device_name_payload(const uint8_t *data, uint8_t len);
+
+/// Width of the product number at the start of a CMD_GET_INFO1_RESP payload: the ten ASCII characters of the RS100
+/// Solar io's answer (corpus somfy_rs100_probe_get_info1_sx1262). The window of the other capture
+/// (velux_window_probe_metadata_replies) starts with nine zeros.
+static constexpr uint8_t GET_INFO1_PRODUCT_NUMBER_SIZE = 10;
+
+/// @brief Decode the product number of a CMD_GET_INFO1_RESP (0x55).
+/// @details The payload starts with the number as ASCII text, ended by a zero byte or by the width of the field
+///          (GET_INFO1_PRODUCT_NUMBER_SIZE). A device with no number answers zeros there, which is a normal answer and
+///          gives an empty number. Anything that is not printable ASCII before the end of the text (a number that
+///          would need a guess to read) gives an empty number too; trailing spaces are dropped. The rest of the payload
+///          is not decoded.
+/// @param frame A received frame.
+/// @param number Receives the number; empty when the answer carries none.
+/// @return false when `frame` is not a CMD_GET_INFO1_RESP; true otherwise, also with an empty number.
+bool decode_get_info1_product_number(const IoFrame &frame, std::string &number);
+
 /// @brief Trim leading and trailing ASCII whitespace from a string.
 /// This is shared by device-name validation and management actions so both paths normalize input
 /// consistently before comparing or writing device metadata.

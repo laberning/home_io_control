@@ -593,8 +593,8 @@ bool create_general_info3(IoFrame &f, const uint8_t *own, const uint8_t *dst, bo
 
 /// @brief Build a CMD_GET_INFO1 (0x54) request. No payload.
 ///
-/// The request is field-observed — a real hub sends it — but no `0x55` answer has ever been
-/// captured. Diagnostic probe only; nothing in this codebase decodes a `0x55`.
+/// The request is field-observed: a real hub sends it, and two `0x55` answers are in the corpus
+/// (decode_get_info1_product_number()). The identity step asks it, to suggest a device's model (ADR 0167).
 /// @param f IoFrame to populate.
 /// @param own Controller's 3-byte node ID.
 /// @param dst Target device's 3-byte node ID.

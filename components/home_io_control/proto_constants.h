@@ -371,9 +371,10 @@ static constexpr uint8_t CMD_GET_INFO1 =
     0x54;  ///< Request device general info 1. Sent by the `get_info1` diagnostic probe
            ///< (docs/diagnostic-probes.md, ADR 0024); field-observed on air from a real hub.
 static constexpr uint8_t CMD_GET_INFO1_RESP =
-    0x55;  ///< Device general info 1 response. One capture in the corpus
-           ///< (tests/corpus/captures/probe/velux_window_probe_metadata_replies.yaml);
-           ///< nothing decodes it. Accepted by the soft-PHY so a probe reply is
+    0x55;  ///< Device general info 1 response: starts with a product number as text, or zeros
+           ///< (decode_get_info1_product_number()). Two captures in the corpus
+           ///< (tests/corpus/captures/probe/somfy_rs100_probe_get_info1_sx1262.yaml and
+           ///< velux_window_probe_metadata_replies.yaml). Accepted by the soft-PHY so a probe reply is
            ///< not dropped as an unknown command.
 static constexpr uint8_t CMD_GET_INFO2 = 0x56;       ///< Request device type/model info. The only thing that sends
                                                      ///< it is the `get_info2` diagnostic probe; the corpus has no

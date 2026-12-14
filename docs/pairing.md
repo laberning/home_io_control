@@ -76,8 +76,8 @@ home_io_control:
    Some devices close their pairing window after a few seconds.
 3. Watch the ESPHome log. On success it prints a ready-to-paste block with `io_device_id`,
    `io_device_type` and `io_subtype`, followed by the options the device's kind offers as comment lines.
-4. Paste the block into your YAML and give the entity a name. Keep the type as printed, also a raw
-   numeric type such as `0x11`.
+4. Paste the block into your YAML and check the name, which is the one stored in the device if it has one.
+   Keep the type as printed, also a raw numeric type such as `0x11`.
 5. Reflash. The entity appears, and the hub starts reading the device's status.
 
 ### What you should see
@@ -88,10 +88,26 @@ home_io_control:
 - Below the lines the device needs, the block lists every option its kind offers as a comment, with
   an example value. Remove the `# ` of a line to use it. A line that ends in
   `needs time_id: on the hub` also needs a `time:` source on the hub.
-- Some kinds have several models, and the radio does not say which one you have. Their block lists
+- Right after pairing, the hub asks the device for its stored name, and for a kind that has models
+  also for its product number, and for a towel dryer's kind whether its mode register holds a
+  value. The block uses the name as `name:`, so a device that has one needs no renaming. The characters
+  ESPHome would read as a substitution or a template (`$` and the `%` of `<%`) are left out of the
+  name, and `My Device` stands in when the device gives no name or one of only spaces. A question the
+  device does not answer costs a few seconds and leaves the block as below: pairing never fails
+  because of this step.
+- A product the hub recognises gets an active `io_model:` line, and the block lists that model's
+  options. Today that is the Somfy RS100 Solar io, by its product number
+  ([`io_model: rs100_solar`](devices/somfy-rs100.md)), and a towel dryer such as the
+  [Atlantic Adelis](devices/atlantic-adelis.md), by a mode register that a radiator does not hold. The hub only suggests the
+  model: the entity follows the line in your YAML. Check that it names your product.
+- Other kinds have several models, and the hub does not recognise yours. Their block lists
   the [`io_model:`](configuration/index.md#options-every-entity-shares) values: uncomment yours, or
   none when your product is not listed. A line such as `Only with io_model: towel_dryer` heads the
   options that need that choice; the options above the first such line work for every model.
+- **A product number the hub does not know is logged** with a request to report it. Open a
+  [GitHub issue](contributing.md#reporting-unsupported-devices) with the number from the line
+  `answered product number "…", which this hub does not know`, the product's name and its kind,
+  so the product can be recognised. An empty number is a normal answer and is not logged.
 - A device that reports itself as low-power gets `low_power: true` in its block, and a low-power
   cover also gets `battery: true`, so its battery level shows up without editing.
 - When the log says the type is unsupported or the discovery reply was incomplete, it prints no

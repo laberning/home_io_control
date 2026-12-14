@@ -11,7 +11,8 @@ namespace home_io_control {
 
 bool OperationQueue::is_background_op(PendingOperationType t) {
   return t == PendingOperationType::REQUEST_STATUS || t == PendingOperationType::REQUEST_NAME ||
-         t == PendingOperationType::REQUEST_DEVICE_READING || t == PendingOperationType::REQUEST_PRIORITY_LOCK;
+         t == PendingOperationType::REQUEST_DEVICE_READING || t == PendingOperationType::REQUEST_PRIORITY_LOCK ||
+         t == PendingOperationType::REQUEST_PRODUCT_CHECK;
 }
 
 void OperationQueue::push_control_(PendingOperation op) {
@@ -215,6 +216,10 @@ bool OperationQueue::enqueue_request_name(const std::string &device_id) {
 
 bool OperationQueue::enqueue_request_priority_lock(const std::string &device_id) {
   return enqueue_background_unique_(PendingOperationType::REQUEST_PRIORITY_LOCK, device_id);
+}
+
+bool OperationQueue::enqueue_request_product_check(const std::string &device_id) {
+  return enqueue_background_unique_(PendingOperationType::REQUEST_PRODUCT_CHECK, device_id);
 }
 
 bool OperationQueue::enqueue_request_device_reading(const std::string &device_id, uint8_t reading) {

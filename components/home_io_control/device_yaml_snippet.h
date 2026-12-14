@@ -75,7 +75,26 @@ struct DeviceYamlSource {
   std::string system_key_hex;  ///< The device's own system key as 32 hex characters, or empty when it uses the hub's.
                                ///< Key material: a caller that passes one prints the block only inside a DO-NOT-SHARE
                                ///< block, never in an event.
+  DeviceModel model{DeviceModel::NONE};  ///< The model the identity step suggested (ADR 0167), or NONE. The block names
+                                         ///< it as an active `io_model:` line and offers that model's options. A model
+                                         ///< the (type, subtype) does not offer counts as NONE.
+  // NOLINTBEGIN(readability-redundant-member-init): the explicit initializer keeps -Wmissing-field-initializers quiet
+  // for the callers that list the fields before it in a brace list.
+  std::string name{};  ///< The device's stored name, as UTF-8 and untrusted text; empty for none. The block writes it
+                       ///< as the `name:` and escapes it (yaml_double_quoted()); "My Device" stands in when it is empty
+                       ///< or holds only spaces and `$`.
+  // NOLINTEND(readability-redundant-member-init)
 };
+
+/// @brief Write `text` as the value of a double-quoted YAML scalar, with its quotes.
+/// @details The text comes from a device and is not trusted. A quote and a backslash get a backslash, a control
+///          character and a character outside ASCII are written as an escape (`\xNN`, `\uNNNN`, `\UNNNNNNNN`), so the
+///          result is one line of printable ASCII. A `$`, and a `%` after a `<`, are left out: ESPHome has no
+///          escape for them and evaluates `${...}` and `<% ... %>` anywhere in the loaded YAML. Bytes that are not
+///          valid UTF-8 become U+FFFD.
+/// @param text UTF-8 text.
+/// @return The quoted scalar.
+std::string yaml_double_quoted(const std::string &text);
 
 /// @brief Write the ready-to-paste YAML block describing a device, line by line.
 ///
@@ -86,9 +105,14 @@ struct DeviceYamlSource {
 /// intermediate levels, `low_power: true`, `battery: true` for a low-power cover and `system_key:`. Which options
 /// the kind has, and which of them are active lines, is the table of optional keys (device_optional_keys.h).
 ///
+/// With a suggested `model` the block carries an active `io_model:` line and reads the active lines and the options
+/// from that model's capabilities: the options are the model's own, written once with no heading and no list of models.
+/// Without one the block is the one of the kind with no model.
+///
 /// At `YamlDetail::FULL` the block continues with the options of the kind as comment lines, each valid YAML once its
 /// `# ` is removed (a heading or a note is a sentence that starts with a capital). Each option is written once. A kind
-/// with models lists them as `# io_model: ...` lines (the wire carries no model), then the options every variant has,
+/// with models lists them as `# io_model: ...` lines (the hub did not recognise one), except a model that only adds
+/// readings every device of the kind may try (the RS100 Solar), then the options every variant has,
 /// then a group for each set of variants that share options the others lack, under a heading that names the set; "no
 /// `io_model`" is a variant too. A kind no capture has confirmed gets a line that says so.
 ///

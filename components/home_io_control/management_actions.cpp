@@ -10,6 +10,7 @@
 
 #include "device_heater_clock.h"
 
+#include "decisions_identity.h"
 #include "decisions_oneway.h"
 #include "entity_helpers.h"
 #include "hub_event_fields.h"
@@ -1090,6 +1091,11 @@ ManagementActionResult ManagementActions::scan_paired_devices() {
       return result;
     }
   }
+
+  // Each unknown device that gets a block is asked for its product number and its name, within a time budget for the
+  // whole scan (ADR 0167). Every answer is in by now, so the questions never compete with the roll-call for the radio.
+  IdentityStep identity_step(engine_, node_id_, decisions::IDENTITY_SCAN_BUDGET_MS);
+  identify_unknown_responders(state, registry_, identity_step, [&keys](uint8_t slot) { return keys[slot].data(); });
 
   result.success = true;
   // Two renderings of one report. The event message goes to Home Assistant, whose recorder stores it, so it holds the

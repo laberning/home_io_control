@@ -156,6 +156,32 @@ RollCallAttemptResult run_roll_call_sweep(ExchangeEngine &engine, const uint8_t 
   return RollCallAttemptResult::OK;
 }
 
+bool scan_responder_gets_block(const ScanResponder &responder) {
+  // A type that is known and that no platform drives gets "not supported yet"; a device that withheld its type always
+  // gets a block.
+  return !responder.metadata_complete || device_platform_name(responder.type, responder.subtype) != nullptr;
+}
+
+bool scan_responder_low_power(const ScanResponder &responder) {
+  return responder.has_extended && discovery_power_save_mode(responder.flags) == POWER_SAVE_LOW_POWER;
+}
+
+void identify_unknown_responders(ScanState &state, DeviceRegistry &registry, IdentityStep &step,
+                                 const std::function<const uint8_t *(uint8_t slot)> &key_of_slot) {
+  state.identities.assign(state.count, DeviceIdentity{});
+  for (uint8_t i = 0; i < state.count; i++) {
+    const ScanResponder &responder = state.responders[i];
+    if (registry.get_declared(node_id_to_string(responder.src)) != nullptr || !scan_responder_gets_block(responder))
+      continue;
+    state.identities[i] = step.identify({.node_id = responder.src,
+                                         .type = responder.type,
+                                         .subtype = responder.subtype,
+                                         .metadata_complete = responder.metadata_complete,
+                                         .low_power = scan_responder_low_power(responder),
+                                         .key = key_of_slot(responder.key_slot)});
+  }
+}
+
 namespace {
 
 /// The lines a sink collected, each ended by a newline: what the string forms of the reports return.
@@ -202,12 +228,18 @@ std::string known_responder_hints(const ScanResponder &responder, const IoDevice
 /// @param key The per-device key it answered under, or nullptr for the hub key.
 /// @param detail How much of the block is written; the short block is what Home Assistant records.
 void emit_unknown_responder_block(const ScanResponder &responder, const std::string &device_id, const uint8_t *key,
-                                  RollCallKeyDisplay display, bool low_power, YamlDetail detail, const LineSink &sink) {
+                                  RollCallKeyDisplay display, bool low_power, YamlDetail detail,
+                                  const DeviceIdentity *identity, const LineSink &sink) {
   const bool with_key = key != nullptr && display != RollCallKeyDisplay::HIDDEN;
-  const DeviceYamlSource source{responder.type, responder.subtype,
-                                device_id,      responder.metadata_complete,
-                                low_power,      with_key ? detail::format_key_hex(key) : std::string()};
-  if (source.metadata_complete && device_platform_name(source.type, source.subtype) == nullptr) {
+  const DeviceYamlSource source{responder.type,
+                                responder.subtype,
+                                device_id,
+                                responder.metadata_complete,
+                                low_power,
+                                with_key ? detail::format_key_hex(key) : std::string(),
+                                identity != nullptr ? identity->model : DeviceModel::NONE,
+                                identity != nullptr ? identity->name : std::string()};
+  if (!scan_responder_gets_block(responder)) {
     if (key != nullptr && display == RollCallKeyDisplay::PLAIN) {
       sink("    not supported yet. Its system_key, for when support lands: \"" + detail::format_key_hex(key) + "\"");
     } else {
@@ -238,7 +270,7 @@ void emit_unknown_responder_block(const ScanResponder &responder, const std::str
 
 void emit_roll_call_responder(const ScanResponder &responder, const std::string &device_id, const IoDevice *registered,
                               const RollCallReplyKeys &keys, RollCallKeyDisplay display, YamlDetail detail,
-                              const LineSink &sink) {
+                              const LineSink &sink, const DeviceIdentity *identity) {
   const uint8_t *key = keys.per_device ? keys.answered : nullptr;
   std::string line = "  " + device_id + ": " + format_device_kind(responder.type, responder.subtype) + " (" +
                      format_device_ids(responder.type, responder.subtype) + ")";
@@ -261,8 +293,8 @@ void emit_roll_call_responder(const ScanResponder &responder, const std::string 
       detail::emit_lines(sink, hints);
     return;
   }
-  const bool low_power = responder.has_extended && power_save == POWER_SAVE_LOW_POWER;
-  emit_unknown_responder_block(responder, device_id, key, display, low_power, detail, sink);
+  emit_unknown_responder_block(responder, device_id, key, display, scan_responder_low_power(responder), detail,
+                               identity, sink);
 }
 
 std::string format_roll_call_responder(const ScanResponder &responder, const std::string &device_id,
@@ -291,7 +323,7 @@ void emit_hub_key_pull_report(const PulledKeyReportInfo &info, const ScanState &
   for (uint8_t i = 0; i < state.count; i++) {
     const std::string device_id = node_id_to_string(state.responders[i].src);
     emit_roll_call_responder(state.responders[i], device_id, registry.get_declared(device_id), keys,
-                             RollCallKeyDisplay::HIDDEN, detail, sink);
+                             RollCallKeyDisplay::HIDDEN, detail, sink, state.identity(i));
   }
   if (state.truncated)
     sink("NOTE: more devices answered than the list holds; it is truncated.");
@@ -331,7 +363,7 @@ void emit_pulled_key_report(const PulledKeyReportInfo &info, const ScanState &st
     for (uint8_t i = 0; i < state.count; i++) {
       const std::string device_id = node_id_to_string(state.responders[i].src);
       emit_roll_call_responder(state.responders[i], device_id, registry.get_declared(device_id), keys,
-                               RollCallKeyDisplay::PLAIN, detail, sink);
+                               RollCallKeyDisplay::PLAIN, detail, sink, state.identity(i));
     }
     if (state.truncated)
       sink("NOTE: more devices answered than the list holds; it is truncated.");
@@ -410,7 +442,7 @@ void emit_scan_report(const ScanState &state, DeviceRegistry &registry, ScanPowe
       const uint8_t slot = state.responders[i].key_slot;
       const RollCallReplyKeys reply_keys{keys[slot].data(), keys[0].data(), slot != 0};
       emit_roll_call_responder(state.responders[i], device_id, known ? registry.get_declared(device_id) : nullptr,
-                               reply_keys, display, detail, sink);
+                               reply_keys, display, detail, sink, state.identity(i));
     }
   }
 }

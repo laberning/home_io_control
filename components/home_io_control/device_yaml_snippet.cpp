@@ -5,6 +5,8 @@
 #include "device_yaml_snippet.h"
 
 #include <algorithm>
+#include <cinttypes>
+#include <cstdio>
 #include <string_view>
 #include <vector>
 
@@ -80,36 +82,109 @@ bool offered_on(const OptionalKeyRow &row, std::string_view platform, DeviceFeat
   return row.platform == platform && optional_key_offered(row, features, low_power);
 }
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) -- the bit layout of UTF-8 and the
+// ranges of Unicode, which a name would not make clearer.
+
+/// Value of a UTF-8 lead byte's payload bits and the number of continuation bytes it announces, or false for a byte
+/// that cannot lead a character.
+bool utf8_lead(uint8_t byte, uint32_t &bits, uint8_t &continuation) {
+  if (byte < 0x80) {
+    bits = byte, continuation = 0;
+  } else if ((byte & 0xE0) == 0xC0) {
+    bits = byte & 0x1F, continuation = 1;
+  } else if ((byte & 0xF0) == 0xE0) {
+    bits = byte & 0x0F, continuation = 2;
+  } else if ((byte & 0xF8) == 0xF0) {
+    bits = byte & 0x07, continuation = 3;
+  } else {
+    return false;
+  }
+  return true;
+}
+
+/// Reads the character at `text[pos]`: its code point, or U+FFFD for a byte sequence that is not valid UTF-8 (a
+/// continuation byte without a lead, a cut sequence, an overlong form, a surrogate or a value above U+10FFFF). Advances
+/// `pos` past what it consumed.
+uint32_t next_code_point(const std::string &text, size_t &pos) {
+  constexpr uint32_t replacement = 0xFFFD;
+  constexpr uint32_t min_by_length[] = {0, 0x80, 0x800, 0x10000};
+  uint32_t code = 0;
+  uint8_t continuation = 0;
+  if (!utf8_lead(static_cast<uint8_t>(text[pos]), code, continuation)) {
+    pos++;
+    return replacement;
+  }
+  pos++;
+  for (uint8_t i = 0; i < continuation; i++, pos++) {
+    if (pos >= text.size() || (static_cast<uint8_t>(text[pos]) & 0xC0) != 0x80)
+      return replacement;
+    code = (code << 6) | (static_cast<uint8_t>(text[pos]) & 0x3F);
+  }
+  const bool valid = code >= min_by_length[continuation] && code <= 0x10FFFF && (code < 0xD800 || code > 0xDFFF);
+  return valid ? code : replacement;
+}
+
+/// `code` as the escape the YAML double-quoted style reads back: \xNN, \uNNNN or \UNNNNNNNN.
+std::string yaml_escape(uint32_t code) {
+  char buffer[sizeof("\\UXXXXXXXX")];
+  if (code <= 0xFF) {
+    snprintf(buffer, sizeof(buffer), "\\x%02" PRIX32, code);
+  } else if (code <= 0xFFFF) {
+    snprintf(buffer, sizeof(buffer), "\\u%04" PRIX32, code);
+  } else {
+    snprintf(buffer, sizeof(buffer), "\\U%08" PRIX32, code);
+  }
+  return buffer;
+}
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
 /// Hands one line out, with `prefix` in front of it.
 void emit_line(const LineSink &sink, const char *prefix, const std::string &text) { sink(prefix + text); }
 
-/// The lines that open an entry of `platform`: the platform, `platform: home_io_control`, the name and the address.
-void emit_entry_head(const LineSink &sink, const std::string &platform_line, const std::string &device_id) {
+/// The lines that open an entry of `platform`: the platform, `platform: home_io_control`, the name ("My Device" when
+/// the device gave none) and the address.
+void emit_entry_head(const LineSink &sink, const std::string &platform_line, const std::string &name,
+                     const std::string &device_id) {
   sink(platform_line);
   sink("  - platform: home_io_control");
-  sink("    name: \"My Device\"");
+  // A name of nothing but spaces and dollar signs is no name: it shows as an empty entity name.
+  const bool blank = name.find_first_not_of(" $\t\r\n") == std::string::npos;
+  sink("    name: " + (blank ? std::string("\"My Device\"") : yaml_double_quoted(name)));
   sink("    io_device_id: \"" + device_id + "\"");
 }
 
 /// The block of a device that withheld its type: the platform is left open and `io_device_type` is explained.
 void emit_unknown_kind_lines(const DeviceYamlSource &source, const LineSink &sink) {
-  emit_entry_head(sink, "  <cover|light|switch|lock>:", source.device_id);
+  emit_entry_head(sink, "  <cover|light|switch|lock>:", source.name, source.device_id);
   sink("    # io_device_type: left unset — this device didn't report its type during");
   sink("    #   discovery, so the controller learns it automatically from the next status");
   sink("    #   reply. Add it explicitly once you see it logged, to skip re-learning on");
   sink("    #   every future boot.");
 }
 
-/// The variants of a kind: the one with no `io_model` first, then each model. The wire carries no model, so the block
-/// cannot tell which variant a device is.
+/// Capabilities that only decide what the block of a recognised model offers: no key needs them, so declaring the model
+/// unlocks nothing.
+constexpr DeviceFeatures SUGGESTION_ONLY_FEATURES = device_feature::SUN_AND_BATTERY_LEVEL;
+
+/// The variants of a kind: the one with no `io_model` first, then each model the owner has to choose. Without a
+/// suggested model the block cannot tell which variant a device is; with one the kind has that variant alone. A model
+/// that differs only by SUGGESTION_ONLY_FEATURES is no choice to make, so an unrecognised device is not offered it.
 struct KindVariants {
   std::vector<const char *> models;      ///< The `io_model` names; variant `i + 1` is `models[i]`.
   std::vector<DeviceFeatures> features;  ///< The capabilities of each variant, the model-less one first.
 
-  KindVariants(DeviceType type, uint8_t subtype) : features{device_features(type, subtype, DeviceModel::NONE)} {
+  KindVariants(DeviceType type, uint8_t subtype, DeviceModel suggested)
+      : features{device_features(type, subtype, suggested)} {
+    if (suggested != DeviceModel::NONE)
+      return;
+    const DeviceFeatures plain = features.front();
     for (const DeviceModel model : device_models_of(type, subtype)) {
+      const DeviceFeatures of_model = device_features(type, subtype, model);
+      if (of_model.without(SUGGESTION_ONLY_FEATURES) == plain)
+        continue;
       models.push_back(find_device_model_info(type, subtype, model)->name);
-      features.push_back(device_features(type, subtype, model));
+      features.push_back(of_model);
     }
   }
 
@@ -147,8 +222,9 @@ struct KindVariants {
 
 /// The comment lines that follow the active lines of FULL: the models, the options every variant has, then one group
 /// for each set of variants that share options the others lack. Each option is written once.
-void emit_option_comments(const DeviceYamlSource &source, std::string_view platform, const LineSink &sink) {
-  const KindVariants kind(source.type, source.subtype);
+void emit_option_comments(const DeviceYamlSource &source, DeviceModel suggested, std::string_view platform,
+                          const LineSink &sink) {
+  const KindVariants kind(source.type, source.subtype, suggested);
   if (!kind.models.empty()) {
     emit_line(sink, COMMENT_INDENT, "The hub cannot tell the model. Uncomment one of these if it is yours:");
     for (const char *model : kind.models)
@@ -173,6 +249,27 @@ void emit_option_comments(const DeviceYamlSource &source, std::string_view platf
 
 }  // namespace
 
+std::string yaml_double_quoted(const std::string &text) {
+  std::string quoted = "\"";
+  for (size_t pos = 0; pos < text.size();) {
+    const uint32_t code = next_code_point(text, pos);
+    // NOLINTNEXTLINE(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers) -- printable ASCII is 0x20..0x7E
+    const bool printable = code >= 0x20 && code < 0x7F;
+    // ESPHome has no escape for these: it evaluates `$name`, `${...}` and `<% ... %>` anywhere in the loaded YAML, so a
+    // name from a device carries no `$`, and no `%` that would open a template block.
+    if (code == '$' || (code == '%' && quoted.back() == '<'))
+      continue;
+    if (code == '"' || code == '\\') {
+      quoted += std::string("\\") + static_cast<char>(code);
+    } else if (printable) {
+      quoted += static_cast<char>(code);
+    } else {
+      quoted += yaml_escape(code);
+    }
+  }
+  return quoted + "\"";
+}
+
 bool emit_device_yaml(const DeviceYamlSource &source, YamlDetail detail, const LineSink &sink) {
   // A device that self-reported POWER_SAVE_LOW_POWER needs `low_power: true` so directed commands wake it with the
   // long preamble: written in both shapes, since a low-power device that also withheld its type is exactly the case a
@@ -194,9 +291,17 @@ bool emit_device_yaml(const DeviceYamlSource &source, YamlDetail detail, const L
   if (platform == nullptr)
     return false;
 
-  emit_entry_head(sink, std::string("  ") + platform + ":", source.device_id);
+  emit_entry_head(sink, std::string("  ") + platform + ":", source.name, source.device_id);
   emit_line(sink, KEY_INDENT, "io_device_type: " + format_device_type_for_yaml(source.type));
   emit_line(sink, KEY_INDENT, "io_subtype: " + std::to_string(source.subtype));
+  // A suggested model counts only where the kind offers it, so a stale suggestion never writes a line validation
+  // refuses.
+  const DeviceModel model =
+      find_device_model_info(source.type, source.subtype, source.model) != nullptr ? source.model : DeviceModel::NONE;
+  if (model != DeviceModel::NONE) {
+    emit_line(sink, KEY_INDENT,
+              std::string("io_model: ") + find_device_model_info(source.type, source.subtype, model)->name);
+  }
   if (detail == YamlDetail::FULL && device_is_experimental(source.type, source.subtype)) {
     emit_line(sink, COMMENT_INDENT,
               "This kind is experimental, no capture or report has confirmed it on a real device yet.");
@@ -205,8 +310,9 @@ bool emit_device_yaml(const DeviceYamlSource &source, YamlDetail detail, const L
     emit_line(sink, KEY_INDENT, low_power_line);
 
   // The active lines state what the hub knows about the device, so the owner sees them in the block to paste. They are
-  // read for a device declared with no model, the way the hub learned the kind from the wire.
-  const DeviceFeatures plain = device_features(source.type, source.subtype, DeviceModel::NONE);
+  // read for the suggested model, or for a device declared with no model, the way the hub learned the kind from the
+  // wire.
+  const DeviceFeatures plain = device_features(source.type, source.subtype, model);
   for (const OptionalKeyRow &row : OPTIONAL_KEY_ROWS) {
     if (row.active && offered_on(row, platform, plain, source.low_power))
       emit_line(sink, KEY_INDENT, row.line);
@@ -215,7 +321,7 @@ bool emit_device_yaml(const DeviceYamlSource &source, YamlDetail detail, const L
     emit_line(sink, KEY_INDENT, system_key_line);
 
   if (detail == YamlDetail::FULL)
-    emit_option_comments(source, platform, sink);
+    emit_option_comments(source, model, platform, sink);
   return true;
 }
 

@@ -3652,10 +3652,14 @@ def a_row_offers_a_key_only_where_validation_allows_it_and_names_only_known_capa
             for low_power in (False, True):
                 if offered(row, features, declared, low_power):
                     assert condition_holds(row.allow, features, declared), (where, sorted(features))
-    # The three readings of a cover that no kind offers yet or only a battery device needs.
+    # The readings of a cover that only the RS100 Solar model or only a battery device offers.
     rows = optional_keys()
-    assert rows[("cover", "sun_level_poll_interval")].offer.never
-    assert rows[("cover", "battery_level_poll_interval")].offer.never
+    for key in ("sun_level_poll_interval", "battery_level_poll_interval"):
+        assert rows[("cover", key)].offer.requires == ("SUN_AND_BATTERY_LEVEL",), key
+        assert condition_holds(rows[("cover", key)].allow, frozenset(), True), f"{key} stays valid without the model"
+    assert [key for key, names in v.DEVICE_FEATURES.items() if "SUN_AND_BATTERY_LEVEL" in names] == [
+        "vertical_exterior_awning/0/rs100_solar"
+    ]
     assert rows[("cover", "battery")].offer.low_power
 
 

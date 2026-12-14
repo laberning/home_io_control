@@ -127,6 +127,12 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
     {DeviceType::VERTICAL_EXTERIOR_AWNING, 0, NO_MODEL, "vertical_exterior_awning", CAP_COVER, SELECTABLE_PLATFORM,
      COVER},
 
+    // A Somfy RS100 Solar io reports the same 3/0 as every other awning motor, but answers the requests for its sun
+    // sensor and battery percentage (issue #156), so it is a model row: the YAML declares it (`io_model: rs100_solar`)
+    // and a suggested YAML offers the two readings for it. The readings stay usable on any awning (ADR 0167).
+    {DeviceType::VERTICAL_EXTERIOR_AWNING, 0, DeviceModel::RS100_SOLAR, "rs100_solar", CAP_COVER, SELECTABLE_PLATFORM,
+     COVER | device_feature::SUN_AND_BATTERY_LEVEL},
+
     {DeviceType::WINDOW_OPENER, 0, NO_MODEL, "window_opener", CAP_COVER, SELECTABLE_PLATFORM, WINDOW},
     {DeviceType::WINDOW_OPENER, 1, NO_MODEL, "with integrated rain sensor", CAP_COVER, SUBTYPE_PLATFORM,
      WINDOW_WITH_RAIN_SENSOR},

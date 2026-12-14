@@ -7,6 +7,7 @@ roller_shutter: cover/travel_speed light/dimmable
 roller_shutter/1: cover/travel_speed light/dimmable
 roller_shutter/2: cover/travel_speed light/dimmable
 vertical_exterior_awning: cover/travel_speed light/dimmable
+vertical_exterior_awning/rs100_solar: cover/sun_level_poll_interval cover/battery_level_poll_interval cover/travel_speed light/dimmable
 vertical_exterior_awning/1: cover/travel_speed light/dimmable
 vertical_exterior_awning/2: cover/travel_speed light/dimmable
 window_opener: cover/travel_speed light/dimmable

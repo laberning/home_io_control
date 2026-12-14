@@ -55,7 +55,11 @@ You get open, close and stop, without position feedback.
 
 ## Configuration
 
-A solar motor:
+A solar motor. Discover & Pair and Scan Paired Devices ask the motor for its product number, and a
+number that begins like the one captured from an RS100 Solar io gives the block an `io_model:` line
+and offers the sun level and battery level for it. The match covers the first seven characters of
+`5163341E02`, the number of the one capture; whether that length is right for every motor is not
+confirmed. The hub only suggests the model, so check that the line fits your motor:
 
 ```yaml
 cover:
@@ -64,10 +68,22 @@ cover:
     io_device_id: "…"
     io_device_type: "vertical_exterior_awning"
     io_subtype: 0
+    io_model: rs100_solar
     low_power: true
     status_poll_interval: 2s
     battery: true
 ```
+
+A solar motor whose number the hub does not know gets the block without `io_model:`, and its log
+names the number it answered. Add `io_model: rs100_solar` by hand if it is an RS100 Solar io, and
+[report the number](../pairing.md).
+
+After each boot the hub also asks a declared awning for its product number, once the motor has
+reported a status. A motor that does not answer is asked again after its next status, three times at
+most. The hub logs a line when the number leads to a model the entry does not declare, and warns when
+the entry declares another model. A motor that does not answer, or answers a number the hub does not
+know, causes no warning. The model changes nothing the hub sends: the sun level and battery level
+keys work with or without it.
 
 A mains motor, which reports itself as a roller shutter:
 

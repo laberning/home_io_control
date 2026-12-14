@@ -67,7 +67,7 @@ enum class DeviceType : uint16_t {
 
 /// @brief A product model below a (node type, subtype): for products that report the same wire type
 /// but need different handling.
-/// @details The wire carries no model, so it comes from the YAML (`io_model:`) and is never learned.
+/// @details The YAML declares the model (`io_model:`) and it is never learned: the hub only suggests one (ADR 0167).
 ///          NONE is the (type, subtype) row itself, so every device declared without a model behaves as
 ///          before. Each other value has a model row in the node-type table (device_types.h) under
 ///          the one (type, subtype) that offers it; the row's name is the YAML spelling. Values are
@@ -80,6 +80,7 @@ enum class DeviceModel : uint8_t {
   EXPLORER_V4 = 4,            ///< Atlantic Explorer V4 under the domestic hot water heater (51/0).
   ELECTRIC_WATER_HEATER = 5,  ///< Electric storage water heater (Sauter Guelma connecte) under 51/0.
   CALYPSO_SPLIT = 6,          ///< Atlantic Calypso Split V2, a heat-pump water heater with an outdoor unit, under 51/0.
+  RS100_SOLAR = 7,            ///< Somfy RS100 Solar io, a solar awning motor, under the vertical exterior awning (3/0).
 };
 
 /// @brief High‑level capability class derived from DeviceType.

@@ -202,6 +202,20 @@ TEST(OperationQueue, APriorityLockReadIsBackgroundWorkQueuedOncePerDevice) {
   EXPECT_EQ(q.size(), 2u);
 }
 
+TEST(OperationQueue, AProductCheckIsBackgroundWorkQueuedOncePerDeviceAndYieldsToACommand) {
+  EXPECT_TRUE(OperationQueue::is_background_op(PendingOperationType::REQUEST_PRODUCT_CHECK));
+
+  OperationQueue q;
+  EXPECT_TRUE(q.enqueue_request_product_check("DEV"));
+  EXPECT_FALSE(q.enqueue_request_product_check("DEV"));
+  EXPECT_TRUE(q.enqueue_request_product_check("OTHER"));
+  q.enqueue_set_position("DEV", 50);
+
+  ASSERT_EQ(q.size(), 3u);
+  EXPECT_EQ(q[0].type, PendingOperationType::SET_POSITION);
+  EXPECT_EQ(q[1].type, PendingOperationType::REQUEST_PRODUCT_CHECK);
+}
+
 TEST(OperationQueue, ACommandRunsAheadOfAPriorityLockReadAndKeepsItQueued) {
   OperationQueue q;
   q.enqueue_request_priority_lock("DEV");

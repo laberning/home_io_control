@@ -95,6 +95,19 @@ struct DedupedSends {
   std::vector<RadioTxConfig> configs;
 };
 
+/// Drops the questions of the identity step (ADR 0167) that follow the last frame of a pairing: the capture ends before
+/// the hub asks the paired device for its name and product number.
+void drop_trailing_identity_requests(DedupedSends &sends, size_t captured_tx_count) {
+  while (sends.data.size() > captured_tx_count) {
+    IoFrame last{};
+    if (!parse(sends.data.back().data(), static_cast<uint8_t>(sends.data.back().size()), last) ||
+        (last.cmd != CMD_GET_NAME && last.cmd != CMD_GET_INFO1))
+      return;
+    sends.data.pop_back();
+    sends.configs.pop_back();
+  }
+}
+
 DedupedSends dedup_sends(const MockRadio &radio) {
   DedupedSends out;
   const auto &sent = radio.get_sent_data();
@@ -178,7 +191,9 @@ TEST_P(CorpusPairingReplay, EngineReproducesCapturedPairing) {
   const bool ok = comp.discover_and_pair_();
   EXPECT_TRUE(ok) << "expected the replayed pairing to succeed, matching expect.exchange.outcome";
 
-  const DedupedSends deduped = dedup_sends(*radio);
+  DedupedSends deduped = dedup_sends(*radio);
+  if (!trailing_unanswered)
+    drop_trailing_identity_requests(deduped, expected_tx.size());
   const auto &sent = deduped.data;
   const auto &tx_configs = deduped.configs;
   if (trailing_unanswered) {

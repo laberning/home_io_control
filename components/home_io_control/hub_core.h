@@ -1288,6 +1288,14 @@ class IOHomeControlComponent : public Component,
   /// as a background operation. Does nothing for a device the hub no longer knows.
   /// @param device_id Cover whose lock is read.
   void queue_automation_lock_read_(const std::string &device_id);
+  /// Queue the one-off product number check (REQUEST_PRODUCT_CHECK) of a device that reported a status, when its kind
+  /// has a PRODUCT_NUMBER row, it was not checked in this boot and its runs are not used up (ADR 0167).
+  /// @param device_id Device that reported a status.
+  void queue_product_check_(const std::string &device_id);
+  /// Run the queued product number check: ask the device its number through the identity step and tell a declared
+  /// model that does not fit (decisions::classify_declared_model()). It never changes an entity or a frame.
+  /// @param device_id Declared device to ask.
+  void run_product_check_(const std::string &device_id);
 
   /// Log that @p device_id reported nothing for a refresh interval and queue its status read.
   void queue_status_refresh_(const std::string &device_id);

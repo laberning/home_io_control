@@ -508,13 +508,14 @@ TEST(DeviceTypesTableModels, AModelTheKindDoesNotOfferFallsBackToTheKind) {
             device_features(DeviceType::ROLLER_SHUTTER, 0, DeviceModel::NONE));
 }
 
-TEST(DeviceTypesTableModels, OnlyTheElectricalHeatersAndTheWaterHeaterOfferModels) {
+TEST(DeviceTypesTableModels, OnlyTheElectricalHeatersTheWaterHeaterAndTheAwningOfferModels) {
   std::set<std::pair<DeviceType, uint8_t>> with_models;
   test::for_each_table_row([&with_models](const DeviceTypeInfo &row) {
     if (device_offers_models(row.type, row.subtype))
       with_models.emplace(row.type, row.subtype);
   });
-  EXPECT_EQ(with_models, (std::set<std::pair<DeviceType, uint8_t>>{{DeviceType::DOMESTIC_HOT_WATER, 0},
+  EXPECT_EQ(with_models, (std::set<std::pair<DeviceType, uint8_t>>{{DeviceType::VERTICAL_EXTERIOR_AWNING, 0},
+                                                                   {DeviceType::DOMESTIC_HOT_WATER, 0},
                                                                    {DeviceType::ELECTRICAL_HEATER, 0},
                                                                    {DeviceType::ELECTRICAL_HEATER, 1}}));
 }
@@ -556,7 +557,7 @@ TEST(DeviceTypesTableModels, AModelRowKeepsTheIdentityOfTheRowAboveIt) {
     EXPECT_EQ(has_feature(model.features, device_feature::NIGHT_LIGHT), polls(DeviceRegister::NIGHT_LIGHT))
         << model.name;
   });
-  EXPECT_EQ(rows, 6u);
+  EXPECT_EQ(rows, 7u);
 }
 
 TEST(DeviceTypesTable, OnlyTheTowelDryerRowHasTheCentralHeatingModeBit) {

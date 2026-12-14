@@ -489,6 +489,8 @@ struct IoDevice {
                                        ///< model name read, declared-model hint) so far; the check stops after
                                        ///< it completes or after a bounded number of runs. Runtime only.
   bool model_checked{false};           ///< The model check completed: both of its reads were answered.
+  uint8_t product_check_runs{0};       ///< Runs of the product number check after boot (ADR 0167). Runtime only.
+  bool product_checked{false};         ///< The device answered the product number request in this boot.
   /// millis() at which the window took the first command of the hub's own rain override (`open_in_rain_device`), empty
   /// when there was none, whatever the rain reading showed. The rain poll and the next open in rain empty it once
   /// decisions::own_rain_override_running() says it is over.

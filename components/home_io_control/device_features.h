@@ -300,6 +300,12 @@ enum class DeviceFeature : uint8_t {
   /// \todo Experimental: both writes are untested on every kind with this capability, and the operating range codes 0
   ///       and 3 are untested.
   HOT_WATER_HEATING_PROGRAM,
+  /// A solar-powered cover motor that answers the requests for its sun sensor and its battery percentage, an RS100
+  /// Solar io (corpus `somfy_rs100_probe_subscribe_event_daylight_sx1262`,
+  /// `somfy_rs100_probe_subscribe_event_battery_sx1262`).
+  /// It decides only what a suggested YAML offers: the `sun_level_poll_interval` and `battery_level_poll_interval` keys
+  /// of an awning stay valid without it, since the readings do not depend on the kind.
+  SUN_AND_BATTERY_LEVEL,
   COUNT,  ///< Not a capability: the number of capabilities, for the storage check of DeviceFeatures.
 };
 

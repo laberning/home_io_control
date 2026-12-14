@@ -15,6 +15,7 @@
 #include "decisions_pairing.h"
 #include "decisions_attempts.h"
 #include "device_yaml_snippet.h"
+#include "identity_step.h"
 #include "log_frame.h"
 #include "log_helpers.h"
 #include "proto_commands.h"
@@ -913,14 +914,33 @@ void PairingEngine::register_paired_device_(pairing::PairingContext &context) {
 void PairingEngine::report_paired_(pairing::PairingContext &context) {
   const std::string type_diag = format_device_type_diagnostic(context.device.type);
   const std::string type_yaml = format_device_type_for_yaml(context.device.type);
-  const DeviceYamlSource source{context.device.type,         context.device.subtype,
-                                context.device_id,           context.discovery_metadata_complete,
-                                context.discovery_low_power, {}};
+  const bool has_block = !context.discovery_metadata_complete ||
+                         device_platform_name(context.device.type, context.device.subtype) != nullptr;
+  // The device was just paired and is awake: it is asked for its product number and its name, so the block names its
+  // model and its device (ADR 0167). It never fails the pairing.
+  DeviceIdentity identity;
+  if (has_block) {
+    end_attempt_measurement(engine_, telemetry_);
+    IdentityStep identity_step(engine_, node_id_);
+    identity = identity_step.identify({.node_id = context.device.node_id,
+                                       .type = context.device.type,
+                                       .subtype = context.device.subtype,
+                                       .metadata_complete = context.discovery_metadata_complete,
+                                       .low_power = context.discovery_low_power});
+  }
+  const DeviceYamlSource source{context.device.type,
+                                context.device.subtype,
+                                context.device_id,
+                                context.discovery_metadata_complete,
+                                context.discovery_low_power,
+                                {},
+                                identity.model,
+                                identity.name};
   // The block is written line by line into the log (YamlDetail::FULL: every option the kind offers), so it is never
   // held as one string and no log call comes near the 512 bytes ESPHome cuts at.
   const LineSink log_sink = detail::make_log_line_sink(TAG, /*is_warning=*/false);
 
-  if (source.metadata_complete && device_platform_name(source.type, source.subtype) == nullptr) {
+  if (!has_block) {
     // This is specifically "we know the type, but there's no ESPHome platform for it yet": a device whose type was
     // withheld always gets a block.
     ESP_LOGW(TAG,

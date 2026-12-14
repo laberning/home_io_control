@@ -1,6 +1,7 @@
 /// @file hub_management_test.cpp
 /// @brief Tests for hub_management.cpp rename action support.
 
+#include "decisions_identity.h"
 #include "hub_core.h"
 #include "log_helpers.h"
 #include "proto_commands.h"
@@ -1114,9 +1115,18 @@ TEST(HubManagement, ScanPairedDevicesReportsTruncationWhenMoreDevicesAnswerThanF
       << "the count must reflect what was actually kept";
   EXPECT_NE(result.message.find("truncated"), std::string::npos)
       << "the report itself must disclose the truncation, not just the log";
-  EXPECT_EQ(radio.get_tx_configs().size(), 6u)
-      << "a full array must not cut the scan short: skipping the remaining channels/passes would "
-         "reduce a large install to whichever devices happened to answer first";
+  size_t roll_calls = 0;
+  size_t identity_requests = 0;
+  for (const auto &raw : radio.get_sent_data()) {
+    IoFrame sent{};
+    ASSERT_TRUE(parse(raw.data(), static_cast<uint8_t>(raw.size()), sent));
+    roll_calls += sent.cmd == CMD_DISCOVER_SPE_REQ ? 1 : 0;
+    identity_requests += sent.cmd == CMD_GET_NAME || sent.cmd == CMD_GET_INFO1 ? 1 : 0;
+  }
+  EXPECT_EQ(roll_calls, 6u) << "a full array must not cut the scan short: skipping the remaining channels/passes would "
+                               "reduce a large install to whichever devices happened to answer first";
+  // A silent device costs the tries of one request; an awning of this type has no product number to ask for.
+  EXPECT_EQ(identity_requests, 24u * decisions::IDENTITY_MAX_TRIES);
 }
 
 namespace {
@@ -1130,6 +1140,68 @@ std::vector<std::string> logged_report(const ManagementActionResult &result) {
 }
 
 }  // namespace
+
+TEST(HubManagement, ScanPairedDevicesNamesTheModelAndTheNameOfAnUnknownRs100Solar) {
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+
+  // The roll-call answer of an awning (3/0), then, after the six roll-call frames, the answers to the name and the
+  // product number that the scan asks it for.
+  uint8_t payload[] = {0x00, 0xC0, 0xB6, 0xBD, 0xFB, 0x02, 0xCC, 0xFC, 0x03};
+  const uint8_t src[3] = {0xB6, 0xBD, 0xFB};
+  radio.queue_rx(frame_to_packet(build_spe_response(src, component.node_id_, payload, sizeof(payload))));
+  IoFrame name_reply = make_get_name_response(component.node_id_, "Terrace");
+  set_src(name_reply, src);  // the helper answers as another device
+  radio.queue_rx_hold_until_sent(7);
+  radio.queue_rx(frame_to_packet(name_reply));
+  const IoFrame number = corpus_test::frame_of(corpus::somfy_rs100_probe_get_info1_sx1262_frame0_bytes);
+  IoFrame number_reply{};
+  init_frame(number_reply, true, false, true, false);
+  set_dst(number_reply, component.node_id_);
+  set_src(number_reply, src);
+  set_cmd(number_reply, CMD_GET_INFO1_RESP, number.data, number.data_len);
+  radio.queue_rx_hold_until_sent(8);
+  radio.queue_rx(frame_to_packet(number_reply));
+
+  const auto result = component.management_actions_.scan_paired_devices();
+  ASSERT_TRUE(result.success);
+
+  EXPECT_NE(result.message.find("    io_model: rs100_solar\n"), std::string::npos) << result.message;
+  EXPECT_NE(result.message.find("    name: \"Terrace\"\n"), std::string::npos) << result.message;
+  const std::vector<std::string> log = logged_report(result);
+  EXPECT_NE(std::find(log.begin(), log.end(), "    # sun_level_poll_interval: 1h"), log.end());
+  EXPECT_NE(std::find(log.begin(), log.end(), "    # battery_level_poll_interval: 1h"), log.end());
+  EXPECT_EQ(std::find(log.begin(), log.end(), "    # io_model: rs100_solar"), log.end())
+      << "the model is declared, not offered, once the scan recognised it";
+}
+
+TEST(HubManagement, ScanPairedDevicesStaysWithinItsTimeForTheMostDevicesThatAnswerNothing) {
+  esphome::test_clock::ManualClock clock;
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  const uint8_t payload[] = {0x0D, 0x01, 0x41, 0x5C, 0xE5, 0x0C, 0xCC, 0x07, 0xEB};  // a heater: has models
+  for (int i = 0; i < static_cast<int>(SCAN_MAX_REPLIES); i++) {
+    const uint8_t src[3] = {0x10, static_cast<uint8_t>(i), 0x01};
+    radio.queue_rx(frame_to_packet(build_spe_response(src, component.node_id_, payload, sizeof(payload))));
+  }
+
+  const uint32_t before = esphome::millis();
+  ASSERT_TRUE(component.management_actions_.scan_paired_devices().success);
+  const uint32_t identity_and_roll_call_ms = esphome::millis() - before;
+
+  size_t identity_requests = 0;
+  for (const auto &raw : radio.get_sent_data()) {
+    IoFrame sent{};
+    ASSERT_TRUE(parse(raw.data(), static_cast<uint8_t>(raw.size()), sent));
+    identity_requests += sent.cmd == CMD_GET_NAME || sent.cmd == CMD_GET_INFO1 ? 1 : 0;
+  }
+  // A device silent on its name costs the tries of that one request and is asked nothing more; the step stops
+  // starting on devices once its time is used up.
+  EXPECT_EQ(identity_requests, 24u * decisions::IDENTITY_MAX_TRIES) << "each of the 24 got its name asked, twice";
+  EXPECT_LT(identity_and_roll_call_ms, 60000u) << "the whole scan, roll-call and identity step, ends within a minute";
+}
 
 TEST(HubManagement, ScanPairedDevicesEventCarriesTheShortBlockAndSaysTheFullOneIsInTheLog) {
   TestableManagementComponent component;

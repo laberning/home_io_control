@@ -109,6 +109,7 @@ FEATURES = (
     "HOT_WATER_CLOCK",
     "HOT_WATER_READABLE_CLOCK",
     "HOT_WATER_HEATING_PROGRAM",
+    "SUN_AND_BATTERY_LEVEL",
 )
 
 # Python's mirror of the table of named device readings (device_readings.cpp), by the enumerator name of DeviceReading:
@@ -220,8 +221,8 @@ DEVICE_READINGS = {
     "HOT_WATER_HEATING_POWER": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING_POWER",), "key": "heating_power", "entity": "sensor", "unit": "W", "accuracy": 0, "device_class": "power", "state_class": "measurement"},
     "HOT_WATER_ENERGY_GUELMA": {"reading": "HOT_WATER_ENERGY", "feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_ENERGY",), "key": "energy", "entity": "sensor", "unit": "kWh", "accuracy": 3, "device_class": "energy", "state_class": "total_increasing"},
     "RAIN": {"feature": None, "source": "limitation", "platform": "cover", "registers": (), "key": None, "opt_in_key": "rain_sensor_poll_interval", "min_interval_ms": MIN_READING_POLL_INTERVAL_MS, "entity": "binary_sensor", "device_class": "moisture", "companion": "Rain sensor", "companion_id": "rain_sensor", "offer": "RAIN_OVERRIDE"},
-    "SUN_LEVEL": {"feature": None, "source": "event", "platform": "cover", "registers": (), "key": None, "opt_in_key": "sun_level_poll_interval", "min_interval_ms": MIN_READING_POLL_INTERVAL_MS, "entity": "sensor", "unit": "lx", "accuracy": 0, "device_class": "illuminance", "state_class": "measurement", "icon": "mdi:white-balance-sunny", "companion": "Sun level", "companion_id": "sun_level_sensor", "offer": "never"},
-    "BATTERY_LEVEL": {"feature": None, "source": "event", "platform": "cover", "registers": (), "key": None, "opt_in_key": "battery_level_poll_interval", "min_interval_ms": MIN_READING_POLL_INTERVAL_MS, "entity": "sensor", "unit": "%", "accuracy": 0, "device_class": "battery", "state_class": "measurement", "companion": "Battery level", "companion_id": "battery_level_sensor", "offer": "never"},
+    "SUN_LEVEL": {"feature": None, "source": "event", "platform": "cover", "registers": (), "key": None, "opt_in_key": "sun_level_poll_interval", "min_interval_ms": MIN_READING_POLL_INTERVAL_MS, "entity": "sensor", "unit": "lx", "accuracy": 0, "device_class": "illuminance", "state_class": "measurement", "icon": "mdi:white-balance-sunny", "companion": "Sun level", "companion_id": "sun_level_sensor", "offer": "SUN_AND_BATTERY_LEVEL"},
+    "BATTERY_LEVEL": {"feature": None, "source": "event", "platform": "cover", "registers": (), "key": None, "opt_in_key": "battery_level_poll_interval", "min_interval_ms": MIN_READING_POLL_INTERVAL_MS, "entity": "sensor", "unit": "%", "accuracy": 0, "device_class": "battery", "state_class": "measurement", "companion": "Battery level", "companion_id": "battery_level_sensor", "offer": "SUN_AND_BATTERY_LEVEL"},
     "BATTERY_STATE": {"feature": None, "source": "status_battery", "platform": "cover", "registers": (), "key": None, "opt_in_key": "battery", "entity": "text_sensor", "entity_category": "diagnostic", "icon": "mdi:battery", "companion": "Battery", "companion_id": "battery_sensor", "disabled_by_default": True, "offer": "low_power"},
     "BATTERY_LOW": {"feature": None, "source": "derived", "platform": "cover", "registers": (), "key": None, "opt_in_key": "battery", "entity": "binary_sensor", "device_class": "battery", "entity_category": "diagnostic", "companion": "Battery Low", "companion_id": "battery_low_sensor"},
     "HEAT_PUMP_HEATING_ENERGY": {"feature": "HEAT_PUMP_ENERGY", "source": "data_object", "platform": "sensor", "registers": (), "key": "heating_energy", "entity": "sensor", "unit": "kWh", "accuracy": 0, "device_class": "energy", "state_class": "total_increasing", "update_interval_ms": 3600000},
@@ -269,6 +270,7 @@ DEVICE_MODEL_OPTIONS = {
     "explorer_v4": 4,
     "electric_water_heater": 5,
     "calypso_split": 6,
+    "rs100_solar": 7,
 }
 
 # The capabilities of each row whose type has a YAML name, keyed "<name>" for subtype 0,
@@ -282,6 +284,7 @@ DEVICE_FEATURES = {
     "roller_shutter/1": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
     "roller_shutter/2": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
     "vertical_exterior_awning": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
+    "vertical_exterior_awning/0/rs100_solar": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME", "SUN_AND_BATTERY_LEVEL"}),
     "window_opener": frozenset({"LEVELS", "FAVORITE", "VENT", "EXTENDED_POSITION_FRAME"}),
     "window_opener/1": frozenset({"LEVELS", "FAVORITE", "VENT", "EXTENDED_POSITION_FRAME", "RAIN_OVERRIDE"}),
     "garage_opener": frozenset({"MAIN_PARAMETER_ONLY", "LEVELS", "PARTIAL"}),

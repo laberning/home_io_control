@@ -247,6 +247,13 @@ TEST(DeviceYamlBlock, EachVariantIsOfferedExactlyItsOwnOptionsAndEachOptionIsWri
 
       std::vector<DeviceModel> models = device_models_of(row.type, row.subtype);
       models.insert(models.begin(), DeviceModel::NONE);
+      // A model the block does not list is offered its options only in the block of a recognised device
+      // (device_yaml_identity_test.cpp).
+      std::erase_if(models, [&](DeviceModel model) {
+        return model != DeviceModel::NONE &&
+               !has_line(lines,
+                         std::string("    # io_model: ") + find_device_model_info(row.type, row.subtype, model)->name);
+      });
       for (const DeviceModel model : models) {
         const char *model_name =
             model == DeviceModel::NONE ? nullptr : find_device_model_info(row.type, row.subtype, model)->name;
@@ -289,7 +296,7 @@ TEST(DeviceYamlBlock, ARainPollIsOfferedOnAWindowWithARainSensorOnly) {
       has_line(block_of(DeviceType::ROLLER_SHUTTER, 0, YamlDetail::FULL), "    # rain_sensor_poll_interval: 1h"));
 }
 
-TEST(DeviceYamlBlock, APollOfAReadingNoKindHasYetIsNeverOffered) {
+TEST(DeviceYamlBlock, ThePollOfTheSunAndBatteryLevelIsNotOfferedToADeviceTheHubDidNotRecognise) {
   for (const DeviceType type :
        {DeviceType::ROLLER_SHUTTER, DeviceType::VERTICAL_EXTERIOR_AWNING, DeviceType::WINDOW_OPENER}) {
     for (const std::string &line : block_of(type, 0, YamlDetail::FULL, /*low_power=*/true)) {

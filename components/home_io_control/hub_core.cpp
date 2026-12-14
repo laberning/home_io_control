@@ -750,6 +750,7 @@ void IOHomeControlComponent::set_device_status_refresh_interval(const std::strin
 
 void IOHomeControlComponent::note_status_reported_(const std::string &device_id) {
   this->status_refresh_policy_.restart_interval(device_id, millis(), poll_jitter_random());
+  this->queue_product_check_(device_id);
 }
 
 void IOHomeControlComponent::schedule_background_poll_backoff_(const std::string &device_id, bool auth_like,

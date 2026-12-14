@@ -1,0 +1,87 @@
+#pragma once
+
+/// @file device_products.h
+/// @brief The product table: which model a device is, from what it answers (ADR 0167).
+/// @ingroup hioc_devices
+///
+/// Devices that share a (type, subtype) are told apart by what they answer when asked: a product number, a model name
+/// or whether a register holds a value. A row of the table names the evidence, the pattern it must show and the model
+/// it leads to. A row leads to a model and to nothing else; the capabilities of a model come from the type table. The
+/// table only suggests: the YAML declares the model, and no entity, capability or frame follows from a row.
+
+#include "device_heating.h"
+#include "proto_device_kinds.h"
+
+#include <cstdint>
+#include <span>
+#include <string_view>
+
+namespace esphome {
+namespace home_io_control {
+
+/// @brief What a row of the product table is matched against.
+enum class ProductEvidence : uint8_t {
+  PRODUCT_NUMBER,    ///< The product number of the answer to CMD_GET_INFO1 (decode_get_info1_product_number()).
+  MODEL_NAME,        ///< The model name register of a heater (HEATING_REGISTER_MODEL_NAME).
+  REGISTER_PRESENT,  ///< A register that the device answers with a value (`reg`); other devices of the kind do not.
+};
+
+/// @brief One row of the product table.
+struct ProductRow {
+  DeviceType type;  ///< Node type of the devices the row is for.
+  uint8_t subtype;  ///< Subtype of the devices the row is for.
+  ProductEvidence evidence;
+  std::string_view pattern;  ///< The text a PRODUCT_NUMBER or MODEL_NAME row matches; empty for REGISTER_PRESENT.
+  uint8_t match_length{0};   ///< How many leading characters of `pattern` decide; 0 means the whole pattern, which
+                             ///< then has to equal the text.
+  DeviceRegister reg{DeviceRegister::MAX_SETPOINT};  ///< The register of a REGISTER_PRESENT row; unused otherwise.
+  DeviceModel model;                                 ///< The model the row leads to.
+  const char *source;  ///< The corpus capture or public report the row rests on. A row without one is a bug.
+};
+
+/// @brief The rows of the product table.
+/// @return Every row, in no particular order.
+std::span<const ProductRow> product_rows();
+
+/// @brief The model a text answer leads to.
+/// @param rows The table to read (product_rows() outside tests).
+/// @param type Node type of the device.
+/// @param subtype Subtype of the device.
+/// @param evidence PRODUCT_NUMBER or MODEL_NAME.
+/// @param text What the device answered; may be empty.
+/// @return The model of the first row of this (type, subtype) and evidence that `text` matches, or DeviceModel::NONE
+///         for no match and for empty text. A match needs at least the row's decisive characters in `text`.
+DeviceModel find_product_model(std::span<const ProductRow> rows, DeviceType type, uint8_t subtype,
+                               ProductEvidence evidence, std::string_view text);
+
+/// @brief The model a device is when it answers the register `reg` with a value.
+/// @param type Node type of the device.
+/// @param subtype Subtype of the device.
+/// @param reg The register.
+/// @return The model of the REGISTER_PRESENT row of this (type, subtype) and register, or DeviceModel::NONE.
+DeviceModel find_product_model_by_register(DeviceType type, uint8_t subtype, DeviceRegister reg);
+
+/// @brief The register whose value tells a device of this kind from its siblings.
+/// @param type Node type of the device.
+/// @param subtype Subtype of the device.
+/// @return The REGISTER_PRESENT row of this (type, subtype), or nullptr when the kind has none.
+const ProductRow *find_register_product_row(DeviceType type, uint8_t subtype);
+
+/// @brief Does the table hold a PRODUCT_NUMBER row for this kind?
+/// @details The kinds the check after boot asks (ADR 0167); the identity step of a pairing or a scan asks a wider set
+///          (product_number_asked()).
+/// @param type Node type of the device.
+/// @param subtype Subtype of the device.
+/// @return true when a product number can lead a device of this kind to a model.
+bool has_product_number_row(DeviceType type, uint8_t subtype);
+
+/// @brief Is a device of this kind asked for its product number?
+/// @details The kinds that have models (a number may tell them apart) and the kinds with a PRODUCT_NUMBER row: asking
+///          another kind would cost tries and answer nothing.
+/// @param type Node type of the device.
+/// @param subtype Subtype of the device.
+/// @return true when the identity step asks.
+bool product_number_asked(DeviceType type, uint8_t subtype);
+
+}  // namespace home_io_control
+}  // namespace esphome

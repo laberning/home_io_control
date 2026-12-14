@@ -23,6 +23,11 @@ void enter_pairing_state(ExchangeEngine &engine, PairingTelemetry &telemetry, pa
   telemetry.set_phase(state);
 }
 
+void end_attempt_measurement(ExchangeEngine &engine, PairingTelemetry &telemetry) {
+  engine.set_transmit_observer(nullptr);
+  telemetry.stop_clock();
+}
+
 uint16_t pairing_start_preamble(const ExchangeEngine &engine, const TuningConfig &tuning, const IoFrame &frame) {
   return std::min(engine.request_preamble_for(frame),
                   engine.preamble_bytes_for_ms(effective_discovery_preamble_ms(tuning)));

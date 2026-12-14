@@ -528,6 +528,10 @@ cover:
     battery_level_poll_interval: 6h
 ```
 
+Both keys work on any cover, with or without a model. A
+[Somfy RS100 Solar io](../devices/somfy-rs100.md) is the model `rs100_solar`, and only
+its suggested block from Discover & Pair or Scan Paired Devices offers these two keys.
+
 What to expect:
 
 - **Both are experimental.** They are confirmed on one Somfy RS100 Solar io

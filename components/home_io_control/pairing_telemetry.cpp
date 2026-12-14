@@ -169,10 +169,16 @@ void PairingTelemetry::set_phase(pairing::PairingState phase) {
   this->record_(PairingTelemetryEventKind::PHASE, 0, nullptr, nullptr, 0, static_cast<uint8_t>(phase), false);
 }
 
-void PairingTelemetry::set_outcome(PairingOutcome outcome) {
-  this->outcome_ = outcome;
+void PairingTelemetry::stop_clock() {
+  if (this->ended_)
+    return;
   this->end_ms_ = millis();
   this->ended_ = true;
+}
+
+void PairingTelemetry::set_outcome(PairingOutcome outcome) {
+  this->outcome_ = outcome;
+  this->stop_clock();
 }
 
 void PairingTelemetry::set_paired_device(const uint8_t node_id[NODE_ID_SIZE], DeviceType type) {

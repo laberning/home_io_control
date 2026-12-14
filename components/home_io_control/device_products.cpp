@@ -1,0 +1,88 @@
+/// @file device_products.cpp
+/// @brief The product table and its lookups.
+/// @ingroup hioc_devices
+
+#include "device_products.h"
+
+#include "device_types.h"
+
+#include <algorithm>
+#include <array>
+
+namespace esphome {
+namespace home_io_control {
+
+namespace {
+
+/// The rows. A product gets a row only where a capture or a public report shows what it answers.
+constexpr std::array<ProductRow, 2> PRODUCT_ROWS{{
+    // One capture shows one whole number, `5163341E02`; the row matches its first seven characters. The length of the
+    // match is unconfirmed, and a wrong match costs one wrong comment line in a suggested YAML, because the YAML
+    // decides.
+    {.type = DeviceType::VERTICAL_EXTERIOR_AWNING,
+     .subtype = 0,
+     .evidence = ProductEvidence::PRODUCT_NUMBER,
+     .pattern = "5163341E02",
+     .match_length = 7,
+     .model = DeviceModel::RS100_SOLAR,
+     .source = "corpus somfy_rs100_probe_get_info1_sx1262"},
+    // An Atlantic Adelis towel dryer answers its mode register with a value; the AGILIA radiator of the same type has
+    // not been read there (ADR 0067).
+    {.type = DeviceType::ELECTRICAL_HEATER,
+     .subtype = 1,
+     .evidence = ProductEvidence::REGISTER_PRESENT,
+     .pattern = {},
+     .reg = DeviceRegister::TOWEL_MODE,
+     .model = DeviceModel::TOWEL_DRYER,
+     .source = "corpus atlantic_adelis_probe_mode_reads"},
+}};
+
+}  // namespace
+
+std::span<const ProductRow> product_rows() { return PRODUCT_ROWS; }
+
+DeviceModel find_product_model(std::span<const ProductRow> rows, DeviceType type, uint8_t subtype,
+                               ProductEvidence evidence, std::string_view text) {
+  if (text.empty())
+    return DeviceModel::NONE;
+  for (const ProductRow &row : rows) {
+    if (row.type != type || row.subtype != subtype || row.evidence != evidence)
+      continue;
+    const bool whole = row.match_length == 0;
+    const std::string_view decisive = whole ? row.pattern : row.pattern.substr(0, row.match_length);
+    const bool matches = whole ? text == decisive : text.starts_with(decisive);
+    if (matches)
+      return row.model;
+  }
+  return DeviceModel::NONE;
+}
+
+DeviceModel find_product_model_by_register(DeviceType type, uint8_t subtype, DeviceRegister reg) {
+  for (const ProductRow &row : PRODUCT_ROWS) {
+    if (row.type == type && row.subtype == subtype && row.evidence == ProductEvidence::REGISTER_PRESENT &&
+        row.reg == reg)
+      return row.model;
+  }
+  return DeviceModel::NONE;
+}
+
+const ProductRow *find_register_product_row(DeviceType type, uint8_t subtype) {
+  for (const ProductRow &row : PRODUCT_ROWS) {
+    if (row.type == type && row.subtype == subtype && row.evidence == ProductEvidence::REGISTER_PRESENT)
+      return &row;
+  }
+  return nullptr;
+}
+
+bool has_product_number_row(DeviceType type, uint8_t subtype) {
+  return std::ranges::any_of(PRODUCT_ROWS, [&](const ProductRow &row) {
+    return row.type == type && row.subtype == subtype && row.evidence == ProductEvidence::PRODUCT_NUMBER;
+  });
+}
+
+bool product_number_asked(DeviceType type, uint8_t subtype) {
+  return device_offers_models(type, subtype) || has_product_number_row(type, subtype);
+}
+
+}  // namespace home_io_control
+}  // namespace esphome

@@ -55,7 +55,7 @@ device are marked experimental; declaring one in YAML logs a warning when the co
 |---|---|---|---|
 | `0x01` | interior venetian blind | | Cover with tilt; short position frame, no `silent:` or `travel_speed:` (experimental, [details](configuration/cover.md#interior-venetian-blinds-and-dual-roller-shutters)) |
 | `0x02` | roller shutter | 1 with adjustable slats, 2 with projection | Cover |
-| `0x03` | vertical exterior awning | | Cover |
+| `0x03` | vertical exterior awning | 0 vertical exterior awning (io_model: rs100_solar) | Cover. A [Somfy RS100 Solar io](devices/somfy-rs100.md) is `io_model: rs100_solar`, which a suggested YAML offers its sun level and battery level for |
 | `0x04` | window opener | 1 with integrated rain sensor | Cover, with a ventilation position |
 | `0x05` | garage opener | 58 open/close only | Cover: percent positions on subtype 0, open / close / stop only on subtype 58; no favorite position (issue #163); Partial Position button |
 | `0x06` | light | 1 dimmable RGB (experimental), 2 tunable white (experimental), 58 on/off only | Light; subtypes 1 and 2 control brightness only (experimental) |

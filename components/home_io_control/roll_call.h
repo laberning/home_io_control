@@ -12,6 +12,7 @@
 #include "device_registry.h"
 #include "device_yaml_snippet.h"
 #include "exchange_engine.h"
+#include "identity_step.h"
 #include "proto_commands.h"
 #include "proto_device_kinds.h"
 #include "device_types.h"
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace esphome {
@@ -131,7 +133,35 @@ struct ScanState {
   ScanResponder responders[SCAN_MAX_REPLIES];  ///< Distinct responders, in arrival order.
   uint8_t count{0};                            ///< Entries in use.
   bool truncated{false};                       ///< A responder was dropped because the array was full.
+  /// What identify_unknown_responders() learned, one entry for each responder in `responders` once it has run; empty
+  /// before. Kept apart from ScanResponder, whose array stays small (a name is far larger than the rest of an entry).
+  std::vector<DeviceIdentity> identities;
+
+  /// @brief What the identity step learned about responder `index`.
+  /// @return The identity, or nullptr when the step did not run for it.
+  [[nodiscard]] const DeviceIdentity *identity(uint8_t index) const {
+    return index < identities.size() ? &identities[index] : nullptr;
+  }
 };
+
+/// @brief Does the report give `responder` a YAML block when the YAML does not declare it?
+/// @details Every responder does but one whose type is known and no platform drives (the report says "not supported
+///          yet" for it).
+bool scan_responder_gets_block(const ScanResponder &responder);
+
+/// @brief Does `responder` report low power (a battery or solar device)?
+bool scan_responder_low_power(const ScanResponder &responder);
+
+/// @brief Run the identity step for each responder that gets a block and that the YAML does not declare.
+/// @details The step asks one device after another, inside the scan's own busy state, and stops starting on a device
+///          once the step's budget is used up. Fills `state.identities`; a responder it did not ask has an empty
+///          identity.
+/// @param state The responders found; `identities` is filled.
+/// @param registry Device registry; a declared responder is left alone (DeviceRegistry::get_declared()).
+/// @param step The identity step, with the budget of this scan.
+/// @param key_of_slot The key a responder of a key slot answered under (ScanResponder::key_slot).
+void identify_unknown_responders(ScanState &state, DeviceRegistry &registry, IdentityStep &step,
+                                 const std::function<const uint8_t *(uint8_t slot)> &key_of_slot);
 
 /// @brief How many of ROLL_CALL_PASSES `selection` actually calls.
 /// @param selection The scan_power_classes tunable.
@@ -214,9 +244,11 @@ enum class RollCallKeyDisplay : uint8_t {
 /// @param display Whether and how the key is printed.
 /// @param detail How much of an unknown responder's YAML block is written (device_yaml_snippet.h).
 /// @param sink Receives the lines, none ended by a line break.
+/// @param identity What the identity step learned about the responder (the model its block names, the name it writes),
+///        or nullptr when the step did not run.
 void emit_roll_call_responder(const ScanResponder &responder, const std::string &device_id, const IoDevice *registered,
                               const RollCallReplyKeys &keys, RollCallKeyDisplay display, YamlDetail detail,
-                              const LineSink &sink);
+                              const LineSink &sink, const DeviceIdentity *identity = nullptr);
 
 /// @brief The short form of emit_roll_call_responder() as one string, ending in a newline.
 /// @param responder Decoded responder record.

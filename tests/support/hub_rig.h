@@ -35,6 +35,7 @@ class TestableHub : public IOHomeControlComponent {
 
   using IOHomeControlComponent::RequestOptions;
   using IOHomeControlComponent::act_on_foreign_frame_;
+  using IOHomeControlComponent::note_status_reported_;
   using IOHomeControlComponent::actuators_;
   using IOHomeControlComponent::authenticate_request_;
   using IOHomeControlComponent::automation_lock_;

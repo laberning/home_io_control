@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0067 -->
 
-**Status:** Accepted · **Recorded:** 2026-11
+**Status:** Accepted, amended by [ADR 0167](0167-a-device-suggests-its-model-and-the-yaml-declares-it.md) (a device can suggest its model; the YAML still declares it) · **Recorded:** 2026-11
 
 Amends [ADR 0059](0059-device-capabilities-come-from-the-type-table.md): the row a device's
 capabilities come from is the (type, subtype, model) row, where a (type, subtype) has models.

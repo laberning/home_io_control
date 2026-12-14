@@ -34,6 +34,13 @@ inline constexpr uint32_t PAIRING_KEY_REPLY_TIMEOUT_MS = 500;
 void enter_pairing_state(ExchangeEngine &engine, PairingTelemetry &telemetry, pairing::PairingContext &context,
                          pairing::PairingState state, uint8_t try_number, bool saw_challenge);
 
+/// @brief End the measured part of an attempt: stop its clock and stop recording what the engine sends.
+/// @details Called before the identity step (ADR 0167), whose requests say nothing about how the pairing went: without
+///          it a device silent to them would change the duration, the channel-busy count and the advice of the result.
+/// @param engine Exchange engine whose transmit observer is the recorder.
+/// @param telemetry Recorder whose clock stops.
+void end_attempt_measurement(ExchangeEngine &engine, PairingTelemetry &telemetry);
+
 /// @brief Preamble for a directed pairing start frame (0x2C, 0x31, 0x38, 0x6F) to the device discovery
 /// just found: the shorter of ExchangeEngine::request_preamble_for()'s rule and the preamble the
 /// discovery request went out with (`effective_discovery_preamble_ms()`).

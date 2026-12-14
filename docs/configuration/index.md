@@ -121,8 +121,9 @@ keys. Platform-specific options are documented on each platform's own page.
   [Reporting unsupported devices](../contributing.md#reporting-unsupported-devices).
 - `io_subtype` (Optional): The device's subtype, `0`–`63`.
 - `io_model` (Optional): The product model, for products that report the same type and subtype but
-  need different handling. The radio does not carry the model, so the hub cannot learn it: you
-  declare it, together with `io_device_type` and `io_subtype`. These models sit under
+  need different handling. You declare it, together with `io_device_type` and `io_subtype`: the hub never
+  sets it from the radio. [Discover & Pair](../pairing.md) and [Scan Paired Devices](../scan-paired-devices.md)
+  can suggest one in the block they print, for a product they recognise. These models sit under
   `io_device_type: electrical_heater`. With `io_subtype: 1`: `towel_dryer`, for a towel dryer
   such as the [Atlantic Adelis](../devices/atlantic-adelis.md), and `heater_with_light`, for a heater
   with a [night light](climate.md#heaters-with-a-night-light) such as the Sauter Hekla. With
@@ -131,8 +132,9 @@ keys. Platform-specific options are documented on each platform's own page.
   `io_device_type: domestic_hot_water` with `io_subtype: 0`: `calypso_split`, for an
   [Atlantic Calypso Split V2](../devices/atlantic-calypso-split.md), `explorer_v4`, for an
   [Atlantic Explorer V4](../devices/atlantic-explorer-v4.md) water heater, and `electric_water_heater`, for an
-  electric storage water heater such as the [Sauter Guelma connecté](../devices/sauter-guelma.md). A model the declared kind does not
-  offer, or `io_model` without both other keys, fails when the config is built. The models of each
+  electric storage water heater such as the [Sauter Guelma connecté](../devices/sauter-guelma.md). One sits under
+  `io_device_type: vertical_exterior_awning` with `io_subtype: 0`: `rs100_solar`, for a
+  [Somfy RS100 Solar io](../devices/somfy-rs100.md). A model the declared kind does not offer, or `io_model` without both other keys, fails when the config is built. The models of each
   kind are listed in [Node types and subtypes](../device-types.md#node-types-and-subtypes).
 - `status_poll_interval` (Optional): Follow-up poll cadence while movement is expected. See the
   note below.

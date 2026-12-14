@@ -11,6 +11,7 @@
 #include "decisions_clock.h"
 #include "decisions_registers.h"
 #include "decisions_status.h"
+#include "device_products.h"
 #include "log_frame.h"
 #include "proto_commands.h"
 #include "proto_constants.h"
@@ -1241,7 +1242,9 @@ void HeaterController::check_heater_model(const std::string &device_id, uint8_t 
   ESP_LOGI(detail::TAG, "Device %s reports model name \"%s\"", device_id.c_str(),
            name.empty() ? "(none)" : name.c_str());
 
-  const DeviceTypeInfo *towel = find_device_model_info(dev->type, dev->subtype, DeviceModel::TOWEL_DRYER);
+  // The model whose evidence is a value in the mode register is a row of the product table (ADR 0167).
+  const DeviceTypeInfo *towel = find_device_model_info(
+      dev->type, dev->subtype, find_product_model_by_register(dev->type, dev->subtype, DeviceRegister::TOWEL_MODE));
   const char *towel_name = towel != nullptr ? towel->name : "towel_dryer";
   char mode_register_text[sizeof("0x0000")];
   snprintf(mode_register_text, sizeof(mode_register_text), "0x%02X%02X", mode_family, mode_register);

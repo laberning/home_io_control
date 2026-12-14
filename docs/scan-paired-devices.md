@@ -37,17 +37,20 @@ action: esphome.hioc_heltec_v2_scan_paired_devices
 ```
 
 2. Read the report in the log. Below the block of each unknown device it lists the options of that kind as
-   comment lines ([how to use them](pairing.md)). The `message` of the
+   comment lines ([how to use them](pairing.md)). After the roll-call the hub asks each unknown device
+   that gets a block for its stored name (the block's `name:`) and, for a kind that has models, its product
+   number, so a recognised product such as a Somfy RS100 Solar io already has its
+   [`io_model:`](pairing.md) line. The `message` of the
    `esphome.home_io_control_action_result` event, which also reaches `on_action_result:`, is the same
    report without these comments.
-3. Paste the block of each unknown device into your YAML, give it a name, and reflash.
+3. Paste the block of each unknown device into your YAML, check its name, and reflash.
 
 In the device's own automations the action is
 [`home_io_control.scan_paired_devices`](configuration/actions.md#calling-an-action-from-the-devices-own-automations).
 
 ## What you should see
 
-A scan takes about 13 seconds and blocks the hub for that long. ESPHome logs an "operation took a
+A scan takes about 13 seconds and blocks the hub for that long, plus a few seconds for each unknown device it asks for its name. ESPHome logs an "operation took a
 long time" warning on every run; that is expected.
 
 ```
@@ -97,6 +100,11 @@ Unknown:
 - **An unknown responder is almost never an intruder.** It usually is a device you paired earlier
   whose YAML entry was never saved. The reply proves only that the device once received your
   system key.
+- **The questions to unknown devices have a time limit.** The hub asks a device its name first, and
+  a device that does not answer it is asked nothing more. Each question gets at most two tries. The
+  hub stops starting on further devices after 30 seconds of questions, so a scan of 24 silent
+  devices takes about a minute in all, and a device that answers every question costs up to eight
+  seconds; the devices it did not ask keep the block without a name and a model.
 - **Do not call it from a tight automation loop.** A scan puts roughly 1.9 seconds of traffic on
   air, most of it the long wake-up preambles for sleeping devices
   ([`low_power_wake_ms`](configuration/tuning.md#low_power_wake_ms)).
