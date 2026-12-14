@@ -196,6 +196,15 @@ Frame temperature_execute_with_mode_flags(uint16_t main_parameter, uint16_t mode
   create_execute_heating_with_mode_flags(frame, own, dst, false, main_parameter, mode_flags);
   return {wire_of(frame), reply, times};
 }
+/// The EXECUTE of a heater that carries a temperature or an alias in its main parameter alone, with no functional
+/// parameter (a thermostat's preset).
+Frame temperature_execute_main_parameter_only(uint16_t main_parameter, std::optional<Reply> reply, unsigned times = 1) {
+  const uint8_t own[NODE_ID_SIZE] = {};
+  const uint8_t dst[NODE_ID_SIZE] = {};
+  IoFrame frame{};
+  create_execute_heating_main_parameter(frame, own, dst, false, main_parameter);
+  return {wire_of(frame), reply, times};
+}
 /// The same with functional parameter 16 (the heat pump's operating state).
 Frame temperature_execute_with_fp16(uint16_t main_parameter, uint16_t fp16, std::optional<Reply> reply,
                                     unsigned times = 1) {
@@ -656,6 +665,8 @@ constexpr uint8_t REG_DRYER_TIMED_RUN = 0x3E;  ///< The towel dryer's timed run 
 constexpr uint8_t REG_DRYER_IN_FORCE = 0x37;   ///< The towel dryer's temperature in force.
 constexpr uint16_t THERMOSTAT_20_C =
     25600;  ///< 20 C over the default encoding range (tests/device/heating_main_parameter_test.cpp).
+constexpr uint16_t THERMOSTAT_ECO_MP =
+    heating_prefixed_main_parameter(HEATING_ALIAS_MP_PREFIX, heating_alias::THERMOSTAT_ECO);
 constexpr uint16_t HEAT_PUMP_ECO_MP = 0xD812;      ///< The heat pump's eco alias.
 constexpr uint16_t HEAT_PUMP_SETBACK_MP = 0xD80E;  ///< The heat pump's "Setback" alias.
 /// The comfort alias a thermostat's auto and a heat pump's heat send.
@@ -1571,7 +1582,7 @@ std::vector<Case> all_cases() {
                    .call = set_target(20.0F),
                    .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
                                                                   plain_status(THERMOSTAT_20_C))},
-                   .shown = {"mode=off preset=- target=20.0"}});
+                   .shown = {"mode=heat preset=- target=20.0"}});
   cases.push_back({.name = "ClimateThermostatTargetOnACardWithAReadingKeepsWhatTheHeaterReported",
                    .entity = Entity::THERMOSTAT_CLIMATE,
                    .seed = [](Rig &rig) { seed_thermostat(rig, 18.0F); },
@@ -1634,7 +1645,7 @@ std::vector<Case> all_cases() {
                                                                   plain_status(THERMOSTAT_20_C)),
                               temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
                                                                   plain_status(THERMOSTAT_20_C))},
-                   .shown = {"mode=off preset=- target=20.0", "mode=heat preset=- target=20.0"}});
+                   .shown = {"mode=heat preset=- target=20.0"}});
   cases.push_back({.name = "ClimateThermostatModeOffAccepted",
                    .entity = Entity::THERMOSTAT_CLIMATE,
                    .seed = nullptr,
@@ -1642,6 +1653,27 @@ std::vector<Case> all_cases() {
                    .frames = {temperature_execute_with_mode_flags(HEATING_OFF_MP, heating_mode_flags::OFF,
                                                                   plain_status(HEATING_OFF_MP))},
                    .shown = {}});
+  cases.push_back({.name = "ClimateThermostatTargetAfterOffOnACardWithAReadingShowsHeat",
+                   .entity = Entity::THERMOSTAT_CLIMATE,
+                   .seed = [](Rig &rig) { seed_thermostat(rig, 18.0F); },
+                   .call =
+                       [](Rig &rig) {
+                         set_mode(cl::CLIMATE_MODE_OFF)(rig);
+                         rig.let_hub_finish();
+                         set_target(20.0F)(rig);
+                       },
+                   .frames = {temperature_execute_with_mode_flags(HEATING_OFF_MP, heating_mode_flags::OFF,
+                                                                  plain_status(HEATING_OFF_MP)),
+                              temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
+                                                                  plain_status(THERMOSTAT_20_C))},
+                   .shown = {"mode=off preset=- target=18.0", "mode=heat preset=- target=18.0"}});
+  cases.push_back(
+      {.name = "ClimateThermostatEcoPresetOnAFreshCardShowsHeat",
+       .entity = Entity::THERMOSTAT_CLIMATE,
+       .seed = nullptr,
+       .call = set_preset(cl::CLIMATE_PRESET_ECO),
+       .frames = {temperature_execute_main_parameter_only(THERMOSTAT_ECO_MP, plain_status(THERMOSTAT_ECO_MP))},
+       .shown = {"mode=heat preset=eco target=?"}});
   cases.push_back(
       {.name = "ClimateHeatPumpEcoPresetAccepted",
        .entity = Entity::HEAT_PUMP_CLIMATE,
@@ -1656,7 +1688,7 @@ std::vector<Case> all_cases() {
        .call = [](Rig &rig) { climate_call(rig, [](auto &call) { call.set_preset(std::string("Setback")); }); },
        .frames = {temperature_execute_with_fp16(HEAT_PUMP_SETBACK_MP, heating_fp16::ON,
                                                 plain_status(HEAT_PUMP_SETBACK_MP))},
-       .shown = {"mode=off preset=Setback target=?"}});
+       .shown = {"mode=heat preset=Setback target=?"}});
 
   // --- Climate entity: the modes of the profiles without a mode case above, and a preset no profile maps ---
   cases.push_back(

@@ -1072,7 +1072,32 @@ void reduce_action(const HeatingProfile &profile, const IoDevice &dev, bool mode
   }
 }
 
+/// Show heat on the card of a device that is evidently on (it reports a setpoint or an alias, or accepted an
+/// alias), instead of the card's default "off": only where nothing reads the mode back, and until a mode is
+/// commanded.
+/// @return Whether the card's mode changed.
+bool infer_heat_from_activity(const HeatingProfile &profile, HeatingCardState &card) {
+  if (profile.features.mode_observed || card.mode_commanded || card.mode != HeatingHvacMode::OFF)
+    return false;
+  card.mode = HeatingHvacMode::HEAT;
+  return true;
+}
+
 }  // namespace
+
+bool heating_plan_switches_on(const HeatingWritePlan &plan) {
+  if (plan.kind != HeatingPlanKind::TEMPERATURE)
+    return false;
+  switch (plan.fp.kind) {
+    case HeatingFpKind::FP9:
+      return plan.fp.value == heating_mode_flags::MANUAL;
+    case HeatingFpKind::FP16:
+      return plan.fp.value == heating_fp16::ON;
+    case HeatingFpKind::NONE:
+      break;
+  }
+  return false;
+}
 
 HeatingCardState reduce_heating_card(const HeatingProfile &profile, const IoDevice &dev,
                                      const HeatingCardState &prior) {
@@ -1104,10 +1129,8 @@ HeatingCardState reduce_heating_card(const HeatingProfile &profile, const IoDevi
   }
   reduce_action(profile, dev, wire >= 0, card, seen);
 
-  // Where nothing reads the mode back, a device that reports a setpoint or an alias is evidently on: show
-  // heat until a mode is commanded, instead of the card's default "off".
-  if (!profile.features.mode_observed && !card.mode_commanded && seen && card.mode == HeatingHvacMode::OFF)
-    card.mode = HeatingHvacMode::HEAT;
+  if (seen)
+    infer_heat_from_activity(profile, card);
 
   card.observed = card.observed || seen;
   return card;
@@ -1133,34 +1156,53 @@ HeatingCardCommand command_mode(const HeatingProfile &profile, const HeatingWrit
   return result;
 }
 
-/// A preset command: once a read has succeeded the card follows the read-back, not the command.
+/// Let an accepted frame that switches the device on show heat, which no reading can contradict.
+/// @return Whether the card's mode changed.
+bool show_heat_of_frame(const HeatingWritePlan &plan, HeatingCardState &card) {
+  if (!heating_plan_switches_on(plan))
+    return false;
+  const bool changed = card.mode != HeatingHvacMode::HEAT;
+  card.mode = HeatingHvacMode::HEAT;
+  card.mode_commanded = true;
+  return changed;
+}
+
+/// A preset command: once a read has succeeded the card follows the read-back, not the command, except for the
+/// mode a frame that switches the device on commands.
 HeatingCardCommand command_preset(const HeatingProfile &profile, const HeatingWritePlan &plan,
                                   const HeatingCardState &prior) {
   HeatingCardCommand result{.card = prior};
-  result.shown = !prior.observed;
-  if (!result.shown)
+  if (profile.features.mode_observed || !profile.preset_observed.empty()) {
+    result.shown = !prior.observed;
+    if (!result.shown)
+      return result;
+    const HeatingPresetEntry &entry = profile.presets[plan.preset_index];
+    if (!profile.preset_observed.empty()) {
+      // The preset has a register and a table of its own: its value is never a mode value.
+      apply_observed_preset(profile, entry.wire, result.card);
+    } else {
+      // The read-back uses the same table, so a commanded preset looks like a read one.
+      apply_observed_state(profile, entry.wire, result.card);
+    }
     return result;
-  const HeatingPresetEntry &entry = profile.presets[plan.preset_index];
-  if (!profile.preset_observed.empty()) {
-    // The preset has a register and a table of its own: its value is never a mode value.
-    apply_observed_preset(profile, entry.wire, result.card);
-  } else if (profile.features.mode_observed) {
-    // The read-back uses the same table, so a commanded preset looks like a read one.
-    apply_observed_state(profile, entry.wire, result.card);
-  } else {
-    result.card.preset_index = plan.preset_index;
-    if (entry.id != HeatingPresetId::CUSTOM)
-      result.card.mode = HeatingHvacMode::HEAT;  // every standard alias preset heats
   }
+  // Nothing reads the mode back: a frame that switches the device on says what the mode is, on a card with a
+  // reading too; any other accepted preset is an alias the device now runs, which shows heat unless a mode was
+  // commanded.
+  const bool mode_shown = show_heat_of_frame(plan, result.card) || infer_heat_from_activity(profile, result.card);
+  result.shown = !prior.observed || mode_shown;
+  if (!prior.observed)
+    result.card.preset_index = plan.preset_index;
   return result;
 }
 
-/// A target command: shown until a read has succeeded.
+/// A target command: the target is shown until a read has succeeded, the mode its frame commands always.
 HeatingCardCommand command_target(const HeatingWriteRequest &request, const HeatingWritePlan &plan,
-                                  const HeatingCardState &prior) {
+                                  const HeatingProfile &profile, const HeatingCardState &prior) {
   HeatingCardCommand result{.card = prior};
-  result.shown = !prior.observed;
-  if (!result.shown)
+  const bool mode_shown = !profile.features.mode_observed && show_heat_of_frame(plan, result.card);
+  result.shown = !prior.observed || mode_shown;
+  if (prior.observed)
     return result;
   result.card.target_c = request.target_c;
   // A temperature heater's alias preset ends with the explicit setpoint; the settle poll reads it back.
@@ -1179,7 +1221,7 @@ HeatingCardCommand command_heating_card(const HeatingProfile &profile, const Hea
     case HeatingWriteKind::PRESET:
       return command_preset(profile, plan, prior);
     case HeatingWriteKind::TARGET:
-      return command_target(request, plan, prior);
+      return command_target(request, plan, profile, prior);
   }
   return {.card = prior};
 }

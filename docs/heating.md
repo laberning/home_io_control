@@ -243,6 +243,10 @@ of the device's own named setpoints.
 - The card shows the setpoint or preset from the device's status read, a few seconds after each
   command. The mode is the last command, because nothing reads it back. Before any command, a device
   that reports a setpoint is shown as heating.
+- A thermostat's target and every heat pump preset switch the device on, so the card shows `heat`
+  once the device has accepted one, also after `off` or `auto`.
+- A thermostat's preset and a heat pump's target carry no mode. After `off` or `auto` the card keeps
+  that mode. On a card that has no reading yet, an accepted thermostat preset shows `heat`.
 - Neither card has a room temperature or `heating` / `idle`: nothing the entity reads carries one.
 - There is no cooling.
 - The Atlantic heat pump and boiler subtypes (22/1, 22/2) use a different protocol and have no card.

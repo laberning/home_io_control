@@ -57,6 +57,10 @@ PresetCommand preset_command(const HeatingProfile &profile, int8_t index) {
   PresetCommand command;
   command.request = {.kind = HeatingWriteKind::PRESET, .preset = entry.id, .custom_name = entry.custom_name};
   command.plan.kind = HeatingPlanKind::REGISTER;
+  if (profile.path == HeatingControlPath::TEMPERATURE_EXECUTE) {
+    command.plan.kind = HeatingPlanKind::TEMPERATURE;
+    command.plan.fp = entry.fp;
+  }
   command.plan.preset_index = index;
   return command;
 }
@@ -74,6 +78,8 @@ HeatingCardCommand commanded_target(const HeatingProfile &profile, float target_
                                     const HeatingCardState &prior) {
   HeatingWritePlan plan;
   plan.kind = kind;
+  if (kind == HeatingPlanKind::TEMPERATURE)
+    plan.fp = profile.setpoint_fp;  // what plan_heating_write() sends with a target
   return command_heating_card(profile, {.kind = HeatingWriteKind::TARGET, .target_c = target_c}, plan, prior);
 }
 
@@ -434,17 +440,133 @@ TEST(HeatingCardCommand, ALevelPresetShowsAsTheReadBackWould) {
   EXPECT_EQ(result.card.preset_index, boost);
 }
 
-TEST(HeatingCardCommand, AStandardAliasPresetHeatsAndACustomOneLeavesTheMode) {
-  const int8_t eco = preset_of(thermostat(), HeatingPresetId::ECO);
-  HeatingCardCommand result = commanded(thermostat(), preset_command(thermostat(), eco), HeatingCardState{});
-  EXPECT_EQ(result.card.preset_index, eco);
-  EXPECT_EQ(result.card.mode, HeatingHvacMode::HEAT);
+TEST(HeatingCardCommand, AThermostatPresetOnAFreshCardShowsHeatWithoutCommandingTheMode) {
+  for (const HeatingPresetEntry &entry : thermostat().presets) {
+    const int8_t index = preset_of(thermostat(), entry.id, entry.custom_name);
+    const HeatingCardCommand result = commanded(thermostat(), preset_command(thermostat(), index), HeatingCardState{});
+    EXPECT_TRUE(result.shown);
+    EXPECT_EQ(result.card.preset_index, index);
+    EXPECT_EQ(result.card.mode, HeatingHvacMode::HEAT);
+    EXPECT_FALSE(result.card.mode_commanded) << "a later reading decides as for a reported alias";
+  }
+}
 
-  const int8_t secured = preset_of(thermostat(), HeatingPresetId::CUSTOM, "Secured");
-  HeatingCardState off;
-  result = commanded(thermostat(), preset_command(thermostat(), secured), off);
-  EXPECT_EQ(result.card.preset_index, secured);
+TEST(HeatingCardCommand, AThermostatPresetAfterACommandedModeLeavesTheMode) {
+  const int8_t eco = preset_of(thermostat(), HeatingPresetId::ECO);
+  for (const HeatingHvacMode mode : {HeatingHvacMode::OFF, HeatingHvacMode::AUTO}) {
+    HeatingCardState prior;
+    prior.mode = mode;
+    prior.mode_commanded = true;
+    const HeatingCardCommand result = commanded(thermostat(), preset_command(thermostat(), eco), prior);
+    EXPECT_EQ(result.card.mode, mode);
+    EXPECT_EQ(result.card.preset_index, eco);
+  }
+}
+
+TEST(HeatingCardCommand, EveryHeatPumpPresetSwitchesItOnAndShowsHeat) {
+  const HeatingProfile &pump = test::profile_of(DeviceType::HEAT_PUMP, 0);
+  ASSERT_FALSE(pump.presets.empty());
+  for (size_t i = 0; i < pump.presets.size(); i++) {
+    const auto index = static_cast<int8_t>(i);
+    const HeatingCardCommand result = commanded(pump, preset_command(pump, index), HeatingCardState{});
+    EXPECT_TRUE(result.shown) << "preset " << i;
+    EXPECT_EQ(result.card.preset_index, index) << "preset " << i;
+    EXPECT_EQ(result.card.mode, HeatingHvacMode::HEAT) << "preset " << i;
+    EXPECT_TRUE(result.card.mode_commanded) << "preset " << i;
+  }
+}
+
+TEST(HeatingCardCommand, AHeatPumpPresetOnACardWithAReadingShowsOnlyTheHeat) {
+  const HeatingProfile &pump = test::profile_of(DeviceType::HEAT_PUMP, 0);
+  HeatingCardState prior = observed_card();
+  prior.preset_index = preset_of(pump, HeatingPresetId::COMFORT);
+  prior.target_c = 19.0F;
+  const int8_t eco = preset_of(pump, HeatingPresetId::ECO);
+
+  const HeatingCardCommand result = commanded(pump, preset_command(pump, eco), prior);
+
+  EXPECT_TRUE(result.shown) << "the mode changed, so it is published";
+  EXPECT_EQ(result.card.mode, HeatingHvacMode::HEAT);
+  EXPECT_EQ(result.card.preset_index, prior.preset_index) << "the reading decides the preset";
+  EXPECT_FLOAT_EQ(result.card.target_c, 19.0F);
+
+  HeatingCardState on = prior;
+  on.mode = HeatingHvacMode::HEAT;
+  EXPECT_FALSE(commanded(pump, preset_command(pump, eco), on).shown) << "nothing changed";
+}
+
+TEST(HeatingCardCommand, AThermostatTargetShowsHeatOnACardWithNoReadingAndAfterACommandedMode) {
+  HeatingCardCommand result = commanded_target(thermostat(), 20.0F, HeatingPlanKind::TEMPERATURE, HeatingCardState{});
+  EXPECT_TRUE(result.shown);
+  EXPECT_EQ(result.card.mode, HeatingHvacMode::HEAT);
+  EXPECT_FLOAT_EQ(result.card.target_c, 20.0F);
+  EXPECT_TRUE(result.card.mode_commanded);
+
+  for (const HeatingHvacMode mode : {HeatingHvacMode::OFF, HeatingHvacMode::AUTO}) {
+    const HeatingCardState prior = commanded_mode(thermostat(), mode, HeatingCardState{}).card;
+    result = commanded_target(thermostat(), 20.0F, HeatingPlanKind::TEMPERATURE, prior);
+    EXPECT_EQ(result.card.mode, HeatingHvacMode::HEAT);
+  }
+}
+
+TEST(HeatingCardCommand, AThermostatTargetOnACardWithAReadingShowsOnlyTheHeat) {
+  HeatingCardState prior = observed_card();
+  prior.target_c = 18.0F;
+
+  const HeatingCardCommand result = commanded_target(thermostat(), 20.0F, HeatingPlanKind::TEMPERATURE, prior);
+
+  EXPECT_TRUE(result.shown);
+  EXPECT_EQ(result.card.mode, HeatingHvacMode::HEAT);
+  EXPECT_FLOAT_EQ(result.card.target_c, 18.0F) << "the reading decides the target";
+}
+
+TEST(HeatingCardCommand, AHeatPumpTargetLeavesTheMode) {
+  const HeatingProfile &pump = test::profile_of(DeviceType::HEAT_PUMP, 0);
+  HeatingCardCommand result = commanded_target(pump, 20.0F, HeatingPlanKind::TEMPERATURE, HeatingCardState{});
   EXPECT_EQ(result.card.mode, HeatingHvacMode::OFF);
+  EXPECT_FALSE(result.card.mode_commanded);
+  EXPECT_FLOAT_EQ(result.card.target_c, 20.0F);
+
+  HeatingCardState on = observed_card();
+  on.mode = HeatingHvacMode::HEAT;
+  result = commanded_target(pump, 20.0F, HeatingPlanKind::TEMPERATURE, on);
+  EXPECT_EQ(result.card.mode, HeatingHvacMode::HEAT);
+  EXPECT_FALSE(result.shown);
+}
+
+TEST(HeatingCardCommand, AStatusReadAfterAThermostatTargetKeepsTheHeatAndAnExplicitOffAfterItWins) {
+  const HeatingCardState commanded_heat =
+      commanded_target(thermostat(), 20.0F, HeatingPlanKind::TEMPERATURE, HeatingCardState{}).card;
+  IoDevice r;
+  test::store_reading(r, DeviceReading::STATUS_SETPOINT, 20.0F);
+  EXPECT_EQ(reduced(thermostat(), r, commanded_heat).mode, HeatingHvacMode::HEAT);
+
+  const HeatingCardState off = commanded_mode(thermostat(), HeatingHvacMode::OFF, commanded_heat).card;
+  EXPECT_EQ(off.mode, HeatingHvacMode::OFF);
+  EXPECT_EQ(reduced(thermostat(), r, off).mode, HeatingHvacMode::OFF);
+}
+
+TEST(HeatingCardCommand, OnlyATemperatureFrameWithTheManualOrOnParameterSwitchesTheDeviceOn) {
+  const auto plan_with = [](HeatingPlanKind kind, HeatingFp fp) {
+    HeatingWritePlan plan;
+    plan.kind = kind;
+    plan.fp = fp;
+    return plan;
+  };
+  EXPECT_TRUE(heating_plan_switches_on(
+      plan_with(HeatingPlanKind::TEMPERATURE, {HeatingFpKind::FP9, heating_mode_flags::MANUAL})));
+  EXPECT_TRUE(
+      heating_plan_switches_on(plan_with(HeatingPlanKind::TEMPERATURE, {HeatingFpKind::FP16, heating_fp16::ON})));
+  EXPECT_FALSE(heating_plan_switches_on(
+      plan_with(HeatingPlanKind::TEMPERATURE, {HeatingFpKind::FP9, heating_mode_flags::AUTO})));
+  EXPECT_FALSE(
+      heating_plan_switches_on(plan_with(HeatingPlanKind::TEMPERATURE, {HeatingFpKind::FP9, heating_mode_flags::OFF})));
+  EXPECT_FALSE(
+      heating_plan_switches_on(plan_with(HeatingPlanKind::TEMPERATURE, {HeatingFpKind::FP16, heating_fp16::OFF})));
+  EXPECT_FALSE(heating_plan_switches_on(plan_with(HeatingPlanKind::TEMPERATURE, {})));
+  EXPECT_FALSE(
+      heating_plan_switches_on(plan_with(HeatingPlanKind::REGISTER, {HeatingFpKind::FP9, heating_mode_flags::MANUAL})));
+  EXPECT_FALSE(heating_plan_switches_on(HeatingWritePlan{}));
 }
 
 TEST(HeatingCardCommand, ATargetBeforeAReadIsShown) {
