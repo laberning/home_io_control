@@ -55,6 +55,9 @@
 #include "esphome/components/switch/switch.h"
 #include "esphome/components/water_heater/water_heater.h"
 #include "esphome/core/component.h"
+#ifdef USE_TEXT
+#include "esphome/components/text/text.h"
+#endif
 #include "platform_companion_sensors.h"
 #include "platform_entity_base.h"
 #include "device_readings.h"
@@ -64,6 +67,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <string>
 
 namespace esphome {
 namespace home_io_control {
@@ -216,6 +220,55 @@ class IOHomeDhwClockDifferenceSensor : public IOHomeCompanionSensor {
   bool published_{false};  ///< A value or a "no value" was published once.
   float shown_{NAN};       ///< What was published last.
 };
+
+// ESPHome defines USE_TEXT only when the `text` component is loaded, which the codegen asks for only where a
+// water heater declares `heating_slots:` (AUTO_LOAD in water_heater.py); the header does not exist otherwise.
+#ifdef USE_TEXT
+/// @brief Text entity of a heat-pump water heater's two daily heating slots, for example `22:00-10:00, 16:00-18:00`
+/// (ADR 0168).
+/// @ingroup hioc_platforms
+///
+/// Shows what the heater holds in register 0x000B (IoDevice::heating_slots), a slot that is off as `off`, and sets
+/// both slots in one write. A new text is judged by parse_heating_slots(): the shape, whole and half hours, the
+/// manual's limits (the first slot 4 to 14 hours, both together 8 to 14) and no overlap. A refused text sends nothing,
+/// is logged with its reason and leaves the shown text as the heater's. A valid one queues one request with one
+/// HeatingSlots step and a read-back (HubHeatingPort::queue_heater_write()); the entity never shows the typed text,
+/// only what the read back stores. It has no state until the heater has answered, shows no text again while the
+/// heater's answer is no slots, and writes nothing before then. The slots count only in an operating range that uses
+/// them (`operating_range:`) and run on the heater's clock. The entity asks the hub to read the register
+/// (HubHeatingPort::enable_heating_slots()), so a heater without the key costs no extra frame.
+///
+/// \todo Experimental: nobody has written the register, and nobody has read it on an Explorer V4.
+class IOHomeHeatingSlotsText : public text::Text, public Component, public DeviceBoundCompanion {
+ public:
+  /// @brief Subscribe to the device's updates, ask the hub to read the slots and follow the entity's writes.
+  void setup() override;
+  /// @brief Dump configuration to the log.
+  void dump_config() override;
+  /// @brief Get setup priority so the parent hub is available first.
+  /// @return setup_priority::DATA.
+  [[nodiscard]] float get_setup_priority() const override { return setup_priority::DATA; }
+
+  /// @brief Judge a typed text and queue the write of both slots.
+  /// @param value The text from Home Assistant or an automation.
+  void control(const std::string &value) override;
+
+ protected:
+  /// @brief Show the slots the heater holds, as text, when they differ from what is shown.
+  /// @param dev What the hub has read from the heater.
+  void on_device_update_(const IoDevice &dev);
+
+  /// @brief Show the heater's text again, so a frontend that still holds a refused text shows the heater's value.
+  void show_held_text_();
+
+  /// The report of the queued write: a write that went out and was not acknowledged is logged here; a write that was
+  /// not sent (HeaterWriteStepResult::NOT_SENT) was logged by the controller with its reason, so nothing is added.
+  void on_write_report_(const HeaterWriteReport &report);
+
+  HeaterWriteFollower writes_;        ///< The entity's queued writes and their reports.
+  std::optional<std::string> shown_;  ///< The text published last; empty text for "no slots"; nullopt before any.
+};
+#endif  // USE_TEXT
 
 /// @brief Switch that starts and ends the heater's boost.
 /// @ingroup hioc_platforms

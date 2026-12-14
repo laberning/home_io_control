@@ -210,8 +210,8 @@ class HubDevicePort {
 /// and cannot open an exchange of its own. A climate entity queues what the user asked for and the hub's heater
 /// controller reads what the heater runs, plans and writes. The water heater's card facts (water_heater_target_range(),
 /// water_heater_target_step(), water_heater_mode_name()), set_device_temperature_range(),
-/// set_run_length(), enable_device_reading(), enable_clock_sync() and enable_clock_difference() only read or record a
-/// setting and send nothing.
+/// set_run_length(), enable_device_reading(), enable_clock_sync(), enable_clock_difference() and
+/// enable_heating_slots() only read or record a setting and send nothing.
 class HubHeatingPort {
  public:
   // === Queued writes ===
@@ -268,6 +268,15 @@ class HubHeatingPort {
   ///          and never writes the clock.
   /// @param device_id Hexadecimal node ID string.
   virtual void enable_clock_difference(const std::string &device_id) = 0;
+
+  /// @brief Ask the hub to read a water heater's two heating slots (the water heater's `heating_slots:` text).
+  /// @details Takes effect on a device whose capabilities include device_feature::HOT_WATER_HEATING_PROGRAM; the hub
+  ///          then reads register 0x000B at its polls and keeps the slots on the device record
+  ///          (IoDevice::heating_slots, ADR 0168). A heater that answers it empty is logged once and not asked again.
+  ///          Sends nothing itself. A write of the slots is a queued request (queue_heater_write()) with a
+  ///          HeatingSlots step.
+  /// @param device_id Hexadecimal node ID string.
+  virtual void enable_heating_slots(const std::string &device_id) = 0;
 
   // === A water heater's card ===
 

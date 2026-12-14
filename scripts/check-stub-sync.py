@@ -215,6 +215,7 @@ ROWS = (
     ),
     Row("components/number/number.h", "components/number/number.h", "Number", methods=("control", "publish_state")),
     Row("components/select/select.h", "components/select/select.h", "Select", methods=("control", "publish_state")),
+    Row("components/text/text.h", "components/text/text.h", "Text", methods=("control", "publish_state")),
 )
 
 # (class, stub signature as printed by this script) -> why the stub deliberately differs.

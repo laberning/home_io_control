@@ -89,6 +89,7 @@ TEST(HeatingWritePin, TheWritableRegistersAreExactlyTheListedOnes) {
       DeviceRegister::DHW_MANUAL_SHOWERS,
       DeviceRegister::DHW_BOOST_FLAG,
       DeviceRegister::DHW_AWAY_FLAG,
+      DeviceRegister::DHW_OPERATING_RANGE,
       DeviceRegister::BOOST_REMAINING,
       DeviceRegister::DRYING_REMAINING,
       DeviceRegister::WEATHER_CONDITION,
@@ -434,6 +435,7 @@ TEST(HeatingRegisterPin, EveryRegisterKeepsItsNumberItsLabelAndItsPlaceInTheActi
       {DeviceRegister::DHW_EVAPORATOR_TEMPERATURE, D, 0x1B, "dhw_evaporator_temperature", false},
       {DeviceRegister::DHW_OPERATING_HOURS, D, 0x03, "dhw_operating_hours", false},
       {DeviceRegister::DHW_SHOWER_RANGE, D, 0x42, "dhw_shower_range", false},
+      {DeviceRegister::DHW_OPERATING_RANGE, D, 0x0A, "dhw_operating_range", false},
   };
   EXPECT_EQ(facts.size(), static_cast<size_t>(DeviceRegister::COUNT)) << "a register is missing from the pin";
   for (const RegisterFact &f : facts) {

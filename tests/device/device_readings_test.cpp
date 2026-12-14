@@ -636,8 +636,8 @@ TEST(DeviceReadings, TheHubKeepsEveryRegisterItReadsAndTheRowsThatReadThem) {
       kept.insert(source->fn);
     }
   }
-  EXPECT_EQ(kept.size(), 46u) << "registers the hub keeps";
-  EXPECT_EQ(rows, 57u) << "rows with a register source";
+  EXPECT_EQ(kept.size(), 47u) << "registers the hub keeps";
+  EXPECT_EQ(rows, 58u) << "rows with a register source";
   EXPECT_EQ(std::ranges::count_if(device_readings(),
                                   [](const DeviceReadingRow &row) {
                                     const auto *source = std::get_if<RegisterSource>(&row.source);
@@ -855,15 +855,16 @@ TEST(DeviceReadings, ADataObjectReadingOfAFlagCodecIsAFlag) {
 
 TEST(DeviceReadings, OnlyTheHeatingLevelTheWaterHeaterModeTheBatteryStateAndTheWeatherIconHaveValueNames) {
   for (const DeviceReadingRow &row : device_readings()) {
-    EXPECT_EQ(row.value_name != nullptr,
-              row.reading == DeviceReading::HEATING_LEVEL || row.reading == DeviceReading::HOT_WATER_MODE ||
-                  row.reading == DeviceReading::BATTERY_STATE || row.reading == DeviceReading::WEATHER_CONDITION ||
-                  row.reading == DeviceReading::BOILER_HEATING_MODE ||
-                  row.reading == DeviceReading::BOILER_HEATING_PERIOD ||
-                  row.reading == DeviceReading::BOILER_HOT_WATER_MODE)
+    EXPECT_EQ(
+        row.value_name != nullptr,
+        row.reading == DeviceReading::HEATING_LEVEL || row.reading == DeviceReading::HOT_WATER_MODE ||
+            row.reading == DeviceReading::HOT_WATER_OPERATING_RANGE || row.reading == DeviceReading::BATTERY_STATE ||
+            row.reading == DeviceReading::WEATHER_CONDITION || row.reading == DeviceReading::BOILER_HEATING_MODE ||
+            row.reading == DeviceReading::BOILER_HEATING_PERIOD || row.reading == DeviceReading::BOILER_HOT_WATER_MODE)
         << row.name;
     // The name of a value is written by name only where an entity asks for it: the weather icon is the one.
     EXPECT_EQ(row.value_for_name != nullptr, row.reading == DeviceReading::WEATHER_CONDITION ||
+                                                 row.reading == DeviceReading::HOT_WATER_OPERATING_RANGE ||
                                                  row.reading == DeviceReading::BOILER_HEATING_MODE ||
                                                  row.reading == DeviceReading::BOILER_HOT_WATER_MODE)
         << row.name;

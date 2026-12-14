@@ -40,5 +40,29 @@ const char *dhw_electric_mode_name(uint8_t value) {
   return nullptr;
 }
 
+const char *dhw_operating_range_name(uint8_t value) {
+  switch (static_cast<DhwOperatingRange>(value)) {
+    case DhwOperatingRange::OFF_PEAK:
+      return "off_peak";
+    case DhwOperatingRange::TIME_SLOTS:
+      return "time_slots";
+    case DhwOperatingRange::ELEMENT_OFF_PEAK:
+      return "element_off_peak";
+    case DhwOperatingRange::ELEMENT_TIME_SLOTS:
+      return "element_time_slots";
+    case DhwOperatingRange::AROUND_THE_CLOCK:
+      return "around_the_clock";
+  }
+  return nullptr;
+}
+
+std::optional<uint8_t> dhw_operating_range_code(std::string_view name) {
+  for (uint8_t code = 0; code <= DHW_OPERATING_RANGE_MAX; code++) {
+    if (name == dhw_operating_range_name(code))
+      return code;
+  }
+  return std::nullopt;
+}
+
 }  // namespace home_io_control
 }  // namespace esphome

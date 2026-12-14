@@ -347,6 +347,26 @@ TEST(HubDhw, ADeclaredSensorTheHeaterAnswersEmptyIsNotAskedAgainAndTheHeaterStil
   EXPECT_EQ(radio.get_sent_data().size() - before, 7u) << "no read of the register the heater lacks";
 }
 
+TEST(HubDhw, ThePollReadsTheHeatingSlotsAndTheOperatingRangeOnlyWhereTheyAreDeclared) {
+  test::TestableHub comp;
+  MockRadio radio;
+  IoDevice *dev = make_water_heater(comp, radio);
+  comp.heater_controller_.enable_device_reading("ABC123", DeviceReading::HOT_WATER_OPERATING_RANGE);
+  comp.enable_heating_slots("ABC123");
+  queue_full_poll(comp, radio, /*with_brand=*/true, 0x05, DHW_OPERATING_MODE_OFF,
+                  {{DeviceRegister::DHW_OPERATING_RANGE, {0x04}}});
+  queue(comp, radio, CMD_WRITE_PRIVATE_ACK,
+        {0x0C, 0x60, 0x00, DHW_HEATING_SLOTS_REGISTER, 0x16, 0x00, 0x0A, 0x00, 0x10, 0x00, 0x12, 0x00});
+
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
+
+  EXPECT_EQ(radio.get_sent_data().size(), 10u) << "the eight frames of a poll without the keys, and one for each key";
+  EXPECT_EQ(sent_register(radio.get_sent_data().back()), DHW_HEATING_SLOTS_REGISTER);
+  ASSERT_TRUE(dev->heating_slots.has_value());
+  EXPECT_EQ(format_heating_slots(*dev->heating_slots), "22:00-10:00, 16:00-18:00");
+  EXPECT_EQ(reading_value(*dev, DeviceReading::HOT_WATER_OPERATING_RANGE), std::optional<float>(4.0F));
+}
+
 TEST(HubDhw, AModeValueNeverSeenLeavesTheModeAndThePollGoesOn) {
   test::TestableHub comp;
   MockRadio radio;

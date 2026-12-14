@@ -291,6 +291,15 @@ enum class DeviceFeature : uint8_t {
   /// on such a heater, and nothing has read it on an Explorer V4 (which has the capability).
   /// \todo Experimental: the write is untested on every kind with this capability.
   HOT_WATER_READABLE_CLOCK,
+  /// A heat-pump water heater with two daily heating slots (register 0x000B, eight bytes) and an operating range
+  /// (register 0x000A, one byte) that says whether the heat pump and the element follow them (ADR 0168): an Atlantic
+  /// Calypso Connecté (issue #198), a Calypso Split V2 (issue #308) and an Explorer V4 (issue #311). Gates the water
+  /// heater's `heating_slots:` text and `operating_range:` select; neither register is read unless a key asks for it.
+  /// Both registers were read on the two Calypso kinds; nothing has read them on an Explorer V4, and nothing has
+  /// written either on any heater.
+  /// \todo Experimental: both writes are untested on every kind with this capability, and the operating range codes 0
+  ///       and 3 are untested.
+  HOT_WATER_HEATING_PROGRAM,
   COUNT,  ///< Not a capability: the number of capabilities, for the storage check of DeviceFeatures.
 };
 
@@ -386,7 +395,7 @@ inline constexpr DeviceFeature WATER_HEATER_OWN_FEATURES[] = {
     DeviceFeature::HOT_WATER_OPERATING_MODE_WORD, DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP,
     DeviceFeature::HOT_WATER_HOURS_AND_AIR,       DeviceFeature::HOT_WATER_TOP_PROBE,
     DeviceFeature::HOT_WATER_EVAPORATOR_PROBE,    DeviceFeature::HOT_WATER_CLOCK,
-    DeviceFeature::HOT_WATER_READABLE_CLOCK};
+    DeviceFeature::HOT_WATER_READABLE_CLOCK,      DeviceFeature::HOT_WATER_HEATING_PROGRAM};
 
 /// @brief Every capability group.
 inline constexpr FeatureGroup FEATURE_GROUPS[] = {

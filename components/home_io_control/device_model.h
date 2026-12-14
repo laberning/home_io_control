@@ -18,6 +18,7 @@
 #include "device_heating.h"
 #include "device_dhw.h"
 #include "device_heater_clock.h"
+#include "device_heating_slots.h"
 #include "proto_rssi.h"
 #include "proto_sizes.h"
 
@@ -264,7 +265,7 @@ struct StopCandidate {
 ///          A value that is stored is no longer absent; a reading found absent holds no value. Every reading read
 ///          through reading_value() is held here, whichever source filled it.
 struct DeviceReadingValues {
-  static constexpr size_t SLOTS = 89;  ///< Number of readings the store can hold.
+  static constexpr size_t SLOTS = 90;  ///< Number of readings the store can hold.
 
   /// @brief Keep a value; the slot is no longer absent. A NaN is a value too (a sensor the device reports as faulty).
   void store(size_t slot, float value) {
@@ -428,6 +429,10 @@ struct IoDevice {
   /// behind (ADR 0164). Set only for a heater whose entity shows it; empty before the first read, and while either
   /// time is unknown. Run-time only, never persisted.
   std::optional<int64_t> clock_difference_s;
+  /// The two heating slots the heater answered, for a heater whose entity shows them (ADR 0168). Empty before the first
+  /// read, after an answer the hub cannot take (no value, or a time that is no time of day) and for a heater that does
+  /// not hold the register; the hub writes slots only while this holds a value. Run-time only, never persisted.
+  std::optional<HeatingSlots> heating_slots;
   uint32_t last_overheard_named_ms{
       0};  ///< millis() of the last INFO line saying this device answered another controller, 0 = never
            ///< (decisions::names_overheard_status()). Runtime only, never persisted.

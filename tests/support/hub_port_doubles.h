@@ -280,6 +280,7 @@ class HeatingPortDouble : public HubHeatingPort {
 
   void enable_clock_sync(const std::string &device_id) override { this->clock_syncs.push_back(device_id); }
   void enable_clock_difference(const std::string &device_id) override { this->clock_differences.push_back(device_id); }
+  void enable_heating_slots(const std::string &device_id) override { this->heating_slots_enabled.push_back(device_id); }
 
   [[nodiscard]] HeatingCardRange water_heater_target_range(const std::string &) const override {
     return this->water_heater_range;
@@ -302,9 +303,10 @@ class HeatingPortDouble : public HubHeatingPort {
     DeviceReading reading;
     float minutes;
   };
-  std::vector<RunLength> run_lengths;          ///< The run lengths set, in order.
-  std::vector<std::string> clock_syncs;        ///< The devices asked to have their clock kept in step.
-  std::vector<std::string> clock_differences;  ///< The devices asked to show their clock's difference.
+  std::vector<RunLength> run_lengths;              ///< The run lengths set, in order.
+  std::vector<std::string> clock_syncs;            ///< The devices asked to have their clock kept in step.
+  std::vector<std::string> clock_differences;      ///< The devices asked to show their clock's difference.
+  std::vector<std::string> heating_slots_enabled;  ///< The devices asked to read their heating slots.
   /// The range the card offers; the Calypso's, which is the range of its target row.
   HeatingCardRange water_heater_range{DHW_TARGET_MIN_C, DHW_TARGET_MAX_C};
   /// The step the card offers, from the heater's target row; none for a target that takes any value, as the Calypso's.

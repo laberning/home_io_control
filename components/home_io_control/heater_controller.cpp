@@ -21,6 +21,7 @@
 #include "device_heater_clock.h"
 #include "device_heating.h"
 #include "device_heating_profiles.h"
+#include "device_heating_slots.h"
 #include "proto_private_registers.h"
 #include "proto_timing.h"
 #include "status_poll_policy.h"
@@ -630,6 +631,8 @@ HeaterWriteStepResult HeaterController::write_step_(const std::string &device_id
   if (const auto *fn = std::get_if<DeviceRegister>(&step.target)) {
     return this->send_heating_command(device_id, *fn, step.value);
   }
+  if (const auto *slots = std::get_if<HeatingSlots>(&step.target))
+    return this->write_heating_slots(device_id, *slots);
   return this->write_value(device_id, std::get<DeviceReading>(step.target), step.value);
 }
 
@@ -726,10 +729,12 @@ void HeaterController::run_write(const HeaterWriteRequest &request, const Heater
              request.device_id.c_str());
   }
   std::vector<HeaterWriteStepResult> results(request.steps.size(), HeaterWriteStepResult::NOT_SENT);
-  // A register step with a read-back is over after that read-back; every other step is over as soon as it is reported.
+  // A register step or a heating slots step with a read-back is over after that read-back; every other step is over as
+  // soon as it is reported.
   const auto reads_back = [&](size_t i) {
-    return std::holds_alternative<DeviceRegister>(request.steps[i].target) && request.steps[i].read_back &&
-           results[i] == HeaterWriteStepResult::ACCEPTED;
+    const HeaterWriteStep::Target &target = request.steps[i].target;
+    return (std::holds_alternative<DeviceRegister>(target) || std::holds_alternative<HeatingSlots>(target)) &&
+           request.steps[i].read_back && results[i] == HeaterWriteStepResult::ACCEPTED;
   };
   for (size_t i = 0; i < request.steps.size(); i++) {
     const HeaterWriteStep &step = request.steps[i];
@@ -756,8 +761,11 @@ void HeaterController::run_write(const HeaterWriteRequest &request, const Heater
   for (size_t i = request.steps.size(); i-- > 0;) {
     if (!reads_back(i))
       continue;
-    this->read_heating_register(request.device_id, std::get<DeviceRegister>(request.steps[i].target), nullptr,
-                                EXCHANGE_RETRY_COUNT, ReadJudging::READ_BACK);
+    if (const auto *fn = std::get_if<DeviceRegister>(&request.steps[i].target)) {
+      this->read_heating_register(request.device_id, *fn, nullptr, EXCHANGE_RETRY_COUNT, ReadJudging::READ_BACK);
+    } else {
+      this->read_heating_slots_(request.device_id, EXCHANGE_RETRY_COUNT, ReadJudging::READ_BACK);
+    }
     say({.kind = HeaterWriteReportKind::STEP_OVER, .step = request.steps[i], .result = results[i]});
   }
   say({.kind = HeaterWriteReportKind::DONE});
@@ -910,6 +918,24 @@ std::string write_action_label(const char *row_name, bool flag_off) {
   return flag_off ? action + " off" : action;
 }
 
+/// Whether a setting whose row asks to be read first (ValueWrite::after_read, ADR 0168) holds a valid value, read since
+/// the hub started. A heater that answered its register empty holds none, so it is never written; a code a named
+/// setting has no name for is no valid value either, so the hub does not write over what it does not know.
+bool setting_was_read(const std::string &device_id, const IoDevice &dev, DeviceReading reading,
+                      const DeviceReadingRow &row, const char *name) {
+  if (!row.write.has_value() || !row.write->after_read)
+    return true;
+  const std::optional<float> held = reading_value(dev, reading);
+  if (held && (row.value_name == nullptr ||
+               (value_is_bounded_integer(*held, UINT8_MAX) && row.value_name(static_cast<uint8_t>(*held)) != nullptr)))
+    return true;
+  ESP_LOGW(detail::TAG,
+           "Device %s: %s not written: the heater has not answered it with a value the hub knows (a heater without "
+           "the register never does)",
+           device_id.c_str(), name);
+  return false;
+}
+
 }  // namespace
 
 HeaterWriteStepResult HeaterController::write_value(const std::string &device_id, DeviceReading reading, float value) {
@@ -932,6 +958,9 @@ HeaterWriteStepResult HeaterController::write_value(const std::string &device_id
     ESP_LOGW(detail::TAG, "Device %s has no way to write %s", device_id.c_str(), name);
     return HeaterWriteStepResult::NOT_SENT;
   }
+  // A setting the hub has not seen is not replaced (ADR 0168).
+  if (!setting_was_read(device_id, *dev, reading, *row, name))
+    return HeaterWriteStepResult::NOT_SENT;
   // A value the row refuses is never sent: the guard, the range, the steps and the register's rule are the row's.
   const ValueWritePlan plan = plan_value_write(*dev, *row, value);
   if (plan.refusal == ValueWriteRefusal::GUARD && row->write->guard) {
@@ -1251,6 +1280,13 @@ void HeaterController::enable_clock_difference(const std::string &device_id) {
   this->clock_sync_[device_id].show = true;
 }
 
+void HeaterController::enable_heating_slots(const std::string &device_id) {
+  const IoDevice *dev = this->registry_.get(device_id);
+  if (dev == nullptr || !has_feature(dev->features, device_feature::HOT_WATER_HEATING_PROGRAM))
+    return;
+  this->heating_slots_[device_id];  // an entry is the asking
+}
+
 void HeaterController::note_clock_difference_(const std::string &device_id, std::optional<int64_t> difference_s) {
   IoDevice *dev = this->registry_.get(device_id);
   if (dev == nullptr || dev->clock_difference_s == difference_s)
@@ -1271,30 +1307,50 @@ std::optional<HeaterClock> HeaterController::hub_time_() const {
 HeaterController::ClockRead HeaterController::read_heater_clock_(const std::string &device_id,
                                                                  const ReadableClockKind &kind, uint8_t max_tries,
                                                                  ReadJudging judging, DecodedHeaterClock &clock) {
-  IoFrame reply;
-  if (!this->read_private_register(device_id, kind.register_high, kind.register_low, "clock", reply, max_tries))
-    return ClockRead::NO_ANSWER;
-  const std::span<const uint8_t> value(reply.data + PRIVATE_REGISTER_VALUE_OFFSET,
-                                       reply.data_len - PRIVATE_REGISTER_VALUE_OFFSET);
-  const std::optional<DecodedHeaterClock> decoded = decode_heater_clock(value);
+  std::vector<uint8_t> bytes;
+  switch (this->read_register_bytes_(device_id, kind.register_high, kind.register_low, "clock", HEATER_CLOCK_VALUE_SIZE,
+                                     max_tries, judging, bytes)) {
+    case RegisterBytesRead::BYTES:
+      break;
+    case RegisterBytesRead::NOT_HELD:
+      return ClockRead::NO_CLOCK;
+    case RegisterBytesRead::NO_ANSWER:
+      return ClockRead::NO_ANSWER;
+  }
+  const std::optional<DecodedHeaterClock> decoded = decode_heater_clock(bytes);
   if (!decoded)
-    return ClockRead::NO_CLOCK;  // no value bytes at all, or another length: not this register
+    return ClockRead::NO_CLOCK;
+  clock = *decoded;
+  return ClockRead::DECODED;
+}
+
+HeaterController::RegisterBytesRead HeaterController::read_register_bytes_(const std::string &device_id, uint8_t reg_hi,
+                                                                           uint8_t reg_lo, const char *label,
+                                                                           size_t value_size, uint8_t max_tries,
+                                                                           ReadJudging judging,
+                                                                           std::vector<uint8_t> &bytes) {
+  IoFrame reply;
+  if (!this->read_private_register(device_id, reg_hi, reg_lo, label, reply, max_tries))
+    return RegisterBytesRead::NO_ANSWER;
+  const std::span<const uint8_t> value = reply_value_bytes(reply);
+  if (value.size() != value_size)
+    return RegisterBytesRead::NOT_HELD;  // no value bytes at all, or another length: not this register
+  bytes.assign(value.begin(), value.end());
   if (judging == ReadJudging::JUDGED) {
-    // Eight bytes may still be the previous register's reply repeated (ADR 0104); the control read settles it.
-    const std::vector<uint8_t> bytes(value.begin(), value.end());
-    switch (this->judge_register_answer_(device_id, kind.register_high, kind.register_low, "clock", bytes, max_tries)) {
+    // The right number of bytes may still be the previous register's reply repeated (ADR 0104); the control read
+    // settles it.
+    switch (this->judge_register_answer_(device_id, reg_hi, reg_lo, label, bytes, max_tries)) {
       case HeatingRead::VALUE:
         break;
       case HeatingRead::REPEATED:
-        return ClockRead::NO_CLOCK;
+        return RegisterBytesRead::NOT_HELD;
       case HeatingRead::UNSETTLED:
       case HeatingRead::EMPTY:
       case HeatingRead::NO_ANSWER:
-        return ClockRead::NO_ANSWER;
+        return RegisterBytesRead::NO_ANSWER;
     }
   }
-  clock = *decoded;
-  return ClockRead::DECODED;
+  return RegisterBytesRead::BYTES;
 }
 
 void HeaterController::check_heater_clock(const std::string &device_id, uint8_t max_tries) {
@@ -1495,6 +1551,115 @@ void HeaterController::set_heater_clock_(const std::string &device_id, const Rea
            format_heater_clock(before.clock).c_str(), format_heater_clock(after.clock).c_str());
   state.next_check_ms = millis() + decisions::HEATER_CLOCK_CHECK_INTERVAL_MS;
   state.sets_in_a_row++;
+}
+
+// === Heating slots (ADR 0168) ===
+
+HeaterController::HeatingSlotsRead HeaterController::read_heating_slots_(const std::string &device_id,
+                                                                         uint8_t max_tries, ReadJudging judging) {
+  std::vector<uint8_t> bytes;
+  switch (this->read_register_bytes_(device_id, DHW_REGISTER_HIGH_BYTE, DHW_HEATING_SLOTS_REGISTER, "heating slots",
+                                     HEATING_SLOTS_VALUE_SIZE, max_tries, judging, bytes)) {
+    case RegisterBytesRead::BYTES:
+      break;
+    case RegisterBytesRead::NOT_HELD:
+      return HeatingSlotsRead::NO_SLOTS;
+    case RegisterBytesRead::NO_ANSWER:
+      return HeatingSlotsRead::NO_ANSWER;
+  }
+  const std::optional<HeatingSlots> slots = decode_heating_slots(bytes);
+  IoDevice *dev = this->registry_.get(device_id);  // the exchanges block; the record is looked up again
+  if (dev == nullptr)
+    return HeatingSlotsRead::NO_ANSWER;
+  // A value that is no slots clears what was held: the heater is then not written until it answers valid slots.
+  if (dev->heating_slots != slots) {
+    dev->heating_slots = slots;
+    this->registry_.notify(device_id);
+  }
+  return slots ? HeatingSlotsRead::STORED : HeatingSlotsRead::INVALID;
+}
+
+void HeaterController::poll_heating_slots(const std::string &device_id, uint8_t max_tries) {
+  const auto entry = this->heating_slots_.find(device_id);
+  if (entry == this->heating_slots_.end() || entry->second.no_register)
+    return;
+  HeatingSlotsState &state = entry->second;
+  switch (this->read_heating_slots_(device_id, max_tries, ReadJudging::JUDGED)) {
+    case HeatingSlotsRead::STORED:
+      state.invalid_logged = false;
+      break;
+    case HeatingSlotsRead::INVALID:
+      if (!state.invalid_logged) {
+        ESP_LOGW(detail::TAG,
+                 "Device %s: its heating slots (register 0x%02X%02X) hold a time that is no time of day, so they are "
+                 "not shown and not written; asked again at each poll. This warning is not repeated",
+                 device_id.c_str(), DHW_REGISTER_HIGH_BYTE, DHW_HEATING_SLOTS_REGISTER);
+      }
+      state.invalid_logged = true;
+      break;
+    case HeatingSlotsRead::NO_SLOTS:
+      state.no_register = true;
+      if (IoDevice *dev = this->registry_.get(device_id); dev != nullptr && dev->heating_slots) {
+        dev->heating_slots.reset();
+        this->registry_.notify(device_id);
+      }
+      ESP_LOGI(detail::TAG,
+               "Device %s has no heating slots: it does not hold register 0x%02X%02X with its own value, so they are "
+               "not shown, not written and not asked for again in this boot",
+               device_id.c_str(), DHW_REGISTER_HIGH_BYTE, DHW_HEATING_SLOTS_REGISTER);
+      break;
+    case HeatingSlotsRead::NO_ANSWER:
+      break;
+  }
+}
+
+HeaterWriteStepResult HeaterController::write_heating_slots(const std::string &device_id, const HeatingSlots &slots) {
+  const auto not_sent = [&](const char *reason) {
+    ESP_LOGW(detail::TAG, "Device %s: heating slots %s not written: %s", device_id.c_str(),
+             format_heating_slots(slots).c_str(), reason);
+    return HeaterWriteStepResult::NOT_SENT;
+  };
+  const IoDevice *dev = this->device_for_write_(device_id);
+  if (dev == nullptr)
+    return not_sent("the device is not known to the hub, or the hub is not set up");
+  if (!has_feature(dev->features, device_feature::HOT_WATER_HEATING_PROGRAM))
+    return not_sent("the device has no heating slots");
+  // The hub never replaces slots it has not seen; a heater that answered the register empty never has been seen.
+  if (!dev->heating_slots) {
+    return not_sent(
+        "the heater has not answered its heating slots with valid times since the hub started (a heater without the "
+        "register never does)");
+  }
+  if (const HeatingSlotsRefusal refusal = heating_slots_write_refusal(slots); refusal != HeatingSlotsRefusal::NONE)
+    return not_sent(heating_slots_refusal_text(refusal));
+  uint8_t payload[HEATING_SLOTS_PAYLOAD_SIZE];
+  IoFrame request;
+  if (encode_heating_slots_write(slots, payload) == 0 ||
+      !create_write_private(request, this->node_id_, dev->node_id, dev->low_power, payload, sizeof(payload))) {
+    return not_sent("the frame could not be built");
+  }
+  // A write is something the user waits on: the full retry budget. Not send_heating_command(): the slots are no row of
+  // the register table (ADR 0168), and the read-back of the caller says what the heater holds.
+  IoFrame response;
+  if (this->exchange_heating_(device_id, "heating slots", request, response, EXCHANGE_RETRY_COUNT) !=
+      HeatingExchangeEnd::ACKNOWLEDGED)
+    return HeaterWriteStepResult::NOT_ACKNOWLEDGED;
+  if (!private_reply_echoes_register(response, DHW_REGISTER_HIGH_BYTE, DHW_HEATING_SLOTS_REGISTER)) {
+    ESP_LOGW(detail::TAG, "Device %s: the heater answered its heating slots write for another register",
+             device_id.c_str());
+    return HeaterWriteStepResult::NOT_ACKNOWLEDGED;
+  }
+  // A heater that keeps the slots echoes them in the acknowledgement; one that keeps its own acknowledges with those.
+  // The read-back tells what it holds.
+  const std::span<const uint8_t> sent_value(payload + PRIVATE_REGISTER_VALUE_OFFSET, HEATING_SLOTS_VALUE_SIZE);
+  if (!decisions::ack_kept_written_value(sent_value, reply_value_bytes(response))) {
+    ESP_LOGW(detail::TAG, "Device %s: heating slots %s acknowledged with other times: the heater may have kept its own",
+             device_id.c_str(), format_heating_slots(slots).c_str());
+  } else {
+    ESP_LOGI(detail::TAG, "Device %s: heating slots %s acknowledged", device_id.c_str(),
+             format_heating_slots(slots).c_str());
+  }
+  return HeaterWriteStepResult::ACCEPTED;
 }
 
 HeaterWriteStepResult HeaterController::set_dhw_away(const std::string &device_id,
@@ -1925,10 +2090,12 @@ bool HeaterController::poll_dhw_(const std::string &device_id) {
     }
 
     // The dates of a dated absence, while the away flag just read says one is held (ADR 0161), then the clock the
-    // absence or the time slots run on, for a heater that asked (ADR 0162, ADR 0164). Neither has a result.
+    // absence or the time slots run on, for a heater that asked (ADR 0162, ADR 0164), then the heating slots of a
+    // heater whose entity shows them (ADR 0168). None has a result.
     if (ok) {
       this->read_dhw_absence_(device_id, max_tries);
       this->check_heater_clock(device_id, max_tries);
+      this->poll_heating_slots(device_id, max_tries);
     }
     return ok;
   });

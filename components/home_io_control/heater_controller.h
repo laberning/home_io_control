@@ -226,6 +226,15 @@ class HeaterController {
   ///        retry budget.
   void check_heater_clock(const std::string &device_id, uint8_t max_tries);
 
+  /// @brief The heating slots step of the water heater's poll (ADR 0168): read the register once per poll for a heater
+  /// that asked, and say once when it has none or answers no slots.
+  /// @details A heater that answers without the register is logged once at INFO and not asked again in this boot. An
+  ///          answer that is no slots is logged once at WARN and asked again at the next poll. A missed read changes
+  ///          nothing. No result: whatever it finds, the poll ends as it would without it.
+  /// @param device_id Target device ID.
+  /// @param max_tries Transmit-attempt cap.
+  void poll_heating_slots(const std::string &device_id, uint8_t max_tries);
+
   /// @brief Mark a heater as one whose clock the hub keeps in step (YAML `sync_clock: true`).
   /// @details Only a device whose record has a readable clock (device_feature::HEATER_CLOCK or
   ///          device_feature::HOT_WATER_READABLE_CLOCK) or device_feature::HOT_WATER_CLOCK is marked; for any other
@@ -239,6 +248,12 @@ class HeaterController {
   /// @details Only a device whose record has a readable clock is marked; for any other nothing changes. Sends nothing.
   /// @param device_id Target device ID.
   void enable_clock_difference(const std::string &device_id);
+
+  /// @brief Mark a water heater as one whose heating slots are read (YAML `heating_slots:`, ADR 0168).
+  /// @details Only a device whose record has device_feature::HOT_WATER_HEATING_PROGRAM is marked; for any other nothing
+  ///          changes. Sends nothing. A heater that was never marked has register 0x000B neither read nor written.
+  /// @param device_id Target device ID.
+  void enable_heating_slots(const std::string &device_id);
 
   // === Register heater ===
 
@@ -447,6 +462,21 @@ class HeaterController {
 
   // === Water heater (device_feature::WATER_HEATER) ===
 
+  /// @brief Write both heating slots of a water heater in one frame (ADR 0168).
+  /// @details Sends nothing, with one log line, unless all of these hold: the hub knows the device and is set up, the
+  ///          device has device_feature::HOT_WATER_HEATING_PROGRAM, the heater has answered a read of register
+  ///          0x000B with valid slots in this boot (IoDevice::heating_slots; a heater that answered it empty, or with
+  ///          a time that is no time of day, is never written), and heating_slots_write_refusal() finds nothing in
+  ///          the slots. The eight bytes then go out as one CMD_WRITE_PRIVATE (encode_heating_slots_write()) with the
+  ///          full retry budget. An acknowledgement for another register counts as not acknowledged. The read-back is
+  ///          the caller's: run_write() reads the register again for a step with HeaterWriteStep::read_back, and the
+  ///          entity shows what that read stores.
+  /// @param device_id Target device ID (hex string).
+  /// @param slots The slots to write.
+  /// @return ACCEPTED when the heater acknowledged the write; NOT_ACKNOWLEDGED when it went out and was not
+  ///         acknowledged; NOT_SENT when nothing went out.
+  HeaterWriteStepResult write_heating_slots(const std::string &device_id, const HeatingSlots &slots);
+
   /// @brief Write a value of a device through the write side of the row its capabilities select (ADR 0110): a water
   /// heater's target, mode, boost and away, a towel dryer's boost and drying durations.
   ///
@@ -639,6 +669,32 @@ class HeaterController {
   /// The heaters that asked for their clock. A heater without an entry is never sent a clock frame.
   std::map<std::string, ClockSyncState> clock_sync_;
 
+  /// What the heating slots step knows of a heater that asked for them, per device and boot; nothing is persisted.
+  struct HeatingSlotsState {
+    bool no_register{false};     ///< The heater answered the read without the register's eight bytes: not asked again.
+    bool invalid_logged{false};  ///< The heater's answer was no slots (a time that is no time of day) and was said so.
+  };
+
+  /// The heaters that asked for their heating slots. A heater without an entry is never read or written there.
+  std::map<std::string, HeatingSlotsState> heating_slots_;
+
+  /// What a read of the heating slots register came to.
+  enum class HeatingSlotsRead : uint8_t {
+    STORED,     ///< The heater answered valid slots, now on its record.
+    INVALID,    ///< Eight bytes with a time that is no time of day: the whole value is invalid and nothing is stored.
+    NO_SLOTS,   ///< The heater does not hold the register: no value bytes, another length, or a copy of a reply before.
+    NO_ANSWER,  ///< No usable answer, or one that cannot be told from a copy: nothing is decided.
+  };
+
+  /// @brief Read register 0x000B and keep what it holds on the device record, notifying the entities when it changed.
+  /// @param device_id Target device ID.
+  /// @param max_tries Transmit-attempt cap.
+  /// @param judging JUDGED for the poll (the answer must pass the rule of ADR 0104), READ_BACK for the read of slots
+  ///        that were just written.
+  /// @return What the read came to. INVALID clears the stored slots, so the heater is not written until it answers
+  ///         valid ones.
+  HeatingSlotsRead read_heating_slots_(const std::string &device_id, uint8_t max_tries, ReadJudging judging);
+
   /// @brief The dates of an electric water heater's dated absence, read as a step of its poll (ADR 0161).
   /// @details While the away flag says an absence is held, reads registers 0x0062 and 0x0063 and keeps them on the
   ///          device record (IoDevice::dhw_absence) for the entities that show them, with the minutes the record
@@ -676,6 +732,30 @@ class HeaterController {
   /// @param device_id Target device ID (hex string).
   /// @param flag The value written.
   void note_away_flag_written_(const std::string &device_id, float flag);
+
+  /// What a read of a register that holds a fixed number of value bytes came to.
+  enum class RegisterBytesRead : uint8_t {
+    BYTES,      ///< The register's bytes, which the heater gave as its own.
+    NOT_HELD,   ///< The heater does not hold the register: no value bytes, another length, or a copy of the reply
+                ///< before.
+    NO_ANSWER,  ///< No usable answer, or one that cannot be told from a copy: nothing is decided.
+  };
+
+  /// @brief Read a register whose value has a fixed size, for the registers that are not a row of the table (the
+  /// clock, the heating slots).
+  /// @param device_id Target device ID.
+  /// @param reg_hi The register's family (high byte).
+  /// @param reg_lo The register (low byte).
+  /// @param label The register's name in logs.
+  /// @param value_size The number of value bytes the register holds.
+  /// @param max_tries Transmit-attempt cap.
+  /// @param judging JUDGED: the answer must pass the rule of ADR 0104 (eight bytes may still be the previous
+  ///        register's reply repeated; the control read settles it). READ_BACK: the reply follows a write.
+  /// @param[out] bytes The value bytes when BYTES is returned.
+  /// @return What the read came to.
+  RegisterBytesRead read_register_bytes_(const std::string &device_id, uint8_t reg_hi, uint8_t reg_lo,
+                                         const char *label, size_t value_size, uint8_t max_tries, ReadJudging judging,
+                                         std::vector<uint8_t> &bytes);
 
   /// What a read of the clock register came to.
   enum class ClockRead : uint8_t {

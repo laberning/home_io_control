@@ -185,6 +185,9 @@ enum class DeviceReading : uint8_t {
                                      ///< degrees. A writable setting.
   BOILER_OVERRIDE,                   ///< 1 while an override runs in an Atlantic boiler's zone. A writable setting.
   BOILER_ZONE_COUNT,                 ///< The number of zones an Atlantic boiler reports.
+  HOT_WATER_OPERATING_RANGE,         ///< The range a heat-pump water heater heats in (DhwOperatingRange): around the
+                                     ///< clock, with the off-peak signal or in its heating slots. A named, writable
+                                     ///< setting (ADR 0168).
   COUNT,                             ///< Number of readings; not a reading.
 };
 
@@ -519,6 +522,10 @@ struct ValueWrite {
   /// Sent first. For a FunctionalParameterWrite only when the flag is switched on: the word that switches it off ends
   /// what the before-write set up.
   std::optional<FixedRegisterWrite> before = std::nullopt;
+  /// The value is written only while the device holds a valid value that it answered since the last restart (ADR 0168),
+  /// one with a name for a named reading: the hub never replaces a setting it has not seen or does not know.
+  /// HeaterController::write_value() judges it.
+  bool after_read{false};
   ValueRounding rounding{};  ///< What a value between the steps of the target becomes.
   /// The other readings of the same device this write changes, read after the row's own read side once the write is
   /// accepted (a water heater's mode decides its target: it chooses its own in automatic mode and holds its manual one

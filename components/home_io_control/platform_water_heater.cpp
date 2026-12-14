@@ -322,6 +322,81 @@ void IOHomeDhwClockDifferenceSensor::dump_config() {
   ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
 }
 
+#ifdef USE_TEXT
+void IOHomeHeatingSlotsText::setup() {
+  this->register_companion_binding_([this](const IoDevice &dev) { this->on_device_update_(dev); });
+  this->writes_.follow(this->heating_port_,
+                       [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
+  // The hub reads register 0x000B only for a heater whose entity asks, so a heater without the key costs no frame.
+  if (this->heating_port_ != nullptr)
+    this->heating_port_->enable_heating_slots(this->device_id_);
+}
+
+void IOHomeHeatingSlotsText::on_device_update_(const IoDevice &dev) {
+  // No state before the heater has answered; once it has, an answer that is no slots shows no text, never the old one.
+  if (!dev.heating_slots) {
+    if (this->shown_ && !this->shown_->empty()) {
+      this->shown_ = std::string();
+      this->publish_state(*this->shown_);
+    }
+    return;
+  }
+  const std::string text = format_heating_slots(*dev.heating_slots);
+  if (this->shown_ != text) {
+    this->shown_ = text;
+    this->publish_state(text);
+  }
+}
+
+void IOHomeHeatingSlotsText::show_held_text_() {
+  if (this->shown_)
+    this->publish_state(*this->shown_);
+}
+
+void IOHomeHeatingSlotsText::control(const std::string &value) {
+  if (this->heating_port_ == nullptr || this->device_port_ == nullptr)
+    return;
+  const IoDevice *dev = this->device_port_->get_device(this->device_id_);
+  if (dev == nullptr || !dev->heating_slots) {
+    ESP_LOGW(TAG, "Device %s: heating slots '%s' not written: the heater has not answered its slots yet",
+             this->device_id_.c_str(), value.c_str());
+    this->show_held_text_();
+    return;
+  }
+  const HeatingSlotsParse parsed = parse_heating_slots(value, *dev->heating_slots);
+  if (!parsed.slots) {
+    ESP_LOGW(TAG, "Device %s: heating slots '%s' not written: %s", this->device_id_.c_str(), value.c_str(),
+             heating_slots_refusal_text(parsed.refusal));
+    this->show_held_text_();
+    return;
+  }
+  // While a write of this entity waits or runs, the held slots are about to change: the held text then is a request to
+  // keep them, and replaces a write that still waits.
+  if (!this->writes_.waiting() && *parsed.slots == *dev->heating_slots) {
+    ESP_LOGD(TAG, "Device %s: the heater already holds the heating slots '%s'", this->device_id_.c_str(),
+             value.c_str());
+    this->show_held_text_();
+    return;
+  }
+  // The text shows only what the read-back stores: nothing is published here.
+  this->writes_.queue(*this->heating_port_, {this->device_id_, {{.target = *parsed.slots, .read_back = true}}});
+}
+
+void IOHomeHeatingSlotsText::on_write_report_(const HeaterWriteReport &report) {
+  if (report.kind != HeaterWriteReportKind::STEP || report.result != HeaterWriteStepResult::NOT_ACKNOWLEDGED)
+    return;
+  const auto *slots = std::get_if<HeatingSlots>(&report.step.target);
+  ESP_LOGW(TAG, "Device %s: heating slots %s were not acknowledged", this->device_id_.c_str(),
+           slots != nullptr ? format_heating_slots(*slots).c_str() : "write");
+}
+
+void IOHomeHeatingSlotsText::dump_config() {
+  ESP_LOGCONFIG(TAG, "IO-Homecontrol Water Heater Heating Slots:");
+  ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
+  ESP_LOGCONFIG(TAG, "  Status: experimental, no write of the slots has been seen on a heater");
+}
+#endif  // USE_TEXT
+
 void IOHomeDhwBoostSwitch::setup() {
   // No restore: the state comes only from the heater, and a reboot must not start or end a boost.
   this->register_companion_binding_([this](const IoDevice &dev) {

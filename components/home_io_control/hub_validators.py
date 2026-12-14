@@ -493,6 +493,7 @@ FEATURES = (
     "ONEWAY_TILT",
     "HOT_WATER_CLOCK",
     "HOT_WATER_READABLE_CLOCK",
+    "HOT_WATER_HEATING_PROGRAM",
 )
 
 # Python's mirror of the table of named device readings (device_readings.cpp), by the enumerator name of DeviceReading:
@@ -579,6 +580,7 @@ DEVICE_READINGS = {
     "HOT_WATER_HEAT_PUMP_HOURS": {"feature": "HOT_WATER_HOURS_AND_AIR", "source": "register", "platform": "water_heater", "registers": ("DHW_OPERATING_HOURS",), "key": "heat_pump_hours", "entity": "sensor", "unit": "h", "accuracy": 0, "device_class": "duration", "state_class": "total_increasing"},
     "HOT_WATER_ELECTRIC_BACKUP_HOURS": {"feature": "HOT_WATER_HOURS_AND_AIR", "source": "register", "platform": "water_heater", "registers": ("DHW_OPERATING_HOURS",), "key": "electric_backup_hours", "entity": "sensor", "unit": "h", "accuracy": 0, "device_class": "duration", "state_class": "total_increasing"},
     "HOT_WATER_EVAPORATOR_TEMPERATURE": {"feature": "HOT_WATER_EVAPORATOR_PROBE", "source": "register", "platform": "water_heater", "registers": ("DHW_EVAPORATOR_TEMPERATURE",), "key": "evaporator_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement"},
+    "HOT_WATER_OPERATING_RANGE": {"feature": "HOT_WATER_HEATING_PROGRAM", "source": "register", "platform": "water_heater", "registers": ("DHW_OPERATING_RANGE",), "key": None, "entity": None, "setting_key": "operating_range", "setting_entity": "select", "setting_options": ("off_peak", "time_slots", "element_off_peak", "element_time_slots", "around_the_clock")},
     "HOT_WATER_BRAND": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_BRAND",), "key": None, "entity": None},
     "HOT_WATER_TARGET": {"feature": "HOT_WATER_TARGET_20_62", "source": "status", "platform": "water_heater", "registers": (), "key": None, "entity": None},
     "HOT_WATER_TARGET_20_70": {"feature": "HOT_WATER_TARGET_20_70", "source": "status", "platform": "water_heater", "registers": (), "key": None, "entity": None},
@@ -637,6 +639,7 @@ READING_FEATURE_HINTS = {
     "HOT_WATER_REGISTERS_CALYPSO": "a domestic hot water heater with the Atlantic Calypso register map: set io_device_type: domestic_hot_water",
     "HOT_WATER_REPORTS_HEAT_PUMP": "a heat-pump water heater that reports its heat pump: set io_device_type: domestic_hot_water, io_subtype: 0 and either no io_model (an Atlantic Calypso Connecté) or io_model: explorer_v4",
     "HOT_WATER_HOURS_AND_AIR": "a heat-pump water heater that reports its operating hours and air temperature: set io_device_type: domestic_hot_water, io_subtype: 0 and either no io_model (an Atlantic Calypso Connecté or a wall-mounted Calypso) or io_model: calypso_split",
+    "HOT_WATER_HEATING_PROGRAM": "a heat-pump water heater with heating slots: set io_device_type: domestic_hot_water, io_subtype: 0 and either no io_model (an Atlantic Calypso Connecté), io_model: explorer_v4 or io_model: calypso_split",
     "HOT_WATER_TOP_PROBE": "an Atlantic Calypso Split V2: set io_device_type: domestic_hot_water, io_subtype: 0 and io_model: calypso_split",
     "HOT_WATER_EVAPORATOR_PROBE": "a heat-pump water heater with an evaporator probe: set io_device_type: domestic_hot_water, io_subtype: 0 and no io_model (an Atlantic Calypso Connecté or a wall-mounted Calypso)",
     "HOT_WATER_REGISTERS_GUELMA": "an electric storage water heater: set io_device_type: domestic_hot_water, io_subtype: 0 and io_model: electric_water_heater",
@@ -713,9 +716,9 @@ DEVICE_FEATURES = {
     "sliding_window": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
     "sliding_window/1": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
     "bioclimatic_pergola": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
-    "domestic_hot_water": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_20_62", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD", "HOT_WATER_HOURS_AND_AIR", "HOT_WATER_EVAPORATOR_PROBE", "HOT_WATER_READABLE_CLOCK"}),
-    "domestic_hot_water/0/explorer_v4": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_20_70", "HOT_WATER_BOOST_FP16_INVERTED", "HOT_WATER_AWAY_MAIN_PARAMETER", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD", "HOT_WATER_READABLE_CLOCK"}),
-    "domestic_hot_water/0/calypso_split": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_STATUS_STEPS", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_HOURS_AND_AIR", "HOT_WATER_TOP_PROBE", "HOT_WATER_OPERATING_MODE_WORD", "HOT_WATER_READABLE_CLOCK"}),
+    "domestic_hot_water": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_20_62", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD", "HOT_WATER_HOURS_AND_AIR", "HOT_WATER_EVAPORATOR_PROBE", "HOT_WATER_READABLE_CLOCK", "HOT_WATER_HEATING_PROGRAM"}),
+    "domestic_hot_water/0/explorer_v4": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_20_70", "HOT_WATER_BOOST_FP16_INVERTED", "HOT_WATER_AWAY_MAIN_PARAMETER", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD", "HOT_WATER_READABLE_CLOCK", "HOT_WATER_HEATING_PROGRAM"}),
+    "domestic_hot_water/0/calypso_split": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_STATUS_STEPS", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_HOURS_AND_AIR", "HOT_WATER_TOP_PROBE", "HOT_WATER_OPERATING_MODE_WORD", "HOT_WATER_READABLE_CLOCK", "HOT_WATER_HEATING_PROGRAM"}),
     "domestic_hot_water/0/electric_water_heater": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_SHOWER_STEPS", "HOT_WATER_BOOST_FLAG", "HOT_WATER_AWAY_FLAG", "HOT_WATER_REGISTERS_GUELMA", "HOT_WATER_CLOCK"}),
     "electrical_heater": frozenset({"REPORTS_HEATING_LEVEL"}),
     "electrical_heater/1": frozenset({"WINDOW_COMPANIONS", "OCCUPANCY", "ENERGY_METER", "HEATER_CLOCK"}),

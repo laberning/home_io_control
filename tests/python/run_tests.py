@@ -1659,6 +1659,7 @@ def the_water_heaters_reading_keys_need_a_water_heater_and_are_not_a_heaters():
         ("absence_start", "IOHomeDhwAbsenceDateSensor"),
         ("absence_end", "IOHomeDhwAbsenceDateSensor"),
         ("clock_difference", "IOHomeDhwClockDifferenceSensor"),
+        ("heating_slots", "IOHomeHeatingSlotsText"),
         ("boost", "IOHomeDhwBoostSwitch"),
     ):
         checked = entries[key]({"name": f"Class of {key}"})
@@ -1878,6 +1879,38 @@ def a_water_heater_with_the_top_probe_as_its_card_asks_the_hub_for_it_and_the_de
         cg.add = original_add
 
 
+@case("water_heater._validate_heating_slots_kind")
+def a_water_heaters_heating_slots_pass_only_on_the_heat_pump_kinds_with_them():
+    """`heating_slots:` passes on the Calypso, the Calypso Split and the Explorer V4 (HOT_WATER_HEATING_PROGRAM, ADR 0168)
+    and is refused on the electric storage water heater and on a roller shutter, with the kinds to declare. An entry
+    without the key passes everywhere. The text entity needs ESPHome's `text` component, which loads only when the key
+    is used."""
+    import esphome.config_validation as cv
+    from esphome.components.home_io_control import hub_validators as v
+    from esphome.components.home_io_control import water_heater as wh
+
+    calypso = {"io_device_type": v.DEVICE_TYPE_OPTIONS["domestic_hot_water"], "io_subtype": 0}
+    for kind in (calypso, {**calypso, "io_model": "calypso_split"}, {**calypso, "io_model": "explorer_v4"}):
+        cfg = {**kind, "heating_slots": {}}
+        assert wh._validate_heating_slots_kind(cfg) is cfg, kind
+    for kind in (
+        {**calypso, "io_model": "electric_water_heater"},
+        {"io_device_type": v.DEVICE_TYPE_OPTIONS["roller_shutter"]},
+    ):
+        try:
+            wh._validate_heating_slots_kind({**kind, "heating_slots": {}})
+        except cv.Invalid as err:
+            assert "heating_slots needs a heat-pump water heater" in str(err), err
+            assert "io_model: calypso_split" in str(err), err
+        else:
+            raise AssertionError(f"accepted heating_slots on {kind}")
+        plain = dict(kind)
+        assert wh._validate_heating_slots_kind(plain) is plain
+    assert wh.AUTO_LOAD({"heating_slots": {}}) == ["text"]
+    assert wh.AUTO_LOAD(calypso) == []
+    assert "text" in wh.AUTO_LOAD({}), "the tooling's probe for the largest set"
+
+
 @case("water_heater._validate_clock_keys_kind")
 def a_water_heaters_clock_keys_pass_only_on_the_kinds_with_a_clock():
     """`sync_clock: true` passes on a water heater with a clock the hub may write: `io_model: electric_water_heater`
@@ -2059,9 +2092,11 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "hot_water_eco_target",
         "hot_water_mode",
         "override_target",
+        # A heat-pump water heater's (ADR 0168).
+        "operating_range",
     }
     for name, entry in settings.items():
-        assert entry["platform"] in ("climate", "sensor") and entry["feature"] in v.READING_FEATURE_HINTS, name
+        assert entry["platform"] in ("climate", "sensor", "water_heater") and entry["feature"] in v.READING_FEATURE_HINTS, name
         # A setting of a data object is read on a schedule, and the entity that shows it is read at its interval.
         assert (entry["source"] == "data_object") == (entry["platform"] == "sensor"), name
         assert entry["setting_entity"] in ("number", "select", "switch"), name
@@ -2100,6 +2135,8 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "heating_power",
         "showers_available",
         "showers_target",
+        # The select that writes a heat-pump water heater's range (ADR 0168), a setting key with no sensor beside it.
+        "operating_range",
     }
     # The data-object readings in production are the Atlantic heat pump's (issue #244) and the boiler's (issue #281).
     assert {str(key) for key in pc.reading_keys_schema(pc.SENSOR_PLATFORM)} == {
@@ -2332,6 +2369,7 @@ def the_water_heater_offers_its_companion_keys_with_their_home_assistant_metadat
             "device_class": "duration",
             "entity_category": "diagnostic",
         },
+        "heating_slots": {},
         "boost": {"restore_mode": "DISABLED"},
     }
     for key, metadata in expected.items():
@@ -2347,6 +2385,8 @@ def the_water_heater_offers_its_companion_keys_with_their_home_assistant_metadat
         "absence_start",
         "absence_end",
         "clock_difference",
+        "heating_slots",
+        "operating_range",
         "boost",
     ):
         assert key in {str(k) for k in entries}, key
@@ -3008,12 +3048,12 @@ def a_model_row_is_offered_only_by_its_kind_and_replaces_its_word():
     assert v.device_features(t["domestic_hot_water"], 0, explorer) == {
         "WATER_HEATER", "HOT_WATER_TARGET_20_70", "HOT_WATER_BOOST_FP16_INVERTED", "HOT_WATER_AWAY_MAIN_PARAMETER",
         "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD",
-        "HOT_WATER_READABLE_CLOCK"}
+        "HOT_WATER_READABLE_CLOCK", "HOT_WATER_HEATING_PROGRAM"}
     split = v.DEVICE_MODEL_OPTIONS["calypso_split"]
     assert v.device_features(t["domestic_hot_water"], 0, split) == {
         "WATER_HEATER", "HOT_WATER_TARGET_STATUS_STEPS", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16",
         "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_HOURS_AND_AIR", "HOT_WATER_TOP_PROBE", "HOT_WATER_OPERATING_MODE_WORD",
-        "HOT_WATER_READABLE_CLOCK"}
+        "HOT_WATER_READABLE_CLOCK", "HOT_WATER_HEATING_PROGRAM"}
     assert v.device_models(t["roller_shutter"]) == []
     assert v.device_models(0x14, 1) == [], "a raw type with no name has no models"
     assert "WINDOW_COMPANIONS" not in v.device_features(t["electrical_heater"], 1, towel)

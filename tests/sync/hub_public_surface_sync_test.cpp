@@ -101,6 +101,7 @@ const std::map<std::string, Kind> PUBLIC_MEMBERS = {
     {"enable_device_reading", Kind::CONFIGURE},
     {"enable_clock_sync", Kind::CONFIGURE},
     {"enable_clock_difference", Kind::CONFIGURE},
+    {"enable_heating_slots", Kind::CONFIGURE},
     {"add_heater_write_report_callback", Kind::CONFIGURE},
     {"add_event_listener", Kind::CONFIGURE},
     // --- Read what the hub holds ---

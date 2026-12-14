@@ -40,6 +40,7 @@
 #include <cstddef>
 #include <span>
 #include <optional>
+#include <string_view>
 
 namespace esphome {
 namespace home_io_control {
@@ -174,6 +175,25 @@ enum class DhwMode : uint8_t {
   MANUAL_ECO_OFF = 2,  ///< Manual mode with ECO off (the electric element may help).
 };
 
+/// @brief The operating range of a heat-pump water heater: when the heat pump and the electric element may heat
+/// (register DeviceRegister::DHW_OPERATING_RANGE, ADR 0168).
+/// @details The codes 4, 2 and 1 were read on an Atlantic Calypso Connecté in the three ranges its display offered
+///          (issue #198); 0 and 3 are untested.
+///          The names say what the code means for the heat pump and the element; the user docs map them to the
+///          abbreviations of the heater's display. A heater offers some of the five (four on one display, three with
+///          solar panels), so what it holds after a write is its own answer.
+/// \todo Experimental: no write of the register has been seen, and the codes 0 and 3 are untested.
+enum class DhwOperatingRange : uint8_t {
+  OFF_PEAK = 0,            ///< Both follow the off-peak signal.
+  TIME_SLOTS = 1,          ///< Both heat in the heating slots.
+  ELEMENT_OFF_PEAK = 2,    ///< The heat pump heats around the clock, the element follows the off-peak signal.
+  ELEMENT_TIME_SLOTS = 3,  ///< The heat pump heats around the clock, the element heats in the heating slots.
+  AROUND_THE_CLOCK = 4,    ///< Both heat around the clock.
+};
+
+/// @brief The highest code of the operating range register: DhwOperatingRange::AROUND_THE_CLOCK.
+static constexpr uint8_t DHW_OPERATING_RANGE_MAX = static_cast<uint8_t>(DhwOperatingRange::AROUND_THE_CLOCK);
+
 /// @brief What heats the water, as a short label, from the two heating readings.
 /// @details "heat pump", "electric backup", "heat pump and electric backup" or "idle" (neither runs). Both readings
 ///          are slices of the same register, so a label needs both.
@@ -193,6 +213,17 @@ const char *dhw_mode_name(uint8_t value);
 /// @param value Raw register byte.
 /// @return Null-terminated name; nullptr for DhwMode::MANUAL_ECO_ON and any other value.
 const char *dhw_electric_mode_name(uint8_t value);
+
+/// @brief The name of a code of the operating range register: `off_peak`, `time_slots`, `element_off_peak`,
+///        `element_time_slots` or `around_the_clock`.
+/// @param value Raw register byte.
+/// @return The name; nullptr for a value above DHW_OPERATING_RANGE_MAX.
+const char *dhw_operating_range_name(uint8_t value);
+
+/// @brief The code a name of the operating range writes: the inverse of dhw_operating_range_name().
+/// @param name A name as the select offers it.
+/// @return The code; nullopt for a name the range does not have.
+std::optional<uint8_t> dhw_operating_range_code(std::string_view name);
 
 }  // namespace home_io_control
 }  // namespace esphome

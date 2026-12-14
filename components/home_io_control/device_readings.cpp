@@ -216,6 +216,16 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::HOT_WATER_ELECTRIC_BACKUP_HOURS,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::HOT_WATER_HOURS_AND_AIR},
+    // A heat-pump water heater's operating range (issue #198, ADR 0168): written by name, and only after the heater
+    // has answered a value, so a heater without the register is never written.
+    {.name = "hot_water_operating_range",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_OPERATING_RANGE},
+     .reading = DeviceReading::HOT_WATER_OPERATING_RANGE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HOT_WATER_HEATING_PROGRAM,
+     .value_name = dhw_operating_range_name,
+     .value_for_name = dhw_operating_range_code,
+     .write = ValueWrite{.target = RegisterWrite{.fn = DeviceRegister::DHW_OPERATING_RANGE}, .after_read = true}},
     // A towel dryer's room sensors (issues #263 and #285): three slices of one register, so one read feeds them
     // all. A dryer without the sensors answers a pattern that the register refuses as a whole.
     {.name = "room_humidity",

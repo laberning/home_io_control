@@ -4,8 +4,8 @@
 ##
 ## Binds an ESPHome water_heater entity to a domestic hot water heater (io_device_type: domestic_hot_water),
 ## with opt-in companions: energy (kWh, for the energy dashboard), whether it heats, heat pump running and electric
-## backup running, and on an Atlantic Calypso Split V2 the top-of-tank and inlet air temperatures and the operating
-## hours, which are readings of DEVICE_READINGS (hub_validators.py) built by platform_common.py like a heater's, and a
+## backup running, the heating slots text and the operating range select of a heat-pump water heater (ADR 0168), and on
+## an Atlantic Calypso Split V2 the top-of-tank and inlet air temperatures and the operating hours, which are readings of DEVICE_READINGS (hub_validators.py) built by platform_common.py like a heater's, and a
 ## heating-source text sensor and a boost switch, which combine or write several values and keep their own classes. Boost
 ## and away travel in the heater's operating-mode word; both are confirmed on an Atlantic Calypso Connecté
 ## (issue #198). The heater is polled (default every five minutes);
@@ -19,11 +19,11 @@ import functools
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import sensor, switch, text_sensor, water_heater
+from esphome.components import sensor, switch, text, text_sensor, water_heater
 from esphome.const import CONF_ID, DEVICE_CLASS_DURATION, ENTITY_CATEGORY_DIAGNOSTIC, UNIT_SECOND
 
 from . import home_io_control_ns
-from .hub_names import CONF_CLOCK_DIFFERENCE, CONF_SYNC_CLOCK
+from .hub_names import CONF_CLOCK_DIFFERENCE, CONF_HEATING_SLOTS, CONF_SYNC_CLOCK
 from .hub_validators import READING_FEATURE_HINTS, inherit_device_into_nested
 from .platform_common import (
     DeviceReading,
@@ -49,6 +49,19 @@ from .platform_common import (
 
 DEPENDENCIES = ["home_io_control"]
 
+# The longest text the heating slots entity takes: `HH:MM-HH:MM, HH:MM-HH:MM` is 24 characters, with room for spaces.
+HEATING_SLOTS_TEXT_MAX_LENGTH = 40
+
+
+def AUTO_LOAD(config=None):
+    """Load ESPHome's `text` component only where an entry declares `heating_slots:`.
+
+    The entity is a `text`, which nothing else in this component needs, so a config without the key does not compile
+    the component in. A falsy config is ESPHome's tooling probe for the largest set of components, which includes it.
+    """
+    return ["text"] if not config or CONF_HEATING_SLOTS in config else []
+
+
 IOHomeWaterHeater = home_io_control_ns.class_("IOHomeWaterHeater", water_heater.WaterHeater, cg.Component)
 IOHomeDhwHeatingSourceSensor = home_io_control_ns.class_(
     "IOHomeDhwHeatingSourceSensor", text_sensor.TextSensor, cg.Component
@@ -60,6 +73,7 @@ IOHomeDhwClockDifferenceSensor = home_io_control_ns.class_(
     "IOHomeDhwClockDifferenceSensor", sensor.Sensor, cg.Component
 )
 IOHomeDhwBoostSwitch = home_io_control_ns.class_("IOHomeDhwBoostSwitch", switch.Switch, cg.Component)
+IOHomeHeatingSlotsText = home_io_control_ns.class_("IOHomeHeatingSlotsText", text.Text, cg.Component)
 
 CONF_HEATING_SOURCE = "heating_source"
 CONF_BOOST = "boost"
@@ -155,6 +169,18 @@ def _validate_clock_keys_kind(config):
     return config
 
 
+def _validate_heating_slots_kind(config):
+    """Accept `heating_slots:` only on a heat-pump water heater that has the two heating slots (ADR 0168): the hub reads
+    and writes register 0x000B only where the kind carries HOT_WATER_HEATING_PROGRAM. `operating_range:` is the same
+    capability's select, checked with the other setting keys (validate_reading_keys)."""
+    if CONF_HEATING_SLOTS in config and not declared_has_feature(config, "HOT_WATER_HEATING_PROGRAM"):
+        raise cv.Invalid(
+            f"{CONF_HEATING_SLOTS} needs {READING_FEATURE_HINTS['HOT_WATER_HEATING_PROGRAM']}",
+            path=[CONF_HEATING_SLOTS],
+        )
+    return config
+
+
 def _inject_companion_ids(config):
     """Declare the auto-generated companion IDs during validation (ESPHome 2026.x StaticVector sizing).
 
@@ -169,7 +195,14 @@ CONFIG_SCHEMA = cv.All(
     inherit_device_into_nested(
         nested_companion_keys(
             WATER_HEATER_PLATFORM,
-            (CONF_HEATING_SOURCE, CONF_ABSENCE_START, CONF_ABSENCE_END, CONF_CLOCK_DIFFERENCE, CONF_BOOST),
+            (
+                CONF_HEATING_SOURCE,
+                CONF_ABSENCE_START,
+                CONF_ABSENCE_END,
+                CONF_CLOCK_DIFFERENCE,
+                CONF_HEATING_SLOTS,
+                CONF_BOOST,
+            ),
         )
     ),
     water_heater.water_heater_schema(IOHomeWaterHeater)
@@ -196,6 +229,10 @@ CONFIG_SCHEMA = cv.All(
                 device_class=DEVICE_CLASS_DURATION,
                 entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
             ).extend(cv.COMPONENT_SCHEMA),
+            # The heater's two daily heating slots as one text, read and written together (ADR 0168).
+            cv.Optional(CONF_HEATING_SLOTS): text.text_schema(IOHomeHeatingSlotsText, mode="TEXT").extend(
+                cv.COMPONENT_SCHEMA
+            ),
             # The dates of a dated absence, empty while none is held (ADR 0161).
             cv.Optional(CONF_ABSENCE_START): text_sensor.text_sensor_schema(IOHomeDhwAbsenceDateSensor).extend(
                 cv.COMPONENT_SCHEMA
@@ -217,6 +254,7 @@ CONFIG_SCHEMA = cv.All(
     _validate_heating_source_kind,
     _validate_absence_dates_kind,
     _validate_clock_keys_kind,
+    _validate_heating_slots_kind,
     functools.partial(validate_register_poll_interval, platform="water_heater"),
     validate_device_model,
     warn_if_experimental_kind,
@@ -254,6 +292,14 @@ async def to_code(config):
         cg.add(var.set_show_clock_difference(True))
         await create_user_companion(
             config, parent, new_entity=sensor.new_sensor, entity_config=config[CONF_CLOCK_DIFFERENCE]
+        )
+
+    if CONF_HEATING_SLOTS in config:
+        await create_user_companion(
+            config,
+            parent,
+            new_entity=functools.partial(text.new_text, max_length=HEATING_SLOTS_TEXT_MAX_LENGTH),
+            entity_config=config[CONF_HEATING_SLOTS],
         )
 
     if CONF_HEATING_SOURCE in config:

@@ -93,6 +93,7 @@ const std::map<std::string, DeviceFeature> CPP_FEATURES = {
     {"ONEWAY_TILT", device_feature::ONEWAY_TILT},
     {"HOT_WATER_CLOCK", device_feature::HOT_WATER_CLOCK},
     {"HOT_WATER_READABLE_CLOCK", device_feature::HOT_WATER_READABLE_CLOCK},
+    {"HOT_WATER_HEATING_PROGRAM", device_feature::HOT_WATER_HEATING_PROGRAM},
 };
 
 /// The names of the capabilities in a set.
@@ -557,12 +558,13 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
       continue;
     }
     EXPECT_TRUE(row.feature.has_value()) << name << ": the key needs a capability to be valid on";
-    // A data object's setting is the `sensor:` platform's (an Atlantic boiler has no climate entity); the rest are
-    // the climate platform's.
+    // A data object's setting is the `sensor:` platform's (an Atlantic boiler has no climate entity), a water heater's
+    // reading is the `water_heater:` platform's; the rest are the climate platform's.
     const std::vector<std::string> platform = test::quoted_strings_of(field_text(entry, "platform"));
-    EXPECT_EQ(platform,
-              std::vector<std::string>{std::holds_alternative<DataObjectSource>(row.source) ? "sensor" : "climate"})
-        << name;
+    const char *expected_platform = std::holds_alternative<DataObjectSource>(row.source) ? "sensor"
+                                    : name.starts_with("HOT_WATER_")                     ? "water_heater"
+                                                                                         : "climate";
+    EXPECT_EQ(platform, std::vector<std::string>{expected_platform}) << name;
     // A reading that only its setting entity shows has no key of its own ("key": None); one that has a key keeps the
     // two apart.
     const std::vector<std::string> shown_key = test::quoted_strings_of(field_text(entry, "key"));
@@ -630,8 +632,8 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
   }
   EXPECT_EQ(numbers, 9u) << "a towel dryer's two durations and its forecast's two temperatures, and an Atlantic "
                             "boiler's five targets";
-  EXPECT_EQ(selects, 3u) << "the icon of a towel dryer's weather display and the heating and hot-water modes of an "
-                            "Atlantic boiler";
+  EXPECT_EQ(selects, 4u) << "the icon of a towel dryer's weather display, the heating and hot-water modes of an "
+                            "Atlantic boiler and the operating range of a heat-pump water heater";
 }
 
 TEST(DeviceFeaturesSync, TheFiveMinuteFloorOfADataObjectReadIsTheSameInBothLanguages) {

@@ -53,6 +53,10 @@ bool refuses_unwritable_mode(float value) {
 ///          stays read; only the codes of the icon table are ever written.
 bool refuses_code_without_icon(float value) { return value > HEATING_WEATHER_CONDITION_MAX; }
 
+/// @brief The operating range register refuses a code that is no range (above DHW_OPERATING_RANGE_MAX).
+/// @details Read as any byte, so a code the hub does not know is a value that is logged, and the register stays read.
+bool refuses_unknown_operating_range(float value) { return value > DHW_OPERATING_RANGE_MAX; }
+
 /// @brief The answer of a towel dryer that has no room sensors (a Thermor Allure 3 G, issue #285): a light level of 0,
 ///        a humidity of 100.0 % and a temperature of 0, which no room gives together.
 /// @details The presence byte is not part of the rule: ROOM_OCCUPANCY is the source of presence.
@@ -360,6 +364,15 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .access = HeatingAccess::READ_ONLY,
      .codec = ValueCodec::NONE,
      .register_high = DHW_REGISTER_HIGH_BYTE},
+    // The operating range of a heat-pump water heater, read in three of its five codes (issue #198; ADR 0168).
+    {.name = "dhw_operating_range",
+     .fn = DeviceRegister::DHW_OPERATING_RANGE,
+     .register_low = 0x0A,
+     .access = HeatingAccess::READ_WRITE,
+     .codec = ValueCodec::BOUNDED_BYTE,
+     .max_value = VALUE_BYTE_MAX,
+     .register_high = DHW_REGISTER_HIGH_BYTE,
+     .refuses = refuses_unknown_operating_range},
 };
 
 /// The icons of a towel dryer's weather display (issue #285), in the order of their codes: a pair of codes shows one

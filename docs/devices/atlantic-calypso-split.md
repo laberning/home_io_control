@@ -28,6 +28,8 @@ heat pump flag. Two units are reported on SX1262 boards: a 200 L one (commercial
 | Away | ✅ Read and written from the card; runs until turned off |
 | `clock_difference:`, the heater's clock against the hub's time | ✅ Read: the clock register answers with its weekday as `FF` ([issue #308](https://github.com/laberning/home_io_control/issues/308)) |
 | Clock from the hub (`sync_clock:`) | ⚠️ Experimental and untested: read first, written only when more than a minute off. See [The clock of a water heater](../configuration/water-heater.md#the-clock-of-a-water-heater) |
+| `heating_slots:` | ⚠️ Read ([issue #308](https://github.com/laberning/home_io_control/issues/308)); writing is experimental and untested. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
+| `operating_range:` | ⚠️ The register answers with the code of `time_slots` ([issue #308](https://github.com/laberning/home_io_control/issues/308)), not compared with the display; writing is experimental and untested. Same page |
 | Target temperature | ✅ Read and written in the heater's three steps, 50, 52 and 55 °C (3, 4 and 5 showers on the display, the same on both units), none in automatic mode or away |
 | Heat pump running (`heat_pump_running:`, `heating_source:`) | ❌ Not offered: the heater does not set the heat pump flag while the heat pump runs; use `heating:` |
 

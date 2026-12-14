@@ -26,6 +26,7 @@ Three units are reported, one on a Heltec WiFi LoRa 32 V2 (SX1276) and one on a 
 | Away state | ✅ Read from the target the heater reports, which drops to the bottom of its scale; the display shows the holiday |
 | Starting and ending the holiday mode from Home Assistant | ✅ The card's away mode; runs until turned off; away on and off work on the heater |
 | `clock_difference:` and clock from the hub (`sync_clock:`) | ⚠️ Experimental and untested: nobody has read the clock register on this heater. If it answers empty, the log says so once and the hub leaves the clock alone. See [The clock of a water heater](../configuration/water-heater.md#the-clock-of-a-water-heater) |
+| `heating_slots:` and `operating_range:` | ⚠️ Experimental and untested: nobody has read or written the registers on this heater. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
 | Switching the heater off | ❌ Not offered: no off state has been seen |
 
 ## Configuration

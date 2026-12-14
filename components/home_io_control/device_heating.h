@@ -249,6 +249,12 @@ enum class DeviceRegister : uint8_t {
   /// Sauter Guelma, `00 01 00 03` on a Thermor Malicio. No typed value of its own: each count is a reading that is a
   /// slice of it.
   DHW_SHOWER_RANGE,
+  /// Family 0x00, register 0x0A, read/write, one byte: a heat-pump water heater's operating range, whether its heat
+  /// pump and electric element heat around the clock, with the off-peak signal or in the heating slots
+  /// (DhwOperatingRange, ADR 0168). 4, 2 and 1 were read in the three ranges an Atlantic Calypso Connecté's display
+  /// offered (issue #198). A reading with a write row of its own, and the register only that reading reads.
+  /// \todo Experimental: nobody has written it.
+  DHW_OPERATING_RANGE,
   /// Register 0x0140, read-only: what a towel dryer's room sensors measure. Seven bytes (HEATING_ROOM_SENSORS_SIZE): a
   /// presence byte that the hub does not read (ROOM_OCCUPANCY is the one source of presence), then the light level as
   /// an unsigned 16-bit word, the relative humidity in tenths of a percent as an unsigned 16-bit word and the

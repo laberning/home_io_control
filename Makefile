@@ -464,7 +464,8 @@ INCLUDES := -Icomponents/home_io_control \
 # hub_validators.py; radio_bridle_trace.cpp fails to compile on another number). The frame log stays off, as in an SPI
 # build; the framelog variant (unit-test-framelog) runs the tests that need it.
 # USE_WIFI is what ESPHome defines in a build with the wifi component: the hub reads its Wi-Fi channel behind it
-# (tests/include/esphome/components/wifi/wifi_component.h is the stub).
+# (tests/include/esphome/components/wifi/wifi_component.h is the stub). USE_TEXT is what ESPHome defines when the
+# `text` component is loaded, which a water heater with `heating_slots:` does (tests/include/esphome/components/text).
 HOST_HELD_LOG_LINES ?= 36
 API_DEFINES := -DUSE_API \
 			 -DUSE_API_USER_DEFINED_ACTIONS \
@@ -477,7 +478,8 @@ UNIT_TEST_DEFINES := $(API_DEFINES) \
 			 -DIOHOME_COPROCESSOR_FIRMWARE_UPDATE \
 			 -DIOHOME_HELD_LOG \
 			 -DIOHOME_HELD_LOG_LINES=$(HOST_HELD_LOG_LINES) \
-			 -DUSE_WIFI
+			 -DUSE_WIFI \
+			 -DUSE_TEXT
 
 # Bridle: the generated headers of one Bridle release are committed (components/home_io_control/radio_bridle_protocol.h,
 # tests/bridle/) and named by BRIDLE_VERSION; scripts/bridle-update.sh is the only thing that writes them. The Python

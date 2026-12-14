@@ -773,6 +773,11 @@ class IOHomeControlComponent : public Component,
   void enable_clock_difference(const std::string &device_id) override {
     this->heater_controller_.enable_clock_difference(device_id);
   }
+  /// @brief Mark a heater as one whose heating slots are read (YAML `heating_slots:`).
+  /// @see HeaterController::enable_heating_slots()
+  void enable_heating_slots(const std::string &device_id) override {
+    this->heater_controller_.enable_heating_slots(device_id);
+  }
   /// @brief Queue an async position update; returns immediately, executed in loop().
   ///
   /// If a pending SET_TILT operation for the same device is already in the queue, the two are
