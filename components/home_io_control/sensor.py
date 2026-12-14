@@ -28,7 +28,7 @@ from .platform_common import (
     reading_keys_schema,
     reading_keys_to_code,
     validate_device_model,
-    validate_reading_keys,
+    validate_optional_keys,
     warn_if_experimental_kind,
     wire_device_binding,
     CONF_HOME_IO_CONTROL_ID,
@@ -65,7 +65,7 @@ def _config_schema():
         )
         .extend(cv.COMPONENT_SCHEMA),
         validate_device_model,
-        functools.partial(validate_reading_keys, platform=SENSOR_PLATFORM),
+        functools.partial(validate_optional_keys, platform=SENSOR_PLATFORM),
         _hide_declaration_entity,
         warn_if_experimental_kind,
         _inject_companion_ids,

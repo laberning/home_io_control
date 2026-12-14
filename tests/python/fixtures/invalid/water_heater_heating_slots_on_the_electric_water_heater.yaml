@@ -1,5 +1,5 @@
-# expect-error: heating_slots needs a heat-pump water heater with heating slots: set io_device_type: domestic_hot_water, io_subtype: 0 and either no io_model (an Atlantic Calypso Connecté), io_model: explorer_v4 or io_model: calypso_split
-# covers: water_heater._validate_heating_slots_kind
+# expect-error: heating_slots needs io_device_type: domestic_hot_water, io_subtype: 0 and either no io_model, io_model: explorer_v4 or io_model: calypso_split
+# covers: platform_common.validate_optional_keys
 packages:
   common: !include ../_common.yaml
   board: !include ../../../../config/boards/heltec-v3.yaml

@@ -29,7 +29,7 @@ sits in the capability word.
 2. **Experimental is a row status, not a capability.** It stays the row's identity flag in C++ (as
    before) and leaves the capability set in the mirror: Python keeps a separate collection of the
    experimental kinds.
-3. **The Python mirror names its capabilities.** Each row's entry in `hub_validators.py` is the set of
+3. **The Python mirror names its capabilities.** Each row's entry in `device_tables.py` is the set of
    capability names it carries, written as names; the codegen asks for a name. The sync test compares
    the names of every row and the experimental collection with the C++ table, so the mirror holds no
    number that could disagree with what it means.

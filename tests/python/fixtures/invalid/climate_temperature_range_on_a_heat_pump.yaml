@@ -1,5 +1,5 @@
-# expect-error: apply to io_device_type: heating_temperature_interface only
-# covers: climate._validate_temperature_range
+# expect-error: max_temperature needs io_device_type: heating_temperature_interface; a heat pump uses a fixed range
+# covers: platform_common.validate_optional_keys
 packages:
   common: !include ../_common.yaml
   board: !include ../../../../config/boards/heltec-v3.yaml

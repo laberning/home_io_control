@@ -3,7 +3,7 @@
 ///
 /// The warning of `DeviceReadingPoller::stop_refused_()` tells the user which key to remove from the cover. The key is
 /// spelled in C++ (`reading_poll_interval_key()`); the schema that accepts it is the `opt_in_key` of the reading in
-/// hub_validators.py `DEVICE_READINGS`. The test parses the mirror at runtime (see python_dict_parser.h), so a key
+/// device_tables.py `DEVICE_READINGS`. The test parses the mirror at runtime (see python_dict_parser.h), so a key
 /// renamed on one side only fails here and not in front of a user.
 
 #include "hub_internal.h"
@@ -25,7 +25,7 @@ using namespace esphome::home_io_control;
 
 namespace {
 
-constexpr const char *VALIDATORS = "components/home_io_control/hub_validators.py";
+constexpr const char *TABLES = "components/home_io_control/device_tables.py";
 constexpr const char *POLL_KEY_SUFFIX = "_poll_interval";
 
 /// The quoted value of the `opt_in_key` field of a mirror entry; empty when the entry has none.
@@ -46,8 +46,8 @@ std::string upper(std::string text) {
 }  // namespace
 
 TEST(ReadingPollIntervalKeySync, EveryFrameReadReadingNamesTheKeyItsMirrorEntryDeclares) {
-  const auto python = test::parse_python_ordered_dict(VALIDATORS, "DEVICE_READINGS");
-  ASSERT_FALSE(python.empty()) << "DEVICE_READINGS not parsed from hub_validators.py";
+  const auto python = test::parse_python_ordered_dict(TABLES, "DEVICE_READINGS");
+  ASSERT_FALSE(python.empty()) << "DEVICE_READINGS not parsed from device_tables.py";
   const std::map<std::string, std::string> by_name(python.begin(), python.end());
 
   size_t scheduled = 0;
@@ -64,7 +64,7 @@ TEST(ReadingPollIntervalKeySync, EveryFrameReadReadingNamesTheKeyItsMirrorEntryD
 }
 
 TEST(ReadingPollIntervalKeySync, EveryPollIntervalKeyOfTheMirrorBelongsToAFrameReadReading) {
-  const auto python = test::parse_python_ordered_dict(VALIDATORS, "DEVICE_READINGS");
+  const auto python = test::parse_python_ordered_dict(TABLES, "DEVICE_READINGS");
   std::set<std::string> cpp_keys;
   for (const DeviceReadingRow &row : device_readings()) {
     if (std::holds_alternative<EventSource>(row.source) || std::holds_alternative<LimitationSource>(row.source))

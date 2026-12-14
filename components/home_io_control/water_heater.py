@@ -24,22 +24,20 @@ from esphome.const import CONF_ID, DEVICE_CLASS_DURATION, ENTITY_CATEGORY_DIAGNO
 
 from . import home_io_control_ns
 from .hub_names import CONF_CLOCK_DIFFERENCE, CONF_HEATING_SLOTS, CONF_SYNC_CLOCK
-from .hub_validators import READING_FEATURE_HINTS, inherit_device_into_nested
+from .hub_validators import inherit_device_into_nested
 from .platform_common import (
     DeviceReading,
     WATER_HEATER_PLATFORM,
     create_companion_sensors,
     create_user_companion,
-    declared_has_feature,
     inject_companion_sensor_ids,
     nested_companion_keys,
     platform_schema_extension,
     reading_keys_schema,
     reading_keys_to_code,
-    require_feature,
-    refuse_key_the_kind_lacks,
+    require_kind_with,
     validate_device_model,
-    validate_reading_keys,
+    validate_optional_keys,
     validate_register_poll_interval,
     warn_if_experimental_kind,
     wire_device_binding,
@@ -81,11 +79,12 @@ CONF_ABSENCE_START = "absence_start"
 CONF_ABSENCE_END = "absence_end"
 CONF_CURRENT_TEMPERATURE_PROBE = "current_temperature_probe"
 
-# The probes the card can show (ADR 0163): name -> (the reading the card shows, the capability the kind needs, None on
-# every water heater). The names say what a probe is for the hub, not where it sits in the tank.
+# The probes the card can show (ADR 0163): name -> the reading the card shows. The names say what a probe is for the
+# hub, not where it sits in the tank. Which kind has a probe is the capability of its reading and the row of
+# `current_temperature_probe` in optional_keys.py.
 CURRENT_TEMPERATURE_PROBES = {
-    "main": ("HOT_WATER_TEMPERATURE", None),
-    "top": ("HOT_WATER_TOP_TEMPERATURE", "HOT_WATER_TOP_PROBE"),
+    "main": "HOT_WATER_TEMPERATURE",
+    "top": "HOT_WATER_TOP_TEMPERATURE",
 }
 
 
@@ -100,84 +99,12 @@ def _validate_water_heater_kind(config):
             "io_device_type is required on the water_heater platform: set io_device_type: domestic_hot_water",
             path=[CONF_DEVICE_TYPE],
         )
-    require_feature(
+    require_kind_with(
         config,
         "the water_heater platform",
-        True,
-        required="WATER_HEATER",
-        reason="it drives a domestic hot water heater (io_device_type: domestic_hot_water)",
+        "WATER_HEATER",
+        "it drives a domestic hot water heater (io_device_type: domestic_hot_water)",
     )
-    return config
-
-
-def _validate_current_temperature_probe_kind(config):
-    """Accept `current_temperature_probe:` only where the kind has that probe (ADR 0163): `main` on every water
-    heater, `top` on a kind with the top probe. The message says which kind to declare, and that the other heaters have
-    the main probe only."""
-    probe = config[CONF_CURRENT_TEMPERATURE_PROBE]
-    feature = CURRENT_TEMPERATURE_PROBES[probe][1]
-    if feature is not None and not declared_has_feature(config, feature):
-        raise cv.Invalid(
-            f"{CONF_CURRENT_TEMPERATURE_PROBE}: {probe} needs {READING_FEATURE_HINTS[feature]}; "
-            "every other water heater has the main probe only",
-            path=[CONF_CURRENT_TEMPERATURE_PROBE],
-        )
-    return config
-
-
-def _validate_heating_source_kind(config):
-    """Accept `heating_source:` only on a heater that reports its heat pump: the text sensor names the source from the
-    heat pump and element flags, so a heater without the heat pump flag has nothing to name it from."""
-    if CONF_HEATING_SOURCE in config and not declared_has_feature(config, "HOT_WATER_REPORTS_HEAT_PUMP"):
-        refuse_key_the_kind_lacks(config, CONF_HEATING_SOURCE, "HOT_WATER_REPORTS_HEAT_PUMP")
-    return config
-
-
-def _validate_absence_dates_kind(config):
-    """Accept `absence_start:` and `absence_end:` only on a heater that has the away flag: the dates are read only
-    while the flag says an absence is held (ADR 0161)."""
-    for key in (CONF_ABSENCE_START, CONF_ABSENCE_END):
-        if key in config and not declared_has_feature(config, "HOT_WATER_AWAY_FLAG"):
-            raise cv.Invalid(
-                f"{key} needs a heater that holds a dated absence: declare io_model: electric_water_heater",
-                path=[key],
-            )
-    return config
-
-
-def _validate_clock_keys_kind(config):
-    """Accept `sync_clock: true` and `clock_difference:` only on a water heater with a clock (ADR 0162, ADR 0164).
-
-    `sync_clock: true` needs a clock the hub may write: the electric storage water heater's (HOT_WATER_CLOCK, written
-    blind) or a heat-pump water heater's (HOT_WATER_READABLE_CLOCK). `clock_difference:` needs a clock that can be read,
-    so only the latter. `sync_clock: false` is accepted everywhere; that the hub has a time source is a check of the
-    whole YAML (final_validation.py).
-    """
-    readable = declared_has_feature(config, "HOT_WATER_READABLE_CLOCK")
-    if config.get(CONF_SYNC_CLOCK) and not (readable or declared_has_feature(config, "HOT_WATER_CLOCK")):
-        raise cv.Invalid(
-            "sync_clock needs a water heater with a clock: leave io_model out for a Calypso, or declare "
-            "io_model: calypso_split, explorer_v4 or electric_water_heater",
-            path=[CONF_SYNC_CLOCK],
-        )
-    if CONF_CLOCK_DIFFERENCE in config and not readable:
-        raise cv.Invalid(
-            "clock_difference needs a water heater whose clock can be read: leave io_model out for a Calypso, or "
-            "declare io_model: calypso_split or explorer_v4",
-            path=[CONF_CLOCK_DIFFERENCE],
-        )
-    return config
-
-
-def _validate_heating_slots_kind(config):
-    """Accept `heating_slots:` only on a heat-pump water heater that has the two heating slots (ADR 0168): the hub reads
-    and writes register 0x000B only where the kind carries HOT_WATER_HEATING_PROGRAM. `operating_range:` is the same
-    capability's select, checked with the other setting keys (validate_reading_keys)."""
-    if CONF_HEATING_SLOTS in config and not declared_has_feature(config, "HOT_WATER_HEATING_PROGRAM"):
-        raise cv.Invalid(
-            f"{CONF_HEATING_SLOTS} needs {READING_FEATURE_HINTS['HOT_WATER_HEATING_PROGRAM']}",
-            path=[CONF_HEATING_SLOTS],
-        )
     return config
 
 
@@ -249,12 +176,7 @@ CONFIG_SCHEMA = cv.All(
     )
     .extend(cv.COMPONENT_SCHEMA),
     _validate_water_heater_kind,
-    functools.partial(validate_reading_keys, platform=WATER_HEATER_PLATFORM),
-    _validate_current_temperature_probe_kind,
-    _validate_heating_source_kind,
-    _validate_absence_dates_kind,
-    _validate_clock_keys_kind,
-    _validate_heating_slots_kind,
+    functools.partial(validate_optional_keys, platform=WATER_HEATER_PLATFORM),
     functools.partial(validate_register_poll_interval, platform="water_heater"),
     validate_device_model,
     warn_if_experimental_kind,
@@ -265,8 +187,8 @@ CONFIG_SCHEMA = cv.All(
 def current_temperature_probe_to_code(var, config):
     """Bind the card to the probe the YAML names. The main probe is the entity's own default; another probe is an
     optional register the hub reads only when asked, so the entity asks for it as well (ADR 0163)."""
-    reading_name = CURRENT_TEMPERATURE_PROBES[config[CONF_CURRENT_TEMPERATURE_PROBE]][0]
-    if reading_name != CURRENT_TEMPERATURE_PROBES["main"][0]:
+    reading_name = CURRENT_TEMPERATURE_PROBES[config[CONF_CURRENT_TEMPERATURE_PROBE]]
+    if reading_name != CURRENT_TEMPERATURE_PROBES["main"]:
         reading = getattr(DeviceReading, reading_name)
         cg.add(var.set_current_temperature_reading(reading))
         cg.add(var.add_device_reading(reading))

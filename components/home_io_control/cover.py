@@ -9,7 +9,9 @@
 ## ``rain_sensor_poll_interval`` key, the opt-in ``sun_level_poll_interval`` and ``battery_level_poll_interval``
 ## keys, the opt-in ``status_refresh_interval`` key and the opt-in ``battery`` key stay here. The entities those
 ## keys declare (rain, sun level, battery level, battery state, battery low) are readings of DEVICE_READINGS
-## (hub_validators.py), built and scheduled by platform_common.py from the mirror's ``opt_in_key``.
+## (device_tables.py), built and scheduled by platform_common.py from the mirror's ``opt_in_key``.
+
+import functools
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -42,7 +44,7 @@ from .platform_common import (
     platform_schema_extension,
     reading_companions_to_code,
     reading_schedules_to_code,
-    require_feature,
+    validate_optional_keys,
     validate_device_model,
     warn_if_experimental_kind,
     wire_device_binding,
@@ -121,19 +123,6 @@ def _default_device_class(config):
         default = default_cover_device_class(config[CONF_DEVICE_TYPE])
         if default is not None:
             config[CONF_DEVICE_CLASS] = default
-    return config
-
-
-def _require_travel_speed_kind(config):
-    """Reject `silent:` or `travel_speed:` on a declared kind that takes no travel-speed parameter."""
-    for key in (CONF_SILENT, CONF_TRAVEL_SPEED):
-        require_feature(
-            config,
-            key,
-            key in config,
-            required="EXTENDED_POSITION_FRAME",
-            reason=f"this device takes no travel-speed parameter; remove {key}:",
-        )
     return config
 
 
@@ -230,7 +219,7 @@ CONFIG_SCHEMA = cv.All(
     .extend(cv.COMPONENT_SCHEMA),
     validate_device_model,
     _default_device_class,
-    _require_travel_speed_kind,
+    functools.partial(validate_optional_keys, platform=COVER_PLATFORM),
     deprecated_key(CONF_SILENT, _silent_replacement),
     warn_if_experimental_kind,
     _inject_companion_ids,

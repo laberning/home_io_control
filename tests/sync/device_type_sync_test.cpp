@@ -2,7 +2,7 @@
 /// @brief Verifies that the node-type table (device_types.cpp) and the Python DEVICE_TYPE_OPTIONS
 ///        dict agree, preventing C++/Python drift.
 ///
-/// The test parses hub_validators.py at runtime so Python remains the single source of truth. This is
+/// The test parses device_tables.py at runtime so Python remains the single source of truth. This is
 /// the older of two cross-language sync mechanisms this project uses (see manufacturer_sync_test.cpp
 /// and python_dict_parser.h for the shared parser); newer table-to-table syncs are written as host
 /// Python scripts under `scripts/` instead (e.g. scripts/check-yaml-emitters.py, `make lint`) — kept
@@ -21,7 +21,7 @@ using namespace esphome::home_io_control;
 
 namespace {
 
-/// DeviceType enumerators deliberately NOT exposed in hub_validators.py's DEVICE_TYPE_OPTIONS, each
+/// DeviceType enumerators deliberately NOT exposed in device_tables.py's DEVICE_TYPE_OPTIONS, each
 /// with the reason. Keeping this list here (rather than only as a comment in the header) is what
 /// makes the reverse sync check below able to tell "withheld on purpose" from "forgotten".
 struct AllowlistedType {
@@ -108,8 +108,8 @@ bool is_named_device_type(uint16_t v) { return is_known_device_type(v); }
 }  // namespace
 
 TEST(DeviceTypeSync, YamlDeviceTypeNameCoversAllPythonOptions) {
-  auto entries = test::parse_python_uint8_dict("components/home_io_control/hub_validators.py", "DEVICE_TYPE_OPTIONS");
-  ASSERT_GT(entries.size(), 15u) << "Parsed too few entries from hub_validators.py — parser may be broken.";
+  auto entries = test::parse_python_uint8_dict("components/home_io_control/device_tables.py", "DEVICE_TYPE_OPTIONS");
+  ASSERT_GT(entries.size(), 15u) << "Parsed too few entries from device_tables.py — parser may be broken.";
 
   for (const auto &[name, value] : entries) {
     auto type = static_cast<DeviceType>(value);
@@ -148,8 +148,8 @@ TEST(DeviceTypeSync, EveryEnumValueIsYamlSelectableOrAllowlisted) {
   // Reverse direction of YamlDeviceTypeNameCoversAllPythonOptions: every DeviceType enumerator
   // must EITHER appear in Python DEVICE_TYPE_OPTIONS or be in kNotYamlSelectable above with a
   // reason, and the two must agree with the table's YAML_SELECTABLE flag.
-  auto entries = test::parse_python_uint8_dict("components/home_io_control/hub_validators.py", "DEVICE_TYPE_OPTIONS");
-  ASSERT_GT(entries.size(), 15u) << "Parsed too few entries from hub_validators.py — parser may be broken.";
+  auto entries = test::parse_python_uint8_dict("components/home_io_control/device_tables.py", "DEVICE_TYPE_OPTIONS");
+  ASSERT_GT(entries.size(), 15u) << "Parsed too few entries from device_tables.py — parser may be broken.";
 
   std::set<uint16_t> python_values;
   for (const auto &[name, value] : entries)
@@ -162,7 +162,7 @@ TEST(DeviceTypeSync, EveryEnumValueIsYamlSelectableOrAllowlisted) {
     EXPECT_TRUE(in_python || in_allowlist)
         << "DeviceType " << v << " (" << device_type_name(type)
         << ") is neither in Python DEVICE_TYPE_OPTIONS nor in kNotYamlSelectable. Add it to "
-        << "hub_validators.py's DEVICE_TYPE_OPTIONS and the table's YAML_SELECTABLE flag, or allowlist it with a "
+        << "device_tables.py's DEVICE_TYPE_OPTIONS and the table's YAML_SELECTABLE flag, or allowlist it with a "
            "reason.";
     EXPECT_FALSE(in_python && in_allowlist)
         << "DeviceType " << v

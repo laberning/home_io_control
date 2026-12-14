@@ -154,9 +154,6 @@ CONF_TARGET_VERSION = "target_version"
 # it, and `make firmware-test-minimum` compiles against it.
 MIN_ESPHOME_VERSION = (2026, 6, 0)
 MIN_STATUS_POLL_INTERVAL_MS = 500
-# Shortest poll interval of a cover's scheduled reading (rain, sun level, battery level): the `min_interval_ms` of
-# their DEVICE_READINGS rows.
-MIN_READING_POLL_INTERVAL_MS = 60000
 MIN_STATUS_REFRESH_INTERVAL_MS = 60000
 # Shortest update_interval of a data-object reading; the hub raises a shorter one to the same value
 # (DEVICE_READING_MIN_INTERVAL_MS in periodic_poll_policy.h).

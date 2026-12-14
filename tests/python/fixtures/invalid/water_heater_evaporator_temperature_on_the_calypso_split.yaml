@@ -1,5 +1,5 @@
-# expect-error: evaporator_temperature needs a heat-pump water heater with an evaporator probe: set io_device_type: domestic_hot_water, io_subtype: 0 and no io_model (an Atlantic Calypso Connecté or a wall-mounted Calypso)
-# covers: platform_common.validate_reading_keys
+# expect-error: evaporator_temperature needs io_device_type: domestic_hot_water, io_subtype: 0 and no io_model
+# covers: platform_common.validate_optional_keys
 packages:
   common: !include ../_common.yaml
   board: !include ../../../../config/boards/heltec-v3.yaml

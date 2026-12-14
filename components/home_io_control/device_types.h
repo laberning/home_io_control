@@ -40,7 +40,7 @@ static constexpr uint8_t SUBTYPE_HEATER_WITH_SETPOINT = 1;
 /// @brief Bit flags carried by a DeviceTypeInfo row: identity facts. Capabilities are DeviceFeatures.
 namespace device_type_flags {
 /// Type rows only: the type's identifier is accepted by the YAML `io_device_type` key
-/// (hub_validators.py `DEVICE_TYPE_OPTIONS` lists exactly these).
+/// (device_tables.py `DEVICE_TYPE_OPTIONS` lists exactly these).
 static constexpr uint8_t YAML_SELECTABLE = 1U << 0U;
 /// An ESPHome platform of the row's capability class can drive this (type, subtype). Rows without
 /// it are reported as "not supported yet" and get no ready-to-paste YAML.
@@ -50,7 +50,7 @@ static constexpr uint8_t HAS_PLATFORM = 1U << 1U;
 static constexpr uint8_t STANDALONE_NAME = 1U << 2U;
 /// Subtype rows only: no capture or report has confirmed this kind on a real device, so what the
 /// row says is inferred. Discovery and pairing log it as experimental, the codegen warns when a
-/// config declares it (hub_validators.py `EXPERIMENTAL_KINDS` is Python's copy of this flag), and
+/// config declares it (device_tables.py `EXPERIMENTAL_KINDS` is Python's copy of this flag), and
 /// the node-type table in the published docs marks it. A type row (subtype 0) is never experimental.
 static constexpr uint8_t EXPERIMENTAL = 1U << 3U;
 /// Type rows only: a device that answers discovery as this type hands out its own system key and

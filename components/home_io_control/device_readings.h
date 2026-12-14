@@ -45,7 +45,7 @@
 /// (reading_polled_registers(), device_poll_reads()), and every consumer (the climate card, the window sensor, the
 /// reading entities) reads through reading_value(), wherever the source keeps the value. The YAML key and the Home
 /// Assistant metadata of a reading (its entity, unit, device class, and the name of a companion entity made for it)
-/// are not here: the codegen mirror (hub_validators.py `DEVICE_READINGS`) carries them, checked against this table by
+/// are not here: the codegen mirror (device_tables.py `DEVICE_READINGS`) carries them, checked against this table by
 /// name, capability, source kind, registers and value kind (tests/sync/device_features_sync_test.cpp). What stays in
 /// C++ is what the entity needs at run time: the names of a named value (`value_name`).
 ///

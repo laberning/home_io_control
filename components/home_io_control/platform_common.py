@@ -53,7 +53,6 @@ from .hub_names import (
 from .hub_validators import (
     DEVICE_MODEL_OPTIONS,
     DEVICE_READINGS,
-    READING_FEATURE_HINTS,
     READING_REMOVE_HINTS,
     check_feature_name,
     device_features,
@@ -65,6 +64,7 @@ from .hub_validators import (
     validate_device_model_name,
     validate_sensitive_system_key,
 )
+from .optional_keys import condition_applies, condition_holds, keys_of, needs_sentence
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -455,24 +455,18 @@ def validate_register_poll_interval(config, platform):
     return config
 
 
-def require_feature(config, key, active, *, required=None, forbidden=None, reason):
-    """Reject a YAML key the declared device kind cannot use.
+def require_kind_with(config, subject, feature, reason):
+    """Reject a config whose declared kind lacks the capability ``feature``, for a platform that cannot work without it.
 
-    One gate for every feature-dependent key. It only fires when the config declares
-    ``io_device_type`` (without a kind nothing says what the device can do), ``active`` is true
-    (the caller decides, because keys differ: ``silent:`` is active by presence, ``dimmable:``
-    only when true), and the kind lacks the ``required`` capability or has the ``forbidden`` one
-    (each a capability name, or None for no condition). ``reason`` says what to do about it.
+    Only fires when the config declares ``io_device_type``: without a kind nothing says what the device can do, and a
+    platform that needs one checks for it first. ``subject`` is what is refused (named in the message) and ``reason``
+    says what to do about it. The capabilities that optional keys need are rows of optional_keys.py, checked by
+    validate_optional_keys().
     """
-    if not active or CONF_DEVICE_TYPE not in config:
-        return
-    features = declared_features(config)
-    if (required is None or check_feature_name(required) in features) and (
-        forbidden is None or check_feature_name(forbidden) not in features
-    ):
+    if CONF_DEVICE_TYPE not in config or check_feature_name(feature) in declared_features(config):
         return
     label = _kind_label(config[CONF_DEVICE_TYPE], config.get(CONF_SUBTYPE, 0), config.get(CONF_MODEL))
-    raise cv.Invalid(f"{key} is not available on {label}: {reason}")
+    raise cv.Invalid(f"{subject} is not available on {label}: {reason}")
 
 
 async def wire_device_binding(var, parent, config):
@@ -578,6 +572,7 @@ CLIMATE_PLATFORM = "climate"
 WATER_HEATER_PLATFORM = "water_heater"
 SENSOR_PLATFORM = "sensor"
 COVER_PLATFORM = "cover"
+LIGHT_PLATFORM = "light"
 
 # The platforms whose entities ask the hub to read a reading (`add_device_reading()`): a heater and a water heater poll
 # the optional registers their YAML declares. A `sensor:` entry reads its data objects on a schedule, so it does not ask.
@@ -613,15 +608,6 @@ def _reading_keys(platform):
         if entry["key"] is not None and entry["platform"] == platform:
             keys.setdefault(entry["key"], (name, entry))
     return list(keys.values())
-
-
-def _reading_key_features(platform, key):
-    """The capabilities of every row of `platform` declared by `key`: a device with any of them has the reading."""
-    return [
-        entry["feature"]
-        for entry in DEVICE_READINGS.values()
-        if entry["key"] == key and entry["platform"] == platform
-    ]
 
 
 def _reading_of_key(config, platform, key):
@@ -772,39 +758,41 @@ def reading_keys_schema(platform):
     return schemas
 
 
-def refuse_key_the_kind_lacks(config, key, feature):
-    """Raise when the declared kind lacks the capability a YAML key needs, and the declared type has it on other
-    kinds, so the user is told to drop the key (READING_REMOVE_HINTS) instead of what to declare. Returns normally when
-    the capability has no remove hint or the type never offers it."""
-    remove_hint = READING_REMOVE_HINTS.get(feature)
-    if remove_hint is not None and type_offers_feature(config.get(CONF_DEVICE_TYPE), feature):
-        label = _kind_label(config[CONF_DEVICE_TYPE], config.get(CONF_SUBTYPE, 0), config.get(CONF_MODEL))
-        raise cv.Invalid(f"{key} is not available on {label}: {remove_hint.format(key=key)}", path=[key])
+def _refusal_message(config, row, value):
+    """What to tell a user whose kind cannot use the key of ``row``: a hint to remove it, or the kinds to declare.
 
-
-def validate_reading_keys(config, platform):
-    """Accept each reading key of a platform only on a kind with the capability of its reading.
-
-    A key is rejected when no io_device_type is declared: the registers would otherwise be read from a device
-    nothing says has them. The message names the kind to declare (READING_FEATURE_HINTS), or, where the declared type
-    has the capability on other kinds and READING_REMOVE_HINTS says so, tells the user to remove the key.
+    A row with a ``remove_hint`` (a restriction, or a capability too widespread to list) says that. A capability with
+    a READING_REMOVE_HINTS entry says it too when the declared type has the capability on other kinds, so the type is
+    right and the key is not for this kind. Every other refusal names the kinds to declare, derived from the
+    capability table (optional_keys.needs_sentence()), and, where the entry declares a kind, says to remove the key if
+    that declaration is right: a config never changes its kind to get a key.
     """
-    for _, entry in _reading_keys(platform):
-        key = entry["key"]
-        feature = entry["feature"]
-        if key not in config or any(
-            declared_has_feature(config, row_feature) for row_feature in _reading_key_features(platform, key)
-        ):
+    remove_hint = row.remove_hint
+    if not remove_hint and row.allow.requires:
+        capability = row.allow.requires[0]
+        if type_offers_feature(config.get(CONF_DEVICE_TYPE), capability):
+            remove_hint = READING_REMOVE_HINTS.get(capability, "")
+    if not remove_hint and CONF_DEVICE_TYPE not in config:
+        return needs_sentence(row, value)
+    label = _kind_label(config[CONF_DEVICE_TYPE], config.get(CONF_SUBTYPE, 0), config.get(CONF_MODEL))
+    if remove_hint:
+        return f"{row.key} is not available on {label}: {remove_hint.format(key=row.key)}"
+    return f"{needs_sentence(row, value)}. If your device is the declared {label}, remove {row.key}:"
+
+
+def validate_optional_keys(config, platform):
+    """Accept each optional key of a platform only on a kind its row allows (optional_keys.py).
+
+    A post-validator for every device-bound platform that has such keys. A key whose condition needs a capability
+    is refused when no io_device_type is declared if its row says so: the registers would otherwise be read from a
+    device nothing says has them. A row that applies to some values only (``sync_clock: true``) lets the others pass.
+    Exclusive keys, value ranges and checks that need the whole configuration are not here.
+    """
+    for row in keys_of(platform):
+        if row.key not in config or not condition_applies(row.allow, config[row.key]):
             continue
-        refuse_key_the_kind_lacks(config, key, feature)
-        # A key several readings share names the kind of each, one after the other.
-        hints = "; or ".join(READING_FEATURE_HINTS[row_feature] for row_feature in _reading_key_features(platform, key))
-        raise cv.Invalid(f"{key} needs {hints}", path=[key])
-    # The entity that writes a reading needs the capability of the reading it writes.
-    for _, entry in _reading_setting_keys(platform):
-        key = entry["setting_key"]
-        if key in config and not declared_has_feature(config, entry["feature"]):
-            raise cv.Invalid(f"{key} needs {READING_FEATURE_HINTS[entry['feature']]}", path=[key])
+        if not condition_holds(row.allow, declared_features(config), CONF_DEVICE_TYPE in config):
+            raise cv.Invalid(_refusal_message(config, row, config[row.key]), path=[row.key])
     return config
 
 

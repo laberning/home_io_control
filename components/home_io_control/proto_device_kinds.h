@@ -71,7 +71,7 @@ enum class DeviceType : uint16_t {
 ///          NONE is the (type, subtype) row itself, so every device declared without a model behaves as
 ///          before. Each other value has a model row in the node-type table (device_types.h) under
 ///          the one (type, subtype) that offers it; the row's name is the YAML spelling. Values are
-///          stable: hub_validators.py `DEVICE_MODEL_OPTIONS` mirrors them (device_features_sync_test.cpp).
+///          stable: device_tables.py `DEVICE_MODEL_OPTIONS` mirrors them (device_features_sync_test.cpp).
 enum class DeviceModel : uint8_t {
   NONE = 0,               ///< No model: the (type, subtype) row.
   TOWEL_DRYER = 1,        ///< Towel dryer under the electrical heater with an adjustable setpoint (52/1).

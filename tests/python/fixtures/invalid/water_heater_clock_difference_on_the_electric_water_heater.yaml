@@ -1,5 +1,5 @@
-# expect-error: clock_difference needs a water heater whose clock can be read: leave io_model out for a Calypso, or declare io_model: calypso_split or explorer_v4
-# covers: water_heater._validate_clock_keys_kind
+# expect-error: clock_difference needs io_device_type: domestic_hot_water, io_subtype: 0 and either no io_model, io_model: explorer_v4 or io_model: calypso_split
+# covers: platform_common.validate_optional_keys
 packages:
   common: !include ../_common.yaml
   board: !include ../../../../config/boards/heltec-v3.yaml

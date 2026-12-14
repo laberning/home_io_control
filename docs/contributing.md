@@ -292,7 +292,7 @@ you meet them. The structure behind them is described in the
    several rows are parts of is read once. A row read only while another register holds a value
    (`only_while`) is skipped, and its earlier value dropped, while it does not. A data-object, event or
    limitation reading ignores the policy and runs on its own schedule.
-4. **Add the mirror row.** The same reading by name in `DEVICE_READINGS` in `hub_validators.py`: its
+4. **Add the mirror row.** The same reading by name in `DEVICE_READINGS` in `device_tables.py`: its
    capability (`None` for a reading no key declares), its source (`register`, `derived`, `data_object`,
    `status`, `status_parameter`, `event`, `limitation` or `status_battery`), the platform that offers its
    key or companion (`climate`, `water_heater`, `sensor` or `cover`; the sync test derives it from the
@@ -307,12 +307,13 @@ you meet them. The structure behind them is described in the
    interval that key holds), and its companion is made when the key is set. Two readings of one platform may
    share a key when no kind has both capabilities (`occupancy:` is a radiator's presence register and a towel
    dryer's own sensor): the declared kind decides which reading the entity shows. An entry that is a model's
-   row of a reading another entry names first says that reading in `reading`. Add the capability's hint to
-   `READING_FEATURE_HINTS` so the error for a kind without it says what to declare. `tests/sync/device_features_sync_test.cpp`
+   row of a reading another entry names first says that reading in `reading`. The key, or the key of the entity
+   that writes the reading, becomes a row of the table of optional keys by itself, and the error for a kind
+   without the capability names the kinds that have it; nothing else is written. `tests/sync/device_features_sync_test.cpp`
    fails until both tables agree.
 5. **Give the device kind the capability.** Add the `DeviceFeature` enumerator the reading names (when
    it is new), put it on the rows of the type table (`device_types.cpp`) that have it and add its
-   name to `FEATURES` in `hub_validators.py`. A kind that answers no status read also carries
+   name to `FEATURES` in `device_tables.py`. A kind that answers no status read also carries
    `NO_STATUS_READ`, so the hub never polls it for one. A kind that no table row names yet gets its
    row, and its row in the node type table of
    [Device types and manufacturers](device-types.md#node-types-and-subtypes), which
@@ -373,7 +374,7 @@ device has reported none, and `HeaterController::send_heating_command()` never m
 counts the steps of a scale (`ValueCodec::SCALED_BYTE`) and starts its count elsewhere on another device names the two
 readings of the device's own range in `RegisterWrite::scale_range`; `register_scale_shift()` puts the count on it, and a
 write is refused while the device has reported no range that fits the scale. An entity that
-writes a reading is the mirror entry's `setting_key` and `setting_entity` (`hub_validators.py`), built by
+writes a reading is the mirror entry's `setting_key` and `setting_entity` (`device_tables.py`), built by
 `platform_common.py`: a number with a range, shown by `IOHomeHeaterSettingNumber` (the sync test checks the range
 against `value_write_range()` of the row), a select for a named reading, shown by `IOHomeHeaterSettingSelect` (the
 entry's `setting_options` are the names of the row's `value_name`, and the row's `value_for_name` gives the value
@@ -413,10 +414,10 @@ new controller or card code:
 
 1. Add a member to the capability group `HOT_WATER_TARGET` in `device_features.h`: a `DeviceFeature`
    enumerator such as `HOT_WATER_TARGET_20_70`, its entry in the group's members, and its name in `FEATURES` in
-   `hub_validators.py`.
+   `device_tables.py`.
 2. Add the row to `device_readings.cpp`, after the Calypso's: a name of its own (such as
    `hot_water_target_20_70`), a `StatusMainParameterSource` with the model's `range`, the member as its capability
-   and `ValueWrite{MainParameterWrite{}}`. Mirror it in `DEVICE_READINGS` in `hub_validators.py` under that name in
+   and `ValueWrite{MainParameterWrite{}}`. Mirror it in `DEVICE_READINGS` in `device_tables.py` under that name in
    capitals, with the member as its `feature`.
 3. Give the model's row in the type table (`device_types.cpp`) `WATER_HEATER` and that member, and its
    mirror entry in `DEVICE_FEATURES`. Every kind with `WATER_HEATER` carries exactly one member of the group,
@@ -440,6 +441,33 @@ schedule and the value store are tested on the hub with a reading table and reci
 own (`tests/hub/hub_device_reading_test.cpp` shows how), so they do not move when a production row changes; the
 Atlantic heat pump's energy counters are the production data-object readings, and the event, limitation and status
 readings of a cover have production rows.
+
+## Adding an optional YAML key
+
+An optional key of a device-bound platform (a switch, a number, a setting such as `sync_clock:`) is one row
+of the table of optional keys, `optional_keys.py`, next to `device_tables.py`; neither imports ESPHome, so a script on
+the host can read them. The row names the platform, the key, an example value, whether a suggested YAML shows the key
+as an active line or as a comment, and one condition: the capabilities the kind needs (any of them), one it must not
+have, whether the entry has to declare `io_device_type` at all, and the values the condition applies to (`sync_clock:`
+only when it is `true`). Validation reads the row through `validate_optional_keys()`, which the platform's schema
+runs, and the error for a kind that cannot use the key names the kinds that have the capability, worked out from
+`DEVICE_FEATURES`. A key with no condition is allowed on every device of its platform.
+
+1. **A reading's key needs no row.** Its rows come from `DEVICE_READINGS`: the key, the key of the entity that
+   writes it and an `opt_in_key`. A reading can narrow where a suggested YAML offers its key with `offer`
+   (`"never"` or `"low_power"`); it never widens what validation allows.
+2. **Any other key is a row in `_HAND_ROWS`.** Give it a `remove_hint` when the message should tell the user to drop
+   the key instead of listing kinds (a restriction, or a capability that most kinds have).
+3. **Keep what the table cannot say where it is.** Keys that exclude each other, the range of a value and checks that
+   need the whole configuration stay in the platform or in `final_validation.py`.
+4. **Record what the key accepts.** `tests/python/optional_key_acceptance.txt` lists, for every key, the kinds it
+   passes on. `make py-test` prints the lines that differ from it. Check them against what the key is meant to
+   accept, copy them in, and say so in the change. A key whose value is not an entity block also gets its test values
+   in `ACCEPTANCE_VALUES` (`tests/python/run_tests.py`).
+   `every_optional_key_of_a_platform_schema_is_a_row_of_the_table_or_a_general_key` fails for a schema key that is
+   neither a row nor a general key with a reason.
+
+The decision is in [ADR 0166](adr/0166-optional-yaml-keys-are-one-table-that-validation-and-the-suggested-yaml-read.md).
 
 ## Pull requests
 

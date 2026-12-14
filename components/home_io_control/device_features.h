@@ -27,7 +27,7 @@ namespace home_io_control {
 
 /// @brief One capability of a device kind.
 /// @details Adding a capability is one more enumerator before COUNT, one mirror entry in
-/// hub_validators.py (`FEATURES`) and the rows that have it; nobody chooses a bit position.
+/// device_tables.py (`FEATURES`) and the rows that have it; nobody chooses a bit position.
 /// device_features_sync_test.cpp checks that the Python mirror names the same capabilities row by row.
 /// The experimental status of a kind is not a capability: it is the row flag
 /// device_type_flags::EXPERIMENTAL.

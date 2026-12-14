@@ -10,7 +10,7 @@ Python schema (ONEWAY_CONTROLLER_SCHEMA, the hub's own CONFIG_SCHEMA, and the de
 platform schemas in PLATFORM_PY_FILES respectively) by hand -- nothing else keeps the two in step, so a
 schema key rename or a newly-required key drifts silently until a user's paste fails to validate.
 
-Separately, DEVICE_TYPE_OPTIONS and MANUFACTURER_OPTIONS (hub_validators.py) are each hand-transcribed a
+Separately, DEVICE_TYPE_OPTIONS (device_tables.py) and MANUFACTURER_OPTIONS (hub_validators.py) are each hand-transcribed a
 second time as a markdown table in the published docs (see ``DOCS_MD`` below), for users picking a
 name -- the two headings in ``DOCS_TABLES`` are what locate them on that page. Nothing else
 keeps *that* copy honest either, and it is arguably the worst of the three places for one to drift:
@@ -36,7 +36,8 @@ COMPONENT_DIR = REPO_ROOT / "components" / "home_io_control"
 
 INIT_PY = COMPONENT_DIR / "__init__.py"  # the hub CONFIG_SCHEMA
 HUB_NAMES_PY = COMPONENT_DIR / "hub_names.py"  # every hub-block CONF_* string constant
-HUB_VALIDATORS_PY = COMPONENT_DIR / "hub_validators.py"  # DEVICE_TYPE_OPTIONS, MANUFACTURER_OPTIONS
+HUB_VALIDATORS_PY = COMPONENT_DIR / "hub_validators.py"  # MANUFACTURER_OPTIONS
+DEVICE_TABLES_PY = COMPONENT_DIR / "device_tables.py"  # DEVICE_TYPE_OPTIONS
 ONEWAY_CONTROLLERS_PY = COMPONENT_DIR / "oneway_controllers.py"  # ONEWAY_CONTROLLER_SCHEMA
 PLATFORM_COMMON_PY = COMPONENT_DIR / "platform_common.py"
 COVER_PY = COMPONENT_DIR / "cover.py"
@@ -420,8 +421,9 @@ def _check_emitter(emitter: Emitter) -> bool:
 
 
 class DocsTable:
-    def __init__(self, label, python_dict_name, heading, exclude=frozenset()):
+    def __init__(self, label, python_file, python_dict_name, heading, exclude=frozenset()):
         self.label = label
+        self.python_file = python_file
         self.python_dict_name = python_dict_name
         self.heading = heading
         # Entries deliberately not offered as a name in the docs table (e.g. a sentinel value),
@@ -432,6 +434,7 @@ class DocsTable:
 DOCS_TABLES = [
     DocsTable(
         "DEVICE_TYPE_OPTIONS -> docs \"Named device types\" table",
+        DEVICE_TABLES_PY,
         "DEVICE_TYPE_OPTIONS",
         "## Named device types",
         # "unknown" is the schema's absent-type sentinel (0x00), not a real device class a user
@@ -440,6 +443,7 @@ DOCS_TABLES = [
     ),
     DocsTable(
         "MANUFACTURER_OPTIONS -> docs \"Named manufacturers\" table",
+        HUB_VALIDATORS_PY,
         "MANUFACTURER_OPTIONS",
         "## Named manufacturers",
     ),
@@ -447,7 +451,7 @@ DOCS_TABLES = [
 
 
 def _check_docs_table(table: DocsTable, docs_text: str) -> bool:
-    python_entries = _named_int_dict(HUB_VALIDATORS_PY, table.python_dict_name)
+    python_entries = _named_int_dict(table.python_file, table.python_dict_name)
     for key in table.exclude:
         python_entries.pop(key, None)
     docs_entries = _parse_docs_table(docs_text, table.heading, DOCS_MD)

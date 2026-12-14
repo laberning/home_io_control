@@ -1,12 +1,12 @@
 /// @file device_features_sync_test.cpp
-/// @brief Verifies that the Python mirror of the device capabilities (hub_validators.py `FEATURES`,
+/// @brief Verifies that the Python mirror of the device capabilities (device_tables.py `FEATURES`,
 ///        `DEVICE_FEATURES`, `EXPERIMENTAL_KINDS`, `LIGHT_KINDS`, `NAMED_POSITION_FEATURES`, `DEVICE_MODEL_OPTIONS`)
 ///        agrees with the C++ node-type table by capability name and row for row (model rows
 ///        included), and that the mirror `DEVICE_READINGS` lists every named device reading with the capability,
 ///        source kind and polled registers of the C++ table (device_readings.cpp), preventing C++/Python
 ///        drift.
 ///
-/// The C++ table (device_types.cpp) is authoritative; the test parses hub_validators.py at
+/// The C++ table (device_types.cpp) is authoritative; the test parses device_tables.py at
 /// runtime, like the other sync tests (see device_type_sync_test.cpp and python_dict_parser.h).
 
 #include "device_features.h"
@@ -36,7 +36,7 @@ using namespace esphome::home_io_control;
 
 namespace {
 
-constexpr const char *VALIDATORS = "components/home_io_control/hub_validators.py";
+constexpr const char *TABLES = "components/home_io_control/device_tables.py";
 
 using NameSet = std::set<std::string>;
 
@@ -112,7 +112,7 @@ DeviceFeatures features_of(const NameSet &names) {
   for (const std::string &name : names) {
     const auto it = CPP_FEATURES.find(name);
     if (it == CPP_FEATURES.end()) {
-      ADD_FAILURE() << name << " is named in hub_validators.py but is no C++ capability";
+      ADD_FAILURE() << name << " is named in device_tables.py but is no C++ capability";
       continue;
     }
     features |= it->second;
@@ -147,7 +147,7 @@ std::string model_key(const std::map<std::string, uint8_t> &type_values, const D
   return name.empty() ? "" : name + "/" + std::to_string(model_row.subtype) + "/" + model_row.name;
 }
 
-/// hub_validators.device_features() re-implemented over the parsed table, so the test checks the
+/// device_tables.device_features() re-implemented over the parsed table, so the test checks the
 /// data, not a second copy of the lookup in another language.
 NameSet python_features(const std::map<std::string, uint8_t> &type_values, const std::map<std::string, NameSet> &table,
                         DeviceType type, uint8_t subtype) {
@@ -174,21 +174,21 @@ TEST(DeviceFeaturesSync, EveryCapabilityIsNamedInBothLanguagesInTheSameOrder) {
     EXPECT_TRUE(cpp_in_enum_order[static_cast<size_t>(feature)].empty()) << name << " shares an enumerator";
     cpp_in_enum_order[static_cast<size_t>(feature)] = name;
   }
-  const auto python = test::parse_python_string_collection(VALIDATORS, "FEATURES");
-  ASSERT_FALSE(python.empty()) << "FEATURES not parsed from hub_validators.py";
+  const auto python = test::parse_python_string_collection(TABLES, "FEATURES");
+  ASSERT_FALSE(python.empty()) << "FEATURES not parsed from device_tables.py";
   EXPECT_EQ(python, cpp_in_enum_order) << "FEATURES must list the C++ capabilities in enumeration order";
 }
 
 TEST(DeviceFeaturesSync, TheMainParameterOnlySubtypeHasTheSameValueInBothLanguages) {
-  const auto python = test::parse_python_uint8_assignments(VALIDATORS, "SUBTYPE_");
-  ASSERT_TRUE(python.count("MAIN_PARAMETER_ONLY")) << "SUBTYPE_MAIN_PARAMETER_ONLY not parsed from hub_validators.py";
+  const auto python = test::parse_python_uint8_assignments(TABLES, "SUBTYPE_");
+  ASSERT_TRUE(python.count("MAIN_PARAMETER_ONLY")) << "SUBTYPE_MAIN_PARAMETER_ONLY not parsed from device_tables.py";
   EXPECT_EQ(python.at("MAIN_PARAMETER_ONLY"), SUBTYPE_MAIN_PARAMETER_ONLY);
 }
 
 TEST(DeviceFeaturesSync, TheCapabilitiesOfEveryRowAgree) {
-  const auto type_values = test::parse_python_uint8_dict(VALIDATORS, "DEVICE_TYPE_OPTIONS");
-  const auto table = test::parse_python_name_set_dict(VALIDATORS, "DEVICE_FEATURES");
-  ASSERT_FALSE(table.empty()) << "DEVICE_FEATURES not parsed from hub_validators.py";
+  const auto type_values = test::parse_python_uint8_dict(TABLES, "DEVICE_TYPE_OPTIONS");
+  const auto table = test::parse_python_name_set_dict(TABLES, "DEVICE_FEATURES");
+  ASSERT_FALSE(table.empty()) << "DEVICE_FEATURES not parsed from device_tables.py";
 
   // Every (type, subtype) the table knows, plus subtypes 0 and 58 of each type, which the lookup
   // answers without a row of their own.
@@ -209,9 +209,9 @@ TEST(DeviceFeaturesSync, TheCapabilitiesOfEveryRowAgree) {
 }
 
 TEST(DeviceFeaturesSync, EveryPythonEntryNamesARealRowOfAYamlType) {
-  const auto type_values = test::parse_python_uint8_dict(VALIDATORS, "DEVICE_TYPE_OPTIONS");
-  const auto table = test::parse_python_name_set_dict(VALIDATORS, "DEVICE_FEATURES");
-  const auto models = test::parse_python_uint8_dict(VALIDATORS, "DEVICE_MODEL_OPTIONS");
+  const auto type_values = test::parse_python_uint8_dict(TABLES, "DEVICE_TYPE_OPTIONS");
+  const auto table = test::parse_python_name_set_dict(TABLES, "DEVICE_FEATURES");
+  const auto models = test::parse_python_uint8_dict(TABLES, "DEVICE_MODEL_OPTIONS");
   for (const auto &[key, names] : table) {
     const auto model_slash = key.find('/', key.find('/') + 1);
     if (key.find('/') != std::string::npos && model_slash != std::string::npos) {
@@ -240,8 +240,8 @@ TEST(DeviceFeaturesSync, EveryPythonEntryNamesARealRowOfAYamlType) {
 }
 
 TEST(DeviceFeaturesSync, EveryRowWithCapabilitiesHasAnEntryWhenItsTypeIsYamlNamed) {
-  const auto type_values = test::parse_python_uint8_dict(VALIDATORS, "DEVICE_TYPE_OPTIONS");
-  const auto table = test::parse_python_name_set_dict(VALIDATORS, "DEVICE_FEATURES");
+  const auto type_values = test::parse_python_uint8_dict(TABLES, "DEVICE_TYPE_OPTIONS");
+  const auto table = test::parse_python_name_set_dict(TABLES, "DEVICE_FEATURES");
   test::for_each_table_row([&](const DeviceTypeInfo &row) {
     if (row.features.empty())
       return;
@@ -255,8 +255,8 @@ TEST(DeviceFeaturesSync, EveryRowWithCapabilitiesHasAnEntryWhenItsTypeIsYamlName
 }
 
 TEST(DeviceFeaturesSync, TheExperimentalKindsAreTheCppRowsWithTheExperimentalFlag) {
-  const auto type_values = test::parse_python_uint8_dict(VALIDATORS, "DEVICE_TYPE_OPTIONS");
-  const auto python_list = test::parse_python_string_collection(VALIDATORS, "EXPERIMENTAL_KINDS");
+  const auto type_values = test::parse_python_uint8_dict(TABLES, "DEVICE_TYPE_OPTIONS");
+  const auto python_list = test::parse_python_string_collection(TABLES, "EXPERIMENTAL_KINDS");
   const NameSet python(python_list.begin(), python_list.end());
   EXPECT_EQ(python.size(), python_list.size()) << "EXPERIMENTAL_KINDS lists a kind twice";
 
@@ -271,9 +271,9 @@ TEST(DeviceFeaturesSync, TheExperimentalKindsAreTheCppRowsWithTheExperimentalFla
 }
 
 TEST(DeviceFeaturesSync, TheLightKindsAreTheCppRowsOfTheLightCapabilityClass) {
-  const auto type_values = test::parse_python_uint8_dict(VALIDATORS, "DEVICE_TYPE_OPTIONS");
-  const auto python_list = test::parse_python_string_collection(VALIDATORS, "LIGHT_KINDS");
-  ASSERT_FALSE(python_list.empty()) << "LIGHT_KINDS not parsed from hub_validators.py";
+  const auto type_values = test::parse_python_uint8_dict(TABLES, "DEVICE_TYPE_OPTIONS");
+  const auto python_list = test::parse_python_string_collection(TABLES, "LIGHT_KINDS");
+  ASSERT_FALSE(python_list.empty()) << "LIGHT_KINDS not parsed from device_tables.py";
   const NameSet python(python_list.begin(), python_list.end());
   EXPECT_EQ(python.size(), python_list.size()) << "LIGHT_KINDS lists a kind twice";
 
@@ -287,8 +287,8 @@ TEST(DeviceFeaturesSync, TheLightKindsAreTheCppRowsOfTheLightCapabilityClass) {
 }
 
 TEST(DeviceFeaturesSync, NamedPositionFeaturesAreTheCppNamedPositions) {
-  const auto python = test::parse_python_ordered_dict(VALIDATORS, "NAMED_POSITION_FEATURES");
-  ASSERT_FALSE(python.empty()) << "NAMED_POSITION_FEATURES not parsed from hub_validators.py";
+  const auto python = test::parse_python_ordered_dict(TABLES, "NAMED_POSITION_FEATURES");
+  ASSERT_FALSE(python.empty()) << "NAMED_POSITION_FEATURES not parsed from device_tables.py";
   EXPECT_EQ(python.size(), std::size(NAMED_POSITIONS)) << "a named position is missing on one side";
   std::map<std::string, std::string> by_command(python.begin(), python.end());
   for (const NamedPosition &named : NAMED_POSITIONS) {
@@ -300,10 +300,10 @@ TEST(DeviceFeaturesSync, NamedPositionFeaturesAreTheCppNamedPositions) {
 }
 
 TEST(DeviceFeaturesSync, EveryModelRowIsMirroredWithItsNameAndCapabilities) {
-  const auto type_values = test::parse_python_uint8_dict(VALIDATORS, "DEVICE_TYPE_OPTIONS");
-  const auto table = test::parse_python_name_set_dict(VALIDATORS, "DEVICE_FEATURES");
-  const auto models = test::parse_python_uint8_dict(VALIDATORS, "DEVICE_MODEL_OPTIONS");
-  ASSERT_FALSE(models.empty()) << "DEVICE_MODEL_OPTIONS not parsed from hub_validators.py";
+  const auto type_values = test::parse_python_uint8_dict(TABLES, "DEVICE_TYPE_OPTIONS");
+  const auto table = test::parse_python_name_set_dict(TABLES, "DEVICE_FEATURES");
+  const auto models = test::parse_python_uint8_dict(TABLES, "DEVICE_MODEL_OPTIONS");
+  ASSERT_FALSE(models.empty()) << "DEVICE_MODEL_OPTIONS not parsed from device_tables.py";
   std::set<std::string> cpp_model_names;
   test::for_each_model_row([&](const DeviceTypeInfo &row) {
     cpp_model_names.insert(row.name);
@@ -344,7 +344,7 @@ std::string field_text(const std::string &entry, const std::string &field) {
 constexpr const char *SOURCE_KIND_NAMES[] = {"register",         "derived", "data_object", "status",
                                              "status_parameter", "event",   "limitation",  "status_battery"};
 static_assert(std::size(SOURCE_KIND_NAMES) == std::variant_size_v<ReadingSource>,
-              "a new reading source kind needs its mirror name here and in hub_validators.py DEVICE_READINGS");
+              "a new reading source kind needs its mirror name here and in device_tables.py DEVICE_READINGS");
 
 /// The readings a cover declares by a YAML key of its own (the poll intervals, `battery:`), which need no capability.
 constexpr DeviceReading COVER_READINGS[] = {DeviceReading::RAIN, DeviceReading::SUN_LEVEL, DeviceReading::BATTERY_LEVEL,
@@ -407,8 +407,8 @@ std::vector<std::string> register_enumerator_names() {
 TEST(DeviceFeaturesSync, EveryDeviceReadingIsMirroredWithItsCapabilitySourceAndRegisters) {
   // The codegen accepts a reading's key by its capability and the hub reads its registers by the table's; were they
   // to differ, a key would be accepted whose read never runs, or a read run that nothing shows.
-  const auto python = test::parse_python_ordered_dict(VALIDATORS, "DEVICE_READINGS");
-  ASSERT_FALSE(python.empty()) << "DEVICE_READINGS not parsed from hub_validators.py";
+  const auto python = test::parse_python_ordered_dict(TABLES, "DEVICE_READINGS");
+  ASSERT_FALSE(python.empty()) << "DEVICE_READINGS not parsed from device_tables.py";
   const std::map<std::string, std::string> by_name(python.begin(), python.end());
   const std::vector<std::string> enumerators = register_enumerator_names();
   ASSERT_EQ(enumerators.size(), static_cast<size_t>(DeviceRegister::COUNT))
@@ -457,8 +457,8 @@ TEST(DeviceFeaturesSync, EveryReadingsEntityKindFitsItsValue) {
   // The generated code builds the entity the mirror names for a reading; the entity can show only the kind of value
   // the C++ row has: a flag is a binary sensor or a switch, a named value a text sensor, any
   // other number a sensor. A reading with no entity (the card's own readings, the night light) builds nothing.
-  const auto python = test::parse_python_ordered_dict(VALIDATORS, "DEVICE_READINGS");
-  ASSERT_FALSE(python.empty()) << "DEVICE_READINGS not parsed from hub_validators.py";
+  const auto python = test::parse_python_ordered_dict(TABLES, "DEVICE_READINGS");
+  ASSERT_FALSE(python.empty()) << "DEVICE_READINGS not parsed from device_tables.py";
   const std::map<std::string, std::string> by_name(python.begin(), python.end());
   for (const DeviceReadingRow &row : device_readings()) {
     const std::string name = upper(row.name);
@@ -485,8 +485,8 @@ TEST(DeviceFeaturesSync, EveryReadingsEntityKindFitsItsValue) {
 }
 
 TEST(DeviceFeaturesSync, EveryRowIsNamedAfterItsEnumeratorAndTheMirrorKeepsTheRulesOfItsEntity) {
-  const auto python = test::parse_python_ordered_dict(VALIDATORS, "DEVICE_READINGS");
-  ASSERT_FALSE(python.empty()) << "DEVICE_READINGS not parsed from hub_validators.py";
+  const auto python = test::parse_python_ordered_dict(TABLES, "DEVICE_READINGS");
+  ASSERT_FALSE(python.empty()) << "DEVICE_READINGS not parsed from device_tables.py";
   const std::map<std::string, std::string> by_name(python.begin(), python.end());
   const std::vector<std::string> readings =
       enumerator_names("components/home_io_control/device_readings.h", "enum class DeviceReading ");
@@ -542,8 +542,8 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
   // A reading's mirror entry may name the key of an entity that writes it ("setting_key") and its kind
   // ("setting_entity"). A number can write only a reading whose row says how, and offers the range that row takes; a
   // select writes a named reading by name. No other kind is built (platform_common.py _setting_entity_creator()).
-  const auto python = test::parse_python_ordered_dict(VALIDATORS, "DEVICE_READINGS");
-  ASSERT_FALSE(python.empty()) << "DEVICE_READINGS not parsed from hub_validators.py";
+  const auto python = test::parse_python_ordered_dict(TABLES, "DEVICE_READINGS");
+  ASSERT_FALSE(python.empty()) << "DEVICE_READINGS not parsed from device_tables.py";
   const std::map<std::string, std::string> by_name(python.begin(), python.end());
   size_t numbers = 0;
   size_t selects = 0;
@@ -651,7 +651,7 @@ TEST(DeviceFeaturesSync, TheFiveMinuteFloorOfADataObjectReadIsTheSameInBothLangu
 }
 
 TEST(DeviceFeaturesSync, TheClockCapabilityIsOnTheThreeRegisterHeaterKindsAndNoOtherKindInBothLanguages) {
-  const auto table = test::parse_python_name_set_dict(VALIDATORS, "DEVICE_FEATURES");
+  const auto table = test::parse_python_name_set_dict(TABLES, "DEVICE_FEATURES");
   const std::set<std::string> with_clock = {"electrical_heater/1", "electrical_heater/1/towel_dryer",
                                             "electrical_heater/1/heater_with_light"};
   for (const auto &[key, names] : table)
