@@ -24,8 +24,9 @@ from esphome.const import CONF_ID
 
 from . import home_io_control_ns
 from .hub_names import CONF_SYNC_CLOCK
-from .hub_validators import inherit_device_into_nested
+from .hub_validators import READING_FEATURE_HINTS, inherit_device_into_nested
 from .platform_common import (
+    DeviceReading,
     WATER_HEATER_PLATFORM,
     create_companion_sensors,
     create_user_companion,
@@ -61,6 +62,14 @@ CONF_HEATING_SOURCE = "heating_source"
 CONF_BOOST = "boost"
 CONF_ABSENCE_START = "absence_start"
 CONF_ABSENCE_END = "absence_end"
+CONF_CURRENT_TEMPERATURE_PROBE = "current_temperature_probe"
+
+# The probes the card can show (ADR 0163): name -> (the reading the card shows, the capability the kind needs, None on
+# every water heater). The names say what a probe is for the hub, not where it sits in the tank.
+CURRENT_TEMPERATURE_PROBES = {
+    "main": ("HOT_WATER_TEMPERATURE", None),
+    "top": ("HOT_WATER_TOP_TEMPERATURE", "HOT_WATER_TOP_PROBE"),
+}
 
 
 def _validate_water_heater_kind(config):
@@ -81,6 +90,21 @@ def _validate_water_heater_kind(config):
         required="WATER_HEATER",
         reason="it drives a domestic hot water heater (io_device_type: domestic_hot_water)",
     )
+    return config
+
+
+def _validate_current_temperature_probe_kind(config):
+    """Accept `current_temperature_probe:` only where the kind has that probe (ADR 0163): `main` on every water
+    heater, `top` on a kind with the top probe. The message says which kind to declare, and that the other heaters have
+    the main probe only."""
+    probe = config[CONF_CURRENT_TEMPERATURE_PROBE]
+    feature = CURRENT_TEMPERATURE_PROBES[probe][1]
+    if feature is not None and not declared_has_feature(config, feature):
+        raise cv.Invalid(
+            f"{CONF_CURRENT_TEMPERATURE_PROBE}: {probe} needs {READING_FEATURE_HINTS[feature]}; "
+            "every other water heater has the main probe only",
+            path=[CONF_CURRENT_TEMPERATURE_PROBE],
+        )
     return config
 
 
@@ -141,6 +165,10 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_HEATING_SOURCE): text_sensor.text_sensor_schema(IOHomeDhwHeatingSourceSensor).extend(
                 cv.COMPONENT_SCHEMA
             ),
+            # The probe whose temperature the card shows; every probe is also a sensor of its own (ADR 0163).
+            cv.Optional(CONF_CURRENT_TEMPERATURE_PROBE, default="main"): cv.one_of(
+                *CURRENT_TEMPERATURE_PROBES, lower=True
+            ),
             # Write the heater's clock from the hub's time source, at the first poll and then hourly (ADR 0162).
             cv.Optional(CONF_SYNC_CLOCK, default=False): cv.boolean,
             # The dates of a dated absence, empty while none is held (ADR 0161).
@@ -160,6 +188,7 @@ CONFIG_SCHEMA = cv.All(
     .extend(cv.COMPONENT_SCHEMA),
     _validate_water_heater_kind,
     functools.partial(validate_reading_keys, platform=WATER_HEATER_PLATFORM),
+    _validate_current_temperature_probe_kind,
     _validate_heating_source_kind,
     _validate_absence_dates_kind,
     _validate_sync_clock_kind,
@@ -168,6 +197,16 @@ CONFIG_SCHEMA = cv.All(
     warn_if_experimental_kind,
     _inject_companion_ids,
 )
+
+
+def current_temperature_probe_to_code(var, config):
+    """Bind the card to the probe the YAML names. The main probe is the entity's own default; another probe is an
+    optional register the hub reads only when asked, so the entity asks for it as well (ADR 0163)."""
+    reading_name = CURRENT_TEMPERATURE_PROBES[config[CONF_CURRENT_TEMPERATURE_PROBE]][0]
+    if reading_name != CURRENT_TEMPERATURE_PROBES["main"][0]:
+        reading = getattr(DeviceReading, reading_name)
+        cg.add(var.set_current_temperature_reading(reading))
+        cg.add(var.add_device_reading(reading))
 
 
 async def to_code(config):
@@ -180,6 +219,8 @@ async def to_code(config):
     await create_companion_sensors(config, parent)
 
     await reading_keys_to_code(var, parent, config, WATER_HEATER_PLATFORM)
+
+    current_temperature_probe_to_code(var, config)
 
     if config[CONF_SYNC_CLOCK]:
         cg.add(var.set_sync_clock(True))

@@ -106,6 +106,13 @@ class IOHomeWaterHeater : public water_heater::WaterHeater, public Component, pu
   /// @param enabled true to keep the clock set.
   void set_sync_clock(bool enabled) { this->sync_clock_ = enabled; }
 
+  /// @brief Choose the reading the card shows as the current temperature (`current_temperature_probe:`, ADR 0163):
+  /// the main probe, DeviceReading::HOT_WATER_TEMPERATURE, unless the YAML names another probe of the heater. The
+  /// card shows no temperature while that reading has no value. The generated code also asks the hub to read the
+  /// reading (add_device_reading()), as an optional register is read only when asked for.
+  /// @param reading A water temperature reading of the heater's kind.
+  void set_current_temperature_reading(DeviceReading reading) { this->current_temperature_reading_ = reading; }
+
   /// @brief Apply a Home Assistant request: queue one request with a step for each field the call sets, in the order
   /// mode, away, target, and return at once (HubHeatingPort::queue_heater_write()). The mode is written to register
   /// 0x0006, away mode goes through the operating-mode word, a target is sent in an EXECUTE. The hub sends the steps
@@ -141,6 +148,8 @@ class IOHomeWaterHeater : public water_heater::WaterHeater, public Component, pu
 
   bool observed_{false};    ///< True once a reading has been folded in.
   bool sync_clock_{false};  ///< YAML `sync_clock:`.
+  /// The reading shown as the current temperature (YAML `current_temperature_probe:`).
+  DeviceReading current_temperature_reading_{DeviceReading::HOT_WATER_TEMPERATURE};
 
   HeaterWriteFollower writes_;  ///< The entity's queued requests, every one followed to its end.
   bool showed_command_{false};  ///< True when a commanded value was shown and not yet published.

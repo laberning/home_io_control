@@ -345,7 +345,7 @@ TEST(CorpusCalypsoSplit, TheBottomAndTheTopOfTheTankAreTwoSensorsWithTheCalypsos
   const IoDevice bottom = split_stored_from(corpus::atlantic_calypso_exchange_split_v2_register_read_frame0_bytes,
                                             DeviceRegister::DHW_WATER_TEMPERATURE);
   EXPECT_FLOAT_EQ(test::number_read(bottom, DeviceReading::HOT_WATER_TEMPERATURE), 25.9F)
-      << "the card's current temperature stays register 0x17; the installer menu's bottom probe read 25.9";
+      << "register 0x17, the card's temperature by default; the installer menu's bottom probe read 25.9";
   const IoDevice top = split_stored_from(corpus::atlantic_calypso_exchange_split_v2_register_read_frame1_bytes,
                                          DeviceRegister::DHW_TOP_TEMPERATURE);
   EXPECT_FLOAT_EQ(test::number_read(top, DeviceReading::HOT_WATER_TOP_TEMPERATURE), 49.3F)

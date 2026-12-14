@@ -200,7 +200,8 @@ const char *IOHomeWaterHeater::mode_name_(DhwMode mode) const {
 }
 
 bool IOHomeWaterHeater::sync_from_readings_(const IoDevice &dev) {
-  const float water_c = reading_value(dev, DeviceReading::HOT_WATER_TEMPERATURE).value_or(NAN);
+  // The card shows the one probe the YAML names and nothing while it has no value, never the other probe (ADR 0163).
+  const float water_c = reading_value(dev, this->current_temperature_reading_).value_or(NAN);
   const float target_c = reading_value(dev, DeviceReading::HOT_WATER_TARGET).value_or(NAN);
   const int mode_wire = reading_wire(dev, DeviceReading::HOT_WATER_MODE);
   const int away = reading_wire(dev, DeviceReading::HOT_WATER_AWAY);

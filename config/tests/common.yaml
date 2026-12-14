@@ -464,6 +464,9 @@ water_heater:
     sync_clock: true
     energy:
       name: "Test Electric Water Heater Energy"
+    water_temperature:
+      name: "Test Electric Water Heater Water Temperature"
+    current_temperature_probe: main
     heating_power:
       name: "Test Electric Water Heater Power"
     showers_available:
@@ -490,6 +493,8 @@ water_heater:
       name: "Test Calypso Split Heating"
     electric_backup_running:
       name: "Test Calypso Split Electric Backup"
+    water_temperature:
+      name: "Test Calypso Split Main Temperature"
     top_temperature:
       name: "Test Calypso Split Top Temperature"
     air_temperature:
@@ -500,3 +505,11 @@ water_heater:
       name: "Test Calypso Split Electric Backup Hours"
     boost:
       name: "Test Calypso Split Boost"
+  # The same model with the top probe on its card: it is read without a top_temperature sensor.
+  - platform: home_io_control
+    name: "Test Calypso Split Top Card"
+    io_device_id: "FEEB4A"
+    io_device_type: "domestic_hot_water"
+    io_subtype: 0
+    io_model: calypso_split
+    current_temperature_probe: top

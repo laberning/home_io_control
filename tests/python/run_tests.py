@@ -1714,6 +1714,7 @@ def the_calypso_models_take_their_own_probe_and_hours_keys_and_the_heat_pump_fla
     explorer = {**calypso, "io_model": "explorer_v4"}
     electric = {**calypso, "io_model": "electric_water_heater"}
     accepted = {
+        "water_temperature": (calypso, split, explorer, electric),
         "air_temperature": (calypso, split),
         "heat_pump_hours": (calypso, split),
         "electric_backup_hours": (calypso, split),
@@ -1722,6 +1723,7 @@ def the_calypso_models_take_their_own_probe_and_hours_keys_and_the_heat_pump_fla
     }
     refused = {
         # the kinds to refuse, and the declaration the message names
+        "water_temperature": ((), ""),  # accepted on every kind: nothing to refuse
         "air_temperature": ((explorer, electric), "io_model: calypso_split"),
         "heat_pump_hours": ((explorer, electric), "io_model: calypso_split"),
         "electric_backup_hours": ((explorer, electric), "io_model: calypso_split"),
@@ -1799,6 +1801,80 @@ def a_water_heaters_optional_keys_ask_the_hub_to_read_their_registers():
 
     assert asyncio.run(emit("evaporator_temperature")) == ["HOT_WATER_EVAPORATOR_TEMPERATURE"]
     assert asyncio.run(emit("heat_pump_hours")) == ["HOT_WATER_HEAT_PUMP_HOURS"]
+
+
+@case("water_heater._validate_current_temperature_probe_kind")
+def the_card_probe_top_passes_only_on_a_kind_with_a_top_probe_and_main_on_every_water_heater():
+    """`current_temperature_probe: main` passes on every water heater; `top` passes on the Calypso Split V2 and is
+    refused on the normal Calypso entry, the Explorer V4 and the electric storage heater, with a message that names
+    the kind to declare and says the others have the main probe only (ADR 0163)."""
+    import esphome.config_validation as cv
+    from esphome.components.home_io_control import hub_validators as v
+    from esphome.components.home_io_control import water_heater as wh
+
+    calypso = {"io_device_type": v.DEVICE_TYPE_OPTIONS["domestic_hot_water"], "io_subtype": 0}
+    split = {**calypso, "io_model": "calypso_split"}
+    explorer = {**calypso, "io_model": "explorer_v4"}
+    electric = {**calypso, "io_model": "electric_water_heater"}
+    key = "current_temperature_probe"
+    for kind in (calypso, split, explorer, electric):
+        cfg = {**kind, key: "main"}
+        assert wh._validate_current_temperature_probe_kind(cfg) is cfg, kind
+    cfg = {**split, key: "top"}
+    assert wh._validate_current_temperature_probe_kind(cfg) is cfg
+    for kind in (calypso, explorer, electric):
+        try:
+            wh._validate_current_temperature_probe_kind({**kind, key: "top"})
+        except cv.Invalid as err:
+            assert "io_model: calypso_split" in str(err) and "main probe only" in str(err), str(err)
+            assert str(err).startswith("current_temperature_probe: top"), str(err)
+        else:
+            raise AssertionError(f"accepted a top probe on {kind}")
+
+
+@case()
+def the_card_probe_names_a_reading_of_the_mirror_and_the_schema_defaults_to_main():
+    """Each probe name of `current_temperature_probe:` names a reading of the mirror that a water heater reads, the
+    top probe's with the capability the kind needs; the schema offers `main` and `top`, `main` by default."""
+    from esphome.components.home_io_control import hub_validators as v
+    from esphome.components.home_io_control import water_heater as wh
+
+    assert set(wh.CURRENT_TEMPERATURE_PROBES) == {"main", "top"}
+    for name, (reading, feature) in wh.CURRENT_TEMPERATURE_PROBES.items():
+        assert v.DEVICE_READINGS[reading]["platform"] == "water_heater", name
+        assert feature is None or v.DEVICE_READINGS[reading]["feature"] == feature, name
+    markers = {str(k): (k, validator) for k, validator in wh.CONFIG_SCHEMA.validators[1].schema.items()}
+    marker, validator = markers["current_temperature_probe"]
+    assert marker.default() == "main"
+    assert validator("TOP") == "top" and validator("main") == "main"
+    expect_invalid(validator, "bottom", "main")
+
+
+@case()
+def a_water_heater_with_the_top_probe_as_its_card_asks_the_hub_for_it_and_the_default_asks_for_nothing():
+    """`current_temperature_probe: top` binds the entity's card to the top reading and asks the hub to read it, though
+    no `top_temperature:` sensor is declared; the default emits nothing (ADR 0163)."""
+    import esphome.codegen as cg
+    from esphome.components.home_io_control import water_heater as wh
+
+    emitted = []
+    original_add = cg.add
+    cg.add = lambda expression: emitted.append(str(expression))
+
+    class Recorder:
+        def __getattr__(self, name):
+            return lambda *args: f"{name}({', '.join(str(a).split('::')[-1] for a in args)})"
+
+    try:
+        wh.current_temperature_probe_to_code(Recorder(), {wh.CONF_CURRENT_TEMPERATURE_PROBE: "main"})
+        assert emitted == []
+        wh.current_temperature_probe_to_code(Recorder(), {wh.CONF_CURRENT_TEMPERATURE_PROBE: "top"})
+        assert emitted == [
+            "set_current_temperature_reading(HOT_WATER_TOP_TEMPERATURE)",
+            "add_device_reading(HOT_WATER_TOP_TEMPERATURE)",
+        ]
+    finally:
+        cg.add = original_add
 
 
 @case("water_heater._validate_sync_clock_kind")
@@ -1889,6 +1965,7 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "hot_water",
         "hot_water_boost",
         "heating",
+        "water_temperature",
         "top_temperature",
         "air_temperature",
         "evaporator_temperature",
@@ -1999,6 +2076,7 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "heating",
         "heat_pump_running",
         "electric_backup_running",
+        "water_temperature",
         "top_temperature",
         "air_temperature",
         "evaporator_temperature",
@@ -2194,6 +2272,12 @@ def the_water_heater_offers_its_companion_keys_with_their_home_assistant_metadat
         "heating": {"device_class": "running"},
         "heat_pump_running": {"device_class": "running"},
         "electric_backup_running": {"device_class": "running"},
+        "water_temperature": {
+            "unit_of_measurement": "°C",
+            "accuracy_decimals": 1,
+            "device_class": "temperature",
+            "state_class": "measurement",
+        },
         "top_temperature": {
             "unit_of_measurement": "°C",
             "accuracy_decimals": 1,

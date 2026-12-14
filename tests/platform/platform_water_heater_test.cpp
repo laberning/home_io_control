@@ -257,6 +257,71 @@ TEST(PlatformWaterHeater, AReadingIsPublishedWithItsMappedMode) {
   EXPECT_EQ(entity.publish_count_, published_before + 2);
 }
 
+TEST(PlatformWaterHeater, TheCardShowsTheMainProbeUnlessTheYamlNamesAnother) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  bind_water_heater(entity, hub);
+  IoDevice dev = *hub.get_device("ABC123");
+  test::WaterHeaterValues readings;
+  readings.water_c = 14.0F;
+  test::store_water_heater_values(dev, readings);
+  dev.reading_values.store(reading_slot(DeviceReading::HOT_WATER_TOP_TEMPERATURE), 50.0F);
+  hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
+  EXPECT_FLOAT_EQ(entity.get_current_temperature(), 14.0F) << "the main probe is the default";
+}
+
+TEST(PlatformWaterHeater, TheCardShowsTheTopProbeWhenTheYamlChoosesIt) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  entity.set_current_temperature_reading(DeviceReading::HOT_WATER_TOP_TEMPERATURE);
+  bind_water_heater(entity, hub);
+  IoDevice dev = *hub.get_device("ABC123");
+  test::WaterHeaterValues readings;
+  readings.water_c = 14.0F;
+  test::store_water_heater_values(dev, readings);
+  dev.reading_values.store(reading_slot(DeviceReading::HOT_WATER_TOP_TEMPERATURE), 50.0F);
+  hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
+  EXPECT_FLOAT_EQ(entity.get_current_temperature(), 50.0F);
+}
+
+TEST(PlatformWaterHeater, TheCardShowsNoTemperatureWhileTheChosenProbeHasNoValueAlthoughTheOtherHasOne) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  entity.set_current_temperature_reading(DeviceReading::HOT_WATER_TOP_TEMPERATURE);
+  bind_water_heater(entity, hub);
+
+  test::WaterHeaterValues readings;
+  readings.water_c = 14.0F;  // the main probe answers; the top probe has not
+  readings.target_c = 54.0F;
+  publish(hub, readings);
+  EXPECT_TRUE(std::isnan(entity.get_current_temperature())) << "never the other probe's value";
+  EXPECT_FLOAT_EQ(entity.get_target_temperature(), 54.0F) << "the rest of the card is read as before";
+}
+
+TEST(PlatformWaterHeater, AChangeOfTheOtherProbePublishesNothing) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  entity.set_current_temperature_reading(DeviceReading::HOT_WATER_TOP_TEMPERATURE);
+  bind_water_heater(entity, hub);
+  IoDevice dev = *hub.get_device("ABC123");
+  test::WaterHeaterValues readings;
+  readings.water_c = 14.0F;
+  test::store_water_heater_values(dev, readings);
+  dev.reading_values.store(reading_slot(DeviceReading::HOT_WATER_TOP_TEMPERATURE), 50.0F);
+  hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
+  const int published = entity.publish_count_;
+
+  readings.water_c = 13.0F;
+  test::store_water_heater_values(dev, readings);
+  hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
+  EXPECT_EQ(entity.publish_count_, published) << "the main probe is not what the card shows";
+
+  dev.reading_values.store(reading_slot(DeviceReading::HOT_WATER_TOP_TEMPERATURE), 49.0F);
+  hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
+  EXPECT_EQ(entity.publish_count_, published + 1);
+  EXPECT_FLOAT_EQ(entity.get_current_temperature(), 49.0F);
+}
+
 TEST(PlatformWaterHeater, AutomaticModeShowsNoTargetAndManualShowsTheReadOne) {
   MockHubWaterHeater hub;
   IOHomeWaterHeater entity;

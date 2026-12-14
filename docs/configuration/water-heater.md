@@ -39,6 +39,15 @@ water_heater:
 - `energy` (Optional): A sensor of the energy the heater has used since it was installed, in kWh,
   with `device_class: energy` and `state_class: total_increasing`, so it fits the energy dashboard.
   Takes every [sensor](https://esphome.io/components/sensor/) option.
+- `current_temperature_probe` (Optional, `main` or `top`, default `main`): The probe whose temperature the card
+  shows. `main` is the temperature every water heater reports as its water temperature. `top` is the probe at the
+  top of the tank and needs `io_model: calypso_split`; any other heater is refused with a message, because it has no
+  top probe. The hub reads the top probe at every poll when the card shows it, with no `top_temperature` sensor.
+  The card shows no temperature until the chosen probe has answered, and never the other probe's value. Both
+  probes stay available as sensors, whichever one the card shows.
+- `water_temperature` (Optional): A sensor of the main probe, in °C, the same value the card shows by default. It
+  adds no radio traffic, because the poll reads this register anyway. Use it to keep the main probe on a dashboard
+  while the card shows the top probe. Takes every [sensor](https://esphome.io/components/sensor/) option.
 - `heating` (Optional): A binary sensor, `device_class: running`, on while the heater heats.
   Confirmed on one Calypso Split V2, where it is the only sign that the heat pump runs; experimental on the others.
   Not on an electric storage heater.
@@ -77,11 +86,13 @@ water_heater:
 - `evaporator_temperature` (Optional, no `io_model`): Sensor of the probe at the evaporator, in °C. It falls while
   the heat pump runs. The Calypso Split V2 answers this register empty, so it has no such sensor.
 - `top_temperature` (Optional, `io_model: calypso_split` only): Sensor of the probe at the top of the tank, in °C.
+  To show it on the card instead, set `current_temperature_probe: top`.
 
-  The hub reads the registers behind these five sensors only for the ones you declare, so a sensor you leave out
-  costs no radio traffic. A heater that answers one of them empty keeps that sensor without a state, and the hub
-  does not ask again until the next restart. The Explorer V4 offers none of them, because nobody has read these
-  registers there, and neither do the electric storage heaters, which have no heat pump.
+  The hub reads the registers behind these five sensors only for the ones you declare (and the top probe when the card
+  shows it), so a sensor you leave out costs no radio traffic. A heater that answers one of them empty keeps that
+  sensor, and a card that shows it, without a value, and the hub does not ask again until the next restart. The
+  Explorer V4 offers none of them, because nobody has read these registers there, and neither do the electric storage
+  heaters, which have no heat pump.
 - `boost` (Optional): A switch, on while a boost runs. Turning it on starts a boost and turning it off
   ends it; a boost started here asks for a duration of 1, the value the heater showed during a boost
   started on its display. Confirmed on an Atlantic Calypso Connecté, an Atlantic
@@ -107,7 +118,7 @@ with `io_model:`:
 ## Entities this creates
 
 - The water heater entity.
-- One entity for each optional key you add: `energy`, `heating`, `heat_pump_running`,
+- One entity for each optional sensor or switch you add: `energy`, `water_temperature`, `heating`, `heat_pump_running`,
   `electric_backup_running`, `heating_source`, `boost`, and the model-specific sensors.
 - The [companion diagnostic entities](../diagnostic-entities.md) every device gets.
 
@@ -119,7 +130,7 @@ broker. Its companion sensors and switches are, like every other entity; see
 
 | Field | Source |
 |---|---|
-| Current temperature | The water temperature the heater reports |
+| Current temperature | The water temperature the heater reports, or the top of the tank with `current_temperature_probe: top` on a Calypso Split V2 |
 | Target temperature | The target in the heater's status reply: 20–62 °C on a Calypso and 20–70 °C on an Explorer V4, step 1 °C, and one of 50, 52 and 55 °C on a Calypso Split V2 (a value between two is set to the nearest, halfway to the higher one); none in the heater's automatic mode |
 | Mode | The heater's operating mode, shown as `eco`, `heat_pump` or `performance`; see [Heat-pump water heaters](../heating.md#heat-pump-water-heaters) |
 | Away | The heater's holiday mode, as its operating-mode word reports it (its target on an Explorer V4). On an electric storage heater, a dated absence shows only between its start and its end, while the heater reports its absence target of 7 °C |

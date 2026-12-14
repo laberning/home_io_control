@@ -15,13 +15,14 @@ heat pump flag. Two units are reported on SX1262 boards: a 200 L one (commercial
 | Capability | Status |
 |---|---|
 | Pairing | ✅ Discover & Pair on one unit, the key of a Cozytouch bridge ([Key extraction](../key-extraction.md)) on the other. A connectivity reset on the heater gives it a new address, so pair it again |
-| Water temperature | ✅ Read; it is the probe at the bottom of the tank |
+| Water temperature | ✅ Read: the main probe, which sits low in the tank on the 200 L unit; it is the card's temperature unless you choose the top probe, and the `water_temperature:` sensor shows it too |
 | Mode | ✅ Read and set: the display follows all three modes, and a mode chosen on the display shows at the next poll |
 | Energy since installation | ✅ Read; it matches the display |
 | Boost | ✅ Read and written |
 | Electric backup running | ✅ Read |
 | `heating:` sensor, on while the heater heats | ✅ Read: on with the heat pump alone and during a boost, off after the cycle; one unit |
 | `top_temperature:` | ✅ Read: the probe at the top of the tank; matches the heater's menu on both units |
+| `current_temperature_probe: top` | ✅ The card shows the top probe, which the hub then reads at every poll |
 | `air_temperature:` | ✅ Read: the air the heat pump draws in; matches the heater's menu on both units |
 | `heat_pump_hours:` and `electric_backup_hours:` | ✅ Read: the heat pump's and the element's operating hours; they match the heater's menu on both units |
 | Away | ✅ Read and written from the card; runs until turned off |
@@ -29,7 +30,7 @@ heat pump flag. Two units are reported on SX1262 boards: a 200 L one (commercial
 | Heat pump running (`heat_pump_running:`, `heating_source:`) | ❌ Not offered: the heater does not set the heat pump flag while the heat pump runs; use `heating:` |
 
 The hub reads the registers behind `top_temperature:`, `air_temperature:`, `heat_pump_hours:` and
-`electric_backup_hours:` only for the sensors you declare. The heater answers the evaporator register of the
+`electric_backup_hours:` only for the sensors you declare, and the top probe also when the card shows it. The heater answers the evaporator register of the
 Connecté empty, so `evaporator_temperature:` is refused on this model.
 
 ## Configuration
@@ -42,6 +43,7 @@ water_heater:
     io_device_type: domestic_hot_water
     io_subtype: 0
     io_model: calypso_split
+    current_temperature_probe: main   # or top, to show the top of the tank on the card
     # Optional companions:
     energy:
       name: "Hot water energy"
@@ -49,6 +51,8 @@ water_heater:
       name: "Hot water heating"
     electric_backup_running:
       name: "Hot water electric backup"
+    water_temperature:                # the main probe, whichever one the card shows
+      name: "Hot water main temperature"
     top_temperature:
       name: "Hot water top temperature"
     air_temperature:
@@ -77,16 +81,19 @@ The card offers every whole degree from 50 to 55 °C, because Home Assistant tak
 steps are uneven. A target set from Home Assistant in a manual mode goes to the nearest of the three, and
 halfway between two to the higher one: 51 °C becomes 52 °C and 53.5 °C becomes 55 °C. A value below 50 °C or above 55 °C is not
 sent. A target set in automatic mode or away is not sent, and the log says why. The card's current
-temperature stays the bottom probe; the top probe is the separate `top_temperature:` sensor.
+temperature is the main probe unless you set `current_temperature_probe: top`; each probe is also a sensor of its
+own, `water_temperature:` and `top_temperature:`.
 
 The three steps are those of the two reported units. A heater that reports another value as its target
 shows no target and logs a line at debug level; another tank size is a new report.
 
 ## Limits
 
-- **The card's temperature is the bottom of the tank.** On the 200 L unit it falls to about 14 °C
-  after one shower while the top of the tank is still at about 50 °C, so add `top_temperature:` to
-  see how much hot water is left (issue #308).
+- **The card's temperature is the main probe by default, which sits low in the tank on the 200 L unit.** It falls to
+  about 14 °C after one shower while the top of the tank is still at about 50 °C. Set
+  `current_temperature_probe: top` to show the top probe on the card and see how much hot water is left, or add
+  `top_temperature:` for a sensor beside the card (issue #308). While the chosen probe has no value, the card
+  shows no temperature.
 - **A heater whose clock was reset heats at the wrong hours.** The same unit had fallen back to
   a date in 2017, which moved its heating slots by about six hours. The hub does not read or set
   this heater's clock; set it on the panel (issue #308).
@@ -95,7 +102,7 @@ shows no target and logs a line at debug level; another tank size is a new repor
   on that scale, which this heater does not read the same way.
 - **The main parameter `CAE6` is no target.** One heater reported it within minutes after
   anti-legionella was switched on in automatic mode, and until the next mode change. It did not heat toward
-  it: the heating cycle that followed stopped at 55.3 °C at the bottom of the tank. The hub shows no target, which is right in
+  it: the heating cycle that followed stopped at 55.3 °C on the main probe. The hub shows no target, which is right in
   automatic mode, and logs a debug line.
 - **The heating register is the only sign that the heat pump runs.** `heating:` is on while the heat
   pump runs alone and during a boost, when the element runs too.
