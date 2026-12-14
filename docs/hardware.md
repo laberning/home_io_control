@@ -41,7 +41,25 @@ Both have a USB-C port and a 128x64 OLED that the starter config drives: see
 Both cost roughly 20 to 30 euros or US dollars. Availability and shipping differ by region, so
 check which of the two is easier to get where you live.
 
-If you already own a different board from the tables below, use it.
+If you already own a different board from the tables below, use it. One exception: for an Atlantic,
+Sauter or Thermor device, read the next section first.
+
+### Pauses between characters
+
+For Atlantic, Sauter and Thermor devices, choose a board with an SX1262 or LR1121. At least one of
+these devices pauses for a moment between two characters of a frame. The SX1276 loses every such
+frame and the hub's log shows nothing, so the device looks silent. The SX1262 and LR1121 drivers
+skip the pauses.
+
+A bench test sent frames with pauses of one and two bit times to two boards: an SX1276 received 0 of
+150, an SX1262 received 144 of 150. Of 63 frames without a pause, they received 40 and 60.
+
+Several devices of these brands work on an SX1276, among them the
+[Atlantic Calypso](devices/atlantic-calypso.md) water heater and the
+[Thermor EMOTION 3 H](devices/thermor-emotion-3h.md) radiator. If yours works on the board you
+have, keep it. The pauses are measured on one product, the Atlantic
+[pilot-wire interface](devices/thermor-pilot-wire-interface.md) (reference 602 251); which others
+pause is not known.
 
 ### Heltec WiFi LoRa 32 V3
 

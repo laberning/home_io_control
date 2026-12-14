@@ -27,8 +27,8 @@ It is not the route in these cases:
 
 [Key extraction](key-extraction.md) from a Cozytouch bridge is the other way to the installation's
 key, and it suits a water heater whose menu offers no pairing while it is on the bridge. It worked
-for one owner with two water heaters (issue #313); another bridge found the hub and sent no key
-(issue #222).
+for one owner with two water heaters (issue #313) and for another with one (issue #310); a third
+bridge found the hub and sent no key (issue #222).
 
 ## What you need
 

@@ -87,10 +87,11 @@ the table of which choice sends which order.
   between two characters in most of its frames, most often right after the destination address.
   The SX1262 and LR1121 drivers skip up to three idle bit times between two characters, so the
   hub reads the interface's challenge and closing reply, and its commands are confirmed.
-  On the SX1276, whose chip decodes the frames itself, issue #228 saw no closing reply: each
-  command was accepted without one, the Unconfirmed Exchanges counter rose, and after a restart
-  the hub sent the first command twice. Whether that chip also loses frames with pauses is not
-  tested.
+  The SX1276 decodes the frames itself and loses each one that has a pause, without a line in the
+  log; see [Pauses between characters](../hardware.md#pauses-between-characters). On that chip
+  issue #228 saw no closing reply: each command was accepted without one, the Unconfirmed
+  Exchanges counter rose, and after a restart the hub sent the first command twice. Choose an
+  SX1262 or LR1121 board for this interface.
 - **The hub never reads the interface's status.** The status carries no level, and the interface
   answered about one read in a hundred, each after a long wake-up (issue #228). So the hub sends it
   commands only, and `status_poll_interval` has no effect on this entry. It does not ask for the stored

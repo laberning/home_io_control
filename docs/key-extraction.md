@@ -66,7 +66,7 @@ home_io_control:
 | VELUX KLR 200, VELUX KLR 100 | "Register product" | Repeat while the switch is armed |
 | VELUX KLR 300 | "Search for new products" | Repeat while the switch is armed |
 | VELUX KLF 200 | **SEARCH FOR PRODUCTS** on the Products page of its web interface | Press it again while the switch is armed when it reports "No product was found" (issue #195). COPY PRODUCTS is not a route |
-| Atlantic Cozytouch bridge | Start adding a new device in the Cozytouch app | One bridge sent its key within seconds (issue #313); another found the hub and sent none (issue #222). Repeat it once, then use the [heater's own menu](pairing-heaters.md) |
+| Atlantic Cozytouch bridge | Start adding a new device in the Cozytouch app | Two bridges sent their key within seconds (issues #313 and #310); another found the hub and sent none (issue #222). The bridge of issue #310 lost its cloud connection a few minutes after a power cycle. It then never searched, and the app reported a failed pairing all the same. Restart the bridge, wait until the app shows it online, and repeat at once. If that fails, use the [heater's own menu](pairing-heaters.md) |
 | VELUX KIG 300 | Not recorded: use its way of adding a product | One extraction succeeded and one stalled, so repeat it |
 
 ## What you should see

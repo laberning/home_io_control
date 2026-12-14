@@ -168,7 +168,7 @@ Thermor, Sauter). What each one's card offers in Home Assistant is on
 | **Atlantic Explorer V4** (heat-pump water heater) | `io_model: explorer_v4` | ✅ Confirmed | Not recorded | Paired; the reports do not name the button. Readings, target, mode, boost and away on two units, a third reported in issue #311. [Atlantic Explorer V4](devices/atlantic-explorer-v4.md) |
 | **Sauter Guelma connecté** (electric storage water heater, 80 L) | `io_model: electric_water_heater` | ✅ Confirmed | Not recorded | One heater, issue #247. [Sauter Guelma connecté](devices/sauter-guelma.md) |
 | **Thermor Malicio** (flat electric storage water heater) | `io_model: electric_water_heater` | ⚠️ Partial | Not recorded | One heater; the absence between two dates and the clock are experimental. Pull requests #315 to #319. [Sauter Guelma connecté](devices/sauter-guelma.md) |
-| **Sauter Pagosa Green** (heat-pump water heater, ref. 396007) | `domestic_hot_water`, subtype 0 | ❌ Unsupported | None found | Discover & Pair is answered now and then, and the heater never takes the key. Under investigation. LilyGO T3 V1.6.1 / SX1276, issue #310 |
+| **Sauter Pagosa Green** (heat-pump water heater, ref. 396007) | `domestic_hot_water`, subtype 0 | ❌ Unsupported | None found | Discover & Pair is answered now and then, and pairing never completes. It paired with a Cozytouch bridge, and the board heard only the bridge's side; pairing with a TaHoma failed. The SX1276 may be losing the heater's frames (see [Pauses between characters](hardware.md#pauses-between-characters)), but whether this heater pauses is not measured. Not tried on an SX1262 or LR1121. LilyGO T3 V1.6.1 / SX1276, issue #310 |
 
 ### Hubs you can take a key from
 
@@ -183,7 +183,7 @@ describes the procedure and what to choose on each vendor hub.
 | **VELUX KLR 300 control pad** | ✅ Confirmed | One tester on an SX1276 board, first attempt. Corpus `velux_klr300_pairing_key_extraction_success` |
 | **VELUX KLR 100 control pad** | 📣 Reported | Issues #57, #87. Its Copy system answers a key request too, reported with another controller. While Copy system runs, the pad answers this component's discovery as a remote controller; the key pull through the hub is untested (issue #242) |
 | **VELUX KLF 200 gateway** | 📣 Reported | LilyGO T-ETH-Elite / SX1276, issue #195, and Heltec V4.3 / SX1262, issue #98. COPY PRODUCTS is not a route |
-| **Atlantic Cozytouch bridge** | ⚠️ Partial | One extraction succeeded on the first try, on a LilyGO T3-S3 / SX1262, and the bridge kept working (issue #313). Another bridge found the hub and sent no key (issue #222) |
+| **Atlantic Cozytouch bridge** | ⚠️ Partial | One extraction succeeded on the first try, on a LilyGO T3-S3 / SX1262, and the bridge kept working (issue #313). A second bridge sent its key to a LilyGO T3 V1.6.1 / SX1276 (issue #310). A third found the hub and sent no key (issue #222) |
 | **VELUX KIG 300 hub** | ⚠️ Partial | One extraction succeeded, one stalled. 4 corpus captures |
 | **Somfy Nina io remote** | ❌ Unsupported | The Nina finds the hub, and the key transfer never follows. Heltec V3 / SX1262, issue #162 |
 | **Freebox Delta** | ✅ Confirmed | Uses Discover & Pair with `pairing_key_transfer: pull`, not the Recover System Key switch. Issue #215. [Freebox Delta](devices/freebox-delta.md) |
