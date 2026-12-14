@@ -55,6 +55,9 @@ constexpr RegisterPart ROOM_TEMPERATURE_PART{
 constexpr RegisterPart HEAT_PUMP_HOURS_PART{.first = 0, .length = 2, .codec = ValueCodec::U16_BE};
 constexpr RegisterPart ELECTRIC_BACKUP_HOURS_PART{.first = 2, .length = 2, .codec = ValueCodec::U16_BE};
 
+/// The code of a Thermor Malicio's fault, the second byte of DeviceRegister::DHW_FAULT: 255 while it reports none.
+constexpr RegisterPart FAULT_CODE_PART{.first = 1, .length = 1, .codec = ValueCodec::BOUNDED_BYTE, .max_value = 255};
+
 /// The two ends of an electric storage water heater's manual shower count, slices of DeviceRegister::DHW_SHOWER_RANGE.
 constexpr RegisterPart SHOWERS_LOWEST_PART{.first = 0, .length = 2, .codec = ValueCodec::U16_BE};
 constexpr RegisterPart SHOWERS_HIGHEST_PART{.first = 2, .length = 2, .codec = ValueCodec::U16_BE};
@@ -226,6 +229,23 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .value_name = dhw_operating_range_name,
      .value_for_name = dhw_operating_range_code,
      .write = ValueWrite{.target = RegisterWrite{.fn = DeviceRegister::DHW_OPERATING_RANGE}, .after_read = true}},
+    // A Thermor Malicio's readings (corpus `thermor_malicio_exchange_bridge_register_reads`), named from the states
+    // its vendor's cloud showed when its bridge read them; a Sauter Guelma has not been seen to answer them.
+    {.name = "hot_water_volume",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_HOT_WATER_VOLUME},
+     .reading = DeviceReading::HOT_WATER_VOLUME,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HOT_WATER_REGISTERS_GUELMA},
+    {.name = "hot_water_fault_code",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_FAULT, .part = FAULT_CODE_PART},
+     .reading = DeviceReading::HOT_WATER_FAULT_CODE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HOT_WATER_REGISTERS_GUELMA},
+    {.name = "hot_water_second_temperature",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_SECOND_TEMPERATURE},
+     .reading = DeviceReading::HOT_WATER_SECOND_TEMPERATURE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HOT_WATER_REGISTERS_GUELMA},
     // A towel dryer's room sensors (issues #263 and #285): three slices of one register, so one read feeds them
     // all. A dryer without the sensors answers a pattern that the register refuses as a whole.
     {.name = "room_humidity",

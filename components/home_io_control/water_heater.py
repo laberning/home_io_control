@@ -5,7 +5,9 @@
 ## Binds an ESPHome water_heater entity to a domestic hot water heater (io_device_type: domestic_hot_water),
 ## with opt-in companions: energy (kWh, for the energy dashboard), whether it heats, heat pump running and electric
 ## backup running, the heating slots text and the operating range select of a heat-pump water heater (ADR 0168), and on
-## an Atlantic Calypso Split V2 the top-of-tank and inlet air temperatures and the operating hours, which are readings of DEVICE_READINGS (hub_validators.py) built by platform_common.py like a heater's, and a
+## an Atlantic Calypso Split V2 the top-of-tank and inlet air temperatures and the operating hours, on a Thermor Malicio its
+## hot water volume, second temperature, and fault code, which are readings of DEVICE_READINGS
+## (device_tables.py) built by platform_common.py like a heater's, and a
 ## heating-source text sensor and a boost switch, which combine or write several values and keep their own classes. Boost
 ## and away travel in the heater's operating-mode word; both are confirmed on an Atlantic Calypso Connecté
 ## (issue #198). The heater is polled (default every five minutes);
