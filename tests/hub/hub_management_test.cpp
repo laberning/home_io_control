@@ -1119,6 +1119,75 @@ TEST(HubManagement, ScanPairedDevicesReportsTruncationWhenMoreDevicesAnswerThanF
          "reduce a large install to whichever devices happened to answer first";
 }
 
+namespace {
+
+/// The lines `log_report` of a scan result writes, and how many calls the sink got.
+std::vector<std::string> logged_report(const ManagementActionResult &result) {
+  std::vector<std::string> lines;
+  if (result.log_report)
+    result.log_report([&lines](const std::string &line) { lines.push_back(line); });
+  return lines;
+}
+
+}  // namespace
+
+TEST(HubManagement, ScanPairedDevicesEventCarriesTheShortBlockAndSaysTheFullOneIsInTheLog) {
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  // A towel-dryer-capable heater (52/1): its full block lists a dozen options.
+  const uint8_t payload[] = {0x0D, 0x01, 0x41, 0x5C, 0xE5, 0x0C, 0xCC, 0x07, 0xEB};
+  const uint8_t src[3] = {0x41, 0x5C, 0xE5};
+  radio.queue_rx(frame_to_packet(build_spe_response(src, component.node_id_, payload, sizeof(payload))));
+
+  const auto result = component.management_actions_.scan_paired_devices();
+  ASSERT_TRUE(result.success);
+
+  EXPECT_NE(result.message.find("io_device_id: \"415CE5\""), std::string::npos) << result.message;
+  EXPECT_EQ(result.message.find("    # "), std::string::npos) << "the event carries the block without option comments";
+  EXPECT_NE(result.message.find("the device log has the full YAML block"), std::string::npos) << result.message;
+
+  const std::vector<std::string> log = logged_report(result);
+  ASSERT_FALSE(log.empty());
+  EXPECT_NE(std::find(log.begin(), log.end(), "    # energy: {name: \"Energy\"}"), log.end());
+  EXPECT_NE(std::find(log.begin(), log.end(), "    # io_model: towel_dryer"), log.end());
+  for (const std::string &line : log) {
+    EXPECT_EQ(line.find('\n'), std::string::npos);
+    EXPECT_LT(line.size(), 200U) << "every line is its own log call, far under ESPHome's 512 bytes";
+    EXPECT_EQ(line.find("the device log has the full YAML block"), std::string::npos)
+        << "the log has the full block, so it needs no note about it";
+  }
+}
+
+TEST(HubManagement, ScanPairedDevicesLogsAReportOfTheMostDevicesLineByLineAndFeedsTheWatchdog) {
+  TestableManagementComponent component;
+  MockRadio radio;
+  setup_component(component, radio);
+  const uint8_t payload[] = {0x0D, 0x01, 0x41, 0x5C, 0xE5, 0x0C, 0xCC, 0x07, 0xEB};
+  for (int i = 0; i < static_cast<int>(SCAN_MAX_REPLIES); i++) {
+    const uint8_t src[3] = {0x10, static_cast<uint8_t>(i), 0x01};
+    radio.queue_rx(frame_to_packet(build_spe_response(src, component.node_id_, payload, sizeof(payload))));
+  }
+  const auto result = component.management_actions_.scan_paired_devices();
+  ASSERT_TRUE(result.success);
+  ASSERT_TRUE(result.log_report);
+
+  const uint32_t before = esphome::App.feed_wdt_calls;
+  size_t lines = 0;
+  size_t longest_line = 0;
+  const LineSink log = detail::make_log_line_sink(detail::TAG, /*is_warning=*/false, "Management action: ");
+  result.log_report([&](const std::string &line) {
+    lines++;
+    longest_line = std::max(longest_line, line.size());
+    log(line);
+  });
+
+  EXPECT_GT(lines, 24U * 25U) << "a full block of a heater with models is some thirty lines";
+  EXPECT_LT(longest_line, 200U);
+  EXPECT_EQ(esphome::App.feed_wdt_calls - before, lines) << "the watchdog is fed after every line";
+  EXPECT_LT(result.message.size(), 24U * 600U) << "the event keeps the short block of each device";
+}
+
 TEST(HubManagement, ScanPairedDevicesSweepsBothPowerClasses) {
   // A paired device only hears the roll-call if it happens to be awake on the channel the hub
   // transmits on, so the hub must give every channel a chance — twice, once per power class,
@@ -1248,8 +1317,10 @@ TEST(HubManagement, ScanPairedDevicesPutsAnUnknownKeyedResponderSnippetInsideAKe
   const auto result = component.management_actions_.scan_paired_devices();
   ASSERT_TRUE(result.success);
 
-  // The device log gets the report with the key, inside a banner.
-  const std::string &log = result.log_message;
+  // The device log gets the report with the key, inside a banner, written line by line.
+  ASSERT_TRUE(result.log_report);
+  std::string log;
+  result.log_report([&log](const std::string &line) { log += line + "\n"; });
   const std::string key_hex = detail::format_key_hex(SCAN_DEVICE_KEY);
   const size_t key_pos = log.find("system_key: \"" + key_hex + "\"");
   ASSERT_NE(key_pos, std::string::npos) << log;
@@ -1688,14 +1759,14 @@ TEST(HubManagement, ScanPairedDevicesTypeWithoutPlatformIsReportedAsNotSupported
   MockRadio radio;
   setup_component(component, radio);
 
-  // Type 22 subtype 1 (the Atlantic heat pump): recognised and named, but no platform drives it.
-  const uint8_t payload[] = {0x05, 0x81, 0x41, 0x5C, 0xE5, 0x0C, 0xCC, 0x07, 0xEB};
+  // Type 23 subtype 0 (an intrusion alarm): recognised and named, but no platform drives it.
+  const uint8_t payload[] = {0x05, 0xC0, 0x41, 0x5C, 0xE5, 0x0C, 0xCC, 0x07, 0xEB};
   const uint8_t src[3] = {0x41, 0x5C, 0xE5};
   radio.queue_rx(frame_to_packet(build_spe_response(src, component.node_id_, payload, sizeof(payload))));
 
   const auto result = component.management_actions_.scan_paired_devices();
   ASSERT_TRUE(result.success);
-  EXPECT_NE(result.message.find("heat pump"), std::string::npos) << result.message;
+  EXPECT_NE(result.message.find("intrusion"), std::string::npos) << result.message;
   EXPECT_NE(result.message.find("not supported yet"), std::string::npos) << result.message;
   EXPECT_EQ(result.message.find("io_device_id"), std::string::npos) << "no snippet for a type without a platform";
 }

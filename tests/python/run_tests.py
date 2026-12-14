@@ -3452,6 +3452,118 @@ def the_tables_of_the_kinds_and_the_optional_keys_import_without_esphome():
     assert result.returncode == 0, result.stderr
 
 
+# === Optional keys: the suggested YAML ===
+
+
+def suggested_platform(name, subtype):
+    """The platform that drives a kind of DEVICE_FEATURES, or None when none has an optional key for it. The type table
+    in C++ is the authority (device_platform_name()); this is the small mapping the test needs to place a kind."""
+    from esphome.components.home_io_control import hub_validators as v
+
+    if name in ("electrical_heater", "heating_temperature_interface") or (name == "heat_pump" and subtype == 0):
+        return "climate"
+    if name == "heat_pump":
+        return "sensor"
+    if name == "domestic_hot_water":
+        return "water_heater"
+    value = v.DEVICE_TYPE_OPTIONS[name]
+    if v.kind_is_light(value):
+        return "light"
+    if v.kind_is_cover(value):
+        return "cover"
+    return None
+
+
+def suggested_yaml_entries():
+    """{platform: [entry text]}: for every kind of the type table that has a platform, the block as it is printed (its
+    active lines) and the block with every option the suggested YAML offers the kind, switched on by taking the line as
+    it is printed (optional_keys.render_line()) without the comment sign. A kind with models is declared once for each
+    model, since a user keeps the lines of one."""
+    from esphome.components.home_io_control import hub_validators as v
+    from esphome.components.home_io_control import optional_keys as ok
+
+    entries = {}
+    for number, label in enumerate(v.DEVICE_FEATURES):
+        parts = label.split("/")
+        name = parts[0]
+        subtype = int(parts[1]) if len(parts) > 1 else 0
+        model = parts[2] if len(parts) > 2 else None
+        platform = suggested_platform(name, subtype)
+        if platform is None:
+            continue
+        features = v.device_features(
+            v.DEVICE_TYPE_OPTIONS[name], subtype, v.DEVICE_MODEL_OPTIONS[model] if model else 0
+        )
+        low_power = platform == "cover"
+        rows = ok.offered_rows(platform, features, low_power)
+        for tag, base, shown in (
+            ("Plain", 0xAA0000, [row for row in rows if row.shown == ok.SHOWN_ACTIVE]),
+            ("Full", 0xAB0000, rows),
+        ):
+            lines = [
+                f'    name: "{tag} {number}"',
+                f'    io_device_id: "{base + number:06X}"',
+                f'    io_device_type: "{name}"',
+                f"    io_subtype: {subtype}",
+            ]
+            if model:
+                lines.append(f"    io_model: {model}")
+            if low_power:
+                lines.append("    low_power: true")
+            # Every example names its entity the same ("Energy"); the entries share one hub here, so each gets a prefix.
+            lines += ["    " + ok.render_line(row).replace('{name: "', f'{{name: "K{number} ') for row in shown]
+            entries.setdefault(platform, []).append("  - platform: home_io_control\n" + "\n".join(lines))
+    return entries
+
+
+@case()
+def every_line_a_suggested_yaml_offers_is_valid_once_its_comment_sign_is_removed():
+    """The block a pairing or a scan prints for each kind of the type table, as printed and with every option switched on,
+    passes the platforms' own schemas and the hub's checks. It is the one run: the keys that exclude each other (silent and
+    travel_speed) are never both offered, and only travel_speed is."""
+    import tempfile
+
+    entries = suggested_yaml_entries()
+    assert {"climate", "water_heater", "cover", "light", "sensor"} <= set(entries), sorted(entries)
+    text = "\n".join(
+        [
+            "esphome:",
+            "  name: suggested",
+            "packages:",
+            f"  board: !include {REPO}/config/boards/heltec-v3.yaml",
+            "wifi:",
+            '  ssid: "fixture"',
+            '  password: "fixture-password"',
+            "api:",
+            "external_components:",
+            "  - source:",
+            "      type: local",
+            f"      path: {COMPONENT_DIR.parent}",
+            "time:",
+            "  - platform: homeassistant",
+            "    id: house_time",
+            "home_io_control:",
+            "  node_id: C0FFEE",
+            "  system_key: 0123456789ABCDEF0123456789ABCDEF",
+            "  time_id: house_time",
+        ]
+        + [f"{platform}:\n" + "\n".join(blocks) for platform, blocks in entries.items()]
+    )
+    with tempfile.TemporaryDirectory() as workdir:
+        path = Path(workdir) / "suggested.yaml"
+        path.write_text(text + "\n", encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, "-m", "esphome", "config", str(path)],
+            capture_output=True,
+            text=True,
+            cwd=workdir,
+            timeout=600,
+            check=False,
+        )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0 and "Configuration is valid!" in output, output[-4000:]
+
+
 def optional_key_schema_keys():
     """{platform: (the keys of its schema, the keys ESPHome's own entity schema and the component add)}."""
     import esphome.config_validation as cv

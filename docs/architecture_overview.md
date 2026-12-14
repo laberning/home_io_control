@@ -55,7 +55,8 @@ The [device layer](https://laberning.github.io/home_io_control/group__hioc__devi
 | `device_heating_slots.h` | A heat-pump water heater's two heating slots: the eight bytes of their register, their text form and the limits a write keeps; no device record, no radio. | [ADR 0168](adr/0168-a-water-heaters-two-heating-slots-are-written-together-after-a-read.md) |
 | `device_heater_clock.h` | A heater's clock value in the eight bytes of a clock register, the register of each readable kind and the signed distance of two clocks; no time source. | [ADR 0144](adr/0144-the-hub-keeps-a-register-heaters-clock-in-step-with-an-optional-time-source.md), [ADR 0164](adr/0164-a-heat-pump-water-heaters-clock-is-read-before-it-is-set.md) |
 | `device_transfer_tables.h` | The recipes and the write table that say which objects of which device a transfer may read and write. | [ADR 0152](adr/0152-an-atlantic-appliances-data-transport-writes-the-entries-of-a-write-table.md) |
-| `device_yaml_snippet.h` | The ready-to-paste ESPHome YAML for a device and the platform each kind maps to. | |
+| `device_yaml_snippet.h` | The ready-to-paste ESPHome YAML for a device and the platform each kind maps to: a short block, or a full one with each option of the kind as a comment, written line by line. | [ADR 0166](adr/0166-optional-yaml-keys-are-one-table-that-validation-and-the-suggested-yaml-read.md) |
+| `device_optional_keys.h` | Generated from the table of optional keys: one row for each line the printed block can offer and the capabilities that gate it. | [ADR 0166](adr/0166-optional-yaml-keys-are-one-table-that-validation-and-the-suggested-yaml-read.md) |
 
 ## Radio driver layer
 

@@ -539,8 +539,8 @@ class ManagementActions {
   /// publishing.
   ManagementActionResult dispatch_(const std::string &name, const ManagementArgs &args);
 
-  /// Publish a result: one structured log line per line of `result.message` (see log_multiline_result() in
-  /// log_helpers.h), then the ACTION_RESULT event through HubEvents when a listener wants it. Called only by run()
+  /// Publish a result: one log line per line of its text for the log (`log_report`, else `log_message`, else `message`;
+  /// see log_helpers.h), then the ACTION_RESULT event through HubEvents when a listener wants it. Called only by run()
   /// and complete_queued_().
   void publish_result_(const ManagementActionResult &result);
 

@@ -913,14 +913,16 @@ void PairingEngine::register_paired_device_(pairing::PairingContext &context) {
 void PairingEngine::report_paired_(pairing::PairingContext &context) {
   const std::string type_diag = format_device_type_diagnostic(context.device.type);
   const std::string type_yaml = format_device_type_for_yaml(context.device.type);
-  const std::string snippet =
-      build_device_yaml_snippet(context.device.type, context.device.subtype, context.device_id,
-                                context.discovery_metadata_complete, context.discovery_low_power);
+  const DeviceYamlSource source{context.device.type,         context.device.subtype,
+                                context.device_id,           context.discovery_metadata_complete,
+                                context.discovery_low_power, {}};
+  // The block is written line by line into the log (YamlDetail::FULL: every option the kind offers), so it is never
+  // held as one string and no log call comes near the 512 bytes ESPHome cuts at.
+  const LineSink log_sink = detail::make_log_line_sink(TAG, /*is_warning=*/false);
 
-  if (snippet.empty()) {
-    // metadata_complete is true here (build_device_yaml_snippet() never returns empty for
-    // metadata_complete == false), so this is specifically "we know the type, but there's no
-    // ESPHome platform for it yet" (device_has_platform()).
+  if (source.metadata_complete && device_platform_name(source.type, source.subtype) == nullptr) {
+    // This is specifically "we know the type, but there's no ESPHome platform for it yet": a device whose type was
+    // withheld always gets a block.
     ESP_LOGW(TAG,
              "Device %s paired successfully (%s), but no ESPHome platform drives it yet: type=%s "
              "class=%s subtype=%u.",
@@ -938,13 +940,15 @@ void PairingEngine::report_paired_(pairing::PairingContext &context) {
              "Device %s paired successfully, but the discovery response did not include type/subtype "
              "metadata, so the platform (cover/light/switch/lock) can't be determined automatically.",
              context.device_id.c_str());
-    ESP_LOGI(TAG, "Add this to your YAML once you know what kind of device it is:\n%s", snippet.c_str());
+    ESP_LOGI(TAG, "Add this to your YAML once you know what kind of device it is:");
+    emit_device_yaml(source, YamlDetail::FULL, log_sink);
     ESP_LOGW(TAG, "Please file a GitHub issue with the pairing log and device model so this discovery edge case can "
                   "be investigated.");
   } else {
-    ESP_LOGI(TAG, "Device %s (%s%s) paired successfully! Add this to your YAML:\n%s", context.device_id.c_str(),
+    ESP_LOGI(TAG, "Device %s (%s%s) paired successfully! Add this to your YAML:", context.device_id.c_str(),
              format_device_kind(context.device.type, context.device.subtype).c_str(),
-             experimental_note(context.device.type, context.device.subtype), snippet.c_str());
+             experimental_note(context.device.type, context.device.subtype));
+    emit_device_yaml(source, YamlDetail::FULL, log_sink);
 
     if (yaml_device_type_name(context.device.type) == nullptr) {
       ESP_LOGW(TAG,

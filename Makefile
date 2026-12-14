@@ -221,9 +221,16 @@ key-material-scan:
 
 # Cross-language check: this component's hand-built ready-to-paste YAML emitters
 # (build_oneway_adoption_report(), build_key_extraction_report(), build_device_yaml_snippet()) must
-# emit keys that exist in their real ESPHome schemas -- see scripts/check-yaml-emitters.py.
+# emit keys that exist in their real ESPHome schemas -- see scripts/check-yaml-emitters.py. Also checks that the
+# files generated from the table of optional keys (the header the suggested YAML reads, the record of what each kind
+# is offered) are what the table says -- see scripts/generate-optional-keys.py.
 yaml-emitter-sync:
 	@python3 scripts/check-yaml-emitters.py
+	@python3 scripts/generate-optional-keys.py --check
+
+# Rewrite the files generated from the table of optional keys (components/home_io_control/optional_keys.py).
+optional-keys-gen:
+	@python3 scripts/generate-optional-keys.py
 
 # Host-stub drift check: the ESPHome API the component uses, as declared by the stubs in
 # tests/include/esphome, must match the real headers of the pinned ESPHome image (ADR 0014) --
@@ -751,7 +758,7 @@ test-unit: unit-test
 # === Phony declarations ========================================================
 
 .PHONY: dashboard \
-		format format-check yamllint clang-tidy clang-tidy-default clang-tidy-switches tidy tuning-sync corpus-validate corpus-gen \
+		format format-check yamllint clang-tidy clang-tidy-default clang-tidy-switches tidy tuning-sync optional-keys-gen corpus-validate corpus-gen \
 		docs-link-check corpus-citation-check \
 		include-graph wire-symbol-check stub-sync \
 		docs-prose-check \

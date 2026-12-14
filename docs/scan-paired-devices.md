@@ -36,8 +36,10 @@ home_io_control:
 action: esphome.hioc_heltec_v2_scan_paired_devices
 ```
 
-2. Read the report in the log. It is also the `message` of the
-   `esphome.home_io_control_action_result` event and reaches `on_action_result:`.
+2. Read the report in the log. Below the block of each unknown device it lists the options of that kind as
+   comment lines ([how to use them](pairing.md)). The `message` of the
+   `esphome.home_io_control_action_result` event, which also reaches `on_action_result:`, is the same
+   report without these comments.
 3. Paste the block of each unknown device into your YAML, give it a name, and reflash.
 
 In the device's own automations the action is

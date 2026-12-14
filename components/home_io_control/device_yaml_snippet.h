@@ -8,9 +8,12 @@
 /// device kind and which keys its entry carries. The protocol layer knows nothing of it; this file reads
 /// the node-type table through device_types.h.
 
+#include "device_features.h"
+#include "device_optional_keys.h"
 #include "proto_device_kinds.h"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 
 namespace esphome {
@@ -19,8 +22,8 @@ namespace home_io_control {
 /// @brief Name of the ESPHome platform that drives this (type, subtype).
 /// @param type Node type.
 /// @param subtype Subtype.
-/// @return "cover", "light", "switch", "lock", "climate", "fan" or "water_heater", or nullptr when no platform
-///         drives it yet.
+/// @return "cover", "light", "switch", "lock", "climate", "fan", "water_heater" or "sensor" (a kind that only has
+///         readings), or nullptr when no platform drives it yet.
 const char *device_platform_name(DeviceType type, uint8_t subtype);
 
 /// @brief Build the YAML value for a device's `io_device_type` key.
@@ -33,42 +36,84 @@ const char *device_platform_name(DeviceType type, uint8_t subtype);
 ///         raw hex form (e.g. `0x1A`, `0x3FF`) for a type with no YAML alias.
 std::string format_device_type_for_yaml(DeviceType type);
 
-/// @brief Build the ready-to-paste YAML block describing a device, for both a fully-decoded
-/// device and one whose type/subtype wasn't reported.
+/// @brief May a kind with `features` use the key of `row`? The condition validation reads (optional_keys.py).
+/// @param row A row of OPTIONAL_KEY_ROWS.
+/// @param features The capabilities of the kind (device_features()).
+/// @return true when the kind has one of the capabilities the key needs (or the key needs none) and none it forbids.
+bool optional_key_allowed(const OptionalKeyRow &row, DeviceFeatures features);
+
+/// @brief Does a suggested YAML show the key of `row` for a kind with `features`?
+/// @details Never wider than optional_key_allowed(): a row only narrows where its key is shown.
+/// @param row A row of OPTIONAL_KEY_ROWS.
+/// @param features The capabilities of the kind (device_features()).
+/// @param low_power Whether the device reports low power.
+/// @return true when the key is allowed and the row's own narrowing holds.
+bool optional_key_offered(const OptionalKeyRow &row, DeviceFeatures features, bool low_power);
+
+/// @brief Receives the lines of a YAML block one at a time, without the line break.
 ///
-/// With `metadata_complete == false`, the type/subtype are unknown, so the returned snippet
-/// uses a `<cover|light|switch|lock>` platform placeholder and a commented-out
-/// `io_device_type` explanation; `type` and `subtype` are ignored in this case.
+/// A block is handed out line by line so that no caller holds the whole text: the log writes each line as its own
+/// call (ESPHome cuts a log call at 512 bytes) and a report that holds many blocks never builds one long string.
+using LineSink = std::function<void(const std::string &line)>;
+
+/// @brief How much of a device's block is written.
+enum class YamlDetail : uint8_t {
+  SHORT,  ///< The lines that state what the hub knows about the device, as active lines: what a Home Assistant event
+          ///< carries.
+  FULL,   ///< The short block and, as comment lines, every option the kind offers (optional_keys.py): what the log
+          ///< carries.
+};
+
+/// @brief What the block of a device is built from.
+struct DeviceYamlSource {
+  DeviceType type{DeviceType::UNKNOWN};  ///< Decoded device type; ignored when `metadata_complete` is false.
+  uint8_t subtype{0};                    ///< Decoded device subtype; ignored when `metadata_complete` is false.
+  std::string device_id;                 ///< Hex device ID string (e.g. "38B4A1").
+  bool metadata_complete{false};         ///< Whether the discovery response included type and subtype.
+  bool low_power{false};  ///< Whether the device self-reported a low-power / duty-cycled class: `low_power: true` is
+                          ///< written in both shapes, and `battery: true` for a cover.
+  std::string system_key_hex;  ///< The device's own system key as 32 hex characters, or empty when it uses the hub's.
+                               ///< Key material: a caller that passes one prints the block only inside a DO-NOT-SHARE
+                               ///< block, never in an event.
+};
+
+/// @brief Write the ready-to-paste YAML block describing a device, line by line.
 ///
-/// With `metadata_complete == true`, the snippet names the concrete ESPHome platform for
-/// `type` and fills in `io_subtype`, `invert_position: true` for a kind inverted by default and
-/// `dimmable: true` for a light subtype with intermediate levels (device_feature::INVERTED and
-/// device_feature::LEVELS of the kind). If the (type, subtype) has no ESPHome
-/// platform yet (device_has_platform() in device_types.h), an empty string is returned
-/// instead — the caller decides what to say when there's no snippet to show.
+/// With `metadata_complete == false` the type and subtype are unknown, so the block uses a `<cover|light|switch|lock>`
+/// platform placeholder and a commented-out `io_device_type` explanation, at either detail. Otherwise it names the
+/// concrete ESPHome platform of the kind (device_platform_name()) and carries `io_device_type` and `io_subtype`, then
+/// the active lines: `invert_position: true` for a kind inverted by default, `dimmable: true` for a light subtype with
+/// intermediate levels, `low_power: true`, `battery: true` for a low-power cover and `system_key:`. Which options
+/// the kind has, and which of them are active lines, is the table of optional keys (device_optional_keys.h).
 ///
-/// `low_power: true` is emitted in **both** shapes when `low_power` is set (the device
-/// self-reported POWER_SAVE_LOW_POWER in its discovery Multi Information Byte); it is omitted
-/// entirely otherwise, since its absence is a valid, correct config. A low-power device whose platform
-/// is `cover` also gets `battery: true` in the complete shape: such a device runs on a battery or a solar
-/// panel, and the key shows the battery level its status replies carry without sending anything extra.
-/// The placeholder shape leaves it out, since `battery` is a cover-only key.
+/// At `YamlDetail::FULL` the block continues with the options of the kind as comment lines, each valid YAML once its
+/// `# ` is removed (a heading or a note is a sentence that starts with a capital). Each option is written once. A kind
+/// with models lists them as `# io_model: ...` lines (the wire carries no model), then the options every variant has,
+/// then a group for each set of variants that share options the others lack, under a heading that names the set; "no
+/// `io_model`" is a variant too. A kind no capture has confirmed gets a line that says so.
 ///
-/// The emitted keys must track the device-bound platform schemas (`platform_schema_extension()`
-/// in platform_common.py, plus each of cover.py/light.py/switch.py/lock.py's own extra keys) by
-/// hand. `make yaml-emitter-sync` (scripts/check-yaml-emitters.py) catches drift between the two
-/// statically.
+/// The keys written must be keys of the platform schemas; the table behind them is checked against the schemas by the
+/// codegen tests, and `make yaml-emitter-sync` (scripts/check-yaml-emitters.py) checks the lines written here.
+/// @param source What the block is for.
+/// @param detail How much of it to write.
+/// @param sink Receives the lines in order.
+/// @return false when `metadata_complete` is true and no ESPHome platform drives the (type, subtype) (nothing is
+///         written); true otherwise.
+bool emit_device_yaml(const DeviceYamlSource &source, YamlDetail detail, const LineSink &sink);
+
+/// @brief The short block of a device as one string, every line ended by a newline.
+///
+/// The text of `emit_device_yaml()` at `YamlDetail::SHORT`: the block a Home Assistant event carries and the form the
+/// tests read.
 /// @param type Decoded device type.
 /// @param subtype Decoded device subtype; only used when `metadata_complete` is true.
 /// @param device_id Hex device ID string (e.g. "38B4A1").
 /// @param metadata_complete Whether the discovery response included type/subtype metadata.
-/// @param low_power Whether the device self-reported a low-power / duty-cycled class; emits
-///        `low_power: true` when set, in both snippet shapes, and `battery: true` for a cover.
-/// @param system_key_hex The device's own system key as 32 hex characters, or empty when it uses the
-///        hub's. Emits `system_key: "<hex>"` in both snippet shapes. Key material: a caller that
-///        passes one must print the snippet only inside a DO-NOT-SHARE block.
-/// @return Multi-line YAML snippet, or an empty string when `metadata_complete` is true but
-///         the (type, subtype) maps to no ESPHome platform.
+/// @param low_power Whether the device self-reported a low-power / duty-cycled class.
+/// @param system_key_hex The device's own system key as 32 hex characters, or empty when it uses the hub's. Key
+///        material: a caller that passes one must print the snippet only inside a DO-NOT-SHARE block.
+/// @return Multi-line YAML snippet, or an empty string when `metadata_complete` is true but the (type, subtype) maps
+///         to no ESPHome platform.
 std::string build_device_yaml_snippet(DeviceType type, uint8_t subtype, const std::string &device_id,
                                       bool metadata_complete, bool low_power,
                                       const std::string &system_key_hex = std::string());

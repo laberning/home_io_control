@@ -136,7 +136,8 @@ FEATURES = (
 # a "setting_read_only_options" lists: states the reading can show that the entity never writes). A setting entity needs
 # no "key": a reading that only the entity that writes it shows has "key": None. A reading has a key or a companion,
 # never both. An optional "offer" narrows where a suggested YAML offers the reading's YAML key: "never" for a key that no
-# kind has yet, "low_power" for a key that is for a device that reports low power; it never widens what is allowed. A
+# kind has yet, "low_power" for a key that is for a device that reports low power, or the name of a capability that
+# the kind must have (a rain poll is for a window with a rain sensor); it never widens what is allowed. A
 # cover's reading has an "opt_in_key" instead of a capability: the YAML key of the cover whose presence
 # (and, for `battery`, a true value) declares the reading and creates its companion; where the reading is read on a
 # schedule ("event" or "limitation"), the key's value is the interval. A reading with a key or a companion is offered by
@@ -218,7 +219,7 @@ DEVICE_READINGS = {
     "HOT_WATER_SHOWERS_HIGHEST": {"feature": "HOT_WATER_TARGET_SHOWER_STEPS", "source": "register", "platform": "water_heater", "registers": ("DHW_SHOWER_RANGE",), "key": None, "entity": None},
     "HOT_WATER_HEATING_POWER": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING_POWER",), "key": "heating_power", "entity": "sensor", "unit": "W", "accuracy": 0, "device_class": "power", "state_class": "measurement"},
     "HOT_WATER_ENERGY_GUELMA": {"reading": "HOT_WATER_ENERGY", "feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_ENERGY",), "key": "energy", "entity": "sensor", "unit": "kWh", "accuracy": 3, "device_class": "energy", "state_class": "total_increasing"},
-    "RAIN": {"feature": None, "source": "limitation", "platform": "cover", "registers": (), "key": None, "opt_in_key": "rain_sensor_poll_interval", "min_interval_ms": MIN_READING_POLL_INTERVAL_MS, "entity": "binary_sensor", "device_class": "moisture", "companion": "Rain sensor", "companion_id": "rain_sensor"},
+    "RAIN": {"feature": None, "source": "limitation", "platform": "cover", "registers": (), "key": None, "opt_in_key": "rain_sensor_poll_interval", "min_interval_ms": MIN_READING_POLL_INTERVAL_MS, "entity": "binary_sensor", "device_class": "moisture", "companion": "Rain sensor", "companion_id": "rain_sensor", "offer": "RAIN_OVERRIDE"},
     "SUN_LEVEL": {"feature": None, "source": "event", "platform": "cover", "registers": (), "key": None, "opt_in_key": "sun_level_poll_interval", "min_interval_ms": MIN_READING_POLL_INTERVAL_MS, "entity": "sensor", "unit": "lx", "accuracy": 0, "device_class": "illuminance", "state_class": "measurement", "icon": "mdi:white-balance-sunny", "companion": "Sun level", "companion_id": "sun_level_sensor", "offer": "never"},
     "BATTERY_LEVEL": {"feature": None, "source": "event", "platform": "cover", "registers": (), "key": None, "opt_in_key": "battery_level_poll_interval", "min_interval_ms": MIN_READING_POLL_INTERVAL_MS, "entity": "sensor", "unit": "%", "accuracy": 0, "device_class": "battery", "state_class": "measurement", "companion": "Battery level", "companion_id": "battery_level_sensor", "offer": "never"},
     "BATTERY_STATE": {"feature": None, "source": "status_battery", "platform": "cover", "registers": (), "key": None, "opt_in_key": "battery", "entity": "text_sensor", "entity_category": "diagnostic", "icon": "mdi:battery", "companion": "Battery", "companion_id": "battery_sensor", "disabled_by_default": True, "offer": "low_power"},

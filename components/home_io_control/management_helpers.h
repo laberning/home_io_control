@@ -10,6 +10,7 @@
 /// resolution preamble. Nothing here reaches the hub.
 
 #include "device_registry.h"
+#include "device_yaml_snippet.h"
 #include "proto_codecs.h"
 #include "proto_commands.h"
 #include "proto_constants.h"
@@ -21,6 +22,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <string>
 
 namespace esphome {
@@ -42,9 +44,9 @@ struct ManagementActionResult {
                                       ///< pull_key); set by parse_management_node_id().
   std::string message;                ///< Human-readable outcome summary. Published as the action-result event, which
                                       ///< Home Assistant records: it never carries key material.
-  std::string log_message;            ///< When non-empty, the device log shows this instead of `message`. For the
-                                      ///< one report that may print a device key (scan_paired_devices()); the key
-                                      ///< stays in the log and out of the event.
+  std::string log_message;            ///< When non-empty, the device log shows this instead of `message`. For a
+                                      ///< short report that may print a device key (pull_key()); the key stays in
+                                      ///< the log and out of the event.
   std::string requested_name;         ///< Requested normalized UTF-8 name for rename actions.
   std::string applied_name;           ///< Verified cached UTF-8 name after a readback, when available.
   std::string probe_name;             ///< Probe name for probe_device()/probe_sweep(), e.g. "private_fn".
@@ -68,6 +70,10 @@ struct ManagementActionResult {
                                       ///< whether to stop early. A structured flag rather than
                                       ///< probe_sweep() pattern-matching `message` text, which would
                                       ///< silently break if that text were ever reworded.
+  /// When set, the device log shows the lines this writes instead of `message` and `log_message`. For a report too long
+  /// to hold as a string (scan_paired_devices(): the full YAML block of up to SCAN_MAX_REPLIES devices); `message` then
+  /// holds the short form that the event carries.
+  std::function<void(const LineSink &)> log_report;
 };
 
 // === Shared helpers ===

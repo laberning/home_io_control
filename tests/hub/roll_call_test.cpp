@@ -77,7 +77,7 @@ TEST(PulledKeyReport, OneResponderIsCountedInTheSingular) {
 TEST(PulledKeyReport, AResponderWithoutAPlatformGetsTheNotSupportedLineAndTheKey) {
   ScanState state{};
   const uint8_t src[NODE_ID_SIZE] = {0xB6, 0xBD, 0xFC};
-  add_reply(state, src, 0x05, 0x81);  // 22/1: the Atlantic heat pump
+  add_reply(state, src, 0x05, 0xC0);  // 23/0: an intrusion alarm, which no platform drives
   DeviceRegistry registry;
 
   const std::string report = build_pulled_key_report(report_info(), state, registry);

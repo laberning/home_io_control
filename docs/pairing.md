@@ -75,7 +75,7 @@ home_io_control:
 2. Press **Discover & Pair** straight away ([where the buttons are](getting-started.md#where-the-buttons-are)).
    Some devices close their pairing window after a few seconds.
 3. Watch the ESPHome log. On success it prints a ready-to-paste block with `io_device_id`,
-   `io_device_type` and `io_subtype`.
+   `io_device_type` and `io_subtype`, followed by the options the device's kind offers as comment lines.
 4. Paste the block into your YAML and give the entity a name. Keep the type as printed, also a raw
    numeric type such as `0x11`.
 5. Reflash. The entity appears, and the hub starts reading the device's status.
@@ -85,6 +85,13 @@ home_io_control:
 - **Expect a few goes.** The hub sends discovery three times per press, and two or three presses
   are still common because the timing between PROG and the button matters. Press PROG again and
   repeat before you change any setting.
+- Below the lines the device needs, the block lists every option its kind offers as a comment, with
+  an example value. Remove the `# ` of a line to use it. A line that ends in
+  `needs time_id: on the hub` also needs a `time:` source on the hub.
+- Some kinds have several models, and the radio does not say which one you have. Their block lists
+  the [`io_model:`](configuration/index.md#options-every-entity-shares) values: uncomment yours, or
+  none when your product is not listed. A line such as `Only with io_model: towel_dryer` heads the
+  options that need that choice; the options above the first such line work for every model.
 - A device that reports itself as low-power gets `low_power: true` in its block, and a low-power
   cover also gets `battery: true`, so its battery level shows up without editing.
 - When the log says the type is unsupported or the discovery reply was incomplete, it prints no

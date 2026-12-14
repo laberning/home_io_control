@@ -25,6 +25,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace esphome {
 namespace home_io_control {
@@ -42,8 +43,9 @@ namespace device_type_flags {
 /// Type rows only: the type's identifier is accepted by the YAML `io_device_type` key
 /// (device_tables.py `DEVICE_TYPE_OPTIONS` lists exactly these).
 static constexpr uint8_t YAML_SELECTABLE = 1U << 0U;
-/// An ESPHome platform of the row's capability class can drive this (type, subtype). Rows without
-/// it are reported as "not supported yet" and get no ready-to-paste YAML.
+/// An ESPHome platform can drive this (type, subtype): the platform of the row's capability class, or the `sensor:`
+/// platform for a kind that only has readings (device_platform_name()). Rows without it are reported as "not
+/// supported yet" and get no ready-to-paste YAML.
 static constexpr uint8_t HAS_PLATFORM = 1U << 1U;
 /// Subtype rows only: `name` already is the complete description ("window lock") and is printed
 /// alone, instead of being appended to the type's name ("roller shutter, with projection").
@@ -100,6 +102,12 @@ const DeviceTypeInfo *find_device_model_info(DeviceType type, uint8_t subtype, D
 /// @param subtype Subtype.
 /// @return true when at least one model row names this (type, subtype).
 bool device_offers_models(DeviceType type, uint8_t subtype);
+
+/// @brief The models below an exact (type, subtype), in table order.
+/// @param type Node type.
+/// @param subtype Subtype.
+/// @return The DeviceModel of every model row of this (type, subtype); empty when it has none.
+std::vector<DeviceModel> device_models_of(DeviceType type, uint8_t subtype);
 
 /// @brief Can an ESPHome platform drive this (type, subtype) today?
 /// @param type Node type.

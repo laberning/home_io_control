@@ -116,8 +116,8 @@ TEST(KeyHolderSearch, AResponderOfATypeWithoutAPlatformIsCountedButNotRegistered
   MockRadio radio;
   KeyHoldersRig rig(radio);
   pairing::PairingContext context = context_of_atlantic_node();
-  // Type 22 subtype 1 (packed 05 81): the Atlantic heat pump, which no platform drives yet.
-  queue_roll_call_reply(radio, heater_roll_call_reply(rig.node_id, 0x05, 0x81));
+  // Type 23 subtype 0 (packed 05 C0): an intrusion alarm, which no platform drives.
+  queue_roll_call_reply(radio, heater_roll_call_reply(rig.node_id, 0x05, 0xC0));
 
   const KeyHolderSearch::Result found = rig.holders.search_and_register(context, OTHER_KEY, /*device_key=*/true, true);
 

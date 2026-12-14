@@ -70,12 +70,12 @@ KeyHolderSearch::Result KeyHolderSearch::search_and_register(pairing::PairingCon
                                  system_key_,       key_proven};
   if (device_key) {
     ESP_LOGW(TAG, "========================================");
-    detail::log_multiline_result(TAG, /*is_warning=*/true, /*prefix=*/"",
-                                 build_pulled_key_report(info, state, registry_));
+    emit_pulled_key_report(info, state, registry_, YamlDetail::FULL,
+                           detail::make_log_line_sink(TAG, /*is_warning=*/true));
     ESP_LOGW(TAG, "========================================");
   } else if (state.count != 0) {
-    detail::log_multiline_result(TAG, /*is_warning=*/false, /*prefix=*/"",
-                                 build_hub_key_pull_report(info, state, registry_));
+    emit_hub_key_pull_report(info, state, registry_, YamlDetail::FULL,
+                             detail::make_log_line_sink(TAG, /*is_warning=*/false));
   }
 
   // Register each device the report offers a block for, so it can be controlled until the YAML is

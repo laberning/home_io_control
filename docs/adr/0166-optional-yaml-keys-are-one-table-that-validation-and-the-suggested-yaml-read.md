@@ -39,7 +39,9 @@ Python, with a sync test. A hand-written copy of every optional key would be one
    gets them through `hub_validators.py`, as before.
 5. **The C++ side is a generated header that is committed.** A script writes it, `make lint` writes it again and
    compares, and nobody edits it. The header names capabilities by their C++ enumerators, so a wrong name fails the host
-   build. It is added together with the part of the suggested YAML that reads it.
+   build. The same script writes a record of what every kind and model is offered, which the tests compare with the C++
+   side, so a change of the offer shows in review. A row may be offered more narrowly than it is allowed: never, or only
+   to a kind with a named capability.
 6. **Messages are derived.** Which kinds have a capability is worked out from the capability table, not written as a
    sentence.
 7. **What stays outside:** keys that exclude each other, checks of a value's range, and checks that need the whole

@@ -455,12 +455,19 @@ runs, and the error for a kind that cannot use the key names the kinds that have
 
 1. **A reading's key needs no row.** Its rows come from `DEVICE_READINGS`: the key, the key of the entity that
    writes it and an `opt_in_key`. A reading can narrow where a suggested YAML offers its key with `offer`
-   (`"never"` or `"low_power"`); it never widens what validation allows.
+   (`"never"`, `"low_power"` or a capability name such as `"RAIN_OVERRIDE"`); it never widens what validation allows.
 2. **Any other key is a row in `_HAND_ROWS`.** Give it a `remove_hint` when the message should tell the user to drop
    the key instead of listing kinds (a restriction, or a capability that most kinds have).
-3. **Keep what the table cannot say where it is.** Keys that exclude each other, the range of a value and checks that
+3. **Settle the line the block prints.** `hub_note` adds a short remark at the end of the line (`needs time_id: on the
+   hub`). A row is an active line (`SHOWN_ACTIVE`) only when it states what the hub knows about the device. Everything
+   else is a comment; each line must be valid YAML once its `# ` is removed.
+4. **Regenerate the C++ side.** Run `make optional-keys-gen` (`scripts/generate-optional-keys.py`): it writes
+   `components/home_io_control/device_optional_keys.h`, which the builder of the printed block reads, and
+   `tests/device/offered_keys.txt`, the record the C++ tests compare with. `make lint` runs the script with `--check`
+   and fails when either file is out of date.
+5. **Keep what the table cannot say where it is.** Keys that exclude each other, the range of a value and checks that
    need the whole configuration stay in the platform or in `final_validation.py`.
-4. **Record what the key accepts.** `tests/python/optional_key_acceptance.txt` lists, for every key, the kinds it
+6. **Record what the key accepts.** `tests/python/optional_key_acceptance.txt` lists, for every key, the kinds it
    passes on. `make py-test` prints the lines that differ from it. Check them against what the key is meant to
    accept, copy them in, and say so in the change. A key whose value is not an entity block also gets its test values
    in `ACCEPTANCE_VALUES` (`tests/python/run_tests.py`).

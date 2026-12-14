@@ -7,6 +7,7 @@
 /// Carries no dependency on the hub itself, so a collaborator that only needs to log can include
 /// this header instead of the hub's private helpers (make include-graph enforces that split).
 
+#include "device_yaml_snippet.h"
 #include "log_frame.h"
 #include "proto_crypto.h"
 #include "proto_frame.h"
@@ -14,6 +15,8 @@
 #include "proto_sizes.h"
 #include "radio_interface.h"
 
+#include "esphome/core/application.h"
+#include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
 #include <array>
@@ -21,6 +24,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <utility>
 
 namespace esphome {
 namespace home_io_control {
@@ -129,6 +133,53 @@ inline void log_component_capture(const RadioDriver *radio, const char *stage, c
            radio->chip_name(), stage, radio->band().air_hz_of(capture.freq_hz), capture.timestamp_ms, len, payload_hex);
 }
 
+/// Pause after each line of a long report. A log line for a connected API client goes into the connection's send
+/// buffer, a few kilobytes, and ESPHome drops the line without a trace when the buffer is full. A report written at
+/// full speed fills it within some fifty lines; the pause lets the network empty it, so that no line of a block is
+/// missing.
+static constexpr uint32_t LOG_LINE_PAUSE_MS = 5;
+
+/// @brief A LineSink that writes each line as its own log call, then pauses (LOG_LINE_PAUSE_MS) and feeds the watchdog.
+///
+/// For a report that can run to hundreds of lines (a scan of 24 devices with the full YAML block of each): the report
+/// is written as it is built, so no string holds it, and no single log call comes near the 512 bytes ESPHome cuts at.
+/// @param tag Log tag.
+/// @param is_warning True to log at WARN, false for INFO.
+/// @param prefix Prepended to the first line only (e.g. "Management action X: ").
+/// @return The sink; it holds its own copy of `prefix` and knows whether it has written a line.
+inline LineSink make_log_line_sink(const char *tag, bool is_warning, std::string prefix = std::string()) {
+  return [tag, is_warning, prefix = std::move(prefix), first = true](const std::string &line) mutable {
+    const std::string out = first ? prefix + line : line;
+    first = false;
+    if (is_warning) {
+      ESP_LOGW(tag, "%s", out.c_str());
+    } else {
+      ESP_LOGI(tag, "%s", out.c_str());
+    }
+    delay(LOG_LINE_PAUSE_MS);
+    App.feed_wdt();
+  };
+}
+
+/// @brief Hand the lines of `text` to `sink`. A line break at the end opens no further line; an empty text is one
+/// empty line.
+/// @param sink Receives the lines.
+/// @param text Text that may contain `\n` line breaks.
+inline void emit_lines(const LineSink &sink, const std::string &text) {
+  size_t start = 0;
+  while (true) {
+    const size_t end = text.find('\n', start);
+    if (end == std::string::npos) {
+      sink(text.substr(start));
+      return;
+    }
+    sink(text.substr(start, end - start));
+    if (end + 1 == text.size())
+      return;
+    start = end + 1;
+  }
+}
+
 /// @brief Log `prefix` followed by `message`, one line per log call rather than one call for the
 /// whole (possibly multi-line) string.
 ///
@@ -147,22 +198,7 @@ inline void log_component_capture(const RadioDriver *radio, const char *stage, c
 /// @param message    Message to log; may contain embedded `\n` line breaks.
 inline void log_multiline_result(const char *tag, bool is_warning, const std::string &prefix,
                                  const std::string &message) {
-  size_t start = 0;
-  bool first = true;
-  while (true) {
-    const size_t end = message.find('\n', start);
-    const std::string line = (end == std::string::npos) ? message.substr(start) : message.substr(start, end - start);
-    const std::string out = first ? prefix + line : line;
-    if (is_warning) {
-      ESP_LOGW(tag, "%s", out.c_str());
-    } else {
-      ESP_LOGI(tag, "%s", out.c_str());
-    }
-    first = false;
-    if (end == std::string::npos || end + 1 >= message.size())
-      break;
-    start = end + 1;
-  }
+  emit_lines(make_log_line_sink(tag, is_warning, prefix), message);
 }
 
 }  // namespace detail

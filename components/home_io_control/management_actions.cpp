@@ -367,8 +367,12 @@ bool ManagementActions::send_authenticated_request_(const IoFrame &request, IoFr
 }
 
 void ManagementActions::publish_result_(const ManagementActionResult &result) {
-  detail::log_multiline_result(detail::TAG, !result.success, management_result_log_prefix(result),
-                               result.log_message.empty() ? result.message : result.log_message);
+  if (result.log_report) {
+    result.log_report(detail::make_log_line_sink(detail::TAG, !result.success, management_result_log_prefix(result)));
+  } else {
+    detail::log_multiline_result(detail::TAG, !result.success, management_result_log_prefix(result),
+                                 result.log_message.empty() ? result.message : result.log_message);
+  }
 
   if (this->events_.wanted(HubEventKind::ACTION_RESULT))
     this->events_.emit(HubEventKind::ACTION_RESULT, detail::build_action_result_data(result));
@@ -1088,11 +1092,16 @@ ManagementActionResult ManagementActions::scan_paired_devices() {
   }
 
   result.success = true;
-  // Two renderings of one report. The event message goes to Home Assistant, whose recorder stores it, so
-  // it must not carry a device key; the device log gets the version with the key, bannered.
+  // Two renderings of one report. The event message goes to Home Assistant, whose recorder stores it, so it holds the
+  // short block of each device and must not carry a device key. The device log gets the full block of each device,
+  // with the key bannered, written line by line when the result is published: no string holds a report of up to
+  // SCAN_MAX_REPLIES blocks.
   result.message = build_scan_report(state, registry_, selection, keys, /*reveal_keys=*/false);
-  if (keys.size() > 1)  // with the hub key alone there is no key to reveal, so one report serves both
-    result.log_message = build_scan_report(state, registry_, selection, keys, /*reveal_keys=*/true);
+  // With the hub key alone there is no key to reveal.
+  const bool reveal_keys = keys.size() > 1;
+  result.log_report = [state, keys, selection, reveal_keys, registry = &registry_](const LineSink &sink) {
+    emit_scan_report(state, *registry, selection, keys, reveal_keys, YamlDetail::FULL, sink);
+  };
   return result;
 }
 

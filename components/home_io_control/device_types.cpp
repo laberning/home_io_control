@@ -200,12 +200,13 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
     {DeviceType::HEAT_PUMP, 0, NO_MODEL, "heat_pump", CAP_CLIMATE, SELECTABLE_PLATFORM, NO_FEATURES},
     // The two Atlantic profiles use a different private register family from the electrical
     // heater's, so the heating payloads must not be sent to them: no climate class. Both keep their
-    // values in a data object and are never sent a status read (issue #244, issue #281).
-    {DeviceType::HEAT_PUMP, 1, NO_MODEL, "heat pump (Atlantic)", CAP_NONE, STANDALONE_NAME,
+    // values in a data object and are never sent a status read (issue #244, issue #281). The `sensor:` platform
+    // drives them.
+    {DeviceType::HEAT_PUMP, 1, NO_MODEL, "heat pump (Atlantic)", CAP_NONE, STANDALONE_NAME | HAS_PLATFORM,
      device_feature::HEAT_PUMP_ENERGY | device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE |
          device_feature::ATLANTIC_TEMPERATURES | device_feature::HEAT_PUMP_SECOND_ZONE |
          device_feature::NO_STATUS_READ},
-    {DeviceType::HEAT_PUMP, 2, NO_MODEL, "boiler (Atlantic)", CAP_NONE, STANDALONE_NAME,
+    {DeviceType::HEAT_PUMP, 2, NO_MODEL, "boiler (Atlantic)", CAP_NONE, STANDALONE_NAME | HAS_PLATFORM,
      device_feature::ATLANTIC_TEMPERATURES | device_feature::BOILER_TEMPERATURES | device_feature::BOILER_ENERGY |
          device_feature::NO_STATUS_READ},
 
@@ -346,6 +347,15 @@ bool device_offers_models(DeviceType type, uint8_t subtype) {
                      [type, subtype](const DeviceTypeInfo &row) {
                        return row.type == type && row.subtype == subtype && row.model != DeviceModel::NONE;
                      });
+}
+
+std::vector<DeviceModel> device_models_of(DeviceType type, uint8_t subtype) {
+  std::vector<DeviceModel> models;
+  for (const DeviceTypeInfo &row : DEVICE_TYPE_TABLE) {
+    if (row.type == type && row.subtype == subtype && row.model != DeviceModel::NONE)
+      models.push_back(row.model);
+  }
+  return models;
 }
 
 const DeviceTypeInfo *find_device_type_info(DeviceType type, uint8_t subtype, DeviceModel model) {

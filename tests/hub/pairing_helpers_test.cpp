@@ -505,8 +505,8 @@ TEST(PairingHelpers, BuildDeviceYamlSnippet_CompleteMetadataNonInvertedLight) {
 }
 
 TEST(PairingHelpers, BuildDeviceYamlSnippet_CompleteMetadataNoPlatformReturnsEmpty) {
-  // The Atlantic heat pump (22/1) is a named row the table marks as not driven by any platform.
-  const std::string snippet = build_device_yaml_snippet(DeviceType::HEAT_PUMP, 1, "AABBCC",
+  // The intrusion alarm (23/0) is a named row the table marks as not driven by any platform.
+  const std::string snippet = build_device_yaml_snippet(DeviceType::INTRUSION_ALARM, 0, "AABBCC",
                                                         /*metadata_complete=*/true, /*low_power=*/false);
 
   EXPECT_TRUE(snippet.empty()) << "a type with no known ESPHome platform must yield an empty snippet";

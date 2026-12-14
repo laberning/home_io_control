@@ -13,7 +13,15 @@
 
 from dataclasses import dataclass
 
-from .device_tables import DEVICE_FEATURES, DEVICE_READINGS
+from .device_tables import (
+    DEVICE_FEATURES,
+    DEVICE_MODEL_OPTIONS,
+    DEVICE_READINGS,
+    DEVICE_TYPE_OPTIONS,
+    FEATURES,
+    device_features,
+    device_models,
+)
 
 # === The condition ===
 
@@ -90,6 +98,8 @@ class OptionalKey:
     remove_hint: str = ""
     ## A reason added to the message that names the kinds to declare.
     note: str = ""
+    ## What the key needs besides its kind, said at the end of its suggested line (a time source on the hub).
+    hub_note: str = ""
 
 
 def offered(row, features, declared, low_power=False):
@@ -101,7 +111,13 @@ def offered(row, features, declared, low_power=False):
 
 
 # The keys that need a capability and are not readings. A key with no condition is allowed on every device of its
-# platform. Keys that are shown only as a comment cost the owner a decision: an entity, a radio read or a time source.
+# platform. A suggested YAML shows the keys of this table as comments, except the three that restate what the hub
+# knows about the device (invert_position, dimmable, and battery of the readings): those are active lines, each offered
+# only where the device has the capability that makes the line true. A key that is useful on a device of the platform
+# but says nothing about the device (status_refresh_interval, automation_lock, optimistic_state, boost) is offered on
+# every device that accepts it.
+_TIME_SOURCE_NOTE = "needs time_id: on the hub"
+
 _HAND_ROWS = (
     OptionalKey("climate", "min_temperature", -40.0, SHOWN_COMMENT,
                 Condition(requires=("TEMPERATURE_RANGE",), declared_type=True),
@@ -110,38 +126,46 @@ _HAND_ROWS = (
                 Condition(requires=("TEMPERATURE_RANGE",), declared_type=True),
                 note="a heat pump uses a fixed range"),
     OptionalKey("climate", "sync_clock", True, SHOWN_COMMENT,
-                Condition(requires=("HEATER_CLOCK",), declared_type=True, active_values=(True,))),
-    OptionalKey("climate", "night_light", {"name": "Night Light"}, SHOWN_COMMENT,
+                Condition(requires=("HEATER_CLOCK",), declared_type=True, active_values=(True,)),
+                hub_note=_TIME_SOURCE_NOTE),
+    OptionalKey("climate", "night_light", {"name": "Night light"}, SHOWN_COMMENT,
                 Condition(requires=("NIGHT_LIGHT",), declared_type=True)),
-    OptionalKey("water_heater", "heating_source", {"name": "Heating Source"}, SHOWN_COMMENT,
+    OptionalKey("water_heater", "heating_source", {"name": "Heating source"}, SHOWN_COMMENT,
                 Condition(requires=("HOT_WATER_REPORTS_HEAT_PUMP",), declared_type=True)),
     OptionalKey("water_heater", "current_temperature_probe", "top", SHOWN_COMMENT,
                 Condition(requires=("HOT_WATER_TOP_PROBE",), declared_type=True, active_values=("top",)),
                 note="every other water heater has the main probe only"),
     OptionalKey("water_heater", "sync_clock", True, SHOWN_COMMENT,
                 Condition(requires=("HOT_WATER_READABLE_CLOCK", "HOT_WATER_CLOCK"), declared_type=True,
-                          active_values=(True,))),
-    OptionalKey("water_heater", "clock_difference", {"name": "Clock Difference"}, SHOWN_COMMENT,
-                Condition(requires=("HOT_WATER_READABLE_CLOCK",), declared_type=True)),
-    OptionalKey("water_heater", "heating_slots", {"name": "Heating Slots"}, SHOWN_COMMENT,
+                          active_values=(True,)),
+                hub_note=_TIME_SOURCE_NOTE),
+    OptionalKey("water_heater", "clock_difference", {"name": "Clock difference"}, SHOWN_COMMENT,
+                Condition(requires=("HOT_WATER_READABLE_CLOCK",), declared_type=True),
+                hub_note=_TIME_SOURCE_NOTE),
+    OptionalKey("water_heater", "heating_slots", {"name": "Heating slots"}, SHOWN_COMMENT,
                 Condition(requires=("HOT_WATER_HEATING_PROGRAM",), declared_type=True)),
-    OptionalKey("water_heater", "absence_start", {"name": "Absence Start"}, SHOWN_COMMENT,
+    OptionalKey("water_heater", "absence_start", {"name": "Absence start"}, SHOWN_COMMENT,
                 Condition(requires=("HOT_WATER_AWAY_FLAG",), declared_type=True)),
-    OptionalKey("water_heater", "absence_end", {"name": "Absence End"}, SHOWN_COMMENT,
+    OptionalKey("water_heater", "absence_end", {"name": "Absence end"}, SHOWN_COMMENT,
                 Condition(requires=("HOT_WATER_AWAY_FLAG",), declared_type=True)),
     OptionalKey("water_heater", "boost", {"name": "Boost"}, SHOWN_COMMENT),
+    # silent: and travel_speed: set the same thing and exclude each other. Only the current one, travel_speed:, is
+    # offered; silent: is still accepted.
     OptionalKey("cover", "silent", True, SHOWN_COMMENT,
                 Condition(requires=("EXTENDED_POSITION_FRAME",)),
+                offer=Condition(never=True),
                 remove_hint="this device takes no travel-speed parameter; remove {key}:"),
-    OptionalKey("cover", "travel_speed", "fast", SHOWN_COMMENT,
+    OptionalKey("cover", "travel_speed", "silent", SHOWN_COMMENT,
                 Condition(requires=("EXTENDED_POSITION_FRAME",)),
                 remove_hint="this device takes no travel-speed parameter; remove {key}:"),
-    OptionalKey("cover", "invert_position", True, SHOWN_COMMENT),
+    OptionalKey("cover", "invert_position", True, SHOWN_ACTIVE,
+                offer=Condition(requires=("INVERTED",))),
     OptionalKey("cover", "status_refresh_interval", "1h", SHOWN_COMMENT),
     OptionalKey("cover", "automation_lock", True, SHOWN_COMMENT),
-    OptionalKey("cover", "optimistic_state", True, SHOWN_COMMENT),
-    OptionalKey("light", "dimmable", True, SHOWN_COMMENT,
+    OptionalKey("cover", "optimistic_state", False, SHOWN_COMMENT),
+    OptionalKey("light", "dimmable", True, SHOWN_ACTIVE,
                 Condition(forbids="MAIN_PARAMETER_ONLY", active_values=(True,)),
+                offer=Condition(requires=("LEVELS",)),
                 remove_hint="this light is on/off only (KLF 200 Appendix 2); remove {key}:"),
     OptionalKey("sensor", "update_interval", "1h", SHOWN_COMMENT),
 )
@@ -168,18 +192,29 @@ GENERAL_KEYS = {
 READING_INTERVAL_EXAMPLE = "1h"
 
 
-def _title(key):
-    """A display name for the example block of a reading's entity: ``room_temperature`` -> ``Room Temperature``."""
-    return key.replace("_", " ").title()
+# The reading keys a suggested YAML shows as active lines: the cover's `battery`, which the hub shows from the battery
+# byte of every status reply of a device that reports low power.
+ACTIVE_READING_KEYS = frozenset({("cover", "battery")})
+
+
+def _display_name(key):
+    """The name in the example block of a reading's entity: ``room_temperature`` -> ``Room temperature``."""
+    return key.replace("_", " ").capitalize()
 
 
 def _offer_of(entry):
-    """The offer condition a reading's row asks for (``offer`` of DEVICE_READINGS): "never" or "low_power"; None for
-    none."""
+    """The offer condition a reading's row asks for (``offer`` of DEVICE_READINGS): "never", "low_power" or the name
+    of a capability the kind must have; None for none."""
     kind = entry.get("offer")
     if kind is None:
         return None
-    return {"never": Condition(never=True), "low_power": Condition(low_power=True)}[kind]
+    if kind == "never":
+        return Condition(never=True)
+    if kind == "low_power":
+        return Condition(low_power=True)
+    if kind not in FEATURES:
+        raise ValueError(f"offer {kind!r} of a reading is neither never, low_power nor a capability")
+    return Condition(requires=(kind,))
 
 
 def _reading_rows():
@@ -203,9 +238,9 @@ def _reading_rows():
         if slot["field"] == "opt_in_key":
             example = READING_INTERVAL_EXAMPLE if "min_interval_ms" in entry else True
         else:
-            example = {"name": _title(key)}
+            example = {"name": _display_name(key)}
         rows[(platform, key)] = OptionalKey(
-            platform, key, example, SHOWN_COMMENT,
+            platform, key, example, SHOWN_ACTIVE if (platform, key) in ACTIVE_READING_KEYS else SHOWN_COMMENT,
             Condition(requires=tuple(slot["requires"]), declared_type=bool(slot["requires"])),
             _offer_of(entry),
         )
@@ -300,3 +335,85 @@ def needs_sentence(row, value=None):
     subject = row.key if row.allow.active_values is None or isinstance(value, bool) else f"{row.key}: {value}"
     text = f"{subject} needs {describe_kinds(kinds)}"
     return f"{text}; {row.note}" if row.note else text
+
+
+# === The suggested line of a row ===
+
+# A scalar the renderer writes without quotes: what YAML reads back as the same string.
+_PLAIN_SCALAR_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
+
+
+def render_value(value):
+    """A row's example as YAML text: ``true``, ``-40.0``, ``1h``, or a block entity as ``{name: "Top temperature"}``.
+
+    A name is quoted, so a space or a colon in it stays part of the name; a word of letters and digits (a time period,
+    a choice such as ``silent``) is not.
+    """
+    if isinstance(value, dict):
+        return "{" + ", ".join(f'{key}: "{text}"' for key, text in value.items()) + "}"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str) and not set(value) <= _PLAIN_SCALAR_CHARACTERS:
+        return f'"{value}"'
+    return str(value)
+
+
+def render_line(row):
+    """The text of a row's line, without indentation and comment sign: ``key: value``, then ``  # note`` when the key
+    needs something on the hub. Removing only the comment sign from the line a suggested YAML prints leaves valid YAML,
+    and the trailing note is a YAML comment."""
+    line = f"{row.key}: {render_value(row.example)}"
+    return f"{line}  # {row.hub_note}" if row.hub_note else line
+
+
+# === What a kind is offered ===
+
+
+def is_conditional(row):
+    """True when the row's offer depends on the capabilities of the kind: the rows that do not offer the same on every
+    device of the platform. (Low power is a fact the device reports, not a capability of the kind.)"""
+    conditions = [row.allow] + ([row.offer] if row.offer is not None else [])
+    return any(c.requires or c.forbids for c in conditions)
+
+
+def offered_rows(platform, features, low_power=False):
+    """The rows of ``platform`` a suggested YAML offers a declared kind with capability names ``features``, in table
+    order."""
+    return [row for row in keys_of(platform) if offered(row, features, True, low_power)]
+
+
+# The subtypes that name a kind of their own: the type's own row, the two subtype rows of the lights and shutters and
+# the main-parameter-only variant of every type.
+RECORD_SUBTYPES = (0, 1, 2, 58)
+
+
+def record_kinds():
+    """[(label, io_device_type value, io_subtype, model value)] of every kind the record covers: each named type, each
+    of RECORD_SUBTYPES and each model the (type, subtype) offers, as ``name``, ``name/subtype`` or
+    ``name/subtype/model``, the way DEVICE_FEATURES keys it."""
+    kinds = []
+    for name, value in DEVICE_TYPE_OPTIONS.items():
+        if value == 0:
+            continue
+        for subtype in RECORD_SUBTYPES:
+            label = name if subtype == 0 else f"{name}/{subtype}"
+            kinds.append((label, value, subtype, 0))
+            for model_name in device_models(value, subtype):
+                kinds.append((f"{label}/{model_name}", value, subtype, DEVICE_MODEL_OPTIONS[model_name]))
+    return kinds
+
+
+def offered_record():
+    """The lines of the record of what each kind is offered: ``<kind>: <platform>/<key> ...`` for the rows that depend
+    on the capabilities of the kind (see ``is_conditional()``), a kind with none has no line. The kinds are not tied to
+    a platform here (the type table says which platform drives one), so a line also names the rows of a platform the
+    kind is not bound to. The generator writes the record next to the C++ tests, which compare what the firmware offers
+    with it, so a change to the offer of a kind shows in a diff."""
+    conditional = [row for row in optional_keys().values() if is_conditional(row)]
+    lines = []
+    for label, value, subtype, model in record_kinds():
+        features = device_features(value, subtype, model)
+        keys = [f"{row.platform}/{row.key}" for row in conditional if offered(row, features, True)]
+        if keys:
+            lines.append(f"{label}: {' '.join(keys)}")
+    return lines
