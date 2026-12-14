@@ -81,9 +81,11 @@ home_io_control:
   [Discover & Pair](../pairing.md#discover--pair).
 - `time_id` (Optional): The `time:` entry (`homeassistant`, `sntp`, ...) that gives the hub the local time of day. A
   climate entry with `sync_clock: true` uses it, to set its heater's clock (confirmed on a Thermor Allure 3 G, experimental on other heaters), a
-  water heater entry with `sync_clock: true` writes it to an electric storage water heater's clock each hour, and the
+  water heater entry with `sync_clock: true` sets its clock (written each hour on an electric storage water heater, read
+  first and set when off on a heat-pump water heater, experimental) and one with a `clock_difference:` sensor shows how far that clock is off
+  ([The clock of a water heater](water-heater.md#the-clock-of-a-water-heater)), and the
   [`set_away_from_until`](actions.md#set_away_from_until) action takes an absence's start from it when none is given;
-  without `time_id:` the hub has no time source, `sync_clock: true` is refused and `set_away_from_until` needs a start. Set `timezone:` on the `time:` entry: the heater is given that
+  without `time_id:` the hub has no time source, `sync_clock: true` and `clock_difference:` are refused and `set_away_from_until` needs a start. Set `timezone:` on the `time:` entry: the heater is given that
   local time. See [Setting the clock of a heater](climate.md#setting-the-clock-of-a-heater).
 - `diagnostic_probes` (Optional, default: `false`): Enables the `probe_device`/`probe_sweep` actions for sending opcodes this project hasn't fully decoded yet. See
   [Diagnostic probes](../diagnostic-probes.md#calling-the-actions).

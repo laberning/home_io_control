@@ -210,7 +210,8 @@ class HubDevicePort {
 /// and cannot open an exchange of its own. A climate entity queues what the user asked for and the hub's heater
 /// controller reads what the heater runs, plans and writes. The water heater's card facts (water_heater_target_range(),
 /// water_heater_target_step(), water_heater_mode_name()), set_device_temperature_range(),
-/// set_run_length(), enable_device_reading() and enable_clock_sync() only read or record a setting and send nothing.
+/// set_run_length(), enable_device_reading(), enable_clock_sync() and enable_clock_difference() only read or record a
+/// setting and send nothing.
 class HubHeatingPort {
  public:
   // === Queued writes ===
@@ -258,6 +259,15 @@ class HubHeatingPort {
   ///          clock at its polls and sets it when it is off (ADR 0144). Sends nothing itself.
   /// @param device_id Hexadecimal node ID string.
   virtual void enable_clock_sync(const std::string &device_id) = 0;
+
+  /// @brief Ask the hub to show how far a heater's clock is from its time source (a water heater's
+  /// `clock_difference:`).
+  /// @details Takes effect on a device whose capabilities include a readable clock (device_feature::HEATER_CLOCK or
+  ///          device_feature::HOT_WATER_READABLE_CLOCK); the hub then reads the clock at its polls, once an hour, and
+  ///          keeps the difference on the device record (IoDevice::clock_difference_s, ADR 0164). Sends nothing itself,
+  ///          and never writes the clock.
+  /// @param device_id Hexadecimal node ID string.
+  virtual void enable_clock_difference(const std::string &device_id) = 0;
 
   // === A water heater's card ===
 

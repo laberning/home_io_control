@@ -1,0 +1,38 @@
+# expect: valid
+# A Calypso Split V2 shows how far its clock is from the hub's time source and has it set from there; an electric
+# storage water heater has its clock written; `sync_clock: false` is accepted on any entry.
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+time:
+  - platform: sntp
+    id: house_time
+    timezone: Europe/Berlin
+
+home_io_control:
+  time_id: house_time
+
+water_heater:
+  - platform: home_io_control
+    name: "Calypso Split"
+    io_device_id: "ECFD44"
+    io_device_type: domestic_hot_water
+    io_subtype: 0
+    io_model: calypso_split
+    sync_clock: true
+    clock_difference:
+      name: "Calypso Split Clock Difference"
+  - platform: home_io_control
+    name: "Electric Water Heater"
+    io_device_id: "ECFD45"
+    io_device_type: domestic_hot_water
+    io_subtype: 0
+    io_model: electric_water_heater
+    sync_clock: true
+  - platform: home_io_control
+    name: "Calypso"
+    io_device_id: "ECFD46"
+    io_device_type: domestic_hot_water
+    io_subtype: 0
+    sync_clock: false

@@ -768,6 +768,11 @@ class IOHomeControlComponent : public Component,
   void enable_clock_sync(const std::string &device_id) override {
     this->heater_controller_.enable_clock_sync(device_id);
   }
+  /// @brief Mark a heater as one whose clock difference is shown (YAML `clock_difference:`).
+  /// @see HeaterController::enable_clock_difference()
+  void enable_clock_difference(const std::string &device_id) override {
+    this->heater_controller_.enable_clock_difference(device_id);
+  }
   /// @brief Queue an async position update; returns immediately, executed in loop().
   ///
   /// If a pending SET_TILT operation for the same device is already in the queue, the two are

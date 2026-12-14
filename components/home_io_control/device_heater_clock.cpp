@@ -132,11 +132,25 @@ std::optional<DecodedHeaterClock> decode_heater_clock(std::span<const uint8_t> v
   return decoded;
 }
 
-uint32_t heater_clock_seconds_apart(const HeaterClock &a, const HeaterClock &b) {
+std::optional<ReadableClockKind> readable_clock_kind(DeviceFeatures features) {
+  if (has_feature(features, device_feature::HEATER_CLOCK))
+    return RADIATOR_CLOCK;
+  if (has_feature(features, device_feature::HOT_WATER_READABLE_CLOCK))
+    return WATER_HEATER_READABLE_CLOCK;
+  return std::nullopt;
+}
+
+std::optional<int64_t> heater_clock_signed_seconds(const HeaterClock &a, const HeaterClock &b) {
   if (!heater_clock_is_valid(a) || !heater_clock_is_valid(b))
+    return std::nullopt;
+  return seconds_since_epoch(a) - seconds_since_epoch(b);
+}
+
+uint32_t heater_clock_seconds_apart(const HeaterClock &a, const HeaterClock &b) {
+  const std::optional<int64_t> distance = heater_clock_signed_seconds(a, b);
+  if (!distance)
     return 0;
-  const int64_t distance = seconds_since_epoch(a) - seconds_since_epoch(b);
-  return static_cast<uint32_t>(distance < 0 ? -distance : distance);
+  return static_cast<uint32_t>(*distance < 0 ? -*distance : *distance);
 }
 
 bool heater_clock_before(const HeaterClock &a, const HeaterClock &b) {

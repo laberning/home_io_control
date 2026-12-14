@@ -163,11 +163,11 @@ TEST(HeaterClockSync, AHubTimeTheClockRulesCannotUseCountsAsNoTimeAndNothingIsSe
 TEST(HeaterClockSync, AskingForTheClockOnADeviceWithoutTheCapabilityChangesNothing) {
   HeaterControllerFixture fx;
   fx.wall_clock_now = HUB_TIME;
-  IoDevice *water = make_water_heater(fx);
-  ASSERT_NE(water, nullptr);
+  IoDevice *cover = make_cover(fx);
+  ASSERT_NE(cover, nullptr);
   fx.controller.enable_clock_sync("ABC123");
   fx.controller.check_heater_clock("ABC123", ONE_TRY);
-  EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "a water heater";
+  EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "a cover";
 
   HeaterControllerFixture plain;
   plain.wall_clock_now = HUB_TIME;

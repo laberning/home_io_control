@@ -4,7 +4,7 @@
 
 **Status:** Accepted, amends [ADR 0144](0144-the-hub-keeps-a-register-heaters-clock-in-step-with-an-optional-time-source.md)
 (a second kind of clock, written without a read) and [ADR 0161](0161-an-electric-water-heaters-absence-can-end-by-itself-at-a-date.md)
-(the clock a dated absence runs on) · **Recorded:** 2026-12
+(the clock a dated absence runs on); amended by [ADR 0164](0164-a-heat-pump-water-heaters-clock-is-read-before-it-is-set.md) (a water heater's clock that can be read is read first) · **Recorded:** 2026-12
 
 ## Context
 

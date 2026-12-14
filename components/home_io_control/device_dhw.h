@@ -89,8 +89,9 @@ static constexpr uint8_t DHW_AWAY_FLAG_DATED = 2;
 /// 0x49): 7.0 on a Sauter Guelma (issue #247) and on a Thermor Malicio, whose dated absence showed 50.0 until its
 /// start and 7.0 from its start to its end (ADR 0161).
 static constexpr float DHW_ABSENCE_TARGET_C = 7.0F;
-/// @brief Low byte of the register (family 0x00) that holds an electric storage water heater's wall clock, in the
-/// eight bytes of a heater clock; written by a vendor bridge when it starts, read back empty (ADR 0162).
+/// @brief Low byte of the register (family 0x00) that holds a water heater's wall clock, in the eight bytes of a heater
+/// clock (device_heater_clock.h). An electric storage water heater reads it back empty and is written blind (ADR 0162);
+/// a heat-pump water heater answers a read with a weekday byte of 0xFF (ADR 0164).
 static constexpr uint8_t DHW_CLOCK_REGISTER = 0x0F;
 /// @brief Low byte of the register (family 0x00) that holds the start of a dated absence, in the eight bytes of a
 /// heater clock (device_heater_clock.h): second, minute, hour, day, weekday (Monday = 0), month, year (two bytes, low

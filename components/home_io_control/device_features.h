@@ -281,6 +281,13 @@ enum class DeviceFeature : uint8_t {
   /// \todo Experimental: the bridge's write was heard and the hub's taken on one Thermor Malicio; not seen on a
   ///       Sauter Guelma, the model's first unit.
   HOT_WATER_CLOCK,
+  /// A water heater whose wall clock is register 0x000F and answers a read, in the eight bytes of a heater clock with
+  /// a weekday byte of 0xFF where a radiator gives the weekday (an Atlantic Calypso Connecté, issue #198, and a
+  /// Calypso Split V2, issue #308). The clock is read before it is set (ADR 0164): the water heater's `sync_clock:`
+  /// sets it by the rule of ADR 0144, `clock_difference:` shows how far it is off. Nothing has written the register
+  /// on such a heater, and nothing has read it on an Explorer V4 (which has the capability).
+  /// \todo Experimental: the write is untested on every kind with this capability.
+  HOT_WATER_READABLE_CLOCK,
   COUNT,  ///< Not a capability: the number of capabilities, for the storage check of DeviceFeatures.
 };
 
@@ -375,7 +382,8 @@ inline constexpr DeviceFeature HOT_WATER_REGISTER_MAP_MEMBERS[] = {DeviceFeature
 inline constexpr DeviceFeature WATER_HEATER_OWN_FEATURES[] = {
     DeviceFeature::HOT_WATER_OPERATING_MODE_WORD, DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP,
     DeviceFeature::HOT_WATER_HOURS_AND_AIR,       DeviceFeature::HOT_WATER_TOP_PROBE,
-    DeviceFeature::HOT_WATER_EVAPORATOR_PROBE,    DeviceFeature::HOT_WATER_CLOCK};
+    DeviceFeature::HOT_WATER_EVAPORATOR_PROBE,    DeviceFeature::HOT_WATER_CLOCK,
+    DeviceFeature::HOT_WATER_READABLE_CLOCK};
 
 /// @brief Every capability group.
 inline constexpr FeatureGroup FEATURE_GROUPS[] = {

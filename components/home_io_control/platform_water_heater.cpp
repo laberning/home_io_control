@@ -94,6 +94,8 @@ void IOHomeWaterHeater::setup() {
 
   if (this->sync_clock_ && this->heating_port_ != nullptr)
     this->heating_port_->enable_clock_sync(this->device_id_);
+  if (this->show_clock_difference_ && this->heating_port_ != nullptr)
+    this->heating_port_->enable_clock_difference(this->device_id_);
 }
 
 water_heater::WaterHeaterTraits IOHomeWaterHeater::traits() {
@@ -257,7 +259,9 @@ void IOHomeWaterHeater::dump_config() {
   }
   this->log_poll_interval_config_(TAG, heater_poll_interval_ms);
   if (this->sync_clock_)
-    ESP_LOGCONFIG(TAG, "  Clock: written from the hub's time source at the first poll, then hourly");
+    ESP_LOGCONFIG(TAG, "  Clock: set from the hub's time source (when it is off; hourly if it cannot be read)");
+  if (this->show_clock_difference_)
+    ESP_LOGCONFIG(TAG, "  Clock: read hourly to show its difference to the hub's time source");
   ESP_LOGCONFIG(TAG, "  Status: readings, target, mode and away mode confirmed on hardware");
 }
 
@@ -296,6 +300,25 @@ void IOHomeDhwAbsenceDateSensor::setup() {
 
 void IOHomeDhwAbsenceDateSensor::dump_config() {
   ESP_LOGCONFIG(TAG, "IO-Homecontrol Water Heater Absence %s:", this->end_ ? "End" : "Start");
+  ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
+}
+
+void IOHomeDhwClockDifferenceSensor::setup() {
+  this->register_companion_binding_([this](const IoDevice &dev) {
+    // NaN is "no value": the clock is no date or the hub has no time, which must not leave the last difference shown.
+    const float value = dev.clock_difference_s ? static_cast<float>(*dev.clock_difference_s) : NAN;
+    const bool unchanged = this->published_ ? (value == this->shown_ || (std::isnan(value) && std::isnan(this->shown_)))
+                                            : std::isnan(value);
+    if (unchanged)
+      return;
+    this->published_ = true;
+    this->shown_ = value;
+    this->publish_state(value);
+  });
+}
+
+void IOHomeDhwClockDifferenceSensor::dump_config() {
+  ESP_LOGCONFIG(TAG, "IO-Homecontrol Water Heater Clock Difference:");
   ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
 }
 

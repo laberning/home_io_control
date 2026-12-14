@@ -424,6 +424,10 @@ struct IoDevice {
   /// The hub itself started the electric water heater's present absence, with no end: the dates the registers still
   /// hold are those of an earlier one. Run-time only, never persisted.
   bool dhw_absence_without_end{false};
+  /// How far the heater's clock was from the hub's time when it was last read, in seconds, negative when the heater is
+  /// behind (ADR 0164). Set only for a heater whose entity shows it; empty before the first read, and while either
+  /// time is unknown. Run-time only, never persisted.
+  std::optional<int64_t> clock_difference_s;
   uint32_t last_overheard_named_ms{
       0};  ///< millis() of the last INFO line saying this device answered another controller, 0 = never
            ///< (decisions::names_overheard_status()). Runtime only, never persisted.

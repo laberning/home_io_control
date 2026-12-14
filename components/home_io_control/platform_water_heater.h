@@ -101,10 +101,16 @@ class IOHomeWaterHeater : public water_heater::WaterHeater, public Component, pu
   /// @return A new call.
   water_heater::WaterHeaterCallInternal make_call() override { return water_heater::WaterHeaterCallInternal(this); }
 
-  /// @brief Ask the hub to write this heater's clock from its time source (`sync_clock: true`, ADR 0162); the hub
-  /// marks the heater in setup().
+  /// @brief Ask the hub to set this heater's clock from its time source (`sync_clock: true`, ADR 0162, ADR 0164); the
+  /// hub marks the heater in setup(). A heater whose clock can be read is read first and set only when it is off; one
+  /// that cannot be read is written each hour.
   /// @param enabled true to keep the clock set.
   void set_sync_clock(bool enabled) { this->sync_clock_ = enabled; }
+
+  /// @brief Ask the hub to read this heater's clock once an hour so the difference to its time source can be shown
+  /// (the `clock_difference:` sensor, ADR 0164); the hub marks the heater in setup().
+  /// @param enabled true when the YAML declares the sensor.
+  void set_show_clock_difference(bool enabled) { this->show_clock_difference_ = enabled; }
 
   /// @brief Choose the reading the card shows as the current temperature (`current_temperature_probe:`, ADR 0163):
   /// the main probe, DeviceReading::HOT_WATER_TEMPERATURE, unless the YAML names another probe of the heater. The
@@ -146,8 +152,9 @@ class IOHomeWaterHeater : public water_heater::WaterHeater, public Component, pu
   /// @brief The name the heater's mode row gives a mode (HubHeatingPort::water_heater_mode_name()).
   [[nodiscard]] const char *mode_name_(DhwMode mode) const;
 
-  bool observed_{false};    ///< True once a reading has been folded in.
-  bool sync_clock_{false};  ///< YAML `sync_clock:`.
+  bool observed_{false};               ///< True once a reading has been folded in.
+  bool sync_clock_{false};             ///< YAML `sync_clock:`.
+  bool show_clock_difference_{false};  ///< YAML `clock_difference:` is declared.
   /// The reading shown as the current temperature (YAML `current_temperature_probe:`).
   DeviceReading current_temperature_reading_{DeviceReading::HOT_WATER_TEMPERATURE};
 
@@ -189,6 +196,25 @@ class IOHomeDhwAbsenceDateSensor : public IOHomeCompanionTextSensor {
 
  protected:
   bool end_{false};  ///< Shows the end (true) or the start (false).
+};
+
+/// @brief Sensor of how far the heater's clock is from the hub's time source, in seconds (ADR 0164).
+/// @ingroup hioc_platforms
+///
+/// The heater's clock minus the hub's time, negative when the heater is behind, from the hourly read of the clock
+/// register (HeaterController::check_heater_clock()); it never writes. No state until the first read; unknown (NaN)
+/// again while the heater's clock is no date or the hub has no valid time. The water heater entity asks the hub for the
+/// reads when this sensor is declared (IOHomeWaterHeater::set_show_clock_difference()).
+class IOHomeDhwClockDifferenceSensor : public IOHomeCompanionSensor {
+ public:
+  /// @brief Subscribe to the device's updates and publish what is already known.
+  void setup() override;
+  /// @brief Dump sensor configuration to the log.
+  void dump_config() override;
+
+ protected:
+  bool published_{false};  ///< A value or a "no value" was published once.
+  float shown_{NAN};       ///< What was published last.
 };
 
 /// @brief Switch that starts and ends the heater's boost.

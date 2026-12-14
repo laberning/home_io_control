@@ -1238,10 +1238,25 @@ void HeaterController::check_heater_model(const std::string &device_id, uint8_t 
 
 void HeaterController::enable_clock_sync(const std::string &device_id) {
   const IoDevice *dev = this->registry_.get(device_id);
-  if (dev == nullptr || (!has_feature(dev->features, device_feature::HEATER_CLOCK) &&
-                         !has_feature(dev->features, device_feature::HOT_WATER_CLOCK)))
+  if (dev == nullptr ||
+      (!readable_clock_kind(dev->features) && !has_feature(dev->features, device_feature::HOT_WATER_CLOCK)))
     return;
-  this->clock_sync_.try_emplace(device_id);
+  this->clock_sync_[device_id].set = true;
+}
+
+void HeaterController::enable_clock_difference(const std::string &device_id) {
+  const IoDevice *dev = this->registry_.get(device_id);
+  if (dev == nullptr || !readable_clock_kind(dev->features))
+    return;
+  this->clock_sync_[device_id].show = true;
+}
+
+void HeaterController::note_clock_difference_(const std::string &device_id, std::optional<int64_t> difference_s) {
+  IoDevice *dev = this->registry_.get(device_id);
+  if (dev == nullptr || dev->clock_difference_s == difference_s)
+    return;
+  dev->clock_difference_s = difference_s;
+  this->registry_.notify(device_id);
 }
 
 std::optional<HeaterClock> HeaterController::hub_time_() const {
@@ -1253,11 +1268,11 @@ std::optional<HeaterClock> HeaterController::hub_time_() const {
   return now;
 }
 
-HeaterController::ClockRead HeaterController::read_heater_clock_(const std::string &device_id, uint8_t max_tries,
+HeaterController::ClockRead HeaterController::read_heater_clock_(const std::string &device_id,
+                                                                 const ReadableClockKind &kind, uint8_t max_tries,
                                                                  ReadJudging judging, DecodedHeaterClock &clock) {
   IoFrame reply;
-  if (!this->read_private_register(device_id, HEATING_REGISTER_HIGH_BYTE, HEATER_CLOCK_REGISTER, "clock", reply,
-                                   max_tries))
+  if (!this->read_private_register(device_id, kind.register_high, kind.register_low, "clock", reply, max_tries))
     return ClockRead::NO_ANSWER;
   const std::span<const uint8_t> value(reply.data + PRIVATE_REGISTER_VALUE_OFFSET,
                                        reply.data_len - PRIVATE_REGISTER_VALUE_OFFSET);
@@ -1267,8 +1282,7 @@ HeaterController::ClockRead HeaterController::read_heater_clock_(const std::stri
   if (judging == ReadJudging::JUDGED) {
     // Eight bytes may still be the previous register's reply repeated (ADR 0104); the control read settles it.
     const std::vector<uint8_t> bytes(value.begin(), value.end());
-    switch (this->judge_register_answer_(device_id, HEATING_REGISTER_HIGH_BYTE, HEATER_CLOCK_REGISTER, "clock", bytes,
-                                         max_tries)) {
+    switch (this->judge_register_answer_(device_id, kind.register_high, kind.register_low, "clock", bytes, max_tries)) {
       case HeatingRead::VALUE:
         break;
       case HeatingRead::REPEATED:
@@ -1288,33 +1302,43 @@ void HeaterController::check_heater_clock(const std::string &device_id, uint8_t 
   if (entry == this->clock_sync_.end() || !this->hub_.wall_clock)
     return;
   ClockSyncState &state = entry->second;
-  if (state.no_clock || state.write_failed || state.does_not_stay)
+  if (state.no_clock)
     return;
   const IoDevice *dev = this->registry_.get(device_id);
   if (dev == nullptr)
     return;
-  const bool water_heater_clock = has_feature(dev->features, device_feature::HOT_WATER_CLOCK);
-  if (!water_heater_clock && !has_feature(dev->features, device_feature::HEATER_CLOCK))
+  const std::optional<ReadableClockKind> kind = readable_clock_kind(dev->features);
+  const bool blind_write = !kind && has_feature(dev->features, device_feature::HOT_WATER_CLOCK);
+  // Writes end after a write that did not hold and after a clock that does not stay set; reading goes on where the
+  // difference is shown (ADR 0164).
+  const bool may_write = state.set && !state.write_failed && !state.does_not_stay;
+  if (!kind && !blind_write)
     return;
+  if (!(may_write || (kind && state.show)))
+    return;
+  // Before the hourly wait: a difference to a time the hub no longer has must not stay shown.
+  if (!this->hub_time_()) {
+    this->note_clock_difference_(device_id, std::nullopt);
+    return;  // the time source has no valid time yet: asked again at the next poll
+  }
   if (state.next_check_ms && !decisions::clock_check_due(millis(), *state.next_check_ms))
     return;
-  if (!this->hub_time_())
-    return;  // the time source has no valid time yet: asked again at the next poll
-  if (water_heater_clock) {
+  if (blind_write) {
     this->write_dhw_clock_(device_id, state);  // its clock reads back empty: written, never read (ADR 0162)
     return;
   }
 
   DecodedHeaterClock heater;
-  switch (this->read_heater_clock_(device_id, max_tries, ReadJudging::JUDGED, heater)) {
+  switch (this->read_heater_clock_(device_id, *kind, max_tries, ReadJudging::JUDGED, heater)) {
     case ClockRead::NO_ANSWER:
       return;
     case ClockRead::NO_CLOCK:
       state.no_clock = true;
+      this->note_clock_difference_(device_id, std::nullopt);  // not read again: an earlier value would stay for good
       ESP_LOGI(detail::TAG,
                "Device %s has no clock: it does not hold register 0x%02X%02X with its own value, so its clock is not "
                "set and the heater is left alone",
-               device_id.c_str(), HEATING_REGISTER_HIGH_BYTE, HEATER_CLOCK_REGISTER);
+               device_id.c_str(), kind->register_high, kind->register_low);
       return;
     case ClockRead::DECODED:
       break;
@@ -1324,17 +1348,25 @@ void HeaterController::check_heater_clock(const std::string &device_id, uint8_t 
   const std::optional<HeaterClock> hub_now = this->hub_time_();
   if (!hub_now)
     return;
-  if (decisions::classify_heater_clock(heater, *hub_now, decisions::HEATER_CLOCK_TOLERANCE_S) ==
-      decisions::HeaterClockVerdict::IN_STEP) {
+  if (state.show)
+    this->note_clock_difference_(device_id, decisions::heater_clock_difference_s(heater, *hub_now));
+  if (decisions::classify_heater_clock(heater, *hub_now, decisions::HEATER_CLOCK_TOLERANCE_S,
+                                       kind->weekday_may_be_unreported) == decisions::HeaterClockVerdict::IN_STEP) {
     ESP_LOGD(detail::TAG, "Device %s: clock %s is in step with the hub's %s", device_id.c_str(),
              format_heater_clock(heater.clock).c_str(), format_heater_clock(*hub_now).c_str());
     state.next_check_ms = millis() + decisions::HEATER_CLOCK_CHECK_INTERVAL_MS;
     state.sets_in_a_row = 0;
     return;
   }
+  if (!may_write) {
+    // Shown only, or writes ended earlier: the clock is looked at again in an hour.
+    state.next_check_ms = millis() + decisions::HEATER_CLOCK_CHECK_INTERVAL_MS;
+    return;
+  }
   if (!decisions::clock_set_allowed(state.sets_in_a_row)) {
     // Every write held and the clock is off again each time: writing once an hour for the whole boot helps nobody.
     state.does_not_stay = true;
+    state.next_check_ms = millis() + decisions::HEATER_CLOCK_CHECK_INTERVAL_MS;
     ESP_LOGW(detail::TAG,
              "Device %s: its clock does not stay set: the hub set it at each of the last %u checks and it is off "
              "again (it reads %s, the hub's time is %s). No further clock write to this device until the next boot",
@@ -1342,7 +1374,7 @@ void HeaterController::check_heater_clock(const std::string &device_id, uint8_t 
              format_heater_clock(*hub_now).c_str());
     return;
   }
-  this->set_heater_clock_(device_id, state, heater);
+  this->set_heater_clock_(device_id, *kind, state, heater);
 }
 
 void HeaterController::write_dhw_clock_(const std::string &device_id, ClockSyncState &state) {
@@ -1410,14 +1442,14 @@ void HeaterController::write_dhw_clock_(const std::string &device_id, ClockSyncS
   state.next_check_ms = millis() + decisions::HEATER_CLOCK_CHECK_INTERVAL_MS;
 }
 
-void HeaterController::set_heater_clock_(const std::string &device_id, ClockSyncState &state,
-                                         const DecodedHeaterClock &before) {
+void HeaterController::set_heater_clock_(const std::string &device_id, const ReadableClockKind &kind,
+                                         ClockSyncState &state, const DecodedHeaterClock &before) {
   const IoDevice *dev = this->registry_.get(device_id);
   const std::optional<HeaterClock> to_write = this->hub_time_();
   if (dev == nullptr || !to_write)
     return;  // nothing was sent; the next poll checks again
   uint8_t payload[HEATER_CLOCK_PAYLOAD_SIZE];
-  const size_t payload_len = encode_heater_clock_write(*to_write, payload);
+  const size_t payload_len = encode_clock_register_write(kind.register_high, kind.register_low, *to_write, payload);
   IoFrame request;
   if (payload_len == 0 ||
       !create_write_private(request, this->node_id_, dev->node_id, dev->low_power, payload, payload_len)) {
@@ -1429,6 +1461,8 @@ void HeaterController::set_heater_clock_(const std::string &device_id, ClockSync
   // A write that did not hold stops the clock writes to this heater for the boot, with one warning.
   const auto not_held = [&](const char *reason) {
     state.write_failed = true;
+    state.next_check_ms =
+        millis() + decisions::HEATER_CLOCK_CHECK_INTERVAL_MS;  // read on, where the difference is shown
     log_clock_write_failed(device_id, before, *to_write, reason);
   };
 
@@ -1441,15 +1475,18 @@ void HeaterController::set_heater_clock_(const std::string &device_id, ClockSync
   }
 
   DecodedHeaterClock after;
-  if (this->read_heater_clock_(device_id, EXCHANGE_RETRY_COUNT, ReadJudging::READ_BACK, after) != ClockRead::DECODED) {
+  if (this->read_heater_clock_(device_id, kind, EXCHANGE_RETRY_COUNT, ReadJudging::READ_BACK, after) !=
+      ClockRead::DECODED) {
     not_held("the read-back got no clock");
     return;
   }
   const std::optional<HeaterClock> hub_now = this->hub_time_();
   if (!hub_now)
     return;  // cannot judge the read-back; the next check compares again
-  if (decisions::classify_heater_clock(after, *hub_now, decisions::HEATER_CLOCK_CONFIRM_TOLERANCE_S) !=
-      decisions::HeaterClockVerdict::IN_STEP) {
+  if (state.show)
+    this->note_clock_difference_(device_id, decisions::heater_clock_difference_s(after, *hub_now));
+  if (decisions::classify_heater_clock(after, *hub_now, decisions::HEATER_CLOCK_CONFIRM_TOLERANCE_S,
+                                       kind.weekday_may_be_unreported) != decisions::HeaterClockVerdict::IN_STEP) {
     const std::string reason = "the read-back shows " + format_heater_clock(after.clock);
     not_held(reason.c_str());
     return;
@@ -1888,7 +1925,7 @@ bool HeaterController::poll_dhw_(const std::string &device_id) {
     }
 
     // The dates of a dated absence, while the away flag just read says one is held (ADR 0161), then the clock the
-    // absence runs on, for a heater that asked (ADR 0162). Neither has a result.
+    // absence or the time slots run on, for a heater that asked (ADR 0162, ADR 0164). Neither has a result.
     if (ok) {
       this->read_dhw_absence_(device_id, max_tries);
       this->check_heater_clock(device_id, max_tries);

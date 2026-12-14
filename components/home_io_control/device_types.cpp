@@ -238,7 +238,8 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
      device_feature::WATER_HEATER | device_feature::HOT_WATER_TARGET_20_62 | device_feature::HOT_WATER_BOOST_FP16 |
          device_feature::HOT_WATER_AWAY_FP16 | device_feature::HOT_WATER_REGISTERS_CALYPSO |
          device_feature::HOT_WATER_REPORTS_HEAT_PUMP | device_feature::HOT_WATER_OPERATING_MODE_WORD |
-         device_feature::HOT_WATER_HOURS_AND_AIR | device_feature::HOT_WATER_EVAPORATOR_PROBE},
+         device_feature::HOT_WATER_HOURS_AND_AIR | device_feature::HOT_WATER_EVAPORATOR_PROBE |
+         device_feature::HOT_WATER_READABLE_CLOCK},
     // An Atlantic Explorer V4 reports the same 51/0, name and brand as the Calypso (pull request #246), so it is a
     // model row: the YAML declares it (`io_model: explorer_v4`). It answers the Calypso's registers and operating-mode
     // word, but its target runs to 70 C, its boost field reads the other way round and it shows away in the main
@@ -247,7 +248,7 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
      device_feature::WATER_HEATER | device_feature::HOT_WATER_TARGET_20_70 |
          device_feature::HOT_WATER_BOOST_FP16_INVERTED | device_feature::HOT_WATER_AWAY_MAIN_PARAMETER |
          device_feature::HOT_WATER_REGISTERS_CALYPSO | device_feature::HOT_WATER_REPORTS_HEAT_PUMP |
-         device_feature::HOT_WATER_OPERATING_MODE_WORD},
+         device_feature::HOT_WATER_OPERATING_MODE_WORD | device_feature::HOT_WATER_READABLE_CLOCK},
     // An Atlantic Calypso Split V2, a heat-pump water heater with an outdoor unit, reports the same 51/0, name and
     // brand as the Calypso (issue #308), so it is a model row: the YAML declares it (`io_model: calypso_split`). It
     // answers the Calypso's registers, mode word, boost and away, and adds the water temperature at the top of the
@@ -259,7 +260,8 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
      device_feature::WATER_HEATER | device_feature::HOT_WATER_TARGET_STATUS_STEPS |
          device_feature::HOT_WATER_BOOST_FP16 | device_feature::HOT_WATER_AWAY_FP16 |
          device_feature::HOT_WATER_REGISTERS_CALYPSO | device_feature::HOT_WATER_HOURS_AND_AIR |
-         device_feature::HOT_WATER_TOP_PROBE | device_feature::HOT_WATER_OPERATING_MODE_WORD},
+         device_feature::HOT_WATER_TOP_PROBE | device_feature::HOT_WATER_OPERATING_MODE_WORD |
+         device_feature::HOT_WATER_READABLE_CLOCK},
     // A Sauter Guelma connecte, an electric storage water heater, reports the same 51/0 (issue #247), so it is a
     // model row: the YAML declares it (`io_model: electric_water_heater`). Its status reply carries nothing, so its
     // rows are all registers and its poll sends no status read: the temperature it heats to, a target in shower counts

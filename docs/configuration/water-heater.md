@@ -61,12 +61,20 @@ water_heater:
   reported its heating state. Not on an electric storage heater, nor on a Calypso Split V2, because it
   needs the heat pump flag. Takes every [text sensor](https://esphome.io/components/text_sensor/)
   option.
-- `sync_clock` (Optional, default: `false`, `io_model: electric_water_heater` only): Write the heater's clock
-  from the hub's time source: at the first poll once the hub has the time, then every hour. The heater's dated
-  absence runs on that clock, so an installation without the vendor's bridge needs it. This clock cannot be read
-  back: the hub writes it without reading it and takes the heater's acknowledgement as the only confirmation, and a
-  write that is not acknowledged is sent again at the next poll, and hourly after three in a row. Needs `time_id:` on `home_io_control:` (set
-  `timezone:` on the `time:` entry). Experimental, one unit (a Thermor Malicio).
+- `sync_clock` (Optional, default: `false`): Set the heater's clock from the hub's time source. A heat-pump water
+  heater (no `io_model`, `calypso_split` or `explorer_v4`) is read first and written only when its clock is more than
+  a minute off; an electric storage water heater (`io_model: electric_water_heater`) cannot be read, so the hub
+  writes its clock at the first poll once it has the time and then every hour, and takes the heater's
+  acknowledgement as the only confirmation. See
+  [The clock of a water heater](#the-clock-of-a-water-heater). Needs `time_id:` on `home_io_control:` (set
+  `timezone:` on the `time:` entry). Experimental: not confirmed on any heat-pump water heater, and on one electric
+  storage water heater only (a Thermor Malicio).
+- `clock_difference` (Optional, no `io_model`, `calypso_split` or `explorer_v4`): A sensor of how far the heater's
+  clock is from the hub's time, in seconds, negative when the heater is behind. The hub reads the heater's clock
+  once an hour for it and never writes; the sensor has no value until the hub has the time and the heater has
+  answered with a date. `device_class: duration`, a diagnostic entity. Needs `time_id:` on `home_io_control:`. The
+  read is confirmed on a Calypso Connecté and a Calypso Split V2; an Explorer V4 may not have the register, which the
+  log says once. Takes every [sensor](https://esphome.io/components/sensor/) option.
 - `absence_start` and `absence_end` (Optional, `io_model: electric_water_heater` only): Text sensors of
   the start and the end of a dated absence, as `YYYY-MM-DD HH:MM:SS` in the heater's local time, whether
   it was set by the [`set_away_from_until`](actions.md#set_away_from_until) action or by the vendor app. They are empty while
@@ -119,7 +127,7 @@ with `io_model:`:
 
 - The water heater entity.
 - One entity for each optional sensor or switch you add: `energy`, `water_temperature`, `heating`, `heat_pump_running`,
-  `electric_backup_running`, `heating_source`, `boost`, and the model-specific sensors.
+  `electric_backup_running`, `heating_source`, `clock_difference`, `boost`, and the model-specific sensors.
 - The [companion diagnostic entities](../diagnostic-entities.md) every device gets.
 
 ESPHome has no MQTT part for the `water_heater:` entity, so the entity itself is not on an MQTT
@@ -180,6 +188,70 @@ a target of 62 °C, which the card shows, and its own target again afterwards.
 - **A heater that does not report support** for boost or away (its capability word lacks the bit) gets
   no write for it; the log names the refusal. Until the first poll has read the capability word, a write
   is tried.
+
+## The clock of a water heater
+
+A heat-pump water heater can heat by daily time slots, which follow its own clock. After a power cut the clock can be
+wrong, and the heater then heats at the wrong hours without any sign in Home Assistant: the clock of one Calypso Split
+V2 had fallen back to a date in 2017, which moved its slots by about six hours
+([issue #308](https://github.com/laberning/home_io_control/issues/308)). The Calypso Connecté and the Calypso Split V2
+answer a read of the clock register `0x000F` with the eight bytes of a radiator's clock, with `FF` where a radiator
+gives the weekday ([issue #198](https://github.com/laberning/home_io_control/issues/198), corpus capture
+`tests/corpus/captures/exchange/atlantic_calypso_exchange_clock_read.yaml`). Two keys use that:
+
+- `clock_difference:` shows how far the clock is off, and sets nothing. Use it to see a wrong clock, or to have an
+  automation warn you.
+- `sync_clock: true` also sets the clock. Both keys need `time_id:` on the hub.
+
+```yaml
+time:
+  - platform: homeassistant
+    id: house_time
+    timezone: Europe/Berlin
+
+home_io_control:
+  time_id: house_time
+  # ... the rest of the hub's configuration
+
+water_heater:
+  - platform: home_io_control
+    name: "Hot water"
+    io_device_id: "ECFD44"
+    io_device_type: domestic_hot_water
+    io_subtype: 0
+    io_model: calypso_split
+    sync_clock: true
+    clock_difference:
+      name: "Hot water clock difference"
+```
+
+The hub looks at the clock once an hour, at the end of the heater's poll, with the rule it uses for
+[radiators](climate.md#setting-the-clock-of-a-heater):
+
+1. It reads the clock. A heater that answers without a value, or with another length than eight bytes, does not hold
+   the register: the log says once that the heater has no clock, and the hub does not ask again until the next restart.
+   Nobody has read the register on an Explorer V4 yet.
+2. A weekday of `FF` is left out of the comparison: the clock is judged by its date and time. Any other weekday that
+   does not belong to the date still counts as a wrong clock.
+3. With `clock_difference:` the difference is shown from every read, also after a write.
+4. With `sync_clock: true`, a clock within a minute of the hub's time is left alone. Any other clock, one that was never
+   set included, is written with the hub's local time and the real weekday (Monday is 0), then read back, which must be
+   within ten seconds of the hub's time.
+5. A write that the heater does not acknowledge, or a read-back that is still off or silent, logs one warning and the
+   hub writes no more to that heater until the next restart. The same happens when the clock is off again after three
+   sets in a row. With `clock_difference:` the clock is still read every hour, so the sensor keeps showing that it is
+   off.
+
+When summer time starts or ends, the difference jumps by an hour until the next check sets the clock.
+
+> [!NOTE]
+> The write is experimental: nobody has written the clock on a Calypso, a Calypso Split V2 or an Explorer V4 yet. Please
+> report what the log says and whether the heater's display followed. The time slots of the heater are not read or set
+> by the hub.
+
+An electric storage water heater (`io_model: electric_water_heater`) cannot be read: its clock register answers
+empty. With `sync_clock: true` the hub writes it without reading it, as described in
+[Electric storage water heaters](#electric-storage-water-heaters); it has no `clock_difference:`.
 
 ## Electric storage water heaters
 

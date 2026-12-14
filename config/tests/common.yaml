@@ -487,6 +487,9 @@ water_heater:
     io_device_type: "domestic_hot_water"
     io_subtype: 0
     io_model: calypso_split
+    # How far its clock is from the hub's time source (`time_id:`), read once an hour (ADR 0164).
+    clock_difference:
+      name: "Test Calypso Split Clock Difference"
     energy:
       name: "Test Calypso Split Energy"
     heating:

@@ -1,0 +1,43 @@
+id: atlantic_calypso_exchange_clock_read
+description: >
+  An Atlantic Calypso Connecte 200 L heat-pump water heater (node F9CF0F, type 51 subtype 0) answering reads of its
+  clock, `register_00` index 0x0F (`0C 60 00 0F`), from the reporter's SX1276 hub C0FFEE (issue #198, sweeps of
+  2026-11-03, 2026-11-06 and 2026-11-08). Each answer is CMD_WRITE_PRIVATE_ACK (0x21) echoing the four header bytes,
+  then eight value bytes: second, minute, hour, day of the month, weekday, month, year low byte, year high byte, the
+  layout of a radiator's clock register (tests/corpus/captures/probe/atlantic_adelis_probe_register_01_sweep.yaml).
+  Only the answers were logged, and the reads were not challenged.
+
+  What the frames show:
+    - The weekday byte is FF in every answer, where a radiator's clock gives Monday = 0 to Sunday = 6. The other seven
+      bytes spell a date and time of the reporter's week: 3 November 2026 is a Tuesday, 6 November a Friday and 8
+      November a Sunday.
+    - The heater's clock runs on between reads: the answers of 2026-11-03 are 22:18:35 and 22:56:41, 38 minutes
+      apart, while the log lines that carry them are 38 minutes apart as well (22:25:56 and 23:04:02).
+    - The clock sits a little over seven minutes behind the log's own timestamps in all four answers.
+
+  Community capture: no system key, and no authenticated bytes are included.
+source:
+  device: "Atlantic Calypso Connecte 200 L heat-pump water heater (node F9CF0F)"
+  captured_with: sx1276
+  firmware: "main from 2026-11-03 to 2026-11-08 with the register_00 probe, diagnostic_probes: true"
+  date: 2026-11-03
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/198"
+key: unknown
+frames:
+  - dir: rx
+    hex: "94 00 C0 FF EE F9 CF 0F 21 0C 60 00 0F 23 12 16 03 FF 0B EA 07"
+    crc: absent
+    note: "register 0x000F (log 2026-11-03 22:25:56): 22:18:35 on 3 November 2026, weekday byte FF"
+  - dir: rx
+    hex: "94 00 C0 FF EE F9 CF 0F 21 0C 60 00 0F 29 38 16 03 FF 0B EA 07"
+    crc: absent
+    note: "register 0x000F (log 2026-11-03 23:04:02): 22:56:41 on 3 November 2026, weekday byte FF"
+  - dir: rx
+    hex: "94 00 C0 FF EE F9 CF 0F 21 0C 60 00 0F 14 0E 16 06 FF 0B EA 07"
+    crc: absent
+    note: "register 0x000F (log 2026-11-06 22:21:43): 22:14:20 on 6 November 2026, weekday byte FF"
+  - dir: rx
+    hex: "94 00 C0 FF EE F9 CF 0F 21 0C 60 00 0F 27 0F 15 08 FF 0B EA 07"
+    crc: absent
+    note: "register 0x000F (log 2026-11-08 21:23:03): 21:15:39 on 8 November 2026, weekday byte FF"

@@ -781,8 +781,8 @@ The write does not start the short poll that a setting write does. A vendor brid
 register and may overwrite the hub's value; the hub's next hourly read finds that and sets it again. The vendor bridge
 writes local time too, as measured on the Allure 3 G, so a bridge and a hub with the same time zone agree. A bridge that
 sets another time before every hourly check ends the hub's writes after three sets (step 5), so give both the same
-time zone. There is no entity and no `heating_control` function for the clock, and a water heater's clock is not
-covered.
+time zone. There is no entity and no `heating_control` function for the clock. A water heater's clock is in
+[The clock of a water heater](water-heater.md#the-clock-of-a-water-heater).
 
 ## Setpoint range of a radiator or towel dryer
 

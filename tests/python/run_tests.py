@@ -1658,6 +1658,7 @@ def the_water_heaters_reading_keys_need_a_water_heater_and_are_not_a_heaters():
         ("heating_source", "IOHomeDhwHeatingSourceSensor"),
         ("absence_start", "IOHomeDhwAbsenceDateSensor"),
         ("absence_end", "IOHomeDhwAbsenceDateSensor"),
+        ("clock_difference", "IOHomeDhwClockDifferenceSensor"),
         ("boost", "IOHomeDhwBoostSwitch"),
     ):
         checked = entries[key]({"name": f"Class of {key}"})
@@ -1877,26 +1878,40 @@ def a_water_heater_with_the_top_probe_as_its_card_asks_the_hub_for_it_and_the_de
         cg.add = original_add
 
 
-@case("water_heater._validate_sync_clock_kind")
-def a_water_heaters_sync_clock_passes_only_on_the_kind_with_a_clock_the_hub_may_write():
-    """`sync_clock: true` passes on `io_model: electric_water_heater` (HOT_WATER_CLOCK, ADR 0162) and is refused on a
-    Calypso; `sync_clock: false` passes everywhere."""
+@case("water_heater._validate_clock_keys_kind")
+def a_water_heaters_clock_keys_pass_only_on_the_kinds_with_a_clock():
+    """`sync_clock: true` passes on a water heater with a clock the hub may write: `io_model: electric_water_heater`
+    (HOT_WATER_CLOCK, ADR 0162), and the Calypso, the Calypso Split and the Explorer V4 (HOT_WATER_READABLE_CLOCK, ADR
+    0164). `clock_difference:` passes on the three whose clock can be read and is refused on the electric one. Both are
+    refused on a kind without a clock, with the models to declare; `sync_clock: false` passes everywhere."""
     import esphome.config_validation as cv
     from esphome.components.home_io_control import hub_validators as v
     from esphome.components.home_io_control import water_heater as wh
 
     calypso = {"io_device_type": v.DEVICE_TYPE_OPTIONS["domestic_hot_water"], "io_subtype": 0}
     electric = {**calypso, "io_model": "electric_water_heater"}
-    cfg = {**electric, "sync_clock": True}
-    assert wh._validate_sync_clock_kind(cfg) is cfg
-    try:
-        wh._validate_sync_clock_kind({**calypso, "sync_clock": True})
-    except cv.Invalid as err:
-        assert "electric_water_heater" in str(err), err
-    else:
-        raise AssertionError("accepted sync_clock on a Calypso")
-    off = {**calypso, "sync_clock": False}
-    assert wh._validate_sync_clock_kind(off) is off
+    readable = (calypso, {**calypso, "io_model": "calypso_split"}, {**calypso, "io_model": "explorer_v4"})
+    for kind in (electric, *readable):
+        cfg = {**kind, "sync_clock": True}
+        assert wh._validate_clock_keys_kind(cfg) is cfg, kind
+    for kind in readable:
+        cfg = {**kind, "clock_difference": {}}
+        assert wh._validate_clock_keys_kind(cfg) is cfg, kind
+
+    def refused(cfg, text):
+        try:
+            wh._validate_clock_keys_kind(cfg)
+        except cv.Invalid as err:
+            assert text in str(err), err
+        else:
+            raise AssertionError(f"accepted {cfg}")
+
+    refused({**electric, "clock_difference": {}}, "clock_difference needs a water heater whose clock can be read")
+    shutter = {"io_device_type": v.DEVICE_TYPE_OPTIONS["roller_shutter"]}
+    refused({**shutter, "sync_clock": True}, "calypso_split, explorer_v4 or electric_water_heater")
+    refused({**shutter, "clock_difference": {}}, "calypso_split or explorer_v4")
+    off = {**shutter, "sync_clock": False}
+    assert wh._validate_clock_keys_kind(off) is off
 
 
 @case("water_heater._validate_absence_dates_kind")
@@ -2311,6 +2326,12 @@ def the_water_heater_offers_its_companion_keys_with_their_home_assistant_metadat
         "heating_source": {},
         "absence_start": {},
         "absence_end": {},
+        "clock_difference": {
+            "unit_of_measurement": "s",
+            "accuracy_decimals": 0,
+            "device_class": "duration",
+            "entity_category": "diagnostic",
+        },
         "boost": {"restore_mode": "DISABLED"},
     }
     for key, metadata in expected.items():
@@ -2325,6 +2346,7 @@ def the_water_heater_offers_its_companion_keys_with_their_home_assistant_metadat
         "heating_source",
         "absence_start",
         "absence_end",
+        "clock_difference",
         "boost",
     ):
         assert key in {str(k) for k in entries}, key
@@ -2985,11 +3007,13 @@ def a_model_row_is_offered_only_by_its_kind_and_replaces_its_word():
     explorer = v.DEVICE_MODEL_OPTIONS["explorer_v4"]
     assert v.device_features(t["domestic_hot_water"], 0, explorer) == {
         "WATER_HEATER", "HOT_WATER_TARGET_20_70", "HOT_WATER_BOOST_FP16_INVERTED", "HOT_WATER_AWAY_MAIN_PARAMETER",
-        "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD"}
+        "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD",
+        "HOT_WATER_READABLE_CLOCK"}
     split = v.DEVICE_MODEL_OPTIONS["calypso_split"]
     assert v.device_features(t["domestic_hot_water"], 0, split) == {
         "WATER_HEATER", "HOT_WATER_TARGET_STATUS_STEPS", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16",
-        "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_HOURS_AND_AIR", "HOT_WATER_TOP_PROBE", "HOT_WATER_OPERATING_MODE_WORD"}
+        "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_HOURS_AND_AIR", "HOT_WATER_TOP_PROBE", "HOT_WATER_OPERATING_MODE_WORD",
+        "HOT_WATER_READABLE_CLOCK"}
     assert v.device_models(t["roller_shutter"]) == []
     assert v.device_models(0x14, 1) == [], "a raw type with no name has no models"
     assert "WINDOW_COMPANIONS" not in v.device_features(t["electrical_heater"], 1, towel)
@@ -3831,8 +3855,9 @@ def sync_clock_is_accepted_on_a_register_heater_kind_and_false_everywhere():
 def the_time_source_and_the_clock_opt_in_generate_their_calls_only_where_declared():
     """With `time_id:` on the hub and `sync_clock: true` on one climate and one water heater entry, the generated code
     hands the time source to the hub (`set_time_source(...)`) and sets the opt-in on those two entities alone
-    (`set_sync_clock(true)`, although the configuration has other entries of both platforms); the same configuration
-    without the `time:` entry, `time_id:` and `sync_clock:` generates neither call."""
+    (`set_sync_clock(true)`, although the configuration has other entries of both platforms), and the water heater with
+    a `clock_difference:` sensor asks to show it (`set_show_clock_difference(true)`); the same configuration without
+    the `time:` entry, `time_id:`, `sync_clock:` and `clock_difference:` generates none of the calls."""
     import re
     import tempfile
 
@@ -3847,15 +3872,18 @@ def the_time_source_and_the_clock_opt_in_generate_their_calls_only_where_declare
     assert re.search(r"\bset_time_source\(test_time\);", main_cpp), "the time source is not handed to the hub"
     opt_ins = re.findall(r"\bset_sync_clock\(true\);", main_cpp)
     assert len(opt_ins) == 2, "one climate and one water heater ask for their clock"
+    assert len(re.findall(r"\bset_show_clock_difference\(true\);", main_cpp)) == 1, "one water heater shows it"
 
     config = yaml_util.load_yaml(REPO / "config" / "tests" / "test-esp32-esp-idf.yaml")
     config.pop("time")
     config["home_io_control"].pop("time_id")
     for entry in (*config["climate"], *config["water_heater"]):
         entry.pop("sync_clock", None)
+        entry.pop("clock_difference", None)
     with tempfile.TemporaryDirectory() as workdir:
         main_cpp = generated_main_cpp(config, workdir)
     assert "set_time_source" not in main_cpp and "set_sync_clock" not in main_cpp, "no time source, no calls"
+    assert "set_show_clock_difference" not in main_cpp, "no time source, no clock difference"
 
 
 # =============================================================================================

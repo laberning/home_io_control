@@ -50,17 +50,32 @@ enum class HeaterClockVerdict : uint8_t {
 /// Judge a heater's clock against the hub's time.
 /// @details A clock that was never set is expected to read fields out of range, which is to be set like any other
 ///          clock that is off. The weekday is compared with the weekday of the heater's own date, so two clocks a few
-///          seconds apart on either side of midnight are in step.
+///          seconds apart on either side of midnight are in step. A kind that may leave the weekday unreported
+///          (ReadableClockKind::weekday_may_be_unreported, a Calypso's FF) is judged by date and time alone while it
+///          does; any other weekday that does not belong to the date still means the clock is to be set (ADR 0164).
 /// @param heater The heater's clock as read.
 /// @param hub The hub's local time now; must be valid.
 /// @param tolerance_s The distance within which the clock is in step, in seconds.
+/// @param weekday_may_be_unreported The kind may answer HEATER_CLOCK_WEEKDAY_UNREPORTED as its weekday.
 /// @return IN_STEP or TO_BE_SET.
 inline HeaterClockVerdict classify_heater_clock(const DecodedHeaterClock &heater, const HeaterClock &hub,
-                                                uint32_t tolerance_s) {
-  if (!heater.fields_valid || heater.weekday_byte != heater_clock_weekday(heater.clock))
+                                                uint32_t tolerance_s, bool weekday_may_be_unreported = false) {
+  const bool weekday_unreported = weekday_may_be_unreported && heater.weekday_byte == HEATER_CLOCK_WEEKDAY_UNREPORTED;
+  if (!heater.fields_valid || (!weekday_unreported && heater.weekday_byte != heater_clock_weekday(heater.clock)))
     return HeaterClockVerdict::TO_BE_SET;
   return heater_clock_seconds_apart(heater.clock, hub) <= tolerance_s ? HeaterClockVerdict::IN_STEP
                                                                       : HeaterClockVerdict::TO_BE_SET;
+}
+
+/// How far a heater's clock is from the hub's time, for the sensor that shows it (ADR 0164).
+/// @param heater The heater's clock as read.
+/// @param hub The hub's local time now.
+/// @return The heater's clock minus the hub's time in seconds, negative when the heater is behind; nullopt when the
+///         heater's fields are no date and time or the hub's time is not valid. The weekday byte plays no part.
+inline std::optional<int64_t> heater_clock_difference_s(const DecodedHeaterClock &heater, const HeaterClock &hub) {
+  if (!heater.fields_valid)
+    return std::nullopt;
+  return heater_clock_signed_seconds(heater.clock, hub);
 }
 
 // == Timing ==

@@ -19,11 +19,11 @@ import functools
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import switch, text_sensor, water_heater
-from esphome.const import CONF_ID
+from esphome.components import sensor, switch, text_sensor, water_heater
+from esphome.const import CONF_ID, DEVICE_CLASS_DURATION, ENTITY_CATEGORY_DIAGNOSTIC, UNIT_SECOND
 
 from . import home_io_control_ns
-from .hub_names import CONF_SYNC_CLOCK
+from .hub_names import CONF_CLOCK_DIFFERENCE, CONF_SYNC_CLOCK
 from .hub_validators import READING_FEATURE_HINTS, inherit_device_into_nested
 from .platform_common import (
     DeviceReading,
@@ -55,6 +55,9 @@ IOHomeDhwHeatingSourceSensor = home_io_control_ns.class_(
 )
 IOHomeDhwAbsenceDateSensor = home_io_control_ns.class_(
     "IOHomeDhwAbsenceDateSensor", text_sensor.TextSensor, cg.Component
+)
+IOHomeDhwClockDifferenceSensor = home_io_control_ns.class_(
+    "IOHomeDhwClockDifferenceSensor", sensor.Sensor, cg.Component
 )
 IOHomeDhwBoostSwitch = home_io_control_ns.class_("IOHomeDhwBoostSwitch", switch.Switch, cg.Component)
 
@@ -128,14 +131,26 @@ def _validate_absence_dates_kind(config):
     return config
 
 
-def _validate_sync_clock_kind(config):
-    """Accept `sync_clock: true` only on a water heater with a clock the hub may write (HOT_WATER_CLOCK, ADR 0162).
-    `sync_clock: false` is accepted everywhere; that the hub has a time source is a check of the whole YAML
-    (final_validation.py)."""
-    if config.get(CONF_SYNC_CLOCK) and not declared_has_feature(config, "HOT_WATER_CLOCK"):
+def _validate_clock_keys_kind(config):
+    """Accept `sync_clock: true` and `clock_difference:` only on a water heater with a clock (ADR 0162, ADR 0164).
+
+    `sync_clock: true` needs a clock the hub may write: the electric storage water heater's (HOT_WATER_CLOCK, written
+    blind) or a heat-pump water heater's (HOT_WATER_READABLE_CLOCK). `clock_difference:` needs a clock that can be read,
+    so only the latter. `sync_clock: false` is accepted everywhere; that the hub has a time source is a check of the
+    whole YAML (final_validation.py).
+    """
+    readable = declared_has_feature(config, "HOT_WATER_READABLE_CLOCK")
+    if config.get(CONF_SYNC_CLOCK) and not (readable or declared_has_feature(config, "HOT_WATER_CLOCK")):
         raise cv.Invalid(
-            "sync_clock needs a water heater with a clock: declare io_model: electric_water_heater",
+            "sync_clock needs a water heater with a clock: leave io_model out for a Calypso, or declare "
+            "io_model: calypso_split, explorer_v4 or electric_water_heater",
             path=[CONF_SYNC_CLOCK],
+        )
+    if CONF_CLOCK_DIFFERENCE in config and not readable:
+        raise cv.Invalid(
+            "clock_difference needs a water heater whose clock can be read: leave io_model out for a Calypso, or "
+            "declare io_model: calypso_split or explorer_v4",
+            path=[CONF_CLOCK_DIFFERENCE],
         )
     return config
 
@@ -153,7 +168,8 @@ CONFIG_SCHEMA = cv.All(
     # First: the nested blocks need the sub-device before their schemas' duplicate-name check runs.
     inherit_device_into_nested(
         nested_companion_keys(
-            WATER_HEATER_PLATFORM, (CONF_HEATING_SOURCE, CONF_ABSENCE_START, CONF_ABSENCE_END, CONF_BOOST)
+            WATER_HEATER_PLATFORM,
+            (CONF_HEATING_SOURCE, CONF_ABSENCE_START, CONF_ABSENCE_END, CONF_CLOCK_DIFFERENCE, CONF_BOOST),
         )
     ),
     water_heater.water_heater_schema(IOHomeWaterHeater)
@@ -169,8 +185,17 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_CURRENT_TEMPERATURE_PROBE, default="main"): cv.one_of(
                 *CURRENT_TEMPERATURE_PROBES, lower=True
             ),
-            # Write the heater's clock from the hub's time source, at the first poll and then hourly (ADR 0162).
+            # Set the heater's clock from the hub's time source: read first and set when off on a heater whose clock can
+            # be read, written each hour on one that cannot (ADR 0162, ADR 0164).
             cv.Optional(CONF_SYNC_CLOCK, default=False): cv.boolean,
+            # How far the heater's clock is from the hub's time source, in seconds; never writes (ADR 0164).
+            cv.Optional(CONF_CLOCK_DIFFERENCE): sensor.sensor_schema(
+                IOHomeDhwClockDifferenceSensor,
+                unit_of_measurement=UNIT_SECOND,
+                accuracy_decimals=0,
+                device_class=DEVICE_CLASS_DURATION,
+                entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            ).extend(cv.COMPONENT_SCHEMA),
             # The dates of a dated absence, empty while none is held (ADR 0161).
             cv.Optional(CONF_ABSENCE_START): text_sensor.text_sensor_schema(IOHomeDhwAbsenceDateSensor).extend(
                 cv.COMPONENT_SCHEMA
@@ -191,7 +216,7 @@ CONFIG_SCHEMA = cv.All(
     _validate_current_temperature_probe_kind,
     _validate_heating_source_kind,
     _validate_absence_dates_kind,
-    _validate_sync_clock_kind,
+    _validate_clock_keys_kind,
     functools.partial(validate_register_poll_interval, platform="water_heater"),
     validate_device_model,
     warn_if_experimental_kind,
@@ -225,6 +250,12 @@ async def to_code(config):
     if config[CONF_SYNC_CLOCK]:
         cg.add(var.set_sync_clock(True))
 
+    if CONF_CLOCK_DIFFERENCE in config:
+        cg.add(var.set_show_clock_difference(True))
+        await create_user_companion(
+            config, parent, new_entity=sensor.new_sensor, entity_config=config[CONF_CLOCK_DIFFERENCE]
+        )
+
     if CONF_HEATING_SOURCE in config:
         await create_user_companion(
             config,
@@ -235,10 +266,10 @@ async def to_code(config):
 
     for key, end in ((CONF_ABSENCE_START, False), (CONF_ABSENCE_END, True)):
         if key in config:
-            sensor = await create_user_companion(
+            date_sensor = await create_user_companion(
                 config, parent, new_entity=text_sensor.new_text_sensor, entity_config=config[key]
             )
-            cg.add(sensor.set_end(end))
+            cg.add(date_sensor.set_end(end))
 
     if CONF_BOOST in config:
         await create_user_companion(

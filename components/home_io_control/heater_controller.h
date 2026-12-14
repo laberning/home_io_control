@@ -190,17 +190,24 @@ class HeaterController {
   /// @param max_tries Transmit-attempt cap of each read (the poll's).
   void check_heater_model(const std::string &device_id, uint8_t max_tries);
 
-  /// @brief Keep a register heater's clock in step with the hub's wall clock, for a heater that asked for it
-  /// (enable_clock_sync()): the clock step of the register poll (ADR 0144).
-  /// @details Sends nothing unless all of these hold: the heater asked, its record has device_feature::HEATER_CLOCK,
-  ///          the hub has a valid time, the heater has not been found without a clock, with a write that did not
-  ///          hold or with a clock that does not stay set, and the next check is due (the first poll that answered,
-  ///          then once an hour). The step reads register 0x010F. An answer without value bytes, of another length than
-  ///          eight, or one that decisions_registers.h calls a copy of the previous reply, means the heater has no
-  ///          clock: it is logged once at INFO and the heater is left alone for the boot. A missing or unsettled answer
-  ///          changes nothing and is asked again at the next poll. A clock within decisions::HEATER_CLOCK_TOLERANCE_S
-  ///          of the hub's time and with the weekday of its own date is left alone (DEBUG log); any other is written
-  ///          with the hub's local time, then read back, which must be within
+  /// @brief Keep a heater's clock in step with the hub's wall clock, or show how far it is off, for a heater that
+  /// asked for it (enable_clock_sync(), enable_clock_difference()): the clock step of the register poll (ADR 0144,
+  /// ADR 0164).
+  /// @details Sends nothing unless all of these hold: the heater asked, its record has a readable clock
+  ///          (readable_clock_kind(): device_feature::HEATER_CLOCK or device_feature::HOT_WATER_READABLE_CLOCK), the
+  ///          hub has a valid time, the heater has not been found without a clock, and the next check is due (the
+  ///          first poll that answered, then once an hour). A heater that asked only to set its clock is not read
+  ///          after a write that did not hold or after a clock that does not stay set; a heater whose difference is
+  ///          shown is read on, and never written unless it asked to set too. The step reads the clock register of the
+  ///          kind (0x010F on a radiator, 0x000F on a water heater, whose weekday byte may be 0xFF and is then left out
+  ///          of the comparison). A shown difference is kept on the record (IoDevice::clock_difference_s) from every
+  ///          read, the read-back of a write included, and cleared while the hub has no valid time and when the heater
+  ///          turns out to have no clock. An answer without
+  ///          value bytes, of another length than eight, or one that decisions_registers.h calls a copy of the previous
+  ///          reply, means the heater has no clock: it is logged once at INFO and the heater is left alone for the
+  ///          boot. A missing or unsettled answer changes nothing and is asked again at the next poll. A clock within
+  ///          decisions::HEATER_CLOCK_TOLERANCE_S of the hub's time and with the weekday of its own date is left alone
+  ///          (DEBUG log); any other is written with the hub's local time, then read back, which must be within
   ///          decisions::HEATER_CLOCK_CONFIRM_TOLERANCE_S. A write the heater does not acknowledge, or a read-back
   ///          that is off or silent, is logged once at WARN and the heater is sent no further clock frame in this boot.
   ///          The same holds for a clock that is off again after decisions::HEATER_CLOCK_MAX_SETS_IN_A_ROW checks in
@@ -220,11 +227,18 @@ class HeaterController {
   void check_heater_clock(const std::string &device_id, uint8_t max_tries);
 
   /// @brief Mark a heater as one whose clock the hub keeps in step (YAML `sync_clock: true`).
-  /// @details Only a device whose record has device_feature::HEATER_CLOCK or device_feature::HOT_WATER_CLOCK is marked;
-  ///          for any other nothing changes.
+  /// @details Only a device whose record has a readable clock (device_feature::HEATER_CLOCK or
+  ///          device_feature::HOT_WATER_READABLE_CLOCK) or device_feature::HOT_WATER_CLOCK is marked; for any other
+  ///          nothing changes.
   ///          Sends nothing. A heater that was never marked is never read or written by check_heater_clock().
   /// @param device_id Target device ID.
   void enable_clock_sync(const std::string &device_id);
+
+  /// @brief Mark a heater as one whose clock difference is shown (YAML `clock_difference:`, ADR 0164): its clock is
+  /// read once an hour and the distance to the hub's time kept on its record. Never writes by itself.
+  /// @details Only a device whose record has a readable clock is marked; for any other nothing changes. Sends nothing.
+  /// @param device_id Target device ID.
+  void enable_clock_difference(const std::string &device_id);
 
   // === Register heater ===
 
@@ -611,6 +625,8 @@ class HeaterController {
   struct ClockSyncState {
     std::optional<uint32_t>
         next_check_ms;           ///< The hub's millisecond counter when the next check is due; empty: due now.
+    bool set{false};             ///< The heater asked for its clock to be set (`sync_clock: true`).
+    bool show{false};            ///< The heater asked for the difference to be shown (`clock_difference:`).
     bool no_clock{false};        ///< The heater answered the clock read as one without the register.
     bool write_failed{false};    ///< A write did not hold: no further clock frame in this boot.
     bool does_not_stay{false};   ///< Set decisions::HEATER_CLOCK_MAX_SETS_IN_A_ROW times in a row and off again: no
@@ -677,15 +693,22 @@ class HeaterController {
   /// @return The time, or nothing while there is no time source or no usable time.
   [[nodiscard]] std::optional<HeaterClock> hub_time_() const;
 
-  /// @brief Read register 0x010F and decode it.
+  /// @brief Keep the distance of a heater's clock to the hub's time on its record, and tell the entities when it
+  /// changed.
   /// @param device_id Target device ID.
+  /// @param difference_s The heater's clock minus the hub's time in seconds; nullopt for no value.
+  void note_clock_difference_(const std::string &device_id, std::optional<int64_t> difference_s);
+
+  /// @brief Read the clock register of a kind of heater and decode it.
+  /// @param device_id Target device ID.
+  /// @param kind The clock register of the heater's kind.
   /// @param max_tries Transmit-attempt cap.
   /// @param judging JUDGED for the check (the answer must pass the rule of ADR 0104), READ_BACK for the read of a clock
   ///        that was just written.
   /// @param[out] clock The decoded clock when DECODED is returned.
   /// @return What the read came to.
-  ClockRead read_heater_clock_(const std::string &device_id, uint8_t max_tries, ReadJudging judging,
-                               DecodedHeaterClock &clock);
+  ClockRead read_heater_clock_(const std::string &device_id, const ReadableClockKind &kind, uint8_t max_tries,
+                               ReadJudging judging, DecodedHeaterClock &clock);
 
   /// @brief Write the hub's local time to an electric storage water heater's clock register 0x000F, which cannot be
   /// read: the water heater's form of the clock step (ADR 0162).
@@ -702,10 +725,12 @@ class HeaterController {
 
   /// @brief Write the hub's time to a heater whose clock is off, read it back and log the outcome.
   /// @param device_id Target device ID.
+  /// @param kind The clock register of the heater's kind.
   /// @param state The heater's clock state; receives the next check and one more set in a row, or the stop after a
   ///        write that did not hold.
   /// @param before The heater's clock as it was read.
-  void set_heater_clock_(const std::string &device_id, ClockSyncState &state, const DecodedHeaterClock &before);
+  void set_heater_clock_(const std::string &device_id, const ReadableClockKind &kind, ClockSyncState &state,
+                         const DecodedHeaterClock &before);
 
   /// @brief Read back the register a write changed.
   ///

@@ -23,6 +23,8 @@ One 200 L unit is reported on an SX1276 board ([issue #198](https://github.com/l
 | `heat_pump_hours:` and `electric_backup_hours:` | ✅ Read: the heat pump's and the element's operating hours, two counts of one register ([issue #198](https://github.com/laberning/home_io_control/issues/198)) |
 | `air_temperature:` | ✅ Read: the air the heat pump draws in ([issue #198](https://github.com/laberning/home_io_control/issues/198)) |
 | `evaporator_temperature:` | ✅ Read: the probe at the evaporator, which falls while the heat pump runs ([issue #198](https://github.com/laberning/home_io_control/issues/198)) |
+| `clock_difference:`, the heater's clock against the hub's time | ✅ Read: the clock register answers with its weekday as `FF` ([issue #198](https://github.com/laberning/home_io_control/issues/198)); see [The clock of a water heater](../configuration/water-heater.md#the-clock-of-a-water-heater) |
+| Clock from the hub (`sync_clock:`) | ⚠️ Experimental and untested: read first, written only when more than a minute off |
 | Setting the target from Home Assistant | ✅ Works for the heater's own temperature steps; see [Choosing a target](#choosing-a-calypso-target) |
 | Changing the mode from Home Assistant | ✅ The display follows all three modes |
 | Holiday absence | ✅ Read: the heater reports no target and the heat pump stops; the card shows no target |
