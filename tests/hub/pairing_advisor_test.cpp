@@ -93,6 +93,18 @@ TEST(PairingAdvisor, OneWayPairingTraffic_Cmd0x2E_AlternateDiscovery1W) {
   EXPECT_EQ(advice[0].code, PairingAdviceCode::ONE_WAY_PAIRING_TRAFFIC);
 }
 
+TEST(PairingAdvisor, OneWayPairingTrafficMessageAllowsForAnOrdinaryPressAndIsNotCutOff) {
+  // Issue #310: a wall switch press during the attempt was reported as a PROG gesture.
+  PairingAdvice advice;
+  advice.code = PairingAdviceCode::ONE_WAY_PAIRING_TRAFFIC;
+  memcpy(advice.subject_node, REMOTE_SRC, NODE_ID_SIZE);
+
+  const std::string message = pairing_advice_message(advice);
+
+  EXPECT_NE(message.find("or an ordinary press"), std::string::npos);
+  EXPECT_TRUE(message.ends_with("A reset alone is not a pairing gesture."));
+}
+
 TEST(PairingAdvisor, OneWayPairingTrafficStaysSilentWhenTheDeviceActuallyPaired) {
   // The advice tells the user no device answered their PROG gesture. A PROG press is the normal
   // prelude to a *successful* pairing too, so without this gate the hub warned about a failure
@@ -108,6 +120,19 @@ TEST(PairingAdvisor, OneWayPairingTrafficStaysSilentWhenTheDeviceActuallyPaired)
 
   for (uint8_t i = 0; i < count; i++)
     EXPECT_NE(advice[i].code, PairingAdviceCode::ONE_WAY_PAIRING_TRAFFIC);
+}
+
+TEST(PairingAdvisor, OneWayPairingTrafficStaysSilentWhenADeviceAnsweredAndTheKeyExchangeFailed) {
+  // "No device answered" would be false: one answered discovery, and a wall switch was pressed meanwhile.
+  PairingTelemetry telemetry;
+  telemetry.begin();
+  IoFrame f = build_frame(false, REMOTE_SRC, BROADCAST_DISCOVER_ALT, CMD_WRITE_PRIVATE);
+  telemetry.record_rx_reject(f, -48);
+  telemetry.set_discovered_device(DEVICE_SRC, DeviceType::ROLLER_SHUTTER);
+  telemetry.set_outcome(PairingOutcome::KEY_EXCHANGE_FAILED);
+
+  PairingAdvice advice[PAIRING_ADVICE_MAX];
+  EXPECT_EQ(analyze_pairing_telemetry(telemetry, OWN_ID, advice), 0u);
 }
 
 TEST(PairingAdvisor, ForeignControllerAdviceSurvivesASuccessfulPairing) {

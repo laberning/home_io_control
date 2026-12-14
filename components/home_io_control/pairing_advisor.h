@@ -24,9 +24,10 @@ namespace advisor {
 /// @brief Actionable diagnosis derived from a completed pairing attempt's telemetry.
 enum class PairingAdviceCode : uint8_t {
   NONE,                        ///< Nothing actionable to report.
-  ONE_WAY_PAIRING_TRAFFIC,     ///< A 1W remote's PROG gesture was overheard. Proves a gesture happened,
-                               ///< not the device's state: the same frames also precede successful
-                               ///< pairings (issue #19).
+  ONE_WAY_PAIRING_TRAFFIC,     ///< A 1W remote's PROG gesture was overheard, or an ordinary press whose
+                               ///< frame has the same shape (decisions::is_one_way_pairing_gesture()).
+                               ///< Proves a remote was used, not the device's state: the same frames
+                               ///< also precede successful pairings (issue #19).
   CHANNEL_BUSY_LBT_DELAYED,    ///< LBT retries were consumed while a source kept repeating; the
                                ///< reported subject_node is a best-effort correlation (LBT's
                                ///< carrier-sense doesn't parse frames, so the actual jammer may
