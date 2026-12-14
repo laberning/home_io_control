@@ -607,11 +607,68 @@ TEST(PlatformClimate, ThermostatTraitsAreExactlyTheProfile) {
             (std::vector<ClimateMode>{CLIMATE_MODE_OFF, CLIMATE_MODE_HEAT, CLIMATE_MODE_AUTO}));
   EXPECT_EQ(supported_presets(traits), (std::vector<ClimatePreset>{CLIMATE_PRESET_COMFORT, CLIMATE_PRESET_ECO}));
   EXPECT_EQ(entity.get_supported_custom_presets(), (std::vector<std::string>{"Secured"}));
-  EXPECT_FALSE(traits.get_supports_current_temperature()) << "no temperature is invented";
+  EXPECT_TRUE(traits.get_supports_current_temperature()) << "the status reply's current field is the room temperature";
   EXPECT_FALSE(traits.get_supports_action());
   EXPECT_FLOAT_EQ(traits.get_visual_min_temperature(), 5.0F)
       << "the default encoding range holds the whole visual range";
   EXPECT_FLOAT_EQ(traits.get_visual_max_temperature(), 30.0F);
+}
+
+TEST(PlatformClimate, ATemperatureHeaterShowsTheRoomTemperatureItsStatusReported) {
+  for (const DeviceType type : {DeviceType::HEATING_TEMPERATURE_INTERFACE, DeviceType::HEAT_PUMP}) {
+    MockHubClimate hub;
+    IOHomeClimate entity = make_bound_climate(hub, type, 0);
+    entity.setup();
+    EXPECT_TRUE(entity.traits().get_supports_current_temperature());
+
+    deliver_readings(hub, [](IoDevice &r) {
+      test::store_reading(r, DeviceReading::STATUS_SETPOINT, 21.0F);
+      test::store_reading(r, DeviceReading::STATUS_ROOM_TEMPERATURE, 17.5F);
+    });
+    EXPECT_FLOAT_EQ(entity.target_temperature, 21.0F);
+    EXPECT_FLOAT_EQ(entity.current_temperature, 17.5F);
+
+    deliver_readings(hub, [](IoDevice &r) { clear_reading(r, DeviceReading::STATUS_ROOM_TEMPERATURE); });
+    EXPECT_TRUE(std::isnan(entity.current_temperature)) << "a lost room temperature shows none";
+    EXPECT_FLOAT_EQ(entity.target_temperature, 21.0F) << "and leaves the target alone";
+  }
+}
+
+TEST(PlatformClimateRequest, HeatOnAThermostatSendsTheReportedTargetNeverTheRoomTemperature) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_thermostat(hub);
+  entity.setup();
+  deliver_readings(hub, [](IoDevice &r) {
+    test::store_reading(r, DeviceReading::STATUS_SETPOINT, 20.5F);
+    test::store_reading(r, DeviceReading::STATUS_ROOM_TEMPERATURE, 16.0F);
+  });
+
+  perform_mode(entity, CLIMATE_MODE_HEAT);
+
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  EXPECT_FLOAT_EQ(hub.request_of(1, 0).shown_target_c, 20.5F);
+}
+
+TEST(PlatformClimateRequest, HeatOnAThermostatThatReportedOnlyItsRoomTemperatureHasNoTargetToSend) {
+  MockHubClimate hub;
+  IOHomeClimate entity = make_thermostat(hub);
+  entity.setup();
+  deliver_readings(hub, [](IoDevice &r) { test::store_reading(r, DeviceReading::STATUS_ROOM_TEMPERATURE, 16.0F); });
+  EXPECT_FLOAT_EQ(entity.current_temperature, 16.0F);
+  EXPECT_TRUE(std::isnan(entity.target_temperature));
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF);
+
+  perform_mode(entity, CLIMATE_MODE_HEAT);
+
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  const HeatingWriteRequest request = hub.request_of(1, 0);
+  EXPECT_TRUE(std::isnan(request.shown_target_c));
+  const IoDevice *dev = hub.get_device("ABC123");
+  ASSERT_NE(dev, nullptr);
+  const HeatingProfile *profile = find_heating_profile(*dev);
+  ASSERT_NE(profile, nullptr);
+  EXPECT_EQ(plan_heating_write(*profile, request, heating_device_facts(dev, false)).kind, HeatingPlanKind::NONE)
+      << "the plan does not fall back to the room temperature";
 }
 
 TEST(PlatformClimate, ThermostatCardNarrowsToANarrowerYamlEncodingRange) {

@@ -352,7 +352,7 @@ constexpr HeatingProfile HEATING_PROFILES[] = {
         .subtype = 0,
         .model = DeviceModel::NONE,
         .path = HeatingControlPath::TEMPERATURE_EXECUTE,
-        .features = {.target_temperature = true, .current_temperature = false, .action = false, .mode_observed = false},
+        .features = {.target_temperature = true, .current_temperature = true, .action = false, .mode_observed = false},
         .mp_prefix = HEATING_ALIAS_MP_PREFIX,
         .modes = TEMPERATURE_INTERFACE_MODES,
         .setpoint_fp = THERMOSTAT_MANUAL,
@@ -366,7 +366,7 @@ constexpr HeatingProfile HEATING_PROFILES[] = {
         .subtype = 0,
         .model = DeviceModel::NONE,
         .path = HeatingControlPath::TEMPERATURE_EXECUTE,
-        .features = {.target_temperature = true, .current_temperature = false, .action = false, .mode_observed = false},
+        .features = {.target_temperature = true, .current_temperature = true, .action = false, .mode_observed = false},
         .mp_prefix = HEATING_ALIAS_MP_PREFIX,
         .fixed_range = true,
         .modes = HEAT_PUMP_MODES,
@@ -642,6 +642,11 @@ std::optional<float> in_force_from_override_read(const HeatingProfile &profile, 
 DeviceReading heating_setpoint_reading(const HeatingProfile &profile) {
   return profile.path == HeatingControlPath::TEMPERATURE_EXECUTE ? DeviceReading::STATUS_SETPOINT
                                                                  : DeviceReading::SETPOINT;
+}
+
+DeviceReading heating_room_temperature_reading(const HeatingProfile &profile) {
+  return profile.path == HeatingControlPath::TEMPERATURE_EXECUTE ? DeviceReading::STATUS_ROOM_TEMPERATURE
+                                                                 : DeviceReading::ROOM_TEMPERATURE;
 }
 
 // === The registers a heater poll reads ===
@@ -1030,12 +1035,16 @@ void apply_observed_preset(const HeatingProfile &profile, uint8_t wire, HeatingC
     card.preset_index = observed->preset;
 }
 
-/// Fold the temperatures of the device's readings into the card; sets `seen` when a reading was present.
+/// Fold the temperatures of the device's readings into the card; sets `seen` when a reading was present that the card
+/// may follow instead of the commands.
 void reduce_temperatures(const HeatingProfile &profile, const IoDevice &dev, float target_c, HeatingCardState &card,
                          bool &seen) {
   if (profile.features.current_temperature) {
-    card.current_c = reading_value(dev, DeviceReading::ROOM_TEMPERATURE).value_or(NAN);
-    seen = seen || !std::isnan(card.current_c);
+    card.current_c = reading_value(dev, heating_room_temperature_reading(profile)).value_or(NAN);
+    // A temperature heater's status carries its room temperature next to a target that may hold nothing usable. The
+    // room temperature alone then says neither that the heater is on nor what it heats to, so the commands keep
+    // deciding.
+    seen = seen || (profile.path != HeatingControlPath::TEMPERATURE_EXECUTE && !std::isnan(card.current_c));
   }
   if (profile.features.target_temperature && !std::isnan(target_c)) {
     seen = true;

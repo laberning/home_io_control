@@ -432,6 +432,15 @@ std::optional<float> in_force_from_override_read(const HeatingProfile &profile, 
 ///         reply reports its setpoint; DeviceReading::SETPOINT, the comfort-setpoint register, for the others.
 DeviceReading heating_setpoint_reading(const HeatingProfile &profile);
 
+/// @brief The reading that holds the room temperature a profile's card shows as its current temperature.
+/// @details A heater commanded with a temperature in an EXECUTE reports it in the current field of its status reply
+///          (ADR 0169); a register heater reads it from its room-temperature register.
+/// @param profile The device's profile.
+/// @return DeviceReading::STATUS_ROOM_TEMPERATURE for a heater commanded with a temperature in an EXECUTE;
+///         DeviceReading::ROOM_TEMPERATURE for the others.
+/// \todo Untested: the thermostat and the heat pump that report it have not run on hardware.
+DeviceReading heating_room_temperature_reading(const HeatingProfile &profile);
+
 // === The registers a heater poll reads ===
 
 /// @brief Does the card of this profile read the register of a reading?
@@ -719,7 +728,8 @@ struct HeatingCardState {
   float current_c{NAN};                        ///< The measured temperature; NaN until read or on a sensor fault.
   float max_target_c{HEATING_TEMP_MAX_C};      ///< Upper end of the target range the card offers.
   HeatingAction action{HeatingAction::OFF};    ///< Heating, idle or off.
-  bool observed{false};                        ///< A reading has been folded in: readings, not commands, decide.
+  bool observed{false};                        ///< A reading has been folded in: readings, not commands, decide
+                                               ///< (reduce_heating_card() names the one that does not count).
   bool mode_commanded{false};                  ///< A mode was commanded, by a mode command or by a frame that
                                                ///< switches the device on (matters where nothing reads the mode).
 
@@ -788,7 +798,9 @@ HeatingCardState initial_heating_card(const HeatingProfile &profile, float yaml_
 ///          programme runs, the temperature in force replaces the comfort setpoint), the action and the heater's own
 ///          maximum setpoint, never past the profile's upper end. A value the profile does not map leaves the card as
 ///          it was. Where nothing reads the mode, a device that reports a setpoint or an alias is evidently on, so the
-///          card shows heat until a mode is commanded. Sets `observed` once any reading was present.
+///          card shows heat until a mode is commanded. Sets `observed` once any reading was present, except that the
+///          room temperature alone of a heater commanded with a temperature in an EXECUTE is shown and counts for
+///          neither: its status may report no target with it (ADR 0169).
 /// @param profile The device's profile.
 /// @param dev The device record, which holds what the hub has read from the heater.
 /// @param prior The card before the readings.

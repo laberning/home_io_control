@@ -165,7 +165,9 @@ How the hub reaches a heater depends on its kind:
   the main parameter. It is read with the ordinary status request. The control is confirmed on a
   Thermor pilot-wire interface (issue #228), which the hub never reads: its status carries no level.
 - **A heating temperature interface and a heat pump** carry a temperature or a named setpoint in the
-  standard EXECUTE's main parameter, and report it in the ordinary status read.
+  standard EXECUTE's main parameter, and report it in the ordinary status read: the target in its target
+  field and the room temperature in its current field (untested,
+  [ADR 0169](../adr/0169-a-temperature-heaters-target-and-room-temperature-are-two-fields-of-its-status.md)).
 
 Which card each kind gets is decided by its heating profile
 ([ADR 0055](../adr/0055-a-climate-entitys-traits-come-from-the-devices-heating-profile.md)).

@@ -325,6 +325,62 @@ TEST(HeatingCardReduce, WithoutACommandedModeAThermostatThatReportsIsShownAsHeat
   EXPECT_FLOAT_EQ(card.target_c, 21.0F);
 }
 
+TEST(HeatingCardReduce, ATemperatureHeaterShowsItsStatusRoomTemperatureAndNotItsTarget) {
+  for (const DeviceType type : {DeviceType::HEATING_TEMPERATURE_INTERFACE, DeviceType::HEAT_PUMP}) {
+    const HeatingProfile &profile = test::profile_of(type, 0);
+    IoDevice r;
+    test::store_reading(r, DeviceReading::STATUS_SETPOINT, 21.0F);
+    test::store_reading(r, DeviceReading::STATUS_ROOM_TEMPERATURE, 17.5F);
+    HeatingCardState card = reduced(profile, r);
+    EXPECT_FLOAT_EQ(card.target_c, 21.0F);
+    EXPECT_FLOAT_EQ(card.current_c, 17.5F);
+
+    clear_reading(r, DeviceReading::STATUS_ROOM_TEMPERATURE);
+    card = reduced(profile, r, card);
+    EXPECT_TRUE(std::isnan(card.current_c)) << "a lost room temperature shows none";
+    EXPECT_FLOAT_EQ(card.target_c, 21.0F);
+  }
+}
+
+TEST(HeatingCardReduce, ARoomTemperatureAloneNeverBecomesTheTarget) {
+  IoDevice r;
+  test::store_reading(r, DeviceReading::STATUS_ROOM_TEMPERATURE, 17.5F);
+
+  const HeatingCardState card = reduced(thermostat(), r);
+
+  EXPECT_FLOAT_EQ(card.current_c, 17.5F);
+  EXPECT_TRUE(std::isnan(card.target_c)) << "no target was reported: the card has none";
+}
+
+TEST(HeatingCardReduce, ARoomTemperatureAloneSaysNothingOfATemperatureHeatersModeOrTarget) {
+  for (const DeviceType type : {DeviceType::HEATING_TEMPERATURE_INTERFACE, DeviceType::HEAT_PUMP}) {
+    const HeatingProfile &profile = test::profile_of(type, 0);
+    IoDevice r;
+    test::store_reading(r, DeviceReading::STATUS_ROOM_TEMPERATURE, 17.5F);
+
+    HeatingCardState card = reduced(profile, r);
+    EXPECT_EQ(card.mode, HeatingHvacMode::OFF) << "a device that is off has a room temperature too";
+    EXPECT_FALSE(card.observed) << "no target or preset was read, so the commands keep deciding";
+
+    const HeatingCardCommand command = commanded_target(profile, 21.0F, HeatingPlanKind::TEMPERATURE, card);
+    EXPECT_TRUE(command.shown);
+    card = reduced(profile, r, command.card);
+    EXPECT_FLOAT_EQ(card.target_c, 21.0F) << "the accepted target stays until the device reports one";
+    EXPECT_FLOAT_EQ(card.current_c, 17.5F);
+  }
+}
+
+TEST(HeatingCardReduce, ARegisterHeaterKeepsReadingItsRoomTemperatureFromItsRegister) {
+  const HeatingProfile &radiator = test::profile_of(DeviceType::ELECTRICAL_HEATER, 1);
+  IoDevice r;
+  test::store_reading(r, DeviceReading::ROOM_TEMPERATURE, 19.0F);
+  test::store_reading(r, DeviceReading::STATUS_ROOM_TEMPERATURE, 5.0F);
+
+  EXPECT_FLOAT_EQ(reduced(radiator, r).current_c, 19.0F);
+  EXPECT_EQ(heating_room_temperature_reading(radiator), DeviceReading::ROOM_TEMPERATURE);
+  EXPECT_EQ(heating_room_temperature_reading(thermostat()), DeviceReading::STATUS_ROOM_TEMPERATURE);
+}
+
 TEST(HeatingCardReduce, ACommandedModeIsNotOverwrittenByWhatAThermostatReports) {
   HeatingCardState prior;
   prior.mode_commanded = true;

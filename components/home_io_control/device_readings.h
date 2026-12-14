@@ -111,7 +111,10 @@ enum class DeviceReading : uint8_t {
   NIGHT_LIGHT_BRIGHTNESS,      ///< The night light's brightness register as a percentage, 0-100.
   HEATING_LEVEL,               ///< The heating level, or setpoint alias, a heater's status reply reports (low byte).
   STATUS_SETPOINT,             ///< The setpoint a status reply reports, degrees, rounded to tenths: a temperature
-                               ///< heater's setpoint.
+                               ///< heater's setpoint (the target field of the reply).
+  STATUS_ROOM_TEMPERATURE,     ///< The room temperature a temperature heater's status reply reports (the current field
+                               ///< of the reply), degrees, rounded to tenths, on the scale of STATUS_SETPOINT.
+                               ///< \todo Untested: no thermostat or heat pump has reported it on hardware.
   HOT_WATER_TEMPERATURE,       ///< A water heater's water temperature, degrees.
   HOT_WATER_MODE,              ///< A water heater's operating mode (DhwMode).
   HOT_WATER_TARGET,            ///< A water heater's target temperature, degrees, from the main parameter of its status
@@ -263,7 +266,8 @@ enum class StatusValueForm : uint8_t {
 /// @details Not read by a poll of its own: the status read answers it, and the hub's status decoder
 ///          (apply_heating_main_parameter(), apply_register_heater_status_reply(), apply_dhw_status_reply()) stores it.
 ///          The two bytes are decoded with ValueCodec::U16_BE and `form` says what they mean. A device that answers no
-///          status read (DeviceFeature::NO_STATUS_READ) never gets one.
+///          status read (DeviceFeature::NO_STATUS_READ) never gets one. The reply holds the parameter twice, as a
+///          target and as a current value; the status decoder picks the field, the row only says how its bytes read.
 struct StatusMainParameterSource {
   StatusValueForm form;  ///< What the main parameter means for this reading.
   /// StatusValueForm::TEMPERATURE: the range the temperature is encoded over, a product fact of the row. Without it

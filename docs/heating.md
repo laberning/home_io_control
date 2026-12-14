@@ -102,8 +102,8 @@ The card of each kind, keyed by the three keys of your entry. The section of the
 | Towel dryer | `electrical_heater` | `1` | `towel_dryer` | `off`, `heat`, `auto` | `none`, `boost`, `Drying` | yes | yes | yes |
 | Level heater | `electrical_heater` | `0` | | `off`, `heat` | `away`, `eco`, `comfort`, `boost`, `Comfort -1`, `Comfort -2` | no | no | no |
 | Pilot-wire interface | `electrical_heater` | `0` | `pilot_wire_interface` | `off`, `heat` | `away`, `eco`, `comfort`, `Comfort -1`, `Comfort -2` | no | no | no |
-| Thermostat | `heating_temperature_interface` | `0` | | `off`, `heat`, `auto` | `comfort`, `eco`, `Secured` | yes | no | no |
-| Heat pump | `heat_pump` | `0` | | `off`, `heat` | `comfort`, `eco`, `Setback`, `Halted` | yes | no | no |
+| Thermostat | `heating_temperature_interface` | `0` | | `off`, `heat`, `auto` | `comfort`, `eco`, `Secured` | yes | yes | no |
+| Heat pump | `heat_pump` | `0` | | `off`, `heat` | `comfort`, `eco`, `Setback`, `Halted` | yes | yes | no |
 
 A water heater is a `water_heater:` entity with its own card; the section "Heat-pump water heaters"
 below describes it.
@@ -240,14 +240,24 @@ of the device's own named setpoints.
 | Target | 5.0 to 30.0 °C in steps of 0.5 °C; carries the manual mode with it | 5.0 to 30.0 °C in steps of 0.5 °C; carries nothing else |
 
 - A preset selects a named setpoint. The entity does not change the temperature stored behind it.
-- The card shows the setpoint or preset from the device's status read, a few seconds after each
-  command. The mode is the last command, because nothing reads it back. Before any command, a device
-  that reports a setpoint is shown as heating.
+- The card shows the setpoint or preset from the target field of the device's status read, and the room
+  temperature from its current field, a few seconds after each command.
+- A target field that holds neither a temperature nor a known preset leaves the target as it was. A
+  current field that holds no temperature leaves the room temperature empty. Neither field stands in for
+  the other, so `heat` never sends the room temperature as the target.
+- The room temperature uses the temperature scale of the target, including a thermostat's
+  `min_temperature:` and `max_temperature:`. The card's target limits of 5 to 30 °C do not apply to it.
+- The mode is the last command, because nothing reads it back. Before any command, a device that reports
+  a setpoint or a preset is shown as heating; a room temperature alone does not count.
 - A thermostat's target and every heat pump preset switch the device on, so the card shows `heat`
   once the device has accepted one, also after `off` or `auto`.
 - A thermostat's preset and a heat pump's target carry no mode. After `off` or `auto` the card keeps
   that mode. On a card that has no reading yet, an accepted thermostat preset shows `heat`.
-- Neither card has a room temperature or `heating` / `idle`: nothing the entity reads carries one.
+- Neither card has `heating` / `idle`: nothing the entity reads carries it.
+- Which field holds what is untested on both devices. If you own one, set the `level:` of `logger:` to
+  `DEBUG`, change the target from Home Assistant, and
+  [report](contributing.md#reporting-unsupported-devices) the log of the status reads before and after the
+  change, together with the temperature in the room.
 - There is no cooling.
 - The Atlantic heat pump and boiler subtypes (22/1, 22/2) use a different protocol and have no card.
   Both are read through a `sensor:` entry instead, the heat pump's energy counters and outdoor

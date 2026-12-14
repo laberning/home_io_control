@@ -1034,17 +1034,23 @@ class HeaterController {
 
 // === Decoding a heater's status answer ===
 
-/// @brief Record what a heater commanded with an EXECUTE reports as its current main parameter.
+/// @brief Record what a heater commanded with an EXECUTE reports in a reply to a status poll.
 ///
-/// A heating-level heater reports a level; a temperature heater reports an alias (kept as
-/// DeviceReading::HEATING_LEVEL) or a plain temperature (DeviceReading::STATUS_SETPOINT, decoded over the
-/// device's encoding range, which also clears a stale alias). A device without a heating profile, a
-/// register heater and a level heater whose status carries no level (HeatingProfile::status_reports_level false: a
-/// pilot-wire interface) are left alone. The bytes are decoded by decode_status_reading().
+/// A heating-level heater reports a level in the current field. A temperature heater (ADR 0169) reports its target
+/// in the target field, an alias (kept as DeviceReading::HEATING_LEVEL) or a plain temperature
+/// (DeviceReading::STATUS_SETPOINT, decoded over the device's encoding range, which also clears a stale alias), and
+/// its room temperature in the current field (DeviceReading::STATUS_ROOM_TEMPERATURE, the same scale, cleared by a
+/// value that is no temperature). A target field with neither leaves the target as it was, and neither field stands
+/// in for the other. A device without a heating profile, a register heater and a level heater whose status carries no
+/// level (HeatingProfile::status_reports_level false: a pilot-wire interface) are left alone. The bytes are decoded by
+/// decode_status_reading().
+/// \todo Untested: the target and current fields of a thermostat and a heat pump have not been seen on hardware.
 /// @param id Device ID for the log line.
 /// @param dev Device record to update.
-/// @param main_parameter The two bytes of the current main parameter of a reply to a status poll.
-void apply_heating_main_parameter(const std::string &id, IoDevice &dev, std::span<const uint8_t> main_parameter);
+/// @param target_field The two bytes of the target main parameter of a reply to a status poll.
+/// @param current_field The two bytes of the current main parameter of the same reply.
+void apply_heating_main_parameter(const std::string &id, IoDevice &dev, std::span<const uint8_t> target_field,
+                                  std::span<const uint8_t> current_field);
 
 /// @brief Apply the reply to a register heater's main-parameter status read: its main parameter is the
 /// heating level the heater applies now (a towel dryer in its programme answers comfort or eco).

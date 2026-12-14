@@ -565,6 +565,7 @@ DEVICE_READINGS = {
     "NIGHT_LIGHT_BRIGHTNESS": {"feature": "NIGHT_LIGHT", "source": "register", "platform": "climate", "registers": ("NIGHT_LIGHT_BRIGHTNESS",), "key": None, "entity": None},
     "HEATING_LEVEL": {"feature": "REPORTS_HEATING_LEVEL", "source": "status", "platform": "climate", "registers": (), "key": "heating_level", "entity": "text_sensor"},
     "STATUS_SETPOINT": {"feature": None, "source": "status", "platform": "climate", "registers": (), "key": None, "entity": None},
+    "STATUS_ROOM_TEMPERATURE": {"feature": None, "source": "status", "platform": "climate", "registers": (), "key": None, "entity": None},
     "HOT_WATER_TEMPERATURE": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_WATER_TEMPERATURE",), "key": "water_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement"},
     "HOT_WATER_MODE": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_MODE",), "key": None, "entity": None},
     "HOT_WATER_HEATING": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING",), "key": "heating", "entity": "binary_sensor", "device_class": "running"},

@@ -105,7 +105,7 @@ TEST(HeatingTemperature, ThermostatProfileSendsTheDevicesOwnCommands) {
   ASSERT_NE(p, nullptr);
   EXPECT_EQ(p->path, HeatingControlPath::TEMPERATURE_EXECUTE);
   EXPECT_TRUE(p->features.target_temperature);
-  EXPECT_FALSE(p->features.current_temperature) << "no temperature is invented";
+  EXPECT_TRUE(p->features.current_temperature) << "the status reply's current field is the room temperature";
   EXPECT_FALSE(p->features.mode_observed);
   EXPECT_FALSE(p->fixed_range) << "the thermostat's range is an assumption the YAML may override";
   EXPECT_EQ(p->mp_prefix, HEATING_ALIAS_MP_PREFIX);

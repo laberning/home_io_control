@@ -456,6 +456,11 @@ void IOHomeControlComponent::apply_status_update_(const std::string &id, IoDevic
   this->notify_device_update_(id);
 }
 
+// Both main-parameter fields of a heater's status reply lie inside the minimum payload update_device_status_() checks.
+static_assert(PRIVATE_RESPONSE_TARGET_OFFSET + STATUS_MAIN_PARAMETER_SIZE <= PRIVATE_RESPONSE_MIN_DATA_LEN &&
+                  PRIVATE_RESPONSE_CURRENT_OFFSET + STATUS_MAIN_PARAMETER_SIZE <= PRIVATE_RESPONSE_MIN_DATA_LEN,
+              "a status reply of the minimum length holds the target and the current field");
+
 namespace {
 
 /// Apply a CMD_PRIVATE_RESP from a heater that has no cover fields: a water heater (its target) or a register
@@ -517,8 +522,10 @@ void IOHomeControlComponent::update_device_status_(const IoFrame &frame, bool tr
       detail::update_rain_limitation(id, dev, predicted_target, record.valid, millis());
       // Same reason as the record above: only a reply to a status poll is a status report.
       apply_battery_state(id, dev, frame);
+      // Both fields lie inside the minimum payload checked above.
       apply_heating_main_parameter(
-          id, dev, std::span<const uint8_t>(frame.data + PRIVATE_RESPONSE_CURRENT_OFFSET, STATUS_MAIN_PARAMETER_SIZE));
+          id, dev, std::span<const uint8_t>(frame.data + PRIVATE_RESPONSE_TARGET_OFFSET, STATUS_MAIN_PARAMETER_SIZE),
+          std::span<const uint8_t>(frame.data + PRIVATE_RESPONSE_CURRENT_OFFSET, STATUS_MAIN_PARAMETER_SIZE));
       this->note_status_reported_(id);
     }
     detail::clear_command_result(dev);

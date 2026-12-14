@@ -343,6 +343,11 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .source = StatusMainParameterSource{.form = StatusValueForm::TEMPERATURE},
      .reading = DeviceReading::STATUS_SETPOINT,
      .poll = ReadingPoll::NOT_POLLED},
+    // The same encoding over the same range, read from the other field of the reply: no clamp to a target's limits.
+    {.name = "status_room_temperature",
+     .source = StatusMainParameterSource{.form = StatusValueForm::TEMPERATURE},
+     .reading = DeviceReading::STATUS_ROOM_TEMPERATURE,
+     .poll = ReadingPoll::NOT_POLLED},
     // A water heater (issue #198): its registers in the order the poll reads them, then the readings its status read
     // answers. The three heating readings are bytes of one register: byte 0 is on while the heater heats at all, byte 2
     // while the element runs (during a boost only) and bytes 3 and 4 while the heat pump runs (always set together). A
