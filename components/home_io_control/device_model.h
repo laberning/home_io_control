@@ -265,7 +265,7 @@ struct StopCandidate {
 ///          A value that is stored is no longer absent; a reading found absent holds no value. Every reading read
 ///          through reading_value() is held here, whichever source filled it.
 struct DeviceReadingValues {
-  static constexpr size_t SLOTS = 93;  ///< Number of readings the store can hold.
+  static constexpr size_t SLOTS = 94;  ///< Number of readings the store can hold.
 
   /// @brief Keep a value; the slot is no longer absent. A NaN is a value too (a sensor the device reports as faulty).
   void store(size_t slot, float value) {
@@ -433,6 +433,13 @@ struct IoDevice {
   /// read, after an answer the hub cannot take (no value, or a time that is no time of day) and for a heater that does
   /// not hold the register; the hub writes slots only while this holds a value. Run-time only, never persisted.
   std::optional<HeatingSlots> heating_slots;
+  /// An electric water heater's model name and kind of product, as it answered registers 0x0040 and 0x0065 once after
+  /// the hub started (DHW_MODEL_NAME_REGISTER); empty until then and when it answered none. Run-time only.
+  std::string dhw_model_name;
+  std::string dhw_product_type;   ///< See dhw_model_name.
+  bool dhw_names_wanted{false};   ///< A text sensor shows them (HeaterController::enable_device_names()).
+  bool dhw_names_read{false};     ///< The two names were read in this boot (they never change).
+  uint8_t dhw_names_attempts{0};  ///< Polls that tried to read them, at most decisions::HEATER_MODEL_CHECK_MAX_RUNS.
   uint32_t last_overheard_named_ms{
       0};  ///< millis() of the last INFO line saying this device answered another controller, 0 = never
            ///< (decisions::names_overheard_status()). Runtime only, never persisted.

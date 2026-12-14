@@ -202,6 +202,25 @@ class IOHomeDhwAbsenceDateSensor : public IOHomeCompanionTextSensor {
   bool end_{false};  ///< Shows the end (true) or the start (false).
 };
 
+/// @brief Text sensor of an electric water heater's model name or kind of product.
+/// @ingroup hioc_platforms
+///
+/// Shows what the heater answered registers 0x0040 (`MALICIO` on a Thermor Malicio) or 0x0065 (`DHW`) once after the
+/// hub started (HeaterController::read_dhw_names_()); no state until then. They never change.
+class IOHomeDhwNameSensor : public IOHomeCompanionTextSensor {
+ public:
+  /// @brief Choose which name the sensor shows.
+  /// @param product_type true for the kind of product, false for the model name.
+  void set_product_type(bool product_type) { this->product_type_ = product_type; }
+  /// @brief Subscribe to the device's updates and publish what is already known.
+  void setup() override;
+  /// @brief Dump sensor configuration to the log.
+  void dump_config() override;
+
+ protected:
+  bool product_type_{false};  ///< Shows the kind of product (true) or the model name (false).
+};
+
 /// @brief Sensor of how far the heater's clock is from the hub's time source, in seconds (ADR 0164).
 /// @ingroup hioc_platforms
 ///

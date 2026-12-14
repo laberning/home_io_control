@@ -49,8 +49,12 @@ IoDevice *make_guelma(HeaterControllerFixture &fx) {
   config.entity_class = DeviceCapabilityClass::WATER_HEATER;
   IoDevice *dev = fx.add_device(config);
   EXPECT_NE(dev, nullptr);
-  if (dev != nullptr)
+  if (dev != nullptr) {
     store_shower_range(*dev, {0x00, 0x02, 0x00, 0x04});  // as its register 0x42 reads (corpus)
+    // The setting read once after the hub starts, as a Thermor Malicio answers it (corpus
+    // thermor_malicio_exchange_bridge_register_reads), so a poll does not read it again.
+    test::store_reading(*dev, DeviceReading::HOT_WATER_ANTI_LEGIONELLA, 1);
+  }
   return dev;
 }
 
@@ -1130,4 +1134,33 @@ TEST(GuelmaHeater, AnAskedReadingTheHeaterAnswersEmptyIsNotAskedAgainAndThePollS
 
   EXPECT_TRUE(fx.controller.poll("ABC123")) << "an asked reading is no part of the poll's result";
   EXPECT_FALSE(register_reading_wanted(*dev, DeviceRegister::DHW_FAULT)) << "not asked again until the next boot";
+}
+
+TEST(GuelmaHeater, TheModelNameAndProductTypeAreReadOnceWhenATextSensorAsks) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_guelma(fx);
+  fx.controller.enable_device_names("ABC123");
+  ASSERT_TRUE(dev->dhw_names_wanted);
+  queue_guelma_poll(fx);
+  // The names: "MALICIO " (corpus thermor_malicio_exchange_register_read) and "DHW".
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x40, 'M', 'A', 'L', 'I', 'C', 'I', 'O', ' '});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x65, 'D', 'H', 'W'});
+
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+
+  EXPECT_TRUE(dev->dhw_names_read);
+  EXPECT_EQ(dev->dhw_model_name, "MALICIO") << "the padding is trimmed";
+  EXPECT_EQ(dev->dhw_product_type, "DHW");
+  const auto &sent = fx.radio.get_sent_data();
+  ASSERT_EQ(sent.size(), GUELMA_POLL_READS + 2);
+  EXPECT_EQ(sent_payload(sent[GUELMA_POLL_READS], 4), read_payload(0x40));
+  EXPECT_EQ(sent_payload(sent[GUELMA_POLL_READS + 1], 4), read_payload(0x65));
+}
+
+TEST(GuelmaHeater, NoNameIsReadWithoutATextSensorThatAsks) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_guelma(fx);
+  EXPECT_FALSE(dev->dhw_names_wanted);
+  fx.controller.enable_device_names("NOPE00");  // an unknown device: nothing happens
+  EXPECT_FALSE(dev->dhw_names_wanted);
 }

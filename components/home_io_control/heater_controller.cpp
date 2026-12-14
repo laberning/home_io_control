@@ -1283,6 +1283,12 @@ void HeaterController::enable_clock_difference(const std::string &device_id) {
   this->clock_sync_[device_id].show = true;
 }
 
+void HeaterController::enable_device_names(const std::string &device_id) {
+  IoDevice *dev = this->registry_.get(device_id);
+  if (dev != nullptr && has_feature(dev->features, device_feature::HOT_WATER_REGISTERS_GUELMA))
+    dev->dhw_names_wanted = true;
+}
+
 void HeaterController::enable_heating_slots(const std::string &device_id) {
   const IoDevice *dev = this->registry_.get(device_id);
   if (dev == nullptr || !has_feature(dev->features, device_feature::HOT_WATER_HEATING_PROGRAM))
@@ -1853,6 +1859,40 @@ void HeaterController::read_dhw_absence_(const std::string &device_id, uint8_t m
   this->registry_.notify(device_id);
 }
 
+void HeaterController::read_dhw_names_(const std::string &device_id, uint8_t max_tries) {
+  IoDevice *dev = this->registry_.get(device_id);
+  if (dev == nullptr || !dev->dhw_names_wanted || dev->dhw_names_read ||
+      dev->dhw_names_attempts >= decisions::HEATER_MODEL_CHECK_MAX_RUNS)
+    return;
+  dev->dhw_names_attempts++;
+  struct NameRead {
+    uint8_t register_low;
+    const char *label;
+  };
+  constexpr NameRead reads[] = {{DHW_MODEL_NAME_REGISTER, "dhw_model_name"},
+                                {DHW_PRODUCT_TYPE_REGISTER, "dhw_product_type"}};
+  std::string names[std::size(reads)];
+  for (size_t i = 0; i < std::size(reads); i++) {
+    IoFrame reply;
+    if (!this->read_private_register(device_id, DHW_REGISTER_HIGH_BYTE, reads[i].register_low, reads[i].label, reply,
+                                     max_tries))
+      return;  // tried again at the next poll
+    if (reply.data_len > PRIVATE_REGISTER_VALUE_OFFSET) {
+      names[i] = decisions::format_heater_model_name(reply.data + PRIVATE_REGISTER_VALUE_OFFSET,
+                                                     reply.data_len - PRIVATE_REGISTER_VALUE_OFFSET);
+    }
+  }
+  dev = this->registry_.get(device_id);  // the exchanges block; the record is looked up again
+  if (dev == nullptr)
+    return;
+  dev->dhw_names_read = true;
+  dev->dhw_model_name = names[0];
+  dev->dhw_product_type = names[1];
+  ESP_LOGI(detail::TAG, "Device %s reports model name \"%s\" and product type \"%s\"", device_id.c_str(),
+           names[0].c_str(), names[1].c_str());
+  this->registry_.notify(device_id);
+}
+
 void HeaterController::poll_temperature_in_force_(const std::string &device_id, const HeatingProfile &profile,
                                                   uint8_t max_tries, InForceEmptyAnswer empty_answer) {
   const IoDevice *dev = this->registry_.get(device_id);
@@ -2090,11 +2130,17 @@ bool HeaterController::poll_dhw_(const std::string &device_id) {
     if (ok)
       this->poll_asked_registers_(device_id, max_tries);
 
-    // The brand and the shower range never change: read until they have been read once. A miss is not a poll failure.
+    // The brand, the shower range and a Malicio's anti-legionella setting never change: read until they have been
+    // read once. A miss is not a poll failure.
     if (ok) {
       for (const DeviceRegister fn : reads_of(ReadingPoll::ONCE_AFTER_BOOT))
         this->read_dhw_reading(device_id, fn, max_tries);
     }
+
+    // The model name and the kind of product, which never change either: once after the hub starts, for a heater
+    // whose text sensor shows them.
+    if (ok)
+      this->read_dhw_names_(device_id, max_tries);
 
     // The dates of a dated absence, while the away flag just read says one is held (ADR 0161), then the clock the
     // absence or the time slots run on, for a heater that asked (ADR 0162, ADR 0164), then the heating slots of a

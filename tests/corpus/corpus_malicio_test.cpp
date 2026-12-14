@@ -289,3 +289,12 @@ TEST(CorpusMalicio, TheNewRegistersAreReadOnlyWhenAnEntityAsksForThem) {
   for (const DeviceRegister fn : test::polled_registers(dev, ReadingPoll::EVERY_POLL))
     EXPECT_NE(fn, DeviceRegister::DHW_HOT_WATER_VOLUME);
 }
+
+TEST(CorpusMalicio, TheHubReadsTheAntiLegionellaSettingOnceAfterItStarts) {
+  const IoDevice legionella = malicio_stored_from(corpus::thermor_malicio_exchange_bridge_register_reads_frame7_bytes,
+                                                  DeviceRegister::DHW_ANTI_LEGIONELLA);
+  EXPECT_EQ(test::wire_read(legionella, DeviceReading::HOT_WATER_ANTI_LEGIONELLA), 1);
+  const std::vector<DeviceRegister> once =
+      test::polled_registers(electric_water_heater(), ReadingPoll::ONCE_AFTER_BOOT);
+  EXPECT_NE(std::ranges::find(once, DeviceRegister::DHW_ANTI_LEGIONELLA), once.end());
+}

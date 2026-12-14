@@ -148,6 +148,10 @@ _HAND_ROWS = (
                 Condition(requires=("HOT_WATER_AWAY_FLAG",), declared_type=True)),
     OptionalKey("water_heater", "absence_end", {"name": "Absence end"}, SHOWN_COMMENT,
                 Condition(requires=("HOT_WATER_AWAY_FLAG",), declared_type=True)),
+    OptionalKey("water_heater", "model_name", {"name": "Model"}, SHOWN_COMMENT,
+                Condition(requires=("HOT_WATER_REGISTERS_GUELMA",), declared_type=True)),
+    OptionalKey("water_heater", "product_type", {"name": "Product type"}, SHOWN_COMMENT,
+                Condition(requires=("HOT_WATER_REGISTERS_GUELMA",), declared_type=True)),
     OptionalKey("water_heater", "boost", {"name": "Boost"}, SHOWN_COMMENT),
     # silent: and travel_speed: set the same thing and exclude each other. Only the current one, travel_speed:, is
     # offered; silent: is still accepted.

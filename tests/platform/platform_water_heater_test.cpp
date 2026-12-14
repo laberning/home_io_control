@@ -982,3 +982,28 @@ TEST(PlatformDhwBoostSwitch, AnUnacknowledgedWriteIsLoggedAndNotShown) {
   EXPECT_EQ(log.count('W'), 1u);
   EXPECT_FALSE(sw.get_state());
 }
+
+TEST(PlatformWaterHeater, TheNameSensorsAskForTheNamesAndShowThemOnceRead) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  entity.set_device_model(DeviceModel::ELECTRIC_WATER_HEATER);
+  bind_water_heater(entity, hub);
+  IOHomeDhwNameSensor model;
+  IOHomeDhwNameSensor product;
+  product.set_product_type(true);
+  for (IOHomeDhwNameSensor *sensor : {&model, &product}) {
+    sensor->set_parent(&hub);
+    sensor->set_device_id("ABC123");
+    sensor->setup();
+    EXPECT_FALSE(sensor->has_state()) << "not read yet";
+  }
+  EXPECT_EQ(hub.device_names, (std::vector<std::string>{"ABC123", "ABC123"}));
+
+  IoDevice dev = *hub.get_device("ABC123");
+  dev.dhw_names_read = true;
+  dev.dhw_model_name = "MALICIO";
+  dev.dhw_product_type = "DHW";
+  hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
+  EXPECT_EQ(model.state, "MALICIO");
+  EXPECT_EQ(product.state, "DHW");
+}

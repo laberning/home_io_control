@@ -479,6 +479,12 @@ water_heater:
       name: "Test Electric Water Heater Second Temperature"
     fault_code:
       name: "Test Electric Water Heater Fault Code"
+    anti_legionella:
+      name: "Test Electric Water Heater Anti-Legionella"
+    model_name:
+      name: "Test Electric Water Heater Model"
+    product_type:
+      name: "Test Electric Water Heater Product Type"
     absence_start:
       name: "Test Electric Water Heater Absence Start"
     absence_end:

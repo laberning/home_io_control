@@ -355,6 +355,12 @@ status reply is never read. `io_model: electric_water_heater` declares one; it i
   - `fault_code`: the code of the fault the heater reports, `entity_category: diagnostic`; 255 while it reports
     none.
 
+  These do not change, so the hub reads them once after it starts (diagnostic entities):
+
+  - `anti_legionella`: a binary sensor, on while the heater's anti-legionella setting is on.
+  - `model_name` and `product_type`: text sensors of the model name and the kind of product the heater reports
+    (`MALICIO` and `DHW` on a Thermor Malicio). They are read only when one of them is declared.
+
 ## Full example
 
 ```yaml

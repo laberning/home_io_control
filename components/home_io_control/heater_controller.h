@@ -258,6 +258,11 @@ class HeaterController {
   /// @param device_id Target device ID.
   void enable_heating_slots(const std::string &device_id);
 
+  /// @brief Mark an electric water heater whose model name and kind of product a text sensor shows: its poll reads
+  ///        them once (read_dhw_names_()). Sends nothing; a heater without HOT_WATER_REGISTERS_GUELMA is not marked.
+  /// @param device_id Target device ID.
+  void enable_device_names(const std::string &device_id);
+
   // === Register heater ===
 
   /// @brief Run one heating function on the heater's private register protocol (CMD_WRITE_PRIVATE
@@ -709,6 +714,15 @@ class HeaterController {
   /// @param device_id Target device ID (hex string).
   /// @param max_tries Attempts per read.
   void read_dhw_absence_(const std::string &device_id, uint8_t max_tries);
+
+  /// @brief An electric water heater's model name and kind of product, read once after the hub starts.
+  /// @details Reads registers 0x0040 and 0x0065 (DHW_MODEL_NAME_REGISTER, DHW_PRODUCT_TYPE_REGISTER) as ASCII and
+  ///          keeps them on the device record (IoDevice::dhw_model_name) for the text sensors that show them, once one
+  ///          asked (enable_device_names()). A read that is not answered is tried again at the next poll, at most
+  ///          HEATER_MODEL_CHECK_MAX_RUNS times; an answer without a value is an empty name. Never fails the poll.
+  /// @param device_id Target device ID (hex string).
+  /// @param max_tries Attempts per read.
+  void read_dhw_names_(const std::string &device_id, uint8_t max_tries);
 
   /// @brief Send the writes of set_dhw_away(), in their order, up to the first that is not acknowledged.
   /// @param device_id Target device ID (hex string).
