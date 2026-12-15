@@ -91,6 +91,8 @@ inline constexpr OptionalKeyRow OPTIONAL_KEY_ROWS[] = {
     {.platform = "sensor", .line = "heating_energy: {name: \"Heating energy\"}", .needs_any = device_feature::HEAT_PUMP_ENERGY},
     {.platform = "sensor", .line = "hot_water_energy: {name: \"Hot water energy\"}", .needs_any = device_feature::HEAT_PUMP_ENERGY},
     {.platform = "sensor", .line = "outdoor_temperature: {name: \"Outdoor temperature\"}", .needs_any = device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE},
+    {.platform = "sensor", .line = "hot_water_comfort_target: {name: \"Hot water comfort target\"}", .needs_any = device_feature::HEAT_PUMP_HOT_WATER_PRESETS | device_feature::BOILER_TEMPERATURES},
+    {.platform = "sensor", .line = "hot_water_eco_target: {name: \"Hot water eco target\"}", .needs_any = device_feature::HEAT_PUMP_HOT_WATER_PRESETS | device_feature::BOILER_TEMPERATURES},
     {.platform = "sensor", .line = "zone_temperature: {name: \"Zone temperature\"}", .needs_any = device_feature::ATLANTIC_TEMPERATURES},
     {.platform = "sensor", .line = "heating_target: {name: \"Heating target\"}", .needs_any = device_feature::ATLANTIC_TEMPERATURES},
     {.platform = "sensor", .line = "comfort_target: {name: \"Comfort target\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
@@ -99,8 +101,6 @@ inline constexpr OptionalKeyRow OPTIONAL_KEY_ROWS[] = {
     {.platform = "sensor", .line = "eco_target_setting: {name: \"Eco target setting\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
     {.platform = "sensor", .line = "hot_water_target: {name: \"Hot water target\"}", .needs_any = device_feature::ATLANTIC_TEMPERATURES},
     {.platform = "sensor", .line = "heating_mode: {name: \"Heating mode\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
-    {.platform = "sensor", .line = "hot_water_comfort_target: {name: \"Hot water comfort target\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
-    {.platform = "sensor", .line = "hot_water_eco_target: {name: \"Hot water eco target\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
     {.platform = "sensor", .line = "gas_total_energy: {name: \"Gas total energy\"}", .needs_any = device_feature::BOILER_ENERGY},
     {.platform = "sensor", .line = "gas_heating_energy: {name: \"Gas heating energy\"}", .needs_any = device_feature::BOILER_ENERGY},
     {.platform = "sensor", .line = "gas_hot_water_energy: {name: \"Gas hot water energy\"}", .needs_any = device_feature::BOILER_ENERGY},
@@ -118,7 +118,7 @@ inline constexpr OptionalKeyRow OPTIONAL_KEY_ROWS[] = {
 };
 
 /// @brief The capabilities that make a kind a `sensor:` entry: the ones that gate a reading of that platform.
-inline constexpr DeviceFeatures SENSOR_PLATFORM_FEATURES = device_feature::HEAT_PUMP_ENERGY | device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE | device_feature::HEAT_PUMP_SECOND_ZONE | device_feature::ATLANTIC_TEMPERATURES | device_feature::BOILER_TEMPERATURES | device_feature::BOILER_ENERGY;
+inline constexpr DeviceFeatures SENSOR_PLATFORM_FEATURES = device_feature::HEAT_PUMP_ENERGY | device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE | device_feature::HEAT_PUMP_HOT_WATER_PRESETS | device_feature::HEAT_PUMP_SECOND_ZONE | device_feature::ATLANTIC_TEMPERATURES | device_feature::BOILER_TEMPERATURES | device_feature::BOILER_ENERGY;
 // clang-format on
 
 }  // namespace home_io_control

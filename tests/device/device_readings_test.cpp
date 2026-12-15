@@ -135,6 +135,39 @@ std::vector<uint8_t> second_open_of(uint8_t recipe, uint16_t offset) {
 
 }  // namespace
 
+TEST(DeviceReadings, HeatPumpHotWaterPresetsAreReadOnlyEntriesAndDoNotBelongToTheBoiler) {
+  const IoDevice pump = atlantic_appliance(1);
+  const IoDevice boiler = atlantic_appliance(2);
+  struct Preset {
+    DeviceReading reading;
+    uint16_t offset;
+    uint8_t raw;
+    float value;
+  };
+  for (const Preset &preset : {Preset{DeviceReading::HEAT_PUMP_HOT_WATER_COMFORT_TARGET, 0x0101, 0x37, 55.0F},
+                               Preset{DeviceReading::HEAT_PUMP_HOT_WATER_ECO_TARGET, 0x0102, 0x28, 40.0F}}) {
+    const DeviceReadingRow *row = find_device_reading(preset.reading);
+    ASSERT_NE(row, nullptr);
+    SCOPED_TRACE(row->name);
+    const auto &source = std::get<DataObjectSource>(row->source);
+    EXPECT_EQ(source.recipe, TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP);
+    EXPECT_EQ(source.offset, preset.offset);
+    EXPECT_EQ(source.codec, ValueCodec::MARKED_BYTE);
+    EXPECT_TRUE(transfer_recipe_allows_offset(TRANSFER_RECIPES[source.recipe], source.offset));
+    EXPECT_EQ(row->feature, DeviceFeature::HEAT_PUMP_HOT_WATER_PRESETS);
+    EXPECT_EQ(row->stale, ReadingStale::KEEP);
+    EXPECT_FALSE(row->write.has_value()) << "this PR adds no heat-pump write";
+    EXPECT_TRUE(device_can_have_reading(pump, *row));
+    EXPECT_FALSE(device_can_have_reading(boiler, *row));
+    EXPECT_EQ(decode_data_object_reading(source, std::vector<uint8_t>{0x80, preset.raw}), preset.value);
+    EXPECT_FALSE(decode_data_object_reading(source, std::vector<uint8_t>{0x81, 0xFF})) << "no value";
+  }
+  EXPECT_EQ(second_open_of(TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, 0x0101),
+            (std::vector<uint8_t>{0x08, 0x0C, 0x00, 0x10, 0x02, 0x01, 0x01, 0x00, 0x00}));
+  EXPECT_EQ(second_open_of(TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, 0x0102),
+            (std::vector<uint8_t>{0x08, 0x0C, 0x00, 0x10, 0x02, 0x01, 0x02, 0x00, 0x00}));
+}
+
 TEST(DeviceReadings, TheZoneAndHotWaterTemperaturesAreOneRowEachForTheHeatPumpAndTheBoiler) {
   const IoDevice pump = atlantic_appliance(1);
   const IoDevice boiler = atlantic_appliance(2);

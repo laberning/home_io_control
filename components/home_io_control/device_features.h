@@ -154,6 +154,13 @@ enum class DeviceFeature : uint8_t {
   /// \todo Experimental: read on one Atlantic Alfea Duo Extensa A.I. (issue #244) between 11.4 and 14.7 degrees;
   ///       a value below zero has not been seen yet.
   HEAT_PUMP_OUTDOOR_TEMPERATURE,
+  /// An Atlantic heat pump that keeps its saved domestic-hot-water Comfort and Eco targets as whole degrees in
+  /// entries 0x0101 and 0x0102 of its data object. Gates the `sensor:` entry's
+  /// `hot_water_comfort_target:` and `hot_water_eco_target:` keys. These are read-only presets, distinct from the
+  /// active hot-water target at 0x0104.
+  /// Read on a second Atlantic Alfea Duo Extensa A.I. installation (issue #244): `80 37` (55 degrees) at 0x0101
+  /// and `80 28` (40 degrees) at 0x0102.
+  HEAT_PUMP_HOT_WATER_PRESETS,
   /// An Atlantic heat pump that heats a second zone and keeps that zone's room temperature and heating target in
   /// entries of its data object (TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, offsets 0x018B and 0x00F2: the second entries of
   /// the per-zone tables that hold the first zone's at 0x018A and 0x00F1). Gates the `sensor:` entry's

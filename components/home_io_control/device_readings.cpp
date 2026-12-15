@@ -670,6 +670,30 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::HEAT_PUMP_OUTDOOR_TEMPERATURE,
      .stale = ReadingStale::DROP},
+    // The heat pump's saved DHW presets (second installation in issue #244): a marker and one whole degree.
+    // They are not the active target at 0x0104 and are deliberately read-only here.
+    {.name = "heat_pump_hot_water_comfort_target",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
+                                .offset = 0x0101,
+                                .first = 0,
+                                .length = 2,
+                                .codec = ValueCodec::MARKED_BYTE,
+                                .max_value = 0},
+     .reading = DeviceReading::HEAT_PUMP_HOT_WATER_COMFORT_TARGET,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HEAT_PUMP_HOT_WATER_PRESETS,
+     .stale = ReadingStale::KEEP},
+    {.name = "heat_pump_hot_water_eco_target",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
+                                .offset = 0x0102,
+                                .first = 0,
+                                .length = 2,
+                                .codec = ValueCodec::MARKED_BYTE,
+                                .max_value = 0},
+     .reading = DeviceReading::HEAT_PUMP_HOT_WATER_ECO_TARGET,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HEAT_PUMP_HOT_WATER_PRESETS,
+     .stale = ReadingStale::KEEP},
     // The temperatures an Atlantic heat pump and an Atlantic boiler share (capability ATLANTIC_TEMPERATURES), one
     // entry of the data object each: the marker byte and then signed tenths of a degree (`80 00 B8` is 18.4), or one
     // whole degree for the hot-water target (`80 41` is 65). On the heat pump 0x00F0 holds the active target of each

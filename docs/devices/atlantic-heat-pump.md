@@ -45,6 +45,10 @@ sensor:
       name: "Heating target"
     hot_water_target:
       name: "Hot-water target"
+    hot_water_comfort_target:
+      name: "Hot-water Comfort target"
+    hot_water_eco_target:
+      name: "Hot-water Eco target"
     # Experimental: no value below zero has been seen yet
     outdoor_temperature:
       name: "Outdoor temperature"
@@ -54,6 +58,12 @@ sensor:
     zone_2_heating_target:
       name: "Zone 2 heating target"
 ```
+
+`hot_water_comfort_target:` and `hot_water_eco_target:` are the saved domestic-hot-water presets, not the currently
+active target. On a second Alfea Duo Extensa A.I. installation reported in
+[issue #244](https://github.com/laberning/home_io_control/issues/244), entry `0x0101` read `80 37` (55 °C Comfort)
+and `0x0102` read `80 28` (40 °C Eco). They are exposed as read-only sensors; changing either preset is deliberately
+outside this addition.
 
 `zone_temperature:`, `heating_target:` and `hot_water_target:` show the room temperature of the first zone, the target that zone heats to
 and the temperature hot water is heated to, in degrees. They are read at the same offsets and with the
