@@ -518,6 +518,36 @@ TEST(RadioSX1276Software, AReceptionThatNeverCompletesDoesNotSpoilTheNextFrame) 
   EXPECT_EQ(received(packet), kChallenge);
 }
 
+/// A reply that arrives with a wrong data bit is handed up as an unparsable packet marked damaged, so the exchange
+/// waiting for it can ask again at once; noise and an intact frame carry no mark.
+TEST(RadioSX1276Software, AFrameWithAWrongDataBitIsDeliveredMarkedDamaged) {
+  Rig rig;
+  std::vector<uint8_t> window = raw_window(kChallenge);
+  window[4] ^= 0x04;  // a data bit of the fourth cell
+  rig.spi.begin_reception(window, 3);
+  RadioRxPacket packet{};
+  packet.damaged = false;
+  ASSERT_TRUE(rig.radio.wait_for_packet(packet, 20000));
+  EXPECT_TRUE(packet.damaged);
+  IoFrame frame{};
+  EXPECT_FALSE(parse(packet.data, packet.len, frame)) << "what is handed up is not a frame";
+}
+
+TEST(RadioSX1276Software, NoiseAndIntactFramesAreNotMarkedDamaged) {
+  Rig rig;
+  rig.spi.begin_reception(std::vector<uint8_t>(SOFT_PHY_RX_PROBE_PACKET_LEN, 0x00), 3);
+  RadioRxPacket noise{};
+  noise.damaged = true;  // a stale mark of an earlier reception must not survive
+  (void) rig.radio.wait_for_packet(noise, 20000);
+  EXPECT_FALSE(noise.damaged);
+
+  rig.spi.begin_reception(raw_window(kChallenge), 3);
+  RadioRxPacket frame{};
+  frame.damaged = true;
+  ASSERT_TRUE(rig.radio.wait_for_packet(frame, 20000));
+  EXPECT_FALSE(frame.damaged);
+}
+
 /// A task preempted past the deadline after the second read finds the payload complete and its wait over. The frame is
 /// left for the next wait, which reads the rest behind the bytes kept.
 TEST(RadioSX1276Software, AFrameThatCompletedWhileItsWaitRanOutIsDeliveredByTheNextWait) {

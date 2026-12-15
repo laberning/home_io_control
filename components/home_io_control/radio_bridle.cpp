@@ -934,6 +934,7 @@ bool RadioBridle::decode_entry_(const RxEntry &entry, RadioRxPacket &packet) {
   switch (result.status) {
     case UnwrapResult::Status::OK:
       packet.freq_hz = freq;
+      packet.damaged = false;
       packet.len = result.frame_len;
       std::memcpy(packet.data, frame, result.frame_len);
       capture(frame, result.frame_len);
@@ -945,6 +946,15 @@ bool RadioBridle::decode_entry_(const RxEntry &entry, RadioRxPacket &packet) {
       this->bad_crc_frames_++;
       capture(nullptr, 0);
       this->last_capture_.crc_error = true;
+      // A damaged frame is handed up as the raw bytes it came in, like the software PHYs do: the hub's parse()
+      // rejects it, and the exchange that is waiting for a reply learns that one arrived.
+      if (result.damaged) {
+        packet.freq_hz = freq;
+        packet.len = std::min<uint8_t>(entry.len, FRAME_MAX_WIRE_SIZE);
+        std::memcpy(packet.data, entry.data, packet.len);
+        packet.damaged = true;
+        return true;
+      }
       return false;
     case UnwrapResult::Status::HEADER_MISMATCH:
       // Possibly a manufacturer variant of the header; worth a line, not worth a failure.

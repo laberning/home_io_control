@@ -20,11 +20,12 @@ namespace home_io_control {
 
 /// @brief Result of the UART probe: best candidate frame within a raw capture.
 struct UartProbeResult {
-  bool valid{false};                            ///< A plausible frame was found.
-  uint8_t bit_offset{0};                        ///< Bit offset where the best decode started.
-  uint8_t decoded_len{0};                       ///< Total number of bytes decoded at that offset.
-  uint8_t frame_start{0};                       ///< Index into decoded buffer where the frame begins.
-  uint8_t frame_len{0};                         ///< Length of the candidate IoFrame (decoded bytes).
+  bool valid{false};       ///< A plausible frame was found.
+  bool damaged{false};     ///< No CRC-valid frame, but a reception that has the shape of one (see is_damaged_decode()).
+  uint8_t bit_offset{0};   ///< Bit offset where the best decode started.
+  uint8_t decoded_len{0};  ///< Total number of bytes decoded at that offset.
+  uint8_t frame_start{0};  ///< Index into decoded buffer where the frame begins.
+  uint8_t frame_len{0};    ///< Length of the candidate IoFrame (decoded bytes).
   uint8_t decoded[RADIO_PACKET_BUFFER_SIZE]{};  ///< Full decoded UART stream at the chosen offset.
 };
 
@@ -50,7 +51,24 @@ uint8_t decode_uart_probe(const uint8_t *raw, uint8_t raw_len, uint8_t bit_offse
 /// frame. Two keeps the search close to a frame that is already nearly right.
 static constexpr uint8_t UART_MAX_FRAMING_ERRORS = 2;
 
+/// @brief Whether a decoded UART stream is a frame that arrived damaged: its first cell is a valid frame
+/// start and the cells that follow reach the length it announces, so a reply was on air and only its content
+/// is wrong.
+///
+/// Called for a stream that holds no CRC-valid frame. The first cell must announce a length in
+/// `FRAME_MIN_SIZE`..`FRAME_MAX_SIZE`, at least that many cells plus the CRC must have decoded, and the CRC
+/// at that length must fail (a frame whose CRC matches arrived intact, whatever its command). A reception cut
+/// short, and noise whose first cell happens to frame, fail one of these; a random buffer passes them only
+/// rarely, and a wrong mark costs a caller no more than the wait it may end early. The MAC trailer of a 1W
+/// frame is not counted in the length: such a frame cut inside its trailer is marked too, at the same cost.
+/// @param decoded Decoded bytes of one alignment (decode_uart_probe()).
+/// @param decoded_len Number of decoded bytes.
+/// @return true if the stream is shaped like a frame.
+bool is_damaged_decode(const uint8_t *decoded, uint8_t decoded_len);
+
 /// @brief Search raw RX buffer for the best CRC-validated IO-Homecontrol frame.
+///
+/// When no alignment gives a CRC-valid frame, `damaged` tells whether one gave a stream shaped like a frame.
 UartProbeResult find_uart_probe(const uint8_t *raw, uint8_t raw_len);
 
 /// @brief Check if a command ID is one of the known IO-Homecontrol commands.

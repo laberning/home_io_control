@@ -216,6 +216,20 @@ static std::pair<uint8_t, uint8_t> find_crc_valid_frame(const uint8_t *decoded, 
   return {0, 0};
 }
 
+bool is_damaged_decode(const uint8_t *decoded, uint8_t decoded_len) {
+  if (decoded_len == 0)
+    return false;
+  const auto frame_len = static_cast<uint8_t>((decoded[0] & CTRL0_LENGTH_MASK) + 1);
+  if (frame_len < FRAME_MIN_SIZE || frame_len > FRAME_MAX_SIZE)
+    return false;
+  if (decoded_len < frame_len + FRAME_CRC_SIZE)
+    return false;
+  // A frame whose CRC matches at the announced length arrived intact; the probe rejected it for its command (one the
+  // hub does not know), and it is handled as any other frame the hub cannot use, not as a lost reply.
+  const uint16_t received_crc = (uint16_t) decoded[frame_len] | ((uint16_t) decoded[frame_len + 1] << 8);
+  return crc_ccitt(decoded, frame_len) != received_crc;
+}
+
 UartProbeResult find_uart_probe(const uint8_t *raw, uint8_t raw_len) {
   // The raw RX buffer contains the demodulated bits packed as bytes. Due to unknown bit
   // alignment, we probe up to UART_PROBE_MAX_BIT_OFFSET (10) different starting positions.
@@ -244,7 +258,10 @@ UartProbeResult find_uart_probe(const uint8_t *raw, uint8_t raw_len) {
       }
 
       auto [frame_start, frame_len] = find_crc_valid_frame(decoded, decoded_len);
+      if (frame_len == 0 && is_damaged_decode(decoded, decoded_len))
+        best.damaged = true;
       if (frame_len > 0) {
+        best.damaged = false;
         best.valid = true;
         best.bit_offset = bit_offset;
         best.decoded_len = decoded_len;

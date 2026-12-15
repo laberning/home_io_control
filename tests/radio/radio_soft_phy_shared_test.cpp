@@ -954,6 +954,65 @@ TYPED_TEST(SoftPhyDriver, RealTwoPassReceiveArmsThenClearsHopHoldoff) {
       << "the real RX_DONE pass must clear the holdoff armed by the sync-only pass";
 }
 
+namespace {
+/// A driver whose chip buffer holds a scripted reception, read through the real SoftPhyDriverBase::read_rx_packet().
+template<class Driver> class BufferedSoftPhy : public test::TestableSoftPhy<Driver> {
+ public:
+  using test::TestableSoftPhy<Driver>::TestableSoftPhy;
+  void set_buffer(std::vector<uint8_t> buffer) { buffer_ = std::move(buffer); }
+  bool read_scripted(RadioRxPacket &packet) { return SoftPhyDriverBase::read_rx_packet(packet, true, 0); }
+
+ protected:
+  void get_rx_buffer_status(uint8_t &reported_len, uint8_t &rx_offset) override {
+    reported_len = static_cast<uint8_t>(buffer_.size());
+    rx_offset = 0;
+  }
+  void read_rx_buffer(uint8_t, uint8_t *data, uint8_t len) override {
+    for (uint8_t i = 0; i < len; i++)
+      data[i] = i < buffer_.size() ? buffer_[i] : 0x00;
+  }
+
+ private:
+  std::vector<uint8_t> buffer_;
+};
+}  // namespace
+
+TYPED_TEST(SoftPhyDriver, AReceptionWithAWrongDataBitIsHandedUpMarkedDamaged) {
+  MockSpi spi;
+  MockPin rst, dio1, busy(false);
+  BufferedSoftPhy<typename TypeParam::Driver> radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower, TypeParam::kTcxo);
+  std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(kRs100Challenge);
+  raw[4] ^= 0x04;
+  raw.resize(SOFT_PHY_RX_PROBE_PACKET_LEN, 0xFF);
+  radio.set_buffer(raw);
+
+  RadioRxPacket packet{};
+  ASSERT_TRUE(radio.read_scripted(packet));
+
+  EXPECT_TRUE(packet.damaged);
+  IoFrame frame{};
+  EXPECT_FALSE(parse(packet.data, packet.len, frame));
+}
+
+TYPED_TEST(SoftPhyDriver, NoiseAndAnIntactFrameAreNotMarkedDamaged) {
+  MockSpi spi;
+  MockPin rst, dio1, busy(false);
+  BufferedSoftPhy<typename TypeParam::Driver> radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower, TypeParam::kTcxo);
+  radio.set_buffer(std::vector<uint8_t>(SOFT_PHY_RX_PROBE_PACKET_LEN, 0x00));
+  RadioRxPacket noise{};
+  noise.damaged = true;  // a stale mark must not survive
+  (void) radio.read_scripted(noise);
+  EXPECT_FALSE(noise.damaged);
+
+  std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(kRs100Challenge);
+  raw.resize(SOFT_PHY_RX_PROBE_PACKET_LEN, 0xFF);
+  radio.set_buffer(raw);
+  RadioRxPacket frame{};
+  frame.damaged = true;
+  ASSERT_TRUE(radio.read_scripted(frame));
+  EXPECT_FALSE(frame.damaged);
+}
+
 TYPED_TEST(SoftPhyDriver, PacketRssiUsesTheSameFormulaAsTheLiveReading) {
   // A board without a front end must keep the plain -raw/2 dBm scale on both paths, so the
   // antenna-referred conversion changes nothing for V3 / T3-style boards.

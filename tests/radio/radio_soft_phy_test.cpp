@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 
@@ -278,4 +279,80 @@ TEST(UartFramingErrors, RandomBuffersAreNotAFrame) {
     frames += find_uart_probe(raw, sizeof(raw)).valid ? 1 : 0;
   }
   EXPECT_EQ(frames, 0U);
+}
+
+// === A reception that arrived damaged ===
+
+// One wrong data bit leaves the first cell and the length intact: a reply was on air and only its content is wrong.
+TEST(UartDamaged, AFrameWithOneWrongDataBitIsMarkedDamaged) {
+  for (size_t cell = 1; cell < kChallenge.size() + FRAME_CRC_SIZE; cell++) {
+    const std::vector<uint8_t> raw =
+        with_flipped_bit(test::uart_packed_on_air_bytes(kChallenge), cell * UART_CELL_BITS + 3);
+    const UartProbeResult probe = find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()));
+    EXPECT_FALSE(probe.valid) << "cell " << cell;
+    EXPECT_TRUE(probe.damaged) << "cell " << cell;
+  }
+}
+
+// A frame that fails on a wrong data bit next to a framing error is as damaged as any other.
+TEST(UartDamaged, AFramingErrorAndAWrongDataBitTogetherAreMarkedDamaged) {
+  std::vector<uint8_t> raw = with_flipped_bit(test::uart_packed_on_air_bytes(kChallenge), 4 * UART_CELL_BITS + 9);
+  raw = with_flipped_bit(raw, 6 * UART_CELL_BITS + 3);
+  EXPECT_TRUE(find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size())).damaged);
+}
+
+TEST(UartDamaged, AValidFrameIsNotMarkedDamaged) {
+  const std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(kChallenge);
+  const UartProbeResult probe = find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()));
+  EXPECT_TRUE(probe.valid);
+  EXPECT_FALSE(probe.damaged);
+}
+
+// The announced length has to have arrived: a frame that stops early is a cut-off reception, not a damaged one.
+// A frame of a command the hub does not know arrives intact: the probe rejects it, but no reply was lost.
+TEST(UartDamaged, AnIntactFrameOfAnUnknownCommandIsNotMarkedDamaged) {
+  std::vector<uint8_t> frame = kChallenge;
+  frame[FRAME_CMD_OFFSET] = 0x7E;
+  ASSERT_FALSE(is_known_io_command(frame[FRAME_CMD_OFFSET]));
+  const std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(frame);
+  const UartProbeResult probe = find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()));
+  EXPECT_FALSE(probe.valid);
+  EXPECT_FALSE(probe.damaged);
+}
+
+TEST(UartDamaged, AFrameCutShortIsNotMarkedDamaged) {
+  const std::vector<uint8_t> whole = test::uart_packed_on_air_bytes(kChallenge);
+  for (const size_t cells : {size_t{3}, kChallenge.size() - 1, kChallenge.size()}) {
+    std::vector<uint8_t> raw(whole.begin(), whole.begin() + (cells * UART_CELL_BITS) / 8);
+    raw = with_flipped_bit(raw, 2 * UART_CELL_BITS + 3);
+    EXPECT_FALSE(find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size())).damaged) << cells << " cells";
+  }
+}
+
+TEST(UartDamaged, ADecodeIsDamagedOnlyWithAValidFirstCellAndTheAnnouncedLength) {
+  uint8_t stream[RADIO_PACKET_BUFFER_SIZE] = {0};
+  stream[0] = 0x0E;  // announces 15 bytes
+  EXPECT_FALSE(is_damaged_decode(stream, 0));
+  EXPECT_FALSE(is_damaged_decode(stream, 15 + FRAME_CRC_SIZE - 1));
+  EXPECT_TRUE(is_damaged_decode(stream, 15 + FRAME_CRC_SIZE));
+  stream[0] = 0x02;  // 3 bytes: shorter than any frame
+  EXPECT_FALSE(is_damaged_decode(stream, 40));
+}
+
+// Noise gives a valid first cell often, but rarely one that carries on for its length: the rate is printed so a
+// change of the decision shows up in the log (a fixed generator, so the run is the same every time).
+TEST(UartDamaged, RandomBuffersAreAlmostNeverMarkedDamaged) {
+  uint32_t state = 0x2545F491U;
+  size_t damaged = 0;
+  constexpr int BUFFERS = 20000;
+  for (int i = 0; i < BUFFERS; i++) {
+    uint8_t raw[40];
+    for (uint8_t &byte : raw) {
+      state = state * 1664525U + 1013904223U;
+      byte = static_cast<uint8_t>(state >> 24);
+    }
+    damaged += find_uart_probe(raw, sizeof(raw)).damaged ? 1 : 0;
+  }
+  std::printf("random buffers marked damaged: %zu of %d\n", damaged, BUFFERS);
+  EXPECT_LT(damaged, static_cast<size_t>(BUFFERS / 100));
 }

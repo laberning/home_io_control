@@ -980,11 +980,19 @@ decisions::ExchangeFirstResponseDisposition ExchangeEngine::wait_for_first_respo
   spec.policy = ListenPolicy::HOLD_REQUEST_CHANNEL;
 
   auto disp = decisions::ExchangeFirstResponseDisposition::IGNORE_UNRELATED;
+  bool damaged_reply = false;
   RadioRxPacket packet{};
   // The frame log has been held since before the request went out (send_and_receive_()). A rejected
   // frame's lines are printed as soon as it is rejected, because the hub keeps listening and they
   // describe the past; any other outcome but a challenge releases the hold below.
   auto outcome = this->listen(spec, packet, ctx.rx, [&](const IoFrame *parsed, const RadioRxPacket &pkt) {
+    if (decisions::damaged_reply_ends_first_wait(parsed != nullptr, pkt.damaged)) {
+      frame_log_flush();
+      this->record_debug("first_damaged_reply", ctx.try_index, false);
+      this->counters_.damaged_replies++;
+      damaged_reply = true;
+      return ReplyDisposition::ABORT;
+    }
     if (parsed == nullptr) {
       frame_log_flush();
       this->record_debug("first_parse_fail", ctx.try_index, false);
@@ -1013,9 +1021,15 @@ decisions::ExchangeFirstResponseDisposition ExchangeEngine::wait_for_first_respo
     return disp;
 
   ctx.state = exchange::OutboundExchangeState::FAILED;
-  this->record_debug("wait_first_timeout", ctx.try_index, false);
   char age[TRY_AGE_BUFFER_SIZE];
   format_try_age(ctx, age);
+  if (damaged_reply) {
+    ESP_LOGI(TAG, "Try %d ended: damaged reply for cmd=%s(0x%02X) after %" PRIu32 " ms preamble=%u age_ms=%s",
+             ctx.try_index, command_name(request.cmd), request.cmd, millis() - ctx.tx_end_ms, ctx.request_preamble,
+             age);
+    return decisions::ExchangeFirstResponseDisposition::IGNORE_UNRELATED;
+  }
+  this->record_debug("wait_first_timeout", ctx.try_index, false);
   ESP_LOGI(TAG, "Try %d ended: no first response for cmd=%s(0x%02X) within %" PRIu32 " ms preamble=%u age_ms=%s",
            ctx.try_index, command_name(request.cmd), request.cmd, ctx.wait_ms, ctx.request_preamble, age);
   return decisions::ExchangeFirstResponseDisposition::IGNORE_UNRELATED;

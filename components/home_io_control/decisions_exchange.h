@@ -129,6 +129,17 @@ inline ExchangeFirstResponseDisposition classify_exchange_first_response(const I
   return ExchangeFirstResponseDisposition::COMPLETE_DIRECT;
 }
 
+/// Decide if a reception ends the first-reply wait of a unicast exchange at once: a packet the driver marked
+/// damaged (a reply shaped like a frame whose CRC failed) that parse() also rejected. The attempt is over then,
+/// because the reply it waited for is on air and lost, and the next attempt asks again without waiting out the
+/// window. Only an intact frame is ever accepted, so ending early costs nothing in correctness. Noise, a packet
+/// that parses (wrong exchange or not) and every other wait are not affected.
+///
+/// @param parsed   Whether parse() accepted the packet.
+/// @param damaged  RadioRxPacket::damaged of the packet.
+/// @return true if the wait ends.
+inline bool damaged_reply_ends_first_wait(bool parsed, bool damaged) { return !parsed && damaged; }
+
 /// Decide if a candidate frame is an acceptable final response after authentication.
 ///
 /// Only endpoint matching is checked here; command validity is encoded in the

@@ -657,7 +657,11 @@ class ExchangeEngine {
                                         ///< inbound one (authenticate_request()); no pairing path.
     uint32_t parse_failures{0};         ///< Frames wait_for_first_response_()/wait_for_final_response_()
                                         ///< could not parse; does not count pairing_engine.cpp's own
-                                        ///< parse-null sites or collect_broadcast_responses()'s.
+                                        ///< parse-null sites or collect_broadcast_responses()'s, nor a
+                                        ///< damaged first reply (that is damaged_replies).
+    uint32_t damaged_replies{0};        ///< Attempts of send_and_receive() whose first-reply wait ended at
+                                        ///< once because a damaged reply arrived (ADR 0095's plan then
+                                        ///< goes on with the next attempt).
   };
 
   /// Read-only access to the running counters. No production caller yet — see the Counters

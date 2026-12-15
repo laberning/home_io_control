@@ -98,7 +98,8 @@ class Io868GfskPhy : public BridlePhy {
     return soft_phy_raw_bytes_for_frame(frame_len);
   }
   /// Finds a CRC-valid io frame in the `rx_capture_bytes` raw bytes at any bit alignment. Noise, or a frame of a
-  /// command the hub does not know, is `BAD_CRC`; the radio itself checks nothing.
+  /// command the hub does not know, is `BAD_CRC`; the radio itself checks nothing. A `BAD_CRC` whose bytes are shaped
+  /// like a frame also has `damaged` set.
   [[nodiscard]] UnwrapResult unwrap(const uint8_t *payload, size_t len, FcsState fcs, uint8_t *out,
                                     size_t cap) const override;
   /// The preamble the hub chose, and no strobe: a wake-up on this band is a long preamble.

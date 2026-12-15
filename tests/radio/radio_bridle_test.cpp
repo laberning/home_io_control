@@ -1868,6 +1868,38 @@ TEST(RadioBridle868, NoiseThatIsNoFrameIsCountedAsABadCrcNotDelivered) {
   EXPECT_EQ(rig.radio.bad_crc_frames(), 1u);
 }
 
+TEST(RadioBridle868, AFrameWithAWrongDataBitIsDeliveredMarkedDamagedAndCounted) {
+  Rig868 rig;
+  rig.start();
+  listen_on(rig);
+  const auto frame =
+      std::vector<uint8_t>{0x0E, 0x00, 0xD1, 0xD4, 0xFF, 0x8C, 0x08, 0x3C, 0x3C, 0x45, 0x51, 0x6F, 0xFE, 0x59, 0x80};
+  std::vector<uint8_t> payload = Coprocessor868::reply_payload(frame);
+  payload[4] ^= 0x04;  // a data bit of the fourth cell
+  rig.cp.inject_rx_frame(FREQ_CH2, payload, FcsState::NOT_CHECKED);
+  RadioRxPacket packet{};
+  packet.damaged = false;
+  ASSERT_TRUE(rig.radio.wait_for_packet(packet, 50));
+  EXPECT_TRUE(packet.damaged);
+  EXPECT_EQ(packet.freq_hz, FREQ_CH2);
+  EXPECT_EQ(rig.radio.bad_crc_frames(), 1u);
+  IoFrame parsed{};
+  EXPECT_FALSE(parse(packet.data, packet.len, parsed)) << "what is handed up is not a frame";
+}
+
+TEST(RadioBridle868, AnIntactFrameDoesNotCarryTheMarkOfAnEarlierPacket) {
+  Rig868 rig;
+  rig.start();
+  listen_on(rig);
+  const auto frame =
+      std::vector<uint8_t>{0x0E, 0x00, 0xD1, 0xD4, 0xFF, 0x8C, 0x08, 0x3C, 0x3C, 0x45, 0x51, 0x6F, 0xFE, 0x59, 0x80};
+  rig.cp.inject_rx_frame(FREQ_CH2, Coprocessor868::reply_payload(frame), FcsState::NOT_CHECKED);
+  RadioRxPacket packet{};
+  packet.damaged = true;
+  ASSERT_TRUE(rig.radio.wait_for_packet(packet, 50));
+  EXPECT_FALSE(packet.damaged);
+}
+
 TEST(RadioBridle868, ATxTheCoprocessorRefusesWithOutOfRangeIsAFailedSendAtOnce) {
   Rig868 rig;
   rig.start();

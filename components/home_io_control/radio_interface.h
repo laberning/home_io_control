@@ -265,6 +265,11 @@ struct RadioRxPacket {
   uint32_t freq_hz{0};                       ///< Frequency the packet was received on (Hz).
   uint8_t len{0};                            ///< Length of packet in bytes.
   uint8_t data[RADIO_PACKET_BUFFER_SIZE]{};  ///< Raw packet data buffer.
+  /// True when the driver saw a frame arrive whose CRC did not match (shaped like a frame, see
+  /// is_damaged_decode()); `data` then holds raw bytes that parse() rejects. Only drivers that see damaged
+  /// frames set it (the software PHYs and the 868 MHz co-processor path); a driver that drops them in the chip
+  /// leaves it false. A driver sets it on every packet it hands over, so a reused packet carries no stale mark.
+  bool damaged{false};
 };
 
 /// Diagnostic capture from a radio operation.

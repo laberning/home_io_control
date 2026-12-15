@@ -415,6 +415,12 @@ window on every attempt, and a stored-position command (favourite, vent) is sent
 attempts with a gap, because a second copy can stop what the first started
 ([ADR 0075](../adr/0075-commands-and-the-key-pull-take-the-attempt-plan-and-early-attempts-listen-short.md)).
 
+When a reply arrives damaged (its start is a valid frame start, but its checksum fails), the hub does not wait
+out the rest of the window: it logs `Try N ended: damaged reply`, ends that attempt at once and sends the next
+attempt as the plan says. This gives a weak device more chances in the same time, and the hub still accepts only
+intact frames. Radios that drop damaged frames in the chip (the SX1276 in its own mode) never see them, so nothing
+changes there.
+
 *Observations:* of the 52 start requests in the project's corpus that went to a device not declared
 `low_power`, 47 were answered within 98 ms (median 66 ms). On the bench, an Izymo dimmer answered
 36 to 42 ms after the start of the hub's transmission and a Sunea awning answered its status reads

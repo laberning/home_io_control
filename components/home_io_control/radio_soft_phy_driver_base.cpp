@@ -427,6 +427,7 @@ bool SoftPhyDriverBase::read_rx_packet(RadioRxPacket &packet, bool blocking_wait
   // UART-packed protocol stream in software and only pass a plausible frame up to the parser. This
   // software recovery path is the soft-PHY-specific adaptation to the same protocol.
   UartProbeResult probe = find_uart_probe(rx_buf, raw_probe_len);
+  packet.damaged = probe.damaged;
   if (probe.valid) {
     memcpy(recovered_buf, probe.decoded + probe.frame_start, probe.frame_len);
     memcpy(packet.data, recovered_buf, probe.frame_len);

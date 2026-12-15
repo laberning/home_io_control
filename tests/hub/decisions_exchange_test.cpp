@@ -340,3 +340,14 @@ TEST(Decisions, IsExchangeInternalCommand_ZeroNotInternal) {
   // Edge value 0x00 should not be internal — it is CMD_EXECUTE
   EXPECT_FALSE(is_exchange_internal_command(0x00)) << "command 0x00 must not be exchange-internal";
 }
+
+// ========================================================================================
+// A damaged reply ends the first-reply wait
+// ========================================================================================
+
+TEST(Decisions, OnlyAnUnparsablePacketMarkedDamagedEndsTheFirstReplyWait) {
+  EXPECT_TRUE(decisions::damaged_reply_ends_first_wait(/*parsed=*/false, /*damaged=*/true));
+  EXPECT_FALSE(decisions::damaged_reply_ends_first_wait(false, false)) << "noise keeps the wait going";
+  EXPECT_FALSE(decisions::damaged_reply_ends_first_wait(true, false)) << "a frame is classified as before";
+  EXPECT_FALSE(decisions::damaged_reply_ends_first_wait(true, true)) << "a packet that parses is never ended on";
+}

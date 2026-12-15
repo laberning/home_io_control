@@ -78,6 +78,7 @@ UnwrapResult Io868GfskPhy::unwrap(const uint8_t *payload, size_t len, FcsState /
   const UartProbeResult probe = find_uart_probe(payload, static_cast<uint8_t>(len));
   if (!probe.valid) {
     result.status = UnwrapResult::Status::BAD_CRC;
+    result.damaged = probe.damaged;
     return result;
   }
   if (probe.frame_len > cap) {
