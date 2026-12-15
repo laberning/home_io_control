@@ -41,7 +41,7 @@ bool IdentityStep::ask_(const IdentityTarget &target, const IoFrame &request, Io
          ExchangeOutcome::SUCCESS_WITH_RESPONSE;
 }
 
-DeviceModel IdentityStep::ask_product_number_(const IdentityTarget &target, bool &answered) {
+std::optional<DeviceModel> IdentityStep::ask_product_number_(const IdentityTarget &target, bool &answered) {
   const std::string device_id = node_id_to_string(target.node_id);
   IoFrame request{};
   IoFrame reply{};
@@ -53,11 +53,14 @@ DeviceModel IdentityStep::ask_product_number_(const IdentityTarget &target, bool
   answered = replied && (decode_get_info1_product_number(reply, number) || decisions::reading_refusal_ends_poll(reply));
   if (!answered) {
     ESP_LOGD(TAG, "Identity: %s did not answer the product number request", device_id.c_str());
-    return DeviceModel::NONE;
+    return std::nullopt;
   }
-  const DeviceModel model =
+  const std::optional<DeviceModel> model =
       find_product_model(product_rows(), target.type, target.subtype, ProductEvidence::PRODUCT_NUMBER, number);
-  if (model == DeviceModel::NONE && decisions::identity_number_is_worth_reporting(number, /*matched=*/false)) {
+  if (model == DeviceModel::NONE) {
+    ESP_LOGD(TAG, "Identity: %s answered product number \"%s\", the plain product of its kind", device_id.c_str(),
+             number.c_str());
+  } else if (decisions::identity_number_is_worth_reporting(number, model.has_value())) {
     ESP_LOGI(TAG,
              "Identity: %s (%s) answered product number \"%s\", which this hub does not know. Please report it, with "
              "the product's name, in a GitHub issue so the product can be recognised",
@@ -123,13 +126,15 @@ DeviceIdentity IdentityStep::identify(const IdentityTarget &target) {
 
   if (!target.metadata_complete)
     return identity;
+  std::optional<DeviceModel> number_model;
   if (product_number_asked(target.type, target.subtype)) {
     bool answered = false;
-    identity.model = ask_product_number_(target, answered);
+    number_model = ask_product_number_(target, answered);
+    identity.model = number_model.value_or(DeviceModel::NONE);
   }
-  // A kind with a register as evidence is asked for it when the number said nothing.
+  // A kind with a register as evidence is asked for it when the number matched no row.
   const ProductRow *register_row = find_register_product_row(target.type, target.subtype);
-  if (identity.model == DeviceModel::NONE && register_row != nullptr &&
+  if (!number_model.has_value() && register_row != nullptr &&
       device_accepts_register_probe(target.type, target.subtype))
     identity.model = ask_register_(target, *register_row);
   if (identity.model != DeviceModel::NONE) {

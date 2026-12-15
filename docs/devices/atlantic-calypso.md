@@ -132,6 +132,10 @@ subtype. Declare it like the Calypso Connecté, **without `io_model`**: the wate
 modes, boost and away work that way. With the heater set to 50 °C its status carries `8EDB`, which is
 50.0 °C on this page's target scale.
 
+The hub recognises this heater by its reference, the product number `E722803`. It prints no `io_model` for
+it, and the check after boot warns when the entry declares `io_model: calypso_split` while the heater answers
+this number.
+
 `io_model: calypso_split` is for the [split model](atlantic-calypso-split.md) and not for this heater: its
 target stays empty and the top temperature has no probe behind it. The default declaration offers the operating
 hours, the air temperature and the evaporator temperature, and the reporter's display agreed with the values the

@@ -114,6 +114,42 @@ TEST_F(ProductCheckHub, AnotherDeclaredModelIsWarnedAboutOnPositiveEvidence) {
   EXPECT_TRUE(logged(log, "answered the product number of the model rs100_solar"));
 }
 
+TEST_F(ProductCheckHub, AWaterHeaterThatDeclaresNoModelAndAnswersTheNumberOfASplitIsToldItsModel) {
+  declare(DEVICE_ID, DeviceType::DOMESTIC_HOT_WATER, 0);
+  answer(CMD_GET_INFO1_RESP, {'F', '7', '2', '2', '8', '0', '1', ' ', ' ', ' ', 0x03, 0x00, 0xFF, 0xFF});
+  test::LogCapture log(/*with_text=*/true);
+
+  report_status_and_run();
+
+  EXPECT_TRUE(device().product_checked);
+  EXPECT_TRUE(logged(log, "its YAML can say io_model: calypso_split"));
+  EXPECT_EQ(log.count('W'), 0u);
+}
+
+TEST_F(ProductCheckHub, ASplitDeclaredOnTheNumberOfThePlainCalypsoIsWarnedAbout) {
+  declare(DEVICE_ID, DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::CALYPSO_SPLIT);
+  answer(CMD_GET_INFO1_RESP, {'E', '7', '2', '2', '8', '0', '3', ' ', ' ', ' ', 0x03, 0x00, 0xFF, 0xFF});
+  test::LogCapture log(/*with_text=*/true);
+
+  report_status_and_run();
+
+  EXPECT_EQ(log.count('W'), 1u);
+  EXPECT_TRUE(logged(log, "plain product: its entry should declare no io_model"));
+}
+
+TEST_F(ProductCheckHub, AWaterHeaterWithoutModelThatAnswersTheNumberOfThePlainCalypsoSaysNothing) {
+  declare(DEVICE_ID, DeviceType::DOMESTIC_HOT_WATER, 0);
+  answer(CMD_GET_INFO1_RESP, {'E', '7', '2', '2', '8', '0', '3', ' ', ' ', ' ', 0x03, 0x00, 0xFF, 0xFF});
+  test::LogCapture log(/*with_text=*/true);
+
+  report_status_and_run();
+
+  EXPECT_TRUE(device().product_checked);
+  EXPECT_EQ(log.count('W'), 0u);
+  EXPECT_FALSE(logged(log, "io_model:"));
+  EXPECT_FALSE(logged(log, "Please report it"));
+}
+
 TEST_F(ProductCheckHub, AnEmptyNumberIsAnAnswerAndSaysNothing) {
   declare(DEVICE_ID, DeviceType::VERTICAL_EXTERIOR_AWNING, 0, DeviceModel::RS100_SOLAR);
   const IoFrame zeros = corpus_test::frame_of(corpus::velux_window_probe_metadata_replies_frame0_bytes);
@@ -192,7 +228,11 @@ TEST(IdentityDecisions, OnlyAModelThatDiffersFromTheDeclaredOneIsWorthAWarning) 
   EXPECT_EQ(classify_declared_model(DeviceModel::NONE, DeviceModel::RS100_SOLAR), DeclaredModelHint::SUGGEST);
   EXPECT_EQ(classify_declared_model(DeviceModel::TOWEL_DRYER, DeviceModel::RS100_SOLAR), DeclaredModelHint::DIFFERS);
   EXPECT_EQ(classify_declared_model(DeviceModel::RS100_SOLAR, DeviceModel::RS100_SOLAR), DeclaredModelHint::NONE);
-  EXPECT_EQ(classify_declared_model(DeviceModel::RS100_SOLAR, DeviceModel::NONE), DeclaredModelHint::NONE)
+  EXPECT_EQ(classify_declared_model(DeviceModel::RS100_SOLAR, std::nullopt), DeclaredModelHint::NONE)
       << "silence, an empty number and an unknown one question nothing";
   EXPECT_EQ(classify_declared_model(DeviceModel::NONE, DeviceModel::NONE), DeclaredModelHint::NONE);
+  EXPECT_EQ(classify_declared_model(DeviceModel::NONE, std::nullopt), DeclaredModelHint::NONE);
+  EXPECT_EQ(classify_declared_model(DeviceModel::CALYPSO_SPLIT, DeviceModel::NONE), DeclaredModelHint::DIFFERS)
+      << "a row of the plain product questions a declared model";
+  EXPECT_EQ(classify_declared_model(DeviceModel::CALYPSO_SPLIT, std::nullopt), DeclaredModelHint::NONE);
 }

@@ -24,6 +24,7 @@
 #include "proto_device_kinds.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace esphome {
@@ -71,14 +72,16 @@ class IdentityStep {
 
   /// @brief What check_model_by_number() learned.
   struct ModelCheck {
-    bool answered{false};                  ///< The device answered for good: a number, an empty one, or
-                                           ///< "command unknown".
-    DeviceModel model{DeviceModel::NONE};  ///< The model its number leads to, or NONE.
+    bool answered{false};              ///< The device answered for good: a number, an empty one, or
+                                       ///< "command unknown".
+    std::optional<DeviceModel> model;  ///< What its number leads to: a model, NONE for the plain product of its
+                                       ///< (type, subtype), or nothing when no row matched.
   };
 
   /// @brief Ask a declared device for its product number and nothing else: the check after boot.
   /// @details Does nothing for a kind without a PRODUCT_NUMBER row (has_product_number_row()), so no other kind sends
-  ///          an extra frame. A number without a row is logged with the request to report it; an empty one is not.
+  ///          an extra frame. A number without a row is logged with the request to report it; an empty one and one
+  ///          whose row leads to the plain product are not.
   /// @param target The device; its key is the one the engine holds for it.
   /// @return Whether it answered and the model; nothing asked gives an unanswered, empty check.
   [[nodiscard]] ModelCheck check_model_by_number(const IdentityTarget &target);
@@ -87,10 +90,11 @@ class IdentityStep {
   /// @brief Send `request` to the target and take the reply.
   /// @return true when the device answered, whatever the frame: the caller checks its command.
   bool ask_(const IdentityTarget &target, const IoFrame &request, IoFrame &reply);
-  /// @brief The model a device's product number leads to; logs a number the table does not know.
+  /// @brief What a device's product number leads to; logs a number the table does not know.
   /// @param target The device.
   /// @param[out] answered The answer is final (ModelCheck::answered).
-  DeviceModel ask_product_number_(const IdentityTarget &target, bool &answered);
+  /// @return The model of the matching row (NONE for the plain product), or nothing when no row matches.
+  std::optional<DeviceModel> ask_product_number_(const IdentityTarget &target, bool &answered);
   /// @brief The model of a REGISTER_PRESENT row when the device answers its register with a value, else NONE.
   DeviceModel ask_register_(const IdentityTarget &target, const ProductRow &row);
 

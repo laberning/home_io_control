@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -41,7 +42,7 @@ constexpr std::array<ProductRow, 3> TEST_ROWS{{
      .source = "a test"},
 }};
 
-DeviceModel found(DeviceType type, uint8_t subtype, ProductEvidence evidence, std::string_view text) {
+std::optional<DeviceModel> found(DeviceType type, uint8_t subtype, ProductEvidence evidence, std::string_view text) {
   return find_product_model(TEST_ROWS, type, subtype, evidence, text);
 }
 
@@ -58,27 +59,26 @@ TEST(ProductTable, AShortPatternMatchesTheBeginningOfANumberOfAnyEnding) {
 
 TEST(ProductTable, ANumberThatIsTooShortOrDiffersWithinTheMatchedPartDoesNotMatch) {
   constexpr auto kind = DeviceType::VERTICAL_EXTERIOR_AWNING;
-  EXPECT_EQ(found(kind, 0, ProductEvidence::PRODUCT_NUMBER, "ABCD"), DeviceModel::NONE);
-  EXPECT_EQ(found(kind, 0, ProductEvidence::PRODUCT_NUMBER, "ABCXE"), DeviceModel::NONE);
-  EXPECT_EQ(found(kind, 0, ProductEvidence::PRODUCT_NUMBER, "xABCDE"), DeviceModel::NONE);
+  EXPECT_EQ(found(kind, 0, ProductEvidence::PRODUCT_NUMBER, "ABCD"), std::nullopt);
+  EXPECT_EQ(found(kind, 0, ProductEvidence::PRODUCT_NUMBER, "ABCXE"), std::nullopt);
+  EXPECT_EQ(found(kind, 0, ProductEvidence::PRODUCT_NUMBER, "xABCDE"), std::nullopt);
 }
 
 TEST(ProductTable, ARowWithoutAMatchLengthNeedsTheWholePattern) {
   constexpr auto kind = DeviceType::ELECTRICAL_HEATER;
   EXPECT_EQ(found(kind, 1, ProductEvidence::PRODUCT_NUMBER, "WHOLE"), DeviceModel::TOWEL_DRYER);
-  EXPECT_EQ(found(kind, 1, ProductEvidence::PRODUCT_NUMBER, "WHOLE2"), DeviceModel::NONE);
-  EXPECT_EQ(found(kind, 1, ProductEvidence::PRODUCT_NUMBER, "WHOL"), DeviceModel::NONE);
+  EXPECT_EQ(found(kind, 1, ProductEvidence::PRODUCT_NUMBER, "WHOLE2"), std::nullopt);
+  EXPECT_EQ(found(kind, 1, ProductEvidence::PRODUCT_NUMBER, "WHOL"), std::nullopt);
 }
 
 TEST(ProductTable, AnEmptyAnswerMatchesNothing) {
-  EXPECT_EQ(found(DeviceType::VERTICAL_EXTERIOR_AWNING, 0, ProductEvidence::PRODUCT_NUMBER, ""), DeviceModel::NONE);
+  EXPECT_EQ(found(DeviceType::VERTICAL_EXTERIOR_AWNING, 0, ProductEvidence::PRODUCT_NUMBER, ""), std::nullopt);
 }
 
 TEST(ProductTable, ARowIsForItsKindAndItsEvidenceOnly) {
-  EXPECT_EQ(found(DeviceType::ROLLER_SHUTTER, 0, ProductEvidence::PRODUCT_NUMBER, "ABCDE"), DeviceModel::NONE);
-  EXPECT_EQ(found(DeviceType::VERTICAL_EXTERIOR_AWNING, 1, ProductEvidence::PRODUCT_NUMBER, "ABCDE"),
-            DeviceModel::NONE);
-  EXPECT_EQ(found(DeviceType::VERTICAL_EXTERIOR_AWNING, 0, ProductEvidence::MODEL_NAME, "ABCDE"), DeviceModel::NONE);
+  EXPECT_EQ(found(DeviceType::ROLLER_SHUTTER, 0, ProductEvidence::PRODUCT_NUMBER, "ABCDE"), std::nullopt);
+  EXPECT_EQ(found(DeviceType::VERTICAL_EXTERIOR_AWNING, 1, ProductEvidence::PRODUCT_NUMBER, "ABCDE"), std::nullopt);
+  EXPECT_EQ(found(DeviceType::VERTICAL_EXTERIOR_AWNING, 0, ProductEvidence::MODEL_NAME, "ABCDE"), std::nullopt);
   EXPECT_EQ(found(DeviceType::ELECTRICAL_HEATER, 1, ProductEvidence::MODEL_NAME, "ADELIS 2 DIGIT"),
             DeviceModel::HEATER_WITH_LIGHT);
 }
@@ -92,12 +92,40 @@ TEST(ProductTable, TheRs100SolarIsRecognisedByTheNumberOfItsCaptureAndByAnyNumbe
   };
   EXPECT_EQ(model_of("5163341E02"), DeviceModel::RS100_SOLAR);
   EXPECT_EQ(model_of("5163341XYZ"), DeviceModel::RS100_SOLAR);
-  EXPECT_EQ(model_of("516334"), DeviceModel::NONE);
-  EXPECT_EQ(model_of("5163342E02"), DeviceModel::NONE);
+  EXPECT_EQ(model_of("516334"), std::nullopt);
+  EXPECT_EQ(model_of("5163342E02"), std::nullopt);
   EXPECT_EQ(
       find_product_model(product_rows(), DeviceType::ROLLER_SHUTTER, 0, ProductEvidence::PRODUCT_NUMBER, "5163341E02"),
-      DeviceModel::NONE)
+      std::nullopt)
       << "a mains RS100 reports another type";
+}
+
+TEST(ProductTable, TheTwoCalypsoV2ReferencesOfOneReportAreToldApartByTheirWholeNumber) {
+  constexpr auto kind = DeviceType::DOMESTIC_HOT_WATER;
+  const auto model_of = [&](std::string_view number) {
+    return find_product_model(product_rows(), kind, 0, ProductEvidence::PRODUCT_NUMBER, number);
+  };
+  EXPECT_EQ(model_of("E722803"), DeviceModel::NONE) << "the wall-mounted Calypso is the plain product";
+  EXPECT_TRUE(model_of("E722803").has_value()) << "a match, not 'no row'";
+  EXPECT_EQ(model_of("F722801"), DeviceModel::CALYPSO_SPLIT);
+  EXPECT_EQ(model_of("F722802"), std::nullopt) << "another reference of the Split stays unknown";
+  EXPECT_EQ(model_of("F7228011"), std::nullopt);
+  EXPECT_EQ(model_of("E72280"), std::nullopt);
+}
+
+TEST(ProductTable, ARowOfThePlainProductIsAMatchAndNoRowIsNot) {
+  constexpr std::array<ProductRow, 1> rows{{{.type = DeviceType::DOMESTIC_HOT_WATER,
+                                             .subtype = 0,
+                                             .evidence = ProductEvidence::PRODUCT_NUMBER,
+                                             .pattern = "PLAIN",
+                                             .model = DeviceModel::NONE,
+                                             .source = "a test"}}};
+  const auto model_of = [&](std::string_view number) {
+    return find_product_model(rows, DeviceType::DOMESTIC_HOT_WATER, 0, ProductEvidence::PRODUCT_NUMBER, number);
+  };
+  EXPECT_EQ(model_of("PLAIN"), DeviceModel::NONE);
+  EXPECT_NE(model_of("PLAIN"), std::nullopt);
+  EXPECT_EQ(model_of("OTHER"), std::nullopt);
 }
 
 TEST(ProductTable, ATowelDryerIsTheModelOfAHeaterThatAnswersItsModeRegister) {
@@ -122,6 +150,8 @@ TEST(ProductTable, EveryRowNamesTheCaptureOrReportItRestsOn) {
 
 TEST(ProductTable, EveryRowLeadsToAModelItsKindOffers) {
   for (const ProductRow &row : product_rows()) {
+    if (row.model == DeviceModel::NONE)
+      continue;  // the plain product of the kind
     EXPECT_NE(find_device_model_info(row.type, row.subtype, row.model), nullptr)
         << "a row leads to a model its (type, subtype) has no row for: " << row.source;
   }
@@ -154,6 +184,10 @@ TEST(ProductTable, AKindWithModelsOrAProductNumberRowIsAsked) {
   EXPECT_TRUE(product_number_asked(DeviceType::VERTICAL_EXTERIOR_AWNING, 0)) << "has a row and a model";
   EXPECT_TRUE(product_number_asked(DeviceType::DOMESTIC_HOT_WATER, 0)) << "has models";
   EXPECT_TRUE(product_number_asked(DeviceType::ELECTRICAL_HEATER, 1)) << "has models";
+}
+
+TEST(ProductTable, EveryWaterHeaterOfTheKindIsAskedAfterBoot) {
+  EXPECT_TRUE(has_product_number_row(DeviceType::DOMESTIC_HOT_WATER, 0));
 }
 
 TEST(ProductTable, AKindWithNeitherIsNotAsked) {
