@@ -30,8 +30,25 @@ struct UartProbeResult {
 
 /// @brief Decode a UART-encoded bitstream from the given bit offset, skipping up to
 /// `UART_MAX_IDLE_BITS` idle bits between two cells.
+///
+/// With `max_framing_errors` 0 (the default) the decode ends at the first cell whose start or stop
+/// bit is wrong, which is where a frame ends. Above 0 it is the lenient decode of
+/// find_uart_probe()'s second pass: it reads every cell at the fixed 10-bit stride, without
+/// skipping idle bits, and inside the length the first cell announces (frame, MAC trailer and CRC)
+/// a cell with a wrong start or stop bit is read all the same, up to that many times. The first
+/// cell is always strict, because its framing is what places the probe. Past the announced length
+/// the decode ends as in the strict one.
 uint8_t decode_uart_probe(const uint8_t *raw, uint8_t raw_len, uint8_t bit_offset, uint8_t *decoded,
-                          uint8_t decoded_max_len);
+                          uint8_t decoded_max_len, uint8_t max_framing_errors = 0);
+
+/// @brief Wrong start or stop bits find_uart_probe()'s lenient pass tolerates in one frame.
+///
+/// A weak frame's errors are single bits spread over the whole frame, and one that falls on a start
+/// or stop bit ends the strict decode although the data bits around it are right. Accepting it
+/// is safe because the CRC still has to match; offline, over 383 damaged receptions of an SX1276
+/// at about -93 dBm, this recovered 69 with their exact content, and 200 000 random buffers gave no
+/// frame. Two keeps the search close to a frame that is already nearly right.
+static constexpr uint8_t UART_MAX_FRAMING_ERRORS = 2;
 
 /// @brief Search raw RX buffer for the best CRC-validated IO-Homecontrol frame.
 UartProbeResult find_uart_probe(const uint8_t *raw, uint8_t raw_len);

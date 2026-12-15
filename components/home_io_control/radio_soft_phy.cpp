@@ -36,15 +36,17 @@ uint8_t get_bit_msb(const uint8_t *data, uint16_t bit_pos) { return (data[bit_po
 /// by a 10‑bit sequence (start bit 0, 8 data bits LSB‑first, stop bit 1). This
 /// function walks the raw bitstream cell by cell from `bit_offset` and recovers the
 /// original bytes, skipping up to UART_MAX_IDLE_BITS idle (1) bits between two cells.
-/// It stops at the first cell whose start bit is not 0 or whose stop bit is not 1.
+/// It stops at the first cell whose start bit is not 0 or whose stop bit is not 1, unless
+/// `max_framing_errors` excuses it (see radio_soft_phy.h).
 /// @param raw Raw bytes from the radio buffer.
 /// @param raw_len Number of raw bytes available.
 /// @param bit_offset Initial bit position to start decoding (probe offset).
 /// @param decoded Output buffer for decoded bytes.
 /// @param decoded_max_len Capacity of decoded buffer.
+/// @param max_framing_errors Wrong start or stop bits tolerated inside the announced length.
 /// @return Number of bytes successfully decoded.
 uint8_t decode_uart_probe(const uint8_t *raw, uint8_t raw_len, uint8_t bit_offset, uint8_t *decoded,
-                          uint8_t decoded_max_len) {
+                          uint8_t decoded_max_len, uint8_t max_framing_errors) {
   // Bit numbering: we read MSB-first across byte boundaries. The UART frame structure
   // within the bitstream is: start(0), data0, data1, ..., data7, stop(1). Byte values
   // are LSB-first within the 8 data bits (bit 0 arrives first after start).
@@ -52,25 +54,38 @@ uint8_t decode_uart_probe(const uint8_t *raw, uint8_t raw_len, uint8_t bit_offse
   uint16_t bit_pos = bit_offset;
   uint16_t const total_bits = raw_len * 8;
   uint8_t decoded_len = 0;
+  uint8_t framing_errors = 0;
+  // Cells the first one announces (frame, MAC trailer, CRC): only inside them is a framing error
+  // tolerated, so the lenient decode never runs on into what follows a frame.
+  uint16_t announced_cells = 0;
 
   while (bit_pos + 10 <= total_bits && decoded_len < decoded_max_len) {
     // Between two cells the line idles high, so a transmitter that pauses leaves 1s before the next
     // start bit (see UART_MAX_IDLE_BITS); skipping them resynchronizes on every start bit. Never
     // before the first cell: its position is the caller's bit_offset, which find_uart_probe() sweeps.
     // The strict bound keeps a whole cell in range after each skipped bit.
-    if (decoded_len > 0) {
+    // The lenient decode reads at the fixed stride: a start bit turned into a 1 would read as a pause
+    // and misplace every cell after it, and pauses are the strict pass's to find.
+    if (decoded_len > 0 && max_framing_errors == 0) {
       for (uint8_t idle = 0; idle < UART_MAX_IDLE_BITS && bit_pos + 10 < total_bits && get_bit_msb(raw, bit_pos) == 1;
            idle++)
         bit_pos++;
     }
-    if (get_bit_msb(raw, bit_pos) != 0 || get_bit_msb(raw, bit_pos + 9) != 1)
-      break;
+    if (get_bit_msb(raw, bit_pos) != 0 || get_bit_msb(raw, bit_pos + 9) != 1) {
+      // A wrong start or stop bit: the frame ends here, unless the lenient decode is inside the
+      // announced length and has errors to spare.
+      if (decoded_len == 0 || framing_errors >= max_framing_errors || decoded_len >= announced_cells)
+        break;
+      framing_errors++;
+    }
 
     uint8_t value = 0;
     for (uint8_t index = 0; index < 8; index++)
       value |= get_bit_msb(raw, bit_pos + 1 + index) << index;
 
     decoded[decoded_len++] = value;
+    if (decoded_len == 1)
+      announced_cells = (uint16_t) ((value & CTRL0_LENGTH_MASK) + 1) + FRAME_MAX_TRAILER_SIZE + FRAME_CRC_SIZE;
     bit_pos += 10;
   }
 
@@ -211,30 +226,35 @@ UartProbeResult find_uart_probe(const uint8_t *raw, uint8_t raw_len) {
   // demodulator bit errors after TX→RX transitions.
   UartProbeResult best{};
 
-  for (uint8_t bit_offset = 0; bit_offset < UART_PROBE_MAX_BIT_OFFSET; bit_offset++) {
-    uint8_t decoded[RADIO_PACKET_BUFFER_SIZE] = {0};
-    uint8_t const decoded_len = decode_uart_probe(raw, raw_len, bit_offset, decoded, sizeof(decoded));
-    if (decoded_len == 0)
-      continue;
+  // Two passes: the strict decode first, so a frame it finds is never decoded leniently; the
+  // lenient one (UART_MAX_FRAMING_ERRORS) only when no alignment gave a CRC-valid frame. What is
+  // logged for a rejected reception is the strict pass's best decode.
+  for (uint8_t const max_framing_errors : {(uint8_t) 0, UART_MAX_FRAMING_ERRORS}) {
+    for (uint8_t bit_offset = 0; bit_offset < UART_PROBE_MAX_BIT_OFFSET; bit_offset++) {
+      uint8_t decoded[RADIO_PACKET_BUFFER_SIZE] = {0};
+      uint8_t const decoded_len =
+          decode_uart_probe(raw, raw_len, bit_offset, decoded, sizeof(decoded), max_framing_errors);
+      if (decoded_len == 0)
+        continue;
 
-    if (decoded_len > best.decoded_len && !best.valid) {
-      best.bit_offset = bit_offset;
-      best.decoded_len = decoded_len;
-      memcpy(best.decoded, decoded, decoded_len);
-    }
+      if (max_framing_errors == 0 && decoded_len > best.decoded_len && !best.valid) {
+        best.bit_offset = bit_offset;
+        best.decoded_len = decoded_len;
+        memcpy(best.decoded, decoded, decoded_len);
+      }
 
-    auto [frame_start, frame_len] = find_crc_valid_frame(decoded, decoded_len);
-    if (frame_len > 0) {
-      best.valid = true;
-      best.bit_offset = bit_offset;
-      best.decoded_len = decoded_len;
-      best.frame_start = frame_start;
-      best.frame_len = frame_len;
-      memcpy(best.decoded, decoded, decoded_len);
-      return best;
+      auto [frame_start, frame_len] = find_crc_valid_frame(decoded, decoded_len);
+      if (frame_len > 0) {
+        best.valid = true;
+        best.bit_offset = bit_offset;
+        best.decoded_len = decoded_len;
+        best.frame_start = frame_start;
+        best.frame_len = frame_len;
+        memcpy(best.decoded, decoded, decoded_len);
+        return best;
+      }
     }
   }
-
   return best;
 }
 
