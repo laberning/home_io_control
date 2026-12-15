@@ -42,8 +42,8 @@ inline constexpr uint8_t RADIO_PACKET_BUFFER_SIZE =
 /// fixed-length RX_DONE, which lands 48 raw bytes = 10.0 ms after the sync word
 /// (SOFT_PHY_RX_PROBE_PACKET_LEN at 38400 bps; a static_assert in radio_soft_phy_driver_base.h
 /// ties this constant to that arithmetic, since neither header can see the other's constants).
-/// On the SX1276 it is the frame's own air time, at most ~9.4 ms for the longest possible frame.
-/// 12 ms covers both with margin for poll granularity.
+/// On the SX1276 in its own IoHomeOn mode it is the frame's own air time, at most ~9.4 ms for the longest possible
+/// frame. 12 ms covers both with margin for poll granularity.
 ///
 /// It is a *bound*, not a target: every mechanism that sets the holdoff is expected to clear it
 /// early, and the bound exists only so that a sync detection with no frame behind it — noise, a
@@ -633,7 +633,7 @@ class RadioDriver {
   /// path passes through check_for_packet() while the frame is still arriving. A start preamble
   /// whose sync word is still to come counts as a reception too, for a bounded time so that a
   /// detection on noise cannot park the receiver: a driver that can see one overrides this and
-  /// reads the chip at hop time — see RadioSX1276 and SoftPhyDriverBase.
+  /// reads the chip at hop time — see RadioSX1276, SoftPhyDriverBase and RadioSX1276Software.
   ///
   /// Non-const because it expires its own latch, and because an override may do SPI.
   [[nodiscard]] virtual bool reception_in_progress() {

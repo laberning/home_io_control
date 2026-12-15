@@ -5,7 +5,8 @@
 /// @ingroup hioc_radio
 ///
 /// Chips such as the SX1262 and LR1121 have no hardware mode equivalent to the SX1276's
-/// IoHomeOn: they provide generic GFSK framing only. This header
+/// IoHomeOn: they provide generic GFSK framing only. The SX1276 itself has a second driver that
+/// leaves IoHomeOn off and frames the same way (ADR 0170). This header
 /// declares the chip-agnostic pieces such a driver needs to reproduce IO-Homecontrol framing
 /// in software — UART bit-encoding for TX, and a UART-decode probe (with CRC validation) to
 /// recover frame boundaries from an unaligned raw RX bitstream.
@@ -105,8 +106,8 @@ constexpr uint32_t soft_phy_air_time_us(uint32_t raw_bytes) {
   return soft_phy_bits_air_time_us(static_cast<uint64_t>(raw_bytes) * BITS_PER_BYTE);
 }
 
-/// Sync word bytes on air after the preamble (`55 FF 33` on the SX1276, the UART-coded equivalent
-/// on the software PHY): three on every 868 MHz chip.
+/// Sync word bytes on air after the preamble (`55 FF 33` in the SX1276's own mode, the UART-coded
+/// equivalent on the software PHY): three on every 868 MHz chip.
 static constexpr uint16_t IO868_SYNC_WORD_BYTES = 3;
 
 /// Bits the software PHY sends per preamble byte: the preamble is a raw byte stream, so each byte

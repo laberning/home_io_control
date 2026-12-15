@@ -3,8 +3,8 @@
 /// @ingroup hioc_radio
 ///
 /// See radio_soft_phy_driver_base.h for the architectural context. This file holds the shared
-/// RX/TX orchestration for both software-PHY drivers, parameterized over the small set of virtual
-/// primitives/hooks the two chips genuinely differ on.
+/// RX/TX orchestration for the software-PHY drivers, parameterized over the small set of virtual
+/// primitives/hooks the chips genuinely differ on.
 
 // Opcode payloads and recovery thresholds are written in the same shape as the chip protocol
 // and on-air framing they reproduce.
@@ -75,7 +75,7 @@ void SoftPhyDriverBase::wait_busy_() {
 
 bool SoftPhyDriverBase::wait_for_packet(RadioRxPacket &packet, uint32_t timeout_ms) {
   // Blocking receive with timeout. This orchestrator decomposes the state machine into three
-  // low-complexity helpers, shared verbatim between SX1262 and LR1121.
+  // low-complexity helpers, shared verbatim between the soft-PHY chips.
   this->prepare_blocking_receive_(packet);
 
   uint32_t const start = millis();
@@ -118,8 +118,15 @@ bool SoftPhyDriverBase::poll_until_activity_(uint32_t start, uint32_t timeout_ms
       this->clear_dio_fired();
       // A preamble on air: keep RX (and the sticky bit the caller's linger guard reads) rather
       // than restart it under the frame. See preamble_hold_.
-      if (!this->hold_rx_for_preamble_(irq))
+      if (this->hold_rx_for_preamble_(irq))
+        return false;
+      if (this->restarts_receiver_after_empty_listen()) {
         this->reset_rx_state_();
+      } else {
+        // Nothing arrived, so the receiver has nothing to clear; the next listen starts from it as it runs.
+        this->clear_reception_in_progress_();
+        this->preamble_hold_.release();
+      }
       return false;
     }
     App.feed_wdt();
@@ -133,7 +140,7 @@ bool SoftPhyDriverBase::hold_rx_for_preamble_(uint32_t irq) {
   return this->preamble_hold_.hold(millis(), (irq & this->preamble_detected_bit()) != 0);
 }
 
-/// Resolve the SYNC_WORD_VALID → RX_DONE race condition common to both chips: the sync-word IRQ
+/// Resolve the SYNC_WORD_VALID → RX_DONE race condition common to these chips: the sync-word IRQ
 /// can assert before the packet is fully received. If we observe SYNC without RX_DONE, clear the
 /// sticky SYNC flag and spin until RX_DONE arrives or the timeout, extended by
 /// SOFT_PHY_POST_SYNC_GRACE_MS once the sync is seen, elapses.
@@ -158,6 +165,10 @@ bool SoftPhyDriverBase::resolve_sync_race_(uint32_t start, uint32_t timeout_ms, 
     early_completed = true;
     return true;
   }
+  // A frame that outlasts the length-driven receive (a trailer, many pauses) is still on air. Let the
+  // whole fixed length arrive before the first status read; the grace above leaves room for it.
+  if (this->reception_needs_quiet())
+    static_cast<void>(wait_for_air_time(sync_us, SOFT_PHY_RX_PROBE_PACKET_LEN, start, timeout_ms));
   while (millis() - start <= timeout_ms) {
     if (!this->is_dio_fired()) {
       irq = this->read_irq_status_raw();
@@ -203,8 +214,11 @@ bool SoftPhyDriverBase::try_early_completion_(RadioRxPacket &packet, uint32_t sy
   // this runs, the likelier the frame has ended on air and a live level reads the noise floor.
   this->sample_level_at_sync();
 
-  // Stage 1: ten bits of air time is all it takes to learn how long the frame will be.
-  if (!wait_for_air_time(sync_us, SOFT_PHY_EARLY_HEADER_RAW_BYTES, start_ms, timeout_ms))
+  // Stage 1: ten bits of air time is all it takes to learn how long the frame will be. A chip that
+  // must be left alone while a frame arrives waits until the shortest frame can be complete.
+  uint8_t const first_read_after =
+      this->reception_needs_quiet() ? soft_phy_raw_bytes_for_frame(FRAME_MIN_SIZE) : SOFT_PHY_EARLY_HEADER_RAW_BYTES;
+  if (!wait_for_air_time(sync_us, first_read_after, start_ms, timeout_ms))
     return false;
   uint8_t header[SOFT_PHY_EARLY_HEADER_RAW_BYTES] = {0};
   this->read_rx_buffer(offset, header, sizeof(header));
@@ -408,10 +422,10 @@ bool SoftPhyDriverBase::read_rx_packet(RadioRxPacket &packet, bool blocking_wait
   if (raw_probe_len > 0)
     this->read_rx_buffer(rx_offset, rx_buf, raw_probe_len);
 
-  // Neither chip exposes the already-decoded IO-Homecontrol frame the way SX1276 does. We first
-  // capture the raw bytes exactly as reported by the chip, then recover the UART-packed protocol
-  // stream in software and only pass a plausible frame up to the parser. This software recovery
-  // path is the soft-PHY-specific adaptation to the same protocol.
+  // None of these chips hands over a decoded IO-Homecontrol frame the way the SX1276's own IoHomeOn
+  // mode does. We first capture the raw bytes exactly as reported by the chip, then recover the
+  // UART-packed protocol stream in software and only pass a plausible frame up to the parser. This
+  // software recovery path is the soft-PHY-specific adaptation to the same protocol.
   UartProbeResult probe = find_uart_probe(rx_buf, raw_probe_len);
   if (probe.valid) {
     memcpy(recovered_buf, probe.decoded + probe.frame_start, probe.frame_len);
@@ -649,6 +663,8 @@ void SoftPhyDriverBase::change_frequency(uint32_t freq_hz) {
 
 bool SoftPhyDriverBase::reception_in_progress() {
   if (RadioDriver::reception_in_progress())
+    return true;
+  if (this->poll_for_frame_in_progress())
     return true;
   return this->preamble_hold_.hold_renewing(
       millis(), [this] { return (this->read_irq_status_raw() & this->preamble_detected_bit()) != 0; },

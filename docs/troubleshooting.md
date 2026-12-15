@@ -282,7 +282,12 @@ reboot is needed.
 | `chip does not identify as an LR1121` | The same checks for an LR1121 board; a board with a different chip under the same silkscreen fails here. |
 | `BUSY pin stayed high` | `busy_pin` and the SPI wiring. On an SX1262 or LR1121 board, also `tcxo_voltage`: a TCXO that never starts can hold BUSY high. See [`XOSC_START_ERR` at boot](#xosc_start_err-at-boot). |
 | `SX1276 never reached the requested operating mode` or `SX1276 image calibration never completed` | The chip answers on SPI but does not finish start-up. Check the power supply, the reset pin and the SPI wiring. |
-| `no driver for radio_type '...'` | A pin the chip needs is missing from the `home_io_control:` block: `dio0_pin` for an SX1276, `busy_pin` and `dio1_pin` for an SX1262 or LR1121. |
+| `no driver for radio_type '...'` | A pin the chip needs is missing from the `home_io_control:` block: `dio0_pin` for an SX1276 (either driver), `busy_pin` and `dio1_pin` for an SX1262 or LR1121. |
+
+### A device stays silent on an SX1276 board
+
+An Atlantic, Sauter or Thermor device that never shows up in Discover & Pair or never answers, with no line in the log, can be pausing between characters, which the SX1276's own framing drops
+([Pauses between characters](hardware.md#pauses-between-characters)). If you cannot change the board, set `radio_type: sx1276_software` and try again. The driver is new and run on one board only, and no device is confirmed with it. Go back to `radio_type: sx1276` when a device that worked stops working.
 
 
 ## The co-processor does not start or does not answer

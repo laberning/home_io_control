@@ -24,7 +24,8 @@ Numbers are stable identifiers, not a reading order. Grouped by theme:
 | # | Decision | In short |
 |---|---|---|
 | [0002](0002-direct-spi-radio-drivers.md) | Direct SPI radio drivers | Own the chip drivers rather than reuse ESPHome's generic radio components |
-| [0003](0003-shared-software-phy-base-for-sx1262-lr1121.md) | Shared software PHY + IRQ base | SX1262 and LR1121 share one framing codec and one RX/TX state machine |
+| [0003](0003-shared-software-phy-base-for-sx1262-lr1121.md) | Shared software PHY + IRQ base (amended by 0170) | SX1262 and LR1121 share one framing codec and one RX/TX state machine |
+| [0170](0170-the-sx1276-has-a-second-driver-that-frames-in-software.md) | The SX1276 has a second driver that frames in software (amends 0003) | The chip's io-homecontrol mode loses frames that pause between characters. `radio_type: sx1276_software` frames in software on the shared base; the driver in the chip's mode stays the default during the transition |
 | [0013](0013-blocking-exchange-on-the-esphome-loop.md) | Blocking radio work on the loop (amended by 0073, 0074, 0075, 0079, 0095, 0141) | No FreeRTOS tasks; the operation queue *is* the concurrency model |
 | [0020](0020-flash-lr1121-transceiver-firmware-not-the-bootloader.md) | Flash LR1121 firmware, not the bootloader | *Superseded by 0021.* Stage the riskier operation for later; keep every failed flash recoverable now |
 | [0021](0021-flash-the-lr1121-bootloader-behind-an-arming-switch.md) | Flash the bootloader, behind an arming switch | Reach the CVE-fixing `0x0104`; gate the one unrecoverable write behind visible armed state and a build-time recovery image |
@@ -386,6 +387,7 @@ Every record, in number order (the tables above group them by theme).
 - [ADR 0167: A device suggests its model and the YAML declares it](0167-a-device-suggests-its-model-and-the-yaml-declares-it.md)
 - [ADR 0168: A water heater's two heating slots are written together, after a read](0168-a-water-heaters-two-heating-slots-are-written-together-after-a-read.md)
 - [ADR 0169: A temperature heater's target and room temperature are two fields of its status](0169-a-temperature-heaters-target-and-room-temperature-are-two-fields-of-its-status.md)
+- [ADR 0170: The SX1276 has a second driver that frames in software](0170-the-sx1276-has-a-second-driver-that-frames-in-software.md)
 <!-- /doxygen-subpages -->
 
 ## Writing a new one

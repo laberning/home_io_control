@@ -335,6 +335,15 @@ def radio_transport_keys_follow_the_radio_type():
     assert v.validate_radio_transport(with_cs) is with_cs
     expect_invalid(v.validate_radio_transport, {"radio_type": "sx1262", "cs_pin": 8}, "radio_type: sx1262 needs rst_pin")
     expect_invalid(v.validate_radio_transport, {"radio_type": "lr1121"}, "radio_type: lr1121 is an SPI radio")
+    # The two SX1276 drivers (ADR 0170) take the same pins and are checked alike.
+    for radio in ("sx1276", "sx1276_software"):
+        expect_invalid(v.validate_radio_transport, {"radio_type": radio}, f"radio_type: {radio} is an SPI radio")
+        expect_invalid(v.validate_radio_transport, {"radio_type": radio, "cs_pin": 18}, f"radio_type: {radio} needs rst_pin")
+        expect_invalid(
+            v.validate_radio_transport, {"radio_type": radio, "cs_pin": 18, "uart_id": "u"}, "only applies to radio_type: bridle"
+        )
+        full = {"radio_type": radio, "cs_pin": 18, "rst_pin": 14}
+        assert v.validate_radio_transport(full) is full
     expect_invalid(
         v.validate_radio_transport, {"radio_type": "sx1276", "cs_pin": 18, "uart_id": "u"}, "only applies to radio_type: bridle"
     )
@@ -361,6 +370,10 @@ def tx_power_is_per_radio():
     from esphome.components.home_io_control import hub_validators as v
 
     assert v.validate_tx_power({"radio_type": "sx1276"})["tx_power"] == 17, "the SPI default"
+    assert v.validate_tx_power({"radio_type": "sx1276_software"})["tx_power"] == 17, "the same default and range"
+    expect_invalid(
+        v.validate_tx_power, {"radio_type": "sx1276_software", "tx_power": 23}, "outside 0..22 for radio_type: sx1276_software"
+    )
     assert v.validate_tx_power({"radio_type": "sx1262", "tx_power": 3})["tx_power"] == 3
     expect_invalid(v.validate_tx_power, {"radio_type": "sx1262", "tx_power": -5}, "outside 0..22 for radio_type: sx1262")
     unset = v.validate_tx_power({"radio_type": "bridle"})
@@ -409,7 +422,7 @@ def a_tuning_key_names_the_radio_and_band_it_applies_to():
     from esphome.components.home_io_control import tuning as t
     from esphome.core import ID
 
-    spi = ("sx1276", "sx1262", "lr1121")
+    spi = ("sx1276", "sx1276_software", "sx1262", "lr1121")
     assert set(t._APPLIES_TO) <= set(t.UI_NAMES) | set(t._LEGACY_PREAMBLE_KEYS), "a row names a tuning key"
     assert set(t._APPLIES_TO) <= set(t._NUMBER_PARAMS) | set(t._SELECT_OPTIONS) | set(t._LEGACY_PREAMBLE_KEYS)
 
@@ -445,6 +458,10 @@ def a_tuning_key_names_the_radio_and_band_it_applies_to():
         assert all(t.key_applies(key, p) for p in t._EVERY_PROFILE), key
 
     assert t.radio_profile({"radio_type": "sx1262"}) == "sx1262"
+    assert t.radio_profile({"radio_type": "sx1276_software"}) == t.PROFILE_SX1276_SOFTWARE
+    # The two SX1276 drivers read the same options (ADR 0170): no key applies to one and not to the other.
+    assert [k for k in t._APPLIES_TO if t.key_applies(k, t.PROFILE_SX1276) != t.key_applies(k, t.PROFILE_SX1276_SOFTWARE)] == []
+    assert set(t._PROFILE_NAMES) == set(t._EVERY_PROFILE), "every profile has a name for the messages"
     assert t.radio_profile({"radio_type": "bridle"}) == t.PROFILE_BRIDLE_2G4, "the band defaults to 2.4 GHz"
     assert t.radio_profile({"radio_type": "bridle", "bridle_band": "io_868"}) == t.PROFILE_BRIDLE_868
 

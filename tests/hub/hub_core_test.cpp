@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -163,14 +164,33 @@ TEST(HubCore, SetupRaisesTheBlockingWarningPastAWholeExchange) {
 }
 
 TEST(HubCore, SetupReportsAMissingRequiredPinAsNoDriver) {
-  TestableHubComponent comp;
-  configure_hub_for_setup(comp, "sx1276");  // no dio0_pin configured
+  for (const char *radio_type : {"sx1276", "sx1276_software"}) {
+    TestableHubComponent comp;
+    configure_hub_for_setup(comp, radio_type);  // no dio0_pin configured
 
-  comp.setup();
+    comp.setup();
 
-  EXPECT_TRUE(comp.is_failed());
-  EXPECT_EQ(comp.radio_, nullptr);
-  EXPECT_NE(comp.radio_failure_reason_.find("sx1276"), std::string::npos) << comp.radio_failure_reason_;
+    EXPECT_TRUE(comp.is_failed());
+    EXPECT_EQ(comp.radio_, nullptr);
+    EXPECT_NE(comp.radio_failure_reason_.find(std::string("'") + radio_type + "'"), std::string::npos)
+        << comp.radio_failure_reason_;
+  }
+}
+
+/// `radio_type` alone decides which of the chip's two drivers the hub builds (ADR 0170).
+TEST(HubCore, RadioTypeSelectsTheSx1276Driver) {
+  for (const char *radio_type : {"sx1276", "sx1276_software"}) {
+    TestableHubComponent comp;
+    MockPin dio0;
+    configure_hub_for_setup(comp, radio_type);
+    comp.set_dio0_pin(&dio0);
+    const char *log_name = nullptr;
+
+    std::unique_ptr<esphome::home_io_control::RadioDriver> radio(comp.select_and_construct_radio_(&log_name));
+
+    ASSERT_NE(radio, nullptr) << radio_type;
+    EXPECT_STREQ(radio->chip_name(), radio_type);
+  }
 }
 
 // === Wi-Fi coexistence: the engine's frequency to avoid and the boot hint ===

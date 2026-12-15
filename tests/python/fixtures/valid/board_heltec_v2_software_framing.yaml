@@ -1,0 +1,15 @@
+# expect: valid
+# The heltec-v2 board package with the SX1276's software-framing driver (ADR 0170): the same pins, and the SX1276
+# tuning options the other driver reads, with their entities.
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v2.yaml
+
+home_io_control:
+  radio_type: sx1276_software
+  tx_power: 14
+  tuning:
+    ui_controls: true
+    sx1276_rx_bandwidth: "62.5"
+    sx1276_discovery_hop_slice_ms: 10
+    response_preamble_ms: 3.5

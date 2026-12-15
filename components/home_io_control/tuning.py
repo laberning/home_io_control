@@ -228,17 +228,19 @@ KEY_TRANSFER_MODE_OPTIONS = {
 # The radios a tuning key is about. A profile is a radio type, and for the co-processor its band too, because the band's
 # profile decides what the co-processor reads: the three SPI radios, the co-processor on 868 MHz (a `gfsk_raw` radio
 # that carries the same coding as the SX1262) and the co-processor on 2.4 GHz (an 802.15.4 radio with no preamble to
-# set).
+# set). The SX1276 has two drivers (ADR 0170), one profile each, with the same keys.
 PROFILE_SX1276 = "sx1276"
+PROFILE_SX1276_SOFTWARE = "sx1276_software"
 PROFILE_SX1262 = "sx1262"
 PROFILE_LR1121 = "lr1121"
 PROFILE_BRIDLE_868 = "bridle_io_868"
 PROFILE_BRIDLE_2G4 = "bridle_io_2g4"
-_SPI_PROFILES = (PROFILE_SX1276, PROFILE_SX1262, PROFILE_LR1121)
+_SPI_PROFILES = (PROFILE_SX1276, PROFILE_SX1276_SOFTWARE, PROFILE_SX1262, PROFILE_LR1121)
 _EVERY_PROFILE = (*_SPI_PROFILES, PROFILE_BRIDLE_868, PROFILE_BRIDLE_2G4)
 # What a profile is called in a message.
 _PROFILE_NAMES = {
     PROFILE_SX1276: "radio_type: sx1276",
+    PROFILE_SX1276_SOFTWARE: "radio_type: sx1276_software",
     PROFILE_SX1262: "radio_type: sx1262",
     PROFILE_LR1121: "radio_type: lr1121",
     PROFILE_BRIDLE_868: "radio_type: bridle with bridle_band: io_868",
@@ -254,11 +256,11 @@ _PROFILE_NAMES = {
 # radios keep every key whatever their chip (an LR1121 key on an SX1276 board is accepted); the rows below only take
 # keys away from a co-processor, and add the one key that only the 2.4 GHz co-processor reads. The evidence for each row
 # is in ADR 0048 and in the drivers:
-#  - A chip's key is read by that chip's driver alone (RadioSX1262, RadioSX1276, RadioLR1121). The 868 MHz co-processor
-#    reads two SX1262 keys, `sx1262_rx_bandwidth` (Io868GfskPhy::write_params) and `sx1262_discovery_hop_slice_ms`
-#    (Io868GfskPhy::hop_dwell_ms); its co-processor owns the turnaround after a transmission, so the post-TX settles
-#    are not read. The 2.4 GHz co-processor reads none (Io2g4Phy::write_params takes no tuning), and its hop dwell is
-#    `io2g4_hop_dwell_ms` (Io2g4Phy::hop_dwell_ms).
+#  - A chip's key is read by that chip's drivers alone (RadioSX1262, RadioSX1276 and RadioSX1276Software, RadioLR1121).
+#    The 868 MHz co-processor reads two SX1262 keys, `sx1262_rx_bandwidth` (Io868GfskPhy::write_params) and
+#    `sx1262_discovery_hop_slice_ms` (Io868GfskPhy::hop_dwell_ms); its co-processor owns the turnaround after a
+#    transmission, so the post-TX settles are not read. The 2.4 GHz co-processor reads none (Io2g4Phy::write_params
+#    takes no tuning), and its hop dwell is `io2g4_hop_dwell_ms` (Io2g4Phy::hop_dwell_ms).
 #  - A preamble duration reaches the 2.4 GHz co-processor only as the wake level it labels (tx_wake_for(): a start frame
 #    is LONG from WAKE_PREAMBLE_MIN_MS, else SHORT), and Io2g4Phy::tx_shape() ignores the length. `start_preamble_ms`
 #    and `cold_broadcast_reply_preamble_ms` stop below 70 ms (always SHORT), `low_power_wake_ms` starts at 300 ms

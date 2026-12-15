@@ -98,8 +98,11 @@ PA_PIN_OPTIONS = {
     "RFO": 0x00,
 }
 
+# `sx1276` and `sx1276_software` are the same chip with two drivers (ADR 0170): `sx1276` lets the chip's own
+# io-homecontrol mode frame the characters, `sx1276_software` frames them in software.
 RADIO_TYPE_OPTIONS = {
     "sx1276": "sx1276",
+    "sx1276_software": "sx1276_software",
     "sx1262": "sx1262",
     "lr1121": "lr1121",
     "bridle": "bridle",
@@ -108,7 +111,7 @@ RADIO_TYPE_OPTIONS = {
 # Radio types whose chip sits on the SPI bus, so the hub registers as an SPI device for them and
 # needs its chip-select pin. A radio reached some other way (`bridle`: a co-processor behind a
 # UART) is left out of this set.
-SPI_RADIO_TYPES = frozenset({"sx1276", "sx1262", "lr1121"})
+SPI_RADIO_TYPES = frozenset({"sx1276", "sx1276_software", "sx1262", "lr1121"})
 
 # `bridle_band` values: the PHY profile asked of a Bridle co-processor.
 BRIDLE_BANDS = ("io_2g4", "io_868")

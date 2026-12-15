@@ -323,7 +323,7 @@ class IOHomeControlComponent : public Component,
   /// Set the band the co-processor is asked for, "io_2g4" or "io_868" (`bridle_band:` in YAML).
   void set_bridle_band(const std::string &band) { this->bridle_band_ = band; }
 #endif
-  /// Set radio type ("sx1276", "sx1262", "lr1121" or "bridle"); required by the YAML schema.
+  /// Set radio type ("sx1276", "sx1276_software", "sx1262", "lr1121" or "bridle"); required by the YAML schema.
   void set_radio_type(const std::string &type) { this->radio_type_ = type; }
   /// Set the SX1262/LR1121 TCXO control-voltage code (0-based, `TCXO_VOLTAGE_OPTIONS` in
   /// `hub_validators.py`: `1_6V`=0x00 .. `3_3V`=0x07), or `TCXO_VOLTAGE_NONE` (0xFF) for a board with a
@@ -1531,6 +1531,8 @@ class IOHomeControlComponent : public Component,
   ///                      even on failure, to the best-known name for error messages).
   /// @return Newly allocated RadioDriver, or nullptr if pin validation or allocation failed.
   RadioDriver *select_and_construct_radio_(const char **chip_name_out);
+  /// The SX1276 driver that frames in hardware, or with `software` the one that frames in software (ADR 0170).
+  RadioDriver *construct_sx1276_(bool software);
 
   /// @brief Emit the 1W controller identities to the config dump — node, class, and the resolved
   /// ACEI / broadcast (ADR 0031). Factored out of dump_config() to keep its cognitive complexity
@@ -1588,7 +1590,8 @@ class IOHomeControlComponent : public Component,
   // --- Configuration (from YAML) ---
   std::string node_id_str_;
   std::string system_key_str_;
-  std::string radio_type_;  ///< "sx1276", "sx1262", "lr1121" or "bridle"; required by the YAML schema.
+  std::string
+      radio_type_;  ///< "sx1276", "sx1276_software", "sx1262", "lr1121" or "bridle"; required by the YAML schema.
 #ifdef IOHOME_BRIDLE
   /// dump_config() lines of a Bridle co-processor: its UART, band, trace switch and requested TX power.
   void dump_bridle_config_();

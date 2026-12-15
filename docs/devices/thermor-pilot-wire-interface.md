@@ -91,7 +91,9 @@ the table of which choice sends which order.
   log; see [Pauses between characters](../hardware.md#pauses-between-characters). On that chip
   issue #228 saw no closing reply: each command was accepted without one, the Unconfirmed
   Exchanges counter rose, and after a restart the hub sent the first command twice. Choose an
-  SX1262 or LR1121 board for this interface.
+  SX1262 or LR1121 board for this interface. On an SX1276 board you can try
+  `radio_type: sx1276_software`, which frames in software; it is new, run on one board only, and not
+  yet confirmed with this interface.
 - **The hub never reads the interface's status.** The status carries no level, and the interface
   answered about one read in a hundred, each after a long wake-up (issue #228). So the hub sends it
   commands only, and `status_poll_interval` has no effect on this entry. It does not ask for the stored

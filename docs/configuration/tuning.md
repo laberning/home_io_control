@@ -188,7 +188,7 @@ Parameters fall into two groups: the **radio / physical layer** (how the chip tr
 receives) and the **pairing protocol** (which frames are sent and how the hub waits for
 answers). The *Radio* column shows which radio a parameter affects. On the SPI radios, a
 chip-specific parameter (*SX1262*, *SX1276*, or *LR1121*) is accepted and ignored on any other
-chip's boards, and *both* applies to all three. A radio co-processor (`radio_type: bridle`) reads
+chip's boards, and *both* applies to all three. `radio_type: sx1276_software` reads the same *SX1276* parameters as `radio_type: sx1276`. A radio co-processor (`radio_type: bridle`) reads
 fewer keys and rejects the others when the configuration is validated; the
 [keys a hub with a co-processor reads](#keys-a-hub-with-a-co-processor-reads) are listed below the quick reference.
 
@@ -305,12 +305,12 @@ well below the 76.8 kHz figure; use them only to probe a noisy install.
 Every preamble the hub sends is set as a duration in milliseconds, and it lasts the same on every
 radio ([ADR 0097](../adr/0097-every-preamble-is-set-as-a-duration-the-same-on-every-radio.md)). A
 receiver hears time, not bytes, and the same number of preamble bytes lasts longer on an SX1276
-board, which sends each byte as 10 bit periods, than on an SX1262 or LR1121 board, which sends 8.
+board, which sends each byte as 10 bit periods, than on an SX1262 or LR1121 board, which sends 8. An SX1276 with `radio_type: sx1276_software` sends 8 like them.
 Each radio driver converts the duration into its own byte count at 38400 bit/s, so a configuration
 means the same on every board and moving a hub to another board keeps its timing. The log lines
 that print `preamble=` show the programmed bytes the radio was given; the one-way transmit line gives each copy's preamble in milliseconds.
 
-| Preamble | Key | Default | On SX1262 / LR1121 | On SX1276 |
+| Preamble | Key | Default | On SX1262 / LR1121 / `sx1276_software` | On SX1276 |
 |---|---|---|---|---|
 | Wake-up for a resting `low_power:` device | [`low_power_wake_ms`](#low_power_wake_ms) | 510 ms | 2448 bytes | 1958 bytes |
 | Start of a request to any other device | [`start_preamble_ms`](#start_preamble_ms) | 10 ms | 48 bytes | 38 bytes |
