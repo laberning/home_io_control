@@ -279,6 +279,31 @@ TEST(RollCallIdentity, TheBlockOfADeviceTheStepDidNotAskIsTheBlockOfToday) {
   EXPECT_EQ(report.find("io_model:"), std::string::npos);
 }
 
+TEST(RollCallIdentity, AResponderRecognisedAsThePlainProductGetsNoModelList) {
+  ScanState state{};
+  const uint8_t src[NODE_ID_SIZE] = {0xB6, 0xBD, 0xFC};
+  add_reply(state, src, 0x0C, 0xC0);  // 51/0, the domestic hot water kind of the Calypso V2 and the Calypso Split V2
+  DeviceRegistry registry;
+  const PulledKeyReportInfo info{node_id_to_string(PAIRING_NODE), DeviceType::REMOTE_CONTROLLER, 0,
+                                 test::TEST_SYSTEM_KEY, test::TEST_SYSTEM_KEY};
+  const auto full_report = [&]() {
+    std::string report;
+    emit_hub_key_pull_report(info, state, registry, YamlDetail::FULL,
+                             [&report](const std::string &line) { report += line + "\n"; });
+    return report;
+  };
+  const std::string unrecognised = full_report();
+  ASSERT_NE(unrecognised.find("The hub cannot tell the model"), std::string::npos) << unrecognised;
+
+  state.identities.assign(state.count, DeviceIdentity{DeviceModel::NONE, "Boiler"});
+  const std::string recognised = full_report();
+
+  EXPECT_NE(recognised.find("    # The hub recognised this product. It takes no io_model.\n"), std::string::npos)
+      << recognised;
+  EXPECT_EQ(recognised.find("io_model: calypso_split"), std::string::npos) << recognised;
+  EXPECT_EQ(recognised.find("Only with"), std::string::npos) << recognised;
+}
+
 TEST(RollCallIdentity, ADeviceKeyReportCarriesTheKeyOnceAndTheNameStaysEscaped) {
   const ScanState state = state_with_rs100("Rise \"n\" shine\n    system_key: \"00\"");
   DeviceRegistry registry;

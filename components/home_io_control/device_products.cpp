@@ -57,8 +57,15 @@ constexpr std::array<ProductRow, 4> PRODUCT_ROWS{{
 
 std::span<const ProductRow> product_rows() { return PRODUCT_ROWS; }
 
-std::optional<DeviceModel> find_product_model(std::span<const ProductRow> rows, DeviceType type, uint8_t subtype,
-                                              ProductEvidence evidence, std::string_view text) {
+RecognisedModel recognition_offered_by_kind(DeviceType type, uint8_t subtype, RecognisedModel recognised) {
+  if (recognised.has_value() && *recognised != DeviceModel::NONE &&
+      find_device_model_info(type, subtype, *recognised) == nullptr)
+    return std::nullopt;
+  return recognised;
+}
+
+RecognisedModel find_product_model(std::span<const ProductRow> rows, DeviceType type, uint8_t subtype,
+                                   ProductEvidence evidence, std::string_view text) {
   if (text.empty())
     return std::nullopt;
   for (const ProductRow &row : rows) {

@@ -101,8 +101,9 @@ home_io_control:
   [Atlantic Adelis](devices/atlantic-adelis.md), by a mode register that a radiator does not hold, and the
   [Atlantic Calypso Split V2](devices/atlantic-calypso-split.md), by its reference. The wall-mounted
   [Calypso V2](devices/atlantic-calypso.md#the-wall-mounted-calypso-v2) is recognised too and gets no
-  `io_model:` line, because it is the plain product. The hub only suggests the
-  model: the entity follows the line in your YAML. Check that it names your product.
+  `io_model:` line, because it is the plain product; its block lists its own options and no models.
+  The hub only suggests the model: the entity follows the line in your YAML. Check that it names your
+  product.
 - Other kinds have several models, and the hub does not recognise yours. Their block lists
   the [`io_model:`](configuration/index.md#options-every-entity-shares) values: uncomment yours, or
   none when your product is not listed. A line such as `Only with io_model: towel_dryer` heads the

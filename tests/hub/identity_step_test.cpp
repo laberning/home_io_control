@@ -110,7 +110,7 @@ TEST(IdentityStep, AnEmptyNumberIsAnAnswerThatGivesNoModelAndNoLogLine) {
 
   const DeviceIdentity identity = rig.step.identify(rig.target(AWNING, 0));
 
-  EXPECT_EQ(identity.model, DeviceModel::NONE);
+  EXPECT_EQ(identity.model, std::nullopt);
   EXPECT_EQ(identity.name, "Garage");
   EXPECT_FALSE(logged(log, "does not know")) << "an empty number is nothing to report";
 }
@@ -123,7 +123,7 @@ TEST(IdentityStep, ANumberWithoutARowGivesNoModelAndIsLoggedWithTheRequestToRepo
 
   const DeviceIdentity identity = rig.step.identify(rig.target(AWNING, 0));
 
-  EXPECT_EQ(identity.model, DeviceModel::NONE);
+  EXPECT_EQ(identity.model, std::nullopt);
   EXPECT_TRUE(logged(log, "\"9999999X\", which this hub does not know. Please report it"));
 }
 
@@ -135,7 +135,8 @@ TEST(IdentityStep, ANumberOfThePlainProductGivesNoModelAndIsNotAskedToBeReported
 
   const DeviceIdentity identity = rig.step.identify(rig.target(DeviceType::DOMESTIC_HOT_WATER, 0));
 
-  EXPECT_EQ(identity.model, DeviceModel::NONE) << "the suggested YAML gains no io_model";
+  EXPECT_EQ(identity.model, DeviceModel::NONE)
+      << "recognised as the plain product: the suggested YAML gains no io_model";
   EXPECT_FALSE(logged(log, "Please report it"));
   EXPECT_FALSE(logged(log, "io_model:"));
 }
@@ -173,7 +174,7 @@ TEST(IdentityStep, APairingAsksEveryQuestionOfASilentDeviceWithTheTriesOfEach) {
 
   const DeviceIdentity identity = rig.step.identify(rig.target(AWNING, 0));
 
-  EXPECT_EQ(identity.model, DeviceModel::NONE);
+  EXPECT_EQ(identity.model, std::nullopt);
   EXPECT_TRUE(identity.name.empty());
   EXPECT_EQ(rig.sent(CMD_GET_NAME), static_cast<size_t>(decisions::IDENTITY_MAX_TRIES));
   EXPECT_EQ(rig.sent(CMD_GET_INFO1), static_cast<size_t>(decisions::IDENTITY_MAX_TRIES));
@@ -184,7 +185,7 @@ TEST(IdentityStep, AScanAsksNothingMoreOfADeviceThatIsSilentOnItsName) {
 
   const DeviceIdentity identity = rig.step.identify(rig.target(AWNING, 0));
 
-  EXPECT_EQ(identity.model, DeviceModel::NONE);
+  EXPECT_EQ(identity.model, std::nullopt);
   EXPECT_TRUE(identity.name.empty());
   EXPECT_EQ(rig.sent(CMD_GET_NAME), static_cast<size_t>(decisions::IDENTITY_MAX_TRIES));
   EXPECT_EQ(rig.sent(CMD_GET_INFO1), 0u);
@@ -197,7 +198,7 @@ TEST(IdentityStep, ADeviceThatAnswersTheNameButNotTheNumberStillGivesItsName) {
   const DeviceIdentity identity = rig.step.identify(rig.target(AWNING, 0));
 
   EXPECT_EQ(identity.name, "Terrace");
-  EXPECT_EQ(identity.model, DeviceModel::NONE);
+  EXPECT_EQ(identity.model, std::nullopt);
   EXPECT_EQ(rig.sent(CMD_GET_INFO1), static_cast<size_t>(decisions::IDENTITY_MAX_TRIES));
 }
 
@@ -280,7 +281,7 @@ TEST(IdentityStep, AModeRegisterThatCarriesNoValueIsNoEvidenceAndNothingIsLogged
 
   const DeviceIdentity identity = rig.step.identify(rig.target(HEATER, 1));
 
-  EXPECT_EQ(identity.model, DeviceModel::NONE);
+  EXPECT_EQ(identity.model, std::nullopt);
   EXPECT_EQ(log.count('W'), 0u);
   EXPECT_EQ(log.count('E'), 0u);
 }
@@ -292,7 +293,7 @@ TEST(IdentityStep, ASilentModeRegisterGivesNoModelAndNoWarning) {
 
   const DeviceIdentity identity = rig.step.identify(rig.target(HEATER, 1));
 
-  EXPECT_EQ(identity.model, DeviceModel::NONE);
+  EXPECT_EQ(identity.model, std::nullopt);
   EXPECT_EQ(rig.sent(CMD_WRITE_PRIVATE), static_cast<size_t>(decisions::IDENTITY_MAX_TRIES));
   EXPECT_EQ(log.count('W'), 0u);
   EXPECT_EQ(log.count('E'), 0u);
@@ -349,7 +350,7 @@ TEST(IdentityStep, AKindThatHasNoModelAndNoRowIsAskedForItsNameOnly) {
 
   EXPECT_EQ(rig.sent(CMD_GET_INFO1), 0u);
   EXPECT_EQ(identity.name, "Living room");
-  EXPECT_EQ(identity.model, DeviceModel::NONE);
+  EXPECT_EQ(identity.model, std::nullopt);
 }
 
 TEST(IdentityStep, ADeviceThatWithheldItsTypeIsAskedForItsNameOnly) {
@@ -380,7 +381,7 @@ TEST(IdentityStep, AStepWhoseTimeIsUsedUpAsksNoFurtherDevice) {
   const DeviceIdentity second = rig.step.identify(rig.target(AWNING, 0));
 
   EXPECT_EQ(rig.radio.get_sent_data().size(), sends_after_first) << "nothing was sent for the second device";
-  EXPECT_EQ(second.model, DeviceModel::NONE);
+  EXPECT_EQ(second.model, std::nullopt);
   EXPECT_TRUE(second.name.empty());
 }
 

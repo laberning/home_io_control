@@ -52,7 +52,8 @@ mechanism beside that check would answer the same question twice.
    model. A row may lead to the plain product of its (type, subtype), the one declared without
    `io_model:`, so that a product among models is recognised as itself: a number that matches such a row
    is a match, is not reported as unknown, suggests no `io_model:` and questions a declared one. The lookup
-   tells "no row matched" from "the plain product".
+   tells "no row matched" from "the plain product", and the block of a device recognised as the plain
+   product, like one with a suggested model, lists its own options once and no models.
 5. **A pattern has its own length**, so a whole number and the beginning of one are both plain data.
    The RS100 Solar row matches the first seven characters, `5163341`. That length is unconfirmed: one
    capture shows one whole number.

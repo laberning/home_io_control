@@ -6,6 +6,7 @@
 ///
 /// Inline, stateless helpers, testable without radio hardware or timing.
 
+#include "device_products.h"
 #include "proto_device_kinds.h"
 
 #include <cstdint>
@@ -63,11 +64,9 @@ enum class DeclaredModelHint : uint8_t {
 /// @details Only positive evidence questions a declaration: a number without a row suggests nothing, so it cannot
 ///          contradict.
 /// @param declared The model of the YAML, NONE when it declares none.
-/// @param suggested What the number leads to: a model, NONE for a row that says the plain product of the (type,
-///        subtype), or nothing for no row.
+/// @param suggested What the number leads to (RecognisedModel): a model, NONE for the plain product, or not recognised.
 /// @return The hint to log. A row of the plain product questions a declared model and suggests none.
-[[nodiscard]] inline DeclaredModelHint classify_declared_model(DeviceModel declared,
-                                                               std::optional<DeviceModel> suggested) {
+[[nodiscard]] inline DeclaredModelHint classify_declared_model(DeviceModel declared, RecognisedModel suggested) {
   if (!suggested.has_value() || *suggested == declared)
     return DeclaredModelHint::NONE;
   return declared == DeviceModel::NONE ? DeclaredModelHint::SUGGEST : DeclaredModelHint::DIFFERS;

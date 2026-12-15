@@ -32,8 +32,8 @@ namespace home_io_control {
 
 /// @brief What the identity step learned about one device.
 struct DeviceIdentity {
-  DeviceModel model{DeviceModel::NONE};  ///< The model the product number leads to, or NONE.
-  std::string name;                      ///< The device's stored name (UTF-8, untrusted); empty when none was read.
+  RecognisedModel model;  ///< What the product number or the register evidence led to; not recognised when nothing did.
+  std::string name;       ///< The device's stored name (UTF-8, untrusted); empty when none was read.
 };
 
 /// @brief The device the identity step is to ask.
@@ -72,10 +72,8 @@ class IdentityStep {
 
   /// @brief What check_model_by_number() learned.
   struct ModelCheck {
-    bool answered{false};              ///< The device answered for good: a number, an empty one, or
-                                       ///< "command unknown".
-    std::optional<DeviceModel> model;  ///< What its number leads to: a model, NONE for the plain product of its
-                                       ///< (type, subtype), or nothing when no row matched.
+    bool answered{false};   ///< The device answered for good: a number, an empty one, or "command unknown".
+    RecognisedModel model;  ///< What its number leads to.
   };
 
   /// @brief Ask a declared device for its product number and nothing else: the check after boot.
@@ -93,10 +91,11 @@ class IdentityStep {
   /// @brief What a device's product number leads to; logs a number the table does not know.
   /// @param target The device.
   /// @param[out] answered The answer is final (ModelCheck::answered).
-  /// @return The model of the matching row (NONE for the plain product), or nothing when no row matches.
-  std::optional<DeviceModel> ask_product_number_(const IdentityTarget &target, bool &answered);
-  /// @brief The model of a REGISTER_PRESENT row when the device answers its register with a value, else NONE.
-  DeviceModel ask_register_(const IdentityTarget &target, const ProductRow &row);
+  /// @return What the matching row leads to, or not recognised when no row matches.
+  RecognisedModel ask_product_number_(const IdentityTarget &target, bool &answered);
+  /// @brief The model of a REGISTER_PRESENT row when the device answers its register with a value, else not
+  ///        recognised.
+  RecognisedModel ask_register_(const IdentityTarget &target, const ProductRow &row);
 
   ExchangeEngine &engine_;
   const uint8_t *node_id_;
