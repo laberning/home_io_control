@@ -223,3 +223,26 @@ TEST(ExchangeQuietWindow, HoldBufferKeepsEveryLineOfOneAuthenticatedExchange) {
   for (size_t i = 0; i < kExchangeLines; i++)
     EXPECT_EQ(printed[i], std::to_string(i)) << "original order";
 }
+
+TEST(ExchangeQuietWindow, ACorrectedChallengeIsLoggedAfterTheFinalWaitNotBeforeThe0x3D) {
+  TestableComponent comp;
+  MockRadio radio;
+  wire(comp, radio);
+  WindowProbe probe(radio);
+
+  IoFrame request{};
+  create_execute_position(request, comp.node_id_, test::DST_ID, false, 100);
+  const uint8_t chal_data[6] = {0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF};
+  RadioRxPacket challenge = to_rx_packet(build_challenge(test::DST_ID, comp.node_id_, chal_data));
+  challenge.corrected_bit = 21;  // the radio changed one bit of it (ADR 0171)
+  radio.queue_rx(challenge);
+  radio.queue_rx(to_rx_packet(build_status_response(test::DST_ID, comp.node_id_)));
+
+  IoFrame response{};
+  ASSERT_EQ(comp.send_and_receive_(request, response, FREQ_CH2), ExchangeOutcome::SUCCESS_WITH_RESPONSE);
+
+  ASSERT_EQ(probe.at_send.size(), 2u) << "the hub's own exchange took the corrected challenge and answered it";
+  EXPECT_EQ(probe.at_send[1], probe.at_deliver[0]) << "a line was logged between the challenge and the 0x3D (#163)";
+  EXPECT_TRUE(has_line(probe.after_last_reply(), "Try %d: reply cmd=%s(0x%02X) accepted with one corrected bit"))
+      << "the correction is still logged, after the final wait";
+}

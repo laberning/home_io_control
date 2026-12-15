@@ -27,6 +27,9 @@ struct UartProbeResult {
   uint8_t frame_start{0};  ///< Index into decoded buffer where the frame begins.
   uint8_t frame_len{0};    ///< Length of the candidate IoFrame (decoded bytes).
   uint8_t decoded[RADIO_PACKET_BUFFER_SIZE]{};  ///< Full decoded UART stream at the chosen offset.
+  /// Bit changed to make the CRC match, as RadioRxPacket::corrected_bit, or RX_NOT_CORRECTED. `decoded` holds the
+  /// stream with that bit already flipped.
+  int16_t corrected_bit{RX_NOT_CORRECTED};
 };
 
 /// @brief Decode a UART-encoded bitstream from the given bit offset, skipping up to
@@ -69,7 +72,17 @@ bool is_damaged_decode(const uint8_t *decoded, uint8_t decoded_len);
 /// @brief Search raw RX buffer for the best CRC-validated IO-Homecontrol frame.
 ///
 /// When no alignment gives a CRC-valid frame, `damaged` tells whether one gave a stream shaped like a frame.
-UartProbeResult find_uart_probe(const uint8_t *raw, uint8_t raw_len);
+/// With `correct_one_bit` a third pass follows the strict and the lenient one (ADR 0171): at each alignment whose
+/// stream is shaped like a damaged frame it flips one bit at a time, in the order the bits arrived, and takes the
+/// first flip that gives a frame with a matching CRC. The announced length (CTRL0's length bits) is never flipped.
+/// The result then has `corrected_bit` set. A frame that is right as received is never altered, and a reception
+/// with two or more wrong bits is rejected, except for the rare one whose CRC a single flip happens to satisfy
+/// (about 1 in 170 of a 23-byte frame's receptions with three wrong bits, almost none with two); the caller's scope
+/// rule is what keeps that from doing harm.
+/// @param raw Raw bytes from the radio buffer.
+/// @param raw_len Number of raw bytes available.
+/// @param correct_one_bit Run the one-bit pass.
+UartProbeResult find_uart_probe(const uint8_t *raw, uint8_t raw_len, bool correct_one_bit = false);
 
 /// @brief Check if a command ID is one of the known IO-Homecontrol commands.
 ///

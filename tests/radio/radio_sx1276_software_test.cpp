@@ -548,6 +548,51 @@ TEST(RadioSX1276Software, NoiseAndIntactFramesAreNotMarkedDamaged) {
   EXPECT_FALSE(frame.damaged);
 }
 
+/// With the wait armed (ADR 0171), a reply with one wrong data bit is handed up as the frame it was, marked with the
+/// bit; unarmed, it is the damaged packet it always was.
+TEST(RadioSX1276Software, AFrameWithOneWrongBitIsCorrectedOnlyInAnArmedWait) {
+  std::vector<uint8_t> window = raw_window(kChallenge);
+  window[4] ^= 0x04;  // one data bit of the fourth cell: cell 3, bit 0 reads 0x04 as bit 5 of the 4th byte window
+
+  for (bool armed : {true, false}) {
+    Rig rig;
+    rig.radio.arm_rx_bit_correction(armed);
+    rig.spi.begin_reception(window, 3);
+    RadioRxPacket packet{};
+    packet.corrected_bit = 77;  // a stale mark must not survive
+    ASSERT_TRUE(rig.radio.wait_for_packet(packet, 20000)) << "armed " << armed;
+    if (armed) {
+      EXPECT_EQ(received(packet), kChallenge);
+      EXPECT_TRUE(packet.corrected());
+      EXPECT_FALSE(packet.damaged);
+    } else {
+      EXPECT_FALSE(packet.corrected()) << "armed " << armed;
+      EXPECT_TRUE(packet.damaged) << "armed " << armed;
+    }
+  }
+}
+
+/// Idle reception never corrects, whatever the arming says: a corrected frame in an idle wait would
+/// invent a device or a remote press.
+TEST(RadioSX1276Software, IdleReceptionNeverCorrectsAFrame) {
+  Rig rig;
+  rig.radio.arm_rx_bit_correction(true);
+  std::vector<uint8_t> window = raw_window(kChallenge);
+  window[4] ^= 0x04;
+  rig.spi.begin_reception(window);
+  rig.radio.fire_dio();
+
+  RadioRxPacket packet{};
+  packet.corrected_bit = 77;
+  const bool got = rig.radio.check_for_packet(packet);
+
+  EXPECT_FALSE(packet.corrected());
+  if (got) {
+    IoFrame frame{};
+    EXPECT_FALSE(parse(packet.data, packet.len, frame)) << "nothing but a raw damaged packet may come out";
+  }
+}
+
 /// A task preempted past the deadline after the second read finds the payload complete and its wait over. The frame is
 /// left for the next wait, which reads the rest behind the bytes kept.
 TEST(RadioSX1276Software, AFrameThatCompletedWhileItsWaitRanOutIsDeliveredByTheNextWait) {

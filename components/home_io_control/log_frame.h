@@ -329,6 +329,17 @@ inline void log_frame(const char *prefix, const uint8_t *data, uint8_t len, uint
                    cmd_str, flags, hex);
   }
 }
+
+/// @brief Log the bit a radio changed to make a received frame's CRC match (ADR 0171); nothing for a frame that arrived
+/// as it was. Follows the frame's own `RX` line.
+/// @param tag           Log tag of the radio.
+/// @param corrected_bit RadioRxPacket::corrected_bit of the frame (`byte * 8 + bit`, or negative for none).
+inline void log_corrected_bit(const char *tag, int16_t corrected_bit) {
+  if (corrected_bit < 0)
+    return;
+  frame_log_line(FrameLogLevel::INFO, tag, "RX corrected: one bit changed to match the CRC (byte %d, bit %d)",
+                 corrected_bit / BITS_PER_BYTE, corrected_bit % BITS_PER_BYTE);
+}
 #endif
 
 /// @brief Holds the frame log for the quiet window of one transmit-then-wait step (ADR 0111).

@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0170 -->
 
-**Status:** Accepted · **Recorded:** 2026-12
+**Status:** Accepted, amended by [ADR 0171](0171-a-challenge-the-hub-waits-for-may-be-corrected-by-one-bit.md) · **Recorded:** 2026-12
 
 Amends [ADR 0003](0003-shared-software-phy-base-for-sx1262-lr1121.md): a third driver derives from the shared software
 base, for the chip that also frames in hardware.

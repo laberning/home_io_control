@@ -116,6 +116,16 @@ class MockRadio : public esphome::home_io_control::RadioDriver {
   /// The `low_power_wake_ms` of the last tuning accepts_tuning() was asked about; NaN before the first call.
   [[nodiscard]] float checked_wake_ms() const { return checked_wake_ms_; }
 
+  /// Record what the engine asks of the one-bit correction (RadioDriver::arm_rx_bit_correction()): every call in order,
+  /// and whether it is armed now. The mock delivers whatever was queued, as a radio armed or not would for a frame it
+  /// can decode.
+  void arm_rx_bit_correction(bool armed) override {
+    rx_bit_correction_armed_ = armed;
+    rx_bit_correction_calls_.push_back(armed);
+  }
+  [[nodiscard]] bool rx_bit_correction_armed() const { return rx_bit_correction_armed_; }
+  [[nodiscard]] const std::vector<bool> &rx_bit_correction_calls() const { return rx_bit_correction_calls_; }
+
   // RadioDriver interface
   bool init() override { return true; }
   esphome::home_io_control::TxResult send_packet(const uint8_t *data, uint8_t len,
@@ -469,6 +479,8 @@ class MockRadio : public esphome::home_io_control::RadioDriver {
   int send_count_;
   esphome::home_io_control::IoBand band_;
   bool refuses_tuning_{false};
+  bool rx_bit_correction_armed_{false};
+  std::vector<bool> rx_bit_correction_calls_;
   esphome::home_io_control::RadioFirmwareInfo firmware_info_{};             ///< What firmware_info() reports.
   mutable float checked_wake_ms_{std::numeric_limits<float>::quiet_NaN()};  // set by the const accepts_tuning()
   std::vector<uint32_t> wait_timeouts_;

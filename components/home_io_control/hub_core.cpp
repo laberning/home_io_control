@@ -525,6 +525,9 @@ ExchangeOutcome IOHomeControlComponent::send_and_receive_(const IoFrame &request
                                          : 0;
   ExchangeOptions options{attempts};
   options.preamble_override = preamble_override;
+  // The one entry for the hub's own unicast requests: their challenge is the one a corrected bit may recover (ADR
+  // 0171).
+  options.accepts_corrected_reply = true;
   ExchangeOutcome const outcome = this->exchange_engine_.send_and_receive(request, response, freq, options);
   this->busy_ = was_busy;
   // Every exchange ends here, so a heater or water heater write moves the catch-up read of a

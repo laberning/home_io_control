@@ -421,6 +421,13 @@ attempt as the plan says. This gives a weak device more chances in the same time
 intact frames. Radios that drop damaged frames in the chip (the SX1276 in its own mode) never see them, so nothing
 changes there.
 
+One exception helps an authenticated request: on the radios that frame in software (`sx1262`, `lr1121`,
+`sx1276_software`), a challenge from the device that arrives with one wrong bit is corrected through its checksum
+and answered, so the attempt goes on instead of repeating. The hub corrects only that challenge, never an answer
+that carries a value, a scan, a pairing frame or idle traffic. A wrongly corrected challenge gives a wrong
+answer that the device rejects, so it costs an attempt and cannot show a wrong value
+([ADR 0171](../adr/0171-a-challenge-the-hub-waits-for-may-be-corrected-by-one-bit.md)).
+
 *Observations:* of the 52 start requests in the project's corpus that went to a device not declared
 `low_power`, 47 were answered within 98 ms (median 66 ms). On the bench, an Izymo dimmer answered
 36 to 42 ms after the start of the hub's transmission and a Sunea awning answered its status reads

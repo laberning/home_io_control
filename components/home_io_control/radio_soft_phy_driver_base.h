@@ -237,6 +237,10 @@ class SoftPhyDriverBase : public RadioDriver {
   bool wait_for_packet(RadioRxPacket &packet, uint32_t timeout_ms) override;
   /// @copydoc RadioDriver::check_for_packet
   bool check_for_packet(RadioRxPacket &packet) override;
+  /// @copydoc RadioDriver::arm_rx_bit_correction
+  ///
+  /// Without an arming wait the decoder runs exactly as it always has.
+  void arm_rx_bit_correction(bool armed) override { this->rx_bit_correction_armed_ = armed; }
   /// @copydoc RadioDriver::change_frequency
   void change_frequency(uint32_t freq_hz) override;
   /// @copydoc RadioDriver::read_rssi
@@ -280,6 +284,11 @@ class SoftPhyDriverBase : public RadioDriver {
   // --- Tuning helpers shared by both drivers (values/defaults stay chip-specific) ---
   /// Set the preamble length (bytes) used for response/continuation frames within an exchange.
   void set_response_preamble_(uint16_t preamble) { this->response_preamble_ = preamble; }
+  /// Whether a reception of this wait may be corrected: the wait armed it, and the frame arrives in a blocking wait
+  /// (`blocking_wait`), never as idle reception (ADR 0171).
+  [[nodiscard]] bool may_correct_bit_(bool blocking_wait) const {
+    return blocking_wait && this->rx_bit_correction_armed_;
+  }
   /// Set the delay between TX completion and re-entering RX.
   void set_post_tx_settle_us_(uint16_t delay_us) { this->post_tx_settle_us_ = delay_us; }
   /// End the idle preamble hold: the frame it was waiting for has arrived, or the channel changed.
@@ -600,6 +609,7 @@ class SoftPhyDriverBase : public RadioDriver {
   bool finalize_receive_(RadioRxPacket &packet, uint32_t irq);
 
   EarlyCompletionPath early_completion_path_state_{EarlyCompletionPath::NONE};  ///< See @ref early_completion_path_.
+  bool rx_bit_correction_armed_{false};  ///< The running wait asked for the correction (@ref arm_rx_bit_correction).
   uint16_t response_preamble_;
   uint16_t post_tx_settle_us_;
   uint32_t busy_timeout_ms_;

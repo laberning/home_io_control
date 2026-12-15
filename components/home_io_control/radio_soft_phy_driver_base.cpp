@@ -238,12 +238,14 @@ bool SoftPhyDriverBase::try_early_completion_(RadioRxPacket &packet, uint32_t sy
   this->read_rx_buffer(offset, raw, read_len);
 
   // Stage 3: CRC decides.
-  UartProbeResult const probe = find_uart_probe(raw, read_len);
+  UartProbeResult const probe =
+      find_uart_probe(raw, read_len, this->may_correct_bit_(path == EarlyCompletionPath::IN_WAIT));
   if (!probe.valid)
     return false;
 
   memcpy(packet.data, probe.decoded + probe.frame_start, probe.frame_len);
   packet.len = probe.frame_len;
+  packet.corrected_bit = probe.corrected_bit;
   packet.freq_hz = this->current_freq_;
   // The chip may not have reached its own end of packet, so a driver's packet status can still be
   // the previous reception's: it reports the level sampled at sync instead (see fill_capture_info()).
@@ -257,6 +259,7 @@ bool SoftPhyDriverBase::try_early_completion_(RadioRxPacket &packet, uint32_t sy
   frame_log_line(FrameLogLevel::DEBUG, TAG, "Early RX: frame_len=%u raw_len=%u air_us=%" PRIu32, frame_len, read_len,
                  micros() - sync_us);
   log_frame("RX", packet.data, packet.len, this->band().air_hz_of(this->current_freq_));
+  log_corrected_bit(TAG, packet.corrected_bit);
 #endif
 
   // The reception this latch refers to is being torn down deliberately, so drop it rather than
@@ -426,8 +429,9 @@ bool SoftPhyDriverBase::read_rx_packet(RadioRxPacket &packet, bool blocking_wait
   // mode does. We first capture the raw bytes exactly as reported by the chip, then recover the
   // UART-packed protocol stream in software and only pass a plausible frame up to the parser. This
   // software recovery path is the soft-PHY-specific adaptation to the same protocol.
-  UartProbeResult probe = find_uart_probe(rx_buf, raw_probe_len);
+  UartProbeResult probe = find_uart_probe(rx_buf, raw_probe_len, this->may_correct_bit_(blocking_wait));
   packet.damaged = probe.damaged;
+  packet.corrected_bit = probe.corrected_bit;
   if (probe.valid) {
     memcpy(recovered_buf, probe.decoded + probe.frame_start, probe.frame_len);
     memcpy(packet.data, recovered_buf, probe.frame_len);
@@ -459,8 +463,10 @@ bool SoftPhyDriverBase::read_rx_packet(RadioRxPacket &packet, bool blocking_wait
                           packet.len);
 
 #ifdef IOHOME_FRAME_LOG
-  if (packet.len > 0)
+  if (packet.len > 0) {
     log_frame("RX", packet.data, packet.len, this->band().air_hz_of(this->current_freq_));
+    log_corrected_bit(TAG, packet.corrected_bit);
+  }
 #endif
   this->reset_rx_state_();
   return packet.len > 0;

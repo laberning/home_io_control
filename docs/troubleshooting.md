@@ -289,6 +289,9 @@ reboot is needed.
 An Atlantic, Sauter or Thermor device that never shows up in Discover & Pair or never answers, with no line in the log, can be pausing between characters, which the SX1276's own framing drops
 ([Pauses between characters](hardware.md#pauses-between-characters)). If you cannot change the board, set `radio_type: sx1276_software` and try again. The driver is new and run on one board only, and no device is confirmed with it. Go back to `radio_type: sx1276` when a device that worked stops working.
 
+### A weak device often does not answer
+
+A device at the edge of range whose log shows `Try N ended: damaged reply` is heard but loses single bits, and the hub asks again. On an `sx1262`, `lr1121` or `sx1276_software` board, a challenge that arrives with one wrong bit is corrected and answered, logged as `accepted with one corrected bit`; no answer that carries a value is ever corrected, so a wrong value cannot come from it ([retries](configuration/tuning.md#exchange_early_response_wait_ms)). A better antenna position helps on every board.
 
 ## The co-processor does not start or does not answer
 

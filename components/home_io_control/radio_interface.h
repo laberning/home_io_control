@@ -260,6 +260,9 @@ struct FirmwareUpdateResult {
 /// A short name of @p status for log lines and event messages.
 [[nodiscard]] const char *firmware_update_status_name(FirmwareUpdateStatus status);
 
+/// @brief RadioRxPacket::corrected_bit of a frame no bit was changed in.
+static constexpr int16_t RX_NOT_CORRECTED = -1;
+
 /// Raw packet received from the radio.
 struct RadioRxPacket {
   uint32_t freq_hz{0};                       ///< Frequency the packet was received on (Hz).
@@ -270,6 +273,14 @@ struct RadioRxPacket {
   /// frames set it (the software PHYs and the 868 MHz co-processor path); a driver that drops them in the chip
   /// leaves it false. A driver sets it on every packet it hands over, so a reused packet carries no stale mark.
   bool damaged{false};
+  /// Where the driver changed one bit to make the CRC match (ADR 0171), or RX_NOT_CORRECTED. The number is
+  /// `byte * 8 + bit` over the frame's bytes followed by its two CRC bytes, `bit` 0 being the one that arrived first
+  /// in its byte. Only a driver that was armed with RadioDriver::arm_rx_bit_correction() sets it, and only on a
+  /// blocking wait. A driver sets it on every packet it hands over, so a reused packet carries no stale mark.
+  int16_t corrected_bit{RX_NOT_CORRECTED};
+
+  /// @brief Whether the driver corrected one bit of this frame to make its CRC match.
+  [[nodiscard]] bool corrected() const { return corrected_bit != RX_NOT_CORRECTED; }
 };
 
 /// Diagnostic capture from a radio operation.
@@ -442,6 +453,14 @@ class RadioDriver {
   /// driver pick what it needs.
   /// @param tuning Current tuning configuration.
   virtual void apply_tuning(const TuningConfig &tuning) {}
+
+  /// @brief Allow the next blocking waits to hand over a frame with one corrected bit (ADR 0171), or stop that.
+  ///
+  /// While armed, a reception whose CRC fails may be returned as the frame it would be with one bit flipped, marked
+  /// by RadioRxPacket::corrected_bit. A radio that never sees a damaged frame ignores it; only blocking waits ever
+  /// correct, never the idle `check_for_packet()`. The default does nothing.
+  /// @param armed true to allow the correction, false to end it.
+  virtual void arm_rx_bit_correction(bool armed) {}
 
   /// @brief Whether this radio can carry @p tuning.
   ///

@@ -179,6 +179,22 @@ bool is_plausible_uart_frame(const IoFrame &frame, uint8_t candidate_len) {
   return (frame.ctrl0 & CTRL0_PROTOCOL_1W) != 0;
 }
 
+/// @brief Whether the CRC that follows the first @p candidate_len bytes of @p frame matches them.
+/// @param frame Decoded bytes, at least `candidate_len + FRAME_CRC_SIZE` of them.
+/// @param candidate_len Length of the frame without its CRC.
+bool frame_crc_matches(const uint8_t *frame, uint8_t candidate_len) {
+  const uint16_t computed_crc = crc_ccitt(frame, candidate_len);
+  const uint16_t received_crc = (uint16_t) frame[candidate_len] | ((uint16_t) frame[candidate_len + 1] << 8);
+  return computed_crc == received_crc;
+}
+
+/// @brief Whether the first @p candidate_len bytes of @p frame parse as a plausible frame (see
+/// is_plausible_uart_frame()).
+bool is_parsable_plausible_frame(const uint8_t *frame, uint8_t candidate_len) {
+  IoFrame parsed;
+  return parse(frame, candidate_len, parsed) && is_plausible_uart_frame(parsed, candidate_len);
+}
+
 }  // namespace
 
 /// @brief Try to find a CRC-valid IO-Homecontrol frame within a decoded UART byte stream.
@@ -198,17 +214,11 @@ static std::pair<uint8_t, uint8_t> find_crc_valid_frame(const uint8_t *decoded, 
     // 6-byte MAC for an existing non-trailer frame type.
     const uint8_t max_candidate_len = std::min<uint8_t>(decoded_len - start, FRAME_MAX_WIRE_SIZE);
     for (uint8_t candidate_len = max_candidate_len; candidate_len >= FRAME_MIN_SIZE; candidate_len--) {
-      IoFrame frame;
-      if (!parse(decoded + start, candidate_len, frame))
-        continue;
-      if (!is_plausible_uart_frame(frame, candidate_len))
+      if (!is_parsable_plausible_frame(decoded + start, candidate_len))
         continue;
       if (start + candidate_len + 2 > decoded_len)
         continue;
-      const uint16_t computed_crc = crc_ccitt(decoded + start, candidate_len);
-      const uint16_t received_crc =
-          (uint16_t) decoded[start + candidate_len] | ((uint16_t) decoded[start + candidate_len + 1] << 8);
-      if (computed_crc != received_crc)
+      if (!frame_crc_matches(decoded + start, candidate_len))
         continue;
       return {start, candidate_len};
     }
@@ -230,7 +240,46 @@ bool is_damaged_decode(const uint8_t *decoded, uint8_t decoded_len) {
   return crc_ccitt(decoded, frame_len) != received_crc;
 }
 
-UartProbeResult find_uart_probe(const uint8_t *raw, uint8_t raw_len) {
+namespace {
+
+/// @brief Flip one bit of a decoded stream that starts with a damaged frame so that its CRC matches.
+///
+/// Tries the announced length and the length with a MAC trailer (the CRC follows the trailer on a 1W frame), and in
+/// each the bits of the frame and of its CRC in the order they arrived. The length bits of CTRL0 are skipped: a
+/// different length is a different frame, not a corrected one. The first flip that gives a CRC match and a frame
+/// that parses as a plausible one is kept in `decoded`.
+/// @param decoded Decoded bytes of one alignment; changed in place on success.
+/// @param decoded_len Number of decoded bytes; the first cell must be a frame start (is_damaged_decode()).
+/// @param frame_len Set to the corrected frame's length (without its CRC) on success.
+/// @param corrected_bit Set to the changed bit as RadioRxPacket::corrected_bit on success.
+/// @return true if one flipped bit gave a frame.
+bool correct_one_bit_error(uint8_t *decoded, uint8_t decoded_len, uint8_t &frame_len, int16_t &corrected_bit) {
+  const auto announced_len = static_cast<uint8_t>((decoded[0] & CTRL0_LENGTH_MASK) + 1);
+  for (uint8_t const candidate_len : {announced_len, static_cast<uint8_t>(announced_len + FRAME_MAX_TRAILER_SIZE)}) {
+    if (candidate_len + FRAME_CRC_SIZE > decoded_len)
+      continue;
+    const uint8_t span = candidate_len + FRAME_CRC_SIZE;
+    for (uint8_t byte = 0; byte < span; byte++) {
+      for (uint8_t bit = 0; bit < BITS_PER_BYTE; bit++) {
+        const auto mask = static_cast<uint8_t>(1U << bit);
+        if (byte == 0 && (mask & CTRL0_LENGTH_MASK) != 0)
+          continue;
+        decoded[byte] ^= mask;
+        if (frame_crc_matches(decoded, candidate_len) && is_parsable_plausible_frame(decoded, candidate_len)) {
+          frame_len = candidate_len;
+          corrected_bit = static_cast<int16_t>((byte * BITS_PER_BYTE) + bit);
+          return true;
+        }
+        decoded[byte] ^= mask;
+      }
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+UartProbeResult find_uart_probe(const uint8_t *raw, uint8_t raw_len, bool correct_one_bit) {
   // The raw RX buffer contains the demodulated bits packed as bytes. Due to unknown bit
   // alignment, we probe up to UART_PROBE_MAX_BIT_OFFSET (10) different starting positions.
   // For each offset we attempt UART decoding; if decoding yields a plausible frame length
@@ -271,6 +320,31 @@ UartProbeResult find_uart_probe(const uint8_t *raw, uint8_t raw_len) {
         return best;
       }
     }
+  }
+  if (!correct_one_bit)
+    return best;
+
+  // Third pass (ADR 0171): only a stream shaped like a damaged frame is worth one flip per bit, and the lenient decode
+  // reads every cell the first one announces, so a framing error does not hide the bits behind it.
+  for (uint8_t bit_offset = 0; bit_offset < UART_PROBE_MAX_BIT_OFFSET; bit_offset++) {
+    uint8_t decoded[RADIO_PACKET_BUFFER_SIZE] = {0};
+    uint8_t const decoded_len =
+        decode_uart_probe(raw, raw_len, bit_offset, decoded, sizeof(decoded), UART_MAX_FRAMING_ERRORS);
+    if (!is_damaged_decode(decoded, decoded_len))
+      continue;
+    uint8_t frame_len = 0;
+    int16_t corrected_bit = RX_NOT_CORRECTED;
+    if (!correct_one_bit_error(decoded, decoded_len, frame_len, corrected_bit))
+      continue;
+    best.damaged = false;
+    best.valid = true;
+    best.bit_offset = bit_offset;
+    best.decoded_len = decoded_len;
+    best.frame_start = 0;
+    best.frame_len = frame_len;
+    best.corrected_bit = corrected_bit;
+    memcpy(best.decoded, decoded, decoded_len);
+    return best;
   }
   return best;
 }
