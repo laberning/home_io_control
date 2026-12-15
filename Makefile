@@ -161,7 +161,8 @@ fuzz-frame: tools
 		components/home_io_control/device_types.cpp \
 		components/home_io_control/device_heating_profiles.cpp components/home_io_control/device_heating.cpp \
 		components/home_io_control/proto_private_registers.cpp components/home_io_control/proto_value_codecs.cpp \
-		components/home_io_control/proto_crypto.cpp tests/fuzz/fuzz_frame_parse.cpp)
+		components/home_io_control/proto_crypto.cpp components/home_io_control/proto_constants.cpp \
+		tests/fuzz/fuzz_frame_parse.cpp)
 
 fuzz-bridle-codec: tools
 	$(call FUZZ_RUN,fuzz_bridle_codec,--bridle,seeds_bridle,\
