@@ -136,12 +136,14 @@ modes, boost and away work that way. With the heater set to 50 °C its status ca
 target stays empty and the top temperature has no probe behind it. The default declaration offers the operating
 hours, the air temperature and the evaporator temperature, and the reporter's display agreed with the values the
 heater sent: the hours, the air temperature and 17.2 °C at the evaporator, with -6.7 °C as its lowest and
-42.9 °C as its highest value ([issue #313](https://github.com/laberning/home_io_control/issues/313)). The report calls
-this probe the condenser; the hub names it after the Connecté, where its value falls while the heat pump runs.
+42.9 °C as its highest value ([issue #313](https://github.com/laberning/home_io_control/issues/313)). The heater's
+display calls this probe the evaporator; its value falls while the heat pump runs and rises again when a cycle
+stops.
 
-Setting the target from Home Assistant and the `heat_pump_running:` sensor are untested on this heater.
-The report names 50, 52 and 55 °C for 3, 4 and 5 showers on the display, without saying whether the
-wall-mounted heater offers the same as the split one next to it. Please report what you see.
+A target set from Home Assistant reaches the heater: 55 °C switched its display to two showers. The display of
+this 100 L heater offers two steps, 1 shower for 50 °C and 2 for 55 °C. `heat_pump_running:` is on while it heats,
+and `electric_backup_running:` went off when the backup was switched off on the display
+([issue #313](https://github.com/laberning/home_io_control/issues/313)).
 
 ## Help confirm this product
 

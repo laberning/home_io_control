@@ -63,11 +63,14 @@ pause is not known.
 
 An SX1276 board can also read these frames with `radio_type: sx1276_software`, a driver that frames
 in software like the SX1262 and LR1121 drivers
-([ADR 0170](adr/0170-the-sx1276-has-a-second-driver-that-frames-in-software.md)). It is new and run
-on one board only. Try it when a device stays silent on your SX1276 and you cannot change the board;
-no device is confirmed with it yet. It hears devices at the edge of range less often: on that board a device
-at -94 dBm answered 62 % of scan attempts, against 71 % with `radio_type: sx1276`. `radio_type: sx1276` stays the default choice for everything that
-works today.
+([ADR 0170](adr/0170-the-sx1276-has-a-second-driver-that-frames-in-software.md)). It is new. Try it
+when a device stays silent on your SX1276 and you cannot change the board. On a LilyGO T3 V1.6.1, a
+Sauter Pagosa water heater answered 221 of 240 requests with it, against 0 of 161 with
+`radio_type: sx1276`, and a pilot-wire interface sent its closing reply to 25 of 25 orders, against
+3 of 30 ([issue #310](https://github.com/laberning/home_io_control/issues/310)). It hears devices at
+the edge of range less often: on a Heltec V2 a device at -94 dBm answered 62 % of scan attempts,
+against 71 % with `radio_type: sx1276`. `radio_type: sx1276` stays the default choice for everything
+that works today.
 
 ### Heltec WiFi LoRa 32 V3
 

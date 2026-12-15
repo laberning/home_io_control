@@ -287,7 +287,7 @@ reboot is needed.
 ### A device stays silent on an SX1276 board
 
 An Atlantic, Sauter or Thermor device that never shows up in Discover & Pair or never answers, with no line in the log, can be pausing between characters, which the SX1276's own framing drops
-([Pauses between characters](hardware.md#pauses-between-characters)). If you cannot change the board, set `radio_type: sx1276_software` and try again. The driver is new and run on one board only, and no device is confirmed with it. Go back to `radio_type: sx1276` when a device that worked stops working.
+([Pauses between characters](hardware.md#pauses-between-characters)). If you cannot change the board, set `radio_type: sx1276_software` and try again. The driver is new; a Sauter Pagosa water heater and a pilot-wire interface answer with it on a LilyGO T3 V1.6.1 ([issue #310](https://github.com/laberning/home_io_control/issues/310)). Go back to `radio_type: sx1276` when a device that worked stops working.
 
 ### A weak device often does not answer
 
