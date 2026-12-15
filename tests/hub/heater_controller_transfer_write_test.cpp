@@ -26,6 +26,12 @@ IoDevice *make_boiler(HeaterControllerFixture &fx) {
   return dev;
 }
 
+IoDevice *make_heat_pump(HeaterControllerFixture &fx) {
+  IoDevice *dev = fx.add_device_of_kind(DeviceType::HEAT_PUMP, 1);
+  EXPECT_NE(dev, nullptr);
+  return dev;
+}
+
 /// The boiler's three answers to an accepted write of an entry of `length` bytes, as the owner captured them.
 void queue_accepting_boiler(HeaterControllerFixture &fx, uint8_t length) {
   fx.queue_reply(CMD_TRANSFER_WRITE_OPEN_RESP, {0x7C, 0x00, 0x00, length});
@@ -64,6 +70,22 @@ TEST(BoilerWrite, AHotWaterTargetNamesTheTargetInForceForTheReadBack) {
   EXPECT_EQ(fx.transfer_requests[1], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x01, 55}));
   EXPECT_EQ(fx.data_object_reads, (std::vector<DeviceReading>{DeviceReading::BOILER_HOT_WATER_ECO_TARGET,
                                                               DeviceReading::ATLANTIC_HOT_WATER_TARGET}));
+}
+
+TEST(HeatPumpWrite, ComfortTargetWritesOnceThenQueuesSavedAndActiveTargetReads) {
+  HeaterControllerFixture fx;
+  make_heat_pump(fx);
+  queue_accepting_boiler(fx, 2);
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::HEAT_PUMP_HEATING_COMFORT_TARGET, 22.0F),
+            HeaterWriteStepResult::ACCEPTED);
+  ASSERT_EQ(fx.transfer_requests.size(), 3u);
+  EXPECT_EQ(fx.transfer_requests[0],
+            (std::vector<uint8_t>{CMD_TRANSFER_WRITE_OPEN, 0x01, 0x0C, 0x00, 0x10, 0x01, 0x00, 0x89, 0x00, 0x02}));
+  EXPECT_EQ(fx.transfer_requests[1], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x01, 0x00, 0xDC}));
+  EXPECT_EQ(fx.transfer_requests[2], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x00}));
+  EXPECT_EQ(fx.data_object_reads, (std::vector<DeviceReading>{DeviceReading::HEAT_PUMP_HEATING_COMFORT_TARGET,
+                                                              DeviceReading::ATLANTIC_HEATING_TARGET}));
+  EXPECT_EQ(fx.data_object_reads_twice, (std::vector<bool>{true, false}));
 }
 
 TEST(BoilerWrite, ATargetOutsideItsRangeIsRefusedBeforeAnythingIsSent) {

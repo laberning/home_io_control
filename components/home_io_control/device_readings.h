@@ -176,6 +176,8 @@ enum class DeviceReading : uint8_t {
                                     ///< setting.
   HEAT_PUMP_ZONE_2_TEMPERATURE,     ///< The temperature an Atlantic heat pump's second zone reports, degrees.
   HEAT_PUMP_ZONE_2_HEATING_TARGET,  ///< The temperature an Atlantic heat pump's second zone heats to now, degrees.
+  HEAT_PUMP_HEATING_COMFORT_TARGET,  ///< The saved Comfort target of an Atlantic heat pump's first zone, degrees; a
+                                     ///< writable draft setting.
   HOT_WATER_TOP_TEMPERATURE,  ///< The water temperature at the top of an Atlantic Calypso Split V2's tank, degrees.
   HOT_WATER_AIR_TEMPERATURE,  ///< The inlet air temperature of an Atlantic Calypso's heat pump, degrees.
   HOT_WATER_HEAT_PUMP_HOURS,  ///< The hours an Atlantic Calypso's heat pump has run, whole hours.

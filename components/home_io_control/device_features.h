@@ -154,6 +154,11 @@ enum class DeviceFeature : uint8_t {
   /// \todo Experimental: read on one Atlantic Alfea Duo Extensa A.I. (issue #244) between 11.4 and 14.7 degrees;
   ///       a value below zero has not been seen yet.
   HEAT_PUMP_OUTDOOR_TEMPERATURE,
+  /// An Atlantic heat pump whose saved zone-1 Comfort target can be read and written at offset 0x0089. The write is a
+  /// bounded, named setting; its active target is independently read from 0x00F1 afterwards. Confirmed on one Alfea
+  /// Duo Extensa A.I. installation (issue #244). The appliance accepted the write only from the identity of its
+  /// existing A59 controller; this feature remains a draft until the supported pairing/identity path is agreed.
+  HEAT_PUMP_HEATING_COMFORT_TARGET,
   /// An Atlantic heat pump that heats a second zone and keeps that zone's room temperature and heating target in
   /// entries of its data object (TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, offsets 0x018B and 0x00F2: the second entries of
   /// the per-zone tables that hold the first zone's at 0x018A and 0x00F1). Gates the `sensor:` entry's

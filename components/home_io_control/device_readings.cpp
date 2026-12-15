@@ -103,6 +103,9 @@ constexpr DeviceReading BOILER_OVERRIDE_TARGET_WRITE_CHANGES[] = {DeviceReading:
 constexpr DeviceReading BOILER_OVERRIDE_WRITE_CHANGES[] = {DeviceReading::ATLANTIC_HEATING_TARGET,
                                                            DeviceReading::BOILER_HEATING_PERIOD};
 
+/// A heat-pump Comfort write changes the active target; that independent entry is the meaningful confirmation.
+constexpr DeviceReading HEAT_PUMP_COMFORT_WRITE_CHANGES[] = {DeviceReading::ATLANTIC_HEATING_TARGET};
+
 /// The readings a water heater's mode write changes (ValueWrite::changes): the heater chooses its own target in
 /// automatic mode and holds its manual one otherwise, so the target is read right after the mode is written.
 constexpr DeviceReading MODE_WRITE_CHANGES[] = {DeviceReading::HOT_WATER_TARGET};
@@ -670,6 +673,22 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::HEAT_PUMP_OUTDOOR_TEMPERATURE,
      .stale = ReadingStale::DROP},
+    // Saved zone-1 Comfort target on the Alfea installation of issue #244. One write was tested in each direction,
+    // 23.0 -> 22.0 -> 23.0 degrees. Transport acknowledgement is not confirmation: the active target at 0x00F1 is
+    // read independently through changes after the saved value is read back.
+    {.name = "heat_pump_heating_comfort_target",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
+                                .offset = 0x0089,
+                                .first = 0,
+                                .length = 3,
+                                .codec = ValueCodec::MARKED_TENTHS_S16_BE,
+                                .max_value = 0},
+     .reading = DeviceReading::HEAT_PUMP_HEATING_COMFORT_TARGET,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HEAT_PUMP_HEATING_COMFORT_TARGET,
+     .stale = ReadingStale::KEEP,
+     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_COMFORT_TARGET},
+                         .changes = HEAT_PUMP_COMFORT_WRITE_CHANGES}},
     // The temperatures an Atlantic heat pump and an Atlantic boiler share (capability ATLANTIC_TEMPERATURES), one
     // entry of the data object each: the marker byte and then signed tenths of a degree (`80 00 B8` is 18.4), or one
     // whole degree for the hot-water target (`80 41` is 65). On the heat pump 0x00F0 holds the active target of each

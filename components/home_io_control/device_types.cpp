@@ -210,8 +210,8 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
     // drives them.
     {DeviceType::HEAT_PUMP, 1, NO_MODEL, "heat pump (Atlantic)", CAP_NONE, STANDALONE_NAME | HAS_PLATFORM,
      device_feature::HEAT_PUMP_ENERGY | device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE |
-         device_feature::ATLANTIC_TEMPERATURES | device_feature::HEAT_PUMP_SECOND_ZONE |
-         device_feature::NO_STATUS_READ},
+         device_feature::HEAT_PUMP_HEATING_COMFORT_TARGET | device_feature::ATLANTIC_TEMPERATURES |
+         device_feature::HEAT_PUMP_SECOND_ZONE | device_feature::NO_STATUS_READ},
     {DeviceType::HEAT_PUMP, 2, NO_MODEL, "boiler (Atlantic)", CAP_NONE, STANDALONE_NAME | HAS_PLATFORM,
      device_feature::ATLANTIC_TEMPERATURES | device_feature::BOILER_TEMPERATURES | device_feature::BOILER_ENERGY |
          device_feature::NO_STATUS_READ},

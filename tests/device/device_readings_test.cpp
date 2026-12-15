@@ -110,6 +110,21 @@ TEST(DeviceReadings, TheHeatPumpOutdoorTemperatureRowReadsItsEntryAndDropsAStale
   EXPECT_FALSE(decode_data_object_reading(*source, std::vector<uint8_t>{0x81, 0xFF, 0xFF})) << "no value";
 }
 
+TEST(DeviceReadings, TheHeatPumpSavedComfortTargetIsAConfirmedWritableEntry) {
+  const DeviceReadingRow *row = find_device_reading(DeviceReading::HEAT_PUMP_HEATING_COMFORT_TARGET);
+  ASSERT_NE(row, nullptr);
+  const auto &source = std::get<DataObjectSource>(row->source);
+  EXPECT_EQ(source.recipe, TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP);
+  EXPECT_EQ(source.offset, 0x0089);
+  EXPECT_EQ(source.codec, ValueCodec::MARKED_TENTHS_S16_BE);
+  EXPECT_TRUE(transfer_recipe_allows_offset(TRANSFER_RECIPES[source.recipe], source.offset));
+  EXPECT_EQ(row->feature, DeviceFeature::HEAT_PUMP_HEATING_COMFORT_TARGET);
+  EXPECT_EQ(row->stale, ReadingStale::KEEP);
+  ASSERT_TRUE(row->write.has_value());
+  EXPECT_FLOAT_EQ(*decode_data_object_reading(source, std::vector<uint8_t>{0x80, 0x00, 0xE6}), 23.0F);
+  EXPECT_FALSE(decode_data_object_reading(source, std::vector<uint8_t>{0x81, 0xFF, 0xFF}));
+}
+
 // === The temperatures a heat pump and a boiler share ===
 
 namespace {

@@ -43,6 +43,10 @@ sensor:
       name: "Zone temperature"
     heating_target:
       name: "Heating target"
+    heating_comfort_target:
+      name: "Saved Comfort target"
+    heating_comfort_target_setting:
+      name: "Set Comfort target"
     hot_water_target:
       name: "Hot-water target"
     # Experimental: no value below zero has been seen yet
@@ -54,6 +58,12 @@ sensor:
     zone_2_heating_target:
       name: "Zone 2 heating target"
 ```
+
+> **Draft write support:** `heating_comfort_target_setting:` writes the saved zone-1 Comfort target at `0x0089`.
+> On the installation in issue #244, controlled changes 23.0 → 22.0 → 23.0 °C were accepted. The hub does not retry
+> the write automatically; after transport completion it reads both the saved value and the independently computed
+> active target at `0x00F1`. The tested appliance accepted these sessions only when they used the identity of its
+> existing A59 controller. Pairing/source-identity expectations therefore need maintainer review before merge.
 
 `zone_temperature:`, `heating_target:` and `hot_water_target:` show the room temperature of the first zone, the target that zone heats to
 and the temperature hot water is heated to, in degrees. They are read at the same offsets and with the

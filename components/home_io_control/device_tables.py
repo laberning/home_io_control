@@ -83,6 +83,7 @@ FEATURES = (
     "NO_STATUS_READ",
     "HEAT_PUMP_ENERGY",
     "HEAT_PUMP_OUTDOOR_TEMPERATURE",
+    "HEAT_PUMP_HEATING_COMFORT_TARGET",
     "HEAT_PUMP_SECOND_ZONE",
     "ATLANTIC_TEMPERATURES",
     "BOILER_TEMPERATURES",
@@ -228,6 +229,7 @@ DEVICE_READINGS = {
     "HEAT_PUMP_HEATING_ENERGY": {"feature": "HEAT_PUMP_ENERGY", "source": "data_object", "platform": "sensor", "registers": (), "key": "heating_energy", "entity": "sensor", "unit": "kWh", "accuracy": 0, "device_class": "energy", "state_class": "total_increasing", "update_interval_ms": 3600000},
     "HEAT_PUMP_HOT_WATER_ENERGY": {"feature": "HEAT_PUMP_ENERGY", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water_energy", "entity": "sensor", "unit": "kWh", "accuracy": 0, "device_class": "energy", "state_class": "total_increasing", "update_interval_ms": 3600000},
     "HEAT_PUMP_OUTDOOR_TEMPERATURE": {"feature": "HEAT_PUMP_OUTDOOR_TEMPERATURE", "source": "data_object", "platform": "sensor", "registers": (), "key": "outdoor_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000},
+    "HEAT_PUMP_HEATING_COMFORT_TARGET": {"feature": "HEAT_PUMP_HEATING_COMFORT_TARGET", "source": "data_object", "platform": "sensor", "registers": (), "key": "heating_comfort_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000, "setting_key": "heating_comfort_target_setting", "setting_entity": "number", "setting_min": 5.0, "setting_max": 35.0, "setting_step": 0.5},
     "ATLANTIC_ZONE_TEMPERATURE": {"feature": "ATLANTIC_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "zone_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000},
     "ATLANTIC_HEATING_TARGET": {"feature": "ATLANTIC_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "heating_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000},
     "BOILER_COMFORT_TARGET": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "comfort_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000, "setting_key": "comfort_target_setting", "setting_entity": "number", "setting_min": 5.0, "setting_max": 35.0, "setting_step": 0.5},
@@ -320,7 +322,7 @@ DEVICE_FEATURES = {
     "electrical_heater/1/towel_dryer": frozenset({"CENTRAL_HEATING_MODE", "ENERGY_METER", "RUN_TIMERS", "REPORTS_HEATING_LEVEL", "ROOM_OCCUPANCY", "ROOM_SENSORS", "WEATHER_DISPLAY", "HEATER_CLOCK"}),
     "electrical_heater/1/heater_with_light": frozenset({"WINDOW_COMPANIONS", "NIGHT_LIGHT", "OCCUPANCY", "ENERGY_METER", "HEATER_CLOCK"}),
     "electrical_heater/0/pilot_wire_interface": frozenset({"NO_STATUS_READ"}),
-    "heat_pump/1": frozenset({"HEAT_PUMP_ENERGY", "HEAT_PUMP_OUTDOOR_TEMPERATURE", "HEAT_PUMP_SECOND_ZONE", "ATLANTIC_TEMPERATURES", "NO_STATUS_READ"}),
+    "heat_pump/1": frozenset({"HEAT_PUMP_ENERGY", "HEAT_PUMP_OUTDOOR_TEMPERATURE", "HEAT_PUMP_HEATING_COMFORT_TARGET", "HEAT_PUMP_SECOND_ZONE", "ATLANTIC_TEMPERATURES", "NO_STATUS_READ"}),
     "heat_pump/2": frozenset({"ATLANTIC_TEMPERATURES", "BOILER_TEMPERATURES", "BOILER_ENERGY", "NO_STATUS_READ"}),
 }
 

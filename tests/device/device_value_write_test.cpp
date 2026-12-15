@@ -334,23 +334,39 @@ TEST(DeviceValueWrite, ABoilerSettingIsPlannedAsAnEntryOfTheDataObjectOrRefusedB
   EXPECT_EQ(range->max, 35.0F);
 }
 
+TEST(DeviceValueWrite, AHeatPumpComfortTargetUsesTheBoundedAtlanticEntryWrite) {
+  const DeviceReadingRow *comfort = find_device_reading(DeviceReading::HEAT_PUMP_HEATING_COMFORT_TARGET);
+  ASSERT_NE(comfort, nullptr);
+  const ValueWritePlan plan = plan_value_write(IoDevice{}, *comfort, 22.0F);
+  ASSERT_EQ(plan.refusal, ValueWriteRefusal::NONE);
+  ASSERT_TRUE(plan.transfer_entry.has_value());
+  EXPECT_EQ(plan.transfer_entry->offset, 0x0089);
+  EXPECT_FLOAT_EQ(plan.transfer_value, 22.0F);
+  ASSERT_TRUE(comfort->write.has_value());
+  ASSERT_EQ(comfort->write->changes.size(), 1u);
+  EXPECT_EQ(comfort->write->changes.front(), DeviceReading::ATLANTIC_HEATING_TARGET);
+  EXPECT_EQ(plan_value_write(IoDevice{}, *comfort, 35.5F).refusal, ValueWriteRefusal::OUT_OF_RANGE);
+}
+
 TEST(DeviceValueWrite, OnlyTheRowsThatSayHowAreWritable) {
   for (const DeviceReadingRow &row : device_readings()) {
     if (!row.write)
       continue;
-    EXPECT_TRUE(
-        row.reading == DeviceReading::HOT_WATER_MODE || row.reading == DeviceReading::HOT_WATER_TARGET ||
-        row.reading == DeviceReading::HOT_WATER_OPERATING_RANGE || row.reading == DeviceReading::HOT_WATER_BOOST ||
-        row.reading == DeviceReading::HOT_WATER_AWAY || row.reading == DeviceReading::BOOST_DURATION ||
-        row.reading == DeviceReading::DRYING_DURATION || row.reading == DeviceReading::WEATHER_CONDITION ||
-        row.reading == DeviceReading::WEATHER_MIN_TEMPERATURE ||
-        row.reading == DeviceReading::WEATHER_MAX_TEMPERATURE || row.reading == DeviceReading::BOILER_COMFORT_TARGET ||
-        row.reading == DeviceReading::BOILER_ECO_TARGET || row.reading == DeviceReading::BOILER_HEATING_MODE ||
-        row.reading == DeviceReading::BOILER_HOT_WATER_COMFORT_TARGET ||
-        row.reading == DeviceReading::BOILER_HOT_WATER_ECO_TARGET ||
-        row.reading == DeviceReading::BOILER_HOT_WATER_MODE || row.reading == DeviceReading::BOILER_HOT_WATER ||
-        row.reading == DeviceReading::BOILER_HOT_WATER_BOOST || row.reading == DeviceReading::BOILER_HEATING ||
-        row.reading == DeviceReading::BOILER_OVERRIDE_TARGET || row.reading == DeviceReading::BOILER_OVERRIDE)
+    EXPECT_TRUE(row.reading == DeviceReading::HOT_WATER_MODE || row.reading == DeviceReading::HOT_WATER_TARGET ||
+                row.reading == DeviceReading::HOT_WATER_OPERATING_RANGE ||
+                row.reading == DeviceReading::HOT_WATER_BOOST || row.reading == DeviceReading::HOT_WATER_AWAY ||
+                row.reading == DeviceReading::BOOST_DURATION || row.reading == DeviceReading::DRYING_DURATION ||
+                row.reading == DeviceReading::WEATHER_CONDITION ||
+                row.reading == DeviceReading::WEATHER_MIN_TEMPERATURE ||
+                row.reading == DeviceReading::WEATHER_MAX_TEMPERATURE ||
+                row.reading == DeviceReading::HEAT_PUMP_HEATING_COMFORT_TARGET ||
+                row.reading == DeviceReading::BOILER_COMFORT_TARGET ||
+                row.reading == DeviceReading::BOILER_ECO_TARGET || row.reading == DeviceReading::BOILER_HEATING_MODE ||
+                row.reading == DeviceReading::BOILER_HOT_WATER_COMFORT_TARGET ||
+                row.reading == DeviceReading::BOILER_HOT_WATER_ECO_TARGET ||
+                row.reading == DeviceReading::BOILER_HOT_WATER_MODE || row.reading == DeviceReading::BOILER_HOT_WATER ||
+                row.reading == DeviceReading::BOILER_HOT_WATER_BOOST || row.reading == DeviceReading::BOILER_HEATING ||
+                row.reading == DeviceReading::BOILER_OVERRIDE_TARGET || row.reading == DeviceReading::BOILER_OVERRIDE)
         << row.name << ": a write side is a deliberate addition";
   }
 }
