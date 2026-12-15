@@ -458,7 +458,7 @@ HeaterWriteStepResult HeaterController::send_heating_command(const std::string &
     // A read (the action's read functions) is the header alone: no value bytes, nothing to compare.
     const std::span<const uint8_t> sent_value(payload + PRIVATE_REGISTER_VALUE_OFFSET,
                                               payload_len - PRIVATE_REGISTER_VALUE_OFFSET);
-    if (decisions::ack_kept_written_value(sent_value, *ack_value)) {
+    if (decisions::ack_echoes_written_value(sent_value, *ack_value)) {
       ESP_LOGI(detail::TAG, "Device %s: %s write acknowledged with value [%s]", device_id.c_str(),
                device_register_name(fn), ack_hex);
     } else {
@@ -1663,7 +1663,7 @@ HeaterWriteStepResult HeaterController::write_heating_slots(const std::string &d
   // A heater that keeps the slots echoes them in the acknowledgement; one that keeps its own acknowledges with those.
   // The read-back tells what it holds.
   const std::span<const uint8_t> sent_value(payload + PRIVATE_REGISTER_VALUE_OFFSET, HEATING_SLOTS_VALUE_SIZE);
-  if (!decisions::ack_kept_written_value(sent_value, reply_value_bytes(response))) {
+  if (!decisions::ack_echoes_written_value(sent_value, reply_value_bytes(response))) {
     ESP_LOGW(detail::TAG, "Device %s: heating slots %s acknowledged with other times: the heater may have kept its own",
              device_id.c_str(), format_heating_slots(slots).c_str());
   } else {
