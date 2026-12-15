@@ -137,7 +137,7 @@ TEST(DecisionsRegisters, AnAckThatEchoesTheValueSentKeptIt) {
 
 TEST(DecisionsRegisters, AnAckWithAnotherValueOrLengthThanTheOneSentDidNotKeepIt) {
   const std::array<uint8_t, 1> sent = {0x14};
-  EXPECT_FALSE(decisions::ack_kept_written_value(sent, std::array<uint8_t, 1>{0x3C})) << "the device kept its own";
+  EXPECT_FALSE(decisions::ack_kept_written_value(sent, std::array<uint8_t, 1>{0x3C})) << "another value";
   EXPECT_FALSE(decisions::ack_kept_written_value(sent, std::array<uint8_t, 2>{0x14, 0x3C})) << "a longer value";
   EXPECT_FALSE(decisions::ack_kept_written_value(sent, std::span<const uint8_t>{})) << "no value at all";
 }

@@ -448,9 +448,10 @@ HeaterWriteStepResult HeaterController::send_heating_command(const std::string &
   if (this->exchange_heating_(device_id, device_register_name(fn), request, response, EXCHANGE_RETRY_COUNT) !=
       HeatingExchangeEnd::ACKNOWLEDGED)
     return HeaterWriteStepResult::NOT_ACKNOWLEDGED;
-  // A device that keeps the value echoes it in the ack; one that ignores the write acks something else (issue #198),
-  // so the ack is logged for a field report. An ack that carries another value than the one sent is a warning: the
-  // device kept its own, and the read-back (or the next poll) shows what it holds.
+  // A device that takes the value usually echoes it in the ack; one that ignores the write acks something else (issue
+  // #198), so the ack is logged for a field report. An ack that carries another value than the one sent is a warning,
+  // but it does not say what the device holds: some heaters take the value and ack `00` (issue #310). The read-back
+  // (or the next poll) shows what it holds.
   if (const auto ack_value = register_reply_value(response, fn)) {
     char ack_hex[FRAME_LOG_HEX_BUFFER_SIZE];
     bytes_to_hex(ack_value->data(), ack_value->size(), ack_hex, sizeof(ack_hex));
@@ -463,9 +464,11 @@ HeaterWriteStepResult HeaterController::send_heating_command(const std::string &
     } else {
       char sent_hex[FRAME_LOG_HEX_BUFFER_SIZE];
       bytes_to_hex(sent_value.data(), sent_value.size(), sent_hex, sizeof(sent_hex));
-      ESP_LOGW(detail::TAG,
-               "Device %s: %s write acknowledged with [%s], not the value sent [%s]: the device kept its own",
-               device_id.c_str(), device_register_name(fn), ack_hex, sent_hex);
+      ESP_LOGW(
+          detail::TAG,
+          "Device %s: %s write acknowledged with [%s], not the value sent [%s]: the next read shows what the device "
+          "holds",
+          device_id.c_str(), device_register_name(fn), ack_hex, sent_hex);
     }
   }
   // A written temporary state starts or ends a run: the minutes left of an earlier run must not show as the new
@@ -1479,7 +1482,8 @@ void HeaterController::write_dhw_clock_(const std::string &device_id, ClockSyncS
     return;
   }
   // The register reads back empty, so the acknowledgement may be empty too, which says nothing against the write. Only
-  // one that carries another time shows that the heater kept its own; its clock may have run on since the write.
+  // one that carries another time counts as a miss (ADR 0162): nothing reads the clock back, so the hub takes it as the
+  // heater having kept its own and writes again; its clock may have run on since the write.
   const std::span<const uint8_t> answered = reply_value_bytes(response);
   const std::optional<DecodedHeaterClock> kept = decode_heater_clock(answered);
   if (!answered.empty() &&
