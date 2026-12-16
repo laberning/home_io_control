@@ -669,8 +669,8 @@ TEST(DeviceReadings, TheHubKeepsEveryRegisterItReadsAndTheRowsThatReadThem) {
       kept.insert(source->fn);
     }
   }
-  EXPECT_EQ(kept.size(), 47u) << "registers the hub keeps";
-  EXPECT_EQ(rows, 58u) << "rows with a register source";
+  EXPECT_EQ(kept.size(), 51u) << "registers the hub keeps";
+  EXPECT_EQ(rows, 62u) << "rows with a register source";
   EXPECT_EQ(std::ranges::count_if(device_readings(),
                                   [](const DeviceReadingRow &row) {
                                     const auto *source = std::get_if<RegisterSource>(&row.source);

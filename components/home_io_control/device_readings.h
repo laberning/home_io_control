@@ -187,20 +187,28 @@ enum class DeviceReading : uint8_t {
                                      ///< degrees. A writable setting.
   BOILER_OVERRIDE,                   ///< 1 while an override runs in an Atlantic boiler's zone. A writable setting.
   BOILER_ZONE_COUNT,                 ///< The number of zones an Atlantic boiler reports.
+  HOT_WATER_VOLUME,                  ///< The hot water a Thermor Malicio holds, as litres at 40 C.
+  HOT_WATER_FAULT_CODE,              ///< The fault code a Thermor Malicio reports, 255 while it reports none.
+  HOT_WATER_SECOND_TEMPERATURE,      ///< The water temperature of a Thermor Malicio's other tank, degrees.
+  HOT_WATER_ANTI_LEGIONELLA,         ///< The anti-legionella setting of a Thermor Malicio as the heater reports it (1).
   HOT_WATER_OPERATING_RANGE,         ///< The range a heat-pump water heater heats in (DhwOperatingRange): around the
                                      ///< clock, with the off-peak signal or in its heating slots. A named, writable
                                      ///< setting (ADR 0168).
   COUNT,                             ///< Number of readings; not a reading.
 };
 
-/// @brief The heating modes an Atlantic boiler's zone takes that the hub names and writes (ADR 0152).
-/// @details The boiler's mode byte has further values (manual 0, external scheduling 4, auto 5, absence 6); no write of
-///          them has been captured, so the hub does not write them: a zone in one of them shows as
-///          BOILER_HEATING_MODE_OTHER and the hub logs the value.
+/// @brief The heating modes an Atlantic boiler's zone reports (ADR 0152).
+/// @details The hub names and writes comfort, eco, internal scheduling and stop. The other values are named in the
+///          boiler owner's table of the entry in issue #281; no write of them has been captured, so the hub only reads
+///          them: the select shows a zone in one of them as BOILER_HEATING_MODE_OTHER and the hub logs the value.
 enum class BoilerHeatingMode : uint8_t {
+  MANUAL = 0,               ///< Manual. Read only.
   COMFORT = 1,              ///< Heats to the comfort target.
   ECO = 2,                  ///< Heats to the eco target.
   INTERNAL_SCHEDULING = 3,  ///< Follows the boiler's own weekly programme.
+  EXTERNAL_SCHEDULING = 4,  ///< External scheduling. Read only.
+  AUTO = 5,                 ///< Auto. Read only.
+  ABSENCE = 6,              ///< Absence. Read only.
   STOP = 7,                 ///< Heating is stopped.
 };
 

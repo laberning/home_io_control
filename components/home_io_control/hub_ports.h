@@ -211,7 +211,7 @@ class HubDevicePort {
 /// controller reads what the heater runs, plans and writes. The water heater's card facts (water_heater_target_range(),
 /// water_heater_target_step(), water_heater_mode_name()), set_device_temperature_range(),
 /// set_run_length(), enable_device_reading(), enable_clock_sync(), enable_clock_difference() and
-/// enable_heating_slots() only read or record a setting and send nothing.
+/// enable_heating_slots() and enable_model_name() only read or record a setting and send nothing.
 class HubHeatingPort {
  public:
   // === Queued writes ===
@@ -277,6 +277,11 @@ class HubHeatingPort {
   ///          HeatingSlots step.
   /// @param device_id Hexadecimal node ID string.
   virtual void enable_heating_slots(const std::string &device_id) = 0;
+
+  /// @brief Ask the hub to read the name an electric water heater reports once (a `model_name:` text sensor). Sends
+  ///        nothing itself.
+  /// @param device_id Hexadecimal node ID string.
+  virtual void enable_model_name(const std::string &device_id) = 0;
 
   // === A water heater's card ===
 

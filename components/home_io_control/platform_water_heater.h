@@ -202,6 +202,20 @@ class IOHomeDhwAbsenceDateSensor : public IOHomeCompanionTextSensor {
   bool end_{false};  ///< Shows the end (true) or the start (false).
 };
 
+/// @brief Text sensor of the name an electric water heater reports.
+/// @ingroup hioc_platforms
+///
+/// Shows what the heater answered at register 0x0040 once after the hub started (`MALICIO` on a Thermor Malicio,
+/// `GUELMA` on a Sauter Guelma; HeaterController::read_model_name_()); no state until then. The name never changes.
+/// \todo Experimental: seen on two heaters.
+class IOHomeDhwModelNameSensor : public IOHomeCompanionTextSensor {
+ public:
+  /// @brief Subscribe to the device's updates and publish what is already known.
+  void setup() override;
+  /// @brief Dump sensor configuration to the log.
+  void dump_config() override;
+};
+
 /// @brief Sensor of how far the heater's clock is from the hub's time source, in seconds (ADR 0164).
 /// @ingroup hioc_platforms
 ///

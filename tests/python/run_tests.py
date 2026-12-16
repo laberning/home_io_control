@@ -2049,6 +2049,10 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "heat_pump_hours",
         "electric_backup_hours",
         "override",
+        "hot_water_volume",
+        "fault_code",
+        "second_temperature",
+        "anti_legionella",
     }
     # A key belongs to one platform: the heater's `energy:` and the water heater's are two rows of two platforms. Two
     # rows of one platform share a key as the rows of one reading for two models (a water heater's energy, read under
@@ -2164,6 +2168,10 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "heating_power",
         "showers_available",
         "showers_target",
+        "hot_water_volume",
+        "fault_code",
+        "second_temperature",
+        "anti_legionella",
         # The select that writes a heat-pump water heater's range (ADR 0168), a setting key with no sensor beside it.
         "operating_range",
     }

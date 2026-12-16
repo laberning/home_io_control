@@ -148,6 +148,8 @@ _HAND_ROWS = (
                 Condition(requires=("HOT_WATER_AWAY_FLAG",), declared_type=True)),
     OptionalKey("water_heater", "absence_end", {"name": "Absence end"}, SHOWN_COMMENT,
                 Condition(requires=("HOT_WATER_AWAY_FLAG",), declared_type=True)),
+    OptionalKey("water_heater", "model_name", {"name": "Model"}, SHOWN_COMMENT,
+                Condition(requires=("HOT_WATER_REGISTERS_GUELMA",), declared_type=True)),
     OptionalKey("water_heater", "boost", {"name": "Boost"}, SHOWN_COMMENT),
     # silent: and travel_speed: set the same thing and exclude each other. Only the current one, travel_speed:, is
     # offered; silent: is still accepted.
@@ -168,6 +170,8 @@ _HAND_ROWS = (
                 offer=Condition(requires=("LEVELS",)),
                 remove_hint="this light is on/off only (KLF 200 Appendix 2); remove {key}:"),
     OptionalKey("sensor", "update_interval", "1h", SHOWN_COMMENT),
+    OptionalKey("sensor", "climate", {"name": "Zone"}, SHOWN_COMMENT,
+                Condition(requires=("BOILER_TEMPERATURES",), declared_type=True)),
 )
 
 # The keys every device-bound platform takes, whatever the device, and keys that are no longer valid: they are no

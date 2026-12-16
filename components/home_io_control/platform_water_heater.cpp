@@ -303,6 +303,22 @@ void IOHomeDhwAbsenceDateSensor::dump_config() {
   ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
 }
 
+void IOHomeDhwModelNameSensor::setup() {
+  if (this->heating_port_ != nullptr)
+    this->heating_port_->enable_model_name(this->device_id_);
+  this->register_companion_binding_([this](const IoDevice &dev) {
+    if (!dev.model_checked)
+      return;  // not read yet: no state
+    if (!this->has_state() || this->state != dev.reported_model_name)
+      this->publish_state(dev.reported_model_name);
+  });
+}
+
+void IOHomeDhwModelNameSensor::dump_config() {
+  ESP_LOGCONFIG(TAG, "IO-Homecontrol Water Heater Model Name:");
+  ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
+}
+
 void IOHomeDhwClockDifferenceSensor::setup() {
   this->register_companion_binding_([this](const IoDevice &dev) {
     // NaN is "no value": the clock is no date or the hub has no time, which must not leave the last difference shown.

@@ -181,11 +181,11 @@ class HeaterController {
 
   /// @brief The one-off model check of a heater kind that has model rows (device_offers_models()).
   ///
-  /// Reads the model name (register 0x0119) and logs it at INFO, and compares whether the towel-dryer mode
-  /// register (0x0136) holds a value with the declared `io_model:` (decisions::classify_heater_model_hint()),
-  /// logging a WARN when they disagree. Nothing it finds changes behaviour. Done once both reads were
-  /// answered, or after decisions::HEATER_MODEL_CHECK_MAX_RUNS runs. A step of the register poll; public so
-  /// its bounded-run contract is tested on its own.
+  /// Reads the model name (register 0x0119, through read_model_name_register_()) and logs it at INFO, and compares
+  /// whether the towel-dryer mode register (0x0136) holds a value with the declared `io_model:`
+  /// (decisions::classify_heater_model_hint()), logging a WARN when they disagree. Nothing it finds changes behaviour.
+  /// Done once both reads were answered, or after decisions::HEATER_MODEL_CHECK_MAX_RUNS runs. A step of the register
+  /// poll; public so its bounded-run contract is tested on its own.
   /// @param device_id Target device ID.
   /// @param max_tries Transmit-attempt cap of each read (the poll's).
   void check_heater_model(const std::string &device_id, uint8_t max_tries);
@@ -257,6 +257,11 @@ class HeaterController {
   ///          changes. Sends nothing. A heater that was never marked has register 0x000B neither read nor written.
   /// @param device_id Target device ID.
   void enable_heating_slots(const std::string &device_id);
+
+  /// @brief Mark an electric water heater whose model name a text sensor shows: its poll reads the name once
+  ///        (read_model_name_()). Sends nothing; a heater without HOT_WATER_REGISTERS_GUELMA is not marked.
+  /// @param device_id Target device ID.
+  void enable_model_name(const std::string &device_id);
 
   // === Register heater ===
 
@@ -450,9 +455,10 @@ class HeaterController {
   /// every register step marked HeaterWriteStep::read_back whose write the heater acknowledged is read back through
   /// read_heating_register() with the full retry budget, the step written last first; a write the heater did not
   /// acknowledge is not read back (the exchange has logged it). Every step is attempted whatever the earlier ones came
-  /// to: a refused brightness does not stop the switch that follows it, and a climate step is over, read-back
-  /// included, before the next is planned. For a device the hub does not know, or while the hub is not set up, nothing
-  /// is sent, one warning says so, and every step reports NOT_SENT.
+  /// to, unless its condition is HeaterWriteCondition::PREVIOUS_STEP_ACCEPTED: a refused brightness does not stop the
+  /// switch that follows it, and a climate step is over, read-back included, before the next is planned. For a device
+  /// the hub does not know, or while the hub is not set up, nothing is sent, one warning says so, and every step
+  /// reports NOT_SENT.
   ///
   /// Every step is reported at two moments (HeaterWriteReportKind::STEP and STEP_OVER). STEP comes right after the
   /// step's write, before any read-back of it (a climate step: at the moment the heater acknowledged, carrying the
@@ -710,6 +716,27 @@ class HeaterController {
   /// @param max_tries Attempts per read.
   void read_dhw_absence_(const std::string &device_id, uint8_t max_tries);
 
+  /// @brief An electric water heater's reported model name, read once after the hub starts.
+  /// @details Reads register 0x0040 (DHW_MODEL_NAME_REGISTER) through read_model_name_register_() and keeps the name
+  ///          on the device record (IoDevice::reported_model_name) for the text sensor, once one asked
+  ///          (enable_model_name()). It shares the run bookkeeping of check_heater_model(): a read that is not
+  ///          answered is tried again at the next poll, at most decisions::HEATER_MODEL_CHECK_MAX_RUNS times; an
+  ///          answer without a value is an empty name. Never fails the poll.
+  /// @param device_id Target device ID (hex string).
+  /// @param max_tries Attempts per read.
+  void read_model_name_(const std::string &device_id, uint8_t max_tries);
+
+  /// @brief Read one ASCII name register: the step that check_heater_model() and read_model_name_() share.
+  /// @param device_id Target device ID (hex string).
+  /// @param reg_hi High byte of the register (its family).
+  /// @param reg_lo Low byte of the register.
+  /// @param label Name of the register in the logs.
+  /// @param max_tries Attempts per read.
+  /// @return The name as decisions::format_heater_model_name() prints it (empty when the answer carried no value), or
+  ///         nothing when the read was not answered.
+  std::optional<std::string> read_model_name_register_(const std::string &device_id, uint8_t reg_hi, uint8_t reg_lo,
+                                                       const char *label, uint8_t max_tries);
+
   /// @brief Send the writes of set_dhw_away(), in their order, up to the first that is not acknowledged.
   /// @param device_id Target device ID (hex string).
   /// @param start The start, already checked.
@@ -861,7 +888,8 @@ class HeaterController {
   /// @param[out] response The device's reply; valid when ACKNOWLEDGED is returned.
   /// @param max_tries Transmit-attempt cap.
   /// @param notify Who notifies the entities of an acknowledged reply (see read_private_register()).
-  /// @param miss_log The level at which a missing acknowledgement is logged.
+  /// @param miss_log The level at which a missing acknowledgement is logged. The exchange's debug snapshot is logged
+  ///        here only for a reply that is not CMD_WRITE_PRIVATE_ACK; the hub's exchange logs it for every other miss.
   /// @return ACKNOWLEDGED only if the reply is a CMD_WRITE_PRIVATE_ACK; NOT_ACKNOWLEDGED for every other end.
   HeatingExchangeEnd exchange_heating_(const std::string &device_id, const char *label, const IoFrame &request,
                                        IoFrame &response, uint8_t max_tries, AckNotify notify = AckNotify::NOW,
@@ -891,10 +919,20 @@ class HeaterController {
   HeaterWriteStepResult run_climate_step_(const std::string &device_id, const HeaterWriteStep &step,
                                           const HeatingWriteRequest &request, const HeaterWriteReportFn &report);
 
+  /// @brief Judge a step's condition right before it is sent, and log a step that is not.
+  /// @param request The request the step belongs to.
+  /// @param index The step's place in the request.
+  /// @param results What the steps before it came to, one per step of the request.
+  /// @return false when the condition fails: the step before was not acknowledged (PREVIOUS_STEP_ACCEPTED), or the
+  ///         water heater takes no target now (step_refusal_()).
+  [[nodiscard]] bool step_may_be_sent_(const HeaterWriteRequest &request, size_t index,
+                                       std::span<const HeaterWriteStepResult> results) const;
+
   /// @brief Judge a step's condition on the readings stored now, and log a target that is not sent.
   /// @param request The request the step belongs to (its away step is the request's away).
   /// @param step The step about to be sent.
-  /// @return NONE when the step is sent (also for a step without a condition), else why it is not.
+  /// @return NONE when the step is sent (also for a step whose condition is not WATER_HEATER_TAKES_TARGET), else why
+  ///         it is not.
   [[nodiscard]] WaterHeaterTargetRefusal step_refusal_(const HeaterWriteRequest &request,
                                                        const HeaterWriteStep &step) const;
 
@@ -1113,7 +1151,7 @@ class HeaterController {
   RadioDriver *const *radio_;  ///< The hub's radio pointer, for link-health stamps.
   DeviceRegistry &registry_;   ///< Device records and entity notification.
   StatusPollPolicy &policy_;   ///< The poll ladder and tracking window.
-  ExchangeEngine &engine_;     ///< Debug snapshot of the last exchange, logged on a failed one.
+  ExchangeEngine &engine_;     ///< Debug snapshot of the last exchange, logged on a reply that is not an ack.
   HeaterControllerHub hub_;    ///< The injected hub calls.
 };
 

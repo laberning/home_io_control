@@ -11,6 +11,7 @@
 #include "device_dhw.h"
 #include "device_heating.h"
 #include "decisions_clock.h"
+#include "decisions_status.h"
 #include "device_heater_clock.h"
 #include "log_capture.h"
 
@@ -1074,4 +1075,156 @@ TEST(GuelmaHeater, OnAMalicioFiftySixtyAndSeventyDegreesAreOneTwoAndThreeShowers
     ASSERT_FALSE(fx.radio.get_sent_data().empty());
     EXPECT_EQ(sent_payload(fx.radio.get_sent_data().front(), 5), write_payload(0x48, showers)) << target;
   }
+}
+
+// === The readings read when an entity asks (a Thermor Malicio's, corpus
+// thermor_malicio_exchange_bridge_register_reads)
+
+namespace {
+
+/// Queue the answers of a Guelma's poll registers, as ThePollReadsItsRegistersInOrderAndSendsNoStatusRead reads them.
+void queue_guelma_poll(HeaterControllerFixture &fx) {
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x17, 0x01, 0x8E});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x06, 0x02});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x49, 0x02, 0xBC});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x52, 0x00});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x00});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x49, 0x02, 0xBC});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x53, 0x00});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x46, 0x02});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x4A, 0x02});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x49, 0x02, 0xBC});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x4A, 0x02});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x32, 0x05, 0xDC});
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x04, 0x00, 0xEA, 0x94, 0x74});
+}
+
+constexpr size_t GUELMA_POLL_READS = 13;
+
+}  // namespace
+
+TEST(GuelmaHeater, TheReadingsAnEntityAsksForAreReadAfterThePollsRegisters) {
+  HeaterControllerFixture fx;
+  const IoDevice *dev = make_guelma(fx);
+  fx.controller.enable_device_reading("ABC123", DeviceReading::HOT_WATER_SECOND_TEMPERATURE);
+  fx.controller.enable_device_reading("ABC123", DeviceReading::HOT_WATER_VOLUME);
+  queue_guelma_poll(fx);
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x01, 0x00, 0x48});  // 72 L at 40 C
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x45, 0x01, 0xAD});  // 42.9 C
+
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+
+  const auto &sent = fx.radio.get_sent_data();
+  ASSERT_EQ(sent.size(), GUELMA_POLL_READS + 2);
+  EXPECT_EQ(sent_payload(sent[GUELMA_POLL_READS], 4), read_payload(0x01)) << "in the order of the registers";
+  EXPECT_EQ(sent_payload(sent[GUELMA_POLL_READS + 1], 4), read_payload(0x45));
+  EXPECT_FLOAT_EQ(*reading_value(*dev, DeviceReading::HOT_WATER_VOLUME), 72.0F);
+  EXPECT_FLOAT_EQ(*reading_value(*dev, DeviceReading::HOT_WATER_SECOND_TEMPERATURE), 42.9F);
+}
+
+TEST(GuelmaHeater, AnAskedReadingTheHeaterAnswersEmptyIsNotAskedAgainAndThePollSucceeds) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_guelma(fx);
+  fx.controller.enable_device_reading("ABC123", DeviceReading::HOT_WATER_FAULT_CODE);
+  queue_guelma_poll(fx);
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x02});  // a heater without the register: no value bytes
+
+  EXPECT_TRUE(fx.controller.poll("ABC123")) << "an asked reading is no part of the poll's result";
+  EXPECT_FALSE(register_reading_wanted(*dev, DeviceRegister::DHW_FAULT)) << "not asked again until the next boot";
+}
+
+TEST(GuelmaHeater, TheAntiLegionellaSettingIsNotReadUnlessAnEntityAsks) {
+  HeaterControllerFixture fx;
+  make_guelma(fx);
+  queue_guelma_poll(fx);
+
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+
+  EXPECT_EQ(fx.radio.get_sent_data().size(), GUELMA_POLL_READS) << "no read of register 0x0C";
+}
+
+TEST(GuelmaHeater, TheAntiLegionellaSettingIsReadAsTheHeaterReportsIt) {
+  HeaterControllerFixture fx;
+  const IoDevice *dev = make_guelma(fx);
+  fx.controller.enable_device_reading("ABC123", DeviceReading::HOT_WATER_ANTI_LEGIONELLA);
+  queue_guelma_poll(fx);
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x0C, 0x01});  // 1, as the Malicio answers (corpus)
+
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+
+  const auto &sent = fx.radio.get_sent_data();
+  ASSERT_EQ(sent.size(), GUELMA_POLL_READS + 1);
+  EXPECT_EQ(sent_payload(sent[GUELMA_POLL_READS], 4), read_payload(0x0C));
+  EXPECT_FLOAT_EQ(*reading_value(*dev, DeviceReading::HOT_WATER_ANTI_LEGIONELLA), 1.0F);
+}
+
+TEST(GuelmaHeater, TheAntiLegionellaSettingIsNotAskedAgainAfterAnEmptyAnswer) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_guelma(fx);
+  fx.controller.enable_device_reading("ABC123", DeviceReading::HOT_WATER_ANTI_LEGIONELLA);
+  queue_guelma_poll(fx);
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x0C});  // a heater without the register: no value bytes
+
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+  EXPECT_FALSE(register_reading_wanted(*dev, DeviceRegister::DHW_ANTI_LEGIONELLA));
+  EXPECT_FALSE(reading_value(*dev, DeviceReading::HOT_WATER_ANTI_LEGIONELLA).has_value());
+}
+
+TEST(GuelmaHeater, TheReportedModelNameIsReadOnceWhenATextSensorAsks) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_guelma(fx);
+  fx.controller.enable_model_name("ABC123");
+  ASSERT_TRUE(dev->model_name_wanted);
+  queue_guelma_poll(fx);
+  fx.queue_register_ack({0x0C, 0x60, 0x00, 0x40, 'M', 'A', 'L', 'I', 'C', 'I', 'O', ' '});  // corpus
+
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+
+  EXPECT_TRUE(dev->model_checked);
+  EXPECT_EQ(dev->reported_model_name, "MALICIO") << "the padding is trimmed";
+  const auto &sent = fx.radio.get_sent_data();
+  ASSERT_EQ(sent.size(), GUELMA_POLL_READS + 1);
+  EXPECT_EQ(sent_payload(sent[GUELMA_POLL_READS], 4), read_payload(0x40));
+
+  queue_later_poll(fx);
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+  EXPECT_EQ(fx.radio.get_sent_data().size(), GUELMA_POLL_READS + 1 + 9) << "read once";
+}
+
+TEST(GuelmaHeater, TheModelNameIsTriedAtMostAFewTimesWhenTheHeaterDoesNotAnswer) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_guelma(fx);
+  fx.controller.enable_model_name("ABC123");
+  const auto name_reads = [&fx] {
+    size_t count = 0;
+    for (const auto &frame : fx.radio.get_sent_data())
+      count += sent_payload(frame, 4) == read_payload(0x40) ? 1 : 0;
+    return count;
+  };
+  queue_guelma_poll(fx);  // the name read at its end is not answered
+  fx.controller.poll("ABC123");
+  for (uint8_t run = 1; run < decisions::HEATER_MODEL_CHECK_MAX_RUNS; run++) {
+    queue_later_poll(fx);
+    fx.controller.poll("ABC123");
+  }
+  EXPECT_EQ(dev->model_check_attempts, decisions::HEATER_MODEL_CHECK_MAX_RUNS);
+  EXPECT_FALSE(dev->model_checked);
+  const size_t reads = name_reads();
+  EXPECT_GE(reads, decisions::HEATER_MODEL_CHECK_MAX_RUNS);
+
+  queue_later_poll(fx);
+  fx.controller.poll("ABC123");
+  EXPECT_EQ(name_reads(), reads) << "no run after the last";
+  EXPECT_TRUE(dev->reported_model_name.empty());
+}
+
+TEST(GuelmaHeater, NoNameIsReadWithoutATextSensorThatAsks) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_guelma(fx);
+  EXPECT_FALSE(dev->model_name_wanted);
+  queue_guelma_poll(fx);
+  EXPECT_TRUE(fx.controller.poll("ABC123"));
+  EXPECT_EQ(fx.radio.get_sent_data().size(), GUELMA_POLL_READS);
+  fx.controller.enable_model_name("NOPE00");  // an unknown device: nothing happens
+  EXPECT_FALSE(dev->model_name_wanted);
 }

@@ -1,0 +1,99 @@
+id: thermor_malicio_exchange_bridge_register_reads
+description: >
+  A Thermor Malicio flat electric water heater's answers to the register reads `0C 60 00 <low>` that its vendor
+  bridge sends on its own, overheard by the hub on 2026-12-13 between 13:45 and 20:04. Each value is set beside what
+  the vendor's cloud (Cozytouch, read through Home Assistant's Overkiz integration) showed at the same time. Register
+  `0x0001` is the volume of hot water at 40 °C the heater holds, in litres (Overkiz state
+  `core:WaterConsumptionState`): it fell slowly at rest, dropped when water was drawn and rose while the heater heated,
+  and matched the cloud nine times out of nine. Register `0x0002` is the fault, as type, code, family letter and minor
+  code (Overkiz state `io:DHWErrorState`); 4, 255, "W", 255 is no fault. Register `0x0003` holds the heat pump's and
+  the element's operating hours, as on an Atlantic Calypso Split V2, 0 and 1494 here (Overkiz states
+  `io:HeatPumpOperatingTimeState` and `io:ElectricBoosterOperatingTimeState`). Register `0x000B` is the heater's own
+  programme, 22:00 to 06:00 and an empty second slot (Overkiz state `io:ProgrammingSlotsState`). Register `0x000C` is
+  the anti-legionella setting, 1 here as in the cloud (Overkiz state `io:AntiLegionellosisState`); whether it is a
+  switch or a count is not established. Register `0x0047` is the manual target, 50.0 °C (Overkiz state
+  `core:WaterTargetTemperatureState`). Register `0x0051` read 2 at 14:16, out of an absence while the heater heated.
+  The contributor also saw the hub read 0 from it at 23:47, at rest during a dated absence, a frame not in this
+  capture; the cloud showed the number of tanks as 2 both times (Overkiz state `core:NumberOfTankState`), so it is not
+  simply that, and whether it follows the heating or the absence is unknown. Register `0x0044` read 1000 when the cloud
+  turned the heating status on at 14:06 and 0 before (Overkiz state `core:HeatingStatusState`); the contributor saw it
+  equal to the heating power `0x0032` at every later poll, frames not in this capture. Register `0x0045` is a second
+  water temperature in tenths of a degree (Overkiz state `core:MiddleWaterTemperatureInState`): it rose from 22.6 to
+  43.7 °C while the heater heated from 14:09 to 14:57, while the water temperature `0x0017` the hub reads stayed near
+  44 °C. The logger printed whole frames; the node IDs are remapped (the bridge has the hub's node ID, so it is the hub
+  here).
+source:
+  device: "Thermor Malicio flat electric water heater (Cozytouch), declared as io_model: electric_water_heater"
+  captured_with: sx1262
+  firmware: "home_io_control 706555e with logger level DEBUG (frame capture), Heltec WiFi LoRa 32 V3"
+  date: 2026-12-13
+  origin: own-hardware
+node_map:
+  hub: "C0FFEE"
+  device: "A1B2C3"
+key: unknown
+frames:
+  - dir: rx
+    hex: "8E 00 C0 FF EE A1 B2 C3 21 0C 60 00 01 00 26"
+    crc: absent
+    note: "13:45:47, 0x0001: 38 L of hot water at 40 C (the cloud showed 38)"
+  - dir: rx
+    hex: "8E 00 C0 FF EE A1 B2 C3 21 0C 60 00 01 00 46"
+    crc: absent
+    note: "14:45:48, 0x0001 while heating: 70 L (the cloud showed 70 at 14:46:02)"
+  - dir: rx
+    hex: "8E 00 C0 FF EE A1 B2 C3 21 0C 60 00 01 00 48"
+    crc: absent
+    note: "14:53:02, 0x0001: 72 L (the cloud showed 72 at 14:53:32)"
+  - dir: rx
+    hex: "8E 00 C0 FF EE A1 B2 C3 21 0C 60 00 01 00 4C"
+    crc: absent
+    note: "15:44:27, 0x0001 after the heating: 76 L (the cloud showed 76)"
+  - dir: rx
+    hex: "90 00 C0 FF EE A1 B2 C3 21 0C 60 00 02 04 FF 57 FF"
+    crc: absent
+    note: "15:24, 0x0002: type 4, code 255, family W, minor 255, no fault (the cloud showed the same)"
+  - dir: rx
+    hex: "90 00 C0 FF EE A1 B2 C3 21 0C 60 00 03 00 00 05 D6"
+    crc: absent
+    note: "14:54, 0x0003: heat pump 0 h, element 1494 h (the cloud showed 0 and 1494)"
+  - dir: rx
+    hex: "94 00 C0 FF EE A1 B2 C3 21 0C 60 00 0B 16 00 06 00 00 00 00 00"
+    crc: absent
+    note: "14:54, 0x000B: the heater's programme, 22:00 to 06:00 and 00:00 to 00:00 (the cloud's two slots)"
+  - dir: rx
+    hex: "8D 00 C0 FF EE A1 B2 C3 21 0C 60 00 0C 01"
+    crc: absent
+    note: "15:18, 0x000C: the anti-legionella setting, 1 (the cloud showed 1)"
+  - dir: rx
+    hex: "8E 00 C0 FF EE A1 B2 C3 21 0C 60 00 44 00 00"
+    crc: absent
+    note: "13:45, 0x0044: 0, no heat asked"
+  - dir: rx
+    hex: "8E 00 C0 FF EE A1 B2 C3 21 0C 60 00 44 03 E8"
+    crc: absent
+    note: "14:05, 0x0044: 1000 (the cloud turned its heating status on at 14:06; the heating power read 0 until 14:09)"
+  - dir: rx
+    hex: "8E 00 C0 FF EE A1 B2 C3 21 0C 60 00 45 00 E2"
+    crc: absent
+    note: "13:55, 0x0045: 22.6 C, before the heating"
+  - dir: rx
+    hex: "8E 00 C0 FF EE A1 B2 C3 21 0C 60 00 45 01 AD"
+    crc: absent
+    note: "14:53, 0x0045: 42.9 C, near the end of the heating"
+  - dir: rx
+    hex: "8E 00 C0 FF EE A1 B2 C3 21 0C 60 00 45 01 B5"
+    crc: absent
+    note: "15:24, 0x0045: 43.7 C, after it"
+  - dir: rx
+    hex: "8E 00 C0 FF EE A1 B2 C3 21 0C 60 00 17 01 BB"
+    crc: absent
+    note: "14:25, 0x0017 in the same hour: the water temperature the hub reads, 44.3 C"
+  - dir: rx
+    hex: "8E 00 C0 FF EE A1 B2 C3 21 0C 60 00 47 01 F4"
+    crc: absent
+    note: "14:53, 0x0047: 50.0 C, the manual target (the cloud's water target temperature)"
+  - dir: rx
+    hex: "8D 00 C0 FF EE A1 B2 C3 21 0C 60 00 51 02"
+    crc: absent
+    note: "14:16, 0x0051 out of an absence, while the heater heated: 2 (0 at rest in an absence; meaning unknown)"

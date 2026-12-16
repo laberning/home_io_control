@@ -21,6 +21,8 @@ of the same group, works with the same declaration; where it differs, this page 
 | Showers in manual mode from Home Assistant | ✅ The display follows 2, 3 and 4 showers, set as a target of 50, 60 or 70 °C |
 | Showers available and aimed for | ✅ Read; they match the display |
 | Heating power | ✅ Read; a separate energy meter measured the same 1000, 1500 and 2250 W levels |
+| Hot water volume, second temperature, fault, anti-legionella | ⚠️ Experimental. Read on a Thermor Malicio and matched against its vendor's cloud; not seen on a Sauter Guelma |
+| Model name | ⚠️ Experimental. The Sauter Guelma answers `GUELMA`, a Thermor Malicio `MALICIO` |
 
 ## Configuration
 
@@ -75,12 +77,18 @@ All in family `0x00`, read with `0C 60 00 <index>` and written with `0C 61 00 <i
 
 | Register | Value |
 |---|---|
+| `0x01` | Hot water held, litres at 40 °C, 16-bit (a Thermor Malicio) |
+| `0x02` | Fault: type, code, family letter, minor code (`04 FF 57 FF`: code 255, none; a Thermor Malicio) |
+| `0x03` | Operating hours: heat pump then element, two 16-bit counts (`00 00 05 D6` on a Thermor Malicio; not read) |
 | `0x04` | Energy since installation, Wh, 32-bit |
 | `0x06` | Mode: 0 automatic, 2 manual |
+| `0x0C` | Anti-legionella setting, one byte, shown as read: 1 on a Thermor Malicio (not seen on a Sauter Guelma) |
 | `0x17` | Water temperature, tenths of a degree |
 | `0x0F` | Clock, eight bytes laid out as a heater clock; answers empty when read (written) |
-| `0x32` | Heating power, W |
+| `0x32` | Heating power, W (a Thermor Malicio: 1000 while it heats the `0x45` tank, 1500 the `0x17` tank) |
+| `0x40` | Model name, ASCII padded with spaces (`GUELMA  `; `MALICIO ` on a Thermor Malicio) |
 | `0x42` | Range of the manual shower count: two 16-bit numbers, most significant byte first (`00 02 00 04`) |
+| `0x45` | Second water temperature, tenths of a degree (a Thermor Malicio's other tank, likely its inlet) |
 | `0x46` | Showers available |
 | `0x48` | Showers of manual mode, 2 to 4 (1 to 3 on a Thermor Malicio), written for a target |
 | `0x49` | Temperature it heats to, tenths of a degree (the target) |
@@ -142,7 +150,9 @@ Each register read and write above was checked on the heater, and the frames are
 
 One Thermor Malicio on a Heltec V3, next to its Cozytouch (pull requests #315 to #319). Its frames are in
 the corpus (`thermor_malicio_exchange_register_read`, `thermor_malicio_exchange_bridge_writes`,
-`thermor_malicio_exchange_vendor_absence`, `thermor_malicio_exchange_dated_absence_answers`).
+`thermor_malicio_exchange_vendor_absence`, `thermor_malicio_exchange_dated_absence_answers`,
+`thermor_malicio_exchange_bridge_register_reads`). Registers `0x01` to `0x03` and `0x45` were named from the
+states the vendor's cloud showed at the time its bridge read them: the hot water volume matched nine reads out of nine.
 
 ## See also
 

@@ -351,6 +351,66 @@ TEST(HeaterControllerWrite, AnAcknowledgedWriteMovesTheHeatersNextPollToThePostW
   EXPECT_EQ(fx.timers.back().delay_ms, HEATING_POST_WRITE_POLL_DELAY_MS);
 }
 
+// === A step that completes the step before it ===
+
+namespace {
+
+/// The night light's two steps, the switch sent only if the brightness before it was acknowledged.
+HeaterWriteRequest light_request_switch_after_brightness() {
+  HeaterWriteRequest request = light_request();
+  request.steps[1].condition = HeaterWriteCondition::PREVIOUS_STEP_ACCEPTED;
+  return request;
+}
+
+}  // namespace
+
+TEST(HeaterControllerWrite, AStepAfterAnUnacknowledgedOneIsNotSentWhenItNeedsThatOneAccepted) {
+  HeaterControllerFixture fx;
+  make_light_heater(fx);
+  fx.radio.queue_rx_hold_until_sent(EXCHANGE_RETRY_COUNT + 1);  // silent through every try of the brightness write
+  Reports reports;
+  const test::LogCapture log;
+
+  fx.controller.run_write(light_request_switch_after_brightness(), reports.fn());
+
+  EXPECT_EQ(reports.step_results(), (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_ACKNOWLEDGED,
+                                                                        HeaterWriteStepResult::NOT_SENT}));
+  EXPECT_EQ(reports.all.back().kind, HeaterWriteReportKind::DONE);
+  EXPECT_EQ(sent_registers(fx), (std::vector<uint8_t>{BRIGHTNESS_REGISTER, BRIGHTNESS_REGISTER, BRIGHTNESS_REGISTER}))
+      << "every try of the brightness write and nothing of the switch";
+  EXPECT_GE(log.count('W'), 1u);
+}
+
+TEST(HeaterControllerWrite, AStepAfterAnAcknowledgedOneIsSentWhenItNeedsThatOneAccepted) {
+  HeaterControllerFixture fx;
+  make_light_heater(fx);
+  fx.queue_register_ack({0x0C, 0x61, 0x01, BRIGHTNESS_REGISTER, 0x88, 0x13});
+  fx.queue_register_ack({0x0C, 0x61, 0x01, ON_OFF_REGISTER, 0x01});
+  fx.queue_register_ack({0x0C, 0x60, 0x01, ON_OFF_REGISTER, 0x01});
+  fx.queue_register_ack({0x0C, 0x60, 0x01, BRIGHTNESS_REGISTER, 0x88, 0x13});
+  Reports reports;
+
+  fx.controller.run_write(light_request_switch_after_brightness(), reports.fn());
+
+  EXPECT_EQ(reports.step_results(),
+            (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::ACCEPTED, HeaterWriteStepResult::ACCEPTED}));
+}
+
+TEST(HeaterControllerWrite, AFirstStepThatNeedsTheOneBeforeItAcceptedIsNotSent) {
+  HeaterControllerFixture fx;
+  make_light_heater(fx);
+  Reports reports;
+
+  fx.controller.run_write({"ABC123",
+                           {{.target = DeviceRegister::NIGHT_LIGHT,
+                             .value = 1.0F,
+                             .condition = HeaterWriteCondition::PREVIOUS_STEP_ACCEPTED}}},
+                          reports.fn());
+
+  EXPECT_EQ(reports.step_results(), (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_SENT}));
+  EXPECT_TRUE(fx.radio.get_sent_data().empty());
+}
+
 // === A water heater's target step and its condition ===
 
 namespace {
