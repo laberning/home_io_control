@@ -450,9 +450,10 @@ class HeaterController {
   /// every register step marked HeaterWriteStep::read_back whose write the heater acknowledged is read back through
   /// read_heating_register() with the full retry budget, the step written last first; a write the heater did not
   /// acknowledge is not read back (the exchange has logged it). Every step is attempted whatever the earlier ones came
-  /// to: a refused brightness does not stop the switch that follows it, and a climate step is over, read-back
-  /// included, before the next is planned. For a device the hub does not know, or while the hub is not set up, nothing
-  /// is sent, one warning says so, and every step reports NOT_SENT.
+  /// to, unless its condition is HeaterWriteCondition::PREVIOUS_STEP_ACCEPTED: a refused brightness does not stop the
+  /// switch that follows it, and a climate step is over, read-back included, before the next is planned. For a device
+  /// the hub does not know, or while the hub is not set up, nothing is sent, one warning says so, and every step
+  /// reports NOT_SENT.
   ///
   /// Every step is reported at two moments (HeaterWriteReportKind::STEP and STEP_OVER). STEP comes right after the
   /// step's write, before any read-back of it (a climate step: at the moment the heater acknowledged, carrying the
@@ -891,10 +892,20 @@ class HeaterController {
   HeaterWriteStepResult run_climate_step_(const std::string &device_id, const HeaterWriteStep &step,
                                           const HeatingWriteRequest &request, const HeaterWriteReportFn &report);
 
+  /// @brief Judge a step's condition right before it is sent, and log a step that is not.
+  /// @param request The request the step belongs to.
+  /// @param index The step's place in the request.
+  /// @param results What the steps before it came to, one per step of the request.
+  /// @return false when the condition fails: the step before was not acknowledged (PREVIOUS_STEP_ACCEPTED), or the
+  ///         water heater takes no target now (step_refusal_()).
+  [[nodiscard]] bool step_may_be_sent_(const HeaterWriteRequest &request, size_t index,
+                                       std::span<const HeaterWriteStepResult> results) const;
+
   /// @brief Judge a step's condition on the readings stored now, and log a target that is not sent.
   /// @param request The request the step belongs to (its away step is the request's away).
   /// @param step The step about to be sent.
-  /// @return NONE when the step is sent (also for a step without a condition), else why it is not.
+  /// @return NONE when the step is sent (also for a step whose condition is not WATER_HEATER_TAKES_TARGET), else why
+  ///         it is not.
   [[nodiscard]] WaterHeaterTargetRefusal step_refusal_(const HeaterWriteRequest &request,
                                                        const HeaterWriteStep &step) const;
 
