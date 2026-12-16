@@ -7,7 +7,7 @@ reads the temperature of its zone, the target that zone is heating to, the comfo
 it is set to, the temperature it heats hot water to, its three gas consumption counters, the period
 its zone heats in and its error code, and it sets the heating mode, the comfort and eco targets, the
 two hot-water targets and the hot-water mode, switches heating, hot water and its boost on and off, and
-starts and ends an override of its zone's target, from Home Assistant. The reads and the writes are confirmed on one Atlantic Naia with one zone in use, on an
+starts and ends an override of its zone's target, from Home Assistant, where a climate card shows the zone. The reads and the writes are confirmed on one Atlantic Naia with one zone in use, on an
 SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/281)).
 
 ## What works
@@ -30,6 +30,7 @@ SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/2
 | Hot-water boost | ✅ A switch, written on and off from the hub and read back. The target in force stayed at 60 °C during the boost. While hot water is off the boost entry answers no value and the switch keeps its state, and a boost that was on is on again when hot water comes back |
 | Heating on and off | ✅ A switch for the first zone. Off sets the heating mode to stop, and on brings back the mode it had. Both were written from the hub and read back. The heating mode's stop and its other modes turn heating off and on too |
 | Override | ✅ A number for the override target and a switch that starts and ends the override of the first zone. 18.5 °C was started from the hub during the schedule's eco period and the heating target read 18.5, the period `derogation`. Off brought back the eco target ([Overriding the target](#overriding-the-target)) |
+| Climate card | ✅ A thermostat card of the first zone built on the readings above ([The climate card](#the-climate-card)). Auto, heat, off and targets in scheduling and eco were set from the card and read back |
 | Zone 2 and up | ❌ Not read or written: the hub reads and writes the first zone only |
 
 ## Configuration
@@ -157,6 +158,36 @@ read, about a minute after boot, the switch is not refused. The hub's start is i
 `tests/corpus/captures/exchange/atlantic_naia_exchange_write_override_sx1276.yaml`, the reads of the
 two entries as `tests/corpus/captures/probe/atlantic_naia_probe_read_object_override_sx1276.yaml` and the
 read of the zone count as `tests/corpus/captures/probe/atlantic_naia_probe_read_object_zone_count_sx1276.yaml`.
+
+## The climate card
+
+The `climate:` key of the entry builds a thermostat card for the first zone
+([ADR 0172](../adr/0172-a-boilers-climate-card-is-built-on-its-readings-and-a-target-is-an-override.md)). It needs no
+other key: the hub reads the zone temperature, the heating target and the heating mode for it.
+
+```yaml
+sensor:
+  - platform: home_io_control
+    name: "Boiler"
+    io_device_id: "ABC123"
+    io_device_type: heat_pump
+    io_subtype: 2
+    climate:
+      name: "Living room"
+```
+
+The card shows the zone temperature as its current temperature and the heating target in force as its
+target. Its mode is off for the heating mode stop, heat for comfort and eco, and auto for scheduling, and
+choosing one writes stop, comfort or scheduling. A mode the hub does not write shows too: manual as heat,
+external scheduling and auto as auto, absence as off; this rests on the boiler owner's table in
+[issue #281](https://github.com/laberning/home_io_control/issues/281) and has not been seen on a card yet.
+
+A target set on the card starts an override
+([Overriding the target](#overriding-the-target)), so it never changes the comfort and eco targets. The hub
+sends the start only after the boiler acknowledged the target. While heating is stopped the boiler runs no
+override, so a target then changes nothing. The card cannot end an override: turn off the `override:`
+switch for that. The card shows what the boiler reports, so a change shows once the read-backs arrive,
+about 10 seconds later.
 
 ## How a reading is read
 

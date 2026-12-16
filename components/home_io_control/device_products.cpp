@@ -15,7 +15,7 @@ namespace home_io_control {
 namespace {
 
 /// The rows. A product gets a row only where a capture or a public report shows what it answers.
-constexpr std::array<ProductRow, 2> PRODUCT_ROWS{{
+constexpr std::array<ProductRow, 4> PRODUCT_ROWS{{
     // One capture shows one whole number, `5163341E02`; the row matches its first seven characters. The length of the
     // match is unconfirmed, and a wrong match costs one wrong comment line in a suggested YAML, because the YAML
     // decides.
@@ -35,16 +35,39 @@ constexpr std::array<ProductRow, 2> PRODUCT_ROWS{{
      .reg = DeviceRegister::TOWEL_MODE,
      .model = DeviceModel::TOWEL_DRYER,
      .source = "corpus atlantic_adelis_probe_mode_reads"},
+    // The two Atlantic Calypso V2 heat-pump water heaters of one report share the 51/0 and tell themselves apart by
+    // their reference. The whole number matches: other tank sizes of the Split may carry other references, and those
+    // stay unknown until someone reports them. The wall-mounted one leads to the plain row, so a Calypso is
+    // recognised as such and a Split declared on its number is told so.
+    {.type = DeviceType::DOMESTIC_HOT_WATER,
+     .subtype = 0,
+     .evidence = ProductEvidence::PRODUCT_NUMBER,
+     .pattern = "E722803",
+     .model = DeviceModel::NONE,
+     .source = "issue #313"},
+    {.type = DeviceType::DOMESTIC_HOT_WATER,
+     .subtype = 0,
+     .evidence = ProductEvidence::PRODUCT_NUMBER,
+     .pattern = "F722801",
+     .model = DeviceModel::CALYPSO_SPLIT,
+     .source = "issue #313"},
 }};
 
 }  // namespace
 
 std::span<const ProductRow> product_rows() { return PRODUCT_ROWS; }
 
-DeviceModel find_product_model(std::span<const ProductRow> rows, DeviceType type, uint8_t subtype,
-                               ProductEvidence evidence, std::string_view text) {
+RecognisedModel recognition_offered_by_kind(DeviceType type, uint8_t subtype, RecognisedModel recognised) {
+  if (recognised.has_value() && *recognised != DeviceModel::NONE &&
+      find_device_model_info(type, subtype, *recognised) == nullptr)
+    return std::nullopt;
+  return recognised;
+}
+
+RecognisedModel find_product_model(std::span<const ProductRow> rows, DeviceType type, uint8_t subtype,
+                                   ProductEvidence evidence, std::string_view text) {
   if (text.empty())
-    return DeviceModel::NONE;
+    return std::nullopt;
   for (const ProductRow &row : rows) {
     if (row.type != type || row.subtype != subtype || row.evidence != evidence)
       continue;
@@ -54,7 +77,7 @@ DeviceModel find_product_model(std::span<const ProductRow> rows, DeviceType type
     if (matches)
       return row.model;
   }
-  return DeviceModel::NONE;
+  return std::nullopt;
 }
 
 DeviceModel find_product_model_by_register(DeviceType type, uint8_t subtype, DeviceRegister reg) {

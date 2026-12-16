@@ -74,3 +74,14 @@ TEST(GetInfo1Reply, TakesAnythingThatIsNotPrintableAsciiForNoNumber) {
   ASSERT_TRUE(decode_get_info1_product_number(reply_of({'A', 0xC3, 0xA9, 0x00}), number));
   EXPECT_TRUE(number.empty()) << "a byte above ASCII";
 }
+
+TEST(GetInfo1Reply, ReadsTheReferencesOfTwoAtlanticCalypsoV2WithoutTheirPaddingSpaces) {
+  // Replies of issue #313: the 0x55 after the addresses is the command; the ten bytes after it are the field.
+  std::string number;
+  ASSERT_TRUE(decode_get_info1_product_number(
+      reply_of({0x45, 0x37, 0x32, 0x32, 0x38, 0x30, 0x33, 0x20, 0x20, 0x20, 0x03, 0x00, 0xFF, 0xFF}), number));
+  EXPECT_EQ(number, "E722803") << "the wall-mounted Calypso";
+  ASSERT_TRUE(decode_get_info1_product_number(
+      reply_of({0x46, 0x37, 0x32, 0x32, 0x38, 0x30, 0x31, 0x20, 0x20, 0x20, 0x03, 0x00, 0xFF, 0xFF}), number));
+  EXPECT_EQ(number, "F722801") << "the Calypso Split";
+}

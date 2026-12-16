@@ -92,8 +92,9 @@ the table of which choice sends which order.
   issue #228 saw no closing reply: each command was accepted without one, the Unconfirmed
   Exchanges counter rose, and after a restart the hub sent the first command twice. Choose an
   SX1262 or LR1121 board for this interface. On an SX1276 board you can try
-  `radio_type: sx1276_software`, which frames in software; it is new, run on one board only, and not
-  yet confirmed with this interface.
+  `radio_type: sx1276_software`, which frames in software. It is new; on a LilyGO T3 V1.6.1 an
+  interface sent its closing reply to 25 of 25 commands with it, against 3 of 30 with
+  `radio_type: sx1276` ([issue #310](https://github.com/laberning/home_io_control/issues/310)).
 - **The hub never reads the interface's status.** The status carries no level, and the interface
   answered about one read in a hundred, each after a long wake-up (issue #228). So the hub sends it
   commands only, and `status_poll_interval` has no effect on this entry. It does not ask for the stored

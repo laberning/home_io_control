@@ -141,5 +141,38 @@ class IOHomeClimate : public climate::Climate, public Component, public DeviceBo
   bool card_advanced_{false};  ///< A step of the running request advanced the card; published when it is done.
 };
 
+/// @brief Climate entity of an Atlantic boiler's zone, the `climate:` key of the boiler's `sensor:` entry (ADR 0172).
+/// @ingroup hioc_platforms
+///
+/// Built on the boiler's reading rows, not on a heating profile: it shows the zone temperature, the target in force and
+/// the heating mode as off (stop, absence), heat (comfort, eco, manual) or auto (internal or external scheduling,
+/// auto). A mode writes stop, comfort or internal scheduling, and a target starts an override once the override's
+/// target was acknowledged. A write queues one request (HubHeatingPort::queue_heater_write()) and returns. The entity
+/// shows what the boiler answered, so a command shows once its read-back arrives.
+class IOHomeBoilerClimate : public climate::Climate, public Component, public DeviceBoundCompanion {
+ public:
+  /// @brief Subscribe to the boiler's updates and publish what is already known.
+  void setup() override;
+  /// @brief Dump configuration to the log.
+  void dump_config() override;
+  /// @brief Get setup priority so the parent hub is available first.
+  /// @return setup_priority::DATA.
+  [[nodiscard]] float get_setup_priority() const override { return setup_priority::DATA; }
+
+  /// @brief Off, heat and auto, the zone temperature, and a target from 5 to 35 C in steps of 0.5.
+  climate::ClimateTraits traits() override;
+
+  /// @brief Queue one request with a step for the call's mode, then the override's target and start for its target.
+  /// @param call The requested attribute changes.
+  void control(const climate::ClimateCall &call) override;
+
+ protected:
+  /// @brief Show the boiler's readings, and publish when a shown field changed. Every heating mode the boiler reports
+  /// has a card mode; a value outside them leaves the mode as shown.
+  void on_device_update_(const IoDevice &dev);
+
+  HeaterWriteFollower writes_;  ///< The entity's queued requests and their reports.
+};
+
 }  // namespace home_io_control
 }  // namespace esphome

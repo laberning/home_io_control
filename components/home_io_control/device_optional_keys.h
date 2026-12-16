@@ -118,6 +118,7 @@ inline constexpr OptionalKeyRow OPTIONAL_KEY_ROWS[] = {
     {.platform = "sensor", .line = "override_target: {name: \"Override target\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
     {.platform = "sensor", .line = "override: {name: \"Override\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
     {.platform = "sensor", .line = "update_interval: 1h"},
+    {.platform = "sensor", .line = "climate: {name: \"Zone\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
 };
 
 /// @brief The capabilities that make a kind a `sensor:` entry: the ones that gate a reading of that platform.

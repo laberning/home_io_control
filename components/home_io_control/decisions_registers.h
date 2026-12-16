@@ -103,15 +103,16 @@ inline ControlOutcome classify_control_outcome(std::span<const uint8_t> first, s
 
 // == Acknowledged writes ==
 
-/// Whether a device that acknowledged a register write holds the value that was sent.
-/// @details A device that takes a write echoes the new value bytes in its acknowledgement; one that keeps its own value
-///          acknowledges with those (a towel dryer acknowledged a write of its last-run duration registers and kept
-///          the old duration, issue #202). The acknowledgement says only what the device answered: the register read
-///          back afterwards tells what it keeps.
+/// Whether a register write's acknowledgement echoes the value that was sent.
+/// @details A device that takes a write usually echoes the new value bytes in its acknowledgement; one that keeps its
+///          own value may acknowledge with those (a towel dryer acknowledged a write of its last-run duration registers
+///          and kept the old duration, issue #202). Another value does not prove the write was dropped: a water heater
+///          acknowledged its boost and away duration writes with `00` and took the values (issue #310). The
+///          acknowledgement says only what the device answered: the register read back afterwards tells what it keeps.
 /// @param sent Value bytes the request carried; empty for a read, which carries no value to compare.
 /// @param acknowledged Value bytes of the acknowledgement.
 /// @return true for a read, otherwise only when length and content are equal.
-inline bool ack_kept_written_value(std::span<const uint8_t> sent, std::span<const uint8_t> acknowledged) {
+inline bool ack_echoes_written_value(std::span<const uint8_t> sent, std::span<const uint8_t> acknowledged) {
   if (sent.empty())
     return true;
   return sent.size() == acknowledged.size() && std::equal(sent.begin(), sent.end(), acknowledged.begin());

@@ -49,7 +49,11 @@ mechanism beside that check would answer the same question twice.
    source.
 4. **A row leads to a model and to nothing else.** Capabilities come from the type table only. A product
    gets a model of its own only where its capabilities differ, and several products may lead to one
-   model.
+   model. A row may lead to the plain product of its (type, subtype), the one declared without
+   `io_model:`, so that a product among models is recognised as itself: a number that matches such a row
+   is a match, is not reported as unknown, suggests no `io_model:` and questions a declared one. The lookup
+   tells "no row matched" from "the plain product", and the block of a device recognised as the plain
+   product, like one with a suggested model, lists its own options once and no models.
 5. **A pattern has its own length**, so a whole number and the beginning of one are both plain data.
    The RS100 Solar row matches the first seven characters, `5163341`. That length is unconfirmed: one
    capture shows one whole number.
@@ -76,9 +80,12 @@ them stays valid; the suggested block offers them for the recognised model.
   wrong suggestion, which the user can see and change.
 - Pairing and scan take longer: each device asked costs up to two more exchanges, and a device that does
   not answer costs their tries. A scan with many unknown devices is the slowest case.
-- Only products with a capture or a public report are recognised. The first table holds the RS100 Solar
-  and the towel dryer; which number an Atlantic heater answers is not known yet, so no heater is asked
-  for its number after boot.
+- A kind with a product number row is asked once after boot (bounded by the run limit), also when most of
+  its devices are plain: the water heaters of 51/0 are asked for the Calypso rows, so an Explorer V4, an
+  electric water heater or another Calypso answers one extra request per boot.
+- Only products with a capture or a public report are recognised. The table holds the RS100 Solar, the
+  towel dryer and the two Atlantic Calypso V2 water heaters (one reference each). A heater of another
+  type is not asked for its number after boot.
 - A newly supported product needs one row, and a model only if its capabilities differ.
 - Whether a product number stays the same over a product's revisions is not known, which is why an
   unknown number is asked for and never treated as a mismatch.
