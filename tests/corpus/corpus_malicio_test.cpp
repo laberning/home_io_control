@@ -168,3 +168,73 @@ TEST(CorpusMalicio, AClockWriteIsAcknowledgedWithTheTimeSent) {
   EXPECT_EQ(all[1], 0x0F);
   EXPECT_EQ(clock_of(corpus::thermor_malicio_exchange_dated_absence_answers_frame9_bytes), "2026-12-13 14:40:06");
 }
+
+// --- The registers the vendor bridge reads on its own, compared with the vendor's cloud ---
+
+namespace {
+
+/// The value bytes of a register frame read as one unsigned big-endian number.
+template<size_t N> uint32_t big_endian_value_of(const uint8_t (&bytes)[N]) {
+  uint32_t value = 0;
+  for (const uint8_t byte : value_of(bytes))
+    value = (value << 8) | byte;
+  return value;
+}
+
+/// The register a read answer is for (its low byte; the high byte is 0 in every frame of the capture).
+template<size_t N> uint8_t register_of(const uint8_t (&bytes)[N]) { return register_and_value(bytes)[1]; }
+
+}  // namespace
+
+TEST(CorpusMalicio, RegisterOneHoldsTheLitresOfHotWaterAtFortyDegreesTheCloudShowed) {
+  EXPECT_EQ(register_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame0_bytes), 0x01);
+  EXPECT_EQ(big_endian_value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame0_bytes), 38u);
+  EXPECT_EQ(big_endian_value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame1_bytes), 70u);
+  EXPECT_EQ(big_endian_value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame2_bytes), 72u);
+  EXPECT_EQ(big_endian_value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame3_bytes), 76u);
+}
+
+TEST(CorpusMalicio, RegisterTwoIsTheFaultTheCloudShowsTypeCodeFamilyAndMinor) {
+  const std::vector<uint8_t> fault = value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame4_bytes);
+  ASSERT_EQ(fault.size(), 4u);
+  EXPECT_EQ(fault[0], 4) << "type";
+  EXPECT_EQ(fault[1], 0xFF) << "code 255: no fault";
+  EXPECT_EQ(fault[2], 'W') << "family";
+  EXPECT_EQ(fault[3], 0xFF) << "minor";
+}
+
+TEST(CorpusMalicio, RegisterThreeHoldsTheHeatPumpsThenTheElementsOperatingHours) {
+  const std::vector<uint8_t> hours = value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame5_bytes);
+  ASSERT_EQ(hours.size(), 4u);
+  EXPECT_EQ((hours[0] << 8) | hours[1], 0) << "no heat pump";
+  EXPECT_EQ((hours[2] << 8) | hours[3], 1494) << "the element's hours the cloud showed";
+}
+
+TEST(CorpusMalicio, RegisterElevenIsTheHeatersProgrammeAsHoursAndMinutes) {
+  EXPECT_EQ(value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame6_bytes),
+            (std::vector<uint8_t>{22, 0, 6, 0, 0, 0, 0, 0}));
+}
+
+TEST(CorpusMalicio, RegisterTwelveIsTheAntiLegionellaSettingOn) {
+  EXPECT_EQ(value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame7_bytes), (std::vector<uint8_t>{1}));
+}
+
+TEST(CorpusMalicio, RegisterFortyFourAsksForHeatBeforeThePowerShowsIt) {
+  EXPECT_EQ(big_endian_value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame8_bytes), 0u);
+  EXPECT_EQ(big_endian_value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame9_bytes), 1000u);
+}
+
+TEST(CorpusMalicio, RegisterFortyFiveIsASecondWaterTemperatureThatRoseWhileTheHeaterHeated) {
+  EXPECT_EQ(big_endian_value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame10_bytes), 226u);
+  EXPECT_EQ(big_endian_value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame11_bytes), 429u);
+  EXPECT_EQ(big_endian_value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame12_bytes), 437u);
+  // The water temperature the hub reads stayed near 44 C meanwhile.
+  EXPECT_EQ(register_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame13_bytes), 0x17);
+  EXPECT_EQ(big_endian_value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame13_bytes), 443u);
+}
+
+TEST(CorpusMalicio, RegisterFortySevenIsTheManualTargetAndFiftyOneReadTwoOutOfAnAbsence) {
+  EXPECT_EQ(big_endian_value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame14_bytes), 500u);
+  EXPECT_EQ(register_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame15_bytes), 0x51);
+  EXPECT_EQ(big_endian_value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame15_bytes), 2u);
+}
