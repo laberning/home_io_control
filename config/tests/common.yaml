@@ -398,6 +398,10 @@ sensor:
       name: "Test Boiler Hot Water Comfort Target"
     hot_water_eco_target:
       name: "Test Boiler Hot Water Eco Target"
+    hot_water_comfort_target_setting:
+      name: "Test Boiler Hot Water Comfort Target Setting"
+    hot_water_eco_target_setting:
+      name: "Test Boiler Hot Water Eco Target Setting"
     heating_period:
       name: "Test Boiler Heating Period"
     error_code:

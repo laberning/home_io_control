@@ -154,6 +154,14 @@ enum class DeviceFeature : uint8_t {
   /// \todo Experimental: read on one Atlantic Alfea Duo Extensa A.I. (issue #244) between 11.4 and 14.7 degrees;
   ///       a value below zero has not been seen yet.
   HEAT_PUMP_OUTDOOR_TEMPERATURE,
+  /// An Atlantic heat pump that keeps its saved hot-water Comfort and Eco targets as whole degrees in entries of its
+  /// data object (TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, offsets 0x0101 and 0x0102). Gates the `sensor:` entry's
+  /// `hot_water_comfort_target:` and `hot_water_eco_target:` keys on the heat pump (the boiler's same keys are gated
+  /// by BOILER_TEMPERATURES). They are presets the hub only reads, distinct from the active hot-water target at
+  /// 0x0104.
+  /// \todo Experimental: read on one Atlantic Alfea Duo Extensa A.I. (issue #244), `80 37` (55 degrees) at 0x0101
+  ///       and `80 28` (40 degrees) at 0x0102; confirm on a second installation.
+  HEAT_PUMP_HOT_WATER_PRESETS,
   /// An Atlantic heat pump that heats a second zone and keeps that zone's room temperature and heating target in
   /// entries of its data object (TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, offsets 0x018B and 0x00F2: the second entries of
   /// the per-zone tables that hold the first zone's at 0x018A and 0x00F1). Gates the `sensor:` entry's
@@ -172,9 +180,10 @@ enum class DeviceFeature : uint8_t {
   /// degree hot-water setpoint; and on one Atlantic Naia boiler (issue #281).
   ATLANTIC_TEMPERATURES,
   /// An Atlantic boiler that keeps the temperature of its zone, its three heating targets and its hot-water target in
-  /// entries of its data object (TRANSFER_RECIPE_ATLANTIC_BOILER). Gates the `sensor:` entry's `comfort_target:`
-  /// and `eco_target:` keys and the boiler's modes, switches and error code; the readings the boiler shares with
-  /// the heat pump are gated by ATLANTIC_TEMPERATURES.
+  /// entries of its data object (TRANSFER_RECIPE_ATLANTIC_BOILER). Gates the `sensor:` entry's `comfort_target:`,
+  /// `eco_target:`, `hot_water_comfort_target:` and `hot_water_eco_target:` keys, the numbers that write them
+  /// (`*_setting:`) and the boiler's modes, switches and error code; the readings the boiler shares with the heat
+  /// pump are gated by ATLANTIC_TEMPERATURES.
   /// \todo Read on one Atlantic Naia gas boiler (issue #281, corpus `atlantic_naia_probe_read_object_readings_sx1276`
   ///       and `atlantic_naia_probe_read_object_targets_and_mode_sx1276`); confirm on a second model.
   BOILER_TEMPERATURES,
