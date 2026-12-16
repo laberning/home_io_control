@@ -1073,6 +1073,11 @@ const char *boiler_heating_mode_name(uint8_t value) {
       return "scheduling";
     case BoilerHeatingMode::STOP:
       return "stop";
+    case BoilerHeatingMode::MANUAL:
+    case BoilerHeatingMode::EXTERNAL_SCHEDULING:
+    case BoilerHeatingMode::AUTO:
+    case BoilerHeatingMode::ABSENCE:
+      break;
   }
   return BOILER_HEATING_MODE_OTHER;
 }

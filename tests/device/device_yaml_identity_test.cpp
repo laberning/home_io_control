@@ -26,7 +26,7 @@ std::vector<std::string> block_of(DeviceYamlSource source, YamlDetail detail) {
   return lines;
 }
 
-DeviceYamlSource awning(DeviceModel model = DeviceModel::NONE, const std::string &name = std::string()) {
+DeviceYamlSource awning(RecognisedModel model = std::nullopt, const std::string &name = std::string()) {
   DeviceYamlSource source{AWNING, 0, "24635F", true, true, {}};
   source.model = model;
   source.name = name;
@@ -110,7 +110,7 @@ TEST(YamlIdentity, TheActiveLinesOfAModelAreTheOnesItsCapabilitiesGive) {
 // === The name ===
 
 TEST(YamlIdentity, TheNameOfTheDeviceIsTheNameOfTheEntry) {
-  const auto lines = block_of(awning(DeviceModel::NONE, "Terrace awning"), YamlDetail::SHORT);
+  const auto lines = block_of(awning(std::nullopt, "Terrace awning"), YamlDetail::SHORT);
   EXPECT_TRUE(has_line(lines, "    name: \"Terrace awning\""));
   EXPECT_FALSE(has_line(lines, "    name: \"My Device\""));
 }

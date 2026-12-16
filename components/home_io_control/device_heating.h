@@ -256,20 +256,23 @@ enum class DeviceRegister : uint8_t {
   /// \todo Experimental: nobody has written it.
   DHW_OPERATING_RANGE,
   /// Family 0x00, register 0x01, read-only: the hot water a Thermor Malicio holds, as litres at 40 C, 16-bit
-  /// big-endian: it falls slowly at rest, drops when water is drawn and rises while the heater heats. Its vendor's
-  /// cloud shows it as `WaterConsumptionState`, and matched nine reads out of nine (corpus
-  /// `thermor_malicio_exchange_bridge_register_reads`).
+  /// big-endian: it falls slowly at rest, drops when water is drawn and rises while the heater heats. It matched the
+  /// volume the vendor's cloud showed nine reads out of nine (corpus `thermor_malicio_exchange_bridge_register_reads`).
+  /// \todo Experimental: read on one heater only.
   DHW_HOT_WATER_VOLUME,
   /// Family 0x00, register 0x02, read-only: a Thermor Malicio's fault, four bytes: a type, a code, a family letter and
-  /// a minor code (`04 FF 57 FF`: code 255, no fault), the cloud's `DHWErrorState`. No typed value of its own: the code
-  /// is a reading that is a slice of it.
+  /// a minor code (`04 FF 57 FF`: code 255, no fault, as the vendor's cloud showed; corpus
+  /// `thermor_malicio_exchange_bridge_register_reads`). No typed value of its own: the code is a reading that is a
+  /// slice of it. \todo Experimental: no fault has been seen yet.
   DHW_FAULT,
   /// Family 0x00, register 0x45, read-only: a second water temperature of a Thermor Malicio, which has two tanks, an
-  /// element and a probe in each, signed big-endian tenths of a degree. The cloud shows it as
-  /// `MiddleWaterTemperatureInState`: likely the tank the cold water comes in by, which cooled from 42.8 to 38.9 C
+  /// element and a probe in each, signed big-endian tenths of a degree (corpus
+  /// `thermor_malicio_exchange_bridge_register_reads`). Likely the tank the cold water comes in by, which cooled from
+  /// 42.8 to 38.9 C
   /// when 35 L were drawn while the water temperature (register 0x17, the other tank) stayed at 43.4 C. The heater
   /// heats one tank at a time: it rose from 20.7 to 48.8 C while DHW_HEATING_POWER read 1000 W and 0x17 stayed near
-  /// 46 C, and stayed at 38.9 C while 0x17 rose from 42.6 to 54.4 C at 1500 W.
+  /// 46 C, and stayed at 38.9 C while 0x17 rose from 42.6 to 54.4 C at 1500 W, as the contributor observed.
+  /// \todo Experimental: read on one heater only.
   DHW_SECOND_TEMPERATURE,
   /// Family 0x00, register 0x0C, read-only: a Thermor Malicio's anti-legionella setting, one byte, 1 on (its vendor's
   /// cloud showed `AntiLegionellosisState` 1). Read once after the hub starts.

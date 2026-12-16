@@ -93,3 +93,4 @@ cover optimistic_state = False: any
 light dimmable = True: all but unknown/58, interior_venetian_blind/58, roller_shutter/58, vertical_exterior_awning/58, window_opener/58, garage_opener/0, garage_opener/1, garage_opener/2, garage_opener/58, light/58, gate_opener/58, rolling_door_opener/58, lock/58, vertical_interior_blind/58, dual_roller_shutter/58, heating_temperature_interface/58, on_off_switch/58, horizontal_awning/58, exterior_venetian_blind/58, louvre_blind/58, curtain_track/58, exterior_heating/0, exterior_heating/1, exterior_heating/2, exterior_heating/58, heat_pump/58, intrusion_alarm/58, swinging_shutter/58, sliding_window/58, bioclimatic_pergola/58, domestic_hot_water/58, electrical_heater/58
 light dimmable = False: any
 sensor update_interval = interval: any
+sensor climate = entity: only heat_pump/2

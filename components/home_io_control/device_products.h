@@ -13,6 +13,7 @@
 #include "proto_device_kinds.h"
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -35,9 +36,26 @@ struct ProductRow {
   uint8_t match_length{0};   ///< How many leading characters of `pattern` decide; 0 means the whole pattern, which
                              ///< then has to equal the text.
   DeviceRegister reg{DeviceRegister::MAX_SETPOINT};  ///< The register of a REGISTER_PRESENT row; unused otherwise.
-  DeviceModel model;                                 ///< The model the row leads to.
+  DeviceModel model;   ///< The model the row leads to; DeviceModel::NONE when the row says the device is the plain
+                       ///< (type, subtype) product, which a number of its own can say while the siblings have models.
   const char *source;  ///< The corpus capture or public report the row rests on. A row without one is a bug.
 };
+
+/// @brief What the hub recognised a device as: the one vocabulary of the identity step, the YAML block and the
+///        declared-model check.
+/// @details std::nullopt: nothing recognised (no row matched, the device was not asked or did not answer). A value:
+///          the device is a recognised product, and DeviceModel::NONE says it is the plain (type, subtype) product
+///          that takes no `io_model:`, which a product among models can be. A recognised product is not a device that
+///          was not asked: its block lists no models.
+using RecognisedModel = std::optional<DeviceModel>;
+
+/// @brief What a block may say of a recognition: nothing for a model the (type, subtype) does not offer.
+/// @param type Node type of the device.
+/// @param subtype Subtype of the device.
+/// @param recognised What the hub recognised.
+/// @return `recognised`, or std::nullopt when it names a model of another kind (a stale recognition never writes a
+///         line that validation refuses); the plain product (NONE) belongs to every kind.
+RecognisedModel recognition_offered_by_kind(DeviceType type, uint8_t subtype, RecognisedModel recognised);
 
 /// @brief The rows of the product table.
 /// @return Every row, in no particular order.
@@ -49,10 +67,11 @@ std::span<const ProductRow> product_rows();
 /// @param subtype Subtype of the device.
 /// @param evidence PRODUCT_NUMBER or MODEL_NAME.
 /// @param text What the device answered; may be empty.
-/// @return The model of the first row of this (type, subtype) and evidence that `text` matches, or DeviceModel::NONE
-///         for no match and for empty text. A match needs at least the row's decisive characters in `text`.
-DeviceModel find_product_model(std::span<const ProductRow> rows, DeviceType type, uint8_t subtype,
-                               ProductEvidence evidence, std::string_view text);
+/// @return The recognition of the first row of this (type, subtype) and evidence that `text` matches (NONE when
+///         that row leads to the plain product); not recognised when no row matches and for empty text. A match needs
+///         at least the row's decisive characters in `text`.
+RecognisedModel find_product_model(std::span<const ProductRow> rows, DeviceType type, uint8_t subtype,
+                                   ProductEvidence evidence, std::string_view text);
 
 /// @brief The model a device is when it answers the register `reg` with a value.
 /// @param type Node type of the device.

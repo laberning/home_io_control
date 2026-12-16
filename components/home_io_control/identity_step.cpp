@@ -41,7 +41,7 @@ bool IdentityStep::ask_(const IdentityTarget &target, const IoFrame &request, Io
          ExchangeOutcome::SUCCESS_WITH_RESPONSE;
 }
 
-DeviceModel IdentityStep::ask_product_number_(const IdentityTarget &target, bool &answered) {
+RecognisedModel IdentityStep::ask_product_number_(const IdentityTarget &target, bool &answered) {
   const std::string device_id = node_id_to_string(target.node_id);
   IoFrame request{};
   IoFrame reply{};
@@ -53,11 +53,14 @@ DeviceModel IdentityStep::ask_product_number_(const IdentityTarget &target, bool
   answered = replied && (decode_get_info1_product_number(reply, number) || decisions::reading_refusal_ends_poll(reply));
   if (!answered) {
     ESP_LOGD(TAG, "Identity: %s did not answer the product number request", device_id.c_str());
-    return DeviceModel::NONE;
+    return std::nullopt;
   }
-  const DeviceModel model =
+  const RecognisedModel model =
       find_product_model(product_rows(), target.type, target.subtype, ProductEvidence::PRODUCT_NUMBER, number);
-  if (model == DeviceModel::NONE && decisions::identity_number_is_worth_reporting(number, /*matched=*/false)) {
+  if (model == DeviceModel::NONE) {
+    ESP_LOGD(TAG, "Identity: %s answered product number \"%s\", the plain product of its kind", device_id.c_str(),
+             number.c_str());
+  } else if (decisions::identity_number_is_worth_reporting(number, model.has_value())) {
     ESP_LOGI(TAG,
              "Identity: %s (%s) answered product number \"%s\", which this hub does not know. Please report it, with "
              "the product's name, in a GitHub issue so the product can be recognised",
@@ -66,7 +69,7 @@ DeviceModel IdentityStep::ask_product_number_(const IdentityTarget &target, bool
   return model;
 }
 
-DeviceModel IdentityStep::ask_register_(const IdentityTarget &target, const ProductRow &row) {
+RecognisedModel IdentityStep::ask_register_(const IdentityTarget &target, const ProductRow &row) {
   const std::string device_id = node_id_to_string(target.node_id);
   uint8_t reg_hi = 0;
   uint8_t reg_lo = 0;
@@ -74,17 +77,17 @@ DeviceModel IdentityStep::ask_register_(const IdentityTarget &target, const Prod
   IoFrame request{};
   IoFrame reply{};
   if (!device_register_bytes(row.reg, reg_hi, reg_lo))
-    return DeviceModel::NONE;
+    return std::nullopt;
   const size_t payload_len = encode_private_register_read(reg_hi, reg_lo, payload);
   if (!create_write_private(request, node_id_, target.node_id, target.low_power, payload, payload_len) ||
       !ask_(target, request, reply) || reply.cmd != CMD_WRITE_PRIVATE_ACK) {
     ESP_LOGD(TAG, "Identity: %s did not answer the register 0x%02X%02X read", device_id.c_str(), reg_hi, reg_lo);
-    return DeviceModel::NONE;
+    return std::nullopt;
   }
   // The rule of HeaterController::check_heater_model(): an answer that carries the register's value bytes (and echoes
   // the register) is the evidence, also one the codec refuses. Its control read exists for a reply that repeats the
   // reply before it; the step has read no register of the device before, so there is no reply to be a copy of.
-  return heating_reply_carries_value(reply, row.reg) ? row.model : DeviceModel::NONE;
+  return heating_reply_carries_value(reply, row.reg) ? RecognisedModel(row.model) : std::nullopt;
 }
 
 IdentityStep::ModelCheck IdentityStep::check_model_by_number(const IdentityTarget &target) {
@@ -127,16 +130,16 @@ DeviceIdentity IdentityStep::identify(const IdentityTarget &target) {
     bool answered = false;
     identity.model = ask_product_number_(target, answered);
   }
-  // A kind with a register as evidence is asked for it when the number said nothing.
+  // A kind with a register as evidence is asked for it when the number matched no row.
   const ProductRow *register_row = find_register_product_row(target.type, target.subtype);
-  if (identity.model == DeviceModel::NONE && register_row != nullptr &&
+  if (!identity.model.has_value() && register_row != nullptr &&
       device_accepts_register_probe(target.type, target.subtype))
     identity.model = ask_register_(target, *register_row);
-  if (identity.model != DeviceModel::NONE) {
+  const DeviceModel recognised = identity.model.value_or(DeviceModel::NONE);
+  if (recognised != DeviceModel::NONE) {
+    const char *name = find_device_model_info(target.type, target.subtype, recognised)->name;
     ESP_LOGI(TAG, "Identity: %s looks like the model %s; its YAML can say io_model: %s",
-             node_id_to_string(target.node_id).c_str(),
-             find_device_model_info(target.type, target.subtype, identity.model)->name,
-             find_device_model_info(target.type, target.subtype, identity.model)->name);
+             node_id_to_string(target.node_id).c_str(), name, name);
   }
   return identity;
 }

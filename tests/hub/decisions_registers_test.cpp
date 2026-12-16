@@ -128,23 +128,23 @@ TEST(DecisionsRegisters, TheAdelisClockRepeatIsFoundWhenTheSecondAnswerFollowsTh
 
 // === Acknowledged writes ===
 
-TEST(DecisionsRegisters, AnAckThatEchoesTheValueSentKeptIt) {
+TEST(DecisionsRegisters, AnAckThatRepeatsTheValueSentEchoesIt) {
   const std::array<uint8_t, 1> sent = {0x14};
-  EXPECT_TRUE(decisions::ack_kept_written_value(sent, std::array<uint8_t, 1>{0x14}));
+  EXPECT_TRUE(decisions::ack_echoes_written_value(sent, std::array<uint8_t, 1>{0x14}));
   const std::array<uint8_t, 2> sent_pair = {0x14, 0x3C};
-  EXPECT_TRUE(decisions::ack_kept_written_value(sent_pair, std::array<uint8_t, 2>{0x14, 0x3C}));
+  EXPECT_TRUE(decisions::ack_echoes_written_value(sent_pair, std::array<uint8_t, 2>{0x14, 0x3C}));
 }
 
-TEST(DecisionsRegisters, AnAckWithAnotherValueOrLengthThanTheOneSentDidNotKeepIt) {
+TEST(DecisionsRegisters, AnAckWithAnotherValueOrLengthThanTheOneSentDoesNotEchoIt) {
   const std::array<uint8_t, 1> sent = {0x14};
-  EXPECT_FALSE(decisions::ack_kept_written_value(sent, std::array<uint8_t, 1>{0x3C})) << "the device kept its own";
-  EXPECT_FALSE(decisions::ack_kept_written_value(sent, std::array<uint8_t, 2>{0x14, 0x3C})) << "a longer value";
-  EXPECT_FALSE(decisions::ack_kept_written_value(sent, std::span<const uint8_t>{})) << "no value at all";
+  EXPECT_FALSE(decisions::ack_echoes_written_value(sent, std::array<uint8_t, 1>{0x3C})) << "another value";
+  EXPECT_FALSE(decisions::ack_echoes_written_value(sent, std::array<uint8_t, 2>{0x14, 0x3C})) << "a longer value";
+  EXPECT_FALSE(decisions::ack_echoes_written_value(sent, std::span<const uint8_t>{})) << "no value at all";
 }
 
-TEST(DecisionsRegisters, AReadCarriesNoValueAndIsNeverADeviceThatKeptItsOwn) {
-  EXPECT_TRUE(decisions::ack_kept_written_value(std::span<const uint8_t>{}, std::array<uint8_t, 2>{0x1B, 0x08}));
-  EXPECT_TRUE(decisions::ack_kept_written_value(std::span<const uint8_t>{}, std::span<const uint8_t>{}));
+TEST(DecisionsRegisters, AReadCarriesNoValueAndAlwaysCountsAsEchoed) {
+  EXPECT_TRUE(decisions::ack_echoes_written_value(std::span<const uint8_t>{}, std::array<uint8_t, 2>{0x1B, 0x08}));
+  EXPECT_TRUE(decisions::ack_echoes_written_value(std::span<const uint8_t>{}, std::span<const uint8_t>{}));
 }
 
 // === Pushed register writes ===

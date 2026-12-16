@@ -25,7 +25,9 @@ tube, not by the name on the shutter or awning.
 ## OXIMO io and OXIMO 50 io
 
 Mains roller shutter motors. Two OXIMO io and one OXIMO 50 io run on one Heltec V2 (SX1276) hub
-(issue #178). They were paired two-way with the hub and had only been on one-way remotes before.
+([issue #178](https://github.com/laberning/home_io_control/issues/178)). They had only been on one-way remotes before. To pair one, press PROG on its Smoove
+Origin io wall remote until the motor jogs, then press Discover & Pair; pair the motors one at a
+time ([issue #323](https://github.com/laberning/home_io_control/issues/323)).
 
 ```yaml
 cover:
@@ -97,7 +99,7 @@ The hub inverts the direction of a `horizontal_awning` by itself.
 
 ## Evidence
 
-Issues #45, #65, #178, #196, #244, #289, #291 and #303, and the corpus captures named above.
+Issues #45, #65, #178, #196, #244, #289, #291, #303 and #323, and the corpus captures named above.
 
 ## See also
 

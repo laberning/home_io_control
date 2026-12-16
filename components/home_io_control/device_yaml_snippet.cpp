@@ -167,16 +167,17 @@ void emit_unknown_kind_lines(const DeviceYamlSource &source, const LineSink &sin
 /// unlocks nothing.
 constexpr DeviceFeatures SUGGESTION_ONLY_FEATURES = device_feature::SUN_AND_BATTERY_LEVEL;
 
-/// The variants of a kind: the one with no `io_model` first, then each model the owner has to choose. Without a
-/// suggested model the block cannot tell which variant a device is; with one the kind has that variant alone. A model
-/// that differs only by SUGGESTION_ONLY_FEATURES is no choice to make, so an unrecognised device is not offered it.
+/// The variants of a kind: the one with no `io_model` first, then each model the owner has to choose. A recognised
+/// device (the plain product included) has the variant of its model alone; without a recognition the block cannot tell
+/// which variant a device is. A model that differs only by SUGGESTION_ONLY_FEATURES is no choice to make, so an
+/// unrecognised device is not offered it.
 struct KindVariants {
   std::vector<const char *> models;      ///< The `io_model` names; variant `i + 1` is `models[i]`.
   std::vector<DeviceFeatures> features;  ///< The capabilities of each variant, the model-less one first.
 
-  KindVariants(DeviceType type, uint8_t subtype, DeviceModel suggested)
-      : features{device_features(type, subtype, suggested)} {
-    if (suggested != DeviceModel::NONE)
+  KindVariants(DeviceType type, uint8_t subtype, RecognisedModel recognised)
+      : features{device_features(type, subtype, recognised.value_or(DeviceModel::NONE))} {
+    if (recognised.has_value())
       return;
     const DeviceFeatures plain = features.front();
     for (const DeviceModel model : device_models_of(type, subtype)) {
@@ -222,10 +223,12 @@ struct KindVariants {
 
 /// The comment lines that follow the active lines of FULL: the models, the options every variant has, then one group
 /// for each set of variants that share options the others lack. Each option is written once.
-void emit_option_comments(const DeviceYamlSource &source, DeviceModel suggested, std::string_view platform,
+void emit_option_comments(const DeviceYamlSource &source, RecognisedModel recognised, std::string_view platform,
                           const LineSink &sink) {
-  const KindVariants kind(source.type, source.subtype, suggested);
-  if (!kind.models.empty()) {
+  const KindVariants kind(source.type, source.subtype, recognised);
+  if (recognised == DeviceModel::NONE && device_offers_models(source.type, source.subtype)) {
+    emit_line(sink, COMMENT_INDENT, "The hub recognised this product. It takes no io_model.");
+  } else if (!kind.models.empty()) {
     emit_line(sink, COMMENT_INDENT, "The hub cannot tell the model. Uncomment one of these if it is yours:");
     for (const char *model : kind.models)
       emit_line(sink, COMMENT_INDENT, std::string("io_model: ") + model);
@@ -294,10 +297,8 @@ bool emit_device_yaml(const DeviceYamlSource &source, YamlDetail detail, const L
   emit_entry_head(sink, std::string("  ") + platform + ":", source.name, source.device_id);
   emit_line(sink, KEY_INDENT, "io_device_type: " + format_device_type_for_yaml(source.type));
   emit_line(sink, KEY_INDENT, "io_subtype: " + std::to_string(source.subtype));
-  // A suggested model counts only where the kind offers it, so a stale suggestion never writes a line validation
-  // refuses.
-  const DeviceModel model =
-      find_device_model_info(source.type, source.subtype, source.model) != nullptr ? source.model : DeviceModel::NONE;
+  const RecognisedModel recognised = recognition_offered_by_kind(source.type, source.subtype, source.model);
+  const DeviceModel model = recognised.value_or(DeviceModel::NONE);
   if (model != DeviceModel::NONE) {
     emit_line(sink, KEY_INDENT,
               std::string("io_model: ") + find_device_model_info(source.type, source.subtype, model)->name);
@@ -310,7 +311,7 @@ bool emit_device_yaml(const DeviceYamlSource &source, YamlDetail detail, const L
     emit_line(sink, KEY_INDENT, low_power_line);
 
   // The active lines state what the hub knows about the device, so the owner sees them in the block to paste. They are
-  // read for the suggested model, or for a device declared with no model, the way the hub learned the kind from the
+  // read for the recognised model, or for a device declared with no model, the way the hub learned the kind from the
   // wire.
   const DeviceFeatures plain = device_features(source.type, source.subtype, model);
   for (const OptionalKeyRow &row : OPTIONAL_KEY_ROWS) {
@@ -321,7 +322,7 @@ bool emit_device_yaml(const DeviceYamlSource &source, YamlDetail detail, const L
     emit_line(sink, KEY_INDENT, system_key_line);
 
   if (detail == YamlDetail::FULL)
-    emit_option_comments(source, model, platform, sink);
+    emit_option_comments(source, recognised, platform, sink);
   return true;
 }
 

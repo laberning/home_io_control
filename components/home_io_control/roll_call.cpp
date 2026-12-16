@@ -237,7 +237,7 @@ void emit_unknown_responder_block(const ScanResponder &responder, const std::str
                                 responder.metadata_complete,
                                 low_power,
                                 with_key ? detail::format_key_hex(key) : std::string(),
-                                identity != nullptr ? identity->model : DeviceModel::NONE,
+                                identity != nullptr ? identity->model : RecognisedModel(),
                                 identity != nullptr ? identity->name : std::string()};
   if (!scan_responder_gets_block(responder)) {
     if (key != nullptr && display == RollCallKeyDisplay::PLAIN) {

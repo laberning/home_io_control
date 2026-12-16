@@ -374,7 +374,10 @@ HeatingExchangeEnd HeaterController::exchange_heating_(const std::string &device
   const bool acknowledged = replied && response.cmd == CMD_WRITE_PRIVATE_ACK;
 
   if (!acknowledged) {
-    this->engine_.log_debug(device_id.c_str());
+    // The hub's exchange already logs the snapshot of an exchange that got no reply or ended unconfirmed, and records
+    // the result code of an error reply: only a reply that is not the acknowledgement would leave no snapshot.
+    if (replied)
+      this->engine_.log_debug(device_id.c_str());
     if (miss_log == MissLog::WARN) {
       ESP_LOGW(detail::TAG, "Heating %s %s: no CMD_WRITE_PRIVATE_ACK from device %s", direction, label,
                device_id.c_str());
@@ -448,24 +451,27 @@ HeaterWriteStepResult HeaterController::send_heating_command(const std::string &
   if (this->exchange_heating_(device_id, device_register_name(fn), request, response, EXCHANGE_RETRY_COUNT) !=
       HeatingExchangeEnd::ACKNOWLEDGED)
     return HeaterWriteStepResult::NOT_ACKNOWLEDGED;
-  // A device that keeps the value echoes it in the ack; one that ignores the write acks something else (issue #198),
-  // so the ack is logged for a field report. An ack that carries another value than the one sent is a warning: the
-  // device kept its own, and the read-back (or the next poll) shows what it holds.
+  // A device that takes the value usually echoes it in the ack; one that ignores the write acks something else (issue
+  // #198), so the ack is logged for a field report. An ack that carries another value than the one sent is a warning,
+  // but it does not say what the device holds: some heaters take the value and ack `00` (issue #310). The read-back
+  // (or the next poll) shows what it holds.
   if (const auto ack_value = register_reply_value(response, fn)) {
     char ack_hex[FRAME_LOG_HEX_BUFFER_SIZE];
     bytes_to_hex(ack_value->data(), ack_value->size(), ack_hex, sizeof(ack_hex));
     // A read (the action's read functions) is the header alone: no value bytes, nothing to compare.
     const std::span<const uint8_t> sent_value(payload + PRIVATE_REGISTER_VALUE_OFFSET,
                                               payload_len - PRIVATE_REGISTER_VALUE_OFFSET);
-    if (decisions::ack_kept_written_value(sent_value, *ack_value)) {
+    if (decisions::ack_echoes_written_value(sent_value, *ack_value)) {
       ESP_LOGI(detail::TAG, "Device %s: %s write acknowledged with value [%s]", device_id.c_str(),
                device_register_name(fn), ack_hex);
     } else {
       char sent_hex[FRAME_LOG_HEX_BUFFER_SIZE];
       bytes_to_hex(sent_value.data(), sent_value.size(), sent_hex, sizeof(sent_hex));
-      ESP_LOGW(detail::TAG,
-               "Device %s: %s write acknowledged with [%s], not the value sent [%s]: the device kept its own",
-               device_id.c_str(), device_register_name(fn), ack_hex, sent_hex);
+      ESP_LOGW(
+          detail::TAG,
+          "Device %s: %s write acknowledged with [%s], not the value sent [%s]: the next read shows what the device "
+          "holds",
+          device_id.c_str(), device_register_name(fn), ack_hex, sent_hex);
     }
   }
   // A written temporary state starts or ends a run: the minutes left of an earlier run must not show as the new
@@ -637,9 +643,21 @@ HeaterWriteStepResult HeaterController::write_step_(const std::string &device_id
   return this->write_value(device_id, std::get<DeviceReading>(step.target), step.value);
 }
 
+bool HeaterController::step_may_be_sent_(const HeaterWriteRequest &request, size_t index,
+                                         std::span<const HeaterWriteStepResult> results) const {
+  const HeaterWriteStep &step = request.steps[index];
+  if (step.condition != HeaterWriteCondition::PREVIOUS_STEP_ACCEPTED)
+    return this->step_refusal_(request, step) == WaterHeaterTargetRefusal::NONE;
+  if (index > 0 && results[index - 1] == HeaterWriteStepResult::ACCEPTED)
+    return true;
+  ESP_LOGW(detail::TAG, "Device %s: a step is not sent, the step before it was not acknowledged",
+           request.device_id.c_str());
+  return false;
+}
+
 WaterHeaterTargetRefusal HeaterController::step_refusal_(const HeaterWriteRequest &request,
                                                          const HeaterWriteStep &step) const {
-  if (step.condition == HeaterWriteCondition::ALWAYS)
+  if (step.condition != HeaterWriteCondition::WATER_HEATER_TAKES_TARGET)
     return WaterHeaterTargetRefusal::NONE;
   const IoDevice *dev = this->registry_.get(request.device_id);
   const WaterHeaterTargetRefusal refusal =
@@ -751,7 +769,7 @@ void HeaterController::run_write(const HeaterWriteRequest &request, const Heater
       continue;
     }
     // Judged right before the step, so a condition sees what the steps before it and their read-backs stored.
-    if (can_run && this->step_refusal_(request, step) == WaterHeaterTargetRefusal::NONE) {
+    if (can_run && this->step_may_be_sent_(request, i, results)) {
       results[i] = this->write_step_(request.device_id, step);
     }
     say({.kind = HeaterWriteReportKind::STEP, .step = step, .result = results[i]});
@@ -1485,7 +1503,8 @@ void HeaterController::write_dhw_clock_(const std::string &device_id, ClockSyncS
     return;
   }
   // The register reads back empty, so the acknowledgement may be empty too, which says nothing against the write. Only
-  // one that carries another time shows that the heater kept its own; its clock may have run on since the write.
+  // one that carries another time counts as a miss (ADR 0162): nothing reads the clock back, so the hub takes it as the
+  // heater having kept its own and writes again; its clock may have run on since the write.
   const std::span<const uint8_t> answered = reply_value_bytes(response);
   const std::optional<DecodedHeaterClock> kept = decode_heater_clock(answered);
   if (!answered.empty() &&
@@ -1665,7 +1684,7 @@ HeaterWriteStepResult HeaterController::write_heating_slots(const std::string &d
   // A heater that keeps the slots echoes them in the acknowledgement; one that keeps its own acknowledges with those.
   // The read-back tells what it holds.
   const std::span<const uint8_t> sent_value(payload + PRIVATE_REGISTER_VALUE_OFFSET, HEATING_SLOTS_VALUE_SIZE);
-  if (!decisions::ack_kept_written_value(sent_value, reply_value_bytes(response))) {
+  if (!decisions::ack_echoes_written_value(sent_value, reply_value_bytes(response))) {
     ESP_LOGW(detail::TAG, "Device %s: heating slots %s acknowledged with other times: the heater may have kept its own",
              device_id.c_str(), format_heating_slots(slots).c_str());
   } else {

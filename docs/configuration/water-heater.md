@@ -342,18 +342,18 @@ status reply is never read. `io_model: electric_water_heater` declares one; it i
   - `showers_available`: the showers of hot water the heater holds now (the steady showers of its display).
   - `showers_target`: the showers it heats for; 0 in absence.
 
-  These are read at each poll only while declared, and no more after the heater answers one empty.
-  Experimental, read on one Thermor Malicio and checked against its vendor's cloud:
+  Experimental, read on one Thermor Malicio and checked against its vendor's cloud. These three are read at each
+  poll only while declared, and no more after the heater answers one empty:
 
   - `hot_water_volume`: the hot water the heater holds, as litres at 40 °C, `device_class: volume_storage`. It
     falls slowly at rest, drops when water is drawn and rises while the heater heats.
   - `second_temperature`: the temperature of the heater's second probe, in °C. A Thermor Malicio has two
     tanks, each with its element and its probe: the water temperature of the card is one tank, this is the
-    other, likely the one the cold water comes in by (its cloud calls it `MiddleWaterTemperatureIn`): it is the
-    one that cools when water is drawn, while the water temperature barely moves. The heater heats one tank at a
-    time, and `heating_power` tells which: 1000 W for this one, 1500 W for the other on the one heater seen.
+    other, likely the one the cold water comes in by. It is the one that cools when water is drawn, while the
+    water temperature barely moves. The heater heats one tank at a time, and `heating_power` tells which:
+    1000 W for this one, 1500 W for the other on the one heater seen.
   - `fault_code`: the code of the fault the heater reports, `entity_category: diagnostic`; 255 while it reports
-    none.
+    none. It shows the code alone, without the fault's type and family letter, which the heater also sends.
 
   These do not change, so the hub reads them once after it starts (diagnostic entities):
 

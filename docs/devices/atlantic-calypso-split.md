@@ -69,8 +69,11 @@ water_heater:
       name: "Hot water boost"
 ```
 
-Discover & Pair and Scan Paired Devices print a `water_heater:` block without `io_model`. Add
-`io_model: calypso_split` by hand.
+The hub recognises a Split by its reference: a Calypso Split V2 answers the product number `F722801`. Discover
+& Pair and Scan Paired Devices then print the block with `io_model: calypso_split`, and the check after boot
+logs that line for a Split declared without it. A Split with another reference prints a block without `io_model`
+and the log asks you to report the number ([issue #313](https://github.com/laberning/home_io_control/issues/313)):
+add `io_model: calypso_split` by hand.
 
 ## What you get in Home Assistant
 

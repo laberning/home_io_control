@@ -28,9 +28,11 @@ namespace {
 
 /// The lines of the block of a device, at `detail`.
 std::vector<std::string> block_of(DeviceType type, uint8_t subtype, YamlDetail detail, bool low_power = false,
-                                  const std::string &system_key = std::string()) {
+                                  const std::string &system_key = std::string(),
+                                  RecognisedModel recognised = std::nullopt) {
   std::vector<std::string> lines;
-  const DeviceYamlSource source{type, subtype, "AABBCC", true, low_power, system_key};
+  DeviceYamlSource source{type, subtype, "AABBCC", true, low_power, system_key};
+  source.model = recognised;
   emit_device_yaml(source, detail, [&lines](const std::string &line) { lines.push_back(line); });
   return lines;
 }
@@ -397,6 +399,46 @@ TEST(DeviceYamlBlock, AKindWithOneVariantListsNoGroups) {
     EXPECT_EQ(line.find("Only with"), std::string::npos) << line;
   for (const std::string &line : block_of(DeviceType::ROLLER_SHUTTER, 0, YamlDetail::FULL))
     EXPECT_EQ(line.find("io_model"), std::string::npos) << line;
+}
+
+// A device the hub recognised gets one variant's block: the models are not offered whether the recognition names a
+// model or the plain product.
+TEST(DeviceYamlBlock, ACalypsoRecognisedAsThePlainProductGetsItsOwnOptionsOnceAndNoModelList) {
+  const auto lines = block_of(DeviceType::DOMESTIC_HOT_WATER, 0, YamlDetail::FULL, false, {}, DeviceModel::NONE);
+  EXPECT_TRUE(has_line(lines, "    # The hub recognised this product. It takes no io_model."));
+  EXPECT_TRUE(has_line(lines, "    # evaporator_temperature: {name: \"Evaporator temperature\"}"));
+  EXPECT_EQ(std::count(lines.begin(), lines.end(), "    # evaporator_temperature: {name: \"Evaporator temperature\"}"),
+            1);
+  for (const std::string &line : lines) {
+    EXPECT_EQ(line.find("io_model:"), std::string::npos) << line;
+    EXPECT_EQ(line.find("Only with"), std::string::npos) << line;
+    EXPECT_EQ(line.find("The hub cannot tell the model"), std::string::npos) << line;
+  }
+  EXPECT_FALSE(has_line(lines, "    # top_temperature: {name: \"Top temperature\"}")) << "an option of the Split only";
+}
+
+TEST(DeviceYamlBlock, ACalypsoRecognisedAsTheSplitIsTheSplitBlockWithoutTheModelList) {
+  const auto lines =
+      block_of(DeviceType::DOMESTIC_HOT_WATER, 0, YamlDetail::FULL, false, {}, DeviceModel::CALYPSO_SPLIT);
+  EXPECT_TRUE(has_line(lines, "    io_model: calypso_split"));
+  EXPECT_TRUE(has_line(lines, "    # top_temperature: {name: \"Top temperature\"}"));
+  for (const std::string &line : lines) {
+    EXPECT_EQ(line.find("# io_model:"), std::string::npos) << line;
+    EXPECT_EQ(line.find("Only with"), std::string::npos) << line;
+    EXPECT_EQ(line.find("recognised this product"), std::string::npos) << line;
+  }
+}
+
+TEST(DeviceYamlBlock, ACalypsoNotRecognisedKeepsTheModelListAndTheVariantHeadings) {
+  const auto lines = block_of(DeviceType::DOMESTIC_HOT_WATER, 0, YamlDetail::FULL);
+  EXPECT_TRUE(has_line(lines, "    # The hub cannot tell the model. Uncomment one of these if it is yours:"));
+  EXPECT_TRUE(has_line(lines, "    # Only with io_model: calypso_split"));
+  EXPECT_FALSE(has_line(lines, "    # The hub recognised this product. It takes no io_model."));
+}
+
+TEST(DeviceYamlBlock, ARecognisedPlainProductWritesNoNoteAtTheShortDetail) {
+  const auto lines = block_of(DeviceType::DOMESTIC_HOT_WATER, 0, YamlDetail::SHORT, false, {}, DeviceModel::NONE);
+  EXPECT_EQ(lines, block_of(DeviceType::DOMESTIC_HOT_WATER, 0, YamlDetail::SHORT));
 }
 
 // === Where the lines go ===

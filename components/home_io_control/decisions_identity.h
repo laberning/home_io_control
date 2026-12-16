@@ -6,9 +6,11 @@
 ///
 /// Inline, stateless helpers, testable without radio hardware or timing.
 
+#include "device_products.h"
 #include "proto_device_kinds.h"
 
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace esphome {
@@ -53,19 +55,19 @@ constexpr uint32_t IDENTITY_SCAN_BUDGET_MS = 30000;
 
 /// @brief What the product number check after boot says about a declared model.
 enum class DeclaredModelHint : uint8_t {
-  NONE,     ///< The number leads to no model, or to the declared one: nothing to say.
+  NONE,     ///< The number matches no row, or leads to the declared model: nothing to say.
   SUGGEST,  ///< The number leads to a model and the YAML declares none: say what it can declare.
-  DIFFERS,  ///< The number leads to another model than the declared one: warn.
+  DIFFERS,  ///< The number leads to another model than the declared one, the plain product included: warn.
 };
 
 /// @brief Compare the model a product number leads to with the declared one.
 /// @details Only positive evidence questions a declaration: a number without a row suggests nothing, so it cannot
 ///          contradict.
 /// @param declared The model of the YAML, NONE when it declares none.
-/// @param suggested The model the number leads to, NONE for no row.
-/// @return The hint to log.
-[[nodiscard]] inline DeclaredModelHint classify_declared_model(DeviceModel declared, DeviceModel suggested) {
-  if (suggested == DeviceModel::NONE || suggested == declared)
+/// @param suggested What the number leads to (RecognisedModel): a model, NONE for the plain product, or not recognised.
+/// @return The hint to log. A row of the plain product questions a declared model and suggests none.
+[[nodiscard]] inline DeclaredModelHint classify_declared_model(DeviceModel declared, RecognisedModel suggested) {
+  if (!suggested.has_value() || *suggested == declared)
     return DeclaredModelHint::NONE;
   return declared == DeviceModel::NONE ? DeclaredModelHint::SUGGEST : DeclaredModelHint::DIFFERS;
 }

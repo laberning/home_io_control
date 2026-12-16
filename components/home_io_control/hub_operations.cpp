@@ -338,16 +338,24 @@ void IOHomeControlComponent::run_product_check_(const std::string &device_id) {
     const DeviceTypeInfo *info = find_device_model_info(dev->type, dev->subtype, model);
     return info != nullptr ? info->name : "(none)";
   };
+  const DeviceModel suggested = check.model.value_or(DeviceModel::NONE);
   switch (decisions::classify_declared_model(dev->model, check.model)) {
     case decisions::DeclaredModelHint::SUGGEST:
       ESP_LOGI(detail::TAG, "Device %s answered the product number of the model %s: its YAML can say io_model: %s",
-               device_id.c_str(), name_of(check.model), name_of(check.model));
+               device_id.c_str(), name_of(suggested), name_of(suggested));
       break;
     case decisions::DeclaredModelHint::DIFFERS:
+      if (suggested == DeviceModel::NONE) {
+        ESP_LOGW(detail::TAG,
+                 "Device %s is declared with io_model: %s, but it answered the product number of the plain product: "
+                 "its entry should declare no io_model",
+                 device_id.c_str(), name_of(dev->model));
+        break;
+      }
       ESP_LOGW(detail::TAG,
                "Device %s is declared with io_model: %s, but it answered the product number of the model %s: "
                "check io_model: in its entry",
-               device_id.c_str(), name_of(dev->model), name_of(check.model));
+               device_id.c_str(), name_of(dev->model), name_of(suggested));
       break;
     case decisions::DeclaredModelHint::NONE:
       break;

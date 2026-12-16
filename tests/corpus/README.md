@@ -338,6 +338,16 @@ directly, unconstrained by the golden-frame corpus's "these are real captured wi
   node IDs as captured also makes a capture directly cross-referenceable against its source (a
   linked GitHub thread, or your own device labels).
 
+### Naming what a value was compared with
+
+A description says what a value means in our own words first, then what it was compared with, the way a person
+saw it: the device's display, the vendor's app or cloud, a gateway's report ("matched the TaHoma app's yearly
+total"). A capture compared through an integration that names the vendor's states, such as Home Assistant's Overkiz
+integration, may give the state's name once per register as a cross-reference, in the form "(Overkiz state
+`core:WaterConsumptionState`)", so someone with the same integration can repeat the comparison. Frame notes do not
+repeat it. Code and the user docs name the value by our own names and cite the capture by its id, not by the
+vendor's state names.
+
 ### Expectations are human-verified
 
 `expect:` fields are not auto-derived and bulk-accepted from current code output — that would

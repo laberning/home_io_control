@@ -172,6 +172,8 @@ _HAND_ROWS = (
                 offer=Condition(requires=("LEVELS",)),
                 remove_hint="this light is on/off only (KLF 200 Appendix 2); remove {key}:"),
     OptionalKey("sensor", "update_interval", "1h", SHOWN_COMMENT),
+    OptionalKey("sensor", "climate", {"name": "Zone"}, SHOWN_COMMENT,
+                Condition(requires=("BOILER_TEMPERATURES",), declared_type=True)),
 )
 
 # The keys every device-bound platform takes, whatever the device, and keys that are no longer valid: they are no

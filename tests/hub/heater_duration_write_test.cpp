@@ -144,7 +144,7 @@ TEST(DurationWrite, AnAckWithAnotherValueThanTheOneSentIsAWarningAndTheWriteIsSt
 
   const Written written = write_duration(fx, DeviceReading::BOOST_DURATION, 20.0F);
 
-  EXPECT_GE(log_lines_saying(log, "not the value sent [14 ]: the device kept its own"), 1);
+  EXPECT_GE(log_lines_saying(log, "not the value sent [14 ]: the next read shows what the device holds"), 1);
   EXPECT_EQ(written.step_results, (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::ACCEPTED}));
   EXPECT_EQ(fx.radio.get_sent_data().size(), 2u) << "the read-back still runs";
   EXPECT_EQ(test::wire_read(*dev, DeviceReading::BOOST_DURATION), 60) << "the number shows what the dryer keeps";
@@ -160,7 +160,7 @@ TEST(DurationWrite, AnAckThatEchoesTheValueSentIsNoWarning) {
 
   write_duration(fx, DeviceReading::BOOST_DURATION, 20.0F);
 
-  EXPECT_EQ(log_lines_saying(log, "the device kept its own"), 0);
+  EXPECT_EQ(log_lines_saying(log, "not the value sent"), 0);
   EXPECT_GE(log_lines_saying(log, "write acknowledged with value [14 ]"), 1);
 }
 
@@ -174,7 +174,7 @@ TEST(DurationWrite, AReadOfTheActionCarriesNoValueAndItsAnswerIsNoWarning) {
             HeaterWriteStepResult::ACCEPTED);
 
   EXPECT_GE(log_lines_saying(log, "acknowledged with value [00 C8 00 B4 ]"), 1) << "the answer reached the comparison";
-  EXPECT_EQ(log_lines_saying(log, "the device kept its own"), 0);
+  EXPECT_EQ(log_lines_saying(log, "not the value sent"), 0);
 }
 
 // === Refusals ===
