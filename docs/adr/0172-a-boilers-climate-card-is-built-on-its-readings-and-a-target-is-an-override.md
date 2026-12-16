@@ -1,6 +1,6 @@
-# ADR 0161: A boiler's climate card is built on its readings, and a target is an override
+# ADR 0172: A boiler's climate card is built on its readings, and a target is an override
 
-<!-- doxygen-label: adr0161 -->
+<!-- doxygen-label: adr0172 -->
 
 **Status:** Accepted · **Recorded:** 2026-12
 
@@ -21,15 +21,20 @@ write.
 
 - **The card is the `climate:` key of the boiler's `sensor:` entry**, an entity over the boiler's rows. It reads the
   zone temperature, the target in force and the heating mode on their own schedules.
-- **The mode is the heating mode.** Stop shows as off, scheduling as auto, comfort and eco as heat. Off writes stop,
-  heat writes comfort and auto writes scheduling.
-- **A target is always an override**: the override target, then the start. Nothing is read before the write.
+- **The mode is the heating mode.** Stop and absence show as off, comfort, eco and manual as heat, internal and
+  external scheduling and auto as auto, so every mode the boiler reports has a place on the card. Off writes stop,
+  heat writes comfort and auto writes internal scheduling; the other modes are only shown.
+- **A target is always an override**: the override target, then the start. The start is sent only when the boiler
+  acknowledged the target, so an override never runs to a target that was lost. Nothing is read before the write.
 
 ## Consequences
 
-- A target never changes the comfort and eco targets, which their numbers set. It holds for the length of the override,
-  in every mode: an override started in eco and in scheduling on hardware.
+- A target never changes the comfort and eco targets, which their numbers set. It holds for the length of the override;
+  overrides started in eco and in scheduling are confirmed on hardware.
 - While heating is stopped the boiler runs no override, so a target then changes nothing.
+- The card cannot end an override. The `override:` switch of the same entry does.
+- The modes that are only shown rest on the boiler owner's table of the mode entry; a zone in one of them has not been
+  shown on the card yet.
 
 ## Considered options
 

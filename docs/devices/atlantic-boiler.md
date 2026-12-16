@@ -162,7 +162,7 @@ read of the zone count as `tests/corpus/captures/probe/atlantic_naia_probe_read_
 ## The climate card
 
 The `climate:` key of the entry builds a thermostat card for the first zone
-([ADR 0161](../adr/0161-a-boilers-climate-card-is-built-on-its-readings-and-a-target-is-an-override.md)). It needs no
+([ADR 0172](../adr/0172-a-boilers-climate-card-is-built-on-its-readings-and-a-target-is-an-override.md)). It needs no
 other key: the hub reads the zone temperature, the heating target and the heating mode for it.
 
 ```yaml
@@ -178,10 +178,16 @@ sensor:
 
 The card shows the zone temperature as its current temperature and the heating target in force as its
 target. Its mode is off for the heating mode stop, heat for comfort and eco, and auto for scheduling, and
-choosing one writes stop, comfort or scheduling. A target set on the card starts an override
-([Overriding the target](#overriding-the-target)), in every mode, so it never changes the comfort and eco
-targets. The card shows what the boiler reports, so a change shows once the read-backs arrive, about 10
-seconds later.
+choosing one writes stop, comfort or scheduling. A mode the hub does not write shows too: manual as heat,
+external scheduling and auto as auto, absence as off; this rests on the boiler owner's table in
+[issue #281](https://github.com/laberning/home_io_control/issues/281) and has not been seen on a card yet.
+
+A target set on the card starts an override
+([Overriding the target](#overriding-the-target)), so it never changes the comfort and eco targets. The hub
+sends the start only after the boiler acknowledged the target. While heating is stopped the boiler runs no
+override, so a target then changes nothing. The card cannot end an override: turn off the `override:`
+switch for that. The card shows what the boiler reports, so a change shows once the read-backs arrive,
+about 10 seconds later.
 
 ## How a reading is read
 

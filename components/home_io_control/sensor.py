@@ -7,7 +7,8 @@
 ## reading keys its kind offers (the numeric readings of DEVICE_READINGS in hub_validators.py whose platform is `sensor`,
 ## through platform_common.reading_keys_schema()), read every `update_interval`. The entry's own sensor shows
 ## nothing and is marked internal; Home Assistant sees the readings and the companion diagnostics. An Atlantic boiler's
-## entry also takes `climate:`, the card of its zone (IOHomeBoilerClimate, ADR 0161).
+## entry also takes `climate:`, the card of its zone (IOHomeBoilerClimate, ADR 0172); its row in optional_keys.py
+## says which kind takes it.
 ## Shared device-binding logic lives in platform_common.py; only sensor-specific construction stays here.
 
 import functools
@@ -24,7 +25,6 @@ from .platform_common import (
     DeviceReading,
     create_companion_sensors,
     create_user_companion,
-    declared_has_feature,
     inject_companion_sensor_ids,
     nested_companion_keys,
     platform_schema_extension,
@@ -58,15 +58,6 @@ def _inject_companion_ids(config):
     return inject_companion_sensor_ids(config, CONF_ID)
 
 
-def _validate_climate(config):
-    """Accept `climate:` only on an Atlantic boiler, the one kind whose card is built on its readings."""
-    if CONF_CLIMATE not in config or declared_has_feature(config, "BOILER_TEMPERATURES"):
-        return config
-    raise cv.Invalid(
-        "climate needs an Atlantic boiler: set io_device_type: heat_pump and io_subtype: 2", path=[CONF_CLIMATE]
-    )
-
-
 def _hide_declaration_entity(config):
     """Mark the entry's own sensor internal: it only declares the device and never has a state to show."""
     config[CONF_INTERNAL] = True
@@ -91,7 +82,6 @@ def _config_schema():
         .extend(cv.COMPONENT_SCHEMA),
         validate_device_model,
         functools.partial(validate_optional_keys, platform=SENSOR_PLATFORM),
-        _validate_climate,
         _hide_declaration_entity,
         warn_if_experimental_kind,
         _inject_companion_ids,

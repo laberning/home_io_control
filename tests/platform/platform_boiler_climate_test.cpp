@@ -58,8 +58,36 @@ TEST(PlatformBoilerClimate, TheCardShowsTheZoneTheTargetInForceAndTheMode) {
   read_zone(hub, static_cast<int>(BoilerHeatingMode::STOP), NAN);
   EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF);
   EXPECT_TRUE(std::isnan(entity.target_temperature));
-  read_zone(hub, 5, NAN);
-  EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF) << "a mode the card has no place for leaves the mode as shown";
+  read_zone(hub, 9, NAN);
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_OFF) << "a value outside the boiler's modes leaves the mode as shown";
+}
+
+TEST(PlatformBoilerClimate, AModeTheHubDoesNotWriteStillHasAPlaceOnTheCard) {
+  MockHubBoiler hub;
+  IOHomeBoilerClimate entity;
+  bind(entity, hub);
+  for (const auto &[mode, shown] : {std::pair{BoilerHeatingMode::MANUAL, CLIMATE_MODE_HEAT},
+                                    std::pair{BoilerHeatingMode::EXTERNAL_SCHEDULING, CLIMATE_MODE_AUTO},
+                                    std::pair{BoilerHeatingMode::ABSENCE, CLIMATE_MODE_OFF},
+                                    std::pair{BoilerHeatingMode::AUTO, CLIMATE_MODE_AUTO}}) {
+    read_zone(hub, static_cast<int>(mode), 17.0F);
+    EXPECT_EQ(entity.mode, shown) << "boiler mode " << static_cast<int>(mode);
+  }
+}
+
+TEST(PlatformBoilerClimate, TheOverridesStartIsSentOnlyAfterItsTargetWasTaken) {
+  MockHubBoiler hub;
+  IOHomeBoilerClimate entity;
+  bind(entity, hub);
+  auto call = entity.make_call();
+  call.set_target_temperature(19.5F);
+  call.perform();
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  const auto &steps = hub.heater_writes[0].steps;
+  ASSERT_EQ(steps.size(), 2u);
+  EXPECT_EQ(steps[0].condition, HeaterWriteCondition::ALWAYS);
+  EXPECT_EQ(std::get<DeviceReading>(steps[1].target), DeviceReading::BOILER_OVERRIDE);
+  EXPECT_EQ(steps[1].condition, HeaterWriteCondition::PREVIOUS_STEP_ACCEPTED);
 }
 
 TEST(PlatformBoilerClimate, TheTraitsAreOffHeatAutoAndTheBoilersTargetRange) {

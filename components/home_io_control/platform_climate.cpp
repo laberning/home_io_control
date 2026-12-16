@@ -376,16 +376,24 @@ void IOHomeClimate::dump_config() {
 
 namespace {
 
-/// @brief A boiler's heating mode and the card mode it shows as. The first entry of a card mode is the one it writes.
+/// @brief A boiler's heating mode, the card mode it shows as, and whether choosing that card mode writes it.
 struct BoilerModeCard {
   BoilerHeatingMode mode;
   HeatingHvacMode hvac;
+  bool writes;  ///< The mode the card writes for @ref hvac; exactly one row per card mode.
 };
+/// Every mode the boiler reports has a row, so the card never keeps a stale mode, also after a restart. The read-only
+/// modes show as heat (manual), auto (external scheduling, auto) and off (absence). \todo The read-only rows rest on
+/// the boiler owner's table in issue #281; a zone in one of them has not been shown on the card yet.
 constexpr BoilerModeCard BOILER_MODE_CARDS[] = {
-    {BoilerHeatingMode::STOP, HeatingHvacMode::OFF},
-    {BoilerHeatingMode::COMFORT, HeatingHvacMode::HEAT},
-    {BoilerHeatingMode::ECO, HeatingHvacMode::HEAT},
-    {BoilerHeatingMode::INTERNAL_SCHEDULING, HeatingHvacMode::AUTO},
+    {BoilerHeatingMode::STOP, HeatingHvacMode::OFF, true},
+    {BoilerHeatingMode::COMFORT, HeatingHvacMode::HEAT, true},
+    {BoilerHeatingMode::ECO, HeatingHvacMode::HEAT, false},
+    {BoilerHeatingMode::INTERNAL_SCHEDULING, HeatingHvacMode::AUTO, true},
+    {BoilerHeatingMode::MANUAL, HeatingHvacMode::HEAT, false},
+    {BoilerHeatingMode::EXTERNAL_SCHEDULING, HeatingHvacMode::AUTO, false},
+    {BoilerHeatingMode::AUTO, HeatingHvacMode::AUTO, false},
+    {BoilerHeatingMode::ABSENCE, HeatingHvacMode::OFF, false},
 };
 
 }  // namespace
@@ -416,12 +424,18 @@ void IOHomeBoilerClimate::control(const climate::ClimateCall &call) {
   HeaterWriteRequest request{this->device_id_, {}};
   HeatingHvacMode hvac{};
   if (call.get_mode().has_value() && to_hvac_mode(*call.get_mode(), hvac)) {
-    const auto *entry = std::ranges::find(BOILER_MODE_CARDS, hvac, &BoilerModeCard::hvac);
-    request.steps.push_back({.target = DeviceReading::BOILER_HEATING_MODE, .value = static_cast<float>(entry->mode)});
+    const auto *entry =
+        std::ranges::find_if(BOILER_MODE_CARDS, [hvac](const BoilerModeCard &e) { return e.writes && e.hvac == hvac; });
+    if (entry != std::end(BOILER_MODE_CARDS)) {
+      request.steps.push_back({.target = DeviceReading::BOILER_HEATING_MODE, .value = static_cast<float>(entry->mode)});
+    }
   }
   if (call.get_target_temperature().has_value()) {
     request.steps.push_back({.target = DeviceReading::BOILER_OVERRIDE_TARGET, .value = *call.get_target_temperature()});
-    request.steps.push_back({.target = DeviceReading::BOILER_OVERRIDE, .value = 1.0F});
+    // The start only after the target was taken: an override to a target that was lost runs the boiler's old one.
+    request.steps.push_back({.target = DeviceReading::BOILER_OVERRIDE,
+                             .value = 1.0F,
+                             .condition = HeaterWriteCondition::PREVIOUS_STEP_ACCEPTED});
   }
   if (!request.steps.empty())
     this->writes_.queue(*this->heating_port_, request);

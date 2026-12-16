@@ -31,6 +31,8 @@ enum class HeaterWriteCondition : uint8_t {
   WATER_HEATER_TAKES_TARGET,  ///< Only if the water heater takes a target when the step comes up (see
                               ///< water_heater_takes_target()); judged by HeaterController::run_write() right before
                               ///< the step, so on what the earlier steps and their read-backs stored.
+  PREVIOUS_STEP_ACCEPTED,     ///< Only if the device acknowledged the step before it, so a step that completes another
+                              ///< (a boiler override's start after its target) never acts on a value that was lost.
 };
 
 /// @brief Whether two climate requests ask for the same field of the card.

@@ -1,5 +1,5 @@
-# expect-error: climate needs an Atlantic boiler: set io_device_type: heat_pump and io_subtype: 2
-# covers: sensor._validate_climate
+# expect-error: climate needs io_device_type: heat_pump, io_subtype: 2
+# covers: platform_common.validate_optional_keys
 packages:
   common: !include ../_common.yaml
   board: !include ../../../../config/boards/heltec-v3.yaml

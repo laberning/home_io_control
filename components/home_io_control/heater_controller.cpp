@@ -640,9 +640,21 @@ HeaterWriteStepResult HeaterController::write_step_(const std::string &device_id
   return this->write_value(device_id, std::get<DeviceReading>(step.target), step.value);
 }
 
+bool HeaterController::step_may_be_sent_(const HeaterWriteRequest &request, size_t index,
+                                         std::span<const HeaterWriteStepResult> results) const {
+  const HeaterWriteStep &step = request.steps[index];
+  if (step.condition != HeaterWriteCondition::PREVIOUS_STEP_ACCEPTED)
+    return this->step_refusal_(request, step) == WaterHeaterTargetRefusal::NONE;
+  if (index > 0 && results[index - 1] == HeaterWriteStepResult::ACCEPTED)
+    return true;
+  ESP_LOGW(detail::TAG, "Device %s: a step is not sent, the step before it was not acknowledged",
+           request.device_id.c_str());
+  return false;
+}
+
 WaterHeaterTargetRefusal HeaterController::step_refusal_(const HeaterWriteRequest &request,
                                                          const HeaterWriteStep &step) const {
-  if (step.condition == HeaterWriteCondition::ALWAYS)
+  if (step.condition != HeaterWriteCondition::WATER_HEATER_TAKES_TARGET)
     return WaterHeaterTargetRefusal::NONE;
   const IoDevice *dev = this->registry_.get(request.device_id);
   const WaterHeaterTargetRefusal refusal =
@@ -754,7 +766,7 @@ void HeaterController::run_write(const HeaterWriteRequest &request, const Heater
       continue;
     }
     // Judged right before the step, so a condition sees what the steps before it and their read-backs stored.
-    if (can_run && this->step_refusal_(request, step) == WaterHeaterTargetRefusal::NONE) {
+    if (can_run && this->step_may_be_sent_(request, i, results)) {
       results[i] = this->write_step_(request.device_id, step);
     }
     say({.kind = HeaterWriteReportKind::STEP, .step = step, .result = results[i]});
