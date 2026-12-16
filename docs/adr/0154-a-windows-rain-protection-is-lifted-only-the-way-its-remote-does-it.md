@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0154 -->
 
-**Status:** Accepted · **Recorded:** 2026-12
+**Status:** Accepted, amended by [ADR 0165](0165-a-window-opens-in-rain-by-its-own-answer.md) (the action starts with a normal open; `force_open_device` refuses a window with a rain sensor) · **Recorded:** 2026-12
 
 ## Context
 
@@ -52,10 +52,10 @@ This writes to a safety function of the window, and the hub knows nothing of the
 - While the override runs, the window's minimum limit drops below the rain threshold (50 % after the remote's
   override, 0 % after the hub's) and, after the hub's own override, every limitation read equals the dry one. The hub
   therefore remembers its own override on the device record, RAM only: set when the window acknowledged the first
-  command and took the move (or challenged it and left the exchange open) while the rain reading showed rain; over at
-  the override time it sent plus one limitation time step, or when a status shows the cover closed and stopped. During
-  that time the rain sensor stays on ([ADR 0050](0050-rain-is-read-by-an-opt-in-limitation-poll.md)).
-  In dry weather the action leaves the sensor alone.
+  command; over at the override time it sent plus one limitation time step, or when a status shows the cover closed and
+  stopped. During that time the rain sensor stays on
+  ([ADR 0050](0050-rain-is-read-by-an-opt-in-limitation-poll.md)) if the window took the move (or challenged it and left
+  the exchange open) while the rain reading showed rain. In dry weather the action leaves the sensor alone.
 
 ## Considered options
 

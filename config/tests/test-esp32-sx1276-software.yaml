@@ -1,0 +1,28 @@
+# Compile test for the SX1276's software-framing driver (ADR 0170) on an ESP32, without network access.
+#
+# Gives `radio_type: sx1276_software` a build in every `make firmware-test`: its validation, the driver that
+# derives from the shared software-PHY base, and the SX1276 tuning keys both drivers read.
+substitutions:
+  device_name: test-sx1276-software
+
+<<: !include common.yaml
+
+api:
+
+esp32:
+  variant: esp32
+  framework:
+    type: esp-idf
+
+home_io_control:
+  cs_pin: 18
+  rst_pin: 14
+  dio0_pin: 26
+  radio_type: sx1276_software
+  node_id: C0FFEE
+  system_key: 0123456789ABCDEF0123456789ABCDEF
+  time_id: test_time
+  tuning:
+    sx1276_rx_bandwidth: 62.5
+    sx1276_discovery_hop_slice_ms: 10
+    response_preamble_ms: 4.5

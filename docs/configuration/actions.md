@@ -1,7 +1,7 @@
 # Hub actions
 <!-- doxygen-label: cfg_actions -->
 
-Beyond the entities generated from your `cover:`/`light:`/`lock:`/`switch:` YAML, Home IO Control
+Beyond the entities generated from your device YAML, Home IO Control
 offers **hub-level actions**. These are one-off and advanced operations that would clutter the
 entity UI if they were always-visible buttons, so most are only reachable from Developer Tools or
 an automation — `scan_paired_devices` is the exception, with an optional one-tap button. Home
@@ -11,16 +11,16 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 
 | Action | What it does | `verified` can be `true`? |
 |---|---|---|
-| [`rename_device`](#rename_device) | Renames a paired actuator and reads the name back to confirm the write. | Yes |
+| [`rename_device`](#rename_device) | Renames a paired device and reads the name back to confirm the write. | Yes |
 | [`identify_device`](#identify_device) | Makes a device physically identify itself (jog/flash) for its own default time so you can tell which physical motor a device ID belongs to. | No — no readback exists for a jog |
 | [`identify_device_for`](#identify_device_for) ⚠️ *experimental* | Identifies for a number of seconds you choose, or stops a running identify with `0` (the stop is confirmed on a VELUX roof-window actuator). | No — no readback exists for a jog |
-| [`force_open_device`](#force_open_device) ⚠️ *experimental* | Requests a fully-open move at elevated protocol priority. A VELUX INTEGRA window under its rain protection keeps to its rain limit and stays closed. | Yes, when the device answers the command |
-| [`open_in_rain_device`](#open_in_rain_device) | Opens a VELUX roof window with a rain sensor while it rains, the way its own remote does: allows an opening for 15 minutes, then moves the window to 50 %. Takes `device_id` only. | Yes, when the window answers the move |
+| [`force_open_device`](#force_open_device) ⚠️ *experimental* | Requests a fully-open move at elevated protocol priority. A VELUX window with a rain sensor is refused and nothing is sent: use `open_in_rain_device`. | Yes, when the device answers the command |
+| [`open_in_rain_device`](#open_in_rain_device) | Opens a VELUX roof window with a rain sensor in any weather: fully when it is dry, to 50 % for 15 minutes when it rains. Takes `device_id` only. | Yes, when the window answers the move |
 | [`set_position_automatic`](#set_position_automatic) | Moves a cover at automation priority, which a locked motor (behind a wired A/M switch on M, for example) refuses. | Yes, when the motor answers the move |
 | [`scan_paired_devices`](#scan_paired_devices-roll-call) | Broadcasts a roll-call and reports every already-paired device that answers — no target `device_id`, no arguments at all. Also reachable as a one-tap button via `scan_paired_devices_button: true`. | No — nothing here is read back either |
 | [`oneway_set_position`](#oneway_set_position) | Sends a numeric position as a configured 1W controller identity. Takes `controller_id` and `position`, not a `device_id` — 1W addresses a device class. | No — 1W has no reply at all |
-| [`oneway_set_tilt`](#oneway_set_tilt) ⚠️ *experimental* | Turns the slats of a one-way exterior venetian blind to a tilt, as a configured 1W controller identity. Takes `controller_id` and `tilt`. | No — 1W has no reply at all |
-| [`oneway_set_position_and_tilt`](#oneway_set_position_and_tilt) ⚠️ *experimental* | Sends a position and a slat tilt of a one-way exterior venetian blind in one frame, as a configured 1W controller identity. Takes `controller_id`, `position` and `tilt`. | No — 1W has no reply at all |
+| [`oneway_set_tilt`](#oneway_set_tilt) | Turns the slats of a one-way exterior venetian blind to a tilt, as a configured 1W controller identity. Takes `controller_id` and `tilt`. | No — 1W has no reply at all |
+| [`oneway_set_position_and_tilt`](#oneway_set_position_and_tilt) | Sends a position and a slat tilt of a one-way exterior venetian blind in one frame, as a configured 1W controller identity. Takes `controller_id`, `position` and `tilt`. | No — 1W has no reply at all |
 | [`oneway_set_sequence`](#oneway_set_sequence) | Sets the rolling number a 1W controller identity's next command carries, so a device that stopped reacting works again without a reflash. Takes `controller_id`, `sequence` and `allow_lower`. Sends nothing. | No — 1W has no reply at all |
 | [`oneway_remove_controller`](#oneway_remove_controller) | Removes a configured 1W controller identity from the receivers that are in their programming mode. Takes `controller_id`. | No — 1W has no reply at all |
 | [`heating_control`](#heating_control) ⚠️ *experimental* | Sends one heating/climate function (`CMD_WRITE_PRIVATE` 0x20) to a climate device. Takes `device_id`, `function`, `value`. | No — an acknowledged write is not a readback; `read_window_open` reports the sensor in the `message`, the `read_paired_devices` / `read_setpoint_block` reads are logged |
@@ -28,6 +28,7 @@ same actions as `home_io_control.<action>`, with or without `api:`: see
 | [`pull_key`](#pull_key) | Asks a controller you name by its node ID for its system key and proves it, with no discovery broadcast. Takes `controller_id`. | Yes, for a key the controller or the devices under it proved |
 | [`set_favorite_position`](#set_favorite_position) | Stores a position as a cover's favorite position, which its Favorite Position button recalls. Takes `device_id` and `position`. | Yes, when the device acknowledges the write; it acknowledges the position it was given rather than the one it stored |
 | [`clear_favorite_position`](#clear_favorite_position) ⚠️ *experimental* | Clears a cover's favorite position, so that its Favorite Position button moves nothing. Takes `device_id`. | Yes, when the device acknowledges the write; it acknowledges the value it was given, and only a `private2_short` read shows what it holds |
+| [`set_away_from_until`](#set_away_from_until) ⚠️ *experimental* | Programs an absence of an electric storage water heater that starts and ends by itself at the dates you give. Takes `device_id`, `from` and `until`. | No — the heater acknowledges the writes; its away mode and the optional date sensors show what it holds |
 
 The actions [`probe_device`](#probe_device) and [`probe_sweep`](#probe_sweep) exist behind a
 separate opt-in (`diagnostic_probes: true`) for sending opcodes this project hasn't fully decoded
@@ -71,7 +72,7 @@ sequence:
       device_id: "FEEB1E"
 ```
 
-Every action except `scan_paired_devices` and the two `oneway_` actions takes `device_id`: the 6-hex-character IO-Homecontrol device ID — the same value you set as `io_device_id` in the entity's YAML, and the same ID the pairing log prints. This is the protocol-level actuator ID, **not** the Home Assistant entity ID. `scan_paired_devices` takes no `data:` at all — it isn't aimed at one device. The two `oneway_` actions take `controller_id`, the `id` of a 1W controller identity, because 1W addresses a device class and no single device.
+Every action except `scan_paired_devices`, `pull_key` and the `oneway_` actions takes `device_id`: the 6-hex-character IO-Homecontrol device ID — the same value you set as `io_device_id` in the entity's YAML, and the same ID the pairing log prints. This is the protocol-level device ID, **not** the Home Assistant entity ID. `scan_paired_devices` takes no `data:` at all — it isn't aimed at one device. The `oneway_` actions take `controller_id`, the `id` of a 1W controller identity, because 1W addresses a device class and no single device. `pull_key` takes `controller_id` too, the node ID of the controller it asks.
 
 ## Calling an action from the device's own automations
 
@@ -107,7 +108,7 @@ mqtt:
 A misspelled or missing argument is rejected when the configuration is validated, and so is an
 argument the action does not have. `id:` names the hub and is needed only with more than one.
 
-The two probe actions are available in YAML whether or not `diagnostic_probes: true` is set. Without
+The probe actions are available in YAML whether or not `diagnostic_probes: true` is set. Without
 it they fail when they run, with a result that names the option, and send nothing. Home Assistant is
 offered them only with the option.
 
@@ -144,7 +145,7 @@ home_io_control:
 New fields of the event appear in `data` without any change to the variables.
 
 The two firmware-update buttons report their result here too, as an action result, though neither is an action you can
-call: `update_bridge_firmware` for the [bridge update](../bridge-firmware-update.md#updating) and
+call: `update_coprocessor_firmware` for the [co-processor update](../coprocessor-firmware-update.md#updating) and
 `update_lr1121_firmware` for the [LR1121 update](../lr1121-firmware.md). `success` says whether it worked and `message`
 says in a sentence what happened. The hub restarts right after an LR1121 update, so that event is sent just before the
 restart.
@@ -196,8 +197,19 @@ once. A queued command's result says what the device did:
 The second row applies to a move only. The third row applies to `force_open_device`, `open_in_rain_device` and
 `set_position_automatic`: the device answers with result code 9 in a normal reply, which is no refusal, and the result
 carries that code under the number a refusal would use for it. A favorite position write that the device challenges
-and never closes, and an `open_in_rain_device` allowance that the window challenges and never closes, end as
-`no answer from the device`: the write needs the device's reply, and no move follows an allowance that was not closed.
+and never closes, and the first command of an `open_in_rain_device` override that the window challenges and never
+closes, end as `no answer from the device`: the write needs the device's reply, and no move follows a first command that
+was not closed.
+
+`open_in_rain_device` says in its message which way it went:
+
+- `the window took the normal open`: it opens fully.
+- `the window kept to its rain limit on the normal open, so the rain override opened it to 50 % for 15 minutes`. When an
+  earlier call's override was still running, the message starts with `the hub's rain override was still running`.
+- A window that received the last command and never closed the exchange gets a message that names this command, the
+  normal open or the move to 50 %, and ends with `see the cover state`.
+- A failure keeps the text of the table and adds `; no rain override was sent` when the normal open failed, or
+  `; the rain override was sent` when one of the override's two commands did.
 
 A reboot loses a result that was still to come: nothing a queued command waits for survives it. `verified` here means
 the device acknowledged the command, not that the cover has reached its position.
@@ -284,10 +296,10 @@ Fields: `device_id` (required).
 > adjustment), so it answered, kept to its rain limit and stayed closed
 > ([issue #272](https://github.com/laberning/home_io_control/issues/272)). Whether the action
 > overrides a wind lock, or a lock of another make, is not confirmed. If you can test that safely,
-> the result is worth an issue. To open a VELUX roof window in rain, use
-> [`open_in_rain_device`](#open_in_rain_device).
+> the result is worth an issue. A VELUX roof window with a rain sensor (`io_subtype: 1`) is refused by this action and
+> nothing is sent; its action is [`open_in_rain_device`](#open_in_rain_device), which opens it in any weather.
 
-Queued through the same dispatch path as the cover entity and its buttons (capability gating, poll tracking, settle handling, backoff) rather than sent directly, so a non-cover device is rejected the same way any other cover command would be. The result event arrives when the device has answered the command (see [Result events](#result-events)): `success` and `verified` say it took the command, and a refusal carries the device's result code. A window under rain protection answers with result code 9 and stays closed: the result then has `success: false`, `result_code: "48"` and `result_code_name: PARAMETER_LIMITATION_ADJUSTMENT`, and its message says the device kept to its limit. The actual movement shows up later through the device's normal cover-state/polling pipeline, the same as any other cover command.
+Queued through the same dispatch path as the cover entity and its buttons (capability gating, poll tracking, settle handling, backoff) rather than sent directly, so a non-cover device is rejected the same way any other cover command would be. The result event arrives when the device has answered the command (see [Result events](#result-events)): `success` and `verified` say it took the command, and a refusal carries the device's result code. A window under rain protection that the hub does not know to have a rain sensor (no `io_subtype: 1` on its cover) answers with result code 9 and stays closed: the result then has `success: false`, `result_code: "48"` and `result_code_name: PARAMETER_LIMITATION_ADJUSTMENT`, and its message says the device kept to its limit. The actual movement shows up later through the device's normal cover-state/polling pipeline, the same as any other cover command.
 
 ```yaml
 action: esphome.hioc_heltec_v2_force_open_device
@@ -299,22 +311,32 @@ data:
 
 Fields: `device_id` (required).
 
-Opens a VELUX roof window with an integrated rain sensor while it rains, the way its own remote does after you confirm
-the remote's rain warning. The hub sends the two commands the remote sends: the first asks the window to allow an
-opening for 900 seconds (15 minutes), and only when the window has acknowledged it, the second moves the window to
-50 %. If the window refuses the first command or does not answer it, the move is not sent: the log names the result
-code and the window stays where it is. When the time ends, the window's own rain protection takes over again and
-closes it.
+Opens a VELUX roof window with an integrated rain sensor in any weather, so an automation needs no look at the rain
+sensor. The hub first sends the normal open. A window that takes it opens fully and nothing more is sent. A window that
+answers it with result code 9 (it kept to its rain limit) gets the two commands that its own remote sends after you
+confirm the remote's rain warning: the first asks the window to allow an opening for 900 seconds (15 minutes), and only
+when the window has acknowledged it, the second moves the window to 50 %. When the time ends, the window's own rain
+protection takes over again and closes it. Any other refusal, no answer, or an exchange the window never closed ends
+the action: no override is sent and the log names what happened.
 
-The action takes no duration and no position: the values are the remote's, because they are the only ones seen to work.
-While the override runs, the window's opening limit reads 0 %, like dry weather. A [rain sensor](../devices/velux-integra.md#rain-protection)
+While an override that the hub started still runs, the window reads like dry weather and could take a full open in rain.
+A second call in that time therefore skips the normal open and sends the override's two commands at once. The hub does
+not remember its override over a restart.
+
+Calling the action is your consent to open in rain, and the normal open stays refused: schedules, scenes and the
+cover's own buttons still do not open the window in rain. The normal open as the first step is not yet tested on a
+window; the override after it is confirmed on one (below). In rain the action costs one more exchange.
+
+The action takes no duration and no position: the override's values are the remote's, because they are the only ones
+seen to work. While the override runs, the window's opening limit reads 0 %, like dry weather. A [rain sensor](../devices/velux-integra.md#rain-protection)
 that showed rain when the action was accepted therefore stays on until the window reports closed and stopped or the
 override time (15 minutes plus 30 seconds) has passed; see
 [Polling for rain](cover.md#polling-for-rain). In dry weather the action does not turn the sensor on.
 
 The hub knows a window has a rain sensor from its cover's `io_subtype: 1` (node type `window_opener`, subtype 1, as
 [Scan Paired Devices](#scan_paired_devices-roll-call) reports it). Set it on the window's cover, or the action refuses
-the window. A device that is not a window with a rain sensor is refused and nothing is sent.
+the window. A device that is not a window with a rain sensor is refused and nothing is sent; the other way round,
+[`force_open_device`](#force_open_device) refuses such a window and names this action.
 
 The two commands are the bytes a VELUX KLR 200 remote sent to an INTEGRA CVP 060090 flat roof window with rain
 sensor, captured twice (corpus `velux_klr200_exchange_rain_override_execute_pair`). The same window took them from the
@@ -322,9 +344,10 @@ hub in rain, acknowledged both, opened to 50 % and closed again by itself after 
 the window's replies are corpus capture `velux_window_exchange_rain_override_by_hub`
 ([issue #272](https://github.com/laberning/home_io_control/issues/272)).
 
-The result event arrives when the second command has been answered, or when the first has failed (see
-[Result events](#result-events)). A window that keeps its rain lock answers the first command with a refusal, and the
-result carries its result code. A window that challenged the first command and never closed the exchange counts as not
+The result event arrives when the action has ended: the normal open was taken or failed, or the override's second
+command was answered or its first failed (see [Result events](#result-events)), and it says which way it went. A
+window that keeps its rain lock after the override's first command answers with a refusal, and the result carries its
+result code. If the window challenged the override's first command and never closed the exchange, it counts as not
 answering, since no move is sent after it. The movement shows up through the cover's normal status reads.
 
 ```yaml
@@ -442,6 +465,8 @@ action: esphome.hioc_heltec_v2_scan_paired_devices
 ## `oneway_set_position`
 
 Fields: `controller_id` (required), `position` (required — a whole number from `0`, fully open, to `100`, fully closed, passed as a string).
+This is the 1W scale of [Numeric positions](oneway-transmit.md#numeric-positions), the reverse of
+[`set_position_automatic`](#set_position_automatic), which counts like a Home Assistant cover.
 
 Sends the position as the 1W controller identity `controller_id`, with the same four-copy burst as a generated button ([Sending 1W commands](oneway-transmit.md#numeric-positions)). An identity of an inverted device kind mirrors the value on the wire, and the "Last 1W Command" sensor still names what you asked for. The devices the identity lists under [`drives:`](oneway-transmit.md#following-a-device-the-identity-drives) show the position at once and are read afterwards. A `controller_id` that no identity carries, or a `position` that is not a whole number from 0 to 100, is refused before anything is sent, and the result message says which.
 
@@ -464,7 +489,7 @@ message: 1W position command queued
 
 ## `oneway_set_tilt`
 
-⚠️ *Experimental.* Only an exterior venetian blind takes it and is tested, and no blind has confirmed the direction yet: check that `100` opens the slats before you rely on it.
+Only an exterior venetian blind takes it. Confirmed by one owner on three blinds ([pull request #306](https://github.com/laberning/home_io_control/pull/306)).
 
 Fields: `controller_id` (required), `tilt` (required — a whole number from `0`, slats closed, to `100`, slats open, passed as a string).
 
@@ -489,7 +514,7 @@ message: 1W tilt command queued
 
 ## `oneway_set_position_and_tilt`
 
-⚠️ *Experimental.* Only an exterior venetian blind takes it. A blind that travels first and then sets its slats is what one bench report describes, and no capture of this hub's frame confirms it yet: check it on your blind, also at positions other than 50 %.
+Only an exterior venetian blind takes it. Confirmed by one owner on three blinds, which travel first and then set their slats ([pull request #306](https://github.com/laberning/home_io_control/pull/306)).
 
 Fields: `controller_id` (required), `position` (required — a whole number from `0`, fully open, to `100`, fully closed, passed as a string) and `tilt` (required — a whole number from `0`, slats closed, to `100`, slats open, passed as a string).
 
@@ -563,20 +588,71 @@ verified: false
 message: 1W remove-controller (0x39) queued
 ```
 
+## `set_away_from_until`
+
+⚠️ *Experimental: confirmed on one Thermor Malicio, untested on every other heater.*
+
+Fields: `device_id` (required), `from` (required, the start of the absence, or an empty string for now), `until`
+(required, the end). Dates are `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS` in the local time of the house; a `T` may
+stand for the space.
+
+Programs an absence of an electric storage water heater between two dates. The hub first ends an absence that
+already runs, because the heater ignores a new one during it. Then it writes what the vendor's bridge writes for an
+absence with dates: the start and the end to two date registers of the heater, then its away flag. The heater keeps the
+dates and heats again at the end with no further frame from anyone, so it comes out of the absence on time even if the
+hub, Home Assistant or the network is down by then.
+
+With a start in the future the heater heats until then, even when it was in absence before, and the card shows away only
+from the start to the end. To end the absence early, or to cancel it before it starts, turn away mode off.
+While the card already shows it off, call the action that sets it:
+
+```yaml
+action: water_heater.set_away_mode
+target:
+  entity_id: water_heater.hot_water
+data:
+  away_mode: false
+```
+
+Do not turn away mode on while an absence is programmed: that replaces it with one that has no end.
+
+The heater runs the absence on its own clock. Without the vendor's bridge, set `sync_clock: true` on the
+[water heater](water-heater.md) so that this clock is right. The dates are local time as the clock shows it, so when
+summer time starts or ends during the absence, the end follows the changed clock once the heater's clock has been set.
+
+An empty `from` starts the absence now, from the hub's time, which needs a time source (`time_id:` on
+`home_io_control:`, see the [configuration reference](index.md)); a given `from` needs none. The end must be after the
+start, and after the hub's time when the hub has one. Otherwise, or with a date in another shape, nothing is sent and
+the result says why. Only a water heater declared with `io_model: electric_water_heater` takes it. The writes go
+out one after the other, each acknowledged before the next; if one is not acknowledged, the ones after it are not sent.
+At the end the hub reads the away flag, and the action fails when the heater does not hold the absence.
+
+When the action fails because a write was not acknowledged, the message names the write:
+
+- The end of the absence before it: that absence probably still runs or stays programmed.
+- A later one: the earlier absence has ended and no new one runs, so the heater heats, unless only the acknowledgement of
+  the last write was lost.
+
+Run the action again, or turn away mode off. The `absence_start` and `absence_end` sensors of the
+[water heater](water-heater.md) show the dates of the absence the heater holds.
+
+The frames are the bytes a vendor bridge sent to a Thermor Malicio when an absence was set from the vendor's cloud; see
+[An absence with an end date](../devices/sauter-guelma.md#an-absence-with-an-end-date).
+
+```yaml
+action: esphome.hioc_heltec_v3_set_away_from_until
+data:
+  device_id: "A1B2C3"
+  from: "2026-12-13 07:30"
+  until: "2026-12-13 15:00"
+```
+
 ## `heating_control`
 
-Fields: `device_id`, `function` and `value` (all required).
+Fields: `device_id`, `function` and `value` (all required). Experimental.
 
-Sends one heating function to a climate device; `value` is ignored by the functions that read. Which
-functions exist and what values they take is described in [Heating and climate](climate.md). The time
-left of a towel dryer's running boost and drying run is set by the experimental functions `set_boost_duration` and
-`set_drying_duration`, which take whole minutes and keep nothing for later runs ([Setting the durations](climate.md#setting-the-durations)).
-A function for a part the kind of heater lacks is refused and nothing is sent: the durations on any heater but a
-towel dryer, presence, open-window detection and the window sensor on a towel dryer ([The `heating_control` action](climate.md#the-heating_control-action)).
-A command the hub refuses after it accepted the arguments (for example a duration before the device has reported its
-maximum) answers `success: false` with the message `heating <register> command not sent; the log says why`; a command
-that went out and got no acknowledgement answers `success: false` with
-`device did not acknowledge the <register> command`.
+Sends one heating function to a climate device; `value` is ignored by the functions that read. Use
+it for what the climate card does not offer.
 
 ```yaml
 action: esphome.hioc_heltec_v2_heating_control
@@ -585,6 +661,62 @@ data:
   function: set_comfort_setpoint
   value: "20.5"
 ```
+
+It reaches heaters that use the private register protocol
+(`io_subtype: 1`); a plain heater is commanded through the `climate:` entity only. Each function
+writes what it is told, whatever the heater runs. A function for a part only some heaters have is
+refused on a kind of heater without that part, and nothing is sent: the durations exist on
+`io_model: towel_dryer` only, and presence, open-window detection and
+the window sensor on every other heater with a setpoint, not on a towel dryer. These are the kinds
+that accept the matching YAML keys. A bare `set_comfort_setpoint` takes effect without a prior mode
+write (confirmed on an AGILIA IO). `verified` is always `false`: an
+acknowledged write means the heater took the frame, and the climate entity reads the register back to
+show the result.
+
+A function is named after the register it runs: `set_` plus the register's name for a register the
+action writes, `read_` plus the name for one it reads. The name is also the register's label in the
+device log.
+
+| `function` | `value` | Effect |
+|---|---|---|
+| `read_paired_devices` | *(ignored)* | Reads the paired-device list (register `0x012C`); the ACK payload is logged at DEBUG. |
+| `set_comfort_setpoint` | float °C, `7.0`–`28.0` | Setpoint (the comfort temperature, register `0x0103`), written whatever the heater runs. |
+| `set_derogated_setpoint` | float °C, `7.0`–`28.0`, or `0` | A temporary override of the program (register `0x011D`) on a towel dryer or a radiator with a setpoint: it holds until the program's next change; any value that equals zero (`0`, `0.0`) cancels it. Confirmed in an eco period, `0` included, on a towel dryer (issue #202) and on a Thermor EMOTION 3 H radiator (issue #228); both refuse it in a comfort period; experimental on other heaters. See [A target set while the heater's program runs](../heating.md#a-target-set-while-the-heaters-program-runs). Refused on heaters without a program. |
+| `set_operating_mode` | `auto` \| `manual` \| `prog` \| `off` | Operating mode. |
+| `set_presence` | `on` \| `off` | Presence / absence (register `0x0110`). The AGILIA IO acknowledges it; no visible effect observed. A Sauter Hekla reports detected presence in the same register, which the `occupancy:` sensor shows. |
+| `set_open_window_detection` | `on` \| `off` | Switches the heater's open-window detection on or off (register `0x0106`). |
+| `set_boost_duration` | whole minutes, `1`–`60` | Sets the time left of a towel dryer's running boost by writing one byte of minutes to register `0x013A`, the one the dryer counts a boost down in. Experimental: on an ADELIS 2 M it is dropped while no boost runs, and it keeps no length for later runs (the [`boost_duration_setting:`](climate.md#setting-the-durations) number does). Refused until the dryer has reported its maximum, and for a value above it. |
+| `set_drying_duration` | whole minutes, `1`–`120` | Sets the time left of a running drying run the same way, through register `0x013C`. Experimental. |
+| `read_window_open` | *(ignored)* | Reads the heater's window sensor (register `0x010E`) and reports `window open` or `window closed` in the result `message`. |
+| `read_setpoint_block` | *(ignored)* | Reads register `0x0130` (the comfort/eco/auto setpoint block). The payload is a `0x60` **read**; the device's clock register is `0x010F`, which the hub writes only for a heater with `sync_clock: true` (see [Setting the clock of a heater](climate.md#setting-the-clock-of-a-heater)). Provided for protocol exploration; the ACK payload is logged at DEBUG. |
+
+An unknown function, an out-of-range temperature, or a non-climate `device_id` is reported in the
+result event's `message` and nothing is transmitted. A `CMD_ERROR_RESP` from the device surfaces
+its decoded result code in `result_code` / `result_code_name`. For `read_paired_devices` and
+`read_setpoint_block` the `0x21` ACK payload is written to the DEBUG log; a `read_setpoint_block`
+read returns the ~17-byte setpoint block, which can help settle the 25.5-vs-28 °C question on real
+hardware.
+
+A command the hub refuses after it accepted the arguments (for example a duration before the device
+has reported its maximum) answers `success: false` with the message
+`heating <register> command not sent; the log says why`. A command that went out and got no
+acknowledgement answers `success: false` with `device did not acknowledge the <register> command`.
+
+### Old function names
+
+The old names still work and send the same frames. Each call that uses one logs a warning and ends
+the result event's `message` with the new name. The old names stop working after June 2027
+([ADR 0109](../adr/0109-an-action-function-is-retired-in-two-stages.md)); change your automations to
+the new ones before then.
+
+| Old name | New name |
+|---|---|
+| `power_on` | `read_paired_devices` |
+| `set_temperature` | `set_comfort_setpoint` |
+| `set_mode` | `set_operating_mode` |
+| `set_derogation` | `set_derogated_setpoint` |
+| `midnight_sync` | `read_setpoint_block` |
+| `window_open` | `read_window_open` |
 
 ## `pair_device`
 

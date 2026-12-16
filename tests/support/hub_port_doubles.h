@@ -279,6 +279,8 @@ class HeatingPortDouble : public HubHeatingPort {
   }
 
   void enable_clock_sync(const std::string &device_id) override { this->clock_syncs.push_back(device_id); }
+  void enable_clock_difference(const std::string &device_id) override { this->clock_differences.push_back(device_id); }
+  void enable_heating_slots(const std::string &device_id) override { this->heating_slots_enabled.push_back(device_id); }
 
   [[nodiscard]] HeatingCardRange water_heater_target_range(const std::string &) const override {
     return this->water_heater_range;
@@ -301,8 +303,10 @@ class HeatingPortDouble : public HubHeatingPort {
     DeviceReading reading;
     float minutes;
   };
-  std::vector<RunLength> run_lengths;    ///< The run lengths set, in order.
-  std::vector<std::string> clock_syncs;  ///< The devices asked to have their clock kept in step.
+  std::vector<RunLength> run_lengths;              ///< The run lengths set, in order.
+  std::vector<std::string> clock_syncs;            ///< The devices asked to have their clock kept in step.
+  std::vector<std::string> clock_differences;      ///< The devices asked to show their clock's difference.
+  std::vector<std::string> heating_slots_enabled;  ///< The devices asked to read their heating slots.
   /// The range the card offers; the Calypso's, which is the range of its target row.
   HeatingCardRange water_heater_range{DHW_TARGET_MIN_C, DHW_TARGET_MAX_C};
   /// The step the card offers, from the heater's target row; none for a target that takes any value, as the Calypso's.
@@ -383,9 +387,9 @@ class ControlPortDouble : public HubControlPort {
       callback();
   }
 
-#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
-  void trigger_bridge_firmware_update() override { ++this->bridge_updates; }
-  [[nodiscard]] std::string bridge_firmware_status() const override { return this->bridge_status; }
+#ifdef IOHOME_COPROCESSOR_FIRMWARE_UPDATE
+  void trigger_coprocessor_firmware_update() override { ++this->coprocessor_updates; }
+  [[nodiscard]] std::string coprocessor_firmware_status() const override { return this->coprocessor_status; }
 #endif
 #ifdef IOHOME_LR1121_FIRMWARE_UPDATE
   void trigger_lr1121_firmware_update() override { ++this->lr1121_updates; }
@@ -416,9 +420,9 @@ class ControlPortDouble : public HubControlPort {
 
   int discover_presses{0};
   int scan_presses{0};
-#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
-  int bridge_updates{0};
-  std::string bridge_status;
+#ifdef IOHOME_COPROCESSOR_FIRMWARE_UPDATE
+  int coprocessor_updates{0};
+  std::string coprocessor_status;
 #endif
   int lr1121_updates{0};
   bool key_extraction_armed{false};

@@ -1,0 +1,27 @@
+id: thermor_malicio_exchange_bridge_writes
+description: >
+  Two register writes the vendor bridge (Cozytouch) sent to a Thermor Malicio flat electric water heater, overheard
+  by the hub. The first ends an absence set from the vendor's cloud (`0C 61 00 53 00`). The second came right after
+  the bridge was unplugged and plugged in again: it sets the heater's clock, register `0x000F`, to Saturday
+  2026-12-12 19:16:13 in the eight bytes of a heater clock (second, minute, hour, day, weekday from Monday = 0,
+  month, year low byte first), about two seconds behind the hub's time. The heater's answers were not logged. The
+  node IDs are remapped.
+source:
+  device: "Thermor Malicio flat electric water heater (Cozytouch), declared as io_model: electric_water_heater"
+  captured_with: sx1262
+  firmware: "home_io_control c59b9c2 with frame capture logging, Heltec WiFi LoRa 32 V3"
+  date: 2026-12-12
+  origin: own-hardware
+node_map:
+  hub: "C0FFEE"
+  device: "A1B2C3"
+key: unknown
+frames:
+  - dir: tx
+    hex: "4D 00 A1 B2 C3 C0 FF EE 20 0C 61 00 53 00"
+    crc: absent
+    note: "absence flag 0: the bridge ends the absence"
+  - dir: tx
+    hex: "54 00 A1 B2 C3 C0 FF EE 20 0C 61 00 0F 0D 10 13 0C 05 0C EA 07"
+    crc: absent
+    note: "clock 0x000F: Saturday 2026-12-12 19:16:13, written about a minute after the bridge was powered"

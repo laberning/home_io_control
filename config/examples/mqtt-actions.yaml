@@ -97,6 +97,12 @@ mqtt:
       then:
         - home_io_control.clear_favorite_position:
             device_id: !lambda 'return x["device_id"].as<std::string>();'
+    - topic: ${topic_prefix}/action/set_away_from_until
+      then:
+        - home_io_control.set_away_from_until:
+            device_id: !lambda 'return x["device_id"].as<std::string>();'
+            from: !lambda 'return x["from"].as<std::string>();'
+            until: !lambda 'return x["until"].as<std::string>();'
 
 home_io_control:
   on_action_result:

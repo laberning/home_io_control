@@ -593,8 +593,8 @@ bool create_general_info3(IoFrame &f, const uint8_t *own, const uint8_t *dst, bo
 
 /// @brief Build a CMD_GET_INFO1 (0x54) request. No payload.
 ///
-/// The request is field-observed — a real hub sends it — but no `0x55` answer has ever been
-/// captured. Diagnostic probe only; nothing in this codebase decodes a `0x55`.
+/// The request is field-observed: a real hub sends it, and two `0x55` answers are in the corpus
+/// (decode_get_info1_product_number()). The identity step asks it, to suggest a device's model (ADR 0167).
 /// @param f IoFrame to populate.
 /// @param own Controller's 3-byte node ID.
 /// @param dst Target device's 3-byte node ID.
@@ -995,10 +995,10 @@ bool create_key_confirm(IoFrame &f, const uint8_t *own, const uint8_t *dst);
 /// freshly-discovered device, before proceeding to the key exchange (0x31).
 ///
 /// Every real controller in this project's corpus sends 0x2C between the device's discovery
-/// response (0x29) and its own key-init (0x31): KLR200→KUX100
+/// response (0x29) and its own key-init (0x31): KLR 200→KUX 100
 /// (tests/corpus/captures/pairing/velux_kux100_pairing_full.yaml), TaHoma→VELUX SSL
 /// (tests/corpus/captures/discovery/velux_ssl_discovery_tahoma_pairing.yaml), and this project's
-/// own key-extraction responder answering KIG300/KLR200/KLR300/Somfy TaHoma/Somfy Connectivity
+/// own key-extraction responder answering KIG 300/KLR 200/KLR 300/Somfy TaHoma/Somfy Connectivity
 /// Kit (tests/corpus/captures/pairing/velux_kig300_pairing_key_extraction_success.yaml and
 /// siblings). Every one of those real hubs sets CTRL1_ACK for an always-alive target (`48 10`) and
 /// clears it for a low-power one (`48 20`, CTRL1_LOW_POWER only, no ACK) — see the `ack` param doc
@@ -1195,14 +1195,14 @@ bool verify_challenge_resp(const IoFrame &origin, const uint8_t challenge[HMAC_S
 /// (tests/corpus/corpus_device_role_builder_test.cpp) pins that these two builders agree with *each
 /// other*, not that this matches a real device's own backbone value: the one real capture of this
 /// exchange (tests/corpus/captures/pairing/velux_kux100_pairing_full.yaml) shows a genuine device whose 0x37
-/// payload — a persistent identity the io-homecontrol wire format tracks separately from a device's
+/// payload — a persistent identity the IO-Homecontrol wire format tracks separately from a device's
 /// node/session address — does NOT equal that device's own node ID. Our emulated device only ever
 /// generates one identity per arm cycle, so it structurally cannot reproduce a real device's
 /// separate backbone value; whether any real hub requires the two to differ, or even inspects this
 /// field at all rather than treating it as informational, is unconfirmed. See
 /// docs/key-extraction.md's "Known limitations" for the field-facing version of this note.
 /// Also unverified: the full CTRL1 framing. This builder's ctrl1 is 0x00 (see init_frame() call in
-/// the .cpp), but the KLR200 capture's 0x37 carries CTRL1_PRIORITY set. See the
+/// the .cpp), but the KLR 200 capture's 0x37 carries CTRL1_PRIORITY set. See the
 /// TODO(hardware-verify) on the .cpp definition for why that bit is not mirrored here.
 /// No controller-role counterpart exists to share with: this codebase has never sent 0x36, so there
 /// is no analogous controller-role code that receives a 0x37 to keep in sync with.

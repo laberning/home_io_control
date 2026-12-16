@@ -59,6 +59,9 @@ struct UnwrapResult {
   Status status{Status::TOO_SHORT};
   uint8_t frame_len{0};
   uint8_t header[3]{};  ///< The leading bytes seen on a `Status::HEADER_MISMATCH`.
+  /// On a `Status::BAD_CRC`: the payload holds a frame that arrived damaged (a valid first cell and the announced
+  /// length), as opposed to noise.
+  bool damaged{false};
 };
 
 /// @brief One band's rules for a Bridle radio.

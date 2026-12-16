@@ -7,7 +7,7 @@ substitutions:
 ## This config intentionally defines no IO entities and no pairing button.
 ## The component still keeps the radio in RX, hops channels, and logs parsed traffic.
 ## Flash this config first on a new board: identity/TCXO bring-up and passive RX
-## validation need no real io-homecontrol device or key.
+## validation need no real IO-Homecontrol device or key.
 
 esphome:
   name: ${device_name}

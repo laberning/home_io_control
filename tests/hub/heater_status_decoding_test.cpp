@@ -33,11 +33,15 @@ TEST(HeaterStatusDecoding, ALevelHeaterKeepsTheLevelTheReplyCarries) {
   IoDevice dev;
   test::set_kind(dev, DeviceType::ELECTRICAL_HEATER, 0);
 
-  const auto bytes = test::main_parameter_bytes(heating_level_main_parameter(heating_level::ECO));
-  apply_heating_main_parameter("ABC123", dev, bytes);
+  // A level heater reads the current field; the target field is not looked at.
+  const auto current = test::main_parameter_bytes(heating_level_main_parameter(heating_level::ECO));
+  const auto target = test::main_parameter_bytes(heating_level_main_parameter(heating_level::COMFORT));
+  apply_heating_main_parameter("ABC123", dev, target, current);
 
   EXPECT_EQ(test::wire_read(dev, DeviceReading::HEATING_LEVEL), heating_level::ECO);
   EXPECT_TRUE(std::isnan(test::number_read(dev, DeviceReading::STATUS_SETPOINT))) << "a level is no setpoint";
+  EXPECT_TRUE(std::isnan(test::number_read(dev, DeviceReading::STATUS_ROOM_TEMPERATURE)))
+      << "a level heater has no room temperature in its status";
 }
 
 TEST(HeaterStatusDecoding, APilotWireInterfaceTakesNoLevelFromItsStatus) {
@@ -46,41 +50,126 @@ TEST(HeaterStatusDecoding, APilotWireInterfaceTakesNoLevelFromItsStatus) {
   IoDevice dev;
   test::set_kind(dev, DeviceType::ELECTRICAL_HEATER, 0, DeviceModel::PILOT_WIRE_INTERFACE);
 
-  apply_heating_main_parameter("ABC123", dev,
-                               test::main_parameter_bytes(heating_level_main_parameter(heating_level::ECO)));
-  apply_heating_main_parameter("ABC123", dev, test::main_parameter_bytes(0xC800));
+  const auto eco = test::main_parameter_bytes(heating_level_main_parameter(heating_level::ECO));
+  const auto closed = test::main_parameter_bytes(0xC800);
+  apply_heating_main_parameter("ABC123", dev, eco, eco);
+  apply_heating_main_parameter("ABC123", dev, closed, closed);
 
   EXPECT_EQ(test::wire_read(dev, DeviceReading::HEATING_LEVEL), -1);
   EXPECT_TRUE(std::isnan(test::number_read(dev, DeviceReading::STATUS_SETPOINT)));
 }
 
-TEST(HeaterStatusDecoding, ATemperatureHeaterKeepsTheSetpointAndClearsAStaleAlias) {
-  IoDevice dev;
-  test::set_kind(dev, DeviceType::HEAT_PUMP, 0);
-  test::store_reading(dev, DeviceReading::HEATING_LEVEL, 3);
+namespace {
+
+/// The two bytes of the main parameter that encode @p celsius over the device's range.
+std::array<uint8_t, 2> temperature_bytes(const IoDevice &dev, float celsius) {
   uint16_t mp = 0;
-  ASSERT_TRUE(encode_temperature_main_parameter(21.0F, dev.temperature_range_min_c, dev.temperature_range_max_c, mp));
+  EXPECT_TRUE(encode_temperature_main_parameter(celsius, dev.temperature_range_min_c, dev.temperature_range_max_c, mp));
+  return test::main_parameter_bytes(mp);
+}
 
-  const auto bytes = test::main_parameter_bytes(mp);
-  apply_heating_main_parameter("ABC123", dev, bytes);
+/// The two temperature heaters: a thermostat and a generic heat pump.
+constexpr DeviceType TEMPERATURE_HEATERS[] = {DeviceType::HEATING_TEMPERATURE_INTERFACE, DeviceType::HEAT_PUMP};
 
-  EXPECT_NEAR(test::number_read(dev, DeviceReading::STATUS_SETPOINT), 21.0F, 0.1F);
-  EXPECT_EQ(test::wire_read(dev, DeviceReading::HEATING_LEVEL), -1) << "a plain temperature clears a stale alias";
-  EXPECT_TRUE(std::isnan(test::number_read(dev, DeviceReading::SETPOINT)))
-      << "the status setpoint is not the comfort-setpoint register";
+}  // namespace
+
+TEST(HeaterStatusDecoding, ATemperatureHeaterTakesTheSetpointFromTheTargetFieldAndTheRoomFromTheCurrentField) {
+  for (const DeviceType type : TEMPERATURE_HEATERS) {
+    IoDevice dev;
+    test::set_kind(dev, type, 0);
+    test::store_reading(dev, DeviceReading::HEATING_LEVEL, 3);
+
+    apply_heating_main_parameter("ABC123", dev, temperature_bytes(dev, 21.0F), temperature_bytes(dev, 18.5F));
+
+    EXPECT_NEAR(test::number_read(dev, DeviceReading::STATUS_SETPOINT), 21.0F, 0.1F);
+    EXPECT_NEAR(test::number_read(dev, DeviceReading::STATUS_ROOM_TEMPERATURE), 18.5F, 0.1F);
+    EXPECT_EQ(test::wire_read(dev, DeviceReading::HEATING_LEVEL), -1) << "a plain temperature clears a stale alias";
+    EXPECT_TRUE(std::isnan(test::number_read(dev, DeviceReading::SETPOINT)))
+        << "the status setpoint is not the comfort-setpoint register";
+  }
+}
+
+TEST(HeaterStatusDecoding, ATemperatureHeaterTakesTheAliasFromTheTargetFieldOnly) {
+  for (const DeviceType type : TEMPERATURE_HEATERS) {
+    IoDevice dev;
+    test::set_kind(dev, type, 0);
+    test::store_reading(dev, DeviceReading::STATUS_SETPOINT, 19.0F);
+    const auto alias = test::main_parameter_bytes(0xD80E);
+
+    apply_heating_main_parameter("ABC123", dev, alias, temperature_bytes(dev, 18.0F));
+    EXPECT_EQ(test::wire_read(dev, DeviceReading::HEATING_LEVEL), 0x0E);
+    EXPECT_FLOAT_EQ(test::number_read(dev, DeviceReading::STATUS_SETPOINT), 19.0F) << "an alias says no temperature";
+    EXPECT_NEAR(test::number_read(dev, DeviceReading::STATUS_ROOM_TEMPERATURE), 18.0F, 0.1F);
+
+    // An alias in the current field is no preset and no room temperature.
+    clear_reading(dev, DeviceReading::HEATING_LEVEL);
+    apply_heating_main_parameter("ABC123", dev, temperature_bytes(dev, 20.0F), alias);
+    EXPECT_EQ(test::wire_read(dev, DeviceReading::HEATING_LEVEL), -1);
+    EXPECT_TRUE(std::isnan(test::number_read(dev, DeviceReading::STATUS_ROOM_TEMPERATURE)));
+    EXPECT_NEAR(test::number_read(dev, DeviceReading::STATUS_SETPOINT), 20.0F, 0.1F);
+  }
+}
+
+TEST(HeaterStatusDecoding, ASpecialValueInTheTargetFieldLeavesTheTargetAndTheCurrentFieldNeverStandsInForIt) {
+  for (const DeviceType type : TEMPERATURE_HEATERS) {
+    for (const uint16_t special : {0xD100, 0xD200, 0xD300, 0xD400, 0xD8FF}) {
+      IoDevice dev;
+      test::set_kind(dev, type, 0);
+      test::store_reading(dev, DeviceReading::STATUS_SETPOINT, 19.0F);
+
+      apply_heating_main_parameter("ABC123", dev, test::main_parameter_bytes(special), temperature_bytes(dev, 17.0F));
+
+      EXPECT_FLOAT_EQ(test::number_read(dev, DeviceReading::STATUS_SETPOINT), 19.0F)
+          << "the target stays as it was, the room temperature is not the target (0x" << std::hex << special << ")";
+      EXPECT_NEAR(test::number_read(dev, DeviceReading::STATUS_ROOM_TEMPERATURE), 17.0F, 0.1F);
+    }
+  }
+}
+
+TEST(HeaterStatusDecoding, ASpecialValueInTheCurrentFieldShowsNoRoomTemperatureAndTheTargetNeverStandsInForIt) {
+  for (const DeviceType type : TEMPERATURE_HEATERS) {
+    for (const uint16_t special : {0xD100, 0xD200, 0xD300, 0xD400, 0xD80E, 0xFFFF}) {
+      IoDevice dev;
+      test::set_kind(dev, type, 0);
+      test::store_reading(dev, DeviceReading::STATUS_ROOM_TEMPERATURE, 17.0F);
+
+      apply_heating_main_parameter("ABC123", dev, temperature_bytes(dev, 21.0F), test::main_parameter_bytes(special));
+
+      EXPECT_TRUE(std::isnan(test::number_read(dev, DeviceReading::STATUS_ROOM_TEMPERATURE)))
+          << "a lost room temperature is cleared, not kept (0x" << std::hex << special << ")";
+      EXPECT_NEAR(test::number_read(dev, DeviceReading::STATUS_SETPOINT), 21.0F, 0.1F);
+    }
+  }
+}
+
+TEST(HeaterStatusDecoding, TheRoomTemperatureUsesTheDevicesRangeAndIsNotLimitedByTheTargetsLimits) {
+  IoDevice dev;
+  test::set_kind(dev, DeviceType::HEATING_TEMPERATURE_INTERFACE, 0);
+  dev.temperature_range_min_c = 0.0F;
+  dev.temperature_range_max_c = 40.0F;
+
+  // 2 C is below the card's lowest target (5 C): still a room temperature.
+  apply_heating_main_parameter("ABC123", dev, temperature_bytes(dev, 25.0F), temperature_bytes(dev, 2.0F));
+  EXPECT_NEAR(test::number_read(dev, DeviceReading::STATUS_ROOM_TEMPERATURE), 2.0F, 0.1F);
+  EXPECT_NEAR(test::number_read(dev, DeviceReading::STATUS_SETPOINT), 25.0F, 0.1F);
+
+  // The scale is the YAML range: the same bytes mean another temperature over another range.
+  apply_heating_main_parameter("ABC123", dev, temperature_bytes(dev, 25.0F), temperature_bytes(dev, 38.0F));
+  EXPECT_NEAR(test::number_read(dev, DeviceReading::STATUS_ROOM_TEMPERATURE), 38.0F, 0.1F)
+      << "above the card's highest target (30 C)";
 }
 
 TEST(HeaterStatusDecoding, ARegisterHeaterAndADeviceWithoutAProfileAreLeftAlone) {
   const auto bytes = test::main_parameter_bytes(0x1234);
   IoDevice radiator;
   test::set_kind(radiator, DeviceType::ELECTRICAL_HEATER, 1);
-  apply_heating_main_parameter("ABC123", radiator, bytes);
+  apply_heating_main_parameter("ABC123", radiator, bytes, bytes);
   EXPECT_EQ(test::wire_read(radiator, DeviceReading::HEATING_LEVEL), -1);
   EXPECT_TRUE(std::isnan(test::number_read(radiator, DeviceReading::STATUS_SETPOINT)));
 
   IoDevice cover;
   test::set_kind(cover, DeviceType::ROLLER_SHUTTER, 0);
-  apply_heating_main_parameter("ABC123", cover, bytes);
+  apply_heating_main_parameter("ABC123", cover, bytes, bytes);
   EXPECT_EQ(test::wire_read(cover, DeviceReading::HEATING_LEVEL), -1);
   EXPECT_TRUE(std::isnan(test::number_read(cover, DeviceReading::STATUS_SETPOINT)));
 }

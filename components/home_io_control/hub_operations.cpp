@@ -2,7 +2,10 @@
 
 #include "decisions_exchange.h"
 #include "decisions_attempts.h"
+#include "decisions_identity.h"
 #include "decisions_status.h"
+#include "device_products.h"
+#include "identity_step.h"
 #include "proto_commands.h"
 #include "proto_device_kinds.h"
 #include "device_types.h"
@@ -308,6 +311,55 @@ bool IOHomeControlComponent::handle_error_response_(const std::string &device_id
 void IOHomeControlComponent::queue_automation_lock_read_(const std::string &device_id) {
   if (this->get_device(device_id) != nullptr)
     this->op_queue_.enqueue_request_priority_lock(device_id);
+}
+
+void IOHomeControlComponent::queue_product_check_(const std::string &device_id) {
+  const IoDevice *dev = this->registry_.get(device_id);
+  if (dev == nullptr || dev->product_checked || dev->product_check_runs >= decisions::IDENTITY_CHECK_MAX_RUNS ||
+      !has_product_number_row(dev->type, dev->subtype))
+    return;
+  this->op_queue_.enqueue_request_product_check(device_id);
+}
+
+void IOHomeControlComponent::run_product_check_(const std::string &device_id) {
+  IoDevice *dev = this->registry_.get(device_id);
+  if (dev == nullptr || !this->initialized_ || this->radio_ == nullptr || dev->product_checked ||
+      dev->product_check_runs >= decisions::IDENTITY_CHECK_MAX_RUNS || !has_product_number_row(dev->type, dev->subtype))
+    return;
+  dev->product_check_runs++;
+  const IdentityTarget target{dev->node_id, dev->type, dev->subtype, /*metadata_complete=*/true, dev->low_power};
+  IdentityStep step(this->exchange_engine_, this->node_id_);
+  const IdentityStep::ModelCheck check = this->with_busy_([&] { return step.check_model_by_number(target); });
+  dev = this->registry_.get(device_id);
+  if (dev == nullptr || !check.answered)
+    return;
+  dev->product_checked = true;
+  const auto name_of = [dev](DeviceModel model) {
+    const DeviceTypeInfo *info = find_device_model_info(dev->type, dev->subtype, model);
+    return info != nullptr ? info->name : "(none)";
+  };
+  const DeviceModel suggested = check.model.value_or(DeviceModel::NONE);
+  switch (decisions::classify_declared_model(dev->model, check.model)) {
+    case decisions::DeclaredModelHint::SUGGEST:
+      ESP_LOGI(detail::TAG, "Device %s answered the product number of the model %s: its YAML can say io_model: %s",
+               device_id.c_str(), name_of(suggested), name_of(suggested));
+      break;
+    case decisions::DeclaredModelHint::DIFFERS:
+      if (suggested == DeviceModel::NONE) {
+        ESP_LOGW(detail::TAG,
+                 "Device %s is declared with io_model: %s, but it answered the product number of the plain product: "
+                 "its entry should declare no io_model",
+                 device_id.c_str(), name_of(dev->model));
+        break;
+      }
+      ESP_LOGW(detail::TAG,
+               "Device %s is declared with io_model: %s, but it answered the product number of the model %s: "
+               "check io_model: in its entry",
+               device_id.c_str(), name_of(dev->model), name_of(suggested));
+      break;
+    case decisions::DeclaredModelHint::NONE:
+      break;
+  }
 }
 
 bool IOHomeControlComponent::request_device_status_(const std::string &device_id) {
@@ -673,6 +725,9 @@ void IOHomeControlComponent::process_pending_operation_() {
       break;
     case PendingOperationType::REQUEST_PRIORITY_LOCK:
       this->automation_lock_.read(operation.device_id);
+      break;
+    case PendingOperationType::REQUEST_PRODUCT_CHECK:
+      this->run_product_check_(operation.device_id);
       break;
     case PendingOperationType::DISCOVER_AND_PAIR:
       this->discover_and_pair_();

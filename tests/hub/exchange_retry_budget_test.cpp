@@ -446,7 +446,7 @@ TEST(Exchange, RetryCadenceMatchesTheRecordedWaitSliceForEachTryPlusTheFixedRetr
 }
 
 TEST(Exchange, ExecuteUsesUserDefaultAceiPriority) {
-  // A real 2W hub (Velux KIG300, 2026-08-14 capture) sends ACEI 0x63 -- level 3, user_default.
+  // A real 2W hub (VELUX KIG 300, 2026-08-14 capture) sends ACEI 0x63 -- level 3, user_default.
   // Claiming a higher priority than the reference controller is what this hub used to do.
   IoFrame f{};
   ASSERT_TRUE(create_execute_position(f, test::OWN_ID, test::DST_ID, true, 100));

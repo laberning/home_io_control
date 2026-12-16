@@ -15,6 +15,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace esphome {
 namespace home_io_control {
@@ -51,6 +52,10 @@ bool refuses_unwritable_mode(float value) {
 /// @details The register is read as any byte, so a code another controller left there is a value and the register
 ///          stays read; only the codes of the icon table are ever written.
 bool refuses_code_without_icon(float value) { return value > HEATING_WEATHER_CONDITION_MAX; }
+
+/// @brief The operating range register refuses a code that is no range (above DHW_OPERATING_RANGE_MAX).
+/// @details Read as any byte, so a code the hub does not know is a value that is logged, and the register stays read.
+bool refuses_unknown_operating_range(float value) { return value > DHW_OPERATING_RANGE_MAX; }
 
 /// @brief The answer of a towel dryer that has no room sensors (a Thermor Allure 3 G, issue #285): a light level of 0,
 ///        a humidity of 100.0 % and a temperature of 0, which no room gives together.
@@ -316,11 +321,14 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .access = HeatingAccess::READ_WRITE,
      .codec = ValueCodec::BINARY,
      .register_high = DHW_REGISTER_HIGH_BYTE},
+    // 0 and 1 as the boost flag; 2 programs an absence between two dates and reads back until it starts
+    // (DHW_AWAY_FLAG_DATED, ADR 0161).
     {.name = "dhw_away_flag",
      .fn = DeviceRegister::DHW_AWAY_FLAG,
      .register_low = 0x53,
      .access = HeatingAccess::READ_WRITE,
-     .codec = ValueCodec::BINARY,
+     .codec = ValueCodec::BOUNDED_BYTE,
+     .max_value = DHW_AWAY_FLAG_DATED,
      .register_high = DHW_REGISTER_HIGH_BYTE},
     // An Atlantic Calypso Split V2's three extra registers (issue #308, corpus
     // `atlantic_calypso_exchange_split_v2_register_read`): two temperatures that share the water temperature's
@@ -337,6 +345,12 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .access = HeatingAccess::READ_ONLY,
      .codec = ValueCodec::TENTHS_S16_BE,
      .register_high = DHW_REGISTER_HIGH_BYTE},
+    {.name = "dhw_evaporator_temperature",
+     .fn = DeviceRegister::DHW_EVAPORATOR_TEMPERATURE,
+     .register_low = 0x1B,
+     .access = HeatingAccess::READ_ONLY,
+     .codec = ValueCodec::TENTHS_S16_BE,
+     .register_high = DHW_REGISTER_HIGH_BYTE},
     // Typed by the readings that are slices of it (device_readings.h), not as one value.
     {.name = "dhw_operating_hours",
      .fn = DeviceRegister::DHW_OPERATING_HOURS,
@@ -344,6 +358,21 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .access = HeatingAccess::READ_ONLY,
      .codec = ValueCodec::NONE,
      .register_high = DHW_REGISTER_HIGH_BYTE},
+    {.name = "dhw_shower_range",
+     .fn = DeviceRegister::DHW_SHOWER_RANGE,
+     .register_low = 0x42,
+     .access = HeatingAccess::READ_ONLY,
+     .codec = ValueCodec::NONE,
+     .register_high = DHW_REGISTER_HIGH_BYTE},
+    // The operating range of a heat-pump water heater, read in three of its five codes (issue #198; ADR 0168).
+    {.name = "dhw_operating_range",
+     .fn = DeviceRegister::DHW_OPERATING_RANGE,
+     .register_low = 0x0A,
+     .access = HeatingAccess::READ_WRITE,
+     .codec = ValueCodec::BOUNDED_BYTE,
+     .max_value = VALUE_BYTE_MAX,
+     .register_high = DHW_REGISTER_HIGH_BYTE,
+     .refuses = refuses_unknown_operating_range},
 };
 
 /// The icons of a towel dryer's weather display (issue #285), in the order of their codes: a pair of codes shows one
@@ -586,11 +615,21 @@ std::optional<ValueRange> heating_write_range(DeviceRegister fn) {
   return d != nullptr && d->access != HeatingAccess::READ_ONLY ? d->write_range : std::nullopt;
 }
 
-size_t encode_heating_payload(DeviceRegister fn, float value, uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE]) {
+size_t encode_heating_payload(DeviceRegister fn, float value, uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE],
+                              int scale_shift) {
   const DeviceRegisterRow *d = descriptor_for(fn);
   if (d == nullptr)
     return 0;
-  return d->access == HeatingAccess::READ_ONLY ? encode_heating_read(fn, out) : encode_heating_write(fn, value, out);
+  if (d->access == HeatingAccess::READ_ONLY)
+    return encode_heating_read(fn, out);
+  const size_t length = encode_heating_write(fn, value, out);
+  if (length == 0 || d->codec != ValueCodec::SCALED_BYTE)
+    return length;
+  const int shifted = static_cast<int>(out[PRIVATE_REGISTER_VALUE_OFFSET]) + scale_shift;
+  if (!std::in_range<uint8_t>(shifted))
+    return 0;
+  out[PRIVATE_REGISTER_VALUE_OFFSET] = static_cast<uint8_t>(shifted);
+  return length;
 }
 
 std::optional<std::span<const uint8_t>> register_reply_value(const IoFrame &reply, DeviceRegister fn) {

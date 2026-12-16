@@ -92,6 +92,13 @@ class RainPollHub : public ::testing::Test {
     ASSERT_TRUE(comp.readings_.read(DEVICE_ID, DeviceReading::RAIN));
   }
 
+  /// Leave the record as the hub's own rain override in rain does (ActuatorController::open_with_rain_override_()).
+  void start_own_rain_override() {
+    device().own_rain_override_started_ms = esphome::millis();
+    device().own_rain_override_in_rain = true;
+    device().minimum_limit_raw = decisions::OWN_RAIN_OVERRIDE_MINIMUM_LIMIT_RAW;
+  }
+
   /// One scheduled poll the device leaves unanswered, then its retry, unanswered too: one counted
   /// miss. Both are popped from the schedule the way loop() would.
   void miss_poll_and_retry() {
@@ -249,6 +256,7 @@ TEST_F(RainPollHub, TheHubsOwnRainOverrideKeepsRainShownInOneRequestWhileItRuns)
   poll_with_reply(0xBA00);
   const size_t before = radio.get_sent_data().size();
   device().own_rain_override_started_ms = esphome::millis();
+  device().own_rain_override_in_rain = true;
 
   poll_with_reply(0x0000);  // the window reads like dry weather after the hub's override
 
@@ -256,9 +264,20 @@ TEST_F(RainPollHub, TheHubsOwnRainOverrideKeepsRainShownInOneRequestWhileItRuns)
   EXPECT_EQ(radio.get_sent_data().size(), before + 1);
 }
 
+TEST_F(RainPollHub, AnOwnRainOverrideStartedInDryWeatherLeavesTheSensorDryAndIsStillRemembered) {
+  poll_with_reply(0x0000);
+  device().own_rain_override_started_ms = esphome::millis();
+
+  poll_with_reply(0x0000);
+
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), DRY);
+  EXPECT_TRUE(device().own_rain_override_started_ms.has_value()) << "the next open in rain still needs it";
+}
+
 TEST_F(RainPollHub, TheHubsOwnRainOverrideIsOverAfterItsTime) {
   poll_with_reply(0xBA00);
   device().own_rain_override_started_ms = esphome::millis() - decisions::OWN_RAIN_OVERRIDE_HOLD_MS;
+  device().own_rain_override_in_rain = true;
 
   poll_with_reply(0x0000);
 
@@ -271,6 +290,7 @@ TEST_F(RainPollHub, APartialLimitDuringTheHubsOwnRainOverrideAsksNothingMore) {
   poll_with_reply(0xBA00);
   const size_t before = radio.get_sent_data().size();
   device().own_rain_override_started_ms = esphome::millis();
+  device().own_rain_override_in_rain = true;
 
   poll_with_reply(PARTIAL_LIMIT_RAW);
 
@@ -647,7 +667,8 @@ TEST_F(RainPollHub, RainTurningOnQueuesOneStatusRead) {
   EXPECT_EQ(comp.op_queue_.front().device_id, DEVICE_ID);
   size_t reasons = 0;
   for (const auto &line : log.lines())
-    if (line.level == 'D' && line.text.find("rain 0 -> 1 changed the limit: reading its status") != std::string::npos)
+    if (line.level == 'D' &&
+        line.text.find("rain 0 -> 1 (minimum limit 100% (C8 00)): reading its status") != std::string::npos)
       reasons++;
   EXPECT_EQ(reasons, 1u);
 }
@@ -657,6 +678,62 @@ TEST_F(RainPollHub, RainTurningOffQueuesOneStatusRead) {
   poll_with_reply(DRY_LIMIT_RAW);
 
   ASSERT_EQ(comp.op_queue_.size(), 1u);
+  EXPECT_EQ(comp.op_queue_.front().type, PendingOperationType::REQUEST_STATUS);
+}
+
+TEST_F(RainPollHub, TheEndOfTheHubsOwnOverrideInRainReadsTheStatusWhileTheSensorStaysOn) {
+  // Issue #272: the window closes by itself when the override ends, and only its limit tells.
+  poll_with_reply(WET_LIMIT_RAW);
+  start_own_rain_override();
+
+  poll_with_reply(DRY_LIMIT_RAW);  // the window reads like dry weather during the hub's override
+  EXPECT_TRUE(comp.op_queue_.empty()) << "the hub follows its own move; the poll learns nothing new";
+
+  poll_with_reply(WET_LIMIT_RAW);
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), RAIN);
+  ASSERT_EQ(comp.op_queue_.size(), 1u);
+  EXPECT_EQ(comp.op_queue_.front().type, PendingOperationType::REQUEST_STATUS);
+}
+
+TEST_F(RainPollHub, AnOwnOverrideThatStartsAndEndsBetweenTwoPollsReadsTheStatus) {
+  // At the recommended interval of 15 minutes no poll may fall into the override: both read the rain limit.
+  poll_with_reply(WET_LIMIT_RAW);
+  start_own_rain_override();
+
+  poll_with_reply(WET_LIMIT_RAW);
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), RAIN);
+  ASSERT_EQ(comp.op_queue_.size(), 1u);
+  EXPECT_EQ(comp.op_queue_.front().type, PendingOperationType::REQUEST_STATUS);
+  ASSERT_TRUE(comp.op_queue_.pop().has_value());
+
+  poll_with_reply(WET_LIMIT_RAW);
+  EXPECT_TRUE(comp.op_queue_.empty()) << "one read for one end";
+}
+
+TEST_F(RainPollHub, AnAnswerWithoutAValueLeavesTheLastLimitToCompareWith) {
+  poll_with_reply(DRY_LIMIT_RAW);
+  radio.queue_rx(  // result code 13: the device gave no value
+      test::make_rx_packet(
+          test::make_limitation_reply(comp.node_id_, DEVICE_NODE_ID, WET_LIMIT_RAW, 0x00, 0x00, 0x2D)));
+  EXPECT_FALSE(comp.readings_.read(DEVICE_ID, DeviceReading::RAIN));
+  queue_limitation_reply(0xD200);  // not a percentage
+  EXPECT_FALSE(comp.readings_.read(DEVICE_ID, DeviceReading::RAIN));
+  EXPECT_TRUE(comp.op_queue_.empty());
+
+  poll_with_reply(DRY_LIMIT_RAW);
+  EXPECT_TRUE(comp.op_queue_.empty()) << "the limit never changed";
+}
+
+TEST_F(RainPollHub, TheStartAndTheEndOfARemotesOverrideReadTheStatusWhileTheSensorStaysOn) {
+  poll_with_reply(WET_LIMIT_RAW);
+  poll_partial_limit_with_entry(ORIGINATOR_USER_REMOTE);
+  ASSERT_EQ(reading_value(device(), DeviceReading::RAIN), RAIN);
+  ASSERT_EQ(comp.op_queue_.size(), 1u) << "the remote opened the window";
+  ASSERT_TRUE(comp.op_queue_.pop().has_value());
+
+  poll_with_reply(WET_LIMIT_RAW);
+  EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), RAIN);
+  ASSERT_EQ(comp.op_queue_.size(), 1u) << "the window closed by itself";
   EXPECT_EQ(comp.op_queue_.front().type, PendingOperationType::REQUEST_STATUS);
 }
 
@@ -672,6 +749,18 @@ TEST_F(RainPollHub, ADropToUnknownQueuesNoStatusRead) {
     miss_poll_and_retry();
   EXPECT_EQ(reading_value(device(), DeviceReading::RAIN), NO_VALUE);
   EXPECT_TRUE(comp.op_queue_.empty());
+}
+
+TEST_F(RainPollHub, TheFirstAnswerAfterAGapReadsTheStatusWhenTheLimitChanged) {
+  poll_with_reply(DRY_LIMIT_RAW);
+  for (int miss = 0; miss < 3; miss++)
+    miss_poll_and_retry();
+  ASSERT_EQ(reading_value(device(), DeviceReading::RAIN), NO_VALUE);
+  ASSERT_TRUE(comp.op_queue_.empty());
+
+  poll_with_reply(WET_LIMIT_RAW);
+
+  ASSERT_EQ(comp.op_queue_.size(), 1u) << "rain closed the window while the hub heard nothing";
 }
 
 TEST_F(RainPollHub, AWindowThatRainClosesIsFollowedToItsStopAndShowsClosed) {

@@ -41,7 +41,7 @@ a second value-codec enum beside the heater's.
    source keeps it. One numeric, one binary and (since [ADR 0104](0104-a-heaters-poll-reads-what-its-reading-rows-select.md))
    one text entity show any reading and publish only on change; the heater setting
    switch writes the register of its reading and shows it through the same lookup.
-6. **The codegen mirror carries what C++ never needs.** `DEVICE_READINGS` in `hub_validators.py` lists
+6. **The codegen mirror carries what C++ never needs.** `DEVICE_READINGS` in `device_tables.py` lists
    each reading by name with its capability, source kind, polled registers, YAML key, entity kind and
    Home Assistant metadata. One helper in `platform_common.py` builds a main entity's reading keys,
    checks the capability and emits the code. A sync test compares names, capabilities, source kinds and

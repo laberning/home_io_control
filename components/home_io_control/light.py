@@ -6,6 +6,8 @@
 ## Shared device-binding logic lives in platform_common.py; only light-specific entity
 ## construction/registration stays here.
 
+import functools
+
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import light
@@ -15,10 +17,11 @@ from . import home_io_control_ns
 from .hub_names import CONF_DIMMABLE
 from .hub_validators import INSTANT_LIGHT_TRANSITION
 from .platform_common import (
+    LIGHT_PLATFORM,
     create_companion_sensors,
     inject_companion_sensor_ids,
     platform_schema_extension,
-    require_feature,
+    validate_optional_keys,
     validate_device_model,
     warn_if_experimental_kind,
     wire_device_binding,
@@ -38,16 +41,18 @@ def _inject_companion_ids(config):
     return inject_companion_sensor_ids(config, CONF_OUTPUT_ID)
 
 
-def _require_dimmable_kind(config):
-    """Reject `dimmable: true` on a declared light kind that is on/off only (subtype 58)."""
-    require_feature(
-        config,
-        CONF_DIMMABLE,
-        config[CONF_DIMMABLE],
-        forbidden="MAIN_PARAMETER_ONLY",
-        reason="this light is on/off only (KLF 200 Appendix 2); remove dimmable:",
+def light_schema(light_type):
+    """The platform schema of a light of ``light_type``: ESPHome's light schema for the type, the shared device keys and
+    the `dimmable:` opt-in."""
+    schema = (
+        light.light_schema(IOHomeLight, light_type)
+        .extend(platform_schema_extension())
+        .extend({cv.Optional(CONF_DIMMABLE, default=False): cv.boolean})
+        .extend(cv.COMPONENT_SCHEMA)
     )
-    return config
+    if light_type == light.LightType.BRIGHTNESS_ONLY:
+        schema = schema.extend(INSTANT_LIGHT_TRANSITION)
+    return schema
 
 
 def _validate(config):
@@ -59,21 +64,13 @@ def _validate(config):
         if cv.boolean(config.get(CONF_DIMMABLE, False))
         else light.LightType.BINARY
     )
-    schema = (
-        light.light_schema(IOHomeLight, light_type)
-        .extend(platform_schema_extension())
-        .extend({cv.Optional(CONF_DIMMABLE, default=False): cv.boolean})
-        .extend(cv.COMPONENT_SCHEMA)
-    )
-    if light_type == light.LightType.BRIGHTNESS_ONLY:
-        schema = schema.extend(INSTANT_LIGHT_TRANSITION)
-    return schema(config)
+    return light_schema(light_type)(config)
 
 
 CONFIG_SCHEMA = cv.All(
     _validate,
     validate_device_model,
-    _require_dimmable_kind,
+    functools.partial(validate_optional_keys, platform=LIGHT_PLATFORM),
     warn_if_experimental_kind,
     _inject_companion_ids,
 )

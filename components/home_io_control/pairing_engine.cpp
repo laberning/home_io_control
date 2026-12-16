@@ -15,6 +15,7 @@
 #include "decisions_pairing.h"
 #include "decisions_attempts.h"
 #include "device_yaml_snippet.h"
+#include "identity_step.h"
 #include "log_frame.h"
 #include "log_helpers.h"
 #include "proto_commands.h"
@@ -96,7 +97,7 @@ PairingEngine::PairingEngine(RadioDriver **radio_ptr, const uint8_t *node_id, co
 /// Listens with per-chip frequency hopping between slices. Distinguishes between
 /// NO_RESPONSE (no packets at all) and INVALID (packets seen but none valid).
 ///
-/// Frequency hopping: hops between the 2 non-request IO-homecontrol channels after each slice —
+/// Frequency hopping: hops between the 2 non-request IO-Homecontrol channels after each slice —
 /// the request channel (CH2 unless pairing_discovery_send_channels rotates it, see
 /// run_discovery_phase_()), and a discovery reply essentially never lands back on that channel
 /// (see ListenPolicy's own doc comment for why), so dwelling there is wasted listening time. Same policy as
@@ -913,14 +914,35 @@ void PairingEngine::register_paired_device_(pairing::PairingContext &context) {
 void PairingEngine::report_paired_(pairing::PairingContext &context) {
   const std::string type_diag = format_device_type_diagnostic(context.device.type);
   const std::string type_yaml = format_device_type_for_yaml(context.device.type);
-  const std::string snippet =
-      build_device_yaml_snippet(context.device.type, context.device.subtype, context.device_id,
-                                context.discovery_metadata_complete, context.discovery_low_power);
+  const bool has_block = !context.discovery_metadata_complete ||
+                         device_platform_name(context.device.type, context.device.subtype) != nullptr;
+  // The device was just paired and is awake: it is asked for its product number and its name, so the block names its
+  // model and its device (ADR 0167). It never fails the pairing.
+  DeviceIdentity identity;
+  if (has_block) {
+    end_attempt_measurement(engine_, telemetry_);
+    IdentityStep identity_step(engine_, node_id_);
+    identity = identity_step.identify({.node_id = context.device.node_id,
+                                       .type = context.device.type,
+                                       .subtype = context.device.subtype,
+                                       .metadata_complete = context.discovery_metadata_complete,
+                                       .low_power = context.discovery_low_power});
+  }
+  const DeviceYamlSource source{context.device.type,
+                                context.device.subtype,
+                                context.device_id,
+                                context.discovery_metadata_complete,
+                                context.discovery_low_power,
+                                {},
+                                identity.model,
+                                identity.name};
+  // The block is written line by line into the log (YamlDetail::FULL: every option the kind offers), so it is never
+  // held as one string and no log call comes near the 512 bytes ESPHome cuts at.
+  const LineSink log_sink = detail::make_log_line_sink(TAG, /*is_warning=*/false);
 
-  if (snippet.empty()) {
-    // metadata_complete is true here (build_device_yaml_snippet() never returns empty for
-    // metadata_complete == false), so this is specifically "we know the type, but there's no
-    // ESPHome platform for it yet" (device_has_platform()).
+  if (!has_block) {
+    // This is specifically "we know the type, but there's no ESPHome platform for it yet": a device whose type was
+    // withheld always gets a block.
     ESP_LOGW(TAG,
              "Device %s paired successfully (%s), but no ESPHome platform drives it yet: type=%s "
              "class=%s subtype=%u.",
@@ -938,13 +960,15 @@ void PairingEngine::report_paired_(pairing::PairingContext &context) {
              "Device %s paired successfully, but the discovery response did not include type/subtype "
              "metadata, so the platform (cover/light/switch/lock) can't be determined automatically.",
              context.device_id.c_str());
-    ESP_LOGI(TAG, "Add this to your YAML once you know what kind of device it is:\n%s", snippet.c_str());
+    ESP_LOGI(TAG, "Add this to your YAML once you know what kind of device it is:");
+    emit_device_yaml(source, YamlDetail::FULL, log_sink);
     ESP_LOGW(TAG, "Please file a GitHub issue with the pairing log and device model so this discovery edge case can "
                   "be investigated.");
   } else {
-    ESP_LOGI(TAG, "Device %s (%s%s) paired successfully! Add this to your YAML:\n%s", context.device_id.c_str(),
+    ESP_LOGI(TAG, "Device %s (%s%s) paired successfully! Add this to your YAML:", context.device_id.c_str(),
              format_device_kind(context.device.type, context.device.subtype).c_str(),
-             experimental_note(context.device.type, context.device.subtype), snippet.c_str());
+             experimental_note(context.device.type, context.device.subtype));
+    emit_device_yaml(source, YamlDetail::FULL, log_sink);
 
     if (yaml_device_type_name(context.device.type) == nullptr) {
       ESP_LOGW(TAG,

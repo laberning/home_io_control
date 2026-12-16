@@ -72,7 +72,8 @@ struct FrameReadingKind {
   const char *follow_up_capture_tag;
   /// Decode an answered poll; @p detail_text receives text for the state-change log line. @p follow_up is the answer to
   /// the follow-up request, null when none was sent or none came; @p dev is the record the reading belongs to, which a
-  /// decoder may update with what the answer ends (the rain reading forgets the hub's rain override once it is over).
+  /// decoder may update with what the answer says besides the value (the rain reading keeps the limit, and forgets the
+  /// hub's rain override once it is over).
   std::optional<float> (*decode)(const std::string &device_id, IoDevice &dev, const IoFrame &response,
                                  const IoFrame *follow_up, const DeviceReadingRow &row, std::string &detail_text);
   /// Whether an answer of another shape than the decoder reads is warned about once (else it is a quiet miss; the
@@ -118,7 +119,7 @@ const FrameReadingKind LIMITATION_READING_KIND = {
         [](IoFrame &request, const uint8_t *own, const IoDevice &dev, const IoFrame &response) {
           LimitationStatus status;
           if (response.cmd != CMD_LIMITATION_STATUS_RESP || !decode_limitation_status(response, status) ||
-              !decisions::rain_poll_needs_entry_read(status, decisions::own_rain_override_running(dev, millis())))
+              !decisions::rain_poll_needs_entry_read(status, decisions::own_rain_override_shows_rain(dev, millis())))
             return false;
           return create_limitation_entry_read(request, own, dev.node_id, LIMITATION_ENTRY_SELECTOR_HEARD_00,
                                               dev.low_power);
@@ -154,12 +155,16 @@ const FrameReadingKind LIMITATION_READING_KIND = {
       const std::optional<float> previous_value = reading_value(dev, DeviceReading::RAIN);
       const std::optional<bool> previous =
           previous_value.has_value() ? std::optional<bool>(*previous_value != 0.0F) : std::nullopt;
-      const bool own_override = decisions::own_rain_override_running(dev, millis());
+      const uint32_t now = millis();
+      const bool own_override = decisions::own_rain_override_shows_rain(dev, now);
       // An override that is over is forgotten, so the millis() counter wrapping can never bring it back.
-      if (!own_override)
+      if (!decisions::own_rain_override_running(dev, now))
         dev.own_rain_override_started_ms.reset();
       const std::optional<bool> rain = decisions::rain_from_limitation_answers(status, entry, previous, own_override);
-      return rain.has_value() ? std::optional<float>(*rain ? 1.0F : 0.0F) : std::nullopt;
+      if (!rain.has_value())
+        return std::nullopt;
+      dev.minimum_limit_raw = status.value_raw;
+      return *rain ? 1.0F : 0.0F;
     },
     .warn_undecoded = false,
     .warn_refused =
@@ -214,6 +219,7 @@ bool DeviceReadingPoller::read_frame_(const std::string &device_id, const Device
     return false;
   std::optional<float> value;
   std::string detail_text;
+  bool limit_changed = false;
   if (result == RequestResult::REPLY) {
     // The device transmitted, whatever it said: stamp link health the way the status path does.
     detail::update_link_health(*dev, *this->radio_);
@@ -239,8 +245,10 @@ bool DeviceReadingPoller::read_frame_(const std::string &device_id, const Device
                                       &follow_up_response);
       }
     }
+    const std::optional<uint16_t> limit_before = dev->minimum_limit_raw;
     value =
         kind->decode(device_id, *dev, response, follow_up_answered ? &follow_up_response : nullptr, row, detail_text);
+    limit_changed = decisions::limit_change_reads_status(limit_before, dev->minimum_limit_raw);
     if (!value.has_value() && kind->warn_undecoded && policy.first_error_reply(key)) {
       char hex[FRAME_LOG_HEX_BUFFER_SIZE];
       bytes_to_hex(response.data, response.data_len, hex, sizeof(hex));
@@ -259,7 +267,7 @@ bool DeviceReadingPoller::read_frame_(const std::string &device_id, const Device
   }
 
   this->apply_periodic_(device_id, row.reading, value, detail_text,
-                        result == RequestResult::FAILED || result == RequestResult::ACCEPTED_NO_PAYLOAD);
+                        result == RequestResult::FAILED || result == RequestResult::ACCEPTED_NO_PAYLOAD, limit_changed);
   return value.has_value();
 }
 
@@ -279,7 +287,7 @@ void DeviceReadingPoller::stop_refused_(const std::string &device_id, const Devi
 
 void DeviceReadingPoller::apply_periodic_(const std::string &device_id, DeviceReading reading,
                                           const std::optional<float> &value, const std::string &detail_text,
-                                          bool unanswered) {
+                                          bool unanswered, bool limit_changed) {
   IoDevice *dev = this->registry_.get(device_id);
   const DeviceReadingRow *row = find_device_reading(reading);
   if (dev == nullptr || row == nullptr)
@@ -309,15 +317,16 @@ void DeviceReadingPoller::apply_periodic_(const std::string &device_id, DeviceRe
     } else {
       clear_reading(*dev, reading);
     }
-    // A limitation that changed may have moved the device without a word to the hub (a window that rain closes).
-    if (decisions::reading_change_reads_status(reading_change_may_move_device(*row), before, now)) {
-      ESP_LOGD(detail::TAG, "Device %s: %s %s -> %s changed the limit: reading its status", device_id.c_str(),
-               row->name, format_reading_value(before).c_str(), format_reading_value(now).c_str());
-      this->hub_.queue_status_request(device_id);
-    }
   } else if (value.has_value() && reading_logs_unchanged(*row)) {
     ESP_LOGD(detail::TAG, "Device %s: %s %s (unchanged)", device_id.c_str(), row->name,
              format_reading_value(value).c_str());
+  }
+  // A limitation that changed may have moved the device without a word to the hub: a window that rain closes, or one
+  // that closes when a rain override ends, through which the rain reading itself stays on.
+  if (limit_changed || decisions::reading_change_reads_status(reading_change_may_move_device(*row), before, now)) {
+    ESP_LOGD(detail::TAG, "Device %s: %s %s -> %s%s: reading its status", device_id.c_str(), row->name,
+             format_reading_value(before).c_str(), format_reading_value(now).c_str(), detail_text.c_str());
+    this->hub_.queue_status_request(device_id);
   }
   // Notify on every outcome: link health moved too, so the link sensors need the update.
   this->registry_.notify(device_id);

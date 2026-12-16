@@ -39,6 +39,7 @@ struct CommandAnswer {
   uint8_t result_code{0};  ///< REFUSED: the refusal's result byte (0 for a refusal without one). LIMITED: the
                            ///< reply's result code in the form a refusal carries it
                            ///< (RESULT_PARAMETER_LIMITATION_ADJUSTMENT), so both name one table. 0 otherwise.
+  RainOpeningWay way{RainOpeningWay::NONE};  ///< An open in rain: which way it went. NONE for every other command.
 
   /// @return True when the device closed the exchange with a reply: taken, or kept to its limit.
   [[nodiscard]] bool replied() const { return this->kind == Kind::TAKEN || this->kind == Kind::LIMITED; }
@@ -153,9 +154,9 @@ enum class PriorityLockAnswer : uint8_t {
 /// @param answer How the command ended.
 /// @return The report: NO_ANSWER for a command that was sent and not answered (CommandAnswer::Kind::NONE), NOT_SENT
 ///         when the hub sent nothing (CommandAnswer::Kind::NOT_STARTED), the other kinds under their own name; the
-///         result code for a refusal and for a reply that kept to a limit.
+///         result code for a refusal and for a reply that kept to a limit; the way of an open in rain as it is.
 [[nodiscard]] inline CoverOperationReport cover_operation_report_of(uint32_t ticket, const CommandAnswer &answer) {
-  CoverOperationReport report{.ticket = ticket};
+  CoverOperationReport report{.ticket = ticket, .way = answer.way};
   switch (answer.kind) {
     case CommandAnswer::Kind::TAKEN:
       report.outcome = CoverOperationOutcome::TAKEN;

@@ -143,7 +143,9 @@ class PairingTelemetry : public TransmitObserver {
   /// Record a pairing state-machine phase transition.
   /// @param phase New phase.
   void set_phase(pairing::PairingState phase);
-  /// Record the final outcome of the attempt.
+  /// Stop the attempt's clock: duration_ms() keeps the time up to now, also when set_outcome() follows later.
+  void stop_clock();
+  /// Record the final outcome of the attempt and stop its clock, unless stop_clock() already did.
   /// @param outcome Final disposition.
   void set_outcome(PairingOutcome outcome);
   /// Record the successfully paired device, if any.

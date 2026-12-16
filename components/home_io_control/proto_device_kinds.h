@@ -67,11 +67,11 @@ enum class DeviceType : uint16_t {
 
 /// @brief A product model below a (node type, subtype): for products that report the same wire type
 /// but need different handling.
-/// @details The wire carries no model, so it comes from the YAML (`io_model:`) and is never learned.
+/// @details The YAML declares the model (`io_model:`) and it is never learned: the hub only suggests one (ADR 0167).
 ///          NONE is the (type, subtype) row itself, so every device declared without a model behaves as
 ///          before. Each other value has a model row in the node-type table (device_types.h) under
 ///          the one (type, subtype) that offers it; the row's name is the YAML spelling. Values are
-///          stable: hub_validators.py `DEVICE_MODEL_OPTIONS` mirrors them (device_features_sync_test.cpp).
+///          stable: device_tables.py `DEVICE_MODEL_OPTIONS` mirrors them (device_features_sync_test.cpp).
 enum class DeviceModel : uint8_t {
   NONE = 0,               ///< No model: the (type, subtype) row.
   TOWEL_DRYER = 1,        ///< Towel dryer under the electrical heater with an adjustable setpoint (52/1).
@@ -80,6 +80,7 @@ enum class DeviceModel : uint8_t {
   EXPLORER_V4 = 4,            ///< Atlantic Explorer V4 under the domestic hot water heater (51/0).
   ELECTRIC_WATER_HEATER = 5,  ///< Electric storage water heater (Sauter Guelma connecte) under 51/0.
   CALYPSO_SPLIT = 6,          ///< Atlantic Calypso Split V2, a heat-pump water heater with an outdoor unit, under 51/0.
+  RS100_SOLAR = 7,            ///< Somfy RS100 Solar io, a solar awning motor, under the vertical exterior awning (3/0).
 };
 
 /// @brief High‑level capability class derived from DeviceType.
@@ -166,10 +167,10 @@ enum class CoverCommand : uint8_t {
   PARTIAL = 4,             ///< Move to the stored partial position (garage openers; issue #163).
   PEDESTRIAN = 5,          ///< Move to the pedestrian position (gate openers); experimental.
                            ///< \todo Confirm on a real gate opener that 0xD807 opens it to a pedestrian position.
-  RAIN_OVERRIDE_OPEN = 6,  ///< Open a window with a rain sensor in rain the way its remote does: two EXECUTEs, the
-                           ///< second only after the first was acknowledged (device_feature::RAIN_OVERRIDE, ADR 0154).
+  RAIN_OVERRIDE_OPEN = 6,  ///< Open a window with a rain sensor in any weather: a normal open, then, when the window
+                           ///< kept to its limit, the two EXECUTEs of its remote's rain override
+                           ///< (device_feature::RAIN_OVERRIDE, ADR 0154, ADR 0165).
                            ///< Not a named position, and no 1W encoding.
-                           ///< \todo Experimental: confirm with a capture that a window takes it from the hub.
 };
 
 }  // namespace home_io_control

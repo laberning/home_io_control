@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0144 -->
 
-**Status:** Accepted, amends [ADR 0054](0054-heaters-are-read-back-over-the-private-register-protocol.md) and [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md); amended by [ADR 0147](0147-the-hubs-clock-write-is-confirmed-on-a-thermor-allure-3-g.md) (the clock write is confirmed on one heater model) · **Recorded:** 2026-12
+**Status:** Accepted, amends [ADR 0054](0054-heaters-are-read-back-over-the-private-register-protocol.md) and [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md); amended by [ADR 0147](0147-the-hubs-clock-write-is-confirmed-on-a-thermor-allure-3-g.md) (the clock write is confirmed on one heater model) and [ADR 0161](0161-an-electric-water-heaters-absence-can-end-by-itself-at-a-date.md) (the time source gives the start of a dated absence) and [ADR 0162](0162-an-electric-water-heaters-clock-is-written-each-hour-and-never-read.md) (a water heater's clock is written without a read) and [ADR 0164](0164-a-heat-pump-water-heaters-clock-is-read-before-it-is-set.md) (a second clock register, set to the nearest whole minute, and the difference as a sensor) · **Recorded:** 2026-12
 
 ## Context
 

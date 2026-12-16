@@ -10,7 +10,9 @@
 /// the sweep once per distinct key and builds its scan and key-pull reports from what it found.
 
 #include "device_registry.h"
+#include "device_yaml_snippet.h"
 #include "exchange_engine.h"
+#include "identity_step.h"
 #include "proto_commands.h"
 #include "proto_device_kinds.h"
 #include "device_types.h"
@@ -19,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace esphome {
@@ -90,7 +93,7 @@ struct RollCallPass {
 /// regardless of which pass is currently running); in the opposite order a late low-power reply
 /// would fall off the end of the scan with nothing left to catch it.
 ///
-/// Low-power pass, `CTRL1 = 0x30` (LOW_POWER | ACK): the exact header a real VELUX KLR300 uses
+/// Low-power pass, `CTRL1 = 0x30` (LOW_POWER | ACK): the exact header a real VELUX KLR 300 uses
 /// for its own roll-call, whose low-power shutters answered it. Setting CTRL1_LOW_POWER selects
 /// the wake-up preamble (`low_power_wake_ms`) through the shared start-preamble rule (request_preamble_for()) —
 /// no preamble is picked here. `ROTATE_ALL_CHANNELS`: those VELUX low-power replies were observed landing on the
@@ -130,7 +133,35 @@ struct ScanState {
   ScanResponder responders[SCAN_MAX_REPLIES];  ///< Distinct responders, in arrival order.
   uint8_t count{0};                            ///< Entries in use.
   bool truncated{false};                       ///< A responder was dropped because the array was full.
+  /// What identify_unknown_responders() learned, one entry for each responder in `responders` once it has run; empty
+  /// before. Kept apart from ScanResponder, whose array stays small (a name is far larger than the rest of an entry).
+  std::vector<DeviceIdentity> identities;
+
+  /// @brief What the identity step learned about responder `index`.
+  /// @return The identity, or nullptr when the step did not run for it.
+  [[nodiscard]] const DeviceIdentity *identity(uint8_t index) const {
+    return index < identities.size() ? &identities[index] : nullptr;
+  }
 };
+
+/// @brief Does the report give `responder` a YAML block when the YAML does not declare it?
+/// @details Every responder does but one whose type is known and no platform drives (the report says "not supported
+///          yet" for it).
+bool scan_responder_gets_block(const ScanResponder &responder);
+
+/// @brief Does `responder` report low power (a battery or solar device)?
+bool scan_responder_low_power(const ScanResponder &responder);
+
+/// @brief Run the identity step for each responder that gets a block and that the YAML does not declare.
+/// @details The step asks one device after another, inside the scan's own busy state, and stops starting on a device
+///          once the step's budget is used up. Fills `state.identities`; a responder it did not ask has an empty
+///          identity.
+/// @param state The responders found; `identities` is filled.
+/// @param registry Device registry; a declared responder is left alone (DeviceRegistry::get_declared()).
+/// @param step The identity step, with the budget of this scan.
+/// @param key_of_slot The key a responder of a key slot answered under (ScanResponder::key_slot).
+void identify_unknown_responders(ScanState &state, DeviceRegistry &registry, IdentityStep &step,
+                                 const std::function<const uint8_t *(uint8_t slot)> &key_of_slot);
 
 /// @brief How many of ROLL_CALL_PASSES `selection` actually calls.
 /// @param selection The scan_power_classes tunable.
@@ -195,7 +226,7 @@ enum class RollCallKeyDisplay : uint8_t {
   PLAIN,     ///< Print the key in a snippet with no framing: the caller's report supplies one banner.
 };
 
-/// @brief Format one roll-call responder's report line(s).
+/// @brief Write one roll-call responder's report line(s), one at a time.
 ///
 /// Known responders get a single summary line, plus an indented `hint:` line when their
 /// self-reported power-save class disagrees with the registered device's YAML `low_power`
@@ -206,6 +237,20 @@ enum class RollCallKeyDisplay : uint8_t {
 /// same "paste this in" framing a successful pairing prints. A responder found under a per-device
 /// key gets that key's check value on its summary line; `display` decides whether its snippet
 /// carries the key itself.
+/// @param responder Decoded responder record.
+/// @param device_id Hex device ID string for this responder, rebuilt from `responder.src`.
+/// @param registered The matching registry entry, or nullptr if this responder is not known.
+/// @param keys Which key the responder answered under and what the hub key is.
+/// @param display Whether and how the key is printed.
+/// @param detail How much of an unknown responder's YAML block is written (device_yaml_snippet.h).
+/// @param sink Receives the lines, none ended by a line break.
+/// @param identity What the identity step learned about the responder (the model its block names, the name it writes),
+///        or nullptr when the step did not run.
+void emit_roll_call_responder(const ScanResponder &responder, const std::string &device_id, const IoDevice *registered,
+                              const RollCallReplyKeys &keys, RollCallKeyDisplay display, YamlDetail detail,
+                              const LineSink &sink, const DeviceIdentity *identity = nullptr);
+
+/// @brief The short form of emit_roll_call_responder() as one string, ending in a newline.
 /// @param responder Decoded responder record.
 /// @param device_id Hex device ID string for this responder, rebuilt from `responder.src`.
 /// @param registered The matching registry entry, or nullptr if this responder is not known.
@@ -242,11 +287,21 @@ struct PulledKeyReportInfo {
 std::string build_hub_key_pull_report(const PulledKeyReportInfo &info, const ScanState &state,
                                       DeviceRegistry &registry);
 
+/// @brief Write the report build_hub_key_pull_report() returns, line by line, with the YAML block of each device at
+/// `detail`. Writes nothing when no device answered.
+/// @param info The device that sent the key.
+/// @param state The devices found under the hub key.
+/// @param registry Device registry before any registration.
+/// @param detail How much of each block is written.
+/// @param sink Receives the lines.
+void emit_hub_key_pull_report(const PulledKeyReportInfo &info, const ScanState &state, DeviceRegistry &registry,
+                              YamlDetail detail, const LineSink &sink);
+
 /// @brief Build the one report a proven key pull prints, normally after looking for the devices that hold the key
 /// (PulledKeyReportInfo::searched; a pull that stops at the proof reports no search).
 ///
 /// One DO-NOT-SHARE banner frames the whole report (device log only; it carries the key). Each
-/// responder gets its summary line and a paste-ready block with `system_key:` added
+/// responder gets its summary line and a ready-to-paste block with `system_key:` added
 /// (RollCallKeyDisplay::PLAIN); a responder of a type no platform drives yet gets the "not supported
 /// yet" line and its key. With no responder, the report gives the key once for the pairing node
 /// itself. Nothing here registers a device.
@@ -255,6 +310,16 @@ std::string build_hub_key_pull_report(const PulledKeyReportInfo &info, const Sca
 /// @param registry Device registry as it stands before any registration: a responder the YAML declares
 ///        is reported as known; one an earlier pairing in this boot added gets its block again.
 std::string build_pulled_key_report(const PulledKeyReportInfo &info, const ScanState &state, DeviceRegistry &registry);
+
+/// @brief Write the report build_pulled_key_report() returns, line by line, with the YAML block of each device at
+/// `detail`. The lines carry the key: the sink must be the device log.
+/// @param info The device that sent the key.
+/// @param state The devices found under that key.
+/// @param registry Device registry as it stands before any registration.
+/// @param detail How much of each block is written.
+/// @param sink Receives the lines.
+void emit_pulled_key_report(const PulledKeyReportInfo &info, const ScanState &state, DeviceRegistry &registry,
+                            YamlDetail detail, const LineSink &sink);
 
 /// @brief The keys one scan sweeps with: slot 0 is the hub key, the rest are the distinct per-device keys.
 using ScanKeys = std::vector<std::array<uint8_t, AES_KEY_SIZE>>;
@@ -266,9 +331,24 @@ using ScanKeys = std::vector<std::array<uint8_t, AES_KEY_SIZE>>;
 /// @param selection The scan_power_classes tunable the sweeps ran with.
 /// @param keys The keys the sweeps ran with; a responder's `key_slot` indexes it.
 /// @param reveal_keys true for the device-log rendering (keys bannered); false for the one Home Assistant records.
-/// @return The report text.
+/// @return The report text, with the short YAML block of each unknown responder and, when there is one, a line that
+///         says the full block is in the device log.
 std::string build_scan_report(const ScanState &state, DeviceRegistry &registry, ScanPowerClasses selection,
                               const ScanKeys &keys, bool reveal_keys);
+
+/// @brief Write the scan report line by line, with the YAML block of each unknown responder at `detail`.
+///
+/// The device log gets this at YamlDetail::FULL, so a report of up to SCAN_MAX_REPLIES devices is never built as
+/// one string; build_scan_report() is the short form Home Assistant records.
+/// @param state The responders found, across every sweep.
+/// @param registry Device registry; a responder the YAML declares is known (DeviceRegistry::get_declared()).
+/// @param selection The scan_power_classes tunable the sweeps ran with.
+/// @param keys The keys the sweeps ran with; a responder's `key_slot` indexes it.
+/// @param reveal_keys true for the device-log rendering (keys bannered); false for the one Home Assistant records.
+/// @param detail How much of each block is written.
+/// @param sink Receives the lines.
+void emit_scan_report(const ScanState &state, DeviceRegistry &registry, ScanPowerClasses selection,
+                      const ScanKeys &keys, bool reveal_keys, YamlDetail detail, const LineSink &sink);
 
 }  // namespace home_io_control
 }  // namespace esphome

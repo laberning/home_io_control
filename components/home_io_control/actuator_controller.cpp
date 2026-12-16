@@ -7,6 +7,7 @@
 #include "actuator_controller.h"
 
 #include "decisions_attempts.h"
+#include "decisions_status.h"
 #include "entity_helpers.h"
 #include "proto_commands.h"
 #include "proto_constants.h"
@@ -35,6 +36,14 @@ constexpr size_t EXECUTE_ACTION_BUF_SIZE = 40;
 /// an IoDevice::inverted actuator (a horizontal awning, say) reads it as 100.
 constexpr uint8_t FORCE_OPEN_WIRE_POSITION = 0;
 constexpr uint8_t FORCE_OPEN_WIRE_POSITION_INVERTED = 100;
+
+/// What the rain-override guard expects, for the log of a rejected device.
+constexpr const char *RAIN_OVERRIDE_REQUIRED = "window with rain override";
+
+/// The wire-scale position of a fully open cover: 0, or 100 for an IoDevice::inverted actuator.
+uint8_t open_wire_position(const IoDevice &d) {
+  return d.inverted ? FORCE_OPEN_WIRE_POSITION_INVERTED : FORCE_OPEN_WIRE_POSITION;
+}
 
 /// A cover whose kind may take the rain-override open of its remote (device_feature::RAIN_OVERRIDE).
 bool accepts_rain_override(const IoDevice &d) {
@@ -218,17 +227,28 @@ bool ActuatorController::set_device_position(const std::string &device_id, uint8
     return false;
   // action and rejection profile depend on this device's class and the requested value, so
   // resolve them here where dev is in scope; run_execute_operation() re-checks dev/initialized_.
-  const CommandAnswer answer = this->run_execute_operation(
-      device_id, {position_command_action(*dev, position), position == POS_STOP},
-      [position](const IoDevice &d) { return detail::known_device_accepts_execute_position(d, position); },
-      position_rejection_profile(*dev, position),
-      [this, position](IoFrame &request, const IoDevice &d) {
-        if (!sends_speed_block(d))
-          return create_execute_main_parameter(request, this->node_id_, d.node_id, d.low_power, position);
-        return create_execute_position(request, this->node_id_, d.node_id, d.low_power, position,
-                                       d.travel_speed == TravelSpeed::SILENT);
-      });
-  return answer.accepted();
+  return this
+      ->execute_position_(
+          device_id, position,
+          [position](const IoDevice &d) { return detail::known_device_accepts_execute_position(d, position); },
+          position_rejection_profile(*dev, position))
+      .accepted();
+}
+
+CommandAnswer ActuatorController::execute_position_(const std::string &device_id, uint8_t position,
+                                                    const ExecuteAcceptsFn &accepts, const char *rejection_profile) {
+  const auto *dev = this->registry_.get(device_id);
+  if (dev == nullptr)
+    return {CommandAnswer::Kind::NOT_STARTED};
+  const auto build = [this, position](IoFrame &request, const IoDevice &d) {
+    if (!sends_speed_block(d)) {
+      return create_execute_main_parameter(request, this->node_id_, d.node_id, d.low_power, position);
+    }
+    return create_execute_position(request, this->node_id_, d.node_id, d.low_power, position,
+                                   d.travel_speed == TravelSpeed::SILENT);
+  };
+  return this->run_execute_operation(device_id, {position_command_action(*dev, position), position == POS_STOP},
+                                     accepts, rejection_profile, build);
 }
 
 CommandAnswer ActuatorController::execute_device_command(const std::string &device_id, CoverCommand cmd) {
@@ -254,7 +274,7 @@ CommandAnswer ActuatorController::execute_device_command(const std::string &devi
                                         d.travel_speed == TravelSpeed::SILENT &&
                                             has_feature(d.features, device_feature::EXTENDED_POSITION_FRAME));
         }
-        const uint8_t open_position = d.inverted ? FORCE_OPEN_WIRE_POSITION_INVERTED : FORCE_OPEN_WIRE_POSITION;
+        const uint8_t open_position = open_wire_position(d);
         return sends_speed_block(d)
                    ? create_force_open(request, this->node_id_, d.node_id, d.low_power, open_position)
                    : create_execute_main_parameter(request, this->node_id_, d.node_id, d.low_power, open_position,
@@ -264,11 +284,37 @@ CommandAnswer ActuatorController::execute_device_command(const std::string &devi
 }
 
 CommandAnswer ActuatorController::open_in_rain_(const std::string &device_id) {
-  static constexpr const char *REQUIRED = "window with rain override";
+  IoDevice *dev = this->registry_.get(device_id);
+  if (dev == nullptr)
+    return {CommandAnswer::Kind::NOT_STARTED};
+  // The normal open goes first, through the path every normal open takes. A window that takes it needs nothing more,
+  // and one that kept to its rain limit (CommandAnswer::Kind::LIMITED) says in that answer that the override is the
+  // way. While the hub's own override runs the window reports no limit and could take a full open in rain, so the
+  // normal open is skipped then.
+  const bool override_runs = decisions::own_rain_override_running(*dev, millis());
+  if (!override_runs) {
+    dev->own_rain_override_started_ms.reset();
+    CommandAnswer opened =
+        this->execute_position_(device_id, open_wire_position(*dev), accepts_rain_override, RAIN_OVERRIDE_REQUIRED);
+    if (opened.kind != CommandAnswer::Kind::LIMITED) {
+      if (opened.kind != CommandAnswer::Kind::NOT_STARTED)
+        opened.way = RainOpeningWay::NORMAL_OPEN;
+      return opened;
+    }
+    ESP_LOGI(detail::TAG, "Device %s: the window kept to its limit on the open (%s); sending the rain override",
+             device_id.c_str(), command_result_name(opened.result_code));
+  }
+  CommandAnswer overridden = this->open_with_rain_override_(device_id);
+  if (overridden.kind != CommandAnswer::Kind::NOT_STARTED)
+    overridden.way = override_runs ? RainOpeningWay::OVERRIDE_AGAIN : RainOpeningWay::OVERRIDE;
+  return overridden;
+}
+
+CommandAnswer ActuatorController::open_with_rain_override_(const std::string &device_id) {
   // The first frame allows an opening and moves nothing, so it takes no moving evidence; try_execute_operation()
   // refuses a device without the capability before anything is sent.
   const CommandAnswer allowed = this->try_execute_operation(
-      device_id, {"rain override: allow opening", false}, accepts_rain_override, REQUIRED,
+      device_id, {"rain override: allow opening", false}, accepts_rain_override, RAIN_OVERRIDE_REQUIRED,
       [this](IoFrame &request, const IoDevice &d) {
         return create_execute_rain_override(request, this->node_id_, d.node_id, d.low_power);
       });
@@ -287,22 +333,32 @@ CommandAnswer ActuatorController::open_in_rain_(const std::string &device_id) {
     // ends as unanswered, not as delivered.
     return allowed.kind == CommandAnswer::Kind::UNCONFIRMED ? CommandAnswer{} : allowed;
   }
-  const uint32_t allowed_at_ms = millis();
+  // The window reads like dry weather from here on, so the hub remembers its own override
+  // (decisions::own_rain_override_running()): the next open in rain must not send a normal open into it, whatever the
+  // rain reading shows and also when the move below fails. One that repeats an override keeps what that one showed.
+  if (IoDevice *allowed_dev = this->registry_.get(device_id); allowed_dev != nullptr) {
+    const uint32_t now = millis();
+    allowed_dev->own_rain_override_in_rain = decisions::own_rain_override_shows_rain(*allowed_dev, now);
+    allowed_dev->own_rain_override_started_ms = now;
+  }
   // The remote's own form: the plain 6-byte position EXECUTE, whatever travel speed the cover is set to.
   const CommandAnswer opened = this->run_execute_operation(
-      device_id, {"rain override: open", false}, accepts_rain_override, REQUIRED,
+      device_id, {"rain override: open", false}, accepts_rain_override, RAIN_OVERRIDE_REQUIRED,
       [this](IoFrame &request, const IoDevice &d) {
         return create_execute_main_parameter(request, this->node_id_, d.node_id, d.low_power,
                                              RAIN_OVERRIDE_OPEN_POSITION_PERCENT);
       });
-  // The window reads like dry weather during an override the hub started, so the hub remembers it for the rain reading
-  // (decisions::own_rain_override_running()), but only one it started while that reading showed rain: in dry weather
-  // the override changes nothing the sensor should show. A move that ended unconfirmed counts: the window took the
-  // allowance, and the status read after the command ends the memory at once if the window stayed closed.
+  // The rain reading stays on during the override (decisions::own_rain_override_shows_rain()), but only when it showed
+  // rain: in dry weather the override changes nothing the sensor should show. A move that ended unconfirmed counts: the
+  // window took the allowance, and the status read after the command ends the memory at once if the window stayed
+  // closed.
   IoDevice *dev = this->registry_.get(device_id);
   const bool moved = opened.kind == CommandAnswer::Kind::TAKEN || opened.kind == CommandAnswer::Kind::UNCONFIRMED;
   if (moved && dev != nullptr && reading_value(*dev, DeviceReading::RAIN) == std::optional<float>(1.0F)) {
-    dev->own_rain_override_started_ms = allowed_at_ms;
+    dev->own_rain_override_in_rain = true;
+    // The override lifted the rain limit. Noting that here lets the first poll after the override see the limit come
+    // back, and so read the closed window's status, even when no poll ran during the override.
+    dev->minimum_limit_raw = decisions::OWN_RAIN_OVERRIDE_MINIMUM_LIMIT_RAW;
   }
   return opened;
 }

@@ -37,7 +37,10 @@
 #include "device_heating.h"
 
 #include <cstdint>
-#include <iterator>
+#include <cstddef>
+#include <span>
+#include <optional>
+#include <string_view>
 
 namespace esphome {
 namespace home_io_control {
@@ -69,15 +72,50 @@ static constexpr float DHW_EXPLORER_V4_TARGET_STEP_C = 1.0F;
 /// @brief Highest count of a Sauter Guelma's manual shower register (DeviceRegister::DHW_MANUAL_SHOWERS): 4 showers.
 /// It reports its range, 2 to 4, in register 0x42 (corpus `sauter_guelma_exchange_register_read`).
 static constexpr uint16_t DHW_MANUAL_SHOWERS_MAX = 4;
+
+// === Absence of an electric storage water heater (io_model: electric_water_heater) ===
+
+/// @brief Value of DeviceRegister::DHW_AWAY_FLAG while an absence runs. Written, it starts one with no end: what the
+/// hub writes for Home Assistant's away mode (Sauter Guelma, issue #247; Thermor Malicio). Read, it also stands for a
+/// dated absence between its start and its end (Thermor Malicio, corpus
+/// `thermor_malicio_exchange_dated_absence_answers`).
+static constexpr uint8_t DHW_AWAY_FLAG_ON = 1;
+/// @brief Value of DeviceRegister::DHW_AWAY_FLAG that programs an absence between the dates of
+/// DHW_ABSENCE_START_REGISTER and DHW_ABSENCE_END_REGISTER. It reads back until the start; from then on the flag reads
+/// DHW_AWAY_FLAG_ON, and 0 after the end, by the heater itself. A vendor bridge writes it after the two dates (Thermor
+/// Malicio, corpus `thermor_malicio_exchange_vendor_absence`; ADR 0161). Written while the flag reads
+/// DHW_AWAY_FLAG_ON it changes nothing: the flag has to be 0 first.
+static constexpr uint8_t DHW_AWAY_FLAG_DATED = 2;
+/// @brief The temperature an electric storage water heater reports it heats to while an absence is in force (register
+/// 0x49): 7.0 on a Sauter Guelma (issue #247) and on a Thermor Malicio, whose dated absence showed 50.0 until its
+/// start and 7.0 from its start to its end (ADR 0161).
+static constexpr float DHW_ABSENCE_TARGET_C = 7.0F;
+/// @brief Low byte of the register (family 0x00) that holds a water heater's wall clock, in the eight bytes of a heater
+/// clock (device_heater_clock.h). An electric storage water heater reads it back empty and is written blind (ADR 0162);
+/// a heat-pump water heater answers a read with a weekday byte of 0xFF (ADR 0164).
+static constexpr uint8_t DHW_CLOCK_REGISTER = 0x0F;
+/// @brief Low byte of the register (family 0x00) that holds the start of a dated absence, in the eight bytes of a
+/// heater clock (device_heater_clock.h): second, minute, hour, day, weekday (Monday = 0), month, year (two bytes, low
+/// byte first), in the local time of the house. A Thermor Malicio keeps the minutes but answers a read with minute 0.
+static constexpr uint8_t DHW_ABSENCE_START_REGISTER = 0x62;
+/// @brief Low byte of the register (family 0x00) that holds the end of a dated absence, laid out as
+/// DHW_ABSENCE_START_REGISTER.
+static constexpr uint8_t DHW_ABSENCE_END_REGISTER = 0x63;
 /// @brief A Sauter Guelma's manual shower counts and the temperatures its display shows for them: 2, 3 and 4 showers
-/// for 50, 60 and 70 C, read back in register 0x49 after each was set. These are its target's only steps.
+/// for 50, 60 and 70 C, read back in register 0x49 after each was set. These are its target's only steps. A heater
+/// whose reported range (DeviceRegister::DHW_SHOWER_RANGE) starts elsewhere has the same three temperatures on its own
+/// counts: a Thermor Malicio heats to 50 C for 1 shower and to 60 C for 2. The hub writes the count shifted to that
+/// range (register_scale_shift()).
+/// \todo Experimental: a Malicio takes 3 showers and its display aims for them; that it then heats to 70 C is not
+///       confirmed.
 inline constexpr ValueScaleKnot DHW_MANUAL_SHOWER_KNOTS[] = {{50, 2}, {60, 3}, {70, DHW_MANUAL_SHOWERS_MAX}};
 static_assert(value_scale_rises(DHW_MANUAL_SHOWER_KNOTS));
 /// @brief An Atlantic Calypso Split V2's target steps (the row with DeviceFeature::HOT_WATER_TARGET_STATUS_STEPS): 3, 4
 /// and 5 showers on its display are 50, 52 and 55 C, and the main parameter of its status reply is `ADEA`, `B982` or
-/// `C800` for them (issue #308, one 200 L unit). The steps per degree differ (1484 and 1237), so no linear scale fits;
-/// the heater pulls a written value to the nearest of the three. Each knot pairs the target with that main parameter.
-/// \todo Experimental: read on one 200 L unit; another tank size may have other steps.
+/// `C800` for them (issue #308, one 200 L unit; a second unit's display names the same steps, issue #313). The steps
+/// per degree differ (1484 and 1237), so no linear scale fits; the heater pulls a written value to the nearest of the
+/// three. Each knot pairs the target with that main parameter.
+/// \todo Another tank size may have other steps.
 inline constexpr ValueScaleKnot DHW_CALYPSO_SPLIT_TARGET_KNOTS[] = {{50, 0xADEA}, {52, 0xB982}, {55, 0xC800}};
 static_assert(value_scale_rises(DHW_CALYPSO_SPLIT_TARGET_KNOTS));
 /// @brief Lowest target of an Atlantic Calypso Split V2: its first step.
@@ -137,6 +175,25 @@ enum class DhwMode : uint8_t {
   MANUAL_ECO_OFF = 2,  ///< Manual mode with ECO off (the electric element may help).
 };
 
+/// @brief The operating range of a heat-pump water heater: when the heat pump and the electric element may heat
+/// (register DeviceRegister::DHW_OPERATING_RANGE, ADR 0168).
+/// @details The codes 4, 2 and 1 were read on an Atlantic Calypso Connecté in the three ranges its display offered
+///          (issue #198); 0 and 3 are untested.
+///          The names say what the code means for the heat pump and the element; the user docs map them to the
+///          abbreviations of the heater's display. A heater offers some of the five (four on one display, three with
+///          solar panels), so what it holds after a write is its own answer.
+/// \todo Experimental: no write of the register has been seen, and the codes 0 and 3 are untested.
+enum class DhwOperatingRange : uint8_t {
+  OFF_PEAK = 0,            ///< Both follow the off-peak signal.
+  TIME_SLOTS = 1,          ///< Both heat in the heating slots.
+  ELEMENT_OFF_PEAK = 2,    ///< The heat pump heats around the clock, the element follows the off-peak signal.
+  ELEMENT_TIME_SLOTS = 3,  ///< The heat pump heats around the clock, the element heats in the heating slots.
+  AROUND_THE_CLOCK = 4,    ///< Both heat around the clock.
+};
+
+/// @brief The highest code of the operating range register: DhwOperatingRange::AROUND_THE_CLOCK.
+static constexpr uint8_t DHW_OPERATING_RANGE_MAX = static_cast<uint8_t>(DhwOperatingRange::AROUND_THE_CLOCK);
+
 /// @brief What heats the water, as a short label, from the two heating readings.
 /// @details "heat pump", "electric backup", "heat pump and electric backup" or "idle" (neither runs). Both readings
 ///          are slices of the same register, so a label needs both.
@@ -156,6 +213,17 @@ const char *dhw_mode_name(uint8_t value);
 /// @param value Raw register byte.
 /// @return Null-terminated name; nullptr for DhwMode::MANUAL_ECO_ON and any other value.
 const char *dhw_electric_mode_name(uint8_t value);
+
+/// @brief The name of a code of the operating range register: `off_peak`, `time_slots`, `element_off_peak`,
+///        `element_time_slots` or `around_the_clock`.
+/// @param value Raw register byte.
+/// @return The name; nullptr for a value above DHW_OPERATING_RANGE_MAX.
+const char *dhw_operating_range_name(uint8_t value);
+
+/// @brief The code a name of the operating range writes: the inverse of dhw_operating_range_name().
+/// @param name A name as the select offers it.
+/// @return The code; nullopt for a name the range does not have.
+std::optional<uint8_t> dhw_operating_range_code(std::string_view name);
 
 }  // namespace home_io_control
 }  // namespace esphome

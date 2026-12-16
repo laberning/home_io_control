@@ -1731,6 +1731,22 @@ TEST(PlatformHeaterSettingSelect, TheReportsOfAnotherRequestAreNotItsOwn) {
   EXPECT_EQ(log.count('W'), 0u);
 }
 
+TEST(PlatformHeaterSettingSelect, ACodeWithoutAnOptionIsNotShownAndIsLoggedOnce) {
+  ClimateControlsHub hub;
+  hub.add_heater();
+  WeatherConditionSelect select;
+  select.set_parent(&hub);
+  select.set_device_id("ABC123");
+  select.setup();
+  test::LogCapture log;
+
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_CONDITION, 21); });
+  hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::WEATHER_CONDITION, 21); });
+
+  EXPECT_TRUE(select.get_state().empty());
+  EXPECT_EQ(log.count('W'), 1u);
+}
+
 TEST(PlatformHeaterSettingSelect, WithoutAHeatingPortNothingIsQueuedAndNothingBreaks) {
   test::DevicePortDouble device_only;
   WeatherConditionSelect select;

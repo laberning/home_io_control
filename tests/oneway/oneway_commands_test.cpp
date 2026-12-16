@@ -55,7 +55,7 @@ const uint8_t PUBLISHED_STOP_SRC[NODE_ID_SIZE] = {0x38, 0x57, 0x62};
 /// only the shared node address is transcribed.
 const uint8_t SOMFY_REMOTE_SRC[NODE_ID_SIZE] = {0x9D, 0x60, 0x85};
 
-/// tests/corpus/captures/oneway/velux_kli313_oneway_stop.yaml — a Velux KLI 313 remote's STOP
+/// tests/corpus/captures/oneway/velux_kli313_oneway_stop.yaml — a VELUX KLI 313 remote's STOP
 /// press (issue #17), node DA2C93, captured on an SX1276. The one real VELUX 1W EXECUTE this
 /// project holds: ACEI 0x61 (level 3), broadcast to 00 00 3F. Same note as above — only the node
 /// address is transcribed; the rest is read from the corpus.

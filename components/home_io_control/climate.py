@@ -5,7 +5,7 @@
 ## Defines the experimental IO-Homecontrol heating/climate integration and wires it to the shared
 ## hub. A heater with a night light (io_model: heater_with_light) can add a dimmable `night_light:` light, which stays
 ## here: it is its own entity class, not a reading entity. Every other entity of a heater is a reading of
-## DEVICE_READINGS (hub_validators.py), built by platform_common.py: the window sensor and the Open Window Detection
+## DEVICE_READINGS (device_tables.py), built by platform_common.py: the window sensor and the Open Window Detection
 ## switch of a heater with a window sensor (companions of their readings), and the opt-in keys: `heating_level:` on a
 ## plain heater or a towel dryer, `central_heating_mode:` on a towel dryer,
 ## `occupancy_detection:` on a radiator or a heater with a light, `occupancy:` on those and on a towel dryer (its own
@@ -32,7 +32,6 @@ from .hub_names import CONF_SYNC_CLOCK
 from .hub_validators import INSTANT_LIGHT_TRANSITION, inherit_device_into_nested
 from .platform_common import (
     CLIMATE_PLATFORM,
-    declared_has_feature,
     create_companion_sensors,
     inject_companion_sensor_ids,
     inject_reading_companion_ids,
@@ -42,7 +41,7 @@ from .platform_common import (
     reading_keys_schema,
     reading_keys_to_code,
     validate_device_model,
-    validate_reading_keys,
+    validate_optional_keys,
     validate_register_poll_interval,
     warn_if_experimental_kind,
     wire_device_binding,
@@ -58,37 +57,6 @@ IOHomeHeaterNightLight = home_io_control_ns.class_(
 )
 
 CONF_NIGHT_LIGHT = "night_light"
-
-
-def _validate_night_light(config):
-    """Accept `night_light:` only on a heater kind that has one (the NIGHT_LIGHT capability of its row).
-
-    Unlike require_feature(), this also rejects the key when no io_device_type is declared: the light's
-    registers would otherwise go to a heater nothing says has them.
-    """
-    if CONF_NIGHT_LIGHT not in config or declared_has_feature(config, "NIGHT_LIGHT"):
-        return config
-    raise cv.Invalid(
-        "night_light needs a heater with a night light: set io_device_type: electrical_heater, "
-        "io_subtype: 1 and io_model: heater_with_light",
-        path=[CONF_NIGHT_LIGHT],
-    )
-
-
-def _validate_sync_clock(config):
-    """Accept `sync_clock: true` only on a heater kind with a clock (the HEATER_CLOCK capability of its row).
-
-    Like `night_light:`, the key is also rejected when no io_device_type is declared: a clock would otherwise
-    be written to a device nothing says has one. `sync_clock: false` is accepted everywhere. That the hub has a
-    time source (`time_id:`) is a check of the whole YAML (final_validation.py).
-    """
-    if not config.get(CONF_SYNC_CLOCK) or declared_has_feature(config, "HEATER_CLOCK"):
-        return config
-    raise cv.Invalid(
-        "sync_clock needs a heater with a clock: set io_device_type: electrical_heater and io_subtype: 1 "
-        "(a radiator, io_model: towel_dryer or io_model: heater_with_light)",
-        path=[CONF_SYNC_CLOCK],
-    )
 
 
 def _inject_companion_ids(config):
@@ -108,16 +76,12 @@ TEMPERATURE_RANGE_BOUNDS_C = (-50.0, 100.0)
 
 
 def _validate_temperature_range(config):
+    """Check the values of `min_temperature` and `max_temperature`: each within the bounds the device can encode, and
+    the minimum below the maximum."""
     # Applies to the two keys only when one is given; the other keeps its default.
     if CONF_MIN_TEMPERATURE not in config and CONF_MAX_TEMPERATURE not in config:
         return config
-    # The TEMPERATURE_RANGE capability of the declared kind; no declared kind has none, so the keys stay rejected
-    # there as well (the range would otherwise go to a device nothing says has one).
-    if not declared_has_feature(config, "TEMPERATURE_RANGE"):
-        raise cv.Invalid(
-            "min_temperature and max_temperature apply to io_device_type: heating_temperature_interface "
-            "only: a heat pump uses a fixed range, and every other device has no temperature range"
-        )
+    # That the kind has a range at all is validate_optional_keys()'s check, which runs first.
     low, high = TEMPERATURE_RANGE_BOUNDS_C
     for key in (CONF_MIN_TEMPERATURE, CONF_MAX_TEMPERATURE):
         if key in config and not low <= config[key] <= high:
@@ -170,11 +134,9 @@ CONFIG_SCHEMA = cv.All(
     )
     .extend(cv.COMPONENT_SCHEMA),
     functools.partial(validate_register_poll_interval, platform="climate"),
-    _validate_temperature_range,
     validate_device_model,
-    _validate_night_light,
-    _validate_sync_clock,
-    functools.partial(validate_reading_keys, platform=CLIMATE_PLATFORM),
+    functools.partial(validate_optional_keys, platform=CLIMATE_PLATFORM),
+    _validate_temperature_range,
     warn_if_experimental_kind,
     _inject_companion_ids,
 )

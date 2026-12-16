@@ -320,6 +320,11 @@ class PairingEngine {
   /// @return true when the attempt ended as `paired`.
   bool register_pulled_key_devices_(pairing::PairingContext &context, bool key_proven);
 
+  /// Ask the paired device for its product number and name (IdentityStep), log what the user does next with it (the
+  /// YAML snippet, or why there is none), then complete the attempt as paired.
+  /// @param context Pairing context with the registered device.
+  void report_paired_(pairing::PairingContext &context);
+
  private:
   /// One `ListenPolicy::HOLD_REQUEST_CHANNEL` listen for the key-transfer confirm wait, called up
   /// to twice per try in `wait_for_key_confirm_()` — once for the initial reply, once more (a
@@ -347,11 +352,6 @@ class PairingEngine {
   /// in telemetry.
   /// @param context Pairing context with the device from discovery.
   void register_paired_device_(pairing::PairingContext &context);
-
-  /// Log what the user does next with the paired device (the YAML snippet, or why there is none), then
-  /// complete the attempt as paired.
-  /// @param context Pairing context with the registered device.
-  void report_paired_(pairing::PairingContext &context);
 
   /// Enter COMPLETE and end the attempt as `paired`.
   /// @param context Pairing context of the attempt.

@@ -14,6 +14,7 @@
 #include <cinttypes>
 #include <cmath>
 #include <cstring>
+#include <utility>
 #include <variant>
 
 namespace esphome {
@@ -88,6 +89,13 @@ void IOHomeWaterHeater::setup() {
                                  [this](const IoDevice &dev) { this->on_device_update_(dev); });
   this->writes_.follow(this->heating_port_,
                        [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
+
+  this->enable_asked_readings_();
+
+  if (this->sync_clock_ && this->heating_port_ != nullptr)
+    this->heating_port_->enable_clock_sync(this->device_id_);
+  if (this->show_clock_difference_ && this->heating_port_ != nullptr)
+    this->heating_port_->enable_clock_difference(this->device_id_);
 }
 
 water_heater::WaterHeaterTraits IOHomeWaterHeater::traits() {
@@ -194,10 +202,13 @@ const char *IOHomeWaterHeater::mode_name_(DhwMode mode) const {
 }
 
 bool IOHomeWaterHeater::sync_from_readings_(const IoDevice &dev) {
-  const float water_c = reading_value(dev, DeviceReading::HOT_WATER_TEMPERATURE).value_or(NAN);
+  // The card shows the one probe the YAML names and nothing while it has no value, never the other probe (ADR 0163).
+  const float water_c = reading_value(dev, this->current_temperature_reading_).value_or(NAN);
   const float target_c = reading_value(dev, DeviceReading::HOT_WATER_TARGET).value_or(NAN);
   const int mode_wire = reading_wire(dev, DeviceReading::HOT_WATER_MODE);
   const int away = reading_wire(dev, DeviceReading::HOT_WATER_AWAY);
+  // A dated absence is held from its writing but shown only while it is in force (ADR 0161).
+  const bool away_in_force = water_heater_away_in_force(dev);
   bool changed = false;
   if (detail::reading_changed(this->current_temperature_, water_c)) {
     this->set_current_temperature(water_c);
@@ -211,7 +222,7 @@ bool IOHomeWaterHeater::sync_from_readings_(const IoDevice &dev) {
   const DeviceReadingRow *target_row = device_reading_row(dev, DeviceReading::HOT_WATER_TARGET);
   const bool heats_to = target_row != nullptr && std::holds_alternative<RegisterSource>(target_row->source);
   const bool automatic = mode_wire == static_cast<int>(DhwMode::AUTO);
-  const float target = (!heats_to && (automatic || away == 1)) ? NAN : target_c;
+  const float target = (!heats_to && (automatic || away_in_force)) ? NAN : target_c;
   if (detail::reading_changed(this->target_temperature_, target)) {
     this->set_target_temperature_(target);
     changed = true;
@@ -225,8 +236,8 @@ bool IOHomeWaterHeater::sync_from_readings_(const IoDevice &dev) {
       changed = true;
     }
   }
-  if (away >= 0 && (away != 0) != this->is_away()) {
-    this->set_state_flag_(water_heater::WATER_HEATER_STATE_AWAY, away != 0);
+  if (away >= 0 && away_in_force != this->is_away()) {
+    this->set_state_flag_(water_heater::WATER_HEATER_STATE_AWAY, away_in_force);
     changed = true;
   }
   this->observed_ = this->observed_ || !std::isnan(water_c) || !std::isnan(target_c) || mode_wire >= 0;
@@ -247,6 +258,10 @@ void IOHomeWaterHeater::dump_config() {
                   static_cast<double>(range.max_c));
   }
   this->log_poll_interval_config_(TAG, heater_poll_interval_ms);
+  if (this->sync_clock_)
+    ESP_LOGCONFIG(TAG, "  Clock: set from the hub's time source (when it is off; hourly if it cannot be read)");
+  if (this->show_clock_difference_)
+    ESP_LOGCONFIG(TAG, "  Clock: read hourly to show its difference to the hub's time source");
   ESP_LOGCONFIG(TAG, "  Status: readings, target, mode and away mode confirmed on hardware");
 }
 
@@ -268,6 +283,119 @@ void IOHomeDhwHeatingSourceSensor::dump_config() {
   ESP_LOGCONFIG(TAG, "IO-Homecontrol Water Heater Heating Source:");
   ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
 }
+
+void IOHomeDhwAbsenceDateSensor::setup() {
+  this->register_companion_binding_([this](const IoDevice &dev) {
+    const int away = reading_wire(dev, DeviceReading::HOT_WATER_AWAY);
+    if (away < 0)
+      return;  // the flag has not been read: no state
+    // Empty while no dated absence is held, and while its dates have not been read yet.
+    std::string shown;
+    if (away > 0 && dev.dhw_absence)
+      shown = format_heater_clock(this->end_ ? dev.dhw_absence->end : dev.dhw_absence->start);
+    if (!this->has_state() || this->state != shown)
+      this->publish_state(shown);
+  });
+}
+
+void IOHomeDhwAbsenceDateSensor::dump_config() {
+  ESP_LOGCONFIG(TAG, "IO-Homecontrol Water Heater Absence %s:", this->end_ ? "End" : "Start");
+  ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
+}
+
+void IOHomeDhwClockDifferenceSensor::setup() {
+  this->register_companion_binding_([this](const IoDevice &dev) {
+    // NaN is "no value": the clock is no date or the hub has no time, which must not leave the last difference shown.
+    const float value = dev.clock_difference_s ? static_cast<float>(*dev.clock_difference_s) : NAN;
+    const bool unchanged = this->published_ ? (value == this->shown_ || (std::isnan(value) && std::isnan(this->shown_)))
+                                            : std::isnan(value);
+    if (unchanged)
+      return;
+    this->published_ = true;
+    this->shown_ = value;
+    this->publish_state(value);
+  });
+}
+
+void IOHomeDhwClockDifferenceSensor::dump_config() {
+  ESP_LOGCONFIG(TAG, "IO-Homecontrol Water Heater Clock Difference:");
+  ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
+}
+
+#ifdef USE_TEXT
+void IOHomeHeatingSlotsText::setup() {
+  this->register_companion_binding_([this](const IoDevice &dev) { this->on_device_update_(dev); });
+  this->writes_.follow(this->heating_port_,
+                       [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
+  // The hub reads register 0x000B only for a heater whose entity asks, so a heater without the key costs no frame.
+  if (this->heating_port_ != nullptr)
+    this->heating_port_->enable_heating_slots(this->device_id_);
+}
+
+void IOHomeHeatingSlotsText::on_device_update_(const IoDevice &dev) {
+  // No state before the heater has answered; once it has, an answer that is no slots shows no text, never the old one.
+  if (!dev.heating_slots) {
+    if (this->shown_ && !this->shown_->empty()) {
+      this->shown_ = std::string();
+      this->publish_state(*this->shown_);
+    }
+    return;
+  }
+  const std::string text = format_heating_slots(*dev.heating_slots);
+  if (this->shown_ != text) {
+    this->shown_ = text;
+    this->publish_state(text);
+  }
+}
+
+void IOHomeHeatingSlotsText::show_held_text_() {
+  if (this->shown_)
+    this->publish_state(*this->shown_);
+}
+
+void IOHomeHeatingSlotsText::control(const std::string &value) {
+  if (this->heating_port_ == nullptr || this->device_port_ == nullptr)
+    return;
+  const IoDevice *dev = this->device_port_->get_device(this->device_id_);
+  if (dev == nullptr || !dev->heating_slots) {
+    ESP_LOGW(TAG, "Device %s: heating slots '%s' not written: the heater has not answered its slots yet",
+             this->device_id_.c_str(), value.c_str());
+    this->show_held_text_();
+    return;
+  }
+  const HeatingSlotsParse parsed = parse_heating_slots(value, *dev->heating_slots);
+  if (!parsed.slots) {
+    ESP_LOGW(TAG, "Device %s: heating slots '%s' not written: %s", this->device_id_.c_str(), value.c_str(),
+             heating_slots_refusal_text(parsed.refusal));
+    this->show_held_text_();
+    return;
+  }
+  // While a write of this entity waits or runs, the held slots are about to change: the held text then is a request to
+  // keep them, and replaces a write that still waits.
+  if (!this->writes_.waiting() && *parsed.slots == *dev->heating_slots) {
+    ESP_LOGD(TAG, "Device %s: the heater already holds the heating slots '%s'", this->device_id_.c_str(),
+             value.c_str());
+    this->show_held_text_();
+    return;
+  }
+  // The text shows only what the read-back stores: nothing is published here.
+  this->writes_.queue(*this->heating_port_, {this->device_id_, {{.target = *parsed.slots, .read_back = true}}});
+}
+
+void IOHomeHeatingSlotsText::on_write_report_(const HeaterWriteReport &report) {
+  if (report.kind != HeaterWriteReportKind::STEP || report.result != HeaterWriteStepResult::NOT_ACKNOWLEDGED)
+    return;
+  const auto *slots = std::get_if<HeatingSlots>(&report.step.target);
+  ESP_LOGW(TAG, "Device %s: heating slots %s were not acknowledged", this->device_id_.c_str(),
+           slots != nullptr ? format_heating_slots(*slots).c_str() : "write");
+}
+
+void IOHomeHeatingSlotsText::dump_config() {
+  ESP_LOGCONFIG(TAG, "IO-Homecontrol Water Heater Heating Slots:");
+  ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
+  ESP_LOGCONFIG(TAG, "  Status: experimental, no write of the slots has been seen on a heater");
+}
+#endif  // USE_TEXT
 
 void IOHomeDhwBoostSwitch::setup() {
   // No restore: the state comes only from the heater, and a reboot must not start or end a boost.

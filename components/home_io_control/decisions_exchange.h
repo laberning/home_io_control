@@ -129,6 +129,39 @@ inline ExchangeFirstResponseDisposition classify_exchange_first_response(const I
   return ExchangeFirstResponseDisposition::COMPLETE_DIRECT;
 }
 
+/// Decide if a reception ends the first-reply wait of a unicast exchange at once: a packet the driver marked
+/// damaged (a reply shaped like a frame whose CRC failed) that parse() also rejected. The attempt is over then,
+/// because the reply it waited for is on air and lost, and the next attempt asks again without waiting out the
+/// window. Only an intact frame is ever accepted, so ending early costs nothing in correctness. Noise, a packet
+/// that parses (wrong exchange or not) and every other wait are not affected.
+///
+/// @param parsed   Whether parse() accepted the packet.
+/// @param damaged  RadioRxPacket::damaged of the packet.
+/// @return true if the wait ends.
+inline bool damaged_reply_ends_first_wait(bool parsed, bool damaged) { return !parsed && damaged; }
+
+/// Decide if a frame that a radio corrected by one bit may stand as the device's answer to @p request (ADR 0171). The
+/// CRC cannot tell a corrected frame from a wrong one, so only a challenge is taken: it comes from the device the hub
+/// asked, is sent to the hub, and carries CMD_CHALLENGE_REQ. A challenge corrected to the wrong bytes gives a wrong MAC
+/// that the device rejects, so a wrong correction costs an attempt and never a value. Any other frame, a direct answer
+/// included, is not accepted.
+///
+/// @param request   Original outbound request frame.
+/// @param candidate Parsed frame the radio corrected.
+/// @return true if the corrected frame may be accepted.
+inline bool corrected_frame_is_the_requested_challenge(const IoFrame &request, const IoFrame &candidate) {
+  return candidate.cmd == CMD_CHALLENGE_REQ && frame_matches_exchange_endpoints(request, candidate);
+}
+
+/// Decide whether a listen keeps a received packet: one that the radio corrected is kept only by a wait that asked for
+/// that (ListenSpec::accepts_corrected_frame). Any other wait drops it as if it had not arrived, so a corrected frame
+/// is never reported as overheard, as a device event or as another wait's answer.
+///
+/// @param corrected      RadioRxPacket::corrected() of the packet.
+/// @param spec_accepts   ListenSpec::accepts_corrected_frame of the wait.
+/// @return true if the wait goes on to hand the packet to its handler.
+inline bool listen_keeps_packet(bool corrected, bool spec_accepts) { return !corrected || spec_accepts; }
+
 /// Decide if a candidate frame is an acceptable final response after authentication.
 ///
 /// Only endpoint matching is checked here; command validity is encoded in the

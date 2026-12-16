@@ -1,0 +1,14 @@
+# expect-error: sets clock_difference:, which needs a time source: add time_id: (the id of a time: entry) to home_io_control:
+# covers: final_validation.final_validate_sync_clock_needs_time_source
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+water_heater:
+  - platform: home_io_control
+    name: "Hot Water"
+    io_device_id: "F9CF0F"
+    io_device_type: domestic_hot_water
+    io_subtype: 0
+    clock_difference:
+      name: "Hot Water Clock Difference"

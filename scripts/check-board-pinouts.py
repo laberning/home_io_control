@@ -20,10 +20,10 @@ Three kinds of copy are checked:
   the line(s) immediately above the opening fence. The marker names the ``config/boards/`` file
   (by stem: ``heltec-v2`` / ``heltec-v3`` / ``t3s3``) the block must agree with. Blocks *without*
   a marker are left alone on purpose -- the docs also carry genuinely illustrative snippets and
-  pinouts for boards this repo ships no package for (LilyGO T3-S3 SX1262/SX1276, T-Beam 1W, ...),
+  pinouts for boards this repo ships no package for (LilyGO T3-S3 SX1276, T-Beam 1W, ...),
   and those must not be forced to match a shipped board. Resolving by ``radio_type`` alone cannot
   work: the README documents several correct boards per chip.
-* **The hardware table rows** for the three boards this repo ships a package for (see
+* **The hardware table rows** for boards this repo ships a package for (see
   ``SHIPPED_TABLE_ROWS``), on whichever page ``BOARD_TABLE_DOC`` names. Those rows carry the full
   pin set inline in backticks and are the most-read copy in the repo. The other table rows --
   untested boards, "any other ESP32" -- are skipped because there is no package to check them
@@ -35,7 +35,7 @@ Three kinds of copy are checked:
   no ``!secret`` name that ``config/examples/secrets.yaml.example`` lacks (commented lines count
   for the secrets, since the commented ``mqtt:`` block is meant to be switched on).
 
-* **The status display section** of five starters (see ``DISPLAY_STARTERS``): the text between the
+* **The status display section** of the starters that have one (see ``DISPLAY_STARTERS``): the text between the
   ``# --- display: begin ---`` and ``# --- display: end ---`` markers, which must be the end of the file, has to
   equal the board's display package (``config/boards/<stem>-display.yaml``: pins, supply, panel) merged with the
   shared rows file (``config/display-status.yaml``), as parsed YAML, so a differing pin or row fails.
@@ -110,16 +110,17 @@ ALL_KEYS = PIN_KEYS | STRING_KEYS
 # iter_shipped_table_rows()'s own `if "radio_type" not in found: continue` skips every row today;
 # the marked blocks are the mechanism that actually compares anything -- see that function's own
 # doc comment.
-SHIPPED_BOARDS = {"heltec-v2", "heltec-v3", "t3s3", "heltec-v4-2", "heltec-v4-3"}
+SHIPPED_BOARDS = {"heltec-v2", "heltec-v3", "t3s3", "t3s3-sx1262", "heltec-v4-2", "heltec-v4-3"}
 
-# README hardware-table rows for the three shipped boards, matched by a distinctive substring of
+# Hardware-table rows for four shipped boards, matched by a distinctive substring of
 # the row's board-name cell. Ordered most-specific first so "LilyGO T3-S3 LR1121" is not shadowed
 # by a looser "LilyGO T3-S3" match. Rows not listed here (untested boards, "Any other ESP32") have
 # no package to check against and are skipped.
 SHIPPED_TABLE_ROWS = [
     ("Heltec WiFi LoRa32 v2", "heltec-v2"),
     ("Heltec WiFi LoRa32 V3", "heltec-v3"),
-    ("LilyGO T3-S3 LR1121", "t3s3"),
+    ("LilyGO T3-S3 V1.3 LR1121", "t3s3"),
+    ("LilyGO T3-S3 SX1262", "t3s3-sx1262"),
 ]
 
 # The starter configs: file in config/examples/ -> the board package (stem in config/boards/) it must
@@ -130,6 +131,7 @@ STARTERS = {
     "heltec-v4-2.yaml": "heltec-v4-2",
     "heltec-v4-3.yaml": "heltec-v4-3",
     "t3s3-lr1121.yaml": "t3s3",
+    "t3s3-sx1262.yaml": "t3s3-sx1262",
 }
 # The starters that carry a status display section: file in config/examples/ -> display package (stem in
 # config/boards/).
@@ -139,11 +141,12 @@ DISPLAY_STARTERS = {
     "heltec-v4-2.yaml": "heltec-v4-2-display",
     "heltec-v4-3.yaml": "heltec-v4-3-display",
     "t3s3-lr1121.yaml": "t3s3-display",
+    "t3s3-sx1262.yaml": "t3s3-display",
 }
 DISPLAY_SHARED = REPO_ROOT / "config" / "display-status.yaml"
 DISPLAY_BEGIN = "# --- display: begin ---"
 DISPLAY_END = "# --- display: end ---"
-DISPLAY_DOCS_ANCHOR = "docs/hardware.md#status-display"
+DISPLAY_DOCS_ANCHOR = "docs/status-display.md"
 EXAMPLES_DIR = REPO_ROOT / "config" / "examples"
 SECRETS_EXAMPLE = EXAMPLES_DIR / "secrets.yaml.example"
 # The board package blocks a starter repeats whole.

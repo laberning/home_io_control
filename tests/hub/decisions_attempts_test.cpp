@@ -641,7 +641,7 @@ TEST(AttemptPlan, AttemptFitsCountsTheChannelCheckAndTheSetupAlike) {
 }
 
 TEST(AttemptPlan, APlanPromisesExactlyTheAttemptsTheGuardStartsForACostWithBothPartsSet) {
-  // The SX1276 and the SX1262 driver's bounds, and a bridge's: costs well above the 10 ms the plan once assumed.
+  // The SX1276 and the SX1262 driver's bounds, and a co-processor's: costs well above the 10 ms the plan once assumed.
   for (const AttemptCost cost :
        {AttemptCost{.channel_check_ms = 16, .setup_ms = 7}, AttemptCost{.channel_check_ms = 17, .setup_ms = 10},
         AttemptCost{.channel_check_ms = 12, .setup_ms = 5}}) {

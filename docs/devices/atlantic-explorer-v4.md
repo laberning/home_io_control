@@ -1,19 +1,19 @@
 # Atlantic Explorer V4 water heater
 <!-- doxygen-label: dev_atlantic_explorer_v4 -->
 
-A heat-pump water heater with an electric backup element, sold by Atlantic. It speaks io-homecontrol
+A heat-pump water heater with an electric backup element, sold by Atlantic. It speaks IO-Homecontrol
 two-way and reports the same node type, subtype, name and brand as the
 [Atlantic Calypso Connecté](atlantic-calypso.md), so the hub reads and sets the same things: water
 temperature, target, mode, what is heating, energy, boost and away. Its target scale and the way it
 reports boost and away differ, which is why it is declared with `io_model: explorer_v4`.
-Two units are reported, one on a Heltec WiFi LoRa 32 V2 (SX1276); see
+Three units are reported, one on a Heltec WiFi LoRa 32 V2 (SX1276) and one on a Heltec V3.2 (SX1262); see
 [Water heaters](../configuration/water-heater.md) for the options.
 
 ## What works
 
 | Capability | Status |
 |---|---|
-| Pairing | ✅ Two units paired; both answer authenticated reads and writes. The second, a 200 L coil model, was paired from new |
+| Pairing | ✅ Three units paired, the third at the first attempt. The second and the third are 200 L coil models |
 | Water temperature | ✅ Read |
 | Target temperature | ✅ Read: 51, 55, 57 and 59 °C match the display |
 | Mode read-back (automatic / manual ECO on / manual ECO off) | ✅ Read |
@@ -25,27 +25,11 @@ Two units are reported, one on a Heltec WiFi LoRa 32 V2 (SX1276); see
 | Changing the mode from Home Assistant | ✅ The heater acknowledges each of the three modes and reads it back |
 | Away state | ✅ Read from the target the heater reports, which drops to the bottom of its scale; the display shows the holiday |
 | Starting and ending the holiday mode from Home Assistant | ✅ The card's away mode; runs until turned off; away on and off work on the heater |
+| `clock_difference:` and clock from the hub (`sync_clock:`) | ⚠️ Experimental and untested: nobody has read the clock register on this heater. If it answers empty, the log says so once and the hub leaves the clock alone. See [The clock of a water heater](../configuration/water-heater.md#the-clock-of-a-water-heater) |
+| `heating_slots:` and `operating_range:` | ⚠️ Experimental and untested: nobody has read or written the registers on this heater. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
 | Switching the heater off | ❌ Not offered: no off state has been seen |
 
-## Modes in Home Assistant
-
-The display's AUTO, manual with ECO on and manual with ECO off are the card's `eco`, `heat_pump` and
-`performance`. [Heat-pump water heaters](../heating.md#heat-pump-water-heaters) has the table, what
-heats in each mode, and why the card shows no target in `eco`.
-
-## Choosing an Explorer V4 target
-
-The target scale runs from 20 to 70 °C, where the Calypso's runs to 62 °C. The heater keeps whole
-degrees, so the card offers whole degrees only. In manual with ECO on it keeps at most 55 °C, and a
-higher target comes back as 55 °C, on the second unit too. In manual with ECO off it kept 59, 60 and
-62 °C, and the second unit kept 62 °C. The card shows the target the heater kept, read back right
-after the write.
-
-The heater answers a target it has to round with result code 10 ("parameter incoherence adjustment").
-The hub sends whole degrees only, so the card never gets that answer; a target with a fraction, from an
-automation for example, is refused before it is sent, and the log names it.
-
-## Working YAML
+## Configuration
 
 ```yaml
 water_heater:
@@ -69,8 +53,32 @@ water_heater:
 Discover & Pair and Scan Paired Devices print a `water_heater:` block without `io_model`, because the
 heater reports nothing that tells it from a Calypso. Add `io_model: explorer_v4` by hand.
 
-## Known quirks
+## What you get in Home Assistant
 
+The display's AUTO, manual with ECO on and manual with ECO off are the card's `eco`, `heat_pump` and
+`performance`. [Heat-pump water heaters](../heating.md#heat-pump-water-heaters) has the table, what
+heats in each mode, and why the card shows no target in `eco`.
+
+## Choosing an Explorer V4 target
+
+The target scale runs from 20 to 70 °C, where the Calypso's runs to 62 °C. The heater keeps whole
+degrees, so the card offers whole degrees only. In manual with ECO on it keeps at most 55 °C, and a
+higher target comes back as 55 °C, on the second unit too. In manual with ECO off it kept 59, 60 and
+62 °C, and the second unit kept 62 °C. The card shows the target the heater kept, read back right
+after the write.
+
+The heater answers a target it has to round with result code 10 ("parameter incoherence adjustment").
+The hub sends whole degrees only, so the card never gets that answer; a target with a fraction, from an
+automation for example, is refused before it is sent, and the log names it.
+
+The [manufacturer's manual](https://d39twxq38hdb3s.cloudfront.net/Explorer%20V4%20-%20Notice%20-%20FR.pdf)
+gives 50 to 62 °C for manual mode, and 50 to 55 °C with ECO on.
+
+## Limits
+
+- **Time slots programmed on the heater limit manual mode too.** According to the manual the heater then
+  starts only inside them, so a target set outside a slot waits for the next one; a boost ignores them. The hub does not read or set the slots;
+  set them on the panel.
 - **Without `io_model: explorer_v4`** the card shows a target a few degrees below the display (46 °C
   for 51 °C, 49 °C for 55 °C), a target set from Home Assistant lands higher on the heater, the boost
   switch shows on while no boost runs, and away never shows.
@@ -82,11 +90,10 @@ heater reports nothing that tells it from a Calypso. Add `io_model: explorer_v4`
 - **The boost duration write is answered with 0** when no boost runs. The boost starts all the same,
   and the heater sets the duration to 1 itself.
 
-## What to report
+## Help confirm this product
 
 If you own this heater, these answers help:
 
-- The highest and lowest target the heater keeps in each mode.
 - What the display shows while a boost started from Home Assistant runs.
 - Whether the energy sensor matches the total on the display.
 - The tank size, and whether another Atlantic or Thermor heat-pump water heater behaves the same.
@@ -104,6 +111,10 @@ A second unit, an Explorer V4 200 L coil model, was paired from new with `io_mod
 It reads the water temperature and the target, takes a target from Home Assistant, and the away mode
 works. A 70 °C target in `heat_pump` (manual with ECO on) came back as 55 °C, and a 62 °C target
 stayed ([issue #198](https://github.com/laberning/home_io_control/issues/198)).
+
+A third unit, also a 200 L coil model (reference 986088), paired at the first attempt. Its display follows
+a mode set from Home Assistant, and the temperature and the boost state are right with
+`io_model: explorer_v4` ([issue #311](https://github.com/laberning/home_io_control/issues/311)).
 
 The model is three rows of the device readings table, selected by its capabilities
 ([ADR 0110](../adr/0110-a-device-values-row-says-how-it-is-written-too.md)).

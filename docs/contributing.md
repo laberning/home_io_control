@@ -8,23 +8,40 @@ your testing results are valuable even when the outcome is "does not work yet".
 
 ## Hardware and device testing
 
-- Test unvalidated boards, radios, or device families and report whether pairing, commands, and
+- Test untested boards, radios, or device families and report whether pairing, commands, and
   status feedback worked.
 - Confirm pin mappings for boards that are still marked as untested, or suggest corrected mappings
   when vendor documentation is incomplete or wrong.
 - Report negative results too. A failed setup is still useful when it includes the board model,
   radio chip, wiring or pinout, YAML config, and logs.
 - Changed a radio driver or a board package? [Hardware verification](hardware-verification.md) lists the
-  checks to run on a real board for each chip and the bridge, and what to put in the pull request.
-- If a device only partly works, include what does work and what does not. For example: pairing
-  succeeds but status never updates, or open and close work but stop does not.
+  checks to run on a real board for each chip and the co-processor, and what to put in the pull request.
 
 ## Reporting unsupported devices
 
-If pairing discovers a device type that is not yet supported, or the generated YAML snippet is
-incomplete, please open a GitHub issue and include enough data to reproduce the problem.
+A report is welcome whether the device worked or not. A clean failure is as useful as a success,
+and so is a device that works and has no row in [Supported devices](supported-devices.md) yet:
+that is how rows are added and move up. Open an issue here:
+[GitHub Issues](https://github.com/laberning/home_io_control/issues).
 
-Use this checklist when collecting logs:
+### What to include
+
+- **The device:** vendor, model, and the catalogue number if you have it. Say whether it was paired
+  with another hub before.
+- **What you tried:** Discover & Pair, key extraction, or one-way (1W) enrollment.
+- **What happened:** paired and moves, paired but nothing moves, never found, and so on. If the
+  device only partly works, say what works and what does not.
+- **Your board and radio:** the board model, the radio chip and the full pin mapping, for example
+  Heltec WiFi LoRa 32 V3 with `radio_type: sx1262`.
+- **The Last Pairing Result sensor**, if pairing got that far. It carries the device type, the
+  node ID and a machine-readable outcome: see
+  [Diagnosing a failed pairing attempt](pairing.md#diagnosing-a-failed-pairing-attempt).
+- **The raw values the log printed**, especially `io_device_id`, `io_device_type` and `io_subtype`,
+  also when they are numbers such as `0x11`.
+- **Your YAML** for `spi:`, `home_io_control:` and the affected entity, without the system key.
+- **A log** of the attempt, captured as described next.
+
+### Capturing a log
 
 1. Enable debug and frame logging in your ESPHome config:
 
@@ -41,30 +58,35 @@ logger:
    [Tips and tricks](tips-and-tricks.md#quieting-frame-warnings-in-the-log)) in a log you attach to a
    report: its lines show why the hub ignored a frame.
 
-2. Trigger the action that shows the problem.
-   For new devices, put the device into pairing mode, press the Discover & Pair button, and capture
-   the log from the button press until the pairing flow finishes.
+2. Trigger the action that shows the problem. For a new device, put it into pairing mode, press
+   Discover & Pair, and capture the log from the button press until the pairing flow finishes.
+3. Attach the log as a file. Node IDs are not secret; a system key is.
 
-   A normal `-DIOHOME_FRAME_LOG` build never exposes your real system key: key-transfer (0x32)
-   payloads are always masked in frame logs (`[N bytes masked]`), and turning frame logging on
-   cannot disable that. It is still good practice not to paste pairing logs (commands
-   `0x31`/`0x32`/`0x33`) into a public issue unless they are what you are debugging.
+A normal `-DIOHOME_FRAME_LOG` build never exposes your real system key: key-transfer (0x32)
+payloads are always masked in frame logs (`[N bytes masked]`), and turning frame logging on
+cannot disable that. It is still good practice not to paste pairing logs (commands
+`0x31`/`0x32`/`0x33`) into a public issue unless they are what you are debugging.
 
-   If you would like your log to become a permanent regression fixture rather than a one-off
-   report, see the
-   [corpus README](https://github.com/laberning/home_io_control/blob/main/tests/corpus/README.md):
-   command and status logs can be contributed directly, and pairing logs go through
-   `ingest.py --rekey` first. Capturing the raw, unmasked `0x32` bytes for a re-keyed contribution
-   needs the opt-in `IOHOME_UNSAFE_LOG_KEY_MATERIAL` build flag; never use it for a bug-report log.
-3. Include the board model, radio chip, and full pin mapping you used.
-4. Include the device model or product name if you know it, and mention whether it was previously
-   paired with another hub.
-5. Include any raw values reported by the logs, especially `io_device_id`, `io_device_type`, and
-   `io_subtype`, even if they appear as numeric values such as `0x11`.
-6. Include the relevant YAML snippet you used for `spi:`, `home_io_control:`, and the affected
-   entity if one already exists.
+If you would like your log to become a permanent regression fixture rather than a one-off
+report, see the
+[corpus README](https://github.com/laberning/home_io_control/blob/main/tests/corpus/README.md):
+command and status logs can be contributed directly, and pairing logs go through
+`ingest.py --rekey` first. Capturing the raw, unmasked `0x32` bytes for a re-keyed contribution
+needs the opt-in `IOHOME_UNSAFE_LOG_KEY_MATERIAL` build flag; never use it for a bug-report log.
 
-Open issues here: [GitHub Issues](https://github.com/laberning/home_io_control/issues).
+### Finding a device's address
+
+A device you cannot pair or scan still shows its node ID on the air.
+
+1. Set the log level to `DEBUG`.
+2. Operate the device from the hub or remote that drives it today, and watch the hub's log.
+3. Read the addresses from the `src=` and `dst=` of the logged frames. The device is the address
+   that is neither your hub's `node_id` nor the controller you operated it from. A command from a
+   vendor hub carries the device as `dst=`; the device's answer carries it as `src=`.
+
+With `-DIOHOME_FRAME_LOG` each frame is also logged as raw bytes. Pairs three to five are the
+destination and pairs six to eight are the sender: in `4B 20 30 E1 F2 C0 FF EE 03` the device is
+`30E1F2` and the controller talking to it is `C0FFEE`.
 
 ## Writing documentation
 
@@ -109,7 +131,7 @@ The first line of `README.md` is a heading that holds the logo as a `<picture>`,
 the variant that fits the reader's light or dark theme. The site build replaces that line with a
 text heading made from the picture's `alt` text.
 
-Two things that catch people out:
+What catches people out:
 
 - **Link pages, not repeated headings.** Doxygen numbers duplicate heading anchors site-wide, so a
   link to `other.md#see-also` resolves on GitHub and lands nowhere on the site. Deep links to
@@ -121,33 +143,87 @@ Two things that catch people out:
 Run `make lint` before opening a pull request; it checks links, anchors, labels and parents, and
 tells you exactly what is missing.
 
+### Page structures
+
+A page of a kind follows the order of its kind, so a reader who knows one page finds their way on
+the next. Leave out a section that has nothing to say.
+
+| Kind of page | Sections, in order |
+|---|---|
+| How-to, such as [Key extraction](key-extraction.md) | When to use this; What you need; the steps, numbered; What you should see; If it does not work; Limits; How it works; See also |
+| Platform reference, such as [Water heaters](configuration/water-heater.md) | What the entity is, with one status line; the smallest entry; `## Configuration variables:`; Supported device types; Entities this creates; how the entity behaves; one section per feature; Full example; See also |
+| Tutorial, [Getting started](getting-started.md) | What you get and how long it takes; Before you start; numbered steps, each with the result to expect; Check it works; Next steps |
+| A section of [Troubleshooting](troubleshooting.md) | What you see, as its heading and as a row of the start table; the likely causes; what to do, in order; links to the pages that explain more |
+| Tuning key, on [Radio tuning](configuration/tuning.md) | One line with the default, the range and when to change it; then what the key does and what has been observed |
+| Device page | See [Adding a device page](#adding-a-device-page) |
+
+A fact has one home. Explain a topic on its home page, and give other pages one sentence and a
+link. Do not state the size of a list the docs maintain ("the five routes"): the number goes stale
+with the next entry.
+
+### Terms
+
+One name for each thing. `make lint` (`scripts/check-docs-terms.py`) fails on the spellings in the
+last column of the protocol, key, key extraction, direction, route, vendor and "Other" rows and on
+other casings of LilyGO; the hub, co-processor, device, remote, status and Heltec rows are kept by
+review.
+
+| Concept | Write | Not |
+|---|---|---|
+| The protocol | IO-Homecontrol | io-homecontrol or IO-homecontrol in prose |
+| The ESP32 device | hub | controller, gateway (product names keep theirs) |
+| The nRF board, its firmware, its protocol | co-processor, Kite, Bridle | the bridge |
+| The key | system key | installation key, network key |
+| Getting the key from a vendor hub | key extraction; "recover" for the 1W key only | key recovery, key retrieval |
+| Direction | "one-way (1W)" and "two-way (2W)" at the first mention on a page, then 1W and 2W | bidirectional |
+| What the hub controls | device; motor when it is one; node only in "node ID" | actuator as a synonym |
+| A handset or wall switch | remote; sender only for sender events | transmitter |
+| How a device gets onto the hub | route, by its name (Discover & Pair, key extraction, 1W enrollment) | Route A, B, C |
+| Status | the words of the legend in [Supported devices](supported-devices.md): confirmed, partial, reported, traffic captured only, experimental, untested, unsupported | validated, verified, proven as synonyms of confirmed |
+| Boards | "Heltec WiFi LoRa 32 V3" once on a page, then "Heltec V3"; LilyGO | Lilygo, LILYGO |
+| Vendors and products | VELUX, TaHoma, "KLR 200" with a space | Velux, Tahoma, KLR200 |
+| Other | Wi-Fi, Home Assistant, reflash, ready-to-paste block | WiFi outside a product name, re-flash, paste-ready |
+
+Spelling is British (behaviour, colour, centre). Words that name something in the Home Assistant or
+ESPHome UI keep the UI's spelling: Favorite Position, `enroll`, `color`.
+
 ### Adding a device page
 
-A device gets a page under `docs/devices/` when it is confirmed on hardware and has facts of its own
-that do not fit its row in [Supported devices](supported-devices.md): a pairing menu, a quirk, a
-working YAML, evidence. A device that is set up exactly like another one stays a row that links to
-that device's page.
+A device gets a page under `docs/devices/` when it has facts of its own that do not fit its row in
+[Supported devices](supported-devices.md): a pairing gesture, a limit, a configuration that works,
+evidence. A device that does not work yet gets a page too when the page saves the next owner an
+evening: it says what was tried. A device that is set up exactly like another one stays a row that
+links to that device's page.
 
-Give a new page these sections, in this order. Leave out a section that has nothing to say, and add
-one of the device's own where it needs it, such as how the device appears on the radio or a check to
-make before pairing:
+Write the page for an owner who wants to use the product. Give it these sections, in this order.
+Leave out a section that has nothing to say, and add one of the device's own where it needs it,
+such as how the device appears on the radio.
 
 | Section | What goes in it |
 |---|---|
-| Opening paragraph | What the device is, what the hub does with it, how many units are confirmed on which board, and the issue |
-| `## What works` | A table of capabilities with ✅, ⚠️ or ❌ and one line each |
-| `## Modes in Home Assistant` | Heaters only: one or two sentences and a link to the device's kind in [Heaters and water heaters in Home Assistant](heating.md). The mode table lives there, once per kind |
-| A pairing section | The menu path on the device and what the hub prints; name it after the device ("Pairing a radiator") so other pages can link to it |
-| `## Working YAML` | One complete entry that works |
-| `## Known quirks` | What surprises an owner, one bullet each, with what to do about it |
-| `## Evidence` | Links to the corpus captures and the issue |
+| Opening paragraph | What the product is, then the verdict: what the hub does with it, whether that is confirmed, reported or not working, and on how many units |
+| `## Check that this is your product` | Only where a look-alike product does not work: how to tell them apart |
+| `## What works` | A table of capabilities with ✅, ⚠️, 📣 or ❌ and one line each |
+| `## What you need` | What the owner needs beyond the hub: a registered remote, a vendor hub, access to a button |
+| A pairing section | Numbered steps on the device and on the hub. Name it after the device ("Pairing a radiator") so other pages can link to it. A key source uses "Getting the key from ..." |
+| `## Configuration` | One complete entry that works, and what its keys are for |
+| `## What you get in Home Assistant` | What the card or entity offers. Heaters: one or two sentences and a link to the device's kind in [Heaters and water heaters in Home Assistant](heating.md); the mode table lives there, once per kind |
+| `## Limits` | What surprises an owner, one bullet each, with what to do about it |
+| `## If it does not work` | Symptoms that are specific to this product, each with its fix |
+| `## Help confirm this product` | Which report is missing, for a product that is reported or experimental |
+| `## Evidence` | The issues, with the board and the number of units, and the corpus captures |
 | `## See also` | The configuration page and related devices |
+
+The opening gives the verdict and the number of units in one sentence; issue numbers and the
+board and units of each report belong in Evidence. The other sections say what to do and what to
+expect. Keep a status label (experimental, untested, reported) on everything that hardware
+has not confirmed.
 
 Register the page as above: a label `dev_<vendor>_<product>`, and a parent bullet in the "Device
 pages" block of [Supported devices](supported-devices.md). Then shorten the device's row there to
-one line: type, a status from the legend, the route, and a note of at most two sentences with the
-issue or corpus id and a link to the page. A device without a page of its own goes on a family page
-(the Somfy garage and gate openers share one) rather than into a long row.
+one line: type, a status from the legend, the route, and a note of at most two sentences with a
+link to the page. A device without a page of its own goes on a family page (the Somfy garage and
+gate openers share one) and not into a long row.
 
 ## Adding a device reading
 
@@ -216,7 +292,7 @@ you meet them. The structure behind them is described in the
    several rows are parts of is read once. A row read only while another register holds a value
    (`only_while`) is skipped, and its earlier value dropped, while it does not. A data-object, event or
    limitation reading ignores the policy and runs on its own schedule.
-4. **Add the mirror row.** The same reading by name in `DEVICE_READINGS` in `hub_validators.py`: its
+4. **Add the mirror row.** The same reading by name in `DEVICE_READINGS` in `device_tables.py`: its
    capability (`None` for a reading no key declares), its source (`register`, `derived`, `data_object`,
    `status`, `status_parameter`, `event`, `limitation` or `status_battery`), the platform that offers its
    key or companion (`climate`, `water_heater`, `sensor` or `cover`; the sync test derives it from the
@@ -231,12 +307,13 @@ you meet them. The structure behind them is described in the
    interval that key holds), and its companion is made when the key is set. Two readings of one platform may
    share a key when no kind has both capabilities (`occupancy:` is a radiator's presence register and a towel
    dryer's own sensor): the declared kind decides which reading the entity shows. An entry that is a model's
-   row of a reading another entry names first says that reading in `reading`. Add the capability's hint to
-   `READING_FEATURE_HINTS` so the error for a kind without it says what to declare. `tests/sync/device_features_sync_test.cpp`
+   row of a reading another entry names first says that reading in `reading`. The key, or the key of the entity
+   that writes the reading, becomes a row of the table of optional keys by itself, and the error for a kind
+   without the capability names the kinds that have it; nothing else is written. `tests/sync/device_features_sync_test.cpp`
    fails until both tables agree.
 5. **Give the device kind the capability.** Add the `DeviceFeature` enumerator the reading names (when
    it is new), put it on the rows of the type table (`device_types.cpp`) that have it and add its
-   name to `FEATURES` in `hub_validators.py`. A kind that answers no status read also carries
+   name to `FEATURES` in `device_tables.py`. A kind that answers no status read also carries
    `NO_STATUS_READ`, so the hub never polls it for one. A kind that no table row names yet gets its
    row, and its row in the node type table of
    [Device types and manufacturers](device-types.md#node-types-and-subtypes), which
@@ -293,8 +370,11 @@ the hub writes the value; the read side's form encodes it, so a range or a scale
 A register that holds a value followed by a limit of its own (`ValueCodec::FIRST_BYTE_OF_PAIR`, the durations of a towel
 dryer) is written as the new value and the limit the device last reported. The limit is a reading of its own (a slice
 of the same register), named in the row's `RegisterWrite::limit`; `plan_value_write()` refuses the write while the
-device has reported none, and `HeaterController::send_heating_command()` never makes the byte up. An entity that
-writes a reading is the mirror entry's `setting_key` and `setting_entity` (`hub_validators.py`), built by
+device has reported none, and `HeaterController::send_heating_command()` never makes the byte up. A register that
+counts the steps of a scale (`ValueCodec::SCALED_BYTE`) and starts its count elsewhere on another device names the two
+readings of the device's own range in `RegisterWrite::scale_range`; `register_scale_shift()` puts the count on it, and a
+write is refused while the device has reported no range that fits the scale. An entity that
+writes a reading is the mirror entry's `setting_key` and `setting_entity` (`device_tables.py`), built by
 `platform_common.py`: a number with a range, shown by `IOHomeHeaterSettingNumber` (the sync test checks the range
 against `value_write_range()` of the row), a select for a named reading, shown by `IOHomeHeaterSettingSelect` (the
 entry's `setting_options` are the names of the row's `value_name`, and the row's `value_for_name` gives the value
@@ -334,10 +414,10 @@ new controller or card code:
 
 1. Add a member to the capability group `HOT_WATER_TARGET` in `device_features.h`: a `DeviceFeature`
    enumerator such as `HOT_WATER_TARGET_20_70`, its entry in the group's members, and its name in `FEATURES` in
-   `hub_validators.py`.
+   `device_tables.py`.
 2. Add the row to `device_readings.cpp`, after the Calypso's: a name of its own (such as
    `hot_water_target_20_70`), a `StatusMainParameterSource` with the model's `range`, the member as its capability
-   and `ValueWrite{MainParameterWrite{}}`. Mirror it in `DEVICE_READINGS` in `hub_validators.py` under that name in
+   and `ValueWrite{MainParameterWrite{}}`. Mirror it in `DEVICE_READINGS` in `device_tables.py` under that name in
    capitals, with the member as its `feature`.
 3. Give the model's row in the type table (`device_types.cpp`) `WATER_HEATER` and that member, and its
    mirror entry in `DEVICE_FEATURES`. Every kind with `WATER_HEATER` carries exactly one member of the group,
@@ -362,6 +442,40 @@ own (`tests/hub/hub_device_reading_test.cpp` shows how), so they do not move whe
 Atlantic heat pump's energy counters are the production data-object readings, and the event, limitation and status
 readings of a cover have production rows.
 
+## Adding an optional YAML key
+
+An optional key of a device-bound platform (a switch, a number, a setting such as `sync_clock:`) is one row
+of the table of optional keys, `optional_keys.py`, next to `device_tables.py`; neither imports ESPHome, so a script on
+the host can read them. The row names the platform, the key, an example value, whether a suggested YAML shows the key
+as an active line or as a comment, and one condition: the capabilities the kind needs (any of them), one it must not
+have, whether the entry has to declare `io_device_type` at all, and the values the condition applies to (`sync_clock:`
+only when it is `true`). Validation reads the row through `validate_optional_keys()`, which the platform's schema
+runs, and the error for a kind that cannot use the key names the kinds that have the capability, worked out from
+`DEVICE_FEATURES`. A key with no condition is allowed on every device of its platform.
+
+1. **A reading's key needs no row.** Its rows come from `DEVICE_READINGS`: the key, the key of the entity that
+   writes it and an `opt_in_key`. A reading can narrow where a suggested YAML offers its key with `offer`
+   (`"never"`, `"low_power"` or a capability name such as `"RAIN_OVERRIDE"`); it never widens what validation allows.
+2. **Any other key is a row in `_HAND_ROWS`.** Give it a `remove_hint` when the message should tell the user to drop
+   the key instead of listing kinds (a restriction, or a capability that most kinds have).
+3. **Settle the line the block prints.** `hub_note` adds a short remark at the end of the line (`needs time_id: on the
+   hub`). A row is an active line (`SHOWN_ACTIVE`) only when it states what the hub knows about the device. Everything
+   else is a comment; each line must be valid YAML once its `# ` is removed.
+4. **Regenerate the C++ side.** Run `make optional-keys-gen` (`scripts/generate-optional-keys.py`): it writes
+   `components/home_io_control/device_optional_keys.h`, which the builder of the printed block reads, and
+   `tests/device/offered_keys.txt`, the record the C++ tests compare with. `make lint` runs the script with `--check`
+   and fails when either file is out of date.
+5. **Keep what the table cannot say where it is.** Keys that exclude each other, the range of a value and checks that
+   need the whole configuration stay in the platform or in `final_validation.py`.
+6. **Record what the key accepts.** `tests/python/optional_key_acceptance.txt` lists, for every key, the kinds it
+   passes on. `make py-test` prints the lines that differ from it. Check them against what the key is meant to
+   accept, copy them in, and say so in the change. A key whose value is not an entity block also gets its test values
+   in `ACCEPTANCE_VALUES` (`tests/python/run_tests.py`).
+   `every_optional_key_of_a_platform_schema_is_a_row_of_the_table_or_a_general_key` fails for a schema key that is
+   neither a row nor a general key with a reason.
+
+The decision is in [ADR 0166](adr/0166-optional-yaml-keys-are-one-table-that-validation-and-the-suggested-yaml-read.md).
+
 ## Pull requests
 
 Pull requests for fixes, tests, documentation, and targeted improvements are welcome.
@@ -374,7 +488,7 @@ before implementation.
 ## See also
 
 - [Development setup](development-setup.md) — the toolchain, test targets and flash commands
-- [Hardware verification](hardware-verification.md) — the bench checks per chip and for the bridge
+- [Hardware verification](hardware-verification.md) — the bench checks per chip and for the co-processor
 - [Supported devices](supported-devices.md) — the matrix your device report feeds
 - [Architecture overview](architecture_overview.md) — how the component is put together, and the
   decision records behind it

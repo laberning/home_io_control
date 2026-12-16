@@ -87,9 +87,8 @@ constexpr std::optional<float> tilt_percent_of(uint16_t value) {
 
 /// @brief The Relative value that sets a tilt: the inverse of tilt_percent_of().
 /// @details The one tilt encoder: the two-way tilt builders and the one-way tilt frame write the value it returns
-///          (100 = open = 0x0000, 0 = closed = 0xC800). The polarity copies the two-way builder's.
-/// \todo Experimental for one-way blinds: no hardware has confirmed that 100 opens the slats of an exterior venetian
-///       blind that is sent this value in a one-way frame.
+///          (100 = open = 0x0000, 0 = closed = 0xC800). Exterior venetian blinds read both frames
+///          with this polarity (one-way: pull request #306).
 /// @param percent Tilt on the user scale, 0 to 100; a larger value is treated as 100.
 /// @return The 16-bit value, 0x0000 to ACCESS_RELATIVE_MAX.
 constexpr uint16_t tilt_parameter(uint8_t percent) {
@@ -101,9 +100,8 @@ constexpr uint16_t tilt_parameter(uint8_t percent) {
 /// @details A Percent+- value adds percentage points to the Relative value, which counts toward the closed end, so
 ///          a change toward open is a value below ACCESS_PERCENT_ZERO: 0xCCA2 (-7.0 on the wire) is +70 here. The one
 ///          place this sign flip is written; the intent text and the tilt intent of a one-way frame both read it.
-/// \todo The direction rests on the open end of the Relative scale (as tilt_percent_of() reads a status reply) and
-///       on the labels of the reporter's capture (pull request #306); confirm on the blind that a wheel turn which
-///       opens the slats reads as a positive change.
+///          On an exterior venetian blind a wheel turn that opens the slats reads as a positive change (pull
+///          request #306).
 /// @param value 16-bit parameter value.
 /// @return -1000 to +1000, positive toward open; empty outside 0xC900 to 0xD0D0.
 constexpr std::optional<int16_t> tilt_step_tenths_of(uint16_t value) {

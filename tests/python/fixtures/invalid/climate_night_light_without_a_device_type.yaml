@@ -1,5 +1,5 @@
-# expect-error: night_light needs a heater with a night light: set io_device_type: electrical_heater, io_subtype: 1 and io_model: heater_with_light
-# covers: climate._validate_night_light
+# expect-error: night_light needs io_device_type: electrical_heater, io_subtype: 1 and io_model: heater_with_light
+# covers: platform_common.validate_optional_keys
 packages:
   common: !include ../_common.yaml
   board: !include ../../../../config/boards/heltec-v2.yaml

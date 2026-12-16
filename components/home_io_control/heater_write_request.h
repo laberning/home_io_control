@@ -12,6 +12,7 @@
 #include "device_readings.h"
 #include "device_heating.h"
 #include "device_heating_profiles.h"
+#include "device_heating_slots.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -44,11 +45,11 @@ enum class HeaterWriteCondition : uint8_t {
                               (a.preset == HeatingPresetId::CUSTOM) == (b.preset == HeatingPresetId::CUSTOM));
 }
 
-/// @brief One thing a heater write sets: a register of a heater, a value of a water heater, or a field of a climate
-/// card.
+/// @brief One thing a heater write sets: a register of a heater, a value of a water heater, a field of a climate card,
+/// or the two heating slots of a heat-pump water heater.
 struct HeaterWriteStep {
   /// A register, a reading, or what a climate entity's user asked for.
-  using Target = std::variant<DeviceRegister, DeviceReading, HeatingWriteRequest>;
+  using Target = std::variant<DeviceRegister, DeviceReading, HeatingWriteRequest, HeatingSlots>;
   /// What is written. A register goes through HeaterController::send_heating_command() and, with @ref read_back,
   /// is read again through HeaterController::read_heating_register(). A reading goes through
   /// HeaterController::write_value(), the one door for the values of a row with a write side (a water heater's, a towel
@@ -56,12 +57,13 @@ struct HeaterWriteStep {
   /// the row back itself. A climate request goes through HeaterController::run_write(): the controller reads what the
   /// heater runs where the request needs it, plans the write on what it then knows and sends it (ADR 0143); the step
   /// carries what the user asked for, never a plan. A custom preset's name is the profile's own entry, which lives as
-  /// long as the firmware.
+  /// long as the firmware. Heating slots go through HeaterController::write_heating_slots(): eight bytes in one frame,
+  /// read back with @ref read_back (ADR 0168); the step carries the slots, never a value.
   Target target;
   float value{0.0F};  ///< The value, in the units of the register or the reading; unused by a climate request.
   /// Read the register back once every step has been written, so the entity shows what the heater holds. Applies to a
-  /// register step only; a reading step reads back by its row and a climate request by its plan. A write the heater
-  /// did not acknowledge is not read back.
+  /// register step and to heating slots only; a reading step reads back by its row and a climate request by its plan. A
+  /// write the heater did not acknowledge is not read back.
   bool read_back{false};
   /// When the step is sent. A step whose condition fails is not sent and is reported as
   /// HeaterWriteStepResult::NOT_SENT, and the steps after it go on.
@@ -77,6 +79,9 @@ struct HeaterWriteStep {
       const auto *other_fn = std::get_if<DeviceRegister>(&other.target);
       return other_fn != nullptr && *fn == *other_fn;
     }
+    // Any two writes of the slots write the same register, whatever times they carry.
+    if (std::holds_alternative<HeatingSlots>(this->target))
+      return std::holds_alternative<HeatingSlots>(other.target);
     const auto *reading = std::get_if<DeviceReading>(&this->target);
     const auto *other_reading = std::get_if<DeviceReading>(&other.target);
     return reading != nullptr && other_reading != nullptr && *reading == *other_reading;

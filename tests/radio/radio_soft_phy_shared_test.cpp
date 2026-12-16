@@ -846,6 +846,47 @@ TYPED_TEST(SoftPhyDriver, WaitForPacketCompletesOnAirTimeWithoutRxDone) {
   EXPECT_LT(radio.read_lengths().back(), SOFT_PHY_RX_PROBE_PACKET_LEN);
 }
 
+// The length-driven early read is a blocking wait's path too: an armed wait corrects there (ADR 0171), the idle
+// path never does.
+TYPED_TEST(SoftPhyDriver, TheEarlyReadOfAnArmedWaitCorrectsOneWrongBit) {
+  MockSpi spi;
+  MockPin rst, dio1, busy(false);
+  typename TestFixture::EarlyRx radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower, TypeParam::kTcxo);
+  radio.arm_rx_bit_correction(true);
+  std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(kRs100Challenge);
+  raw[4] ^= 0x04;
+  radio.set_rx_buffer(raw);
+  radio.set_irq_sequence({TypeParam::sync_valid()});
+
+  RadioRxPacket pkt{};
+  ASSERT_TRUE(radio.wait_for_packet(pkt, 20000));
+
+  EXPECT_FALSE(radio.fallback_used());
+  EXPECT_TRUE(pkt.corrected());
+  EXPECT_EQ(std::vector<uint8_t>(pkt.data, pkt.data + pkt.len), kRs100Challenge);
+}
+
+TYPED_TEST(SoftPhyDriver, TheEarlyReadOfIdleReceptionNeverCorrects) {
+  MockSpi spi;
+  MockPin rst, dio1, busy(false);
+  typename TestFixture::EarlyRx radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower, TypeParam::kTcxo);
+  radio.arm_rx_bit_correction(true);  // armed, as a wait that has just ended would not leave it: the path decides
+  std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(kRs100Challenge);
+  raw[4] ^= 0x04;
+  radio.mark_dio_fired_from_isr();
+  radio.set_rx_buffer(raw);
+  radio.set_irq_sequence({TypeParam::sync_valid()});
+
+  RadioRxPacket pkt{};
+  const bool got = radio.check_for_packet(pkt);
+
+  EXPECT_FALSE(pkt.corrected());
+  if (got) {
+    IoFrame frame{};
+    EXPECT_FALSE(parse(pkt.data, pkt.len, frame));
+  }
+}
+
 TYPED_TEST(SoftPhyDriver, WaitForPacketFallsBackToRxDoneWhenEarlyReadDoesNotValidate) {
   MockSpi spi;
   MockPin rst, dio1, busy(false);
@@ -952,6 +993,121 @@ TYPED_TEST(SoftPhyDriver, RealTwoPassReceiveArmsThenClearsHopHoldoff) {
   (void) radio.check_for_packet(packet);
   EXPECT_FALSE(radio.reception_in_progress())
       << "the real RX_DONE pass must clear the holdoff armed by the sync-only pass";
+}
+
+namespace {
+/// A driver whose chip buffer holds a scripted reception, read through the real SoftPhyDriverBase::read_rx_packet().
+template<class Driver> class BufferedSoftPhy : public test::TestableSoftPhy<Driver> {
+ public:
+  using test::TestableSoftPhy<Driver>::TestableSoftPhy;
+  void set_buffer(std::vector<uint8_t> buffer) { buffer_ = std::move(buffer); }
+  bool read_scripted(RadioRxPacket &packet, bool blocking_wait = true) {
+    return SoftPhyDriverBase::read_rx_packet(packet, blocking_wait, 0);
+  }
+
+ protected:
+  void get_rx_buffer_status(uint8_t &reported_len, uint8_t &rx_offset) override {
+    reported_len = static_cast<uint8_t>(buffer_.size());
+    rx_offset = 0;
+  }
+  void read_rx_buffer(uint8_t, uint8_t *data, uint8_t len) override {
+    for (uint8_t i = 0; i < len; i++)
+      data[i] = i < buffer_.size() ? buffer_[i] : 0x00;
+  }
+
+ private:
+  std::vector<uint8_t> buffer_;
+};
+}  // namespace
+
+TYPED_TEST(SoftPhyDriver, AReceptionWithAWrongDataBitIsHandedUpMarkedDamaged) {
+  MockSpi spi;
+  MockPin rst, dio1, busy(false);
+  BufferedSoftPhy<typename TypeParam::Driver> radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower, TypeParam::kTcxo);
+  std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(kRs100Challenge);
+  raw[4] ^= 0x04;
+  raw.resize(SOFT_PHY_RX_PROBE_PACKET_LEN, 0xFF);
+  radio.set_buffer(raw);
+
+  RadioRxPacket packet{};
+  ASSERT_TRUE(radio.read_scripted(packet));
+
+  EXPECT_TRUE(packet.damaged);
+  IoFrame frame{};
+  EXPECT_FALSE(parse(packet.data, packet.len, frame));
+}
+
+namespace {
+/// A reception with one wrong data bit, as a driver's buffer holds it.
+std::vector<uint8_t> challenge_with_one_wrong_bit() {
+  std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(kRs100Challenge);
+  raw[4] ^= 0x04;
+  raw.resize(SOFT_PHY_RX_PROBE_PACKET_LEN, 0xFF);
+  return raw;
+}
+}  // namespace
+
+// The correction (ADR 0171) needs both: the wait armed, a blocking wait.
+TYPED_TEST(SoftPhyDriver, AReceptionWithOneWrongBitIsCorrectedOnlyWhenTheWaitArmedItAndItBlocks) {
+  for (bool armed : {true, false}) {
+    for (bool blocking : {true, false}) {
+      MockSpi spi;
+      MockPin rst, dio1, busy(false);
+      BufferedSoftPhy<typename TypeParam::Driver> radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower,
+                                                        TypeParam::kTcxo);
+      radio.arm_rx_bit_correction(armed);
+      radio.set_buffer(challenge_with_one_wrong_bit());
+      RadioRxPacket packet{};
+      packet.corrected_bit = 77;  // a stale mark must not survive
+
+      ASSERT_TRUE(radio.read_scripted(packet, blocking));
+
+      const bool corrects = armed && blocking;
+      EXPECT_EQ(packet.corrected(), corrects) << "armed " << armed << " blocking " << blocking;
+      EXPECT_EQ(packet.damaged, !corrects);
+      IoFrame frame{};
+      EXPECT_EQ(parse(packet.data, packet.len, frame), corrects);
+      if (corrects) {
+        EXPECT_EQ(packet.len, kRs100Challenge.size());
+        EXPECT_EQ(memcmp(packet.data, kRs100Challenge.data(), packet.len), 0) << "the exact content";
+      }
+    }
+  }
+}
+
+TYPED_TEST(SoftPhyDriver, AnIntactFrameIsNotMarkedCorrectedWhateverIsArmed) {
+  MockSpi spi;
+  MockPin rst, dio1, busy(false);
+  BufferedSoftPhy<typename TypeParam::Driver> radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower, TypeParam::kTcxo);
+  radio.arm_rx_bit_correction(true);
+  std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(kRs100Challenge);
+  raw.resize(SOFT_PHY_RX_PROBE_PACKET_LEN, 0xFF);
+  radio.set_buffer(raw);
+  RadioRxPacket packet{};
+  packet.corrected_bit = 77;
+
+  ASSERT_TRUE(radio.read_scripted(packet));
+
+  EXPECT_FALSE(packet.corrected());
+}
+
+TYPED_TEST(SoftPhyDriver, NoiseAndAnIntactFrameAreNotMarkedDamaged) {
+  MockSpi spi;
+  MockPin rst, dio1, busy(false);
+  BufferedSoftPhy<typename TypeParam::Driver> radio(&spi, &rst, &dio1, &busy, TypeParam::kTxPower, TypeParam::kTcxo);
+  radio.set_buffer(std::vector<uint8_t>(SOFT_PHY_RX_PROBE_PACKET_LEN, 0x00));
+  RadioRxPacket noise{};
+  noise.damaged = true;  // a stale mark must not survive
+  (void) radio.read_scripted(noise);
+  EXPECT_FALSE(noise.damaged);
+
+  std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(kRs100Challenge);
+  raw.resize(SOFT_PHY_RX_PROBE_PACKET_LEN, 0xFF);
+  radio.set_buffer(raw);
+  RadioRxPacket frame{};
+  frame.damaged = true;
+  ASSERT_TRUE(radio.read_scripted(frame));
+  EXPECT_FALSE(frame.damaged);
 }
 
 TYPED_TEST(SoftPhyDriver, PacketRssiUsesTheSameFormulaAsTheLiveReading) {

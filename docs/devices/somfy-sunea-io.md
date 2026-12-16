@@ -1,8 +1,9 @@
 # Somfy Sunea IO
 <!-- doxygen-label: dev_somfy_sunea_io -->
 
-A family of IO-Homecontrol tubular motors for awnings and roller shutters. The awning variant is
-the project's reference actuator; the shutter variants come from field reports.
+A family of tubular motors for awnings and screens. The hub pairs them two-way with Discover & Pair
+and sets and reads their position. One awning motor is the project's reference device, on all three
+radios; the 70/17 and 40/17 awning motors are confirmed by a field report.
 
 ## What works
 
@@ -23,17 +24,16 @@ the project's reference actuator; the shutter variants come from field reports.
 | Open, close, stop from a [1W controller identity](../configuration/oneway-transmit.md) | ✅ Confirmed on a bench run (one-way identity paired with PROG, each command read back over two-way), including STOP during travel; Open extends and Close retracts the awning (issue #196) |
 | Moving to a percentage over 1W, from the [one-way cover's slider](../configuration/oneway-transmit.md#a-slider-value-on-the-cover) | ✅ Confirmed on a bench run: `set_position: timed` (open, close, then a stop when the travel time says so) landed at 50 and 51 % for a 50 % value; `set_position: frame` (one position frame) moved it to 50 % |
 
-## Onboarding route that worked
+## Pairing a Sunea motor
 
-**Discover & Pair** for the awning and for the 70/17 and 40/17 shutter variants.
+**Discover & Pair** for the awning and for the 70/17 and 40/17 awning motors.
 
-The route for a MAESTRIA+ io depends on its history. Four motors in homes without a two-way hub paired with
-Discover & Pair on the first attempt (Heltec V2 / SX1276, issues #263 and #270). One that had been on
-a Connectivity Kit did not after prolonged effort, and [key extraction](../key-extraction.md) worked
-(Heltec V3.2 / SX1262, issue #103). If your motor has ever been paired to a TaHoma, Connexoon or
-Connectivity Kit, start with key extraction rather than with discovery.
+If your motor has ever been paired to a TaHoma or a Connectivity Kit, start with
+[key extraction](../key-extraction.md) and not with discovery. A Sunea on a vertical screen that a
+TaHoma Switch holds runs this way, next to the TaHoma (issue #27); corpus
+`somfy_awning_exchange_priority_level_sx1276` holds a query the TaHoma sent it.
 
-## Working YAML
+## Configuration
 
 ```yaml
 cover:
@@ -48,9 +48,10 @@ cover:
       - "9D6085"     # the Smoove wall switch
 ```
 
-For a roller-shutter variant use `io_device_type: "roller_shutter"` and drop `invert_position`.
+The 70/17 and 40/17 motors of issue #65 report `io_device_type: "horizontal_awning"`. Use the type the
+ready-to-paste block prints for your motor.
 
-## Known quirks
+## Limits
 
 - **The command acknowledgement can report a stale target position.** The ack that comes back
   immediately after an open or close sometimes still carries the *previous* target. The follow-up
@@ -80,10 +81,11 @@ A reporter's Heltec V4.3 with its board package delivered every two-way command 
 sessions, including stop during travel, and missed 3 of 14 status reads, all while the motor ran
 (issue #196).
 
-The shutter variants rest on issue #65. A horizontal awning pair and an IO Vertical awning are
-also captured. The MAESTRIA+ io rests on issues #103, #263 and #270.
+The 70/17 and 40/17 awning motors rest on issue #65. A horizontal awning pair and an IO Vertical awning are
+also captured.
 
 ## See also
 
 - [Covers](../configuration/cover.md)
-- [Key extraction](../key-extraction.md) — the route for a motor that was paired to a two-way hub
+- [Key extraction](../key-extraction.md): the route for a motor that was paired to a two-way hub
+- [Somfy MAESTRIA+ io](somfy-maestria.md) and [Somfy shutter, blind and awning motors](somfy-shutter-screen-motors.md)

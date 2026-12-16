@@ -63,7 +63,7 @@ static constexpr uint8_t CMD_PRIVATE2_RESP =
 // Priority-level and private register commands
 static constexpr uint8_t CMD_PRIORITY_LEVEL_REQ =
     0x19;  ///< Priority-level (lock) query, read as such: a one-byte priority level in; what a
-           ///< CMD_PRIORITY_LEVEL_RESP carries is not known. io-homecontrol arbitrates control by
+           ///< CMD_PRIORITY_LEVEL_RESP carries is not known. IO-Homecontrol arbitrates control by
            ///< priority level (0-7), and protective functions such as wind protection hold an
            ///< actuator by locking it at a level. The only capture is
            ///< tests/corpus/captures/exchange/somfy_awning_exchange_priority_level_sx1276.yaml
@@ -153,8 +153,8 @@ static constexpr uint8_t CMD_DISCOVER_CONFIRM_ACK = 0x2D;  ///< Device acknowled
 static constexpr uint8_t CMD_DISCOVER_ALT_REQ =
     0x2E;  ///< Alternate discovery. Broadcast (to 0x00003F) draws no response at all on every
            ///< device this project has real evidence for — a Somfy Izymo dimmer
-           ///< (tests/corpus/captures/discovery/somfy_izymo_dimmer_discovery_alt_no_response.yaml) and a Velux
-           ///< KLR200/KUX100 pair
+           ///< (tests/corpus/captures/discovery/somfy_izymo_dimmer_discovery_alt_no_response.yaml) and a VELUX
+           ///< KLR 200/KUX 100 pair
            ///< (tests/corpus/captures/discovery/velux_kux100_discovery_alt_broadcast_no_response.yaml) both went
            ///< unanswered; the older "response is 0x29" guess never had real evidence and appears to have been wrong.
            ///< Directly *addressed* to a known device instead of broadcast, it does draw a
@@ -191,9 +191,9 @@ static constexpr uint8_t CMD_NODE_VERIFY_REQ =
            ///< The node answers with its address (CMD_NODE_VERIFY_RESP) and the controller then
            ///< challenges that answer, so only a node holding the system key passes. It is what
            ///< closes a key transfer (tests/corpus/captures/pairing/velux_kux100_pairing_full.yaml,
-           ///< a Velux KLR200) and what a controller sends to nodes it already knows, with no
-           ///< pairing in progress (a Velux KIG300 probing a Somfy dimmer in
-           ///< tests/corpus/captures/probe/velux_kig300_probe_capability_burst.yaml; a KLR300
+           ///< a VELUX KLR 200) and what a controller sends to nodes it already knows, with no
+           ///< pairing in progress (a VELUX KIG 300 probing a Somfy dimmer in
+           ///< tests/corpus/captures/probe/velux_kig300_probe_capability_burst.yaml; a KLR 300
            ///< checking each node after a roll-call in
            ///< tests/corpus/captures/discovery/velux_klr300_discovery_rollcall_node_verification.yaml).
            ///< Answered by the key-extraction responder's create_node_verify_resp_device_role()
@@ -203,7 +203,7 @@ static constexpr uint8_t CMD_NODE_VERIFY_RESP =
            ///< byte-identical to the one it reported at data[2..4]
            ///< (DISCOVERY_RESP_BACKBONE_OFFSET) of its CMD_DISCOVER_RESP earlier in the same
            ///< session — an independent confirmation of that offset. In
-           ///< tests/corpus/captures/pairing/velux_kux100_pairing_full.yaml a Velux KLR200 closes
+           ///< tests/corpus/captures/pairing/velux_kux100_pairing_full.yaml a VELUX KLR 200 closes
            ///< pairing with 0x36 and then challenges the 0x37 it gets back (see
            ///< CMD_CHALLENGE_REQ). Sent by create_node_verify_resp_device_role()
            ///< (proto_commands.h/.cpp), the key-extraction responder's answer to CMD_NODE_VERIFY_REQ.
@@ -218,7 +218,7 @@ static constexpr uint8_t CMD_LAUNCH_KEY_TRANSFER =
 static constexpr uint8_t CMD_CHALLENGE_REQ =
     0x3C;  ///< 6-byte random challenge. Usually a device challenging a controller's command, but
            ///< the protocol is symmetric and controllers challenge devices too: in
-           ///< tests/corpus/captures/pairing/velux_kux100_pairing_full.yaml a KLR200 issues 0x3C against
+           ///< tests/corpus/captures/pairing/velux_kux100_pairing_full.yaml a KLR 200 issues 0x3C against
            ///< the device's own CMD_NODE_VERIFY_RESP. The key-extraction responder now answers exactly
            ///< that inbound direction (KeyExtractionResponder::handle_node_verify_challenge_() in
            ///< key_extraction_responder.cpp), so both directions are implemented, not just the outbound
@@ -371,9 +371,10 @@ static constexpr uint8_t CMD_GET_INFO1 =
     0x54;  ///< Request device general info 1. Sent by the `get_info1` diagnostic probe
            ///< (docs/diagnostic-probes.md, ADR 0024); field-observed on air from a real hub.
 static constexpr uint8_t CMD_GET_INFO1_RESP =
-    0x55;  ///< Device general info 1 response. One capture in the corpus
-           ///< (tests/corpus/captures/probe/velux_window_probe_metadata_replies.yaml);
-           ///< nothing decodes it. Accepted by the soft-PHY so a probe reply is
+    0x55;  ///< Device general info 1 response: starts with a product number as text, or zeros
+           ///< (decode_get_info1_product_number()). Two captures in the corpus
+           ///< (tests/corpus/captures/probe/somfy_rs100_probe_get_info1_sx1262.yaml and
+           ///< velux_window_probe_metadata_replies.yaml). Accepted by the soft-PHY so a probe reply is
            ///< not dropped as an unknown command.
 static constexpr uint8_t CMD_GET_INFO2 = 0x56;       ///< Request device type/model info. The only thing that sends
                                                      ///< it is the `get_info2` diagnostic probe; the corpus has no
@@ -559,13 +560,13 @@ static constexpr uint8_t RESULT_PARAMETER_INCOHERENCE_ADJUSTMENT =
     0x50;                                                    ///< Code 10: parameter incoherence adjustment.
 static constexpr uint8_t RESULT_TOTAL_INCOHERENCE = 0x58;    ///< Code 11: the request does not fit what the device
                                                              ///< implements. Seen cross-vendor (Somfy Sunea awning +
-                                                             ///< dimmer, Velux window) when a diagnostic probe walks
+                                                             ///< dimmer, VELUX window) when a diagnostic probe walks
                                                              ///< past the last supported function index or block.
 static constexpr uint8_t RESULT_SERVICE_FULL = 0x60;         ///< Code 12: service full.
 static constexpr uint8_t RESULT_ALIAS_INCOHERENCE = 0x68;    ///< Code 13: alias incoherence.
 static constexpr uint8_t RESULT_SESSION_INTERRUPTED = 0x70;  ///< Code 14: session interrupted.
 static constexpr uint8_t RESULT_NOT_IMPLEMENTED = 0x78;      ///< Code 15: not implemented.
-static constexpr uint8_t RESULT_COMMAND_REJECTED = 0x80;     ///< Code 16: command rejected. A Somfy Sunilus and a
+static constexpr uint8_t RESULT_COMMAND_REJECTED = 0x80;     ///< Code 16: command rejected. A Somfy Sunea and a
                                                              ///< Somfy J406io answered a key transfer (0x32) with it.
 static constexpr uint8_t RESULT_ALREADY_CONFIGURED = 0x88;   ///< Code 17: already configured.
 static constexpr uint8_t RESULT_INFORMATION_CODE = 0xDF;     ///< Information-only code with unknown semantics.
@@ -812,7 +813,7 @@ static constexpr uint32_t LIMITATION_TIME_STEP_S = 30;       ///< Seconds per ti
 /// This is the same across all IO-Homecontrol devices worldwide.
 static constexpr uint8_t TRANSFER_KEY[AES_KEY_SIZE] = {0x34, 0xC3, 0x46, 0x6E, 0xD8, 0x8F, 0x4E, 0x8E,
                                                        0x16, 0xAA, 0x47, 0x39, 0x49, 0x88, 0x43, 0x73};
-static constexpr uint16_t CRC_POLYNOMIAL_REVERSED = 0x8408;  ///< Reversed CRC-CCITT polynomial used by IO-homecontrol
+static constexpr uint16_t CRC_POLYNOMIAL_REVERSED = 0x8408;  ///< Reversed CRC-CCITT polynomial used by IO-Homecontrol
 static constexpr uint16_t CRC_LSB_MASK = 0x0001;             ///< Least-significant-bit mask for reflected CRC update
 
 /// Broadcast address for device discovery (0x00003B).
@@ -1115,7 +1116,7 @@ static constexpr uint8_t DISCOVERY_FLAGS_RF_SUPPORT =
     0x08;  ///< Bit 3: 1 = the node has its own RF, 0 = it sits on a wired backbone only (VELUX KLF 200 API
            ///< v3.18 §7.4.1.2.4-7, Table 52).
 static constexpr uint8_t DISCOVERY_FLAGS_IO_MEMBERSHIP =
-    0x04;  ///< Bit 2: io-homecontrol membership; always 1 (same table).
+    0x04;  ///< Bit 2: IO-Homecontrol membership; always 1 (same table).
 static constexpr uint8_t DISCOVERY_FLAGS_POWER_SAVE_MASK = 0x03;  ///< Bits [1:0]: power save mode.
 /// @}
 

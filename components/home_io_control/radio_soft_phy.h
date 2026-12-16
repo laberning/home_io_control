@@ -5,7 +5,8 @@
 /// @ingroup hioc_radio
 ///
 /// Chips such as the SX1262 and LR1121 have no hardware mode equivalent to the SX1276's
-/// IoHomeOn: they provide generic GFSK framing only. This header
+/// IoHomeOn: they provide generic GFSK framing only. The SX1276 itself has a second driver that
+/// leaves IoHomeOn off and frames the same way (ADR 0170). This header
 /// declares the chip-agnostic pieces such a driver needs to reproduce IO-Homecontrol framing
 /// in software — UART bit-encoding for TX, and a UART-decode probe (with CRC validation) to
 /// recover frame boundaries from an unaligned raw RX bitstream.
@@ -19,21 +20,69 @@ namespace home_io_control {
 
 /// @brief Result of the UART probe: best candidate frame within a raw capture.
 struct UartProbeResult {
-  bool valid{false};                            ///< A plausible frame was found.
-  uint8_t bit_offset{0};                        ///< Bit offset where the best decode started.
-  uint8_t decoded_len{0};                       ///< Total number of bytes decoded at that offset.
-  uint8_t frame_start{0};                       ///< Index into decoded buffer where the frame begins.
-  uint8_t frame_len{0};                         ///< Length of the candidate IoFrame (decoded bytes).
+  bool valid{false};       ///< A plausible frame was found.
+  bool damaged{false};     ///< No CRC-valid frame, but a reception that has the shape of one (see is_damaged_decode()).
+  uint8_t bit_offset{0};   ///< Bit offset where the best decode started.
+  uint8_t decoded_len{0};  ///< Total number of bytes decoded at that offset.
+  uint8_t frame_start{0};  ///< Index into decoded buffer where the frame begins.
+  uint8_t frame_len{0};    ///< Length of the candidate IoFrame (decoded bytes).
   uint8_t decoded[RADIO_PACKET_BUFFER_SIZE]{};  ///< Full decoded UART stream at the chosen offset.
+  /// Bit changed to make the CRC match, as RadioRxPacket::corrected_bit, or RX_NOT_CORRECTED. `decoded` holds the
+  /// stream with that bit already flipped.
+  int16_t corrected_bit{RX_NOT_CORRECTED};
 };
 
 /// @brief Decode a UART-encoded bitstream from the given bit offset, skipping up to
 /// `UART_MAX_IDLE_BITS` idle bits between two cells.
+///
+/// With `max_framing_errors` 0 (the default) the decode ends at the first cell whose start or stop
+/// bit is wrong, which is where a frame ends. Above 0 it is the lenient decode of
+/// find_uart_probe()'s second pass: it reads every cell at the fixed 10-bit stride, without
+/// skipping idle bits, and inside the length the first cell announces (frame, MAC trailer and CRC)
+/// a cell with a wrong start or stop bit is read all the same, up to that many times. The first
+/// cell is always strict, because its framing is what places the probe. Past the announced length
+/// the decode ends as in the strict one.
 uint8_t decode_uart_probe(const uint8_t *raw, uint8_t raw_len, uint8_t bit_offset, uint8_t *decoded,
-                          uint8_t decoded_max_len);
+                          uint8_t decoded_max_len, uint8_t max_framing_errors = 0);
+
+/// @brief Wrong start or stop bits find_uart_probe()'s lenient pass tolerates in one frame.
+///
+/// A weak frame's errors are single bits spread over the whole frame, and one that falls on a start
+/// or stop bit ends the strict decode although the data bits around it are right. Accepting it
+/// is safe because the CRC still has to match; offline, over 383 damaged receptions of an SX1276
+/// at about -93 dBm, this recovered 69 with their exact content, and 200 000 random buffers gave no
+/// frame. Two keeps the search close to a frame that is already nearly right.
+static constexpr uint8_t UART_MAX_FRAMING_ERRORS = 2;
+
+/// @brief Whether a decoded UART stream is a frame that arrived damaged: its first cell is a valid frame
+/// start and the cells that follow reach the length it announces, so a reply was on air and only its content
+/// is wrong.
+///
+/// Called for a stream that holds no CRC-valid frame. The first cell must announce a length in
+/// `FRAME_MIN_SIZE`..`FRAME_MAX_SIZE`, at least that many cells plus the CRC must have decoded, and the CRC
+/// at that length must fail (a frame whose CRC matches arrived intact, whatever its command). A reception cut
+/// short, and noise whose first cell happens to frame, fail one of these; a random buffer passes them only
+/// rarely, and a wrong mark costs a caller no more than the wait it may end early. The MAC trailer of a 1W
+/// frame is not counted in the length: such a frame cut inside its trailer is marked too, at the same cost.
+/// @param decoded Decoded bytes of one alignment (decode_uart_probe()).
+/// @param decoded_len Number of decoded bytes.
+/// @return true if the stream is shaped like a frame.
+bool is_damaged_decode(const uint8_t *decoded, uint8_t decoded_len);
 
 /// @brief Search raw RX buffer for the best CRC-validated IO-Homecontrol frame.
-UartProbeResult find_uart_probe(const uint8_t *raw, uint8_t raw_len);
+///
+/// When no alignment gives a CRC-valid frame, `damaged` tells whether one gave a stream shaped like a frame.
+/// With `correct_one_bit` a third pass follows the strict and the lenient one (ADR 0171): at each alignment whose
+/// stream is shaped like a damaged frame it flips one bit at a time, in the order the bits arrived, and takes the
+/// first flip that gives a frame with a matching CRC. The announced length (CTRL0's length bits) is never flipped.
+/// The result then has `corrected_bit` set. A frame that is right as received is never altered, and a reception
+/// with two or more wrong bits is rejected, except for the rare one whose CRC a single flip happens to satisfy
+/// (about 1 in 170 of a 23-byte frame's receptions with three wrong bits, almost none with two); the caller's scope
+/// rule is what keeps that from doing harm.
+/// @param raw Raw bytes from the radio buffer.
+/// @param raw_len Number of raw bytes available.
+/// @param correct_one_bit Run the one-bit pass.
+UartProbeResult find_uart_probe(const uint8_t *raw, uint8_t raw_len, bool correct_one_bit = false);
 
 /// @brief Check if a command ID is one of the known IO-Homecontrol commands.
 ///
@@ -61,7 +110,7 @@ static constexpr uint8_t UART_PROBE_MAX_BIT_OFFSET = 10;
 /// @brief Idle bits decode_uart_probe() skips between two cells before it requires a start bit.
 ///
 /// A UART line rests high between characters, and a transmitter that hands its UART the next byte
-/// late leaves it there for a bit time or more. The Atlantic io-homecontrol pilot-wire interface
+/// late leaves it there for a bit time or more. The Atlantic IO-Homecontrol pilot-wire interface
 /// (ref. 602 251) pauses one or two bit times inside most of its frames, most often right after the
 /// destination address, as received on an SX1262. Read at a fixed 10-bit stride, each such frame was
 /// lost from the pause on — `decoded_len=5` and a "did not parse as a frame" line for a frame whose
@@ -105,8 +154,8 @@ constexpr uint32_t soft_phy_air_time_us(uint32_t raw_bytes) {
   return soft_phy_bits_air_time_us(static_cast<uint64_t>(raw_bytes) * BITS_PER_BYTE);
 }
 
-/// Sync word bytes on air after the preamble (`55 FF 33` on the SX1276, the UART-coded equivalent
-/// on the software PHY): three on every 868 MHz chip.
+/// Sync word bytes on air after the preamble (`55 FF 33` in the SX1276's own mode, the UART-coded
+/// equivalent on the software PHY): three on every 868 MHz chip.
 static constexpr uint16_t IO868_SYNC_WORD_BYTES = 3;
 
 /// Bits the software PHY sends per preamble byte: the preamble is a raw byte stream, so each byte

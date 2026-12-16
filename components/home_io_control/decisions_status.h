@@ -352,7 +352,7 @@ static constexpr uint16_t RAIN_MINIMUM_LIMIT_RAW = POSITION_RAW_PER_PERCENT * RA
 ///          every other poll sends the frames it always sent. While the hub's own rain override runs, the sensor is on
 ///          whatever the entry says (rain_from_limitation_answers()), so nothing more is asked then.
 /// @param status A decoded minimum-limitation reply.
-/// @param own_override_running own_rain_override_running() of the device.
+/// @param own_override_running own_rain_override_shows_rain() of the device.
 /// @return True for a reply with result code 0 and a limit above 0 % and below RAIN_MINIMUM_LIMIT_RAW, while the hub's
 ///         own rain override does not run.
 [[nodiscard]] inline bool rain_poll_needs_entry_read(const LimitationStatus &status, bool own_override_running) {
@@ -364,11 +364,15 @@ static constexpr uint16_t RAIN_MINIMUM_LIMIT_RAW = POSITION_RAW_PER_PERCENT * RA
 /// time the command asked for (RAIN_OVERRIDE_DURATION_S) plus one limitation time step, so a window that counts the
 /// time in whole steps has ended its override by then.
 static constexpr uint32_t OWN_RAIN_OVERRIDE_HOLD_MS = (RAIN_OVERRIDE_DURATION_S + LIMITATION_TIME_STEP_S) * 1000U;
+/// The minimum limit a window reads during a rain override the hub started: none, like dry weather (corpus
+/// `velux_window_probe_limitation_entry_hub_override_sx1262`, issue #272).
+static constexpr uint16_t OWN_RAIN_OVERRIDE_MINIMUM_LIMIT_RAW = 0x0000;
 
 /// @brief Whether the rain override that the hub started itself still runs.
 /// @details After the hub's own override the window reads like dry weather in every limitation read (corpus
 ///          `velux_window_probe_limitation_entry_hub_override_sx1262`, issue #272), so the hub remembers it
-///          (IoDevice::own_rain_override_started_ms). It ends at OWN_RAIN_OVERRIDE_HOLD_MS, or when a status read
+///          (IoDevice::own_rain_override_started_ms), for its own next open in rain (ADR 0165) and for the rain
+///          reading (own_rain_override_shows_rain()). It ends at OWN_RAIN_OVERRIDE_HOLD_MS, or when a status read
 ///          after the start shows the cover closed and stopped: closing the window ends the override at once. The
 ///          rain poll forgets an override that is over, so a wrapped millis() never brings it back.
 /// @param dev The device record.
@@ -386,6 +390,14 @@ static constexpr uint32_t OWN_RAIN_OVERRIDE_HOLD_MS = (RAIN_OVERRIDE_DURATION_S 
   return !(status_after_start && closed && dev.is_stopped);
 }
 
+/// @brief Whether the hub's own rain override holds the rain reading on: it runs, and it opened the window while the
+/// reading showed rain. One that started in weather the reading called dry changes nothing the sensor should show.
+/// @param dev The device record.
+/// @param now_ms The current millis() value.
+[[nodiscard]] inline bool own_rain_override_shows_rain(const IoDevice &dev, uint32_t now_ms) {
+  return dev.own_rain_override_in_rain && own_rain_override_running(dev, now_ms);
+}
+
 /// @brief The rain state from the minimum-limitation reply, the window's entry answer and what the hub knows.
 /// @details A limit of RAIN_MINIMUM_LIMIT_PERCENT or more is rain, as always (ADR 0050). Below it the value rule
 ///          reads dry, except where a cause is known:
@@ -395,13 +407,12 @@ static constexpr uint32_t OWN_RAIN_OVERRIDE_HOLD_MS = (RAIN_OVERRIDE_DURATION_S 
 ///            because the limit says nothing about the weather then (dry when none was known, the value rule).
 ///          The entry is read only for a limit that rain_poll_needs_entry_read() accepts; a missing or refused
 ///          entry leaves the value rule.
+///          One VELUX window confirmed the rule in rain, through a remote's override and the hub's own (issue #272).
 /// @param status The decoded minimum-limitation reply.
 /// @param entry The decoded entry answer, empty when none was asked for or none came.
 /// @param previous The rain state before this poll, empty when none was known.
-/// @param own_override_running own_rain_override_running() of the device.
+/// @param own_override_running own_rain_override_shows_rain() of the device.
 /// @return nullopt for a non-zero result code or a value that is not a percentage, else the rain state.
-/// \todo Built on one VELUX window's answers (issue #272: a rain lock, a remote's override, the hub's override and
-///       dry weather); no hardware run has confirmed it yet.
 [[nodiscard]] inline std::optional<bool> rain_from_limitation_answers(const LimitationStatus &status,
                                                                       const std::optional<LimitationEntry> &entry,
                                                                       std::optional<bool> previous,
@@ -434,6 +445,19 @@ static constexpr uint32_t OWN_RAIN_OVERRIDE_HOLD_MS = (RAIN_OVERRIDE_DURATION_S 
 [[nodiscard]] inline bool reading_change_reads_status(bool may_move_device, const std::optional<float> &before,
                                                       const std::optional<float> &now) {
   return may_move_device && before.has_value() && now.has_value() && *before != *now;
+}
+
+/// @brief Whether a changed minimum limit is a reason to read the device's status.
+/// @details The rain state can stay the same while the limit changes: it stays on through a rain override
+///          (rain_from_limitation_answers()), and a window closes by itself when the override ends and its limit comes
+///          back. So the limit is compared as well as the reading (reading_change_reads_status()).
+///          The first limit after boot says nothing about a change.
+/// @param before IoDevice::minimum_limit_raw before the poll.
+/// @param now IoDevice::minimum_limit_raw after the poll.
+/// @return True when both limits are known and differ.
+[[nodiscard]] inline bool limit_change_reads_status(const std::optional<uint16_t> &before,
+                                                    const std::optional<uint16_t> &now) {
+  return before.has_value() && now.has_value() && *before != *now;
 }
 
 // === Execution state ===

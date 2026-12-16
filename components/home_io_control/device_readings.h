@@ -45,7 +45,7 @@
 /// (reading_polled_registers(), device_poll_reads()), and every consumer (the climate card, the window sensor, the
 /// reading entities) reads through reading_value(), wherever the source keeps the value. The YAML key and the Home
 /// Assistant metadata of a reading (its entity, unit, device class, and the name of a companion entity made for it)
-/// are not here: the codegen mirror (hub_validators.py `DEVICE_READINGS`) carries them, checked against this table by
+/// are not here: the codegen mirror (device_tables.py `DEVICE_READINGS`) carries them, checked against this table by
 /// name, capability, source kind, registers and value kind (tests/sync/device_features_sync_test.cpp). What stays in
 /// C++ is what the entity needs at run time: the names of a named value (`value_name`).
 ///
@@ -111,7 +111,10 @@ enum class DeviceReading : uint8_t {
   NIGHT_LIGHT_BRIGHTNESS,      ///< The night light's brightness register as a percentage, 0-100.
   HEATING_LEVEL,               ///< The heating level, or setpoint alias, a heater's status reply reports (low byte).
   STATUS_SETPOINT,             ///< The setpoint a status reply reports, degrees, rounded to tenths: a temperature
-                               ///< heater's setpoint.
+                               ///< heater's setpoint (the target field of the reply).
+  STATUS_ROOM_TEMPERATURE,     ///< The room temperature a temperature heater's status reply reports (the current field
+                               ///< of the reply), degrees, rounded to tenths, on the scale of STATUS_SETPOINT.
+                               ///< \todo Untested: no thermostat or heat pump has reported it on hardware.
   HOT_WATER_TEMPERATURE,       ///< A water heater's water temperature, degrees.
   HOT_WATER_MODE,              ///< A water heater's operating mode (DhwMode).
   HOT_WATER_TARGET,            ///< A water heater's target temperature, degrees, from the main parameter of its status
@@ -138,6 +141,8 @@ enum class DeviceReading : uint8_t {
   HOT_WATER_HEATING_POWER,        ///< The power an electric storage water heater draws now, watts.
   HOT_WATER_SHOWERS_AVAILABLE,    ///< The showers of hot water an electric storage water heater holds now.
   HOT_WATER_SHOWERS_TARGET,       ///< The showers an electric storage water heater heats for.
+  HOT_WATER_SHOWERS_LOWEST,       ///< The lowest count an electric storage water heater takes in manual mode.
+  HOT_WATER_SHOWERS_HIGHEST,      ///< The highest count an electric storage water heater takes in manual mode.
   /// The icon code of a towel dryer's weather display, 0-20 where it names an icon (a higher code is held as read
   /// and has no name); a named, writable setting.
   WEATHER_CONDITION,
@@ -172,14 +177,18 @@ enum class DeviceReading : uint8_t {
   HEAT_PUMP_ZONE_2_TEMPERATURE,     ///< The temperature an Atlantic heat pump's second zone reports, degrees.
   HEAT_PUMP_ZONE_2_HEATING_TARGET,  ///< The temperature an Atlantic heat pump's second zone heats to now, degrees.
   HOT_WATER_TOP_TEMPERATURE,  ///< The water temperature at the top of an Atlantic Calypso Split V2's tank, degrees.
-  HOT_WATER_AIR_TEMPERATURE,  ///< The inlet air temperature of an Atlantic Calypso Split V2's heat pump, degrees.
-  HOT_WATER_HEAT_PUMP_HOURS,  ///< The hours an Atlantic Calypso Split V2's heat pump has run, whole hours.
-  HOT_WATER_ELECTRIC_BACKUP_HOURS,  ///< The hours an Atlantic Calypso Split V2's electric element has run, whole hours.
-  BOILER_OVERRIDE_TARGET,           ///< The temperature that an Atlantic boiler's zone heats to during an override,
-                                    ///< degrees. A writable setting.
-  BOILER_OVERRIDE,                  ///< 1 while an override runs in an Atlantic boiler's zone. A writable setting.
-  BOILER_ZONE_COUNT,                ///< The number of zones an Atlantic boiler reports.
-  COUNT,                            ///< Number of readings; not a reading.
+  HOT_WATER_AIR_TEMPERATURE,  ///< The inlet air temperature of an Atlantic Calypso's heat pump, degrees.
+  HOT_WATER_HEAT_PUMP_HOURS,  ///< The hours an Atlantic Calypso's heat pump has run, whole hours.
+  HOT_WATER_ELECTRIC_BACKUP_HOURS,   ///< The hours an Atlantic Calypso's electric element has run, whole hours.
+  HOT_WATER_EVAPORATOR_TEMPERATURE,  ///< The temperature at the evaporator of an Atlantic Calypso heat pump, degrees.
+  BOILER_OVERRIDE_TARGET,            ///< The temperature that an Atlantic boiler's zone heats to during an override,
+                                     ///< degrees. A writable setting.
+  BOILER_OVERRIDE,                   ///< 1 while an override runs in an Atlantic boiler's zone. A writable setting.
+  BOILER_ZONE_COUNT,                 ///< The number of zones an Atlantic boiler reports.
+  HOT_WATER_OPERATING_RANGE,         ///< The range a heat-pump water heater heats in (DhwOperatingRange): around the
+                                     ///< clock, with the off-peak signal or in its heating slots. A named, writable
+                                     ///< setting (ADR 0168).
+  COUNT,                             ///< Number of readings; not a reading.
 };
 
 /// @brief The heating modes an Atlantic boiler's zone takes that the hub names and writes (ADR 0152).
@@ -260,7 +269,8 @@ enum class StatusValueForm : uint8_t {
 /// @details Not read by a poll of its own: the status read answers it, and the hub's status decoder
 ///          (apply_heating_main_parameter(), apply_register_heater_status_reply(), apply_dhw_status_reply()) stores it.
 ///          The two bytes are decoded with ValueCodec::U16_BE and `form` says what they mean. A device that answers no
-///          status read (DeviceFeature::NO_STATUS_READ) never gets one.
+///          status read (DeviceFeature::NO_STATUS_READ) never gets one. The reply holds the parameter twice, as a
+///          target and as a current value; the status decoder picks the field, the row only says how its bytes read.
 struct StatusMainParameterSource {
   StatusValueForm form;  ///< What the main parameter means for this reading.
   /// StatusValueForm::TEMPERATURE: the range the temperature is encoded over, a product fact of the row. Without it
@@ -411,6 +421,15 @@ enum class CardUse : uint8_t {
   TARGET_TEMPERATURE,   ///< The card's target and its bounds (HeatingFeatures::target_temperature).
 };
 
+/// @brief The two readings that say which register values a device has for the steps of a register's scale.
+/// @details For a register that counts steps (ValueCodec::SCALED_BYTE) when devices of one kind count the same steps
+///          from different numbers: the row's scale names the steps, and the range the device reports says which of its
+///          own values the first step is (register_scale_shift()).
+struct ReportedScaleRange {
+  DeviceReading lowest;   ///< The device's register value for the first step of the scale.
+  DeviceReading highest;  ///< The device's register value for the last step of the scale.
+};
+
 /// @brief A write target that sets a private register; the register's row judges and encodes the value (ADR 0105).
 struct RegisterWrite {
   DeviceRegister fn;  ///< The register written.
@@ -418,6 +437,10 @@ struct RegisterWrite {
   /// setting). A value above it is refused, and so is every value while the device has reported none; the bound is
   /// never sent.
   std::optional<DeviceReading> limit = std::nullopt;
+  /// The range the device reports for the register's scale, when it may differ from the row's. No value is written
+  /// while the device has reported none, nor when it reports another number of steps than the scale has, since the
+  /// meaning of its steps is unknown then.
+  std::optional<ReportedScaleRange> scale_range = std::nullopt;
 };
 
 /// @brief A write target that sends the value as the main parameter of an EXECUTE.
@@ -499,6 +522,10 @@ struct ValueWrite {
   /// Sent first. For a FunctionalParameterWrite only when the flag is switched on: the word that switches it off ends
   /// what the before-write set up.
   std::optional<FixedRegisterWrite> before = std::nullopt;
+  /// The value is written only while the device holds a valid value that it answered since the last restart (ADR 0168),
+  /// one with a name for a named reading: the hub never replaces a setting it has not seen or does not know.
+  /// HeaterController::write_value() judges it.
+  bool after_read{false};
   ValueRounding rounding{};  ///< What a value between the steps of the target becomes.
   /// The other readings of the same device this write changes, read after the row's own read side once the write is
   /// accepted (a water heater's mode decides its target: it chooses its own in automatic mode and holds its manual one
@@ -732,6 +759,14 @@ std::optional<DeviceReading> register_limit_reading(DeviceRegister fn);
 ///         reported it (never read, cleared, or absent).
 std::optional<uint8_t> register_reported_limit(const IoDevice &dev, DeviceRegister fn);
 
+/// @brief How far a device's own values of a register sit from the scale of the register's row.
+/// @param dev The device record.
+/// @param fn A register.
+/// @return The number to add to an encoded step (encode_heating_payload()): 0 for a register whose write names no
+///         RegisterWrite::scale_range; nullopt while the device has not reported its range, or when the range has
+///         another number of steps than the scale.
+std::optional<int> register_scale_shift(const IoDevice &dev, DeviceRegister fn);
+
 /// @brief Look up the reading that is a register, for its read condition and its stored value.
 /// @param fn A register.
 /// @return The first row in table order whose source is that register (the register's own value, or its first part),
@@ -804,7 +839,8 @@ enum class ValueWriteRefusal : uint8_t {
   UNENCODABLE,    ///< A value that is not a number or a flag, or a row whose read side gives no range to encode over.
   REGISTER_RULE,  ///< The register's own rule refuses the value (heating_write_accepts()).
   OFF_STEP,       ///< A value between the steps of a stepped target under RoundingPolicy::EXACT.
-  LIMIT_UNKNOWN,  ///< The register's writes are bounded by a maximum the device reports, and it has not reported one.
+  LIMIT_UNKNOWN,  ///< The register's writes depend on a maximum or a range the device reports, and it has not reported
+                  ///< one, or a range whose steps the hub does not know (register_scale_shift()).
   GUARD,          ///< The guard's reading has been read and fails the guard.
   UNNAMED,        ///< A named reading's value that the row's value names do not name (a mode the heater lacks).
 };
@@ -814,8 +850,8 @@ enum class ValueWriteRefusal : uint8_t {
 /// @param fn A register.
 /// @param value The value to write.
 /// @return NONE for a register without a bound or a value inside it, LIMIT_UNKNOWN while the device has reported no
-///         maximum, REGISTER_RULE for a value above it. The register's own row judges the rest
-///         (heating_write_accepts()).
+///         maximum or no usable range of the register's scale, REGISTER_RULE for a value above it. The register's own
+///         row judges the rest (heating_write_accepts()).
 ValueWriteRefusal register_limit_refusal(const IoDevice &dev, DeviceRegister fn, float value);
 
 /// @brief What writing a value to a reading is: nothing, a register write, or an EXECUTE.
@@ -854,6 +890,15 @@ struct ValueWritePlan {
 /// @param row A row with `value_name`; a row without one writes no named value.
 /// @param value The value to judge.
 [[nodiscard]] bool named_value_is_writable(const DeviceReadingRow &row, uint8_t value);
+
+/// @brief Whether a water heater's absence is in force now, as the heater reports it.
+/// @details The away reading 1 is an absence that runs, with or without an end. 2 (DHW_AWAY_FLAG_DATED) is a dated one
+///          that is programmed; the heater starts it on its own clock and then reads 1. The target is read before the
+///          flag in a poll, so a 2 next to a target of DHW_ABSENCE_TARGET_C counts as running too (ADR 0161). A heater
+///          not read yet is not away.
+/// @param dev The water heater, with the readings stored so far.
+/// @return true while the heater is away.
+[[nodiscard]] bool water_heater_away_in_force(const IoDevice &dev);
 
 /// @brief Why a water heater takes no target now.
 enum class WaterHeaterTargetRefusal : uint8_t {

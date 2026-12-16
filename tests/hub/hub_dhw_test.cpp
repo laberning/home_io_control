@@ -86,11 +86,19 @@ void queue_register(test::TestableHub &comp, MockRadio &radio, DeviceRegister fn
   queue(comp, radio, CMD_WRITE_PRIVATE_ACK, payload);
 }
 
+/// A register an entity asked for and the reply it is answered with.
+struct AskedReply {
+  DeviceRegister fn;
+  std::vector<uint8_t> value;
+};
+
 /// Queue one whole poll's replies with the values of the reporter's boost run (corpus).
 /// @param status_flags Flags byte of the status reply; the Calypso's is 0x05.
 /// @param fp16 The operating-mode word the status reply carries; at rest by default.
+/// @param asked The replies to the registers the YAML's optional entities ask for, which the poll reads after the
+///        heater's own registers and before the brand.
 void queue_full_poll(test::TestableHub &comp, MockRadio &radio, bool with_brand, uint8_t status_flags = 0x05,
-                     uint16_t fp16 = DHW_OPERATING_MODE_OFF) {
+                     uint16_t fp16 = DHW_OPERATING_MODE_OFF, const std::vector<AskedReply> &asked = {}) {
   queue_operating_status(comp, radio, 0xA1E8, fp16, DHW_CAPABILITY_AWAY | DHW_CAPABILITY_BOOST, status_flags);  // 54 C
   queue_register(comp, radio, DeviceRegister::DHW_WATER_TEMPERATURE, {0x02, 0x45, 0x00, 0x5C, 0x02, 0x78});  // 58.1 C
   queue_register(comp, radio, DeviceRegister::DHW_MODE, {0x01});  // manual, ECO on
@@ -98,6 +106,8 @@ void queue_full_poll(test::TestableHub &comp, MockRadio &radio, bool with_brand,
   queue_register(comp, radio, DeviceRegister::DHW_BOOST_DURATION, {0x01});
   queue_register(comp, radio, DeviceRegister::DHW_AWAY_DURATION, {0x00});
   queue_register(comp, radio, DeviceRegister::DHW_ENERGY, {0x00, 0x1B, 0xF3, 0x42});
+  for (const AskedReply &reply : asked)
+    queue_register(comp, radio, reply.fn, reply.value);
   if (with_brand)
     queue_register(comp, radio, DeviceRegister::DHW_BRAND, {0x41});
 }
@@ -251,6 +261,110 @@ TEST(HubDhw, AMissedRegisterStopsThePollAndKeepsWhatWasRead) {
     EXPECT_EQ(sent_register(radio.get_sent_data()[i]), low_byte(DeviceRegister::DHW_MODE))
         << "only the missed register is retried";
   EXPECT_EQ(comp.poll_policy_.get_status_poll_failures("ABC123"), 1u);
+}
+
+// === The registers the YAML's optional entities ask for ===
+
+TEST(HubDhw, ANormalCalypsoThatDeclaresNoOptionalSensorIsSentNoExtraRead) {
+  test::TestableHub comp;
+  MockRadio radio;
+  make_water_heater(comp, radio);
+  queue_full_poll(comp, radio, /*with_brand=*/true);
+
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
+
+  EXPECT_EQ(radio.get_sent_data().size(), 8u) << "the status read, the six registers of the heater itself, the brand";
+}
+
+TEST(HubDhw, ADeclaredSensorIsReadAfterTheHeatersOwnRegistersAndBeforeTheBrand) {
+  test::TestableHub comp;
+  MockRadio radio;
+  IoDevice *dev = make_water_heater(comp, radio);
+  for (const DeviceReading reading :
+       {DeviceReading::HOT_WATER_EVAPORATOR_TEMPERATURE, DeviceReading::HOT_WATER_AIR_TEMPERATURE,
+        DeviceReading::HOT_WATER_HEAT_PUMP_HOURS})
+    comp.heater_controller_.enable_device_reading("ABC123", reading);
+  // The Connecte's answers with the heat pump running (corpus atlantic_calypso_exchange_register_read).
+  queue_full_poll(comp, radio, /*with_brand=*/true, 0x05, DHW_OPERATING_MODE_OFF,
+                  {{DeviceRegister::DHW_AIR_TEMPERATURE, {0x00, 0x88, 0xFF, 0xF2, 0x01, 0x69}},
+                   {DeviceRegister::DHW_EVAPORATOR_TEMPERATURE, {0x00, 0x4E, 0xFF, 0x8C, 0x02, 0x5F}},
+                   {DeviceRegister::DHW_OPERATING_HOURS, {0x10, 0x12, 0x00, 0x00}}});
+
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
+
+  const auto &sent = radio.get_sent_data();
+  ASSERT_EQ(sent.size(), 11u);
+  const DeviceRegister after_energy[] = {DeviceRegister::DHW_AIR_TEMPERATURE,
+                                         DeviceRegister::DHW_EVAPORATOR_TEMPERATURE,
+                                         DeviceRegister::DHW_OPERATING_HOURS, DeviceRegister::DHW_BRAND};
+  for (size_t i = 0; i < std::size(after_energy); i++)
+    EXPECT_EQ(sent_register(sent[7 + i]), low_byte(after_energy[i])) << i;
+  EXPECT_FLOAT_EQ(test::number_read(*dev, DeviceReading::HOT_WATER_AIR_TEMPERATURE), 13.6F);
+  EXPECT_FLOAT_EQ(test::number_read(*dev, DeviceReading::HOT_WATER_EVAPORATOR_TEMPERATURE), 7.8F);
+  EXPECT_FLOAT_EQ(test::number_read(*dev, DeviceReading::HOT_WATER_HEAT_PUMP_HOURS), 4114.0F);
+  EXPECT_FLOAT_EQ(test::number_read(*dev, DeviceReading::HOT_WATER_ELECTRIC_BACKUP_HOURS), 0.0F)
+      << "the two counts are one read";
+  EXPECT_EQ(test::water_heater_values(*dev).brand, 'A');
+}
+
+TEST(HubDhw, AMissedReadOfADeclaredSensorDoesNotFailThePollAndIsAskedAgainNextTime) {
+  test::TestableHub comp;
+  MockRadio radio;
+  IoDevice *dev = make_water_heater(comp, radio);
+  test::seed_water_heater(*dev, {.brand = 'A'});
+  comp.heater_controller_.enable_device_reading("ABC123", DeviceReading::HOT_WATER_EVAPORATOR_TEMPERATURE);
+  queue_full_poll(comp, radio, /*with_brand=*/false);  // the evaporator never answers
+
+  EXPECT_TRUE(comp.request_device_status_("ABC123")) << "the poll's own registers all answered";
+  EXPECT_EQ(comp.poll_policy_.get_status_poll_failures("ABC123"), 0u);
+  EXPECT_FLOAT_EQ(test::water_heater_values(*dev).water_c, 58.1F) << "what the poll read stays";
+  EXPECT_TRUE(std::isnan(test::number_read(*dev, DeviceReading::HOT_WATER_EVAPORATOR_TEMPERATURE)));
+
+  const size_t before = radio.get_sent_data().size();
+  queue_full_poll(comp, radio, /*with_brand=*/false, 0x05, DHW_OPERATING_MODE_OFF,
+                  {{DeviceRegister::DHW_EVAPORATOR_TEMPERATURE, {0x00, 0x6B, 0xFF, 0x8C, 0x02, 0x5F}}});
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
+  EXPECT_EQ(radio.get_sent_data().size() - before, 8u) << "asked again";
+  EXPECT_FLOAT_EQ(test::number_read(*dev, DeviceReading::HOT_WATER_EVAPORATOR_TEMPERATURE), 10.7F);
+}
+
+TEST(HubDhw, ADeclaredSensorTheHeaterAnswersEmptyIsNotAskedAgainAndTheHeaterStillPollsWell) {
+  test::TestableHub comp;
+  MockRadio radio;
+  IoDevice *dev = make_water_heater(comp, radio);
+  comp.heater_controller_.enable_device_reading("ABC123", DeviceReading::HOT_WATER_EVAPORATOR_TEMPERATURE);
+  queue_full_poll(comp, radio, /*with_brand=*/true, 0x05, DHW_OPERATING_MODE_OFF,
+                  {{DeviceRegister::DHW_EVAPORATOR_TEMPERATURE, {}}});
+
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
+  EXPECT_EQ(radio.get_sent_data().size(), 9u);
+  EXPECT_TRUE(std::isnan(test::number_read(*dev, DeviceReading::HOT_WATER_EVAPORATOR_TEMPERATURE)));
+  EXPECT_TRUE(reading_absent(*dev, DeviceReading::HOT_WATER_EVAPORATOR_TEMPERATURE));
+
+  const size_t before = radio.get_sent_data().size();
+  queue_full_poll(comp, radio, /*with_brand=*/false);
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
+  EXPECT_EQ(radio.get_sent_data().size() - before, 7u) << "no read of the register the heater lacks";
+}
+
+TEST(HubDhw, ThePollReadsTheHeatingSlotsAndTheOperatingRangeOnlyWhereTheyAreDeclared) {
+  test::TestableHub comp;
+  MockRadio radio;
+  IoDevice *dev = make_water_heater(comp, radio);
+  comp.heater_controller_.enable_device_reading("ABC123", DeviceReading::HOT_WATER_OPERATING_RANGE);
+  comp.enable_heating_slots("ABC123");
+  queue_full_poll(comp, radio, /*with_brand=*/true, 0x05, DHW_OPERATING_MODE_OFF,
+                  {{DeviceRegister::DHW_OPERATING_RANGE, {0x04}}});
+  queue(comp, radio, CMD_WRITE_PRIVATE_ACK,
+        {0x0C, 0x60, 0x00, DHW_HEATING_SLOTS_REGISTER, 0x16, 0x00, 0x0A, 0x00, 0x10, 0x00, 0x12, 0x00});
+
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
+
+  EXPECT_EQ(radio.get_sent_data().size(), 10u) << "the eight frames of a poll without the keys, and one for each key";
+  EXPECT_EQ(sent_register(radio.get_sent_data().back()), DHW_HEATING_SLOTS_REGISTER);
+  ASSERT_TRUE(dev->heating_slots.has_value());
+  EXPECT_EQ(format_heating_slots(*dev->heating_slots), "22:00-10:00, 16:00-18:00");
+  EXPECT_EQ(reading_value(*dev, DeviceReading::HOT_WATER_OPERATING_RANGE), std::optional<float>(4.0F));
 }
 
 TEST(HubDhw, AModeValueNeverSeenLeavesTheModeAndThePollGoesOn) {

@@ -21,7 +21,7 @@
 #include "testable_radio_bridle.h"
 
 /// What differs between the bands a Bridle stand-in can be built for.
-struct Bridge2g4 {
+struct Coprocessor2g4 {
   using Phy = esphome::home_io_control::bridle::Io2g4Phy;
   static const Phy &phy() { return esphome::home_io_control::bridle::io2g4_phy(); }
   /// The co-processor: the reference 802.15.4 radio.
@@ -49,10 +49,10 @@ struct Bridge2g4 {
   static constexpr uint64_t TIMED_REPORT_DELAY_US = 0;
 };
 
-struct Bridge868 {
+struct Coprocessor868 {
   using Phy = esphome::home_io_control::bridle::Io868GfskPhy;
   static const Phy &phy() { return esphome::home_io_control::bridle::io868_gfsk_phy(); }
-  /// The co-processor: one `gfsk_raw` radio, as the SX1262 behind a bridge.
+  /// The co-processor: one `gfsk_raw` radio, an SX1262.
   static FakeCoprocessor::Config config() {
     FakeCoprocessor::Config c;
     c.radios = {FakeCoprocessor::reference_gfsk_radio(0)};
@@ -181,6 +181,6 @@ template<class Band> class BasicBridleStandIn : public RadioStandIn {
 };
 
 /// The 2.4 GHz stand-in.
-using BridleStandIn = BasicBridleStandIn<Bridge2g4>;
+using BridleStandIn = BasicBridleStandIn<Coprocessor2g4>;
 /// The 868 MHz stand-in, on a `gfsk_raw` radio.
-using BridleStandIn868 = BasicBridleStandIn<Bridge868>;
+using BridleStandIn868 = BasicBridleStandIn<Coprocessor868>;

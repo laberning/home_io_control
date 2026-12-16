@@ -8,7 +8,7 @@
 /// `(io_device_type << 6) | 0x3F`, not to an individual device. Nothing on the wire names a
 /// device, so a 1W entity has no node address to bind to. What distinguishes one 1W control
 /// surface from another is the *controller* doing the transmitting — its source address, its
-/// network key, and the device class it speaks to. That triple is a controller identity, and it
+/// system key, and the device class it speaks to. That triple is a controller identity, and it
 /// takes the place node addressing has for 2W. See ADR 0027.
 ///
 /// A hub holds several, deliberately: adopting a foreign 1W network's key (see
@@ -98,7 +98,7 @@ inline OneWayCopyShape oneway_burst_copy_shape(OneWayPowerClass power_class, uin
 struct OneWayControllerIdentity {
   std::string id;                      ///< YAML handle entities reference.
   uint8_t node_id[NODE_ID_SIZE]{};     ///< Source address we transmit as (configured or derived).
-  uint8_t system_key[AES_KEY_SIZE]{};  ///< Network key for this identity; may differ per identity.
+  uint8_t system_key[AES_KEY_SIZE]{};  ///< System key for this identity; may differ per identity.
   uint8_t manufacturer{0};             ///< Manufacturer ID: sent in an enrollment frame, and selects the wire profile.
   DeviceType io_device_type{DeviceType::UNKNOWN};  ///< Device class this identity commands.
   uint16_t initial_sequence{0};                    ///< Seed for this identity's rolling counter on first use.
@@ -151,7 +151,7 @@ struct OneWayControllerIdentity {
 /// @brief Which 1W enrollment gesture a manufacturer's actuators expect.
 ///
 /// SOMFY: a `0x39` clear then one `0x30` add-controller burst, both to the all-devices address (the
-/// shape this project has hardware-validated). VELUX_KLI: a `0x39` clear to the all-devices address, then a
+/// shape this project has confirmed on hardware). VELUX_KLI: a `0x39` clear to the all-devices address, then a
 /// `0x30` burst to **each** class in `OneWayWireProfile::enrollment_classes`, then a STOP+DOWN
 /// EXECUTE follow-up — the gesture a real KLI remote produces (issue #74 capture +
 /// the KLI manual), confirmed on a VELUX SML roller shutter and on KLI 312
@@ -272,7 +272,7 @@ inline bool has_invert_override(const OneWayControllerIdentity &identity) {
 /// The one place "can this identity tilt" is decided: the tilt slider of the cover, the hub's guard, the actions and
 /// the reading of a followed tilt all ask it, never a node type. It is false for a kind that has the two-way TILT
 /// capability but whose functional parameter 3 is not the slat orientation.
-/// \todo Experimental: offered for the exterior venetian blind only, and confirmed on no hardware yet.
+/// Offered for the exterior venetian blind only.
 /// @param identity The controller identity.
 /// @return true when the identity's `io_device_type` carries ONEWAY_TILT.
 inline bool oneway_identity_tilts(const OneWayControllerIdentity &identity) {

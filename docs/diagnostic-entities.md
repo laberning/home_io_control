@@ -1,8 +1,8 @@
 # Diagnostic entities
 <!-- doxygen-label: diagnostic_entities -->
 
-Every cover, light, lock, switch and climate entity comes with eight companion entities that report
-on the device behind it. They need no YAML: each is generated from the parent entity and named
+Every entity bound to a device comes with companion entities that report on the device behind
+it. They need no YAML: each is generated from the parent entity and named
 after it, so a cover called `Awning` gets `Awning Active Issue`, `Awning RSSI` and so on. If the
 parent has a `device_id:`, they group under the same Home Assistant device.
 
@@ -12,7 +12,7 @@ enable one from the device page in Home Assistant when you need it.
 | Companion | Kind | Enabled | What it reports |
 |---|---|---|---|
 | `<Name> Active Issue` | Text | ✅ Yes | Why a command was refused — a wind or rain lockout, for instance. Empty the rest of the time. |
-| `<Name> Device Name` | Text | No | The name stored inside the actuator itself, read once at boot. |
+| `<Name> Device Name` | Text | No | The name stored inside the device itself, read once at boot. |
 | `<Name> RSSI` | Sensor (dBm) | No | Signal strength of the last frame from this device. |
 | `<Name> Last Contact` | Sensor (s) | No | Seconds since the last frame from this device — an age that keeps counting up, not a timestamp. |
 | `<Name> Exchange Failures` | Sensor | No | Running total of exchanges that got no valid reply. |
@@ -24,14 +24,14 @@ Other diagnostic sensors belong to specific features and are documented with the
 "Last Pairing Result" sensor that comes with the Discover & Pair button
 ([Pairing](pairing.md#diagnosing-a-failed-pairing-attempt)), the "Last 1W Command" sensor each
 1W controller identity gets
-([Sending 1W commands](configuration/oneway-transmit.md#the-last-1w-command-sensor)), and the
+([Sending 1W commands](configuration/oneway-transmit.md#the-last-1w-command-sensor)), the
 battery sensors a cover gets with `battery: true`
 ([Battery level](configuration/cover.md#battery-level)), and the "Last Device Event" sensor that
 `diagnostic_probes: true` adds ([Last Device Event](diagnostic-probes.md#last-device-event)).
 
 ## Device Name
 
-The name stored inside the actuator, the one the vendor's own app shows. The hub reads it once at
+The name stored inside the device, the one the vendor's own app shows. The hub reads it once at
 boot; a device that does not support the request keeps an empty name, and a failed request never
 affects control or status. A `low_power` device that is sent no status read (the
 [pilot-wire interface](devices/thermor-pilot-wire-interface.md)) is not asked, because the read would
@@ -41,77 +41,50 @@ afterwards so this sensor stays correct.
 
 ## Active Issue
 
-Enabled by default because it turns a silent "nothing happened" into an explanation: pressing
-"open" on an awning during high wind surfaces `LIMITATION_BY_WIND` on the sensor, not only in
-the log.
+Why the device did not do what you asked. Pressing open on an awning in high wind shows
+`LIMITATION_BY_WIND` here, and not only in the log. The sensor is enabled by default.
 
-It is not a per-command result. It is set only while an issue is outstanding:
+It is empty while nothing is wrong. It is set by a refusal, whether the device sent it in reply to
+a command or announced it by itself, and it empties again once the device answers a later status
+poll or command successfully.
 
-- It publishes the symbolic result name, such as `LIMITATION_BY_RAIN`, `LIMITATION_BY_WIND` or
-  `THERMAL_PROTECTION`. The same name appears in the log at WARN level, decoded rather than
-  collapsed into a generic failure:
+| Value | What it means | What to do |
+|---|---|---|
+| `LIMITATION_BY_WIND`, `LIMITATION_BY_RAIN`, `THERMAL_PROTECTION` and other refusals | The device received the command and declined it | Nothing is wrong with the hub: the device protects itself. The value clears with the next command or status poll the device answers successfully |
+| `LIMITATION_BY_RAIN` on a VELUX window | Rain protection stopped an `open` at the ventilation position. The window sends no refusal, so the hub derives this from the window's status replies | See [Rain protection](devices/velux-integra.md#rain-protection). For a direct reading, set `rain_sensor_poll_interval` and use the Rain sensor: [Polling for rain](configuration/cover.md#polling-for-rain) |
+| `NODE_WAITING_FOR_POWER` | A cover waits for power, such as a VELUX shutter queued behind another one on a shared KUX 110 | Wait. It clears when the cover's next status reply says it runs or is done |
+| `NOT_EXECUTING` | The cover reported that it cannot run its command under the current conditions | It clears when the cover's next status reply says it runs or is done |
+| `EXECUTION_ERROR` | The cover reported an error during its last move: the motor was blocked before it reached its target. The position shows where it came to rest | Look at the cover. A shutter stopped a third of the way down in frost ([issue #282](https://github.com/laberning/home_io_control/issues/282)), and an awning's bar met the cassette while the motor still reported 8 % to go ([issue #303](https://github.com/laberning/home_io_control/issues/303)) |
+| `BAD_MAC` | The device rejected the hub's answer to its challenge: it does not hold the key the hub used | Check the hub's `system_key`, or the entity's own `system_key`: [Pairing succeeds but nothing moves](troubleshooting.md#pairing-succeeds-but-nothing-moves) |
+| `RADIO_STOPPED_RESPONDING`, on every device | The board's radio failed after boot. No command reaches any device | Reboot the board: [The radio does not start](troubleshooting.md#the-radio-does-not-start). A co-processor whose firmware is the cause recovers once its firmware is updated: [Updating the co-processor firmware](coprocessor-firmware-update.md#when-the-radio-is-out) |
+
+- **The same name is in the log** at WARN level:
   `Device ABC123: command 0x00 returned limitation result=0xEB LIMITATION_BY_WIND (parameter was limited by a wind sensor)`.
-- It is empty until the first refusal, and empties again once the device answers a later status
-  poll or command successfully. A limitation from an hour ago is worse than none, so it does not
-  linger once the device is confirmed working.
-- Both an unsolicited report (a device announcing a limitation on its own, after a wind gust) and a
-  refusal in direct reply to a command from the hub are recorded.
-- **A cover's execution state shows while it lasts.** `NODE_WAITING_FOR_POWER` while a cover waits
-  for power (a VELUX shutter queued behind another one on a shared KUX 110), `NOT_EXECUTING` after
-  it reported that it cannot run its command under the current conditions, `EXECUTION_ERROR` after
-  it reported an error during its last move. A motor that is blocked before it reaches its target
-  reports this, for example a shutter that stopped a third of the way down in frost
-  ([issue #282](https://github.com/laberning/home_io_control/issues/282)) or an awning whose bar met
-  the cassette while the motor still reported 8 % to go
-  ([issue #303](https://github.com/laberning/home_io_control/issues/303)); the position then shows
-  where the motor came to rest. Each stays until the cover's next status reply says it
-  runs or is done. A rain limit or an explicit refusal takes precedence. Only a status read or report
-  shows a waiting state, not the answer to a command, see
+- **A rain limit or an explicit refusal takes precedence** over a cover's execution state. A
+  waiting state shows only from a status read or report, not from the answer to a command: see
   [Position and state](configuration/cover.md#position-and-state).
-- **Rain on a VELUX window is derived, not reported.** A VELUX window sends no error when rain
-  protection clamps an `open`; it stops at its ventilation position. The hub reads `LIMITATION_BY_RAIN`
-  from the window's own status replies instead: the last move was ordered by the rain sensor, or an
-  `open` was accepted and then clamped soon after the window last reported the rain sensor. No extra
-  radio traffic is used, so the value is as fresh as the last status poll, and it is not a direct
-  "is it raining" reading. An explicit refusal from the device takes precedence. See
-  [Rain protection](devices/velux-integra.md#rain-protection). For a direct reading of the window's
-  opening limit, set `rain_sensor_poll_interval` and use the Rain sensor binary sensor — see
-  [Polling for rain](configuration/cover.md#polling-for-rain).
-
-- **A radio that stops responding shows on every device.** When the board's radio fails after
-  boot (typically a BUSY timeout), every device's Active Issue reads `RADIO_STOPPED_RESPONDING` and
-  stays so until the board is rebooted: no command reaches any device until then. A Bridle bridge
-  whose firmware is the cause recovers without a reboot once its firmware is updated
-  ([Updating the bridge firmware](bridge-firmware-update.md#when-the-radio-is-out)). See
-  [The radio does not start](troubleshooting.md#the-radio-does-not-start).
+- **The derived rain value is as fresh as the last status poll.** It uses no extra radio traffic
+  and is not a direct "is it raining" reading.
+- **A refused command reverts the entity** to the device's last reported state.
 - **The result code of a status answer is logged, not shown.** A device that lacks a parameter the
-  hub's status read asks for answers with result code 5 and still sends the values it has, which the
-  hub applies. The first such answer of a device is noted in the log at INFO level, once per boot
+  hub's status read asks for answers with result code 5 and still sends the values it has, which
+  the hub applies. The log notes the first such answer of a device at INFO level, once per boot
   (`status read answered with result code 5 PARAMETER_UNKNOWN`); any other non-zero code warns once
-  per device and code. Neither sets Active Issue or Last Result Code, which keep the meaning of a
-  refusal.
-
-A refused command also reverts the entity to the device's last reported state — see
-[Position and state](configuration/cover.md#position-and-state).
+  per device and code. Neither sets Active Issue.
 
 ## Link Health
 
-Three `sensor:` entities for radio and exchange health. They are low-level radio diagnostics
+The `sensor:` entities for radio and exchange health. They are low-level radio diagnostics
 rather than everyday values, which is why they are disabled by default.
 
-- **RSSI** (dBm): a smoothed signal-strength reading (exponential moving average, 1/8 weight per
-  sample), updated on every frame received from the device, whether a reply to the hub or
-  unsolicited traffic. Unavailable until the first frame; a placeholder 0 dBm is never published.
-  It is the level of the frame itself, taken while the frame is on air, on every radio chip; the
-  SX1276 latches it at sync-word detection because its signal register falls back to the noise
-  floor once the frame ends (a bench measurement on a Heltec V2 read -42 dBm during a dimmer's
-  frame and -84 dBm after it), and the LR1121 reads it live as soon as it notices the sync word.
-  When the radio cannot tell that a level belongs to the frame (it noticed the frame only after it
-  ended), the frame gives no sample: the reading and its average keep their previous values
-  ([ADR 0112](adr/0112-a-frames-rssi-is-its-own-or-unknown.md)). It is measured at the antenna: a
-  board with a front-end module has the amplifier's gain removed (see [Hardware](hardware.md)), so
-  readings from different boards share one scale. Where a board
-  stands and how its antenna points still move its reading by several dB.
+- **RSSI** (dBm): the signal strength of the device's frames, smoothed over the last frames and
+  updated on every frame received from the device, whether a reply to the hub or other traffic.
+  Unavailable until the first frame. It is measured at the antenna: a board with a front-end
+  module has the amplifier's gain removed (see
+  [Received signal strength](hardware.md#received-signal-strength)), so readings from different
+  boards share one scale. Where a board stands and how its antenna points still move its reading
+  by several dB. A frame whose level the radio could not take from the frame itself gives no
+  sample ([ADR 0112](adr/0112-a-frames-rssi-is-its-own-or-unknown.md)).
 - **Last Contact** (seconds): time since the last frame from the device. It is an age, not a
   timestamp: it resets to about 0 on every frame, including replies to the hub's own polls, and
   counts up while the device is quiet, republished once a minute so it keeps advancing in Home
@@ -187,7 +160,7 @@ Their limits:
   device, so it can lag behind reality between commands.
 - A foreign controller's node ID has no friendly name unless you recognise it yourself; there is no
   built-in ID-to-name mapping.
-- The originator decode is field-validated on roller shutters only, where it is a clean
+- The originator decode is confirmed in the field on roller shutters only, where it is a clean
   remote-versus-motor-button split. Other device classes (a mains gate, so far) have shown
   originator bytes with no defined name, which is what `unknown(0xXX)` is for.
 - The record is **not** read from the immediate reply to a command from the hub, whose payload

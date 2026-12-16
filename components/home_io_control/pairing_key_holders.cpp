@@ -4,6 +4,7 @@
 
 #include "pairing_key_holders.h"
 
+#include "decisions_identity.h"
 #include "decisions_pairing.h"
 #include "log_helpers.h"
 #include "pairing_steps.h"
@@ -66,16 +67,22 @@ KeyHolderSearch::Result KeyHolderSearch::search_and_register(pairing::PairingCon
   if (!key_proven && found.answered == 0)
     return found;
 
+  // The devices that answered under the key are asked for their product number and name, so each block can name its
+  // model and its device (ADR 0167). Every device of the report answered under `key`.
+  end_attempt_measurement(engine_, telemetry_);
+  IdentityStep identity_step(engine_, node_id_, decisions::IDENTITY_SCAN_BUDGET_MS);
+  identify_unknown_responders(state, registry_, identity_step, [key](uint8_t) { return key; });
+
   const PulledKeyReportInfo info{context.device_id, context.device.type, context.device.subtype, key,
                                  system_key_,       key_proven};
   if (device_key) {
     ESP_LOGW(TAG, "========================================");
-    detail::log_multiline_result(TAG, /*is_warning=*/true, /*prefix=*/"",
-                                 build_pulled_key_report(info, state, registry_));
+    emit_pulled_key_report(info, state, registry_, YamlDetail::FULL,
+                           detail::make_log_line_sink(TAG, /*is_warning=*/true));
     ESP_LOGW(TAG, "========================================");
   } else if (state.count != 0) {
-    detail::log_multiline_result(TAG, /*is_warning=*/false, /*prefix=*/"",
-                                 build_hub_key_pull_report(info, state, registry_));
+    emit_hub_key_pull_report(info, state, registry_, YamlDetail::FULL,
+                             detail::make_log_line_sink(TAG, /*is_warning=*/false));
   }
 
   // Register each device the report offers a block for, so it can be controlled until the YAML is
@@ -91,7 +98,7 @@ KeyHolderSearch::Result KeyHolderSearch::search_and_register(pairing::PairingCon
     memcpy(device.node_id, responder.src, NODE_ID_SIZE);
     device.type = responder.type;
     device.subtype = responder.subtype;
-    device.low_power = responder.has_extended && discovery_power_save_mode(responder.flags) == POWER_SAVE_LOW_POWER;
+    device.low_power = scan_responder_low_power(responder);
     device.has_system_key = device_key;
     if (device_key)
       memcpy(device.system_key, key, AES_KEY_SIZE);

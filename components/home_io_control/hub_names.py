@@ -134,17 +134,19 @@ CONF_LIGHT_GAMMA_TABLE_ID = "light_gamma_table_id"
 CONF_ENROLL_BUTTON_ID = "_enroll_button_id"
 CONF_DIAGNOSTIC_PROBES = "diagnostic_probes"
 # The `time:` entry the hub reads the local time from, and the climate key that asks for a heater's clock to be set
-# from it (ADR 0144).
+# from it (ADR 0144), and the water heater key that shows how far its clock is from it (ADR 0164).
 CONF_TIME_ID = "time_id"
 CONF_SYNC_CLOCK = "sync_clock"
+CONF_CLOCK_DIFFERENCE = "clock_difference"
+CONF_HEATING_SLOTS = "heating_slots"
 CONF_LR1121_FIRMWARE_UPDATE = "lr1121_firmware_update"
-CONF_BRIDGE_FIRMWARE_UPDATE = "bridge_firmware_update"
+CONF_COPROCESSOR_FIRMWARE_UPDATE = "coprocessor_firmware_update"
 CONF_BOARD = "board"
 CONF_RELEASE = "release"
 CONF_FILE = "file"
-# Internal config keys of the bridge update's companion entity IDs (injected at validation time, as above).
-CONF_BRIDGE_FIRMWARE_UPDATE_BUTTON_ID = "_bridge_firmware_update_button_id"
-CONF_BRIDGE_FIRMWARE_SENSOR_ID = "_bridge_firmware_sensor_id"
+# Internal config keys of the co-processor update's companion entity IDs (injected at validation time, as above).
+CONF_COPROCESSOR_FIRMWARE_UPDATE_BUTTON_ID = "_coprocessor_firmware_update_button_id"
+CONF_COPROCESSOR_FIRMWARE_SENSOR_ID = "_coprocessor_firmware_sensor_id"
 CONF_LR1121_BOOTLOADER = "bootloader"
 CONF_CHECKSUM_MD5 = "checksum_md5"
 CONF_TARGET_VERSION = "target_version"
@@ -152,9 +154,6 @@ CONF_TARGET_VERSION = "target_version"
 # it, and `make firmware-test-minimum` compiles against it.
 MIN_ESPHOME_VERSION = (2026, 6, 0)
 MIN_STATUS_POLL_INTERVAL_MS = 500
-# Shortest poll interval of a cover's scheduled reading (rain, sun level, battery level): the `min_interval_ms` of
-# their DEVICE_READINGS rows.
-MIN_READING_POLL_INTERVAL_MS = 60000
 MIN_STATUS_REFRESH_INTERVAL_MS = 60000
 # Shortest update_interval of a data-object reading; the hub raises a shorter one to the same value
 # (DEVICE_READING_MIN_INTERVAL_MS in periodic_poll_policy.h).
@@ -217,13 +216,14 @@ IOHomeRecoverOneWayKeySwitch = home_io_control_ns.class_(
 IOHomeLr1121FirmwareUpdateButton = home_io_control_ns.class_(
     "IOHomeLr1121FirmwareUpdateButton", button_component.Button, cg.Component
 )
-# Hub-level "Update Bridge Firmware" button and "Bridge Firmware" text sensor (bridge_firmware_update_controller.cpp /
-# platform_bridge_update_controls.h), created from the `bridge_firmware_update:` sub-block like the LR1121 button.
-IOHomeBridgeFirmwareUpdateButton = home_io_control_ns.class_(
-    "IOHomeBridgeFirmwareUpdateButton", button_component.Button, cg.Component
+# Hub-level "Update Co-processor Firmware" button and "Co-processor Firmware" text sensor
+# (coprocessor_firmware_update_controller.cpp / platform_coprocessor_update_controls.h), created from the
+# `coprocessor_firmware_update:` sub-block like the LR1121 button.
+IOHomeCoprocessorFirmwareUpdateButton = home_io_control_ns.class_(
+    "IOHomeCoprocessorFirmwareUpdateButton", button_component.Button, cg.Component
 )
-IOHomeBridgeFirmwareTextSensor = home_io_control_ns.class_(
-    "IOHomeBridgeFirmwareTextSensor", text_sensor_component.TextSensor, cg.Component
+IOHomeCoprocessorFirmwareTextSensor = home_io_control_ns.class_(
+    "IOHomeCoprocessorFirmwareTextSensor", text_sensor_component.TextSensor, cg.Component
 )
 # Hub-level "Scan Paired Devices" button (management_actions.cpp / platform_hub_controls.h). An
 # additional trigger for the already-registered `scan_paired_devices` native API action, which is

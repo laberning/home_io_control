@@ -12,9 +12,9 @@ code that was written for chips on an SPI bus: the exchange engine, the pairing 
 entity platforms talk to the radio only through `RadioDriver`, and the hub is an `spi::SPIDevice`
 whose schema always asked for an SPI bus.
 
-Four things about a bridge differ from an SPI radio and decide the shape of the driver:
+Four things about a co-processor differ from an SPI radio and decide the shape of the driver:
 
-- The band is not the chip's. The same bridge can carry 2.4 GHz io-homecontrol today and
+- The band is not the chip's. The same co-processor can carry 2.4 GHz io-homecontrol today and
   868 MHz later, so the framing, the wake-up (a strobe, not a long preamble) and the band's values
   (channels, reply windows, busy limit, low-power default) belong to a band, not to the driver.
   [ADR 0132](0132-a-radio-describes-its-band-and-the-hubs-rules-read-it.md) holds how a radio hands
@@ -31,7 +31,7 @@ Four things about a bridge differ from an SPI radio and decide the shape of the 
 - **`RadioBridle` as one more `RadioDriver`, with the band behind a `BridlePhy` interface**
   (chosen). The hub, the engine and the platforms are unchanged.
 - **A 2.4 GHz driver with the band written into it.** Smaller, but an 868 MHz profile over the same
-  bridge would need `if (band)` branches inside the driver.
+  co-processor would need `if (band)` branches inside the driver.
 - **Compile the Bridle sources into every firmware.** Simple, but every image grows.
 - **Generate the enum header in every build.** Needs the specification package and Python inside the
   ESPHome build.
@@ -62,13 +62,13 @@ Four things about a bridge differ from an SPI radio and decide the shape of the 
   that exist on every radio (`lbt_rssi_threshold_dbm`, `exchange_start_response_wait_ms`) override them.
 - **The band has its own tunable, and a key the band's radio ignores is rejected on that band.** `io2g4_hop_dwell_ms`
   sits next to its `TuningConfig` field and is read through `Io2g4Phy`. A tuning key names the radios it applies to,
-  where a radio is a radio type and, for a bridge, its band, in one place that code generation and the entity list
+  where a radio is a radio type and, for a co-processor, its band, in one place that code generation and the entity list
   both read. A key the radio ignores is rejected in YAML with a message naming the key and the band, and has no
-  entity there: the 2.4 GHz hop dwell applies to the 2.4 GHz bridge only, and the bridge on 2.4 GHz ignores the other
+  entity there: the 2.4 GHz hop dwell applies to the 2.4 GHz co-processor only, and the co-processor on 2.4 GHz ignores the other
   chips' keys and the preamble durations (a wake-up there is a fixed train, [ADR 0048](0048-io-868-over-bridle.md)
   lists the keys of each band). The three SPI radios keep every key whatever their chip. A future native 2.4 GHz
   driver reuses the key.
-- **Wi-Fi sits in the band.** A bridge on 2.4 GHz shares the band with the hub's Wi-Fi. The rule is
+- **Wi-Fi sits in the band.** A co-processor on 2.4 GHz shares the band with the hub's Wi-Fi. The rule is
   [ADR 0132](0132-a-radio-describes-its-band-and-the-hubs-rules-read-it.md)'s: the hub gives the engine
   the centre frequency of its Wi-Fi channel, and the channels of the band within 15 MHz of it are left out of
   a request. The hub logs one INFO line after Wi-Fi connects when that takes a channel out, naming the io channel
@@ -89,7 +89,7 @@ Four things about a bridge differ from an SPI radio and decide the shape of the 
   checks it against the release's `SHA256SUMS`; `BRIDLE_VERSION` names the release and `make bridle-check`
   recomputes the hashes. The header is in the checkout, in an `external_components` clone and in CI, with
   no generation step. An SX1262 build never includes it, and its image does not grow. `make clang-tidy`
-  analyses every source that holds bridge code in a build that configures a bridge.
+  analyses every source that holds co-processor code in a build that configures a co-processor.
 - **The trace goes through the held log.** With `bridle_trace:` the driver logs every message, and while the hub
   waits for a reply it provoked nothing is printed ([ADR 0111](0111-nothing-is-logged-while-the-hub-waits-for-a-reply-it-provoked.md)):
   the lines wait in the frame log's hold and follow when the wait ends. The hold takes one authenticated exchange
@@ -98,11 +98,11 @@ Four things about a bridge differ from an SPI radio and decide the shape of the 
   event and the warning that prints it; 8 for the exchange; 4 spare), and 12 more of the frame log's own in a build
   with `IOHOME_FRAME_LOG`. `to_code()` sets `IOHOME_HELD_LOG_LINES` to 36 or 48 as a build flag, and the driver's
   source checks the number at compile time, exactly. At 320 bytes a held line, that is 11,520 or 15,360 bytes of RAM
-  in every bridge build; an SPI build with the frame log keeps 12 lines. A second busy channel can need more lines than
+  in every co-processor build; an SPI build with the frame log keeps 12 lines. A second busy channel can need more lines than
   the hold has, and a hold that overflows prints how many lines it lost.
 - **A reading is optional, and the co-processor owns its settle.** `read_rssi()` is a `get_rssi`, whose reply the
   co-processor holds until the receiver listens on the commanded frequency ([ADR 0135](0135-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)),
-  so the bridge's `cca_settle_us()` is 0 on both bands. The driver waits for the reply as long as for any
+  so the co-processor's `cca_settle_us()` is 0 on both bands. The driver waits for the reply as long as for any
   command (`ACK_TIMEOUT_MS`, link supervision: the co-processor answers a reading within a few ms), and gives no
   level when the co-processor answers `radio_busy` or any other error, when no reply comes (the link resyncs, as for any
   command without a reply), while its own scan runs (a reading during a scan
@@ -118,10 +118,10 @@ Four things about a bridge differ from an SPI radio and decide the shape of the 
   few seconds. `BridlePhy::radio_fits()` decides in one place whether a co-processor's radio can carry a
   band ([Bridle ADR 0002](https://github.com/laberning/bridle/blob/bridle-v0.10.0/docs/adr/0002-every-command-gets-exactly-one-reply.md),
   [ADR 0003](https://github.com/laberning/bridle/blob/bridle-v0.10.0/docs/adr/0003-a-profile-states-what-every-radio-of-it-does.md)).
-- **`tx_power` is per radio.** The SPI radios keep the range 0…22 and the default 17. A bridge takes
+- **`tx_power` is per radio.** The SPI radios keep the range 0…22 and the default 17. A co-processor takes
   any dBm value the protocol allows and, when it is unset, asks its radio for its own maximum; the
   co-processor clamps and echoes what it applied.
-- **A bridge is configured by UART, band and trace.** `uart_id` names the UART (1 Mbaud, or a lower rate the
+- **A co-processor is configured by UART, band and trace.** `uart_id` names the UART (1 Mbaud, or a lower rate the
   co-processor is built for; the 2.4 GHz band needs 460800 or more), `bridle_band` the band (`io_2g4` by default,
   `io_868`) and `bridle_trace` the trace. The chip keys of an SPI radio (`cs_pin`, `busy_pin`, the DIO pins,
   `tcxo_voltage`) are rejected, `spi:` is not needed, and the 2.4 GHz band takes no one-way controllers and no
@@ -133,13 +133,13 @@ Four things about a bridge differ from an SPI radio and decide the shape of the 
 
 ## Consequences
 
-- The hub, the exchange engine and the platforms need nothing of the bridge but what any radio gives
+- The hub, the exchange engine and the platforms need nothing of the co-processor but what any radio gives
   them: `RadioDriver::band()`, the radio's own tuning check (`accepts_tuning()`) and the byte-stream seam of the
   driver. The hub's composition adds one branch to the radio choice and skips the SPI registration when there
   is no SPI bus.
 - A 2.4 GHz frame's log line shows its air frequency, as every radio's does ([ADR 0132](0132-a-radio-describes-its-band-and-the-hubs-rules-read-it.md)).
   `RadioBridle` writes the frame log's TX and RX lines through `log_frame()`, the call the SPI drivers make, so
-  `-DIOHOME_FRAME_LOG` shows a bridge's frames like any radio's and the frame-log tips of the docs apply unchanged. A
+  `-DIOHOME_FRAME_LOG` shows a co-processor's frames like any radio's and the frame-log tips of the docs apply unchanged. A
   TX line follows the co-processor's `tx_done` (a `tx` it refuses for a busy channel logs none), an RX line follows
   each frame delivered to the hub (a frame with a bad CRC logs none), and both go through the held log.
 - The reset pulse of a resync is a 20 ms block in the loop, the only one; a supervised link costs

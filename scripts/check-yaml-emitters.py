@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
-"""Cross-language sync check for this component's hand-built paste-ready YAML emitters, and for
+"""Cross-language sync check for this component's hand-built ready-to-paste YAML emitters, and for
 the two named-option tables' documented copies.
 
-Three C++ functions build a YAML snippet as a plain string, for a user to copy into their own
-config: build_oneway_adoption_report() (components/home_io_control/oneway_key_adoption.cpp),
-build_key_extraction_report() (components/home_io_control/key_extraction_responder.cpp) and
-build_device_yaml_snippet() (components/home_io_control/device_yaml_snippet.cpp). Each one's emitted key names must track a
+Three C++ emitters build a YAML snippet for a user to copy into their own config:
+build_oneway_adoption_report() (components/home_io_control/oneway_key_adoption.cpp),
+build_key_extraction_report() (components/home_io_control/key_extraction_responder.cpp) and the functions of
+emit_device_yaml() (components/home_io_control/device_yaml_snippet.cpp). Each one's emitted key names must track a
 Python schema (ONEWAY_CONTROLLER_SCHEMA, the hub's own CONFIG_SCHEMA, and the device-bound
 platform schemas in PLATFORM_PY_FILES respectively) by hand -- nothing else keeps the two in step, so a
 schema key rename or a newly-required key drifts silently until a user's paste fails to validate.
 
-Separately, DEVICE_TYPE_OPTIONS and MANUFACTURER_OPTIONS (hub_validators.py) are each hand-transcribed a
+The third emitter writes the basics of an entry (name, io_device_id, io_device_type, io_subtype, io_model, low_power and
+system_key) as string literals, and those are what is checked here. Every optional key it offers (the active lines
+invert_position, dimmable and battery, and the option comments) is a row of the table in optional_keys.py and reaches
+C++ through the generated device_optional_keys.h, so no literal of the emitter holds it; the table is checked against
+the platform schemas by the codegen tests and against its generated files by scripts/generate-optional-keys.py.
+
+Separately, DEVICE_TYPE_OPTIONS (device_tables.py) and MANUFACTURER_OPTIONS (hub_validators.py) are each hand-transcribed a
 second time as a markdown table in the published docs (see ``DOCS_MD`` below), for users picking a
 name -- the two headings in ``DOCS_TABLES`` are what locate them on that page. Nothing else
 keeps *that* copy honest either, and it is arguably the worst of the three places for one to drift:
@@ -36,7 +42,8 @@ COMPONENT_DIR = REPO_ROOT / "components" / "home_io_control"
 
 INIT_PY = COMPONENT_DIR / "__init__.py"  # the hub CONFIG_SCHEMA
 HUB_NAMES_PY = COMPONENT_DIR / "hub_names.py"  # every hub-block CONF_* string constant
-HUB_VALIDATORS_PY = COMPONENT_DIR / "hub_validators.py"  # DEVICE_TYPE_OPTIONS, MANUFACTURER_OPTIONS
+HUB_VALIDATORS_PY = COMPONENT_DIR / "hub_validators.py"  # MANUFACTURER_OPTIONS
+DEVICE_TABLES_PY = COMPONENT_DIR / "device_tables.py"  # DEVICE_TYPE_OPTIONS
 ONEWAY_CONTROLLERS_PY = COMPONENT_DIR / "oneway_controllers.py"  # ONEWAY_CONTROLLER_SCHEMA
 PLATFORM_COMMON_PY = COMPONENT_DIR / "platform_common.py"
 COVER_PY = COMPONENT_DIR / "cover.py"
@@ -296,7 +303,7 @@ def _extract_function_body(source: str, func_name: str, path: Path) -> str:
     # name in comments elsewhere in the same file (e.g. "see build_oneway_adoption_report()'s
     # caller"), and a bare-name search finds whichever comes first
     # in the file, definition or not -- silently brace-matching from the wrong `{` entirely.
-    match = re.search(r"std::string\s+" + re.escape(func_name) + r"\s*\(", source)
+    match = re.search(r"(?:std::string|bool|void)\s+" + re.escape(func_name) + r"\s*\(", source)
     if not match:
         raise SystemExit(f"error: could not find function '{func_name}' in {path}")
     brace_start = source.index("{", match.end())
@@ -350,10 +357,10 @@ def emitted_keys(cpp_path: Path, func_name: str) -> set:
 
 
 class Emitter:
-    def __init__(self, label, cpp_path, func_name, schema_fn, skip_keys, check_required, note=""):
+    def __init__(self, label, cpp_path, func_names, schema_fn, skip_keys, check_required, note=""):
         self.label = label
         self.cpp_path = cpp_path
-        self.func_name = func_name
+        self.func_names = func_names
         self.schema_fn = schema_fn
         self.skip_keys = skip_keys
         self.check_required = check_required
@@ -364,7 +371,7 @@ EMITTERS = [
     Emitter(
         "build_oneway_adoption_report -> ONEWAY_CONTROLLER_SCHEMA",
         ONEWAY_KEY_ADOPTION_CPP,
-        "build_oneway_adoption_report",
+        ("build_oneway_adoption_report",),
         oneway_controller_schema_keys,
         skip_keys={"oneway_controllers"},  # the block's own wrapping key, not a schema field
         check_required=True,
@@ -372,7 +379,7 @@ EMITTERS = [
     Emitter(
         "build_key_extraction_report -> hub CONFIG_SCHEMA",
         KEY_EXTRACTION_RESPONDER_CPP,
-        "build_key_extraction_report",
+        ("build_key_extraction_report",),
         hub_config_schema_keys,
         skip_keys={"home_io_control"},  # the block's own wrapping key, not a schema field
         # Deliberately partial: this emits only the two recovered secret fields (node_id,
@@ -382,9 +389,11 @@ EMITTERS = [
         check_required=False,
     ),
     Emitter(
-        "build_device_yaml_snippet -> device-bound platform schemas",
+        "emit_device_yaml -> device-bound platform schemas",
         DEVICE_YAML_SNIPPET_CPP,
-        "build_device_yaml_snippet",
+        # The functions that write key literals: the head of an entry (name, io_device_id), the rest of its basics, the
+        # block of a device that withheld its type and the io_model lines.
+        ("emit_entry_head", "emit_device_yaml", "emit_unknown_kind_lines", "emit_option_comments"),
         device_platform_schema_keys,
         # "platform" is ESPHome's own platform-selection key (always "home_io_control" here),
         # injected by ESPHome's platform-component machinery -- not one of this project's own
@@ -398,7 +407,7 @@ EMITTERS = [
 
 def _check_emitter(emitter: Emitter) -> bool:
     schema_keys = emitter.schema_fn()
-    emitted = emitted_keys(emitter.cpp_path, emitter.func_name) - emitter.skip_keys
+    emitted = set().union(*(emitted_keys(emitter.cpp_path, name) for name in emitter.func_names)) - emitter.skip_keys
 
     ok = True
     unknown = sorted(k for k in emitted if k not in schema_keys)
@@ -420,8 +429,9 @@ def _check_emitter(emitter: Emitter) -> bool:
 
 
 class DocsTable:
-    def __init__(self, label, python_dict_name, heading, exclude=frozenset()):
+    def __init__(self, label, python_file, python_dict_name, heading, exclude=frozenset()):
         self.label = label
+        self.python_file = python_file
         self.python_dict_name = python_dict_name
         self.heading = heading
         # Entries deliberately not offered as a name in the docs table (e.g. a sentinel value),
@@ -432,6 +442,7 @@ class DocsTable:
 DOCS_TABLES = [
     DocsTable(
         "DEVICE_TYPE_OPTIONS -> docs \"Named device types\" table",
+        DEVICE_TABLES_PY,
         "DEVICE_TYPE_OPTIONS",
         "## Named device types",
         # "unknown" is the schema's absent-type sentinel (0x00), not a real device class a user
@@ -440,6 +451,7 @@ DOCS_TABLES = [
     ),
     DocsTable(
         "MANUFACTURER_OPTIONS -> docs \"Named manufacturers\" table",
+        HUB_VALIDATORS_PY,
         "MANUFACTURER_OPTIONS",
         "## Named manufacturers",
     ),
@@ -447,7 +459,7 @@ DOCS_TABLES = [
 
 
 def _check_docs_table(table: DocsTable, docs_text: str) -> bool:
-    python_entries = _named_int_dict(HUB_VALIDATORS_PY, table.python_dict_name)
+    python_entries = _named_int_dict(table.python_file, table.python_dict_name)
     for key in table.exclude:
         python_entries.pop(key, None)
     docs_entries = _parse_docs_table(docs_text, table.heading, DOCS_MD)

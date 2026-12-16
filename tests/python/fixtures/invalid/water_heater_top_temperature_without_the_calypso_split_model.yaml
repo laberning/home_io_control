@@ -1,5 +1,5 @@
-# expect-error: top_temperature needs an Atlantic Calypso Split V2: set io_device_type: domestic_hot_water, io_subtype: 0 and io_model: calypso_split
-# covers: platform_common.validate_reading_keys
+# expect-error: top_temperature needs io_device_type: domestic_hot_water, io_subtype: 0 and io_model: calypso_split
+# covers: platform_common.validate_optional_keys
 packages:
   common: !include ../_common.yaml
   board: !include ../../../../config/boards/heltec-v3.yaml

@@ -55,7 +55,7 @@ device are marked experimental; declaring one in YAML logs a warning when the co
 |---|---|---|---|
 | `0x01` | interior venetian blind | | Cover with tilt; short position frame, no `silent:` or `travel_speed:` (experimental, [details](configuration/cover.md#interior-venetian-blinds-and-dual-roller-shutters)) |
 | `0x02` | roller shutter | 1 with adjustable slats, 2 with projection | Cover |
-| `0x03` | vertical exterior awning | | Cover |
+| `0x03` | vertical exterior awning | 0 vertical exterior awning (io_model: rs100_solar) | Cover. A [Somfy RS100 Solar io](devices/somfy-rs100.md) is `io_model: rs100_solar`, which a suggested YAML offers its sun level and battery level for |
 | `0x04` | window opener | 1 with integrated rain sensor | Cover, with a ventilation position |
 | `0x05` | garage opener | 58 open/close only | Cover: percent positions on subtype 0, open / close / stop only on subtype 58; no favorite position (issue #163); Partial Position button |
 | `0x06` | light | 1 dimmable RGB (experimental), 2 tunable white (experimental), 58 on/off only | Light; subtypes 1 and 2 control brightness only (experimental) |
@@ -81,7 +81,7 @@ device are marked experimental; declaring one in YAML logs a warning when the co
 | `0x1C` | zone control | | Not supported yet |
 | `0x1D` | bioclimatic pergola | | Cover |
 | `0x1E` | siren | | Not supported yet |
-| `0x33` | domestic hot water | 0 domestic hot water (io_model: calypso_split / electric_water_heater / explorer_v4) | Water heater, confirmed on an [Atlantic Calypso Connecté](devices/atlantic-calypso.md), an [Atlantic Explorer V4](devices/atlantic-explorer-v4.md) (`io_model: explorer_v4`), a [Sauter Guelma connecté](devices/sauter-guelma.md) (`io_model: electric_water_heater`) and an [Atlantic Calypso Split V2](devices/atlantic-calypso-split.md) (`io_model: calypso_split`); see [Water heaters](configuration/water-heater.md) |
+| `0x33` | domestic hot water | 0 domestic hot water (io_model: calypso_split / electric_water_heater / explorer_v4) | Water heater, confirmed on an [Atlantic Calypso Connecté](devices/atlantic-calypso.md) (a wall-mounted Calypso V2 uses the same entry, reported), an [Atlantic Explorer V4](devices/atlantic-explorer-v4.md) (`io_model: explorer_v4`), a [Sauter Guelma connecté](devices/sauter-guelma.md) (`io_model: electric_water_heater`) and an [Atlantic Calypso Split V2](devices/atlantic-calypso-split.md) (`io_model: calypso_split`); see [Water heaters](configuration/water-heater.md) |
 | `0x34` | electrical heater | 0 electrical heater (io_model: pilot_wire_interface), 1 with adjustable setpoint (io_model: heater_with_light / towel_dryer) | Climate. Subtype 1 is a radiator with a setpoint, a towel dryer (`io_model: towel_dryer`) or a heater with a night light (`io_model: heater_with_light`); subtype 0 is a level heater or a pilot-wire interface (`io_model: pilot_wire_interface`). See [What each heater kind offers](heating.md#what-each-heater-kind-offers) |
 | `0x35` | heat recovery ventilation | | Not supported yet |
 | `0xFF` | central house control | | Not supported yet |
@@ -90,7 +90,7 @@ device are marked experimental; declaring one in YAML logs a warning when the co
 
 ## Named manufacturers
 
-The `manufacturer` key on a 1W `oneway_controllers:` identity accepts these named values, the
+The `manufacturer` key on a one-way (1W) `oneway_controllers:` identity accepts these named values, the
 IO-Homecontrol alliance's own manufacturer IDs:
 
 | Name | Hex ID | 1W profile | Name | Hex ID | 1W profile |
@@ -104,7 +104,7 @@ IO-Homecontrol alliance's own manufacturer IDs:
 
 A manufacturer not in this table can still be declared as a raw hex ID, e.g. `manufacturer: 0x0D`.
 
-**1W profile** marks the two vendors this project has a verified 1W `CMD_EXECUTE` wire profile for
+**1W profile** marks the vendors this project has a confirmed 1W `CMD_EXECUTE` wire profile for
 (the priority byte — `somfy` `0x43`, `velux` `0x61`). Any other value — named or raw — transmits
 with the `somfy`-shaped byte and, if it is an explicitly-set manufacturer on a transmitting
 identity, logs a build-time warning. Use `execute_acei:` to pin the byte yourself for an unprofiled

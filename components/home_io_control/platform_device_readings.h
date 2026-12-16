@@ -7,7 +7,7 @@
 /// A reading (DeviceReading, device_readings.h) is what an entity shows; these entities show any of them, the one
 /// that fits its kind (reading_value_kind(): a number, a flag, a named value). The generated code names the reading
 /// with set_reading() and gives the entity its unit, device class, state class and accuracy from the codegen mirror
-/// (hub_validators.py `DEVICE_READINGS`), so a new reading is a table row and, at most, a codec or a value-name
+/// (device_tables.py `DEVICE_READINGS`), so a new reading is a table row and, at most, a codec or a value-name
 /// function, never a new entity class. They are device-bound companions (DeviceBoundCompanion): they read
 /// through reading_value() when the device's record changes, add no radio traffic of their own, and publish only when
 /// what they show changes.

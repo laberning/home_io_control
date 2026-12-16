@@ -132,10 +132,10 @@ decisions::AttemptRequest attempts_for(const corpus::CorpusCapture *capture) {
 }  // namespace
 
 /// A capture, and the radio it is replayed over: the radio it was captured with (a mock, or the 2.4 GHz
-/// bridge), or for a 868 MHz capture also the 868 MHz bridge, whose co-processor reports a reply late.
+/// co-processor), or for a 868 MHz capture also the 868 MHz co-processor, which reports a reply late.
 struct ReplayCase {
   const corpus::CorpusCapture *capture;
-  bool over_868_bridge;
+  bool over_868_coprocessor;
 };
 
 std::vector<ReplayCase> replay_cases() {
@@ -149,14 +149,14 @@ std::vector<ReplayCase> replay_cases() {
 }
 
 std::string replay_case_name(const ::testing::TestParamInfo<ReplayCase> &info) {
-  return std::string(info.param.capture->id) + (info.param.over_868_bridge ? "_over_the_868_bridge" : "");
+  return std::string(info.param.capture->id) + (info.param.over_868_coprocessor ? "_over_the_868_coprocessor" : "");
 }
 
 class CorpusExchangeReplay : public ::testing::TestWithParam<ReplayCase> {};
 
 TEST_P(CorpusExchangeReplay, EngineReproducesCapturedExchange) {
   const corpus::CorpusCapture *capture = GetParam().capture;
-  const bool over_bridge = GetParam().over_868_bridge;
+  const bool over_coprocessor = GetParam().over_868_coprocessor;
   SCOPED_TRACE(::testing::Message() << "capture=" << capture->id);
 
   const corpus::CorpusFrame *origin_cf = nullptr;
@@ -181,10 +181,10 @@ TEST_P(CorpusExchangeReplay, EngineReproducesCapturedExchange) {
   // Constructed for a timed capture, and for any capture over the Bridle driver, whose link and
   // co-processor live on the manual clock: a ManualClock is opt-in per test (hal.h).
   std::optional<esphome::test_clock::ManualClock> clock;
-  if (corpus_test::capture_is_timed(*capture) || capture->phy == corpus::Phy::IO_2G4 || over_bridge)
+  if (corpus_test::capture_is_timed(*capture) || capture->phy == corpus::Phy::IO_2G4 || over_coprocessor)
     clock.emplace();
   std::unique_ptr<RadioStandIn> radio =
-      over_bridge ? corpus_test::make_868_bridge_stand_in() : corpus_test::make_stand_in(*capture);
+      over_coprocessor ? corpus_test::make_868_coprocessor_stand_in() : corpus_test::make_stand_in(*capture);
   test::TestableHubComponent comp;
   comp.initialized_ = true;
   comp.radio_ = &radio->driver();

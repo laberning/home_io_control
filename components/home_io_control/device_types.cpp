@@ -127,6 +127,12 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
     {DeviceType::VERTICAL_EXTERIOR_AWNING, 0, NO_MODEL, "vertical_exterior_awning", CAP_COVER, SELECTABLE_PLATFORM,
      COVER},
 
+    // A Somfy RS100 Solar io reports the same 3/0 as every other awning motor, but answers the requests for its sun
+    // sensor and battery percentage (issue #156), so it is a model row: the YAML declares it (`io_model: rs100_solar`)
+    // and a suggested YAML offers the two readings for it. The readings stay usable on any awning (ADR 0167).
+    {DeviceType::VERTICAL_EXTERIOR_AWNING, 0, DeviceModel::RS100_SOLAR, "rs100_solar", CAP_COVER, SELECTABLE_PLATFORM,
+     COVER | device_feature::SUN_AND_BATTERY_LEVEL},
+
     {DeviceType::WINDOW_OPENER, 0, NO_MODEL, "window_opener", CAP_COVER, SELECTABLE_PLATFORM, WINDOW},
     {DeviceType::WINDOW_OPENER, 1, NO_MODEL, "with integrated rain sensor", CAP_COVER, SUBTYPE_PLATFORM,
      WINDOW_WITH_RAIN_SENSOR},
@@ -200,12 +206,13 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
     {DeviceType::HEAT_PUMP, 0, NO_MODEL, "heat_pump", CAP_CLIMATE, SELECTABLE_PLATFORM, NO_FEATURES},
     // The two Atlantic profiles use a different private register family from the electrical
     // heater's, so the heating payloads must not be sent to them: no climate class. Both keep their
-    // values in a data object and are never sent a status read (issue #244, issue #281).
-    {DeviceType::HEAT_PUMP, 1, NO_MODEL, "heat pump (Atlantic)", CAP_NONE, STANDALONE_NAME,
+    // values in a data object and are never sent a status read (issue #244, issue #281). The `sensor:` platform
+    // drives them.
+    {DeviceType::HEAT_PUMP, 1, NO_MODEL, "heat pump (Atlantic)", CAP_NONE, STANDALONE_NAME | HAS_PLATFORM,
      device_feature::HEAT_PUMP_ENERGY | device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE |
          device_feature::ATLANTIC_TEMPERATURES | device_feature::HEAT_PUMP_SECOND_ZONE |
          device_feature::NO_STATUS_READ},
-    {DeviceType::HEAT_PUMP, 2, NO_MODEL, "boiler (Atlantic)", CAP_NONE, STANDALONE_NAME,
+    {DeviceType::HEAT_PUMP, 2, NO_MODEL, "boiler (Atlantic)", CAP_NONE, STANDALONE_NAME | HAS_PLATFORM,
      device_feature::ATLANTIC_TEMPERATURES | device_feature::BOILER_TEMPERATURES | device_feature::BOILER_ENERGY |
          device_feature::NO_STATUS_READ},
 
@@ -231,11 +238,15 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
 
     // A domestic hot water heater: readings and mode in family-0x00 registers, the target in the status
     // main parameter (device_dhw.h, registers in device_heating.h). Readings, target, mode, boost and away are
-    // confirmed on an Atlantic Calypso Connecte (issue #198).
+    // confirmed on an Atlantic Calypso Connecte (issue #198). A wall-mounted Calypso answers the same registers
+    // (issue #313), so it takes this row and declares no model. The operating hours, the air temperature and the
+    // evaporator temperature are read only for the entities the YAML declares.
     {DeviceType::DOMESTIC_HOT_WATER, 0, NO_MODEL, "domestic_hot_water", CAP_WATER_HEATER, SELECTABLE_PLATFORM,
      device_feature::WATER_HEATER | device_feature::HOT_WATER_TARGET_20_62 | device_feature::HOT_WATER_BOOST_FP16 |
          device_feature::HOT_WATER_AWAY_FP16 | device_feature::HOT_WATER_REGISTERS_CALYPSO |
-         device_feature::HOT_WATER_REPORTS_HEAT_PUMP | device_feature::HOT_WATER_OPERATING_MODE_WORD},
+         device_feature::HOT_WATER_REPORTS_HEAT_PUMP | device_feature::HOT_WATER_OPERATING_MODE_WORD |
+         device_feature::HOT_WATER_HOURS_AND_AIR | device_feature::HOT_WATER_EVAPORATOR_PROBE |
+         device_feature::HOT_WATER_READABLE_CLOCK | device_feature::HOT_WATER_HEATING_PROGRAM},
     // An Atlantic Explorer V4 reports the same 51/0, name and brand as the Calypso (pull request #246), so it is a
     // model row: the YAML declares it (`io_model: explorer_v4`). It answers the Calypso's registers and operating-mode
     // word, but its target runs to 70 C, its boost field reads the other way round and it shows away in the main
@@ -244,19 +255,21 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
      device_feature::WATER_HEATER | device_feature::HOT_WATER_TARGET_20_70 |
          device_feature::HOT_WATER_BOOST_FP16_INVERTED | device_feature::HOT_WATER_AWAY_MAIN_PARAMETER |
          device_feature::HOT_WATER_REGISTERS_CALYPSO | device_feature::HOT_WATER_REPORTS_HEAT_PUMP |
-         device_feature::HOT_WATER_OPERATING_MODE_WORD},
+         device_feature::HOT_WATER_OPERATING_MODE_WORD | device_feature::HOT_WATER_READABLE_CLOCK |
+         device_feature::HOT_WATER_HEATING_PROGRAM},
     // An Atlantic Calypso Split V2, a heat-pump water heater with an outdoor unit, reports the same 51/0, name and
     // brand as the Calypso (issue #308), so it is a model row: the YAML declares it (`io_model: calypso_split`). It
     // answers the Calypso's registers, mode word, boost and away, and adds the water temperature at the top of the
-    // tank, the inlet air temperature and the operating hours. Its heating register never sets the heat pump bytes,
+    // tank; it answers the evaporator register empty. Its heating register never sets the heat pump bytes,
     // so it has no heat pump flag, and its target is one of three fixed steps (50, 52 and 55 C) in the main parameter
     // of its status reply.
     {DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::CALYPSO_SPLIT, "calypso_split", CAP_WATER_HEATER,
      SELECTABLE_PLATFORM,
      device_feature::WATER_HEATER | device_feature::HOT_WATER_TARGET_STATUS_STEPS |
          device_feature::HOT_WATER_BOOST_FP16 | device_feature::HOT_WATER_AWAY_FP16 |
-         device_feature::HOT_WATER_REGISTERS_CALYPSO | device_feature::HOT_WATER_SPLIT_REGISTERS |
-         device_feature::HOT_WATER_OPERATING_MODE_WORD},
+         device_feature::HOT_WATER_REGISTERS_CALYPSO | device_feature::HOT_WATER_HOURS_AND_AIR |
+         device_feature::HOT_WATER_TOP_PROBE | device_feature::HOT_WATER_OPERATING_MODE_WORD |
+         device_feature::HOT_WATER_READABLE_CLOCK | device_feature::HOT_WATER_HEATING_PROGRAM},
     // A Sauter Guelma connecte, an electric storage water heater, reports the same 51/0 (issue #247), so it is a
     // model row: the YAML declares it (`io_model: electric_water_heater`). Its status reply carries nothing, so its
     // rows are all registers and its poll sends no status read: the temperature it heats to, a target in shower counts
@@ -265,7 +278,7 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
      SELECTABLE_PLATFORM,
      device_feature::WATER_HEATER | device_feature::HOT_WATER_TARGET_SHOWER_STEPS |
          device_feature::HOT_WATER_BOOST_FLAG | device_feature::HOT_WATER_AWAY_FLAG |
-         device_feature::HOT_WATER_REGISTERS_GUELMA},
+         device_feature::HOT_WATER_REGISTERS_GUELMA | device_feature::HOT_WATER_CLOCK},
 
     // Both rows have a heating profile (device_heating_profiles.cpp): the plain heater is commanded with
     // heating levels in the standard EXECUTE, the one with an adjustable setpoint over the private
@@ -340,6 +353,15 @@ bool device_offers_models(DeviceType type, uint8_t subtype) {
                      [type, subtype](const DeviceTypeInfo &row) {
                        return row.type == type && row.subtype == subtype && row.model != DeviceModel::NONE;
                      });
+}
+
+std::vector<DeviceModel> device_models_of(DeviceType type, uint8_t subtype) {
+  std::vector<DeviceModel> models;
+  for (const DeviceTypeInfo &row : DEVICE_TYPE_TABLE) {
+    if (row.type == type && row.subtype == subtype && row.model != DeviceModel::NONE)
+      models.push_back(row.model);
+  }
+  return models;
 }
 
 const DeviceTypeInfo *find_device_type_info(DeviceType type, uint8_t subtype, DeviceModel model) {

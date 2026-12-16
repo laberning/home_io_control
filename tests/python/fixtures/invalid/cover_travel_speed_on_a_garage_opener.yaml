@@ -1,5 +1,5 @@
 # expect-error: remove travel_speed:
-# covers: platform_common.require_feature
+# covers: platform_common.validate_optional_keys
 packages:
   common: !include ../_common.yaml
   board: !include ../../../../config/boards/heltec-v3.yaml

@@ -115,7 +115,7 @@ TEST(RadioIo868GfskPhy, ItsConstantsMatchTheSoftPhysProbeLengthAndLineRate) {
 
 namespace {
 
-/// The SX1262 behind a bridge, with `change` applied.
+/// The SX1262 behind a co-processor, with `change` applied.
 template<class F> RadioDescriptor gfsk_radio_with(F change) {
   RadioDescriptor d = FakeCoprocessor::reference_gfsk_radio(0);
   change(d);
@@ -190,7 +190,7 @@ TEST(RadioIo868GfskPhy, WrapIsWhatTheSoftPhyWritesToTheChipForTheSameFrame) {
       written.assign(tx.begin() + 2, tx.end());  // opcode and offset, then the data
   }
   ASSERT_FALSE(written.empty());
-  EXPECT_EQ(wrapped(kFrame), written) << "the bridge's payload is the software PHY's, byte for byte";
+  EXPECT_EQ(wrapped(kFrame), written) << "the co-processor's payload is the software PHY's, byte for byte";
 }
 
 TEST(RadioIo868GfskPhy, WrappedSizeIsWhatWrapProduces) {
@@ -236,6 +236,26 @@ TEST(RadioIo868GfskPhy, AFrameWithAWrongCrcIsNotAFrame) {
   uint8_t out[RADIO_PACKET_BUFFER_SIZE];
   EXPECT_EQ(io868_gfsk_phy().unwrap(raw.data(), raw.size(), FcsState::NOT_CHECKED, out, sizeof(out)).status,
             UnwrapResult::Status::BAD_CRC);
+}
+
+TEST(RadioIo868GfskPhy, AFrameWithAWrongDataBitIsBadCrcAndMarkedDamaged) {
+  auto coded = wrapped(kFrame);
+  coded[coded.size() - 4] = static_cast<uint8_t>(coded[coded.size() - 4] ^ 0x10);  // a data bit near the end
+  const auto raw = raw_at_offset(coded, 0);
+  uint8_t out[RADIO_PACKET_BUFFER_SIZE];
+  const UnwrapResult r = io868_gfsk_phy().unwrap(raw.data(), raw.size(), FcsState::NOT_CHECKED, out, sizeof(out));
+  EXPECT_EQ(r.status, UnwrapResult::Status::BAD_CRC);
+  EXPECT_TRUE(r.damaged);
+}
+
+TEST(RadioIo868GfskPhy, NoiseAndAnIntactFrameAreNotMarkedDamaged) {
+  std::vector<uint8_t> noise(IO868_RX_CAPTURE_BYTES);
+  for (size_t i = 0; i < noise.size(); i++)
+    noise[i] = static_cast<uint8_t>(0x5A + i * 37);
+  uint8_t out[RADIO_PACKET_BUFFER_SIZE];
+  EXPECT_FALSE(io868_gfsk_phy().unwrap(noise.data(), noise.size(), FcsState::NOT_CHECKED, out, sizeof(out)).damaged);
+  const auto raw = raw_at_offset(wrapped(kFrame), 0);
+  EXPECT_FALSE(io868_gfsk_phy().unwrap(raw.data(), raw.size(), FcsState::NOT_CHECKED, out, sizeof(out)).damaged);
 }
 
 TEST(RadioIo868GfskPhy, AnOutputBufferThatIsTooSmallIsTooLong) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns a 2.4 GHz io-homecontrol sniffer log into a capture YAML (`phy: io_2g4`).
+"""Turns a 2.4 GHz IO-Homecontrol sniffer log into a capture YAML (`phy: io_2g4`).
 
 The input is the text log of an 802.15.4 sniffer (an nRF52840 running a sniffer sketch), one PSDU
 per line, optionally preceded by the sniffer's µs timestamp:

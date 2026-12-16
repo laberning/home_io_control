@@ -4,7 +4,7 @@
 ///
 /// Bridle is the protocol between the hub and a radio co-processor
 /// ([specification](https://github.com/laberning/bridle/blob/bridle-v0.11.0/SPECIFICATION.md)). This header is the
-/// byte-level half of it: it turns messages into frames and frames into messages, and knows nothing of io-homecontrol,
+/// byte-level half of it: it turns messages into frames and frames into messages, and knows nothing of IO-Homecontrol,
 /// of any radio or of the transport. Every code (message type, param id, error code, capability bit) comes from the
 /// generated `radio_bridle_protocol.h` (the generated header of a Bridle release, namespace `::bridle`); the link CRC
 /// is `crc_ccitt()`.

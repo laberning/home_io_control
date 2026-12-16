@@ -174,8 +174,7 @@ void IOHomeClimate::setup() {
   if (this->has_range_)
     this->heating_port_->set_device_temperature_range(this->device_id_, this->range_min_c_, this->range_max_c_);
 
-  for (const DeviceReading reading : this->device_readings_)
-    this->heating_port_->enable_device_reading(this->device_id_, reading);
+  this->enable_asked_readings_();
 
   if (this->sync_clock_)
     this->heating_port_->enable_clock_sync(this->device_id_);
@@ -356,7 +355,7 @@ void IOHomeClimate::dump_config() {
   // The register profiles have run on hardware all the way: an Atlantic AGILIA IO radiator (issue #165) and an
   // Atlantic Adelis towel dryer (issue #202). The heating-level profile has run on a Thermor pilot-wire
   // interface (issue #228): every level but Boost, which the interface ignores.
-  const char *status = "experimental, unvalidated on hardware";
+  const char *status = "experimental, untested on hardware";
   switch (heating_hardware_status(this->profile_())) {
     case HeatingHardwareStatus::WRITES_EXPERIMENTAL:
       status = "readings and setpoint confirmed on hardware; mode and preset writes experimental";

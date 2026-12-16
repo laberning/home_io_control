@@ -20,6 +20,7 @@
 
 #include "proto_device_kinds.h"
 #include "radio_sx1276.h"
+#include "radio_sx1276_software.h"
 #include "radio_sx1262.h"
 #include "radio_lr1121.h"
 #ifdef IOHOME_BRIDLE
@@ -81,9 +82,9 @@ static const char *const TAG = detail::TAG;
 /// This is the main setup entry point called by ESPHome during startup.
 /// The sequence:
 ///   1. Parse node_id and system_key from hex strings (fails early if malformed).
-///   2. Initialize the SPI bus via spi_setup() when there is one (a bridge has none).
+///   2. Initialize the SPI bus via spi_setup() when there is one (a co-processor has none).
 ///   3. Construct the driver named by the required `radio_type` YAML field
-///      ("sx1276", "sx1262", "lr1121" or, in a build configured for it, "bridle").
+///      ("sx1276", "sx1276_software", "sx1262", "lr1121" or, in a build configured for it, "bridle").
 ///   4. Allocate the appropriate RadioDriver (SX1276 needs DIO0; SX1262/LR1121 need BUSY+DIO1,
 ///      DIO1 carrying the LR1121's DIO9 IRQ line).
 ///   5. Call radio_->init() which performs chip reset, calibration, and register configuration.
@@ -92,7 +93,7 @@ static const char *const TAG = detail::TAG;
 /// @note setup() raises ESPHome's blocking-warning threshold (warn_if_blocking_over_) for this
 ///       component to 2.5 s, because radio init and every exchange exceed the default 30–50 ms.
 void IOHomeControlComponent::setup() {
-  // IO-homecontrol exchanges are intentionally blocking and often take a few hundred
+  // IO-Homecontrol exchanges are intentionally blocking and often take a few hundred
   // milliseconds, so warn only past a whole exchange budget (the field is in centiseconds).
   this->warn_if_blocking_over_ = BLOCKING_WARNING_THRESHOLD_CS;
 #ifdef IOHOME_UNSAFE_LOG_KEY_MATERIAL
@@ -193,10 +194,31 @@ void IOHomeControlComponent::start_initialized_radio_(const char *chip_name) {
   this->radio_state_dirty_ = true;  // the first loop() pass reports the state the radio starts in
 }
 
+/// An SX1276 driver, which frames in hardware or, with `software`, in software on the shared base (ADR 0170).
+/// Both take the same pins.
+RadioDriver *IOHomeControlComponent::construct_sx1276_(bool software) {
+  if (this->dio0_pin_ == nullptr) {
+    ESP_LOGE(detail::TAG, "SX1276 requires dio0_pin");
+    return nullptr;
+  }
+  if (software) {
+    auto *radio = new (std::nothrow)
+        RadioSX1276Software(this, this->rst_pin_, this->dio0_pin_, this->dio4_pin_, this->tx_power_, this->pa_pin_);
+    if (radio == nullptr)
+      ESP_LOGE(detail::TAG, "Failed to allocate SX1276 radio driver");
+    return radio;
+  }
+  auto *radio = new (std::nothrow)
+      RadioSX1276(this, this->rst_pin_, this->dio0_pin_, this->dio4_pin_, this->tx_power_, this->pa_pin_);
+  if (radio == nullptr)
+    ESP_LOGE(detail::TAG, "Failed to allocate SX1276 radio driver");
+  return radio;
+}
+
 // See the declaration in hub_core.h for the full contract. `radio_type_` is one of "lr1121",
-// "sx1262", "sx1276" or (in a build configured for it) "bridle" — the YAML schema requires the field and
-// validates it against exactly those values, so the fallthrough below is unreachable in a config-driven
-// build and exists only to fail loudly rather than guess if this method is ever called some other way.
+// "sx1262", "sx1276", "sx1276_software" or (in a build configured for it) "bridle" — the YAML schema requires the field
+// and validates it against exactly those values, so the fallthrough below is unreachable in a config-driven build and
+// exists only to fail loudly rather than guess if this method is ever called some other way.
 RadioDriver *IOHomeControlComponent::select_and_construct_radio_(const char **chip_name_out) {
   if (this->radio_type_ == "lr1121") {
     *chip_name_out = "LR1121";
@@ -225,17 +247,11 @@ RadioDriver *IOHomeControlComponent::select_and_construct_radio_(const char **ch
     return radio;
   }
 
-  if (this->radio_type_ == "sx1276") {
-    *chip_name_out = "SX1276";
-    if (this->dio0_pin_ == nullptr) {
-      ESP_LOGE(detail::TAG, "SX1276 requires dio0_pin");
-      return nullptr;
-    }
-    auto *radio = new (std::nothrow)
-        RadioSX1276(this, this->rst_pin_, this->dio0_pin_, this->dio4_pin_, this->tx_power_, this->pa_pin_);
-    if (radio == nullptr)
-      ESP_LOGE(detail::TAG, "Failed to allocate SX1276 radio driver");
-    return radio;
+  // The two SX1276 drivers take the same pins; they differ in who frames (ADR 0170).
+  if (this->radio_type_ == "sx1276" || this->radio_type_ == "sx1276_software") {
+    bool const software = this->radio_type_ == "sx1276_software";
+    *chip_name_out = software ? "SX1276 (software framing)" : "SX1276";
+    return this->construct_sx1276_(software);
   }
 
 #ifdef IOHOME_BRIDLE
@@ -420,18 +436,18 @@ bool IOHomeControlComponent::radio_work_running() const {
   return this->busy_ || this->management_actions_.operation_owns_radio();
 }
 
-#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
-void IOHomeControlComponent::trigger_bridge_firmware_update() {
+#ifdef IOHOME_COPROCESSOR_FIRMWARE_UPDATE
+void IOHomeControlComponent::trigger_coprocessor_firmware_update() {
   if (this->radio_work_running()) {
-    ESP_LOGW(detail::TAG, "Bridge firmware update: radio work is running, ignoring press");
+    ESP_LOGW(detail::TAG, "Co-processor firmware update: radio work is running, ignoring press");
     return;
   }
-  this->bridge_firmware_update_.press();
+  this->coprocessor_firmware_update_.press();
 }
 
 #endif
 
-#if defined(IOHOME_BRIDGE_FIRMWARE_UPDATE) || defined(IOHOME_LR1121_FIRMWARE_UPDATE)
+#if defined(IOHOME_COPROCESSOR_FIRMWARE_UPDATE) || defined(IOHOME_LR1121_FIRMWARE_UPDATE)
 void IOHomeControlComponent::publish_firmware_update_result_(const char *action, bool success,
                                                              const std::string &message) {
   if (success) {
@@ -449,19 +465,19 @@ void IOHomeControlComponent::publish_firmware_update_result_(const char *action,
 }
 #endif
 
-#ifdef IOHOME_BRIDGE_FIRMWARE_UPDATE
-BridgeFirmwareUpdateHub IOHomeControlComponent::make_bridge_firmware_update_hub_() {
-  BridgeFirmwareUpdateHub hub;
+#ifdef IOHOME_COPROCESSOR_FIRMWARE_UPDATE
+CoprocessorFirmwareUpdateHub IOHomeControlComponent::make_coprocessor_firmware_update_hub_() {
+  CoprocessorFirmwareUpdateHub hub;
   hub.radio = [this]() { return this->radio_; };
   hub.radio_work_running = [this]() { return this->radio_work_running(); };
   hub.with_busy = [this](const std::function<void()> &work) { this->with_busy_(work); };
   // The controller is the self key of the scheduler timeout (its own, apart from the hub's); the controller guards a
   // stale expiry itself.
   hub.arm_timeout = [this](uint32_t ms, std::function<void()> on_expiry) {
-    App.scheduler.set_timeout(static_cast<const void *>(&this->bridge_firmware_update_), ms, std::move(on_expiry));
+    App.scheduler.set_timeout(static_cast<const void *>(&this->coprocessor_firmware_update_), ms, std::move(on_expiry));
   };
   hub.report = [this](bool success, const std::string &message) {
-    this->publish_firmware_update_result_(ACTION_UPDATE_BRIDGE_FIRMWARE, success, message);
+    this->publish_firmware_update_result_(ACTION_UPDATE_COPROCESSOR_FIRMWARE, success, message);
   };
 
   return hub;
@@ -509,6 +525,9 @@ ExchangeOutcome IOHomeControlComponent::send_and_receive_(const IoFrame &request
                                          : 0;
   ExchangeOptions options{attempts};
   options.preamble_override = preamble_override;
+  // The one entry for the hub's own unicast requests: their challenge is the one a corrected bit may recover (ADR
+  // 0171).
+  options.accepts_corrected_reply = true;
   ExchangeOutcome const outcome = this->exchange_engine_.send_and_receive(request, response, freq, options);
   this->busy_ = was_busy;
   // Every exchange ends here, so a heater or water heater write moves the catch-up read of a
@@ -642,6 +661,10 @@ ManagementActionsHub IOHomeControlComponent::make_management_actions_hub_() {
                                      uint8_t max_tries) {
     return this->heater_controller_.read_heating_register(device_id, fn, value_out, max_tries);
   };
+  hub.set_water_heater_away = [this](const std::string &device_id, const std::optional<HeaterClock> &from,
+                                     const HeaterClock &until, std::string *why) {
+    return this->heater_controller_.set_dhw_away(device_id, from, until, why);
+  };
   hub.pair_declared_device = [this](const std::string &device_id) { return this->pair_declared_device_(device_id); };
   hub.pull_key_from = [this](const uint8_t *controller) { return this->pull_key_from_(controller); };
   hub.queue_set_device_position_automatic = [this](const std::string &device_id, uint8_t position) {
@@ -746,6 +769,7 @@ void IOHomeControlComponent::set_device_status_refresh_interval(const std::strin
 
 void IOHomeControlComponent::note_status_reported_(const std::string &device_id) {
   this->status_refresh_policy_.restart_interval(device_id, millis(), poll_jitter_random());
+  this->queue_product_check_(device_id);
 }
 
 void IOHomeControlComponent::schedule_background_poll_backoff_(const std::string &device_id, bool auth_like,
@@ -842,7 +866,7 @@ void IOHomeControlComponent::report_radio_failure_change_() {
   if (!this->radio_failure_reported_ && this->radio_->is_failed()) {
     this->radio_failure_reported_ = true;
     const char *const reason = this->radio_->failure_reason();
-    // A bridge that an update can bring back names that in its reason; any other failure needs a reboot.
+    // A co-processor that an update can bring back names that in its reason; any other failure needs a reboot.
     const char *const hint = this->radio_->firmware_info().updatable ? "" : "; reboot the board";
     ESP_LOGE(TAG, "Radio stopped responding: %s%s", reason != nullptr ? reason : "no recorded cause", hint);
     this->status_set_warning("radio stopped responding");
@@ -850,7 +874,7 @@ void IOHomeControlComponent::report_radio_failure_change_() {
     for (const auto &entry : this->registry_)
       this->notify_device_update_(entry.first);
   } else if (this->radio_failure_reported_ && !this->radio_->is_failed()) {
-    // A bridge that was updated is a radio again.
+    // A co-processor that was updated is a radio again.
     this->radio_failure_reported_ = false;
     this->status_clear_warning();
     for (const auto &entry : this->registry_)

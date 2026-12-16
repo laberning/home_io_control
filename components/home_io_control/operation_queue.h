@@ -49,6 +49,7 @@ enum class PendingOperationType : uint8_t {
                             ///< object, an event or a limitation).
   REQUEST_PRIORITY_LOCK,    ///< AutomationLockTracker::read() call (the priority-level read that tells whether
                             ///< automations are locked, ADR 0156).
+  REQUEST_PRODUCT_CHECK,    ///< The one-off product number check of a declared device (IdentityStep, ADR 0167).
   DISCOVER_AND_PAIR,        ///< discover_and_pair_() call (starts 3-phase pairing flow).
 };
 
@@ -106,6 +107,7 @@ struct PendingOperation {
 /// - At most one REQUEST_NAME per device.
 /// - At most one REQUEST_DEVICE_READING per device and reading.
 /// - At most one REQUEST_PRIORITY_LOCK per device.
+/// - At most one REQUEST_PRODUCT_CHECK per device.
 /// - At most one DISCOVER_AND_PAIR (every pending background poll is flushed
 ///   and the discover entry is pushed to the front to minimize pairing-window latency).
 /// - A HEATER_WRITE replaces the device's last waiting HEATER_WRITE when it writes every register, reading and climate
@@ -239,6 +241,11 @@ class OperationQueue {
   /// @return true if pushed, false if a duplicate was already pending.
   bool enqueue_request_priority_lock(const std::string &device_id);
 
+  /// Enqueue REQUEST_PRODUCT_CHECK, suppressing duplicates.
+  /// @param device_id Declared device whose product number is asked.
+  /// @return true if pushed, false if a duplicate was already pending.
+  bool enqueue_request_product_check(const std::string &device_id);
+
   /// Enqueue REQUEST_DEVICE_READING, suppressing a duplicate of the same reading of the same device.
   /// @param device_id Device whose reading is read.
   /// @param reading Number of the reading (DeviceReading).
@@ -274,9 +281,9 @@ class OperationQueue {
   [[nodiscard]] std::deque<PendingOperation>::const_iterator begin() const;
   [[nodiscard]] std::deque<PendingOperation>::const_iterator end() const;
 
-  /// True for background poll types (REQUEST_STATUS, REQUEST_NAME, REQUEST_PRIORITY_LOCK and the sensor polls) that
-  /// yield to control operations. Public because the dispatch gate in loop() defers *only* background work when a 1W
-  /// remote is transmitting; a user command must never be held back for it.
+  /// True for background poll types (REQUEST_STATUS, REQUEST_NAME, REQUEST_PRIORITY_LOCK, REQUEST_PRODUCT_CHECK and the
+  /// sensor polls) that yield to control operations. Public because the dispatch gate in loop() defers *only*
+  /// background work when a 1W remote is transmitting; a user command must never be held back for it.
   [[nodiscard]] static bool is_background_op(PendingOperationType t);
 
   /// The ticket handed out after @p last: one more, skipping 0 when the counter wraps, because 0 means "no

@@ -224,20 +224,37 @@ enum class DeviceRegister : uint8_t {
                            ///< starts a boost and 0 ends it; the heater ends it by itself too, and refuses one in
                            ///< absence (the flag reads 0 back).
   DHW_AWAY_FLAG,           ///< Family 0x00, register 0x53, read/write: a Sauter Guelma's absence, 0 or 1, written
-                           ///< and read as the boost flag is.
+                           ///< and read as the boost flag is; 2 programs an absence between the dates of registers
+                           ///< 0x62 and 0x63 and reads back until its start (DHW_AWAY_FLAG_DATED, ADR 0161).
   DHW_TOP_TEMPERATURE,     ///< Family 0x00, register 0x18, read-only: the water temperature at the top of an Atlantic
                            ///< Calypso Split V2's tank, signed big-endian tenths of a degree in the first two value
                            ///< bytes: 49.3 against the installer menu's 49.3 (issue #308). Four more bytes follow
                            ///< that the installer menu shows as the lowest and highest value seen; they are not
                            ///< read.
-  DHW_AIR_TEMPERATURE,     ///< Family 0x00, register 0x1A, read-only: the inlet air temperature of an Atlantic Calypso
-                           ///< Split V2's heat pump, encoded as DHW_TOP_TEMPERATURE: 11.0 against the installer
-                           ///< menu's 11.0, with a lowest value of -4.0 as `FF D8` (issue #308).
-  DHW_OPERATING_HOURS,     ///< Family 0x00, register 0x03, read-only: the operating hours of an Atlantic Calypso Split
-                           ///< V2's heat pump (bytes 0 and 1) and electric element (bytes 2 and 3), each a 16-bit
-                           ///< big-endian count of whole hours: `0F 5B 02 35` is 3931 and 565, the installer
-                           ///< menu's values (issue #308). No typed value of its own: each count is a reading that is
-                           ///< a slice of it.
+  DHW_AIR_TEMPERATURE,  ///< Family 0x00, register 0x1A, read-only: the inlet air temperature of an Atlantic Calypso's
+                        ///< heat pump, encoded as DHW_TOP_TEMPERATURE: 11.0 against the installer menu's 11.0
+                        ///< on a Split V2, with a lowest value of -4.0 as `FF D8` (issue #308).
+  /// Family 0x00, register 0x1B, read-only: the temperature of the probe at the evaporator of an Atlantic Calypso's
+  /// heat pump, encoded as DHW_TOP_TEMPERATURE. It falls from about 10.5 to 7 degrees while the heat pump runs, `00 6B`
+  /// then `00 4E` (issue #198); `00 AC` is 17.2 on a wall-mounted unit whose display agrees (issue #313). A Split V2
+  /// answers it empty.
+  DHW_EVAPORATOR_TEMPERATURE,
+  /// Family 0x00, register 0x03, read-only: the operating hours of an Atlantic Calypso's heat pump (bytes 0 and 1) and
+  /// electric element (bytes 2 and 3), each a 16-bit big-endian count of whole hours: `0F 5B 02 35` is 3931 and 565,
+  /// the installer menu's values on a Split V2 (issue #308). No typed value of its own: each count is a reading that is
+  /// a slice of it.
+  DHW_OPERATING_HOURS,
+  /// Family 0x00, register 0x42, read-only: the range of an electric storage water heater's manual shower count
+  /// (DHW_MANUAL_SHOWERS), the lowest count then the highest, each a 16-bit big-endian number: `00 02 00 04` on a
+  /// Sauter Guelma, `00 01 00 03` on a Thermor Malicio. No typed value of its own: each count is a reading that is a
+  /// slice of it.
+  DHW_SHOWER_RANGE,
+  /// Family 0x00, register 0x0A, read/write, one byte: a heat-pump water heater's operating range, whether its heat
+  /// pump and electric element heat around the clock, with the off-peak signal or in the heating slots
+  /// (DhwOperatingRange, ADR 0168). 4, 2 and 1 were read in the three ranges an Atlantic Calypso Connecté's display
+  /// offered (issue #198). A reading with a write row of its own, and the register only that reading reads.
+  /// \todo Experimental: nobody has written it.
+  DHW_OPERATING_RANGE,
   /// Register 0x0140, read-only: what a towel dryer's room sensors measure. Seven bytes (HEATING_ROOM_SENSORS_SIZE): a
   /// presence byte that the hub does not read (ROOM_OCCUPANCY is the one source of presence), then the light level as
   /// an unsigned 16-bit word, the relative humidity in tenths of a percent as an unsigned 16-bit word and the
@@ -656,8 +673,12 @@ size_t encode_heating_read(DeviceRegister fn, uint8_t out[PRIVATE_REGISTER_PAYLO
 /// @param fn Function to encode.
 /// @param value Function-specific value (ignored for a read).
 /// @param out Output buffer of PRIVATE_REGISTER_PAYLOAD_MAX_SIZE bytes.
-/// @return Number of payload bytes written (4, 5 or 6), or 0 on invalid input.
-size_t encode_heating_payload(DeviceRegister fn, float value, uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE]);
+/// @param scale_shift How far the device's own register values sit from the scale of the register's row
+///        (register_scale_shift()): added to the encoded byte of a ValueCodec::SCALED_BYTE register, ignored for every
+///        other codec.
+/// @return Number of payload bytes written (4, 5 or 6), or 0 on invalid input or a shifted value that is no byte.
+size_t encode_heating_payload(DeviceRegister fn, float value, uint8_t out[PRIVATE_REGISTER_PAYLOAD_MAX_SIZE],
+                              int scale_shift = 0);
 
 /// @brief The value bytes of a reply that echoes a function's register.
 /// @details Accepts a CMD_WRITE_PRIVATE_ACK (0x21) whose data starts with `0C 60 <family> <reg>` (a read) or

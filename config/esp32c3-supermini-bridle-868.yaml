@@ -4,7 +4,7 @@ substitutions:
   device_friendly_name: Home IO Control ESP32-C3 SuperMini (Bridle 868)
 
 ## Home IO Control full hub config for an ESP32-C3 SuperMini driving a radio
-## co-processor over a UART (`radio_type: bridle`, 868 MHz io-homecontrol band, `gfsk_raw`).
+## co-processor over a UART (`radio_type: bridle`, 868 MHz IO-Homecontrol band, `gfsk_raw`).
 ## The UART and reset pins are those of config/boards/esp32c3-supermini-868.yaml, the wiring of esp32c3-supermini.yaml.
 
 esphome:
@@ -40,7 +40,7 @@ external_components:
       path: components
 
 ## This config addresses the real devices named in config/secrets.yaml (the awning and the dimmer),
-## with the hub's own node id and system key: the bridge acts as the controller they are paired with.
+## with the hub's own node id and system key: the co-processor acts as the controller they are paired with.
 ## Flash it only when a real device may be driven. The config with made-up node ids, which no
 ## receiver answers, is esp32c3-supermini-bridle-868-phantom.yaml.
 home_io_control:

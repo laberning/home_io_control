@@ -103,6 +103,12 @@ Adding each as code in the controller would repeat the problem the readings tabl
       refused, with a log line, while the device has reported no limit, and a value above the limit is refused with the
       range of the register's row. The shape of this write is an assumption taken from the shape of the read: no device
       has been written these registers, so the rows are experimental until a tester's report confirms them.
+    - A register that counts the steps of a scale may start its count at another number on another heater of the same
+      kind: an electric storage water heater takes 2, 3 and 4 showers for 50, 60 and 70 °C on a Sauter Guelma and 1, 2
+      and 3 on a Thermor Malicio. The heater reports its range in register `0x0042`, whose two numbers are readings of
+      their own, read once after boot. The write names them (`RegisterWrite::scale_range`), and the count its row gives
+      is shifted to the heater's range. While no range has been reported, or when it has another number of steps than
+      the scale, no value is sent: a count from another heater's range is another temperature.
 
 ## Consequences
 

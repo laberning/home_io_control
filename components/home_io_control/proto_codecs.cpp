@@ -31,6 +31,9 @@ constexpr uint8_t UTF8_CONTINUATION_MASK = 0x3F;
 constexpr uint8_t UTF8_TWO_BYTE_SHIFT = 6;
 constexpr uint8_t NAME_PADDING_NUL = 0x00;
 constexpr uint8_t NAME_PADDING_SPACE = 0x20;
+constexpr uint8_t ASCII_NUL = 0x00;
+constexpr uint8_t ASCII_PRINTABLE_FIRST = 0x20;  ///< Space.
+constexpr uint8_t ASCII_PRINTABLE_LAST = 0x7E;   ///< Tilde.
 constexpr uint8_t UTF8_TWO_BYTE_MASK = 0xE0;
 constexpr uint8_t UTF8_TWO_BYTE_PREFIX = 0xC0;
 constexpr uint8_t UTF8_THREE_BYTE_MASK = 0xF0;
@@ -108,6 +111,25 @@ std::string decode_device_name_payload(const uint8_t *data, uint8_t len) {
     return {};
 
   return latin1_to_utf8(data + begin, raw_len);
+}
+
+bool decode_get_info1_product_number(const IoFrame &frame, std::string &number) {
+  number.clear();
+  if (frame.cmd != CMD_GET_INFO1_RESP)
+    return false;
+  const size_t field = std::min<size_t>(frame.data_len, GET_INFO1_PRODUCT_NUMBER_SIZE);
+  size_t length = 0;
+  while (length < field && frame.data[length] != ASCII_NUL)
+    length++;
+  for (size_t i = 0; i < length; i++) {
+    if (frame.data[i] < ASCII_PRINTABLE_FIRST || frame.data[i] > ASCII_PRINTABLE_LAST)
+      return true;  // not text: no number
+  }
+  for (size_t i = 0; i < length; i++)
+    number += static_cast<char>(frame.data[i]);
+  const size_t end = number.find_last_not_of(' ');
+  number.resize(end == std::string::npos ? 0 : end + 1);
+  return true;
 }
 
 DeviceNameValidationError encode_device_name_payload(const std::string &name,
@@ -635,7 +657,7 @@ OneWayAddControllerDecodeError decode_1w_add_controller(const IoFrame &frame, On
 
   const uint8_t *enc_key = &frame.data[ONEWAY_ADD_CONTROLLER_ENC_KEY_OFFSET];
   // Self-inverse wrap (crypto::crypt_1w_key()'s @warning) -- no direction flag: this same call
-  // decrypts the overheard ciphertext back to the plaintext network key.
+  // decrypts the overheard ciphertext back to the plaintext system key.
   if (!crypto::crypt_1w_key(frame.src, enc_key, out.system_key))
     return OneWayAddControllerDecodeError::KEY_UNWRAP_FAILED;
 

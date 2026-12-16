@@ -163,11 +163,11 @@ TEST(HeaterClockSync, AHubTimeTheClockRulesCannotUseCountsAsNoTimeAndNothingIsSe
 TEST(HeaterClockSync, AskingForTheClockOnADeviceWithoutTheCapabilityChangesNothing) {
   HeaterControllerFixture fx;
   fx.wall_clock_now = HUB_TIME;
-  IoDevice *water = make_water_heater(fx);
-  ASSERT_NE(water, nullptr);
+  IoDevice *cover = make_cover(fx);
+  ASSERT_NE(cover, nullptr);
   fx.controller.enable_clock_sync("ABC123");
   fx.controller.check_heater_clock("ABC123", ONE_TRY);
-  EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "a water heater";
+  EXPECT_TRUE(fx.radio.get_sent_data().empty()) << "a cover";
 
   HeaterControllerFixture plain;
   plain.wall_clock_now = HUB_TIME;
@@ -275,6 +275,26 @@ TEST(HeaterClockSync, AClockThatIsOffIsWrittenWithTheHubsTimeReadBackAndLoggedAt
   EXPECT_EQ(frames[2], (std::vector<uint8_t>{0x0C, 0x60, 0x01, 0x0F}));
   EXPECT_EQ(lines_saying(log, 'I', "clock set from 2026-11-29 07:10:01 to 2026-11-29 09:10:02"), 1u);
   EXPECT_EQ(log.count('W'), 0u);
+}
+
+TEST(HeaterClockSync, ARadiatorIsGivenTheHubsOwnSecondAndItsReadBackNoMoreThanTenSeconds) {
+  // A water heater's clock is set to the whole minute and judged with that rounding on top (ADR 0164); this one is not.
+  esphome::test_clock::ManualClock clock;
+  HeaterControllerFixture fx;
+  make_asking_heater(fx);
+  test::LogCapture log(/*with_text=*/true);
+  const HeaterClock hub_at_write = later(HUB_TIME, 32);  // 09:10:33
+  fx.wall_clock_now = hub_at_write;
+  queue_clock_read(fx, later(hub_at_write, -600));
+  queue_clock_write_ack(fx);
+  queue_clock_read(fx, later(hub_at_write, -11));
+
+  fx.controller.check_heater_clock("ABC123", ONE_TRY);
+
+  ASSERT_EQ(clock_frames(fx).size(), 3u);
+  EXPECT_EQ(clock_frames(fx)[1],
+            (std::vector<uint8_t>{0x0C, 0x61, 0x01, 0x0F, 0x21, 0x0A, 0x09, 0x1D, 0x06, 0x0B, 0xEA, 0x07}));
+  EXPECT_EQ(lines_saying(log, 'W', "setting its clock did not hold"), 1u);
 }
 
 TEST(HeaterClockSync, TheWriteIsNotFollowedByTheSettingWritesPostWritePoll) {

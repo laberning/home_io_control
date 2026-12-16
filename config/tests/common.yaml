@@ -435,6 +435,14 @@ water_heater:
       name: "Test Hot Water Electric Backup"
     heating_source:
       name: "Test Hot Water Heating Source"
+    heat_pump_hours:
+      name: "Test Hot Water Heat Pump Hours"
+    electric_backup_hours:
+      name: "Test Hot Water Electric Backup Hours"
+    air_temperature:
+      name: "Test Hot Water Air Temperature"
+    evaporator_temperature:
+      name: "Test Hot Water Evaporator Temperature"
     boost:
       name: "Test Hot Water Boost"
   # An Atlantic Explorer V4 reports the same type and subtype; io_model selects its 20..70 C target and how it
@@ -455,30 +463,48 @@ water_heater:
     io_device_type: "domestic_hot_water"
     io_subtype: 0
     io_model: electric_water_heater
+    sync_clock: true
     energy:
       name: "Test Electric Water Heater Energy"
+    water_temperature:
+      name: "Test Electric Water Heater Water Temperature"
+    current_temperature_probe: main
     heating_power:
       name: "Test Electric Water Heater Power"
     showers_available:
       name: "Test Electric Water Heater Showers Available"
     showers_target:
       name: "Test Electric Water Heater Showers Target"
+    absence_start:
+      name: "Test Electric Water Heater Absence Start"
+    absence_end:
+      name: "Test Electric Water Heater Absence End"
     boost:
       name: "Test Electric Water Heater Boost"
-  # An Atlantic Calypso Split V2 reports the same type and subtype; io_model gives it its extra readings and no target
-  # (issue #308).
+  # An Atlantic Calypso Split V2 reports the same type and subtype; io_model gives it its extra readings and a target
+  # in three steps (issue #308).
   - platform: home_io_control
     name: "Test Calypso Split"
     io_device_id: "FEEB34"
     io_device_type: "domestic_hot_water"
     io_subtype: 0
     io_model: calypso_split
+    # How far its clock is from the hub's time source (`time_id:`), read once an hour (ADR 0164).
+    clock_difference:
+      name: "Test Calypso Split Clock Difference"
+    # The two daily heating slots as one text, and when the heater may heat (ADR 0168).
+    heating_slots:
+      name: "Test Calypso Split Heating Slots"
+    operating_range:
+      name: "Test Calypso Split Operating Range"
     energy:
       name: "Test Calypso Split Energy"
     heating:
       name: "Test Calypso Split Heating"
     electric_backup_running:
       name: "Test Calypso Split Electric Backup"
+    water_temperature:
+      name: "Test Calypso Split Main Temperature"
     top_temperature:
       name: "Test Calypso Split Top Temperature"
     air_temperature:
@@ -489,3 +515,11 @@ water_heater:
       name: "Test Calypso Split Electric Backup Hours"
     boost:
       name: "Test Calypso Split Boost"
+  # The same model with the top probe on its card: it is read without a top_temperature sensor.
+  - platform: home_io_control
+    name: "Test Calypso Split Top Card"
+    io_device_id: "FEEB4A"
+    io_device_type: "domestic_hot_water"
+    io_subtype: 0
+    io_model: calypso_split
+    current_temperature_probe: top

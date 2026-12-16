@@ -47,12 +47,17 @@
 /// That heater accepts only its own fixed targets (one per shower count, all whole degrees), so a value
 /// between two steps is not taken.
 ///
-/// \todo The mode mapping and the target steps rest on that one heater (and on its manual for the heat-pump-only
-/// setting); confirm them on a second one, and confirm that the element never runs in manual ECO on.
+/// The mode mapping also holds on two Atlantic Calypso Split V2 units (issues #308 and #313).
+///
+/// \todo The Connecte's target steps rest on that one heater, and the heat-pump-only setting on its manual; confirm
+/// the steps on a second one, and confirm that the element never runs in manual ECO on.
 
 #include "esphome/components/switch/switch.h"
 #include "esphome/components/water_heater/water_heater.h"
 #include "esphome/core/component.h"
+#ifdef USE_TEXT
+#include "esphome/components/text/text.h"
+#endif
 #include "platform_companion_sensors.h"
 #include "platform_entity_base.h"
 #include "device_readings.h"
@@ -62,6 +67,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <string>
 
 namespace esphome {
 namespace home_io_control {
@@ -99,6 +105,24 @@ class IOHomeWaterHeater : public water_heater::WaterHeater, public Component, pu
   /// @return A new call.
   water_heater::WaterHeaterCallInternal make_call() override { return water_heater::WaterHeaterCallInternal(this); }
 
+  /// @brief Ask the hub to set this heater's clock from its time source (`sync_clock: true`, ADR 0162, ADR 0164); the
+  /// hub marks the heater in setup(). A heater whose clock can be read is read first and set only when it is off; one
+  /// that cannot be read is written each hour.
+  /// @param enabled true to keep the clock set.
+  void set_sync_clock(bool enabled) { this->sync_clock_ = enabled; }
+
+  /// @brief Ask the hub to read this heater's clock once an hour so the difference to its time source can be shown
+  /// (the `clock_difference:` sensor, ADR 0164); the hub marks the heater in setup().
+  /// @param enabled true when the YAML declares the sensor.
+  void set_show_clock_difference(bool enabled) { this->show_clock_difference_ = enabled; }
+
+  /// @brief Choose the reading the card shows as the current temperature (`current_temperature_probe:`, ADR 0163):
+  /// the main probe, DeviceReading::HOT_WATER_TEMPERATURE, unless the YAML names another probe of the heater. The
+  /// card shows no temperature while that reading has no value. The generated code also asks the hub to read the
+  /// reading (add_device_reading()), as an optional register is read only when asked for.
+  /// @param reading A water temperature reading of the heater's kind.
+  void set_current_temperature_reading(DeviceReading reading) { this->current_temperature_reading_ = reading; }
+
   /// @brief Apply a Home Assistant request: queue one request with a step for each field the call sets, in the order
   /// mode, away, target, and return at once (HubHeatingPort::queue_heater_write()). The mode is written to register
   /// 0x0006, away mode goes through the operating-mode word, a target is sent in an EXECUTE. The hub sends the steps
@@ -132,7 +156,11 @@ class IOHomeWaterHeater : public water_heater::WaterHeater, public Component, pu
   /// @brief The name the heater's mode row gives a mode (HubHeatingPort::water_heater_mode_name()).
   [[nodiscard]] const char *mode_name_(DhwMode mode) const;
 
-  bool observed_{false};  ///< True once a reading has been folded in.
+  bool observed_{false};               ///< True once a reading has been folded in.
+  bool sync_clock_{false};             ///< YAML `sync_clock:`.
+  bool show_clock_difference_{false};  ///< YAML `clock_difference:` is declared.
+  /// The reading shown as the current temperature (YAML `current_temperature_probe:`).
+  DeviceReading current_temperature_reading_{DeviceReading::HOT_WATER_TEMPERATURE};
 
   HeaterWriteFollower writes_;  ///< The entity's queued requests, every one followed to its end.
   bool showed_command_{false};  ///< True when a commanded value was shown and not yet published.
@@ -152,6 +180,95 @@ class IOHomeDhwHeatingSourceSensor : public IOHomeCompanionTextSensor {
   /// @brief Dump sensor configuration to the log.
   void dump_config() override;
 };
+
+/// @brief Text sensor of the start or the end of the heater's dated absence (ADR 0161).
+/// @ingroup hioc_platforms
+///
+/// Shows the start (register 0x0062) or the end (0x0063) as `YYYY-MM-DD HH:MM:SS` in the heater's local time, from the
+/// programming of the absence to its end; an empty state while no dated absence is held. No state until the first poll
+/// has read the away flag. The hub reads the dates as a step of the poll and keeps the minutes of an absence it wrote
+/// itself (HeaterController::read_dhw_absence_()).
+class IOHomeDhwAbsenceDateSensor : public IOHomeCompanionTextSensor {
+ public:
+  /// @brief Choose which date the sensor shows.
+  /// @param end true for the end, false for the start.
+  void set_end(bool end) { this->end_ = end; }
+  /// @brief Subscribe to the device's updates and publish what is already known.
+  void setup() override;
+  /// @brief Dump sensor configuration to the log.
+  void dump_config() override;
+
+ protected:
+  bool end_{false};  ///< Shows the end (true) or the start (false).
+};
+
+/// @brief Sensor of how far the heater's clock is from the hub's time source, in seconds (ADR 0164).
+/// @ingroup hioc_platforms
+///
+/// The heater's clock minus the hub's time, negative when the heater is behind, from the hourly read of the clock
+/// register (HeaterController::check_heater_clock()); it never writes. No state until the first read; unknown (NaN)
+/// again while the heater's clock is no date or the hub has no valid time. The water heater entity asks the hub for the
+/// reads when this sensor is declared (IOHomeWaterHeater::set_show_clock_difference()).
+class IOHomeDhwClockDifferenceSensor : public IOHomeCompanionSensor {
+ public:
+  /// @brief Subscribe to the device's updates and publish what is already known.
+  void setup() override;
+  /// @brief Dump sensor configuration to the log.
+  void dump_config() override;
+
+ protected:
+  bool published_{false};  ///< A value or a "no value" was published once.
+  float shown_{NAN};       ///< What was published last.
+};
+
+// ESPHome defines USE_TEXT only when the `text` component is loaded, which the codegen asks for only where a
+// water heater declares `heating_slots:` (AUTO_LOAD in water_heater.py); the header does not exist otherwise.
+#ifdef USE_TEXT
+/// @brief Text entity of a heat-pump water heater's two daily heating slots, for example `22:00-10:00, 16:00-18:00`
+/// (ADR 0168).
+/// @ingroup hioc_platforms
+///
+/// Shows what the heater holds in register 0x000B (IoDevice::heating_slots), a slot that is off as `off`, and sets
+/// both slots in one write. A new text is judged by parse_heating_slots(): the shape, whole and half hours, the
+/// manual's limits (the first slot 4 to 14 hours, both together 8 to 14) and no overlap. A refused text sends nothing,
+/// is logged with its reason and leaves the shown text as the heater's. A valid one queues one request with one
+/// HeatingSlots step and a read-back (HubHeatingPort::queue_heater_write()); the entity never shows the typed text,
+/// only what the read back stores. It has no state until the heater has answered, shows no text again while the
+/// heater's answer is no slots, and writes nothing before then. The slots count only in an operating range that uses
+/// them (`operating_range:`) and run on the heater's clock. The entity asks the hub to read the register
+/// (HubHeatingPort::enable_heating_slots()), so a heater without the key costs no extra frame.
+///
+/// \todo Experimental: nobody has written the register, and nobody has read it on an Explorer V4.
+class IOHomeHeatingSlotsText : public text::Text, public Component, public DeviceBoundCompanion {
+ public:
+  /// @brief Subscribe to the device's updates, ask the hub to read the slots and follow the entity's writes.
+  void setup() override;
+  /// @brief Dump configuration to the log.
+  void dump_config() override;
+  /// @brief Get setup priority so the parent hub is available first.
+  /// @return setup_priority::DATA.
+  [[nodiscard]] float get_setup_priority() const override { return setup_priority::DATA; }
+
+  /// @brief Judge a typed text and queue the write of both slots.
+  /// @param value The text from Home Assistant or an automation.
+  void control(const std::string &value) override;
+
+ protected:
+  /// @brief Show the slots the heater holds, as text, when they differ from what is shown.
+  /// @param dev What the hub has read from the heater.
+  void on_device_update_(const IoDevice &dev);
+
+  /// @brief Show the heater's text again, so a frontend that still holds a refused text shows the heater's value.
+  void show_held_text_();
+
+  /// The report of the queued write: a write that went out and was not acknowledged is logged here; a write that was
+  /// not sent (HeaterWriteStepResult::NOT_SENT) was logged by the controller with its reason, so nothing is added.
+  void on_write_report_(const HeaterWriteReport &report);
+
+  HeaterWriteFollower writes_;        ///< The entity's queued writes and their reports.
+  std::optional<std::string> shown_;  ///< The text published last; empty text for "no slots"; nullopt before any.
+};
+#endif  // USE_TEXT
 
 /// @brief Switch that starts and ends the heater's boost.
 /// @ingroup hioc_platforms

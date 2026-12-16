@@ -27,7 +27,7 @@ namespace home_io_control {
 
 /// @brief One capability of a device kind.
 /// @details Adding a capability is one more enumerator before COUNT, one mirror entry in
-/// hub_validators.py (`FEATURES`) and the rows that have it; nobody chooses a bit position.
+/// device_tables.py (`FEATURES`) and the rows that have it; nobody chooses a bit position.
 /// device_features_sync_test.cpp checks that the Python mirror names the same capabilities row by row.
 /// The experimental status of a kind is not a capability: it is the row flag
 /// device_type_flags::EXPERIMENTAL.
@@ -239,23 +239,33 @@ enum class DeviceFeature : uint8_t {
   /// `heating_source:` text sensor, which both need that flag; a heater that lacks it still reports whether it heats
   /// at all (HOT_WATER_REGISTERS_CALYPSO).
   HOT_WATER_REPORTS_HEAT_PUMP,
-  /// A water heater that keeps the water temperature at the top of its tank, the inlet air temperature and the
-  /// operating hours of its heat pump and electric element in registers 0x18, 0x1A and 0x03 (the Atlantic Calypso
-  /// Split V2, issue #308). Gates the `top_temperature:`, `air_temperature:`, `heat_pump_hours:` and
-  /// `electric_backup_hours:` keys.
-  /// \todo Experimental: read on one Atlantic Calypso Split V2 and checked against its installer menu (issue #308);
-  ///       confirm on a second unit.
-  HOT_WATER_SPLIT_REGISTERS,
+  /// A water heater that reports the operating hours of its heat pump and electric element and the temperature of the
+  /// air the heat pump draws in, in registers 0x03 and 0x1A (the Atlantic Calypso Connecté, issue #198; a wall-mounted
+  /// Calypso, issue #313; the Calypso Split V2, issues #308 and #313). Gates the `heat_pump_hours:`,
+  /// `electric_backup_hours:` and `air_temperature:` keys.
+  /// \todo The Explorer V4 is not known to answer them; nobody has read them there.
+  HOT_WATER_HOURS_AND_AIR,
+  /// A water heater that keeps the water temperature at the top of its tank in register 0x18 (the Atlantic Calypso
+  /// Split V2, issue #308; the Connecté answers it empty). Gates the `top_temperature:` key.
+  HOT_WATER_TOP_PROBE,
+  /// A water heater that reports the temperature at its evaporator in register 0x1B, a probe whose value falls
+  /// while the heat pump runs (the Atlantic Calypso Connecté, issue #198; a wall-mounted Calypso, issue #313; the
+  /// Split V2 answers it empty). Gates the `evaporator_temperature:` key.
+  HOT_WATER_EVAPORATOR_PROBE,
   /// A water heater whose target is the main parameter of its status reply, one of a few fixed values that fit no
   /// scale: 50, 52 and 55 degrees, read and written as the value of the step (the Atlantic Calypso Split V2, issue
   /// #308). A target between two steps is rounded to the nearest. A member of the group HOT_WATER_TARGET.
-  /// \todo Experimental: read and written on one 200 L unit (issue #308); another tank size may have other steps.
+  /// Read and written on one 200 L unit (issue #308); the display of a second unit names the same steps (issue #313).
+  /// \todo Another tank size may have other steps.
   HOT_WATER_TARGET_STATUS_STEPS,
   /// A window with an integrated rain sensor that the hub may ask to allow an opening in rain, as its remote does
   /// after the user confirmed a warning: an EXECUTE with functional parameter 9 set to 900, then a move to 50 %
-  /// (create_execute_rain_override(), the `open_in_rain_device` action, ADR 0154). Gates that action; no other
-  /// command of the kind changes. An INTEGRA CVP 060090 window took the commands from the hub and closed again by
-  /// itself after the time (corpus `velux_window_exchange_rain_override_by_hub`, issue #272).
+  /// (create_execute_rain_override()). Gates the `open_in_rain_device` action, which sends a normal open first and
+  /// these two commands only when the window answers it with result code 9 (ADR 0154, ADR 0165), and makes
+  /// `force_open_device` refuse the window. No other command of the kind changes. An INTEGRA CVP 060090 window took the
+  /// override from the hub and closed again by itself after the time (corpus
+  /// `velux_window_exchange_rain_override_by_hub`, issue #272).
+  /// \todo The normal open as the action's first step is untested on a window.
   RAIN_OVERRIDE,
   /// The kind may be sent a one-way tilt frame: the command "current" with an absolute slat orientation in functional
   /// parameter 3 (`oneway_set_tilt`, the one-way cover's tilt slider; ADR 0159). Separate from TILT, which says the
@@ -263,10 +273,39 @@ enum class DeviceFeature : uint8_t {
   /// venetian blind but the travel speed of an interior one (VELUX KLF 200 API v3.18, Appendix 2, Table 276), so a
   /// kind gets the capability only once its parameter is known to be the slats. Read through
   /// oneway_identity_tilts() only.
-  /// \todo Experimental: no hardware has confirmed the polarity of the absolute tilt (that 100 opens the slats) nor
-  ///       the direction of a wheel step on this blind; the frame shape is that of a Situo Variation remote's wheel
-  ///       steps (pull request #306).
+  /// The frame shape is that of a Situo Variation remote's wheel steps. One owner confirmed on three exterior
+  /// venetian blinds that 100 opens the slats and that a wheel step toward more light is positive (pull request #306).
   ONEWAY_TILT,
+  /// A water heater whose wall clock is register 0x000F, in the eight bytes of a heater clock
+  /// (encode_clock_register_write()), which a vendor bridge writes when it starts and which reads back empty: it can
+  /// be written, never read (a Thermor Malicio declared as `io_model: electric_water_heater`, ADR 0162). Its dated
+  /// absence (ADR 0161) runs on that clock. Gates the water heater's `sync_clock:` key; the hub writes the clock blind
+  /// (check_heater_clock()).
+  /// \todo Experimental: the bridge's write was heard and the hub's taken on one Thermor Malicio; not seen on a
+  ///       Sauter Guelma, the model's first unit.
+  HOT_WATER_CLOCK,
+  /// A water heater whose wall clock is register 0x000F and answers a read, in the eight bytes of a heater clock with
+  /// a weekday byte of 0xFF where a radiator gives the weekday (an Atlantic Calypso Connecté, issue #198, and a
+  /// Calypso Split V2, issue #308). The clock is read before it is set (ADR 0164): the water heater's `sync_clock:`
+  /// sets it by the rule of ADR 0144, `clock_difference:` shows how far it is off. One Calypso Split V2 took the
+  /// hub's write (issue #308); nothing has read the register on an Explorer V4 (which has the capability).
+  /// \todo Experimental: the write is untested on a Calypso Connecté and an Explorer V4.
+  HOT_WATER_READABLE_CLOCK,
+  /// A heat-pump water heater with two daily heating slots (register 0x000B, eight bytes) and an operating range
+  /// (register 0x000A, one byte) that says whether the heat pump and the element follow them (ADR 0168): an Atlantic
+  /// Calypso Connecté (issue #198), a Calypso Split V2 (issue #308) and an Explorer V4 (issue #311). Gates the water
+  /// heater's `heating_slots:` text and `operating_range:` select; neither register is read unless a key asks for it.
+  /// Both registers were read on the two Calypso kinds; nothing has read them on an Explorer V4, and nothing has
+  /// written either on any heater.
+  /// \todo Experimental: both writes are untested on every kind with this capability, and the operating range codes 0
+  ///       and 3 are untested.
+  HOT_WATER_HEATING_PROGRAM,
+  /// A solar-powered cover motor that answers the requests for its sun sensor and its battery percentage, an RS100
+  /// Solar io (corpus `somfy_rs100_probe_subscribe_event_daylight_sx1262`,
+  /// `somfy_rs100_probe_subscribe_event_battery_sx1262`).
+  /// It decides only what a suggested YAML offers: the `sun_level_poll_interval` and `battery_level_poll_interval` keys
+  /// of an awning stay valid without it, since the readings do not depend on the kind.
+  SUN_AND_BATTERY_LEVEL,
   COUNT,  ///< Not a capability: the number of capabilities, for the storage check of DeviceFeatures.
 };
 
@@ -358,9 +397,11 @@ inline constexpr DeviceFeature HOT_WATER_REGISTER_MAP_MEMBERS[] = {DeviceFeature
 
 /// @brief The water heater capabilities that are in no group: each needs the base WATER_HEATER and means nothing
 ///        without it (a water heater kind bound to another platform keeps none of them).
-inline constexpr DeviceFeature WATER_HEATER_OWN_FEATURES[] = {DeviceFeature::HOT_WATER_OPERATING_MODE_WORD,
-                                                              DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP,
-                                                              DeviceFeature::HOT_WATER_SPLIT_REGISTERS};
+inline constexpr DeviceFeature WATER_HEATER_OWN_FEATURES[] = {
+    DeviceFeature::HOT_WATER_OPERATING_MODE_WORD, DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP,
+    DeviceFeature::HOT_WATER_HOURS_AND_AIR,       DeviceFeature::HOT_WATER_TOP_PROBE,
+    DeviceFeature::HOT_WATER_EVAPORATOR_PROBE,    DeviceFeature::HOT_WATER_CLOCK,
+    DeviceFeature::HOT_WATER_READABLE_CLOCK,      DeviceFeature::HOT_WATER_HEATING_PROGRAM};
 
 /// @brief Every capability group.
 inline constexpr FeatureGroup FEATURE_GROUPS[] = {

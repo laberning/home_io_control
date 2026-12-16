@@ -84,11 +84,13 @@ others, and adding a capability meant finding all of them.
    [ADR 0015](0015-table-driven-tuning-registry-with-a-sync-gate.md). A generator was not worth a build
    step for a table that changes rarely.
 
-9. **Keys a kind cannot use fail validation.** One helper, `require_feature()`, rejects a key when the
-   declared kind lacks a required bit or has a forbidden one, with a message that names the key, the
-   kind and what to remove. `silent:` requires `EXTENDED_POSITION_FRAME`; `dimmable: true` is refused
-   where the row is `MAIN_PARAMETER_ONLY` (the 6/0 row has no `LEVELS` on purpose, because `dimmable:`
-   decides that for lights). A config that declares no kind passes: nothing says what the device is.
+9. **Keys a kind cannot use fail validation.** One check, `validate_optional_keys()` over the rows of the
+   table of optional keys ([ADR 0166](0166-optional-yaml-keys-are-one-table-that-validation-and-the-suggested-yaml-read.md)),
+   rejects a key when the declared kind lacks a required bit or has a forbidden one, with a message that names
+   the key, the kind and what to declare or remove. `silent:` requires `EXTENDED_POSITION_FRAME`; `dimmable: true`
+   is refused where the row is `MAIN_PARAMETER_ONLY` (the 6/0 row has no `LEVELS` on purpose, because `dimmable:`
+   decides that for lights). These keys pass in a config that declares no kind: nothing says what the device is.
+   A key whose registers or data objects would go to such a device is refused there; its row says so.
 
 10. **A cover without `LEVELS` is a discrete cover.** It offers open, close and stop and no slider. It
     shows closed only when the device reports fully closed (inversion respected) and open for every

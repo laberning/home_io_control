@@ -38,7 +38,7 @@
 /// @todo The Boost level and the temperature EXECUTE path are unconfirmed on hardware; confirm with a
 ///       capture from a heater that takes a boost, a heating temperature interface or a heat pump.
 ///
-/// @warning The temperature EXECUTE profiles are unvalidated on hardware. See
+/// @warning The temperature EXECUTE profiles are untested on hardware. See
 ///          docs/heating.md.
 
 #include "esphome/components/climate/climate.h"
@@ -95,12 +95,6 @@ class IOHomeClimate : public climate::Climate, public Component, public DeviceBo
     this->has_range_ = true;
   }
 
-  /// @brief Declare an opt-in entity (`central_heating_mode:`, `occupancy:`, `energy:`, ...): the heater's polls
-  /// then read the registers of its reading (a kind with the reading's capability only); applied to the device in
-  /// setup().
-  /// @param reading The reading the entity shows.
-  void add_device_reading(DeviceReading reading) { this->device_readings_.push_back(reading); }
-
   /// @brief Ask the hub to keep this heater's clock in step with its time source (`sync_clock: true`, ADR 0144);
   /// applied to the device in setup(). Experimental.
   /// @param enabled true to ask.
@@ -137,7 +131,6 @@ class IOHomeClimate : public climate::Climate, public Component, public DeviceBo
   /// @param request The request being built.
   void add_mode_step_(const climate::ClimateCall &call, HeaterWriteRequest &request) const;
   HeatingCardState card_;                               ///< What the card shows; the entity's ESPHome fields follow it.
-  std::vector<DeviceReading> device_readings_;          ///< Readings of the opt-in entities the YAML declared.
   bool sync_clock_{false};                              ///< YAML `sync_clock:`.
   bool has_range_{false};                               ///< YAML overrode the temperature encoding range.
   float range_min_c_{HEATING_TEMPERATURE_RANGE_MIN_C};  ///< YAML `min_temperature:`.

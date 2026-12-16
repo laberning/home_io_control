@@ -340,3 +340,71 @@ TEST(Decisions, IsExchangeInternalCommand_ZeroNotInternal) {
   // Edge value 0x00 should not be internal — it is CMD_EXECUTE
   EXPECT_FALSE(is_exchange_internal_command(0x00)) << "command 0x00 must not be exchange-internal";
 }
+
+// ========================================================================================
+// A damaged reply ends the first-reply wait
+// ========================================================================================
+
+TEST(Decisions, OnlyAnUnparsablePacketMarkedDamagedEndsTheFirstReplyWait) {
+  EXPECT_TRUE(decisions::damaged_reply_ends_first_wait(/*parsed=*/false, /*damaged=*/true));
+  EXPECT_FALSE(decisions::damaged_reply_ends_first_wait(false, false)) << "noise keeps the wait going";
+  EXPECT_FALSE(decisions::damaged_reply_ends_first_wait(true, false)) << "a frame is classified as before";
+  EXPECT_FALSE(decisions::damaged_reply_ends_first_wait(true, true)) << "a packet that parses is never ended on";
+}
+
+// === A frame the radio corrected by one bit (ADR 0171) ===
+
+namespace {
+IoFrame answer_with(uint8_t cmd, const uint8_t src[NODE_ID_SIZE], const uint8_t dst[NODE_ID_SIZE]) {
+  IoFrame f{};
+  init_frame(f, true, false, true, false);
+  set_dst(f, dst);
+  set_src(f, src);
+  uint8_t payload[6] = {0};
+  set_cmd(f, cmd, payload, sizeof(payload));
+  return f;
+}
+}  // namespace
+
+TEST(DecisionsExchange, ACorrectedFrameIsAcceptedOnlyAsTheChallengeFromTheAddressedDeviceToTheHub) {
+  const uint8_t hub[NODE_ID_SIZE] = {0xC0, 0xFF, 0xEE};
+  const uint8_t device[NODE_ID_SIZE] = {0xB1, 0xC2, 0xD3};
+  const uint8_t other[NODE_ID_SIZE] = {0x01, 0x02, 0x03};
+  IoFrame status_read{};
+  create_get_status(status_read, hub, device, false);
+
+  EXPECT_TRUE(
+      decisions::corrected_frame_is_the_requested_challenge(status_read, answer_with(CMD_CHALLENGE_REQ, device, hub)));
+  EXPECT_FALSE(
+      decisions::corrected_frame_is_the_requested_challenge(status_read, answer_with(CMD_CHALLENGE_REQ, other, hub)))
+      << "from another device";
+  EXPECT_FALSE(
+      decisions::corrected_frame_is_the_requested_challenge(status_read, answer_with(CMD_CHALLENGE_REQ, device, other)))
+      << "to another node";
+}
+
+TEST(DecisionsExchange, ACorrectedDirectAnswerIsNeverAccepted) {
+  const uint8_t hub[NODE_ID_SIZE] = {0xC0, 0xFF, 0xEE};
+  const uint8_t device[NODE_ID_SIZE] = {0xB1, 0xC2, 0xD3};
+  IoFrame status_read{};
+  create_get_status(status_read, hub, device, false);
+  IoFrame name_read = answer_with(CMD_GET_NAME, hub, device);
+  IoFrame execute = answer_with(CMD_EXECUTE, hub, device);
+
+  EXPECT_FALSE(
+      decisions::corrected_frame_is_the_requested_challenge(status_read, answer_with(CMD_PRIVATE_RESP, device, hub)))
+      << "a status reply carries a value";
+  EXPECT_FALSE(
+      decisions::corrected_frame_is_the_requested_challenge(name_read, answer_with(CMD_GET_NAME_RESP, device, hub)));
+  EXPECT_FALSE(
+      decisions::corrected_frame_is_the_requested_challenge(execute, answer_with(CMD_PRIVATE_RESP, device, hub)));
+  EXPECT_FALSE(
+      decisions::corrected_frame_is_the_requested_challenge(status_read, answer_with(CMD_ERROR_RESP, device, hub)));
+}
+
+TEST(DecisionsExchange, AListenKeepsACorrectedPacketOnlyWhenItAskedForOne) {
+  EXPECT_TRUE(decisions::listen_keeps_packet(false, false));
+  EXPECT_TRUE(decisions::listen_keeps_packet(false, true));
+  EXPECT_TRUE(decisions::listen_keeps_packet(true, true));
+  EXPECT_FALSE(decisions::listen_keeps_packet(true, false));
+}

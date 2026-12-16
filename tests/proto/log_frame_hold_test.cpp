@@ -95,7 +95,7 @@ TEST_F(FrameLogHold, LongLineIsTruncatedNotOverrun) {
 }
 
 // The buffer is a plain class, so these tests run in a build without IOHOME_FRAME_LOG and IOHOME_HELD_LOG: a driver
-// that holds its own lines (the bridge's message trace) gets the same buffer.
+// that holds its own lines (the co-processor's message trace) gets the same buffer.
 TEST_F(FrameLogHold, DriverLineOfFullTraceLengthIsKeptWhole) {
   const std::string trace_line(319, 't');
   buffer_.hold();
@@ -122,7 +122,7 @@ TEST(FrameLogHeldLimits, AFrameLogLineFitsAndTheDefaultCapacityIsTwelve) {
   static_assert(FRAME_LOG_LINE_SIZE <= HELD_LOG_LINE_SIZE);
   EXPECT_GE(HELD_LOG_LINE_SIZE, 320u);
   // A build that does not set IOHOME_HELD_LOG_LINES gets this default (log_frame.h). The host build sets the larger
-  // number of a bridge build (Makefile), so the capacity it runs with is checked with the Bridle trace's tests.
+  // number of a co-processor build (Makefile), so the capacity it runs with is checked with the Bridle trace's tests.
   EXPECT_EQ(FRAME_LOG_OWN_HELD_LINES, 12u);
 }
 

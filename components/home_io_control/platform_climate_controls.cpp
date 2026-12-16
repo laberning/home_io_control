@@ -149,13 +149,20 @@ void IOHomeHeaterSettingNumber::dump_config() {
 void IOHomeHeaterSettingSelect::setup() {
   this->register_companion_binding_([this](const IoDevice &dev) {
     // Shown only from a reply, as the name the row gives the code the heater holds; a select with no reading yet keeps
-    // its unknown state, and a code the row does not name leaves the state as it was.
+    // its unknown state, and a code the row does not name leaves the state as it was and is logged once.
     const DeviceReadingRow *row = find_device_reading(this->reading_);
     const std::optional<float> value = this->reading_value_(dev);
     if (row == nullptr || row->value_name == nullptr || !value || !value_is_bounded_integer(*value, UINT8_MAX))
       return;
-    if (const char *name = row->value_name(static_cast<uint8_t>(*value)); name != nullptr)
+    const auto code = static_cast<uint8_t>(*value);
+    if (const char *name = row->value_name(code); name != nullptr) {
+      this->unnamed_code_.reset();
       this->publish_state(name);
+    } else if (this->unnamed_code_ != code) {
+      this->unnamed_code_ = code;
+      ESP_LOGW(TAG_SETTING, "Device %s: %s holds %u, which is none of the options: the select does not show it",
+               this->device_id_.c_str(), this->reading_name_(), static_cast<unsigned>(code));
+    }
   });
   this->writes_.follow(this->heating_port_,
                        [this](const HeaterWriteReport &report) { this->on_write_report_(report); });

@@ -1,24 +1,20 @@
 # Heating and climate
 <!-- doxygen-label: cfg_climate -->
 
-The `climate:` entity drives electrical heaters, towel dryers, a heating temperature interface and a
-generic heat pump. This page is about writing the entry: its keys, the `io_model:` to choose, polling,
-the companion entities and the `heating_control` action. What the card then offers, and what each mode,
-preset and target does on the heater, is on
-[Heaters and water heaters in Home Assistant](../heating.md).
+An electrical heater, a towel dryer or a pilot-wire interface appears as a Home Assistant climate
+entity. This page is about writing the entry: its keys, the `io_model:` to choose, polling and the
+companion entities. What the card then offers, and what each mode, preset and target does on the
+heater, is on [Heaters and water heaters in Home Assistant](../heating.md).
 
-> [!NOTE]
-> Confirmed on hardware: the [Atlantic AGILIA IO](../devices/atlantic-agilia-io.md) radiator, the
-> [Atlantic Adelis](../devices/atlantic-adelis.md) and Sauter Alutu towel dryers, the [Sauter Hekla](../devices/sauter-hekla.md),
-> the Thermor EMOTION 3 H and a [Thermor pilot-wire interface](../devices/thermor-pilot-wire-interface.md).
-> Untested: the heating temperature interface and the generic heat pump, which have not run on
-> hardware yet. **If you own a heater that is not on this list, please try it and report what
-> happens** on the [issue tracker](https://github.com/laberning/home_io_control/issues): success,
-> silence, or a wrong setpoint are all useful.
-
-Scan Paired Devices and Discover & Pair print a ready-to-paste `climate:` block for a heater they find.
-
-## `climate:` entity
+**Status:** confirmed on the [Atlantic AGILIA IO](../devices/atlantic-agilia-io.md) radiator, the
+[Atlantic Adelis](../devices/atlantic-adelis.md) and Sauter Alutu
+[towel dryers](../devices/atlantic-towel-dryers.md) (on a Thermor Allure 3 G the weather display
+and the clock), the [Sauter Hekla](../devices/sauter-hekla.md),
+the [Thermor EMOTION 3 H](../devices/thermor-emotion-3h.md) and a
+[Thermor pilot-wire interface](../devices/thermor-pilot-wire-interface.md). The heating temperature
+interface and the generic heat pump are untested. If you own a heater that is not on this list,
+please try it and [report what happens](../contributing.md#reporting-unsupported-devices): success,
+silence and a wrong setpoint are all useful.
 
 ```yaml
 climate:
@@ -30,51 +26,43 @@ climate:
     status_poll_interval: 5min  # optional; default 5 min, at least 60 s
 ```
 
-## Configuration variables:
+Scan Paired Devices and Discover & Pair print a ready-to-paste `climate:` block for a heater they find.
 
-The keys every entity platform shares (`name`, `io_device_id`, `io_device_type`, `io_subtype`,
-`io_model`, `low_power`, `system_key`, `linked_remotes`, `home_io_control_id`) are documented in
-[the configuration reference](index.md). The options below are the heater's own.
+## Configuration variables:
 
 - `io_device_type`, `io_subtype`, `io_model`: Together they name the heater kind, and the kind decides
   the card. The table in
   [What each heater kind offers](../heating.md#what-each-heater-kind-offers) lists every combination;
-  the section "Choosing `io_model:`" below says when a model is needed.
+  [Choosing `io_model:`](#choosing-io_model) says when a model is needed.
 - `status_poll_interval` (Optional): How often the heater is read. Default 5 minutes, minimum 60 s.
-  See the section "Polling and read-back" below.
+  See [Polling and read-back](#polling-and-read-back).
 - `heating_level` (Optional): A text sensor with the level the heater applies right now. Accepted on a
-  plain electrical heater and a towel dryer, the kinds that report a level. See the section "Heating
-  level sensor" below.
+  plain electrical heater and a towel dryer, the kinds that report a level. See [Heating level sensor](#heating-level-sensor).
 - `central_heating_mode` (Optional): A binary sensor, on while a mixed towel dryer runs on central
-  heating. Experimental. Accepted on `io_model: towel_dryer` only. See the section "Central-heating
-  mode sensor" below.
+  heating. Experimental. Accepted on `io_model: towel_dryer` only. See [Central-heating mode sensor](#central-heating-mode-sensor).
 - `occupancy_detection` (Optional): A switch for the heater's occupancy detection. Experimental, except
-  on a Sauter Hekla. Accepted on a radiator or `io_model: heater_with_light` only. See the section
-  "Occupancy detection" below.
+  on a Sauter Hekla. Accepted on a radiator or `io_model: heater_with_light` only. See [Occupancy detection](#occupancy-detection).
 - `occupancy` (Optional): A binary sensor, on while the heater sees someone in the room. Experimental,
   except on a Sauter Hekla and a Thermor EMOTION 3 H. Accepted on the same kinds and on
-  `io_model: towel_dryer`, where it shows the dryer's own presence sensor (experimental). See the sections
-  "Occupancy detection" and "Presence sensor of a towel dryer" below.
+  `io_model: towel_dryer`, where it shows the dryer's own presence sensor (experimental). See [Occupancy detection](#occupancy-detection) and [Presence sensor of a towel dryer](#presence-sensor-of-a-towel-dryer).
 - `humidity`, `room_temperature`, `light_level` (Optional): Sensors for the relative humidity in percent, the
   temperature in degrees and the light level of the room that a towel dryer's room sensors measure. Experimental.
-  Accepted on `io_model: towel_dryer` only. See the section "Room sensors of a towel dryer" below.
+  Accepted on `io_model: towel_dryer` only. See [Room sensors of a towel dryer](#room-sensors-of-a-towel-dryer).
 - `energy` (Optional): A sensor with the energy the heater has used, in kWh, for the energy dashboard.
   Confirmed on a Sauter Tahual, Hekla and Alutu, experimental on other heaters. Accepted on a radiator,
-  `io_model: towel_dryer` or `io_model: heater_with_light` only. See the section "Energy sensor" below.
+  `io_model: towel_dryer` or `io_model: heater_with_light` only. See [Energy sensor](#energy-sensor).
 - `remaining_time` (Optional): A sensor with the minutes left of the boost or drying run in progress.
-  Experimental, except on a Sauter Alutu. Accepted on `io_model: towel_dryer` only. See the section
-  "Boost and drying times" below.
+  Experimental, except on a Sauter Alutu. Accepted on `io_model: towel_dryer` only. See [Boost and drying times](#boost-and-drying-times).
 - `boost_duration`, `drying_duration` (Optional): Sensors with the duration set for the boost, and the
   duration of the last drying run started, in minutes. Experimental. Accepted on the same kind. See the
   same section.
 - `boost_duration_setting`, `drying_duration_setting` (Optional): Numbers for the length a boost and a drying
   run started from Home Assistant last, in minutes. The hub keeps the values, also across reboots. Experimental:
   that the dryer takes a length written right after a start is not yet confirmed on hardware.
-  Accepted on the same kind. See the section "Setting the durations" below.
+  Accepted on the same kind. See [Setting the durations](#setting-the-durations).
 - `weather_min_temperature`, `weather_max_temperature` (Optional): Numbers for the forecast minimum and maximum
   a towel dryer's weather display shows, in whole degrees. Confirmed on a Thermor Allure 3 G, experimental on every
-  other towel dryer. Accepted on `io_model: towel_dryer` only. See the section "Weather display of a towel dryer"
-  below.
+  other towel dryer. Accepted on `io_model: towel_dryer` only. See [Weather display of a towel dryer](#weather-display-of-a-towel-dryer).
 - `weather_condition` (Optional): A select for the icon of that display. Accepted on the same kind. See the same
   section.
 - `sync_clock` (Optional, default: `false`): Have the hub set the heater's clock from the time source named by
@@ -82,12 +70,19 @@ The keys every entity platform shares (`name`, `io_device_id`, `io_device_type`,
   radiator, `io_model: towel_dryer` and `io_model: heater_with_light`, and needs `time_id:` on the hub. See
   [Setting the clock of a heater](#setting-the-clock-of-a-heater).
 - `night_light` (Optional): A light entity for the heater's night light. Accepted on
-  `io_model: heater_with_light` only. See the section "Heaters with a night light" below.
+  `io_model: heater_with_light` only. See [Heaters with a night light](#heaters-with-a-night-light).
 - `min_temperature`, `max_temperature` (Optional): The range a thermostat encodes its temperature
-  over. Accepted on `io_device_type: heating_temperature_interface` only. See the section "Temperature
-  range of a thermostat" below.
+  over. Accepted on `io_device_type: heating_temperature_interface` only. See [Temperature range of a thermostat](#temperature-range-of-a-thermostat).
 - All standard options of the ESPHome [climate](https://esphome.io/components/climate/) base schema
   also apply.
+
+The keys every entity shares, such as `name`, `io_device_id`, `low_power`, `system_key` and
+`linked_remotes`, are in [Options every entity shares](index.md#options-every-entity-shares).
+
+## Supported device types
+
+[What each heater kind offers](../heating.md#what-each-heater-kind-offers) lists every combination
+of `io_device_type`, `io_subtype` and `io_model` and the card it gives.
 
 A `climate:` entity needs a heater kind that has a card. The Atlantic heat pump and boiler (node type
 22, subtypes 1 and 2) have none, and exterior heating is a [fan](fan.md). An entry bound to such a
@@ -135,6 +130,30 @@ the declaration looks wrong: a heater declared as a towel dryer that holds no to
 declared as anything else that does. The warning never changes what the hub does. No AGILIA radiator
 has been read for the towel dryer's registers yet, so the warning says "looks like".
 
+## Companion entities of a heater
+
+The usual companion diagnostic sensors (`Device Name`, `Active Issue`, `Last Contact`, `RSSI`,
+`Exchange Failures`, `Unconfirmed Exchanges`, `Last Commanded By`, `Last Command Source`) are
+generated as for the other platforms.
+
+| Entity | Generated for | Notes |
+|---|---|---|
+| `Window` binary sensor (`device_class: window`) | `io_device_type: "electrical_heater"` with `io_subtype: 1`, without `io_model: towel_dryer` | The heater's own window sensor. Reported to work on an AGILIA IO and on a Sauter Hekla (issue #222) |
+| `Open Window Detection` switch | The same entries | Experimental, disabled by default. The setting is read on every poll, so a change made at the heater's panel or in the vendor app appears at the next poll (issue #222). A poll that misses the setting keeps the switch as it was. A change made with the switch shows a moment after the command, once the heater has accepted it and the hub has read the setting back |
+| Night light | An entry with a `night_light:` block | See [Heaters with a night light](#heaters-with-a-night-light) |
+| `Heating level` text sensor | An entry with a `heating_level:` block, on a plain electrical heater or a towel dryer | See [Heating level sensor](#heating-level-sensor) |
+| Central heating mode binary sensor | An entry with a `central_heating_mode:` block | Experimental. See [Central-heating mode sensor](#central-heating-mode-sensor) |
+| `Occupancy detection` switch, `Occupancy` binary sensor | An entry with an `occupancy_detection:` or `occupancy:` block | See [Occupancy detection](#occupancy-detection) and [Presence sensor of a towel dryer](#presence-sensor-of-a-towel-dryer) |
+| Humidity, room temperature and light level sensors | An entry with a `humidity:`, `room_temperature:` or `light_level:` block | Experimental. See [Room sensors of a towel dryer](#room-sensors-of-a-towel-dryer) |
+| Energy sensor | An entry with an `energy:` block | See [Energy sensor](#energy-sensor) |
+| Remaining time, boost duration and drying duration sensors | An entry with a `remaining_time:`, `boost_duration:` or `drying_duration:` block | Experimental. See [Boost and drying times](#boost-and-drying-times) |
+| Boost duration and drying duration numbers | An entry with a `boost_duration_setting:` or `drying_duration_setting:` block | Confirmed on an Atlantic ADELIS 2 M, experimental on every other towel dryer. See [Setting the durations](#setting-the-durations) |
+| (none: the clock is set in the background) | An entry with `sync_clock: true` | Confirmed on a Thermor Allure 3 G, experimental on every other heater. The hub reads and, when it is off, sets the heater's clock. See [Setting the clock of a heater](#setting-the-clock-of-a-heater) |
+| Weather minimum and maximum numbers, weather icon select | An entry with a `weather_min_temperature:`, `weather_max_temperature:` or `weather_condition:` block | Confirmed on a Thermor Allure 3 G, experimental on every other towel dryer. See [Weather display of a towel dryer](#weather-display-of-a-towel-dryer) |
+
+A towel dryer has no window function, so it gets neither window entity. A heater declared without
+`io_device_type` gets none either, because nothing in the YAML says what it is.
+
 ## Polling and read-back
 
 How the hub reaches a heater depends on its kind:
@@ -148,7 +167,9 @@ How the hub reaches a heater depends on its kind:
   the main parameter. It is read with the ordinary status request. The control is confirmed on a
   Thermor pilot-wire interface (issue #228), which the hub never reads: its status carries no level.
 - **A heating temperature interface and a heat pump** carry a temperature or a named setpoint in the
-  standard EXECUTE's main parameter, and report it in the ordinary status read.
+  standard EXECUTE's main parameter, and report it in the ordinary status read: the target in its target
+  field and the room temperature in its current field (untested,
+  [ADR 0169](../adr/0169-a-temperature-heaters-target-and-room-temperature-are-two-fields-of-its-status.md)).
 
 Which card each kind gets is decided by its heating profile
 ([ADR 0055](../adr/0055-a-climate-entitys-traits-come-from-the-devices-heating-profile.md)).
@@ -197,30 +218,6 @@ answer that stays the same is the heater's own value. A repeat on a reading you 
 the register repeats the previous answer and stops asking for it until the next boot. A real value that equals the one
 before it still shows. The check costs two extra reads for each register whose answer
 equals the one before it, once after each boot; an answer that differs costs nothing.
-
-## Companion entities of a heater
-
-The usual companion diagnostic sensors (`Device Name`, `Active Issue`, `Last Contact`, `RSSI`,
-`Exchange Failures`, `Unconfirmed Exchanges`, `Last Commanded By`, `Last Command Source`) are
-generated as for the other platforms.
-
-| Entity | Generated for | Notes |
-|---|---|---|
-| `Window` binary sensor (`device_class: window`) | `io_device_type: "electrical_heater"` with `io_subtype: 1`, without `io_model: towel_dryer` | The heater's own window sensor. Reported to work on an AGILIA IO and on a Sauter Hekla (issue #222) |
-| `Open Window Detection` switch | The same entries | Experimental, disabled by default. The setting is read on every poll, so a change made at the heater's panel or in the vendor app appears at the next poll (issue #222). A poll that misses the setting keeps the switch as it was. A change made with the switch shows a moment after the command, once the heater has accepted it and the hub has read the setting back |
-| Night light | An entry with a `night_light:` block | See the section "Heaters with a night light" below |
-| `Heating level` text sensor | An entry with a `heating_level:` block, on a plain electrical heater or a towel dryer | See the section "Heating level sensor" below |
-| Central heating mode binary sensor | An entry with a `central_heating_mode:` block | Experimental. See the section "Central-heating mode sensor" below |
-| `Occupancy detection` switch, `Occupancy` binary sensor | An entry with an `occupancy_detection:` or `occupancy:` block | See the sections "Occupancy detection" and "Presence sensor of a towel dryer" below |
-| Humidity, room temperature and light level sensors | An entry with a `humidity:`, `room_temperature:` or `light_level:` block | Experimental. See the section "Room sensors of a towel dryer" below |
-| Energy sensor | An entry with an `energy:` block | See the section "Energy sensor" below |
-| Remaining time, boost duration and drying duration sensors | An entry with a `remaining_time:`, `boost_duration:` or `drying_duration:` block | Experimental. See the section "Boost and drying times" below |
-| Boost duration and drying duration numbers | An entry with a `boost_duration_setting:` or `drying_duration_setting:` block | Confirmed on an Atlantic ADELIS 2 M, experimental on every other towel dryer. See the section "Setting the durations" below |
-| (none: the clock is set in the background) | An entry with `sync_clock: true` | Confirmed on a Thermor Allure 3 G, experimental on every other heater. The hub reads and, when it is off, sets the heater's clock. See [Setting the clock of a heater](#setting-the-clock-of-a-heater) |
-| Weather minimum and maximum numbers, weather icon select | An entry with a `weather_min_temperature:`, `weather_max_temperature:` or `weather_condition:` block | Confirmed on a Thermor Allure 3 G, experimental on every other towel dryer. See the section "Weather display of a towel dryer" below |
-
-A towel dryer has no window function, so it gets neither window entity. A heater declared without
-`io_device_type` gets none either, because nothing in the YAML says what it is.
 
 ## Heaters with a night light
 
@@ -375,7 +372,7 @@ climate:
   interface and every other device, and the `occupancy:` sensor on a pilot-wire interface and every other device
   except a towel dryer (next section). A heater declared without `io_device_type` is rejected as well, because
   nothing says it has the registers.
-- The `set_presence` function of the [`heating_control` action](#the-heating_control-action) tells
+- The `set_presence` function of the [`heating_control` action](actions.md#heating_control) tells
   the heater that someone is there and writes the same register the sensor reads. It is refused on a
   towel dryer, like the switch.
 
@@ -513,7 +510,7 @@ climate:
 ## Boost and drying times
 
 A boost or a drying run started on a towel dryer's panel lasts the time set there (a boost up to an hour, a drying
-run up to two hours). Three optional sensors show the times, all in minutes.
+run up to two hours). Optional sensors show the times, all in minutes.
 
 ```yaml
 climate:
@@ -610,7 +607,7 @@ climate:
 - The numbers take every [number](https://esphome.io/components/number/) option, are accepted on
   `io_model: towel_dryer` only, and are rejected on every other device and on an entry without `io_device_type`.
   Each number also reads its duration register once per poll, like the sensor.
-- The [`heating_control`](#the-heating_control-action) functions `set_boost_duration` and `set_drying_duration` write
+- The [`heating_control`](actions.md#heating_control) functions `set_boost_duration` and `set_drying_duration` write
   the time left of the run in progress and keep nothing.
 
 If your dryer behaves differently, report its model and the log in
@@ -626,7 +623,7 @@ If your dryer behaves differently, report its model and the log in
 > shows no state for them. Please report your dryer's model and what its display did.
 
 Some towel dryers show a small weather block on their display: the day's lowest and highest temperature and one
-weather icon. Their vendor's bridge fills it. Three optional entities let you fill it instead, from any
+weather icon. Their vendor's bridge fills it. Optional entities let you fill it instead, from any
 forecast you choose.
 
 ```yaml
@@ -673,7 +670,7 @@ climate:
   or for a forecast the bridge does not have.
 - The entities take every [number](https://esphome.io/components/number/) or
   [select](https://esphome.io/components/select/) option. The registers are not functions of the
-  [`heating_control`](#the-heating_control-action) action.
+  [`heating_control`](actions.md#heating_control) action.
 
 | Option | Icon on the display | Codes | Code sent |
 |---|---|---|---|
@@ -788,8 +785,8 @@ The write does not start the short poll that a setting write does. A vendor brid
 register and may overwrite the hub's value; the hub's next hourly read finds that and sets it again. The vendor bridge
 writes local time too, as measured on the Allure 3 G, so a bridge and a hub with the same time zone agree. A bridge that
 sets another time before every hourly check ends the hub's writes after three sets (step 5), so give both the same
-time zone. There is no entity and no `heating_control` function for the clock, and a water heater's clock is not
-covered.
+time zone. There is no entity and no `heating_control` function for the clock. A water heater's clock is in
+[The clock of a water heater](water-heater.md#the-clock-of-a-water-heater).
 
 ## Setpoint range of a radiator or towel dryer
 
@@ -797,7 +794,7 @@ The setpoint goes on the wire as a **16-bit little-endian value in tenths of a d
 (`round(10 × °C)`, so 28.0 °C is `18 01`). This component accepts 7.0–28.0 °C, 28.0 being the
 ceiling Atlantic radiator manuals document, and **rejects** anything outside that range rather than
 clamping or truncating. Setpoints above 25.5 °C need the second byte, and that part
-of the encoding is unverified on real hardware. If your radiator's own panel allows a different
+of the encoding is untested on real hardware. If your radiator's own panel allows a different
 maximum, that is worth reporting.
 
 7.0–12.0 °C is the frost-protection (*hors-gel*) band on these radiators, not a comfort setpoint;
@@ -827,67 +824,12 @@ climate:
 
 ## The `heating_control` action
 
-Takes `device_id`, `function`, and `value`. It reaches heaters that use the private register protocol
-(`io_subtype: 1`); a plain heater is commanded through the `climate:` entity only. Each function
-writes what it is told, whatever the heater runs. A function for a part only some heaters have is
-refused on a kind of heater without that part, and nothing is sent: the durations exist on
-`io_model: towel_dryer` only, and presence, open-window detection and
-the window sensor on every other heater with a setpoint, not on a towel dryer. These are the kinds
-that accept the matching YAML keys. A bare `set_comfort_setpoint` takes effect without a prior mode
-write (confirmed on an AGILIA IO). `verified` is always `false`: an
-acknowledged write means the heater took the frame, and the climate entity reads the register back to
-show the result.
-
-A function is named after the register it runs: `set_` plus the register's name for a register the
-action writes, `read_` plus the name for one it reads. The name is also the register's label in the
-device log.
-
-| `function` | `value` | Effect |
-|---|---|---|
-| `read_paired_devices` | *(ignored)* | Reads the paired-device list (register `0x012C`); the ACK payload is logged at DEBUG. |
-| `set_comfort_setpoint` | float °C, `7.0`–`28.0` | Setpoint (the comfort temperature, register `0x0103`), written whatever the heater runs. |
-| `set_derogated_setpoint` | float °C, `7.0`–`28.0`, or `0` | A temporary override of the program (register `0x011D`) on a towel dryer or a radiator with a setpoint: it holds until the program's next change; any value that equals zero (`0`, `0.0`) cancels it. Confirmed in an eco period, `0` included, on a towel dryer (issue #202) and on a Thermor EMOTION 3 H radiator (issue #228); both refuse it in a comfort period; experimental on other heaters. See [A target set while the heater's program runs](../heating.md#a-target-set-while-the-heaters-program-runs). Refused on heaters without a program. |
-| `set_operating_mode` | `auto` \| `manual` \| `prog` \| `off` | Operating mode. |
-| `set_presence` | `on` \| `off` | Presence / absence (register `0x0110`). The AGILIA IO acknowledges it; no visible effect observed. A Sauter Hekla reports detected presence in the same register, which the `occupancy:` sensor shows. |
-| `set_open_window_detection` | `on` \| `off` | Switches the heater's open-window detection on or off (register `0x0106`). |
-| `set_boost_duration` | whole minutes, `1`–`60` | Sets the time left of a towel dryer's running boost by writing one byte of minutes to register `0x013A`, the one the dryer counts a boost down in. Experimental: on an ADELIS 2 M it is dropped while no boost runs, and it keeps no length for later runs (the [`boost_duration_setting:`](#setting-the-durations) number does). Refused until the dryer has reported its maximum, and for a value above it. |
-| `set_drying_duration` | whole minutes, `1`–`120` | Sets the time left of a running drying run the same way, through register `0x013C`. Experimental. |
-| `read_window_open` | *(ignored)* | Reads the heater's window sensor (register `0x010E`) and reports `window open` or `window closed` in the result `message`. |
-| `read_setpoint_block` | *(ignored)* | Reads register `0x0130` (the comfort/eco/auto setpoint block). The payload is a `0x60` **read**; the device's clock register is `0x010F`, which the hub writes only for a heater with `sync_clock: true` (see [Setting the clock of a heater](#setting-the-clock-of-a-heater)). Provided for protocol exploration; the ACK payload is logged at DEBUG. |
-
-```yaml
-action: esphome.hioc_heltec_v2_heating_control
-data:
-  device_id: "FEEB22"
-  function: set_comfort_setpoint
-  value: "20.5"
-```
-
-An unknown function, an out-of-range temperature, or a non-climate `device_id` is reported in the
-result event's `message` and nothing is transmitted. A `CMD_ERROR_RESP` from the device surfaces
-its decoded result code in `result_code` / `result_code_name`. For `read_paired_devices` and
-`read_setpoint_block` the `0x21` ACK payload is written to the DEBUG log; a `read_setpoint_block`
-read returns the ~17-byte setpoint block, which can help settle the 25.5-vs-28 °C question on real
-hardware.
-
-### Old function names
-
-The old names still work and send the same frames. Each call that uses one logs a warning and ends
-the result event's `message` with the new name. The old names stop working after June 2027
-([ADR 0109](../adr/0109-an-action-function-is-retired-in-two-stages.md)); change your automations to
-the new ones before then.
-
-| Old name | New name |
-|---|---|
-| `power_on` | `read_paired_devices` |
-| `set_temperature` | `set_comfort_setpoint` |
-| `set_mode` | `set_operating_mode` |
-| `set_derogation` | `set_derogated_setpoint` |
-| `midnight_sync` | `read_setpoint_block` |
-| `window_open` | `read_window_open` |
+The [`heating_control`](actions.md#heating_control) hub action writes or reads one register of a
+heater with a setpoint (`io_subtype: 1`), for what the card does not offer, such as a temporary
+override of the program. Its functions and their values are listed there.
 
 ## See also
 
-- [Heaters and water heaters in Home Assistant](../heating.md) — what the card offers for each heater kind
-- [Hub actions](actions.md) — how to trigger an action and read its result event
+- [Heaters and water heaters in Home Assistant](../heating.md): what the card offers for each heater kind
+- [Hub actions](actions.md): how to trigger an action and read its result event
 - [ESPHome Climate Component](https://esphome.io/components/climate/)

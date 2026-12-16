@@ -14,8 +14,8 @@ badly.
   `0x08` an execution error, and the hub then re-sent the key init.
 - A Somfy J406io answered a re-sent key transfer with `FE 80` and was reported `key_exchange_failed`.
   A later roll-call showed it held the hub's key, and Home Assistant controlled it (issue #161).
-- A Somfy Sunilus answered the key transfer with `FE 80` on every retry (issue #65, corpus
-  `somfy_sunilus_pairing_key_transfer_rejected_error`).
+- A Somfy Sunea io 40/17 answered the key transfer with `FE 80` on every retry (issue #65, corpus
+  `somfy_sunea_pairing_key_transfer_rejected_error`).
 
 The `CMD_ERROR_RESP` byte packs a result code into bits 7..3 and an execution state into bits 2..0.
 Our captures fit that layout. Every corpus `0xFE` byte but one has state 0, a device answers a

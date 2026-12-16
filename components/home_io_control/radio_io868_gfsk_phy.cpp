@@ -1,5 +1,5 @@
 /// @file
-/// @brief The 868 MHz io-homecontrol PHY profile on a `gfsk_raw` radio.
+/// @brief The 868 MHz IO-Homecontrol PHY profile on a `gfsk_raw` radio.
 /// @ingroup hioc_radio
 
 // IOHOME_BRIDLE is only visible after something pulls in esphome/core/defines.h (ESPHome codegen's
@@ -78,6 +78,7 @@ UnwrapResult Io868GfskPhy::unwrap(const uint8_t *payload, size_t len, FcsState /
   const UartProbeResult probe = find_uart_probe(payload, static_cast<uint8_t>(len));
   if (!probe.valid) {
     result.status = UnwrapResult::Status::BAD_CRC;
+    result.damaged = probe.damaged;
     return result;
   }
   if (probe.frame_len > cap) {

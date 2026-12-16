@@ -1,5 +1,5 @@
 # expect-error: the water_heater platform is not available on roller_shutter
-# covers: platform_common.require_feature
+# covers: platform_common.require_kind_with
 packages:
   common: !include ../_common.yaml
   board: !include ../../../../config/boards/heltec-v2.yaml

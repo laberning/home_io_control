@@ -1,5 +1,5 @@
 # expect: valid
-# The 2.4 GHz hop dwell on a bridge, with the tuning entities on.
+# The 2.4 GHz hop dwell on a co-processor, with the tuning entities on.
 packages:
   common: !include ../_common.yaml
 
@@ -22,7 +22,7 @@ home_io_control:
   tuning:
     ui_controls: true
     io2g4_hop_dwell_ms: 4
-    # Keys the hub reads whatever the radio apply to the 2.4 GHz bridge too.
+    # Keys the hub reads whatever the radio apply to the 2.4 GHz co-processor too.
     lbt_rssi_threshold_dbm: -80
     exchange_start_response_wait_ms: 300
     pairing_discovery_preamble_ms: 300

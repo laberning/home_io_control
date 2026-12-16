@@ -1,0 +1,15 @@
+# expect-error: heating_slots needs io_device_type: domestic_hot_water, io_subtype: 0 and either no io_model, io_model: explorer_v4 or io_model: calypso_split
+# covers: platform_common.validate_optional_keys
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+water_heater:
+  - platform: home_io_control
+    name: "Hot Water"
+    io_device_id: "F9CF0F"
+    io_device_type: domestic_hot_water
+    io_subtype: 0
+    io_model: electric_water_heater
+    heating_slots:
+      name: "Hot Water Heating Slots"

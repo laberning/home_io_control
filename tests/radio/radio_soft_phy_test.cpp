@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 
@@ -208,17 +209,150 @@ TEST(UartIdleBits, APauseLongerThanTheLimitIsNotAFrame) {
   EXPECT_FALSE(find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size())).valid);
 }
 
-// A bit error that turns a start bit into a 1 reads like a pause, and the cell after it like garbage:
-// the CRC still rejects the frame, wherever the error falls.
-TEST(UartIdleBits, ABitErrorOnAStartBitStillFailsTheCrc) {
+// A bit flipped on air at raw bit `pos`.
+std::vector<uint8_t> with_flipped_bit(std::vector<uint8_t> raw, size_t pos) {
+  raw[pos / 8] = static_cast<uint8_t>(raw[pos / 8] ^ (0x80U >> (pos % 8)));
+  return raw;
+}
+
+bool recovers_challenge(const std::vector<uint8_t> &raw) {
+  const UartProbeResult probe = find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()));
+  return probe.valid && probe.frame_len == kChallenge.size() &&
+         memcmp(probe.decoded + probe.frame_start, kChallenge.data(), kChallenge.size()) == 0;
+}
+
+// A bit error on a start or stop bit leaves the data bits right: the lenient pass reads the cell at its
+// place in the stride, and the CRC confirms the frame with its exact content. A start bit turned into a 1
+// reads like a pause, which is why the lenient pass skips no idle bits.
+TEST(UartFramingErrors, AWrongStartOrStopBitInsideTheFrameIsRecoveredWithItsContent) {
   const size_t cells = kChallenge.size() + FRAME_CRC_SIZE;
+  const std::vector<uint8_t> clean = test::uart_packed_on_air_bytes(kChallenge);
   for (size_t cell = 1; cell < cells; cell++) {
-    std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(kChallenge);
-    const size_t start_bit = cell * UART_CELL_BITS;
-    raw[start_bit / 8] = static_cast<uint8_t>(raw[start_bit / 8] | (0x80U >> (start_bit % 8)));
-    const UartProbeResult probe = find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()));
-    const bool recovered = probe.valid && probe.frame_len == kChallenge.size() &&
-                           memcmp(probe.decoded + probe.frame_start, kChallenge.data(), kChallenge.size()) == 0;
-    EXPECT_FALSE(recovered) << "start bit of cell " << cell;
+    EXPECT_TRUE(recovers_challenge(with_flipped_bit(clean, cell * UART_CELL_BITS))) << "start bit of cell " << cell;
+    EXPECT_TRUE(recovers_challenge(with_flipped_bit(clean, cell * UART_CELL_BITS + 9))) << "stop bit of cell " << cell;
   }
+}
+
+// The first cell places the probe, so its framing is never excused.
+TEST(UartFramingErrors, AWrongStopBitInTheFirstCellIsNotAFrame) {
+  const std::vector<uint8_t> raw = with_flipped_bit(test::uart_packed_on_air_bytes(kChallenge), 9);
+  EXPECT_FALSE(recovers_challenge(raw));
+}
+
+// More framing errors than UART_MAX_FRAMING_ERRORS end the decode, and with it the frame.
+TEST(UartFramingErrors, MoreFramingErrorsThanTheLimitAreNotAFrame) {
+  std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(kChallenge);
+  for (size_t cell = 1; cell <= UART_MAX_FRAMING_ERRORS + 1U; cell++)
+    raw = with_flipped_bit(raw, cell * 3 * UART_CELL_BITS + 9);
+  EXPECT_FALSE(recovers_challenge(raw));
+  EXPECT_FALSE(find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size())).valid);
+}
+
+// A framing error excuses only the framing bits: a wrong data bit as well still fails the CRC.
+TEST(UartFramingErrors, AWrongDataBitNextToAFramingErrorStillFailsTheCrc) {
+  std::vector<uint8_t> raw = with_flipped_bit(test::uart_packed_on_air_bytes(kChallenge), 4 * UART_CELL_BITS + 9);
+  raw = with_flipped_bit(raw, 6 * UART_CELL_BITS + 3);
+  EXPECT_FALSE(find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size())).valid);
+}
+
+// The strict decode still ends at the first framing error; tolerance is find_uart_probe()'s second pass.
+TEST(UartFramingErrors, TheStrictDecodeEndsAtAFramingError) {
+  const std::vector<uint8_t> raw = with_flipped_bit(test::uart_packed_on_air_bytes(kChallenge), 4 * UART_CELL_BITS + 9);
+  uint8_t decoded[RADIO_PACKET_BUFFER_SIZE] = {0};
+  EXPECT_EQ(decode_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()), 0, decoded, sizeof(decoded)), 4);
+  EXPECT_EQ(decode_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()), 0, decoded, sizeof(decoded),
+                              UART_MAX_FRAMING_ERRORS),
+            kChallenge.size() + FRAME_CRC_SIZE);
+}
+
+// Noise must not become a frame: 20 000 pseudo-random 40-byte buffers give none, with the lenient pass
+// as without it (a fixed generator, so the run is the same every time).
+TEST(UartFramingErrors, RandomBuffersAreNotAFrame) {
+  uint32_t state = 0x2545F491U;
+  size_t frames = 0;
+  for (int i = 0; i < 20000; i++) {
+    uint8_t raw[40];
+    for (uint8_t &byte : raw) {
+      state = state * 1664525U + 1013904223U;
+      byte = static_cast<uint8_t>(state >> 24);
+    }
+    frames += find_uart_probe(raw, sizeof(raw)).valid ? 1 : 0;
+  }
+  EXPECT_EQ(frames, 0U);
+}
+
+// === A reception that arrived damaged ===
+
+// One wrong data bit leaves the first cell and the length intact: a reply was on air and only its content is wrong.
+TEST(UartDamaged, AFrameWithOneWrongDataBitIsMarkedDamaged) {
+  for (size_t cell = 1; cell < kChallenge.size() + FRAME_CRC_SIZE; cell++) {
+    const std::vector<uint8_t> raw =
+        with_flipped_bit(test::uart_packed_on_air_bytes(kChallenge), cell * UART_CELL_BITS + 3);
+    const UartProbeResult probe = find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()));
+    EXPECT_FALSE(probe.valid) << "cell " << cell;
+    EXPECT_TRUE(probe.damaged) << "cell " << cell;
+  }
+}
+
+// A frame that fails on a wrong data bit next to a framing error is as damaged as any other.
+TEST(UartDamaged, AFramingErrorAndAWrongDataBitTogetherAreMarkedDamaged) {
+  std::vector<uint8_t> raw = with_flipped_bit(test::uart_packed_on_air_bytes(kChallenge), 4 * UART_CELL_BITS + 9);
+  raw = with_flipped_bit(raw, 6 * UART_CELL_BITS + 3);
+  EXPECT_TRUE(find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size())).damaged);
+}
+
+TEST(UartDamaged, AValidFrameIsNotMarkedDamaged) {
+  const std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(kChallenge);
+  const UartProbeResult probe = find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()));
+  EXPECT_TRUE(probe.valid);
+  EXPECT_FALSE(probe.damaged);
+}
+
+// The announced length has to have arrived: a frame that stops early is a cut-off reception, not a damaged one.
+// A frame of a command the hub does not know arrives intact: the probe rejects it, but no reply was lost.
+TEST(UartDamaged, AnIntactFrameOfAnUnknownCommandIsNotMarkedDamaged) {
+  std::vector<uint8_t> frame = kChallenge;
+  frame[FRAME_CMD_OFFSET] = 0x7E;
+  ASSERT_FALSE(is_known_io_command(frame[FRAME_CMD_OFFSET]));
+  const std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(frame);
+  const UartProbeResult probe = find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()));
+  EXPECT_FALSE(probe.valid);
+  EXPECT_FALSE(probe.damaged);
+}
+
+TEST(UartDamaged, AFrameCutShortIsNotMarkedDamaged) {
+  const std::vector<uint8_t> whole = test::uart_packed_on_air_bytes(kChallenge);
+  for (const size_t cells : {size_t{3}, kChallenge.size() - 1, kChallenge.size()}) {
+    std::vector<uint8_t> raw(whole.begin(), whole.begin() + (cells * UART_CELL_BITS) / 8);
+    raw = with_flipped_bit(raw, 2 * UART_CELL_BITS + 3);
+    EXPECT_FALSE(find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size())).damaged) << cells << " cells";
+  }
+}
+
+TEST(UartDamaged, ADecodeIsDamagedOnlyWithAValidFirstCellAndTheAnnouncedLength) {
+  uint8_t stream[RADIO_PACKET_BUFFER_SIZE] = {0};
+  stream[0] = 0x0E;  // announces 15 bytes
+  EXPECT_FALSE(is_damaged_decode(stream, 0));
+  EXPECT_FALSE(is_damaged_decode(stream, 15 + FRAME_CRC_SIZE - 1));
+  EXPECT_TRUE(is_damaged_decode(stream, 15 + FRAME_CRC_SIZE));
+  stream[0] = 0x02;  // 3 bytes: shorter than any frame
+  EXPECT_FALSE(is_damaged_decode(stream, 40));
+}
+
+// Noise gives a valid first cell often, but rarely one that carries on for its length: the rate is printed so a
+// change of the decision shows up in the log (a fixed generator, so the run is the same every time).
+TEST(UartDamaged, RandomBuffersAreAlmostNeverMarkedDamaged) {
+  uint32_t state = 0x2545F491U;
+  size_t damaged = 0;
+  constexpr int BUFFERS = 20000;
+  for (int i = 0; i < BUFFERS; i++) {
+    uint8_t raw[40];
+    for (uint8_t &byte : raw) {
+      state = state * 1664525U + 1013904223U;
+      byte = static_cast<uint8_t>(state >> 24);
+    }
+    damaged += find_uart_probe(raw, sizeof(raw)).damaged ? 1 : 0;
+  }
+  std::printf("random buffers marked damaged: %zu of %d\n", damaged, BUFFERS);
+  EXPECT_LT(damaged, static_cast<size_t>(BUFFERS / 100));
 }

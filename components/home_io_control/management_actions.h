@@ -32,6 +32,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -44,6 +45,7 @@ namespace home_io_control {
 struct TuningConfig;
 struct DeclaredPairingResult;
 struct PullKeyResult;
+struct HeaterClock;
 class OneWayControllerRegistry;
 enum class CoverCommand : uint8_t;
 
@@ -66,6 +68,7 @@ inline constexpr const char *MANAGEMENT_ACTION_PULL_KEY = "pull_key";
 inline constexpr const char *MANAGEMENT_ACTION_SET_POSITION_AUTOMATIC = "set_position_automatic";
 inline constexpr const char *MANAGEMENT_ACTION_SET_FAVORITE_POSITION = "set_favorite_position";
 inline constexpr const char *MANAGEMENT_ACTION_CLEAR_FAVORITE_POSITION = "clear_favorite_position";
+inline constexpr const char *MANAGEMENT_ACTION_SET_AWAY_FROM_UNTIL = "set_away_from_until";
 
 /// The arguments of an action as received, in the order of its row's `arg_names`.
 using ManagementArgs = std::vector<std::string>;
@@ -103,6 +106,11 @@ struct ManagementActionsHub {
   /// Read one heater register through the heater controller (HeaterController::read_heating_register()).
   std::function<bool(const std::string &device_id, DeviceRegister fn, float *value_out, uint8_t max_tries)>
       read_heating_register;
+  /// Program a dated absence of a water heater through the heater controller (HeaterController::set_dhw_away());
+  /// a null start is the hub's time; `why` gets the reason of a result that is not ACCEPTED.
+  std::function<HeaterWriteStepResult(const std::string &device_id, const std::optional<HeaterClock> &from,
+                                      const HeaterClock &until, std::string *why)>
+      set_water_heater_away;
   /// Pair a device the YAML declares, with no discovery (the hub holds busy and stamps the attempt).
   std::function<DeclaredPairingResult(const std::string &device_id)> pair_declared_device;
   /// Pull the key from a controller (NODE_ID_SIZE bytes), with no discovery.
@@ -273,27 +281,43 @@ class ManagementActions {
   /// movement arrives later via the device's normal cover-state/polling pipeline.
   /// @note The elevated-priority mechanism (see EXECUTE_ACEI_FORCE_OPEN in proto_commands.cpp) is
   ///       confirmed on real hardware to move an unlocked device to fully open. It does not lift
-  ///       the rain protection of a VELUX INTEGRA CVP 060090 window (result code 9, issue #272);
-  ///       whether it gets past a wind lock is unconfirmed.
+  ///       the rain protection of a VELUX INTEGRA CVP 060090 window (result code 9, issue #272), so a device with
+  ///       device_feature::RAIN_OVERRIDE is refused here and nothing is queued: open_in_rain_device() is its action
+  ///       (ADR 0165). Whether it gets past a wind lock is unconfirmed.
   /// @param device_id Target device ID (hex string, case-insensitive).
   /// @return The result known at the call: failed when nothing was queued, else awaiting the device's answer.
   ManagementActionResult force_open_device(const std::string &device_id);
 
-  /// @brief Open a window with a rain sensor in rain the way its own remote does (ADR 0154).
+  /// @brief Open a window with a rain sensor in any weather (ADR 0165, ADR 0154).
   ///
-  /// Safety-sensitive: it asks the window to lift its rain protection for RAIN_OVERRIDE_DURATION_S seconds and moves it
-  /// to RAIN_OVERRIDE_OPEN_POSITION_PERCENT, the two commands of a VELUX KLR 200 remote after the user confirmed its
-  /// rain warning, with the remote's own values and no argument for either. Only a device with
-  /// device_feature::RAIN_OVERRIDE takes it; any other device is refused here and nothing is queued. Queues
-  /// CoverCommand::RAIN_OVERRIDE_OPEN onto the hub's normal cover-command dispatch (IOHomeControlComponent::
-  /// queue_device_command()), which sends the two exchanges and reads the status afterwards. The result is published
-  /// when the second exchange has ended, or the first has failed, and carries the window's answer to it (see run()):
-  /// a window that keeps its rain lock answers the allowance with a refusal and gets no move. A VELUX INTEGRA CVP
-  /// 060090 took both commands from the hub and closed again by itself after the time (corpus
-  /// `velux_window_exchange_rain_override_by_hub`, issue #272).
+  /// Safety-sensitive: in rain it lifts the window's rain protection. It queues CoverCommand::RAIN_OVERRIDE_OPEN onto
+  /// the hub's normal cover-command dispatch (IOHomeControlComponent::queue_device_command()). The hub sends the normal
+  /// open first; a window that takes it opens fully and nothing more is sent. A window that answers it with result code
+  /// 9 (it kept to its rain limit) gets the two commands of a VELUX KLR 200 remote after the user confirmed its rain
+  /// warning: the override for RAIN_OVERRIDE_DURATION_S seconds, then the move to RAIN_OVERRIDE_OPEN_POSITION_PERCENT,
+  /// with the remote's own values and no argument for either. Any other refusal, no answer or an exchange the window
+  /// never closed ends the action with no override sent. Only a device with device_feature::RAIN_OVERRIDE takes it;
+  /// any other device is refused here and nothing is queued. The result is published when the command has ended and
+  /// says which way it went (see run()). A VELUX INTEGRA CVP 060090 took both override commands from the hub and
+  /// closed again by itself after the time (corpus `velux_window_exchange_rain_override_by_hub`, issue #272). The
+  /// normal open as its first step has not been confirmed on a window.
   /// @param device_id Target device ID (hex string, case-insensitive).
   /// @return The result known at the call: failed when nothing was queued, else awaiting the device's answer.
   ManagementActionResult open_in_rain_device(const std::string &device_id);
+
+  /// @brief Program an absence of an electric storage water heater between two dates (ADR 0161).
+  ///
+  /// Ends an absence that runs, then writes the start and the end to the heater's date registers and its away flag
+  /// (HeaterController::set_dhw_away()). The heater keeps the dates and heats again at the end on its own, whatever
+  /// happens to the hub or Home Assistant after the action. Home Assistant's away mode ends it earlier, as any
+  /// absence. Only a water heater whose absence is a register takes it (io_model: electric_water_heater).
+  /// @param device_id Target device ID (hex string, case-insensitive).
+  /// @param from The start, `YYYY-MM-DD HH:MM` or `YYYY-MM-DD HH:MM:SS` (a `T` may stand for the space), in the local
+  ///        time of the house; empty: the hub's time now, which needs a time source (`time_id:`).
+  /// @param until The end, in the same shape; must be after the start, and after the hub's time when the hub has one.
+  /// @return Success when the writes were acknowledged and the heater holds an absence; the reason otherwise.
+  ManagementActionResult set_away_from_until(const std::string &device_id, const std::string &from,
+                                             const std::string &until);
 
   /// @brief Queue a 1W position for a controller identity.
   ///
@@ -318,7 +342,6 @@ class ManagementActions {
   /// refuses an unknown identity, an identity whose kind lacks device_feature::ONEWAY_TILT (functional parameter 3 is
   /// not the slat orientation of every kind) and a malformed value, each with its own message. The tilt is the angle
   /// as the user means it (0 closed, 100 open) and is never mirrored for an inverted identity.
-  /// \todo Experimental: confirmed on no blind yet; whether 100 opens the slats is to be checked on hardware.
   /// @param controller_id Controller-identity handle from `oneway_controllers:`.
   /// @param tilt Target tilt 0-100 as a decimal string.
   /// @return Structured result; `device_id` carries the controller-identity handle.
@@ -331,7 +354,6 @@ class ManagementActions {
   /// oneway_set_position(): an unknown identity, a kind without device_feature::ONEWAY_TILT, a malformed position and
   /// a malformed tilt are each refused with their own message. The position is mirrored on the wire for an inverted
   /// identity, the tilt never is.
-  /// \todo Experimental: confirmed on no blind by a capture of the hub's own frame yet.
   /// @param controller_id Controller-identity handle from `oneway_controllers:`.
   /// @param position Target position 0-100 as a decimal string.
   /// @param tilt Target tilt 0-100 as a decimal string.
@@ -414,7 +436,7 @@ class ManagementActions {
   ///
   /// Sweeps two passes, low-power first, then always-alive — six attempts total (three channels
   /// per pass): CH2/CH1/CH3 with `CTRL1 = LOW_POWER | ACK` and the wake-up preamble (the header a real
-  /// VELUX KLR300 uses for its own roll-call, whose low-power shutters answered it), then
+  /// VELUX KLR 300 uses for its own roll-call, whose low-power shutters answered it), then
   /// CH2/CH1/CH3 with `CTRL1 = 0x00` and the tunable `start_preamble_ms`. Low-power first so a sleeper that answers
   /// late is still collected by the later always-alive windows; in the opposite order a late
   /// low-power reply would fall off the end of the scan. The low-power pass listens on all three
@@ -478,7 +500,7 @@ class ManagementActions {
   /// @brief Send one 2W heating/climate function (CMD_WRITE_PRIVATE 0x20) to a registered climate
   /// device.
   ///
-  /// A real user feature, but an unvalidated one — the register protocol has never been exercised
+  /// A real user feature, but an untested one — the register protocol has never been exercised
   /// against real Atlantic/Thermor/Sauter hardware (see docs/configuration/climate.md's experimental
   /// banner). It is NOT diagnostic-gated; the guard is documentation, not `diagnostic_probes:`.
   ///
@@ -517,8 +539,8 @@ class ManagementActions {
   /// publishing.
   ManagementActionResult dispatch_(const std::string &name, const ManagementArgs &args);
 
-  /// Publish a result: one structured log line per line of `result.message` (see log_multiline_result() in
-  /// log_helpers.h), then the ACTION_RESULT event through HubEvents when a listener wants it. Called only by run()
+  /// Publish a result: one log line per line of its text for the log (`log_report`, else `log_message`, else `message`;
+  /// see log_helpers.h), then the ACTION_RESULT event through HubEvents when a listener wants it. Called only by run()
   /// and complete_queued_().
   void publish_result_(const ManagementActionResult &result);
 

@@ -1,35 +1,9 @@
 # Diagnostic probes
 <!-- doxygen-label: diagnostic_probes -->
 
-Sending opcodes this project has not fully decoded yet, to learn what a device answers. This is a
-deliberately gated feature. Every probe but three is read-only reconnaissance; the exceptions,
-`subscribe_event` and `unsubscribe_event`, which change the device, and `execute_priority`, which sends a STOP, are
-marked as such below. `priority_level` is meant as a read; the two devices captured with no lock active answered it with `ERROR_RESP FE 05`, and two motors locked by their A/M switch answered the level they refuse commands at with a `0x1A` reply and kept working as before. A cover with `automation_lock: true` sends the same request at level 7 by itself, once after boot and then hourly while its Automation Locked sensor is on, and reads the answer (experimental until a reporter's hardware confirms it, see [Automation lock](configuration/cover.md#automation-lock)); the probe never changes a sensor.
-`read_object` reads a device object in several frames and is described in [Reading a device object](#reading-a-device-object). `register_00` and `register_01` read one register and are described in [Reading registers](#reading-registers).
-
-
-> [!WARNING]
-> **Sends opcodes this project has not decoded — use with caution.** A probe's reply format is,
-> by definition, not yet understood. Sending one to a real device is normally low-risk (most of
-> these are read-shaped requests real hubs send routinely), but it is not risk-free: an unknown
-> command could have effects on the target device that this project cannot predict. Probes only
-> ever reach devices already paired to this hub (see below).
-> Prefer the field-observed starting values given below over inventing your own, and prefer
-> testing on a light/switch over a motor when you do widen — see "Widen carefully" below.
-
-> [!WARNING]
-> **`subscribe_event` writes a subscription into the device, and no confirmed way to remove it is
-> known.** `unsubscribe_event` is an untested attempt at one. A battery-powered device may spend
-> battery on the reports it then sends. Use it on one device and one event at a time, start with
-> `index` 1, and read the table rows below before you run it.
-
-`home_io_control.diagnostic_probes: true` enables two hub actions, `probe_device` and
-`probe_sweep`, for sending a handful of opcodes this project has observed on the wire but never
-fully decoded, and for reading back the raw, uninterpreted reply. This is protocol-research
-tooling for closing exactly that kind of open question on hardware you own — see
-[ADR 0024](adr/0024-diagnostic-probes-gated-and-isolated-from-the-status-decoder.md) for how it is
-gated and isolated from the rest of this component, and
-[ADR 0060](adr/0060-a-state-changing-diagnostic-probe.md) for the one probe that changes a device.
+Diagnostic probes send a device a request this project has not fully decoded and show you the raw
+reply. Use them when a maintainer asks for a probe in an issue, or to explore a device you own.
+They are off until you enable them:
 
 ```yaml
 home_io_control:
@@ -38,14 +12,42 @@ home_io_control:
   diagnostic_probes: true
 ```
 
-**It only ever targets a device already paired to this hub.** `probe_device`/`probe_sweep`
-resolve their target the same way every other management action does — there is no path from this
-instrumentation to a device this hub has not already paired with and does not already hold a key
-for. Every probe additionally refuses while the target device's last known state is "moving" —
-an unknown frame is never sent into a device state machine that is already mid-transaction. This
-is the device's last reported movement state, not a check on anything in flight: it never applies
-to a light/switch, and it can be stale if the device was last moved from a physical remote the hub
-never saw.
+That adds the hub actions `probe_device` and `probe_sweep`.
+
+## Before you send a probe
+
+**A probe's effect on a device is not fully known.** Most probes are read-shaped requests that
+vendor hubs send routinely, so sending one is normally low-risk, but it is not risk-free. Prefer
+the starting values this page gives over your own, and test on a light or switch before a motor
+when you widen a range: see [Widen carefully](#widen-carefully).
+
+> [!WARNING]
+> **`subscribe_event` writes a subscription into the device, and no confirmed way to remove it is
+> known.** `unsubscribe_event` is an untested attempt at one. A battery-powered device may spend
+> battery on the reports it then sends. Use it on one device and one event at a time, start with
+> `index` 1, and read the table rows below before you run it.
+
+- **Three probes are not reads.** `subscribe_event` and `unsubscribe_event` change the device, and
+  `execute_priority` sends a STOP. The tables below mark them.
+- **`priority_level` is meant as a read.** The two devices captured with no lock active answered it
+  with `ERROR_RESP FE 05`. Two motors locked by their A/M switch answered the level they refuse
+  commands at with a `0x1A` reply and kept working as before. A cover with `automation_lock: true`
+  sends the same request at level 7 by itself, once after boot and then hourly while its
+  Automation Locked sensor is on (experimental, see
+  [Automation lock](configuration/cover.md#automation-lock)); the probe never changes a sensor.
+- **A probe reaches only a device that is paired to this hub.** The actions find their target the
+  way every other hub action does, so a device the hub holds no key for cannot be probed.
+- **A probe is refused while the device's last known state is "moving"**, so an unknown frame
+  never reaches a device in the middle of a move. That is the last movement state the device
+  reported. It never applies to a light or switch, and it can be stale when the device was last
+  moved from a remote the hub did not hear.
+- **`read_object`** reads a device object in several frames:
+  [Reading a device object](#reading-a-device-object). **`register_00` and `register_01`** read
+  one register: [Reading registers](#reading-registers).
+
+How the feature is gated and kept apart from the rest of the component is in
+[ADR 0024](adr/0024-diagnostic-probes-gated-and-isolated-from-the-status-decoder.md);
+[ADR 0060](adr/0060-a-state-changing-diagnostic-probe.md) covers the probe that changes a device.
 
 ## Calling the actions
 
@@ -82,7 +84,7 @@ data:
   last_index: "0x01"
 ```
 
-- `device_id` (required, both actions): the 6-hex-character IO-homecontrol device ID, same as
+- `device_id` (required, both actions): the 6-hex-character IO-Homecontrol device ID, same as
   every other management action.
 - `probe` (required, both actions): which frame to send — see the table below.
 - `index` (`probe_device`) / `first_index` + `last_index` (`probe_sweep`): always plain strings —
@@ -141,17 +143,17 @@ A running record of what these frames actually draw back — as much as is under
 | `private_fn` fn `0x06` | `data[2..3]` = `00 00` on every device probed — two mains motors of ours plus 17 solar shutters via a field reporter. No content. |
 | `private_fn` fn `0x09` | `data[2..3]` = a stored position: `D8 0A` on the dimmer (`0xD8` == `POS_FAVORITE`), `58 22` on the awning; solar shutters in the field data tracked their real position as they closed. |
 | `status_ext` (fn `0x03`), index = block | Field-observed selector. Device-dependent framing (see `status_ext_fn9`). Blocks `0x00`/`0x01` are what real hubs send. |
-| `status_ext_fn9`, index = block | Reply framing is device-dependent: some devices answer `data[0]` = the `0x04`/`0x05` stopped-flag byte with an `0x80`-tagged block, others answer `data[0] = 0x2D` (state 5, done, under result code 5, a parameter the read asked for is unknown) with no block. On the dimmer the `0x80` block **tail changes with the index** (`… 80 00 00 00` at `0x00` → `… 80 D8 06 00` at `0x01`) — first time one of our own probes drew a non-empty, index-selected block; content is position family (`D8 06`). The awning ignores the index. A Velux window kept `data[2..3]` = its live position and appended an index-selected `0x80` tail (`78 00` / `50 00` / `C8 00` at different blocks — position-family values, meaning undecoded). |
-| `status_ext_fn6`, index = block | `data[2..3]` zeroed, same as `private_fn` fn `0x06`. Walking past the last block the device implements draws `ERROR_RESP` result code `0x58` (`TOTAL_INCOHERENCE`) — seen cross-vendor (Somfy Sunea awning + dimmer at block `0x80`; a Velux window at block `0x0F` and every block `0x80`–`0x8F`). Read it as "that index does not exist on this device". |
-| `private_fn_sub` (fn `0x09`), index = `data[1]` | Byte-identical to the `private_fn` fn `0x09` reply on both mains devices — the non-zero second payload byte changed nothing. On a Velux window a non-zero `data[1]` flipped the reply's `data[0]` to `0x2D` and, at an irregular set of sub-indices, appended a `00 20` field — both undecoded. |
-| `get_info2` (`0x56`) | `0x57` reply: 10 printable ASCII bytes (`5143802A06`, `5071662B09`, `5165948A01`) — a Somfy-internal reference / sw-version code, **not** a public catalogue number. The next two bytes (`data[10..11]`) are the packed device type/subtype this component already decodes via `decode_packed_device_type()` — verified: dimmer → `LIGHT`, awning → `HORIZONTAL_AWNING`, Velux window → `WINDOW_OPENER`. `data[12..15]` undecoded. |
-| `get_info1` (`0x54`) | A VELUX window answered `0x55` with `00 00 00 00 00 00 00 00 00 30 03 00 00 00` (corpus `velux_window_probe_metadata_replies`). An RS100 Solar io answered with the ASCII bytes `5163341E02` and then `04 00 FF FF` (corpus `somfy_rs100_probe_get_info1_sx1262`). Nothing decodes either yet. |
+| `status_ext_fn9`, index = block | Reply framing is device-dependent: some devices answer `data[0]` = the `0x04`/`0x05` stopped-flag byte with an `0x80`-tagged block, others answer `data[0] = 0x2D` (state 5, done, under result code 5, a parameter the read asked for is unknown) with no block. On the dimmer the `0x80` block **tail changes with the index** (`… 80 00 00 00` at `0x00` → `… 80 D8 06 00` at `0x01`) — first time one of our own probes drew a non-empty, index-selected block; content is position family (`D8 06`). The awning ignores the index. A VELUX window kept `data[2..3]` = its live position and appended an index-selected `0x80` tail (`78 00` / `50 00` / `C8 00` at different blocks — position-family values, meaning undecoded). |
+| `status_ext_fn6`, index = block | `data[2..3]` zeroed, same as `private_fn` fn `0x06`. Walking past the last block the device implements draws `ERROR_RESP` result code `0x58` (`TOTAL_INCOHERENCE`) — seen cross-vendor (Somfy Sunea awning + dimmer at block `0x80`; a VELUX window at block `0x0F` and every block `0x80`–`0x8F`). Read it as "that index does not exist on this device". |
+| `private_fn_sub` (fn `0x09`), index = `data[1]` | Byte-identical to the `private_fn` fn `0x09` reply on both mains devices — the non-zero second payload byte changed nothing. On a VELUX window a non-zero `data[1]` flipped the reply's `data[0]` to `0x2D` and, at an irregular set of sub-indices, appended a `00 20` field — both undecoded. |
+| `get_info2` (`0x56`) | `0x57` reply: 10 printable ASCII bytes (`5143802A06`, `5071662B09`, `5165948A01`) — a Somfy-internal reference / sw-version code, **not** a public catalogue number. The next two bytes (`data[10..11]`) are the packed device type/subtype this component already decodes via `decode_packed_device_type()` — confirmed: dimmer → `LIGHT`, awning → `HORIZONTAL_AWNING`, VELUX window → `WINDOW_OPENER`. `data[12..15]` undecoded. |
+| `get_info1` (`0x54`) | A VELUX window answered `0x55` with `00 00 00 00 00 00 00 00 00 30 03 00 00 00` (corpus `velux_window_probe_metadata_replies`). An RS100 Solar io answered with the ASCII bytes `5163341E02` and then `04 00 FF FF` (corpus `somfy_rs100_probe_get_info1_sx1262`). The hub decodes the number for its model check ([pairing](pairing.md)). Two Atlantic Calypso V2 water heaters answered `E722803` (wall-mounted) and `F722801` (Split), each padded with spaces to ten characters and followed by `03 00 FF FF` ([issue #313](https://github.com/laberning/home_io_control/issues/313)). |
 | `subscribe_event` (`0x73`) | On an RS100 Solar io, both indexes are accepted behind a challenge and answered with a `0x71`. Index `1`: event `0x2005` with five data bytes `06 00 <hi> <lo> B9`; the value in bytes 2–3 is 0 at night and 183 and 744 in daylight (corpus `somfy_rs100_probe_subscribe_event_sx1262`, `somfy_rs100_probe_subscribe_event_daylight_sx1262`). Index `0`: event `0x2001` with one data byte, 100, while the battery read full (corpus `somfy_rs100_probe_subscribe_event_battery_sx1262`). |
 | `unsubscribe_event` (`0x73`, action `00`) | Not yet sent to a device. Run it only after `subscribe_event` drew reports, then record whether they stop. |
 | `read_object` (`0x46`/`0x4A`) | Somfy Izymo dimmer, protocol version 3 (`get_info1` byte 11 = `03`): index `2` opened plainly (`47` accepted, 16 bytes), the block reads were challenged and answered, and the record is `00` + "MODULE DIMMER" + padding. Indexes `0` and `1` were refused with status 3 and length 0. Index `3` returned the 14 bytes of the `get_info1` answer and index `4` the 16 bytes of the `get_info2` answer, byte for byte. Somfy RS100 Solar io, protocol version 4 ([issue #156](https://github.com/laberning/home_io_control/issues/156)): index `0` returned all 150 bytes, index `1` 54 of 67 bytes (the last block got no answer), indexes `3` and `4` 14 and 16 bytes, index `3` equal to its `get_info1` answer. A later round on that RS100, with the 650 ms pause, read indexes `1`, `2` and `5` to `29`: 21 of the 27 reads came back in full (object ids `0x8103`, `0x8102`, `0x8104`, `0x8003`, `0x8000`, `0x8005`, `0xC001`, `0x6103`, `0xA602`, `0xA603`, `0xA604`, `0xA607`, `0xA609`, `0xA60B`, `0xA60D`, `0xA610`, `0xA611`, `0xA612`, `0xA614`, `0xA617` and `0xA618`); three are longer (`0xA601` 366 bytes, `0xA613` 431, `0xA615` 341) and have not been read yet; they fit the 432-byte cap; `0xA606` was challenged and then lost, `0x6104` was never answered, and `0x6105` answered status 7 with length 0, twice and with no other transfer open, which the probe reports as an empty object. With the pause, 71 of 82 block requests (87 %) were answered on the first try. The objects read in full ran from 3 to 247 bytes. |
 | `register_00` / `register_01` (`0x20`, read) | `register_00` swept 0x00–0x4F on an Atlantic Calypso Connecté water heater ([issue #198](https://github.com/laberning/home_io_control/issues/198)), `register_01` 0x00–0x3F on an Atlantic Adelis towel dryer ([issue #202](https://github.com/laberning/home_io_control/issues/202)). On both, a register the device lacks can answer with an empty value; the Adelis also repeated the value read before it, see [Reading registers](#reading-registers). Record every answer per register, and retry silent ones closer. |
-| `general_info3` (`0x58`) | Dimmer answered a real `0x59`; a Somfy awning and a Velux window both replied `ERROR_RESP` result `0x08` (`COMMAND_UNKNOWN`: the device does not implement the command). Device-dependent. |
-| `private2` / `private2_short` (`0x0C`), index = modifier | `0x0D` reply; the main value is a stored parameter, not a live reading, and `D4 00` in its place means no stored value. Byte-identical day vs night across 17 solar devices, and byte-identical between two window positions on a Velux window — its short form at modifier `0x03` read back the stored ventilation position (`BA 00`). The Sunea awning's short form at index `0x00` returned its stored favourite position. See "Reading a `private2` / `private2_short` reply" below. |
+| `general_info3` (`0x58`) | Dimmer answered a real `0x59`; a Somfy awning and a VELUX window both replied `ERROR_RESP` result `0x08` (`COMMAND_UNKNOWN`: the device does not implement the command). Device-dependent. |
+| `private2` / `private2_short` (`0x0C`), index = modifier | `0x0D` reply; the main value is a stored parameter, not a live reading, and `D4 00` in its place means no stored value. Byte-identical day vs night across 17 solar devices, and byte-identical between two window positions on a VELUX window — its short form at modifier `0x03` read back the stored ventilation position (`BA 00`). The Sunea awning's short form at index `0x00` returned its stored favourite position. See "Reading a `private2` / `private2_short` reply" below. |
 | `status_mp_fp` | Unauthenticated, answered with a `0x04` and no challenge. A reply heard from a window: `04 2D 60 00 00 80 00 00 00`. The main parameter is `00 00` for open and `C8 00` for closed, followed by `80 00 00 00`. Nothing is applied to the device record. |
 | `status_fp_high` | Unauthenticated, like `status_mp_fp`. The reply is reported raw (flags, the main parameter, then the parameter values) and nothing is applied to the device record. |
 | `limitation` | Unauthenticated, as heard from a KLF 200. Two replies heard from a window with no limitation active: `26 00 00 00 00 00` after the minimum request and `26 00 C8 00 00 00` after the maximum request. The result message adds a decoded line, `limitation (assumed layout): status=0x00 (code 0, state 0) value=100% (C8 00) originator=local_user(0x00) time=0x00 (30 s)`, which reads the five data bytes as the status byte (result code and execution state), value, originator and remaining time. Under rain protection the same window answered the minimum request with `26 00 BA 00 00 00` (93 %) and the maximum request unchanged. The value bytes read as described; the originator and remaining-time bytes were `00` even then, so those two stay an assumption, and the raw bytes stay beside every decoded value. A Somfy awning answers behind an authentication challenge with `26 05 00 00 00 00` (minimum) and `26 05 C8 00 00 00` (maximum) at every awning position: the first byte is `05`, the same status byte the awning sends in its status answers at rest (result code 0, state 5), so the reply carries a value and reads dry. Nothing is applied to the device record. |
@@ -167,8 +169,8 @@ sensor value (battery, charge, luminance, temperature). Out-of-range indices ans
 ## Reading a device object
 
 `read_object` asks a device for one of its stored objects and prints the bytes. Somfy controllers
-read the two records at index `0` and `1` from every new actuator right after pairing; they list the
-events the actuator can report and the sensor types it carries. Nobody has published their byte
+read the two records at index `0` and `1` from every new device right after pairing; they list the
+events the device can report and the sensor types it carries. Nobody has published their byte
 layout, so this probe exists to capture it.
 
 One call does three things: it opens the object, pulls it in blocks of up to 18 bytes, and closes the

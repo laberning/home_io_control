@@ -4,8 +4,8 @@
 ##
 ## Binds an ESPHome water_heater entity to a domestic hot water heater (io_device_type: domestic_hot_water),
 ## with opt-in companions: energy (kWh, for the energy dashboard), whether it heats, heat pump running and electric
-## backup running, and on an Atlantic Calypso Split V2 the top-of-tank and inlet air temperatures and the operating
-## hours, which are readings of DEVICE_READINGS (hub_validators.py) built by platform_common.py like a heater's, and a
+## backup running, the heating slots text and the operating range select of a heat-pump water heater (ADR 0168), and on
+## an Atlantic Calypso Split V2 the top-of-tank and inlet air temperatures and the operating hours, which are readings of DEVICE_READINGS (hub_validators.py) built by platform_common.py like a heater's, and a
 ## heating-source text sensor and a boost switch, which combine or write several values and keep their own classes. Boost
 ## and away travel in the heater's operating-mode word; both are confirmed on an Atlantic Calypso Connecté
 ## (issue #198). The heater is polled (default every five minutes);
@@ -19,25 +19,25 @@ import functools
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import switch, text_sensor, water_heater
-from esphome.const import CONF_ID
+from esphome.components import sensor, switch, text, text_sensor, water_heater
+from esphome.const import CONF_ID, DEVICE_CLASS_DURATION, ENTITY_CATEGORY_DIAGNOSTIC, UNIT_SECOND
 
 from . import home_io_control_ns
+from .hub_names import CONF_CLOCK_DIFFERENCE, CONF_HEATING_SLOTS, CONF_SYNC_CLOCK
 from .hub_validators import inherit_device_into_nested
 from .platform_common import (
+    DeviceReading,
     WATER_HEATER_PLATFORM,
     create_companion_sensors,
     create_user_companion,
-    declared_has_feature,
     inject_companion_sensor_ids,
     nested_companion_keys,
     platform_schema_extension,
     reading_keys_schema,
     reading_keys_to_code,
-    require_feature,
-    refuse_key_the_kind_lacks,
+    require_kind_with,
     validate_device_model,
-    validate_reading_keys,
+    validate_optional_keys,
     validate_register_poll_interval,
     warn_if_experimental_kind,
     wire_device_binding,
@@ -47,14 +47,45 @@ from .platform_common import (
 
 DEPENDENCIES = ["home_io_control"]
 
+# The longest text the heating slots entity takes: `HH:MM-HH:MM, HH:MM-HH:MM` is 24 characters, with room for spaces.
+HEATING_SLOTS_TEXT_MAX_LENGTH = 40
+
+
+def AUTO_LOAD(config=None):
+    """Load ESPHome's `text` component only where an entry declares `heating_slots:`.
+
+    The entity is a `text`, which nothing else in this component needs, so a config without the key does not compile
+    the component in. A falsy config is ESPHome's tooling probe for the largest set of components, which includes it.
+    """
+    return ["text"] if not config or CONF_HEATING_SLOTS in config else []
+
+
 IOHomeWaterHeater = home_io_control_ns.class_("IOHomeWaterHeater", water_heater.WaterHeater, cg.Component)
 IOHomeDhwHeatingSourceSensor = home_io_control_ns.class_(
     "IOHomeDhwHeatingSourceSensor", text_sensor.TextSensor, cg.Component
 )
+IOHomeDhwAbsenceDateSensor = home_io_control_ns.class_(
+    "IOHomeDhwAbsenceDateSensor", text_sensor.TextSensor, cg.Component
+)
+IOHomeDhwClockDifferenceSensor = home_io_control_ns.class_(
+    "IOHomeDhwClockDifferenceSensor", sensor.Sensor, cg.Component
+)
 IOHomeDhwBoostSwitch = home_io_control_ns.class_("IOHomeDhwBoostSwitch", switch.Switch, cg.Component)
+IOHomeHeatingSlotsText = home_io_control_ns.class_("IOHomeHeatingSlotsText", text.Text, cg.Component)
 
 CONF_HEATING_SOURCE = "heating_source"
 CONF_BOOST = "boost"
+CONF_ABSENCE_START = "absence_start"
+CONF_ABSENCE_END = "absence_end"
+CONF_CURRENT_TEMPERATURE_PROBE = "current_temperature_probe"
+
+# The probes the card can show (ADR 0163): name -> the reading the card shows. The names say what a probe is for the
+# hub, not where it sits in the tank. Which kind has a probe is the capability of its reading and the row of
+# `current_temperature_probe` in optional_keys.py.
+CURRENT_TEMPERATURE_PROBES = {
+    "main": "HOT_WATER_TEMPERATURE",
+    "top": "HOT_WATER_TOP_TEMPERATURE",
+}
 
 
 def _validate_water_heater_kind(config):
@@ -68,21 +99,12 @@ def _validate_water_heater_kind(config):
             "io_device_type is required on the water_heater platform: set io_device_type: domestic_hot_water",
             path=[CONF_DEVICE_TYPE],
         )
-    require_feature(
+    require_kind_with(
         config,
         "the water_heater platform",
-        True,
-        required="WATER_HEATER",
-        reason="it drives a domestic hot water heater (io_device_type: domestic_hot_water)",
+        "WATER_HEATER",
+        "it drives a domestic hot water heater (io_device_type: domestic_hot_water)",
     )
-    return config
-
-
-def _validate_heating_source_kind(config):
-    """Accept `heating_source:` only on a heater that reports its heat pump: the text sensor names the source from the
-    heat pump and element flags, so a heater without the heat pump flag has nothing to name it from."""
-    if CONF_HEATING_SOURCE in config and not declared_has_feature(config, "HOT_WATER_REPORTS_HEAT_PUMP"):
-        refuse_key_the_kind_lacks(config, CONF_HEATING_SOURCE, "HOT_WATER_REPORTS_HEAT_PUMP")
     return config
 
 
@@ -97,7 +119,19 @@ def _inject_companion_ids(config):
 
 CONFIG_SCHEMA = cv.All(
     # First: the nested blocks need the sub-device before their schemas' duplicate-name check runs.
-    inherit_device_into_nested(nested_companion_keys(WATER_HEATER_PLATFORM, (CONF_HEATING_SOURCE, CONF_BOOST))),
+    inherit_device_into_nested(
+        nested_companion_keys(
+            WATER_HEATER_PLATFORM,
+            (
+                CONF_HEATING_SOURCE,
+                CONF_ABSENCE_START,
+                CONF_ABSENCE_END,
+                CONF_CLOCK_DIFFERENCE,
+                CONF_HEATING_SLOTS,
+                CONF_BOOST,
+            ),
+        )
+    ),
     water_heater.water_heater_schema(IOHomeWaterHeater)
     .extend(platform_schema_extension())
     .extend(
@@ -105,6 +139,32 @@ CONFIG_SCHEMA = cv.All(
             # The energy and the two running sensors: readings of the mirror, with its units and classes.
             **reading_keys_schema(WATER_HEATER_PLATFORM),
             cv.Optional(CONF_HEATING_SOURCE): text_sensor.text_sensor_schema(IOHomeDhwHeatingSourceSensor).extend(
+                cv.COMPONENT_SCHEMA
+            ),
+            # The probe whose temperature the card shows; every probe is also a sensor of its own (ADR 0163).
+            cv.Optional(CONF_CURRENT_TEMPERATURE_PROBE, default="main"): cv.one_of(
+                *CURRENT_TEMPERATURE_PROBES, lower=True
+            ),
+            # Set the heater's clock from the hub's time source: read first and set when off on a heater whose clock can
+            # be read, written each hour on one that cannot (ADR 0162, ADR 0164).
+            cv.Optional(CONF_SYNC_CLOCK, default=False): cv.boolean,
+            # How far the heater's clock is from the hub's time source, in seconds; never writes (ADR 0164).
+            cv.Optional(CONF_CLOCK_DIFFERENCE): sensor.sensor_schema(
+                IOHomeDhwClockDifferenceSensor,
+                unit_of_measurement=UNIT_SECOND,
+                accuracy_decimals=0,
+                device_class=DEVICE_CLASS_DURATION,
+                entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            ).extend(cv.COMPONENT_SCHEMA),
+            # The heater's two daily heating slots as one text, read and written together (ADR 0168).
+            cv.Optional(CONF_HEATING_SLOTS): text.text_schema(IOHomeHeatingSlotsText, mode="TEXT").extend(
+                cv.COMPONENT_SCHEMA
+            ),
+            # The dates of a dated absence, empty while none is held (ADR 0161).
+            cv.Optional(CONF_ABSENCE_START): text_sensor.text_sensor_schema(IOHomeDhwAbsenceDateSensor).extend(
+                cv.COMPONENT_SCHEMA
+            ),
+            cv.Optional(CONF_ABSENCE_END): text_sensor.text_sensor_schema(IOHomeDhwAbsenceDateSensor).extend(
                 cv.COMPONENT_SCHEMA
             ),
             # Restore mode DISABLED: the switch shows what the heater reports and never writes at boot, so a
@@ -116,13 +176,22 @@ CONFIG_SCHEMA = cv.All(
     )
     .extend(cv.COMPONENT_SCHEMA),
     _validate_water_heater_kind,
-    functools.partial(validate_reading_keys, platform=WATER_HEATER_PLATFORM),
-    _validate_heating_source_kind,
+    functools.partial(validate_optional_keys, platform=WATER_HEATER_PLATFORM),
     functools.partial(validate_register_poll_interval, platform="water_heater"),
     validate_device_model,
     warn_if_experimental_kind,
     _inject_companion_ids,
 )
+
+
+def current_temperature_probe_to_code(var, config):
+    """Bind the card to the probe the YAML names. The main probe is the entity's own default; another probe is an
+    optional register the hub reads only when asked, so the entity asks for it as well (ADR 0163)."""
+    reading_name = CURRENT_TEMPERATURE_PROBES[config[CONF_CURRENT_TEMPERATURE_PROBE]]
+    if reading_name != CURRENT_TEMPERATURE_PROBES["main"]:
+        reading = getattr(DeviceReading, reading_name)
+        cg.add(var.set_current_temperature_reading(reading))
+        cg.add(var.add_device_reading(reading))
 
 
 async def to_code(config):
@@ -136,6 +205,25 @@ async def to_code(config):
 
     await reading_keys_to_code(var, parent, config, WATER_HEATER_PLATFORM)
 
+    current_temperature_probe_to_code(var, config)
+
+    if config[CONF_SYNC_CLOCK]:
+        cg.add(var.set_sync_clock(True))
+
+    if CONF_CLOCK_DIFFERENCE in config:
+        cg.add(var.set_show_clock_difference(True))
+        await create_user_companion(
+            config, parent, new_entity=sensor.new_sensor, entity_config=config[CONF_CLOCK_DIFFERENCE]
+        )
+
+    if CONF_HEATING_SLOTS in config:
+        await create_user_companion(
+            config,
+            parent,
+            new_entity=functools.partial(text.new_text, max_length=HEATING_SLOTS_TEXT_MAX_LENGTH),
+            entity_config=config[CONF_HEATING_SLOTS],
+        )
+
     if CONF_HEATING_SOURCE in config:
         await create_user_companion(
             config,
@@ -143,6 +231,13 @@ async def to_code(config):
             new_entity=text_sensor.new_text_sensor,
             entity_config=config[CONF_HEATING_SOURCE],
         )
+
+    for key, end in ((CONF_ABSENCE_START, False), (CONF_ABSENCE_END, True)):
+        if key in config:
+            date_sensor = await create_user_companion(
+                config, parent, new_entity=text_sensor.new_text_sensor, entity_config=config[key]
+            )
+            cg.add(date_sensor.set_end(end))
 
     if CONF_BOOST in config:
         await create_user_companion(

@@ -6,14 +6,6 @@ the hub over MQTT. ESPHome's own [`mqtt:` block](https://esphome.io/components/m
 every entity of the hub to your broker and takes commands from it, so the covers, lights, sensors
 and buttons you declare work there as they do in Home Assistant.
 
-The test builds compile a configuration with `mqtt:` that holds every kind of entity the component
-creates, with and without `api:`, and the example wiring of the [hub actions and
-events](#hub-actions-and-events-over-mqtt). A reporter drives a VELUX roof window from FHEM over
-MQTT, with `api:` next to it, and ran a hub action (`scan_paired_devices`) through a reduced copy of
-that section's example wiring on ESPHome 2026.11.1: the action started from an MQTT message and its result reached
-FHEM ([issue #272](https://github.com/laberning/home_io_control/issues/272)); openHAB and ioBroker
-are not tried yet.
-
 ## Adding MQTT
 
 Add `mqtt:` to the configuration. `api:` is optional: leave it out when no Home Assistant adopts
@@ -131,7 +123,7 @@ home_io_control:
             root[field.first] = field.second;
 ```
 
-The example wires every action except the two probe actions of
+The example wires every action except the probe actions of
 [Diagnostic probes](diagnostic-probes.md); add a block of the same form when you use them. How an action works in a configuration of your own, with fixed or computed arguments, is on
 the [actions page](configuration/actions.md#calling-an-action-from-the-devices-own-automations), and
 the triggers' variables are listed there and on the
@@ -150,3 +142,14 @@ Entities that start the same operations, such as the Discover & Pair and Scan Pa
 buttons, work over MQTT; their command topics are in
 [Where the buttons are](getting-started.md#where-the-buttons-are). The result of a pairing attempt
 is also published by the Last Pairing Result text sensor.
+
+## What is tested
+
+The test builds compile a configuration with `mqtt:` that holds every kind of entity the component
+creates, with and without `api:`, and the example wiring of the
+[hub actions and events](#hub-actions-and-events-over-mqtt). A reporter drives a VELUX roof window
+from FHEM over MQTT, with `api:` next to it, and ran a hub action (`scan_paired_devices`) through a
+reduced copy of that example wiring on ESPHome 2026.11.1: the action started from an MQTT message
+and its result reached FHEM
+([issue #272](https://github.com/laberning/home_io_control/issues/272)). openHAB and ioBroker are
+not tried.

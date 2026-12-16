@@ -1,8 +1,8 @@
 /// @file
-/// @brief The 2.4 GHz io-homecontrol PHY profile: io frames in IEEE 802.15.4 PSDUs.
+/// @brief The 2.4 GHz IO-Homecontrol PHY profile: io frames in IEEE 802.15.4 PSDUs.
 /// @ingroup hioc_radio
 ///
-/// 2.4 GHz io-homecontrol carries the 868 MHz frames unchanged inside 802.15.4 O-QPSK 250 kb/s
+/// 2.4 GHz IO-Homecontrol carries the 868 MHz frames unchanged inside 802.15.4 O-QPSK 250 kb/s
 /// PSDUs, behind the fixed header `01 69 6F` and with a start-of-frame delimiter of 0x56. There
 /// is no preamble to lengthen, so a receiver that sleeps is woken by a train of short frames (a
 /// strobe) ahead of the frame. This is the sibling of `radio_soft_phy.h`: no chip, no transport,
@@ -26,7 +26,7 @@ namespace esphome::home_io_control::bridle {
 
 // === Air interface ===
 
-/// Start-of-frame delimiter of io-homecontrol on 802.15.4 (the standard's is 0xA7). Set through
+/// Start-of-frame delimiter of IO-Homecontrol on 802.15.4 (the standard's is 0xA7). Set through
 /// the `sfd` param, so any radio with cap `custom_sfd` can receive it.
 static constexpr uint8_t IO2G4_SFD = 0x56;
 /// PSDU header in front of every io frame: identifies the payload as io-homecontrol.
@@ -54,14 +54,13 @@ static constexpr uint32_t IO2G4_CH3_HZ = 2475000000;
 /// The busy limit while no quiet level is known: -75 dBm. IEEE 802.15.4 energy-detect CCA treats a channel as busy
 /// at most 10 dB above the receiver sensitivity of the PHY, which is -85 dBm for 2.4 GHz O-QPSK, so -75 dBm is the
 /// most permissive value the standard allows; Nordic's 802.15.4 driver defaults to the same. The 868 MHz limit
-/// would defer to almost any Wi-Fi traffic in the band. A bridge scans by itself and so never learns a quiet level
-/// of its own; this stays its limit (`lbt_rssi_threshold_dbm` still overrides it).
+/// would defer to almost any Wi-Fi traffic in the band. A co-processor scans by itself and so never learns a quiet
+/// level of its own; this stays its limit (`lbt_rssi_threshold_dbm` still overrides it).
 static constexpr int16_t IO2G4_BUSY_LIMIT_DBM = -75;
 
 /// Longest channel check before a request, in ms: the hub's own readings with their gaps
 /// (`RadioDriver::channel_check_ms()`). Bench maximum 10.52 ms over 88 attempts to a silent mains target (median
-/// 8.92 ms), rounded up; measured on a bridge with an nRF52840 co-processor from its board's USB log, with no API log
-/// stream.
+/// 8.92 ms), rounded up; measured on an nRF52840 co-processor from its board's USB log, with no API log stream.
 static constexpr uint32_t IO2G4_CHANNEL_CHECK_MS = 11;
 /// Longest setup around a transmit beyond its air time, in ms (`RadioDriver::tx_setup_ms()`): hop, bus traffic and
 /// the radio's own last reading inside `send_packet()`. Bench maximum 2.27 ms (median 1.64 ms) over the same
@@ -149,7 +148,7 @@ static constexpr uint16_t IO2G4_SCAN_DWELL_US = 1500;
 /// hop on a channel that is carrying traffic.
 static constexpr uint16_t IO2G4_SCAN_HOLD_US = 8000;
 
-/// @brief 2.4 GHz io-homecontrol over an 802.15.4 radio.
+/// @brief 2.4 GHz IO-Homecontrol over an 802.15.4 radio.
 class Io2g4Phy : public BridlePhy {
  public:
   [[nodiscard]] PhyProfile profile() const override { return PhyProfile::IEEE802154_OQPSK_250K; }

@@ -21,7 +21,7 @@ namespace {
 
 /// Buffer size for the rendered advice message. Sized for the longest message plus its node ID,
 /// and kept under ESPHome's 512-byte log line so the WARN line isn't truncated on hardware — the
-/// longest message plus the "Pairing advisor: " prefix comes to ~400 bytes on the wire.
+/// longest message plus the "Pairing advisor: " prefix comes to ~430 bytes on the wire.
 constexpr size_t ADVICE_MESSAGE_BUFFER_SIZE = 416;
 /// Buffer for the " answered our key with 0xNN NAME;" fragment: the longest result name is 32
 /// characters, plus 29 characters of fixed text and the terminator, with room to spare.
@@ -62,12 +62,12 @@ uint8_t count_occurrences_of_source(const PairingTelemetryEvent *events, uint8_t
 
 void append_one_way_pairing_advice(const PairingTelemetry &telemetry, const PairingTelemetryEvent *events,
                                    uint8_t event_count, PairingAdvice out[], uint8_t &count) {
-  // This advice's message tells the user no device answered their PROG gesture. On a successful
-  // pairing that is simply false, and a PROG press is the normal prelude to one — so the advice
-  // fired on most successes, warning about a failure that did not happen. The sibling advices are
-  // not gated: channel_busy stays true on a success, and foreign_controller matters *more* there
-  // (it is the case where the device that answered may not have been addressing us).
-  if (telemetry.outcome() == PairingOutcome::PAIRED)
+  // This advice's message says that no device answered. That is false on a successful pairing (a PROG
+  // press is the normal prelude to one) and on an attempt that discovered a device and failed later,
+  // which the key-step advice covers. The sibling advices are not gated: channel_busy stays true on a
+  // success, and foreign_controller matters *more* there (it is the case where the device that
+  // answered may not have been addressing us).
+  if (telemetry.outcome() == PairingOutcome::PAIRED || telemetry.has_discovered_device())
     return;
   for (uint8_t i = 0; i < event_count && count < PAIRING_ADVICE_MAX; i++) {
     const PairingTelemetryEvent &event = events[i];
@@ -256,16 +256,18 @@ std::string pairing_advice_message(const PairingAdvice &advice) {
   char buf[ADVICE_MESSAGE_BUFFER_SIZE];
   switch (advice.code) {
     case PairingAdviceCode::ONE_WAY_PAIRING_TRAFFIC:
+      // Names both readings: the frames of some ordinary presses have the shape of a pairing gesture
+      // (decisions::is_one_way_pairing_gesture()), and the hub cannot tell them apart.
       // Deliberately does not end on "and retry", which reads as "press PROG again now": on a remote
       // already registered to the device, a PROG press is also the add/remove toggle, so a second one
       // can close the window the first opened. "Can", not "does" — this fits the field reports we have
       // rather than being proven, and one press per attempt costs nothing either way.
       snprintf(buf, sizeof(buf),
-               "A 1W remote (src %s) made a PROG gesture, but no device answered. If a 2W hub already "
-               "controls the device, use key extraction. Otherwise hold PROG ~2 s on a remote registered to "
-               "it, release at the first jog, and keep only that device in pairing mode. Use one PROG press "
-               "per attempt - a second press can close the window the first one opened. A reset alone is "
-               "not a pairing gesture.",
+               "A 1W remote (src %s) sent a PROG gesture, or an ordinary press that looks like one, and no device "
+               "answered. If a 2W hub already controls the device, use key extraction. Otherwise hold PROG ~2 s on "
+               "a remote registered to it, release at the first jog, and keep only that device in pairing mode. "
+               "Use one PROG press per attempt: a second can close the window again. A reset alone is not a "
+               "pairing gesture.",
                node_id_to_string(advice.subject_node).c_str());
       return std::string(buf);
     case PairingAdviceCode::CHANNEL_BUSY_LBT_DELAYED:

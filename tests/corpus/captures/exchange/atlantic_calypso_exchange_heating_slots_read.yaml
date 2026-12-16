@@ -1,0 +1,40 @@
+id: atlantic_calypso_exchange_heating_slots_read
+description: >
+  An Atlantic Calypso Connecte 200 L heat-pump water heater (node F9CF0F, type 51 subtype 0) answering reads of its
+  heating slots, `register_00` index 0x0B (`0C 60 00 0B`), and of its operating range, index 0x0A, in each of the
+  three ranges its display offered, from the reporter's SX1276 hub C0FFEE (issue #198). Each answer
+  is CMD_WRITE_PRIVATE_ACK (0x21) echoing the four header bytes, then the value. Only the answers were logged, and the reads were not challenged.
+
+  What the frames show, with what the display said at the time:
+    - 0x000B holds eight bytes, `16 00 0A 00 10 00 12 00`: the first slot's start hour and minute, its end hour and
+      minute, then the second slot's. They read 22:00 to 10:00 (across midnight) and 16:00 to 18:00. The
+      display listed them as start and length, 22:00 for 12 h and 16:00 for 2 h. The bytes were the same in every range.
+    - 0x000A is one byte, the operating range: 04 with the display on "PAC 24h / ELEC 24h", 02 on "PAC 24h / ELEC HC"
+      and 01 on "PAC Prog / ELEC Prog".
+
+  Community capture: no system key, and no authenticated bytes are included.
+source:
+  device: "Atlantic Calypso Connecte 200 L heat-pump water heater (node F9CF0F)"
+  captured_with: sx1276
+  firmware: "main with the register_00 probe"
+  date: 2026-11-06
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/198"
+key: unknown
+frames:
+  - dir: rx
+    hex: "94 00 C0 FF EE F9 CF 0F 21 0C 60 00 0B 16 00 0A 00 10 00 12 00"
+    crc: absent
+    note: "register 0x000B: 22:00 to 10:00 and 16:00 to 18:00"
+  - dir: rx
+    hex: "8D 00 C0 FF EE F9 CF 0F 21 0C 60 00 0A 04"
+    crc: absent
+    note: "register 0x000A: range 4, display PAC 24h / ELEC 24h"
+  - dir: rx
+    hex: "8D 00 C0 FF EE F9 CF 0F 21 0C 60 00 0A 02"
+    crc: absent
+    note: "register 0x000A: range 2, display PAC 24h / ELEC HC"
+  - dir: rx
+    hex: "8D 00 C0 FF EE F9 CF 0F 21 0C 60 00 0A 01"
+    crc: absent
+    note: "register 0x000A: range 1, display PAC Prog / ELEC Prog"

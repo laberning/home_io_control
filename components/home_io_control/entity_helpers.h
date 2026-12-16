@@ -137,7 +137,7 @@ inline bool accepts_a_favorite_position(const IoDevice &dev) {
 
 /// @brief The YAML key of a cover that declares the scheduled poll of a frame-read reading, whose value is the poll
 /// interval. The warning that says a poll has stopped names it so the user knows what to remove; the codegen mirror's
-/// `opt_in_key` (hub_validators.py `DEVICE_READINGS`) holds the same name, checked in
+/// `opt_in_key` (device_tables.py `DEVICE_READINGS`) holds the same name, checked in
 /// tests/sync/reading_poll_interval_key_sync_test.cpp.
 /// @param row A reading whose source is an event or a limitation.
 /// @return `<name>_poll_interval` for an event reading, `rain_sensor_poll_interval` for the rain limitation read.

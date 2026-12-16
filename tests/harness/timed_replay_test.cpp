@@ -90,8 +90,8 @@ TEST(TimedReplay, TheStandInIsChosenByTheCapturesPhy) {
   corpus::CorpusCapture c2g4{};
   c2g4.phy = corpus::Phy::IO_2G4;
   c2g4.captured_with = "other";
-  auto bridge = corpus_test::make_stand_in(c2g4);
-  EXPECT_STREQ(bridge->driver().chip_name(), "bridle");
+  auto stand_in = corpus_test::make_stand_in(c2g4);
+  EXPECT_STREQ(stand_in->driver().chip_name(), "bridle");
 
   corpus::CorpusCapture c868{};
   c868.captured_with = "sx1262";

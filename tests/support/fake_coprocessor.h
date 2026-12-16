@@ -72,7 +72,7 @@ class FakeCoprocessor {
   /// The reference 802.15.4 radio: nRF52840, the capabilities of the reference co-processor (`strobe`,
   /// `at_time`, `rx_scan`, `cca`), TX power -40…+8 dBm, 125-byte payloads.
   [[nodiscard]] static RadioDescriptor reference_802154_radio(uint8_t index = 0);
-  /// The SX1262 behind a bridge: `gfsk_raw` in 863-870 MHz, TX power -9…+22 dBm, 147-byte payloads,
+  /// The SX1262 behind a co-processor: `gfsk_raw` in 863-870 MHz, TX power -9…+22 dBm, 147-byte payloads,
   /// preambles up to 8191 bytes, capabilities `rx_scan` and `cca`; no strobe, no scheduled transmission.
   [[nodiscard]] static RadioDescriptor reference_gfsk_radio(uint8_t index = 0);
   /// Both radios of a dual-band board: 802.15.4 as radio 0, `gfsk_raw` as radio 1 (spec vector `ready_dual_band`).
@@ -88,9 +88,9 @@ class FakeCoprocessor {
   void boot();
   /// A reboot in the middle of a session: state is lost, `ready` follows with `cause`.
   void reboot(esphome::home_io_control::bridle::ResetCause cause);
-  /// Advertise another protocol minor from the next `ready` on (a co-processor re-flashed meanwhile).
+  /// Advertise another protocol minor from the next `ready` on (a co-processor reflashed meanwhile).
   void set_advertised_minor(uint8_t minor) { config_.proto_minor = minor; }
-  /// Advertise another firmware version from the next `ready` on (a co-processor re-flashed meanwhile).
+  /// Advertise another firmware version from the next `ready` on (a co-processor reflashed meanwhile).
   void set_advertised_fw_version(std::string version) { config_.fw_version = std::move(version); }
   /// Swallow the next `ack` the fake would send, as a command or reply lost on the link would.
   void drop_next_ack() { drop_next_ack_ = true; }

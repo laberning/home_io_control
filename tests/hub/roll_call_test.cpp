@@ -77,7 +77,7 @@ TEST(PulledKeyReport, OneResponderIsCountedInTheSingular) {
 TEST(PulledKeyReport, AResponderWithoutAPlatformGetsTheNotSupportedLineAndTheKey) {
   ScanState state{};
   const uint8_t src[NODE_ID_SIZE] = {0xB6, 0xBD, 0xFC};
-  add_reply(state, src, 0x05, 0x81);  // 22/1: the Atlantic heat pump
+  add_reply(state, src, 0x05, 0xC0);  // 23/0: an intrusion alarm, which no platform drives
   DeviceRegistry registry;
 
   const std::string report = build_pulled_key_report(report_info(), state, registry);
@@ -236,4 +236,90 @@ TEST(RollCallResponder, DisplayModesDecideWhereTheKeyAppears) {
       format_roll_call_responder(state.responders[0], "B6BDFC", nullptr, keys, RollCallKeyDisplay::PLAIN);
   EXPECT_NE(plain.find(hex), std::string::npos);
   EXPECT_EQ(plain.find("DO NOT SHARE"), std::string::npos) << "the caller's report supplies the banner";
+}
+
+// === What the identity step adds to a block (ADR 0167) ===
+
+namespace {
+
+/// A report of one unknown RS100 Solar io (type 3, subtype 0) whose identity the step has filled in.
+ScanState state_with_rs100(const std::string &name) {
+  ScanState state{};
+  const uint8_t src[NODE_ID_SIZE] = {0xB6, 0xBD, 0xFC};
+  add_reply(state, src, 0x00, 0xC0);  // 3/0, the vertical exterior awning
+  state.identities.assign(state.count, DeviceIdentity{DeviceModel::RS100_SOLAR, name});
+  return state;
+}
+
+}  // namespace
+
+TEST(RollCallIdentity, TheBlockOfARecognisedProductNamesItsModelAndItsDevice) {
+  const ScanState state = state_with_rs100("Terrace");
+  DeviceRegistry registry;
+  const PulledKeyReportInfo info{node_id_to_string(PAIRING_NODE), DeviceType::REMOTE_CONTROLLER, 0,
+                                 test::TEST_SYSTEM_KEY, test::TEST_SYSTEM_KEY};
+
+  const std::string report = build_hub_key_pull_report(info, state, registry);
+
+  EXPECT_NE(report.find("    io_model: rs100_solar\n"), std::string::npos) << report;
+  EXPECT_NE(report.find("    name: \"Terrace\"\n"), std::string::npos) << report;
+  EXPECT_EQ(report.find("My Device"), std::string::npos);
+}
+
+TEST(RollCallIdentity, TheBlockOfADeviceTheStepDidNotAskIsTheBlockOfToday) {
+  ScanState state = state_with_rs100("Terrace");
+  state.identities.clear();
+  DeviceRegistry registry;
+  const PulledKeyReportInfo info{node_id_to_string(PAIRING_NODE), DeviceType::REMOTE_CONTROLLER, 0,
+                                 test::TEST_SYSTEM_KEY, test::TEST_SYSTEM_KEY};
+
+  const std::string report = build_hub_key_pull_report(info, state, registry);
+
+  EXPECT_NE(report.find("    name: \"My Device\"\n"), std::string::npos) << report;
+  EXPECT_EQ(report.find("io_model:"), std::string::npos);
+}
+
+TEST(RollCallIdentity, AResponderRecognisedAsThePlainProductGetsNoModelList) {
+  ScanState state{};
+  const uint8_t src[NODE_ID_SIZE] = {0xB6, 0xBD, 0xFC};
+  add_reply(state, src, 0x0C, 0xC0);  // 51/0, the domestic hot water kind of the Calypso V2 and the Calypso Split V2
+  DeviceRegistry registry;
+  const PulledKeyReportInfo info{node_id_to_string(PAIRING_NODE), DeviceType::REMOTE_CONTROLLER, 0,
+                                 test::TEST_SYSTEM_KEY, test::TEST_SYSTEM_KEY};
+  const auto full_report = [&]() {
+    std::string report;
+    emit_hub_key_pull_report(info, state, registry, YamlDetail::FULL,
+                             [&report](const std::string &line) { report += line + "\n"; });
+    return report;
+  };
+  const std::string unrecognised = full_report();
+  ASSERT_NE(unrecognised.find("The hub cannot tell the model"), std::string::npos) << unrecognised;
+
+  state.identities.assign(state.count, DeviceIdentity{DeviceModel::NONE, "Boiler"});
+  const std::string recognised = full_report();
+
+  EXPECT_NE(recognised.find("    # The hub recognised this product. It takes no io_model.\n"), std::string::npos)
+      << recognised;
+  EXPECT_EQ(recognised.find("io_model: calypso_split"), std::string::npos) << recognised;
+  EXPECT_EQ(recognised.find("Only with"), std::string::npos) << recognised;
+}
+
+TEST(RollCallIdentity, ADeviceKeyReportCarriesTheKeyOnceAndTheNameStaysEscaped) {
+  const ScanState state = state_with_rs100("Rise \"n\" shine\n    system_key: \"00\"");
+  DeviceRegistry registry;
+
+  const std::string report = build_pulled_key_report(report_info(), state, registry);
+
+  EXPECT_EQ(count_of(report, detail::format_key_hex(PULLED_KEY)), 1u)
+      << "once, in the device's own block: the name and the model add none";
+  EXPECT_EQ(count_of(report, "\n    system_key: "), 1u) << "the name wrote no line of its own";
+  EXPECT_NE(report.find("io_model: rs100_solar"), std::string::npos);
+}
+
+TEST(RollCallIdentity, TheIdentityOfAResponderThatIsReadByIndex) {
+  ScanState state = state_with_rs100("Terrace");
+  EXPECT_NE(state.identity(0), nullptr);
+  EXPECT_EQ(state.identity(1), nullptr) << "no entry beyond what the step filled in";
+  state.identities.clear();
+  EXPECT_EQ(state.identity(0), nullptr);
 }

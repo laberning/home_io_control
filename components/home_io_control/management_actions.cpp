@@ -8,6 +8,9 @@
 
 #include "management_actions.h"
 
+#include "device_heater_clock.h"
+
+#include "decisions_identity.h"
 #include "decisions_oneway.h"
 #include "entity_helpers.h"
 #include "hub_event_fields.h"
@@ -289,6 +292,10 @@ void ManagementActions::build_table_() {
        {"device_id"},
        false,
        [this](const ManagementArgs &a) { return this->open_in_rain_device(a[0]); }},
+      {MANAGEMENT_ACTION_SET_AWAY_FROM_UNTIL,
+       {"device_id", "from", "until"},
+       false,  // a real user feature, gated by documentation not by diagnostic_probes:
+       [this](const ManagementArgs &a) { return this->set_away_from_until(a[0], a[1], a[2]); }},
       {MANAGEMENT_ACTION_PROBE_DEVICE,
        {"device_id", "probe", "index"},
        true,
@@ -361,8 +368,12 @@ bool ManagementActions::send_authenticated_request_(const IoFrame &request, IoFr
 }
 
 void ManagementActions::publish_result_(const ManagementActionResult &result) {
-  detail::log_multiline_result(detail::TAG, !result.success, management_result_log_prefix(result),
-                               result.log_message.empty() ? result.message : result.log_message);
+  if (result.log_report) {
+    result.log_report(detail::make_log_line_sink(detail::TAG, !result.success, management_result_log_prefix(result)));
+  } else {
+    detail::log_multiline_result(detail::TAG, !result.success, management_result_log_prefix(result),
+                                 result.log_message.empty() ? result.message : result.log_message);
+  }
 
   if (this->events_.wanted(HubEventKind::ACTION_RESULT))
     this->events_.emit(HubEventKind::ACTION_RESULT, detail::build_action_result_data(result));
@@ -372,8 +383,32 @@ void ManagementActions::publish_result_(const ManagementActionResult &result) {
 
 namespace {
 
-/// What a queued command's end says, to follow the action's subject in the final message.
-std::string queued_outcome_text(const CoverOperationReport &report) {
+/// The rain override's duration in minutes, for the text of a result.
+constexpr uint16_t RAIN_OVERRIDE_MINUTES = RAIN_OVERRIDE_DURATION_S / 60;
+
+/// What an open in rain says when the window took it (CoverOperationOutcome::TAKEN) or received it without ever closing
+/// the exchange (UNCONFIRMED): which way it went.
+/// @param way Which way the open went; not RainOpeningWay::NONE.
+/// @param confirmed True when the window closed the exchange with a reply, false when it never did.
+std::string rain_opening_text(RainOpeningWay way, bool confirmed) {
+  if (way == RainOpeningWay::NORMAL_OPEN) {
+    return confirmed ? "the window took the normal open"
+                     : "the window received the normal open but never closed the exchange, so no rain override was "
+                       "sent; see the cover state";
+  }
+  const std::string reason = way == RainOpeningWay::OVERRIDE_AGAIN
+                                 ? "the hub's rain override was still running"
+                                 : "the window kept to its rain limit on the normal open";
+  const std::string position = std::to_string(RAIN_OVERRIDE_OPEN_POSITION_PERCENT) + " %";
+  const std::string duration = std::to_string(RAIN_OVERRIDE_MINUTES) + " minutes";
+  if (confirmed)
+    return reason + ", so the rain override opened it to " + position + " for " + duration;
+  return reason + ", so the rain override was sent for " + duration + "; the window received the move to " + position +
+         " but never closed the exchange; see the cover state";
+}
+
+/// What the end of a queued command says, without the way of an open in rain.
+std::string plain_outcome_text(const CoverOperationReport &report) {
   switch (report.outcome) {
     case CoverOperationOutcome::TAKEN:
       return "the device took the command";
@@ -394,6 +429,18 @@ std::string queued_outcome_text(const CoverOperationReport &report) {
       return "not run; the command left the queue before it was sent";
   }
   return {};
+}
+
+/// What a queued command's end says, to follow the action's subject in the final message.
+std::string queued_outcome_text(const CoverOperationReport &report) {
+  const bool taken = report.outcome == CoverOperationOutcome::TAKEN;
+  if ((taken || report.outcome == CoverOperationOutcome::UNCONFIRMED) && report.way != RainOpeningWay::NONE)
+    return rain_opening_text(report.way, taken);
+  std::string text = plain_outcome_text(report);
+  // A failed normal open ends the open in rain; any other way failed on one of the override's two commands.
+  if (report.way != RainOpeningWay::NONE)
+    text += report.way == RainOpeningWay::NORMAL_OPEN ? "; no rain override was sent" : "; the rain override was sent";
+  return text;
 }
 
 }  // namespace
@@ -612,6 +659,13 @@ ManagementActionResult ManagementActions::force_open_device(const std::string &d
   if (dev == nullptr)
     return result;
 
+  // A window with a rain sensor answers this open with result code 9 in rain; the action that opens it in any weather
+  // is open_in_rain_device (ADR 0165).
+  if (has_feature(dev->features, device_feature::RAIN_OVERRIDE)) {
+    result.message = std::string("a window with a rain sensor does not take a force open in rain; use ") +
+                     MANAGEMENT_ACTION_OPEN_IN_RAIN_DEVICE + " to open it in any weather; nothing was sent";
+    return result;
+  }
   // Delegate to the hub's normal cover-command dispatch path (capability gating, poll tracking,
   // settle handling, backoff already live there) instead of talking to the radio directly.
   const uint32_t ticket = hub_.queue_device_command(result.device_id, CoverCommand::FORCE_OPEN);
@@ -639,6 +693,40 @@ ManagementActionResult ManagementActions::open_in_rain_device(const std::string 
     return result;
   }
   return this->awaiting_(std::move(result), ticket, "open in rain");
+}
+
+ManagementActionResult ManagementActions::set_away_from_until(const std::string &device_id, const std::string &from,
+                                                              const std::string &until) {
+  ManagementActionResult result;
+  auto *dev = resolve_device_(MANAGEMENT_ACTION_SET_AWAY_FROM_UNTIL, device_id, result);
+  if (dev == nullptr)
+    return result;
+  static constexpr const char *SHAPE = "YYYY-MM-DD HH:MM or YYYY-MM-DD HH:MM:SS, in local time";
+  std::optional<HeaterClock> start;
+  if (!from.empty()) {
+    start = parse_heater_clock(from);
+    if (!start) {
+      result.message = std::string("from must be empty (now) or a date and time, ") + SHAPE + "; nothing was sent";
+      return result;
+    }
+  }
+  const std::optional<HeaterClock> end = parse_heater_clock(until);
+  if (!end) {
+    result.message = std::string("until must be a date and time, ") + SHAPE + "; nothing was sent";
+    return result;
+  }
+  std::string why;
+  const HeaterWriteStepResult sent =
+      this->call_hub_([&] { return hub_.set_water_heater_away(result.device_id, start, *end, &why); });
+  if (sent != HeaterWriteStepResult::ACCEPTED) {
+    result.message = why.empty() ? std::string("absence not programmed; the log says why") : why;
+    return result;
+  }
+  result.success = true;
+  // verified stays false: the heater acknowledged the frames; the entity shows the flag it reads back.
+  result.message = std::string("absence ") + (start ? "from " + format_heater_clock(*start) + " " : "from now ") +
+                   "until " + format_heater_clock(*end) + " acknowledged by device";
+  return result;
 }
 
 ManagementActionResult ManagementActions::heating_control(const std::string &device_id, const std::string &function,
@@ -1004,12 +1092,22 @@ ManagementActionResult ManagementActions::scan_paired_devices() {
     }
   }
 
+  // Each unknown device that gets a block is asked for its product number and its name, within a time budget for the
+  // whole scan (ADR 0167). Every answer is in by now, so the questions never compete with the roll-call for the radio.
+  IdentityStep identity_step(engine_, node_id_, decisions::IDENTITY_SCAN_BUDGET_MS);
+  identify_unknown_responders(state, registry_, identity_step, [&keys](uint8_t slot) { return keys[slot].data(); });
+
   result.success = true;
-  // Two renderings of one report. The event message goes to Home Assistant, whose recorder stores it, so
-  // it must not carry a device key; the device log gets the version with the key, bannered.
+  // Two renderings of one report. The event message goes to Home Assistant, whose recorder stores it, so it holds the
+  // short block of each device and must not carry a device key. The device log gets the full block of each device,
+  // with the key bannered, written line by line when the result is published: no string holds a report of up to
+  // SCAN_MAX_REPLIES blocks.
   result.message = build_scan_report(state, registry_, selection, keys, /*reveal_keys=*/false);
-  if (keys.size() > 1)  // with the hub key alone there is no key to reveal, so one report serves both
-    result.log_message = build_scan_report(state, registry_, selection, keys, /*reveal_keys=*/true);
+  // With the hub key alone there is no key to reveal.
+  const bool reveal_keys = keys.size() > 1;
+  result.log_report = [state, keys, selection, reveal_keys, registry = &registry_](const LineSink &sink) {
+    emit_scan_report(state, *registry, selection, keys, reveal_keys, YamlDetail::FULL, sink);
+  };
   return result;
 }
 

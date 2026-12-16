@@ -607,6 +607,15 @@ void format_try_age(const exchange::OutboundExchangeContext &ctx, char (&buf)[TR
   snprintf(buf, sizeof(buf), "%" PRIu32, ctx.try_start_ms - ctx.target_last_seen_ms);
 }
 
+/// Log that the accepted challenge of a try carried one bit the radio corrected (ADR 0171); nothing otherwise.
+void log_corrected_challenge(const exchange::OutboundExchangeContext &ctx) {
+  if (ctx.first_corrected_bit == RX_NOT_CORRECTED)
+    return;
+  ESP_LOGI(TAG, "Try %d: reply cmd=%s(0x%02X) accepted with one corrected bit (byte %d, bit %d)", ctx.try_index,
+           command_name(CMD_CHALLENGE_REQ), CMD_CHALLENGE_REQ, ctx.first_corrected_bit / BITS_PER_BYTE,
+           ctx.first_corrected_bit % BITS_PER_BYTE);
+}
+
 /// Print the `Auth challenge` line of a try. Its values are kept in `ctx` so that the line can follow the final
 /// wait instead of delaying the reply that wait listens for (ADR 0111). A band whose receivers stop listening soon
 /// after a challenge sets a threshold, and an answer past it is reported on a line of its own after the `Auth
@@ -619,6 +628,7 @@ void log_auth_challenge(const IoFrame &request, const exchange::OutboundExchange
            " req_cmd=0x%02X req_len=%u preamble=%u age_ms=%s answer_us=%" PRIu32,
            ctx.try_index, ctx.first_response_ms - ctx.tx_end_ms, request.cmd, request.data_len, ctx.request_preamble,
            age, ctx.answer_us);
+  log_corrected_challenge(ctx);
   if (decisions::answer_is_late(ctx.answer_us, band)) {
     ESP_LOGW(TAG, "Auth challenge try=%d answered late: answer_us=%" PRIu32 " is above the band's %u ms", ctx.try_index,
              ctx.answer_us, band.late_answer_warn_ms);
@@ -746,7 +756,7 @@ ExchangeOutcome ExchangeEngine::send_and_receive(const IoFrame &request, IoFrame
 
     context.state = exchange::OutboundExchangeState::WAIT_FIRST_RESPONSE;
     this->record_debug(outbound_stage_name(context.state), context.try_index, false);
-    auto first_disp = this->wait_for_first_response_(request, context);
+    auto first_disp = this->wait_for_first_response_(request, context, options.accepts_corrected_reply);
     if (first_disp == decisions::ExchangeFirstResponseDisposition::IGNORE_UNRELATED)
       continue;
     if (first_disp == decisions::ExchangeFirstResponseDisposition::COMPLETE_DIRECT) {
@@ -970,9 +980,10 @@ void ExchangeEngine::report_overheard_(const IoFrame &frame, const RadioRxPacket
 }
 
 decisions::ExchangeFirstResponseDisposition ExchangeEngine::wait_for_first_response_(
-    const IoFrame &request, exchange::OutboundExchangeContext &ctx) {
+    const IoFrame &request, exchange::OutboundExchangeContext &ctx, bool accepts_corrected_reply) {
   ListenSpec spec;
   spec.window_ms = ctx.wait_ms;
+  spec.accepts_corrected_frame = accepts_corrected_reply;
   // A unicast reply comes back on the channel the request went out on: 0 of 300 unicast RX
   // events (CHALLENGE_REQ + PRIVATE_RESP, 50 cycles each on SX1276/SX1262/LR1121) arrived off
   // the request channel. Holding the channel needs no dwell and no hop-after-timeout guard —
@@ -980,11 +991,29 @@ decisions::ExchangeFirstResponseDisposition ExchangeEngine::wait_for_first_respo
   spec.policy = ListenPolicy::HOLD_REQUEST_CHANNEL;
 
   auto disp = decisions::ExchangeFirstResponseDisposition::IGNORE_UNRELATED;
+  bool damaged_reply = false;
   RadioRxPacket packet{};
   // The frame log has been held since before the request went out (send_and_receive_()). A rejected
   // frame's lines are printed as soon as it is rejected, because the hub keeps listening and they
   // describe the past; any other outcome but a challenge releases the hold below.
   auto outcome = this->listen(spec, packet, ctx.rx, [&](const IoFrame *parsed, const RadioRxPacket &pkt) {
+    // The radio changed one bit to make the CRC match (ADR 0171). Only the device's challenge may stand on it; any
+    // other corrected frame is dropped, never reported as overheard, and ends the wait as the damaged reply it arrived
+    // as, so the next attempt follows at once exactly as without the correction.
+    const bool corrected_but_refused =
+        pkt.corrected() &&
+        (parsed == nullptr || !decisions::corrected_frame_is_the_requested_challenge(request, *parsed));
+    if (corrected_but_refused || decisions::damaged_reply_ends_first_wait(parsed != nullptr, pkt.damaged)) {
+      frame_log_flush();
+      this->record_debug(corrected_but_refused ? "first_corrected_dropped" : "first_damaged_reply", ctx.try_index,
+                         false);
+      this->counters_.damaged_replies++;
+      damaged_reply = true;
+      return ReplyDisposition::ABORT;
+    }
+    // Logged after the wait: a line here would sit between a challenge and its 0x3D (issue #163).
+    if (pkt.corrected())
+      ctx.first_corrected_bit = pkt.corrected_bit;
     if (parsed == nullptr) {
       frame_log_flush();
       this->record_debug("first_parse_fail", ctx.try_index, false);
@@ -1009,13 +1038,20 @@ decisions::ExchangeFirstResponseDisposition ExchangeEngine::wait_for_first_respo
   // and wait_for_final_response_() releases it.
   if (outcome != ListenOutcome::ACCEPTED || disp != decisions::ExchangeFirstResponseDisposition::REQUIRE_AUTH)
     frame_log_release();
+  // A corrected challenge is logged with the `Auth challenge` line, after its final wait (log_auth_challenge()).
   if (outcome == ListenOutcome::ACCEPTED)
     return disp;
 
   ctx.state = exchange::OutboundExchangeState::FAILED;
-  this->record_debug("wait_first_timeout", ctx.try_index, false);
   char age[TRY_AGE_BUFFER_SIZE];
   format_try_age(ctx, age);
+  if (damaged_reply) {
+    ESP_LOGI(TAG, "Try %d ended: damaged reply for cmd=%s(0x%02X) after %" PRIu32 " ms preamble=%u age_ms=%s",
+             ctx.try_index, command_name(request.cmd), request.cmd, millis() - ctx.tx_end_ms, ctx.request_preamble,
+             age);
+    return decisions::ExchangeFirstResponseDisposition::IGNORE_UNRELATED;
+  }
+  this->record_debug("wait_first_timeout", ctx.try_index, false);
   ESP_LOGI(TAG, "Try %d ended: no first response for cmd=%s(0x%02X) within %" PRIu32 " ms preamble=%u age_ms=%s",
            ctx.try_index, command_name(request.cmd), request.cmd, ctx.wait_ms, ctx.request_preamble, age);
   return decisions::ExchangeFirstResponseDisposition::IGNORE_UNRELATED;
@@ -1255,6 +1291,27 @@ void count_failed_reception(ListenStats *stats, const RadioDriver *radio) {
   stats->last_failed_irq = radio->get_last_capture().irq_status;
 }
 
+/// Arms the radio's one-bit correction for the length of one listen and ends it on every way out (ADR 0171), so a
+/// correction never reaches a wait that did not ask for it. Does nothing when the listen does not accept a corrected
+/// frame.
+class BitCorrectionScope {
+ public:
+  BitCorrectionScope(RadioDriver *radio, bool accepts_corrected_frame)
+      : radio_(accepts_corrected_frame ? radio : nullptr) {
+    if (radio_ != nullptr)
+      radio_->arm_rx_bit_correction(true);
+  }
+  BitCorrectionScope(const BitCorrectionScope &) = delete;
+  BitCorrectionScope &operator=(const BitCorrectionScope &) = delete;
+  ~BitCorrectionScope() {
+    if (radio_ != nullptr)
+      radio_->arm_rx_bit_correction(false);
+  }
+
+ private:
+  RadioDriver *radio_;
+};
+
 /// A frame is arriving: hopping now would cut it off mid-reception. Both halves are live on every
 /// current chip.
 bool preamble_or_sync_incoming(RadioDriver *radio, const ListenSpec &spec) {
@@ -1286,6 +1343,7 @@ void ExchangeEngine::listen_hop_(uint32_t skip, const ListenSpec &spec) {
 ListenOutcome ExchangeEngine::listen(const ListenSpec &spec, RadioRxPacket &packet, IoFrame &frame,
                                      const ReplyHandler &on_frame) {
   RadioDriver *radio = *this->radio_ptr_;
+  const BitCorrectionScope bit_correction(radio, spec.accepts_corrected_frame);
   const uint32_t deadline = millis() + spec.window_ms;
   const bool rotating = spec.policy != ListenPolicy::HOLD_REQUEST_CHANNEL;
   const uint32_t skip = spec.policy == ListenPolicy::ROTATE_SKIPPING_REQUEST ? spec.request_freq : 0;
@@ -1310,7 +1368,8 @@ ListenOutcome ExchangeEngine::listen(const ListenSpec &spec, RadioRxPacket &pack
 
     if (radio->wait_for_packet(packet, slice)) {
       ListenOutcome outcome = ListenOutcome::TIMED_OUT;
-      if (dispatch_received_packet(on_frame, packet, frame, outcome, spec.stats))
+      if (decisions::listen_keeps_packet(packet.corrected(), spec.accepts_corrected_frame) &&
+          dispatch_received_packet(on_frame, packet, frame, outcome, spec.stats))
         return outcome;
       // The roll-call leaves this false because a reception proves responders are on this
       // channel (see the field doc in hub_exchange.h); discovery is the only listen that hops
@@ -1335,7 +1394,9 @@ ListenOutcome ExchangeEngine::listen(const ListenSpec &spec, RadioRxPacket &pack
     // air time instead of hopping — a short extension wait, not another full per-channel dwell.
     const uint32_t ext = std::min((uint32_t) (deadline - millis()), spec.linger_dwell_ms);
     ListenOutcome outcome = ListenOutcome::TIMED_OUT;
-    if (radio->wait_for_packet(packet, ext) && dispatch_received_packet(on_frame, packet, frame, outcome, spec.stats))
+    if (radio->wait_for_packet(packet, ext) &&
+        decisions::listen_keeps_packet(packet.corrected(), spec.accepts_corrected_frame) &&
+        dispatch_received_packet(on_frame, packet, frame, outcome, spec.stats))
       return outcome;
   }
   return ListenOutcome::TIMED_OUT;

@@ -3,23 +3,13 @@
 
 An electric towel dryer with a display, sold by Atlantic. Its display names the model
 "ADELIS 2 DIGIT". A mixed model, heated by the central-heating water loop or by its electric element,
-reports itself as "ADELIS 2 M". Both speak io-homecontrol two-way like the
+reports itself as "ADELIS 2 M". Both speak IO-Homecontrol two-way like the
 [Atlantic AGILIA IO](atlantic-agilia-io.md) radiator, so the hub sets their temperature, mode, boost
 and drying, and reads back all of them with the room temperature and whether the element heats. Two
 ADELIS 2 DIGIT units are reported on an SX1276 board
 ([issue #202](https://github.com/laberning/home_io_control/issues/202)) and one ADELIS 2 M on an
 SX1262 board (issue #202 and [issue #243](https://github.com/laberning/home_io_control/issues/243));
 see [Heating and climate](../configuration/climate.md) for the options.
-
-## Declaring it as a towel dryer
-
-The towel dryer reports the same device type and subtype as the AGILIA radiator, an electrical
-heater with an adjustable setpoint (`0x34/1`). The radio does not say which of the two a device is,
-so its `climate:` entry adds `io_model: towel_dryer`. The block that Discover & Pair or Scan Paired
-Devices prints names the type and subtype only, so add the line yourself.
-[Choosing `io_model:`](../configuration/climate.md#choosing-io_model) says what a towel dryer does
-without it, and how the hub's log helps you check the declaration: at the first poll it prints the
-model name, `ADELIS 2 DIGIT` or `ADELIS 2 M`.
 
 ## What works
 
@@ -43,14 +33,26 @@ model name, `ADELIS 2 DIGIT` or `ADELIS 2 M`.
 | Energy total (`energy:` sensor) | ⚠️ Experimental: two units answer the register, with totals that the displays were not compared with. On a Sauter Alutu towel dryer the same register matches the display (issue #262); see [Energy sensor](../configuration/climate.md#energy-sensor) |
 | Target set in `auto` in an eco period (temporary override) | ✅ The dryer takes the override, shows the new temperature and follows its program again at the next change of period; `set_derogated_setpoint` with `0` ends it (issue #202) |
 | Target set in `auto` in a comfort period | ⚠️ Changes the comfort temperature, as the dryer's panel does: the dryer ignores an override in a comfort period (issue #202), so the hub writes the comfort setpoint after reading the dryer's level. The comfort setpoint is confirmed in `heat`; please report whether the display follows in `auto` |
+| Clock from the hub ([`sync_clock:`](../configuration/climate.md#setting-the-clock-of-a-heater)) | ⚠️ Experimental and untested |
 
-## Modes in Home Assistant
+## Declaring it as a towel dryer
 
-The display's MANUEL, PROG and Off are the card's `heat`, `auto` and `off`; boost and drying are
-presets on top. [Towel dryers](../heating.md#towel-dryers) has the table, what a target does in each
-mode, and the optional sensor for the comfort and eco periods of PROG.
+The towel dryer reports the same device type and subtype as the AGILIA radiator, an electrical
+heater with an adjustable setpoint (`0x34/1`). The radio does not say which of the two a device is,
+so its `climate:` entry adds `io_model: towel_dryer`. The block that Discover & Pair or Scan Paired
+Devices prints names the type and subtype only, so add the line yourself.
+[Choosing `io_model:`](../configuration/climate.md#choosing-io_model) says what a towel dryer does
+without it, and how the hub's log helps you check the declaration: at the first poll it prints the
+model name, `ADELIS 2 DIGIT` or `ADELIS 2 M`.
 
-## Working YAML
+## Pairing a towel dryer
+
+The menu path is the AGILIA radiator's: on the towel dryer, open **Paramètres** → **Connectivité** →
+**Connexion**, then press **Discover & Pair** on the hub. Follow
+[Pairing an Atlantic, Thermor or Sauter heater](../pairing-heaters.md) for the key and the printed block,
+and add `io_model: towel_dryer` to the block before you flash.
+
+## Configuration
 
 ```yaml
 climate:
@@ -69,15 +71,19 @@ climate:
 
 Give every towel dryer its own entry with its own `system_key:`.
 
-## Pairing a towel dryer
+## What you get in Home Assistant
 
-The menu path is the AGILIA radiator's: on the towel dryer, open **Paramètres** → **Connectivité** →
-**Connexion**, then press **Discover & Pair** on the hub. Follow
-[Pairing a radiator](atlantic-agilia-io.md#pairing-a-radiator) for the key and the printed block,
-and add `io_model: towel_dryer` to the block before you flash.
+The display's MANUEL, PROG and Off are the card's `heat`, `auto` and `off`; boost and drying are
+presets on top. [Towel dryers](../heating.md#towel-dryers) has the table, what a target does in each
+mode, and the optional sensor for the comfort and eco periods of PROG.
 
-## Known quirks
+## Limits
 
+- **The link gets weaker while the element heats.** On one dryer the received level fell from about
+  -47 dBm to between -62 and -70 dBm and reads failed more often (issue #202). A read that fails is
+  repeated at the next poll.
+- **The panel's default run lengths are one hour for a boost and 30 minutes for drying** on the
+  reported units; a run started on the panel lasts the length set there (issue #202).
 - **Changes made on the dryer show up at the next poll.** The hub reads the dryer every five minutes
   by default, so a boost started on the dryer can take that long to appear. Set
   `status_poll_interval` on the entry to read it more often.
@@ -86,7 +92,8 @@ and add `io_model: towel_dryer` to the block before you flash.
   becomes the new comfort temperature, because the dryer ignores an override there. See
   [A target set while the heater's program runs](../heating.md#a-target-set-while-the-heaters-program-runs).
 - **Frost-free and summer show as MANUEL.** On the display, lowering the target below 12 °C reaches a
-  frost-free setting at 7.0 °C, and one more step reaches a summer setting at 0.0 °C. The dryer
+  frost-free setting at 7.0 °C, and one more step reaches a summer setting at 0.0 °C, in which the
+  display shows "Ete Chauffe suspendue" (heating suspended). The dryer
   reports both as the MANUEL mode, so the card shows `heat` with a target of 7.0 or 0.0 °C. There is
   no fourth mode to select (issue #202).
 - **The central-heating mode of an ADELIS 2 M keeps the element off.** The mixed model has a panel

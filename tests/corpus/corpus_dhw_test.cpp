@@ -135,6 +135,32 @@ TEST(CorpusDhw, BrandIsOneLetter) {
   EXPECT_EQ(wire_of(corpus::atlantic_calypso_exchange_register_read_frame11_bytes, DeviceRegister::DHW_BRAND), 'A');
 }
 
+TEST(CorpusDhw, TheOperatingHoursAreTwoCountsOfOneRegisterAndTheElementHasNotRun) {
+  const IoDevice dev =
+      stored_from(corpus::atlantic_calypso_exchange_register_read_frame17_bytes, DeviceRegister::DHW_OPERATING_HOURS);
+  EXPECT_FLOAT_EQ(test::number_read(dev, DeviceReading::HOT_WATER_HEAT_PUMP_HOURS), 4114.0F);
+  EXPECT_FLOAT_EQ(test::number_read(dev, DeviceReading::HOT_WATER_ELECTRIC_BACKUP_HOURS), 0.0F);
+}
+
+TEST(CorpusDhw, TheAirTemperatureIsTheFirstTwoValueBytesAsTenths) {
+  EXPECT_FLOAT_EQ(
+      number_of(corpus::atlantic_calypso_exchange_register_read_frame18_bytes, DeviceRegister::DHW_AIR_TEMPERATURE),
+      11.7F);
+  EXPECT_FLOAT_EQ(
+      number_of(corpus::atlantic_calypso_exchange_register_read_frame19_bytes, DeviceRegister::DHW_AIR_TEMPERATURE),
+      13.6F);
+}
+
+TEST(CorpusDhw, TheEvaporatorTemperatureFallsWhileTheHeatPumpRuns) {
+  const float idle = number_of(corpus::atlantic_calypso_exchange_register_read_frame20_bytes,
+                               DeviceRegister::DHW_EVAPORATOR_TEMPERATURE);
+  const float running = number_of(corpus::atlantic_calypso_exchange_register_read_frame21_bytes,
+                                  DeviceRegister::DHW_EVAPORATOR_TEMPERATURE);
+  EXPECT_FLOAT_EQ(idle, 10.7F) << "run A, the heat pump idle";
+  EXPECT_FLOAT_EQ(running, 7.8F) << "run C, the heat pump running";
+  EXPECT_LT(running, idle);
+}
+
 TEST(CorpusDhw, StatusMainParameterIsTheDisplayedTarget) {
   EXPECT_FLOAT_EQ(target_of(corpus::atlantic_calypso_probe_status_mp_fp_frame0_bytes), 54.0F) << "manual, ECO on";
   EXPECT_FLOAT_EQ(target_of(corpus::atlantic_calypso_probe_status_mp_fp_frame1_bytes), 62.0F) << "manual, ECO off";
@@ -319,7 +345,7 @@ TEST(CorpusCalypsoSplit, TheBottomAndTheTopOfTheTankAreTwoSensorsWithTheCalypsos
   const IoDevice bottom = split_stored_from(corpus::atlantic_calypso_exchange_split_v2_register_read_frame0_bytes,
                                             DeviceRegister::DHW_WATER_TEMPERATURE);
   EXPECT_FLOAT_EQ(test::number_read(bottom, DeviceReading::HOT_WATER_TEMPERATURE), 25.9F)
-      << "the card's current temperature stays register 0x17; the installer menu's bottom probe read 25.9";
+      << "register 0x17, the card's temperature by default; the installer menu's bottom probe read 25.9";
   const IoDevice top = split_stored_from(corpus::atlantic_calypso_exchange_split_v2_register_read_frame1_bytes,
                                          DeviceRegister::DHW_TOP_TEMPERATURE);
   EXPECT_FLOAT_EQ(test::number_read(top, DeviceReading::HOT_WATER_TOP_TEMPERATURE), 49.3F)

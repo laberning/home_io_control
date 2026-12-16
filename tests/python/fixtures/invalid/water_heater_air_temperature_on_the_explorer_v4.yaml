@@ -1,0 +1,15 @@
+# expect-error: air_temperature needs io_device_type: domestic_hot_water, io_subtype: 0 and either no io_model or io_model: calypso_split
+# covers: platform_common.validate_optional_keys
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+water_heater:
+  - platform: home_io_control
+    name: "Hot Water"
+    io_device_id: "F9CF0F"
+    io_device_type: domestic_hot_water
+    io_subtype: 0
+    io_model: explorer_v4
+    air_temperature:
+      name: "Hot Water Air Temperature"

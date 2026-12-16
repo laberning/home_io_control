@@ -657,7 +657,11 @@ class ExchangeEngine {
                                         ///< inbound one (authenticate_request()); no pairing path.
     uint32_t parse_failures{0};         ///< Frames wait_for_first_response_()/wait_for_final_response_()
                                         ///< could not parse; does not count pairing_engine.cpp's own
-                                        ///< parse-null sites or collect_broadcast_responses()'s.
+                                        ///< parse-null sites or collect_broadcast_responses()'s, nor a
+                                        ///< damaged first reply (that is damaged_replies).
+    uint32_t damaged_replies{0};        ///< Attempts of send_and_receive() whose first-reply wait ended at
+                                        ///< once because a damaged reply arrived (ADR 0095's plan then
+                                        ///< goes on with the next attempt).
   };
 
   /// Read-only access to the running counters. No production caller yet — see the Counters
@@ -799,8 +803,11 @@ class ExchangeEngine {
 
   /// Block until the first response arrives or the wait window expires. Releases the frame-log hold unless
   /// the reply is a challenge, whose 0x3D and final reply are the rest of the quiet window (ADR 0111).
+  /// @param accepts_corrected_reply ExchangeOptions::accepts_corrected_reply: the wait asks the radio to correct one
+  /// bit (ADR 0171) and accepts such a frame only as the challenge of the device @p request went to.
   decisions::ExchangeFirstResponseDisposition wait_for_first_response_(const IoFrame &request,
-                                                                       exchange::OutboundExchangeContext &ctx);
+                                                                       exchange::OutboundExchangeContext &ctx,
+                                                                       bool accepts_corrected_reply);
 
   /// Send the 0x3D challenge response after receiving a 0x3C from the device. Logs nothing and leaves the
   /// frame-log hold in place, so the final reply is noticed while it is on air (ADR 0111); only a failed

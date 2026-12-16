@@ -2,7 +2,7 @@
 <!-- doxygen-label: dev_atlantic_agilia_io -->
 
 An electric radiator with a built-in display, sold by Atlantic mainly in France. It speaks
-io-homecontrol two-way, so the hub sets its temperature and mode and reads back the room temperature
+IO-Homecontrol two-way, so the hub sets its temperature and mode and reads back the room temperature
 and whether it is heating. Three radiators are confirmed on a Heltec V3 (SX1262) with the `climate:`
 platform; see [Heating and climate](../configuration/climate.md) for every option.
 
@@ -22,17 +22,9 @@ platform; see [Heating and climate](../configuration/climate.md) for every optio
 | Occupancy detection (`occupancy_detection:` switch, `occupancy:` sensor) | ⚠️ Experimental: not tested on an AGILIA IO; a Sauter Hekla answers the registers ([Occupancy detection](../configuration/climate.md#occupancy-detection)) |
 | Energy total (`energy:` sensor) | ⚠️ Experimental: not tested on an AGILIA IO; a Sauter Tahual's total equals its display ([Energy sensor](../configuration/climate.md#energy-sensor)) |
 
-## Modes in Home Assistant
-
-The display's BASIC, AUTO, PROG and Off are the card's `heat`, `auto` and `off`, with the `Auto` and
-`Program` presets telling the two automatic modes apart.
-[Radiators with a setpoint](../heating.md#radiators-with-a-setpoint) has the table and what a target
-does in each mode. The modes themselves are described in the radiator's
-[installation manual](https://www.atlanticheat.co.uk/assets/uploads/general/Agilia_IO_Digital_Installation_Manual_no-lines.pdf).
-
 ## How a radiator appears on the radio
 
-Each radiator answers as two io-homecontrol nodes:
+Each radiator answers as two IO-Homecontrol nodes:
 
 - The **pairing node** answers Discover & Pair. It presents itself as a remote controller (node type
   1023), refuses a key from the hub, and hands over its own key instead.
@@ -55,44 +47,18 @@ roll-call, so this pairing takes about 20 seconds.
 
 ## Pairing a radiator
 
-Pair one radiator at a time. The menus are in French.
+[Pairing an Atlantic, Thermor or Sauter heater](../pairing-heaters.md) has the steps, what the log
+prints and what to do when it prints no block. On the radiator:
 
-1. On the radiator, press the round button to open the menu.
+1. Press the round button to open the menu.
 2. Scroll down to **Paramètres** and press the round button.
 3. Choose **Connectivité** and press the round button.
 4. Choose **Connexion** and press the round button. The radiator shows an hourglass while it waits.
-5. Press **Discover & Pair** on the hub ([Where the buttons are](../getting-started.md#where-the-buttons-are)).
+5. Press **Discover & Pair** on the hub.
 
-The pairing takes a few seconds, or about 15 seconds when the hub has to fall back to a roll-call to
-find the heater. The radiator then reports that the device was added ("Appareil ajouté avec
-succès"). The hub's log prints a
-report between `DEVICE KEY RECEIVED -- DO NOT SHARE IT` and `END OF DEVICE KEY REPORT`, with a
-`climate:` block for the heater that includes the radiator's `system_key:`.
+The radiator then reports that the device was added ("Appareil ajouté avec succès").
 
-1. Put the key into `secrets.yaml`, not into your main YAML.
-2. Paste the block under `climate:`, replace the key with `!secret ...`, and give it a name.
-3. Flash the hub.
-
-Until you flash, the hub controls the heater with the pulled key; after a reboot it needs the
-`system_key:` in your YAML.
-
-### When no block is printed
-
-If neither the direct read nor the roll-call reaches the heater, the log says `outcome=key_received`
-and prints the key without a block for the heater. Run Discover & Pair again with the radiator in
-**Connexion** mode, or put the key into a `climate:` entry's `system_key:`, flash, and press **Scan
-Paired Devices**. The heater answers only some roll-call requests, so repeat the scan if it finds
-nothing.
-
-A radiator that already holds the hub's own key (for example, one you paired before by setting its
-key as the hub's `system_key:`) gets a block without `system_key:`, because its heater uses the hub's
-key. If the hub cannot reach the heater, the attempt ends as `hub_key_returned`: press **Scan Paired
-Devices**, and again if nothing answers.
-
-Pairing the same radiator again before you flash prints its block again. Press Discover & Pair once
-per attempt: a press made while an attempt runs is ignored, with a log line saying so.
-
-## Working YAML
+## Configuration
 
 ```yaml
 climate:
@@ -107,13 +73,21 @@ climate:
 `io_device_id` is the heater's address as the printed block shows it. Give
 every radiator its own entry with its own `system_key:`.
 
+## What you get in Home Assistant
+
+The display's BASIC, AUTO, PROG and Off are the card's `heat`, `auto` and `off`, with the `Auto` and
+`Program` presets telling the two automatic modes apart.
+[Radiators with a setpoint](../heating.md#radiators-with-a-setpoint) has the table and what a target
+does in each mode. The modes themselves are described in the radiator's
+[installation manual](https://www.atlanticheat.co.uk/assets/uploads/general/Agilia_IO_Digital_Installation_Manual_no-lines.pdf).
+
 ## Other heaters that pair this way
 
 The [Sauter Hekla](sauter-hekla.md), an electric heater from the same group, pairs and works the same
 way from a different menu, and adds a night light. The Thermor EMOTION 3 H pairs from the same menu as
 the AGILIA IO and is set up like it; see [Thermor EMOTION 3 H](thermor-emotion-3h.md).
 
-## Known quirks
+## Limits
 
 - **Heating / idle trails the radiator.** The hub reads the regulator when it polls: 45 seconds after
   a change from the hub, and every `status_poll_interval` otherwise. A change made at the

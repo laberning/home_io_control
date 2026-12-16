@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0057 -->
 
-**Status:** Accepted; amended by [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md) (a temperature outside the range is refused, not clamped; the card offers no target outside the range) · **Recorded:** 2026-10
+**Status:** Accepted; amended by [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md) (a temperature outside the range is refused, not clamped; the card offers no target outside the range) and [ADR 0169](0169-a-temperature-heaters-target-and-room-temperature-are-two-fields-of-its-status.md) (target and preset come from the status reply's target field, and its current field is the room temperature) · **Recorded:** 2026-10
 
 ## Context
 
@@ -50,10 +50,14 @@ pump's capabilities) and the other bits of FP16 report state: no command selects
    There is no cooling and no auto mode; FP15 is not read.
 
 5. **The mode is the last command.** Nothing in the status read returns the mode, so the card's mode is
-   not observed (`mode_observed` is false in the profile). Until a mode is commanded, a device that
-   reports a setpoint or an alias is shown as heating. The setpoint and preset are observed: a status
-   reply that carries an alias selects the preset, and one that carries a temperature becomes the target
-   and clears the preset.
+   not observed (`mode_observed` is false in the profile). A target or preset whose frame carries a
+   functional parameter that makes the device heat (the thermostat's manual mode, the heat pump's on)
+   commands the mode too, so the card shows heat once it was accepted. A heat pump's plain temperature
+   carries none and leaves the mode as it is. A thermostat's preset carries none either; an accepted one
+   counts like a reported alias, so it shows heat only while no mode was commanded. Until a mode is
+   commanded, a device that reports a setpoint or an alias is shown as heating. The setpoint and preset
+   are observed: a status reply that carries an alias selects the preset, and one that carries a
+   temperature becomes the target and clears the preset.
 
 6. **No motion, one follow-up poll.** Both devices are in `device_has_no_motion()`; a command leaves one
    read-back poll.

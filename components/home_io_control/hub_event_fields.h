@@ -61,7 +61,7 @@ inline const char *event_bool(bool value) { return value ? "true" : "false"; }
 /// The five fields every result carries (action, device ID, success, verified, message), plus the optional ones the
 /// result filled in: the rename names, a decoded result code, the probe name and index, a probe reply. An optional
 /// field that does not apply is left out, so a listener can tell "no value" from an empty one. The message never
-/// carries key material (ManagementActionResult::message); the log-only report stays in `log_message`.
+/// carries key material (ManagementActionResult::message); the log-only report stays in `log_message` or `log_report`.
 /// @param result The action's result.
 /// @return Field map ready for HubEvents::emit().
 inline std::map<std::string, std::string> build_action_result_data(const ManagementActionResult &result) {

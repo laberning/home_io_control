@@ -34,7 +34,7 @@
 ///    capture for the same reason.
 ///
 /// Note that "our own firmware" is the test, not `source.origin` — plenty of `own-hardware`
-/// captures are of Lars's real Somfy/Velux devices and are exactly the evidence wanted here.
+/// captures are of Lars's real Somfy/VELUX devices and are exactly the evidence wanted here.
 
 #include "corpus_generated.h"
 #include "proto_commands.h"
@@ -144,7 +144,7 @@ void expect_matches_real_devices(uint8_t cmd, const IoFrame &built) {
 
 /// Assert `built` frames the same way one specific capture's device frames of `cmd` do. Needed
 /// where a command's framing is context-dependent rather than role-constant: a device's 0x3D sets
-/// END when it closes an exchange (the KLR200's answer to a 0x36/0x37 round) and clears it
+/// END when it closes an exchange (the KLR 200's answer to a 0x36/0x37 round) and clears it
 /// mid-exchange (a Somfy actuator answering a controller's challenge on an open command exchange),
 /// so expect_matches_real_devices() above cannot express it -- it would fail on every capture but
 /// the one this test cares about, whatever the builder does.
@@ -205,7 +205,7 @@ TEST(CorpusDeviceRoleBuilders, DiscoverRespMatchesRealDevices) {
   expect_matches_real_devices(CMD_DISCOVER_RESP, built);
 }
 
-/// Our answer to a hub's CMD_NODE_VERIFY_REQ (0x36). The KLR200 pairing capture is the only corpus
+/// Our answer to a hub's CMD_NODE_VERIFY_REQ (0x36). The KLR 200 pairing capture is the only corpus
 /// evidence for this command in either direction, so this is a single-capture pin by necessity,
 /// not a choice -- expect_matches_real_devices() still applies unmodified because there's exactly
 /// one capture to sweep.
@@ -215,7 +215,7 @@ TEST(CorpusDeviceRoleBuilders, NodeVerifyRespDeviceRoleMatchesRealDevices) {
   expect_matches_real_devices(CMD_NODE_VERIFY_RESP, built);
 }
 
-/// The KLR200 capture shows our 0x37 payload as byte-identical to our own earlier 0x29's backbone
+/// The KLR 200 capture shows our 0x37 payload as byte-identical to our own earlier 0x29's backbone
 /// address (data[DISCOVERY_RESP_BACKBONE_OFFSET..+3), tests/corpus/captures/pairing/velux_kux100_pairing_full.yaml
 /// lines 47 and 87) -- both report the same throwaway node ID we advertised. create_discover_resp() and
 /// create_node_verify_resp_device_role() are two independent call sites for that same `own` value, so nothing stops a

@@ -12,20 +12,20 @@ a LilyGO T3 V1.6.1 (SX1276) in issue #228.
 | Discover & Pair from the radiator's menu | ✅ Confirmed on two radiators |
 | Target temperature in `heat` | ✅ Confirmed on the display |
 | Occupancy (`occupancy:` binary sensor) | ✅ Confirmed on both radiators |
-| Energy total (`energy:` sensor) | ⚠️ Experimental — both radiators answer; nobody has compared the value with the display |
+| Energy total (`energy:` sensor) | ⚠️ Experimental — both radiators answer. On one radiator a rise of 1 kWh showed in the Cozytouch app's total at the same time; on both the value reads about 2000 kWh above that total (issue #228) |
 | A target set while the program runs (`auto`) | ⚠️ Partial: the radiator takes a temporary override in an eco period of PROG and refuses it in a comfort period and in AUTO (issue #228), so the hub writes the comfort temperature there; the hub's split has not run on the radiator yet |
 
-## Onboarding route that worked
+## Pairing an EMOTION 3 H
 
 **Discover & Pair, from the radiator's own menu.** Open "Paramètres" → "Connectivité" →
 "Connexion" on the radiator, then press Discover & Pair. The hub pulls the radiator's key, as on
 the AGILIA IO; see
-[Devices that hand over their own key](../pairing.md#devices-that-hand-over-their-own-key).
+[Pairing an Atlantic, Thermor or Sauter heater](../pairing-heaters.md).
 
 Both radiators hand over the same key, the one of their Cozytouch installation. That key also
 drives a [Thermor Interface Cozytouch](thermor-pilot-wire-interface.md) of the same installation.
 
-## Working YAML
+## Configuration
 
 ```yaml
 climate:
@@ -42,7 +42,7 @@ climate:
 The options are on [Heating and climate](../configuration/climate.md); what the card offers is on
 [Radiators with a setpoint](../heating.md#radiators-with-a-setpoint).
 
-## Known quirks
+## Limits
 
 - **A target in `auto` depends on the period.** In AUTO and in a comfort period of PROG the radiator
   refuses a temporary override (the write is acknowledged and the register reads back 0), so the hub

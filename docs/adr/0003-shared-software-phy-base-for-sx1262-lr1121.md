@@ -1,7 +1,7 @@
 # ADR 0003: Shared software PHY and IRQ orchestration base for SX1262/LR1121
 <!-- doxygen-label: adr0003 -->
 
-**Status:** Accepted · **Recorded:** 2026-08
+**Status:** Accepted, amended by [ADR 0170](0170-the-sx1276-has-a-second-driver-that-frames-in-software.md) and [ADR 0171](0171-a-challenge-the-hub-waits-for-may-be-corrected-by-one-bit.md) · **Recorded:** 2026-08
 
 ## Context
 

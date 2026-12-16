@@ -432,6 +432,15 @@ std::optional<float> in_force_from_override_read(const HeatingProfile &profile, 
 ///         reply reports its setpoint; DeviceReading::SETPOINT, the comfort-setpoint register, for the others.
 DeviceReading heating_setpoint_reading(const HeatingProfile &profile);
 
+/// @brief The reading that holds the room temperature a profile's card shows as its current temperature.
+/// @details A heater commanded with a temperature in an EXECUTE reports it in the current field of its status reply
+///          (ADR 0169); a register heater reads it from its room-temperature register.
+/// @param profile The device's profile.
+/// @return DeviceReading::STATUS_ROOM_TEMPERATURE for a heater commanded with a temperature in an EXECUTE;
+///         DeviceReading::ROOM_TEMPERATURE for the others.
+/// \todo Untested: the thermostat and the heat pump that report it have not run on hardware.
+DeviceReading heating_room_temperature_reading(const HeatingProfile &profile);
+
 // === The registers a heater poll reads ===
 
 /// @brief Does the card of this profile read the register of a reading?
@@ -710,7 +719,8 @@ enum class HeatingAction : uint8_t {
 /// @brief What a climate card shows, in profile terms: no ESPHome type.
 /// @details Folded from the heater's readings (reduce_heating_card()) and from the last command
 ///          (command_heating_card()). The two bookkeeping flags decide how the two meet: until a reading has
-///          arrived the card shows what was commanded, afterwards only what the heater reports.
+///          arrived the card shows what was commanded, afterwards what the heater reports and, where nothing
+///          reads the mode back, the mode last commanded.
 struct HeatingCardState {
   HeatingHvacMode mode{HeatingHvacMode::OFF};  ///< The HVAC mode shown.
   int8_t preset_index{-1};                     ///< Index into the profile's presets shown, or -1 for none.
@@ -718,8 +728,10 @@ struct HeatingCardState {
   float current_c{NAN};                        ///< The measured temperature; NaN until read or on a sensor fault.
   float max_target_c{HEATING_TEMP_MAX_C};      ///< Upper end of the target range the card offers.
   HeatingAction action{HeatingAction::OFF};    ///< Heating, idle or off.
-  bool observed{false};                        ///< A reading has been folded in: readings, not commands, decide.
-  bool mode_commanded{false};                  ///< A mode was commanded (matters where nothing reads the mode).
+  bool observed{false};                        ///< A reading has been folded in: readings, not commands, decide
+                                               ///< (reduce_heating_card() names the one that does not count).
+  bool mode_commanded{false};                  ///< A mode was commanded, by a mode command or by a frame that
+                                               ///< switches the device on (matters where nothing reads the mode).
 
   /// @brief Do the two cards show the same thing?
   /// @details Compares what a card displays (mode, preset, temperatures, range, action), not the two
@@ -732,8 +744,8 @@ struct HeatingCardState {
 /// @brief What a command leaves on the card.
 struct HeatingCardCommand {
   HeatingCardState card;  ///< The card after the command.
-  bool shown{false};      ///< The command is shown: no reading has been folded in yet, so the card takes it.
-                          ///< False when the heater's own report decides what the card shows.
+  bool shown{false};      ///< The card takes something from the command: no reading has been folded in yet, or it
+                          ///< commands a mode that nothing reads back. False when the heater's own report decides.
 };
 
 /// @brief The target range a card offers.
@@ -786,21 +798,33 @@ HeatingCardState initial_heating_card(const HeatingProfile &profile, float yaml_
 ///          programme runs, the temperature in force replaces the comfort setpoint), the action and the heater's own
 ///          maximum setpoint, never past the profile's upper end. A value the profile does not map leaves the card as
 ///          it was. Where nothing reads the mode, a device that reports a setpoint or an alias is evidently on, so the
-///          card shows heat until a mode is commanded. Sets `observed` once any reading was present.
+///          card shows heat until a mode is commanded. Sets `observed` once any reading was present, except that the
+///          room temperature alone of a heater commanded with a temperature in an EXECUTE is shown and counts for
+///          neither: its status may report no target with it (ADR 0169).
 /// @param profile The device's profile.
 /// @param dev The device record, which holds what the hub has read from the heater.
 /// @param prior The card before the readings.
 /// @return The card after them.
 HeatingCardState reduce_heating_card(const HeatingProfile &profile, const IoDevice &dev, const HeatingCardState &prior);
 
+/// @brief Does the frame of a planned write switch the device on?
+/// @details True for a temperature write whose functional parameter makes the device follow it: the thermostat's
+///          manual mode (FP9) and the heat pump's on (FP16). A plain temperature or an alias sent alone switches
+///          nothing. Where nothing reads the mode back, this is what an accepted write tells about the mode.
+/// @param plan The planned write.
+/// @return Whether the device heats once the write was accepted.
+bool heating_plan_switches_on(const HeatingWritePlan &plan);
+
 /// @brief What the card shows after a command the heater accepted.
 /// @details The one place the commanded and the observed state meet. Once a reading has been folded in, the
 ///          card follows the read-back and the command changes nothing (a mode on a profile that never reads
-///          its mode back is the exception: the command stands). Before that the card takes the command:
-///          a mode, which on the register and level paths supersedes the preset; a preset, shown as the
-///          read-back would show it (through the profile's observed tables) or, where nothing is read back,
-///          as the preset itself with heat for an alias preset; a target, which on a temperature heater ends
-///          an alias preset. A mode command always sets `mode_commanded`.
+///          its mode back is the exception: the command stands, and so does the heat of a target or preset
+///          whose frame switches the device on, heating_plan_switches_on()). Before that the card takes the
+///          command: a mode, which on the register and level paths supersedes the preset; a preset, shown as
+///          the read-back would show it (through the profile's observed tables) or, where nothing is read back,
+///          as the preset itself; a target, which on a temperature heater ends an alias preset. A mode command
+///          and a frame that switches the device on set `mode_commanded`; a target or preset is never shown
+///          on a card with a reading.
 /// @param profile The device's profile.
 /// @param request The request that was sent.
 /// @param plan The plan it became; its `preset_index` names the preset a preset request matched.

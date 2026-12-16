@@ -2,7 +2,7 @@
 """Summarise what `io2g4.py respond` printed about the EXECUTEs it was sent: for each one the wake train in
 front of the request (long or short), the CTRL1 of the request and of the 0x3D, and the time from the end of
 the stand-in's 0x3C to the start of the 0x3D. Used to read the answer delay of the Home IO Control hub through
-the bridge off a responder's output.
+the co-processor off a responder's output.
 
     io2g4.py respond --port P --node BE0D01 --key-file key.txt | tee respond.log
     respond_report.py respond.log

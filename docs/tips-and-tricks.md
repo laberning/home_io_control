@@ -47,10 +47,10 @@ cover:
 
 ## Composing a slider from 1W buttons
 
-This section is for a device the hub drives only over 1W. A two-way cover reports its own position and,
+This section is for a device the hub drives only over one-way (1W). A two-way (2W) cover reports its own position and,
 with `linked_remotes:`, follows your remote; it needs none of this.
 
-A one-way identity can show an [assumed-state cover](configuration/oneway-transmit.md#a-cover-for-the-identity)
+A 1W identity can show an [assumed-state cover](configuration/oneway-transmit.md#a-cover-for-the-identity)
 with open, close and stop, which also follows your wall remote without an automation. With
 `open_duration:` and `close_duration:` it also [shows a position from the travel time](configuration/oneway-transmit.md#a-position-from-the-travel-time)
 and its slider [moves it to a percentage](configuration/oneway-transmit.md#a-slider-value-on-the-cover) with a timed stop.
@@ -76,7 +76,7 @@ hub, so the estimate drifts until the next full open or close re-synchronises it
 
 ## Following the wall remote with a time-based cover
 
-This section is also for a device the hub drives only over 1W. A two-way cover with `linked_remotes:` follows your
+This section is also for a device the hub drives only over 1W. A 2W cover with `linked_remotes:` follows your
 remote without it.
 
 The cover above does not see a press on the physical remote. If open, close and stop are enough, list the
@@ -93,7 +93,7 @@ home_io_control:
   exposed_senders: ["9D6085"]
 ```
 
-Then create an automation that reacts to the sender event and calls the matching cover service.
+Then create an automation that reacts to the sender event and calls the matching cover action.
 Replace the remote ID and the cover entity:
 
 ```yaml
@@ -142,6 +142,15 @@ logger:
 
 This also hides the `auth_failed` lines, which you need when you diagnose pairing or a device that
 ignores commands. Remove the line before you collect a log for an issue report.
+
+## Heating a water heater at off-peak hours
+
+A heat-pump water heater that heats by time slots follows its own clock, so first check that the clock is right
+(`clock_difference:` shows how far it is off, and `sync_clock: true` sets it). Then set `operating_range:` to
+`time_slots` and write the hours of your cheap tariff to `heating_slots:`, for example `22:00-06:00, 12:00-14:00`.
+The text takes whole and half hours, and the manual's limits apply: the first slot runs 4 to 14 hours and both
+together 8 to 14. This way needs no off-peak signal wired to the heater. Writing the slots and the range is experimental and untested; see
+[Heating slots and operating range](configuration/water-heater.md#heating-slots-and-operating-range).
 
 ## See also
 

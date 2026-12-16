@@ -179,6 +179,7 @@ class TestablePairingEngine : public PairingEngine {
   using PairingEngine::wait_for_key_confirm_;
   using PairingEngine::verify_device_holds_key_;
   using PairingEngine::register_pulled_key_devices_;
+  using PairingEngine::report_paired_;
 };
 
 /// The hub with its protected members opened (see hub_rig.h); the name tests have long used for it.

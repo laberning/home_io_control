@@ -77,18 +77,20 @@ enum class InboundAuthState : uint8_t {
 /// @brief Context carried across one outbound authenticated exchange.
 struct OutboundExchangeContext {
   OutboundExchangeState state{OutboundExchangeState::IDLE};  ///< Current state machine state.
-  uint8_t try_index{0};             ///< Current retry attempt (1‑based within EXCHANGE_RETRY_COUNT).
-  bool saw_challenge{false};        ///< True if a 0x3C challenge was received during this exchange.
-  uint32_t try_start_ms{0};         ///< millis() when this try began, after any retry gap and before its channel check,
-                                    ///< back-off and transmission; the try's `age_ms=` counts from it.
-  uint32_t tx_end_ms{0};            ///< millis() when this try's request transmission ended; the reply windows open
-                                    ///< here and the try's `wait_ms=` counts from it.
-  uint32_t wait_ms{0};              ///< Current timeout window for the active wait (ms).
-  uint32_t first_response_ms{0};    ///< Timestamp when the first valid response arrived (for RTT/timing).
-  uint32_t first_response_us{0};    ///< micros() at the same moment, for the sub-millisecond challenge-to-0x3D time.
-  uint32_t answer_us{0};            ///< Challenge accepted until the 0x3D was sent, for the deferred `Auth challenge`
-                                    ///< line (nothing is logged while the final reply is awaited).
-  uint16_t request_preamble{0};     ///< Start preamble (bytes) this try's request went out with.
+  uint8_t try_index{0};           ///< Current retry attempt (1‑based within EXCHANGE_RETRY_COUNT).
+  bool saw_challenge{false};      ///< True if a 0x3C challenge was received during this exchange.
+  uint32_t try_start_ms{0};       ///< millis() when this try began, after any retry gap and before its channel check,
+                                  ///< back-off and transmission; the try's `age_ms=` counts from it.
+  uint32_t tx_end_ms{0};          ///< millis() when this try's request transmission ended; the reply windows open
+                                  ///< here and the try's `wait_ms=` counts from it.
+  uint32_t wait_ms{0};            ///< Current timeout window for the active wait (ms).
+  uint32_t first_response_ms{0};  ///< Timestamp when the first valid response arrived (for RTT/timing).
+  uint32_t first_response_us{0};  ///< micros() at the same moment, for the sub-millisecond challenge-to-0x3D time.
+  uint32_t answer_us{0};          ///< Challenge accepted until the 0x3D was sent, for the deferred `Auth challenge`
+                                  ///< line (nothing is logged while the final reply is awaited).
+  int16_t first_corrected_bit{RX_NOT_CORRECTED};  ///< RadioRxPacket::corrected_bit of the accepted first reply
+                                                  ///< (ADR 0171), logged once the quiet window is over.
+  uint16_t request_preamble{0};                   ///< Start preamble (bytes) this try's request went out with.
   uint32_t request_freq{0};         ///< Channel (Hz) this try's request went out on, or was last checked on when it
                                     ///< ended as "channel busy"; the 0x3D answer and the replies stay on it.
   uint32_t target_last_seen_ms{0};  ///< When the target was last heard (millis), 0 = unknown; logged as
@@ -183,6 +185,10 @@ struct ExchangeOptions {
   /// cannot tell whether its target sleeps says WAKE_UP_CHANNELS. A frame inside a session (no START)
   /// goes out at once on the `freq` the caller names, whichever access is set.
   ChannelAccess channel_access{ChannelAccess::FREE_CHANNEL};
+  /// Whether the first-reply wait may accept a challenge the radio corrected by one bit (ADR 0171; ListenSpec::
+  /// accepts_corrected_frame). Only the hub's own unicast exchanges set it: pairing, key pulls and probes keep the
+  /// plain CRC gate.
+  bool accepts_corrected_reply{false};
 
   ExchangeOptions() = default;
   // NOLINTBEGIN(google-explicit-constructor): the two ways to name attempts convert implicitly, so
@@ -292,6 +298,11 @@ struct ListenSpec {
   /// pass one: their counts are what separates a device that never replied from a reply this side
   /// lost.
   ListenStats *stats{nullptr};
+  /// Whether this wait may hand over a frame whose radio corrected one bit to match its CRC (ADR 0171). False (the
+  /// default): the radio is not asked to correct, and a corrected packet is dropped. Only the first-reply wait of a
+  /// unicast exchange the hub started sets it, and its handler still accepts only the device's own challenge
+  /// (decisions::corrected_frame_is_the_requested_challenge()).
+  bool accepts_corrected_frame{false};
 };
 
 /// @brief How one recorded request/response exchange of the hub ended (IOHomeControlComponent::exchange_and_record_()).

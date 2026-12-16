@@ -165,8 +165,10 @@ class DeviceReadingPoller {
   /// @param detail_text Extra text for the state-change log line, empty for a miss.
   /// @param unanswered True when the device sent nothing back at all, so the miss is retried once
   ///        after PERIODIC_POLL_MISS_RETRY_MS before it counts.
+  /// @param limit_changed True when the poll found another limit than the one before
+  ///        (decisions::limit_change_reads_status()): the device's status is read even if the value stayed the same.
   void apply_periodic_(const std::string &device_id, DeviceReading reading, const std::optional<float> &value,
-                       const std::string &detail_text, bool unanswered);
+                       const std::string &detail_text, bool unanswered, bool limit_changed = false);
 
   const uint8_t *node_id_;                ///< Controller node ID, owned by the hub.
   const bool *initialized_;               ///< The hub's initialized flag.

@@ -9,6 +9,7 @@
 /// the hub in hub_operations_test.cpp, hub_operations_status_request_test.cpp and hub_management_test.cpp.
 
 #include "actuator_controller.h"
+#include "decisions_status.h"
 #include "proto_commands.h"
 #include "proto_device_kinds.h"
 #include "proto_frame.h"
@@ -237,23 +238,24 @@ TEST(ActuatorController, ACommandBeforeTheHubIsSetUpIsNotStartedAndWithdrawsTheP
 TEST(ActuatorController, TheRainOverrideMovesTheWindowOnlyAfterTheWindowTookTheOverride) {
   ActuatorControllerFixture fx;
   fx.add_device_of_kind(DeviceType::WINDOW_OPENER, 1);
-  fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
+  fx.answer_with({CommandAnswer::Kind::LIMITED, CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
 
   EXPECT_TRUE(fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
-  ASSERT_EQ(fx.exchanges.size(), 2u);
-  EXPECT_EQ(fx.confirmation_polls.size(), 2u);
+  ASSERT_EQ(fx.exchanges.size(), 3u) << "the normal open, the override and the move";
+  EXPECT_EQ(fx.exchanges[0].request.cmd, CMD_EXECUTE);
+  EXPECT_EQ(fx.confirmation_polls.size(), 3u);
 }
 
 TEST(ActuatorController, TheRainOverrideSendsNoMoveWhenTheOverrideWasChallengedAndNeverClosed) {
   ActuatorControllerFixture fx;
   fx.add_device_of_kind(DeviceType::WINDOW_OPENER, 1);
-  fx.answer_with({CommandAnswer::Kind::UNCONFIRMED});
+  fx.answer_with({CommandAnswer::Kind::LIMITED, CommandAnswer::Kind::UNCONFIRMED});
 
   const CommandAnswer answer = fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
 
   EXPECT_FALSE(answer.accepted()) << "no move follows, so the command ends as unanswered";
-  EXPECT_EQ(fx.exchanges.size(), 1u);
+  EXPECT_EQ(fx.exchanges.size(), 2u);
 }
 
 namespace {
@@ -270,65 +272,202 @@ IoDevice *window_with_rain(ActuatorControllerFixture &fx, float rain) {
 TEST(ActuatorController, AnAcceptedRainOverrideWhileItRainsIsRememberedForTheRainReading) {
   ActuatorControllerFixture fx;
   IoDevice *dev = window_with_rain(fx, 1.0F);
-  fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
+  fx.answer_with({CommandAnswer::Kind::LIMITED, CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
 
   EXPECT_TRUE(fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
   EXPECT_TRUE(dev->own_rain_override_started_ms.has_value());
+  EXPECT_TRUE(dev->own_rain_override_in_rain);
+  EXPECT_EQ(dev->minimum_limit_raw, decisions::OWN_RAIN_OVERRIDE_MINIMUM_LIMIT_RAW) << "the override lifted the limit";
 }
 
 TEST(ActuatorController, ARainOverrideWhoseMoveEndedUnconfirmedIsRemembered) {
   ActuatorControllerFixture fx;
   IoDevice *dev = window_with_rain(fx, 1.0F);
-  fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::UNCONFIRMED});
+  fx.answer_with({CommandAnswer::Kind::LIMITED, CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::UNCONFIRMED});
 
   fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
 
-  EXPECT_TRUE(dev->own_rain_override_started_ms.has_value()) << "the window took the allowance";
+  EXPECT_TRUE(dev->own_rain_override_in_rain) << "the window took the allowance";
 }
 
-TEST(ActuatorController, ARainOverrideInDryWeatherIsNotRemembered) {
+TEST(ActuatorController, ARainOverrideInDryWeatherIsNotHeldForTheRainReading) {
   ActuatorControllerFixture fx;
   IoDevice *dev = window_with_rain(fx, 0.0F);
-  fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
+  fx.answer_with({CommandAnswer::Kind::LIMITED, CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
 
   EXPECT_TRUE(fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
-  EXPECT_FALSE(dev->own_rain_override_started_ms.has_value());
+  EXPECT_FALSE(dev->own_rain_override_in_rain);
 }
 
-TEST(ActuatorController, ARainOverrideWithoutARainReadingIsNotRemembered) {
+TEST(ActuatorController, ARainOverrideWithoutARainReadingIsNotHeldForIt) {
   ActuatorControllerFixture fx;
   IoDevice *dev = fx.add_device_of_kind(DeviceType::WINDOW_OPENER, 1);
-  fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
+  fx.answer_with({CommandAnswer::Kind::LIMITED, CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
 
   EXPECT_TRUE(fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN).accepted());
 
-  EXPECT_FALSE(dev->own_rain_override_started_ms.has_value());
+  EXPECT_FALSE(dev->own_rain_override_in_rain);
 }
 
-TEST(ActuatorController, ARainOverrideThatWasNotTakenInBothCommandsIsNotRemembered) {
+TEST(ActuatorController, ARainOverrideThatWasNotTakenInBothCommandsIsNotHeldForTheRainReading) {
   {
     ActuatorControllerFixture fx;
     IoDevice *dev = window_with_rain(fx, 1.0F);
-    fx.answer_with({CommandAnswer::Kind::UNCONFIRMED});
+    fx.answer_with({CommandAnswer::Kind::LIMITED, CommandAnswer::Kind::UNCONFIRMED});
     fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
     EXPECT_FALSE(dev->own_rain_override_started_ms.has_value()) << "the allowance was never closed";
   }
   {
     ActuatorControllerFixture fx;
     IoDevice *dev = window_with_rain(fx, 1.0F);
-    fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::LIMITED});
+    fx.answer_with({CommandAnswer::Kind::LIMITED, CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::LIMITED});
     fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
-    EXPECT_FALSE(dev->own_rain_override_started_ms.has_value()) << "the window kept to its limit on the move";
+    EXPECT_FALSE(dev->own_rain_override_in_rain) << "the window kept to its limit on the move";
   }
   {
     ActuatorControllerFixture fx;
     IoDevice *dev = window_with_rain(fx, 1.0F);
-    fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::REFUSED});
+    dev->minimum_limit_raw = STATUS_POS_MAX;
+    fx.answer_with({CommandAnswer::Kind::LIMITED, CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::REFUSED});
     fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
-    EXPECT_FALSE(dev->own_rain_override_started_ms.has_value()) << "the move was refused";
+    EXPECT_EQ(dev->minimum_limit_raw, STATUS_POS_MAX) << "the rain limit stands";
+    EXPECT_FALSE(dev->own_rain_override_in_rain) << "the move was refused";
   }
+}
+
+namespace {
+
+/// Run the open in rain against the answers scripted in @p fx.
+CommandAnswer open_in_rain(ActuatorControllerFixture &fx) {
+  return fx.controller.execute_device_command("ABC123", CoverCommand::RAIN_OVERRIDE_OPEN);
+}
+
+}  // namespace
+
+TEST(ActuatorController, OpenInRainSendsOnlyTheNormalOpenWhenTheWindowTakesIt) {
+  ActuatorControllerFixture fx;
+  IoDevice *dev = window_with_rain(fx, 1.0F);
+  fx.answer_with({CommandAnswer::Kind::TAKEN});
+
+  const CommandAnswer answer = open_in_rain(fx);
+
+  EXPECT_EQ(answer.kind, CommandAnswer::Kind::TAKEN);
+  EXPECT_EQ(answer.way, RainOpeningWay::NORMAL_OPEN);
+  EXPECT_EQ(fx.exchanges.size(), 1u);
+  EXPECT_FALSE(dev->own_rain_override_started_ms.has_value()) << "a normal open leaves the rain reading alone";
+  EXPECT_NE(dev->minimum_limit_raw, decisions::OWN_RAIN_OVERRIDE_MINIMUM_LIMIT_RAW);
+}
+
+TEST(ActuatorController, OpenInRainSendsTheOverrideAfterALimitAndLeavesNoBackoffFromTheOpen) {
+  ActuatorControllerFixture fx;
+  window_with_rain(fx, 1.0F);
+  fx.answer_with({CommandAnswer::Kind::LIMITED, CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
+
+  const CommandAnswer answer = open_in_rain(fx);
+
+  EXPECT_EQ(answer.kind, CommandAnswer::Kind::TAKEN);
+  EXPECT_EQ(answer.way, RainOpeningWay::OVERRIDE);
+  EXPECT_EQ(fx.exchanges.size(), 3u);
+  EXPECT_TRUE(fx.backoffs.empty()) << "an open that meets the limit is a step, not a failure";
+}
+
+TEST(ActuatorController, OpenInRainSendsNoOverrideWhenTheNormalOpenEndsInAnythingButALimit) {
+  const CommandAnswer::Kind ends[] = {CommandAnswer::Kind::REFUSED, CommandAnswer::Kind::NONE,
+                                      CommandAnswer::Kind::UNCONFIRMED};
+  for (const CommandAnswer::Kind end : ends) {
+    ActuatorControllerFixture fx;
+    IoDevice *dev = window_with_rain(fx, 1.0F);
+    fx.answer_with({end, CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
+
+    const CommandAnswer answer = open_in_rain(fx);
+
+    EXPECT_EQ(answer.kind, end);
+    EXPECT_EQ(answer.way, RainOpeningWay::NORMAL_OPEN);
+    EXPECT_EQ(fx.exchanges.size(), 1u) << "no override is sent";
+    EXPECT_FALSE(dev->own_rain_override_started_ms.has_value());
+  }
+}
+
+TEST(ActuatorController, OpenInRainWithholdsThePredictionAndBacksOffAfterARefusedNormalOpen) {
+  ActuatorControllerFixture fx;
+  IoDevice *dev = window_with_rain(fx, 1.0F);
+  fx.registry.apply_optimistic_target("ABC123", 0.0F);
+  fx.answer_with({CommandAnswer::Kind::NONE});
+
+  open_in_rain(fx);
+
+  EXPECT_EQ(effective_target(*dev), UNKNOWN_POSITION) << "a failed open is withdrawn like any other";
+  EXPECT_EQ(fx.backoffs.size(), 1u);
+}
+
+TEST(ActuatorController, OpenInRainSkipsTheNormalOpenWhileTheHubsOwnOverrideRuns) {
+  ActuatorControllerFixture fx;
+  IoDevice *dev = window_with_rain(fx, 1.0F);
+  dev->own_rain_override_started_ms = esphome::millis();
+  fx.answer_with({CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
+
+  const CommandAnswer answer = open_in_rain(fx);
+
+  EXPECT_EQ(answer.way, RainOpeningWay::OVERRIDE_AGAIN);
+  ASSERT_EQ(fx.exchanges.size(), 2u) << "the override's two commands, no normal open in front";
+}
+
+TEST(ActuatorController, OpenInRainGoesOnToTheOverrideOnTheWindowsAnswerWhateverTheRainReadingSays) {
+  // A normal open that meets the limit while the sensor showed dry weather still goes on to the override: the window's
+  // answer decides, not the reading, which is as old as the last poll.
+  ActuatorControllerFixture fx;
+  IoDevice *dev = window_with_rain(fx, 0.0F);
+  fx.answer_with({CommandAnswer::Kind::LIMITED, CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
+
+  const CommandAnswer answer = open_in_rain(fx);
+
+  EXPECT_EQ(answer.way, RainOpeningWay::OVERRIDE);
+  EXPECT_EQ(fx.exchanges.size(), 3u);
+  EXPECT_FALSE(dev->own_rain_override_in_rain) << "no rain was shown, so the sensor stays as it is";
+}
+
+TEST(ActuatorController, ARepeatedOpenInRainSkipsTheNormalOpenAlsoWhenTheRainReadingIsDryOrMissing) {
+  // During the override the window reports no limit, so a normal open could open it fully in rain.
+  for (const std::optional<float> rain :
+       {std::optional<float>(1.0F), std::optional<float>(0.0F), std::optional<float>()}) {
+    ActuatorControllerFixture fx;
+    IoDevice *dev = fx.add_device_of_kind(DeviceType::WINDOW_OPENER, 1);
+    if (rain.has_value())
+      store_reading(*dev, DeviceReading::RAIN, *rain);
+    fx.answer_with({CommandAnswer::Kind::LIMITED, CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN,
+                    CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN});
+
+    EXPECT_EQ(open_in_rain(fx).way, RainOpeningWay::OVERRIDE);
+    EXPECT_EQ(open_in_rain(fx).way, RainOpeningWay::OVERRIDE_AGAIN);
+
+    EXPECT_EQ(fx.exchanges.size(), 5u) << "three for the first call, the override's two for the second";
+    EXPECT_EQ(dev->own_rain_override_in_rain, rain == std::optional<float>(1.0F));
+  }
+}
+
+TEST(ActuatorController, OpenInRainStartsWithTheNormalOpenAgainOnceTheHubsOverrideIsOver) {
+  ActuatorControllerFixture fx;
+  IoDevice *dev = window_with_rain(fx, 1.0F);
+  dev->own_rain_override_started_ms = esphome::millis() - decisions::OWN_RAIN_OVERRIDE_HOLD_MS;
+  fx.answer_with({CommandAnswer::Kind::TAKEN});
+
+  EXPECT_EQ(open_in_rain(fx).way, RainOpeningWay::NORMAL_OPEN);
+
+  EXPECT_FALSE(dev->own_rain_override_started_ms.has_value()) << "an override that is over is forgotten";
+}
+
+TEST(ActuatorController, ARepeatedOverrideWhoseMoveFailsKeepsTheRainReadingHeldByTheFirst) {
+  ActuatorControllerFixture fx;
+  IoDevice *dev = window_with_rain(fx, 1.0F);
+  fx.answer_with({CommandAnswer::Kind::LIMITED, CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::TAKEN,
+                  CommandAnswer::Kind::TAKEN, CommandAnswer::Kind::NONE});
+
+  open_in_rain(fx);
+  open_in_rain(fx);
+
+  EXPECT_TRUE(decisions::own_rain_override_shows_rain(*dev, esphome::millis()));
 }
 
 TEST(ActuatorController, TheRainOverrideSendsNothingToAWindowWithoutTheCapability) {

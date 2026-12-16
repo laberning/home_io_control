@@ -202,6 +202,22 @@ TEST(PlatformWaterHeater, SetupRegistersTheDeviceAsAWaterHeater) {
   EXPECT_TRUE(has_feature(dev->features, device_feature::WATER_HEATER));
 }
 
+TEST(PlatformWaterHeater, DeclaredReadingEntitiesAskTheHubToReadTheirReadings) {
+  MockHubWaterHeater asked;
+  IOHomeWaterHeater with_entities;
+  with_entities.add_device_reading(DeviceReading::HOT_WATER_EVAPORATOR_TEMPERATURE);
+  with_entities.add_device_reading(DeviceReading::HOT_WATER_HEAT_PUMP_HOURS);
+  bind_water_heater(with_entities, asked);
+  EXPECT_EQ(asked.device_readings, (std::vector<std::pair<std::string, DeviceReading>>{
+                                       {"ABC123", DeviceReading::HOT_WATER_EVAPORATOR_TEMPERATURE},
+                                       {"ABC123", DeviceReading::HOT_WATER_HEAT_PUMP_HOURS}}));
+
+  MockHubWaterHeater not_asked;
+  IOHomeWaterHeater without_entities;
+  bind_water_heater(without_entities, not_asked);
+  EXPECT_TRUE(not_asked.device_readings.empty()) << "no entity, no extra read";
+}
+
 TEST(PlatformWaterHeater, SetupFailsAKindThatIsNoWaterHeater) {
   MockHubWaterHeater hub;
   IOHomeWaterHeater entity;
@@ -239,6 +255,71 @@ TEST(PlatformWaterHeater, AReadingIsPublishedWithItsMappedMode) {
   publish(hub, readings);
   EXPECT_TRUE(std::isnan(entity.get_target_temperature()));
   EXPECT_EQ(entity.publish_count_, published_before + 2);
+}
+
+TEST(PlatformWaterHeater, TheCardShowsTheMainProbeUnlessTheYamlNamesAnother) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  bind_water_heater(entity, hub);
+  IoDevice dev = *hub.get_device("ABC123");
+  test::WaterHeaterValues readings;
+  readings.water_c = 14.0F;
+  test::store_water_heater_values(dev, readings);
+  dev.reading_values.store(reading_slot(DeviceReading::HOT_WATER_TOP_TEMPERATURE), 50.0F);
+  hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
+  EXPECT_FLOAT_EQ(entity.get_current_temperature(), 14.0F) << "the main probe is the default";
+}
+
+TEST(PlatformWaterHeater, TheCardShowsTheTopProbeWhenTheYamlChoosesIt) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  entity.set_current_temperature_reading(DeviceReading::HOT_WATER_TOP_TEMPERATURE);
+  bind_water_heater(entity, hub);
+  IoDevice dev = *hub.get_device("ABC123");
+  test::WaterHeaterValues readings;
+  readings.water_c = 14.0F;
+  test::store_water_heater_values(dev, readings);
+  dev.reading_values.store(reading_slot(DeviceReading::HOT_WATER_TOP_TEMPERATURE), 50.0F);
+  hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
+  EXPECT_FLOAT_EQ(entity.get_current_temperature(), 50.0F);
+}
+
+TEST(PlatformWaterHeater, TheCardShowsNoTemperatureWhileTheChosenProbeHasNoValueAlthoughTheOtherHasOne) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  entity.set_current_temperature_reading(DeviceReading::HOT_WATER_TOP_TEMPERATURE);
+  bind_water_heater(entity, hub);
+
+  test::WaterHeaterValues readings;
+  readings.water_c = 14.0F;  // the main probe answers; the top probe has not
+  readings.target_c = 54.0F;
+  publish(hub, readings);
+  EXPECT_TRUE(std::isnan(entity.get_current_temperature())) << "never the other probe's value";
+  EXPECT_FLOAT_EQ(entity.get_target_temperature(), 54.0F) << "the rest of the card is read as before";
+}
+
+TEST(PlatformWaterHeater, AChangeOfTheOtherProbePublishesNothing) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  entity.set_current_temperature_reading(DeviceReading::HOT_WATER_TOP_TEMPERATURE);
+  bind_water_heater(entity, hub);
+  IoDevice dev = *hub.get_device("ABC123");
+  test::WaterHeaterValues readings;
+  readings.water_c = 14.0F;
+  test::store_water_heater_values(dev, readings);
+  dev.reading_values.store(reading_slot(DeviceReading::HOT_WATER_TOP_TEMPERATURE), 50.0F);
+  hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
+  const int published = entity.publish_count_;
+
+  readings.water_c = 13.0F;
+  test::store_water_heater_values(dev, readings);
+  hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
+  EXPECT_EQ(entity.publish_count_, published) << "the main probe is not what the card shows";
+
+  dev.reading_values.store(reading_slot(DeviceReading::HOT_WATER_TOP_TEMPERATURE), 49.0F);
+  hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
+  EXPECT_EQ(entity.publish_count_, published + 1);
+  EXPECT_FLOAT_EQ(entity.get_current_temperature(), 49.0F);
 }
 
 TEST(PlatformWaterHeater, AutomaticModeShowsNoTargetAndManualShowsTheReadOne) {
@@ -789,6 +870,44 @@ TEST(PlatformWaterHeater, HeatingSourceNamesWhatHeatsAndShowsNothingBeforeTheRea
   readings.element = 0;
   publish(hub, readings);
   EXPECT_EQ(source.state, "idle");
+}
+
+// === The dates of a dated absence (ADR 0161) ===
+
+TEST(PlatformWaterHeater, TheAbsenceDatesShowFromTheProgrammingToTheEndAndAreEmptyOtherwise) {
+  MockHubWaterHeater hub;
+  IOHomeWaterHeater entity;
+  entity.set_device_model(DeviceModel::ELECTRIC_WATER_HEATER);
+  bind_water_heater(entity, hub);
+  IOHomeDhwAbsenceDateSensor start;
+  IOHomeDhwAbsenceDateSensor end;
+  end.set_end(true);
+  for (IOHomeDhwAbsenceDateSensor *sensor : {&start, &end}) {
+    sensor->set_parent(&hub);
+    sensor->set_device_id("ABC123");
+    sensor->setup();
+    EXPECT_FALSE(sensor->has_state()) << "the flag has not been read";
+  }
+
+  const auto publish_absence = [&](int16_t flag, const std::optional<DhwAbsenceWindow> &window) {
+    IoDevice dev = *hub.get_device("ABC123");
+    test::WaterHeaterValues readings;
+    readings.away = flag;
+    test::store_water_heater_values(dev, readings);
+    dev.dhw_absence = window;
+    hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
+  };
+  const DhwAbsenceWindow window{.start = {.year = 2026, .month = 12, .day = 13, .hour = 14, .minute = 25},
+                                .end = {.year = 2026, .month = 12, .day = 13, .hour = 14, .minute = 35}};
+  for (const uint8_t flag : {DHW_AWAY_FLAG_DATED, DHW_AWAY_FLAG_ON}) {
+    publish_absence(flag, window);
+    EXPECT_EQ(start.state, "2026-12-13 14:25:00") << "flag " << static_cast<int>(flag);
+    EXPECT_EQ(end.state, "2026-12-13 14:35:00") << "flag " << static_cast<int>(flag);
+  }
+  publish_absence(DHW_AWAY_FLAG_ON, std::nullopt);
+  EXPECT_EQ(end.state, "") << "an absence with no end";
+  publish_absence(0, window);
+  EXPECT_EQ(start.state, "") << "over";
 }
 
 // === Boost switch ===

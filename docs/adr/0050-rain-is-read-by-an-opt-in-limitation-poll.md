@@ -48,6 +48,11 @@ have.
 - After the hub's own rain override ([ADR 0154](0154-a-windows-rain-protection-is-lifted-only-the-way-its-remote-does-it.md))
   the window answers every read like dry weather, so the hub's memory of that override keeps the sensor on while it
   runs.
+- A change of the rain state or of the limit itself between two polls makes the hub read the cover's status once. The
+  limit is compared on its own, because the sensor stays on through an override: when the override ends, the window
+  closes by itself and only its limit changes. When the window takes the hub's own override in rain, the hub notes the
+  limit as lifted, so the end of that override is seen even when no poll ran during it. A remote's override that
+  starts and ends between two polls stays unseen.
 - The state is unknown until the first answer and again after three consecutive unanswered polls.
 - `RainPollPolicy` owns the schedule. Every poll is scheduled with a random offset of up to 10 % of
   the interval, and the first poll after boot is spread over 30 seconds, so devices that share an
@@ -69,8 +74,8 @@ have.
   engine's usual authentication. An overheard `0x26` is still only logged, and a poll never changes
   a device's position, target or movement state.
 - **The override rule rests on one window.** The entry answers come from one VELUX CVP 060090 (a rain lock, a remote's
-  override, the hub's override and dry weather); the rule has not run on hardware yet. The decision is one pure
-  function whose Doxygen marks it as unconfirmed.
+  override, the hub's override and dry weather), and the same window confirmed the rule in rain through both
+  overrides (issue #272). The decision is one pure function.
 - **The rule rests on one captured wet reply.** A VELUX window answers the minimum read with 93 %
   (`BA 00`) under rain and 0 % dry, with originator and remaining time `00` in both; the rule is one
   function and one constant, so a window that behaves differently changes one place. The originator

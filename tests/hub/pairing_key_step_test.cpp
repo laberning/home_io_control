@@ -85,7 +85,7 @@ TEST(DiscoveryNodeType, RemoteControllerTypeSurvivesInFull) {
 }
 
 TEST(DiscoveryNodeType, ActuatorTypeMatchesDeviceType) {
-  // 0x04 0x00 = type 0x10 (horizontal awning), as in the Sunilus corpus capture's family.
+  // 0x04 0x00 = type 0x10 (horizontal awning), as in the Sunea corpus capture's family.
   EXPECT_EQ(decode_packed_device_type(0x04, 0x00), DeviceType::HORIZONTAL_AWNING);
 }
 
@@ -697,7 +697,7 @@ TEST(PairingKeyPullFlow, AnUnprovenKeyAnsweredOnlyByADeviceWithoutAPlatformEndsA
   MockRadio radio;
   setup(comp, radio);
   queue_unproven_pull(radio, comp.node_id_, OTHER_KEY);
-  queue_rx_after_sends(radio, SENDS_BEFORE_ROLL_CALL_UNPROVEN, heater_roll_call_reply(comp.node_id_, 0x05, 0x81));
+  queue_rx_after_sends(radio, SENDS_BEFORE_ROLL_CALL_UNPROVEN, heater_roll_call_reply(comp.node_id_, 0x05, 0xC0));
 
   EXPECT_FALSE(comp.discover_and_pair_());
 
@@ -712,9 +712,9 @@ TEST(PairingKeyPullFlow, AResponderOfATypeWithoutAPlatformIsNotRegistered) {
   MockRadio radio;
   setup(comp, radio);
   queue_proven_pull(radio, comp.node_id_, OTHER_KEY);
-  // Type 22 subtype 1 (packed 05 81): the Atlantic heat pump, which no platform drives yet. The probe of
+  // Type 23 subtype 0 (packed 05 C0): an intrusion alarm, which no platform drives. The probe of
   // the next address finds nothing, so the reply waits for the roll-call.
-  queue_rx_after_sends(radio, SENDS_BEFORE_ROLL_CALL_PROVEN, heater_roll_call_reply(comp.node_id_, 0x05, 0x81));
+  queue_rx_after_sends(radio, SENDS_BEFORE_ROLL_CALL_PROVEN, heater_roll_call_reply(comp.node_id_, 0x05, 0xC0));
 
   EXPECT_FALSE(comp.discover_and_pair_());
   EXPECT_EQ(comp.pairing_telemetry().outcome(), PairingOutcome::KEY_RECEIVED);

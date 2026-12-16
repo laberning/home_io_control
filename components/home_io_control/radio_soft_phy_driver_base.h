@@ -1,25 +1,26 @@
 #pragma once
 
 /// @file radio_soft_phy_driver_base.h
-/// @brief Shared driver flow for radios using the software PHY (SX1262, LR1121).
+/// @brief Shared driver flow for radios using the software PHY (SX1262, LR1121, SX1276 in software mode).
 /// @ingroup hioc_radio
 ///
 /// RadioSX1262 and RadioLR1121 both lack the SX1276's IoHomeOn hardware framing, so both
 /// reproduce IO-Homecontrol framing in software on top of generic GFSK support
-/// (`radio_soft_phy.h`'s UART bit-encode/probe). Beyond that shared bit-level codec, the two
-/// drivers' IRQ-driven RX state machine and TX orchestration are identical in every detail that
-/// isn't chip-specific transport or register encoding, so this class holds that shared flow once
-/// instead of each driver maintaining its own copy.
+/// (`radio_soft_phy.h`'s UART bit-encode/probe). RadioSX1276Software does the same on the
+/// SX1276, for devices that pause between characters (ADR 0170). Beyond that shared bit-level
+/// codec, the drivers' IRQ-driven RX state machine and TX orchestration are identical in every
+/// detail that isn't chip-specific transport or register encoding, so this class holds that
+/// shared flow once instead of each driver maintaining its own copy.
 ///
-/// This class holds everything the two drivers do identically: `wait_for_packet()`/
+/// This class holds everything the drivers do identically: `wait_for_packet()`/
 /// `check_for_packet()`'s IRQ polling and sync/RX-done race resolution, `read_rx_packet()`'s
 /// buffer-read and UART-probe recovery, `send_packet()`'s TX orchestration, `read_rssi()`'s
 /// formula, and the response-preamble/post-TX-settle tuning fields. What genuinely differs
-/// between the two chips — SPI opcode encoding/transport, IRQ bit values and word width,
+/// between the chips — SPI opcode encoding/transport, IRQ bit values and word width,
 /// register-level packet/modulation parameter encoding, and the handful of one-off steps one
 /// chip needs that the other doesn't (SX1262's buffer-base-address write, LR1121's high-ACP
 /// pre-TX workaround and preamble-tolerant activity check) — stays behind virtual primitives and
-/// hooks implemented by `RadioSX1262`/`RadioLR1121`.
+/// hooks implemented by `RadioSX1262`/`RadioLR1121`/`RadioSX1276Software`.
 
 #include "radio_interface.h"
 #include "radio_preamble_hold.h"
@@ -43,8 +44,8 @@ namespace home_io_control {
 static constexpr uint8_t SOFT_PHY_RX_PROBE_PACKET_LEN = 48;
 
 /// Sentinel meaning "every IRQ bit counts as activity" — the default for @ref
-/// SoftPhyDriverBase::activity_irq_mask. Neither concrete driver uses it any more: both SX1262
-/// and LR1121 unmask PreambleDetected at the hardware level and override this to exclude it (see
+/// SoftPhyDriverBase::activity_irq_mask. No concrete driver uses it any more: SX1262, LR1121 and
+/// the SX1276 all report PreambleDetected and override this to exclude it (see
 /// SX1262_IRQ_ACTIVITY_MASK / LR1121_IRQ_ACTIVITY_MASK). Kept as the base-class default for a
 /// hypothetical future driver that never unmasks PreambleDetected in the first place, where "any
 /// bit" is genuinely safe again.
@@ -208,14 +209,14 @@ void format_device_error_bits(uint16_t errors, const DeviceErrorBit (&bits)[N], 
 /// A chip's own decoder, as passed to SoftPhyDriverBase::dump_init_device_errors_().
 using DeviceErrorFormatter = void (*)(uint16_t errors, char *buf, size_t buf_size);
 
-/// @brief Shared RX/TX driver flow for the software-PHY radios (SX1262, LR1121).
+/// @brief Shared RX/TX driver flow for the software-PHY radios (SX1262, LR1121, SX1276 in software mode).
 /// @ingroup hioc_radio
 class SoftPhyDriverBase : public RadioDriver {
  public:
   /// @param rst_pin Active-low hardware reset pin, forwarded to RadioDriver.
-  /// @param busy_pin BUSY line polled by @ref wait_busy_ before every SPI transaction — both
-  ///   concrete drivers are opcode-based chips that require this, unlike the register-based
-  ///   SX1276.
+  /// @param busy_pin BUSY line polled by @ref wait_busy_ before every SPI transaction — the
+  ///   opcode-based chips (SX1262, LR1121) require this. A register-based chip with no BUSY line
+  ///   (SX1276) passes nullptr and never calls @ref wait_busy_.
   /// @param busy_timeout_ms How long @ref wait_busy_ waits for BUSY to drop before declaring the
   ///   chip failed. Chip-specific (SX1262: 10 ms: RC-oscillator timing; LR1121: 3000 ms, matched
   ///   to RadioLib's post-reset boot-ROM wait) — this class has no opinion on the value, only on
@@ -236,6 +237,10 @@ class SoftPhyDriverBase : public RadioDriver {
   bool wait_for_packet(RadioRxPacket &packet, uint32_t timeout_ms) override;
   /// @copydoc RadioDriver::check_for_packet
   bool check_for_packet(RadioRxPacket &packet) override;
+  /// @copydoc RadioDriver::arm_rx_bit_correction
+  ///
+  /// Without an arming wait the decoder runs exactly as it always has.
+  void arm_rx_bit_correction(bool armed) override { this->rx_bit_correction_armed_ = armed; }
   /// @copydoc RadioDriver::change_frequency
   void change_frequency(uint32_t freq_hz) override;
   /// @copydoc RadioDriver::read_rssi
@@ -279,8 +284,15 @@ class SoftPhyDriverBase : public RadioDriver {
   // --- Tuning helpers shared by both drivers (values/defaults stay chip-specific) ---
   /// Set the preamble length (bytes) used for response/continuation frames within an exchange.
   void set_response_preamble_(uint16_t preamble) { this->response_preamble_ = preamble; }
+  /// Whether a reception of this wait may be corrected: the wait armed it, and the frame arrives in a blocking wait
+  /// (`blocking_wait`), never as idle reception (ADR 0171).
+  [[nodiscard]] bool may_correct_bit_(bool blocking_wait) const {
+    return blocking_wait && this->rx_bit_correction_armed_;
+  }
   /// Set the delay between TX completion and re-entering RX.
   void set_post_tx_settle_us_(uint16_t delay_us) { this->post_tx_settle_us_ = delay_us; }
+  /// End the idle preamble hold: the frame it was waiting for has arrived, or the channel changed.
+  void release_preamble_hold_() { this->preamble_hold_.release(); }
   /// @brief Current @ref wait_busy_ timeout, in milliseconds.
   [[nodiscard]] uint32_t get_busy_timeout_ms_() const { return this->busy_timeout_ms_; }
   /// @brief Number of @ref wait_busy_ calls that ran past their timeout and still found the chip ready.
@@ -435,6 +447,37 @@ class SoftPhyDriverBase : public RadioDriver {
   /// with @ref invalidate_stale_rx_content_after_tx.
   [[nodiscard]] virtual int16_t early_rx_read_offset() const { return -1; }
 
+  /// @brief Whether accesses to the chip during a reception can damage the frame that is arriving.
+  ///
+  /// The default is no: a blocking receive reads the frame's length as soon as its first cell is on air, and
+  /// polls the IRQ status while it waits for RX_DONE. For a chip that answers true it stays off the bus from
+  /// the sync word on, apart from the reads it needs: the first buffer read (still
+  /// `SOFT_PHY_EARLY_HEADER_RAW_BYTES` bytes) comes when the shortest frame can be complete, the second when
+  /// the frame has had its air time, and if that gives no valid frame the status is read again only after the
+  /// whole fixed raw length has had its air time.
+  [[nodiscard]] virtual bool reception_needs_quiet() const { return false; }
+
+  /// @brief Whether a listen that ends with no sync word and no frame restarts the receiver.
+  ///
+  /// The default is yes: the receiver goes through standby and back into receive, which also clears whatever
+  /// state the chip kept. A chip that answers false keeps receiving across the end of a listen: a rotating
+  /// listen runs many short slices, and the restart leaves the receiver deaf for part of each one. The listen
+  /// then leaves the chip as it is; a frame whose sync word arrives after the last status read is found by the
+  /// next listen on this channel, and a retune drops it as it does for any chip. Not asked while a preamble hold
+  /// runs (the hold keeps the receiver running for every chip). Asked when the hold's slice is over: a chip that
+  /// answers false then keeps the preamble detection it latched until the next retune, reception or transmission.
+  [[nodiscard]] virtual bool restarts_receiver_after_empty_listen() const { return true; }
+
+  /// @brief Notice a frame that is arriving by polling the chip, for @ref reception_in_progress.
+  ///
+  /// A chip whose sync word raises an interrupt arms the hop holdoff in @ref check_for_packet and keeps
+  /// the default (nothing). A chip with no such interrupt overrides this: when its sync word has been
+  /// seen it calls `note_reception_in_progress_()` and returns true. It runs only when no holdoff
+  /// is running, so it costs one status read per idle hop check and none while a frame arrives. An
+  /// override also has to bound a sync flag that outlives its frame, or the idle hop never moves on.
+  /// @return true when a frame is arriving.
+  [[nodiscard]] virtual bool poll_for_frame_in_progress() { return false; }
+
   /// @brief Blocking budget for the idle-path length-driven receive, in milliseconds (issue #81).
   ///
   /// Virtual only so tests can widen it. The host clock stubs advance `millis()`/`micros()` by one
@@ -566,6 +609,7 @@ class SoftPhyDriverBase : public RadioDriver {
   bool finalize_receive_(RadioRxPacket &packet, uint32_t irq);
 
   EarlyCompletionPath early_completion_path_state_{EarlyCompletionPath::NONE};  ///< See @ref early_completion_path_.
+  bool rx_bit_correction_armed_{false};  ///< The running wait asked for the correction (@ref arm_rx_bit_correction).
   uint16_t response_preamble_;
   uint16_t post_tx_settle_us_;
   uint32_t busy_timeout_ms_;

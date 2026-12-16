@@ -16,6 +16,9 @@
 #include "proto_device_kinds.h"
 #include "proto_frame.h"
 #include "device_heating.h"
+#include "device_dhw.h"
+#include "device_heater_clock.h"
+#include "device_heating_slots.h"
 #include "proto_rssi.h"
 #include "proto_sizes.h"
 
@@ -162,7 +165,7 @@ BatteryState decode_battery_state(uint8_t status_byte);
 // Position Report Decoding
 // ============================================================================
 
-/// Target-reached tolerance expressed in raw IO-homecontrol position units.
+/// Target-reached tolerance expressed in raw IO-Homecontrol position units.
 /// 100 raw units out of 51200 full-scale is about 0.195%, so this only absorbs
 /// tiny target/current mismatches from device rounding or early stopped flags.
 static constexpr uint16_t STATUS_POS_TOLERANCE_RAW = 100;
@@ -262,7 +265,7 @@ struct StopCandidate {
 ///          A value that is stored is no longer absent; a reading found absent holds no value. Every reading read
 ///          through reading_value() is held here, whichever source filled it.
 struct DeviceReadingValues {
-  static constexpr size_t SLOTS = 85;  ///< Number of readings the store can hold.
+  static constexpr size_t SLOTS = 90;  ///< Number of readings the store can hold.
 
   /// @brief Keep a value; the slot is no longer absent. A NaN is a value too (a sensor the device reports as faulty).
   void store(size_t slot, float value) {
@@ -415,6 +418,21 @@ struct IoDevice {
                                               ///< stable signal instead of stalling up to RSSI_EMA_SCALE−1 dBm
                                               ///< away. RSSI_UNKNOWN_DBM before the first sample.
   uint32_t last_seen_ms{0};  ///< millis() of the last frame received from this device (any command), 0 = never.
+  /// The start and the end of an electric water heater's dated absence, from its writing to its end, as the hub wrote
+  /// them or as the heater answered registers 0x0062 and 0x0063 (ADR 0161); empty while no dated absence is held, or
+  /// before it has been read. Run-time only, never persisted.
+  std::optional<DhwAbsenceWindow> dhw_absence;
+  /// The hub itself started the electric water heater's present absence, with no end: the dates the registers still
+  /// hold are those of an earlier one. Run-time only, never persisted.
+  bool dhw_absence_without_end{false};
+  /// How far the heater's clock was from the hub's time when it was last read, in seconds, negative when the heater is
+  /// behind (ADR 0164). Set only for a heater whose entity shows it; empty before the first read, and while either
+  /// time is unknown. Run-time only, never persisted.
+  std::optional<int64_t> clock_difference_s;
+  /// The two heating slots the heater answered, for a heater whose entity shows them (ADR 0168). Empty before the first
+  /// read, after an answer the hub cannot take (no value, or a time that is no time of day) and for a heater that does
+  /// not hold the register; the hub writes slots only while this holds a value. Run-time only, never persisted.
+  std::optional<HeatingSlots> heating_slots;
   uint32_t last_overheard_named_ms{
       0};  ///< millis() of the last INFO line saying this device answered another controller, 0 = never
            ///< (decisions::names_overheard_status()). Runtime only, never persisted.
@@ -471,10 +489,22 @@ struct IoDevice {
                                        ///< model name read, declared-model hint) so far; the check stops after
                                        ///< it completes or after a bounded number of runs. Runtime only.
   bool model_checked{false};           ///< The model check completed: both of its reads were answered.
-  /// millis() at which the window took the allowance of the hub's own `open_in_rain_device` while the rain reading was
-  /// on, empty otherwise; the rain poll empties it once decisions::own_rain_override_running() says it is over.
+  uint8_t product_check_runs{0};       ///< Runs of the product number check after boot (ADR 0167). Runtime only.
+  bool product_checked{false};         ///< The device answered the product number request in this boot.
+  /// millis() at which the window took the first command of the hub's own rain override (`open_in_rain_device`), empty
+  /// when there was none, whatever the rain reading showed. The rain poll and the next open in rain empty it once
+  /// decisions::own_rain_override_running() says it is over.
   /// Run-time only, never persisted.
   std::optional<uint32_t> own_rain_override_started_ms;
+  /// The override of own_rain_override_started_ms opened the window while the rain reading was on, so that reading is
+  /// held on (decisions::own_rain_override_shows_rain()). Run-time only, never persisted.
+  bool own_rain_override_in_rain{false};
+  /// The minimum limit as the hub last learned it (0x0000 to 0xC800), empty until the first value: what the last
+  /// limitation poll read, or decisions::OWN_RAIN_OVERRIDE_MINIMUM_LIMIT_RAW once the window took the hub's own rain
+  /// override in rain. The next poll compares with it. It outlives a rain reading that went unknown, so the first
+  /// answer after the gap still shows a change.
+  /// Run-time only, never persisted.
+  std::optional<uint16_t> minimum_limit_raw;
 };
 
 /// @brief The length the user set for a kind of timed run.

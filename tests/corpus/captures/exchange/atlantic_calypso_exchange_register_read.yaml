@@ -20,6 +20,13 @@ description: >
     - 0x0005 holiday duration, the days the holiday still runs: 00 at rest with a holiday scheduled for
       later, 02 two days and 04 four days before the end, FF for a holiday set with no end date.
     - 0x0007 brand letter: 41 ('A').
+    - 0x0003 operating hours: 10 12 00 00, two 16-bit big-endian counts, the heat pump's 4114 h first and the
+      element's 0 h; the same on every read of runs A and C.
+    - 0x001A air temperature, first two value bytes signed tenths: 00 75 = 11.7 C (run A), 00 88 = 13.6 C (run C);
+      four more bytes follow that never changed.
+    - 0x001B evaporator temperature, encoded as 0x001A: 00 6B = 10.7 C with the heat pump idle (run A), 00 4E =
+      7.8 C while it ran (run C). The value falls while the heat pump runs, which is what names the probe (issue
+      #198).
 
   Community capture: no system key, and no authenticated bytes are included.
 source:
@@ -99,3 +106,23 @@ frames:
     hex: "8D 00 C0 FF EE F9 CF 0F 21 0C 60 00 05 04"
     crc: absent
     note: "register 0x0005 (2026-11-13 21:22:22): holiday running until 17 November, value 04"
+  - dir: rx
+    hex: "90 00 C0 FF EE F9 CF 0F 21 0C 60 00 03 10 12 00 00"
+    crc: absent
+    note: "register 0x0003 (2026-11-03 22:25:56, run A): operating hours, heat pump 0x1012 = 4114 h, element 0 h"
+  - dir: rx
+    hex: "92 00 C0 FF EE F9 CF 0F 21 0C 60 00 1A 00 75 FF F2 01 69"
+    crc: absent
+    note: "register 0x001A (2026-11-03 22:27:59, run A, heat pump idle): air 00 75 = 11.7 C"
+  - dir: rx
+    hex: "92 00 C0 FF EE F9 CF 0F 21 0C 60 00 1A 00 88 FF F2 01 69"
+    crc: absent
+    note: "register 0x001A (2026-11-03 23:11:52, run C, heat pump running): air 00 88 = 13.6 C"
+  - dir: rx
+    hex: "92 00 C0 FF EE F9 CF 0F 21 0C 60 00 1B 00 6B FF 8C 02 5F"
+    crc: absent
+    note: "register 0x001B (2026-11-03 22:27:59, run A, heat pump idle): evaporator 00 6B = 10.7 C"
+  - dir: rx
+    hex: "92 00 C0 FF EE F9 CF 0F 21 0C 60 00 1B 00 4E FF 8C 02 5F"
+    crc: absent
+    note: "register 0x001B (2026-11-03 23:11:52, run C, heat pump running): evaporator 00 4E = 7.8 C"

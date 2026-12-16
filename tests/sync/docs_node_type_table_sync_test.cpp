@@ -6,7 +6,7 @@
 ///        carries device_type_flags::EXPERIMENTAL.
 ///
 /// The C++ table is authoritative; the docs follow it. The test parses the Markdown table at
-/// runtime, like the other sync tests parse hub_validators.py (see device_type_sync_test.cpp and
+/// runtime, like the other sync tests parse device_tables.py (see device_type_sync_test.cpp and
 /// python_dict_parser.h). The "Support" column is prose and is not compared.
 
 #include "device_types.h"
