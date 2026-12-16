@@ -373,6 +373,25 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .max_value = VALUE_BYTE_MAX,
      .register_high = DHW_REGISTER_HIGH_BYTE,
      .refuses = refuses_unknown_operating_range},
+    {.name = "dhw_hot_water_volume",
+     .fn = DeviceRegister::DHW_HOT_WATER_VOLUME,
+     .register_low = 0x01,
+     .access = HeatingAccess::READ_ONLY,
+     .codec = ValueCodec::U16_BE,
+     .register_high = DHW_REGISTER_HIGH_BYTE},
+    // Typed by the reading that is a slice of it (device_readings.h), not as one value.
+    {.name = "dhw_fault",
+     .fn = DeviceRegister::DHW_FAULT,
+     .register_low = 0x02,
+     .access = HeatingAccess::READ_ONLY,
+     .codec = ValueCodec::NONE,
+     .register_high = DHW_REGISTER_HIGH_BYTE},
+    {.name = "dhw_second_temperature",
+     .fn = DeviceRegister::DHW_SECOND_TEMPERATURE,
+     .register_low = 0x45,
+     .access = HeatingAccess::READ_ONLY,
+     .codec = ValueCodec::TENTHS_S16_BE,
+     .register_high = DHW_REGISTER_HIGH_BYTE},
 };
 
 /// The icons of a towel dryer's weather display (issue #285), in the order of their codes: a pair of codes shows one

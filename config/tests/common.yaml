@@ -475,6 +475,12 @@ water_heater:
       name: "Test Electric Water Heater Showers Available"
     showers_target:
       name: "Test Electric Water Heater Showers Target"
+    hot_water_volume:
+      name: "Test Electric Water Heater Hot Water Volume"
+    second_temperature:
+      name: "Test Electric Water Heater Second Temperature"
+    fault_code:
+      name: "Test Electric Water Heater Fault Code"
     absence_start:
       name: "Test Electric Water Heater Absence Start"
     absence_end:

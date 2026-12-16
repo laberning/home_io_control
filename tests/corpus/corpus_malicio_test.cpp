@@ -238,3 +238,54 @@ TEST(CorpusMalicio, RegisterFortySevenIsTheManualTargetAndFiftyOneReadTwoOutOfAn
   EXPECT_EQ(register_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame15_bytes), 0x51);
   EXPECT_EQ(big_endian_value_of(corpus::thermor_malicio_exchange_bridge_register_reads_frame15_bytes), 2u);
 }
+
+// --- The hub's readings of those registers ---
+
+namespace {
+
+/// A Malicio record that stored the value bytes of one answer of the bridge's reads in a register.
+template<size_t N> IoDevice malicio_stored_from(const uint8_t (&bytes)[N], DeviceRegister fn) {
+  IoDevice dev = electric_water_heater();
+  EXPECT_TRUE(store_register_reply(dev, fn, value_of(bytes))) << device_register_name(fn);
+  return dev;
+}
+
+}  // namespace
+
+TEST(CorpusMalicio, TheHubReadsTheLitresOfHotWaterAtFortyDegrees) {
+  EXPECT_FLOAT_EQ(
+      test::number_read(malicio_stored_from(corpus::thermor_malicio_exchange_bridge_register_reads_frame2_bytes,
+                                            DeviceRegister::DHW_HOT_WATER_VOLUME),
+                        DeviceReading::HOT_WATER_VOLUME),
+      72.0F);
+}
+
+TEST(CorpusMalicio, TheHubReadsTheFaultCodeAs255WhileThereIsNoFault) {
+  EXPECT_FLOAT_EQ(
+      test::number_read(malicio_stored_from(corpus::thermor_malicio_exchange_bridge_register_reads_frame4_bytes,
+                                            DeviceRegister::DHW_FAULT),
+                        DeviceReading::HOT_WATER_FAULT_CODE),
+      255.0F);
+}
+
+TEST(CorpusMalicio, TheHubReadsTheSecondTemperatureInTenthsOfADegree) {
+  EXPECT_FLOAT_EQ(
+      test::number_read(malicio_stored_from(corpus::thermor_malicio_exchange_bridge_register_reads_frame10_bytes,
+                                            DeviceRegister::DHW_SECOND_TEMPERATURE),
+                        DeviceReading::HOT_WATER_SECOND_TEMPERATURE),
+      22.6F);
+}
+
+TEST(CorpusMalicio, TheNewRegistersAreReadOnlyWhenAnEntityAsksForThem) {
+  IoDevice dev = electric_water_heater();
+  EXPECT_TRUE(test::polled_registers(dev, ReadingPoll::WHEN_ASKED).empty()) << "no entity asked";
+  for (const DeviceRegister fn :
+       {DeviceRegister::DHW_SECOND_TEMPERATURE, DeviceRegister::DHW_FAULT, DeviceRegister::DHW_HOT_WATER_VOLUME})
+    ask_register_reading(dev, fn);
+  EXPECT_EQ(test::polled_registers(dev, ReadingPoll::WHEN_ASKED),
+            (std::vector<DeviceRegister>{DeviceRegister::DHW_HOT_WATER_VOLUME, DeviceRegister::DHW_FAULT,
+                                         DeviceRegister::DHW_SECOND_TEMPERATURE}))
+      << "in the order of the registers";
+  for (const DeviceRegister fn : test::polled_registers(dev, ReadingPoll::EVERY_POLL))
+    EXPECT_NE(fn, DeviceRegister::DHW_HOT_WATER_VOLUME);
+}
