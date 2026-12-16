@@ -29,7 +29,8 @@ namespace {
 
 /// A water heater record that has read one captured register reply, as the hub's poll stores it.
 template<size_t N> IoDevice stored_from(const uint8_t (&bytes)[N], DeviceRegister fn) {
-  IoDevice dev;
+  // A Calypso Connecté's record: whether it heats and whether its heat pump runs follow its register layout.
+  IoDevice dev = test::water_heater_record();
   const IoFrame frame = corpus_test::frame_of(bytes);
   const auto value = register_reply_value(frame, fn);
   EXPECT_TRUE(value.has_value()) << device_register_name(fn);
@@ -367,17 +368,18 @@ TEST(CorpusCalypsoSplit, TheOperatingHoursAreTheMenusHeatPumpAndElementCounts) {
   EXPECT_FLOAT_EQ(test::number_read(dev, DeviceReading::HOT_WATER_ELECTRIC_BACKUP_HOURS), 565.0F);
 }
 
-TEST(CorpusCalypsoSplit, TheHeatingRegisterReadsOneWhileTheHeatPumpRunsAndNeverSetsTheCalypsosHeatPumpBytes) {
+TEST(CorpusCalypsoSplit, TheHeatingRegisterShowsTheHeatPumpInItsFirstByteAndNeverSetsTheCalypsosHeatPumpBytes) {
   const IoDevice idle = split_stored_from(corpus::atlantic_calypso_exchange_split_v2_register_read_frame4_bytes,
                                           DeviceRegister::DHW_HEATING);
   EXPECT_EQ(reading_wire(idle, DeviceReading::HOT_WATER_HEATING), 0);
+  EXPECT_EQ(reading_wire(idle, DeviceReading::HOT_WATER_HEAT_PUMP), 0);
   const IoDevice running = split_stored_from(corpus::atlantic_calypso_exchange_split_v2_register_read_frame5_bytes,
                                              DeviceRegister::DHW_HEATING);
   EXPECT_EQ(reading_wire(running, DeviceReading::HOT_WATER_HEATING), 1);
+  EXPECT_EQ(reading_wire(running, DeviceReading::HOT_WATER_HEAT_PUMP), 1);
   EXPECT_EQ(reading_wire(running, DeviceReading::HOT_WATER_ELECTRIC_BACKUP), 0);
-  // Bytes 3 and 4 stay 00 while it runs: a Calypso Connecte's row would say the heat pump does not run, which is what
-  // the reporter saw, so the model has no such row.
-  EXPECT_FALSE(device_can_have_reading(running, *find_device_reading(DeviceReading::HOT_WATER_HEAT_PUMP)));
+  // Bytes 3 and 4 stay 00 while it runs: read in the Calypso Connecte's layout, the heat pump would not run, which is
+  // what the reporter saw.
   IoDevice calypso = test::water_heater_record();
   const auto frame = corpus_test::frame_of(corpus::atlantic_calypso_exchange_split_v2_register_read_frame5_bytes);
   const auto value = register_reply_value(frame, DeviceRegister::DHW_HEATING);

@@ -1,4 +1,4 @@
-# expect-error: heating_source is not available on domestic_hot_water (io_model calypso_split): this heater reports no heat pump flag of its own; where it offers heating:, that shows whether it heats at all (remove heating_source:)
+# expect-error: heating_source needs io_device_type: domestic_hot_water, io_subtype: 0 and either no io_model, io_model: explorer_v4 or io_model: calypso_split
 # covers: platform_common.validate_optional_keys
 packages:
   common: !include ../_common.yaml
@@ -10,6 +10,6 @@ water_heater:
     io_device_id: "ECFD44"
     io_device_type: domestic_hot_water
     io_subtype: 0
-    io_model: calypso_split
+    io_model: electric_water_heater
     heating_source:
       name: "Hot Water Heating Source"

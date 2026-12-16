@@ -189,9 +189,9 @@ enum class DeviceRegister : uint8_t {
   DHW_HEATING,             ///< Family 0x00, register 0x21, read-only: what is heating, eight bytes. Byte 0 is on
                            ///< while the heater heats at all, byte 2 while the electric element runs (during
                            ///< a boost only), bytes 3 and 4 while the heat pump runs (always set together) on a
-                           ///< Calypso Connecté and an Explorer V4. An Atlantic Calypso Split V2 sets byte 0 while it
-                           ///< heats, with the heat pump alone or with the element, and never sets bytes 3 and 4
-                           ///< (issue #308).
+                           ///< Calypso Connecté and an Explorer V4. An Atlantic Calypso Split V2 sets byte 0 while its
+                           ///< heat pump runs, alone or in a boost, leaves it clear while the element heats alone, and
+                           ///< never sets bytes 3 and 4 (issue #308).
                            ///< No typed value of its own: each of those is a reading that is a slice of it.
   DHW_BOOST_DURATION,      ///< Family 0x00, register 0x00, read/write: a water heater's boost duration, one byte.
                            ///< It read 1 during a boost started on the display and 0 before and after it. A

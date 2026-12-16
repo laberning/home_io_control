@@ -279,8 +279,8 @@ is the Home Assistant mode that describes what heats. The targets in the table a
 
 - Each mode follows what Home Assistant says it means: `eco` saves energy, `heat_pump` heats slowest
   and uses the least energy, `performance` heats hardest.
-- In `eco` the heater's display shows no target, so the card shows none. A target set then is not
-  sent, and the log names it. Select `heat_pump` or `performance` first; the hub reads the target
+- In `eco` the heater's display shows no target, so the card shows none. A Calypso Split V2 heats to a fixed 55 °C
+  in automatic mode, and its card shows that. A target set then is not sent, and the log names it. Select `heat_pump` or `performance` first; the hub reads the target
   again right after a mode change, so the card shows the heater's manual target within a second or
   two.
 - The card has no `off` mode: no water heater has been seen reporting an off state.
@@ -290,8 +290,8 @@ is the Home Assistant mode that describes what heats. The targets in the table a
   `heat pump and electric backup` or `idle`.
 - An Explorer V4 has the same three modes and is declared with `io_model: explorer_v4`. Its target scale
   runs to 70 °C, and in manual with ECO on it keeps at most 55 °C.
-- A Calypso Split V2 has the same three modes and a target of 50, 52 or 55 °C, and no heat pump flag; declare it with
-  `io_model: calypso_split` and read whether it heats from the `heating:` sensor. See the
+- A Calypso Split V2 has the same three modes and a target of 50, 52 or 55 °C, and a fixed 55 °C in automatic mode.
+  Declare it with `io_model: calypso_split`, which reads its heat pump from the byte it uses for it. See the
   [Atlantic Calypso Split V2](devices/atlantic-calypso-split.md).
 - An electric storage water heater has no heat pump, so its card offers two modes: `eco` (AUTO) and
   `electric` (manual, where only the element heats). See

@@ -119,17 +119,23 @@ enum class DeviceReading : uint8_t {
   HOT_WATER_MODE,              ///< A water heater's operating mode (DhwMode).
   HOT_WATER_TARGET,            ///< A water heater's target temperature, degrees, from the main parameter of its status
                                ///< reply; the row the device's capabilities select holds its range.
-  HOT_WATER_HEATING,           ///< The water heater heats at all (heat pump, element or both).
+  HOT_WATER_HEATING,           ///< The water heater heats at all (heat pump, element or both), worked out from the
+                               ///< bytes of its heating register in the layout its capabilities name.
   HOT_WATER_ELECTRIC_BACKUP,   ///< The water heater's electric element runs.
-  HOT_WATER_HEAT_PUMP,         ///< The water heater's heat pump runs (a heater that reports it,
-                               ///< DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP).
-  HOT_WATER_BOOST_DURATION,    ///< A water heater's boost duration register. Logged, never a state.
-  HOT_WATER_AWAY_DURATION,     ///< A water heater's away duration register, days. Logged, never a state.
-  HOT_WATER_ENERGY,            ///< The energy a water heater has consumed since installation, kWh.
-  HOT_WATER_BRAND,             ///< The brand letter of a water heater. Logged once.
-  HOT_WATER_CAPABILITIES,      ///< The operating-mode capabilities a water heater reports (FP15 word).
-  HOT_WATER_BOOST,             ///< A water heater's boost is on, as its operating-mode word (FP16) reports it.
-  HOT_WATER_AWAY,              ///< A water heater's away mode is on, as its operating-mode word (FP16) reports it.
+  HOT_WATER_HEAT_PUMP,         ///< The water heater's heat pump runs, worked out like HOT_WATER_HEATING.
+  HOT_WATER_HEATING_FIRST_BYTE,  ///< Byte 0 of a water heater's heating register: whether it heats at all, or with
+                                 ///< DeviceFeature::HOT_WATER_HEAT_PUMP_FIRST_BYTE whether its heat pump runs. Read
+                                 ///< for HOT_WATER_HEATING and HOT_WATER_HEAT_PUMP, never shown.
+  HOT_WATER_HEAT_PUMP_BYTES,     ///< Bytes 3 and 4 of a water heater's heating register, set while its heat pump runs
+                                 ///< (DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP). Read for HOT_WATER_HEAT_PUMP, never
+                                 ///< shown.
+  HOT_WATER_BOOST_DURATION,      ///< A water heater's boost duration register. Logged, never a state.
+  HOT_WATER_AWAY_DURATION,       ///< A water heater's away duration register, days. Logged, never a state.
+  HOT_WATER_ENERGY,              ///< The energy a water heater has consumed since installation, kWh.
+  HOT_WATER_BRAND,               ///< The brand letter of a water heater. Logged once.
+  HOT_WATER_CAPABILITIES,        ///< The operating-mode capabilities a water heater reports (FP15 word).
+  HOT_WATER_BOOST,               ///< A water heater's boost is on, as its operating-mode word (FP16) reports it.
+  HOT_WATER_AWAY,                ///< A water heater's away mode is on, as its operating-mode word (FP16) reports it.
   RAIN,                        ///< A window's rain protection, 1 while its minimum limit is rain-sized and 0 below it.
   SUN_LEVEL,                   ///< The sun on a solar cover's panel, lux (an estimate, SUN_VALUE_LUX_PER_STEP).
   BATTERY_LEVEL,               ///< A battery-powered cover's charge level, percent, from its event.
@@ -294,6 +300,10 @@ struct StatusMainParameterSource {
   /// is encoded over the range.
   // The initializer keeps -Wmissing-field-initializers quiet for every row that names none.
   std::span<const ValueScaleKnot> knots{};  // NOLINT(readability-redundant-member-init)
+  /// StatusValueForm::TEMPERATURE on a water heater: the fixed target its automatic mode heats to, which the main
+  /// parameter does not carry then (it repeats the last manual step, or holds another value). Shown as the target in
+  /// automatic mode outside an absence; never written. Without it a water heater shows no target in automatic mode.
+  std::optional<float> automatic_target = std::nullopt;
 };
 
 /// @brief How a functional parameter of a status reply becomes a reading.

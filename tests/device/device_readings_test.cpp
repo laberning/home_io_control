@@ -865,7 +865,8 @@ TEST(DeviceReadings, AReadingsValueKindFollowsItsCodecOrNames) {
   EXPECT_EQ(kind(DeviceReading::REMAINING_TIME), ReadingValueKind::NUMBER);
   EXPECT_EQ(kind(DeviceReading::HOT_WATER_TEMPERATURE), ReadingValueKind::NUMBER);
   EXPECT_EQ(kind(DeviceReading::HOT_WATER_MODE), ReadingValueKind::NAMED);
-  EXPECT_EQ(kind(DeviceReading::HOT_WATER_HEAT_PUMP), ReadingValueKind::FLAG) << "a part read as a flag";
+  EXPECT_EQ(kind(DeviceReading::HOT_WATER_HEAT_PUMP_BYTES), ReadingValueKind::FLAG) << "a part read as a flag";
+  EXPECT_EQ(kind(DeviceReading::HOT_WATER_HEAT_PUMP), ReadingValueKind::FLAG) << "a flag derived from parts";
   EXPECT_EQ(kind(DeviceReading::HOT_WATER_BOOST), ReadingValueKind::FLAG) << "a field of a status parameter";
   EXPECT_EQ(kind(DeviceReading::HOT_WATER_CAPABILITIES), ReadingValueKind::NUMBER) << "the whole word";
   EXPECT_EQ(kind(DeviceReading::RAIN), ReadingValueKind::FLAG) << "the answer to a limitation read";
@@ -1294,8 +1295,10 @@ TEST(DeviceReadings, ARegisterThatIsReadByPartsIsAskedClearedAndMarkedAbsentAsAW
   EXPECT_TRUE(register_reading_wanted(dev, DeviceRegister::DHW_HEATING));
   mark_register_reading_absent(dev, DeviceRegister::DHW_HEATING);
   EXPECT_FALSE(register_reading_wanted(dev, DeviceRegister::DHW_HEATING));
-  EXPECT_TRUE(dev.reading_values.absent(reading_slot(DeviceReading::HOT_WATER_HEAT_PUMP)));
-  EXPECT_TRUE(dev.reading_values.absent(reading_slot(DeviceReading::HOT_WATER_HEATING)));
+  // The register's own readings are its bytes; whether it heats and whether its heat pump runs are worked out from
+  // them.
+  EXPECT_TRUE(dev.reading_values.absent(reading_slot(DeviceReading::HOT_WATER_HEAT_PUMP_BYTES)));
+  EXPECT_TRUE(dev.reading_values.absent(reading_slot(DeviceReading::HOT_WATER_HEATING_FIRST_BYTE)));
 }
 
 TEST(DeviceReadings, EveryStatusSetpointIsRoundedToTenthsOfADegree) {

@@ -138,6 +138,14 @@ TEST(HeatingSlots, BothSlotsTogetherRunEightToFourteenHours) {
   EXPECT_TRUE(parse("22:00-06:00, 12:00-18:00").slots.has_value()) << "14 hours";
 }
 
+TEST(HeatingSlots, ARunningSecondSlotRunsAtLeastTwoHours) {
+  // A Calypso Split V2 refused 22:00-23:30 after an 8-hour first slot and took 22:00-00:00 (issue #308).
+  EXPECT_EQ(parse("11:00-19:00, 22:00-23:30").refusal, HeatingSlotsRefusal::SECOND_LENGTH) << "1.5 hours";
+  EXPECT_EQ(parse("11:00-19:00, 22:00-22:30").refusal, HeatingSlotsRefusal::SECOND_LENGTH) << "half an hour";
+  EXPECT_TRUE(parse("11:00-19:00, 22:00-00:00").slots.has_value()) << "2 hours, across midnight";
+  EXPECT_TRUE(parse("11:00-19:00, off").slots.has_value()) << "off";
+}
+
 TEST(HeatingSlots, OverlappingSlotsAreRefusedAndTouchingOnesAreNot) {
   EXPECT_EQ(parse("22:00-10:00, 08:00-12:00").refusal, HeatingSlotsRefusal::OVERLAP);
   EXPECT_EQ(parse("08:00-14:00, 10:00-12:00").refusal, HeatingSlotsRefusal::OVERLAP) << "inside";
@@ -162,6 +170,7 @@ TEST(HeatingSlots, ASecondSlotThatIsOffOverlapsNothingWhereverItsKeptStartLies) 
 TEST(HeatingSlots, EveryRefusalHasAReasonInWords) {
   for (const auto refusal :
        {HeatingSlotsRefusal::SHAPE, HeatingSlotsRefusal::NOT_A_TIME, HeatingSlotsRefusal::NOT_A_STEP,
-        HeatingSlotsRefusal::FIRST_LENGTH, HeatingSlotsRefusal::OVERLAP, HeatingSlotsRefusal::TOTAL_LENGTH})
+        HeatingSlotsRefusal::FIRST_LENGTH, HeatingSlotsRefusal::OVERLAP, HeatingSlotsRefusal::TOTAL_LENGTH,
+        HeatingSlotsRefusal::SECOND_LENGTH})
     EXPECT_STRNE(heating_slots_refusal_text(refusal), "") << static_cast<int>(refusal);
 }

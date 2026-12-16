@@ -131,7 +131,7 @@ _HAND_ROWS = (
     OptionalKey("climate", "night_light", {"name": "Night light"}, SHOWN_COMMENT,
                 Condition(requires=("NIGHT_LIGHT",), declared_type=True)),
     OptionalKey("water_heater", "heating_source", {"name": "Heating source"}, SHOWN_COMMENT,
-                Condition(requires=("HOT_WATER_REPORTS_HEAT_PUMP",), declared_type=True)),
+                Condition(requires=("HOT_WATER_REGISTERS_CALYPSO",), declared_type=True)),
     OptionalKey("water_heater", "current_temperature_probe", "top", SHOWN_COMMENT,
                 Condition(requires=("HOT_WATER_TOP_PROBE",), declared_type=True, active_values=("top",)),
                 note="every other water heater has the main probe only"),

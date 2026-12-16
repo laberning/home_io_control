@@ -159,6 +159,8 @@ const char *heating_slots_refusal_text(HeatingSlotsRefusal refusal) {
       return "the two slots overlap";
     case HeatingSlotsRefusal::TOTAL_LENGTH:
       return "both slots together must run 8 to 14 hours";
+    case HeatingSlotsRefusal::SECOND_LENGTH:
+      return "the second slot must be off or run at least 2 hours";
   }
   return "";
 }
@@ -221,6 +223,8 @@ HeatingSlotsRefusal heating_slots_write_refusal(const HeatingSlots &slots) {
   const auto total = static_cast<uint16_t>(first + slots.second.length_minutes());
   if (total < HEATING_SLOTS_TOTAL_MIN_MINUTES || total > HEATING_SLOTS_TOTAL_MAX_MINUTES)
     return HeatingSlotsRefusal::TOTAL_LENGTH;
+  if (!slots.second.is_off() && slots.second.length_minutes() < HEATING_SLOT_SECOND_MIN_MINUTES)
+    return HeatingSlotsRefusal::SECOND_LENGTH;
   return HeatingSlotsRefusal::NONE;
 }
 

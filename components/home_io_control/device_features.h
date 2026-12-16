@@ -243,10 +243,10 @@ enum class DeviceFeature : uint8_t {
   /// A water heater whose away mode is a flag register, written and read directly (the Sauter Guelma connecte). A
   /// member of the group HOT_WATER_AWAY.
   HOT_WATER_AWAY_FLAG,
-  /// A water heater that reports in the bytes 3 and 4 of its heating register (0x21) whether its heat pump runs, as
-  /// the Atlantic Calypso Connecté and Explorer V4 do (issue #198). Gates the `heat_pump_running:` key and the
-  /// `heating_source:` text sensor, which both need that flag; a heater that lacks it still reports whether it heats
-  /// at all (HOT_WATER_REGISTERS_CALYPSO).
+  /// A water heater that reports in the bytes 3 and 4 of its heating register (0x21) whether its heat pump runs, and
+  /// in byte 0 whether it heats at all, as the Atlantic Calypso Connecté and Explorer V4 do (issue #198). Gates the
+  /// row of the bytes 3 and 4. HOT_WATER_HEAT_PUMP_FIRST_BYTE is the other layout of the register; a heater with the
+  /// Calypso's registers has one of the two.
   HOT_WATER_REPORTS_HEAT_PUMP,
   /// A water heater that reports the operating hours of its heat pump and electric element and the temperature of the
   /// air the heat pump draws in, in registers 0x03 and 0x1A (the Atlantic Calypso Connecté, issue #198; a wall-mounted
@@ -315,6 +315,11 @@ enum class DeviceFeature : uint8_t {
   /// It decides only what a suggested YAML offers: the `sun_level_poll_interval` and `battery_level_poll_interval` keys
   /// of an awning stay valid without it, since the readings do not depend on the kind.
   SUN_AND_BATTERY_LEVEL,
+  /// A water heater whose heating register (0x21) sets byte 0 while its heat pump runs and byte 2 while its electric
+  /// element runs, and never sets the bytes 3 and 4 (the Atlantic Calypso Split V2, issue #308): the element heated
+  /// alone with byte 0 clear. Whether its heat pump runs is then byte 0, and whether it heats is byte 0 or byte 2.
+  /// \todo Experimental: the element-alone state rests on one reporter's sensor states, not on a captured reply.
+  HOT_WATER_HEAT_PUMP_FIRST_BYTE,
   COUNT,  ///< Not a capability: the number of capabilities, for the storage check of DeviceFeatures.
 };
 
@@ -410,7 +415,8 @@ inline constexpr DeviceFeature WATER_HEATER_OWN_FEATURES[] = {
     DeviceFeature::HOT_WATER_OPERATING_MODE_WORD, DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP,
     DeviceFeature::HOT_WATER_HOURS_AND_AIR,       DeviceFeature::HOT_WATER_TOP_PROBE,
     DeviceFeature::HOT_WATER_EVAPORATOR_PROBE,    DeviceFeature::HOT_WATER_CLOCK,
-    DeviceFeature::HOT_WATER_READABLE_CLOCK,      DeviceFeature::HOT_WATER_HEATING_PROGRAM};
+    DeviceFeature::HOT_WATER_READABLE_CLOCK,      DeviceFeature::HOT_WATER_HEATING_PROGRAM,
+    DeviceFeature::HOT_WATER_HEAT_PUMP_FIRST_BYTE};
 
 /// @brief Every capability group.
 inline constexpr FeatureGroup FEATURE_GROUPS[] = {

@@ -36,6 +36,10 @@ template<class... Fs> struct Overloaded : Fs... {
 constexpr DeviceRegister RUN_REMAINING_REGISTERS[] = {DeviceRegister::BOOST_REMAINING,
                                                       DeviceRegister::DRYING_REMAINING};
 
+/// The register a water heater's heating flags are bytes of, which whether it heats and whether its heat pump runs
+/// need polled.
+constexpr DeviceRegister DHW_HEATING_REGISTERS[] = {DeviceRegister::DHW_HEATING};
+
 /// The second byte of a towel dryer's boost or drying duration register: the maximum the dryer reports with the
 /// duration, one byte. A write sends it back after the new duration.
 constexpr RegisterPart DURATION_LIMIT_PART{
@@ -72,6 +76,8 @@ constexpr uint8_t STATUS_FIELD_ON = 1;
 
 std::optional<float> remaining_time_of_active_run(const IoDevice &dev);
 std::optional<float> battery_low_of(const IoDevice &dev);
+std::optional<float> dhw_heating_of(const IoDevice &dev);
+std::optional<float> dhw_heat_pump_of(const IoDevice &dev);
 const char *battery_state_value_name(uint8_t value);
 const char *boiler_heating_mode_name(uint8_t value);
 std::optional<uint8_t> boiler_heating_mode_code(std::string_view name);
@@ -385,9 +391,12 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::STATUS_ROOM_TEMPERATURE,
      .poll = ReadingPoll::NOT_POLLED},
     // A water heater (issue #198): its registers in the order the poll reads them, then the readings its status read
-    // answers. The three heating readings are bytes of one register: byte 0 is on while the heater heats at all, byte 2
-    // while the element runs (during a boost only) and bytes 3 and 4 while the heat pump runs (always set together). A
-    // heater without the heat pump bytes (DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP) has no heat pump reading.
+    // answers. The heating readings are bytes of one register, in one of two layouts. With the heat pump bytes
+    // (DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP), as on the Calypso Connecté, byte 0 is on while the heater heats at
+    // all, byte 2 while the element runs (during a boost only) and bytes 3 and 4 while the heat pump runs (always set
+    // together). With the heat pump in byte 0 (DeviceFeature::HOT_WATER_HEAT_PUMP_FIRST_BYTE), as on the Calypso
+    // Split V2, byte 2 is the element too and the bytes 3 and 4 stay clear (issue #308). Whether the heater heats and
+    // whether its heat pump runs are worked out from the bytes in the layout the device has.
     {.name = "hot_water_temperature",
      .source = RegisterSource{.fn = DeviceRegister::DHW_WATER_TEMPERATURE},
      .reading = DeviceReading::HOT_WATER_TEMPERATURE,
@@ -422,20 +431,21 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
                     .rounding = ValueRounding{.policy = RoundingPolicy::EXACT, .step = DHW_EXPLORER_V4_TARGET_STEP_C}}},
     // The Atlantic Calypso Split V2's target: the main parameter is one of three values (50, 52 and 55 C) that fit no
     // scale, and the heater pulls a written value to the nearest of them, so a target between two is rounded to the
-    // nearest step here too. Any other main parameter is no target.
+    // nearest step here too. Any other main parameter is no target. In automatic mode it heats to a fixed 55 C.
     {.name = "hot_water_target_status_steps",
      .source =
          StatusMainParameterSource{.form = StatusValueForm::TEMPERATURE,
                                    .range = ValueRange{DHW_CALYPSO_SPLIT_TARGET_MIN_C, DHW_CALYPSO_SPLIT_TARGET_MAX_C},
-                                   .knots = DHW_CALYPSO_SPLIT_TARGET_KNOTS},
+                                   .knots = DHW_CALYPSO_SPLIT_TARGET_KNOTS,
+                                   .automatic_target = DHW_CALYPSO_SPLIT_AUTOMATIC_TARGET_C},
      .reading = DeviceReading::HOT_WATER_TARGET,
      .poll = ReadingPoll::NOT_POLLED,
      .feature = DeviceFeature::HOT_WATER_TARGET_STATUS_STEPS,
      .write = ValueWrite{.target = MainParameterWrite{}, .rounding = ValueRounding{.policy = RoundingPolicy::NEAREST}}},
-    {.name = "hot_water_heating",
+    {.name = "hot_water_heating_first_byte",
      .source = RegisterSource{.fn = DeviceRegister::DHW_HEATING,
                               .part = RegisterPart{.first = 0, .length = 1, .codec = ValueCodec::ANY_NONZERO}},
-     .reading = DeviceReading::HOT_WATER_HEATING,
+     .reading = DeviceReading::HOT_WATER_HEATING_FIRST_BYTE,
      .poll = ReadingPoll::EVERY_POLL,
      .feature = DeviceFeature::HOT_WATER_REGISTERS_CALYPSO},
     {.name = "hot_water_electric_backup",
@@ -444,12 +454,22 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::HOT_WATER_ELECTRIC_BACKUP,
      .poll = ReadingPoll::EVERY_POLL,
      .feature = DeviceFeature::HOT_WATER_REGISTERS_CALYPSO},
-    {.name = "hot_water_heat_pump",
+    {.name = "hot_water_heat_pump_bytes",
      .source = RegisterSource{.fn = DeviceRegister::DHW_HEATING,
                               .part = RegisterPart{.first = 3, .length = 2, .codec = ValueCodec::ANY_NONZERO}},
-     .reading = DeviceReading::HOT_WATER_HEAT_PUMP,
+     .reading = DeviceReading::HOT_WATER_HEAT_PUMP_BYTES,
      .poll = ReadingPoll::EVERY_POLL,
      .feature = DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP},
+    {.name = "hot_water_heating",
+     .source = DerivedSource{.value = dhw_heating_of, .polls = DHW_HEATING_REGISTERS, .codec = ValueCodec::BINARY},
+     .reading = DeviceReading::HOT_WATER_HEATING,
+     .poll = ReadingPoll::EVERY_POLL,
+     .feature = DeviceFeature::HOT_WATER_REGISTERS_CALYPSO},
+    {.name = "hot_water_heat_pump",
+     .source = DerivedSource{.value = dhw_heat_pump_of, .polls = DHW_HEATING_REGISTERS, .codec = ValueCodec::BINARY},
+     .reading = DeviceReading::HOT_WATER_HEAT_PUMP,
+     .poll = ReadingPoll::EVERY_POLL,
+     .feature = DeviceFeature::HOT_WATER_REGISTERS_CALYPSO},
     {.name = "hot_water_boost_duration",
      .source = RegisterSource{.fn = DeviceRegister::DHW_BOOST_DURATION},
      .reading = DeviceReading::HOT_WATER_BOOST_DURATION,
@@ -1162,6 +1182,33 @@ static_assert(static_cast<uint16_t>(BoilerHotWaterMode::ECO) == BOILER_HOT_WATER
 
 static_assert(static_cast<uint16_t>(BoilerHeatingMode::STOP) == BOILER_HEATING_MODE_MAX,
               "the write entry of the heating mode takes every value up to the highest mode");
+
+/// @brief 1 while a water heater heats at all, 0 while it does not, none until its heating register was read.
+/// @details With the heat pump in byte 0 (DeviceFeature::HOT_WATER_HEAT_PUMP_FIRST_BYTE) the heater heats while byte 0
+///          or the element's byte 2 is set: a Calypso Split V2 heating with its element alone leaves byte 0 clear
+///          (issue #308). Otherwise byte 0 says it.
+std::optional<float> dhw_heating_of(const IoDevice &dev) {
+  const int first = reading_wire(dev, DeviceReading::HOT_WATER_HEATING_FIRST_BYTE);
+  if (!has_feature(dev.features, DeviceFeature::HOT_WATER_HEAT_PUMP_FIRST_BYTE))
+    return first < 0 ? std::nullopt : std::optional<float>(first != 0 ? 1.0F : 0.0F);
+  const int element = reading_wire(dev, DeviceReading::HOT_WATER_ELECTRIC_BACKUP);
+  if (first < 0 || element < 0)
+    return std::nullopt;
+  return (first != 0 || element != 0) ? 1.0F : 0.0F;
+}
+
+/// @brief 1 while a water heater's heat pump runs, 0 while it does not, none until its heating register was read and
+///        on a heater that reports neither heat pump layout.
+std::optional<float> dhw_heat_pump_of(const IoDevice &dev) {
+  DeviceReading source = DeviceReading::HOT_WATER_HEAT_PUMP_BYTES;
+  if (has_feature(dev.features, DeviceFeature::HOT_WATER_HEAT_PUMP_FIRST_BYTE)) {
+    source = DeviceReading::HOT_WATER_HEATING_FIRST_BYTE;
+  } else if (!has_feature(dev.features, DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP)) {
+    return std::nullopt;
+  }
+  const int value = reading_wire(dev, source);
+  return value < 0 ? std::nullopt : std::optional<float>(value != 0 ? 1.0F : 0.0F);
+}
 
 /// @brief 1 while the device reports a low battery, 0 while it reports normal or full, none while it reports nothing.
 std::optional<float> battery_low_of(const IoDevice &dev) {

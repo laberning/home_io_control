@@ -133,6 +133,11 @@ static_assert(
         static_cast<float>(DHW_CALYPSO_SPLIT_TARGET_KNOTS[std::size(DHW_CALYPSO_SPLIT_TARGET_KNOTS) - 1].natural) ==
             DHW_CALYPSO_SPLIT_TARGET_MAX_C,
     "the range is the first and the last step");
+/// @brief The target an Atlantic Calypso Split V2 heats to in automatic mode: fixed at 55 C and not adjustable, as the
+/// heater's user manual states (quoted in issue #308). Two automatic cycles stopped at about 55 C on the main probe
+/// (issue #308). The main parameter does not carry it: in automatic mode it repeats the last manual step, and holds
+/// `CAE6` from the moment anti-legionella is switched on until the next mode change.
+static constexpr float DHW_CALYPSO_SPLIT_AUTOMATIC_TARGET_C = 55.0F;
 
 // === Operating mode (functional parameters 15 and 16) ===
 

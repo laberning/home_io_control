@@ -49,17 +49,16 @@ water_heater:
   adds no radio traffic, because the poll reads this register anyway. Use it to keep the main probe on a dashboard
   while the card shows the top probe. Takes every [sensor](https://esphome.io/components/sensor/) option.
 - `heating` (Optional): A binary sensor, `device_class: running`, on while the heater heats.
-  Confirmed on one Calypso Split V2, where it is the only sign that the heat pump runs; experimental on the others.
-  Not on an electric storage heater.
+  Confirmed on one Calypso Split V2 with the heat pump alone and in a boost; with the element alone it follows the
+  element there, which is experimental. Experimental on the others. Not on an electric storage heater.
 - `heat_pump_running` (Optional): A binary sensor, `device_class: running`, on while the heat pump
-  runs. Not on an electric storage heater, nor on a Calypso Split V2, which sets no heat pump flag.
-  Takes every [binary sensor](https://esphome.io/components/binary_sensor/) option.
+  runs. Not on an electric storage heater. A Calypso Split V2 reports its heat pump in another byte of the same
+  register, which the hub reads with `io_model: calypso_split`; experimental there. Takes every [binary sensor](https://esphome.io/components/binary_sensor/) option.
 - `electric_backup_running` (Optional): A binary sensor, `device_class: running`, on while the
   electric element heats. Not on an electric storage heater.
 - `heating_source` (Optional): A text sensor that says what heats the water: `heat pump`,
   `electric backup`, `heat pump and electric backup` or `idle`. It has no state until the heater has
-  reported its heating state. Not on an electric storage heater, nor on a Calypso Split V2, because it
-  needs the heat pump flag. Takes every [text sensor](https://esphome.io/components/text_sensor/)
+  reported its heating state. Not on an electric storage heater. Takes every [text sensor](https://esphome.io/components/text_sensor/)
   option.
 - `sync_clock` (Optional, default: `false`): Set the heater's clock from the hub's time source. A heat-pump water
   heater (no `io_model`, `calypso_split` or `explorer_v4`) is read first and written only when its clock is more than
@@ -77,13 +76,13 @@ water_heater:
   log says once. Takes every [sensor](https://esphome.io/components/sensor/) option.
 - `heating_slots` (Optional, no `io_model`, `calypso_split` or `explorer_v4`): A text of the heater's two daily heating
   slots, such as `22:00-10:00, 16:00-18:00`, which you can also set. See
-  [Heating slots and operating range](#heating-slots-and-operating-range). Experimental: reading is confirmed on a
-  Calypso Connecté and a Calypso Split V2, writing is untested on every heater. Takes every [text](https://esphome.io/components/text/)
+  [Heating slots and operating range](#heating-slots-and-operating-range). Confirmed on a Calypso Split V2, read and
+  written; reading is confirmed on a Calypso Connecté, and writing is experimental there and on an Explorer V4. Takes every [text](https://esphome.io/components/text/)
   option.
 - `operating_range` (Optional, same kinds): A select of when the heat pump and the element may heat, with the options
   `off_peak`, `time_slots`, `element_off_peak`, `element_time_slots` and `around_the_clock`. See
-  [Heating slots and operating range](#heating-slots-and-operating-range). Experimental: reading is confirmed on a
-  Calypso Connecté, writing is untested on every heater. Takes every [select](https://esphome.io/components/select/) option.
+  [Heating slots and operating range](#heating-slots-and-operating-range). Confirmed on a Calypso Split V2, read and
+  written; reading is confirmed on a Calypso Connecté, and writing is experimental there and on an Explorer V4. Takes every [select](https://esphome.io/components/select/) option.
 - `absence_start` and `absence_end` (Optional, `io_model: electric_water_heater` only): Text sensors of
   the start and the end of a dated absence, as `YYYY-MM-DD HH:MM:SS` in the heater's local time, whether
   it was set by the [`set_away_from_until`](actions.md#set_away_from_until) action or by the vendor app. They are empty while
@@ -149,7 +148,7 @@ broker. Its companion sensors and switches are, like every other entity; see
 | Field | Source |
 |---|---|
 | Current temperature | The water temperature the heater reports, or the top of the tank with `current_temperature_probe: top` on a Calypso Split V2 |
-| Target temperature | The target in the heater's status reply: 20–62 °C on a Calypso and 20–70 °C on an Explorer V4, step 1 °C, and one of 50, 52 and 55 °C on a Calypso Split V2 (a value between two is set to the nearest, halfway to the higher one); none in the heater's automatic mode |
+| Target temperature | The target in the heater's status reply: 20–62 °C on a Calypso and 20–70 °C on an Explorer V4, step 1 °C, and one of 50, 52 and 55 °C on a Calypso Split V2 (a value between two is set to the nearest, halfway to the higher one); none in the heater's automatic mode, except the fixed 55 °C of a Calypso Split V2 |
 | Mode | The heater's operating mode, shown as `eco`, `heat_pump` or `performance`; see [Heat-pump water heaters](../heating.md#heat-pump-water-heaters) |
 | Away | The heater's holiday mode, as its operating-mode word reports it (its target on an Explorer V4). On an electric storage heater, a dated absence shows only between its start and its end, while the heater reports its absence target of 7 °C |
 
@@ -268,11 +267,11 @@ empty. With `sync_clock: true` the hub writes it without reading it, as describe
 
 A heat-pump water heater heats in one of a few ranges, and two of them (`time_slots` and `element_time_slots`) follow
 two daily time slots on the heater's own clock ([The clock of a water heater](#the-clock-of-a-water-heater) keeps that clock right). `operating_range:`
-chooses the range, and `heating_slots:` shows and sets the slots. Both are experimental: the Calypso Connecté showed
-on its display what both registers hold ([issue #198](https://github.com/laberning/home_io_control/issues/198), corpus capture
-`tests/corpus/captures/exchange/atlantic_calypso_exchange_heating_slots_read.yaml`), the Calypso Split V2 answers
-both too ([issue #308](https://github.com/laberning/home_io_control/issues/308)), and nobody has written either value
-or read them on an Explorer V4. If a heater has no such register, the log says so once and the entity stays without a
+chooses the range, and `heating_slots:` shows and sets the slots. A Calypso Split V2 took both writes and its display
+showed the new slots and range ([issue #308](https://github.com/laberning/home_io_control/issues/308)). The Calypso
+Connecté showed on its display what both registers hold ([issue #198](https://github.com/laberning/home_io_control/issues/198), corpus capture
+`tests/corpus/captures/exchange/atlantic_calypso_exchange_heating_slots_read.yaml`); writing is experimental there,
+and nobody has read either register on an Explorer V4. If a heater has no such register, the log says so once and the entity stays without a
 state.
 
 The options of `operating_range:` and what the heater's display calls them:
@@ -280,8 +279,8 @@ The options of `operating_range:` and what the heater's display calls them:
 | Option | Heat pump | Element | Display | Status |
 |--------|-----------|---------|---------|--------|
 | `around_the_clock` | Any time | Any time | PAC 24h / ELEC 24h | Read on a Calypso Connecté |
-| `element_off_peak` | Any time | Off-peak signal | PAC 24h / ELEC HC | Read on a Calypso Connecté |
-| `time_slots` | Slots | Slots | PAC Prog / ELEC Prog | Read on a Calypso Connecté |
+| `element_off_peak` | Any time | Off-peak signal | PAC 24h / ELEC HC | Read on a Calypso Connecté, written on a Calypso Split V2 |
+| `time_slots` | Slots | Slots | PAC Prog / ELEC Prog | Read on a Calypso Connecté, written on a Calypso Split V2 |
 | `element_time_slots` | Any time | Slots | PAC 24h / ELEC Prog | Untested |
 | `off_peak` | Off-peak signal | Off-peak signal | Not reported | Untested |
 
@@ -308,10 +307,13 @@ data:
 ```
 
 The hub keeps the limits of the Explorer V4 manual (linked in
-[issue #311](https://github.com/laberning/home_io_control/issues/311)) for what it writes, and never for what the
-heater reports:
+[issue #311](https://github.com/laberning/home_io_control/issues/311)) and of a Calypso Split V2's display for what
+it writes, and never for what the heater reports:
 
 - The first slot runs 4 to 14 hours, and both slots together 8 to 14 hours.
+- A second slot that is not off runs at least 2 hours. A Calypso Split V2 refused 1.5 hours and its display offers
+  no shorter slot ([issue #308](https://github.com/laberning/home_io_control/issues/308)). The display sets a slot as
+  a start and a duration; the text names the start and the end.
 - A time is on a full or half hour, and the two slots do not overlap.
 - `off` or no second slot writes the second slot as off, keeping the start the heater holds for it. The first slot
   alone then has to keep the 8-hour total.

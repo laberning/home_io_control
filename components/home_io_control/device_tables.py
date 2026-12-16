@@ -111,6 +111,7 @@ FEATURES = (
     "HOT_WATER_READABLE_CLOCK",
     "HOT_WATER_HEATING_PROGRAM",
     "SUN_AND_BATTERY_LEVEL",
+    "HOT_WATER_HEAT_PUMP_FIRST_BYTE",
 )
 
 # Python's mirror of the table of named device readings (device_readings.cpp), by the enumerator name of DeviceReading:
@@ -189,9 +190,11 @@ DEVICE_READINGS = {
     "STATUS_ROOM_TEMPERATURE": {"feature": None, "source": "status", "platform": "climate", "registers": (), "key": None, "entity": None},
     "HOT_WATER_TEMPERATURE": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_WATER_TEMPERATURE",), "key": "water_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement"},
     "HOT_WATER_MODE": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_MODE",), "key": None, "entity": None},
-    "HOT_WATER_HEATING": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING",), "key": "heating", "entity": "binary_sensor", "device_class": "running"},
+    "HOT_WATER_HEATING": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "derived", "platform": "water_heater", "registers": ("DHW_HEATING",), "key": "heating", "entity": "binary_sensor", "device_class": "running"},
     "HOT_WATER_ELECTRIC_BACKUP": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING",), "key": "electric_backup_running", "entity": "binary_sensor", "device_class": "running"},
-    "HOT_WATER_HEAT_PUMP": {"feature": "HOT_WATER_REPORTS_HEAT_PUMP", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING",), "key": "heat_pump_running", "entity": "binary_sensor", "device_class": "running"},
+    "HOT_WATER_HEAT_PUMP": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "derived", "platform": "water_heater", "registers": ("DHW_HEATING",), "key": "heat_pump_running", "entity": "binary_sensor", "device_class": "running"},
+    "HOT_WATER_HEATING_FIRST_BYTE": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING",), "key": None, "entity": None},
+    "HOT_WATER_HEAT_PUMP_BYTES": {"feature": "HOT_WATER_REPORTS_HEAT_PUMP", "source": "register", "platform": "water_heater", "registers": ("DHW_HEATING",), "key": None, "entity": None},
     "HOT_WATER_BOOST_DURATION": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_BOOST_DURATION",), "key": None, "entity": None},
     "HOT_WATER_AWAY_DURATION": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_AWAY_DURATION",), "key": None, "entity": None},
     "HOT_WATER_ENERGY": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_ENERGY",), "key": "energy", "entity": "sensor", "unit": "kWh", "accuracy": 3, "device_class": "energy", "state_class": "total_increasing"},
@@ -263,7 +266,6 @@ DEVICE_READINGS = {
 # by capability: the declared kind is the right type, so the user is told to drop the key instead of what to declare.
 READING_REMOVE_HINTS = {
     "REPORTS_HEATING_LEVEL": "the hub reads no heating level from this heater; remove {key}:",
-    "HOT_WATER_REPORTS_HEAT_PUMP": "this heater reports no heat pump flag of its own; where it offers heating:, that shows whether it heats at all (remove {key}:)",
 }
 
 # The models a (type, subtype) can have below it (proto_device_kinds.h DeviceModel, the model rows of
@@ -320,7 +322,7 @@ DEVICE_FEATURES = {
     "bioclimatic_pergola": frozenset({"LEVELS", "FAVORITE", "EXTENDED_POSITION_FRAME"}),
     "domestic_hot_water": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_20_62", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD", "HOT_WATER_HOURS_AND_AIR", "HOT_WATER_EVAPORATOR_PROBE", "HOT_WATER_READABLE_CLOCK", "HOT_WATER_HEATING_PROGRAM"}),
     "domestic_hot_water/0/explorer_v4": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_20_70", "HOT_WATER_BOOST_FP16_INVERTED", "HOT_WATER_AWAY_MAIN_PARAMETER", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_REPORTS_HEAT_PUMP", "HOT_WATER_OPERATING_MODE_WORD", "HOT_WATER_READABLE_CLOCK", "HOT_WATER_HEATING_PROGRAM"}),
-    "domestic_hot_water/0/calypso_split": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_STATUS_STEPS", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_HOURS_AND_AIR", "HOT_WATER_TOP_PROBE", "HOT_WATER_OPERATING_MODE_WORD", "HOT_WATER_READABLE_CLOCK", "HOT_WATER_HEATING_PROGRAM"}),
+    "domestic_hot_water/0/calypso_split": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_STATUS_STEPS", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16", "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_HOURS_AND_AIR", "HOT_WATER_TOP_PROBE", "HOT_WATER_OPERATING_MODE_WORD", "HOT_WATER_READABLE_CLOCK", "HOT_WATER_HEATING_PROGRAM", "HOT_WATER_HEAT_PUMP_FIRST_BYTE"}),
     "domestic_hot_water/0/electric_water_heater": frozenset({"WATER_HEATER", "HOT_WATER_TARGET_SHOWER_STEPS", "HOT_WATER_BOOST_FLAG", "HOT_WATER_AWAY_FLAG", "HOT_WATER_REGISTERS_GUELMA", "HOT_WATER_CLOCK"}),
     "electrical_heater": frozenset({"REPORTS_HEATING_LEVEL"}),
     "electrical_heater/1": frozenset({"WINDOW_COMPANIONS", "OCCUPANCY", "ENERGY_METER", "HEATER_CLOCK"}),

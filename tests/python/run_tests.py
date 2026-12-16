@@ -1670,7 +1670,7 @@ def the_water_heaters_reading_keys_need_a_water_heater_and_are_not_a_heaters():
             pc.validate_optional_keys({**shutter, key: {}}, platform=pc.WATER_HEATER_PLATFORM)
         except cv.Invalid as err:
             # Each key names the kinds that carry its reading's capability: any domestic hot water heater for
-            # `energy:`, only those that report their heat pump for `heat_pump_running:`.
+            # `energy:`, those with the Calypso's registers for `heat_pump_running:`.
             assert str(err).startswith(f"{key} needs io_device_type: domestic_hot_water, io_subtype: 0 and "), str(err)
         else:
             raise AssertionError(f"accepted {key} on a roller shutter")
@@ -3128,7 +3128,7 @@ def a_model_row_is_offered_only_by_its_kind_and_replaces_its_word():
     assert v.device_features(t["domestic_hot_water"], 0, split) == {
         "WATER_HEATER", "HOT_WATER_TARGET_STATUS_STEPS", "HOT_WATER_BOOST_FP16", "HOT_WATER_AWAY_FP16",
         "HOT_WATER_REGISTERS_CALYPSO", "HOT_WATER_HOURS_AND_AIR", "HOT_WATER_TOP_PROBE", "HOT_WATER_OPERATING_MODE_WORD",
-        "HOT_WATER_READABLE_CLOCK", "HOT_WATER_HEATING_PROGRAM"}
+        "HOT_WATER_READABLE_CLOCK", "HOT_WATER_HEATING_PROGRAM", "HOT_WATER_HEAT_PUMP_FIRST_BYTE"}
     assert v.device_models(t["roller_shutter"]) == []
     assert v.device_models(0x14, 1) == [], "a raw type with no name has no models"
     assert "WINDOW_COMPANIONS" not in v.device_features(t["electrical_heater"], 1, towel)
@@ -3772,8 +3772,8 @@ def the_kinds_a_message_names_are_derived_from_the_capability_table():
         "evaporator_temperature needs io_device_type: domestic_hot_water, io_subtype: 0 and no io_model"
     )
     assert sentence("water_heater", "heat_pump_running") == (
-        "heat_pump_running needs io_device_type: domestic_hot_water, io_subtype: 0 and either no io_model or "
-        "io_model: explorer_v4"
+        "heat_pump_running needs io_device_type: domestic_hot_water, io_subtype: 0 and either no io_model, "
+        "io_model: explorer_v4 or io_model: calypso_split"
     )
     assert sentence("water_heater", "energy") == (
         "energy needs io_device_type: domestic_hot_water, io_subtype: 0 and either no io_model, io_model: explorer_v4, "

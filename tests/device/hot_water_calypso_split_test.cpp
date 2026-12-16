@@ -57,7 +57,7 @@ TEST(CalypsoSplit, ItsModelIsDeclaredByNameUnderTheWaterHeaterKindAndTheCalypsoW
                           DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP));
 }
 
-TEST(CalypsoSplit, ItHasTheCalypsosMapModeBoostAndAwayAndNoHeatPumpFlagAndItsOwnTargetRow) {
+TEST(CalypsoSplit, ItHasTheCalypsosMapModeBoostAndAwayButNotItsHeatPumpBytesAndItsOwnTargetRow) {
   const IoDevice dev = calypso_split();
   for (const DeviceFeature kept : {DeviceFeature::WATER_HEATER, DeviceFeature::HOT_WATER_REGISTERS_CALYPSO,
                                    DeviceFeature::HOT_WATER_OPERATING_MODE_WORD, DeviceFeature::HOT_WATER_BOOST_FP16,
@@ -77,19 +77,76 @@ TEST(CalypsoSplit, ItHasTheCalypsosMapModeBoostAndAwayAndNoHeatPumpFlagAndItsOwn
   EXPECT_STREQ(away->name, "hot_water_away");
 }
 
-TEST(CalypsoSplit, OnlyTheCalypsoAndTheExplorerCarryTheHeatPumpFlag) {
+TEST(CalypsoSplit, EachModelWithTheCalypsosRegistersHasOneLayoutOfTheHeatingRegister) {
   const IoDevice split = calypso_split();
-  EXPECT_FALSE(device_can_have_reading(split, *find_device_reading(DeviceReading::HOT_WATER_HEAT_PUMP)));
-  EXPECT_TRUE(device_can_have_reading(split, *find_device_reading(DeviceReading::HOT_WATER_HEATING)))
-      << "it reports whether it heats";
+  EXPECT_TRUE(has_feature(split.features, DeviceFeature::HOT_WATER_HEAT_PUMP_FIRST_BYTE));
+  EXPECT_FALSE(has_feature(split.features, DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP));
+  EXPECT_TRUE(device_can_have_reading(split, *find_device_reading(DeviceReading::HOT_WATER_HEAT_PUMP)));
+  EXPECT_TRUE(device_can_have_reading(split, *find_device_reading(DeviceReading::HOT_WATER_HEATING)));
+  // Every water heater kind with the Calypso's registers reads its heating register in exactly one layout, or it
+  // would offer heat_pump_running: and never show it.
+  for (unsigned subtype = 0; subtype <= UINT8_MAX; subtype++) {
+    for (uint8_t model = 0; model <= static_cast<uint8_t>(DeviceModel::RS100_SOLAR); model++) {
+      const DeviceFeatures features = device_features(DeviceType::DOMESTIC_HOT_WATER, static_cast<uint8_t>(subtype),
+                                                      static_cast<DeviceModel>(model));
+      if (!has_feature(features, DeviceFeature::HOT_WATER_REGISTERS_CALYPSO))
+        continue;
+      EXPECT_NE(has_feature(features, DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP),
+                has_feature(features, DeviceFeature::HOT_WATER_HEAT_PUMP_FIRST_BYTE))
+          << "subtype " << subtype << ", model " << static_cast<int>(model);
+    }
+  }
   for (const DeviceModel model : {DeviceModel::NONE, DeviceModel::EXPLORER_V4}) {
     IoDevice dev;
     test::set_kind(dev, DeviceType::DOMESTIC_HOT_WATER, 0, model);
-    EXPECT_TRUE(device_can_have_reading(dev, *find_device_reading(DeviceReading::HOT_WATER_HEAT_PUMP)))
-        << static_cast<int>(model);
+    EXPECT_TRUE(has_feature(dev.features, DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP)) << static_cast<int>(model);
     EXPECT_FALSE(device_can_have_reading(dev, *find_device_reading(DeviceReading::HOT_WATER_TOP_TEMPERATURE)))
         << "the top of the tank is the Split's own";
   }
+}
+
+TEST(CalypsoSplit, ItHeatsWhileItsHeatPumpOrItsElementRunsAndItsHeatPumpIsTheFirstByte) {
+  // The heating register in each state seen on a Split V2 (issue #308): idle, the heat pump alone, a boost, and the
+  // element alone, which left byte 0 clear while the element's byte 2 was set (the reporter's entity states).
+  struct State {
+    const char *name;
+    std::vector<uint8_t> value;
+    int heating;
+    int heat_pump;
+    int element;
+  };
+  const State states[] = {
+      {"idle", {0x00, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 0, 0, 0},
+      {"heat pump alone", {0x01, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, 1, 1, 0},
+      {"boost", {0x01, 0xFF, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00}, 1, 1, 1},
+      {"element alone", {0x00, 0xFF, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00}, 1, 0, 1},
+  };
+  for (const State &state : states) {
+    const IoDevice dev = read_with(DeviceRegister::DHW_HEATING, state.value);
+    EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_HEATING), state.heating) << state.name;
+    EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_HEAT_PUMP), state.heat_pump) << state.name;
+    EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_ELECTRIC_BACKUP), state.element) << state.name;
+    EXPECT_STREQ(dhw_heating_source_name(reading_wire(dev, DeviceReading::HOT_WATER_HEAT_PUMP),
+                                         reading_wire(dev, DeviceReading::HOT_WATER_ELECTRIC_BACKUP)),
+                 state.heat_pump != 0 ? (state.element != 0 ? "heat pump and electric backup" : "heat pump")
+                                      : (state.element != 0 ? "electric backup" : "idle"))
+        << state.name;
+  }
+}
+
+TEST(CalypsoSplit, ItsHeatingStateIsUnknownUntilTheRegisterWasRead) {
+  const IoDevice dev = calypso_split();
+  EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_HEATING), -1);
+  EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_HEAT_PUMP), -1);
+}
+
+TEST(CalypsoSplit, TheCalypsoConnecteKeepsItsLayoutOfTheHeatingRegister) {
+  // The same bytes on the Calypso Connecté: byte 0 is whether it heats, the bytes 3 and 4 its heat pump.
+  IoDevice dev = test::water_heater_record();
+  ASSERT_TRUE(store_register_reply(dev, DeviceRegister::DHW_HEATING,
+                                   std::vector<uint8_t>{0x01, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}));
+  EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_HEATING), 1);
+  EXPECT_EQ(reading_wire(dev, DeviceReading::HOT_WATER_HEAT_PUMP), 0);
 }
 
 TEST(CalypsoSplit, TheSplitCapabilitiesAreDroppedWhenTheKindIsBoundToAnotherPlatform) {

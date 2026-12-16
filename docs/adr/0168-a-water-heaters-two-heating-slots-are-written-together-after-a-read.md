@@ -40,8 +40,9 @@ written either register, and nobody has read them on an Explorer V4.
    entry, on `calypso_split` and on `explorer_v4`.
 2. **`heating_slots:` is one text**, for example `22:00-10:00, 16:00-18:00`, with `off` for a slot that is off. Both
    slots are written as the eight bytes in one frame and read back. The entity shows what the heater holds.
-3. **Slots outside the manual's limits are not sent.** Times are full or half hours, the only ones seen. A refused text
-   is logged with its reason, and the entity keeps the heater's value.
+3. **Slots outside the manual's limits are not sent.** Times are full or half hours, the only ones seen. A second slot
+   that is not off runs at least 2 hours: a Calypso Split V2 refused 1.5 hours and took 2, the shortest its display
+   offers (issue #308). A refused text is logged with its reason, and the entity keeps the heater's value.
 4. **`operating_range:` is a select with five ranges**, an ordinary reading with a write row (ADR 0105, ADR 0110). The
    codes 0 (both off-peak) and 3 (heat pump around the clock, element in the slots) are untested.
 5. **No write before a valid read.** Until the heater has answered a register with a valid value since the last

@@ -13,17 +13,20 @@
 /// record, no radio.
 ///
 /// The limits are those of the public Explorer V4 manual: the first slot runs 4 to 14 hours and both together 8 to 14
-/// hours. They hold for what the hub writes, never for what the heater reports: a value the heater holds is shown
-/// as it is, including a first slot that is off or longer than 14 hours.
+/// hours. A second slot that runs is at least 2 hours long: a Calypso Split V2 refused 22:00 to 23:30 and took 22:00 to
+/// 00:00, and its display offers no shorter slot (issue #308). They hold for what the hub writes, never for what the
+/// heater reports: a value the heater holds is shown as it is, including a first slot that is off or longer than 14
+/// hours.
 ///
 /// Evidence: the eight bytes `16 00 0A 00 10 00 12 00` read on an Atlantic Calypso Connecté in every state of its
 /// operating range, 22:00 to 10:00 and 16:00 to 18:00 on its display (issue #198, corpus capture
 /// `tests/corpus/captures/exchange/atlantic_calypso_exchange_heating_slots_read.yaml`); the register read on a Calypso
-/// Split V2 (`0A 00 12 00 16 1E 16 1E`, 10:00 to 18:00 and off, issue #308); the limits of the Explorer V4 manual
-/// (issue #311).
+/// Split V2 (`0A 00 12 00 16 1E 16 1E`, 10:00 to 18:00 and off, issue #308), which also took writes of it and showed
+/// them on its display (issue #308); the limits of the Explorer V4 manual (issue #311).
 ///
-/// \todo Experimental: nobody has written the register, and nobody has read it on an Explorer V4. Which slots a heater
-///       takes besides full and half hours is unknown.
+/// \todo Experimental on the Calypso Connecté and the Explorer V4: only a Calypso Split V2 has taken a write, and
+///       nobody has read the register on an Explorer V4. Only the Split V2 has been seen to refuse a second slot under
+///       2 hours. Which slots a heater takes besides full and half hours is unknown.
 
 #include "device_heating.h"
 #include "proto_private_registers.h"
@@ -57,6 +60,9 @@ constexpr uint16_t HEATING_SLOT_FIRST_MAX_MINUTES = 14 * 60;
 constexpr uint16_t HEATING_SLOTS_TOTAL_MIN_MINUTES = 8 * 60;
 /// @brief The longest total of both slots a write may carry, in minutes (14 hours).
 constexpr uint16_t HEATING_SLOTS_TOTAL_MAX_MINUTES = 14 * 60;
+/// @brief The shortest second slot a write may carry while the slot runs, in minutes (2 hours; a slot that is off is
+///        always taken).
+constexpr uint16_t HEATING_SLOT_SECOND_MIN_MINUTES = 2 * 60;
 /// @brief Minutes in an hour.
 constexpr uint16_t HEATING_SLOT_MINUTES_PER_HOUR = 60;
 /// @brief The step of a time a write may carry, in minutes: full and half hours, the only minutes seen.
@@ -96,13 +102,14 @@ struct HeatingSlots {
 
 /// @brief Why a write of slots is refused.
 enum class HeatingSlotsRefusal : uint8_t {
-  NONE,          ///< The slots may be written.
-  SHAPE,         ///< The text is not `HH:MM-HH:MM, HH:MM-HH:MM`.
-  NOT_A_TIME,    ///< A time has an hour above 23 or a minute above 59.
-  NOT_A_STEP,    ///< A time is not on a full or half hour.
-  FIRST_LENGTH,  ///< The first slot is shorter than 4 or longer than 14 hours.
-  OVERLAP,       ///< The two slots overlap.
-  TOTAL_LENGTH,  ///< Both slots together are shorter than 8 or longer than 14 hours.
+  NONE,           ///< The slots may be written.
+  SHAPE,          ///< The text is not `HH:MM-HH:MM, HH:MM-HH:MM`.
+  NOT_A_TIME,     ///< A time has an hour above 23 or a minute above 59.
+  NOT_A_STEP,     ///< A time is not on a full or half hour.
+  FIRST_LENGTH,   ///< The first slot is shorter than 4 or longer than 14 hours.
+  OVERLAP,        ///< The two slots overlap.
+  TOTAL_LENGTH,   ///< Both slots together are shorter than 8 or longer than 14 hours.
+  SECOND_LENGTH,  ///< The second slot runs, but for less than 2 hours.
 };
 
 /// @brief The reason a write was refused, in words for a log line.
@@ -132,8 +139,9 @@ size_t encode_heating_slots_write(const HeatingSlots &slots, uint8_t out[HEATING
 
 /// @brief Whether the hub may write these slots.
 /// @details The one judgement of a write, for the text entity and the controller alike: every time on a full or half
-///          hour, the first slot 4 to 14 hours (so never off), the two slots not overlapping, and both together 8 to
-///          14 hours. A slot that is off adds no time and overlaps nothing.
+///          hour, the first slot 4 to 14 hours (so never off), the two slots not overlapping, both together 8 to
+///          14 hours, and the second slot off or at least 2 hours. A slot that is off adds no time and overlaps
+///          nothing.
 /// @param slots The slots to write.
 /// @return NONE when they may be written, else the first limit they break.
 [[nodiscard]] HeatingSlotsRefusal heating_slots_write_refusal(const HeatingSlots &slots);

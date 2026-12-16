@@ -260,16 +260,17 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
     // An Atlantic Calypso Split V2, a heat-pump water heater with an outdoor unit, reports the same 51/0, name and
     // brand as the Calypso (issue #308), so it is a model row: the YAML declares it (`io_model: calypso_split`). It
     // answers the Calypso's registers, mode word, boost and away, and adds the water temperature at the top of the
-    // tank; it answers the evaporator register empty. Its heating register never sets the heat pump bytes,
-    // so it has no heat pump flag, and its target is one of three fixed steps (50, 52 and 55 C) in the main parameter
-    // of its status reply.
+    // tank; it answers the evaporator register empty. Its heating register shows the heat pump in byte 0 and the
+    // element in byte 2 and never sets the bytes 3 and 4, and its target is one of three fixed steps (50, 52 and
+    // 55 C) in the main parameter of its status reply.
     {DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::CALYPSO_SPLIT, "calypso_split", CAP_WATER_HEATER,
      SELECTABLE_PLATFORM,
      device_feature::WATER_HEATER | device_feature::HOT_WATER_TARGET_STATUS_STEPS |
          device_feature::HOT_WATER_BOOST_FP16 | device_feature::HOT_WATER_AWAY_FP16 |
          device_feature::HOT_WATER_REGISTERS_CALYPSO | device_feature::HOT_WATER_HOURS_AND_AIR |
          device_feature::HOT_WATER_TOP_PROBE | device_feature::HOT_WATER_OPERATING_MODE_WORD |
-         device_feature::HOT_WATER_READABLE_CLOCK | device_feature::HOT_WATER_HEATING_PROGRAM},
+         device_feature::HOT_WATER_READABLE_CLOCK | device_feature::HOT_WATER_HEATING_PROGRAM |
+         device_feature::HOT_WATER_HEAT_PUMP_FIRST_BYTE},
     // A Sauter Guelma connecte, an electric storage water heater, reports the same 51/0 (issue #247), so it is a
     // model row: the YAML declares it (`io_model: electric_water_heater`). Its status reply carries nothing, so its
     // rows are all registers and its poll sends no status read: the temperature it heats to, a target in shower counts

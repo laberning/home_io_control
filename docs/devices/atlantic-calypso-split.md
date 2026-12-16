@@ -5,8 +5,8 @@ A heat-pump water heater with an outdoor unit and an electric backup element, so
 speaks IO-Homecontrol two-way and reports the same node type, subtype, name and brand as the
 [Atlantic Calypso Connecté](atlantic-calypso.md), so only the YAML can tell them apart. It is declared
 with `io_model: calypso_split`, which gives it the readings of its two temperature probes and its
-operating hours and gives it a target in three fixed steps, and takes away what it does not report: a
-heat pump flag. Two units are reported on SX1262 boards: a 200 L one (commercial code 232515,
+operating hours, gives it a target in three fixed steps, and reads whether the heat pump runs from the
+byte this heater uses for it. Two units are reported on SX1262 boards: a 200 L one (commercial code 232515,
 [issue #308](https://github.com/laberning/home_io_control/issues/308)) and one next to a Cozytouch bridge ([issue #313](https://github.com/laberning/home_io_control/issues/313)); see
 [Water heaters](../configuration/water-heater.md) for the options.
 
@@ -20,7 +20,7 @@ heat pump flag. Two units are reported on SX1262 boards: a 200 L one (commercial
 | Energy since installation | ✅ Read; it matches the display |
 | Boost | ✅ Read and written |
 | Electric backup running | ✅ Read |
-| `heating:` sensor, on while the heater heats | ✅ Read: on with the heat pump alone and during a boost, off after the cycle; one unit |
+| `heating:` sensor, on while the heater heats | ✅ Read: on with the heat pump alone and in a boost, off after the cycle; one unit. With the element alone it follows the element, which is experimental |
 | `top_temperature:` | ✅ Read: the probe at the top of the tank; matches the heater's menu on both units |
 | `current_temperature_probe: top` | ✅ The card shows the top probe, which the hub then reads at every poll |
 | `air_temperature:` | ✅ Read: the air the heat pump draws in; matches the heater's menu on both units |
@@ -28,10 +28,10 @@ heat pump flag. Two units are reported on SX1262 boards: a 200 L one (commercial
 | Away | ✅ Read and written from the card; runs until turned off |
 | `clock_difference:`, the heater's clock against the hub's time | ✅ Read: the clock register answers with its weekday as `FF` ([issue #308](https://github.com/laberning/home_io_control/issues/308)) |
 | Clock from the hub (`sync_clock:`) | ✅ One reporter: the heater takes the write and keeps its time slots ([issue #308](https://github.com/laberning/home_io_control/issues/308)). Read first, written only when more than a minute off. See [The clock of a water heater](../configuration/water-heater.md#the-clock-of-a-water-heater) |
-| `heating_slots:` | ⚠️ Read ([issue #308](https://github.com/laberning/home_io_control/issues/308)); writing is experimental and untested. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
-| `operating_range:` | ⚠️ The register answers with the code of `time_slots` ([issue #308](https://github.com/laberning/home_io_control/issues/308)), not compared with the display; writing is experimental and untested. Same page |
-| Target temperature | ✅ Read and written in the heater's three steps, 50, 52 and 55 °C (3, 4 and 5 showers on the display, the same on both units), none in automatic mode or away |
-| Heat pump running (`heat_pump_running:`, `heating_source:`) | ❌ Not offered: the heater does not set the heat pump flag while the heat pump runs; use `heating:` |
+| `heating_slots:` | ✅ Read and written: the display shows the slots set from Home Assistant, and a change on the display shows at the next poll ([issue #308](https://github.com/laberning/home_io_control/issues/308)). A second slot runs at least 2 hours. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
+| `operating_range:` | ✅ Read and written: the display follows a range chosen in Home Assistant ([issue #308](https://github.com/laberning/home_io_control/issues/308)). Same page |
+| Target temperature | ✅ Read and written in the heater's three steps, 50, 52 and 55 °C (3, 4 and 5 showers on the display, the same on both units); 55 °C in automatic mode, none away |
+| Heat pump running (`heat_pump_running:`, `heating_source:`) | ⚠️ Read from the heating register's first byte, which was set with the heat pump alone and in a boost and clear with the element alone (one unit, [issue #308](https://github.com/laberning/home_io_control/issues/308)) |
 
 The hub reads the registers behind `top_temperature:`, `air_temperature:`, `heat_pump_hours:` and
 `electric_backup_hours:` only for the sensors you declare, and the top probe also when the card shows it. The heater answers the evaporator register of the
@@ -53,6 +53,8 @@ water_heater:
       name: "Hot water energy"
     heating:                          # on while the heater heats
       name: "Hot water heating"
+    heat_pump_running:
+      name: "Hot water heat pump"
     electric_backup_running:
       name: "Hot water electric backup"
     water_temperature:                # the main probe, whichever one the card shows
@@ -80,9 +82,9 @@ add `io_model: calypso_split` by hand.
 The card shows the water temperature, the mode, boost and away as on the
 [Calypso Connecté](atlantic-calypso.md). What the Connecté's display calls ECO is "renewable energy only"
 here: manual with it on is `heat_pump`, and with it off `performance`. The target range is 50 to 55 °C, and the heater has exactly
-three targets in it: 50, 52 and 55 °C. The card shows the heater's setting in a manual mode. In
-automatic mode it shows no target, because the heater only repeats its last manual setting there, and
-while away it shows none, as on the Calypso Connecté.
+three targets in it: 50, 52 and 55 °C. The card shows the heater's setting in a manual mode and 55 °C in
+automatic mode, where the heater's setpoint is fixed at 55 °C and cannot be changed, as its user manual says
+(issue #308). While away it shows none, as on the Calypso Connecté.
 
 The card offers every whole degree from 50 to 55 °C, because Home Assistant takes one step size and these
 steps are uneven. A target set from Home Assistant in a manual mode goes to the nearest of the three, and
@@ -107,21 +109,25 @@ shows no target and logs a line at debug level; another tank size is a new repor
   the hub. Without `sync_clock:`, set the clock on the panel (issue #308).
 - **Without `io_model: calypso_split`** the heat pump sensor stays off while the heat pump runs, and the
   card offers a target on the Calypso Connecté's scale that shows no value; a target set there in a manual mode is sent
-  on that scale, which this heater does not read the same way.
+  on that scale, which this heater does not read the same way. `heating:` then stays off while the element heats
+  alone.
 - **The main parameter `CAE6` is no target.** One heater reported it within minutes after
   anti-legionella was switched on in automatic mode, and until the next mode change. It did not heat toward
-  it: the heating cycle that followed stopped at 55.3 °C on the main probe. The hub shows no target, which is right in
-  automatic mode, and logs a debug line.
-- **The heating register is the only sign that the heat pump runs.** `heating:` is on while the heat
-  pump runs alone and during a boost, when the element runs too.
+  it: the heating cycle that followed stopped at 55.3 °C on the main probe. In automatic mode the card shows the fixed
+  55 °C, and the hub logs a debug line.
+- **An anti-legionella cycle heats above the 55 °C the card shows in automatic mode.** One cycle, with the element
+  alone, reached 62.4 °C (issue #308).
+- **The display sets a heating slot as a start and a duration; `heating_slots:` takes a start and an end.** A second
+  slot shorter than 2 hours is refused before anything is sent, as the display offers no shorter one and the heater
+  refused 1.5 hours (issue #308).
 
 ## Help confirm this product
 
 If you own this heater, these answers help:
 
 - The targets the display offers on a tank size other than 200 L.
-- What `heating:` shows during an anti-legionella cycle, when the element heats alone;
-  `electric_backup_running:` is on then.
+- A DEBUG log line of the heating register read while the element heats alone, for the test captures.
+- Whether a second heating slot of 2.5 hours is taken.
 
 ## Evidence
 
@@ -131,7 +137,8 @@ targets 50, 52 and 55 °C, and 51 and 54 °C, which became 52 and 55 °C. A seco
 the readings, the three mode names and the three targets of the display
 ([issue #313](https://github.com/laberning/home_io_control/issues/313)). The register replies are in the
 corpus as `atlantic_calypso_exchange_split_v2_register_read`, and two status replies, at rest and while the
-heat pump runs, as `atlantic_calypso_probe_split_v2_status_fp_high`. The target's three main parameters,
+heat pump runs, as `atlantic_calypso_probe_split_v2_status_fp_high`. The heating register with the element alone
+(byte 0 clear, byte 2 set) is the reporter's sensor states in the issue, not a recorded frame. The target's three main parameters,
 `ADEA`, `B982` and `C800`, and the heater's adjustment of a written value to the nearest step (result code 10)
 are the reporter's reads and writes in the issue, not recorded frames.
 
