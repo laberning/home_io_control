@@ -246,6 +246,12 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::HOT_WATER_SECOND_TEMPERATURE,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::HOT_WATER_REGISTERS_GUELMA},
+    // The setting is shown as read: 1 on the one heater seen (corpus `thermor_malicio_exchange_bridge_register_reads`).
+    {.name = "hot_water_anti_legionella",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_ANTI_LEGIONELLA},
+     .reading = DeviceReading::HOT_WATER_ANTI_LEGIONELLA,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HOT_WATER_REGISTERS_GUELMA},
     // A towel dryer's room sensors (issues #263 and #285): three slices of one register, so one read feeds them
     // all. A dryer without the sensors answers a pattern that the register refuses as a whole.
     {.name = "room_humidity",
@@ -582,13 +588,6 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::HOT_WATER_SHOWERS_HIGHEST,
      .poll = ReadingPoll::ONCE_AFTER_BOOT,
      .feature = DeviceFeature::HOT_WATER_TARGET_SHOWER_STEPS},
-    // A setting of a Thermor Malicio that does not change (corpus `thermor_malicio_exchange_bridge_register_reads`),
-    // read once after the hub starts.
-    {.name = "hot_water_anti_legionella",
-     .source = RegisterSource{.fn = DeviceRegister::DHW_ANTI_LEGIONELLA},
-     .reading = DeviceReading::HOT_WATER_ANTI_LEGIONELLA,
-     .poll = ReadingPoll::ONCE_AFTER_BOOT,
-     .feature = DeviceFeature::HOT_WATER_REGISTERS_GUELMA},
     // Boost and absence are flag registers, written and read directly. The heater refuses a boost in absence: the flag
     // reads 0 back, which the entity shows.
     {.name = "hot_water_boost_flag",

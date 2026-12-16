@@ -396,7 +396,8 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .fn = DeviceRegister::DHW_ANTI_LEGIONELLA,
      .register_low = 0x0C,
      .access = HeatingAccess::READ_ONLY,
-     .codec = ValueCodec::BINARY,
+     .codec = ValueCodec::BOUNDED_BYTE,
+     .max_value = VALUE_BYTE_MAX,
      .register_high = DHW_REGISTER_HIGH_BYTE},
 };
 

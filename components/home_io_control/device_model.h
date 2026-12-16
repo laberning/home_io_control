@@ -433,13 +433,10 @@ struct IoDevice {
   /// read, after an answer the hub cannot take (no value, or a time that is no time of day) and for a heater that does
   /// not hold the register; the hub writes slots only while this holds a value. Run-time only, never persisted.
   std::optional<HeatingSlots> heating_slots;
-  /// An electric water heater's model name and kind of product, as it answered registers 0x0040 and 0x0065 once after
-  /// the hub started (DHW_MODEL_NAME_REGISTER); empty until then and when it answered none. Run-time only.
-  std::string dhw_model_name;
-  std::string dhw_product_type;   ///< See dhw_model_name.
-  bool dhw_names_wanted{false};   ///< A text sensor shows them (HeaterController::enable_device_names()).
-  bool dhw_names_read{false};     ///< The two names were read in this boot (they never change).
-  uint8_t dhw_names_attempts{0};  ///< Polls that tried to read them, at most decisions::HEATER_MODEL_CHECK_MAX_RUNS.
+  /// The name the heater reported once after the hub started (HeaterController::read_model_name_()); empty until then
+  /// and when it answered none. Run-time only.
+  std::string reported_model_name;
+  bool model_name_wanted{false};  ///< A text sensor shows it (HeaterController::enable_model_name()).
   uint32_t last_overheard_named_ms{
       0};  ///< millis() of the last INFO line saying this device answered another controller, 0 = never
            ///< (decisions::names_overheard_status()). Runtime only, never persisted.
@@ -492,10 +489,12 @@ struct IoDevice {
   bool registered_by_pairing{false};   ///< Added by a pairing in this boot, not declared in YAML. The record is
                                        ///< lost at reboot, so reports still print its YAML block, and a later
                                        ///< pairing may replace it (DeviceRegistry::get_declared()).
-  uint8_t model_check_attempts{0};     ///< Runs of the hub's one-off model check (a heater kind with model rows:
-                                       ///< model name read, declared-model hint) so far; the check stops after
-                                       ///< it completes or after a bounded number of runs. Runtime only.
-  bool model_checked{false};           ///< The model check completed: both of its reads were answered.
+  uint8_t model_check_attempts{0};     ///< Runs of the hub's one-off model name read (a heater kind with model rows:
+                                       ///< also the declared-model hint; a water heater: the name alone) so far; it
+                                       ///< stops after it completes or after a bounded number of runs. A device
+                                       ///< runs one of the two: HeaterController::poll() picks the register
+                                       ///< heater's poll or the water heater's, never both. Runtime only.
+  bool model_checked{false};           ///< The model name read completed: all of its reads were answered.
   uint8_t product_check_runs{0};       ///< Runs of the product number check after boot (ADR 0167). Runtime only.
   bool product_checked{false};         ///< The device answered the product number request in this boot.
   /// millis() at which the window took the first command of the hub's own rain override (`open_in_rain_device`), empty

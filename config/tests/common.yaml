@@ -485,8 +485,6 @@ water_heater:
       name: "Test Electric Water Heater Anti-Legionella"
     model_name:
       name: "Test Electric Water Heater Model"
-    product_type:
-      name: "Test Electric Water Heater Product Type"
     absence_start:
       name: "Test Electric Water Heater Absence Start"
     absence_end:

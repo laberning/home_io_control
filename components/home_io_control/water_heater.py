@@ -72,7 +72,7 @@ IOHomeDhwAbsenceDateSensor = home_io_control_ns.class_(
 IOHomeDhwClockDifferenceSensor = home_io_control_ns.class_(
     "IOHomeDhwClockDifferenceSensor", sensor.Sensor, cg.Component
 )
-IOHomeDhwNameSensor = home_io_control_ns.class_("IOHomeDhwNameSensor", text_sensor.TextSensor, cg.Component)
+IOHomeDhwModelNameSensor = home_io_control_ns.class_("IOHomeDhwModelNameSensor", text_sensor.TextSensor, cg.Component)
 IOHomeDhwBoostSwitch = home_io_control_ns.class_("IOHomeDhwBoostSwitch", switch.Switch, cg.Component)
 IOHomeHeatingSlotsText = home_io_control_ns.class_("IOHomeHeatingSlotsText", text.Text, cg.Component)
 
@@ -81,7 +81,6 @@ CONF_BOOST = "boost"
 CONF_ABSENCE_START = "absence_start"
 CONF_ABSENCE_END = "absence_end"
 CONF_MODEL_NAME = "model_name"
-CONF_PRODUCT_TYPE = "product_type"
 CONF_CURRENT_TEMPERATURE_PROBE = "current_temperature_probe"
 
 # The probes the card can show (ADR 0163): name -> the reading the card shows. The names say what a probe is for the
@@ -134,7 +133,6 @@ CONFIG_SCHEMA = cv.All(
                 CONF_CLOCK_DIFFERENCE,
                 CONF_HEATING_SLOTS,
                 CONF_MODEL_NAME,
-                CONF_PRODUCT_TYPE,
                 CONF_BOOST,
             ),
         )
@@ -174,13 +172,9 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_ABSENCE_END): text_sensor.text_sensor_schema(IOHomeDhwAbsenceDateSensor).extend(
                 cv.COMPONENT_SCHEMA
             ),
-            # The model name and the kind of product an electric storage heater reports, read once after the hub
-            # starts.
+            # The name an electric storage heater reports, read once after the hub starts.
             cv.Optional(CONF_MODEL_NAME): text_sensor.text_sensor_schema(
-                IOHomeDhwNameSensor, entity_category=ENTITY_CATEGORY_DIAGNOSTIC
-            ).extend(cv.COMPONENT_SCHEMA),
-            cv.Optional(CONF_PRODUCT_TYPE): text_sensor.text_sensor_schema(
-                IOHomeDhwNameSensor, entity_category=ENTITY_CATEGORY_DIAGNOSTIC
+                IOHomeDhwModelNameSensor, entity_category=ENTITY_CATEGORY_DIAGNOSTIC
             ).extend(cv.COMPONENT_SCHEMA),
             # Restore mode DISABLED: the switch shows what the heater reports and never writes at boot, so a
             # reboot cannot end a running boost.
@@ -254,12 +248,10 @@ async def to_code(config):
             )
             cg.add(date_sensor.set_end(end))
 
-    for key, product_type in ((CONF_MODEL_NAME, False), (CONF_PRODUCT_TYPE, True)):
-        if key in config:
-            name_sensor = await create_user_companion(
-                config, parent, new_entity=text_sensor.new_text_sensor, entity_config=config[key]
-            )
-            cg.add(name_sensor.set_product_type(product_type))
+    if CONF_MODEL_NAME in config:
+        await create_user_companion(
+            config, parent, new_entity=text_sensor.new_text_sensor, entity_config=config[CONF_MODEL_NAME]
+        )
 
     if CONF_BOOST in config:
         await create_user_companion(

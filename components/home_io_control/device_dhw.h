@@ -94,14 +94,12 @@ static constexpr float DHW_ABSENCE_TARGET_C = 7.0F;
 /// clock (device_heater_clock.h). An electric storage water heater reads it back empty and is written blind (ADR 0162);
 /// a heat-pump water heater answers a read with a weekday byte of 0xFF (ADR 0164).
 static constexpr uint8_t DHW_CLOCK_REGISTER = 0x0F;
-/// @brief Low byte of the register (family 0x00) that holds a Thermor Malicio's model name, ASCII padded with spaces
-/// (`MALICIO `, corpus `thermor_malicio_exchange_register_read`; its vendor's cloud shows it as
-/// `DHWPSoftwareVersionState`). Read once after the hub starts, with DHW_PRODUCT_TYPE_REGISTER, for the `model_name:`
-/// text sensor; no DeviceRegister decodes it.
+/// @brief Low byte of the register (family 0x00) that holds the name an electric water heater reports, ASCII padded
+/// with spaces: `MALICIO ` on a Thermor Malicio (corpus `thermor_malicio_exchange_register_read`), `GUELMA  ` on a
+/// Sauter Guelma (corpus `sauter_guelma_exchange_register_read`). Read once after the hub starts for the `model_name:`
+/// text sensor (HeaterController::read_model_name_()); no DeviceRegister decodes it.
+/// \todo Experimental: seen on two heaters.
 static constexpr uint8_t DHW_MODEL_NAME_REGISTER = 0x40;
-/// @brief Low byte of the register (family 0x00) that holds a Thermor Malicio's kind of product, ASCII (`DHW`, a
-/// domestic hot water heater). Read with DHW_MODEL_NAME_REGISTER, for the `product_type:` text sensor.
-static constexpr uint8_t DHW_PRODUCT_TYPE_REGISTER = 0x65;
 /// @brief Low byte of the register (family 0x00) that holds the start of a dated absence, in the eight bytes of a
 /// heater clock (device_heater_clock.h): second, minute, hour, day, weekday (Monday = 0), month, year (two bytes, low
 /// byte first), in the local time of the house. A Thermor Malicio keeps the minutes but answers a read with minute 0.

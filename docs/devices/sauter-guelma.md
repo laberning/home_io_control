@@ -21,7 +21,8 @@ of the same group, works with the same declaration; where it differs, this page 
 | Showers in manual mode from Home Assistant | ✅ The display follows 2, 3 and 4 showers, set as a target of 50, 60 or 70 °C |
 | Showers available and aimed for | ✅ Read; they match the display |
 | Heating power | ✅ Read; a separate energy meter measured the same 1000, 1500 and 2250 W levels |
-| Hot water volume, second temperature, fault, anti-legionella, model name | ⚠️ Experimental. Read on a Thermor Malicio and matched against its vendor's cloud; not seen on a Sauter Guelma |
+| Hot water volume, second temperature, fault, anti-legionella | ⚠️ Experimental. Read on a Thermor Malicio and matched against its vendor's cloud; not seen on a Sauter Guelma |
+| Model name | ⚠️ Experimental. The Sauter Guelma answers `GUELMA`, a Thermor Malicio `MALICIO` |
 
 ## Configuration
 
@@ -81,11 +82,11 @@ All in family `0x00`, read with `0C 60 00 <index>` and written with `0C 61 00 <i
 | `0x03` | Operating hours: heat pump then element, two 16-bit counts (`00 00 05 D6` on a Thermor Malicio; not read) |
 | `0x04` | Energy since installation, Wh, 32-bit |
 | `0x06` | Mode: 0 automatic, 2 manual |
-| `0x0C` | Anti-legionella setting, 1 on (a Thermor Malicio; read once) |
+| `0x0C` | Anti-legionella setting, one byte, shown as read: 1 on a Thermor Malicio (not seen on a Sauter Guelma) |
 | `0x17` | Water temperature, tenths of a degree |
 | `0x0F` | Clock, eight bytes laid out as a heater clock; answers empty when read (written) |
 | `0x32` | Heating power, W (a Thermor Malicio: 1000 while it heats the `0x45` tank, 1500 the `0x17` tank) |
-| `0x40` | Model name, ASCII padded with spaces (`MALICIO `; read once) |
+| `0x40` | Model name, ASCII padded with spaces (`GUELMA  `; `MALICIO ` on a Thermor Malicio) |
 | `0x42` | Range of the manual shower count: two 16-bit numbers, most significant byte first (`00 02 00 04`) |
 | `0x45` | Second water temperature, tenths of a degree (a Thermor Malicio's other tank, likely its inlet) |
 | `0x46` | Showers available |
@@ -96,7 +97,6 @@ All in family `0x00`, read with `0C 60 00 <index>` and written with `0C 61 00 <i
 | `0x53` | Absence (written). Written: 0 ends it, 1 starts one with no end, 2 programs one between the dates of `0x62` and `0x63`, and is ignored while the register holds 1. Read: 0 none, 2 programmed, 1 running, with or without an end |
 | `0x62` | Start of a dated absence, eight bytes laid out as a heater clock (written). A Thermor Malicio keeps the minutes but answers a read with minute 0 |
 | `0x63` | End of a dated absence, laid out as `0x62` (written) |
-| `0x65` | Kind of product, ASCII (`DHW`; read once) |
 
 The Calypso's boost and away durations (`0x00`, `0x05`) and heating state (`0x21`) answer empty here.
 

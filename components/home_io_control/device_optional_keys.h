@@ -81,7 +81,6 @@ inline constexpr OptionalKeyRow OPTIONAL_KEY_ROWS[] = {
     {.platform = "water_heater", .line = "absence_start: {name: \"Absence start\"}", .needs_any = device_feature::HOT_WATER_AWAY_FLAG},
     {.platform = "water_heater", .line = "absence_end: {name: \"Absence end\"}", .needs_any = device_feature::HOT_WATER_AWAY_FLAG},
     {.platform = "water_heater", .line = "model_name: {name: \"Model\"}", .needs_any = device_feature::HOT_WATER_REGISTERS_GUELMA},
-    {.platform = "water_heater", .line = "product_type: {name: \"Product type\"}", .needs_any = device_feature::HOT_WATER_REGISTERS_GUELMA},
     {.platform = "water_heater", .line = "boost: {name: \"Boost\"}"},
     {.platform = "cover", .line = "rain_sensor_poll_interval: 1h", .offered_needs_any = device_feature::RAIN_OVERRIDE},
     {.platform = "cover", .line = "sun_level_poll_interval: 1h", .offered_needs_any = device_feature::SUN_AND_BATTERY_LEVEL},

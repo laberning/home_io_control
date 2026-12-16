@@ -274,8 +274,10 @@ enum class DeviceRegister : uint8_t {
   /// 46 C, and stayed at 38.9 C while 0x17 rose from 42.6 to 54.4 C at 1500 W, as the contributor observed.
   /// \todo Experimental: read on one heater only.
   DHW_SECOND_TEMPERATURE,
-  /// Family 0x00, register 0x0C, read-only: a Thermor Malicio's anti-legionella setting, one byte, 1 on (its vendor's
-  /// cloud showed `AntiLegionellosisState` 1). Read once after the hub starts.
+  /// Family 0x00, register 0x0C, read-only: a Thermor Malicio's anti-legionella setting, one byte, shown as read: 1 on
+  /// the one heater seen (corpus `thermor_malicio_exchange_bridge_register_reads`). Whether it is a switch or a count
+  /// is not established.
+  /// \todo Experimental: read on one heater only; what its values mean is open.
   DHW_ANTI_LEGIONELLA,
   /// Register 0x0140, read-only: what a towel dryer's room sensors measure. Seven bytes (HEATING_ROOM_SENSORS_SIZE): a
   /// presence byte that the hub does not read (ROOM_OCCUPANCY is the one source of presence), then the light level as
