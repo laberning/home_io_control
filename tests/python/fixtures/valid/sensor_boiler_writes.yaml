@@ -21,8 +21,12 @@ sensor:
       name: "Boiler heating mode"
     hot_water_comfort_target:
       name: "Boiler hot water comfort target"
+    hot_water_comfort_target_setting:
+      name: "Boiler hot water comfort target setting"
     hot_water_eco_target:
       name: "Boiler hot water eco target"
+    hot_water_eco_target_setting:
+      name: "Boiler hot water eco target setting"
     hot_water_mode:
       name: "Boiler hot water mode"
     hot_water:

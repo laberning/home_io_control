@@ -2024,6 +2024,8 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "heating_energy",
         "hot_water_energy",
         "outdoor_temperature",
+        "hot_water_comfort_target",
+        "hot_water_eco_target",
         "heating_power",
         "showers_available",
         "showers_target",
@@ -2057,13 +2059,18 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
     # A key belongs to one platform: the heater's `energy:` and the water heater's are two rows of two platforms. Two
     # rows of one platform share a key as the rows of one reading for two models (a water heater's energy, read under
     # the Calypso's register map and the Guelma's) or as two readings of kinds apart (`occupancy:`, a radiator's
-    # presence and a towel dryer's own sensor). They build the same entity, and no kind has the capabilities of two of
-    # them, so the declared kind binds the key to one row (platform_common._reading_of_key()).
+    # presence and a towel dryer's own sensor, or the hot-water targets of an Atlantic heat pump and boiler). They build
+    # the same entity under the key, and no kind has the capabilities of two of them, so the declared kind binds the
+    # key to one row (platform_common._reading_of_key()). A row may also offer the entity that writes the reading, under
+    # its own "setting_key" (the boiler's number beside its sensor), so the setting fields are not compared.
     by_platform_key = {}
     for name, entry in keyed.items():
         by_platform_key.setdefault((entry["platform"], entry["key"]), []).append(entry)
     for platform_key, entries in by_platform_key.items():
-        entity = [{k: e[k] for k in e if k not in ("feature", "registers", "reading")} for e in entries]
+        entity = [
+            {k: e[k] for k in e if k not in ("feature", "registers", "reading") and not k.startswith("setting_")}
+            for e in entries
+        ]
         assert all(e == entity[0] for e in entity), platform_key
         assert len({e["feature"] for e in entries}) == len(entries), platform_key
         for kind, features in v.DEVICE_FEATURES.items():
@@ -2121,8 +2128,8 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "comfort_target_setting",
         "eco_target_setting",
         "heating_mode",
-        "hot_water_comfort_target",
-        "hot_water_eco_target",
+        "hot_water_comfort_target_setting",
+        "hot_water_eco_target_setting",
         "hot_water_mode",
         "override_target",
         # A heat-pump water heater's (ADR 0168).
@@ -2180,6 +2187,8 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "heating_energy",
         "hot_water_energy",
         "outdoor_temperature",
+        "hot_water_comfort_target",
+        "hot_water_eco_target",
         "zone_temperature",
         "heating_target",
         "zone_2_temperature",
@@ -2200,8 +2209,8 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "comfort_target_setting",
         "eco_target_setting",
         "heating_mode",
-        "hot_water_comfort_target",
-        "hot_water_eco_target",
+        "hot_water_comfort_target_setting",
+        "hot_water_eco_target_setting",
         "hot_water_mode",
         "override_target",
     }
@@ -2223,6 +2232,35 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         pass
     else:
         raise AssertionError("a reading with a key and no entity kind must not build a schema")
+
+
+@case()
+def a_setting_key_never_equals_a_reading_key_of_its_platform():
+    """The key of a number or select that writes a reading is never the key of a sensor of the same platform: the
+    schema holds one entity schema per key, so a shared word would build both entities. The hot-water targets show
+    that on both Atlantic kinds: the plain keys are the read-only sensors, the `_setting` keys the boiler's numbers."""
+    from esphome.components.home_io_control import hub_validators as v
+    from esphome.components.home_io_control import platform_common as pc
+
+    for platform in {entry["platform"] for entry in v.DEVICE_READINGS.values()}:
+        reading_keys = {entry["key"] for _, entry in pc._reading_keys(platform)}
+        setting_keys = {entry["setting_key"] for _, entry in pc._reading_setting_keys(platform)}
+        assert not reading_keys & setting_keys, (platform, reading_keys & setting_keys)
+    # The plain key is the sensor of the declared kind's own reading, never a number.
+    for preset in ("comfort", "eco"):
+        for subtype, kind in ((1, "HEAT_PUMP"), (2, "BOILER")):
+            config = {"io_device_type": v.DEVICE_TYPE_OPTIONS["heat_pump"], "io_subtype": subtype}
+            reading, entry = pc._reading_of_key(config, pc.SENSOR_PLATFORM, f"hot_water_{preset}_target")
+            assert reading == f"{kind}_HOT_WATER_{preset.upper()}_TARGET", (preset, subtype, reading)
+            assert entry["entity"] == "sensor", (preset, subtype)
+    boiler_numbers = {
+        entry["setting_key"]: entry["setting_entity"]
+        for entry in v.DEVICE_READINGS.values()
+        if entry["feature"] == "BOILER_TEMPERATURES" and "setting_key" in entry
+    }
+    assert boiler_numbers["hot_water_comfort_target_setting"] == "number"
+    assert boiler_numbers["hot_water_eco_target_setting"] == "number"
+    assert "hot_water_comfort_target" not in boiler_numbers and "hot_water_eco_target" not in boiler_numbers
 
 
 @case()

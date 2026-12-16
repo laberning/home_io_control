@@ -106,6 +106,8 @@ inline constexpr OptionalKeyRow OPTIONAL_KEY_ROWS[] = {
     {.platform = "sensor", .line = "eco_target_setting: {name: \"Eco target setting\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
     {.platform = "sensor", .line = "hot_water_target: {name: \"Hot water target\"}", .needs_any = device_feature::ATLANTIC_TEMPERATURES},
     {.platform = "sensor", .line = "heating_mode: {name: \"Heating mode\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
+    {.platform = "sensor", .line = "hot_water_comfort_target_setting: {name: \"Hot water comfort target setting\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
+    {.platform = "sensor", .line = "hot_water_eco_target_setting: {name: \"Hot water eco target setting\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
     {.platform = "sensor", .line = "gas_total_energy: {name: \"Gas total energy\"}", .needs_any = device_feature::BOILER_ENERGY},
     {.platform = "sensor", .line = "gas_heating_energy: {name: \"Gas heating energy\"}", .needs_any = device_feature::BOILER_ENERGY},
     {.platform = "sensor", .line = "gas_hot_water_energy: {name: \"Gas hot water energy\"}", .needs_any = device_feature::BOILER_ENERGY},

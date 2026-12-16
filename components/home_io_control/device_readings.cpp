@@ -696,8 +696,8 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::HEAT_PUMP_OUTDOOR_TEMPERATURE,
      .stale = ReadingStale::DROP},
-    // The heat pump's saved DHW presets (second installation in issue #244): a marker and one whole degree.
-    // They are not the active target at 0x0104 and are deliberately read-only here.
+    // The heat pump's saved hot-water Comfort and Eco presets (second installation in issue #244): a marker and one
+    // whole degree (`80 37` is 55). They are not the active target at 0x0104, and the hub only reads them.
     {.name = "heat_pump_hot_water_comfort_target",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
                                 .offset = 0x0101,

@@ -24,7 +24,7 @@ SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/2
 | Reading alongside a TaHoma | ✅ The hub waits while the TaHoma or the room thermostat uses the boiler's data transport |
 | Heating mode | ✅ A select of comfort, eco, scheduling and stop, written to the first zone. Scheduling to comfort, eco or stop and back was written from the hub and read back, and the select showed the new mode within about 10 seconds |
 | Comfort and eco targets | ✅ Numbers from 5.0 to 35.0 °C in steps of 0.5, written to the first zone. Comfort 20.0 to 20.5 and back and eco 17.0 to 17.5 and back were written from the hub and read back |
-| Hot-water comfort and eco targets | ✅ Numbers from 30 to 65 °C in whole degrees. Comfort 60 to 58 and back and eco 55 to 54 and back were written from the hub and read back; the hub reads them as 60 and 55 °C, the installation's settings |
+| Hot-water comfort and eco targets | ✅ Read as sensors under `hot_water_comfort_target:` and `hot_water_eco_target:`, and written by numbers from 30 to 65 °C in whole degrees under `hot_water_comfort_target_setting:` and `hot_water_eco_target_setting:`. Comfort 60 to 58 and back and eco 55 to 54 and back were written from the hub and read back; the hub reads them as 60 and 55 °C, the installation's settings |
 | Hot-water mode | ✅ A select of comfort, eco, scheduling and stop. Each was written from the hub and read back, and scheduling restored. Stop turns hot water off, and the target in force then shows no value |
 | Hot water on and off | ✅ A switch. Off sets the hot-water mode to stop, and on brings back the mode it had. Both were written from the hub and read back |
 | Hot-water boost | ✅ A switch, written on and off from the hub and read back. The target in force stayed at 60 °C during the boost. While hot water is off the boost entry answers no value and the switch keeps its state, and a boost that was on is on again when hot water comes back |
@@ -56,6 +56,10 @@ sensor:
       name: "Boiler eco target"
     hot_water_target:
       name: "Boiler hot water target"
+    hot_water_comfort_target:
+      name: "Boiler hot water comfort target"
+    hot_water_eco_target:
+      name: "Boiler hot water eco target"
     gas_total_energy:
       name: "Boiler gas total energy"
     gas_heating_energy:
@@ -78,8 +82,8 @@ last reported for its entry, so it can be used without a sensor that shows the s
 | `heating_mode` | select: `comfort`, `eco`, `scheduling`, `stop`, and `other` that is shown only | The heating mode of the first zone |
 | `comfort_target_setting` | number, 5.0 to 35.0 °C, step 0.5 | The comfort target |
 | `eco_target_setting` | number, 5.0 to 35.0 °C, step 0.5 | The eco target |
-| `hot_water_comfort_target` | number, 30 to 65 °C | The temperature hot water is heated to in comfort |
-| `hot_water_eco_target` | number, 30 to 65 °C | The temperature hot water is heated to in eco |
+| `hot_water_comfort_target_setting` | number, 30 to 65 °C | The temperature hot water is heated to in comfort |
+| `hot_water_eco_target_setting` | number, 30 to 65 °C | The temperature hot water is heated to in eco |
 | `hot_water_mode` | select: `comfort`, `scheduling`, `stop`, `eco`, and `other` that is shown only | The hot-water mode |
 | `hot_water` | switch | Hot water on or off. Off is the hot-water mode stop |
 | `hot_water_boost` | switch | The hot-water boost |
@@ -98,8 +102,8 @@ sensor:
       name: "Boiler heating mode"
     comfort_target_setting:
       name: "Boiler comfort target setting"
-    hot_water_comfort_target:
-      name: "Boiler hot water comfort target"
+    hot_water_comfort_target_setting:
+      name: "Boiler hot water comfort target setting"
     hot_water:
       name: "Boiler hot water"
 ```

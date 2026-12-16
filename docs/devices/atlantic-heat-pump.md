@@ -5,7 +5,9 @@ An air-to-water heat pump sold by Atlantic, with heating zones and a hot-water t
 Switch or a Cozytouch reads over IO-Homecontrol (node type `0x16`, subtype 1). The hub reads its two
 energy counters, the heating energy and the hot-water energy, in whole kilowatt-hours, and the
 first zone's temperature and target, the hot-water target and, experimentally, the outdoor
-temperature its sensor measures and the second zone's temperature and target. It writes nothing to the heat pump: no setpoint, no mode. Two installations are reported
+temperature its sensor measures, the saved hot-water Comfort and Eco targets and the second zone's
+temperature and target. It writes nothing to the heat pump: no setpoint, no mode, no hot-water
+preset. Two installations are reported
 ([issue #244](https://github.com/laberning/home_io_control/issues/244)): an Atlantic Alfea Duo
 Extensa A.I. with two heating zones on an SX1276 board, and an Alféa Extensa Duo A.I. 5 kW with one
 heating zone on a Heltec V3 (SX1262).
@@ -19,6 +21,7 @@ heating zone on a Heltec V3 (SX1262).
 | Reading alongside a TaHoma | ✅ The hub waits while the TaHoma or a room thermostat uses the heat pump's data transport |
 | Outdoor temperature | ⚠️ Experimental: read between 11.4 and 14.7 °C, follows the weather; a value below zero has not been seen yet; on the second installation it matches the unit's screens |
 | Zone temperature, heating target, hot-water target | ✅ Read; the first zone's temperature and target match its room thermostat (20.2 °C, 20.0 °C) and the hot-water target the setpoint on the unit (51 °C); on the second installation the zone's target and room temperature match the screens of the heat pump and its Navilink A59 |
+| Hot-water Comfort and Eco targets | ⚠️ Experimental: read as 55 °C and 40 °C on the second installation (`0x0101`, `0x0102`); read only |
 | Second zone temperature and target | ⚠️ Experimental: read once on the first installation (21.3 °C, 20.0 °C), not yet as the hub's readings; match them against the second zone's room thermostat |
 | Running state, water temperatures | ❌ Not available: a sweep of every entry the heat pump answers found no compressor, defrost or backup-heater state and no flow, return or tank temperature |
 | Other setpoints, modes | ❌ Not offered: entries the TaHoma reads, readable with the `read_object` probe but not decoded as readings |
@@ -61,10 +64,10 @@ sensor:
 ```
 
 `hot_water_comfort_target:` and `hot_water_eco_target:` are the saved domestic-hot-water presets, not the currently
-active target. On a second Alfea Duo Extensa A.I. installation reported in
+active target. They are experimental: on a second Alfea Duo Extensa A.I. installation reported in
 [issue #244](https://github.com/laberning/home_io_control/issues/244), entry `0x0101` read `80 37` (55 °C Comfort)
-and `0x0102` read `80 28` (40 °C Eco). They are exposed as read-only sensors; changing either preset is deliberately
-outside this addition.
+and `0x0102` read `80 28` (40 °C Eco), and no other installation has confirmed them. They are
+read-only sensors.
 
 `zone_temperature:`, `heating_target:` and `hot_water_target:` show the room temperature of the first zone, the target that zone heats to
 and the temperature hot water is heated to, in degrees. They are read at the same offsets and with the

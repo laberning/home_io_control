@@ -156,7 +156,7 @@ TEST(DeviceReadings, HeatPumpHotWaterPresetsAreReadOnlyEntriesAndDoNotBelongToTh
     EXPECT_TRUE(transfer_recipe_allows_offset(TRANSFER_RECIPES[source.recipe], source.offset));
     EXPECT_EQ(row->feature, DeviceFeature::HEAT_PUMP_HOT_WATER_PRESETS);
     EXPECT_EQ(row->stale, ReadingStale::KEEP);
-    EXPECT_FALSE(row->write.has_value()) << "this PR adds no heat-pump write";
+    EXPECT_FALSE(row->write.has_value()) << "the heat pump's presets are read-only";
     EXPECT_TRUE(device_can_have_reading(pump, *row));
     EXPECT_FALSE(device_can_have_reading(boiler, *row));
     EXPECT_EQ(decode_data_object_reading(source, std::vector<uint8_t>{0x80, preset.raw}), preset.value);
