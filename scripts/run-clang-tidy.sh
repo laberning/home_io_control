@@ -124,10 +124,15 @@ fi
 # by plain-C translation units elsewhere in the tree, which isn't the one our .cpp files use.
 RESPONSE_FILE_CONTAINER_PATH=$(grep -m1 -oE '@\\"[^\\]*cxxflags\\"' "$COMPILE_DB" | sed -e 's/^@\\"//' -e 's/\\"$//' || true)
 RESPONSE_FILE_INLINE_EXPR="s/PLACEHOLDER_NEVER_MATCHES//"
+USES_PICOLIBC_SPECS=0
 if [ -n "$RESPONSE_FILE_CONTAINER_PATH" ]; then
   RESPONSE_FILE_HOST_PATH="$REPO_ROOT$RESPONSE_FILE_CONTAINER_PATH"
   if [ -f "$RESPONSE_FILE_HOST_PATH" ]; then
-    RESPONSE_FILE_FLAGS=$(tr '\n' ' ' < "$RESPONSE_FILE_HOST_PATH")
+    # The flags are pasted into a JSON string, so a double quote in the file must reach it escaped. Newer ESP-IDF
+    # writes `"-specs=.../picolibc.specs"` there, quoted: a GCC driver option (its C library's spec file) that clang
+    # does not take, so it is dropped first, and any other quote is escaped as `\"`.
+    RESPONSE_FILE_FLAGS=$(tr '\n' ' ' < "$RESPONSE_FILE_HOST_PATH" | sed -E -e 's/"?-specs=[^" ]*"?//g' -e 's/"/\\\\\\"/g')
+    grep -q -- '-specs=[^" ]*picolibc\.specs' "$RESPONSE_FILE_HOST_PATH" && USES_PICOLIBC_SPECS=1
     RESPONSE_FILE_INLINE_EXPR="s|@\\\\\"${RESPONSE_FILE_CONTAINER_PATH}\\\\\"|${RESPONSE_FILE_FLAGS}|g"
   fi
 fi
@@ -140,6 +145,7 @@ sed -e "$RESPONSE_FILE_INLINE_EXPR" \
     -e 's/ -fstrict-volatile-bitfields//g' \
     -e 's/ -freorder-blocks//g' \
     -e 's/ -fno-jump-tables//g' \
+    -e 's/ -mno-target-align//g' \
     -e 's/ -Winvalid-pch//g' \
     -e 's/ -include [^ ]*cmake_pch\.hxx[^ ]*//g' \
   "$COMPILE_DB" > "$RAW_DB"
@@ -265,6 +271,20 @@ EXTRA_ARGS=(
 
 # Add toolchain system include directories
 echo "==> Adding toolchain includes..."
+# A build with picolibc's spec file (newer ESP-IDF) gets its C library headers from there: the spec file puts
+# `<sysroot>/../picolibc/include` and picolibc's C++ configuration directory before every other system directory,
+# and clang, which does not read GCC spec files, is given the same two directories in the same place. Without the
+# flag the build uses the headers below alone, as before.
+if [ "$USES_PICOLIBC_SPECS" = 1 ]; then
+  [ -d "$TOOLCHAIN_PKG_ROOT/picolibc/include" ] && EXTRA_ARGS+=( -isystem "$TOOLCHAIN_PKG_ROOT/picolibc/include" )
+  PICOLIBC_CXX_VER=$(ls "$PICOLIBC_TOOLCHAIN/include/c++" 2>/dev/null | head -n1 || true)
+  if [ -n "$PICOLIBC_CXX_VER" ]; then
+    for tdir in "xtensa-esp-elf/$CHIP_DIR" xtensa-esp-elf; do
+      inc_dir="$PICOLIBC_TOOLCHAIN/include/c++/$PICOLIBC_CXX_VER/$tdir"
+      [ -d "$inc_dir" ] && EXTRA_ARGS+=( -isystem "$inc_dir" )
+    done
+  fi
+fi
 for inc_dir in \
   "$XTENSA_TOOLCHAIN/sys-include" \
   "$XTENSA_TOOLCHAIN/include" \

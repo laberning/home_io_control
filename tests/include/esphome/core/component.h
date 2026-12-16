@@ -1,5 +1,7 @@
 #pragma once
 
+#include "scheduler_callback.h"
+
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -13,14 +15,14 @@ class Component {
   // include application.h itself — application.h includes this header for the Component type its
   // Scheduler stores, so that direction would be a cycle.
   virtual ~Component();
-  void set_timeout(const char *name, uint32_t timeout, std::function<void()> &&f);
+  void set_timeout(const char *name, uint32_t timeout, SchedulerCallback &&f);
   /// Numeric-id sibling of the name overload above, for a caller whose timer key isn't a
   /// static-lifetime string (e.g. hub_status.cpp's per-device remote-activity poll — see
   /// decisions::remote_poll_timer_id()). Real ESPHome's `const char *` overload stores the
   /// caller's pointer rather than copying it; this overload exists precisely for callers who
   /// can't promise that lifetime.
-  void set_timeout(uint32_t id, uint32_t timeout, std::function<void()> &&f);
-  void set_interval(const char *name, uint32_t interval, std::function<void()> &&f);
+  void set_timeout(uint32_t id, uint32_t timeout, SchedulerCallback &&f);
+  void set_interval(const char *name, uint32_t interval, SchedulerCallback &&f);
   bool cancel_timeout(const char *name);
   bool cancel_timeout(uint32_t id);
   bool cancel_interval(const char *name);

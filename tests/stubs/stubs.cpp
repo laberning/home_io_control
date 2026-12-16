@@ -12,15 +12,15 @@ namespace esphome {
 
 Component::~Component() { test_scheduler::purge_owner(this); }
 
-void Component::set_timeout(const char *name, uint32_t timeout, std::function<void()> &&f) {
+void Component::set_timeout(const char *name, uint32_t timeout, SchedulerCallback &&f) {
   App.scheduler.set_timeout(this, name, timeout, std::move(f));
 }
 
-void Component::set_timeout(uint32_t id, uint32_t timeout, std::function<void()> &&f) {
+void Component::set_timeout(uint32_t id, uint32_t timeout, SchedulerCallback &&f) {
   App.scheduler.set_timeout(this, id, timeout, std::move(f));
 }
 
-void Component::set_interval(const char *name, uint32_t interval, std::function<void()> &&f) {
+void Component::set_interval(const char *name, uint32_t interval, SchedulerCallback &&f) {
   App.scheduler.set_interval(this, name, interval, std::move(f));
 }
 

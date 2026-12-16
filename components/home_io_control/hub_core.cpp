@@ -785,7 +785,8 @@ void IOHomeControlComponent::schedule_background_poll_backoff_(const std::string
     ESP_LOGD(TAG,
              "Background status poll backoff for device %s: delay=%" PRIu32
              " ms auth_like=%s status_failures=%u auth_failures=%u",
-             device_id.c_str(), backoff_ms, YESNO(auth_like), this->poll_policy_.get_status_poll_failures(device_id),
+             device_id.c_str(), backoff_ms, detail::yes_no(auth_like),
+             this->poll_policy_.get_status_poll_failures(device_id),
              this->poll_policy_.get_auth_poll_failures(device_id));
   }
 }

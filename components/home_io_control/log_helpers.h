@@ -43,6 +43,13 @@ inline constexpr const char *FRAME_TAG = "home_io_control.frame";
 // Formatting helpers
 // ============================================================================
 
+/// @brief "YES" or "NO" for a `%s` log argument.
+///
+/// The component's own spelling of ESPHome's `YESNO()`: that macro goes through `LOG_STR_ARG()`, a
+/// `reinterpret_cast` (for flash-resident strings on the ESP8266) that clang-tidy reports at every use. On the
+/// ESP32 the two words are ordinary string literals.
+constexpr const char *yes_no(bool value) { return value ? "YES" : "NO"; }
+
 /// Buffer size for format_name_and_hex(): longest command name plus "(0xXX)" and a margin.
 inline constexpr size_t NAME_AND_HEX_BUFFER_SIZE = 40;
 

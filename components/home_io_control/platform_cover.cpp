@@ -250,12 +250,12 @@ void IOHomeCover::on_device_update_(const IoDevice &dev) {
 void IOHomeCover::dump_config() {
   LOG_COVER("", "IO-Homecontrol Cover", this);
   ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
-  ESP_LOGCONFIG(TAG, "  Invert Position Override: %s", this->invert_explicit_ ? YESNO(this->invert_) : "AUTO");
+  ESP_LOGCONFIG(TAG, "  Invert Position Override: %s", this->invert_explicit_ ? detail::yes_no(this->invert_) : "AUTO");
   this->log_poll_interval_config_(TAG);
   this->log_scheduled_readings_(TAG);
   if (this->status_refresh_interval_ms_ != 0)
     ESP_LOGCONFIG(TAG, "  Status Refresh Interval: %" PRIu32 " ms", this->status_refresh_interval_ms_);
-  ESP_LOGCONFIG(TAG, "  Supports Tilt: %s", YESNO(this->supports_tilt()));
+  ESP_LOGCONFIG(TAG, "  Supports Tilt: %s", detail::yes_no(this->supports_tilt()));
 }
 
 }  // namespace home_io_control

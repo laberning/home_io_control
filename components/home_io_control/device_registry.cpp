@@ -140,10 +140,10 @@ bool DeviceRegistry::apply_optimistic_target(const std::string &device_id, float
   // when verifying a specific device's optimistic behavior.
   if (it->second.position == UNKNOWN_POSITION) {
     ESP_LOGD(TAG, "Device %s: optimistic target=%.0f (inverted=%s, last reported position=unknown)", device_id.c_str(),
-             target_io_position, YESNO(it->second.inverted));
+             target_io_position, it->second.inverted ? "YES" : "NO");
   } else {
     ESP_LOGD(TAG, "Device %s: optimistic target=%.0f (inverted=%s, last reported position=%.0f)", device_id.c_str(),
-             target_io_position, YESNO(it->second.inverted), it->second.position);
+             target_io_position, it->second.inverted ? "YES" : "NO", it->second.position);
   }
   it->second.optimistic.target = target_io_position;
   it->second.optimistic.motion = OptimisticState::Motion::MOVING;

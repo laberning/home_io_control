@@ -134,6 +134,12 @@ Checks:
 WarningsAsErrors: '*'
 FormatStyle:     google
 CheckOptions:
+  # Count the branches written in this component, not those inside a macro: ESPHome's ESP_LOG* macros expand to a
+  # branching dispatch, which would add to every function that logs. The check then also skips a macro's arguments,
+  # which here are log arguments; the component's own macros are plain calls (radio_bridle.cpp's
+  # HELD_LOG*), so this measures the code as written.
+  - key: readability-function-cognitive-complexity.IgnoreMacros
+    value: 'true'
   - key: google-readability-function-size.StatementThreshold
     value: '800'
   - key: google-runtime-int.TypeSuffix

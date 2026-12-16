@@ -2,6 +2,7 @@
 
 #include "component.h"
 #include "hal.h"
+#include "scheduler_callback.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -309,19 +310,19 @@ inline void purge_owner(const Component *component) { Registry::instance().purge
 /// owning component being marked failed).
 class Scheduler {
  public:
-  void set_timeout(Component *component, const char *name, uint32_t timeout, std::function<void()> &&func) {
+  void set_timeout(Component *component, const char *name, uint32_t timeout, SchedulerCallback &&func) {
     const test_scheduler::Key key = test_scheduler::Key::for_name(component, name);
     this->record_last_(component, test_scheduler::ItemKind::kTimeout, key, timeout, func);
     test_scheduler::Registry::instance().schedule(test_scheduler::ItemKind::kTimeout, key, timeout, std::move(func));
   }
 
-  void set_timeout(Component *component, uint32_t id, uint32_t timeout, std::function<void()> &&func) {
+  void set_timeout(Component *component, uint32_t id, uint32_t timeout, SchedulerCallback &&func) {
     const test_scheduler::Key key = test_scheduler::Key::for_id(component, id);
     this->record_last_(component, test_scheduler::ItemKind::kTimeout, key, timeout, func);
     test_scheduler::Registry::instance().schedule(test_scheduler::ItemKind::kTimeout, key, timeout, std::move(func));
   }
 
-  void set_interval(Component *component, const char *name, uint32_t interval, std::function<void()> &&func) {
+  void set_interval(Component *component, const char *name, uint32_t interval, SchedulerCallback &&func) {
     const test_scheduler::Key key = test_scheduler::Key::for_name(component, name);
     this->record_last_(component, test_scheduler::ItemKind::kInterval, key, interval, func);
     test_scheduler::Registry::instance().schedule(test_scheduler::ItemKind::kInterval, key, interval, std::move(func));
@@ -344,7 +345,7 @@ class Scheduler {
   // Component is recorded, so (unlike the overload above) this is not subject to a failed
   // component being skipped. There is no Component to store the callback on, so it is recorded
   // here on the Scheduler stub instead, keyed by `self` for cancel_timeout()/inspection.
-  void set_timeout(const void *self, uint32_t timeout, std::function<void()> &&func) {
+  void set_timeout(const void *self, uint32_t timeout, SchedulerCallback &&func) {
     last_self_timeout_self_ = self;
     last_self_timeout_ms_ = timeout;
     last_self_timeout_callback_ = func;
