@@ -374,7 +374,10 @@ HeatingExchangeEnd HeaterController::exchange_heating_(const std::string &device
   const bool acknowledged = replied && response.cmd == CMD_WRITE_PRIVATE_ACK;
 
   if (!acknowledged) {
-    this->engine_.log_debug(device_id.c_str());
+    // The hub's exchange already logs the snapshot of an exchange that got no reply or ended unconfirmed, and records
+    // the result code of an error reply: only a reply that is not the acknowledgement would leave no snapshot.
+    if (replied)
+      this->engine_.log_debug(device_id.c_str());
     if (miss_log == MissLog::WARN) {
       ESP_LOGW(detail::TAG, "Heating %s %s: no CMD_WRITE_PRIVATE_ACK from device %s", direction, label,
                device_id.c_str());

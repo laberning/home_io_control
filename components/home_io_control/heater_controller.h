@@ -862,7 +862,8 @@ class HeaterController {
   /// @param[out] response The device's reply; valid when ACKNOWLEDGED is returned.
   /// @param max_tries Transmit-attempt cap.
   /// @param notify Who notifies the entities of an acknowledged reply (see read_private_register()).
-  /// @param miss_log The level at which a missing acknowledgement is logged.
+  /// @param miss_log The level at which a missing acknowledgement is logged. The exchange's debug snapshot is logged
+  ///        here only for a reply that is not CMD_WRITE_PRIVATE_ACK; the hub's exchange logs it for every other miss.
   /// @return ACKNOWLEDGED only if the reply is a CMD_WRITE_PRIVATE_ACK; NOT_ACKNOWLEDGED for every other end.
   HeatingExchangeEnd exchange_heating_(const std::string &device_id, const char *label, const IoFrame &request,
                                        IoFrame &response, uint8_t max_tries, AckNotify notify = AckNotify::NOW,
@@ -1124,7 +1125,7 @@ class HeaterController {
   RadioDriver *const *radio_;  ///< The hub's radio pointer, for link-health stamps.
   DeviceRegistry &registry_;   ///< Device records and entity notification.
   StatusPollPolicy &policy_;   ///< The poll ladder and tracking window.
-  ExchangeEngine &engine_;     ///< Debug snapshot of the last exchange, logged on a failed one.
+  ExchangeEngine &engine_;     ///< Debug snapshot of the last exchange, logged on a reply that is not an ack.
   HeaterControllerHub hub_;    ///< The injected hub calls.
 };
 
