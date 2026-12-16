@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include "bridle_stand_in.h"
+#include "hub_core.h"
 #include "fake_coprocessor.h"
 #include "log_frame.h"
 #include "support/log_capture.h"
@@ -118,6 +119,36 @@ std::vector<std::string> trace_lines_of(const test::LogCapture &log) {
 }
 
 // === Handshake and configuration ===
+
+// === Framing and the idle gap on the TX line (spec §2.2) ===
+
+TEST(RadioBridle, EveryFrameTheHubWritesStartsAndEndsWithADelimiter) {
+  Rig rig;
+  rig.start();
+  ASSERT_FALSE(rig.stream.written().empty());
+  // Walk the written bytes frame by frame: each is 0x00, a COBS block without a zero, 0x00.
+  const std::vector<uint8_t> &out = rig.stream.written();
+  size_t i = 0;
+  size_t frames = 0;
+  while (i < out.size()) {
+    ASSERT_EQ(out[i], 0x00) << "a frame starts with its delimiter, at byte " << i;
+    size_t j = i + 1;
+    while (j < out.size() && out[j] != 0x00)
+      j++;
+    ASSERT_LT(j, out.size()) << "the frame is closed by a delimiter";
+    ASSERT_GT(j, i + 1) << "the frame is not empty";
+    i = j + 1;
+    frames++;
+  }
+  EXPECT_EQ(frames, rig.cp.commands().size()) << "one delimited frame per command the co-processor received";
+}
+
+TEST(RadioBridle, TheHubStartsAfterTheUartThatTakesItsTxPinSoTheLineHasBeenIdleBeforeItsFirstFrame) {
+  // The uart component (setup priority BUS) takes the TX pin before the hub (HARDWARE) sets up and sends its first
+  // frame; send_command_() documents the guarantee, this pins the order it rests on.
+  esphome::home_io_control::IOHomeControlComponent hub;
+  EXPECT_LT(hub.get_setup_priority(), esphome::setup_priority::BUS);
+}
 
 TEST(RadioBridle, InitReachesRunningAfterTheHandshake) {
   Rig rig;

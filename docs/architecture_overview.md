@@ -330,7 +330,7 @@ The anchors are grouped by layer. Each entry names the file and what it holds; t
 - 2.4 GHz PHY profile and band (`IO_2G4_BAND`): [radio_io2g4_phy.h](../components/home_io_control/radio_io2g4_phy.h); 868 MHz PHY profile on a `gfsk_raw` radio: [radio_io868_gfsk_phy.h](../components/home_io_control/radio_io868_gfsk_phy.h)
 - Bridle trace lines, written through the frame log's hold: [radio_bridle_trace.h](../components/home_io_control/radio_bridle_trace.h)
 - Bridle firmware update ([ADR 0150](adr/0150-the-hub-updates-its-bridle-coprocessor-through-the-loader.md)): pure rules in [radio_bridle_update.h](../components/home_io_control/radio_bridle_update.h), the operation in `radio_bridle_update.cpp`
-- Bridle codes (message types, params, error codes), the generated header of a [Bridle](https://github.com/laberning/bridle/blob/bridle-v0.11.0/README.md) release, updated only by `scripts/bridle-update.sh`: `radio_bridle_protocol.h`
+- Bridle codes (message types, params, error codes), the generated header of a [Bridle](https://github.com/laberning/bridle/blob/bridle-v0.12.0/README.md) release, updated only by `scripts/bridle-update.sh`: `radio_bridle_protocol.h`
 - Renewable idle preamble hold: [radio_preamble_hold.h](../components/home_io_control/radio_preamble_hold.h); preemption-safe poll helper for blocking radio waits: [radio_poll.h](../components/home_io_control/radio_poll.h)
 
 ### Protocol and device files

@@ -281,7 +281,13 @@ class RadioBridle : public RadioDriver {
 
   // === Link ===
 
-  /// Send `body` as a command; returns its command id (never 0).
+  /// Send `body` as a command (frame: `0x00` · COBS · `0x00`); returns its command id (never 0).
+  ///
+  /// Idle gap (spec §2.2): a sender holds its TX line idle for two character times after taking the pin and before
+  /// its first byte. The hub never sends before that. The `uart:` component (setup priority BUS) takes the TX pin
+  /// before the hub (setup priority HARDWARE) starts, and the hub's first send comes after its own start:
+  /// with a reset line after the 20 ms of the reset pulse and its settling (`reset_hardware_()`), without one
+  /// after the rest of the hub's setup. `tests/radio/radio_bridle_test.cpp` pins the priority order.
   uint8_t send_command_(const bridle::Body &body);
   /// The driver's own record of what the radio does, kept to put it back when a command is refused.
   struct RadioState {
@@ -397,9 +403,13 @@ class RadioBridle : public RadioDriver {
   /// Take a loader's `ready`: remember what it said and put the driver in `Link::LOADER`. A defect latches the
   /// driver failed only when @p latch_failure (at init).
   bool accept_loader_ready_(const bridle::Ready &ready, bool latch_failure);
-  /// Wait up to @p timeout_ms for a `ready` nobody asked for (draining, feeding the watchdog) and decode it into
-  /// @p out; false when none came or it does not decode. The decoded message refers to `ready_msg_`.
-  bool await_boot_ready_(uint32_t timeout_ms, bridle::Message &out);
+  /// The one wait of the update path for a `ready` (spec §8.1: every wait for a `ready` ends the same way). It drains
+  /// and feeds the watchdog; with no `ready` after @p quiet_ms it sends `hello`, which an application and a loader
+  /// answer alike with a `ready`, and again every UPDATE_BOOT_READY_MS. It gives up after @p limit_ms. A `ready` that
+  /// answers a `hello` counts like the boot `ready`, and the message counter is checked again from it; an `error` to a
+  /// `hello` is ignored and the wait goes on. The `ready` is decoded into @p out (it refers to `ready_msg_`); false
+  /// when none came or it does not decode.
+  bool await_boot_ready_(uint32_t quiet_ms, uint32_t limit_ms, bridle::Message &out);
   /// The update after its checks: the loader, `fw_begin`, the chunks, `fw_end`, the new application. @p body is the
   /// application behind the image's header.
   FirmwareUpdateStatus run_update_(const bridle::ImageHeader &header, const uint8_t *body,
@@ -410,7 +420,8 @@ class RadioBridle : public RadioDriver {
   /// One command of the update with its resends, as classify_step_reply() judges the replies.
   bridle::StepAction run_update_step_(const bridle::Body &body, bridle::UpdateStep step, uint32_t &resends);
   /// After the last `ack` of `fw_end`, or when it got no reply: take the new application's `ready` and configure the
-  /// radio. @p reply_lost: ask with `hello` first.
+  /// radio. @p reply_lost: the `ack` of `fw_end` did not come, so the wait does not stay quiet before its first
+  /// `hello`.
   FirmwareUpdateStatus start_new_application_(bool reply_lost);
 
   // === Resync (non-blocking) ===

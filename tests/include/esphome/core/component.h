@@ -79,6 +79,7 @@ class Component {
 
 // Setup priority constants (approximate)
 struct setup_priority {
+  static constexpr float BUS = 1000.0f;  // the UART component's priority; it sets up before everything below
   static constexpr float BEFORE_BOOT = -100.0f;
   static constexpr float HARDWARE = 100.0f;
   static constexpr float DATA = 200.0f;

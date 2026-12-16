@@ -25,7 +25,10 @@ the `loader_link` entry) may differ between versions.
   neutral; only `RadioBridle` overrides them. The update is one blocking operation over the one transmit path, one
   command awaiting its reply, a lost reply sent again (three times), the watchdog fed, and nothing traced. Its rules are
   pure functions (`radio_bridle_update.h`). A failure after the loader was entered leaves the co-processor in the loader, and
-  starting again resumes from `fw_begin`; the hub never resumes a transfer.
+  starting again resumes from `fw_begin`; the hub never resumes a transfer. Every wait for a `ready` (after
+  `enter_loader` and after `fw_end`) sends `hello` after 2 s without one and again every 2 s until the wait's limit, because a
+  loader's or an application's boot `ready` is sent once and a noise byte can spoil it (Bridle 0.12, §8.1); the `ready` that
+  answers a `hello` continues the update like the boot `ready`.
 - **The update works across a refused version.** When the handshake refuses the application's version, the hub keeps the
   driver with the radio down and still offers the update. It sends `enter_loader` without reading the application's
   capabilities or `loader_link`, which are not fixed across versions, and talks only to the loader. A firmware without a

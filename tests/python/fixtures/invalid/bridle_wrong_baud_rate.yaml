@@ -12,7 +12,11 @@ esp32:
 uart:
   id: bridle_uart
   tx_pin: 17
-  rx_pin: 16
+  rx_pin:
+    number: 16
+    mode:
+      input: true
+      pullup: true   # spec §2.1: hold RX idle while the co-processor's TX floats
   baud_rate: 57600
 
 home_io_control:

@@ -29,9 +29,13 @@ namespace esphome::home_io_control::bridle {
 /// Time a host adds to a loader's `max_reply_ms` before it calls a reply lost: the link's transit and the hub's own
 /// latency, which the loader's limit (measured from the command's last byte) does not include.
 static constexpr uint32_t UPDATE_REPLY_MARGIN_MS = 250;
-/// How long the boot `ready` of a loader or of the new application may take after the `ack` that announced it:
-/// the 2 s of the boot sequence (spec §8.1, §3.3).
+/// How long the boot `ready` of a loader or of the new application may take after the `ack` that announced it before
+/// the host asks with `hello`, and the time between two such `hello`s: the 2 s of the boot sequence (spec §8.1, §3.3).
 static constexpr uint32_t UPDATE_BOOT_READY_MS = 2000;
+/// How long the host waits in all for the `ready` of a loader or of the new application, the `hello`s that follow
+/// UPDATE_BOOT_READY_MS included: a `hello` at 2, 4 and 6 s, then 2 s for the last one's answer. A `ready` that does
+/// not come by then is a co-processor that does not answer.
+static constexpr uint32_t UPDATE_READY_LIMIT_MS = 4 * UPDATE_BOOT_READY_MS;
 /// Times one command is sent again after its reply did not come. A lost reply is rare on a wire a few centimetres
 /// long; a command that three more sends did not get answered means the link or the loader is gone.
 static constexpr uint8_t UPDATE_RESEND_LIMIT = 3;

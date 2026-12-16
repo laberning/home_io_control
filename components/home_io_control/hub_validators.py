@@ -28,8 +28,11 @@ from esphome.const import (
     CONF_DEVICE_ID,
     CONF_ID,
     CONF_NAME,
+    CONF_MODE,
     CONF_PLATFORM,
+    CONF_PULLUP,
     CONF_RX_BUFFER_SIZE,
+    CONF_RX_PIN,
     CONF_UART_ID,
     DEVICE_CLASS_AWNING,
     DEVICE_CLASS_BLIND,
@@ -282,7 +285,8 @@ def final_validate_bridle_uart(config):
     """Check the UART a Bridle co-processor is wired to, which only the whole config can show:
     a rate the co-processor can be built for (1 Mbaud unless it is built for a lower one), at least
     BRIDLE_802154_MIN_BAUD_RATE for the 2.4 GHz band, and a receive buffer that holds the frames of a
-    burst between two loop() passes."""
+    burst between two loop() passes. A `rx_pin` without a pull-up only gets a warning: an external pull-up
+    resistor is invisible to the config."""
     if config[CONF_RADIO_TYPE] != "bridle":
         return config
     full_config = fv.full_config.get()
@@ -307,6 +311,15 @@ def final_validate_bridle_uart(config):
         _LOGGER.warning(
             "uart at %d baud: the Bridle co-processor must be built for that speed, or it answers nothing",
             baud,
+        )
+    rx_pin = uart_config.get(CONF_RX_PIN)
+    if rx_pin is not None and not rx_pin.get(CONF_MODE, {}).get(CONF_PULLUP, False):
+        _LOGGER.warning(
+            "uart rx_pin without a pull-up: the co-processor's TX pin floats while it resets or boots, and a "
+            "floating line reads as noise bytes (Bridle specification section 2.1). Set the pin as "
+            "`rx_pin: {number: %s, mode: {input: true, pullup: true}}`. A pull-up that an earlier build set "
+            "survives an OTA update, so power-cycle the board after the change",
+            rx_pin.get("number"),
         )
     if uart_config.get(CONF_RX_BUFFER_SIZE, 0) < BRIDLE_MIN_RX_BUFFER:
         _LOGGER.warning(
