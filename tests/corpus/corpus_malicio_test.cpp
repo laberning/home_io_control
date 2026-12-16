@@ -8,6 +8,7 @@
 
 #include "corpus_generated.h"
 #include "corpus_test_helpers.h"
+#include "decisions_status.h"
 #include "device_dhw.h"
 #include "device_heater_clock.h"
 #include "device_heating.h"
@@ -288,4 +289,26 @@ TEST(CorpusMalicio, TheNewRegistersAreReadOnlyWhenAnEntityAsksForThem) {
       << "in the order of the registers";
   for (const DeviceRegister fn : test::polled_registers(dev, ReadingPoll::EVERY_POLL))
     EXPECT_NE(fn, DeviceRegister::DHW_HOT_WATER_VOLUME);
+}
+
+TEST(CorpusMalicio, TheHubShowsTheAntiLegionellaSettingAsReadAndReadsItOnlyWhenAsked) {
+  EXPECT_FLOAT_EQ(
+      test::number_read(malicio_stored_from(corpus::thermor_malicio_exchange_bridge_register_reads_frame7_bytes,
+                                            DeviceRegister::DHW_ANTI_LEGIONELLA),
+                        DeviceReading::HOT_WATER_ANTI_LEGIONELLA),
+      1.0F);
+  IoDevice dev = electric_water_heater();
+  const std::vector<DeviceRegister> once = test::polled_registers(dev, ReadingPoll::ONCE_AFTER_BOOT);
+  EXPECT_EQ(std::ranges::find(once, DeviceRegister::DHW_ANTI_LEGIONELLA), once.end()) << "not read unasked";
+  ask_register_reading(dev, DeviceRegister::DHW_ANTI_LEGIONELLA);
+  EXPECT_EQ(test::polled_registers(dev, ReadingPoll::WHEN_ASKED),
+            (std::vector<DeviceRegister>{DeviceRegister::DHW_ANTI_LEGIONELLA}));
+}
+
+TEST(CorpusMalicio, BothElectricWaterHeatersReportTheirNameInRegister0x40) {
+  const auto name_of = [](const std::vector<uint8_t> &value) {
+    return decisions::format_heater_model_name(value.data(), value.size());
+  };
+  EXPECT_EQ(name_of(value_of(corpus::thermor_malicio_exchange_register_read_frame2_bytes)), "MALICIO");
+  EXPECT_EQ(name_of(value_of(corpus::sauter_guelma_exchange_register_read_frame27_bytes)), "GUELMA");
 }

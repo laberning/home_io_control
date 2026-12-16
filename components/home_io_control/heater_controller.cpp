@@ -1209,16 +1209,58 @@ bool HeaterController::poll(const std::string &device_id) {
   return false;
 }
 
+// === Model name ===
+
+namespace {
+
+/// Start one run of the bounded model name read: false once it has completed or used up its runs. The one place that
+/// counts the runs of every kind of heater.
+bool begin_model_name_run(IoDevice &dev) {
+  if (dev.model_checked || dev.model_check_attempts >= decisions::HEATER_MODEL_CHECK_MAX_RUNS)
+    return false;
+  dev.model_check_attempts++;
+  return true;
+}
+
+}  // namespace
+
+std::optional<std::string> HeaterController::read_model_name_register_(const std::string &device_id, uint8_t reg_hi,
+                                                                       uint8_t reg_lo, const char *label,
+                                                                       uint8_t max_tries) {
+  IoFrame reply;
+  if (!this->read_private_register(device_id, reg_hi, reg_lo, label, reply, max_tries))
+    return std::nullopt;
+  if (reply.data_len <= PRIVATE_REGISTER_VALUE_OFFSET)
+    return std::string();  // answered without a value: an empty name
+  return decisions::format_heater_model_name(reply.data + PRIVATE_REGISTER_VALUE_OFFSET,
+                                             reply.data_len - PRIVATE_REGISTER_VALUE_OFFSET);
+}
+
+void HeaterController::read_model_name_(const std::string &device_id, uint8_t max_tries) {
+  IoDevice *dev = this->registry_.get(device_id);
+  if (dev == nullptr || !dev->model_name_wanted || !begin_model_name_run(*dev))
+    return;
+  const std::optional<std::string> name = this->read_model_name_register_(
+      device_id, DHW_REGISTER_HIGH_BYTE, DHW_MODEL_NAME_REGISTER, "model_name", max_tries);
+  if (!name.has_value())
+    return;                              // tried again at the next poll
+  dev = this->registry_.get(device_id);  // the exchange blocks; the record is looked up again
+  if (dev == nullptr)
+    return;
+  dev->model_checked = true;
+  dev->reported_model_name = *name;
+  ESP_LOGI(detail::TAG, "Device %s reports model name \"%s\"", device_id.c_str(),
+           name->empty() ? "(none)" : name->c_str());
+  this->registry_.notify(device_id);
+}
+
 void HeaterController::check_heater_model(const std::string &device_id, uint8_t max_tries) {
   IoDevice *dev = this->registry_.get(device_id);
-  if (dev == nullptr || dev->model_checked || dev->model_check_attempts >= decisions::HEATER_MODEL_CHECK_MAX_RUNS ||
-      !device_offers_models(dev->type, dev->subtype))
+  if (dev == nullptr || !device_offers_models(dev->type, dev->subtype) || !begin_model_name_run(*dev))
     return;
-  dev->model_check_attempts++;
 
-  IoFrame name_reply;
-  const bool name_read = this->read_private_register(device_id, HEATING_REGISTER_HIGH_BYTE, HEATING_REGISTER_MODEL_NAME,
-                                                     "model_name", name_reply, max_tries);
+  const std::optional<std::string> name = this->read_model_name_register_(
+      device_id, HEATING_REGISTER_HIGH_BYTE, HEATING_REGISTER_MODEL_NAME, "model_name", max_tries);
 
   // A towel dryer's poll has already read its mode register; any other heater is asked once here.
   dev = this->registry_.get(device_id);
@@ -1248,17 +1290,15 @@ void HeaterController::check_heater_model(const std::string &device_id, uint8_t 
   }
   // Report only from a run in which both reads were answered and the mode is settled; otherwise the next poll tries
   // again.
-  if (!name_read || !mode_answered || mode_unsettled)
+  if (!name.has_value() || !mode_answered || mode_unsettled)
     return;
   dev = this->registry_.get(device_id);
   if (dev == nullptr)
     return;
   dev->model_checked = true;
 
-  const std::string name = decisions::format_heater_model_name(name_reply.data + PRIVATE_REGISTER_VALUE_OFFSET,
-                                                               name_reply.data_len - PRIVATE_REGISTER_VALUE_OFFSET);
   ESP_LOGI(detail::TAG, "Device %s reports model name \"%s\"", device_id.c_str(),
-           name.empty() ? "(none)" : name.c_str());
+           name->empty() ? "(none)" : name->c_str());
 
   // The model whose evidence is a value in the mode register is a row of the product table (ADR 0167).
   const DeviceTypeInfo *towel = find_device_model_info(
@@ -1299,6 +1339,12 @@ void HeaterController::enable_clock_difference(const std::string &device_id) {
   if (dev == nullptr || !readable_clock_kind(dev->features))
     return;
   this->clock_sync_[device_id].show = true;
+}
+
+void HeaterController::enable_model_name(const std::string &device_id) {
+  IoDevice *dev = this->registry_.get(device_id);
+  if (dev != nullptr && has_feature(dev->features, device_feature::HOT_WATER_REGISTERS_GUELMA))
+    dev->model_name_wanted = true;
 }
 
 void HeaterController::enable_heating_slots(const std::string &device_id) {
@@ -2114,6 +2160,11 @@ bool HeaterController::poll_dhw_(const std::string &device_id) {
       for (const DeviceRegister fn : reads_of(ReadingPoll::ONCE_AFTER_BOOT))
         this->read_dhw_reading(device_id, fn, max_tries);
     }
+
+    // The name the heater reports, which never changes either: once after the hub starts, for a heater whose text
+    // sensor shows it.
+    if (ok)
+      this->read_model_name_(device_id, max_tries);
 
     // The dates of a dated absence, while the away flag just read says one is held (ADR 0161), then the clock the
     // absence or the time slots run on, for a heater that asked (ADR 0162, ADR 0164), then the heating slots of a

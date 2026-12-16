@@ -778,6 +778,11 @@ class IOHomeControlComponent : public Component,
   void enable_heating_slots(const std::string &device_id) override {
     this->heater_controller_.enable_heating_slots(device_id);
   }
+  /// @brief Mark an electric water heater whose model name a text sensor shows.
+  /// @see HeaterController::enable_model_name()
+  void enable_model_name(const std::string &device_id) override {
+    this->heater_controller_.enable_model_name(device_id);
+  }
   /// @brief Queue an async position update; returns immediately, executed in loop().
   ///
   /// If a pending SET_TILT operation for the same device is already in the queue, the two are

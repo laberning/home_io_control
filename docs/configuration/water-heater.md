@@ -342,8 +342,8 @@ status reply is never read. `io_model: electric_water_heater` declares one; it i
   - `showers_available`: the showers of hot water the heater holds now (the steady showers of its display).
   - `showers_target`: the showers it heats for; 0 in absence.
 
-  Experimental, read on one Thermor Malicio and checked against its vendor's cloud. These three are read at each
-  poll only while declared, and no more after the heater answers one empty:
+  Experimental, read on one Thermor Malicio and checked against its vendor's cloud. These are read at each poll
+  only while declared, and no more after the heater answers one empty:
 
   - `hot_water_volume`: the hot water the heater holds, as litres at 40 °C, `device_class: volume_storage`. It
     falls slowly at rest, drops when water is drawn and rises while the heater heats.
@@ -354,6 +354,14 @@ status reply is never read. `io_model: electric_water_heater` declares one; it i
     1000 W for this one, 1500 W for the other on the one heater seen.
   - `fault_code`: the code of the fault the heater reports, `entity_category: diagnostic`; 255 while it reports
     none. It shows the code alone, without the fault's type and family letter, which the heater also sends.
+  - `anti_legionella`: the anti-legionella setting as the heater reports it, `entity_category: diagnostic`, with no
+    unit. It shows the value as read: 1 on the one Thermor Malicio seen. Whether the heater means a switch or a
+    count is not established.
+
+  Also experimental, and a [text sensor](https://esphome.io/components/text_sensor/) rather than a sensor:
+
+  - `model_name`: the name the heater reports, `entity_category: diagnostic` (`MALICIO` on a Thermor Malicio,
+    `GUELMA` on a Sauter Guelma). The hub reads it once after it starts, and only when the sensor is declared.
 
 ## Full example
 

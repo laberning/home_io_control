@@ -181,11 +181,11 @@ class HeaterController {
 
   /// @brief The one-off model check of a heater kind that has model rows (device_offers_models()).
   ///
-  /// Reads the model name (register 0x0119) and logs it at INFO, and compares whether the towel-dryer mode
-  /// register (0x0136) holds a value with the declared `io_model:` (decisions::classify_heater_model_hint()),
-  /// logging a WARN when they disagree. Nothing it finds changes behaviour. Done once both reads were
-  /// answered, or after decisions::HEATER_MODEL_CHECK_MAX_RUNS runs. A step of the register poll; public so
-  /// its bounded-run contract is tested on its own.
+  /// Reads the model name (register 0x0119, through read_model_name_register_()) and logs it at INFO, and compares
+  /// whether the towel-dryer mode register (0x0136) holds a value with the declared `io_model:`
+  /// (decisions::classify_heater_model_hint()), logging a WARN when they disagree. Nothing it finds changes behaviour.
+  /// Done once both reads were answered, or after decisions::HEATER_MODEL_CHECK_MAX_RUNS runs. A step of the register
+  /// poll; public so its bounded-run contract is tested on its own.
   /// @param device_id Target device ID.
   /// @param max_tries Transmit-attempt cap of each read (the poll's).
   void check_heater_model(const std::string &device_id, uint8_t max_tries);
@@ -257,6 +257,11 @@ class HeaterController {
   ///          changes. Sends nothing. A heater that was never marked has register 0x000B neither read nor written.
   /// @param device_id Target device ID.
   void enable_heating_slots(const std::string &device_id);
+
+  /// @brief Mark an electric water heater whose model name a text sensor shows: its poll reads the name once
+  ///        (read_model_name_()). Sends nothing; a heater without HOT_WATER_REGISTERS_GUELMA is not marked.
+  /// @param device_id Target device ID.
+  void enable_model_name(const std::string &device_id);
 
   // === Register heater ===
 
@@ -710,6 +715,27 @@ class HeaterController {
   /// @param device_id Target device ID (hex string).
   /// @param max_tries Attempts per read.
   void read_dhw_absence_(const std::string &device_id, uint8_t max_tries);
+
+  /// @brief An electric water heater's reported model name, read once after the hub starts.
+  /// @details Reads register 0x0040 (DHW_MODEL_NAME_REGISTER) through read_model_name_register_() and keeps the name
+  ///          on the device record (IoDevice::reported_model_name) for the text sensor, once one asked
+  ///          (enable_model_name()). It shares the run bookkeeping of check_heater_model(): a read that is not
+  ///          answered is tried again at the next poll, at most decisions::HEATER_MODEL_CHECK_MAX_RUNS times; an
+  ///          answer without a value is an empty name. Never fails the poll.
+  /// @param device_id Target device ID (hex string).
+  /// @param max_tries Attempts per read.
+  void read_model_name_(const std::string &device_id, uint8_t max_tries);
+
+  /// @brief Read one ASCII name register: the step that check_heater_model() and read_model_name_() share.
+  /// @param device_id Target device ID (hex string).
+  /// @param reg_hi High byte of the register (its family).
+  /// @param reg_lo Low byte of the register.
+  /// @param label Name of the register in the logs.
+  /// @param max_tries Attempts per read.
+  /// @return The name as decisions::format_heater_model_name() prints it (empty when the answer carried no value), or
+  ///         nothing when the read was not answered.
+  std::optional<std::string> read_model_name_register_(const std::string &device_id, uint8_t reg_hi, uint8_t reg_lo,
+                                                       const char *label, uint8_t max_tries);
 
   /// @brief Send the writes of set_dhw_away(), in their order, up to the first that is not acknowledged.
   /// @param device_id Target device ID (hex string).
