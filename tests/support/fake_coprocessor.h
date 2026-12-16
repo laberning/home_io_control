@@ -119,6 +119,9 @@ class FakeCoprocessor {
   /// Lose the application's boot `ready` after the next successful `fw_end` (its `ack` still goes out), so a host has
   /// to ask with `hello`.
   void lose_boot_ready_after_fw_end() { lose_boot_ready_ = true; }
+  /// Lose the loader's boot `ready` after the next accepted `enter_loader` (its `ack` still goes out), so a host has to
+  /// ask with `hello`.
+  void lose_boot_ready_after_enter_loader() { lose_loader_ready_ = true; }
   /// Swallow the `ack` that answers the next command of `type`; the command itself is handled.
   void drop_next_ack_of(esphome::home_io_control::bridle::MsgType type) { drop_ack_of_ = static_cast<int>(type); }
   /// Called with the type of every command the fake receives, before it handles it: a test scripts a fault at a
@@ -344,6 +347,7 @@ class FakeCoprocessor {
   bool fail_hash_{false};
   bool fail_flash_{false};
   bool lose_boot_ready_{false};
+  bool lose_loader_ready_{false};
   bool lost_boot_{false};
   int drop_ack_of_{-1};   ///< drop_next_ack_of(): the type whose next ack is lost, or -1.
   int current_type_{-1};  ///< Type of the command being handled.

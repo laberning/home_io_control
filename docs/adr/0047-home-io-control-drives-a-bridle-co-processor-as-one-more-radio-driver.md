@@ -125,7 +125,9 @@ Four things about a co-processor differ from an SPI radio and decide the shape o
   co-processor is built for; the 2.4 GHz band needs 460800 or more), `bridle_band` the band (`io_2g4` by default,
   `io_868`) and `bridle_trace` the trace. The chip keys of an SPI radio (`cs_pin`, `busy_pin`, the DIO pins,
   `tcxo_voltage`) are rejected, `spi:` is not needed, and the 2.4 GHz band takes no one-way controllers and no
-  one-way key recovery: no one-way frame has been seen on 2.4 GHz.
+  one-way key recovery: no one-way frame has been seen on 2.4 GHz. Each side of the link must hold its RX line
+  at the idle level while the other side's TX pin floats (Bridle 0.12, §2.1), so a Bridle board config sets an internal
+  pull-up on the UART `rx_pin`, and the config validation warns when a Bridle `uart:` has none.
 - **Tests without RF.** A scripted co-processor (`FakeCoprocessor`) plays the spec's scenario event
   streams, injects faults and plays recorded sessions; the exchange engine runs over it in the same
   cases as over `MockRadio`; the 2.4 GHz captures replay through it; the fixtures in

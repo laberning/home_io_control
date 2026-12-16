@@ -1,10 +1,10 @@
-protocol: '0.11'
+protocol: '0.12'
 header:
   host_version: null
   firmware_version: fake-0.0
   board: fake-board
   mcu: nrf52840
-  proto: '0.11'
+  proto: '0.12'
   reset_cause: pin
   radios:
   - radio: 0
@@ -49,18 +49,19 @@ migrated:
   from: '0.10'
   steps:
   - 0.10->0.11
-  tool: bridle-protocol 0.11.0
+  - 0.11->0.12
+  tool: bridle-protocol 0.12.0
   original_sha256: c5f194173c61ad4dafd3a36ca27c9f08173ebb1a696d6e14c34f73ef933c7f61
 messages:
 - dir: coproc_to_host
   host_ms: 100020
-  hex: 800000000b010000000000010866616b652d302e30020a66616b652d626f617264031a000100010000180d8fe0330794d8087d000002000f0000004700031a0100010200c05570338025db33f71693ff1f00000c00000000000401100501012881
+  hex: 800000000c010000000000010866616b652d302e30020a66616b652d626f617264031a000100010000180d8fe0330794d8087d000002000f0000004700031a0100010200c05570338025db33f71693ff1f00000c0000000000040110050101c75c
   msg_type: ready
   seq: 0
   fields:
     cmd_seq: 0
     proto_major: 0
-    proto_minor: 11
+    proto_minor: 12
     mcu: nrf52840
     caps: {}
     info:

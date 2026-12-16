@@ -94,7 +94,11 @@ external_components:
 uart:
   id: bridle_uart
   tx_pin: 21
-  rx_pin: 20
+  rx_pin:
+    number: 20
+    mode:
+      input: true
+      pullup: true                  # holds the line quiet while the co-processor restarts, see below
   baud_rate: 1000000
   rx_buffer_size: 1024
 
@@ -110,6 +114,10 @@ home_io_control:
 
 - `output_power` belongs to the SuperMini: at full Wi-Fi transmit power its connection to the access point can fail.
   Leave it out on another board.
+- The pull-up on `rx_pin` keeps the line quiet while the co-processor restarts. Its TX pin floats then, and a
+  floating line reads as noise bytes; the hub survives most of them, but a noise byte can spoil the one `ready` message
+  that tells it the co-processor is up. A pull-up that an earlier build set stays on when you update the hub over the air,
+  and only a power cycle or a reset of the board clears it, so power-cycle the hub once after you change this.
 - There is no `rst_pin`, because this build has no reset wire. Add `rst_pin: <GPIO>` under `home_io_control:` if you
   fit one.
 - `baud_rate` is the rate the Kite release images run at. A Kite build for another rate needs the same rate here,

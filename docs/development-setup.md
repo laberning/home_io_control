@@ -59,7 +59,7 @@ templates are not judged, and a header-only file has no object; the include rule
 comes with binutils. Its own tests run in `make include-graph`.
 
 `tests/fullstack/` is the exception: its tests need a Bridle simulator, a program that speaks the
-[simulator control channel](https://github.com/laberning/bridle/blob/bridle-v0.11.0/SPECIFICATION.md#111-simulator-control-channel)
+[simulator control channel](https://github.com/laberning/bridle/blob/bridle-v0.12.0/SPECIFICATION.md#111-simulator-control-channel)
 of the Bridle specification and has an 802.15.4 radio. `make fullstack` builds and runs them against the
 simulator that `BRIDLE_SIM` names, and `make unit-test` does not build them.
 
@@ -160,6 +160,9 @@ make compile-t3
 # Compile the configs of an ESP32-C3 SuperMini with a radio co-processor: 2.4 GHz and 868 MHz
 make compile-c3
 make compile-c3-868
+
+# Compile the config of the ItsyBitsy stack (ItsyBitsy ESP32 with an ItsyBitsy nRF52840 co-processor, 2.4 GHz)
+make compile-itsy
 
 # Compile and flash via USB
 make upload          # SX1276

@@ -628,11 +628,15 @@ size_t encode_message(uint8_t seq, const Body &body, uint8_t *out, size_t cap) {
 }
 
 size_t frame_message(const uint8_t *msg, size_t n, uint8_t *out, size_t cap) {
-  size_t const encoded = cobs_encode(msg, n, out, cap);
-  if (encoded == 0 || encoded >= cap)
+  // Room for the leading and the trailing delimiter around the COBS block.
+  if (cap < 2)
     return 0;
-  out[encoded] = 0;
-  return encoded + 1;
+  out[0] = 0;
+  size_t const encoded = cobs_encode(msg, n, out + 1, cap - 1);
+  if (encoded == 0 || encoded + 1 >= cap)
+    return 0;
+  out[encoded + 1] = 0;
+  return encoded + 2;
 }
 
 size_t encode_frame(uint8_t seq, const Body &body, uint8_t *out, size_t cap) {
@@ -720,8 +724,9 @@ bool message_crc_ok(const uint8_t *msg, size_t n) {
 
 Deframer::Event Deframer::feed(uint8_t byte) {
   if (byte != 0) {
-    // One byte short of MAX_WIRE_SIZE: the delimiter is the last of the 258.
-    if (this->wire_len_ < MAX_WIRE_SIZE - 1) {
+    // Two bytes short of MAX_WIRE_SIZE: the buffer holds the COBS block only, the frame's two
+    // delimiters are the other two of the 259.
+    if (this->wire_len_ < MAX_WIRE_SIZE - 2) {
       this->wire_[this->wire_len_++] = byte;
     } else {
       this->overflow_ = true;

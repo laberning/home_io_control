@@ -250,6 +250,50 @@ TEST(RadioBridleUpdate, ALostBootReadyOfTheNewFirmwareIsFoundWithHello) {
   ASSERT_TRUE(r.done()) << firmware_update_status_name(r.status);
   EXPECT_TRUE(rig.radio.running());
   EXPECT_STREQ(rig.radio.firmware_info().version, "fake-1.2");
+  EXPECT_GE(rig.cp.commands_of(MsgType::HELLO).size(), 1u);
+}
+
+TEST(RadioBridleUpdate, ALostBootReadyOfTheLoaderIsFoundWithHelloAndTheUpdateGoesOnToTheEnd) {
+  UpdateRig rig;
+  rig.cp.lose_boot_ready_after_enter_loader();
+  auto const image = make_image("fake-board", "fake-1.2", CHUNKS_3);
+  FirmwareUpdateResult const r = rig.update(image);
+  ASSERT_TRUE(r.done()) << firmware_update_status_name(r.status);
+  EXPECT_EQ(rig.cp.stored_app(), UpdateRig::body(image));
+  EXPECT_EQ(rig.cp.commands_of(MsgType::HELLO).size(), 1u) << "one hello after 2 s of silence, its ready answers it";
+  EXPECT_TRUE(rig.radio.running());
+  EXPECT_EQ(rig.radio.counter_gaps(), 0u) << "the loader counts from its own boot: its first message seen is no gap";
+}
+
+TEST(RadioBridleUpdate, BothBootReadiesLostAreFoundWithOneHelloEach) {
+  UpdateRig rig;
+  rig.cp.lose_boot_ready_after_enter_loader();
+  rig.cp.lose_boot_ready_after_fw_end();
+  FirmwareUpdateResult const r = rig.update(make_image("fake-board", "fake-1.2", 300));
+  ASSERT_TRUE(r.done()) << firmware_update_status_name(r.status);
+  EXPECT_EQ(rig.cp.commands_of(MsgType::HELLO).size(), 2u);
+  EXPECT_STREQ(rig.radio.firmware_info().version, "fake-1.2");
+  EXPECT_EQ(rig.radio.counter_gaps(), 0u) << "a reboot whose boot ready was lost restarts the counter: no gap";
+}
+
+TEST(RadioBridleUpdate, ACoprocessorThatStaysSilentAfterEnterLoaderIsAskedWithHelloEvery2sUntilTheWaitEnds) {
+  UpdateRig rig;
+  rig.cp.set_command_hook([&](MsgType type) {
+    if (type == MsgType::ENTER_LOADER)
+      rig.cp.set_silent(true);
+  });
+  uint32_t const before_ms = esphome::millis();
+  FirmwareUpdateResult const r = rig.update(make_image("fake-board", "fake-1.2", 300));
+  EXPECT_EQ(r.status, FirmwareUpdateStatus::ENTER_FAILED);
+  EXPECT_EQ(rig.cp.commands_of(MsgType::HELLO).size(), UPDATE_READY_LIMIT_MS / UPDATE_BOOT_READY_MS - 1)
+      << "a hello at 2, 4 and 6 s of an 8 s wait";
+  EXPECT_GE(esphome::millis() - before_ms, UPDATE_READY_LIMIT_MS);
+}
+
+TEST(RadioBridleUpdate, AnUpdateWhoseBootReadiesArriveAsksWithNoHello) {
+  UpdateRig rig;
+  ASSERT_TRUE(rig.update(make_image("fake-board", "fake-1.2", 300)).done());
+  EXPECT_EQ(rig.cp.commands_of(MsgType::HELLO).size(), 0u);
 }
 
 // === Starting in the loader ===

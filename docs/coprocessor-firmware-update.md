@@ -22,8 +22,12 @@ home_io_control:
   # ...
   coprocessor_firmware_update:
     board: xiao_nrf52840
-    release: v0.11.0
+    release: v0.12.0   # the newest Kite release, see github.com/laberning/kite/releases
 ```
+
+Set `release:` to the newest tag on [Kite's releases page](https://github.com/laberning/kite/releases). If the
+build says that release speaks another Bridle version, the hub and Kite are a release apart: update the hub to its
+newest release, or, until one speaks that version, set the newest Kite release that the build accepts.
 
 The build downloads the release's image for your board and checks it against the release's `SHA256SUMS`, checks the
 image's own header against the board and the Bridle protocol this hub speaks, caches the download and embeds it in the hub's firmware. A wrong sum, a missing
@@ -38,6 +42,25 @@ set `file:` to a Kite `.image` file instead of `release:`:
 ```
 
 Set exactly one of `release:` and `file:`. See the [configuration reference](configuration/index.md) for the keys.
+
+## Moving to a Kite release with a new Bridle version
+
+Hub and co-processor have to speak the same Bridle version. When a Kite release moves to a new Bridle version, the hub
+release that speaks it refuses the co-processor's older firmware, and an older hub refuses the new firmware: the
+sensor shows `protocol refused by this hub (update to … available)` and the radio stays down. Update in this order:
+
+1. Update the hub first, with the new Kite release in its `coprocessor_firmware_update:` block. The build checks that
+   the release speaks the hub's Bridle version. The co-processor, still on its older firmware, shows as refused.
+2. Press **Update Co-processor Firmware** twice, as [Updating](#updating) describes. The hub sends a refused co-processor
+   into its loader, whose messages stay the same across Bridle versions, and installs the new firmware from there. The
+   radio comes back when the new firmware runs.
+
+Updating the co-processor first, over USB, leaves the older hub refusing it, so the hub cannot reach its radio until the
+hub is updated too.
+
+Before the first update, check that the hub's UART `rx_pin` has the pull-up that
+[Configure the hub](2-4-ghz.md#configure-the-hub) shows. The loader announces itself with one message that a noise byte on
+a floating line can spoil. The hub then asks again with `hello` and the update goes on, and the pull-up spares it that wait.
 
 ## Updating
 

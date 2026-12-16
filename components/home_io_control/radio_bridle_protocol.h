@@ -6,9 +6,9 @@
 
 namespace bridle {
 
-/// Protocol version this header was generated for (`-protocol-version` 0.11).
+/// Protocol version this header was generated for (`-protocol-version` 0.12).
 static constexpr uint8_t PROTO_MAJOR = 0;
-static constexpr uint8_t PROTO_MINOR = 11;
+static constexpr uint8_t PROTO_MINOR = 12;
 
 /// The largest decoded message: msg_type, seq, body and CRC.
 static constexpr size_t MAX_DECODED_BYTES = 255;

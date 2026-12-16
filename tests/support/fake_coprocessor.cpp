@@ -563,6 +563,10 @@ void FakeCoprocessor::handle_(const Message &msg) {
     stored_proto_major_ = config_.proto_major;
     stored_proto_minor_ = config_.proto_minor;
     config_.reset_cause = ResetCause::SOFT;
+    if (lose_loader_ready_) {
+      lose_loader_ready_ = false;
+      lost_boot_ = true;
+    }
     reboot_after_drain_ = true;
     return;
   }

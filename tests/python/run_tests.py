@@ -816,6 +816,49 @@ def oneway_drives_warns_when_a_typed_identity_drives_a_device_of_another_type():
 
 
 @case()
+def bridle_uart_without_an_rx_pull_up_logs_one_warning_and_a_pull_up_logs_none():
+    """A Bridle `uart:` whose `rx_pin` sets no pull-up logs one warning that names the rule and the fix (the line floats
+    while the co-processor resets, spec section 2.1); a pull-up, and a uart with no `rx_pin` to judge, log none. The
+    config is never rejected for it: an external pull-up resistor is the user's case for ignoring the warning."""
+    from esphome import final_validate as fv
+    from esphome.components.home_io_control import hub_validators as hv
+
+    class FullConfig:
+        """The two lookups final_validate_bridle_uart() makes: where a UART id lives, and what is configured there."""
+
+        def __init__(self, uart):
+            self.uart = uart
+
+        def get_path_for_id(self, _id):
+            return ["uart", 0, "id"]
+
+        def get_config_for_path(self, _path):
+            return self.uart
+
+    def warnings_for(rx_pin):
+        uart = {"baud_rate": 1000000, "rx_buffer_size": 1024}
+        if rx_pin is not None:
+            uart["rx_pin"] = rx_pin
+        config = {hv.CONF_RADIO_TYPE: "bridle", hv.CONF_UART_ID: "bridle_uart"}
+        token = fv.full_config.set(FullConfig(uart))
+        try:
+            with logged_messages(hv._LOGGER) as messages:
+                assert hv.final_validate_bridle_uart(config) is config
+        finally:
+            fv.full_config.reset(token)
+        return [m for m in messages if "pull-up" in m]
+
+    plain = {"number": 20, "mode": {"input": True, "output": False, "pullup": False}}
+    pulled = {"number": 20, "mode": {"input": True, "output": False, "pullup": True}}
+    messages = warnings_for(plain)
+    assert len(messages) == 1, messages
+    assert "Bridle specification section 2.1" in messages[0] and "pullup: true" in messages[0], messages
+    assert warnings_for({"number": 20}) != [], "a pin with no mode says nothing about a pull-up"
+    assert warnings_for(pulled) == []
+    assert warnings_for(None) == []
+
+
+@case()
 def oneway_low_power_codegen_unset_and_false_are_four_short_copies_true_is_the_wake_up_shape():
     """`low_power:` unset and `false` both emit ALWAYS_ALIVE, `true` emits LOW_POWER, whatever the
     manufacturer (ADR 0122)."""

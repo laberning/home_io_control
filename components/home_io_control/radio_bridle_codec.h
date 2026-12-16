@@ -43,8 +43,8 @@ static constexpr size_t MAX_MESSAGE_SIZE = 255;
 static constexpr size_t MIN_MESSAGE_SIZE = 4;
 /// Longest body.
 static constexpr size_t MAX_BODY_SIZE = MAX_MESSAGE_SIZE - MIN_MESSAGE_SIZE;
-/// Longest frame on the wire: a maximum message plus COBS overhead plus the `0x00` delimiter.
-static constexpr size_t MAX_WIRE_SIZE = 258;
+/// Longest frame on the wire: a maximum message plus COBS overhead plus the two `0x00` delimiters.
+static constexpr size_t MAX_WIRE_SIZE = 259;
 /// Radio index that addresses the device instead of one radio in `set_params`.
 static constexpr uint8_t DEVICE_SCOPE = 0xFF;
 /// Most frequencies one `rx_scan` may list (spec §3.1); a longer list is an `out_of_range` error.
@@ -354,11 +354,15 @@ enum class DecodeStatus : uint8_t {
 /// @return Message length, or 0 when `cap` is too small or a field cannot be encoded.
 size_t encode_message(uint8_t seq, const Body &body, uint8_t *out, size_t cap);
 
-/// @brief Encode `body` as a frame on the wire: COBS of the message, then the `0x00` delimiter.
+/// @brief Encode `body` as a frame on the wire: `0x00`, COBS of the message, `0x00` (spec §2.2).
 /// @return Frame length, or 0 when `cap` is too small or a field cannot be encoded.
 size_t encode_frame(uint8_t seq, const Body &body, uint8_t *out, size_t cap);
 
-/// @brief Wrap an already encoded message (CRC included) as a wire frame.
+/// @brief Wrap an already encoded message (CRC included) as a wire frame: `0x00` · COBS · `0x00`.
+///
+/// The leading delimiter ends whatever noise came before the frame, so the receiver drops only
+/// the noise (spec §2.2). The receiver's deframer treats the empty frame between two delimiters
+/// as no frame.
 /// @return Frame length, or 0 when `cap` is too small.
 size_t frame_message(const uint8_t *msg, size_t n, uint8_t *out, size_t cap);
 

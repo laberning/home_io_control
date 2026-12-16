@@ -1,6 +1,10 @@
 # Compile test for the co-processor firmware update block (`coprocessor_firmware_update:`) on a Bridle co-processor: a
 # local image file stands in for a Kite release so the build needs no network. The image is a test fixture, not
-# firmware.
+# firmware: 256 bytes of body behind a header for board `xiao-nrf52840`, version `0.0.0-test`. The build refuses an
+# image whose application protocol differs from the hub's Bridle version, so when BRIDLE_VERSION moves, build it again
+# with the pinned Bridle wheel (`make tools` installs it in build/tools/venv/): read the body with
+# `bridle.bridle.read_image()` and write `bridle.bridle.build_image(body, "xiao-nrf52840", "0.0.0-test")`, which stamps
+# the pinned protocol version.
 #
 # test-esp32-bridle.yaml plus the block: standalone for the same reason (a co-processor has no spi: bus), and built with
 # the frame log like it. make lint's Bridle clang-tidy pass analyzes this build, so the update's controller and entities
@@ -36,7 +40,11 @@ external_components:
 uart:
   id: bridle_uart
   tx_pin: 17
-  rx_pin: 16
+  rx_pin:
+    number: 16
+    mode:
+      input: true
+      pullup: true   # spec §2.1: hold RX idle while the co-processor's TX floats
   baud_rate: 1000000
   rx_buffer_size: 1024
 

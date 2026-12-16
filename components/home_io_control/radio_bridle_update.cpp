@@ -156,17 +156,44 @@ FirmwareUpdateStatus RadioBridle::run_update_(const ImageHeader &header, const u
   }
 }
 
-bool RadioBridle::await_boot_ready_(uint32_t timeout_ms, Message &out) {
+bool RadioBridle::await_boot_ready_(uint32_t quiet_ms, uint32_t limit_ms, Message &out) {
   uint32_t const start = millis();
+  uint32_t hello_at_ms = quiet_ms;  // elapsed time of the next `hello`
+  bool hello_open = false;          // a `hello` is sent and its reply (a `ready`, or an `error`) is awaited
+  this->awaiting_ = false;
+  // The wait follows a reboot, which restarts the message counter at the boot `ready`. When that `ready` is lost, the
+  // first message heard is a later count of the new firmware, not a gap in the old one's stream.
+  this->expected_counter_known_ = false;
   while (true) {
     this->drain_();
-    if (this->ready_pending_ || this->wait_expired_(start, timeout_ms))
+    if (hello_open && this->await_done_) {
+      if (this->reply_[0] == static_cast<uint8_t>(MsgType::READY)) {
+        std::memcpy(this->ready_msg_, this->reply_, this->reply_len_);
+        this->ready_msg_len_ = this->reply_len_;
+        this->ready_pending_ = true;
+      }
+      hello_open = false;  // an `error` answers a `hello` the wait does not need: the next one tries again
+      this->awaiting_ = false;
+    }
+    if (this->ready_pending_ || this->wait_expired_(start, limit_ms))
       break;
+    if (millis() - start >= hello_at_ms) {
+      uint8_t const seq = this->send_command_(Hello{});
+      hello_at_ms += UPDATE_BOOT_READY_MS;
+      hello_open = seq != 0;
+      this->awaiting_ = hello_open;  // the `ready` that answers it is a reply to this command (route_reply_)
+      this->await_seq_ = seq;
+      this->await_type_ = MsgType::READY;
+      this->await_done_ = false;
+      this->await_errored_ = false;
+    }
     App.feed_wdt();
   }
+  this->awaiting_ = false;
   if (!this->ready_pending_)
     return false;
   this->ready_pending_ = false;
+  this->expected_counter_known_ = true;  // the `ready` set the next count (note_event_counter_())
   return decode_message(this->ready_msg_, this->ready_msg_len_, out) == DecodeStatus::OK &&
          std::holds_alternative<Ready>(out.body);
 }
@@ -188,7 +215,8 @@ FirmwareUpdateStatus RadioBridle::enter_loader_() {
   }
   // The `ack` came, or was lost on a co-processor that rebooted all the same: the loader's boot `ready` says which.
   Message m;
-  if (!this->await_boot_ready_(UPDATE_BOOT_READY_MS, m) || !std::get<Ready>(m.body).is_loader()) {
+  if (!this->await_boot_ready_(UPDATE_BOOT_READY_MS, UPDATE_READY_LIMIT_MS, m) ||
+      !std::get<Ready>(m.body).is_loader()) {
     ESP_LOGE(TAG, "firmware update: no loader answered after enter_loader (%s)",
              waited == Wait::REPLIED ? "acknowledged" : "not acknowledged");
     // A co-processor that acknowledged has rebooted into something: configure it again like after any reboot.
@@ -232,23 +260,15 @@ StepAction RadioBridle::run_update_step_(const Body &body, UpdateStep step, uint
 
 FirmwareUpdateStatus RadioBridle::start_new_application_(bool reply_lost) {
   Message m;
-  bool got = this->await_boot_ready_(reply_lost ? 0 : UPDATE_BOOT_READY_MS, m);
+  // The application's boot `ready` is the answer to `fw_end` whether or not its `ack` was seen, and the one thing a
+  // host can lose: the wait asks with `hello`, which the loader and the application answer alike (spec §3.3, §8.1).
+  // When the `ack` did not come either, the host does not stay quiet before the first one.
+  bool const got = this->await_boot_ready_(reply_lost ? 0 : UPDATE_BOOT_READY_MS, UPDATE_READY_LIMIT_MS, m);
   if (!got) {
-    // The application's boot `ready` is the answer to `fw_end` whether or not its `ack` was seen, and the one thing a
-    // host can lose: ask which of the loader and the application answers (spec §3.3).
-    uint8_t const seq = this->send_command_(Hello{});
-    if (this->await_(seq, MsgType::READY, HELLO_TIMEOUT_MS) != Wait::REPLIED) {
-      ESP_LOGE(TAG, "firmware update: neither the new firmware nor the loader answers");
-      return FirmwareUpdateStatus::START_FAILED;
-    }
-    std::memcpy(this->ready_msg_, this->reply_, this->reply_len_);
-    this->ready_msg_len_ = this->reply_len_;
-    got = decode_message(this->ready_msg_, this->ready_msg_len_, m) == DecodeStatus::OK &&
-          std::holds_alternative<Ready>(m.body);
-  }
-  const Ready *ready = got ? std::get_if<Ready>(&m.body) : nullptr;
-  if (ready == nullptr)
+    ESP_LOGE(TAG, "firmware update: neither the new firmware nor the loader answers");
     return FirmwareUpdateStatus::START_FAILED;
+  }
+  const Ready *ready = std::get_if<Ready>(&m.body);  // await_boot_ready_() only returns a `ready`
   if (ready->is_loader()) {
     // The loader did not start the application: after a lost `ack` of fw_end that is a hash it did not accept.
     this->accept_loader_ready_(*ready, false);

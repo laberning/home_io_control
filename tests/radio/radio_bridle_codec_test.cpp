@@ -63,6 +63,13 @@ DecodeStatus decode_hand_built(uint8_t type, const std::vector<uint8_t> &body) {
   return decode_message(msg.data(), msg.size(), m);
 }
 
+/// A vector's wire is the COBS block and its closing delimiter; a sent frame has the leading delimiter before it.
+void expect_frame_of_vector(const uint8_t *wire, size_t n, const Vector &v) {
+  ASSERT_EQ(n, v.wire_len + 1) << v.name;
+  EXPECT_EQ(wire[0], 0x00) << v.name << ": leading delimiter";
+  EXPECT_EQ(0, std::memcmp(wire + 1, v.wire, v.wire_len)) << v.name << ": wire bytes";
+}
+
 }  // namespace
 
 // === The strobe gap rule ===
@@ -114,8 +121,7 @@ TEST(RadioBridleCodec, EveryValidVectorReEncodesToItsBytes) {
 
     uint8_t wire[MAX_WIRE_SIZE];
     size_t w = encode_frame(m.seq, m.body, wire, sizeof(wire));
-    ASSERT_EQ(w, v.wire_len) << v.name;
-    EXPECT_EQ(0, std::memcmp(wire, v.wire, w)) << v.name << ": wire bytes";
+    expect_frame_of_vector(wire, w, v);
   }
 }
 
@@ -346,6 +352,73 @@ TEST(RadioBridleCodec, DeframerResynchronisesAfterGarbage) {
   EXPECT_EQ(deframe(d, garbage, sizeof(garbage)), Deframer::Event::DROPPED);
   const Vector &hello = vector_named("hello");
   EXPECT_EQ(deframe(d, hello.wire, hello.wire_len), Deframer::Event::MESSAGE);
+}
+
+TEST(RadioBridleCodec, EveryFrameStartsAndEndsWithADelimiter) {
+  const Vector &hello = vector_named("hello");
+  uint8_t wire[MAX_WIRE_SIZE];
+  size_t const w = frame_message(hello.decoded, hello.decoded_len, wire, sizeof(wire));
+  ASSERT_GE(w, 3u);
+  EXPECT_EQ(wire[0], 0x00);
+  EXPECT_EQ(wire[w - 1], 0x00);
+  for (size_t i = 1; i + 1 < w; i++)
+    ASSERT_NE(wire[i], 0x00) << "the COBS block between the delimiters holds no zero";
+  uint8_t exact[MAX_WIRE_SIZE];
+  EXPECT_EQ(frame_message(hello.decoded, hello.decoded_len, exact, w), w) << "fits a buffer of exactly its size";
+  EXPECT_EQ(frame_message(hello.decoded, hello.decoded_len, exact, w - 1), 0u);
+}
+
+TEST(RadioBridleCodec, NoiseBeforeAFrameDropsOnlyTheNoise) {
+  Deframer d;
+  const Vector &hello = vector_named("hello");
+  // The frame's own leading delimiter ends the noise: the noise is one dropped link frame, the
+  // frame after it arrives intact.
+  const uint8_t noise[] = {0x13, 0x37, 0x42};
+  for (uint8_t byte : noise)
+    EXPECT_EQ(d.feed(byte), Deframer::Event::NONE);
+  uint8_t wire[MAX_WIRE_SIZE];
+  size_t const w = frame_message(hello.decoded, hello.decoded_len, wire, sizeof(wire));
+  ASSERT_GT(w, 0u);
+  EXPECT_EQ(d.feed(wire[0]), Deframer::Event::DROPPED);
+  Deframer::Event last = Deframer::Event::NONE;
+  for (size_t i = 1; i < w; i++)
+    last = d.feed(wire[i]);
+  EXPECT_EQ(last, Deframer::Event::MESSAGE);
+  EXPECT_EQ(d.counters().total(), 1u) << "only the noise was counted";
+  ASSERT_EQ(d.message_size(), hello.decoded_len);
+  EXPECT_EQ(0, std::memcmp(d.message(), hello.decoded, hello.decoded_len));
+}
+
+TEST(RadioBridleCodec, AFrameCutByNoiseIsDroppedAndTheNextFrameSurvives) {
+  Deframer d;
+  const Vector &hello = vector_named("hello");
+  uint8_t wire[MAX_WIRE_SIZE];
+  size_t const w = frame_message(hello.decoded, hello.decoded_len, wire, sizeof(wire));
+  ASSERT_GT(w, 4u);
+  // The first half of a frame, then a second whole frame: the second frame's leading delimiter
+  // ends the cut one.
+  for (size_t i = 0; i < w / 2; i++)
+    d.feed(wire[i]);
+  Deframer::Event last = Deframer::Event::NONE;
+  bool dropped = false;
+  for (size_t i = 0; i < w; i++) {
+    last = d.feed(wire[i]);
+    dropped = dropped || last == Deframer::Event::DROPPED;
+  }
+  EXPECT_TRUE(dropped);
+  EXPECT_EQ(last, Deframer::Event::MESSAGE);
+}
+
+TEST(RadioBridleCodec, TwoDelimitersInARowAreNoFrameAndCountNothing) {
+  Deframer d;
+  EXPECT_EQ(d.feed(0x00), Deframer::Event::NONE);
+  EXPECT_EQ(d.feed(0x00), Deframer::Event::NONE);
+  EXPECT_EQ(d.counters().total(), 0u);
+  const Vector &hello = vector_named("hello");
+  uint8_t wire[MAX_WIRE_SIZE];
+  size_t const w = frame_message(hello.decoded, hello.decoded_len, wire, sizeof(wire));
+  EXPECT_EQ(deframe(d, wire, w), Deframer::Event::MESSAGE);
+  EXPECT_EQ(d.counters().total(), 0u);
 }
 
 TEST(RadioBridleCodec, DeframerIgnoresEmptyFrames) {
@@ -698,8 +771,7 @@ TEST(RadioBridleCodec, ACommandBuiltFromStructsMatchesTheSpecVectors) {
     cmd.tlvs = w.span();
     const Vector &v = vector_named("set_params_io2g4");
     size_t n = encode_frame(v.seq, cmd, wire, sizeof(wire));
-    ASSERT_EQ(n, v.wire_len);
-    EXPECT_EQ(0, std::memcmp(wire, v.wire, n));
+    expect_frame_of_vector(wire, n, v);
   }
   {
     // vector rx_on_force
@@ -709,8 +781,7 @@ TEST(RadioBridleCodec, ACommandBuiltFromStructsMatchesTheSpecVectors) {
     rx_on.force = true;
     const Vector &v = vector_named("rx_on_force");
     size_t n = encode_frame(v.seq, rx_on, wire, sizeof(wire));
-    ASSERT_EQ(n, v.wire_len);
-    EXPECT_EQ(0, std::memcmp(wire, v.wire, n));
+    expect_frame_of_vector(wire, n, v);
   }
 }
 
