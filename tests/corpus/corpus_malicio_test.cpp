@@ -169,7 +169,7 @@ TEST(CorpusMalicio, AClockWriteIsAcknowledgedWithTheTimeSent) {
   EXPECT_EQ(clock_of(corpus::thermor_malicio_exchange_dated_absence_answers_frame9_bytes), "2026-12-13 14:40:06");
 }
 
-// --- The registers the vendor bridge reads on its own, named by the vendor's cloud ---
+// --- The registers the vendor bridge reads on its own, compared with the vendor's cloud ---
 
 namespace {
 
