@@ -1,8 +1,8 @@
 /// @file hot_water_calypso_extra_readings_test.cpp
-/// @brief The operating hours, the air temperature and the evaporator temperature of the Atlantic Calypso heat
-/// pumps: which kinds carry which capability, that the poll reads them only for an entity that asks, and how the
-/// evaporator register decodes. The values are those the Connecte answered (issue #198, corpus
-/// `atlantic_calypso_exchange_register_read`) and the wall-mounted unit's display (issue #313).
+/// @brief The operating hours, the air temperature, the evaporator temperature, the tank size and the anti-legionella
+/// setting of the Atlantic Calypso heat pumps: which kinds carry which capability, that the poll reads them only for an
+/// entity that asks, and how the evaporator register decodes. The values are those the Connecte answered (issue #198,
+/// corpus `atlantic_calypso_exchange_register_read`) and the wall-mounted unit's display (issue #313).
 
 #include "device_features.h"
 #include "device_heating.h"
@@ -188,4 +188,42 @@ TEST(CalypsoExtraReadings, TheConnectesHoursAndAirDecodeAsTheSplitsDo) {
                                               {0x00, 0x75, 0xFF, 0xF2, 0x01, 0x69}),
                                     DeviceReading::HOT_WATER_AIR_TEMPERATURE),
                   11.7F);
+}
+
+// === The tank size and the anti-legionella setting ===
+
+TEST(CalypsoExtraReadings, EveryHeatPumpWaterHeaterHasTheTankSizeAndTheAntiLegionellaSettingOnceAsked) {
+  for (const DeviceModel model : {DeviceModel::NONE, DeviceModel::CALYPSO_SPLIT, DeviceModel::EXPLORER_V4}) {
+    IoDevice dev = water_heater_of(model);
+    EXPECT_TRUE(test::polled_registers(dev, ReadingPoll::WHEN_ASKED).empty()) << static_cast<int>(model);
+    ask(dev, DeviceReading::HOT_WATER_TANK_SIZE);
+    ask(dev, DeviceReading::HOT_WATER_ANTI_LEGIONELLA);
+    EXPECT_EQ(test::polled_registers(dev, ReadingPoll::WHEN_ASKED),
+              (std::vector<DeviceRegister>{DeviceRegister::DHW_ANTI_LEGIONELLA, DeviceRegister::DHW_TANK_SIZE}))
+        << static_cast<int>(model);
+  }
+}
+
+TEST(CalypsoExtraReadings, TheElectricStorageHeaterHasNoTankSize) {
+  IoDevice dev = water_heater_of(DeviceModel::ELECTRIC_WATER_HEATER);
+  EXPECT_FALSE(device_can_have_reading(dev, *find_device_reading(DeviceReading::HOT_WATER_TANK_SIZE)));
+  ask(dev, DeviceReading::HOT_WATER_TANK_SIZE);
+  EXPECT_TRUE(test::polled_registers(dev, ReadingPoll::WHEN_ASKED).empty());
+}
+
+TEST(CalypsoExtraReadings, TheWallMountedUnitsTankIsOneHundredLitresAndTheSplitsSettingTwoCycles) {
+  // Both values match the owner's heaters (issue #313).
+  EXPECT_FLOAT_EQ(test::number_read(read_with(DeviceModel::NONE, DeviceRegister::DHW_TANK_SIZE, {0x00, 0x64}),
+                                    DeviceReading::HOT_WATER_TANK_SIZE),
+                  100.0F);
+  EXPECT_FLOAT_EQ(test::number_read(read_with(DeviceModel::CALYPSO_SPLIT, DeviceRegister::DHW_ANTI_LEGIONELLA, {0x02}),
+                                    DeviceReading::HOT_WATER_ANTI_LEGIONELLA),
+                  2.0F);
+}
+
+TEST(CalypsoExtraReadings, AnExplorerThatAnswersTheTankSizeEmptyIsNotAskedAgain) {
+  IoDevice dev = water_heater_of(DeviceModel::EXPLORER_V4);
+  ask(dev, DeviceReading::HOT_WATER_TANK_SIZE);
+  mark_register_reading_absent(dev, DeviceRegister::DHW_TANK_SIZE);
+  EXPECT_TRUE(test::polled_registers(dev, ReadingPoll::WHEN_ASKED).empty());
 }

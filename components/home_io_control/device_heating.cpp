@@ -399,6 +399,12 @@ constexpr DeviceRegisterRow DEVICE_REGISTERS[] = {
      .codec = ValueCodec::BOUNDED_BYTE,
      .max_value = VALUE_BYTE_MAX,
      .register_high = DHW_REGISTER_HIGH_BYTE},
+    {.name = "dhw_tank_size",
+     .fn = DeviceRegister::DHW_TANK_SIZE,
+     .register_low = 0x08,
+     .access = HeatingAccess::READ_ONLY,
+     .codec = ValueCodec::U16_BE,
+     .register_high = DHW_REGISTER_HIGH_BYTE},
 };
 
 /// The icons of a towel dryer's weather display (issue #285), in the order of their codes: a pair of codes shows one

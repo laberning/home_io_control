@@ -264,6 +264,18 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::HOT_WATER_ANTI_LEGIONELLA,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::HOT_WATER_REGISTERS_GUELMA},
+    // A heat-pump water heater keeps the cycles a month in the same register (issues #308 and #313), and its tank size
+    // in one of its own.
+    {.name = "hot_water_anti_legionella_calypso",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_ANTI_LEGIONELLA},
+     .reading = DeviceReading::HOT_WATER_ANTI_LEGIONELLA,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HOT_WATER_REGISTERS_CALYPSO},
+    {.name = "hot_water_tank_size",
+     .source = RegisterSource{.fn = DeviceRegister::DHW_TANK_SIZE},
+     .reading = DeviceReading::HOT_WATER_TANK_SIZE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .feature = DeviceFeature::HOT_WATER_REGISTERS_CALYPSO},
     // A towel dryer's room sensors (issues #263 and #285): three slices of one register, so one read feeds them
     // all. A dryer without the sensors answers a pattern that the register refuses as a whole.
     {.name = "room_humidity",

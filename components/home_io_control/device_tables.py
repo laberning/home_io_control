@@ -262,6 +262,8 @@ DEVICE_READINGS = {
     "HOT_WATER_FAULT_CODE": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_FAULT",), "key": "fault_code", "entity": "sensor", "accuracy": 0, "entity_category": "diagnostic"},
     "HOT_WATER_SECOND_TEMPERATURE": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_SECOND_TEMPERATURE",), "key": "second_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement"},
     "HOT_WATER_ANTI_LEGIONELLA": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_ANTI_LEGIONELLA",), "key": "anti_legionella", "entity": "sensor", "accuracy": 0, "entity_category": "diagnostic"},
+    "HOT_WATER_ANTI_LEGIONELLA_CALYPSO": {"reading": "HOT_WATER_ANTI_LEGIONELLA", "feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_ANTI_LEGIONELLA",), "key": "anti_legionella", "entity": "sensor", "accuracy": 0, "entity_category": "diagnostic"},
+    "HOT_WATER_TANK_SIZE": {"feature": "HOT_WATER_REGISTERS_CALYPSO", "source": "register", "platform": "water_heater", "registers": ("DHW_TANK_SIZE",), "key": "tank_size", "entity": "sensor", "unit": "L", "accuracy": 0, "entity_category": "diagnostic"},
 }
 
 # What to do when a key of DEVICE_READINGS is used on a kind of a device type that has the capability on other kinds,

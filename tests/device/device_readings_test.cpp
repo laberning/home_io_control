@@ -663,18 +663,22 @@ TEST(DeviceReadings, TheAskedRowsAreInTheOrderOfTheRegisters) {
   // The asked registers go by the registers' enumeration so the wire order of an optional read does not depend on how
   // the YAML lists its entities. The other policies read in the order of the rows, which a row may choose freely;
   // the poll pins (HeaterPollPin) state that order register by register.
-  std::optional<unsigned> previous;
+  const DeviceReadingRow *previous_row = nullptr;
+  unsigned previous = 0;
   for (const DeviceReadingRow &row : device_readings()) {
     const auto *source = std::get_if<RegisterSource>(&row.source);
     if (source == nullptr || row.poll != ReadingPoll::WHEN_ASKED)
       continue;
-    // The rows of one register (a value and the slices that follow it) are neighbours with the same register: only a
-    // slice may repeat the register of the row before it.
-    if (source->part)
-      EXPECT_GE(static_cast<unsigned>(source->fn), previous.value_or(0)) << row.name;
+    // The rows of one register are neighbours: only a slice of the value, or the row of the same reading for another
+    // kind of heater, may repeat the register of the row before it.
+    const bool same_reading_of_another_kind =
+        previous_row != nullptr && row.reading == previous_row->reading && row.feature != previous_row->feature;
+    if (source->part || same_reading_of_another_kind)
+      EXPECT_GE(static_cast<unsigned>(source->fn), previous) << row.name;
     else
-      EXPECT_GT(static_cast<unsigned>(source->fn), previous.value_or(0)) << row.name;
+      EXPECT_GT(static_cast<unsigned>(source->fn), previous) << row.name;
     previous = static_cast<unsigned>(source->fn);
+    previous_row = &row;
   }
 }
 
@@ -691,8 +695,8 @@ TEST(DeviceReadings, TheHubKeepsEveryRegisterItReadsAndTheRowsThatReadThem) {
       kept.insert(source->fn);
     }
   }
-  EXPECT_EQ(kept.size(), 51u) << "registers the hub keeps";
-  EXPECT_EQ(rows, 62u) << "rows with a register source";
+  EXPECT_EQ(kept.size(), 52u) << "registers the hub keeps";
+  EXPECT_EQ(rows, 64u) << "rows with a register source";
   EXPECT_EQ(std::ranges::count_if(device_readings(),
                                   [](const DeviceReadingRow &row) {
                                     const auto *source = std::get_if<RegisterSource>(&row.source);

@@ -21,6 +21,7 @@
 #include <array>
 #include <cmath>
 #include <functional>
+#include <variant>
 #include <vector>
 
 using namespace esphome::home_io_control;
@@ -412,4 +413,27 @@ TEST(HeaterController, ADhwStatusReadAsksForTheMainParameterAndFp15AndFp16) {
   EXPECT_FALSE(fx.controller.read_dhw_status("ABC123", 2));
   EXPECT_FALSE(fx.controller.read_dhw_status("DEF456", 2)) << "an unknown device is never asked";
   EXPECT_EQ(fx.status_reads.size(), 2u);
+}
+
+// === The readings an entity asks for ===
+
+TEST(HeaterController, AnAskedReadingIsReadOnEveryModelThatHasOneOfItsRows) {
+  // A reading can have one row for each kind of heater (the anti-legionella setting): the device's own row counts.
+  for (const DeviceModel model :
+       {DeviceModel::NONE, DeviceModel::CALYPSO_SPLIT, DeviceModel::EXPLORER_V4, DeviceModel::ELECTRIC_WATER_HEATER}) {
+    HeaterControllerFixture fx;
+    DeviceConfig config;
+    config.type = DeviceType::DOMESTIC_HOT_WATER;
+    config.model = model;
+    config.entity_class = DeviceCapabilityClass::WATER_HEATER;
+    const IoDevice *dev = fx.add_device(config);
+    ASSERT_NE(dev, nullptr);
+    for (const DeviceReadingRow &row : device_readings()) {
+      const auto *source = std::get_if<RegisterSource>(&row.source);
+      if (source == nullptr || row.poll != ReadingPoll::WHEN_ASKED || !device_has_reading_capability(*dev, row))
+        continue;
+      fx.controller.enable_device_reading("ABC123", row.reading);
+      EXPECT_TRUE(register_reading_wanted(*dev, source->fn)) << row.name << " on model " << static_cast<int>(model);
+    }
+  }
 }

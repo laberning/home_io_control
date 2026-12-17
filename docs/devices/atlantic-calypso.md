@@ -23,9 +23,11 @@ One 200 L unit is reported on an SX1276 board ([issue #198](https://github.com/l
 | `heat_pump_hours:` and `electric_backup_hours:` | ✅ Read: the heat pump's and the element's operating hours, two counts of one register ([issue #198](https://github.com/laberning/home_io_control/issues/198)) |
 | `air_temperature:` | ✅ Read: the air the heat pump draws in ([issue #198](https://github.com/laberning/home_io_control/issues/198)) |
 | `evaporator_temperature:` | ✅ Read: the probe at the evaporator, which falls while the heat pump runs ([issue #198](https://github.com/laberning/home_io_control/issues/198)) |
+| `tank_size:` | ✅ Read: 200 L on the Connecté ([issue #198](https://github.com/laberning/home_io_control/issues/198)), 100 L on the [wall-mounted heater](#the-wall-mounted-calypso-v2) |
+| `anti_legionella:` | ✅ Read: the cycles a month; the number matches the setting of the Connecté ([issue #198](https://github.com/laberning/home_io_control/issues/198)) and of the [wall-mounted heater](#the-wall-mounted-calypso-v2) |
 | `clock_difference:`, the heater's clock against the hub's time | ✅ Read: the clock register answers with its weekday as `FF` ([issue #198](https://github.com/laberning/home_io_control/issues/198)); see [The clock of a water heater](../configuration/water-heater.md#the-clock-of-a-water-heater) |
 | Clock from the hub (`sync_clock:`) | ⚠️ Experimental and untested: read first, written only when more than a minute off |
-| `heating_slots:` and `operating_range:` | ⚠️ Both read ([issue #198](https://github.com/laberning/home_io_control/issues/198)); writing is experimental and untested. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
+| `heating_slots:` and `operating_range:` | ⚠️ Both read ([issue #198](https://github.com/laberning/home_io_control/issues/198)), and the slots match the display of the [wall-mounted heater](#the-wall-mounted-calypso-v2) too; writing is experimental and untested. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
 | Setting the target from Home Assistant | ✅ Works for the heater's own temperature steps; see [Choosing a target](#choosing-a-calypso-target) |
 | Changing the mode from Home Assistant | ✅ The display follows all three modes |
 | Holiday absence | ✅ Read: the heater reports no target and the heat pump stops; the card shows no target |
@@ -59,6 +61,10 @@ water_heater:
       name: "Hot water air temperature"
     evaporator_temperature:
       name: "Hot water evaporator temperature"
+    tank_size:
+      name: "Hot water tank size"
+    anti_legionella:                  # cycles a month
+      name: "Hot water anti-legionella cycles"
     boost:                            # a switch
       name: "Hot water boost"
 ```
@@ -142,7 +148,8 @@ hours, the air temperature and the evaporator temperature, and the reporter's di
 heater sent: the hours, the air temperature and 17.2 °C at the evaporator, with -6.7 °C as its lowest and
 42.9 °C as its highest value ([issue #313](https://github.com/laberning/home_io_control/issues/313)). The heater's
 display calls this probe the evaporator; its value falls while the heat pump runs and rises again when a cycle
-stops.
+stops. The tank size, the anti-legionella cycles and the heating slots the hub reads match this heater too
+([issue #313](https://github.com/laberning/home_io_control/issues/313)).
 
 A target set from Home Assistant reaches the heater: 55 °C switched its display to two showers. The display of
 this 100 L heater offers two steps, 1 shower for 50 °C and 2 for 55 °C. `heat_pump_running:` is on while it heats,
@@ -168,6 +175,7 @@ Home Assistant, are confirmed on an Atlantic Calypso Connecté
 Corpus captures from issue #198, on an SX1276 board:
 
 - [Register reads in the display's states](https://github.com/laberning/home_io_control/blob/main/tests/corpus/captures/exchange/atlantic_calypso_exchange_register_read.yaml), including the operating hours, the air and the evaporator temperature
+- [Reads of the tank size and the anti-legionella setting](https://github.com/laberning/home_io_control/blob/main/tests/corpus/captures/exchange/atlantic_calypso_exchange_tank_size_anti_legionella_read.yaml)
 - [The status reads that carry the target](https://github.com/laberning/home_io_control/blob/main/tests/corpus/captures/probe/atlantic_calypso_probe_status_mp_fp.yaml)
 - [The status reads that carry the operating-mode capabilities and word](https://github.com/laberning/home_io_control/blob/main/tests/corpus/captures/probe/atlantic_calypso_probe_status_fp_high.yaml)
 

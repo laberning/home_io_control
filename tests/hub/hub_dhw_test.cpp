@@ -307,6 +307,26 @@ TEST(HubDhw, ADeclaredSensorIsReadAfterTheHeatersOwnRegistersAndBeforeTheBrand) 
   EXPECT_EQ(test::water_heater_values(*dev).brand, 'A');
 }
 
+TEST(HubDhw, TheTankSizeAndTheAntiLegionellaSettingAreReadWhereTheyAreDeclared) {
+  test::TestableHub comp;
+  MockRadio radio;
+  IoDevice *dev = make_water_heater(comp, radio);
+  for (const DeviceReading reading : {DeviceReading::HOT_WATER_TANK_SIZE, DeviceReading::HOT_WATER_ANTI_LEGIONELLA})
+    comp.heater_controller_.enable_device_reading("ABC123", reading);
+  // The Connecte's answers (corpus atlantic_calypso_exchange_tank_size_anti_legionella_read).
+  queue_full_poll(comp, radio, /*with_brand=*/true, 0x05, DHW_OPERATING_MODE_OFF,
+                  {{DeviceRegister::DHW_ANTI_LEGIONELLA, {0x01}}, {DeviceRegister::DHW_TANK_SIZE, {0x00, 0xC8}}});
+
+  EXPECT_TRUE(comp.request_device_status_("ABC123"));
+
+  const auto &sent = radio.get_sent_data();
+  ASSERT_EQ(sent.size(), 10u) << "the eight frames of a poll without the keys, and one for each key";
+  EXPECT_EQ(sent_register(sent[7]), 0x0C);
+  EXPECT_EQ(sent_register(sent[8]), 0x08);
+  EXPECT_FLOAT_EQ(test::number_read(*dev, DeviceReading::HOT_WATER_ANTI_LEGIONELLA), 1.0F);
+  EXPECT_FLOAT_EQ(test::number_read(*dev, DeviceReading::HOT_WATER_TANK_SIZE), 200.0F);
+}
+
 TEST(HubDhw, AMissedReadOfADeclaredSensorDoesNotFailThePollAndIsAskedAgainNextTime) {
   test::TestableHub comp;
   MockRadio radio;

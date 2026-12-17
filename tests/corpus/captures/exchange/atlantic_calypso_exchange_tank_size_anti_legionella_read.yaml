@@ -1,0 +1,32 @@
+id: atlantic_calypso_exchange_tank_size_anti_legionella_read
+description: >
+  An Atlantic Calypso Connecte 200 L heat-pump water heater (node F9CF0F, type 51 subtype 0) answering reads of its
+  tank size, `register_00` index 0x08 (`0C 60 00 08`), and of its anti-legionella setting, index 0x0C, from the
+  reporter's SX1276 hub C0FFEE (issue #198). Each answer is CMD_WRITE_PRIVATE_ACK (0x21) echoing the four header
+  bytes, then the value. Only the answers were logged.
+
+  What the frames show:
+    - 0x0008 is a 16-bit big-endian number, `00 C8` = 200, and the reporter's heater is a 200 L model. A 100 L
+      wall-mounted heater of the same type answers `00 64` (issue #313).
+    - 0x000C is one byte, 01, and the reporter's heater is set to one anti-legionella cycle a month. On a
+      Calypso Split V2 the byte followed the installer menu: 0 with the cycles off, 1 for one a month and 2 for two
+      (issue #308).
+
+  Community capture: no system key, and no authenticated bytes are included.
+source:
+  device: "Atlantic Calypso Connecte 200 L heat-pump water heater (node F9CF0F)"
+  captured_with: sx1276
+  firmware: "main with the register_00 probe"
+  date: 2026-11-03
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/issues/198"
+key: unknown
+frames:
+  - dir: rx
+    hex: "8E 00 C0 FF EE F9 CF 0F 21 0C 60 00 08 00 C8"
+    crc: absent
+    note: "register 0x0008 (2026-11-03 22:25:56): 200 L"
+  - dir: rx
+    hex: "8D 00 C0 FF EE F9 CF 0F 21 0C 60 00 0C 01"
+    crc: absent
+    note: "register 0x000C (2026-11-03 22:25:56): one anti-legionella cycle a month"

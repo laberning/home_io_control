@@ -143,6 +143,19 @@ TEST(CorpusDhw, TheOperatingHoursAreTwoCountsOfOneRegisterAndTheElementHasNotRun
   EXPECT_FLOAT_EQ(test::number_read(dev, DeviceReading::HOT_WATER_ELECTRIC_BACKUP_HOURS), 0.0F);
 }
 
+TEST(CorpusDhw, TheTankSizeIsTwoHundredLitresAndTheAntiLegionellaSettingOneCycleAMonth) {
+  EXPECT_FLOAT_EQ(
+      test::number_read(stored_from(corpus::atlantic_calypso_exchange_tank_size_anti_legionella_read_frame0_bytes,
+                                    DeviceRegister::DHW_TANK_SIZE),
+                        DeviceReading::HOT_WATER_TANK_SIZE),
+      200.0F);
+  EXPECT_FLOAT_EQ(
+      test::number_read(stored_from(corpus::atlantic_calypso_exchange_tank_size_anti_legionella_read_frame1_bytes,
+                                    DeviceRegister::DHW_ANTI_LEGIONELLA),
+                        DeviceReading::HOT_WATER_ANTI_LEGIONELLA),
+      1.0F);
+}
+
 TEST(CorpusDhw, TheAirTemperatureIsTheFirstTwoValueBytesAsTenths) {
   EXPECT_FLOAT_EQ(
       number_of(corpus::atlantic_calypso_exchange_register_read_frame18_bytes, DeviceRegister::DHW_AIR_TEMPERATURE),

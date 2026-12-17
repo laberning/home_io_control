@@ -25,16 +25,18 @@ byte this heater uses for it. Two units are reported on SX1262 boards: a 200 L o
 | `current_temperature_probe: top` | ✅ The card shows the top probe, which the hub then reads at every poll |
 | `air_temperature:` | ✅ Read: the air the heat pump draws in; matches the heater's menu on both units |
 | `heat_pump_hours:` and `electric_backup_hours:` | ✅ Read: the heat pump's and the element's operating hours; they match the heater's menu on both units |
+| `tank_size:` | ✅ Read: 200 L on both units |
+| `anti_legionella:` | ✅ Read: the cycles a month, 0 while they are off; follows the heater's menu ([issue #308](https://github.com/laberning/home_io_control/issues/308)) and matches the second unit ([issue #313](https://github.com/laberning/home_io_control/issues/313)) |
 | Away | ✅ Read and written from the card; runs until turned off |
 | `clock_difference:`, the heater's clock against the hub's time | ✅ Read: the clock register answers with its weekday as `FF` ([issue #308](https://github.com/laberning/home_io_control/issues/308)) |
 | Clock from the hub (`sync_clock:`) | ✅ One reporter: the heater takes the write and keeps its time slots ([issue #308](https://github.com/laberning/home_io_control/issues/308)). Read first, written only when more than a minute off. See [The clock of a water heater](../configuration/water-heater.md#the-clock-of-a-water-heater) |
-| `heating_slots:` | ✅ Read and written: the display shows the slots set from Home Assistant, and a change on the display shows at the next poll ([issue #308](https://github.com/laberning/home_io_control/issues/308)). A second slot runs at least 2 hours. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
+| `heating_slots:` | ✅ Read and written: the display shows the slots set from Home Assistant, and a change on the display shows at the next poll ([issue #308](https://github.com/laberning/home_io_control/issues/308)); the slots read on the second unit match its display. A second slot runs at least 2 hours. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
 | `operating_range:` | ✅ Read and written: the display follows a range chosen in Home Assistant ([issue #308](https://github.com/laberning/home_io_control/issues/308)). Same page |
 | Target temperature | ✅ Read and written in the heater's three steps, 50, 52 and 55 °C (3, 4 and 5 showers on the display, the same on both units); 55 °C in automatic mode, none away |
 | Heat pump running (`heat_pump_running:`, `heating_source:`) | ⚠️ Read from the heating register's first byte, which was set with the heat pump alone and in a boost and clear with the element alone (one unit, [issue #308](https://github.com/laberning/home_io_control/issues/308)) |
 
-The hub reads the registers behind `top_temperature:`, `air_temperature:`, `heat_pump_hours:` and
-`electric_backup_hours:` only for the sensors you declare, and the top probe also when the card shows it. The heater answers the evaporator register of the
+The hub reads the registers behind `top_temperature:`, `air_temperature:`, `heat_pump_hours:`,
+`electric_backup_hours:`, `tank_size:` and `anti_legionella:` only for the sensors you declare, and the top probe also when the card shows it. The heater answers the evaporator register of the
 Connecté empty, so `evaporator_temperature:` is refused on this model.
 
 ## Configuration
@@ -67,6 +69,10 @@ water_heater:
       name: "Hot water heat pump hours"
     electric_backup_hours:
       name: "Hot water electric backup hours"
+    tank_size:
+      name: "Hot water tank size"
+    anti_legionella:                  # cycles a month
+      name: "Hot water anti-legionella cycles"
     boost:                            # a switch
       name: "Hot water boost"
 ```

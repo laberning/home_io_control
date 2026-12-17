@@ -1775,7 +1775,8 @@ def the_calypso_models_take_their_own_probe_and_hours_keys_and_the_heat_pump_fla
     """`heat_pump_hours:`, `electric_backup_hours:` and `air_temperature:` pass on the normal Calypso entry and on
     `io_model: calypso_split`; `evaporator_temperature:` passes on the normal entry only and `top_temperature:` on the
     split only, each refused elsewhere with the kind to declare; the Explorer V4 and the electric storage heater take
-    none of the five; `heating:` passes on every heater with the Calypso's register map and not on the electric
+    none of the five; `tank_size:` passes on every heat-pump heater and `anti_legionella:` on the electric storage
+    heater too; `heating:` passes on every heater with the Calypso's register map and not on the electric
     storage heater; `heat_pump_running:` and `heating_source:` are refused on the split and still pass on the
     Calypso and the Explorer V4."""
     import esphome.config_validation as cv
@@ -1793,6 +1794,8 @@ def the_calypso_models_take_their_own_probe_and_hours_keys_and_the_heat_pump_fla
         "electric_backup_hours": (calypso, split),
         "evaporator_temperature": (calypso,),
         "top_temperature": (split,),
+        "tank_size": (calypso, split, explorer),
+        "anti_legionella": (calypso, split, explorer, electric),
     }
     refused = {
         # the kinds to refuse, and the declaration the message names
@@ -1802,6 +1805,8 @@ def the_calypso_models_take_their_own_probe_and_hours_keys_and_the_heat_pump_fla
         "electric_backup_hours": ((explorer, electric), "io_model: calypso_split"),
         "evaporator_temperature": ((split, explorer, electric), "no io_model"),
         "top_temperature": ((calypso, explorer, electric), "io_model: calypso_split"),
+        "tank_size": ((electric,), "io_model: explorer_v4"),
+        "anti_legionella": ((), ""),  # accepted on every kind: nothing to refuse
     }
     assert set(accepted) == set(refused)
     for key, kinds in accepted.items():
@@ -2098,6 +2103,7 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "fault_code",
         "second_temperature",
         "anti_legionella",
+        "tank_size",
         "override_time_left",
     }
     # A key belongs to one platform: the heater's `energy:` and the water heater's are two rows of two platforms. Two
@@ -2228,6 +2234,7 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "fault_code",
         "second_temperature",
         "anti_legionella",
+        "tank_size",
         # The select that writes a heat-pump water heater's range (ADR 0168), a setting key with no sensor beside it.
         "operating_range",
     }
@@ -2474,6 +2481,8 @@ def the_water_heater_offers_its_companion_keys_with_their_home_assistant_metadat
             "device_class": "temperature",
             "state_class": "measurement",
         },
+        "tank_size": {"unit_of_measurement": "L", "accuracy_decimals": 0, "entity_category": "diagnostic"},
+        "anti_legionella": {"accuracy_decimals": 0, "entity_category": "diagnostic"},
         "heat_pump_hours": {
             "unit_of_measurement": "h",
             "accuracy_decimals": 0,

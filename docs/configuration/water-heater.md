@@ -77,7 +77,8 @@ water_heater:
 - `heating_slots` (Optional, no `io_model`, `calypso_split` or `explorer_v4`): A text of the heater's two daily heating
   slots, such as `22:00-10:00, 16:00-18:00`, which you can also set. See
   [Heating slots and operating range](#heating-slots-and-operating-range). Confirmed on a Calypso Split V2, read and
-  written; reading is confirmed on a Calypso Connecté, and writing is experimental there and on an Explorer V4. Takes every [text](https://esphome.io/components/text/)
+  written; reading is confirmed on a Calypso Connecté and the wall-mounted Calypso V2, and writing is experimental there
+  and on an Explorer V4. Takes every [text](https://esphome.io/components/text/)
   option.
 - `operating_range` (Optional, same kinds): A select of when the heat pump and the element may heat, with the options
   `off_peak`, `time_slots`, `element_off_peak`, `element_time_slots` and `around_the_clock`. See
@@ -104,11 +105,20 @@ water_heater:
 - `top_temperature` (Optional, `io_model: calypso_split` only): Sensor of the probe at the top of the tank, in °C.
   To show it on the card instead, set `current_temperature_probe: top`.
 
-  The hub reads the registers behind these five sensors only for the ones you declare (and the top probe when the card
+  The Explorer V4 offers none of the five sensors above, because nobody has read these registers there, and neither do
+  the electric storage heaters, which have no heat pump.
+- `tank_size` (Optional, no `io_model`, `calypso_split` or `explorer_v4`): Sensor of the size of the tank, in L, a
+  diagnostic entity.
+- `anti_legionella` (Optional): Sensor of the anti-legionella cycles a month, 0 while they are off, with no unit, a
+  diagnostic entity. The hub reads the setting and does not change it. On an electric storage water heater the number
+  may mean something else; see [Electric storage water heaters](#electric-storage-water-heaters).
+
+  Both match the heater on a Calypso Connecté, a Calypso Split V2 and the wall-mounted Calypso V2. They are
+  experimental on an Explorer V4, where nobody has read them.
+
+  The hub reads the registers behind these seven sensors only for the ones you declare (and the top probe when the card
   shows it), so a sensor you leave out costs no radio traffic. A heater that answers one of them empty keeps that
-  sensor, and a card that shows it, without a value, and the hub does not ask again until the next restart. The
-  Explorer V4 offers none of them, because nobody has read these registers there, and neither do the electric storage
-  heaters, which have no heat pump.
+  sensor, and a card that shows it, without a value, and the hub does not ask again until the next restart.
 - `boost` (Optional): A switch, on while a boost runs. Turning it on starts a boost and turning it off
   ends it; a boost started here asks for a duration of 1, the value the heater showed during a boost
   started on its display. Confirmed on an Atlantic Calypso Connecté, an Atlantic

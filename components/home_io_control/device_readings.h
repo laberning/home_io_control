@@ -196,7 +196,9 @@ enum class DeviceReading : uint8_t {
   HOT_WATER_VOLUME,                  ///< The hot water a Thermor Malicio holds, as litres at 40 C.
   HOT_WATER_FAULT_CODE,              ///< The fault code a Thermor Malicio reports, 255 while it reports none.
   HOT_WATER_SECOND_TEMPERATURE,      ///< The water temperature of a Thermor Malicio's other tank, degrees.
-  HOT_WATER_ANTI_LEGIONELLA,         ///< The anti-legionella setting of a Thermor Malicio as the heater reports it (1).
+  HOT_WATER_ANTI_LEGIONELLA,         ///< The anti-legionella setting of a water heater as it reports it: the cycles a
+                                     ///< month on an Atlantic heat-pump water heater, 1 on a Thermor Malicio.
+  HOT_WATER_TANK_SIZE,               ///< The size of an Atlantic heat-pump water heater's tank, litres.
   HOT_WATER_OPERATING_RANGE,         ///< The range a heat-pump water heater heats in (DhwOperatingRange): around the
                                      ///< clock, with the off-peak signal or in its heating slots. A named, writable
                                      ///< setting (ADR 0168).

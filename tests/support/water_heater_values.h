@@ -36,6 +36,10 @@ constexpr uint8_t dhw_register_byte(DeviceRegister fn) {
       return 0x06;
     case DeviceRegister::DHW_BRAND:
       return 0x07;
+    case DeviceRegister::DHW_TANK_SIZE:
+      return 0x08;
+    case DeviceRegister::DHW_ANTI_LEGIONELLA:
+      return 0x0C;
     case DeviceRegister::DHW_WATER_TEMPERATURE:
       return 0x17;
     case DeviceRegister::DHW_HEATING:

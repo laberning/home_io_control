@@ -440,6 +440,7 @@ TEST(HeatingRegisterPin, EveryRegisterKeepsItsNumberItsLabelAndItsPlaceInTheActi
       {DeviceRegister::DHW_FAULT, D, 0x02, "dhw_fault", false},
       {DeviceRegister::DHW_SECOND_TEMPERATURE, D, 0x45, "dhw_second_temperature", false},
       {DeviceRegister::DHW_ANTI_LEGIONELLA, D, 0x0C, "dhw_anti_legionella", false},
+      {DeviceRegister::DHW_TANK_SIZE, D, 0x08, "dhw_tank_size", false},
   };
   EXPECT_EQ(facts.size(), static_cast<size_t>(DeviceRegister::COUNT)) << "a register is missing from the pin";
   for (const RegisterFact &f : facts) {

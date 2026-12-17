@@ -337,8 +337,11 @@ void HeaterController::set_run_length(const std::string &device_id, DeviceReadin
 
 void HeaterController::enable_device_reading(const std::string &device_id, DeviceReading reading) {
   IoDevice *dev = this->registry_.get(device_id);
-  const DeviceReadingRow *row = find_device_reading(reading);
-  if (dev == nullptr || row == nullptr || !device_has_reading_capability(*dev, *row))
+  if (dev == nullptr)
+    return;
+  // The device's own row: the reading's first row can be another kind's (the anti-legionella setting).
+  const DeviceReadingRow *row = device_reading_row(*dev, reading);
+  if (row == nullptr || !device_has_reading_capability(*dev, *row))
     return;
   // Only a reading that is read when asked has an asked flag to set. A derived reading is asked through the registers
   // it needs, which are such rows themselves; every other policy reads without an entity asking.

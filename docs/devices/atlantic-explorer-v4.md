@@ -27,6 +27,7 @@ Three units are reported, one on a Heltec WiFi LoRa 32 V2 (SX1276) and one on a 
 | Starting and ending the holiday mode from Home Assistant | ✅ The card's away mode; runs until turned off; away on and off work on the heater |
 | `clock_difference:` and clock from the hub (`sync_clock:`) | ⚠️ Experimental and untested: nobody has read the clock register on this heater. If it answers empty, the log says so once and the hub leaves the clock alone. See [The clock of a water heater](../configuration/water-heater.md#the-clock-of-a-water-heater) |
 | `heating_slots:` and `operating_range:` | ⚠️ Experimental and untested: nobody has read or written the registers on this heater. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
+| `tank_size:` and `anti_legionella:` | ⚠️ Experimental and untested: nobody has read the registers on this heater. If one answers empty, its sensor stays without a value |
 | Switching the heater off | ❌ Not offered: no off state has been seen |
 
 ## Configuration
@@ -46,6 +47,10 @@ water_heater:
       name: "Hot water heat pump"
     electric_backup_running:
       name: "Hot water electric backup"
+    tank_size:
+      name: "Hot water tank size"
+    anti_legionella:                  # cycles a month
+      name: "Hot water anti-legionella cycles"
     boost:                            # a switch
       name: "Hot water boost"
 ```
@@ -96,7 +101,8 @@ If you own this heater, these answers help:
 
 - What the display shows while a boost started from Home Assistant runs.
 - Whether the energy sensor matches the total on the display.
-- The tank size, and whether another Atlantic or Thermor heat-pump water heater behaves the same.
+- Whether `tank_size:` and `anti_legionella:` match the heater and its menu.
+- Whether another Atlantic or Thermor heat-pump water heater behaves the same.
 
 ## Evidence
 

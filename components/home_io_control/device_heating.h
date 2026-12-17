@@ -274,11 +274,20 @@ enum class DeviceRegister : uint8_t {
   /// 46 C, and stayed at 38.9 C while 0x17 rose from 42.6 to 54.4 C at 1500 W, as the contributor observed.
   /// \todo Experimental: read on one heater only.
   DHW_SECOND_TEMPERATURE,
-  /// Family 0x00, register 0x0C, read-only: a Thermor Malicio's anti-legionella setting, one byte, shown as read: 1 on
-  /// the one heater seen (corpus `thermor_malicio_exchange_bridge_register_reads`). Whether it is a switch or a count
-  /// is not established.
-  /// \todo Experimental: read on one heater only; what its values mean is open.
+  /// Family 0x00, register 0x0C, read-only: the anti-legionella setting, one byte, shown as read. On an Atlantic
+  /// heat-pump water heater it is the number of cycles a month, 0 while they are off: 0, 1 and 2 followed the installer
+  /// menu of a Calypso Split V2 (issue #308), and the value matched the settings of a Calypso Connecte (issue #198,
+  /// corpus `atlantic_calypso_exchange_tank_size_anti_legionella_read`) and of two more units (issue #313). A Thermor
+  /// Malicio answers 1 (corpus `thermor_malicio_exchange_bridge_register_reads`).
+  /// \todo Experimental on the Thermor Malicio, read on one heater only: whether it is a switch or a count there is
+  ///       open. Experimental on the Explorer V4: nobody has read it there.
   DHW_ANTI_LEGIONELLA,
+  /// Family 0x00, register 0x08, read-only: the tank size of an Atlantic heat-pump water heater in litres, 16-bit
+  /// big-endian: `00 C8` is 200 on a Calypso Connecte (issue #198, corpus
+  /// `atlantic_calypso_exchange_tank_size_anti_legionella_read`) and on two Split V2 units (issues #308 and #313),
+  /// `00 64` is 100 on a wall-mounted unit (issue #313), each the size of the tank.
+  /// \todo Experimental on the Explorer V4: nobody has read it there.
+  DHW_TANK_SIZE,
   /// Register 0x0140, read-only: what a towel dryer's room sensors measure. Seven bytes (HEATING_ROOM_SENSORS_SIZE): a
   /// presence byte that the hub does not read (ROOM_OCCUPANCY is the one source of presence), then the light level as
   /// an unsigned 16-bit word, the relative humidity in tenths of a percent as an unsigned 16-bit word and the
