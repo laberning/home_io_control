@@ -273,25 +273,28 @@ table (`0x01BB`).
 ## What the hub does not use yet
 
 The entries below were found while the boiler support was built, and no reading or setting uses them yet.
-They are here for whoever adds one. "Read by the hub" means the `read_object` probe read it on this
-boiler, "seen" means a TaHoma or the room thermostat was captured writing it, and "named" means only the
-vendor's command for it is known.
+They are here for whoever adds one, and they rest on what the boiler's owner found on this one boiler. "Read by
+the hub" means the owner's hub read it, "seen" means the owner saw it in the radio traffic of the TaHoma or the
+room thermostat, and "reported" means it comes from the owner's posts in
+[issue #281](https://github.com/laberning/home_io_control/issues/281). Of the values below, the corpus holds
+only the zone count, so capture an entry before you build on it. The `read_object` probe refuses some of
+these entries, and it reads at most 18 bytes of one.
 
 | Feature | Entries | What is known |
 |---|---|---|
-| Zones 2 to 16 | Each zone's entry sits `n - 1` places after zone 1's (`0x0030` is zone 2's heating mode). `0x02DD` has a bit per zone. `0x0007` is the number of zones and `0x01A6` their names, 12 ASCII bytes each | Untested: this boiler has one zone. The override is refused on a boiler that reports more than one |
+| Zones 2 to 16 | Each zone's entry sits `n - 1` places after zone 1's (`0x0030` is zone 2's heating mode). `0x02DD` has a bit per zone. `0x0007` is the number of zones. The TaHoma also reads `0x01A6`, whose meaning is not confirmed | Reported, and never written: this boiler has one zone. The override is refused on a boiler that reports more than one |
 | Absence | `0x0172` the target (signed tenths, high byte first). `0x0176` the start and `0x0177` the end, 6 bytes each: hour, minute, day, month, year high and low byte. `ff` six times in both ends it. `0x0175` the time left | Seen, from the vendor app through the TaHoma. Not written by the hub |
 | Weekly programs | `0x013F` to `0x0142`, programs 1 to 4: 7 days from Monday, 3 slots a day, each slot a start and an end in minutes after midnight (2 bytes, high byte first), `ff ff ff ff` for a slot that is off. `0x0144` is the program in use, 1 to 4 | Read by the hub: `80` and 84 bytes, `01 68 05 28` (06:00 to 22:00) then two slots off, every day. Seen: a write of 84 bytes in five blocks, which the hub's single-block write does not send yet |
-| Other heating modes | `0x002F` 0 manual, 4 external scheduling, 5 auto, 6 absence | Shown by the climate card, never written |
-| Other hot-water modes | `0x005C` 0 manual, 2 peak and off-peak times, 4 external scheduling, 5 peak and off-peak scheduling | Named. Shown as `other` in the select, never written |
-| Operating mode | `0x0027` 0 stop, 1 heating, 2 cooling, 3 drying | Read by the hub: `80 01`. Named |
+| Other heating modes | `0x002F` 0 manual, 4 external scheduling, 5 auto, 6 absence | Reported. Shown by the climate card, never written |
+| Other hot-water modes | `0x005C` 0 manual, 2 peak and off-peak times, 4 external scheduling, 5 peak and off-peak scheduling | Reported. Shown as `other` in the select, never written |
+| Operating mode | `0x0027`, where 1 is heating. No other value has been seen | Read by the hub: `80 01` |
 | Target limits | `0x0086` the lowest and `0x0087` the highest comfort and eco target | Read by the hub: `80 00 32` (5.0) and `80 01 5E` (35.0). The hub uses these two values as fixed bounds |
 | Appliance facts | `0x0001` the product model (`80` and 20 ASCII bytes), `0x001D` and `0x001F` the nominal heating and hot-water power in kW, `0x019A` whether an outdoor sensor is fitted (`80 00`: none here) | Read by the hub |
 
 ## Evidence
 
 One Atlantic Naia with one zone in use, on an SX1276 board beside the installation's TaHoma Switch
-([issue #281](https://github.com/laberning/home_io_control/issues/281)). The corpus captures are named in the section before this one.
+([issue #281](https://github.com/laberning/home_io_control/issues/281)). The corpus captures are named in the sections above.
 
 ## See also
 
