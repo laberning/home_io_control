@@ -367,6 +367,13 @@ bool is_water_heater_feature(std::optional<DeviceFeature> feature) {
   });
 }
 
+/// A row that the data transport reads or writes: a data-object reading, or a length the hub keeps for one that it
+/// writes there (ADR 0173).
+bool data_transport_row(const DeviceReadingRow &row) {
+  return std::holds_alternative<DataObjectSource>(row.source) ||
+         (row.write && std::holds_alternative<TransferEntryWrite>(row.write->target));
+}
+
 /// The upper-case name of a register or reading, as the Python mirror writes it.
 std::string upper(std::string name) {
   std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
@@ -446,7 +453,7 @@ TEST(DeviceFeaturesSync, EveryDeviceReadingIsMirroredWithItsCapabilitySourceAndR
     // The platform that offers the reading's key follows what the row says: a data object is the `sensor:`
     // platform's, the cover's own readings are the cover's, a reading of the water heater's capability is the water
     // heater's, every other the climate entity's.
-    const bool data_object = std::holds_alternative<DataObjectSource>(row.source);
+    const bool data_object = data_transport_row(row);
     const bool cover_reading = std::ranges::find(COVER_READINGS, row.reading) != std::end(COVER_READINGS);
     const std::string platform = data_object     ? "sensor"
                                  : cover_reading ? "cover"
@@ -564,9 +571,9 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
     // A data object's setting is the `sensor:` platform's (an Atlantic boiler has no climate entity), a water heater's
     // reading is the `water_heater:` platform's; the rest are the climate platform's.
     const std::vector<std::string> platform = test::quoted_strings_of(field_text(entry, "platform"));
-    const char *expected_platform = std::holds_alternative<DataObjectSource>(row.source) ? "sensor"
-                                    : name.starts_with("HOT_WATER_")                     ? "water_heater"
-                                                                                         : "climate";
+    const char *expected_platform = data_transport_row(row)          ? "sensor"
+                                    : name.starts_with("HOT_WATER_") ? "water_heater"
+                                                                     : "climate";
     EXPECT_EQ(platform, std::vector<std::string>{expected_platform}) << name;
     // A reading that only its setting entity shows has no key of its own ("key": None); one that has a key keeps the
     // two apart.
@@ -591,8 +598,11 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
       const bool preset_names_it = std::ranges::any_of(heating_profiles(), [&row](const HeatingProfile &profile) {
         return find_run_length_preset(profile, row.reading) != nullptr;
       });
-      EXPECT_EQ(field_text(entry, "setting_kept") == "True", preset_names_it)
-          << name << ": \"setting_kept\" and HeatingPresetEntry::run_length disagree";
+      const bool write_names_it = std::ranges::any_of(device_readings(), [&row](const DeviceReadingRow &other) {
+        return other.write && other.write->run_length == row.reading;
+      });
+      EXPECT_EQ(field_text(entry, "setting_kept") == "True", preset_names_it || write_names_it)
+          << name << ": \"setting_kept\" and the run lengths of the presets and the writes disagree";
     } else if (kind.front() == "select") {
       selects++;
       // A select writes a named reading by name: its row says how it is written, names its values and knows the value
@@ -633,8 +643,8 @@ TEST(DeviceFeaturesSync, AnEntityThatWritesAReadingNeedsAWayToWriteItAndTakesIts
       ADD_FAILURE() << name << ": the kinds are number and select, not " << kind.front();
     }
   }
-  EXPECT_EQ(numbers, 9u) << "a towel dryer's two durations and its forecast's two temperatures, and an Atlantic "
-                            "boiler's five targets";
+  EXPECT_EQ(numbers, 10u) << "a towel dryer's two durations and its forecast's two temperatures, and an Atlantic "
+                             "boiler's five targets and the length of its override";
   EXPECT_EQ(selects, 4u) << "the icon of a towel dryer's weather display, the heating and hot-water modes of an "
                             "Atlantic boiler and the operating range of a heat-pump water heater";
 }

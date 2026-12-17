@@ -356,14 +356,14 @@ TEST(HeatingProfilesRunLength, NoRunIsOnWhenNothingRunsNothingWasReadOrTheKindHa
 
 TEST(HeatingProfilesRunLength, ADeviceRecordKeepsEachRunsLengthApartAndReplacesAnEarlierOne) {
   IoDevice dev{};
-  EXPECT_FALSE(run_length_setting(dev, 1).has_value());
+  EXPECT_FALSE(run_length_setting(dev, DeviceReading::BOOST_DURATION).has_value());
 
-  set_run_length_setting(dev, 1, 20.0F);
-  set_run_length_setting(dev, 2, 90.0F);
-  set_run_length_setting(dev, 1, 25.0F);
+  set_run_length_setting(dev, DeviceReading::BOOST_DURATION, 20.0F);
+  set_run_length_setting(dev, DeviceReading::DRYING_DURATION, 90.0F);
+  set_run_length_setting(dev, DeviceReading::BOOST_DURATION, 25.0F);
 
-  EXPECT_EQ(run_length_setting(dev, 1), std::optional<float>(25.0F));
-  EXPECT_EQ(run_length_setting(dev, 2), std::optional<float>(90.0F));
+  EXPECT_EQ(run_length_setting(dev, DeviceReading::BOOST_DURATION), std::optional<float>(25.0F));
+  EXPECT_EQ(run_length_setting(dev, DeviceReading::DRYING_DURATION), std::optional<float>(90.0F));
   EXPECT_EQ(dev.run_lengths.size(), 2u);
 }
 

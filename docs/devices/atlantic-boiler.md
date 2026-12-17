@@ -29,7 +29,7 @@ SX1276 board ([issue #281](https://github.com/laberning/home_io_control/issues/2
 | Hot water on and off | ✅ A switch. Off sets the hot-water mode to stop, and on brings back the mode it had. Both were written from the hub and read back |
 | Hot-water boost | ✅ A switch, written on and off from the hub and read back. The target in force stayed at 60 °C during the boost. While hot water is off the boost entry answers no value and the switch keeps its state, and a boost that was on is on again when hot water comes back |
 | Heating on and off | ✅ A switch for the first zone. Off sets the heating mode to stop, and on brings back the mode it had. Both were written from the hub and read back. The heating mode's stop and its other modes turn heating off and on too |
-| Override | ✅ A number for the override target and a switch that starts and ends the override of the first zone. 18.5 °C was started from the hub during the schedule's eco period and the heating target read 18.5, the period `derogation`. Off brought back the eco target ([Overriding the target](#overriding-the-target)) |
+| Override | ✅ A number for the override target, a switch that starts and ends the override of the first zone and a number for its length, which the hub keeps. 18.5 °C was started from the hub during the schedule's eco period and the heating target read 18.5, the period `derogation`. Off brought back the eco target ([Overriding the target](#overriding-the-target)) |
 | Climate card | ✅ A thermostat card of the first zone built on the readings above ([The climate card](#the-climate-card)). Auto, heat, off and targets in scheduling and eco were set from the card and read back |
 | Zone 2 and up | ❌ Not read or written: the hub reads and writes the first zone only |
 
@@ -70,6 +70,8 @@ sensor:
       name: "Boiler heating period"
     error_code:
       name: "Boiler error code"
+    override_time_left:
+      name: "Boiler override time left"
 ```
 
 ## Setting the mode and the targets
@@ -90,6 +92,7 @@ last reported for its entry, so it can be used without a sensor that shows the s
 | `heating` | switch | Heating of the first zone on or off. Off is the heating mode stop |
 | `override_target` | number, 5.0 to 35.0 °C, step 0.5 | The target of an override of the first zone |
 | `override` | switch | An override of the first zone, on or off |
+| `override_duration` | number, 1 to 24 hours | The length of the next override, a setting the hub keeps |
 
 ```yaml
 sensor:
@@ -135,13 +138,13 @@ hub writes the first zone only. The hub's write of stop and its read-back are in
 `tests/corpus/captures/exchange/atlantic_naia_exchange_write_heating_mode_sx1276.yaml`.
 
 The zone temperature, the heating target, the heating mode, the heating period, heating on or off,
-the error code, the hot-water boost and the override are read every 10 minutes, the comfort, eco
+the error code, the hot-water boost, the override and its time left are read every 10 minutes, the comfort, eco
 and override targets, the three hot-water targets, the hot-water mode, hot water on or off and the three gas consumption
 counters once an hour, unless the entry sets `update_interval` (at least 5 minutes), which then
 applies to every reading of the entry. A read opens the entry, reads one block and closes it, about
 2 seconds of radio traffic. A gas counter read waits 2.5 s between its two opens, about 4 seconds in
 all. The boiler is never sent a status read. After repeated missed reads the zone temperature, the
-heating target and the error code show no value rather than an old one, and the two modes, the
+heating target, the error code and the override's time left show no value rather than an old one, and the two modes, the
 heating period, the targets, the four switches and the gas counters keep their last value.
 
 ### Overriding the target
@@ -150,16 +153,25 @@ An override is a target for the first zone that holds for a number of hours, wha
 the mode says. The room thermostat starts one for 24 hours when its setpoint is changed. While it runs,
 the heating target is the override's and the heating period reads `derogation`. A new override target
 applies at once, and a change of the heating mode leaves the override running. It ends when it is switched
-off or its time is up, and the target of the schedule or the mode comes back. While heating is stopped,
+off or its time is up, and the target of the schedule or the mode comes back. The `override_time_left` key
+shows the minutes left (`0x012C`, `80 00 00 00 3C` is 60), 0 while no override runs. While heating is stopped,
 the boiler acknowledges a start and runs no override, so the switch reads back off.
 
-An override lasts the length the boiler holds (`0x011B`, in hours), the last one written: 24 hours after
-the room thermostat started one. The boiler answers no read of it, and the hub does not write it. The
+The boiler takes the length of an override (`0x011B`, in hours) when the override starts, and answers a
+read of it with one byte and no value. A length written during an override applies to the next one. So
+`override_duration` is a setting the hub keeps
+([ADR 0173](../adr/0173-a-boilers-override-length-is-a-setting-the-hub-keeps-and-writes-before-the-start.md)):
+it shows the hours you set, has no value until you set one, and keeps them across reboots and firmware
+updates. Before each start, from the switch or the climate card, the hub writes that length, and the
+start is not sent when the boiler does not take it. Without a set length an override lasts the length
+the boiler last took, 24 hours after the room thermostat started one. The
 on/off entry `0x02DD` holds one bit per zone, and the hub writes it whole (`00 01` or `00 00`), which
 would also end another zone's override. So the hub reads the number of zones (`0x0007`, `80 01` here)
 once a day and refuses the switch, with a log line, on a boiler that reports more than one. Before that
 read, about a minute after boot, the switch is not refused. The hub's start is in the corpus as
-`tests/corpus/captures/exchange/atlantic_naia_exchange_write_override_sx1276.yaml`, the reads of the
+`tests/corpus/captures/exchange/atlantic_naia_exchange_write_override_sx1276.yaml`, the length and the
+start written one after the other as
+`tests/corpus/captures/exchange/atlantic_naia_exchange_write_override_length_sx1276.yaml`, the reads of the
 two entries as `tests/corpus/captures/probe/atlantic_naia_probe_read_object_override_sx1276.yaml` and the
 read of the zone count as `tests/corpus/captures/probe/atlantic_naia_probe_read_object_zone_count_sx1276.yaml`.
 
@@ -228,6 +240,7 @@ nothing for a temperature, and entries 3 to 16 read absent:
 | Hot-water eco target | `0x0102` | none: it is not per zone |
 | Hot-water target | `0x0104` | none: it is not per zone |
 | Override target | `0x010A` | `0x0109`, not read |
+| Override time left | `0x012C` | `0x012B`, four bytes per zone |
 | Hot-water boost | `0x013D` | none: it is not per zone |
 | Zone temperature | `0x018A` | `0x0189` |
 | Heating on or off | `0x01BC` | `0x01BB` |
@@ -257,10 +270,31 @@ Index `30` reads the offsets this appliance shares with the heat pump, up to one
 among them the heating mode table (`0x002E`), the heating profile table (`0x0062`) and the heating on/off
 table (`0x01BB`).
 
+## What the hub does not use yet
+
+The entries below were found while the boiler support was built, and no reading or setting uses them yet.
+They are here for whoever adds one, and they rest on what the boiler's owner found on this one boiler. "Read by
+the hub" means the owner's hub read it, "seen" means the owner saw it in the radio traffic of the TaHoma or the
+room thermostat, and "reported" means it comes from the owner's posts in
+[issue #281](https://github.com/laberning/home_io_control/issues/281). Of the values below, the corpus holds
+only the zone count, so capture an entry before you build on it. The `read_object` probe refuses some of
+these entries, and it reads at most 18 bytes of one.
+
+| Feature | Entries | What is known |
+|---|---|---|
+| Zones 2 to 16 | Each zone's entry sits `n - 1` places after zone 1's (`0x0030` is zone 2's heating mode). `0x02DD` has a bit per zone. `0x0007` is the number of zones. The TaHoma also reads `0x01A6`, whose meaning is not confirmed | Reported, and never written: this boiler has one zone. The override is refused on a boiler that reports more than one |
+| Absence | `0x0172` the target (signed tenths, high byte first). `0x0176` the start and `0x0177` the end, 6 bytes each: hour, minute, day, month, year high and low byte. `ff` six times in both ends it. `0x0175` the time left | Seen, from the vendor app through the TaHoma. Not written by the hub |
+| Weekly programs | `0x013F` to `0x0142`, programs 1 to 4: 7 days from Monday, 3 slots a day, each slot a start and an end in minutes after midnight (2 bytes, high byte first), `ff ff ff ff` for a slot that is off. `0x0144` is the program in use, 1 to 4 | Read by the hub: `80` and 84 bytes, `01 68 05 28` (06:00 to 22:00) then two slots off, every day. Seen: a write of 84 bytes in five blocks, which the hub's single-block write does not send yet |
+| Other heating modes | `0x002F` 0 manual, 4 external scheduling, 5 auto, 6 absence | Reported. Shown by the climate card, never written |
+| Other hot-water modes | `0x005C` 0 manual, 2 peak and off-peak times, 4 external scheduling, 5 peak and off-peak scheduling | Reported. Shown as `other` in the select, never written |
+| Operating mode | `0x0027`, where 1 is heating. No other value has been seen | Read by the hub: `80 01` |
+| Target limits | `0x0086` the lowest and `0x0087` the highest comfort and eco target | Read by the hub: `80 00 32` (5.0) and `80 01 5E` (35.0). The hub uses these two values as fixed bounds |
+| Appliance facts | `0x0001` the product model (`80` and 20 ASCII bytes), `0x001D` and `0x001F` the nominal heating and hot-water power in kW, `0x019A` whether an outdoor sensor is fitted (`80 00`: none here) | Read by the hub |
+
 ## Evidence
 
 One Atlantic Naia with one zone in use, on an SX1276 board beside the installation's TaHoma Switch
-([issue #281](https://github.com/laberning/home_io_control/issues/281)). The corpus captures are named in the section before this one.
+([issue #281](https://github.com/laberning/home_io_control/issues/281)). The corpus captures are named in the sections above.
 
 ## See also
 

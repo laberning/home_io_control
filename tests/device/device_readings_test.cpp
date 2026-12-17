@@ -372,6 +372,27 @@ TEST(DeviceReadings, ABoilersHotWaterSettingsReadTheirMarkedBytesAndAreWrittenAs
   EXPECT_TRUE(reads_back(DeviceReading::BOILER_HEATING_MODE, DeviceReading::BOILER_HEATING));
 }
 
+TEST(DeviceReadings, ABoilersOverrideTimeLeftIsReadInMinutes) {
+  const auto &left = std::get<DataObjectSource>(find_device_reading(DeviceReading::BOILER_OVERRIDE_TIME_LEFT)->source);
+  EXPECT_EQ(decode_data_object_reading(left, std::vector<uint8_t>{0x80, 0x00, 0x00, 0x00, 0x3C}), 60.0F);
+}
+
+TEST(DeviceReadings, ABoilersOverrideLengthIsTheOneTheHubKeeps) {
+  // The boiler answers a read of 0x011B with one byte and no value, so the row reads nothing of the boiler.
+  const DeviceReadingRow &length = *find_device_reading(DeviceReading::BOILER_OVERRIDE_DURATION);
+  EXPECT_TRUE(reading_polled_registers(length).empty());
+  IoDevice boiler{};
+  test::set_kind(boiler, DeviceType::HEAT_PUMP, 2);
+  EXPECT_EQ(reading_value(boiler, DeviceReading::BOILER_OVERRIDE_DURATION), std::nullopt) << "none set yet";
+  set_run_length_setting(boiler, DeviceReading::BOILER_OVERRIDE_DURATION, 3.0F);
+  EXPECT_EQ(reading_value(boiler, DeviceReading::BOILER_OVERRIDE_DURATION), 3.0F);
+  EXPECT_TRUE(reading_is_run_length_of_write(boiler, DeviceReading::BOILER_OVERRIDE_DURATION));
+  IoDevice heat_pump{};
+  test::set_kind(heat_pump, DeviceType::HEAT_PUMP, 1);
+  EXPECT_FALSE(reading_is_run_length_of_write(heat_pump, DeviceReading::BOILER_OVERRIDE_DURATION));
+  EXPECT_EQ(plan_value_write(IoDevice{}, length, 25.0F).refusal, ValueWriteRefusal::OUT_OF_RANGE);
+}
+
 TEST(DeviceReadings, AnAnyNonZeroSliceTheDataCutsOffIsNoValue) {
   // The any-non-zero form would decode the one byte that is there as a value; a cut-off slice is not read at all.
   constexpr DataObjectSource TWO_BYTE_FLAG{
@@ -526,7 +547,8 @@ TEST(DeviceReadings, EveryRegisterOfAReadingIsReadable) {
         std::holds_alternative<StatusMainParameterSource>(row.source) ||
         std::holds_alternative<StatusFunctionalParameterSource>(row.source) ||
         std::holds_alternative<StatusBatterySource>(row.source) || std::holds_alternative<EventSource>(row.source) ||
-        std::holds_alternative<LimitationSource>(row.source) || row.reading == DeviceReading::BATTERY_LOW) {
+        std::holds_alternative<LimitationSource>(row.source) || row.reading == DeviceReading::BATTERY_LOW ||
+        row.reading == DeviceReading::BOILER_OVERRIDE_DURATION) {
       EXPECT_TRUE(reading_polled_registers(row).empty()) << row.name;
       continue;
     }

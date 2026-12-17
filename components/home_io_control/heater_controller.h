@@ -377,11 +377,13 @@ class HeaterController {
 
   /// @brief Keep the length the user set for a timed run in the device record (IoDevice::run_lengths).
   /// @details The length is written to the run's time-left register right after run_write() starts the run through a
-  ///          preset that names @p reading (HeatingPresetEntry::run_length), see run_climate_step_(). Sends nothing.
+  ///          preset that names @p reading (HeatingPresetEntry::run_length), see run_climate_step_(), or right before
+  ///          write_value() starts it through a row that names it (ValueWrite::run_length). Sends nothing.
   /// @param device_id Target device ID; an unknown device is ignored.
-  /// @param reading The run-length reading a preset of the device's profile names; any other is ignored.
-  /// @param minutes The length in minutes.
-  void set_run_length(const std::string &device_id, DeviceReading reading, float minutes);
+  /// @param reading The run-length reading that a preset of the device's profile or a row of the device names; any
+  ///        other is ignored.
+  /// @param length The length, in the unit of the reading.
+  void set_run_length(const std::string &device_id, DeviceReading reading, float length);
 
   /// @brief Have every poll of a heater read the registers of one more reading (an entity the YAML declared for it).
   /// @details Only a reading whose capability the device has and that is read when asked (or derived from such
@@ -905,6 +907,19 @@ class HeaterController {
   /// @param device_id Target device ID.
   /// @param plan The plan the climate step executed and the heater accepted.
   void write_run_length_after_start_(const std::string &device_id, const HeatingWritePlan &plan);
+
+  /// @brief Before a row's write of a value other than 0 starts a run (ValueWrite::run_length), write the length the
+  /// user set for it.
+  /// @details write_value() of the run-length reading, so its row bounds the length. Nothing is written for a row
+  ///          that starts no run, for a value of 0 or while no length is held, and the run then lasts the length the
+  ///          device keeps.
+  /// @param device_id Target device ID.
+  /// @param row The row being written.
+  /// @param value The value being written.
+  /// @return ACCEPTED when the row's write may go on: the length was written, or there was none to write; otherwise
+  ///         the length write's result.
+  HeaterWriteStepResult write_run_length_before_start_(const std::string &device_id, const DeviceReadingRow &row,
+                                                       float value);
 
   /// @brief Run one climate step of a queued request: the read of what the heater runs, the plan, the write and its
   /// read-back, reporting both moments of the step.

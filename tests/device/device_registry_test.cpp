@@ -342,14 +342,14 @@ TEST(DeviceRegistry, PutKeepsTheRunLengthsTheUserSetOnTheRecordItReplaces) {
   // maximum until the next boot.
   DeviceRegistry reg;
   reg.add("AABBCC", {.type = DeviceType::ELECTRICAL_HEATER, .subtype = 1, .model = DeviceModel::TOWEL_DRYER});
-  set_run_length_setting(*reg.get("AABBCC"), 1, 20.0F);
+  set_run_length_setting(*reg.get("AABBCC"), DeviceReading::BOOST_DURATION, 20.0F);
   IoDevice paired{};
   paired.type = DeviceType::ELECTRICAL_HEATER;
   paired.subtype = 1;
 
   reg.put("AABBCC", paired);
 
-  EXPECT_EQ(run_length_setting(*reg.get("AABBCC"), 1), std::optional<float>(20.0F));
+  EXPECT_EQ(run_length_setting(*reg.get("AABBCC"), DeviceReading::BOOST_DURATION), std::optional<float>(20.0F));
 }
 
 TEST(DeviceRegistry, PutKeepsTheWholeReadingStoreOfTheRecordItReplaces) {

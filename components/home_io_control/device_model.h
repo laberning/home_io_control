@@ -265,7 +265,7 @@ struct StopCandidate {
 ///          A value that is stored is no longer absent; a reading found absent holds no value. Every reading read
 ///          through reading_value() is held here, whichever source filled it.
 struct DeviceReadingValues {
-  static constexpr size_t SLOTS = 104;  ///< Number of readings the store can hold.
+  static constexpr size_t SLOTS = 106;  ///< Number of readings the store can hold.
 
   /// @brief Keep a value; the slot is no longer absent. A NaN is a value too (a sensor the device reports as faulty).
   void store(size_t slot, float value) {
@@ -324,11 +324,10 @@ struct DeviceReadingValues {
 enum class AutomationLock : uint8_t { UNKNOWN, FREE, LOCKED };
 
 /// @brief The length a user set for one kind of timed run on a heater (a towel dryer's boost or drying run).
-/// @details The dryer keeps no readable place for it, so the hub holds it (ADR 0153). `run` is the value the profile's
-///          preset register holds while that run is on, so the key is the same for every profile and names no kind.
+/// @details The dryer keeps no readable place for it, so the hub holds it (ADR 0153), by the reading it is written to.
 struct RunLengthSetting {
-  uint8_t run{0};       ///< The preset register value of the run the length belongs to.
-  float minutes{0.0F};  ///< The length in minutes, as the user set it.
+  size_t slot{0};      ///< The slot of the reading the length is written to (DeviceReadingValues).
+  float length{0.0F};  ///< The length as the user set it, in the unit of that reading.
 };
 
 /// @brief Runtime state of a paired IO‑Homecontrol device.
@@ -512,32 +511,6 @@ struct IoDevice {
   /// Run-time only, never persisted.
   std::optional<uint16_t> minimum_limit_raw;
 };
-
-/// @brief The length the user set for a kind of timed run.
-/// @param dev The device record.
-/// @param run The preset register value of the run (RunLengthSetting::run).
-/// @return The minutes, or nullopt while none was set.
-[[nodiscard]] inline std::optional<float> run_length_setting(const IoDevice &dev, uint8_t run) {
-  for (const RunLengthSetting &setting : dev.run_lengths) {
-    if (setting.run == run)
-      return setting.minutes;
-  }
-  return std::nullopt;
-}
-
-/// @brief Keep the length the user set for a kind of timed run, replacing an earlier one.
-/// @param[in,out] dev The device record.
-/// @param run The preset register value of the run (RunLengthSetting::run).
-/// @param minutes The length in minutes.
-inline void set_run_length_setting(IoDevice &dev, uint8_t run, float minutes) {
-  for (RunLengthSetting &setting : dev.run_lengths) {
-    if (setting.run == run) {
-      setting.minutes = minutes;
-      return;
-    }
-  }
-  dev.run_lengths.push_back({.run = run, .minutes = minutes});
-}
 
 /// @brief Resolve a device's capabilities and inversion from its kind and its YAML overrides.
 /// @details The one place a device's features are decided. The base is the (type, subtype, model) row

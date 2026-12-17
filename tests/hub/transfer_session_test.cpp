@@ -640,6 +640,16 @@ TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerZoneCountRead) {
   EXPECT_EQ(decode_with_row(DeviceReading::BOILER_ZONE_COUNT, zones), 1.0F);
 }
 
+TEST(TransferSession, ReplaysTheReadsAfterTheCapturedOverrideStartWhileHeatingIsStopped) {
+  // Issue #281: a boiler whose heating is stopped acknowledges the start and runs no override.
+  constexpr const char *ID = "atlantic_naia_exchange_write_override_length_sx1276";
+  EXPECT_EQ(replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x02DD, 12, 8), (std::vector<uint8_t>{0x40}));
+  const std::vector<uint8_t> left = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x012C, 36, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_OVERRIDE_TIME_LEFT, left), 0.0F);
+  const std::vector<uint8_t> on = replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x02DD, 44, 8);
+  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_OVERRIDE, on), 0.0F);
+}
+
 TEST(TransferSession, ReplaysTheReadsAfterTheCapturedOverrideStart) {
   // Issue #281: the heating target becomes the override's 18.5 degrees and the period derogation.
   constexpr const char *ID = "atlantic_naia_exchange_write_override_sx1276";

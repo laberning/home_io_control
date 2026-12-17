@@ -137,8 +137,8 @@ static constexpr uint16_t TRANSFER_ATLANTIC_OFFSETS[] = {
 /// 0x01BC, hot water on or off 0x01DD and the override's target 0x010A and on or off 0x02DD are the entries the hub
 /// also writes (TRANSFER_WRITE_ENTRIES).
 static constexpr uint16_t TRANSFER_BOILER_OFFSETS[] = {0x0007, 0x002F, 0x005C, 0x0063, 0x0089, 0x009A,
-                                                       0x00F1, 0x0101, 0x0102, 0x0104, 0x010A, 0x013D,
-                                                       0x018A, 0x01BC, 0x01DD, 0x02DA, 0x02DD};
+                                                       0x00F1, 0x0101, 0x0102, 0x0104, 0x010A, 0x012C,
+                                                       0x013D, 0x018A, 0x01BC, 0x01DD, 0x02DA, 0x02DD};
 
 /// @brief The offsets that an Atlantic boiler's gas consumption counters are read from, ascending.
 static constexpr uint16_t TRANSFER_BOILER_ENERGY_OFFSETS[] = {0x0022, 0x0024, 0x0026};
@@ -246,9 +246,12 @@ static constexpr float BOILER_HOT_WATER_TARGET_MAX_C = 65.0F;
 static constexpr uint16_t BOILER_HEATING_MODE_MAX = 7;
 /// Highest hot-water mode that a boiler takes: 7, eco. The mode row names the four values it offers.
 static constexpr uint16_t BOILER_HOT_WATER_MODE_MAX = 7;
+/// Longest override of a boiler zone the hub writes, in hours: the length the room thermostat writes (issue #281).
+static constexpr uint16_t BOILER_OVERRIDE_DURATION_MAX_H = 24;
 
 /// The entries of an Atlantic boiler (node type 0x16, subtype 2) that the hub writes, one named row each.
-/// Every entry was written from the hub and read back on one Atlantic Naia (issue #281).
+/// Every entry was written from the hub and read back on one Atlantic Naia (issue #281), except the override length
+/// 0x011B, which the boiler answers no read of.
 /// Three of the hub's writes are in the corpus with their read-backs: the heating mode
 /// (`atlantic_naia_exchange_write_heating_mode_sx1276`), heating on (`atlantic_naia_exchange_write_heating_sx1276`) and
 /// hot water off (`atlantic_naia_exchange_write_hot_water_sx1276`).
@@ -331,13 +334,19 @@ static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_OVERRIDE = {
     .length = 2,
     .form = {.codec = ValueCodec::BINARY_U16_BE},
     .read_back_twice = true};
+static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_OVERRIDE_DURATION = {
+    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
+    .offset = transfer_zone_offset(0x011B, 1),
+    .length = 2,
+    .form = {.codec = ValueCodec::U16_BE,
+             .write_range = ValueRange{1.0F, static_cast<float>(BOILER_OVERRIDE_DURATION_MAX_H)}}};
 /// @}
 
 /// @brief Every entry the hub may write: the write allowlist (ADR 0152), separate from the read recipes.
 ///
 /// create_transfer_write_open() and create_transfer_write_block() build a request only for an entry equal to a row of
 /// this table. Append a row and its write side; nothing else changes.
-static constexpr std::array<TransferWriteEntry, 11> TRANSFER_WRITE_ENTRIES = {{
+static constexpr std::array<TransferWriteEntry, 12> TRANSFER_WRITE_ENTRIES = {{
     TRANSFER_WRITE_BOILER_HEATING_MODE,
     TRANSFER_WRITE_BOILER_COMFORT_TARGET,
     TRANSFER_WRITE_BOILER_ECO_TARGET,
@@ -349,6 +358,7 @@ static constexpr std::array<TransferWriteEntry, 11> TRANSFER_WRITE_ENTRIES = {{
     TRANSFER_WRITE_BOILER_HEATING,
     TRANSFER_WRITE_BOILER_OVERRIDE_TARGET,
     TRANSFER_WRITE_BOILER_OVERRIDE,
+    TRANSFER_WRITE_BOILER_OVERRIDE_DURATION,
 }};
 
 }  // namespace home_io_control

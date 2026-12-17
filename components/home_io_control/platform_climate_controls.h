@@ -116,21 +116,22 @@ class IOHomeHeaterSettingNumber : public number::Number, public Component, publi
   HeaterWriteFollower writes_;  ///< The number's queued writes and their reports.
 };
 
-/// @brief Number for the length of a towel dryer's boost or drying run, a setting the hub keeps (ADR 0153).
+/// @brief Number for the length of a timed run, a setting the hub keeps (ADR 0153, ADR 0173).
 /// @ingroup hioc_platforms
 ///
-/// The opt-in `boost_duration_setting:` and `drying_duration_setting:` keys of a towel dryer's climate entry. The dryer
-/// has no register that holds the length a run started over the radio should last (the run lasts the maximum), so the
-/// number is the hub's own: it shows the minutes the user set, has no state until one is set, and keeps the value
-/// across reboots and firmware updates through ESPHome's preferences (saved when it changes, restored and published at
-/// setup, unless it is not a number or lies outside the number's range; the key is a hash of the device ID and the
-/// reading's name). It shows nothing of the dryer's own duration register, which the `boost_duration:` and
-/// `drying_duration:` sensors show.
+/// The opt-in `boost_duration_setting:` and `drying_duration_setting:` keys of a towel dryer's climate entry and the
+/// `override_duration:` key of an Atlantic boiler's sensor entry. Neither device has a readable place for the length a
+/// run started over the radio should last, so the number is the hub's own: it shows the length the user set, on the
+/// number's step, has no state until one is set, and keeps the value across reboots and firmware updates through
+/// ESPHome's preferences (saved when it changes, restored and published at setup, unless it is not a number or lies
+/// outside the number's range; the key is a hash of the device ID and the reading's name). It shows nothing of the
+/// dryer's own duration register, which the `boost_duration:` and `drying_duration:` sensors show.
 ///
-/// The value goes to the hub (HubHeatingPort::set_run_length()), which writes it to the run's time-left register right
-/// after a climate request starts that run. Setting the number while the dryer reports a run of the number's kind on
-/// (timed_run_is_on()) also queues that write for the running run, with the maximum the dryer reported bounding it;
-/// otherwise the value is only kept for the next run. A run started on the panel is never written.
+/// The value goes to the hub (HubHeatingPort::set_run_length()), which writes it to the dryer's time-left register
+/// right after a climate request starts that run, or to the boiler's override length right before an override starts.
+/// Setting the number while the dryer reports a run of the number's kind on (timed_run_is_on()) also queues that write
+/// for the running run, with the maximum the dryer reported bounding it; otherwise the value is only kept for the next
+/// run. A run started on the panel or the room thermostat is never written.
 ///
 /// Confirmed on one Atlantic ADELIS 2 M: a boost and a drying run started from the hub took the set 20 and 45 minutes
 /// as their time left, and the dryer's panel showed them (issue #202).

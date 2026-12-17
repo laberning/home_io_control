@@ -93,6 +93,13 @@ TEST(ValueCodecs, AMarkedTenthsWordIsSignedAndCarriesANumberOnlyBehindThePresent
   EXPECT_FLOAT_EQ(*decode(ValueCodec::MARKED_BINARY, {0x80, 0x00}), 0.0F);
   EXPECT_FALSE(decode(ValueCodec::MARKED_BINARY, {0x80, 0x02}).has_value()) << "not a flag";
   EXPECT_FALSE(decode(ValueCodec::MARKED_BINARY, {0x81, 0x01}).has_value()) << "the device's no-value marker";
+
+  // An Atlantic boiler's minutes left of an override (issue #281).
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::MARKED_U32_BE, {0x80, 0x00, 0x00, 0x00, 0x3C}), 60.0F);
+  EXPECT_FLOAT_EQ(*decode(ValueCodec::MARKED_U32_BE, {0x80, 0x00, 0x01, 0x00, 0x00}), 65536.0F) << "wider than a word";
+  EXPECT_FALSE(decode(ValueCodec::MARKED_U32_BE, {0x81, 0xFF, 0xFF, 0xFF, 0xFF}).has_value())
+      << "the device's no-value marker";
+  EXPECT_FALSE(decode(ValueCodec::MARKED_U32_BE, {0x80, 0x00, 0x00, 0x3C}).has_value()) << "a cut-off value";
 }
 
 TEST(ValueCodecs, ASignedByteIsTwosComplementAndEveryByteIsAValue) {
@@ -393,6 +400,7 @@ TEST(ValueCodecsEncode, TheReadOnlyFormsEncodeNothing) {
   EXPECT_TRUE(encode({.codec = ValueCodec::MARKED_TENTHS_S16_BE}, 11.9F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::MARKED_BYTE}, 65.0F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::MARKED_BINARY}, 1.0F).empty());
+  EXPECT_TRUE(encode({.codec = ValueCodec::MARKED_U32_BE}, 60.0F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::TENTHS_S16_LE}, 22.1F).empty());
 }
 
@@ -402,6 +410,16 @@ TEST(ValueCodecsEncode, ATwoByteFlagIsItsLowByteBehindAZeroByte) {
   EXPECT_EQ(encode({.codec = ValueCodec::BINARY_U16_BE}, 0.0F), (std::vector<uint8_t>{0x00, 0x00}));
   EXPECT_TRUE(encode({.codec = ValueCodec::BINARY_U16_BE}, 2.0F).empty());
   EXPECT_TRUE(encode({.codec = ValueCodec::BINARY_U16_BE}, 0.5F).empty());
+}
+
+TEST(ValueCodecsEncode, ABigEndianWordStaysInsideTheWriteRangeOfItsForm) {
+  // An Atlantic boiler's override length in hours (issue #281): `00 18` is 24.
+  const ValueForm hours{.codec = ValueCodec::U16_BE, .write_range = ValueRange{1.0F, 24.0F}};
+  EXPECT_EQ(encode(hours, 24.0F), (std::vector<uint8_t>{0x00, 0x18}));
+  EXPECT_EQ(encode(hours, 1.0F), (std::vector<uint8_t>{0x00, 0x01}));
+  EXPECT_TRUE(encode(hours, 0.0F).empty());
+  EXPECT_TRUE(encode(hours, 25.0F).empty());
+  EXPECT_TRUE(encode(hours, 1.5F).empty()) << "a whole number of hours";
 }
 
 TEST(ValueCodecsEncode, ABufferThatIsTooShortTakesNothing) {

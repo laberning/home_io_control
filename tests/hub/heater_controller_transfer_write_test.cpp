@@ -116,3 +116,65 @@ TEST(BoilerWrite, ASilentBoilerIsNotAcknowledged) {
             HeaterWriteStepResult::NOT_ACKNOWLEDGED);
   EXPECT_TRUE(fx.data_object_reads.empty());
 }
+
+TEST(BoilerWrite, AnOverrideStartsOnceTheLengthTheUserSetIsWritten) {
+  // Issue #281: the boiler takes the length of an override when the override starts, and the length cannot be read,
+  // so the hub writes the one it keeps right before the start.
+  HeaterControllerFixture fx;
+  make_boiler(fx);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOILER_OVERRIDE_DURATION, 24.0F);
+  queue_accepting_boiler(fx, 2);
+  queue_accepting_boiler(fx, 2);
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::BOILER_OVERRIDE, 1.0F), HeaterWriteStepResult::ACCEPTED);
+  ASSERT_EQ(fx.transfer_requests.size(), 6u);
+  EXPECT_EQ(fx.transfer_requests[0],
+            (std::vector<uint8_t>{CMD_TRANSFER_WRITE_OPEN, 0x01, 0x0C, 0x00, 0x10, 0x01, 0x01, 0x1B, 0x00, 0x02}));
+  EXPECT_EQ(fx.transfer_requests[1], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x01, 0x00, 0x18}));
+  EXPECT_EQ(fx.transfer_requests[3],
+            (std::vector<uint8_t>{CMD_TRANSFER_WRITE_OPEN, 0x01, 0x0C, 0x00, 0x10, 0x01, 0x02, 0xDD, 0x00, 0x02}));
+  EXPECT_EQ(fx.transfer_requests[4], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x01, 0x00, 0x01}));
+  EXPECT_EQ(fx.data_object_reads, (std::vector<DeviceReading>{
+                                      DeviceReading::BOILER_OVERRIDE, DeviceReading::ATLANTIC_HEATING_TARGET,
+                                      DeviceReading::BOILER_HEATING_PERIOD, DeviceReading::BOILER_OVERRIDE_TIME_LEFT}))
+      << "the length is the hub's own, so nothing reads it back";
+}
+
+TEST(BoilerWrite, WithoutASetLengthAnOverrideStartsWithTheLengthTheBoilerKeeps) {
+  HeaterControllerFixture fx;
+  make_boiler(fx);
+  queue_accepting_boiler(fx, 2);
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::BOILER_OVERRIDE, 1.0F), HeaterWriteStepResult::ACCEPTED);
+  ASSERT_EQ(fx.transfer_requests.size(), 3u);
+  EXPECT_EQ(fx.transfer_requests[0][7], 0xDD);
+}
+
+TEST(BoilerWrite, AnOverrideEndsWithoutALengthWrite) {
+  HeaterControllerFixture fx;
+  make_boiler(fx);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOILER_OVERRIDE_DURATION, 2.0F);
+  queue_accepting_boiler(fx, 2);
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::BOILER_OVERRIDE, 0.0F), HeaterWriteStepResult::ACCEPTED);
+  ASSERT_EQ(fx.transfer_requests.size(), 3u);
+  EXPECT_EQ(fx.transfer_requests[1], (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x7C, 0x00, 0x01, 0x00, 0x00}));
+}
+
+TEST(BoilerWrite, AnOverrideWhoseLengthIsNotTakenIsNotStarted) {
+  HeaterControllerFixture fx;
+  make_boiler(fx);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOILER_OVERRIDE_DURATION, 2.0F);
+  fx.queue_reply(CMD_TRANSFER_WRITE_OPEN_RESP, {0x00, 0x04, 0x00, 0x00});
+  EXPECT_EQ(fx.controller.write_value("ABC123", DeviceReading::BOILER_OVERRIDE, 1.0F),
+            HeaterWriteStepResult::NOT_ACKNOWLEDGED);
+  EXPECT_EQ(fx.transfer_requests.size(), 1u) << "the start is not sent";
+  EXPECT_TRUE(fx.data_object_reads.empty());
+}
+
+TEST(BoilerWrite, OnlyABoilerKeepsTheLengthOfAnOverride) {
+  HeaterControllerFixture fx;
+  IoDevice *boiler = make_boiler(fx);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOILER_OVERRIDE_DURATION, 6.0F);
+  EXPECT_EQ(run_length_setting(*boiler, DeviceReading::BOILER_OVERRIDE_DURATION), 6.0F);
+  fx.controller.set_run_length("ABC123", DeviceReading::BOOST_DURATION, 20.0F);
+  EXPECT_FALSE(run_length_setting(*boiler, DeviceReading::BOOST_DURATION).has_value())
+      << "a towel dryer's run, not the boiler's";
+}
