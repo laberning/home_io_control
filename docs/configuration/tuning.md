@@ -351,7 +351,9 @@ light's closing reply was lost after 13 of 38 challenges with an 8-byte preamble
 4 of 35 with 12 bytes (2.6 ms)
 ([issue #119](https://github.com/laberning/home_io_control/issues/119)). A VELUX INTEGRA mains
 shutter on an SX1262 board whose challenge the hub answered moved in 1 of 6 batches of commands
-with an 8-byte reply preamble, and in every batch with 32 bytes (6.7 ms) or more
+with an 8-byte reply preamble, and in every batch with 32 bytes (6.7 ms) or more. In a later blind
+comparison on the same shutter the default 3.5 ms did as well as 7 ms: with each, the shutter
+answered all 15 close commands and moved in all three batches
 ([issue #87](https://github.com/laberning/home_io_control/issues/87)). The floor of the range,
 1.5 ms, is about the protocol's nominal 8 bytes; already-paired devices lock onto that, but
 brand-new devices often fail to decode on-air preambles of a few bytes, under 2 ms, and need

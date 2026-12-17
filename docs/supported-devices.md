@@ -102,7 +102,7 @@ rows and says which route fits which installation.
 | **INTEGRA roof-window actuator** | `window_opener` | ✅ Confirmed | Key extraction | Key from a KLR 100, KLR 200 or KLF 200, then Scan Paired Devices. Adds a Ventilation Position button and, with `rain_sensor_poll_interval:`, a Rain sensor. [Roof windows](devices/velux-integra.md#roof-windows) |
 | **INTEGRA CVP flat roof window (060090)** | `window_opener`, subtype 1 | ✅ Confirmed (one reporter) | Key extraction | Key from a KLR 200. Position, rain sensor and opening in rain. [VELUX CVP flat roof window](devices/velux-cvp.md) |
 | **INTEGRA CVP roof window (060090)** behind a KLI 311 | `window_opener`, 1W | 📣 Reported | 1W enrollment | Enrollment only; commands afterwards not reported. [VELUX CVP flat roof window](devices/velux-cvp.md) |
-| **INTEGRA roller shutter, mains-wired** | `roller_shutter` | 📣 Reported | Key extraction | Key from a KLR 100 or KLR 200, then Scan Paired Devices. Runs without `low_power`. Two reporters on SX1262 boards see many unanswered commands (issues #57, #87) |
+| **INTEGRA roller shutter, mains-wired** | `roller_shutter` | 📣 Reported | Key extraction | Key from a KLR 100 or KLR 200, then Scan Paired Devices. Runs without `low_power`. On one reporter's SX1262 board the shutter answered every test command, with the default reply preamble too; another reporter's shutter missed commands on an earlier version, with no newer report (issues #57, #87) |
 | **SSL solar roller shutter** | `roller_shutter` | ⚠️ Partial | Discover & Pair or Key extraction | `low_power: true`. `stop` reaches it mid-travel, but not on every attempt. [VELUX SSL solar roller shutter](devices/velux-ssl.md) |
 | **SML electric roller shutter** | `roller_shutter`, 1W or two-way | ✅ Confirmed over 1W (SX1276); 📣 Reported two-way (SX1262) | 1W enrollment or Discover & Pair | [SML electric roller shutter](devices/velux-integra.md#sml-electric-roller-shutter) |
 | **DSL solar blackout blind** (MK04, MK06) | `vertical_interior_blind` | ✅ Confirmed (one reporter) | Discover & Pair or 1W enrollment | `low_power: true`, `battery: true`. [VELUX DSL solar blackout blind](devices/velux-dsl.md) |
@@ -185,6 +185,7 @@ describes the procedure and what to choose on each vendor hub.
 | **VELUX KLF 200 gateway** | 📣 Reported | LilyGO T-ETH-Elite / SX1276, issue #195, and Heltec V4.3 / SX1262, issue #98. COPY PRODUCTS is not a route |
 | **Atlantic Cozytouch bridge** | ⚠️ Partial | One extraction succeeded on the first try, on a LilyGO T3-S3 / SX1262, and the bridge kept working (issue #313). A second bridge sent its key to a LilyGO T3 V1.6.1 / SX1276 (issue #310). A third found the hub and sent no key (issue #222) |
 | **VELUX KIG 300 hub** | ⚠️ Partial | One extraction succeeded, one stalled. 4 corpus captures |
+| **Atlantic Navilink A59 thermostat** | ❌ Unsupported | In its key-sharing mode it refuses the key request as an unknown command (`0xFE 0x08`) and sends no key. One thermostat, Heltec V3 / SX1262, pull request #328 |
 | **Somfy Nina io remote** | ❌ Unsupported | The Nina finds the hub, and the key transfer never follows. Heltec V3 / SX1262, issue #162 |
 | **Freebox Delta** | ✅ Confirmed | Uses Discover & Pair with `pairing_key_transfer: pull`, not the Recover System Key switch. Issue #215. [Freebox Delta](devices/freebox-delta.md) |
 
