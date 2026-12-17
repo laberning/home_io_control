@@ -1,0 +1,130 @@
+id: atlantic_naia_probe_read_object_powers_sx1276
+description: >
+  An Atlantic Naia gas boiler (node type 0x16, subtype 2) answering the owner's hub's reads of the
+  offsets 0x001D, `80 1A 00 00 00`, and 0x001F, `80 24 00 00 00`: the marker and four bytes, 26 and 36 in
+  the first. The vendor's cloud reports the same four numbers for this boiler, 26, 0, 0, 0 under heating
+  power and 36, 0, 0, 0 under hot-water power. The owner did not compare them with the boiler's plate, so
+  the unit is not confirmed.
+source:
+  device: "Atlantic Naia gas boiler (node type 0x16, subtype 2, node C4D038)"
+  captured_with: sx1276
+  firmware: null
+  date: 2026-12-02
+  origin: github-issue
+  issue: "https://github.com/laberning/home_io_control/pull/331"
+key: unknown
+frames:
+  - dir: tx
+    t_ms: 0
+    freq: 869850000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 01 00 1D 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), prepare open: object 0x1001, offset 0x001D"
+  - dir: rx
+    t_ms: 0
+    freq: 869850000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 00 00 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x00, status 0, length 0"
+  - dir: tx
+    t_ms: 452
+    freq: 868250000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 02 00 1D 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), data open: object 0x1002, offset 0x001D"
+  - dir: rx
+    t_ms: 458
+    freq: 868250000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 19 01 00 05"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x19, status 1, length 5"
+  - dir: tx
+    t_ms: 1144
+    freq: 868250000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 19 00 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x19, chunk 1"
+  - dir: rx
+    t_ms: 1155
+    freq: 868250000
+    hex: "90 00 BA 11 AD C4 D0 38 4B 19 00 01 80 1A 00 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x19, chunk 1, 5 bytes of data"
+  - dir: tx
+    t_ms: 1836
+    freq: 869850000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 19 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x19, close (chunk 0)"
+  - dir: rx
+    t_ms: 1840
+    freq: 869850000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 19 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x19, close echo"
+  - dir: tx
+    t_ms: 1891
+    freq: 869850000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 01 00 1F 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), prepare open: object 0x1001, offset 0x001F"
+  - dir: rx
+    t_ms: 1891
+    freq: 869850000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 00 00 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x00, status 0, length 0"
+  - dir: tx
+    t_ms: 2340
+    freq: 869850000
+    hex: "51 00 C4 D0 38 BA 11 AD 46 08 0C 00 10 02 00 1F 00 00"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN(0x46), data open: object 0x1002, offset 0x001F"
+  - dir: rx
+    t_ms: 2350
+    freq: 869850000
+    hex: "8C 00 BA 11 AD C4 D0 38 47 1A 01 00 05"
+    crc: absent
+    note: "cmd=TRANSFER_OPEN_RESP(0x47): handle 0x1A, status 1, length 5"
+  - dir: tx
+    t_ms: 3051
+    freq: 868950000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 1A 00 01"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x1A, chunk 1"
+  - dir: rx
+    t_ms: 3058
+    freq: 868950000
+    hex: "90 00 BA 11 AD C4 D0 38 4B 1A 00 01 80 24 00 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x1A, chunk 1, 5 bytes of data"
+  - dir: tx
+    t_ms: 3741
+    freq: 868250000
+    hex: "4B 00 C4 D0 38 BA 11 AD 4A 1A 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_REQ(0x4A): handle 0x1A, close (chunk 0)"
+  - dir: rx
+    t_ms: 3750
+    freq: 868250000
+    hex: "8B 00 BA 11 AD C4 D0 38 4B 1A 00 00"
+    crc: absent
+    note: "cmd=UNKNOWN4A_RESP(0x4B): handle 0x1A, close echo"
+expect:
+  frames:
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x46, start: true, end: false, protocol: 2w}
+    - {cmd: 0x47, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}
+    - {cmd: 0x4A, start: true, end: false, protocol: 2w}
+    - {cmd: 0x4B, start: false, end: true, protocol: 2w}

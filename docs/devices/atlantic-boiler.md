@@ -277,19 +277,23 @@ They are here for whoever adds one, and they rest on what the boiler's owner fou
 the hub" means the owner's hub read it, "seen" means the owner saw it in the radio traffic of the TaHoma or the
 room thermostat, and "reported" means it comes from the owner's posts in
 [issue #281](https://github.com/laberning/home_io_control/issues/281). Of the values below, the corpus holds
-only the zone count, so capture an entry before you build on it. The `read_object` probe refuses some of
-these entries, and it reads at most 18 bytes of one.
+the zone count, the zone names (`tests/corpus/captures/probe/atlantic_naia_probe_read_object_zone_names_sx1276.yaml`)
+and the two powers (`tests/corpus/captures/probe/atlantic_naia_probe_read_object_powers_sx1276.yaml`). The owner
+also shared the frames of [an absence set and cleared](https://github.com/user-attachments/files/36487772/naia-absence-writes-2026-11-14.txt)
+and of [weekly program 1](https://github.com/user-attachments/files/36487780/naia-weekly-program-2026-11.txt).
+Capture any other entry before you build on it. The `read_object` probe refuses some of these entries, and it
+reads at most 18 bytes of one.
 
 | Feature | Entries | What is known |
 |---|---|---|
-| Zones 2 to 16 | Each zone's entry sits `n - 1` places after zone 1's (`0x0030` is zone 2's heating mode). `0x02DD` has a bit per zone. `0x0007` is the number of zones. The TaHoma also reads `0x01A6`, whose meaning is not confirmed | Reported, and never written: this boiler has one zone. The override is refused on a boiler that reports more than one |
-| Absence | `0x0172` the target (signed tenths, high byte first). `0x0176` the start and `0x0177` the end, 6 bytes each: hour, minute, day, month, year high and low byte. `ff` six times in both ends it. `0x0175` the time left | Seen, from the vendor app through the TaHoma. Not written by the hub |
-| Weekly programs | `0x013F` to `0x0142`, programs 1 to 4: 7 days from Monday, 3 slots a day, each slot a start and an end in minutes after midnight (2 bytes, high byte first), `ff ff ff ff` for a slot that is off. `0x0144` is the program in use, 1 to 4 | Read by the hub: `80` and 84 bytes, `01 68 05 28` (06:00 to 22:00) then two slots off, every day. Seen: a write of 84 bytes in five blocks, which the hub's single-block write does not send yet |
+| Zones 2 to 16 | Each zone's entry sits `n - 1` places after zone 1's (`0x0030` is zone 2's heating mode). `0x02DD` has a bit per zone. `0x0007` is the number of zones. `0x01A6` holds the sixteen zone names, 12 ASCII bytes each, and `0x01A7` and `0x01A8` the first two alone | The number of zones and the names, "Zone 1" to "Zone 16", read by the hub. The rest is reported, and nothing is written: this boiler has one zone. The override is refused on a boiler that reports more than one |
+| Absence | `0x0172` the target (signed tenths, high byte first). `0x0176` the start and `0x0177` the end, 6 bytes each: hour, minute, day, month, year high and low byte. `ff` six times in both ends it. `0x0175` the time left | Seen, from the vendor app through the TaHoma: start and end each written in one block, then cleared. Not written by the hub |
+| Weekly programs | `0x013F` to `0x0142`, programs 1 to 4: 7 days from Monday, 3 slots a day, each slot a start and an end in minutes after midnight (2 bytes, high byte first), `ff ff ff ff` for a slot that is off. `0x0144` is the program in use, 1 to 4 | Program 1 read by the hub: `80` and 84 bytes, `01 68 05 28` (06:00 to 22:00) then two slots off, every day. Seen: a write of its 84 bytes in five blocks, the one with Monday first, which the hub's single-block write does not send yet |
 | Other heating modes | `0x002F` 0 manual, 4 external scheduling, 5 auto, 6 absence | Reported. Shown by the climate card, never written |
 | Other hot-water modes | `0x005C` 0 manual, 2 peak and off-peak times, 4 external scheduling, 5 peak and off-peak scheduling | Reported. Shown as `other` in the select, never written |
 | Operating mode | `0x0027`, where 1 is heating. No other value has been seen | Read by the hub: `80 01` |
 | Target limits | `0x0086` the lowest and `0x0087` the highest comfort and eco target | Read by the hub: `80 00 32` (5.0) and `80 01 5E` (35.0). The hub uses these two values as fixed bounds |
-| Appliance facts | `0x0001` the product model (`80` and 20 ASCII bytes), `0x001D` and `0x001F` the nominal heating and hot-water power in kW, `0x019A` whether an outdoor sensor is fitted (`80 00`: none here) | Read by the hub |
+| Appliance facts | `0x0001` the product model (`80` and 20 ASCII bytes), `0x001D` and `0x001F` the heating and hot-water power, `0x019A` whether an outdoor sensor is fitted (`80 00`: none here) | Read by the hub. The powers read 26 and 36, the numbers the vendor's cloud shows for this boiler; they were not compared with its plate, so the unit is not confirmed |
 
 ## Evidence
 
