@@ -52,6 +52,14 @@ bool slots_overlap(const HeatingSlot &a, const HeatingSlot &b) {
   return !a.is_off() && !b.is_off() && (starts_inside(a, b) || starts_inside(b, a));
 }
 
+/// The longest first slot of a heater with DeviceFeature::HOT_WATER_FIRST_SLOT_TO_12_HOURS.
+constexpr uint8_t SHORTER_FIRST_SLOT_MAX_HOURS = 12;
+
+/// Whether a length lies within two limits, both included.
+bool within_hours(uint16_t minutes, uint8_t min_h, uint8_t max_h) {
+  return minutes >= min_h * HEATING_SLOT_MINUTES_PER_HOUR && minutes <= max_h * HEATING_SLOT_MINUTES_PER_HOUR;
+}
+
 // === Parsing ===
 
 /// Splits off the text before the first occurrence of a separator.
@@ -143,7 +151,14 @@ uint16_t HeatingSlot::length_minutes() const {
                                MINUTES_PER_DAY);
 }
 
-const char *heating_slots_refusal_text(HeatingSlotsRefusal refusal) {
+HeatingSlotLimits heating_slot_limits(DeviceFeatures features) {
+  HeatingSlotLimits limits;
+  if (has_feature(features, DeviceFeature::HOT_WATER_FIRST_SLOT_TO_12_HOURS))
+    limits.first_max_h = SHORTER_FIRST_SLOT_MAX_HOURS;
+  return limits;
+}
+
+std::string heating_slots_refusal_text(HeatingSlotsRefusal refusal, const HeatingSlotLimits &limits) {
   switch (refusal) {
     case HeatingSlotsRefusal::NONE:
       return "";
@@ -154,13 +169,15 @@ const char *heating_slots_refusal_text(HeatingSlotsRefusal refusal) {
     case HeatingSlotsRefusal::NOT_A_STEP:
       return "a time is not on a full or half hour";
     case HeatingSlotsRefusal::FIRST_LENGTH:
-      return "the first slot must run 4 to 14 hours";
+      return "the first slot must run " + std::to_string(limits.first_min_h) + " to " +
+             std::to_string(limits.first_max_h) + " hours";
     case HeatingSlotsRefusal::OVERLAP:
       return "the two slots overlap";
     case HeatingSlotsRefusal::TOTAL_LENGTH:
-      return "both slots together must run 8 to 14 hours";
+      return "both slots together must run " + std::to_string(limits.total_min_h) + " to " +
+             std::to_string(limits.total_max_h) + " hours";
     case HeatingSlotsRefusal::SECOND_LENGTH:
-      return "the second slot must be off or run at least 2 hours";
+      return "the second slot must be off or run at least " + std::to_string(limits.second_min_h) + " hours";
   }
   return "";
 }
@@ -208,7 +225,7 @@ std::string format_heating_slots(const HeatingSlots &slots) {
   return format_slot(slots.first) + ", " + format_slot(slots.second);
 }
 
-HeatingSlotsRefusal heating_slots_write_refusal(const HeatingSlots &slots) {
+HeatingSlotsRefusal heating_slots_write_refusal(const HeatingSlots &slots, const HeatingSlotLimits &limits) {
   if (!slot_is_time_of_day(slots.first) || !slot_is_time_of_day(slots.second))
     return HeatingSlotsRefusal::NOT_A_TIME;
   for (const HeatingSlot &slot : {slots.first, slots.second}) {
@@ -216,19 +233,20 @@ HeatingSlotsRefusal heating_slots_write_refusal(const HeatingSlots &slots) {
       return HeatingSlotsRefusal::NOT_A_STEP;
   }
   const uint16_t first = slots.first.length_minutes();
-  if (first < HEATING_SLOT_FIRST_MIN_MINUTES || first > HEATING_SLOT_FIRST_MAX_MINUTES)
+  if (!within_hours(first, limits.first_min_h, limits.first_max_h))
     return HeatingSlotsRefusal::FIRST_LENGTH;
   if (slots_overlap(slots.first, slots.second))
     return HeatingSlotsRefusal::OVERLAP;
   const auto total = static_cast<uint16_t>(first + slots.second.length_minutes());
-  if (total < HEATING_SLOTS_TOTAL_MIN_MINUTES || total > HEATING_SLOTS_TOTAL_MAX_MINUTES)
+  if (!within_hours(total, limits.total_min_h, limits.total_max_h))
     return HeatingSlotsRefusal::TOTAL_LENGTH;
-  if (!slots.second.is_off() && slots.second.length_minutes() < HEATING_SLOT_SECOND_MIN_MINUTES)
+  if (!slots.second.is_off() && slots.second.length_minutes() < limits.second_min_h * HEATING_SLOT_MINUTES_PER_HOUR)
     return HeatingSlotsRefusal::SECOND_LENGTH;
   return HeatingSlotsRefusal::NONE;
 }
 
-HeatingSlotsParse parse_heating_slots(std::string_view text, const HeatingSlots &held) {
+HeatingSlotsParse parse_heating_slots(std::string_view text, const HeatingSlots &held,
+                                      const HeatingSlotLimits &limits) {
   std::string_view rest = text;
   const std::string_view first_text = take_until(rest, ',');
   const std::string_view second_text = trimmed(rest);
@@ -245,7 +263,7 @@ HeatingSlotsParse parse_heating_slots(std::string_view text, const HeatingSlots 
   if (second.refusal != HeatingSlotsRefusal::NONE)
     return {.slots = std::nullopt, .refusal = second.refusal};
   const HeatingSlots slots{.first = first.slot, .second = second.slot};
-  const HeatingSlotsRefusal refusal = heating_slots_write_refusal(slots);
+  const HeatingSlotsRefusal refusal = heating_slots_write_refusal(slots, limits);
   if (refusal != HeatingSlotsRefusal::NONE)
     return {.slots = std::nullopt, .refusal = refusal};
   return {.slots = slots, .refusal = HeatingSlotsRefusal::NONE};

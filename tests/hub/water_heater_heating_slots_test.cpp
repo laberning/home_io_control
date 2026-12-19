@@ -287,6 +287,21 @@ TEST(WaterHeaterHeatingSlots, ASlotsValueTheLimitsRefuseIsNeverSent) {
   EXPECT_TRUE(fx.radio.get_sent_data().empty());
 }
 
+TEST(WaterHeaterHeatingSlots, AFirstSlotOverTwelveHoursIsSentToACalypsoAndNotToASplit) {
+  HeatingSlots thirteen_hours = NEW_SLOTS;
+  thirteen_hours.first.end = {12, 0};
+  thirteen_hours.second.end = thirteen_hours.second.start;
+  const auto writes_to = [&thirteen_hours](DeviceModel model) {
+    HeaterControllerFixture fx;
+    make_model(fx, model)->heating_slots = HELD;
+    queue_slots_write_ack(fx);
+    write_slots(fx, thirteen_hours);
+    return slot_writes(fx);
+  };
+  EXPECT_EQ(writes_to(DeviceModel::NONE), 1U);
+  EXPECT_EQ(writes_to(DeviceModel::CALYPSO_SPLIT), 0U);
+}
+
 // === The operating range ===
 
 TEST(WaterHeaterOperatingRange, TheRegisterHasFiveNamesAndRefusesAnyOtherNumber) {

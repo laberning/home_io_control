@@ -304,10 +304,10 @@ enum class DeviceFeature : uint8_t {
   /// (register 0x000A, one byte) that says whether the heat pump and the element follow them (ADR 0168): an Atlantic
   /// Calypso Connecté (issue #198), a Calypso Split V2 (issue #308) and an Explorer V4 (issue #311). Gates the water
   /// heater's `heating_slots:` text and `operating_range:` select; neither register is read unless a key asks for it.
-  /// Both registers were read on the two Calypso kinds; nothing has read them on an Explorer V4, and nothing has
-  /// written either on any heater.
-  /// \todo Experimental: both writes are untested on every kind with this capability, and the operating range codes 0
-  ///       and 3 are untested.
+  /// Both registers were read on the two Calypso kinds and written on the Split V2; nothing has read them on an
+  /// Explorer V4.
+  /// \todo Experimental: both writes are untested on a Calypso Connecté and an Explorer V4, and the operating range
+  ///       codes 0 and 3 are untested.
   HOT_WATER_HEATING_PROGRAM,
   /// A solar-powered cover motor that answers the requests for its sun sensor and its battery percentage, an RS100
   /// Solar io (corpus `somfy_rs100_probe_subscribe_event_daylight_sx1262`,
@@ -320,6 +320,10 @@ enum class DeviceFeature : uint8_t {
   /// alone with byte 0 clear. Whether its heat pump runs is then byte 0, and whether it heats is byte 0 or byte 2.
   /// \todo Experimental: the element-alone state rests on one reporter's sensor states, not on a captured reply.
   HOT_WATER_HEAT_PUMP_FIRST_BYTE,
+  /// A water heater with heating slots (HOT_WATER_HEATING_PROGRAM) whose first slot runs at most 12 hours, as the
+  /// manual of the Atlantic Calypso Split says (issue #308); the others take the general limits. Read through
+  /// heating_slot_limits() only.
+  HOT_WATER_FIRST_SLOT_TO_12_HOURS,
   COUNT,  ///< Not a capability: the number of capabilities, for the storage check of DeviceFeatures.
 };
 
@@ -412,11 +416,11 @@ inline constexpr DeviceFeature HOT_WATER_REGISTER_MAP_MEMBERS[] = {DeviceFeature
 /// @brief The water heater capabilities that are in no group: each needs the base WATER_HEATER and means nothing
 ///        without it (a water heater kind bound to another platform keeps none of them).
 inline constexpr DeviceFeature WATER_HEATER_OWN_FEATURES[] = {
-    DeviceFeature::HOT_WATER_OPERATING_MODE_WORD, DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP,
-    DeviceFeature::HOT_WATER_HOURS_AND_AIR,       DeviceFeature::HOT_WATER_TOP_PROBE,
-    DeviceFeature::HOT_WATER_EVAPORATOR_PROBE,    DeviceFeature::HOT_WATER_CLOCK,
-    DeviceFeature::HOT_WATER_READABLE_CLOCK,      DeviceFeature::HOT_WATER_HEATING_PROGRAM,
-    DeviceFeature::HOT_WATER_HEAT_PUMP_FIRST_BYTE};
+    DeviceFeature::HOT_WATER_OPERATING_MODE_WORD,  DeviceFeature::HOT_WATER_REPORTS_HEAT_PUMP,
+    DeviceFeature::HOT_WATER_HOURS_AND_AIR,        DeviceFeature::HOT_WATER_TOP_PROBE,
+    DeviceFeature::HOT_WATER_EVAPORATOR_PROBE,     DeviceFeature::HOT_WATER_CLOCK,
+    DeviceFeature::HOT_WATER_READABLE_CLOCK,       DeviceFeature::HOT_WATER_HEATING_PROGRAM,
+    DeviceFeature::HOT_WATER_HEAT_PUMP_FIRST_BYTE, DeviceFeature::HOT_WATER_FIRST_SLOT_TO_12_HOURS};
 
 /// @brief Every capability group.
 inline constexpr FeatureGroup FEATURE_GROUPS[] = {

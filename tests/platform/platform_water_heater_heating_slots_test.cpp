@@ -18,8 +18,12 @@ class MockHub : public test::DevicePortDouble, public test::HeatingPortDouble {}
 
 constexpr HeatingSlots HELD{.first = {.start = {22, 0}, .end = {10, 0}}, .second = {.start = {16, 0}, .end = {18, 0}}};
 
-void bind(IOHomeHeatingSlotsText &entity, MockHub &hub) {
-  hub.add_device("ABC123");
+void bind(IOHomeHeatingSlotsText &entity, MockHub &hub, DeviceModel model = DeviceModel::NONE) {
+  DeviceConfig config;
+  config.type = DeviceType::DOMESTIC_HOT_WATER;
+  config.model = model;
+  config.entity_class = DeviceCapabilityClass::WATER_HEATER;
+  hub.add_device("ABC123", config);
   entity.set_parent(&hub);
   entity.set_device_id("ABC123");
   entity.setup();
@@ -88,6 +92,18 @@ TEST(PlatformWaterHeaterHeatingSlots, ARefusedTextSendsNothingAndShowsTheHeldOne
 
   EXPECT_TRUE(hub.heater_writes.empty());
   EXPECT_EQ(entity.state, "22:00-10:00, 16:00-18:00");
+}
+
+TEST(PlatformWaterHeaterHeatingSlots, ATextIsJudgedByTheLimitsOfTheHeatersModel) {
+  MockHub hub;
+  IOHomeHeatingSlotsText entity;
+  bind(entity, hub, DeviceModel::CALYPSO_SPLIT);
+  publish_slots(hub, HELD);
+
+  entity.control("23:00-12:00, off");  // 13 hours; the general limit is 14
+  EXPECT_TRUE(hub.heater_writes.empty());
+  entity.control("23:00-11:00, off");
+  EXPECT_EQ(hub.heater_writes.size(), 1U);
 }
 
 TEST(PlatformWaterHeaterHeatingSlots, TheHeldTextTakesBackAWriteThatStillWaits) {

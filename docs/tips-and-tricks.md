@@ -148,8 +148,9 @@ ignores commands. Remove the line before you collect a log for an issue report.
 A heat-pump water heater that heats by time slots follows its own clock, so first check that the clock is right
 (`clock_difference:` shows how far it is off, and `sync_clock: true` sets it). Then set `operating_range:` to
 `time_slots` and write the hours of your cheap tariff to `heating_slots:`, for example `22:00-06:00, 12:00-14:00`.
-The text takes whole and half hours, and the manual's limits apply: the first slot runs 4 to 14 hours and both
-together 8 to 14. This way needs no off-peak signal wired to the heater. Writing the slots and the range is experimental and untested; see
+The text takes whole and half hours and keeps limits on the length: the first slot runs 4 to 14 hours (at most 12 on a
+Calypso Split V2) and both together 8 to 14. This way needs no off-peak signal wired to the heater. Writing the slots
+and the range is confirmed on a Calypso Split V2 and experimental on the other heaters; see
 [Heating slots and operating range](configuration/water-heater.md#heating-slots-and-operating-range).
 
 ## See also

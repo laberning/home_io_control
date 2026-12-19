@@ -1726,8 +1726,10 @@ HeaterWriteStepResult HeaterController::write_heating_slots(const std::string &d
         "the heater has not answered its heating slots with valid times since the hub started (a heater without the "
         "register never does)");
   }
-  if (const HeatingSlotsRefusal refusal = heating_slots_write_refusal(slots); refusal != HeatingSlotsRefusal::NONE)
-    return not_sent(heating_slots_refusal_text(refusal));
+  const HeatingSlotLimits limits = heating_slot_limits(dev->features);
+  if (const HeatingSlotsRefusal refusal = heating_slots_write_refusal(slots, limits);
+      refusal != HeatingSlotsRefusal::NONE)
+    return not_sent(heating_slots_refusal_text(refusal, limits).c_str());
   uint8_t payload[HEATING_SLOTS_PAYLOAD_SIZE];
   IoFrame request;
   if (encode_heating_slots_write(slots, payload) == 0 ||

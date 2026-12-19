@@ -317,16 +317,22 @@ data:
 ```
 
 The hub keeps the limits of the Explorer V4 manual (linked in
-[issue #311](https://github.com/laberning/home_io_control/issues/311)) and of a Calypso Split V2's display for what
-it writes, and never for what the heater reports:
+[issue #311](https://github.com/laberning/home_io_control/issues/311)) and of the Calypso Split's manual and display
+for what it writes, and never for what the heater reports:
 
-- The first slot runs 4 to 14 hours, and both slots together 8 to 14 hours.
+- The first slot runs 4 to 14 hours, and both slots together 8 to 14 hours. With `io_model: calypso_split` the first
+  slot runs at most 12 hours, as the Calypso Split's manual says
+  ([issue #308](https://github.com/laberning/home_io_control/issues/308)).
 - A second slot that is not off runs at least 2 hours. A Calypso Split V2 refused 1.5 hours and its display offers
   no shorter slot ([issue #308](https://github.com/laberning/home_io_control/issues/308)). The display sets a slot as
   a start and a duration; the text names the start and the end.
 - A time is on a full or half hour, and the two slots do not overlap.
 - `off` or no second slot writes the second slot as off, keeping the start the heater holds for it. The first slot
   alone then has to keep the 8-hour total.
+
+The display of a wall-mounted Calypso V2 asks for at least 12 hours in total
+([issue #313](https://github.com/laberning/home_io_control/issues/313)). The hub does not check that, so keep to it
+yourself on that heater.
 
 A text that breaks a rule is not sent, the log says which rule, and the entity shows what the heater holds. The entity
 shows the new slots only after it has read them back, so a heater that kept the old ones shows the old ones. A reading

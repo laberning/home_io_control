@@ -244,15 +244,16 @@ class IOHomeDhwClockDifferenceSensor : public IOHomeCompanionSensor {
 ///
 /// Shows what the heater holds in register 0x000B (IoDevice::heating_slots), a slot that is off as `off`, and sets
 /// both slots in one write. A new text is judged by parse_heating_slots(): the shape, whole and half hours, the
-/// manual's limits (the first slot 4 to 14 hours, both together 8 to 14) and no overlap. A refused text sends nothing,
-/// is logged with its reason and leaves the shown text as the heater's. A valid one queues one request with one
+/// heater's limits (heating_slot_limits()) and no overlap. A refused text sends nothing, is logged with its reason and
+/// leaves the shown text as the heater's. A valid one queues one request with one
 /// HeatingSlots step and a read-back (HubHeatingPort::queue_heater_write()); the entity never shows the typed text,
 /// only what the read back stores. It has no state until the heater has answered, shows no text again while the
 /// heater's answer is no slots, and writes nothing before then. The slots count only in an operating range that uses
 /// them (`operating_range:`) and run on the heater's clock. The entity asks the hub to read the register
 /// (HubHeatingPort::enable_heating_slots()), so a heater without the key costs no extra frame.
 ///
-/// \todo Experimental: nobody has written the register, and nobody has read it on an Explorer V4.
+/// \todo Experimental on a Calypso Connecté and an Explorer V4: only a Calypso Split V2 has taken a write (issue #308),
+///       and nobody has read the register on an Explorer V4.
 class IOHomeHeatingSlotsText : public text::Text, public Component, public DeviceBoundCompanion {
  public:
   /// @brief Subscribe to the device's updates, ask the hub to read the slots and follow the entity's writes.

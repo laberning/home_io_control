@@ -30,7 +30,7 @@ byte this heater uses for it. Two units are reported on SX1262 boards: a 200 L o
 | Away | ✅ Read and written from the card; runs until turned off |
 | `clock_difference:`, the heater's clock against the hub's time | ✅ Read: the clock register answers with its weekday as `FF` ([issue #308](https://github.com/laberning/home_io_control/issues/308)) |
 | Clock from the hub (`sync_clock:`) | ✅ One reporter: the heater takes the write and keeps its time slots ([issue #308](https://github.com/laberning/home_io_control/issues/308)). Read first, written only when more than a minute off. See [The clock of a water heater](../configuration/water-heater.md#the-clock-of-a-water-heater) |
-| `heating_slots:` | ✅ Read and written: the display shows the slots set from Home Assistant, and a change on the display shows at the next poll ([issue #308](https://github.com/laberning/home_io_control/issues/308)); the slots read on the second unit match its display. A second slot runs at least 2 hours. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
+| `heating_slots:` | ✅ Read and written: the display shows the slots set from Home Assistant, and a change on the display shows at the next poll ([issue #308](https://github.com/laberning/home_io_control/issues/308)); the slots read on the second unit match its display. The first slot runs 4 to 12 hours and a second at least 2 hours. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
 | `operating_range:` | ✅ Read and written: the display follows a range chosen in Home Assistant ([issue #308](https://github.com/laberning/home_io_control/issues/308)). Same page |
 | Target temperature | ✅ Read and written in the heater's three steps, 50, 52 and 55 °C (3, 4 and 5 showers on the display, the same on both units); 55 °C in automatic mode, none away |
 | Heat pump running (`heat_pump_running:`, `heating_source:`) | ⚠️ Read from the heating register's first byte, which was set with the heat pump alone and in a boost and clear with the element alone (one unit, [issue #308](https://github.com/laberning/home_io_control/issues/308)) |
@@ -126,6 +126,9 @@ shows no target and logs a line at debug level; another tank size is a new repor
 - **The display sets a heating slot as a start and a duration; `heating_slots:` takes a start and an end.** A second
   slot shorter than 2 hours is refused before anything is sent, as the display offers no shorter one and the heater
   refused 1.5 hours (issue #308).
+- **The first heating slot runs 4 to 12 hours and both together at least 8**, as the Calypso Split's user manual says.
+  The owner who linked it finds that it fits, but is not certain that it is the one for this heater (issue #308). The
+  hub keeps these limits and the general 14 hours in total, and refuses other slots before anything is sent.
 
 ## Help confirm this product
 

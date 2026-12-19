@@ -12,11 +12,12 @@
 /// table (device_heating.h); this module owns its layout, the text form and the limits. It is pure: no device
 /// record, no radio.
 ///
-/// The limits are those of the public Explorer V4 manual: the first slot runs 4 to 14 hours and both together 8 to 14
-/// hours. A second slot that runs is at least 2 hours long: a Calypso Split V2 refused 22:00 to 23:30 and took 22:00 to
-/// 00:00, and its display offers no shorter slot (issue #308). They hold for what the hub writes, never for what the
-/// heater reports: a value the heater holds is shown as it is, including a first slot that is off or longer than 14
-/// hours.
+/// The limits are HeatingSlotLimits, and heating_slot_limits() picks them from the heater's capabilities. The general
+/// ones are those of the public Explorer V4 manual: the first slot runs 4 to 14 hours and both together 8 to 14 hours.
+/// The manual of the Calypso Split allows 12 hours for the first slot (issue #308). A second slot that runs is at least
+/// 2 hours long: a Calypso Split V2 refused 22:00 to 23:30 and took 22:00 to 00:00, and its display offers no shorter
+/// slot (issue #308). They hold for what the hub writes, never for what the heater reports: a value the heater holds
+/// is shown as it is, including a first slot that is off or longer than the limit.
 ///
 /// Evidence: the eight bytes `16 00 0A 00 10 00 12 00` read on an Atlantic Calypso Connecté in every state of its
 /// operating range, 22:00 to 10:00 and 16:00 to 18:00 on its display (issue #198, corpus capture
@@ -26,8 +27,11 @@
 ///
 /// \todo Experimental on the Calypso Connecté and the Explorer V4: only a Calypso Split V2 has taken a write, and
 ///       nobody has read the register on an Explorer V4. Only the Split V2 has been seen to refuse a second slot under
-///       2 hours. Which slots a heater takes besides full and half hours is unknown.
+///       2 hours. Which slots a heater takes besides full and half hours is unknown. The display of the wall-mounted
+///       Calypso V2 asks for 12 hours in total (issue #313); the hub does not check that, because the heater is
+///       declared like the Connecté, for which nobody has reported such a limit.
 
+#include "device_features.h"
 #include "device_heating.h"
 #include "proto_private_registers.h"
 
@@ -52,17 +56,33 @@ constexpr size_t HEATING_SLOTS_PAYLOAD_SIZE = PRIVATE_REGISTER_HEADER_SIZE + HEA
 
 // === Limits a write keeps ===
 
-/// @brief The shortest first slot a write may carry, in minutes (4 hours).
-constexpr uint16_t HEATING_SLOT_FIRST_MIN_MINUTES = 4 * 60;
-/// @brief The longest first slot a write may carry, in minutes (14 hours).
-constexpr uint16_t HEATING_SLOT_FIRST_MAX_MINUTES = 14 * 60;
-/// @brief The shortest total of both slots a write may carry, in minutes (8 hours).
-constexpr uint16_t HEATING_SLOTS_TOTAL_MIN_MINUTES = 8 * 60;
-/// @brief The longest total of both slots a write may carry, in minutes (14 hours).
-constexpr uint16_t HEATING_SLOTS_TOTAL_MAX_MINUTES = 14 * 60;
-/// @brief The shortest second slot a write may carry while the slot runs, in minutes (2 hours; a slot that is off is
-///        always taken).
-constexpr uint16_t HEATING_SLOT_SECOND_MIN_MINUTES = 2 * 60;
+/// @brief The general shortest first slot, in hours.
+constexpr uint8_t HEATING_SLOT_FIRST_MIN_HOURS = 4;
+/// @brief The general longest first slot, in hours.
+constexpr uint8_t HEATING_SLOT_FIRST_MAX_HOURS = 14;
+/// @brief The general shortest total of both slots, in hours.
+constexpr uint8_t HEATING_SLOTS_TOTAL_MIN_HOURS = 8;
+/// @brief The general longest total of both slots, in hours.
+constexpr uint8_t HEATING_SLOTS_TOTAL_MAX_HOURS = 14;
+/// @brief The general shortest second slot that runs, in hours.
+constexpr uint8_t HEATING_SLOT_SECOND_MIN_HOURS = 2;
+
+/// @brief The slot lengths a write to one kind of heater may carry, in whole hours. The defaults are the general ones.
+struct HeatingSlotLimits {
+  uint8_t first_min_h{HEATING_SLOT_FIRST_MIN_HOURS};   ///< The shortest first slot.
+  uint8_t first_max_h{HEATING_SLOT_FIRST_MAX_HOURS};   ///< The longest first slot.
+  uint8_t total_min_h{HEATING_SLOTS_TOTAL_MIN_HOURS};  ///< The shortest total of both slots.
+  uint8_t total_max_h{HEATING_SLOTS_TOTAL_MAX_HOURS};  ///< The longest total of both slots.
+  uint8_t second_min_h{
+      HEATING_SLOT_SECOND_MIN_HOURS};  ///< The shortest second slot that runs; a slot that is off is always taken.
+};
+
+/// @brief The limits a write to a heater keeps, from its capabilities.
+/// @param features The heater's capabilities (IoDevice::features).
+/// @return The general limits, with a first slot of at most 12 hours for a heater with
+///         DeviceFeature::HOT_WATER_FIRST_SLOT_TO_12_HOURS.
+[[nodiscard]] HeatingSlotLimits heating_slot_limits(DeviceFeatures features);
+
 /// @brief Minutes in an hour.
 constexpr uint16_t HEATING_SLOT_MINUTES_PER_HOUR = 60;
 /// @brief The step of a time a write may carry, in minutes: full and half hours, the only minutes seen.
@@ -106,16 +126,17 @@ enum class HeatingSlotsRefusal : uint8_t {
   SHAPE,          ///< The text is not `HH:MM-HH:MM, HH:MM-HH:MM`.
   NOT_A_TIME,     ///< A time has an hour above 23 or a minute above 59.
   NOT_A_STEP,     ///< A time is not on a full or half hour.
-  FIRST_LENGTH,   ///< The first slot is shorter than 4 or longer than 14 hours.
+  FIRST_LENGTH,   ///< The first slot is shorter or longer than its limits.
   OVERLAP,        ///< The two slots overlap.
-  TOTAL_LENGTH,   ///< Both slots together are shorter than 8 or longer than 14 hours.
-  SECOND_LENGTH,  ///< The second slot runs, but for less than 2 hours.
+  TOTAL_LENGTH,   ///< Both slots together are shorter or longer than their limits.
+  SECOND_LENGTH,  ///< The second slot runs, but for less than its shortest length.
 };
 
 /// @brief The reason a write was refused, in words for a log line.
 /// @param refusal A refusal other than NONE.
+/// @param limits The limits the slots were judged by; a refused length names them.
 /// @return The reason; "" for NONE.
-[[nodiscard]] const char *heating_slots_refusal_text(HeatingSlotsRefusal refusal);
+[[nodiscard]] std::string heating_slots_refusal_text(HeatingSlotsRefusal refusal, const HeatingSlotLimits &limits);
 
 /// @brief Decode the value bytes of a read of the heating slots register.
 /// @details Any time the heater reports is shown as it is, so a first slot that is off or outside the manual's limits
@@ -139,12 +160,14 @@ size_t encode_heating_slots_write(const HeatingSlots &slots, uint8_t out[HEATING
 
 /// @brief Whether the hub may write these slots.
 /// @details The one judgement of a write, for the text entity and the controller alike: every time on a full or half
-///          hour, the first slot 4 to 14 hours (so never off), the two slots not overlapping, both together 8 to
-///          14 hours, and the second slot off or at least 2 hours. A slot that is off adds no time and overlaps
-///          nothing.
+///          hour, the first slot and the total of both within the heater's limits (so the first is never off), the two
+///          slots not overlapping, and the second slot off or at least as long as its limit. A slot that is off adds no
+///          time and overlaps nothing.
 /// @param slots The slots to write.
+/// @param limits The heater's limits (heating_slot_limits()).
 /// @return NONE when they may be written, else the first limit they break.
-[[nodiscard]] HeatingSlotsRefusal heating_slots_write_refusal(const HeatingSlots &slots);
+[[nodiscard]] HeatingSlotsRefusal heating_slots_write_refusal(const HeatingSlots &slots,
+                                                              const HeatingSlotLimits &limits);
 
 /// @brief What a typed text came to.
 struct HeatingSlotsParse {
@@ -158,8 +181,10 @@ struct HeatingSlotsParse {
 ///          shows the slot as it was, only off. The hour may have one digit. A comma with nothing after it is refused.
 /// @param text The text.
 /// @param held The slots the heater holds now; its starts are kept for a slot that is off.
+/// @param limits The heater's limits (heating_slot_limits()).
 /// @return The slots, or the reason the text is refused.
-[[nodiscard]] HeatingSlotsParse parse_heating_slots(std::string_view text, const HeatingSlots &held);
+[[nodiscard]] HeatingSlotsParse parse_heating_slots(std::string_view text, const HeatingSlots &held,
+                                                    const HeatingSlotLimits &limits);
 
 }  // namespace home_io_control
 }  // namespace esphome

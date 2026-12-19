@@ -387,10 +387,11 @@ void IOHomeHeatingSlotsText::control(const std::string &value) {
     this->show_held_text_();
     return;
   }
-  const HeatingSlotsParse parsed = parse_heating_slots(value, *dev->heating_slots);
+  const HeatingSlotLimits limits = heating_slot_limits(dev->features);
+  const HeatingSlotsParse parsed = parse_heating_slots(value, *dev->heating_slots, limits);
   if (!parsed.slots) {
     ESP_LOGW(TAG, "Device %s: heating slots '%s' not written: %s", this->device_id_.c_str(), value.c_str(),
-             heating_slots_refusal_text(parsed.refusal));
+             heating_slots_refusal_text(parsed.refusal, limits).c_str());
     this->show_held_text_();
     return;
   }
@@ -417,7 +418,7 @@ void IOHomeHeatingSlotsText::on_write_report_(const HeaterWriteReport &report) {
 void IOHomeHeatingSlotsText::dump_config() {
   ESP_LOGCONFIG(TAG, "IO-Homecontrol Water Heater Heating Slots:");
   ESP_LOGCONFIG(TAG, "  Device ID: %s", this->device_id_.c_str());
-  ESP_LOGCONFIG(TAG, "  Status: experimental, no write of the slots has been seen on a heater");
+  ESP_LOGCONFIG(TAG, "  Status: writing is confirmed on a Calypso Split V2 only");
 }
 #endif  // USE_TEXT
 

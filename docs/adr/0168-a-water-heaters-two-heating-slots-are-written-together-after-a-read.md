@@ -24,8 +24,12 @@ Two registers of family `0x00` hold this. Both were read on a Calypso Connecté
   the off-peak signal or in the slots. The display of the Connecté confirmed 4 (both around the clock), 2 (heat pump
   around the clock, element off-peak) and 1 (both in the slots).
 
-The manual of the Explorer V4 limits the first slot to 4 to 14 hours and both together to 8 to 14 hours. Nobody has
-written either register, and nobody has read them on an Explorer V4.
+The manual of the Explorer V4 limits the first slot to 4 to 14 hours and both together to 8 to 14 hours. The manual of
+the Calypso Split limits the first slot to 4 to 12 hours and asks for at least 8 hours in total; the owner of a Split V2
+linked it and found that it fits, without being certain that it is the one for that heater (issue #308). The
+display of a wall-mounted Calypso V2 asks for at least 12 hours in total
+([issue #313](https://github.com/laberning/home_io_control/issues/313)); for a Calypso Connecté no limits are known.
+Both registers have been written on a Calypso Split V2 only (issue #308), and nobody has read them on an Explorer V4.
 
 ## Options considered
 
@@ -40,9 +44,12 @@ written either register, and nobody has read them on an Explorer V4.
    entry, on `calypso_split` and on `explorer_v4`.
 2. **`heating_slots:` is one text**, for example `22:00-10:00, 16:00-18:00`, with `off` for a slot that is off. Both
    slots are written as the eight bytes in one frame and read back. The entity shows what the heater holds.
-3. **Slots outside the manual's limits are not sent.** Times are full or half hours, the only ones seen. A second slot
-   that is not off runs at least 2 hours: a Calypso Split V2 refused 1.5 hours and took 2, the shortest its display
-   offers (issue #308). A refused text is logged with its reason, and the entity keeps the heater's value.
+3. **Slots outside the heater's limits are not sent.** The Explorer V4 manual's limits are the general ones. A model
+   whose own limits are known differs through a capability: `DeviceFeature::HOT_WATER_FIRST_SLOT_TO_12_HOURS` keeps
+   the first slot of `calypso_split` to at most 12 hours. `heating_slot_limits()` is the one place that turns
+   capabilities into limits. Times are full or half hours, the only ones seen. A second slot that is not off runs at
+   least 2 hours: a Calypso Split V2 refused 1.5 hours and took 2, the shortest its display offers (issue #308). A
+   refused text is logged with its reason, and the entity keeps the heater's value.
 4. **`operating_range:` is a select with five ranges**, an ordinary reading with a write row (ADR 0105, ADR 0110). The
    codes 0 (both off-peak) and 3 (heat pump around the clock, element in the slots) are untested.
 5. **No write before a valid read.** Until the heater has answered a register with a valid value since the last
@@ -57,4 +64,6 @@ written either register, and nobody has read them on an Explorer V4.
 - A range that waits for the off-peak signal may not heat on an installation without that signal. The documentation
   warns about it.
 - A heater that offers fewer ranges may keep its old one. The select then shows the old one after the read-back.
-- Both writes are experimental until a report confirms them.
+- Both writes are confirmed on a Calypso Split V2 and experimental on the other kinds.
+- The wall-mounted Calypso V2 is declared without a model, like the Connecté, so the hub does not enforce its 12-hour
+  total. The documentation names it. A total the heater does not take shows as the old slots after the read-back.

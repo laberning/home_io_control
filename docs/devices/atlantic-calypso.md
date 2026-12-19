@@ -151,6 +151,10 @@ display calls this probe the evaporator; its value falls while the heat pump run
 stops. The tank size, the anti-legionella cycles and the heating slots the hub reads match this heater too
 ([issue #313](https://github.com/laberning/home_io_control/issues/313)).
 
+The display of this heater sets a first heating slot of at least 4 hours, a second one that is off or at least 2 hours
+long, and at least 12 hours in total ([issue #313](https://github.com/laberning/home_io_control/issues/313)). The hub
+checks a total of 8 hours only, so keep to the 12 hours yourself when you write `heating_slots:`.
+
 A target set from Home Assistant reaches the heater: 55 °C switched its display to two showers. The display of
 this 100 L heater offers two steps, 1 shower for 50 °C and 2 for 55 °C. `heat_pump_running:` is on while it heats,
 and `electric_backup_running:` went off when the backup was switched off on the display

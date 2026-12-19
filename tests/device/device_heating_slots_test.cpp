@@ -3,6 +3,7 @@
 /// and the limits a write keeps and a reading never meets.
 
 #include "device_heating_slots.h"
+#include "device_types.h"
 
 #include <gtest/gtest.h>
 
@@ -16,7 +17,13 @@ namespace {
 constexpr HeatingSlots ISSUE_198{.first = {.start = {22, 0}, .end = {10, 0}},
                                  .second = {.start = {16, 0}, .end = {18, 0}}};
 
-HeatingSlotsParse parse(std::string_view text) { return parse_heating_slots(text, ISSUE_198); }
+/// A text judged by the general limits.
+HeatingSlotsParse parse(std::string_view text) { return parse_heating_slots(text, ISSUE_198, HeatingSlotLimits{}); }
+
+/// The limits of a water heater declared with a model.
+HeatingSlotLimits limits_of(DeviceModel model) {
+  return heating_slot_limits(device_features(DeviceType::DOMESTIC_HOT_WATER, 0, model));
+}
 
 }  // namespace
 
@@ -130,6 +137,22 @@ TEST(HeatingSlots, TheFirstSlotRunsFourToFourteenHours) {
   EXPECT_TRUE(parse("22:00-12:00, off").slots.has_value()) << "14 hours alone";
 }
 
+TEST(HeatingSlots, TheFirstSlotOfACalypsoSplitEndsAtTwelveHoursAndTheOtherKindsKeepFourteen) {
+  const HeatingSlotLimits split = limits_of(DeviceModel::CALYPSO_SPLIT);
+  EXPECT_TRUE(parse_heating_slots("22:00-10:00, off", ISSUE_198, split).slots.has_value()) << "12 hours";
+  EXPECT_TRUE(parse_heating_slots("22:00-10:00, 16:00-18:00", ISSUE_198, split).slots.has_value()) << "14 in total";
+  const HeatingSlotsParse longer = parse_heating_slots("22:00-10:30, off", ISSUE_198, split);
+  EXPECT_EQ(longer.refusal, HeatingSlotsRefusal::FIRST_LENGTH) << "12.5 hours";
+  EXPECT_EQ(heating_slots_refusal_text(longer.refusal, split), "the first slot must run 4 to 12 hours");
+
+  for (const DeviceModel model : {DeviceModel::NONE, DeviceModel::EXPLORER_V4}) {
+    const HeatingSlotLimits general = limits_of(model);
+    EXPECT_TRUE(parse_heating_slots("22:00-12:00, off", ISSUE_198, general).slots.has_value()) << "14 hours";
+    EXPECT_EQ(heating_slots_refusal_text(HeatingSlotsRefusal::FIRST_LENGTH, general),
+              "the first slot must run 4 to 14 hours");
+  }
+}
+
 TEST(HeatingSlots, BothSlotsTogetherRunEightToFourteenHours) {
   EXPECT_EQ(parse("22:00-04:00, 12:00-13:00").refusal, HeatingSlotsRefusal::TOTAL_LENGTH) << "7 hours";
   EXPECT_EQ(parse("22:00-08:00, 12:00-16:30").refusal, HeatingSlotsRefusal::TOTAL_LENGTH) << "14.5 hours";
@@ -162,7 +185,7 @@ TEST(HeatingSlots, TwoSlotsThatBothCrossMidnightOverlapAndTwoThatStartTogetherDo
 TEST(HeatingSlots, ASecondSlotThatIsOffOverlapsNothingWhereverItsKeptStartLies) {
   // The heater holds 16:00 as the second start, inside the new first slot.
   const HeatingSlotsParse parsed = parse("10:00-20:00, off");
-  ASSERT_TRUE(parsed.slots.has_value()) << heating_slots_refusal_text(parsed.refusal);
+  ASSERT_TRUE(parsed.slots.has_value()) << heating_slots_refusal_text(parsed.refusal, HeatingSlotLimits{});
   EXPECT_EQ(parsed.slots->second, (HeatingSlot{.start = {16, 0}, .end = {16, 0}}));
   EXPECT_TRUE(parse("10:00-20:00, 16:00-16:00").slots.has_value()) << "off, typed as equal times";
 }
@@ -172,5 +195,5 @@ TEST(HeatingSlots, EveryRefusalHasAReasonInWords) {
        {HeatingSlotsRefusal::SHAPE, HeatingSlotsRefusal::NOT_A_TIME, HeatingSlotsRefusal::NOT_A_STEP,
         HeatingSlotsRefusal::FIRST_LENGTH, HeatingSlotsRefusal::OVERLAP, HeatingSlotsRefusal::TOTAL_LENGTH,
         HeatingSlotsRefusal::SECOND_LENGTH})
-    EXPECT_STRNE(heating_slots_refusal_text(refusal), "") << static_cast<int>(refusal);
+    EXPECT_NE(heating_slots_refusal_text(refusal, HeatingSlotLimits{}), "") << static_cast<int>(refusal);
 }
