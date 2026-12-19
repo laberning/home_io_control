@@ -4,7 +4,8 @@
 A heat-pump water heater with an electric backup element, sold by Atlantic. It speaks IO-Homecontrol
 two-way, so the hub reads its water temperature, target, mode, what is heating and its energy, and
 sets the target and the mode, and starts and ends a boost and the away mode.
-One 200 L unit is reported on an SX1276 board ([issue #198](https://github.com/laberning/home_io_control/issues/198)); see
+Two units are reported in [issue #198](https://github.com/laberning/home_io_control/issues/198), a 200 L one on an
+SX1276 board and a 250 L one on an SX1262 board, whose owner reported readings only; see
 [Water heaters](../configuration/water-heater.md) for the options.
 
 ## What works
@@ -23,7 +24,7 @@ One 200 L unit is reported on an SX1276 board ([issue #198](https://github.com/l
 | `heat_pump_hours:` and `electric_backup_hours:` | ✅ Read: the heat pump's and the element's operating hours, two counts of one register ([issue #198](https://github.com/laberning/home_io_control/issues/198)) |
 | `air_temperature:` | ✅ Read: the air the heat pump draws in ([issue #198](https://github.com/laberning/home_io_control/issues/198)) |
 | `evaporator_temperature:` | ✅ Read: the probe at the evaporator, which falls while the heat pump runs ([issue #198](https://github.com/laberning/home_io_control/issues/198)) |
-| `tank_size:` | ✅ Read: 200 L on the Connecté ([issue #198](https://github.com/laberning/home_io_control/issues/198)), 100 L on the [wall-mounted heater](#the-wall-mounted-calypso-v2) |
+| `tank_size:` | ✅ Read: 200 L and 250 L on the two Connecté units ([issue #198](https://github.com/laberning/home_io_control/issues/198)), 100 L on the [wall-mounted heater](#the-wall-mounted-calypso-v2) |
 | `anti_legionella:` | ✅ Read: the cycles a month; the number matches the setting of the Connecté ([issue #198](https://github.com/laberning/home_io_control/issues/198)) and of the [wall-mounted heater](#the-wall-mounted-calypso-v2) |
 | `clock_difference:`, the heater's clock against the hub's time | ✅ Read: the clock register answers with its weekday as `FF` ([issue #198](https://github.com/laberning/home_io_control/issues/198)); see [The clock of a water heater](../configuration/water-heater.md#the-clock-of-a-water-heater) |
 | Clock from the hub (`sync_clock:`) | ⚠️ Experimental and untested: read first, written only when more than a minute off |

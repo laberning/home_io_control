@@ -300,7 +300,7 @@ class ManagementActions {
   /// any other device is refused here and nothing is queued. The result is published when the command has ended and
   /// says which way it went (see run()). A VELUX INTEGRA CVP 060090 took both override commands from the hub and
   /// closed again by itself after the time (corpus `velux_window_exchange_rain_override_by_hub`, issue #272). The
-  /// normal open as its first step has not been confirmed on a window.
+  /// same window took the normal open in dry weather and opened fully.
   /// @param device_id Target device ID (hex string, case-insensitive).
   /// @return The result known at the call: failed when nothing was queued, else awaiting the device's answer.
   ManagementActionResult open_in_rain_device(const std::string &device_id);

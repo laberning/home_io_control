@@ -274,7 +274,7 @@ enum class DeviceFeature : uint8_t {
   /// `force_open_device` refuse the window. No other command of the kind changes. An INTEGRA CVP 060090 window took the
   /// override from the hub and closed again by itself after the time (corpus
   /// `velux_window_exchange_rain_override_by_hub`, issue #272).
-  /// \todo The normal open as the action's first step is untested on a window.
+  /// The same window took the normal open in dry weather and refused it with code 9 in rain (issue #272).
   RAIN_OVERRIDE,
   /// The kind may be sent a one-way tilt frame: the command "current" with an absolute slat orientation in functional
   /// parameter 3 (`oneway_set_tilt`, the one-way cover's tilt slider; ADR 0159). Separate from TILT, which says the

@@ -125,7 +125,7 @@ shows no target and logs a line at debug level; another tank size is a new repor
   alone, reached 62.4 °C (issue #308).
 - **The display sets a heating slot as a start and a duration; `heating_slots:` takes a start and an end.** A second
   slot shorter than 2 hours is refused before anything is sent, as the display offers no shorter one and the heater
-  refused 1.5 hours (issue #308).
+  refused 1.5 hours. It took one of 2.5 hours, which its display then showed (issue #308).
 - **The first heating slot runs 4 to 12 hours and both together at least 8**, as the Calypso Split's user manual says.
   The owner who linked it finds that it fits, but is not certain that it is the one for this heater (issue #308). The
   hub keeps these limits and the general 14 hours in total, and refuses other slots before anything is sent.
@@ -136,7 +136,6 @@ If you own this heater, these answers help:
 
 - The targets the display offers on a tank size other than 200 L.
 - A DEBUG log line of the heating register read while the element heats alone, for the test captures.
-- Whether a second heating slot of 2.5 hours is taken.
 
 ## Evidence
 

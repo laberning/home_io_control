@@ -14,7 +14,7 @@ that enrollment are not reported.
 | Key extraction from its KLR 200, then Scan Paired Devices | ✅ Confirmed (one reporter) |
 | Open, close, set position, position feedback | ✅ Confirmed |
 | Rain sensor (`rain_sensor_poll_interval:`) | ✅ Confirmed: it followed real rain in both directions and reads 100 % when wet |
-| Opening in rain with [`open_in_rain_device`](../configuration/actions.md#open_in_rain_device) | ✅ Confirmed for the override it sends in rain: the window opened to 50 % and closed again by itself after about 15 minutes. ⚠️ The normal open it sends first is untested on this window |
+| Opening in rain with [`open_in_rain_device`](../configuration/actions.md#open_in_rain_device) | ✅ Confirmed ([issue #272](https://github.com/laberning/home_io_control/issues/272)): in dry weather the window took the normal open and opened fully; in rain it refused that with result code 9, opened to 50 % on the override and closed again by itself after about 15 minutes |
 | [`force_open_device`](../configuration/actions.md#force_open_device) in rain | ❌ Refused with result code 9; the window stays closed. The hub refuses the action for this window and names `open_in_rain_device` |
 | Following the KLR 200 with `linked_remotes` | ✅ Confirmed |
 | Entities and a hub action over MQTT, from FHEM | ✅ Confirmed |

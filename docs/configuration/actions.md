@@ -324,8 +324,9 @@ A second call in that time therefore skips the normal open and sends the overrid
 not remember its override over a restart.
 
 Calling the action is your consent to open in rain, and the normal open stays refused: schedules, scenes and the
-cover's own buttons still do not open the window in rain. The normal open as the first step is not yet tested on a
-window; the override after it is confirmed on one (below). In rain the action costs one more exchange.
+cover's own buttons still do not open the window in rain. Both ways are confirmed on one window
+([issue #272](https://github.com/laberning/home_io_control/issues/272)): dry, it took the normal open and opened fully;
+in rain, it answered with result code 9 and took the override. In rain the action costs one more exchange.
 
 The action takes no duration and no position: the override's values are the remote's, because they are the only ones
 seen to work. While the override runs, the window's opening limit reads 0 %, like dry weather. A [rain sensor](../devices/velux-integra.md#rain-protection)

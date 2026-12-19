@@ -133,8 +133,8 @@ Other signs of a rain closure, without the poll:
   [`open_in_rain_device`](../configuration/actions.md#open_in_rain_device). It opens a window fully when
   the window takes a normal open; one that answers with result code 9 gets the two commands of the KLR 200
   remote's rain override. A CVP 060090 opened to 50 % on those and closed again by itself
-  after about 15 minutes (issue #272, corpus `velux_window_exchange_rain_override_by_hub`). The normal open
-  as the first step is not yet tested on a window. The action needs
+  after about 15 minutes (issue #272, corpus `velux_window_exchange_rain_override_by_hub`); in dry weather it took
+  the normal open and opened fully. The action needs
   `io_subtype: 1` on the window's cover (a window with an integrated rain sensor, as Scan Paired
   Devices reports it).
 
