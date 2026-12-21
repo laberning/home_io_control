@@ -189,11 +189,12 @@ enum class DhwMode : uint8_t {
 /// @brief The operating range of a heat-pump water heater: when the heat pump and the electric element may heat
 /// (register DeviceRegister::DHW_OPERATING_RANGE, ADR 0168).
 /// @details The codes 4, 2 and 1 were read on an Atlantic Calypso Connecté in the three ranges its display offered
-///          (issue #198); 0 and 3 are untested.
+///          (issue #198). A Calypso Split V2 kept writes of 2 and 1 (issue #308), a Thermor Aeromax VM100 writes of 1,
+///          3 and 4 and kept its range for 0 and 2 (issue #309).
 ///          The names say what the code means for the heat pump and the element; the user docs map them to the
 ///          abbreviations of the heater's display. A heater offers some of the five (four on one display, three with
 ///          solar panels), so what it holds after a write is its own answer.
-/// \todo Experimental: no write of the register has been seen, and the codes 0 and 3 are untested.
+/// \todo Experimental: no heater has kept code 0.
 enum class DhwOperatingRange : uint8_t {
   OFF_PEAK = 0,            ///< Both follow the off-peak signal.
   TIME_SLOTS = 1,          ///< Both heat in the heating slots.

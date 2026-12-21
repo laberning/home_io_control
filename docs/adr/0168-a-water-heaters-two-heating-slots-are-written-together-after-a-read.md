@@ -29,7 +29,9 @@ the Calypso Split limits the first slot to 4 to 12 hours and asks for at least 8
 linked it and found that it fits, without being certain that it is the one for that heater (issue #308). The
 display of a wall-mounted Calypso V2 asks for at least 12 hours in total
 ([issue #313](https://github.com/laberning/home_io_control/issues/313)); for a Calypso Connecté no limits are known.
-Both registers have been written on a Calypso Split V2 only (issue #308), and nobody has read them on an Explorer V4.
+Both registers have been written on a Calypso Split V2 (issue #308) and on a Thermor Aeromax VM100, sold as the
+wall-mounted Calypso V2 ([issue #309](https://github.com/laberning/home_io_control/issues/309)), and nobody has read
+them on an Explorer V4.
 
 ## Options considered
 
@@ -51,7 +53,8 @@ Both registers have been written on a Calypso Split V2 only (issue #308), and no
    least 2 hours: a Calypso Split V2 refused 1.5 hours and took 2, the shortest its display offers (issue #308). A
    refused text is logged with its reason, and the entity keeps the heater's value.
 4. **`operating_range:` is a select with five ranges**, an ordinary reading with a write row (ADR 0105, ADR 0110). The
-   codes 0 (both off-peak) and 3 (heat pump around the clock, element in the slots) are untested.
+   code 3 (heat pump around the clock, element in the slots) was kept by a Thermor Aeromax VM100, which answered a
+   write of 0 (both off-peak) with the range it held (issue #309); no heater has kept code 0.
 5. **No write before a valid read.** Until the heater has answered a register with a valid value since the last
    restart, the hub does not write it. A heater that answers it empty is logged once and never written. A value that is
    none of the five ranges, or no time of day, is logged once and not written over; the register stays read.

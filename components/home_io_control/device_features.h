@@ -304,10 +304,10 @@ enum class DeviceFeature : uint8_t {
   /// (register 0x000A, one byte) that says whether the heat pump and the element follow them (ADR 0168): an Atlantic
   /// Calypso Connecté (issue #198), a Calypso Split V2 (issue #308) and an Explorer V4 (issue #311). Gates the water
   /// heater's `heating_slots:` text and `operating_range:` select; neither register is read unless a key asks for it.
-  /// Both registers were read on the two Calypso kinds and written on the Split V2; nothing has read them on an
-  /// Explorer V4.
-  /// \todo Experimental: both writes are untested on a Calypso Connecté and an Explorer V4, and the operating range
-  ///       codes 0 and 3 are untested.
+  /// Both registers were read on the two Calypso kinds and written on the Split V2 and on a wall-mounted Calypso V2
+  /// (a Thermor Aeromax VM100, issue #309); nothing has read them on an Explorer V4.
+  /// \todo Experimental: both writes are untested on a Calypso Connecté and an Explorer V4, and no heater has kept the
+  ///       operating range code 0.
   HOT_WATER_HEATING_PROGRAM,
   /// A solar-powered cover motor that answers the requests for its sun sensor and its battery percentage, an RS100
   /// Solar io (corpus `somfy_rs100_probe_subscribe_event_daylight_sx1262`,

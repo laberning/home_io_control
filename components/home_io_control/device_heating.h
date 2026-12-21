@@ -252,8 +252,9 @@ enum class DeviceRegister : uint8_t {
   /// Family 0x00, register 0x0A, read/write, one byte: a heat-pump water heater's operating range, whether its heat
   /// pump and electric element heat around the clock, with the off-peak signal or in the heating slots
   /// (DhwOperatingRange, ADR 0168). 4, 2 and 1 were read in the three ranges an Atlantic Calypso Connecté's display
-  /// offered (issue #198). A reading with a write row of its own, and the register only that reading reads.
-  /// \todo Experimental: nobody has written it.
+  /// offered (issue #198); a Calypso Split V2 kept writes of 2 and 1 (issue #308), a Thermor Aeromax VM100 writes of
+  /// 1, 3 and 4 (issue #309). A reading with a write row of its own, and the register only that reading reads.
+  /// \todo Experimental: no heater has kept code 0.
   DHW_OPERATING_RANGE,
   /// Family 0x00, register 0x01, read-only: the hot water a Thermor Malicio holds, as litres at 40 C, 16-bit
   /// big-endian: it falls slowly at rest, drops when water is drawn and rises while the heater heats. It matched the

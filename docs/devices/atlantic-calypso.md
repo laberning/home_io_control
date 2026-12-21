@@ -28,7 +28,7 @@ SX1276 board and a 250 L one on an SX1262 board, whose owner reported readings o
 | `anti_legionella:` | ✅ Read: the cycles a month; the number matches the setting of the Connecté ([issue #198](https://github.com/laberning/home_io_control/issues/198)) and of the [wall-mounted heater](#the-wall-mounted-calypso-v2) |
 | `clock_difference:`, the heater's clock against the hub's time | ✅ Read: the clock register answers with its weekday as `FF` ([issue #198](https://github.com/laberning/home_io_control/issues/198)); see [The clock of a water heater](../configuration/water-heater.md#the-clock-of-a-water-heater) |
 | Clock from the hub (`sync_clock:`) | ⚠️ Experimental and untested: read first, written only when more than a minute off |
-| `heating_slots:` and `operating_range:` | ⚠️ Both read ([issue #198](https://github.com/laberning/home_io_control/issues/198)), and the slots match the display of the [wall-mounted heater](#the-wall-mounted-calypso-v2) too; writing is experimental and untested. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
+| `heating_slots:` and `operating_range:` | ⚠️ Both read ([issue #198](https://github.com/laberning/home_io_control/issues/198)), and the slots match the display of the [wall-mounted heater](#the-wall-mounted-calypso-v2) too; writing is experimental and untested on the Connecté, and works on the wall-mounted heater. See [Heating slots and operating range](../configuration/water-heater.md#heating-slots-and-operating-range) |
 | Setting the target from Home Assistant | ✅ Works for the heater's own temperature steps; see [Choosing a target](#choosing-a-calypso-target) |
 | Changing the mode from Home Assistant | ✅ The display follows all three modes |
 | Holiday absence | ✅ Read: the heater reports no target and the heat pump stops; the card shows no target |
@@ -143,12 +143,20 @@ The hub recognises this heater by its reference, the product number `E722803`. I
 it, and the check after boot warns when the entry declares `io_model: calypso_split` while the heater answers
 this number.
 
-Thermor sells the same heater as the Aeromax VM100. One paired with Discover & Pair on the first try and answered
-the same product number, and its readings showed up with the same declaration
-([issue #309](https://github.com/laberning/home_io_control/issues/309)). Nobody has compared them with its display
-yet, or set its target, mode or boost from the hub. Besides 50 and 55 °C its display offers 62 °C in performance
-mode ([issue #313](https://github.com/laberning/home_io_control/issues/313)); whether the hub shows that mode and
-can set 62 °C is untested.
+Thermor sells the same heater as the Aeromax VM100. One paired with Discover & Pair on the first try, answered
+the same product number and works with the same declaration
+([issue #309](https://github.com/laberning/home_io_control/issues/309)). Its owner checked it against the display:
+
+- The water, air and evaporator temperatures match, and the anti-legionella cycles read 0 with the setting off.
+- 55 °C from the hub switches the display to two showers.
+- The display's AUTO, manual with ECO on and manual with ECO off are `eco`, `heat_pump` and `performance`, as on the
+  Connecté, and a mode set from the hub reaches the heater.
+- The heater takes 62 °C only in `performance`; the display then shows manual, three showers and 62 °C. In the other
+  modes it answers a higher target with 55 °C.
+- It keeps the operating ranges `time_slots`, `element_time_slots` and `around_the_clock` when the hub writes them, and
+  keeps its range when the hub writes `off_peak` or `element_off_peak`.
+
+Boost and away are untested on the VM100.
 
 `io_model: calypso_split` is for the [split model](atlantic-calypso-split.md) and not for this heater: its
 target stays empty and the top temperature has no probe behind it. The default declaration offers the operating
@@ -160,8 +168,11 @@ stops. The tank size, the anti-legionella cycles and the heating slots the hub r
 ([issue #313](https://github.com/laberning/home_io_control/issues/313)).
 
 The display of this heater sets a first heating slot of at least 4 hours, a second one that is off or at least 2 hours
-long, and at least 12 hours in total ([issue #313](https://github.com/laberning/home_io_control/issues/313)). The hub
-checks a total of 8 hours only, so keep to the 12 hours yourself when you write `heating_slots:`.
+long, and at least 12 hours in total ([issue #313](https://github.com/laberning/home_io_control/issues/313)). The heater
+holds to the 12-hour total for a write from the hub too: an Aeromax VM100 kept 00:00-08:00 and 14:00-18:00 and
+answered writes of 8 to 10 hours in total with its own slots
+([issue #309](https://github.com/laberning/home_io_control/issues/309)). The hub checks a total of 8 hours only, so
+keep to the 12 hours yourself when you write `heating_slots:`.
 
 A target set from Home Assistant reaches the heater: 55 °C switched its display to two showers. The display of
 this 100 L heater offers two steps, 1 shower for 50 °C and 2 for 55 °C. `heat_pump_running:` is on while it heats,

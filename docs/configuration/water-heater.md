@@ -77,13 +77,14 @@ water_heater:
 - `heating_slots` (Optional, no `io_model`, `calypso_split` or `explorer_v4`): A text of the heater's two daily heating
   slots, such as `22:00-10:00, 16:00-18:00`, which you can also set. See
   [Heating slots and operating range](#heating-slots-and-operating-range). Confirmed on a Calypso Split V2, read and
-  written; reading is confirmed on a Calypso Connecté and the wall-mounted Calypso V2, and writing is experimental there
-  and on an Explorer V4. Takes every [text](https://esphome.io/components/text/)
-  option.
+  written; also written on a Thermor Aeromax VM100 (the wall-mounted Calypso V2), which takes slots of 12 hours or
+  more in total; reading is confirmed on a Calypso Connecté, and writing is experimental there and on an Explorer V4.
+  Takes every [text](https://esphome.io/components/text/) option.
 - `operating_range` (Optional, same kinds): A select of when the heat pump and the element may heat, with the options
   `off_peak`, `time_slots`, `element_off_peak`, `element_time_slots` and `around_the_clock`. See
   [Heating slots and operating range](#heating-slots-and-operating-range). Confirmed on a Calypso Split V2, read and
-  written; reading is confirmed on a Calypso Connecté, and writing is experimental there and on an Explorer V4. Takes every [select](https://esphome.io/components/select/) option.
+  written; also written on a Thermor Aeromax VM100; reading is confirmed on a Calypso Connecté, and writing is
+  experimental there and on an Explorer V4. Takes every [select](https://esphome.io/components/select/) option.
 - `absence_start` and `absence_end` (Optional, `io_model: electric_water_heater` only): Text sensors of
   the start and the end of a dated absence, as `YYYY-MM-DD HH:MM:SS` in the heater's local time, whether
   it was set by the [`set_away_from_until`](actions.md#set_away_from_until) action or by the vendor app. They are empty while
@@ -278,7 +279,9 @@ empty. With `sync_clock: true` the hub writes it without reading it, as describe
 A heat-pump water heater heats in one of a few ranges, and two of them (`time_slots` and `element_time_slots`) follow
 two daily time slots on the heater's own clock ([The clock of a water heater](#the-clock-of-a-water-heater) keeps that clock right). `operating_range:`
 chooses the range, and `heating_slots:` shows and sets the slots. A Calypso Split V2 took both writes and its display
-showed the new slots and range ([issue #308](https://github.com/laberning/home_io_control/issues/308)). The Calypso
+showed the new slots and range ([issue #308](https://github.com/laberning/home_io_control/issues/308)). A Thermor
+Aeromax VM100 read back the slots and three of the five ranges it was written
+([issue #309](https://github.com/laberning/home_io_control/issues/309)). The Calypso
 Connecté showed on its display what both registers hold ([issue #198](https://github.com/laberning/home_io_control/issues/198), corpus capture
 `tests/corpus/captures/exchange/atlantic_calypso_exchange_heating_slots_read.yaml`); writing is experimental there,
 and nobody has read either register on an Explorer V4. If a heater has no such register, the log says so once and the entity stays without a
@@ -288,11 +291,11 @@ The options of `operating_range:` and what the heater's display calls them:
 
 | Option | Heat pump | Element | Display | Status |
 |--------|-----------|---------|---------|--------|
-| `around_the_clock` | Any time | Any time | PAC 24h / ELEC 24h | Read on a Calypso Connecté |
-| `element_off_peak` | Any time | Off-peak signal | PAC 24h / ELEC HC | Read on a Calypso Connecté, written on a Calypso Split V2 |
-| `time_slots` | Slots | Slots | PAC Prog / ELEC Prog | Read on a Calypso Connecté, written on a Calypso Split V2 |
-| `element_time_slots` | Any time | Slots | PAC 24h / ELEC Prog | Untested |
-| `off_peak` | Off-peak signal | Off-peak signal | Not reported | Untested |
+| `around_the_clock` | Any time | Any time | PAC 24h / ELEC 24h | Read on a Calypso Connecté, written on an Aeromax VM100 |
+| `element_off_peak` | Any time | Off-peak signal | PAC 24h / ELEC HC | Read on a Calypso Connecté, written on a Calypso Split V2; an Aeromax VM100 keeps its range |
+| `time_slots` | Slots | Slots | PAC Prog / ELEC Prog | Read on a Calypso Connecté, written on a Calypso Split V2 and an Aeromax VM100 |
+| `element_time_slots` | Any time | Slots | PAC 24h / ELEC Prog | Written on an Aeromax VM100 |
+| `off_peak` | Off-peak signal | Off-peak signal | Not reported | An Aeromax VM100 keeps its range |
 
 `off_peak` and `element_off_peak` wait for the off-peak signal of your electricity supplier, which has to be wired to
 the heater. Without that signal the part that waits for it may never heat, so `off_peak` can leave you without hot water.
@@ -331,8 +334,9 @@ for what it writes, and never for what the heater reports:
   alone then has to keep the 8-hour total.
 
 The display of a wall-mounted Calypso V2 asks for at least 12 hours in total
-([issue #313](https://github.com/laberning/home_io_control/issues/313)). The hub does not check that, so keep to it
-yourself on that heater.
+([issue #313](https://github.com/laberning/home_io_control/issues/313)), and the heater answers a shorter write from
+the hub with the slots it holds ([issue #309](https://github.com/laberning/home_io_control/issues/309)). The hub
+does not check that, so keep to it yourself on that heater.
 
 A text that breaks a rule is not sent, the log says which rule, and the entity shows what the heater holds. The entity
 shows the new slots only after it has read them back, so a heater that kept the old ones shows the old ones. A reading
