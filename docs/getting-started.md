@@ -4,6 +4,9 @@
 From a board in your hand to a blind moving from your home automation system. Allow about an hour
 the first time, most of which is flashing and waiting.
 
+To see every step done once on one concrete setup, with the complete files and what the log shows, read
+[Example: one roller shutter from start to finish](example-roller-shutter.md) alongside this page.
+
 ## Before you start
 
 First, which radio band are your devices on? Devices sold in Europe use 868 MHz, and this guide is
