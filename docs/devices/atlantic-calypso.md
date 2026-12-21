@@ -143,6 +143,13 @@ The hub recognises this heater by its reference, the product number `E722803`. I
 it, and the check after boot warns when the entry declares `io_model: calypso_split` while the heater answers
 this number.
 
+Thermor sells the same heater as the Aeromax VM100. One paired with Discover & Pair on the first try and answered
+the same product number, and its readings showed up with the same declaration
+([issue #309](https://github.com/laberning/home_io_control/issues/309)). Nobody has compared them with its display
+yet, or set its target, mode or boost from the hub. Besides 50 and 55 °C its display offers 62 °C in performance
+mode ([issue #313](https://github.com/laberning/home_io_control/issues/313)); whether the hub shows that mode and
+can set 62 °C is untested.
+
 `io_model: calypso_split` is for the [split model](atlantic-calypso-split.md) and not for this heater: its
 target stays empty and the top temperature has no probe behind it. The default declaration offers the operating
 hours, the air temperature and the evaporator temperature, and the reporter's display agreed with the values the
