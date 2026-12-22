@@ -4,6 +4,9 @@
 #include <optional>
 #include <string>
 
+#include "esphome/core/optional.h"
+#include "esphome/core/preferences.h"
+
 namespace esphome {
 namespace cover {
 
@@ -31,6 +34,16 @@ enum CoverOperation {
   COVER_OPERATION_CLOSING,
 };
 
+class Cover;
+
+/// Mirrors the state ESPHome saves on publish_state() and restores through restore_state_().
+struct CoverRestoreState {
+  float position;
+  float tilt;
+
+  void apply(Cover *cover);  ///< Sets position and tilt and publishes, as the real one does.
+};
+
 class Cover {
  public:
   virtual ~Cover() = default;
@@ -40,9 +53,40 @@ class Cover {
   float position{COVER_OPEN};  // the real class starts open
   float tilt{COVER_OPEN};      // the real class starts open too
   CoverOperation current_operation{COVER_OPERATION_IDLE};
-  void publish_state() { this->publish_count++; }
+  /// Counts the call and, as the real one does, stages the shown position when `save` is set. As in ESPHome, the
+  /// save reaches the store only once restore_state_() has run: before that the preference object is empty.
+  void publish_state(bool save = true) {
+    this->publish_count++;
+    if (save) {
+      CoverRestoreState restore{};
+      restore.position = this->position;
+      if (this->get_traits().get_supports_tilt())
+        restore.tilt = this->tilt;
+      this->rtc_.save(&restore);
+    }
+  }
   int publish_count{0};  ///< Test stub only: how often publish_state() ran.
+
+ protected:
+  /// The saved state, if any. The stub keys every cover alike: a test models one entity across a reboot.
+  optional<CoverRestoreState> restore_state_() {
+    this->rtc_ = global_preferences->make_preference<CoverRestoreState>(STUB_PREFERENCE_KEY);
+    CoverRestoreState recovered{};
+    if (!this->rtc_.load(&recovered))
+      return {};
+    return recovered;
+  }
+
+ private:
+  static constexpr uint32_t STUB_PREFERENCE_KEY = 0xC0DE;
+  ESPPreferenceObject rtc_;  ///< Empty until restore_state_(), as the real one.
 };
+
+inline void CoverRestoreState::apply(Cover *cover) {
+  cover->position = this->position;
+  cover->tilt = this->tilt;
+  cover->publish_state();
+}
 
 class CoverCall {
  public:

@@ -59,7 +59,7 @@ device are marked experimental; declaring one in YAML logs a warning when the co
 | `0x04` | window opener | 1 with integrated rain sensor | Cover, with a ventilation position |
 | `0x05` | garage opener | 58 open/close only | Cover: percent positions on subtype 0, open / close / stop only on subtype 58; no favorite position (issue #163); Partial Position button |
 | `0x06` | light | 1 dimmable RGB (experimental), 2 tunable white (experimental), 58 on/off only | Light; subtypes 1 and 2 control brightness only (experimental) |
-| `0x07` | gate opener | 58 open/close only | Cover; subtype 58 shows open / close / stop only (issue #244); Pedestrian Position button (experimental) |
+| `0x07` | gate opener | 58 open/close only | Cover; subtype 58 shows open / close / stop only (issue #244); Pedestrian Position button, reported working on an Elixo Smart io (issue #244) |
 | `0x08` | rolling door opener | | Cover |
 | `0x09` | lock | 1 window lock (experimental), 2 car controller (experimental) | Lock (experimental); subtype 2 not supported yet |
 | `0x0A` | vertical interior blind | | Cover without tilt (experimental) |

@@ -94,6 +94,10 @@ class IOHomeCover : public cover::Cover, public Component, public DeviceBoundEnt
   [[nodiscard]] cover::CoverOperation infer_operation_from_position_delta_(bool invert,
                                                                            float current_io_position) const;
 
+  /// @brief Show the last published open or closed state of a cover without intermediate positions, until its
+  ///        first reading. Nothing stored: the cover keeps ESPHome's default (open). A positional cover is skipped.
+  void restore_discrete_state_();
+
   bool invert_{false};
   bool invert_explicit_{false};
   bool optimistic_state_{true};

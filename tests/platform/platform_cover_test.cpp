@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 
+#include "esphome/core/preferences.h"
+
 #include <cstring>
 
 using namespace esphome::home_io_control;
@@ -1054,9 +1056,16 @@ IoDevice discrete_report(float position) {
   return dev;
 }
 
+/// A cover saves its state on every publish and restores it at setup, so each test starts with an empty store.
+class PlatformCoverDiscrete : public ::testing::Test {
+ protected:
+  void SetUp() override { esphome::test_preferences::wipe(); }
+  void TearDown() override { esphome::test_preferences::wipe(); }
+};
+
 }  // namespace
 
-TEST(PlatformCoverDiscrete, TraitsHaveNoSliderAndAssumeStateButKeepStop) {
+TEST_F(PlatformCoverDiscrete, TraitsHaveNoSliderAndAssumeStateButKeepStop) {
   MockHub hub;
   TestableCover cover;
   make_discrete_cover(hub, cover);
@@ -1069,7 +1078,7 @@ TEST(PlatformCoverDiscrete, TraitsHaveNoSliderAndAssumeStateButKeepStop) {
   EXPECT_FALSE(cover.supports_intermediate_positions());
 }
 
-TEST(PlatformCoverDiscrete, ACoverWithIntermediatePositionsKeepsItsSliderAndReportsRealState) {
+TEST_F(PlatformCoverDiscrete, ACoverWithIntermediatePositionsKeepsItsSliderAndReportsRealState) {
   MockHub hub;
   TestableCover cover;
   cover.set_parent(&hub);
@@ -1082,7 +1091,7 @@ TEST(PlatformCoverDiscrete, ACoverWithIntermediatePositionsKeepsItsSliderAndRepo
   EXPECT_FALSE(traits.get_is_assumed_state());
 }
 
-TEST(PlatformCoverDiscrete, ACoverBeforeItsDeviceIsRegisteredTakesItsTraitsFromTheDeclaredKind) {
+TEST_F(PlatformCoverDiscrete, ACoverBeforeItsDeviceIsRegisteredTakesItsTraitsFromTheDeclaredKind) {
   MockHub hub;
   TestableCover cover;
   cover.set_parent(&hub);
@@ -1098,7 +1107,7 @@ TEST(PlatformCoverDiscrete, ACoverBeforeItsDeviceIsRegisteredTakesItsTraitsFromT
   EXPECT_TRUE(undeclared.get_traits().get_supports_position()) << "an undeclared cover keeps its slider";
 }
 
-TEST(PlatformCoverDiscrete, ItShowsClosedOnlyWhenTheDeviceReportsFullyClosed) {
+TEST_F(PlatformCoverDiscrete, ItShowsClosedOnlyWhenTheDeviceReportsFullyClosed) {
   MockHub hub;
   TestableCover cover;
   make_discrete_cover(hub, cover);
@@ -1113,7 +1122,7 @@ TEST(PlatformCoverDiscrete, ItShowsClosedOnlyWhenTheDeviceReportsFullyClosed) {
   EXPECT_FLOAT_EQ(cover.position, COVER_OPEN) << "a door not reported closed is not closed";
 }
 
-TEST(PlatformCoverDiscrete, ADoorJustShortOfClosedIsNotRoundedToClosed) {
+TEST_F(PlatformCoverDiscrete, ADoorJustShortOfClosedIsNotRoundedToClosed) {
   MockHub hub;
   TestableCover cover;
   make_discrete_cover(hub, cover);
@@ -1122,7 +1131,7 @@ TEST(PlatformCoverDiscrete, ADoorJustShortOfClosedIsNotRoundedToClosed) {
   EXPECT_FLOAT_EQ(cover.position, COVER_OPEN) << "only an exact closed report shows closed on an open/close-only cover";
 }
 
-TEST(PlatformCoverDiscrete, AnInvertedDiscreteCoverIsClosedAtIoZero) {
+TEST_F(PlatformCoverDiscrete, AnInvertedDiscreteCoverIsClosedAtIoZero) {
   MockHub hub;
   TestableCover cover;
   cover.set_invert_position(true);
@@ -1137,7 +1146,7 @@ TEST(PlatformCoverDiscrete, AnInvertedDiscreteCoverIsClosedAtIoZero) {
 
 // Issue #163: after a mid-travel stop the opener reports an unknown position (04 80 D4 00 00 00,
 // position 0xD400). The cover that showed closed before the move must show open, not keep closed.
-TEST(PlatformCoverDiscrete, AnUnknownPositionAfterAStopFromClosedShowsOpen) {
+TEST_F(PlatformCoverDiscrete, AnUnknownPositionAfterAStopFromClosedShowsOpen) {
   MockHub hub;
   TestableCover cover;
   make_discrete_cover(hub, cover);
@@ -1149,52 +1158,116 @@ TEST(PlatformCoverDiscrete, AnUnknownPositionAfterAStopFromClosedShowsOpen) {
   EXPECT_FLOAT_EQ(cover.position, COVER_OPEN);
 }
 
-// Any notification of the device (a failed first read, a link-health change) reaches the cover with no position
-// before the first status report. Open there would fire automations on a guess (issue #244).
-TEST(PlatformCoverDiscrete, AnUpdateWithoutAnyPositionSeenYetPublishesNoState) {
+// A cover starts open in ESPHome and the native API sends that state on connect, so a cover that only opens and
+// closes shows the state it last published until its first reading (issue #244). The tests read `position`, the
+// field Home Assistant receives, from a second cover instance that boots after the first one saved its state.
+namespace {
+void save_state_of_previous_boot(float io_position) {
+  MockHub hub;  // the hub of the earlier boot; the rebooted one starts with no reading of the device
+  TestableCover before;
+  make_discrete_cover(hub, before);
+  hub.trigger_device_update("ABC123", discrete_report(io_position));
+  ASSERT_TRUE(esphome::global_preferences->sync());  // ESPHome flushes the staged save within its write interval
+}
+}  // namespace
+
+TEST_F(PlatformCoverDiscrete, ADoorThatWasClosedComesBackClosed) {
   MockHub hub;
+  save_state_of_previous_boot(100.0f);
+
   TestableCover cover;
   make_discrete_cover(hub, cover);
 
-  hub.trigger_device_update("ABC123", discrete_report(UNKNOWN_POSITION));
-  hub.trigger_device_update("ABC123", discrete_report(UNKNOWN_POSITION));
-
-  EXPECT_EQ(cover.publish_count, 0) << "Home Assistant keeps the state unknown until the first reading";
-
-  hub.trigger_device_update("ABC123", discrete_report(100.0f));
-  EXPECT_EQ(cover.publish_count, 1);
   EXPECT_FLOAT_EQ(cover.position, COVER_CLOSED);
+  EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE);
 }
 
-TEST(PlatformCoverDiscrete, AnUnknownPositionAfterTheFirstReadingStillShowsOpen) {
+TEST_F(PlatformCoverDiscrete, ADoorThatWasOpenComesBackOpen) {
   MockHub hub;
+  save_state_of_previous_boot(0.0f);
+
   TestableCover cover;
   make_discrete_cover(hub, cover);
 
-  hub.trigger_device_update("ABC123", discrete_report(0.0f));
-  ASSERT_EQ(cover.publish_count, 1);
-  hub.trigger_device_update("ABC123", discrete_report(UNKNOWN_POSITION));
-
-  EXPECT_EQ(cover.publish_count, 2) << "a door stopped mid-travel is published as open (issue #163)";
   EXPECT_FLOAT_EQ(cover.position, COVER_OPEN);
 }
 
-TEST(PlatformCoverDiscrete, AMovementTheHubKnowsOfBeforeTheFirstReadingIsStillPublished) {
+TEST_F(PlatformCoverDiscrete, ANewInstallShowsOpenAsBefore) {
   MockHub hub;
   TestableCover cover;
   make_discrete_cover(hub, cover);
-  hub.trigger_device_update("ABC123", discrete_report(UNKNOWN_POSITION));
-  ASSERT_EQ(cover.publish_count, 0);
 
-  IoDevice moving = discrete_report(UNKNOWN_POSITION);
-  moving.target = 100.0f;
-  moving.is_stopped = false;
-  hub.trigger_device_update("ABC123", moving);
-
-  EXPECT_EQ(cover.publish_count, 1) << "a movement the hub knows of is shown, not swallowed";
+  EXPECT_FLOAT_EQ(cover.position, COVER_OPEN);
+  EXPECT_EQ(cover.publish_count, 0) << "nothing stored, so nothing is published at setup";
 }
 
-TEST(PlatformCoverDiscrete, AMoveFromAnUnknownPositionShowsIdleUntilTheFirstReport) {
+TEST_F(PlatformCoverDiscrete, TheFirstReadingReplacesTheRestoredState) {
+  MockHub hub;
+  save_state_of_previous_boot(100.0f);
+  TestableCover cover;
+  make_discrete_cover(hub, cover);
+  ASSERT_FLOAT_EQ(cover.position, COVER_CLOSED);
+
+  hub.trigger_device_update("ABC123", discrete_report(0.0f));  // moved by hand while the hub was off
+
+  EXPECT_FLOAT_EQ(cover.position, COVER_OPEN);
+}
+
+TEST_F(PlatformCoverDiscrete, AnUpdateWithoutAPositionKeepsTheRestoredState) {
+  MockHub hub;
+  save_state_of_previous_boot(100.0f);
+  TestableCover cover;
+  make_discrete_cover(hub, cover);
+
+  hub.trigger_device_update("ABC123", discrete_report(UNKNOWN_POSITION));  // failed first read, link-health change
+
+  EXPECT_FLOAT_EQ(cover.position, COVER_CLOSED);
+}
+
+TEST_F(PlatformCoverDiscrete, ARestoredInvertedDoorKeepsItsHomeAssistantState) {
+  {
+    MockHub earlier_hub;
+    TestableCover before;
+    make_discrete_cover(earlier_hub, before);
+    before.set_invert_position(true);
+    earlier_hub.trigger_device_update("ABC123", discrete_report(0.0f));  // IO 0 is closed when inverted
+    ASSERT_FLOAT_EQ(before.position, COVER_CLOSED);
+    ASSERT_TRUE(esphome::global_preferences->sync());
+  }
+
+  MockHub hub;
+  TestableCover cover;
+  make_discrete_cover(hub, cover);
+  cover.set_invert_position(true);
+
+  EXPECT_FLOAT_EQ(cover.position, COVER_CLOSED);
+}
+
+TEST_F(PlatformCoverDiscrete, AnUnknownPositionAfterAReadingStillShowsOpen) {
+  MockHub hub;
+  save_state_of_previous_boot(100.0f);
+  TestableCover cover;
+  make_discrete_cover(hub, cover);
+  hub.trigger_device_update("ABC123", discrete_report(100.0f));
+
+  hub.trigger_device_update("ABC123", discrete_report(UNKNOWN_POSITION));
+
+  EXPECT_FLOAT_EQ(cover.position, COVER_OPEN) << "a door stopped mid-travel is open (issue #163)";
+}
+
+TEST_F(PlatformCoverDiscrete, ACoverWithPositionsRestoresNothing) {
+  MockHub hub;
+  save_state_of_previous_boot(100.0f);  // a closed state under the key the stub gives every cover
+
+  TestableCover cover;
+  cover.set_parent(&hub);
+  cover.set_device_id("ABC123");
+  cover.setup();
+
+  EXPECT_FLOAT_EQ(cover.position, COVER_OPEN) << "a positional cover is left as ESPHome starts it";
+}
+
+TEST_F(PlatformCoverDiscrete, AMoveFromAnUnknownPositionShowsIdleUntilTheFirstReport) {
   MockHub hub;
   TestableCover cover;
   make_discrete_cover(hub, cover);
@@ -1211,7 +1284,7 @@ TEST(PlatformCoverDiscrete, AMoveFromAnUnknownPositionShowsIdleUntilTheFirstRepo
   EXPECT_EQ(cover.current_operation, COVER_OPERATION_IDLE);
 }
 
-TEST(PlatformCoverDiscrete, OpenAndCloseQueueTheBinaryPositions) {
+TEST_F(PlatformCoverDiscrete, OpenAndCloseQueueTheBinaryPositions) {
   MockHub hub;
   TestableCover cover;
   make_discrete_cover(hub, cover);

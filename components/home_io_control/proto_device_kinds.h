@@ -157,16 +157,15 @@ constexpr bool is_known_device_type(uint16_t raw) {
 /// a cover device. Each maps to a specific wire encoding in the CMD_EXECUTE payload.
 /// Using this enum avoids conflating numeric positions (0–100) with command codes.
 enum class CoverCommand : uint8_t {
-  STOP = 0,                ///< Stop movement immediately.
-  FAVORITE = 1,            ///< Move to stored favorite/"My" position.
-  VENT = 2,                ///< Move to ventilation position (window-type devices).
-  FORCE_OPEN = 3,          ///< Move to fully open at elevated priority (confirmed on real hardware to
-                           ///< move an unlocked device correctly; it does not lift a VELUX window's rain
-                           ///< protection, and a wind lock is untested — see EXECUTE_ACEI_FORCE_OPEN in
-                           ///< proto_commands.cpp).
-  PARTIAL = 4,             ///< Move to the stored partial position (garage openers; issue #163).
-  PEDESTRIAN = 5,          ///< Move to the pedestrian position (gate openers); experimental.
-                           ///< \todo Confirm on a real gate opener that 0xD807 opens it to a pedestrian position.
+  STOP = 0,        ///< Stop movement immediately.
+  FAVORITE = 1,    ///< Move to stored favorite/"My" position.
+  VENT = 2,        ///< Move to ventilation position (window-type devices).
+  FORCE_OPEN = 3,  ///< Move to fully open at elevated priority (confirmed on real hardware to
+                   ///< move an unlocked device correctly; it does not lift a VELUX window's rain
+                   ///< protection, and a wind lock is untested — see EXECUTE_ACEI_FORCE_OPEN in
+                   ///< proto_commands.cpp).
+  PARTIAL = 4,     ///< Move to the stored partial position (garage openers; issue #163).
+  PEDESTRIAN = 5,  ///< Move to the pedestrian position (gate openers); reported on an Elixo Smart io (issue #244).
   RAIN_OVERRIDE_OPEN = 6,  ///< Open a window with a rain sensor in any weather: a normal open, then, when the window
                            ///< kept to its limit, the two EXECUTEs of its remote's rain override
                            ///< (device_feature::RAIN_OVERRIDE, ADR 0154, ADR 0165).

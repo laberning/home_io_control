@@ -88,7 +88,7 @@ ROWS = (
         "components/cover/cover.h",
         "components/cover/cover.h",
         "Cover",
-        methods=("control", "get_traits", "publish_state"),
+        methods=("control", "get_traits", "publish_state", "restore_state_"),
         members=("position",),
     ),
     Row(

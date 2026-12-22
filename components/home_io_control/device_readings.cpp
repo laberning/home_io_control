@@ -999,9 +999,9 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
                          .changes = BOILER_HEATING_ON_OFF_WRITE_CHANGES}},
     // The second zone of an Atlantic heat pump (capability HEAT_PUMP_SECOND_ZONE): the second entries of the tables
     // that hold the first zone's room temperature (0x0189, the second zone's thermostat writes 0x018B) and active
-    // target (0x00F0, the second zone's is 0x00F2), laid out as zone 1's. Read by the reporter on a heat pump with
-    // two zones (issue #244), not yet through the hub. Only the heat pump has them; a boiler's second zone
-    // is not known, so neither row has a boiler recipe.
+    // target (0x00F0, the second zone's is 0x00F2), laid out as zone 1's. Read through the hub on a heat pump with
+    // two zones, both match its screen and the zone thermostats (issue #244). Only the heat pump has them; a
+    // boiler's second zone is not known, so neither row has a boiler recipe.
     {.name = "heat_pump_zone_2_temperature",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
                                 .offset = 0x018B,

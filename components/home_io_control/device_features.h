@@ -50,7 +50,7 @@ enum class DeviceFeature : uint8_t {
   /// partial position (issue #163).
   PARTIAL,
   /// Named position 0xD807, sent by the Pedestrian Position button.
-  /// \todo Confirm on a real gate opener that 0xD807 opens it to a pedestrian position (experimental).
+  /// Reported working on a Somfy Elixo Smart io gate opener (issue #244).
   PEDESTRIAN,
   /// The kind may take the 8-byte position and force-open EXECUTE with functional parameter 1 set, which
   /// is sent only when a travel speed (`silent` or `fast`) is chosen; otherwise, and for a kind without
@@ -166,10 +166,8 @@ enum class DeviceFeature : uint8_t {
   /// entries of its data object (TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, offsets 0x018B and 0x00F2: the second entries of
   /// the per-zone tables that hold the first zone's at 0x018A and 0x00F1). Gates the `sensor:` entry's
   /// `zone_2_temperature:` and `zone_2_heating_target:` keys. A boiler does not carry it: nothing is known about a
-  /// boiler's second zone.
-  /// \todo Experimental: read once by the reporter on one Atlantic Alfea Duo Extensa A.I. with two zones (issue #244),
-  ///       `80 00 D5` at 0x018B and `80 00 C8` at 0x00F2; confirm by a read through the hub on a heat pump with two
-  ///       zones, checked against the second zone's room thermostat.
+  /// boiler's second zone. Both readings match the heat pump's screen and the zone thermostats on an Atlantic Alfea
+  /// with two zones (issue #244).
   HEAT_PUMP_SECOND_ZONE,
   /// An Atlantic appliance (heat pump or boiler) that keeps the temperature of its first zone, that zone's heating
   /// target and its hot-water target in entries of its data object, read through the appliance's own recipe

@@ -665,8 +665,7 @@ static constexpr uint8_t POS_VENT_MODIFIER = 0x03;
 
 /// @brief Modifier byte for the pedestrian-position command (POS_FAVORITE main byte, as for ventilation).
 /// Sent by the Pedestrian Position button on gate openers.
-/// \todo Confirm on a real gate opener that main=0xD8, modifier=0x07 opens it to a pedestrian position
-///       (experimental).
+/// Reported to open a Somfy Elixo Smart io gate opener to its pedestrian position (issue #244).
 static constexpr uint8_t POS_PEDESTRIAN_MODIFIER = 0x07;
 
 /// @brief Modifier byte for the partial-position command (POS_FAVORITE main byte, as for ventilation).

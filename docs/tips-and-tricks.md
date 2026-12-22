@@ -30,7 +30,7 @@ cover:
   entity's `device_id:`.
 - `relation: via` tells Home Assistant that the device is reached through this ESPHome node. ESPHome 2026.11
   and later require the key; on an older ESPHome, leave the `relation:` line out.
-- Every companion entity the platform generates — the favorite, ventilation, partial and pedestrian buttons (the last two are disabled by default, the pedestrian one is experimental), the silent
+- Every companion entity the platform generates — the favorite, ventilation, partial and pedestrian buttons (the last two are disabled by default), the silent
   operation switch, the travel speed select, the rain sensor and the diagnostic sensors — inherits the parent entity's sub-device.
 - Companions you declare in the YAML, such as `energy:`, `night_light:`, `heating_source:` and `boost:`, follow the parent entity too. Set `device_id:` on such a block to put it on another sub-device. Two such blocks with the same name, such as two `energy:` sensors both called "Energy", need to sit on different sub-devices, so give each parent its own.
 - **Give the entity an empty name.** Home Assistant displays an entity as

@@ -87,8 +87,19 @@ void IOHomeCover::setup() {
       });
   // After the registration above: the hub only schedules a poll for a registered device.
   this->schedule_readings_();
+  this->restore_discrete_state_();
   if (this->status_refresh_interval_ms_ != 0)
     this->device_port_->set_device_status_refresh_interval(this->device_id_, this->status_refresh_interval_ms_);
+}
+
+void IOHomeCover::restore_discrete_state_() {
+  // ESPHome starts every cover open and its native API sends that to Home Assistant on connect: a cover has no
+  // unknown state there. A door that only opens and closes therefore shows the state it last published until the
+  // first reading replaces it; publish_state() saves that state on every update. A positional cover is left alone.
+  if (this->supports_intermediate_positions())
+    return;
+  if (auto restored = this->restore_state_(); restored.has_value())
+    restored->apply(this);
 }
 
 cover::CoverTraits IOHomeCover::get_traits() {
@@ -193,7 +204,8 @@ void IOHomeCover::on_device_update_(const IoDevice &dev) {
   const cover::CoverOperation previous_operation = this->current_operation;
 
   // Predictions win over the last observation, per axis (see OptimisticState). `position` is
-  // observed-only — the hub never guesses a live position — so it is read directly.
+  // observed-only — the hub never guesses a live position — so it is read directly. Until the first
+  // reading it holds the value restored in setup() for a cover that only opens and closes.
   const float eff_tilt = effective_tilt(dev);
   const bool eff_stopped = effective_is_stopped(dev);
   const float eff_target = effective_target(dev);
@@ -202,16 +214,13 @@ void IOHomeCover::on_device_update_(const IoDevice &dev) {
     // Open or closed, nothing between: closed only when the device reports fully closed (IO 100,
     // or IO 0 when inverted); every other report, an unknown one included, shows open. A door
     // stopped mid-travel reports an unknown position (issue #163) and is not closed. Written for
-    // every report, because an unknown one must not leave the last state standing. That holds once a position has
-    // been seen: before the first one, an update that names no position (a failed first read, a link-health
-    // change) has nothing to show, and publishing open there would fire automations on a guess. The cover then
-    // publishes nothing and Home Assistant keeps the state unknown. A command's target, predicted or observed, is
-    // information too, so an update that carries one still publishes.
-    if (this->last_io_position_ == UNKNOWN_POSITION && dev.position == UNKNOWN_POSITION &&
-        eff_target == UNKNOWN_POSITION)
-      return;
-    const float closed_position = invert ? IO_POSITION_OPEN : IO_POSITION_CLOSED;
-    this->position = dev.position == closed_position ? cover::COVER_CLOSED : cover::COVER_OPEN;
+    // every report, because an unknown one must not leave the last state standing. Before the first
+    // reading the state shown is the one restored in setup(), and an update that names no position
+    // yet (a failed first read, a link-health change) leaves it standing instead of replacing it with open.
+    if (dev.position != UNKNOWN_POSITION || this->last_io_position_ != UNKNOWN_POSITION) {
+      const float closed_position = invert ? IO_POSITION_OPEN : IO_POSITION_CLOSED;
+      this->position = dev.position == closed_position ? cover::COVER_CLOSED : cover::COVER_OPEN;
+    }
   } else if (dev.position != UNKNOWN_POSITION) {
     // Convert IO position (0-100) back to HA position (0.0-1.0)
     this->position = detail::fraction_from_io(detail::whole_percent(dev.position), invert);

@@ -82,8 +82,7 @@ constexpr DeviceFeatures WINDOW_WITH_RAIN_SENSOR = WINDOW | device_feature::RAIN
 /// partial position (confirmed on the issue #163 opener).
 constexpr DeviceFeatures GARAGE = device_feature::MAIN_PARAMETER_ONLY | LEVELS | PARTIAL;
 /// Gate opener: a positionable cover that also carries PEDESTRIAN, the Pedestrian Position button
-/// (0xD807).
-/// \todo Confirm on a real gate opener that 0xD807 opens it to a pedestrian position (experimental).
+/// (0xD807), reported working on a Somfy Elixo Smart io (issue #244).
 constexpr DeviceFeatures GATE = COVER | PEDESTRIAN;
 /// On/off command in the 6-byte main-parameter frame: a plain light, a switch, a lock. These kinds
 /// have no speed to choose, so they never take the speed block (no EXTENDED_POSITION_FRAME).
@@ -152,9 +151,10 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
 
     {DeviceType::GATE_OPENER, 0, NO_MODEL, "gate_opener", CAP_COVER, SELECTABLE_PLATFORM, GATE},
     // Open, close and stop are reported working on a Somfy Elixo 3S io swing gate opener (issue #244).
+    // The pedestrian position works on a Somfy Elixo Smart io of this subtype (issue #244).
     // \todo Confirm on a real 7/58 gate opener that intermediate positions are refused and whether the
-    //       favourite and the pedestrian position are accepted; inferred from the shared subtype-58
-    //       definition and the 5/58 opener of issue #163.
+    //       favourite position is accepted; inferred from the shared subtype-58 definition and the 5/58
+    //       opener of issue #163.
     {DeviceType::GATE_OPENER, SUBTYPE_MAIN_PARAMETER_ONLY, NO_MODEL, "open/close only", CAP_COVER, SUBTYPE_PLATFORM,
      main_parameter_only_variant(GATE)},
 

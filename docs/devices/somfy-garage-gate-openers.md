@@ -1,8 +1,9 @@
 # Somfy garage and gate openers
 <!-- doxygen-label: dev_somfy_garage_gate_openers -->
 
-Three openers are reported: a MOTO 1000 io garage drive (sold by Wisniowski), a Dexxo Smart io 800
-garage door opener and an Elixo 3S io swing gate opener. All three open, close and stop. None takes
+Five openers are reported: a MOTO 1000 io garage drive (sold by Wisniowski), a Dexxo Smart io 800
+garage door opener, a Serenia 700 io garage door opener, an Elixo 3S io swing gate opener and an Elixo
+Smart io sliding gate opener. All five open, close and stop. None takes
 a percent position, so each shows in Home Assistant as a cover without a slider.
 
 ## What works
@@ -16,9 +17,12 @@ a percent position, so each shows in Home Assistant as a cover without a slider.
 | MOTO 1000 io | Linked remotes | 📣 Reported |
 | Dexxo Smart io 800 | Open, close, stop | 📣 Reported |
 | Dexxo Smart io 800 | Built-in light on and off | 📣 Reported |
+| Serenia 700 io | Open, close, stop | 📣 Reported |
 | Elixo 3S io | Open, close, stop | 📣 Reported |
 | Elixo 3S io | Built-in light output on and off | 📣 Reported |
 | Elixo 3S io | Pedestrian Position button | Not reported yet |
+| Elixo Smart io | Open, close, stop | 📣 Reported |
+| Elixo Smart io | Pedestrian Position button | 📣 Reported |
 | Dexxo and Elixo | KeyGo io buttons as `linked_remotes` | 📣 Reported |
 
 ## Pairing a garage or gate opener
@@ -26,6 +30,8 @@ a percent position, so each shows in Home Assistant as a cover without a slider.
 - **MOTO 1000 io:** [Discover & Pair](../pairing.md), on a Heltec V3 (SX1262), issue #163.
 - **Dexxo Smart io 800 and Elixo 3S io:** [key extraction](../key-extraction.md) from a TaHoma
   Switch, which keeps working alongside, on a LilyGO T3 V2.1 (SX1276), issue #244.
+- **Serenia 700 io and Elixo Smart io:** [key extraction](../key-extraction.md) from a TaHoma Switch, on a Heltec V3.4
+  (SX1262), issue #244.
 
 ## Configuration
 
@@ -39,7 +45,7 @@ cover:
     io_device_id: "…"
     io_device_type: "garage_opener"   # "gate_opener" for the Elixo
     io_subtype: 58
-    low_power: true                   # MOTO 1000 io
+    low_power: true                   # MOTO 1000 io and Serenia 700 io (with battery: true)
     linked_remotes:
       - "…"                           # one entry per KeyGo io button
 
@@ -73,7 +79,7 @@ Each KeyGo io button transmits with its own sender address, so a four-button rem
 - MOTO 1000 io: issue #163, with corpus captures
   `wisniowski_moto1000_exchange_execute_parameter_unknown` and
   `wisniowski_moto1000_exchange_execute_partial_position_refused`.
-- Dexxo Smart io 800, Elixo 3S io and the KeyGo io remote: issue #244.
+- Dexxo Smart io 800, Elixo 3S io, Serenia 700 io, Elixo Smart io and the KeyGo io remote: issue #244.
 
 ## See also
 

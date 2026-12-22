@@ -80,7 +80,7 @@ bool create_execute_position(IoFrame &f, const uint8_t *own, const uint8_t *dst,
 ///   - STOP:       main=0xD2, modifier=0x00
 ///   - FAVORITE:   main=0xD8, modifier=0x00
 ///   - VENT:       main=0xD8, modifier=0x03
-///   - PEDESTRIAN: main=0xD8, modifier=0x07 (experimental, gate openers)
+///   - PEDESTRIAN: main=0xD8, modifier=0x07 (gate openers; reported on an Elixo Smart io, issue #244)
 ///   - PARTIAL:    main=0xD8, modifier=0x09 (garage openers)
 ///
 /// This cleanly separates "move to position X" from "execute named action"

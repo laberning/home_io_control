@@ -82,7 +82,7 @@ and the entities below, each only where its condition holds:
   to `window_opener` or `ventilation_point`. It moves the device to a predefined partially-open
   position suitable for air exchange.
 - **`<Cover Name> Partial Position`** (garage openers) and **`<Cover Name> Pedestrian Position`**
-  (gate openers, experimental) — buttons disabled by default: enable them in Home Assistant before
+  (gate openers) — buttons disabled by default: enable them in Home Assistant before
   you use them. See [Partial and pedestrian position buttons](cover.md#partial-and-pedestrian-position-buttons).
 - **`<Cover Name> Silent Operation`**: a switch, generated only when the deprecated `silent:` is
   declared.
@@ -216,12 +216,13 @@ door does not move (issue #163, corpus
 - shows open, close and stop and no position slider, and sends open and close in the short
   main-parameter frame;
 - shows closed only when the device reports fully closed, and open for every other report. A door
-  stopped half-way reports an unknown position, so it shows open. Until the device has reported open or
-  closed after boot, the cover shows no state at all, so Home Assistant keeps it unknown instead of passing
-  through open on the way to closed, which would fire an automation that watches the state
-  ([issue #244](https://github.com/laberning/home_io_control/issues/244)). A door that stands half-way at boot
-  therefore stays unknown until it reaches open or closed, and a command you send before the first report
-  shows its movement at once;
+  stopped half-way reports an unknown position, so it shows open;
+- shows the state it had before a restart until the device reports. ESPHome starts every cover open and
+  Home Assistant has no unknown state for a cover, so the hub restores the last open or closed state it
+  published and shows that until the first report replaces it. A door that was closed comes back closed
+  and does not pass through open; a door moved while the hub was off shows its old state until the report
+  arrives. A cover that has never published shows open until then
+  ([issue #244](https://github.com/laberning/home_io_control/issues/244));
 - is an assumed-state cover, so Home Assistant keeps both the Open and the Close button enabled
   whatever state the cover shows;
 - refuses a position between open and closed from a lambda or an action, without sending it, and
@@ -239,12 +240,12 @@ Position button stays and is sent, and a motor without a favorite position answe
 ## Partial and pedestrian position buttons
 
 A garage opener (`io_device_type: garage_opener`, subtype 0 or 58) gets a `Partial Position`
-button, and a gate opener (`gate_opener`, subtype 0 or 58) gets a `Pedestrian Position` button
-(experimental). Both are created disabled: enable them under the entity's settings in Home Assistant.
+button, and a gate opener (`gate_opener`, subtype 0 or 58) gets a `Pedestrian Position` button. Both are created disabled: enable them under the entity's settings in Home Assistant.
 
 A press sends that named position to the motor, which moves to the position stored in it. A Somfy
 MOTO 1000 io garage drive runs its stored partial position from closed and from open, and ignores
-the press when the door is stopped mid-travel (issue #163). A motor that has no such position
+the press when the door is stopped mid-travel (issue #163). The Pedestrian Position button works on a Somfy Elixo
+Smart io sliding gate opener ([issue #244](https://github.com/laberning/home_io_control/issues/244)). A motor that has no such position
 refuses it with `PARAMETER_UNKNOWN` before authenticating, and nothing moves, as for the favorite
 position. The hub sends these two on 2W only, never from a one-way controller, and, like the
 favorite position, never repeats one that went unanswered.

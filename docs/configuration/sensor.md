@@ -50,7 +50,7 @@ Which readings a kind offers is part of the device's support, and the device's p
 
 | Device | Declare | Readings |
 |---|---|---|
-| [Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md) | `io_device_type: heat_pump`, `io_subtype: 1` | `heating_energy:` and `hot_water_energy:` (kWh), `zone_temperature:`, `heating_target:`, `hot_water_target:`; experimental: `hot_water_comfort_target:`, `hot_water_eco_target:`, `outdoor_temperature:`, `zone_2_temperature:`, `zone_2_heating_target:` |
+| [Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md) | `io_device_type: heat_pump`, `io_subtype: 1` | `heating_energy:` and `hot_water_energy:` (kWh), `zone_temperature:`, `heating_target:`, `hot_water_target:`, `zone_2_temperature:`, `zone_2_heating_target:`; experimental: `hot_water_comfort_target:`, `hot_water_eco_target:`, `outdoor_temperature:` |
 | [Atlantic Naia boiler](../devices/atlantic-boiler.md) | `io_device_type: heat_pump`, `io_subtype: 2` | `zone_temperature:`, `heating_target:`, `hot_water_target:`, `hot_water_comfort_target:`, `hot_water_eco_target:`, `comfort_target:`, `eco_target:`, `gas_total_energy:`, `gas_heating_energy:`, `gas_hot_water_energy:` (kWh), `heating_period:`, `error_code:`, `override_time_left:` |
 
 The boiler also takes keys that build the selects, numbers and switches that write its settings:

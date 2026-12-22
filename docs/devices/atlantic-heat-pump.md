@@ -4,25 +4,25 @@
 An air-to-water heat pump sold by Atlantic, with heating zones and a hot-water tank, that a TaHoma
 Switch or a Cozytouch reads over IO-Homecontrol (node type `0x16`, subtype 1). The hub reads its two
 energy counters, the heating energy and the hot-water energy, in whole kilowatt-hours, and the
-first zone's temperature and target, the hot-water target and, experimentally, the outdoor
-temperature its sensor measures, the saved hot-water Comfort and Eco targets and the second zone's
-temperature and target. It writes nothing to the heat pump: no setpoint, no mode, no hot-water
-preset. Two installations are reported
+temperature and target of both zones, the hot-water target and, experimentally, the outdoor
+temperature its sensor measures and the saved hot-water Comfort and Eco targets. It writes nothing
+to the heat pump: no setpoint, no mode, no hot-water preset. Three installations are reported
 ([issue #244](https://github.com/laberning/home_io_control/issues/244)): an Atlantic Alfea Duo
-Extensa A.I. with two heating zones on an SX1276 board, and an Alféa Extensa Duo A.I. 5 kW with one
-heating zone on a Heltec V3 (SX1262).
+Extensa A.I. with two heating zones on an SX1276 board, an Alféa Extensa Duo A.I. 5 kW with one
+heating zone on a Heltec V3 (SX1262), and an Alfea Extensa Duo A.I. with two zones and two Navilink A59
+thermostats on a Heltec V3.4 (SX1262).
 
 ## What works
 
 | Capability | Status |
 |---|---|
-| Heating energy | ✅ Read; matches the yearly total of the TaHoma app |
-| Hot-water energy | ✅ Read; matches the yearly total of the TaHoma app |
+| Heating energy | ✅ Read; matches the yearly total of the TaHoma app on the first installation, and the heat pump's own energy graph on the third (2539 kWh against about 2400) |
+| Hot-water energy | ✅ Read; matches the yearly total of the TaHoma app on the first installation, and the heat pump's own energy graph on the third (1135 kWh against about 1100) |
 | Reading alongside a TaHoma | ✅ The hub waits while the TaHoma or a room thermostat uses the heat pump's data transport |
-| Outdoor temperature | ⚠️ Experimental: read between 11.4 and 14.7 °C, follows the weather; a value below zero has not been seen yet; on the second installation it matches the unit's screens |
+| Outdoor temperature | ⚠️ Experimental: read between 11.4 and 14.7 °C, follows the weather; a value below zero has not been seen yet; on the second and third installation it matches the unit's screens |
 | Zone temperature, heating target, hot-water target | ✅ Read; the first zone's temperature and target match its room thermostat (20.2 °C, 20.0 °C) and the hot-water target the setpoint on the unit (51 °C); on the second installation the zone's target and room temperature match the screens of the heat pump and its Navilink A59 |
-| Hot-water Comfort and Eco targets | ⚠️ Experimental: read as 55 °C and 40 °C on the second installation (`0x0101`, `0x0102`); read only |
-| Second zone temperature and target | ⚠️ Experimental: read once on the first installation (21.3 °C, 20.0 °C), not yet as the hub's readings; match them against the second zone's room thermostat |
+| Hot-water Comfort and Eco targets | ⚠️ Experimental: read as 55 °C and 40 °C on the second installation (`0x0101`, `0x0102`), reported correct on the third; read only |
+| Second zone temperature and target | ✅ Read; on the third installation both zones' temperatures and targets match the heat pump's screen and the two Navilink A59 thermostats |
 | Running state, water temperatures | ❌ Not available: a sweep of every entry the heat pump answers found no compressor, defrost or backup-heater state and no flow, return or tank temperature |
 | Other setpoints, modes | ❌ Not offered: entries the TaHoma reads, readable with the `read_object` probe but not decoded as readings |
 
@@ -56,7 +56,7 @@ sensor:
     # Experimental: no value below zero has been seen yet
     outdoor_temperature:
       name: "Outdoor temperature"
-    # Experimental: for a heat pump with two zones; not yet read through the hub
+    # For a heat pump with two zones
     zone_2_temperature:
       name: "Zone 2 temperature"
     zone_2_heating_target:
@@ -86,9 +86,9 @@ zone, in degrees, for a heat pump with two zones. They are the second entries of
 and `0x00F2`, and decode like the first zone's. On the reported heat pump the entries read
 `80 00 D5` (21.3 °C) at `0x018B` and `80 00 C8` (20.0 °C) at `0x00F2`, and the whole table at `0x0189`
 began `80 00 BE 00 D5`, the room temperatures of the first and the second zone
-([issue #244](https://github.com/laberning/home_io_control/issues/244)). Until a read through the hub
-is checked against the second zone's room thermostat the two keys are experimental. Only the heat pump
-has these keys; the boiler does not.
+([issue #244](https://github.com/laberning/home_io_control/issues/244)). On the third installation the hub's
+readings of both zones' temperatures and targets match the heat pump's screen and its two Navilink A59
+thermostats. Only the heat pump has these keys; the boiler does not.
 
 Each counter and the hot-water target are read once an hour, and the outdoor temperature, the zone
 temperatures and the heating targets every 10 minutes, unless the entry sets `update_interval` (at
@@ -117,7 +117,8 @@ The other entries the TaHoma reads can be read with the
 
 One Atlantic Alfea Duo Extensa A.I. with two heating zones, on an SX1276 board beside the
 installation's TaHoma Switch, and one Alféa Extensa Duo A.I. 5 kW with one heating zone and a
-Navilink A59 thermostat, on a Heltec V3 (SX1262)
+Navilink A59 thermostat, on a Heltec V3 (SX1262), and one Alfea Extensa Duo A.I. with two zones and two Navilink A59
+thermostats, on a Heltec V3.4 (SX1262) with its key extracted from a TaHoma Switch
 ([issue #244](https://github.com/laberning/home_io_control/issues/244)). The corpus captures, all
 from the first installation, are named in the section before this one.
 
