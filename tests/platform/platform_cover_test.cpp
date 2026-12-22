@@ -1149,6 +1149,51 @@ TEST(PlatformCoverDiscrete, AnUnknownPositionAfterAStopFromClosedShowsOpen) {
   EXPECT_FLOAT_EQ(cover.position, COVER_OPEN);
 }
 
+// Any notification of the device (a failed first read, a link-health change) reaches the cover with no position
+// before the first status report. Open there would fire automations on a guess (issue #244).
+TEST(PlatformCoverDiscrete, AnUpdateWithoutAnyPositionSeenYetPublishesNoState) {
+  MockHub hub;
+  TestableCover cover;
+  make_discrete_cover(hub, cover);
+
+  hub.trigger_device_update("ABC123", discrete_report(UNKNOWN_POSITION));
+  hub.trigger_device_update("ABC123", discrete_report(UNKNOWN_POSITION));
+
+  EXPECT_EQ(cover.publish_count, 0) << "Home Assistant keeps the state unknown until the first reading";
+
+  hub.trigger_device_update("ABC123", discrete_report(100.0f));
+  EXPECT_EQ(cover.publish_count, 1);
+  EXPECT_FLOAT_EQ(cover.position, COVER_CLOSED);
+}
+
+TEST(PlatformCoverDiscrete, AnUnknownPositionAfterTheFirstReadingStillShowsOpen) {
+  MockHub hub;
+  TestableCover cover;
+  make_discrete_cover(hub, cover);
+
+  hub.trigger_device_update("ABC123", discrete_report(0.0f));
+  ASSERT_EQ(cover.publish_count, 1);
+  hub.trigger_device_update("ABC123", discrete_report(UNKNOWN_POSITION));
+
+  EXPECT_EQ(cover.publish_count, 2) << "a door stopped mid-travel is published as open (issue #163)";
+  EXPECT_FLOAT_EQ(cover.position, COVER_OPEN);
+}
+
+TEST(PlatformCoverDiscrete, AMovementTheHubKnowsOfBeforeTheFirstReadingIsStillPublished) {
+  MockHub hub;
+  TestableCover cover;
+  make_discrete_cover(hub, cover);
+  hub.trigger_device_update("ABC123", discrete_report(UNKNOWN_POSITION));
+  ASSERT_EQ(cover.publish_count, 0);
+
+  IoDevice moving = discrete_report(UNKNOWN_POSITION);
+  moving.target = 100.0f;
+  moving.is_stopped = false;
+  hub.trigger_device_update("ABC123", moving);
+
+  EXPECT_EQ(cover.publish_count, 1) << "a movement the hub knows of is shown, not swallowed";
+}
+
 TEST(PlatformCoverDiscrete, AMoveFromAnUnknownPositionShowsIdleUntilTheFirstReport) {
   MockHub hub;
   TestableCover cover;

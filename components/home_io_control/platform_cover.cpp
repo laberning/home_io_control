@@ -202,7 +202,14 @@ void IOHomeCover::on_device_update_(const IoDevice &dev) {
     // Open or closed, nothing between: closed only when the device reports fully closed (IO 100,
     // or IO 0 when inverted); every other report, an unknown one included, shows open. A door
     // stopped mid-travel reports an unknown position (issue #163) and is not closed. Written for
-    // every report, because an unknown one must not leave the last state standing.
+    // every report, because an unknown one must not leave the last state standing. That holds once a position has
+    // been seen: before the first one, an update that names no position (a failed first read, a link-health
+    // change) has nothing to show, and publishing open there would fire automations on a guess. The cover then
+    // publishes nothing and Home Assistant keeps the state unknown. A command's target, predicted or observed, is
+    // information too, so an update that carries one still publishes.
+    if (this->last_io_position_ == UNKNOWN_POSITION && dev.position == UNKNOWN_POSITION &&
+        eff_target == UNKNOWN_POSITION)
+      return;
     const float closed_position = invert ? IO_POSITION_OPEN : IO_POSITION_CLOSED;
     this->position = dev.position == closed_position ? cover::COVER_CLOSED : cover::COVER_OPEN;
   } else if (dev.position != UNKNOWN_POSITION) {

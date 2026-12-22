@@ -3,7 +3,7 @@
 <!-- doxygen-label: adr0168 -->
 
 **Status:** Accepted, amends [ADR 0105](0105-every-device-value-write-is-judged-by-one-rule-per-register.md) (a register
-that holds more than one number) · **Recorded:** 2026-12
+that holds more than one number); amended by [ADR 0174](0174-a-product-row-may-raise-a-water-heaters-minimum-slot-total.md) · **Recorded:** 2026-12
 
 Builds on [ADR 0110](0110-a-device-values-row-says-how-it-is-written-too.md) (a value's row says how it is written) and
 [ADR 0164](0164-a-heat-pump-water-heaters-clock-is-read-before-it-is-set.md) (the clock the slots run on).
@@ -49,7 +49,7 @@ them on an Explorer V4.
 3. **Slots outside the heater's limits are not sent.** The Explorer V4 manual's limits are the general ones. A model
    whose own limits are known differs through a capability: `DeviceFeature::HOT_WATER_FIRST_SLOT_TO_12_HOURS` keeps
    the first slot of `calypso_split` to at most 12 hours. `heating_slot_limits()` is the one place that turns
-   capabilities into limits. Times are full or half hours, the only ones seen. A second slot that is not off runs at
+   capabilities into limits; a product row may raise the total ([ADR 0174](0174-a-product-row-may-raise-a-water-heaters-minimum-slot-total.md)). Times are full or half hours, the only ones seen. A second slot that is not off runs at
    least 2 hours: a Calypso Split V2 refused 1.5 hours and took 2, the shortest its display offers (issue #308). A
    refused text is logged with its reason, and the entity keeps the heater's value.
 4. **`operating_range:` is a select with five ranges**, an ordinary reading with a write row (ADR 0105, ADR 0110). The
@@ -68,5 +68,5 @@ them on an Explorer V4.
   warns about it.
 - A heater that offers fewer ranges may keep its old one. The select then shows the old one after the read-back.
 - Both writes are confirmed on a Calypso Split V2 and experimental on the other kinds.
-- The wall-mounted Calypso V2 is declared without a model, like the Connecté, so the hub does not enforce its 12-hour
-  total. The documentation names it. A total the heater does not take shows as the old slots after the read-back.
+- The wall-mounted Calypso V2 is declared without a model, like the Connecté, so the capabilities alone do not give its
+  12-hour total; its product number does, once the heater has answered it ([ADR 0174](0174-a-product-row-may-raise-a-water-heaters-minimum-slot-total.md)). A total the heater does not take shows as the old slots after the read-back.

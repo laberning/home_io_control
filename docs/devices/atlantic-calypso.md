@@ -156,7 +156,11 @@ the same product number and works with the same declaration
 - It keeps the operating ranges `time_slots`, `element_time_slots` and `around_the_clock` when the hub writes them, and
   keeps its range when the hub writes `off_peak` or `element_off_peak`.
 
-Boost and away are untested on the VM100.
+Boost works from the hub: the display shows a spiral symbol and a target of 62 °C, and says the boost stops by
+itself after 24 hours, or at once when you press OK. Switching boost off from the hub puts the target back to 50 °C. Away works
+too: the display shows away until a date that is not programmed, and OK stops it. The display can set a return date,
+but the hub's away runs until you turn it off
+([issue #309](https://github.com/laberning/home_io_control/issues/309)).
 
 `io_model: calypso_split` is for the [split model](atlantic-calypso-split.md) and not for this heater: its
 target stays empty and the top temperature has no probe behind it. The default declaration offers the operating
@@ -171,8 +175,9 @@ The display of this heater sets a first heating slot of at least 4 hours, a seco
 long, and at least 12 hours in total ([issue #313](https://github.com/laberning/home_io_control/issues/313)). The heater
 holds to the 12-hour total for a write from the hub too: an Aeromax VM100 kept 00:00-08:00 and 14:00-18:00 and
 answered writes of 8 to 10 hours in total with its own slots
-([issue #309](https://github.com/laberning/home_io_control/issues/309)). The hub checks a total of 8 hours only, so
-keep to the 12 hours yourself when you write `heating_slots:`.
+([issue #309](https://github.com/laberning/home_io_control/issues/309)). Once the hub has read the product number of the heater
+after boot, it refuses a total under 12 hours and says so in the log; before that it checks 8 hours only, so keep to
+the 12 hours yourself in an automation that runs right after a restart.
 
 A target set from Home Assistant reaches the heater: 55 °C switched its display to two showers. The display of
 this 100 L heater offers two steps, 1 shower for 50 °C and 2 for 55 °C. `heat_pump_running:` is on while it heats,

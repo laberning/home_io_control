@@ -481,21 +481,24 @@ struct IoDevice {
   std::vector<RunLengthSetting> run_lengths;  ///< The run lengths the user set (set_run_length_setting()). RAM
                                               ///< only here; the entity that shows a length saves it and hands it
                                               ///< back at every boot. Kept across DeviceRegistry::put().
-  bool has_system_key{false};          ///< YAML-declared (`system_key:`): this device keeps a key of its own. Every
-                                       ///< exchange with it uses `system_key` below instead of the hub's key.
-  uint8_t system_key[AES_KEY_SIZE]{};  ///< The device's own key; meaningful only when `has_system_key`. Key material:
-                                       ///< never logged outside a bannered report block.
-  bool registered_by_pairing{false};   ///< Added by a pairing in this boot, not declared in YAML. The record is
-                                       ///< lost at reboot, so reports still print its YAML block, and a later
-                                       ///< pairing may replace it (DeviceRegistry::get_declared()).
-  uint8_t model_check_attempts{0};     ///< Runs of the hub's one-off model name read (a heater kind with model rows:
-                                       ///< also the declared-model hint; a water heater: the name alone) so far; it
-                                       ///< stops after it completes or after a bounded number of runs. A device
-                                       ///< runs one of the two: HeaterController::poll() picks the register
-                                       ///< heater's poll or the water heater's, never both. Runtime only.
-  bool model_checked{false};           ///< The model name read completed: all of its reads were answered.
-  uint8_t product_check_runs{0};       ///< Runs of the product number check after boot (ADR 0167). Runtime only.
-  bool product_checked{false};         ///< The device answered the product number request in this boot.
+  bool has_system_key{false};            ///< YAML-declared (`system_key:`): this device keeps a key of its own. Every
+                                         ///< exchange with it uses `system_key` below instead of the hub's key.
+  uint8_t system_key[AES_KEY_SIZE]{};    ///< The device's own key; meaningful only when `has_system_key`. Key material:
+                                         ///< never logged outside a bannered report block.
+  bool registered_by_pairing{false};     ///< Added by a pairing in this boot, not declared in YAML. The record is
+                                         ///< lost at reboot, so reports still print its YAML block, and a later
+                                         ///< pairing may replace it (DeviceRegistry::get_declared()).
+  uint8_t model_check_attempts{0};       ///< Runs of the hub's one-off model name read (a heater kind with model rows:
+                                         ///< also the declared-model hint; a water heater: the name alone) so far; it
+                                         ///< stops after it completes or after a bounded number of runs. A device
+                                         ///< runs one of the two: HeaterController::poll() picks the register
+                                         ///< heater's poll or the water heater's, never both. Runtime only.
+  bool model_checked{false};             ///< The model name read completed: all of its reads were answered.
+  uint8_t product_check_runs{0};         ///< Runs of the product number check after boot (ADR 0167). Runtime only.
+  bool product_checked{false};           ///< The device answered the product number request in this boot.
+  uint8_t product_slots_total_min_h{0};  ///< The least total of heating slots the product number it answered names, in
+                                         ///< hours (ProductRow::heating_slots_total_min_h); 0 until it answered or when
+                                         ///< its row names none. Runtime only.
   /// millis() at which the window took the first command of the hub's own rain override (`open_in_rain_device`), empty
   /// when there was none, whatever the rain reading showed. The rain poll and the next open in rain empty it once
   /// decisions::own_rain_override_running() says it is over.

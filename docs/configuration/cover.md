@@ -216,7 +216,12 @@ door does not move (issue #163, corpus
 - shows open, close and stop and no position slider, and sends open and close in the short
   main-parameter frame;
 - shows closed only when the device reports fully closed, and open for every other report. A door
-  stopped half-way reports an unknown position, so it shows open;
+  stopped half-way reports an unknown position, so it shows open. Until the device has reported open or
+  closed after boot, the cover shows no state at all, so Home Assistant keeps it unknown instead of passing
+  through open on the way to closed, which would fire an automation that watches the state
+  ([issue #244](https://github.com/laberning/home_io_control/issues/244)). A door that stands half-way at boot
+  therefore stays unknown until it reaches open or closed, and a command you send before the first report
+  shows its movement at once;
 - is an assumed-state cover, so Home Assistant keeps both the Open and the Close button enabled
   whatever state the cover shows;
 - refuses a position between open and closed from a lambda or an action, without sending it, and

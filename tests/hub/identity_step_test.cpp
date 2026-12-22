@@ -141,6 +141,29 @@ TEST(IdentityStep, ANumberOfThePlainProductGivesNoModelAndIsNotAskedToBeReported
   EXPECT_FALSE(logged(log, "io_model:"));
 }
 
+TEST(IdentityStep, TheCheckAfterBootCarriesTheSlotMinimumOfTheMatchedRow) {
+  StepRig rig;
+  rig.answer_after(1, text_info1_reply(rig.parts.node_id, "E722803   "));
+  EXPECT_EQ(rig.step.check_model_by_number(rig.target(DeviceType::DOMESTIC_HOT_WATER, 0)).heating_slots_total_min_h,
+            12U);
+}
+
+TEST(IdentityStep, TheCheckAfterBootCarriesNoSlotMinimumForARowThatNamesNone) {
+  StepRig rig;
+  rig.answer_after(1, text_info1_reply(rig.parts.node_id, "F722801   "));
+  const IdentityStep::ModelCheck check = rig.step.check_model_by_number(rig.target(DeviceType::DOMESTIC_HOT_WATER, 0));
+  EXPECT_EQ(check.model, DeviceModel::CALYPSO_SPLIT);
+  EXPECT_EQ(check.heating_slots_total_min_h, 0U);
+}
+
+TEST(IdentityStep, TheCheckAfterBootCarriesNoSlotMinimumForANumberWithoutARow) {
+  StepRig rig;
+  rig.answer_after(1, text_info1_reply(rig.parts.node_id, "Z999999   "));
+  const IdentityStep::ModelCheck check = rig.step.check_model_by_number(rig.target(DeviceType::DOMESTIC_HOT_WATER, 0));
+  EXPECT_TRUE(check.answered);
+  EXPECT_EQ(check.heating_slots_total_min_h, 0U);
+}
+
 TEST(IdentityStep, TheNumberOfACalypsoSplitLeadsToItsModel) {
   StepRig rig;
   rig.answer_after(1, name_reply(rig.parts.node_id, "Boiler"));
@@ -271,6 +294,35 @@ TEST(IdentityStep, ATowelDryerIsRecognisedByAModeRegisterThatCarriesAValue) {
 
   EXPECT_EQ(identity.model, DeviceModel::TOWEL_DRYER);
   EXPECT_EQ(identity.name, "Bathroom");
+}
+
+TEST(IdentityStep, TheNumberOfARiviera2NamesTheTowelDryerWithoutReadingTheRegister) {
+  StepRig rig;
+  rig.answer_after(1, name_reply(rig.parts.node_id, "Bathroom"));
+  rig.answer_after(2, text_info1_reply(rig.parts.node_id, "E725008   "));
+
+  const DeviceIdentity identity = rig.step.identify(rig.target(HEATER, 1));
+
+  EXPECT_EQ(identity.model, DeviceModel::TOWEL_DRYER);
+  EXPECT_EQ(rig.sent(CMD_WRITE_PRIVATE), 0U) << "the number was evidence enough";
+}
+
+TEST(IdentityStep, AnUnknownNumberOfAHeaterFallsBackToTheTowelModeRegister) {
+  StepRig rig;
+  rig.answer_after(1, name_reply(rig.parts.node_id, "Bathroom"));
+  rig.answer_after(2, text_info1_reply(rig.parts.node_id, "A111111   "));
+  rig.answer_after(3, towel_mode_reply(rig.parts.node_id, {0x02}));
+
+  EXPECT_EQ(rig.step.identify(rig.target(HEATER, 1)).model, DeviceModel::TOWEL_DRYER);
+}
+
+TEST(IdentityStep, TheCheckAfterBootAsksAHeaterNothing) {
+  StepRig rig;
+
+  const IdentityStep::ModelCheck check = rig.step.check_model_by_number(rig.target(HEATER, 1));
+
+  EXPECT_FALSE(check.answered);
+  EXPECT_EQ(rig.sent(CMD_GET_INFO1), 0U);
 }
 
 TEST(IdentityStep, AModeRegisterThatCarriesNoValueIsNoEvidenceAndNothingIsLogged) {

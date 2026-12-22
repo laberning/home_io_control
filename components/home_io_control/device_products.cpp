@@ -15,7 +15,7 @@ namespace home_io_control {
 namespace {
 
 /// The rows. A product gets a row only where a capture or a public report shows what it answers.
-constexpr std::array<ProductRow, 4> PRODUCT_ROWS{{
+constexpr std::array<ProductRow, 5> PRODUCT_ROWS{{
     // One capture shows one whole number, `5163341E02`; the row matches its first seven characters. The length of the
     // match is unconfirmed, and a wrong match costs one wrong comment line in a suggested YAML, because the YAML
     // decides.
@@ -35,6 +35,15 @@ constexpr std::array<ProductRow, 4> PRODUCT_ROWS{{
      .reg = DeviceRegister::TOWEL_MODE,
      .model = DeviceModel::TOWEL_DRYER,
      .source = "corpus atlantic_adelis_probe_mode_reads"},
+    // A Thermor Riviera 2 towel dryer answers this number (issue #334). The kind has no other number row, so the row
+    // serves pairing and scan; the boot check leaves the kind to its register evidence
+    // (boot_check_asks_product_number()).
+    {.type = DeviceType::ELECTRICAL_HEATER,
+     .subtype = 1,
+     .evidence = ProductEvidence::PRODUCT_NUMBER,
+     .pattern = "E725008",
+     .model = DeviceModel::TOWEL_DRYER,
+     .source = "issue #334"},
     // The two Atlantic Calypso V2 heat-pump water heaters of one report share the 51/0 and tell themselves apart by
     // their reference. The whole number matches: other tank sizes of the Split may carry other references, and those
     // stay unknown until someone reports them. The wall-mounted one leads to the plain row, so a Calypso is
@@ -44,7 +53,9 @@ constexpr std::array<ProductRow, 4> PRODUCT_ROWS{{
      .evidence = ProductEvidence::PRODUCT_NUMBER,
      .pattern = "E722803",
      .model = DeviceModel::NONE,
-     .source = "issue #313"},
+     .source = "issue #313, issue #309",
+     // The heater refuses a write of fewer than 12 hours in total and its display asks for 12 (issues #309 and #313).
+     .heating_slots_total_min_h = 12},
     {.type = DeviceType::DOMESTIC_HOT_WATER,
      .subtype = 0,
      .evidence = ProductEvidence::PRODUCT_NUMBER,
@@ -64,10 +75,10 @@ RecognisedModel recognition_offered_by_kind(DeviceType type, uint8_t subtype, Re
   return recognised;
 }
 
-RecognisedModel find_product_model(std::span<const ProductRow> rows, DeviceType type, uint8_t subtype,
+const ProductRow *find_product_row(std::span<const ProductRow> rows, DeviceType type, uint8_t subtype,
                                    ProductEvidence evidence, std::string_view text) {
   if (text.empty())
-    return std::nullopt;
+    return nullptr;
   for (const ProductRow &row : rows) {
     if (row.type != type || row.subtype != subtype || row.evidence != evidence)
       continue;
@@ -75,9 +86,15 @@ RecognisedModel find_product_model(std::span<const ProductRow> rows, DeviceType 
     const std::string_view decisive = whole ? row.pattern : row.pattern.substr(0, row.match_length);
     const bool matches = whole ? text == decisive : text.starts_with(decisive);
     if (matches)
-      return row.model;
+      return &row;
   }
-  return std::nullopt;
+  return nullptr;
+}
+
+RecognisedModel find_product_model(std::span<const ProductRow> rows, DeviceType type, uint8_t subtype,
+                                   ProductEvidence evidence, std::string_view text) {
+  const ProductRow *row = find_product_row(rows, type, subtype, evidence, text);
+  return row != nullptr ? RecognisedModel(row->model) : std::nullopt;
 }
 
 DeviceModel find_product_model_by_register(DeviceType type, uint8_t subtype, DeviceRegister reg) {
@@ -101,6 +118,10 @@ bool has_product_number_row(DeviceType type, uint8_t subtype) {
   return std::ranges::any_of(PRODUCT_ROWS, [&](const ProductRow &row) {
     return row.type == type && row.subtype == subtype && row.evidence == ProductEvidence::PRODUCT_NUMBER;
   });
+}
+
+bool boot_check_asks_product_number(DeviceType type, uint8_t subtype) {
+  return has_product_number_row(type, subtype) && find_register_product_row(type, subtype) == nullptr;
 }
 
 bool product_number_asked(DeviceType type, uint8_t subtype) {

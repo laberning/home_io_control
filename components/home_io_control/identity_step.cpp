@@ -41,7 +41,8 @@ bool IdentityStep::ask_(const IdentityTarget &target, const IoFrame &request, Io
          ExchangeOutcome::SUCCESS_WITH_RESPONSE;
 }
 
-RecognisedModel IdentityStep::ask_product_number_(const IdentityTarget &target, bool &answered) {
+IdentityStep::ModelCheck IdentityStep::ask_product_number_(const IdentityTarget &target) {
+  ModelCheck check;
   const std::string device_id = node_id_to_string(target.node_id);
   IoFrame request{};
   IoFrame reply{};
@@ -50,13 +51,19 @@ RecognisedModel IdentityStep::ask_product_number_(const IdentityTarget &target, 
   // passing state, so it counts as none.
   const bool replied =
       create_get_info1(request, node_id_, target.node_id, target.low_power) && ask_(target, request, reply);
-  answered = replied && (decode_get_info1_product_number(reply, number) || decisions::reading_refusal_ends_poll(reply));
-  if (!answered) {
+  check.answered =
+      replied && (decode_get_info1_product_number(reply, number) || decisions::reading_refusal_ends_poll(reply));
+  if (!check.answered) {
     ESP_LOGD(TAG, "Identity: %s did not answer the product number request", device_id.c_str());
-    return std::nullopt;
+    return check;
   }
-  const RecognisedModel model =
-      find_product_model(product_rows(), target.type, target.subtype, ProductEvidence::PRODUCT_NUMBER, number);
+  const ProductRow *row =
+      find_product_row(product_rows(), target.type, target.subtype, ProductEvidence::PRODUCT_NUMBER, number);
+  if (row != nullptr) {
+    check.model = row->model;
+    check.heating_slots_total_min_h = row->heating_slots_total_min_h;
+  }
+  const RecognisedModel &model = check.model;
   if (model == DeviceModel::NONE) {
     ESP_LOGD(TAG, "Identity: %s answered product number \"%s\", the plain product of its kind", device_id.c_str(),
              number.c_str());
@@ -66,7 +73,7 @@ RecognisedModel IdentityStep::ask_product_number_(const IdentityTarget &target, 
              "the product's name, in a GitHub issue so the product can be recognised",
              device_id.c_str(), format_device_kind(target.type, target.subtype).c_str(), number.c_str());
   }
-  return model;
+  return check;
 }
 
 RecognisedModel IdentityStep::ask_register_(const IdentityTarget &target, const ProductRow &row) {
@@ -91,11 +98,9 @@ RecognisedModel IdentityStep::ask_register_(const IdentityTarget &target, const 
 }
 
 IdentityStep::ModelCheck IdentityStep::check_model_by_number(const IdentityTarget &target) {
-  ModelCheck check;
-  if (!target.metadata_complete || !has_product_number_row(target.type, target.subtype))
-    return check;
-  check.model = ask_product_number_(target, check.answered);
-  return check;
+  if (!target.metadata_complete || !boot_check_asks_product_number(target.type, target.subtype))
+    return {};
+  return ask_product_number_(target);
 }
 
 DeviceIdentity IdentityStep::identify(const IdentityTarget &target) {
@@ -127,8 +132,7 @@ DeviceIdentity IdentityStep::identify(const IdentityTarget &target) {
   if (!target.metadata_complete)
     return identity;
   if (product_number_asked(target.type, target.subtype)) {
-    bool answered = false;
-    identity.model = ask_product_number_(target, answered);
+    identity.model = ask_product_number_(target).model;
   }
   // A kind with a register as evidence is asked for it when the number matched no row.
   const ProductRow *register_row = find_register_product_row(target.type, target.subtype);

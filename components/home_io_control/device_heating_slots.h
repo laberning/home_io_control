@@ -12,7 +12,8 @@
 /// table (device_heating.h); this module owns its layout, the text form and the limits. It is pure: no device
 /// record, no radio.
 ///
-/// The limits are HeatingSlotLimits, and heating_slot_limits() picks them from the heater's capabilities. The general
+/// The limits are HeatingSlotLimits, and heating_slot_limits() picks them from the heater's capabilities and from the
+/// minimum its product row names once the heater has answered its product number. The general
 /// ones are those of the public Explorer V4 manual: the first slot runs 4 to 14 hours and both together 8 to 14 hours.
 /// The manual of the Calypso Split allows 12 hours for the first slot (issue #308). A second slot that runs is at least
 /// 2 hours long: a Calypso Split V2 refused 22:00 to 23:30 and took 22:00 to 00:00, and its display offers no shorter
@@ -28,8 +29,9 @@
 /// \todo Experimental on the Calypso Connecté and the Explorer V4: only a Calypso Split V2 has taken a write, and
 ///       nobody has read the register on an Explorer V4. Only the Split V2 has been seen to refuse a second slot under
 ///       2 hours. Which slots a heater takes besides full and half hours is unknown. The display of the wall-mounted
-///       Calypso V2 asks for 12 hours in total (issue #313); the hub does not check that, because the heater is
-///       declared like the Connecté, for which nobody has reported such a limit.
+///       Calypso V2 asks for 12 hours in total (issue #313) and its heater refuses less (issue #309); the hub checks
+///       that only after the heater has answered its product number, because it is declared like the Connecté, for
+///       which nobody has reported such a limit.
 
 #include "device_features.h"
 #include "device_heating.h"
@@ -77,11 +79,13 @@ struct HeatingSlotLimits {
       HEATING_SLOT_SECOND_MIN_HOURS};  ///< The shortest second slot that runs; a slot that is off is always taken.
 };
 
-/// @brief The limits a write to a heater keeps, from its capabilities.
+/// @brief The limits a write to a heater keeps, from its capabilities and the product it answered it is.
 /// @param features The heater's capabilities (IoDevice::features).
+/// @param product_total_min_h The least total the heater's product row names (IoDevice::product_slots_total_min_h);
+///        0 before the heater has answered its product number or when its row names none. The larger minimum wins.
 /// @return The general limits, with a first slot of at most 12 hours for a heater with
-///         DeviceFeature::HOT_WATER_FIRST_SLOT_TO_12_HOURS.
-[[nodiscard]] HeatingSlotLimits heating_slot_limits(DeviceFeatures features);
+///         DeviceFeature::HOT_WATER_FIRST_SLOT_TO_12_HOURS and the total raised to `product_total_min_h`.
+[[nodiscard]] HeatingSlotLimits heating_slot_limits(DeviceFeatures features, uint8_t product_total_min_h);
 
 /// @brief Minutes in an hour.
 constexpr uint16_t HEATING_SLOT_MINUTES_PER_HOUR = 60;

@@ -21,8 +21,8 @@ constexpr HeatingSlots ISSUE_198{.first = {.start = {22, 0}, .end = {10, 0}},
 HeatingSlotsParse parse(std::string_view text) { return parse_heating_slots(text, ISSUE_198, HeatingSlotLimits{}); }
 
 /// The limits of a water heater declared with a model.
-HeatingSlotLimits limits_of(DeviceModel model) {
-  return heating_slot_limits(device_features(DeviceType::DOMESTIC_HOT_WATER, 0, model));
+HeatingSlotLimits limits_of(DeviceModel model, uint8_t product_total_min_h = 0) {
+  return heating_slot_limits(device_features(DeviceType::DOMESTIC_HOT_WATER, 0, model), product_total_min_h);
 }
 
 }  // namespace
@@ -196,4 +196,23 @@ TEST(HeatingSlots, EveryRefusalHasAReasonInWords) {
         HeatingSlotsRefusal::FIRST_LENGTH, HeatingSlotsRefusal::OVERLAP, HeatingSlotsRefusal::TOTAL_LENGTH,
         HeatingSlotsRefusal::SECOND_LENGTH})
     EXPECT_NE(heating_slots_refusal_text(refusal, HeatingSlotLimits{}), "") << static_cast<int>(refusal);
+}
+
+// === Limits a product row raises ===
+
+TEST(HeatingSlotLimits, AProductMinimumRaisesTheTotalAndTheLargerMinimumWins) {
+  EXPECT_EQ(limits_of(DeviceModel::NONE).total_min_h, 8U) << "no answer yet: the general limit";
+  EXPECT_EQ(limits_of(DeviceModel::NONE, 0).total_min_h, 8U) << "a row that names none";
+  EXPECT_EQ(limits_of(DeviceModel::NONE, 12).total_min_h, 12U);
+  EXPECT_EQ(limits_of(DeviceModel::NONE, 6).total_min_h, 8U) << "a lower minimum never relaxes the general one";
+  EXPECT_EQ(limits_of(DeviceModel::NONE, 12).total_max_h, 14U);
+}
+
+TEST(HeatingSlotLimits, ATotalUnderTheProductMinimumIsRefusedWithItsLimitsNamed) {
+  const HeatingSlotLimits limits = limits_of(DeviceModel::NONE, 12);
+  const HeatingSlotsParse eleven = parse_heating_slots("00:00-08:00, 14:00-17:00", ISSUE_198, limits);
+  EXPECT_FALSE(eleven.slots.has_value());
+  EXPECT_EQ(eleven.refusal, HeatingSlotsRefusal::TOTAL_LENGTH);
+  EXPECT_EQ(heating_slots_refusal_text(eleven.refusal, limits), "both slots together must run 12 to 14 hours");
+  EXPECT_TRUE(parse_heating_slots("00:00-08:00, 14:00-18:00", ISSUE_198, limits).slots.has_value());
 }

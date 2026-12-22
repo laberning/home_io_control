@@ -29,9 +29,10 @@ void bind(IOHomeHeatingSlotsText &entity, MockHub &hub, DeviceModel model = Devi
   entity.setup();
 }
 
-void publish_slots(MockHub &hub, const std::optional<HeatingSlots> &slots) {
+void publish_slots(MockHub &hub, const std::optional<HeatingSlots> &slots, uint8_t product_total_min_h = 0) {
   IoDevice dev = *hub.get_device("ABC123");
   dev.heating_slots = slots;
+  dev.product_slots_total_min_h = product_total_min_h;
   hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
 }
 
@@ -103,6 +104,23 @@ TEST(PlatformWaterHeaterHeatingSlots, ATextIsJudgedByTheLimitsOfTheHeatersModel)
   entity.control("23:00-12:00, off");  // 13 hours; the general limit is 14
   EXPECT_TRUE(hub.heater_writes.empty());
   entity.control("23:00-11:00, off");
+  EXPECT_EQ(hub.heater_writes.size(), 1U);
+}
+
+TEST(PlatformWaterHeaterHeatingSlots, ARecognisedProductRaisesTheTotalAndAnUnansweredHeaterKeepsTheGeneralLimit) {
+  MockHub hub;
+  IOHomeHeatingSlotsText entity;
+  bind(entity, hub);
+
+  publish_slots(hub, HELD);                    // the heater has not answered its product number
+  entity.control("00:00-08:00, 14:00-17:00");  // 11 hours
+  EXPECT_EQ(hub.heater_writes.size(), 1U) << "8 hours is the limit before the answer";
+
+  hub.heater_writes.clear();
+  publish_slots(hub, HELD, /*product_total_min_h=*/12);
+  entity.control("00:00-08:00, 14:00-17:00");
+  EXPECT_TRUE(hub.heater_writes.empty()) << "11 hours is under the 12 of the recognised product";
+  entity.control("00:00-08:00, 14:00-18:00");
   EXPECT_EQ(hub.heater_writes.size(), 1U);
 }
 

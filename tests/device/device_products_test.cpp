@@ -113,6 +113,18 @@ TEST(ProductTable, TheTwoCalypsoV2ReferencesOfOneReportAreToldApartByTheirWholeN
   EXPECT_EQ(model_of("E72280"), std::nullopt);
 }
 
+TEST(ProductTable, TheNumberOfThePlainCalypsoNamesTwelveHoursAsLeastTotalOfItsHeatingSlots) {
+  const auto row_of = [&](std::string_view number) {
+    return find_product_row(product_rows(), DeviceType::DOMESTIC_HOT_WATER, 0, ProductEvidence::PRODUCT_NUMBER, number);
+  };
+  ASSERT_NE(row_of("E722803"), nullptr);
+  EXPECT_EQ(row_of("E722803")->heating_slots_total_min_h, 12U);
+  ASSERT_NE(row_of("F722801"), nullptr);
+  EXPECT_EQ(row_of("F722801")->heating_slots_total_min_h, 0U) << "a row without a minimum changes nothing";
+  EXPECT_EQ(row_of("E72280"), nullptr);
+  EXPECT_EQ(row_of(""), nullptr);
+}
+
 TEST(ProductTable, ARowOfThePlainProductIsAMatchAndNoRowIsNot) {
   constexpr std::array<ProductRow, 1> rows{{{.type = DeviceType::DOMESTIC_HOT_WATER,
                                              .subtype = 0,
@@ -187,7 +199,24 @@ TEST(ProductTable, AKindWithModelsOrAProductNumberRowIsAsked) {
 }
 
 TEST(ProductTable, EveryWaterHeaterOfTheKindIsAskedAfterBoot) {
-  EXPECT_TRUE(has_product_number_row(DeviceType::DOMESTIC_HOT_WATER, 0));
+  EXPECT_TRUE(boot_check_asks_product_number(DeviceType::DOMESTIC_HOT_WATER, 0));
+  EXPECT_TRUE(boot_check_asks_product_number(DeviceType::VERTICAL_EXTERIOR_AWNING, 0));
+}
+
+TEST(ProductTable, AHeaterKindWithItsOwnRegisterCheckHasANumberRowButIsNotAskedAfterBoot) {
+  EXPECT_TRUE(has_product_number_row(DeviceType::ELECTRICAL_HEATER, 1)) << "the row serves pairing and scans";
+  EXPECT_FALSE(boot_check_asks_product_number(DeviceType::ELECTRICAL_HEATER, 1));
+  EXPECT_FALSE(boot_check_asks_product_number(DeviceType::ROLLER_SHUTTER, 0));
+}
+
+TEST(ProductTable, TheNumberOfARiviera2LeadsToTheTowelDryer) {
+  const auto model_of = [&](std::string_view number) {
+    return find_product_model(product_rows(), DeviceType::ELECTRICAL_HEATER, 1, ProductEvidence::PRODUCT_NUMBER,
+                              number);
+  };
+  EXPECT_EQ(model_of("E725008"), DeviceModel::TOWEL_DRYER);
+  EXPECT_EQ(model_of("E72500"), std::nullopt);
+  EXPECT_EQ(model_of("E7250081"), std::nullopt);
 }
 
 TEST(ProductTable, AKindWithNeitherIsNotAsked) {

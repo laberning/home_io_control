@@ -316,7 +316,7 @@ void IOHomeControlComponent::queue_automation_lock_read_(const std::string &devi
 void IOHomeControlComponent::queue_product_check_(const std::string &device_id) {
   const IoDevice *dev = this->registry_.get(device_id);
   if (dev == nullptr || dev->product_checked || dev->product_check_runs >= decisions::IDENTITY_CHECK_MAX_RUNS ||
-      !has_product_number_row(dev->type, dev->subtype))
+      !boot_check_asks_product_number(dev->type, dev->subtype))
     return;
   this->op_queue_.enqueue_request_product_check(device_id);
 }
@@ -324,7 +324,8 @@ void IOHomeControlComponent::queue_product_check_(const std::string &device_id) 
 void IOHomeControlComponent::run_product_check_(const std::string &device_id) {
   IoDevice *dev = this->registry_.get(device_id);
   if (dev == nullptr || !this->initialized_ || this->radio_ == nullptr || dev->product_checked ||
-      dev->product_check_runs >= decisions::IDENTITY_CHECK_MAX_RUNS || !has_product_number_row(dev->type, dev->subtype))
+      dev->product_check_runs >= decisions::IDENTITY_CHECK_MAX_RUNS ||
+      !boot_check_asks_product_number(dev->type, dev->subtype))
     return;
   dev->product_check_runs++;
   const IdentityTarget target{dev->node_id, dev->type, dev->subtype, /*metadata_complete=*/true, dev->low_power};
@@ -334,6 +335,7 @@ void IOHomeControlComponent::run_product_check_(const std::string &device_id) {
   if (dev == nullptr || !check.answered)
     return;
   dev->product_checked = true;
+  dev->product_slots_total_min_h = check.heating_slots_total_min_h;
   const auto name_of = [dev](DeviceModel model) {
     const DeviceTypeInfo *info = find_device_model_info(dev->type, dev->subtype, model);
     return info != nullptr ? info->name : "(none)";

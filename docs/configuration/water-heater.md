@@ -323,7 +323,8 @@ The hub keeps the limits of the Explorer V4 manual (linked in
 [issue #311](https://github.com/laberning/home_io_control/issues/311)) and of the Calypso Split's manual and display
 for what it writes, and never for what the heater reports:
 
-- The first slot runs 4 to 14 hours, and both slots together 8 to 14 hours. With `io_model: calypso_split` the first
+- The first slot runs 4 to 14 hours, and both slots together 8 to 14 hours (12 to 14 hours on a wall-mounted Calypso V2
+  once it has answered its product number, see below). With `io_model: calypso_split` the first
   slot runs at most 12 hours, as the Calypso Split's manual says
   ([issue #308](https://github.com/laberning/home_io_control/issues/308)).
 - A second slot that is not off runs at least 2 hours. A Calypso Split V2 refused 1.5 hours and its display offers
@@ -335,8 +336,10 @@ for what it writes, and never for what the heater reports:
 
 The display of a wall-mounted Calypso V2 asks for at least 12 hours in total
 ([issue #313](https://github.com/laberning/home_io_control/issues/313)), and the heater answers a shorter write from
-the hub with the slots it holds ([issue #309](https://github.com/laberning/home_io_control/issues/309)). The hub
-does not check that, so keep to it yourself on that heater.
+the hub with the slots it holds ([issue #309](https://github.com/laberning/home_io_control/issues/309)). Once the hub
+has read the product number of that heater after boot (`E722803`), it checks the 12 hours too and refuses a shorter
+total with "12 to 14 hours" in the log. Before that answer, it checks the 8 hours of the general limit only, so keep
+to the 12 hours yourself in an automation that runs right after a restart.
 
 A text that breaks a rule is not sent, the log says which rule, and the entity shows what the heater holds. The entity
 shows the new slots only after it has read them back, so a heater that kept the old ones shows the old ones. A reading

@@ -150,6 +150,33 @@ TEST_F(ProductCheckHub, AWaterHeaterWithoutModelThatAnswersTheNumberOfThePlainCa
   EXPECT_FALSE(logged(log, "Please report it"));
 }
 
+TEST_F(ProductCheckHub, TheNumberOfThePlainCalypsoRaisesTheLeastTotalOfItsHeatingSlotsTo12Hours) {
+  declare(DEVICE_ID, DeviceType::DOMESTIC_HOT_WATER, 0);
+  EXPECT_EQ(device().product_slots_total_min_h, 0U) << "before the answer";
+  answer(CMD_GET_INFO1_RESP, {'E', '7', '2', '2', '8', '0', '3', ' ', ' ', ' ', 0x03, 0x00, 0xFF, 0xFF});
+
+  report_status_and_run();
+
+  EXPECT_EQ(device().product_slots_total_min_h, 12U);
+}
+
+TEST_F(ProductCheckHub, ANumberWhoseRowNamesNoMinimumLeavesTheGeneralSlotLimit) {
+  declare(DEVICE_ID, DeviceType::DOMESTIC_HOT_WATER, 0);
+  answer(CMD_GET_INFO1_RESP, {'F', '7', '2', '2', '8', '0', '1', ' ', ' ', ' ', 0x03, 0x00, 0xFF, 0xFF});
+  report_status_and_run();
+  EXPECT_TRUE(device().product_checked);
+  EXPECT_EQ(device().product_slots_total_min_h, 0U) << "the Split's row names no minimum";
+}
+
+TEST_F(ProductCheckHub, AHeaterThatDoesNotAnswerTheNumberKeepsTheGeneralSlotLimit) {
+  declare(DEVICE_ID, DeviceType::DOMESTIC_HOT_WATER, 0);
+
+  report_status_and_run();  // the radio has nothing to answer
+
+  EXPECT_FALSE(device().product_checked);
+  EXPECT_EQ(device().product_slots_total_min_h, 0U);
+}
+
 TEST_F(ProductCheckHub, AnEmptyNumberIsAnAnswerAndSaysNothing) {
   declare(DEVICE_ID, DeviceType::VERTICAL_EXTERIOR_AWNING, 0, DeviceModel::RS100_SOLAR);
   const IoFrame zeros = corpus_test::frame_of(corpus::velux_window_probe_metadata_replies_frame0_bytes);

@@ -39,6 +39,9 @@ struct ProductRow {
   DeviceModel model;   ///< The model the row leads to; DeviceModel::NONE when the row says the device is the plain
                        ///< (type, subtype) product, which a number of its own can say while the siblings have models.
   const char *source;  ///< The corpus capture or public report the row rests on. A row without one is a bug.
+  uint8_t heating_slots_total_min_h{0};  ///< The least total of a water heater's two heating slots, in hours, that this
+                                         ///< product takes; 0 leaves the general limit (heating_slot_limits()). The
+                                         ///< hub applies it once the device has answered this row's number.
 };
 
 /// @brief What the hub recognised a device as: the one vocabulary of the identity step, the YAML block and the
@@ -60,6 +63,17 @@ RecognisedModel recognition_offered_by_kind(DeviceType type, uint8_t subtype, Re
 /// @brief The rows of the product table.
 /// @return Every row, in no particular order.
 std::span<const ProductRow> product_rows();
+
+/// @brief The row a text answer matches.
+/// @param rows The table to read (product_rows() outside tests).
+/// @param type Node type of the device.
+/// @param subtype Subtype of the device.
+/// @param evidence PRODUCT_NUMBER or MODEL_NAME.
+/// @param text What the device answered; may be empty.
+/// @return The first row of this (type, subtype) and evidence that `text` matches; nullptr when none does and for
+///         empty text. A match needs at least the row's decisive characters in `text`.
+const ProductRow *find_product_row(std::span<const ProductRow> rows, DeviceType type, uint8_t subtype,
+                                   ProductEvidence evidence, std::string_view text);
 
 /// @brief The model a text answer leads to.
 /// @param rows The table to read (product_rows() outside tests).
@@ -87,12 +101,21 @@ DeviceModel find_product_model_by_register(DeviceType type, uint8_t subtype, Dev
 const ProductRow *find_register_product_row(DeviceType type, uint8_t subtype);
 
 /// @brief Does the table hold a PRODUCT_NUMBER row for this kind?
-/// @details The kinds the check after boot asks (ADR 0167); the identity step of a pairing or a scan asks a wider set
-///          (product_number_asked()).
+/// @details The identity step of a pairing or a scan asks every kind with a row or models (product_number_asked()); the
+///          check after boot asks fewer kinds (boot_check_asks_product_number()).
 /// @param type Node type of the device.
 /// @param subtype Subtype of the device.
 /// @return true when a product number can lead a device of this kind to a model.
 bool has_product_number_row(DeviceType type, uint8_t subtype);
+
+/// @brief Does the check after boot ask a declared device of this kind for its product number?
+/// @details The kinds with a PRODUCT_NUMBER row, except a kind that has its own check in the heater poll (one with a
+///          REGISTER_PRESENT row, HeaterController::check_heater_model()): its number row serves pairing and scans, and
+///          the boot check sends it no extra frame.
+/// @param type Node type of the device.
+/// @param subtype Subtype of the device.
+/// @return true when the boot check asks.
+bool boot_check_asks_product_number(DeviceType type, uint8_t subtype);
 
 /// @brief Is a device of this kind asked for its product number?
 /// @details The kinds that have models (a number may tell them apart) and the kinds with a PRODUCT_NUMBER row: asking

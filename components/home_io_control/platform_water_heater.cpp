@@ -387,7 +387,7 @@ void IOHomeHeatingSlotsText::control(const std::string &value) {
     this->show_held_text_();
     return;
   }
-  const HeatingSlotLimits limits = heating_slot_limits(dev->features);
+  const HeatingSlotLimits limits = heating_slot_limits(dev->features, dev->product_slots_total_min_h);
   const HeatingSlotsParse parsed = parse_heating_slots(value, *dev->heating_slots, limits);
   if (!parsed.slots) {
     ESP_LOGW(TAG, "Device %s: heating slots '%s' not written: %s", this->device_id_.c_str(), value.c_str(),

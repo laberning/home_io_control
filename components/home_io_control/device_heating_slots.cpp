@@ -151,8 +151,9 @@ uint16_t HeatingSlot::length_minutes() const {
                                MINUTES_PER_DAY);
 }
 
-HeatingSlotLimits heating_slot_limits(DeviceFeatures features) {
+HeatingSlotLimits heating_slot_limits(DeviceFeatures features, uint8_t product_total_min_h) {
   HeatingSlotLimits limits;
+  limits.total_min_h = std::max(limits.total_min_h, product_total_min_h);
   if (has_feature(features, DeviceFeature::HOT_WATER_FIRST_SLOT_TO_12_HOURS))
     limits.first_max_h = SHORTER_FIRST_SLOT_MAX_HOURS;
   return limits;

@@ -158,7 +158,7 @@ target.
 
 An electric towel dryer with a display, declared with `io_model: towel_dryer`: the
 [Atlantic Adelis](devices/atlantic-adelis.md), the Sauter Alutu (issue #262) and the Thermor
-Symphonik (issue #263). Boost and drying are timed runs on top of the mode,
+Symphonik (issue #263) and the Thermor Riviera 2 (issue #334). Boost and drying are timed runs on top of the mode,
 so they are presets, and the mode underneath stays as it was.
 
 | Towel dryer display | Mode | Preset | What a target sets |

@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0167 -->
 
-**Status:** Accepted · **Recorded:** 2026-12
+**Status:** Accepted; amended by [ADR 0174](0174-a-product-row-may-raise-a-water-heaters-minimum-slot-total.md) · **Recorded:** 2026-12
 
 Amends [ADR 0067](0067-a-model-below-the-subtype-for-products-that-share-a-wire-type.md): a model can
 be recognised from what the device answers. The declaration in the YAML still decides.
@@ -40,14 +40,16 @@ mechanism beside that check would answer the same question twice.
    a frame the hub sends.
 2. **One product table and one evidence rule answer which product a device is.** Pairing runs the
    identity step after the key exchange, and a scan runs it once for each device that gets a block. A
-   declared device is checked after boot: the hub asks a kind with a product number row for its number,
+   declared device is checked after boot: the hub asks a kind with a product number row for its number
+   (except a kind with a register row, [ADR 0174](0174-a-product-row-may-raise-a-water-heaters-minimum-slot-total.md)),
    and a `0x34/1` heater has its registers read at its first answered poll, when it is known to listen.
    The towel-dryer check uses the same row and rule at every place.
 3. **One product table in the device layer holds the evidence.** A row names the type, the subtype, the
    kind of evidence (a product number, a model name register, a register that holds a value), the
    pattern, the model, and the capture or public report it rests on. A test fails for a row without a
    source.
-4. **A row leads to a model and to nothing else.** Capabilities come from the type table only. A product
+4. **A row leads to a model and to nothing else** (besides a water heater's minimum slot total,
+   [ADR 0174](0174-a-product-row-may-raise-a-water-heaters-minimum-slot-total.md)). Capabilities come from the type table only. A product
    gets a model of its own only where its capabilities differ, and several products may lead to one
    model. A row may lead to the plain product of its (type, subtype), the one declared without
    `io_model:`, so that a product among models is recognised as itself: a number that matches such a row
@@ -80,8 +82,8 @@ them stays valid; the suggested block offers them for the recognised model.
   wrong suggestion, which the user can see and change.
 - Pairing and scan take longer: each device asked costs up to two more exchanges, and a device that does
   not answer costs their tries. A scan with many unknown devices is the slowest case.
-- A kind with a product number row is asked once after boot (bounded by the run limit), also when most of
-  its devices are plain: the water heaters of 51/0 are asked for the Calypso rows, so an Explorer V4, an
+- A kind with a product number row is asked once after boot (bounded by the run limit; not a kind with a
+  register row, ADR 0174), also when most of its devices are plain: the water heaters of 51/0 are asked for the Calypso rows, so an Explorer V4, an
   electric water heater or another Calypso answers one extra request per boot.
 - Only products with a capture or a public report are recognised. The table holds the RS100 Solar, the
   towel dryer and the two Atlantic Calypso V2 water heaters (one reference each). A heater of another

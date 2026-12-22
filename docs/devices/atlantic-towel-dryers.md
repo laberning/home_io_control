@@ -4,7 +4,8 @@
 Connected towel dryers sold as Sauter and Thermor. The hub sets their mode, target, boost and drying
 run and reads them back, as on the [Atlantic Adelis](atlantic-adelis.md), and each is declared with
 `io_model: towel_dryer`. The Sauter Alutu is confirmed, the Thermor Allure 3 G is confirmed for its
-weather display and clock, and the Thermor Symphonik is reported, with its extra sensors untested.
+weather display and clock, and the Thermor Symphonik is reported, with its extra sensors untested. A
+Thermor Riviera 2 is reported too, see [Thermor Riviera 2](#thermor-riviera-2).
 
 ## What works
 
@@ -20,9 +21,18 @@ weather display and clock, and the Thermor Symphonik is reported, with its extra
 | Presence sensor ([`occupancy:`](../configuration/climate.md#presence-sensor-of-a-towel-dryer)) | Not reported | Not reported | Experimental; no read with someone in the room is reported |
 | Humidity, room temperature, light level ([details](../configuration/climate.md#room-sensors-of-a-towel-dryer)) | Not reported | Not reported | Experimental; not compared with a hygrometer and a thermometer |
 
+## Thermor Riviera 2
+
+A Thermor Riviera 2 paired with Discover & Pair and is declared with `io_model: towel_dryer`. Its climate entity,
+boost, boost and drying durations, energy, heating level and remaining time work. Presence reads clear, which the
+reporter expects without a presence sensor, and humidity and room temperature stay unknown, as on a dryer without
+room sensors. It answers the product number `E725008`,
+so Discover & Pair names the model in the block it prints
+([issue #334](https://github.com/laberning/home_io_control/issues/334)).
+
 ## Pairing a towel dryer of this family
 
-- **Sauter Alutu, Thermor Symphonik:** open the pairing entry of the dryer's connectivity menu and
+- **Sauter Alutu, Thermor Symphonik, Thermor Riviera 2:** open the pairing entry of the dryer's connectivity menu and
   press Discover & Pair. The dryer hands over its key:
   [Pairing an Atlantic, Thermor or Sauter heater](../pairing-heaters.md).
 - **Thermor Allure 3 G on a Cozytouch bridge:** the dryer holds the key of its Cozytouch
@@ -81,6 +91,7 @@ says how to report.
 - Issue #262: two Sauter Alutu 1750W on a Heemol LoRa V3 (SX1262).
 - Issue #285: one Thermor Allure 3 G on an SX1262 board beside a Cozytouch bridge.
 - Issue #263: one Thermor Symphonik, right-hand version, on an SX1276 board.
+- Issue #334: one Thermor Riviera 2 on a Heltec V3 (SX1262), paired with Discover & Pair.
 
 ## See also
 

@@ -14,8 +14,8 @@
 /// nested in other radio work (ADR 0141).
 ///
 /// The check of a declared device after boot is part of the same decision and has two halves that share this step's
-/// table (device_products.h) and its evidence rule. The kinds with a PRODUCT_NUMBER row are asked their number once per
-/// boot through the operation queue (check_model_by_number()). The heaters keep the check in their poll
+/// table (device_products.h) and its evidence rule. The kinds boot_check_asks_product_number() names are asked their
+/// number once per boot through the operation queue (check_model_by_number()). The heaters keep the check in their poll
 /// (HeaterController::check_heater_model()), whose frames and timing are unchanged; it reads the same register with
 /// the same rule (heating_reply_carries_value()) and takes its model from the same row.
 
@@ -70,16 +70,18 @@ class IdentityStep {
   /// @return What was learned; every part may be empty.
   [[nodiscard]] DeviceIdentity identify(const IdentityTarget &target);
 
-  /// @brief What check_model_by_number() learned.
+  /// @brief What a product number request learned: check_model_by_number() returns it, and identify() takes its model.
   struct ModelCheck {
     bool answered{false};   ///< The device answered for good: a number, an empty one, or "command unknown".
     RecognisedModel model;  ///< What its number leads to.
+    uint8_t heating_slots_total_min_h{0};  ///< The least total of heating slots the matched row names, in hours; 0
+                                           ///< when no row matched or the row names none.
   };
 
   /// @brief Ask a declared device for its product number and nothing else: the check after boot.
-  /// @details Does nothing for a kind without a PRODUCT_NUMBER row (has_product_number_row()), so no other kind sends
-  ///          an extra frame. A number without a row is logged with the request to report it; an empty one and one
-  ///          whose row leads to the plain product are not.
+  /// @details Does nothing for a kind the boot check does not ask (boot_check_asks_product_number()), so no other kind
+  ///          sends an extra frame. A number without a row is logged with the request to report it; an empty one and
+  ///          one whose row leads to the plain product are not.
   /// @param target The device; its key is the one the engine holds for it.
   /// @return Whether it answered and the model; nothing asked gives an unanswered, empty check.
   [[nodiscard]] ModelCheck check_model_by_number(const IdentityTarget &target);
@@ -90,9 +92,8 @@ class IdentityStep {
   bool ask_(const IdentityTarget &target, const IoFrame &request, IoFrame &reply);
   /// @brief What a device's product number leads to; logs a number the table does not know.
   /// @param target The device.
-  /// @param[out] answered The answer is final (ModelCheck::answered).
-  /// @return What the matching row leads to, or not recognised when no row matches.
-  RecognisedModel ask_product_number_(const IdentityTarget &target, bool &answered);
+  /// @return Whether the answer was final, and what the matching row leads to (not recognised when no row matches).
+  ModelCheck ask_product_number_(const IdentityTarget &target);
   /// @brief The model of a REGISTER_PRESENT row when the device answers its register with a value, else not
   ///        recognised.
   RecognisedModel ask_register_(const IdentityTarget &target, const ProductRow &row);
