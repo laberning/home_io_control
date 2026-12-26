@@ -189,6 +189,7 @@ drives the device one-way; two-way use of that board is not reported.
 | LilyGO LoRa32 V1.3 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 14`, `dio0_pin: 26` | | Three awnings and five shutters (issue #57) |
 | LilyGO T3 V1.6.1 (TTGO LoRa32 V2.1) SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 23`, `dio0_pin: 26` | Same pins as the Heltec V2 except `rst_pin: 23` | Five users: VELUX SSL shutters (two users, one of them in issue #57), VELUX roof windows (issue #225), Thermor radiators (issue #228), a Somfy horizontal awning two-way with a Situo 1 io Pure II (issues #289, #291) |
 | LilyGO T-Beam v1.2 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 23`, `dio0_pin: 26` | Same pins as the T3 V1.6.1. See the notes below | Five mains Somfy RS100 IO roller shutters, two-way ([pull request #258](https://github.com/laberning/home_io_control/pull/258)) |
+| ESP32 DevKit + XL1276-P01 module (hand-wired) | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` (the reporter's wiring) | `cs_pin: 18`, `rst_pin: 23`, `dio0_pin: 26` | Same pins as the T3 V1.6.1. See the notes below | Five mains Somfy RS100 IO roller shutters and an Atlantic Naia gas boiler, two-way |
 | ESP32 DevKit + XL1262-P01 module (LLCC68, hand-wired) | LLCC68, as `sx1262` | `clk_pin: 18`, `mosi_pin: 23`, `miso_pin: 19` (the reporter's wiring) | `cs_pin: 26`, `rst_pin: 25`, `dio1_pin: 32`, `busy_pin: 27` | `tcxo_voltage: none`, `sx1262_rx_bandwidth: 156.2`; see the notes below | 1W only: the key of a VELUX KLI 310 remote recovered, a VELUX roller shutter enrolled and driven (issue #177) |
 | ESP32-S3-Zero + RFM95 module (hand-wired) | SX1276 | `clk_pin: 6`, `mosi_pin: 7`, `miso_pin: 8` (the reporter's wiring) | `cs_pin: 9`, `rst_pin: 10`, `dio0_pin: 11` | Default `pa_pin: BOOST`, run at 10 dBm | Five VELUX roof windows polled, one moved ([issue #242](https://github.com/laberning/home_io_control/issues/242)) |
 | Seeed XIAO ESP32-S3 Sense + Wio-SX1262 (board-to-board kit) | SX1262 | `clk_pin: 7`, `mosi_pin: 9`, `miso_pin: 8` | `cs_pin: 41`, `rst_pin: 42`, `dio1_pin: 39`, `busy_pin: 40` | `tcxo_voltage: 1_8V`, `fem_pa_pin: 38` with `fem: none`. See the notes below | A VELUX SSS solar awning, over 1W and two-way (issues #74, #275) |
@@ -242,6 +243,8 @@ show the pattern. The Heltec V3's radio pins include no strapping pin.
   delete `reset_pin: 16` from `display:`. The board boot-loops with the reset pin (issue #291).
 - **LilyGO T-Beam v1.2:** the on-board power chip needs no configuration: the radio comes up with
   no `axp` block and no rail setting. The OLED header is I2C SDA 21 / SCL 22, as on the T3 V1.6.1.
+- **ESP32 DevKit + XL1276-P01, hand-wired:** a 0.96 inch SSD1306 OLED on SDA 21 / SCL 22 takes the
+  display changes listed for the T3 V1.6.1.
 - **Seeed XIAO ESP32-S3 + Wio-SX1262:** set `fem: none` and `fem_pa_pin: 38`. GPIO38 is the
   module's receive-enable line, `RF_SW`, and with this setting the hub drives it high at start-up
   and leaves it there. With `RF_SW` low the received signal read about 28 dB weaker; transmit power
