@@ -22,7 +22,7 @@ appear in Home Assistant as native entities, with the state the device itself re
   protocol and do not work.
 - **You run Home Assistant**, where the devices appear on their own.
 - **Or you run another system with an MQTT broker**, such as FHEM, openHAB or ioBroker:
-  see [Using the hub over MQTT](docs/mqtt.md).
+  see [Using the hub over MQTT](docs/mqtt.md) and [Using the hub with FHEM](docs/fhem.md).
 - **You are willing to edit a text file and flash a board.** ESPHome does the building, as an app
   in Home Assistant OS, a desktop app, a Docker container or a command line; you copy a starter
   config and fill in a few values. [Setting up ESPHome](docs/setup.md) starts from zero.

@@ -138,31 +138,8 @@ the triggers' variables are listed there and on the
 
 ## Connecting FHEM
 
-FHEM reads and controls the hub with its own `MQTT2_SERVER` and `MQTT2_DEVICE` modules. This
-definition shows a cover's state, position and rain sensor and gives it buttons, a position slider
-and one hub action. Replace `velux_io` with the client name FHEM shows for the hub, `roof_window` with
-the name in the entity's topics, and `6544C6` with the device's ID. `io-homecontrol` is the
-first part of every topic. Set it in two places: `topic_prefix:` under `mqtt:` for the entities, which
-is the hub's `esphome: name:` by default, and the substitution `topic_prefix` of the example wiring for
-the action and its result.
-
-```text
-defmod Roof_Window MQTT2_DEVICE velux_io
-attr Roof_Window readingList velux_io:io-homecontrol/cover/roof_window/state:.* state\
-  velux_io:io-homecontrol/cover/roof_window/position/state:.* pct\
-  velux_io:io-homecontrol/binary_sensor/roof_window_rain_sensor/state:.* rain_sensor\
-  velux_io:io-homecontrol/action_result:.* { json2nameValue($EVENT) }
-attr Roof_Window setList open:noArg io-homecontrol/cover/roof_window/command OPEN\
-  close:noArg io-homecontrol/cover/roof_window/command CLOSE\
-  stop:noArg io-homecontrol/cover/roof_window/command STOP\
-  pct:slider,0,1,100 io-homecontrol/cover/roof_window/position/command $EVTPART1\
-  openInRain:noArg io-homecontrol/action/open_in_rain_device {"device_id":"6544C6"}
-```
-
-The last line of each list needs the [example wiring](#hub-actions-and-events-over-mqtt). The
-definition is shortened from a working installation and has not been run in this short form.
-[The owner's full version](https://github.com/laberning/home_io_control/issues/272#issuecomment-8122752188),
-with icons and the name of the remote that moved the window, is a ZIP file in issue #272.
+[Using the hub with FHEM](fhem.md) is a step-by-step guide with a definition to copy: a roof window's
+readings, its buttons and position slider, and a hub action.
 
 ## What needs api:
 
@@ -184,7 +161,7 @@ The test builds compile a configuration with `mqtt:` that holds every kind of en
 creates, with and without `api:`, and the example wiring of the
 [hub actions and events](#hub-actions-and-events-over-mqtt). A reporter drives a VELUX roof window
 from FHEM over MQTT, with `api:` next to it, and ran two hub actions (`scan_paired_devices` and
-`open_in_rain_device`) through a reduced copy of that example wiring: the actions started from an MQTT message and their results
-reached FHEM
+`open_in_rain_device`) through a reduced copy of that example wiring: the actions started from an
+MQTT message and their results reached FHEM
 ([issue #272](https://github.com/laberning/home_io_control/issues/272)). openHAB and ioBroker are
 not tried.

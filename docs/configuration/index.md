@@ -22,6 +22,7 @@ installation's identity. Everything else attaches to it.
 | [Sending 1W commands](oneway-transmit.md) | `oneway_controllers:` — driving devices that only listen for a remote |
 | [Radio tuning](tuning.md) | `tuning:` — radio timing and discovery parameters |
 | [Using the hub over MQTT](../mqtt.md) | `mqtt:` with or without `api:`, for systems other than Home Assistant |
+| [Using the hub with FHEM](../fhem.md) | A roof window in FHEM over MQTT, step by step |
 
 ## The `home_io_control:` hub block
 

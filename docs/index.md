@@ -57,7 +57,8 @@ identity, plus one entity per device.
   [Scan Paired Devices](scan-paired-devices.md) and
   [Heaters and water heaters in Home Assistant](heating.md).
 - **Reference**: the [Configuration reference](configuration/index.md) with a page per platform,
-  [Using the hub over MQTT](mqtt.md), [Device types and manufacturers](device-types.md) and
+  [Using the hub over MQTT](mqtt.md), [Using the hub with FHEM](fhem.md),
+  [Device types and manufacturers](device-types.md) and
   [Diagnostic entities](diagnostic-entities.md).
 - **Help**: [Troubleshooting](troubleshooting.md), [FAQ](faq.md),
   [Tips and tricks](tips-and-tricks.md) and [Status display](status-display.md).

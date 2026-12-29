@@ -79,3 +79,4 @@ Active Issue.
 - [VELUX INTEGRA and the KLR/KLF/KUX family](velux-integra.md): the other VELUX products
 - [Polling for rain](../configuration/cover.md#polling-for-rain)
 - [Using the hub over MQTT](../mqtt.md)
+- [Using the hub with FHEM](../fhem.md)
