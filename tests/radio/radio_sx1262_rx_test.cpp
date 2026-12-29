@@ -8,6 +8,7 @@
 #include "stubs/radio_test_common.h"
 #include "stubs/scripted_spi.h"
 #include "stubs/soft_phy_test_driver.h"
+#include "support/uart_idle_bits.h"
 
 #include <algorithm>
 #include <cstring>
@@ -99,6 +100,24 @@ TEST(RadioSX1262, UartEncodeDecodeRoundTrip) {
   EXPECT_EQ(probe.frame_len, frame_len);
   EXPECT_EQ(memcmp(probe.decoded + probe.frame_start, frame, frame_len), 0)
       << "Decoded frame should match original byte-for-byte";
+}
+
+TEST(RadioSX1262, UartProbeAcceptsAnotherControllersDataTransportRequests) {
+  // An open for writing, a data block and an open for reading, as a controller sends them to an Atlantic appliance
+  // (corpus `atlantic_naia_exchange_write_override_length_sx1276`; the read open with the same addresses). The transfer
+  // reader gives way to another controller's transfer (ADR 0099), so its requests must pass the soft PHY.
+  const std::vector<std::vector<uint8_t>> frames = {
+      {0x51, 0x00, 0xC4, 0xD0, 0x38, 0xBA, 0x11, 0xAD, 0x48, 0x01, 0x0C, 0x00, 0x10, 0x01, 0x01, 0x1B, 0x00, 0x02},
+      {0x4D, 0x00, 0xC4, 0xD0, 0x38, 0xBA, 0x11, 0xAD, 0x4A, 0x5A, 0x00, 0x01, 0x00, 0x18},
+      {0x51, 0x00, 0xC4, 0xD0, 0x38, 0xBA, 0x11, 0xAD, 0x46, 0x08, 0x0C, 0x00, 0x10, 0x01, 0x01, 0x1B, 0x00, 0x00},
+  };
+  for (const auto &frame : frames) {
+    const std::vector<uint8_t> raw = test::uart_packed_on_air_bytes(frame);
+    const UartProbeResult probe = find_uart_probe(raw.data(), static_cast<uint8_t>(raw.size()));
+    ASSERT_TRUE(probe.valid) << command_name(frame[FRAME_CMD_OFFSET]);
+    ASSERT_EQ(probe.frame_len, frame.size());
+    EXPECT_EQ(memcmp(probe.decoded + probe.frame_start, frame.data(), frame.size()), 0);
+  }
 }
 
 TEST(RadioSX1262, UartProbeAcceptsAPriorityLevelReply) {
@@ -362,9 +381,6 @@ TEST(RadioSX1262, NamedCommandsAreEitherKnownOrDocumentedNeverReceived) {
   //     OnewayKeyAdoption::try_adopt(), pairing_advisor.cpp), just never through is_known_io_command().
   //   - CMD_PRIORITY_LEVEL_REQ: only ever sent (the `priority_level` probe); its reply CMD_PRIORITY_LEVEL_RESP is
   //     known to is_known_io_command().
-  //   - CMD_TRANSFER_OPEN / CMD_TRANSFER_WRITE_OPEN / CMD_UNKNOWN4A_REQ: only ever sent (the `read_object` probe,
-  //     ADR 0062; the boiler write, ADR 0152);
-  //     nothing this codebase sends would draw a reply carrying either opcode.
   //   - CMD_SET_STORED_POSITION: a controller-to-device write, answered with CMD_PRIVATE2_RESP,
   //     which is_known_io_command() already knows. No device has been captured sending one, so
   //     nothing this codebase sends would draw it towards this hub.
@@ -372,17 +388,8 @@ TEST(RadioSX1262, NamedCommandsAreEitherKnownOrDocumentedNeverReceived) {
   //     observed in corpus or field log, not sent or handled anywhere in this codebase -- named
   //     purely so a future capture of one of them has a symbol to log against.
   static constexpr uint8_t NEVER_RECEIVED_ALLOWLIST[] = {
-      CMD_ACTIVATE_MODE,
-      CMD_SET_STORED_POSITION,
-      CMD_ONEWAY_ADD_CONTROLLER,
-      CMD_ONEWAY_REMOVE,
-      CMD_PRIORITY_LEVEL_REQ,
-      CMD_UNKNOWN4A_REQ,
-      CMD_TRANSFER_OPEN,
-      CMD_TRANSFER_WRITE_OPEN,
-      CMD_SEND_RAW_MESSAGE,
-      CMD_READ_GROUPS,
-      CMD_REBOOT,
+      CMD_ACTIVATE_MODE,      CMD_SET_STORED_POSITION, CMD_ONEWAY_ADD_CONTROLLER, CMD_ONEWAY_REMOVE,
+      CMD_PRIORITY_LEVEL_REQ, CMD_SEND_RAW_MESSAGE,    CMD_READ_GROUPS,           CMD_REBOOT,
       CMD_SERVICE_STATUS_ACK,
   };
 

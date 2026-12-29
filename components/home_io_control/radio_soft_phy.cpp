@@ -97,13 +97,13 @@ uint8_t decode_uart_probe(const uint8_t *raw, uint8_t raw_len, uint8_t bit_offse
 /// CMD_IDENTIFY and CMD_WRITE_PRIVATE/CMD_WRITE_PRIVATE_ACK missing, unrelated to that probe but
 /// affecting the already-shipped identify_device() action (and climate writes) on SX1262/LR1121.
 /// Add every new opcode this codebase sends a request for, or expects a reply to, here as well as
-/// in proto_constants.h. Deliberately
-/// excludes CMD_TRANSFER_OPEN (0x46), CMD_TRANSFER_WRITE_OPEN (0x48) and CMD_UNKNOWN4A_REQ (0x4A): this codebase only
-/// sends them, and nothing it sends draws one back, so there is no exchange for a received one to unblock. Their
-/// replies CMD_TRANSFER_OPEN_RESP (0x47), CMD_TRANSFER_WRITE_OPEN_RESP (0x49) and CMD_UNKNOWN4A_RESP (0x4B) are
-/// included (the `read_object` probe, ADR 0062, and the write of a data-object entry, ADR 0152; 0x4B also answers
-/// CMD_GET_GENERAL_INFO3 on some devices). Declared in
-/// radio_soft_phy.h so tests can enumerate every accepted command directly.
+/// in proto_constants.h.
+/// The data transport is included in both directions. The replies CMD_TRANSFER_OPEN_RESP (0x47),
+/// CMD_TRANSFER_WRITE_OPEN_RESP (0x49) and CMD_UNKNOWN4A_RESP (0x4B) answer the hub's own reads and writes (ADR 0062,
+/// ADR 0152; 0x4B also answers CMD_GET_GENERAL_INFO3 on some devices). The requests CMD_TRANSFER_OPEN (0x46),
+/// CMD_TRANSFER_WRITE_OPEN (0x48) and CMD_UNKNOWN4A_REQ (0x4A) only ever arrive from another controller: the transfer
+/// reader gives way to that controller (ADR 0099), and must hear its requests even when it misses the answers.
+/// Declared in radio_soft_phy.h so tests can enumerate every accepted command directly.
 bool is_known_io_command(uint8_t cmd) {
   switch (cmd) {
     case CMD_EXECUTE:
@@ -137,8 +137,11 @@ bool is_known_io_command(uint8_t cmd) {
     case CMD_NODE_VERIFY_RESP:
     case CMD_CHALLENGE_REQ:
     case CMD_CHALLENGE_RESP:
+    case CMD_TRANSFER_OPEN:
     case CMD_TRANSFER_OPEN_RESP:
+    case CMD_TRANSFER_WRITE_OPEN:
     case CMD_TRANSFER_WRITE_OPEN_RESP:
+    case CMD_UNKNOWN4A_REQ:
     case CMD_UNKNOWN4A_RESP:
     case CMD_GET_NAME:
     case CMD_GET_NAME_RESP:
