@@ -142,11 +142,16 @@ enum class DeviceFeature : uint8_t {
   /// poll for. The hub never arms or queues a status poll for it (the request after boot, a refresh, a poll
   /// after another controller's traffic); only its readings are read, on their own schedule.
   NO_STATUS_READ,
-  /// An Atlantic heat pump that keeps its heating and hot-water energy counters, in whole kilowatt-hours, in entries
-  /// of its data object (TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, offsets 0x0023 and 0x0025). Gates the `sensor:`
-  /// entry's `heating_energy:` and `hot_water_energy:` keys.
-  /// \todo Read on one Atlantic Alfea Duo Extensa A.I. (issue #244, corpus
+  /// An Atlantic heat pump that keeps its heating, hot-water, total and cooling energy counters, in whole
+  /// kilowatt-hours, in entries of its data object (TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, offsets 0x0023, 0x0025, 0x0021
+  /// and 0x02D8). Gates the `sensor:` entry's `heating_energy:`, `hot_water_energy:`, `total_energy:` and
+  /// `cooling_energy:` keys.
+  /// \todo Heating and hot water: read on one Atlantic Alfea Duo Extensa A.I. (issue #244, corpus
   ///       `atlantic_alfea_probe_read_object_heating_energy_sx1276`); confirm on a second model.
+  /// \todo Total and cooling are experimental: on one installation (issue #244) 0x0021 read 3769 and 0x02D8 read 95,
+  ///       which is what the total leaves after heating (2539) and hot water (1135). Nobody has seen 0x02D8 count up
+  ///       yet: on another heat pump it held 329 for two days in November, and 0x0021 answered without a value there.
+  ///       Confirm on a heat pump that cools.
   HEAT_PUMP_ENERGY,
   /// An Atlantic heat pump that keeps the outdoor temperature its sensor measures, in tenths of a degree, in an entry
   /// of its data object (TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, offset 0x019B). Gates the `sensor:` entry's

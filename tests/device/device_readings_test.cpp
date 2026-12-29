@@ -67,11 +67,15 @@ TEST(DeviceReadings, ADataObjectSliceWithNoValueOrBeyondTheDataIsNoValue) {
 }
 
 TEST(DeviceReadings, TheHeatPumpEnergyRowsReadTheirEntriesOfTheAtlanticRecipe) {
-  // Issue #244: the heating counter at offset 0x0023, the hot-water counter at 0x0025, both three bytes.
+  // Issue #244: heating at offset 0x0023, hot water at 0x0025, the total at 0x0021 and cooling at 0x02D8, three bytes
+  // each.
   const struct {
     DeviceReading reading;
     uint16_t offset;
-  } cases[] = {{DeviceReading::HEAT_PUMP_HEATING_ENERGY, 0x0023}, {DeviceReading::HEAT_PUMP_HOT_WATER_ENERGY, 0x0025}};
+  } cases[] = {{DeviceReading::HEAT_PUMP_HEATING_ENERGY, 0x0023},
+               {DeviceReading::HEAT_PUMP_HOT_WATER_ENERGY, 0x0025},
+               {DeviceReading::HEAT_PUMP_TOTAL_ENERGY, 0x0021},
+               {DeviceReading::HEAT_PUMP_COOLING_ENERGY, 0x02D8}};
   for (const auto &c : cases) {
     const DeviceReadingRow *row = find_device_reading(c.reading);
     ASSERT_NE(row, nullptr);
@@ -94,6 +98,20 @@ TEST(DeviceReadings, AHeatPumpCounterDecodesTheMarkedAnswerAndRefusesItsNoValueP
   // The TaHoma's read of the hot-water counter in issue #244.
   EXPECT_EQ(decode_data_object_reading(source, std::vector<uint8_t>{0x80, 0x24, 0xAC}), 9388.0F);
   EXPECT_FALSE(decode_data_object_reading(source, std::vector<uint8_t>{0x81, 0xFF, 0xFF})) << "the entry has no value";
+}
+
+TEST(DeviceReadings, AHeatPumpsTotalIsTheSumOfItsHeatingHotWaterAndCoolingCounters) {
+  // The four counters one owner read in issue #244: 3769 = 2539 + 1135 + 95.
+  const auto value_of = [](DeviceReading reading, const std::vector<uint8_t> &data) {
+    return decode_data_object_reading(std::get<DataObjectSource>(find_device_reading(reading)->source), data)
+        .value_or(-1);
+  };
+  const float total = value_of(DeviceReading::HEAT_PUMP_TOTAL_ENERGY, {0x80, 0x0E, 0xB9});
+  const float cooling = value_of(DeviceReading::HEAT_PUMP_COOLING_ENERGY, {0x80, 0x00, 0x5F});
+  EXPECT_EQ(total, 3769.0F);
+  EXPECT_EQ(cooling, 95.0F);
+  EXPECT_EQ(total - cooling, value_of(DeviceReading::HEAT_PUMP_HEATING_ENERGY, {0x80, 0x09, 0xEB}) +
+                                 value_of(DeviceReading::HEAT_PUMP_HOT_WATER_ENERGY, {0x80, 0x04, 0x6F}));
 }
 
 TEST(DeviceReadings, TheHeatPumpOutdoorTemperatureRowReadsItsEntryAndDropsAStaleValue) {

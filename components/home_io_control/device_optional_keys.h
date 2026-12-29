@@ -96,6 +96,8 @@ inline constexpr OptionalKeyRow OPTIONAL_KEY_ROWS[] = {
     {.platform = "light", .line = "dimmable: true", .forbids = device_feature::MAIN_PARAMETER_ONLY, .offered_needs_any = device_feature::LEVELS, .active = true},
     {.platform = "sensor", .line = "heating_energy: {name: \"Heating energy\"}", .needs_any = device_feature::HEAT_PUMP_ENERGY},
     {.platform = "sensor", .line = "hot_water_energy: {name: \"Hot water energy\"}", .needs_any = device_feature::HEAT_PUMP_ENERGY},
+    {.platform = "sensor", .line = "total_energy: {name: \"Total energy\"}", .needs_any = device_feature::HEAT_PUMP_ENERGY},
+    {.platform = "sensor", .line = "cooling_energy: {name: \"Cooling energy\"}", .needs_any = device_feature::HEAT_PUMP_ENERGY},
     {.platform = "sensor", .line = "outdoor_temperature: {name: \"Outdoor temperature\"}", .needs_any = device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE},
     {.platform = "sensor", .line = "hot_water_comfort_target: {name: \"Hot water comfort target\"}", .needs_any = device_feature::HEAT_PUMP_HOT_WATER_PRESETS | device_feature::BOILER_TEMPERATURES},
     {.platform = "sensor", .line = "hot_water_eco_target: {name: \"Hot water eco target\"}", .needs_any = device_feature::HEAT_PUMP_HOT_WATER_PRESETS | device_feature::BOILER_TEMPERATURES},

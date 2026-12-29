@@ -2071,6 +2071,8 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "electric_backup_running",
         "heating_energy",
         "hot_water_energy",
+        "total_energy",
+        "cooling_energy",
         "outdoor_temperature",
         "hot_water_comfort_target",
         "hot_water_eco_target",
@@ -2242,6 +2244,8 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
     assert {str(key) for key in pc.reading_keys_schema(pc.SENSOR_PLATFORM)} == {
         "heating_energy",
         "hot_water_energy",
+        "total_energy",
+        "cooling_energy",
         "outdoor_temperature",
         "hot_water_comfort_target",
         "hot_water_eco_target",

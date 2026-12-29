@@ -143,6 +143,8 @@ enum class DeviceReading : uint8_t {
   BATTERY_LOW,                 ///< 1 while a cover reports a low battery and 0 while it reports another level.
   HEAT_PUMP_HEATING_ENERGY,    ///< The energy an Atlantic heat pump has counted for heating, whole kWh.
   HEAT_PUMP_HOT_WATER_ENERGY,  ///< The energy an Atlantic heat pump has counted for hot water, whole kWh.
+  HEAT_PUMP_TOTAL_ENERGY,      ///< The energy an Atlantic heat pump has counted in total, whole kWh.
+  HEAT_PUMP_COOLING_ENERGY,    ///< The energy an Atlantic heat pump has counted for cooling, whole kWh.
   HEAT_PUMP_OUTDOOR_TEMPERATURE,  ///< The outdoor temperature an Atlantic heat pump measures, degrees.
   HOT_WATER_HEATING_POWER,        ///< The power an electric storage water heater draws now, watts.
   HOT_WATER_SHOWERS_AVAILABLE,    ///< The showers of hot water an electric storage water heater holds now.
