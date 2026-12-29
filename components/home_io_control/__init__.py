@@ -254,6 +254,10 @@ def _define_native_api_flags():
 
 async def to_code(config):
     _define_native_api_flags()
+    # ESPHome compiles every .cpp of the component, so platform_cover.cpp, which restores a door's last state, is built
+    # in a configuration without a cover too. ESPHome 2027.1 declares Cover::restore_state_() only behind this define
+    # and sets it only when it registers a cover; earlier versions ignore it.
+    cg.add_define("USE_COVER_PREFERENCES")
 
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)

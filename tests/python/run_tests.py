@@ -4295,6 +4295,23 @@ def a_configuration_without_api_generates_code_that_reports_over_mqtt_without_th
 
 
 @case()
+def a_configuration_without_a_cover_still_defines_the_cover_preferences():
+    """platform_cover.cpp is compiled in every build and calls Cover::restore_state_(), which ESPHome 2027.1 declares
+    only behind USE_COVER_PREFERENCES; ESPHome itself sets that define only when a cover is registered."""
+    import tempfile
+
+    from esphome import yaml_util
+
+    path = REPO / "config" / "tests" / "test-esp32-lr1121.yaml"
+    with tempfile.TemporaryDirectory() as workdir:
+        config = yaml_util.load_yaml(path)
+        assert "cover" not in config, f"{path.name} is not the config it should be"
+        main_cpp = generated_main_cpp(config, workdir)
+        assert "IOHomeCover" not in main_cpp, f"{path.name} generates a cover"
+        assert "USE_COVER_PREFERENCES" in generated_defines(workdir)
+
+
+@case()
 def the_example_wiring_generates_every_action_and_both_triggers_with_and_without_api():
     """The MQTT test configs include config/examples/mqtt-actions.yaml, and the code generated for them holds one
     automation action for every action that is not a probe and one automation of each trigger, with `api:` and
