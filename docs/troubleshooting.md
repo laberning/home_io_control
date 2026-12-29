@@ -77,8 +77,9 @@ What to try, in order:
    at all.
 2. **Check the gesture, and that only one device is listening**, as the steps of
    [Discover & Pair](pairing.md#discover--pair) describe. A Double Power Cut or factory reset is
-   not a pairing gesture; a VELUX SSL solar roller shutter, which pairs right after its motor-side
-   reset, is the exception ([VELUX SSL solar roller shutter](devices/velux-ssl.md)).
+   not a pairing gesture. A VELUX SSL solar roller shutter is the exception: it pairs right after its
+   motor-side reset, and also after Gear on its wall switch, with no reset
+   ([VELUX SSL solar roller shutter](devices/velux-ssl.md)).
 3. **If a two-way hub already controls it**, one of the
    [hubs you can take a key from](supported-devices.md#hubs-you-can-take-a-key-from), use
    [key extraction](key-extraction.md). It is the route that brings a whole claimed installation
@@ -287,7 +288,7 @@ reboot is needed.
 ### A device stays silent on an SX1276 board
 
 An Atlantic, Sauter or Thermor device that never shows up in Discover & Pair or never answers, with no line in the log, can be pausing between characters, which the SX1276's own framing drops
-([Pauses between characters](hardware.md#pauses-between-characters)). If you cannot change the board, set `radio_type: sx1276_software` and try again. The driver is new; a Sauter Pagosa water heater and a pilot-wire interface answer with it on a LilyGO T3 V1.6.1 ([issue #310](https://github.com/laberning/home_io_control/issues/310)). Go back to `radio_type: sx1276` when a device that worked stops working.
+([Pauses between characters](hardware.md#pauses-between-characters)). If you cannot change the board, set `radio_type: sx1276_software` and try again. The driver is new; a Sauter Pagosa water heater and two owners' pilot-wire interfaces answer with it on a LilyGO T3 V1.6.1 (issues [#310](https://github.com/laberning/home_io_control/issues/310) and [#228](https://github.com/laberning/home_io_control/issues/228)). Go back to `radio_type: sx1276` when a device that worked stops working.
 
 ### A weak device often does not answer
 

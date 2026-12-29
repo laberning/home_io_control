@@ -108,7 +108,9 @@ Cozytouch app.
 - **Nothing answers at all.** Bring the board closer for the pairing. One towel dryer did not pair
   at a received level of about -85 dBm and paired after the board was moved closer (issue #262).
 - **The heater searches by itself and never takes the hub's answer.** An Atlantic Tatou does this
-  and is not supported: see [Atlantic Tatou](devices/atlantic-tatou.md).
+  on **Recevoir la clé**. An SX1262 board has taken its key from **Envoyer la clé** instead, with
+  settings of its own and not on every try: see
+  [Atlantic Tatou](devices/atlantic-tatou.md).
 - **Any other outcome:** see
   [Diagnosing a failed pairing attempt](pairing.md#diagnosing-a-failed-pairing-attempt).
 

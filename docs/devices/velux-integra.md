@@ -11,16 +11,17 @@ press, or takes the hub as one more one-way (1W) remote.
 | Product | Status | Route | Details |
 |---|---|---|---|
 | INTEGRA roof window, mains | ✅ Confirmed | Key extraction from a KLR 100, KLR 200 or KLF 200, then Scan Paired Devices | [Roof windows](#roof-windows) |
+| INTEGRA solar roof window (GGU C04) | 📣 Reported | Key extraction from a KLR 100, then Scan Paired Devices | [Roof windows](#roof-windows) |
 | INTEGRA CVP flat roof window | ✅ Confirmed (one reporter) | Key extraction from a KLR 200; 1W enrollment behind a KLI 311 | [VELUX CVP flat roof window](velux-cvp.md) |
 | INTEGRA roller shutter, mains-wired | 📣 Reported | Key extraction from a KLR 100 or KLR 200, then Scan Paired Devices | A 230 V installation driven alongside two KLR 200s (issue #57). On one reporter's SX1262 board the shutter answered every test command, 30 closes and 60 opens, and the default reply preamble ([`response_preamble_ms`](../configuration/tuning.md#response_preamble_ms)) did as well as a longer one. Another reporter's shutter missed commands on an earlier version, with no newer report (issue #87) |
-| SSL solar roller shutter | ⚠️ Partial | Discover & Pair after a motor-side reset, or the key of a KLR 200 or KLR 100 | [VELUX SSL solar roller shutter](velux-ssl.md) |
+| SSL solar roller shutter | ⚠️ Partial | Discover & Pair after Gear on its KLI 313 or after a motor-side reset, or the key of a KLR 200 or KLR 100 | [VELUX SSL solar roller shutter](velux-ssl.md) |
 | SML electric roller shutter | ✅ Confirmed over 1W; 📣 reported two-way | 1W enrollment, or Discover & Pair after Gear on its KLI 310 | [SML electric roller shutter](#sml-electric-roller-shutter) |
 | DSL solar blackout blind | ✅ Confirmed (one reporter) | Discover & Pair after Gear on its KLI 312, or 1W enrollment | [VELUX DSL solar blackout blind](velux-dsl.md) |
 | Interior blinds behind a KLI 312, model not reported | ✅ Confirmed over 1W | 1W enrollment with two enrollment classes | [Enrolling the hub as a 1W remote](../oneway-enrollment.md) |
 | SSS solar blackout awning | 📣 Reported | Discover & Pair after Gear on its KLI 313, or 1W enrollment | [SSS solar blackout awning](#sss-solar-blackout-awning) |
 | FSC solar pleated blind (PK10) | 📣 Reported | 1W enrollment; Discover & Pair got no answer | [FSC solar pleated blind](#fsc-solar-pleated-blind) |
 | MSU 100100 solar awning screen | 📣 Reported (one owner) | Not recorded | `low_power: true`. Open and close work; `stop` mid-travel is reported to work (issue #95) |
-| INTEGRA SOLAR blinds | 📣 Reported | Not recorded | `low_power: true`. No capture |
+| INTEGRA SOLAR blinds | 📣 Reported | Key extraction from a KLR 100, then Scan Paired Devices | `low_power: true`, `battery: true`. Open, close and position on three interior blinds, model not reported (issue #335). No capture |
 
 The control pads and gateways that hand over a key are listed with their status in
 [Hubs you can take a key from](../supported-devices.md#hubs-you-can-take-a-key-from).
@@ -30,7 +31,7 @@ The control pads and gateways that hand over a key are listed with their status 
 | Your installation | Route |
 |---|---|
 | A KLR 100, KLR 200, KLR 300 or KLF 200 controls the products | [Key extraction](../key-extraction.md), then [Scan Paired Devices](../scan-paired-devices.md). Every product that holds the key answers with a ready-to-paste block |
-| Only a KLI wall switch, and the product is an SSL shutter | Discover & Pair after a motor-side reset: [VELUX SSL solar roller shutter](velux-ssl.md) |
+| Only a KLI wall switch, and the product is an SSL shutter | Discover & Pair after a Gear press on the KLI 313; a motor-side reset is the fallback: [VELUX SSL solar roller shutter](velux-ssl.md) |
 | Only a KLI wall switch, and the product is an SML shutter, a DSL blind or an SSS awning | Discover & Pair after a Gear press on the KLI; the settings are under [SML](#sml-electric-roller-shutter), [VELUX DSL](velux-dsl.md) and [SSS](#sss-solar-blackout-awning) |
 | Only a KLI wall switch, and the product never answers Discover & Pair | [1W enrollment](../oneway-enrollment.md): open, close and stop without status |
 
@@ -43,7 +44,9 @@ Scan Paired Devices then found all the reporter's motors.
 A mains INTEGRA roof window is confirmed with open, close, position and the Ventilation Position
 button. A second installation of five type 4/1 windows (factory name "Window operator") was found
 in one Scan Paired Devices run under a key copied from a KLR 100; the hub read their positions and
-moved one (issue #242).
+moved one (issue #242). Three solar windows (GGU C04) work the same way with `io_subtype: 1`,
+`low_power: true` and `battery: true`: open, close, position and the Ventilation Position button, and
+the rain sensor on the one window that polls it (issue #335).
 
 ```yaml
 home_io_control:
@@ -268,7 +271,7 @@ the hub with the window's replies (issue #272).
 One capture holds the status polls of a whole close of a DSL blind (`velux_dsl_statuspoll_close_with_remaining_time_predicted_end_read_sx1262`, issue #57).
 
 Field reports: #17 (SML discovery), #74 (SML roller shutter, KLI 312 blind and FSC pleated blind 1W enrollment, SSS awning over 1W and two-way), #80 (KLR 200 extraction), #87 (roll-call preamble), #95 (MSU
-screen stop), #98 (INTEGRA probes), #112 and #114 (SSL solar roller shutter), #195 (KLF 200 extraction), #205 (roof window travel speed), #57 (mains-wired roller shutters, four DSL solar blackout blinds two-way), #230 (SML two-way pairing, shutters queued on one KUX 110), #240 (two SSL shutters behind a KLR 200 key), #241 (identify on a type 4/1 window), #242 (KLR 100 Copy system, five type 4/1 windows driven by this component), #249 (CVP roof windows behind a KLI 311), #272 (a CVP flat roof window two-way under a KLR 200 key), #301 (an SSL shutter that stopped answering on a low battery).
+screen stop), #98 (INTEGRA probes), #112 and #114 (SSL solar roller shutter), #195 (KLF 200 extraction), #205 (roof window travel speed), #57 (mains-wired roller shutters, four DSL solar blackout blinds two-way), #230 (SML two-way pairing, shutters queued on one KUX 110), #240 (two SSL shutters behind a KLR 200 key), #241 (identify on a type 4/1 window), #242 (KLR 100 Copy system, five type 4/1 windows driven by this component), #249 (CVP roof windows behind a KLI 311), #272 (a CVP flat roof window two-way under a KLR 200 key), #301 (an SSL shutter that stopped answering on a low battery), #335 (three solar roof windows and three solar interior blinds, key from a KLR 100), #336 (three SSL shutters after Gear on their KLI 313).
 
 ## See also
 

@@ -33,6 +33,10 @@ everything else the hub creates for the same device. A water heater is controlle
 other than Home Assistant through those entities, or through the Home Assistant card when you also
 run `api:`. The `climate:`, `fan:` and `lock:` entities have an MQTT part like the other kinds.
 
+ESPHome restarts a hub that has had no connection for 15 minutes, for `mqtt:` as well as for `api:`.
+Set `reboot_timeout: 0s` in a block whose other side is not always there, such as an `api:` block
+that no Home Assistant connects to, or a broker that is switched off at times.
+
 ## Using api: and mqtt: together
 
 Use both when Home Assistant adopts the hub through `api:` and another system reads the same
@@ -95,6 +99,9 @@ Copy the file next to your configuration first. Then:
   {"device_id": "FEEB1E", "new_name": "Patio Awning"}
   ```
 
+  Publish it **without the retain flag**. A broker sends a retained message again at every
+  reconnect, and the hub would then run the action again, such as opening a window in the rain.
+
 - **Read the result** of every action on `<topic_prefix>/action_result`, a JSON object with the
   fields of the [result event](configuration/actions.md#result-events): `action`, `device_id`,
   `success`, `verified`, `message` and the optional ones.
@@ -129,6 +136,34 @@ the [actions page](configuration/actions.md#calling-an-action-from-the-devices-o
 the triggers' variables are listed there and on the
 [remotes page](configuration/remotes.md#reacting-to-a-press-in-the-devices-own-automations).
 
+## Connecting FHEM
+
+FHEM reads and controls the hub with its own `MQTT2_SERVER` and `MQTT2_DEVICE` modules. This
+definition shows a cover's state, position and rain sensor and gives it buttons, a position slider
+and one hub action. Replace `velux_io` with the client name FHEM shows for the hub, `roof_window` with
+the name in the entity's topics, and `6544C6` with the device's ID. `io-homecontrol` is the
+first part of every topic. Set it in two places: `topic_prefix:` under `mqtt:` for the entities, which
+is the hub's `esphome: name:` by default, and the substitution `topic_prefix` of the example wiring for
+the action and its result.
+
+```text
+defmod Roof_Window MQTT2_DEVICE velux_io
+attr Roof_Window readingList velux_io:io-homecontrol/cover/roof_window/state:.* state\
+  velux_io:io-homecontrol/cover/roof_window/position/state:.* pct\
+  velux_io:io-homecontrol/binary_sensor/roof_window_rain_sensor/state:.* rain_sensor\
+  velux_io:io-homecontrol/action_result:.* { json2nameValue($EVENT) }
+attr Roof_Window setList open:noArg io-homecontrol/cover/roof_window/command OPEN\
+  close:noArg io-homecontrol/cover/roof_window/command CLOSE\
+  stop:noArg io-homecontrol/cover/roof_window/command STOP\
+  pct:slider,0,1,100 io-homecontrol/cover/roof_window/position/command $EVTPART1\
+  openInRain:noArg io-homecontrol/action/open_in_rain_device {"device_id":"6544C6"}
+```
+
+The last line of each list needs the [example wiring](#hub-actions-and-events-over-mqtt). The
+definition is shortened from a working installation and has not been run in this short form.
+[The owner's full version](https://github.com/laberning/home_io_control/issues/272#issuecomment-8122752188),
+with icons and the name of the remote that moved the window, is a ZIP file in issue #272.
+
 ## What needs api:
 
 A hub without `api:` builds and runs, and logs once at start that the Home Assistant actions and
@@ -148,8 +183,8 @@ is also published by the Last Pairing Result text sensor.
 The test builds compile a configuration with `mqtt:` that holds every kind of entity the component
 creates, with and without `api:`, and the example wiring of the
 [hub actions and events](#hub-actions-and-events-over-mqtt). A reporter drives a VELUX roof window
-from FHEM over MQTT, with `api:` next to it, and ran a hub action (`scan_paired_devices`) through a
-reduced copy of that example wiring on ESPHome 2026.11.1: the action started from an MQTT message
-and its result reached FHEM
+from FHEM over MQTT, with `api:` next to it, and ran two hub actions (`scan_paired_devices` and
+`open_in_rain_device`) through a reduced copy of that example wiring: the actions started from an MQTT message and their results
+reached FHEM
 ([issue #272](https://github.com/laberning/home_io_control/issues/272)). openHAB and ioBroker are
 not tried.

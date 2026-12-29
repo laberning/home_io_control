@@ -4,9 +4,10 @@
 A heat-pump water heater with an electric backup element, sold by Atlantic. It speaks IO-Homecontrol
 two-way, so the hub reads its water temperature, target, mode, what is heating and its energy, and
 sets the target and the mode, and starts and ends a boost and the away mode.
-Two units are reported in [issue #198](https://github.com/laberning/home_io_control/issues/198), a 200 L one on an
-SX1276 board and a 250 L one on an SX1262 board, whose owner reported readings only; see
-[Water heaters](../configuration/water-heater.md) for the options.
+Three units are reported: in [issue #198](https://github.com/laberning/home_io_control/issues/198) a 200 L one on an
+SX1276 board and a 250 L one on an SX1262 board, whose owner reported readings only, and in
+[issue #341](https://github.com/laberning/home_io_control/issues/341) a second 250 L one, driven by
+firmware adapted from this project; see [Water heaters](../configuration/water-heater.md) for the options.
 
 ## What works
 
@@ -82,14 +83,18 @@ heats in each mode, and why the card shows no target in `eco`.
 ## Choosing a Calypso target
 
 The heater accepts only its own fixed targets, one per number of showers on its display. Set one of
-them; the heater rounds a value between two steps up to the next step and never goes above the
-maximum of its mode ([issue #198](https://github.com/laberning/home_io_control/issues/198)). The steps known for the 200 L unit:
+them. The 200 L unit rounds a value between two steps up to the next step and never goes above the
+maximum of its mode ([issue #198](https://github.com/laberning/home_io_control/issues/198)). The known steps:
 
-| Showers | Target |
-|---|---|
-| 3 | 50 °C |
-| 4 | 54 °C |
-| 5 | 62 °C |
+| Showers, 200 L | Showers, 250 L | Target |
+|---|---|---|
+| 3 | 5 | 50 °C |
+| 4 | 6 | 54 °C (a 250 L heater reports 53.5 °C) |
+| 5 | 7 | 62 °C, with ECO off only |
+
+On a 250 L heater choose 54 °C: the card then shows the 53.5 °C that the heater reports. Its steps of
+6 and 7 showers are confirmed ([issue #341](https://github.com/laberning/home_io_control/issues/341)); the one of
+5 showers is from the manual.
 
 The heater's manual lists every step for each tank size. The card offers 20 to 62 °C in 1 °C steps,
 so pick a listed value there.
@@ -188,7 +193,8 @@ and `electric_backup_running:` went off when the backup was switched off on the 
 
 If you own this heater, these answers help:
 
-- The full list of targets and shower counts for your tank size, from the heater's manual.
+- What a 250 L heater reports for its 5 shower step (50 °C) and for a value between 54 and 62 °C.
+- The full list of targets and shower counts for any other tank size, from the heater's manual.
 - What the display shows while a boost or away mode started from Home Assistant runs.
 - Which boost durations the display offers.
 - What the entities show with the heater switched off.
@@ -198,7 +204,9 @@ If you own this heater, these answers help:
 
 Boost on and off and away on and off from Home Assistant, and a boost started on the display showing in
 Home Assistant, are confirmed on an Atlantic Calypso Connecté
-([issue #198](https://github.com/laberning/home_io_control/issues/198)).
+([issue #198](https://github.com/laberning/home_io_control/issues/198)). The 250 L target steps, and a boost that
+a Cozytouch bridge showed as 1 day, are from
+[issue #341](https://github.com/laberning/home_io_control/issues/341).
 
 Corpus captures from issue #198, on an SX1276 board:
 

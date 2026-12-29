@@ -67,7 +67,9 @@ in software like the SX1262 and LR1121 drivers
 when a device stays silent on your SX1276 and you cannot change the board. On a LilyGO T3 V1.6.1, a
 Sauter Pagosa water heater answered 221 of 240 requests with it, against 0 of 161 with
 `radio_type: sx1276`, and a pilot-wire interface sent its closing reply to 25 of 25 orders, against
-3 of 30 ([issue #310](https://github.com/laberning/home_io_control/issues/310)). It hears devices at
+3 of 30 ([issue #310](https://github.com/laberning/home_io_control/issues/310)). A second owner
+counted 23 of 23 orders confirmed by a pilot-wire interface on the same kind of board
+([issue #228](https://github.com/laberning/home_io_control/issues/228)). It hears devices at
 the edge of range less often: on a Heltec V2 a device at -94 dBm answered 62 % of scan attempts,
 against 71 % with `radio_type: sx1276`. `radio_type: sx1276` stays the default choice for everything
 that works today.
@@ -191,7 +193,8 @@ drives the device one-way; two-way use of that board is not reported.
 | LilyGO T-Beam v1.2 SX1276 | SX1276 | `clk_pin: 5`, `mosi_pin: 27`, `miso_pin: 19` | `cs_pin: 18`, `rst_pin: 23`, `dio0_pin: 26` | Same pins as the T3 V1.6.1. See the notes below | Five mains Somfy RS100 IO roller shutters, two-way ([pull request #258](https://github.com/laberning/home_io_control/pull/258)) |
 | ESP32 DevKit + XL1262-P01 module (LLCC68, hand-wired) | LLCC68, as `sx1262` | `clk_pin: 18`, `mosi_pin: 23`, `miso_pin: 19` (the reporter's wiring) | `cs_pin: 26`, `rst_pin: 25`, `dio1_pin: 32`, `busy_pin: 27` | `tcxo_voltage: none`, `sx1262_rx_bandwidth: 156.2`; see the notes below | 1W only: the key of a VELUX KLI 310 remote recovered, a VELUX roller shutter enrolled and driven (issue #177) |
 | ESP32-S3-Zero + RFM95 module (hand-wired) | SX1276 | `clk_pin: 6`, `mosi_pin: 7`, `miso_pin: 8` (the reporter's wiring) | `cs_pin: 9`, `rst_pin: 10`, `dio0_pin: 11` | Default `pa_pin: BOOST`, run at 10 dBm | Five VELUX roof windows polled, one moved ([issue #242](https://github.com/laberning/home_io_control/issues/242)) |
-| Seeed XIAO ESP32-S3 Sense + Wio-SX1262 (board-to-board kit) | SX1262 | `clk_pin: 7`, `mosi_pin: 9`, `miso_pin: 8` | `cs_pin: 41`, `rst_pin: 42`, `dio1_pin: 39`, `busy_pin: 40` | `tcxo_voltage: 1_8V`, `fem_pa_pin: 38` with `fem: none`. See the notes below | A VELUX SSS solar awning, over 1W and two-way (issues #74, #275) |
+| Seeed XIAO ESP32-S3 Sense + Wio-SX1262 (board-to-board kit) | SX1262 | `clk_pin: 7`, `mosi_pin: 9`, `miso_pin: 8` | `cs_pin: 41`, `rst_pin: 42`, `dio1_pin: 39`, `busy_pin: 40` | `tcxo_voltage: 1_8V`, `fem_pa_pin: 38` with `fem: none`. See the notes below | A VELUX SSS solar awning, over 1W and two-way (issues #74, #275); three VELUX SSL solar shutters, two-way, on the XIAO ESP32-S3 without the camera (issue #336) |
+| Seeed XIAO ESP32-C6 + Wio-SX1262 for XIAO (on the header pins) | SX1262 | `clk_pin: 19`, `mosi_pin: 18`, `miso_pin: 20` | `cs_pin: 22`, `rst_pin: 2`, `dio1_pin: 1`, `busy_pin: 21` | `tcxo_voltage: 1_8V`, `fem_pa_pin: 23` with `fem: none`. See the notes below | Three VELUX solar roof windows and three solar interior blinds, two-way (issue #335) |
 | ESP32 (FireBeetle) + Seeed Wio-SX1262 module (hand-wired) | SX1262 | `clk_pin: 18`, `mosi_pin: 23`, `miso_pin: 19` (the reporter's wiring) | `cs_pin: 26`, `rst_pin: 13`, `dio1_pin: 17`, `busy_pin: 27` | `tcxo_voltage: 1_8V`; `fem: none` with `fem_pa_pin:` on the GPIO wired to the module's `RF_SW` line, see the notes below | A VELUX DSL MK06 solar blackout blind over 1W and two-way ([issue #279](https://github.com/laberning/home_io_control/issues/279)) |
 | Custom ESP32-S3 board + DX-LR30-900M22SP module | SX1262 | `clk_pin: 12`, `mosi_pin: 11`, `miso_pin: 13` (the reporter's board) | `cs_pin: 10`, `rst_pin: 15`, `dio1_pin: 14`, `busy_pin: 9` | `tcxo_voltage: none` | A Somfy Izymo on/off receiver, following a linked Somfy io remote ([issue #57](https://github.com/laberning/home_io_control/issues/57)) |
 
@@ -206,7 +209,9 @@ The pins come from vendor documentation and still need a run against a real IO-H
 | Any other ESP32 + SX1276/SX1262/LR1121 | Any | Board-specific | Board-specific | Use the chip pinout and set the matching `radio_type` |
 
 A clone of the Heltec V2 or V3 with the same silkscreen and pin map generally works with the pins
-of the matching row. Treat it as untested until confirmed.
+of the matching row. Treat it as untested until confirmed. One Heltec V2 clone pairs an Atlantic
+Adelis towel dryer, but an Atlantic Tatou radiator answered none of its requests and answered an
+SX1262 board seconds later ([issue #199](https://github.com/laberning/home_io_control/issues/199)).
 
 ### Strapping pins
 
@@ -247,6 +252,9 @@ show the pattern. The Heltec V3's radio pins include no strapping pin.
   and leaves it there. With `RF_SW` low the received signal read about 28 dB weaker; transmit power
   was the same either way (issue #275). The RSSI this board reports is probably stronger than the
   signal at the antenna, because `RF_SW` appears to switch an amplifier in the receive path.
+- **Seeed XIAO ESP32-C6 + Wio-SX1262:** set `variant: esp32c6` under `esp32:`, `fem: none` and
+  `fem_pa_pin: 23`. GPIO23 (D5) is the module's `RF_SW` line, which the hub then holds high as on the
+  ESP32-S3 kit. The pins differ from that kit because the module sits on the header pins (issue #335).
 - **ESP32 (FireBeetle) + Wio-SX1262, hand-wired:** tie the module's `RF_SW` line high. The reporter
   wired it to a free GPIO and set that GPIO as `fem_pa_pin` with `fem: none`; the blind runs
   two-way this way (issue #279). A floating or low `RF_SW` can cost about 28 dB in receive

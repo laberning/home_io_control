@@ -36,8 +36,8 @@ status main parameter reads `00 00` (corpus `atlantic_calypso_probe_status_mp_fp
   FP16 `4900` (boost on, away off), `4A00` (both off) or `4600` (away on, boost off). No other value is
   sent: there is no "both on", and the "keep" code is not used untested. Bit 14 stays set as the
   heater reports it.
-- **A duration goes first.** Boost on writes register `0x0000` = 1 (a duration of 1; the unit is not
-  known) and away on writes register `0x0005` = 255 (until turned off) before the FP16 EXECUTE. Both
+- **A duration goes first.** Boost on writes register `0x0000` = 1 (a duration of 1, which a
+  Cozytouch bridge shows as one day, issue #341) and away on writes register `0x0005` = 255 (until turned off) before the FP16 EXECUTE. Both
   acknowledgements are logged; an ignored duration write does not stop the sequence. Off sends FP16
   `4A00` only, so ending one also ends the other.
 - **The state is FP16.** The water heater poll's status read asks FPI1 `00` / FPI2 `43`, exactly the read

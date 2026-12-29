@@ -44,9 +44,9 @@ constexpr WaterHeaterModeMapping WATER_HEATER_MODE_MAP[] = {
 /// The modes a mode register can hold, in the order the card lists them.
 constexpr DhwMode DHW_MODES[] = {DhwMode::AUTO, DhwMode::MANUAL_ECO_ON, DhwMode::MANUAL_ECO_OFF};
 
-/// @brief UI target step of a heater whose target takes any value: every target the Atlantic Calypso has shown is a
-/// whole degree (issue #198). The main parameter resolves far finer. A heater that takes only steps says its own
-/// (HubHeatingPort::water_heater_target_step()).
+/// @brief UI target step of a heater whose target takes any value: every target step of the Atlantic Calypso is reached
+/// from a whole degree (issues #198 and #341). The main parameter resolves far finer. A heater that takes only steps
+/// says its own (HubHeatingPort::water_heater_target_step()).
 constexpr float WATER_HEATER_TARGET_STEP_C = 1.0F;
 
 }  // namespace

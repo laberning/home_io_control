@@ -941,8 +941,8 @@ offers its key answers that search as a remote controller
 ([issue #199](https://github.com/laberning/home_io_control/issues/199)). To take such a heater's key,
 start its key-sending function, then press Discover & Pair with this destination. The key comes by
 pull: `pairing_key_transfer: auto` already pulls from a device that answers as a remote controller,
-and `pull` forces it. No heater has yet handed its key to the hub this way; what a Tatou has
-answered so far is on [Atlantic Tatou](../devices/atlantic-tatou.md).
+and `pull` forces it. A Tatou handed its key to an SX1262 board this way; the steps are on
+[Atlantic Tatou](../devices/atlantic-tatou.md).
 
 #### `pairing_discovery_payload` / `pairing_discovery_low_power`
 
@@ -978,8 +978,8 @@ on only to test a device that never answers `0x28`, and turn it back off if it d
 The preamble duration on the discovery broadcast itself (`0x28`/`0x2E`). Unset by default:
 discovery then follows [`start_preamble_ms`](#start_preamble_ms), the same duration every
 first frame to an always-awake device gets (10 ms). A
-short discovery is what VELUX SSL and SML shutters answer, so Discover & Pair needs no tuning entry
-for them. Some awake receivers never lock onto the long wake-up burst, which is why the default
+short discovery is what VELUX SSL and SML shutters answer, so they need no entry for the preamble.
+Some awake receivers never lock onto the long wake-up burst, which is why the default
 is short.
 
 Two cases change the default without setting this value. With
@@ -1137,8 +1137,8 @@ for the reply after each attempt skips the channel that attempt used, as
 `pairing_discovery_listen_channels` describes.
 
 Try it on a device that never answers discovery, with the frame log on so the channel of each attempt
-shows in the log. No device has been confirmed to need it yet; an Atlantic Tatou heater is the
-candidate.
+shows in the log. No device has been confirmed to need it; an
+[Atlantic Tatou](../devices/atlantic-tatou.md) heater paired with it set, and was not tried without.
 
 #### `pairing_key_transfer`
 

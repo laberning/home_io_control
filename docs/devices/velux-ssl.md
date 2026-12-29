@@ -2,13 +2,14 @@
 <!-- doxygen-label: dev_velux_ssl -->
 
 A solar roller shutter for VELUX roof windows, delivered with a KLI wall switch. The hub pairs it
-two-way without a VELUX hub: open, close, position and status work, and a `stop` reaches it
-mid-travel, but not on every attempt. It also joins through the key of a KLR 200 or a KLR 100.
+two-way without a VELUX hub, after a press on that wall switch: open, close, position and status
+work, and a `stop` reaches it mid-travel, but not on every attempt. It also joins through the key of a KLR 200 or a KLR 100.
 
 ## What works
 
 | Capability | Status |
 |---|---|
+| Discover & Pair after Gear on its KLI 313, with no motor reset | 📣 Reported with the two `tuning:` lines below: three shutters on a XIAO ESP32-S3 with a Wio-SX1262, issue #336 |
 | Discover & Pair right after a motor-side reset | ✅ Confirmed; repeat it if the first attempt finds nothing |
 | Open, close, set position, status | ✅ Confirmed from rest; a command can take up to three tries to reach a sleeping motor |
 | `stop` mid-travel | ⚠️ Partial: reaches the shutter, but not on every attempt |
@@ -17,14 +18,42 @@ mid-travel, but not on every attempt. It also joins through the key of a KLR 200
 
 ## What you need
 
-- For the direct route: access to the motor's button, under the top-casing cover, and a paperclip
-  for the wall switch.
+- For the Gear route: the shutter's own KLI 313 wall switch.
+- For the motor reset, when the Gear route does not work: access to the motor's button, under the
+  top-casing cover, and a paperclip for the wall switch.
 - For the route through a control pad: the key of the KLR 200 or KLR 100, from [Key extraction](../key-extraction.md).
 
 ## Pairing an SSL shutter
 
-The shutter ships registered to its KLI wall switch. Pair it right after a reset, which clears the
-motor's registrations and opens a registration window (10 minutes on the motor with a P button).
+The shutter ships registered to its KLI wall switch. A press of **Gear** on a KLI 313 opens it for the
+hub, and nothing is reset: the wall switch keeps working. Pair one shutter at a time.
+
+1. **Stop the shutter at mid-height**, so that you can see it move.
+2. **Press Gear on its KLI 313 for about 1 second.** The shutter starts to jog. Never press Pair
+   on the KLI after Gear: Gear followed by Pair deletes every product from that wall switch.
+3. **Wait about 15 seconds, then press Discover & Pair while the shutter still jogs.** Repeat it if
+   nothing answers. One shutter stayed silent 2 seconds after Gear and answered after about 16.
+4. **Add the printed block** with `low_power: true` and reflash. List the wall switch under
+   [`linked_remotes:`](../configuration/remotes.md) so that its presses show in Home Assistant.
+
+If the shutter still does not answer, set these two lines and start again with Gear:
+
+```yaml
+home_io_control:
+  tuning:
+    pairing_discovery_destination: "0x00003F"
+    pairing_discovery_ack_capable: true
+```
+
+The three shutters of issue #336 paired with them, and so did the shutter of issue #114 after its
+motor reset. The one attempt without them in issue #336 found nothing, but the press may only have
+come too early, so it is not known whether an SSL needs them. They matter only while pairing.
+
+### After a motor reset
+
+Use this route when the shutter does not answer after Gear, or when its remote has no Gear button.
+The reset clears the motor's registrations and opens a registration window (10 minutes on the motor
+with a P button).
 
 1. **Reset the motor.** The gesture depends on the motor:
    - **Motor with an I/O switch and a P button** (under the top-casing cover): set the switch to **0**
@@ -43,15 +72,7 @@ motor's registrations and opens a registration window (10 minutes on the motor w
    the remote's down button. The remote and the hub then both work. Use a short press here: the long
    hold from step 1 resets the motor again and removes the hub as well.
 
-No tuning is required: the default discovery goes out behind a short preamble, which the motor
-answers. The reporters' setup also set these two lines; they are not known to be required:
-
-```yaml
-home_io_control:
-  tuning:
-    pairing_discovery_destination: "0x00003F"   # confirmed setup; not known to be required
-    pairing_discovery_ack_capable: true         # confirmed setup; not known to be required
-```
+If nothing answers, the two `tuning:` lines above apply here too: the confirmed setup used them.
 
 ### Through a KLR 200 key instead of a motor reset
 
@@ -109,13 +130,15 @@ cover:
   a safe mode after a few moves, which looks like a lost pairing. One owner's shutter worked again
   after a new battery and a new solar panel; a new battery alone, fitted months earlier, had not
   lasted ([issue #301](https://github.com/laberning/home_io_control/issues/301)).
-- **The long hold of step 1 used in step 4** resets the motor again and removes the hub as well.
-  Use a short press there.
+- **The hub is gone after you registered the wall switch again.** A long hold of the motor's button
+  resets the motor and removes the hub as well. Use a short press for that step of
+  [After a motor reset](#after-a-motor-reset).
 
 ## Evidence
 
 - Issues #112 and #114: pairing and control. Issue #151: the wake-up measurements. Issue #240: two
   shutters behind a KLR 200 key. Issue #57: shutters behind a KLR 100 key. Issue #301: the low-battery safe mode.
+  Issue #336: three shutters paired after Gear on their KLI 313.
 - 6 corpus captures: a TaHoma pairing the shutter; this hub pairing it, with the long preamble
   ignored and the short one answered; a set-position answer; a stop and status polls that go
   unanswered while it moves.

@@ -44,13 +44,13 @@
 /// The readings, the target EXECUTE, the mode write, boost and away are confirmed on one Atlantic Calypso
 /// Connecte ([issue #198](https://github.com/laberning/home_io_control/issues/198)): its display follows the
 /// target and mode writes, and boost and away start and end from Home Assistant.
-/// That heater accepts only its own fixed targets (one per shower count, all whole degrees), so a value
-/// between two steps is not taken.
+/// That heater accepts only its own fixed targets (one per shower count), so a value between two steps is not taken.
+/// A 250 L Connecte reports 53.5 degrees after a target of 54 (issue #341).
 ///
 /// The mode mapping also holds on two Atlantic Calypso Split V2 units (issues #308 and #313).
 ///
-/// \todo The Connecte's target steps rest on that one heater, and the heat-pump-only setting on its manual; confirm
-/// the steps on a second one, and confirm that the element never runs in manual ECO on.
+/// \todo The heat-pump-only setting of the Connecte rests on its manual; confirm that the element never runs in manual
+/// ECO on.
 
 #include "esphome/components/switch/switch.h"
 #include "esphome/components/water_heater/water_heater.h"

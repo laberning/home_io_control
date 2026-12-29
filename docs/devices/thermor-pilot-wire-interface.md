@@ -4,7 +4,8 @@
 A small mains-powered IO-Homecontrol module (Thermor reference 450 251) that sits in front of an
 electric heater with a pilot wire and passes the Cozytouch's orders on to it. The hub sets the
 heater's level through it: comfort, the two reduced comfort levels, eco, frost protection and off.
-One interface is reported on a LilyGO T3 V1.6.1 (SX1276) in
+One interface is reported on a LilyGO T3 V1.6.1 (SX1276, with
+[`radio_type: sx1276_software`](../hardware.md#pauses-between-characters)) in
 [issue #228](https://github.com/laberning/home_io_control/issues/228), and two Atlantic interfaces
 (reference 602 251) are confirmed on a LilyGO T-ETH-Elite (SX1262) in
 [pull request #302](https://github.com/laberning/home_io_control/pull/302); see
@@ -88,28 +89,30 @@ the table of which choice sends which order.
   The SX1262 and LR1121 drivers skip up to three idle bit times between two characters, so the
   hub reads the interface's challenge and closing reply, and its commands are confirmed.
   The SX1276 decodes the frames itself and loses each one that has a pause, without a line in the
-  log; see [Pauses between characters](../hardware.md#pauses-between-characters). On that chip
-  issue #228 saw no closing reply: each command was accepted without one, the Unconfirmed
-  Exchanges counter rose, and after a restart the hub sent the first command twice. Choose an
-  SX1262 or LR1121 board for this interface. On an SX1276 board you can try
-  `radio_type: sx1276_software`, which frames in software. It is new; on a LilyGO T3 V1.6.1 an
-  interface sent its closing reply to 25 of 25 commands with it, against 3 of 30 with
-  `radio_type: sx1276` ([issue #310](https://github.com/laberning/home_io_control/issues/310)).
+  log; see [Pauses between characters](../hardware.md#pauses-between-characters). With
+  `radio_type: sx1276`, issue #228 saw no closing reply: each command was accepted without one, the
+  Unconfirmed Exchanges counter rose, and after a restart the hub sent the first command twice.
+  Choose an SX1262 or LR1121 board for this interface, or set `radio_type: sx1276_software` on an
+  SX1276 board. That driver frames in software and is new. On a LilyGO T3 V1.6.1 the
+  interface of issue #228 confirmed 23 of 23 commands by its owner's count, and another one 25 of 25,
+  against 3 of 30 with `radio_type: sx1276` ([issue #310](https://github.com/laberning/home_io_control/issues/310)).
 - **The hub never reads the interface's status.** The status carries no level, and the interface
   answered about one read in a hundred, each after a long wake-up (issue #228). So the hub sends it
   commands only, and `status_poll_interval` has no effect on this entry. It does not ask for the stored
   name at boot either, so the Device Name sensor stays empty.
 - **A command is sometimes not heard.** Now and then the interface does not answer at all and the card
-  keeps the previous state. Send the command again; a command can take two or three sends.
+  keeps the previous state. Send the command again. With `radio_type: sx1276` a command can take two or
+  three sends; with `sx1276_software` one of 23 needed a second try.
 - **Comfort -1 and Comfort -2 can take a few minutes** to show on the heater's display.
 
 ## Evidence
 
-From [issue #228](https://github.com/laberning/home_io_control/issues/228), on a LilyGO T3 V1.6.1
-with the SX1276 driver:
+From [issue #228](https://github.com/laberning/home_io_control/issues/228), on a LilyGO T3 V1.6.1:
 
 - [A Cozytouch bridge setting Eco and then Comfort on the interface, overheard by the hub](https://github.com/laberning/home_io_control/blob/main/tests/corpus/captures/exchange/thermor_pilot_wire_interface_exchange_heating_level_execute.yaml)
 - The reporter's display readings for each of the six orders, in the issue thread.
+- With `radio_type: sx1276_software`, 23 orders over all six levels, all confirmed, with no exchange
+  failure and no unconfirmed exchange. These are the reporter's counts from a few minutes of testing.
 
 From [pull request #302](https://github.com/laberning/home_io_control/pull/302), on a LilyGO
 T-ETH-Elite with the SX1262 driver at the default RX bandwidth of `117.3` kHz, with two
