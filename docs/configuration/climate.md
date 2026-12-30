@@ -257,8 +257,8 @@ on a Hekla (issue #222).
   Cozytouch app: 33 % is 1000, 66 % is 2000 and 100 % is 10000, evenly spaced in between (issue
   #222). Most of the visible change happens below 2000, so it takes two thirds of the slider. The
   [Sauter Hekla](../devices/sauter-hekla.md) page lists the levels its panel offers and what is known
-  about the values in between. Switching on at the brightness the light already shows sends only
-  the on command.
+  about the values in between. Switching on at the brightness the heater holds sends only
+  the on command, unless another brightness is still on its way.
 - Each poll reads the light's state and brightness after the heater's own registers, so a light
   switched from the Cozytouch app or at the heater shows at the next poll. A
   heater that has no night light answers these reads empty; the rest of its poll still counts as

@@ -1153,6 +1153,20 @@ std::vector<Case> all_cases() {
                    .call = [](Rig &rig) { light_request(rig, true, 1.0F); },
                    .frames = {heater_write_acked(REG_NIGHT_LIGHT, {0x01}), heater_read_unanswered(REG_NIGHT_LIGHT)},
                    .shown = {"on 100%", "off 100%"}});
+  cases.push_back(
+      {.name = "NightLightBackToTheHeldLevelBeforeANewBrightnessWentOutWritesThatLevel",
+       .entity = Entity::NIGHT_LIGHT,
+       .seed = night_light_holds(1, 3.3F),  // register value 100, a panel level; a whole 3 % would be 91
+       .call =
+           [](Rig &rig) {
+             const float held = rig.light_state->current_values.get_brightness();
+             light_request(rig, true, 0.5F);
+             light_request(rig, true, held);
+           },
+       .frames = {heater_write_acked(REG_NIGHT_LIGHT_BRIGHTNESS, {0x64, 0x00}),
+                  heater_write_acked(REG_NIGHT_LIGHT, {0x01}), heater_read_answered(REG_NIGHT_LIGHT, {0x01}),
+                  heater_read_answered(REG_NIGHT_LIGHT_BRIGHTNESS, {0x64, 0x00})},
+       .shown = {}});
 
   // --- Water heater boost switch: duration write and read-back, the word, the status ---
   cases.push_back({.name = "BoostOnAccepted",

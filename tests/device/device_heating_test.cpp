@@ -358,6 +358,12 @@ TEST(DeviceHeatingNightLight, EveryPercentageReadsBackAsItself) {
         << percent;
 }
 
+TEST(DeviceHeatingNightLight, EveryRegisterValueReadIsWrittenBackAsItself) {
+  // The night light restores the level the heater reported by writing the reading back.
+  for (unsigned raw = 0; raw <= HEATING_NIGHT_LIGHT_BRIGHTNESS_MAX; ++raw)
+    ASSERT_EQ(night_light_register_of(night_light_percent_of(static_cast<uint16_t>(raw))), raw);
+}
+
 TEST(DeviceHeatingNightLight, TheScaleRisesAndEndsAtFullBrightness) {
   for (size_t i = 1; i < std::size(HEATING_NIGHT_LIGHT_SCALE); ++i) {
     EXPECT_GT(HEATING_NIGHT_LIGHT_SCALE[i].natural, HEATING_NIGHT_LIGHT_SCALE[i - 1].natural);

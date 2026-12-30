@@ -636,6 +636,86 @@ TEST(PlatformHeaterNightLight, OnAtTheBrightnessTheHeaterHoldsWritesOnlyOnOff) {
       << "on/off never depends on the brightness write";
 }
 
+TEST(PlatformHeaterNightLight, BackToTheHeldBrightnessWhileANewOneIsOnItsWayWritesItAgain) {
+  // 3.3 % is a panel level that Home Assistant shows as 3 %: the heater gets its own level back, not the rounded one.
+  for (const float held : {100.0F, 3.3F}) {
+    NightLightRig rig;
+    rig.deliver(1, held);
+    const float shown = rig.state.current_values.get_brightness();
+    rig.request(true, 0.5F);
+    rig.request(true, shown);
+
+    ASSERT_EQ(rig.hub.heater_writes.size(), 2u) << held << " %";
+    EXPECT_EQ(steps_of(rig.hub.heater_writes[1]),
+              (std::vector<std::pair<DeviceRegister, float>>{{DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, held},
+                                                             {DeviceRegister::NIGHT_LIGHT, 1.0F}}))
+        << held << " %";
+  }
+}
+
+TEST(PlatformHeaterNightLight, ABrightnessOnItsWayCountsUntilTheLastRequestIsOver) {
+  NightLightRig rig;
+  rig.deliver(1, 100.0F);
+  rig.request(true, 0.5F);
+  rig.request(false, 0.5F);
+  rig.request(true, 1.0F);
+  ASSERT_EQ(rig.hub.heater_writes.size(), 3u);
+  EXPECT_EQ(steps_of(rig.hub.heater_writes[2]).size(), 2u) << "the first request still changes the brightness";
+}
+
+TEST(PlatformHeaterNightLight, OffAndOnAgainWhileTheSwitchWaitsWritesNoBrightness) {
+  NightLightRig rig;
+  rig.deliver(1, 3.3F);
+  const float shown = rig.state.current_values.get_brightness();
+  rig.request(false, shown);
+  rig.request(true, shown);
+  ASSERT_EQ(rig.hub.heater_writes.size(), 2u);
+  EXPECT_EQ(steps_of(rig.hub.heater_writes[1]),
+            (std::vector<std::pair<DeviceRegister, float>>{{DeviceRegister::NIGHT_LIGHT, 1.0F}}))
+      << "no brightness is on its way, so the heater keeps the level it holds";
+}
+
+TEST(PlatformHeaterNightLight, OnceTheBrightnessIsWrittenAndReadOnlyTheSwitchIsWrittenAgain) {
+  NightLightRig rig;
+  rig.deliver(1, 100.0F);
+  rig.hub.heater_holds(DeviceRegister::NIGHT_LIGHT, 1.0F);
+  rig.hub.heater_holds(DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, 50.0F);
+  rig.request(true, 0.5F);
+  rig.hub.run_latest_write();
+  rig.request(true, 0.5F);
+  ASSERT_EQ(rig.hub.heater_writes.size(), 2u);
+  EXPECT_EQ(steps_of(rig.hub.heater_writes[1]).size(), 1u);
+}
+
+TEST(PlatformHeaterNightLight, AReplacedSwitchCommandDoesNotEndABrightnessThatStillWaits) {
+  NightLightRig rig;
+  rig.deliver(1, 100.0F);
+  rig.request(true, 0.5F);
+  rig.request(false, 0.5F);
+  rig.request(false, 0.5F);  // the hub would answer this by reporting the second as dropped, while queueing the third
+  rig.hub.report_heater_write({.ticket = 2, .kind = HeaterWriteReportKind::DROPPED});
+  rig.request(true, 1.0F);
+  ASSERT_EQ(rig.hub.heater_writes.size(), 4u);
+  EXPECT_EQ(steps_of(rig.hub.heater_writes[3]).size(), 2u) << "the first request still changes the brightness";
+}
+
+TEST(PlatformHeaterNightLight, ABrightnessThatNeverRanIsNoLongerOnItsWay) {
+  for (const bool not_sent : {true, false}) {
+    NightLightRig rig;
+    rig.deliver(1, 100.0F);
+    rig.request(true, 0.5F);
+    if (not_sent) {
+      rig.hub.run_latest_write({HeaterWriteStepResult::NOT_SENT, HeaterWriteStepResult::NOT_SENT});
+    } else {
+      rig.hub.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DROPPED});
+    }
+    rig.light.write_state(&rig.state);  // the write LightState makes for the reading shown again, not sent
+    rig.request(true, 1.0F);
+    ASSERT_EQ(rig.hub.heater_writes.size(), 2u) << "not sent: " << not_sent;
+    EXPECT_EQ(steps_of(rig.hub.heater_writes[1]).size(), 1u) << "not sent: " << not_sent;
+  }
+}
+
 TEST(PlatformHeaterNightLight, OnWithoutAKnownBrightnessWritesTheBrightness) {
   // A brightness never delivered and one that reads 0 hold no percentage, even the full one: the brightness asked for
   // is written.

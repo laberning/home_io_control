@@ -277,7 +277,10 @@ void IOHomeHeaterNightLight::on_write_report_(const HeaterWriteReport &report) {
   // A request is over, run or not. The light shows what the heater holds, once, when every request of its own is: a
   // write the heater did not acknowledge is not read back, so that is the heater's last reading again.
   this->writing_ = this->writes_.waiting();
-  if (this->writing_ || this->device_port_ == nullptr)
+  if (this->writing_)
+    return;
+  this->brightness_on_its_way_ = false;
+  if (this->device_port_ == nullptr)
     return;
   if (const IoDevice *dev = this->device_port_->get_device(this->device_id_); dev != nullptr)
     this->on_device_update_(*dev);
@@ -305,9 +308,13 @@ void IOHomeHeaterNightLight::write_state(light::LightState *state) {
     const bool holds_percent =
         held && *held > 0.0F &&
         detail::round_percent(*held / static_cast<float>(HEATING_NIGHT_LIGHT_PERCENT_MAX)) == percent;
-    if (!holds_percent) {
-      request.steps.push_back(
-          {.target = DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, .value = static_cast<float>(percent), .read_back = true});
+    // While a brightness of the light's own is on its way, the reading is not what the heater will hold: going back to
+    // it is written too, as the exact level the heater reported.
+    if (!holds_percent || this->brightness_on_its_way_) {
+      request.steps.push_back({.target = DeviceRegister::NIGHT_LIGHT_BRIGHTNESS,
+                               .value = holds_percent ? *held : static_cast<float>(percent),
+                               .read_back = true});
+      this->brightness_on_its_way_ = true;
     }
   }
   // On/off is queued even when the brightness write fails: switching the light is what the user asked.

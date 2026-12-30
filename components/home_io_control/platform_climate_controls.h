@@ -220,11 +220,12 @@ class IOHomeHeaterSettingSelect : public select::Select, public Component, publi
 /// reports: no state until the first poll has read 0x0144, every acknowledged write is read back, and a write the
 /// heater does not acknowledge leaves the light showing the heater's last reading.
 ///
-/// Switching on queues the brightness only when it differs from what the heater holds, then the on/off
-/// register (one request, HubHeatingPort::queue_heater_write()); so on/off at an unchanged brightness never depends on
-/// the brightness write. The light shows nothing of the request until the hub has written it and read both registers
-/// back (it shows the heater's readings once, then), and shows the heater's last reading again if the request does
-/// not run or the heater does not acknowledge it.
+/// Switching on queues the brightness only when it differs from what the heater holds or while a brightness this light
+/// queued is still on its way (going back to the level the heater reported then writes exactly that level), then the
+/// on/off register (one request, HubHeatingPort::queue_heater_write()); so on/off at an unchanged brightness never
+/// depends on the brightness write. The light shows nothing of the request until the hub has written it and read both
+/// registers back (it shows the heater's readings once, then), and shows the heater's last reading again if the request
+/// does not run or the heater does not acknowledge it.
 ///
 /// Switching with 0x0144 and dimming with 0x0142 are confirmed on a Sauter Hekla (issue #222).
 class IOHomeHeaterNightLight : public light::LightOutput, public Component, public DeviceBoundCompanion {
@@ -276,6 +277,9 @@ class IOHomeHeaterNightLight : public light::LightOutput, public Component, publ
   /// between are not published (a half-updated reading would flash a stale brightness, and the requests are not the
   /// heater's state yet), but the heater's readings once at the end.
   bool writing_{false};
+  /// True from the queueing of a brightness until the last request of the light is over: the brightness read last is
+  /// then not what the heater will hold.
+  bool brightness_on_its_way_{false};
   HeaterWriteFollower writes_;  ///< The light's queued requests, every one followed to its end.
 };
 
