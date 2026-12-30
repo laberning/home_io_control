@@ -40,8 +40,9 @@ home_io_control:
 2. **Give all your Tatou radiators one key.** Put the first on **Envoyer la clé** and the second on
    **Recevoir la clé**, without the hub. The radiators then share the first one's key.
 3. **Open Envoyer la clé on the first radiator again and press Discover & Pair.** Press it again
-   while the menu is open if nothing answers; one press found nothing and one three minutes later
-   paired.
+   while the menu is open if nothing answers, or if the hub gets a key but prints no `climate:` block.
+   In one session the first press found nothing and one three minutes later paired. In another the
+   first press brought the key and no heater, and a second one 90 seconds later found a heater.
 4. **Paste the printed `climate:` blocks**, one for each heater that holds the key, put the key into
    `secrets.yaml` and reflash. If a heater is missing, press **Scan Paired Devices**.
 
@@ -74,7 +75,9 @@ If you own a Tatou, these answers help in
 Issue #199: two radiators, first on an SX1276 board and then on an SX1262 board. With the SX1262 board
 the key arrived 14 ms after the hub's request, and the radiator proved it. Later that day the same
 radiator, reset once more, left nine requests from the SX1276 board unanswered and answered the SX1262 board's search
-8 seconds later, with no reset in between. The owner then planned to reset
+8 seconds later, with no reset in between. The SX1276 board overheard
+that run and the next one. In the first, only the radiator's remote-control address answered the scan
+under the new key; in the second, 90 seconds later, a heater answered it. The owner then planned to reset
 all heaters and pair them afresh, and reported that nothing connects anymore. That report has no log
 and does not name the board.
 

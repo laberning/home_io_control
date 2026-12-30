@@ -80,8 +80,9 @@ Set `travel_speed: fast` on the window's cover for its fast speed, 26.5 s and au
 [Travel speed](../configuration/cover.md#travel-speed).
 
 Windows differ here. A window in another installation answered both speed profiles and a numeric
-speed with result code 5 (parameter unknown) and still moved to the requested position (issue #242). On such
-a window `travel_speed:` changes nothing, and the hub logs one warning per device and boot.
+speed with result code 5 (parameter unknown) and still moved to the requested position (issue #242).
+Whether its speed changed was not measured. The hub logs one warning per device and boot for such a
+window; time a full travel with `silent` to see whether `travel_speed:` does anything on yours.
 
 ## Rain protection
 
@@ -271,7 +272,7 @@ the hub with the window's replies (issue #272).
 One capture holds the status polls of a whole close of a DSL blind (`velux_dsl_statuspoll_close_with_remaining_time_predicted_end_read_sx1262`, issue #57).
 
 Field reports: #17 (SML discovery), #74 (SML roller shutter, KLI 312 blind and FSC pleated blind 1W enrollment, SSS awning over 1W and two-way), #80 (KLR 200 extraction), #87 (roll-call preamble), #95 (MSU
-screen stop), #98 (INTEGRA probes), #112 and #114 (SSL solar roller shutter), #195 (KLF 200 extraction), #205 (roof window travel speed), #57 (mains-wired roller shutters, four DSL solar blackout blinds two-way), #230 (SML two-way pairing, shutters queued on one KUX 110), #240 (two SSL shutters behind a KLR 200 key), #241 (identify on a type 4/1 window), #242 (KLR 100 Copy system, five type 4/1 windows driven by this component), #249 (CVP roof windows behind a KLI 311), #272 (a CVP flat roof window two-way under a KLR 200 key), #301 (an SSL shutter that stopped answering on a low battery), #335 (three solar roof windows and three solar interior blinds, key from a KLR 100), #336 (three SSL shutters after Gear on their KLI 313).
+screen stop), #98 (INTEGRA probes), #112 and #114 (SSL solar roller shutter), #195 (KLF 200 extraction), #205 (roof window travel speed), #57 (mains-wired roller shutters, four DSL solar blackout blinds two-way), #230 (SML two-way pairing, shutters queued on one KUX 110), #240 (two SSL shutters behind a KLR 200 key), #241 (identify on a type 4/1 window), #242 (KLR 100 Copy system, five type 4/1 windows driven by this component), #249 (CVP roof windows behind a KLI 311), #272 (a CVP flat roof window two-way under a KLR 200 key), #301 (an SSL shutter that stopped answering on a low battery), #335 (three solar roof windows and three solar interior blinds, key from a KLR 100), #336 (five SSL shutters of two owners after Gear on their KLI 313).
 
 ## See also
 

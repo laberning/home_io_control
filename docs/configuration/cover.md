@@ -273,11 +273,12 @@ specification, Appendix 2, so it is a plain cover without a tilt slider (experim
 A position move can carry a speed profile. The hub sends one only when you choose a speed: without a
 choice it sends the short frame a wall control pad sends, which names the main parameter only, and the
 motor moves at its own speed. Every device in the corpus answers that short frame without complaint.
-The Somfy devices, a VELUX SSL roller shutter and a tilt cover answer the longer frame with the speed
+The Somfy devices, one VELUX SSL roller shutter and a tilt cover answer the longer frame with the speed
 profile by saying one of its parameters is unknown (result code 5), although they still run it, and so
 does a VELUX roof window in one installation (issue #242); a VELUX
-SML roller shutter behind a KUX 110 takes it without complaint (issue #230). `travel_speed:` picks one
-of three:
+SML roller shutter behind a KUX 110 takes it without complaint (issue #230). Two other VELUX SSL
+shutters follow the speed; their answer is not recorded (issue #336). `travel_speed:` picks one of
+three:
 
 | `travel_speed` | What the hub sends | A VELUX roof window, full travel |
 |---|---|---|
@@ -300,15 +301,18 @@ What to expect:
   `silent` and `fast` send the speed profile.
 - **A device that does not take a speed says so in the log.** If a cover set to `silent` or `fast`
   answers with result code 5 (`PARAMETER_UNKNOWN`), the hub logs one warning per device and boot that
-  it does not take a speed setting; remove `travel_speed:` or set it to `default`. Result code 10
-  (`PARAMETER_INCOHERENCE_ADJUSTMENT`) says the device ran the command with a value it adjusted, so it
+  it does not take a speed setting; remove `travel_speed:` or set it to `default`. The code says that a
+  parameter is unknown, not how fast the cover ran, so on a VELUX cover time a move with `silent`
+  before you remove the key. Result code 10 (`PARAMETER_INCOHERENCE_ADJUSTMENT`) says the device ran the command with a value it adjusted, so it
   is logged at DEBUG only; a VELUX skylight blind answers a plain open from its own remote with it. Result
   code 9 (`PARAMETER_LIMITATION_ADJUSTMENT`) and any other non-zero code in the answer to a command log a
   warning the first time a device answers with that code in a boot, and a DEBUG line each time after, so
   a device that answers every move alike does not fill the log. The Active Issue sensor keeps
   reporting only results a device sent as an error.
-- **The speeds were measured on one VELUX roof window** (issue #205,
-  [ADR 0065](../adr/0065-a-covers-travel-speed-is-a-three-way-choice.md)). On a Somfy motor `fast`
+- **The speeds in the table were measured on one VELUX roof window** (issue #205,
+  [ADR 0065](../adr/0065-a-covers-travel-speed-is-a-three-way-choice.md)). On one owner's
+  VELUX SSL shutters `silent` about halved the opening speed and `fast` added about a tenth
+  ([SSL travel speed](../devices/velux-ssl.md#ssl-travel-speed)). On a Somfy motor `fast`
   is what a Somfy hub sends for a normal move, and the motor answers it with result code 5.
 - **It applies to position moves, open and close included, and to the favorite position.** The
   favorite position carries a profile only on `silent`, as a Somfy hub sends it. Stop, ventilation
