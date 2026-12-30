@@ -21,7 +21,10 @@ namespace {
 
 /// The water heater's hub: the device port holds the device, the heating port records the queued requests and plays
 /// their reports.
-class MockHubWaterHeater : public test::DevicePortDouble, public test::HeatingPortDouble {};
+class MockHubWaterHeater : public test::DevicePortDouble, public test::HeatingPortDouble {
+ public:
+  MockHubWaterHeater() { this->confirmed_states_only = true; }
+};
 
 class TestableBoostSwitch : public IOHomeDhwBoostSwitch {
  public:
@@ -552,9 +555,11 @@ TEST(PlatformWaterHeater, BeforeAnyReadingAnAcceptedModeAndTargetShowTheCommandA
   call.set_target_temperature(55.0F);
   call.perform();
   hub.report_heater_step(1, 0);
+  hub.report_heater_step_over(1, 0);
   EXPECT_EQ(entity.get_mode(), WATER_HEATER_MODE_HEAT_PUMP);
   EXPECT_EQ(entity.publish_count_, published_before) << "published once, at the end of the request";
   hub.report_heater_step(1, 1);
+  hub.report_heater_step_over(1, 1);
   hub.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DONE});
 
   EXPECT_FLOAT_EQ(entity.get_target_temperature(), 55.0F);
@@ -655,7 +660,9 @@ TEST(PlatformWaterHeater, ATargetThatWasNotSentIsNotShownAndTheAcceptedModeIs) {
   call.set_target_temperature(55.0F);
   call.perform();
   hub.report_heater_step(1, 0);
+  hub.report_heater_step_over(1, 0);
   hub.report_heater_step(1, 1, HeaterWriteStepResult::NOT_SENT);
+  hub.report_heater_step_over(1, 1, HeaterWriteStepResult::NOT_SENT);
   hub.report_heater_write({.ticket = 1, .kind = HeaterWriteReportKind::DONE});
 
   EXPECT_EQ(entity.get_mode(), WATER_HEATER_MODE_ECO);

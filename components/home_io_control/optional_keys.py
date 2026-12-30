@@ -119,7 +119,7 @@ def offered(row, features, declared, low_power=False):
 # knows about the device (invert_position, dimmable, and battery of the readings): those are active lines, each offered
 # only where the device has the capability that makes the line true. A key that is useful on a device of the platform
 # but says nothing about the device (status_refresh_interval, automation_lock, optimistic_state, boost) is offered on
-# every device that accepts it.
+# every device that accepts it; optimistic_state of a `sensor:` entry only where the entry has something to command.
 _TIME_SOURCE_NOTE = "needs time_id: on the hub"
 
 _HAND_ROWS = (
@@ -134,6 +134,8 @@ _HAND_ROWS = (
                 hub_note=_TIME_SOURCE_NOTE),
     OptionalKey("climate", "night_light", {"name": "Night light"}, SHOWN_COMMENT,
                 Condition(requires=("NIGHT_LIGHT",), declared_type=True)),
+    OptionalKey("climate", "optimistic_state", False, SHOWN_COMMENT),
+    OptionalKey("water_heater", "optimistic_state", False, SHOWN_COMMENT),
     OptionalKey("water_heater", "heating_source", {"name": "Heating source"}, SHOWN_COMMENT,
                 Condition(requires=("HOT_WATER_REGISTERS_CALYPSO",), declared_type=True)),
     OptionalKey("water_heater", "current_temperature_probe", "top", SHOWN_COMMENT,
@@ -174,6 +176,9 @@ _HAND_ROWS = (
                 offer=Condition(requires=("LEVELS",)),
                 remove_hint="this light is on/off only (KLF 200 Appendix 2); remove {key}:"),
     OptionalKey("sensor", "update_interval", "1h", SHOWN_COMMENT),
+    # Only a boiler's entry has cards and settings that a command writes.
+    OptionalKey("sensor", "optimistic_state", False, SHOWN_COMMENT,
+                offer=Condition(requires=("BOILER_TEMPERATURES",))),
     OptionalKey("sensor", "climate", {"name": "Zone"}, SHOWN_COMMENT,
                 Condition(requires=("BOILER_TEMPERATURES",), declared_type=True), zoned=True),
 )

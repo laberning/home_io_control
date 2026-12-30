@@ -262,6 +262,8 @@ struct StopCandidate {
 ///           - absent: the device does not have the reading (it answered the read without a value, or the hub cannot
 ///             ask for it), so the hub reads it no more.
 ///           - reported: a value was stored in this boot; it outlives clear() and mark_absent().
+///          Every answer of the device is counted per slot (answers()), so a caller can tell whether a reading was
+///          taken again after a given moment, also when the device answered the value it already held or none.
 ///          A value that is stored is no longer absent; a reading found absent holds no value. Every reading read
 ///          through reading_value() is held here, whichever source filled it.
 struct DeviceReadingValues {
@@ -272,19 +274,33 @@ struct DeviceReadingValues {
     if (slot >= SLOTS)
       return;
     this->values_[slot] = value;
+    this->answers_[slot]++;
     this->held_.set(slot);
     this->reported_.set(slot);
     this->absent_.reset(slot);
   }
   /// @brief Forget the value of a reading: it reads as never read again. Absent, asked and reported stay as they are.
+  /// The hub's own doing (a value too old to show), so it is no answer of the device.
   void clear(size_t slot) {
     if (slot < SLOTS)
       this->held_.reset(slot);
+  }
+  /// @brief The device answered the reading with something that is no value of it, and the value held before stays:
+  /// counted as an answer, nothing else.
+  void count_answer(size_t slot) {
+    if (slot < SLOTS)
+      this->answers_[slot]++;
+  }
+  /// @brief The device answered that the reading has no value now: clear(), counted as an answer.
+  void store_no_value(size_t slot) {
+    this->count_answer(slot);
+    this->clear(slot);
   }
   /// @brief Mark the device as not having this reading; a value held before is dropped. Reported stays as it is.
   void mark_absent(size_t slot) {
     if (slot >= SLOTS)
       return;
+    this->answers_[slot]++;
     this->absent_.set(slot);
     this->held_.reset(slot);
   }
@@ -299,6 +315,10 @@ struct DeviceReadingValues {
   }
   /// @return true once the device was found not to have this reading.
   [[nodiscard]] bool absent(size_t slot) const { return slot < SLOTS && this->absent_.test(slot); }
+  /// @return How often the device answered this reading: with a value, with none (store_no_value(), count_answer()) or
+  ///         that it does not have it (mark_absent()). Wraps at 256: only a difference between two calls says
+  ///         something.
+  [[nodiscard]] uint8_t answers(size_t slot) const { return slot < SLOTS ? this->answers_[slot] : 0; }
   /// @return true once a value was stored in this boot, also when it was cleared or dropped since.
   [[nodiscard]] bool reported(size_t slot) const { return slot < SLOTS && this->reported_.test(slot); }
   /// @return true while an entity wants this reading read.
@@ -307,9 +327,10 @@ struct DeviceReadingValues {
  private:
   using Mask = std::bitset<SLOTS>;
   float values_[SLOTS]{};
-  Mask held_;    ///< Bit per slot: a value is stored.
-  Mask absent_;  ///< Bit per slot: the device does not have the reading.
-  Mask asked_;   ///< Bit per slot: an entity wants the reading read.
+  uint8_t answers_[SLOTS]{};  ///< Per slot: the count of answers(), wrapping.
+  Mask held_;                 ///< Bit per slot: a value is stored.
+  Mask absent_;               ///< Bit per slot: the device does not have the reading.
+  Mask asked_;                ///< Bit per slot: an entity wants the reading read.
   /// Bit per slot: the device answered with a value in this boot, kept by clear() and mark_absent().
   Mask reported_;
 };
@@ -361,7 +382,8 @@ struct IoDevice {
                          ///< Resolved: `invert_override`, else device_feature::INVERTED.
   TravelSpeed travel_speed{TravelSpeed::MOTOR_DEFAULT};  ///< Speed profile of position moves. Like `inverted`, a
                                                          ///< YAML-declared preference: nothing on the wire reports it.
-  bool optimistic_state{true};     ///< True if `target` may be set ahead of a confirming poll/response.
+  bool optimistic_state{true};     ///< True if a requested value may be shown ahead of the device's answer: a cover's
+                                   ///< `target` prediction (ADR 0030), a heater entity's requested value (ADR 0179).
   bool low_power{false};           ///< YAML-declared: this target is a low-power / duty-cycled receiver, so
                                    ///< directed frames set CTRL1_LOW_POWER and use the long wake-up preamble.
                                    ///< A protocol-reported class exists (discovery Multi Information Byte) but
@@ -433,6 +455,7 @@ struct IoDevice {
   /// read, after an answer the hub cannot take (no value, or a time that is no time of day) and for a heater that does
   /// not hold the register; the hub writes slots only while this holds a value. Run-time only, never persisted.
   std::optional<HeatingSlots> heating_slots;
+  uint8_t heating_slots_reads{0};  ///< How often heating_slots was read, wrapping (DeviceReadingValues::answers()).
   /// The name the heater reported once after the hub started (HeaterController::read_model_name_()); empty until then
   /// and when it answered none. Run-time only.
   std::string reported_model_name;

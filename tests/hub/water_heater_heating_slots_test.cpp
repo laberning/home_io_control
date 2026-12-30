@@ -140,6 +140,28 @@ TEST(WaterHeaterHeatingSlots, ADeclaredHeaterIsReadAtThePollAndTheSlotsAreStored
   EXPECT_EQ(*dev->heating_slots, HELD);
 }
 
+TEST(WaterHeaterHeatingSlots, AnAnswerWithTheHeldSlotsIsCountedAndAnnounced) {
+  HeaterControllerFixture fx;
+  IoDevice *dev = make_slots_calypso(fx);
+  dev->heating_slots = HELD;
+  size_t announced = 0;  // with the read counted; the exchange itself announces its link health before that
+  uint8_t reads_before = 0;
+  fx.registry.subscribe(
+      [&](const std::string &, const IoDevice &d) { announced += d.heating_slots_reads != reads_before ? 1 : 0; });
+  queue_slots_read(fx, HELD_BYTES);
+
+  fx.controller.poll_heating_slots("ABC123", ONE_TRY);
+
+  EXPECT_EQ(dev->heating_slots_reads, 1) << "an entity that waits for this read needs it (ADR 0179)";
+  EXPECT_EQ(announced, 1U);
+
+  dev->optimistic_state = false;
+  reads_before = dev->heating_slots_reads;
+  queue_slots_read(fx, HELD_BYTES);
+  fx.controller.poll_heating_slots("ABC123", ONE_TRY);
+  EXPECT_EQ(announced, 1U) << "with the option off nothing waits, so an unchanged answer is not announced";
+}
+
 TEST(WaterHeaterHeatingSlots, TheElectricHeaterIsNeverAskedAndNeverWritten) {
   HeaterControllerFixture fx;
   IoDevice *dev = make_model(fx, DeviceModel::ELECTRIC_WATER_HEATER);
@@ -170,6 +192,7 @@ TEST(WaterHeaterHeatingSlots, AnEmptyAnswerAfterAValidOneClearsTheSlotsAndEndsTh
   fx.controller.poll_heating_slots("ABC123", ONE_TRY);
 
   EXPECT_FALSE(dev->heating_slots.has_value());
+  EXPECT_EQ(dev->heating_slots_reads, 1) << "an answer, and the last one: the register is not asked again";
   EXPECT_EQ(write_slots(fx, NEW_SLOTS).step_results,
             (std::vector<HeaterWriteStepResult>{HeaterWriteStepResult::NOT_SENT}));
   EXPECT_EQ(slot_writes(fx), 0U);

@@ -116,14 +116,34 @@ TEST(HeaterStatusDecoding, ASpecialValueInTheTargetFieldLeavesTheTargetAndTheCur
       IoDevice dev;
       test::set_kind(dev, type, 0);
       test::store_reading(dev, DeviceReading::STATUS_SETPOINT, 19.0F);
+      const auto answers = [&dev] {
+        return reading_answers(dev, DeviceReading::STATUS_SETPOINT) +
+               reading_answers(dev, DeviceReading::HEATING_LEVEL);  // 0xD8FF is an alias to a heat pump
+      };
+      const int before = answers();
 
       apply_heating_main_parameter("ABC123", dev, test::main_parameter_bytes(special), temperature_bytes(dev, 17.0F));
+
+      EXPECT_EQ(answers(), before + 1) << "but it is an answer (ADR 0179)";
 
       EXPECT_FLOAT_EQ(test::number_read(dev, DeviceReading::STATUS_SETPOINT), 19.0F)
           << "the target stays as it was, the room temperature is not the target (0x" << std::hex << special << ")";
       EXPECT_NEAR(test::number_read(dev, DeviceReading::STATUS_ROOM_TEMPERATURE), 17.0F, 0.1F);
     }
   }
+}
+
+TEST(HeaterStatusDecoding, AStatusWithoutALevelKeepsTheLevelOfALevelHeaterAndIsAnAnswer) {
+  IoDevice dev;
+  test::set_kind(dev, DeviceType::ELECTRICAL_HEATER, 0);
+  test::store_reading(dev, DeviceReading::HEATING_LEVEL, heating_level::ECO);
+  const uint8_t answers = reading_answers(dev, DeviceReading::HEATING_LEVEL);
+  const auto no_level = test::main_parameter_bytes(0xD400);
+
+  apply_heating_main_parameter("ABC123", dev, no_level, no_level);
+
+  EXPECT_EQ(test::wire_read(dev, DeviceReading::HEATING_LEVEL), heating_level::ECO);
+  EXPECT_EQ(reading_answers(dev, DeviceReading::HEATING_LEVEL), answers + 1) << "ADR 0179";
 }
 
 TEST(HeaterStatusDecoding, ASpecialValueInTheCurrentFieldShowsNoRoomTemperatureAndTheTargetNeverStandsInForIt) {
@@ -210,8 +230,10 @@ TEST(HeaterStatusDecoding, TheAckOfAnExecuteIsNotDecodedAndANonTemperatureLeaves
   EXPECT_FLOAT_EQ(test::water_heater_values(dev).target_c, 54.0F)
       << "an EXECUTE ack echoes the request and carries no report";
 
+  const uint8_t answers = reading_answers(dev, DeviceReading::HOT_WATER_TARGET);
   apply_dhw_status_reply("ABC123", dev, frame, true);
   EXPECT_TRUE(std::isnan(test::water_heater_values(dev).target_c)) << "an alias is not a target temperature";
+  EXPECT_NE(reading_answers(dev, DeviceReading::HOT_WATER_TARGET), answers) << "but it is an answer (ADR 0179)";
 }
 
 TEST(HeaterStatusDecoding, AnExplorerV4ReadsAwayFromItsMainParameterAndBoostFromItsOwnField) {

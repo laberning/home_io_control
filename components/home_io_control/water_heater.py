@@ -43,6 +43,7 @@ from .platform_common import (
     validate_register_poll_interval,
     warn_if_experimental_kind,
     wire_device_binding,
+    optimistic_state_schema,
     CONF_DEVICE_TYPE,
     CONF_HOME_IO_CONTROL_ID,
 )
@@ -141,6 +142,8 @@ CONFIG_SCHEMA = cv.All(
     .extend(platform_schema_extension())
     .extend(
         {
+            # Whether the card and the settings show what was asked before the heater answers (ADR 0179).
+            **optimistic_state_schema(),
             # The energy and the two running sensors: readings of the mirror, with its units and classes.
             **reading_keys_schema(WATER_HEATER_PLATFORM),
             cv.Optional(CONF_HEATING_SOURCE): text_sensor.text_sensor_schema(IOHomeDhwHeatingSourceSensor).extend(

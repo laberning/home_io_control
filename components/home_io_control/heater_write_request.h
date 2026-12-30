@@ -149,7 +149,8 @@ enum class HeaterWriteRunEnd : uint8_t {
 ///          STEP_OVER when nothing more happens for it, after its read-back. An entity uses the moments it needs.
 enum class HeaterWriteReportKind : uint8_t {
   STEP,       ///< A step's write was accepted or not; HeaterWriteReport::step and ::result say which and how. Sent
-              ///< before any read-back of it, so an entity that shows a commanded value judges it now.
+              ///< at the moment of the acknowledgement, before any read-back of it, so a reading that arrives from then
+              ///< on was taken after the acceptance (ADR 0179).
   STEP_OVER,  ///< A step is over: its read-back (a register's, a reading row's, a climate plan's) is done, or it has
               ///< none, or it was not sent. HeaterWriteReport::step and ::result are the same as in its STEP.
   DONE,       ///< Every step is over: the last report of a request that ran.

@@ -57,6 +57,7 @@ inline constexpr OptionalKeyRow OPTIONAL_KEY_ROWS[] = {
     {.platform = "climate", .line = "max_temperature: 80.0", .needs_any = device_feature::TEMPERATURE_RANGE},
     {.platform = "climate", .line = "sync_clock: true  # needs time_id: on the hub", .needs_any = device_feature::HEATER_CLOCK},
     {.platform = "climate", .line = "night_light: {name: \"Night light\"}", .needs_any = device_feature::NIGHT_LIGHT},
+    {.platform = "climate", .line = "optimistic_state: false"},
     {.platform = "water_heater", .line = "water_temperature: {name: \"Water temperature\"}", .needs_any = device_feature::HOT_WATER_REGISTERS_CALYPSO | device_feature::HOT_WATER_REGISTERS_GUELMA},
     {.platform = "water_heater", .line = "heating: {name: \"Heating\"}", .needs_any = device_feature::HOT_WATER_REGISTERS_CALYPSO},
     {.platform = "water_heater", .line = "electric_backup_running: {name: \"Electric backup running\"}", .needs_any = device_feature::HOT_WATER_REGISTERS_CALYPSO},
@@ -76,6 +77,7 @@ inline constexpr OptionalKeyRow OPTIONAL_KEY_ROWS[] = {
     {.platform = "water_heater", .line = "second_temperature: {name: \"Second temperature\"}", .needs_any = device_feature::HOT_WATER_REGISTERS_GUELMA},
     {.platform = "water_heater", .line = "anti_legionella: {name: \"Anti legionella\"}", .needs_any = device_feature::HOT_WATER_REGISTERS_GUELMA | device_feature::HOT_WATER_REGISTERS_CALYPSO},
     {.platform = "water_heater", .line = "tank_size: {name: \"Tank size\"}", .needs_any = device_feature::HOT_WATER_REGISTERS_CALYPSO},
+    {.platform = "water_heater", .line = "optimistic_state: false"},
     {.platform = "water_heater", .line = "heating_source: {name: \"Heating source\"}", .needs_any = device_feature::HOT_WATER_REGISTERS_CALYPSO},
     {.platform = "water_heater", .line = "current_temperature_probe: top", .needs_any = device_feature::HOT_WATER_TOP_PROBE},
     {.platform = "water_heater", .line = "sync_clock: true  # needs time_id: on the hub", .needs_any = device_feature::HOT_WATER_READABLE_CLOCK | device_feature::HOT_WATER_CLOCK},
@@ -127,6 +129,7 @@ inline constexpr OptionalKeyRow OPTIONAL_KEY_ROWS[] = {
     {.platform = "sensor", .line = "override_time_left: {name: \"Override time left\"}", .needs_any = device_feature::BOILER_TEMPERATURES, .zoned = true},
     {.platform = "sensor", .line = "override_duration: {name: \"Override duration\"}", .needs_any = device_feature::BOILER_TEMPERATURES, .zoned = true},
     {.platform = "sensor", .line = "update_interval: 1h"},
+    {.platform = "sensor", .line = "optimistic_state: false", .offered_needs_any = device_feature::BOILER_TEMPERATURES},
     {.platform = "sensor", .line = "climate: {name: \"Zone\"}", .needs_any = device_feature::BOILER_TEMPERATURES, .zoned = true},
 };
 

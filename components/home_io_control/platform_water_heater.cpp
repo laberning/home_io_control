@@ -85,6 +85,7 @@ void IOHomeWaterHeater::setup() {
   }
 
   // The initial poll reads the heater (HubDevicePort::queue_request_device_status()).
+  this->confirmed_ = {.mode = this->mode_, .target_c = this->target_temperature_, .away = this->is_away()};
   this->register_device_binding_(this, DeviceCapabilityClass::WATER_HEATER,
                                  [this](const IoDevice &dev) { this->on_device_update_(dev); });
   this->writes_.follow(this->heating_port_,
@@ -145,7 +146,7 @@ void IOHomeWaterHeater::control(const water_heater::WaterHeaterCall &call) {
     }
   }
 
-  // The heater reports away from FP16 in the read-back, which publishes it; the command is never shown.
+  // The heater reports away from FP16 in the read-back.
   if (call.get_away().has_value())
     request.steps.push_back({.target = DeviceReading::HOT_WATER_AWAY, .value = *call.get_away() ? 1.0F : 0.0F});
 
@@ -156,36 +157,65 @@ void IOHomeWaterHeater::control(const water_heater::WaterHeaterCall &call) {
                              .condition = HeaterWriteCondition::WATER_HEATER_TAKES_TARGET});
   }
 
-  if (!request.steps.empty())
-    this->writes_.queue(*this->heating_port_, request);
+  if (request.steps.empty())
+    return;
+  // The card shows what was asked at once, a field at a time (ADR 0179).
+  const bool optimistic = detail::shows_requested_values(this->device_port_, this->device_id_);
+  if (optimistic) {
+    const auto asked_mode = call.get_mode();
+    const auto asked_away = call.get_away();
+    for (const HeaterWriteStep &step : request.steps) {
+      const auto reading = std::get<ReadingRef>(step.target);
+      if (reading == DeviceReading::HOT_WATER_MODE && asked_mode.has_value()) {
+        this->wanted_mode_.request(*asked_mode, step);
+      } else if (reading == DeviceReading::HOT_WATER_AWAY && asked_away.has_value()) {
+        this->wanted_away_.request(*asked_away, step);
+      } else if (reading == DeviceReading::HOT_WATER_TARGET) {
+        this->wanted_target_.request(target, step);
+      }
+    }
+  }
+  const uint32_t ticket = this->writes_.queue(*this->heating_port_, request);
+  if (optimistic) {
+    this->wanted_mode_.queued(ticket);
+    this->wanted_away_.queued(ticket);
+    this->wanted_target_.queued(ticket);
+    this->publish_if_changed_();
+  }
 }
 
 void IOHomeWaterHeater::on_write_report_(const HeaterWriteReport &report) {
+  // A field whose step was not accepted, or whose request never ran, shows the confirmed value again, at once.
+  if (this->take_report_(report))
+    this->publish_if_changed_();
   switch (report.kind) {
     case HeaterWriteReportKind::STEP:
-      // A command is shown only for a step the heater accepted and only while nothing has been read; once the heater
-      // has been read, its read-back (on_device_update_()) decides. Judged now, as the step's own read-back is already
-      // folded in. The target is not sent where the heater takes none, so a target that was not sent is never shown.
-      // What was asked is what the report says it wrote.
+      return;
+    case HeaterWriteReportKind::STEP_OVER:
+      // A command is confirmed by its acceptance only while nothing has been read; once the heater has been read, its
+      // read-back (on_device_update_()) decides. Judged when the step is over, as its own read-back is then folded in.
+      // The target is not sent where the heater takes none, so a target that was not sent is never taken. What was
+      // asked is what the report says it wrote.
       if (report.result != HeaterWriteStepResult::ACCEPTED || this->observed_)
         return;
       if (const auto *reading = std::get_if<ReadingRef>(&report.step.target)) {
         if (*reading == DeviceReading::HOT_WATER_MODE) {
           if (const auto mode = water_heater_mode_named(this->mode_name_(static_cast<DhwMode>(report.step.value)))) {
-            this->set_mode_(*mode);
+            this->confirmed_.mode = *mode;
             this->showed_command_ = true;
           }
         } else if (*reading == DeviceReading::HOT_WATER_TARGET) {
-          this->set_target_temperature_(report.step.value);
+          this->confirmed_.target_c = report.step.value;
           this->showed_command_ = true;
         }
+        // With requested values DONE publishes nothing: a value that a read-back without one has ended publishes here.
+        if (this->apply_shown_() && detail::shows_requested_values(this->device_port_, this->device_id_))
+          this->publish_state();
       }
       return;
-    case HeaterWriteReportKind::STEP_OVER:
-      return;  // the entity shows a command at its step and the heater's value from its readings
     case HeaterWriteReportKind::DONE:
-      // One publish for everything the request showed.
-      if (this->showed_command_)
+      // One publish for everything the request showed; a requested value was published when it was asked.
+      if (this->showed_command_ && !detail::shows_requested_values(this->device_port_, this->device_id_))
         this->publish_state();
       this->showed_command_ = false;
       return;
@@ -195,6 +225,43 @@ void IOHomeWaterHeater::on_write_report_(const HeaterWriteReport &report) {
       // to that one's end.
       return;
   }
+}
+
+bool IOHomeWaterHeater::take_report_(const HeaterWriteReport &report) {
+  const IoDevice *dev = this->device_port_ != nullptr ? this->device_port_->get_device(this->device_id_) : nullptr;
+  // A device that is gone answers nothing; its steps are reported as not sent and take the values back.
+  const auto answers = [dev](DeviceReading reading) -> uint32_t {
+    return dev != nullptr ? reading_answers(*dev, reading) : 0;
+  };
+  bool taken_back = this->wanted_mode_.take_report(report, answers(DeviceReading::HOT_WATER_MODE));
+  taken_back |= this->wanted_away_.take_report(report, answers(DeviceReading::HOT_WATER_AWAY));
+  taken_back |= this->wanted_target_.take_report(report, answers(DeviceReading::HOT_WATER_TARGET));
+  return taken_back;
+}
+
+bool IOHomeWaterHeater::apply_shown_() {
+  bool changed = false;
+  const water_heater::WaterHeaterMode mode = this->wanted_mode_.value().value_or(this->confirmed_.mode);
+  if (mode != this->mode_) {
+    this->set_mode_(mode);
+    changed = true;
+  }
+  const float target_c = this->wanted_target_.value().value_or(this->confirmed_.target_c);
+  if (detail::reading_changed(this->target_temperature_, target_c)) {
+    this->set_target_temperature_(target_c);
+    changed = true;
+  }
+  const bool away = this->wanted_away_.value().value_or(this->confirmed_.away);
+  if (away != this->is_away()) {
+    this->set_state_flag_(water_heater::WATER_HEATER_STATE_AWAY, away);
+    changed = true;
+  }
+  return changed;
+}
+
+void IOHomeWaterHeater::publish_if_changed_() {
+  if (this->apply_shown_())
+    this->publish_state();
 }
 
 const char *IOHomeWaterHeater::mode_name_(DhwMode mode) const {
@@ -231,29 +298,27 @@ bool IOHomeWaterHeater::sync_from_readings_(const IoDevice &dev) {
   } else if (!heats_to && automatic) {
     target = status_target != nullptr ? status_target->automatic_target.value_or(NAN) : NAN;
   }
-  if (detail::reading_changed(this->target_temperature_, target)) {
-    this->set_target_temperature_(target);
-    changed = true;
-  }
+  this->confirmed_.target_c = target;
   // The mode is named by the heater's own mode row; a value it does not name is left as shown.
   const DeviceReadingRow *mode_row = device_reading_row(dev, DeviceReading::HOT_WATER_MODE);
   if (mode_wire >= 0 && mode_row != nullptr && mode_row->value_name != nullptr) {
     const auto mode = water_heater_mode_named(mode_row->value_name(static_cast<uint8_t>(mode_wire)));
-    if (mode && *mode != this->mode_) {
-      this->set_mode_(*mode);
-      changed = true;
-    }
+    if (mode)
+      this->confirmed_.mode = *mode;
   }
-  if (away >= 0 && away_in_force != this->is_away()) {
-    this->set_state_flag_(water_heater::WATER_HEATER_STATE_AWAY, away_in_force);
-    changed = true;
-  }
+  if (away >= 0)
+    this->confirmed_.away = away_in_force;
   this->observed_ = this->observed_ || !std::isnan(water_c) || !std::isnan(target_c) || mode_wire >= 0;
   return changed;
 }
 
 void IOHomeWaterHeater::on_device_update_(const IoDevice &dev) {
-  if (this->sync_from_readings_(dev))
+  this->wanted_mode_.take_reading(reading_answers(dev, DeviceReading::HOT_WATER_MODE));
+  this->wanted_away_.take_reading(reading_answers(dev, DeviceReading::HOT_WATER_AWAY));
+  this->wanted_target_.take_reading(reading_answers(dev, DeviceReading::HOT_WATER_TARGET));
+  bool changed = this->sync_from_readings_(dev);
+  changed |= this->apply_shown_();
+  if (changed)
     this->publish_state();
 }
 
@@ -348,28 +413,28 @@ void IOHomeDhwClockDifferenceSensor::dump_config() {
 
 #ifdef USE_TEXT
 void IOHomeHeatingSlotsText::setup() {
-  this->register_companion_binding_([this](const IoDevice &dev) { this->on_device_update_(dev); });
+  // No state before the heater has answered; once it has, an answer that is no slots shows no text, never the old one.
+  this->setting_.bind(this->device_port_, this->device_id_,
+                      {.confirmed = [this](const IoDevice &dev) -> std::optional<std::string> {
+                         if (dev.heating_slots)
+                           return format_heating_slots(*dev.heating_slots);
+                         return this->shown_ ? std::optional<std::string>(std::string()) : std::nullopt;
+                       },
+                       .answers = [](const IoDevice &dev) -> uint32_t { return dev.heating_slots_reads; },
+                       .publish =
+                           [this](const std::string &text) {
+                             if (this->shown_ != text) {
+                               this->shown_ = text;
+                               this->publish_state(text);
+                             }
+                           },
+                       .publish_no_value = {}});
+  this->register_companion_binding_([this](const IoDevice &dev) { this->setting_.take_update(dev); });
   this->writes_.follow(this->heating_port_,
                        [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
   // The hub reads register 0x000B only for a heater whose entity asks, so a heater without the key costs no frame.
   if (this->heating_port_ != nullptr)
     this->heating_port_->enable_heating_slots(this->device_id_);
-}
-
-void IOHomeHeatingSlotsText::on_device_update_(const IoDevice &dev) {
-  // No state before the heater has answered; once it has, an answer that is no slots shows no text, never the old one.
-  if (!dev.heating_slots) {
-    if (this->shown_ && !this->shown_->empty()) {
-      this->shown_ = std::string();
-      this->publish_state(*this->shown_);
-    }
-    return;
-  }
-  const std::string text = format_heating_slots(*dev.heating_slots);
-  if (this->shown_ != text) {
-    this->shown_ = text;
-    this->publish_state(text);
-  }
 }
 
 void IOHomeHeatingSlotsText::show_held_text_() {
@@ -397,17 +462,20 @@ void IOHomeHeatingSlotsText::control(const std::string &value) {
   }
   // While a write of this entity waits or runs, the held slots are about to change: the held text then is a request to
   // keep them, and replaces a write that still waits.
-  if (!this->writes_.waiting() && *parsed.slots == *dev->heating_slots) {
+  // The same holds while the text shows a requested value that no read has replaced yet.
+  if (!this->writes_.waiting() && !this->setting_.requested() && *parsed.slots == *dev->heating_slots) {
     ESP_LOGD(TAG, "Device %s: the heater already holds the heating slots '%s'", this->device_id_.c_str(),
              value.c_str());
     this->show_held_text_();
     return;
   }
-  // The text shows only what the read-back stores: nothing is published here.
-  this->writes_.queue(*this->heating_port_, {this->device_id_, {{.target = *parsed.slots, .read_back = true}}});
+  this->setting_.queue(this->writes_, *this->heating_port_,
+                       {this->device_id_, {{.target = *parsed.slots, .read_back = true}}},
+                       format_heating_slots(*parsed.slots));
 }
 
 void IOHomeHeatingSlotsText::on_write_report_(const HeaterWriteReport &report) {
+  this->setting_.take_report(report);
   if (report.kind != HeaterWriteReportKind::STEP || report.result != HeaterWriteStepResult::NOT_ACKNOWLEDGED)
     return;
   const auto *slots = std::get_if<HeatingSlots>(&report.step.target);
@@ -424,12 +492,18 @@ void IOHomeHeatingSlotsText::dump_config() {
 
 void IOHomeDhwBoostSwitch::setup() {
   // No restore: the state comes only from the heater, and a reboot must not start or end a boost.
-  this->register_companion_binding_([this](const IoDevice &dev) {
-    // Shown only from the heater's FP16 report; a switch with no reading yet keeps its unknown state.
-    const int boost = reading_wire(dev, DeviceReading::HOT_WATER_BOOST);
-    if (boost >= 0)
-      this->publish_state(boost != 0);
-  });
+  // Shown from the heater's FP16 report; a switch with no reading yet keeps its unknown state, and since ESPHome cannot
+  // take a switch back to it, no requested value is shown on one that has no reading.
+  this->setting_.bind(
+      this->device_port_, this->device_id_,
+      {.confirmed = [](const IoDevice &dev) -> std::optional<bool> {
+         const int boost = reading_wire(dev, DeviceReading::HOT_WATER_BOOST);
+         return boost >= 0 ? std::optional<bool>(boost != 0) : std::nullopt;
+       },
+       .answers = [](const IoDevice &dev) { return reading_answers(dev, DeviceReading::HOT_WATER_BOOST); },
+       .publish = [this](const bool &state) { this->publish_state(state); },
+       .publish_no_value = {}});
+  this->register_companion_binding_([this](const IoDevice &dev) { this->setting_.take_update(dev); });
   this->writes_.follow(this->heating_port_,
                        [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
 }
@@ -439,11 +513,13 @@ void IOHomeDhwBoostSwitch::write_state(bool state) {
     return;
   // The status read inside the hub's write of the boost reading stores the boost reading, and the binding above
   // publishes it.
-  this->writes_.queue(*this->heating_port_,
-                      {this->device_id_, {{.target = DeviceReading::HOT_WATER_BOOST, .value = state ? 1.0F : 0.0F}}});
+  this->setting_.queue(this->writes_, *this->heating_port_,
+                       {this->device_id_, {{.target = DeviceReading::HOT_WATER_BOOST, .value = state ? 1.0F : 0.0F}}},
+                       state);
 }
 
 void IOHomeDhwBoostSwitch::on_write_report_(const HeaterWriteReport &report) {
+  this->setting_.take_report(report);
   if (report.kind != HeaterWriteReportKind::STEP || report.result != HeaterWriteStepResult::NOT_ACKNOWLEDGED)
     return;
   ESP_LOGW(TAG, "Device %s: boost %s was not acknowledged", this->device_id_.c_str(),

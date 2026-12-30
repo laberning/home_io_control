@@ -1117,10 +1117,25 @@ class ScopedReadingTable {
 /// @param value The value (NaN is a value: a sensor the device reports as faulty).
 void store_reading(IoDevice &dev, ReadingRef reading, float value);
 
+/// @brief How often the device answered a reading (DeviceReadingValues::answers()): it differs between two calls when
+/// the reading was taken in between, also with the same value or with none.
+[[nodiscard]] uint8_t reading_answers(const IoDevice &dev, ReadingRef reading);
+
 /// @brief Forget the value of a reading; it reads as never read again. Absent, asked and reported stay.
 /// @param dev The device record.
 /// @param reading The reading and its zone.
 void clear_reading(IoDevice &dev, ReadingRef reading);
+
+/// @brief Record that the device answered a reading without a value: clear_reading(), counted in reading_answers().
+/// @param dev The device record.
+/// @param reading The reading and its zone.
+void store_no_value(IoDevice &dev, ReadingRef reading);
+
+/// @brief Record that the device answered a reading with something that is no value of it, where the value held before
+/// stays: counted in reading_answers(), nothing else.
+/// @param dev The device record.
+/// @param reading The reading and its zone.
+void count_reading_answer(IoDevice &dev, ReadingRef reading);
 
 /// @brief Record that the device does not have a reading; a value held before is dropped.
 /// @param dev The device record.

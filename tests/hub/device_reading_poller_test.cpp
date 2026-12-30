@@ -88,6 +88,7 @@ TEST_F(DeviceReadingPollerTest, AnUnchangedValueStaysAndReadsNoStatus) {
   EXPECT_EQ(rain(), DRY);
   EXPECT_TRUE(fixture.status_requests.empty());
   EXPECT_EQ(announcements, 2) << "every outcome is announced: the link health moved too";
+  EXPECT_EQ(reading_answers(device(), DeviceReading::RAIN), 2) << "the same value again is an answer (ADR 0179)";
 }
 
 TEST_F(DeviceReadingPollerTest, AChangedLimitQueuesAStatusRead) {
@@ -120,6 +121,7 @@ TEST_F(DeviceReadingPollerTest, AMissIsCountedAndTheStaleValueIsDroppedAtTheThir
   EXPECT_FALSE(read_rain());
 
   EXPECT_EQ(rain(), std::nullopt) << "a reading that has gone stale is no longer shown";
+  EXPECT_EQ(reading_answers(device(), DeviceReading::RAIN), 1) << "the device answered once; dropping is the hub's";
 }
 
 TEST_F(DeviceReadingPollerTest, AnAnsweredReadingClearsTheMissCount) {

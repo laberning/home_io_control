@@ -45,6 +45,7 @@ from .platform_common import (
     validate_register_poll_interval,
     warn_if_experimental_kind,
     wire_device_binding,
+    optimistic_state_schema,
     CONF_HOME_IO_CONTROL_ID,
     CONF_IO_DEVICE_ID,
 )
@@ -110,6 +111,8 @@ CONFIG_SCHEMA = cv.All(
     .extend(platform_schema_extension())
     .extend(
         {
+            # Whether the card and the settings show what was asked before the heater answers (ADR 0179).
+            **optimistic_state_schema(),
             cv.Optional(CONF_MIN_TEMPERATURE): cv.temperature,
             cv.Optional(CONF_MAX_TEMPERATURE): cv.temperature,
             # Confirmed on a Thermor Allure 3 G, experimental elsewhere: the hub sets the heater's clock from the `time:` entry its `time_id:` names (ADR 0144).

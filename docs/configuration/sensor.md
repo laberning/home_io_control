@@ -37,6 +37,10 @@ diagnostic sensors are named after it, and a reading key needs a `name` of its o
   between requests (2.5 s between the two opens of an Atlantic boiler's gas counter), and the device
   also serves other controllers. Without the key every reading is
   read at its own default.
+- `optimistic_state` (Optional, default: `true`): For a unit whose entry builds climate cards or settings (the
+  Atlantic boiler): show what you asked for at once, in every zone, and take it back when the change is not written.
+  Set `false` to show only what the unit answered. See
+  [What a card shows after a command](../heating.md#what-a-card-shows-after-a-command).
 - The reading keys of the device's kind. Each takes every
   [sensor](https://esphome.io/components/sensor/) option, and its unit, device class and state class
   are set for you.

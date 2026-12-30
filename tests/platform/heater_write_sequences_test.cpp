@@ -34,6 +34,7 @@
 #include <ostream>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 using namespace esphome::home_io_control;
@@ -529,6 +530,11 @@ struct Case {
   std::function<void(Rig &)> call;  ///< The entity call.
   std::vector<Frame> frames;        ///< Every frame sent, in order, with the heater's answer.
   std::vector<std::string> shown;   ///< Every state the entity shows after the call, in order of change.
+  /// The same with `optimistic_state: true`, where it differs from shown.
+  std::optional<std::vector<std::string>> optimistic{};
+  /// The frames with `optimistic_state: true` where they differ from frames: only a mode that sends the target the card
+  /// shows, chosen while a newer target still waits.
+  std::optional<std::vector<Frame>> optimistic_frames{};
 };
 
 /// The case's name in a failure message, in place of the bytes of its table row.
@@ -605,14 +611,18 @@ std::string lines(const std::vector<std::string> &values) {
 
 }  // namespace
 
-class HeaterWriteSequence : public ::testing::TestWithParam<Case> {};
+/// A case, run with `optimistic_state:` off (shown states: Case::shown) and on (Case::optimistic).
+class HeaterWriteSequence : public ::testing::TestWithParam<std::tuple<Case, bool>> {};
 
 TEST_P(HeaterWriteSequence, SendsTheFramesInOrderAndShowsTheStatesInOrder) {
-  const Case &c = GetParam();
+  const Case &c = std::get<0>(GetParam());
+  const bool optimistic = std::get<1>(GetParam());
   Rig rig(c.entity);
+  rig.hub.registry_.get("ABC123")->optimistic_state = optimistic;
   if (c.seed)
     c.seed(rig);
-  rig.script(c.frames);
+  const std::vector<Frame> &frames = optimistic && c.optimistic_frames ? *c.optimistic_frames : c.frames;
+  rig.script(frames);
   std::vector<std::string> shown;
   std::string last = rig.shown();
   const auto note = [&] {
@@ -624,11 +634,14 @@ TEST_P(HeaterWriteSequence, SendsTheFramesInOrderAndShowsTheStatesInOrder) {
   rig.hub.register_device_callback([&](const std::string &, const IoDevice &) { note(); });
 
   c.call(rig);
+  // A requested value shows with the call; without one, what the call itself shows is noted with the hub's first state.
+  if (optimistic)
+    note();
   rig.let_hub_finish();
   note();
 
-  EXPECT_EQ(describe_frames(sent_frames(rig)), describe_frames(c.frames));
-  EXPECT_EQ(lines(shown), lines(c.shown));
+  EXPECT_EQ(describe_frames(sent_frames(rig)), describe_frames(frames));
+  EXPECT_EQ(lines(shown), lines(optimistic && c.optimistic ? *c.optimistic : c.shown));
   EXPECT_TRUE(rig.hub.op_queue_.empty()) << "the hub has nothing left to send";
   EXPECT_FALSE(rig.hub.radio_work_running());
 }
@@ -665,6 +678,7 @@ constexpr uint8_t REG_DRYER_TIMED_RUN = 0x3E;  ///< The towel dryer's timed run 
 constexpr uint8_t REG_DRYER_IN_FORCE = 0x37;   ///< The towel dryer's temperature in force.
 constexpr uint16_t THERMOSTAT_20_C =
     25600;  ///< 20 C over the default encoding range (tests/device/heating_main_parameter_test.cpp).
+constexpr uint16_t THERMOSTAT_18_C = 24747;  ///< 18 C over the same range (-40 C to 80 C over 0xC800 steps).
 constexpr uint16_t THERMOSTAT_ECO_MP =
     heating_prefixed_main_parameter(HEATING_ALIAS_MP_PREFIX, heating_alias::THERMOSTAT_ECO);
 constexpr uint16_t HEAT_PUMP_ECO_MP = 0xD812;      ///< The heat pump's eco alias.
@@ -937,19 +951,22 @@ std::vector<Case> all_cases() {
        .call = set_preset(cl::CLIMATE_PRESET_BOOST),
        .frames = {heater_write_acked(REG_TEMPORARY_STATE, {0x01}), heater_read_answered(REG_TEMPORARY_STATE, {0x01})},
        .shown = {"mode=off preset=boost target=?"}});
-  cases.push_back({.name = "ClimateTowelDryerBoostPresetUnansweredWritesNoLength",
-                   .entity = Entity::TOWEL_DRYER_CLIMATE,
-                   .seed = length_set(20.0F, 0.0F),
-                   .call = set_preset(cl::CLIMATE_PRESET_BOOST),
-                   .frames = {heater_write_unanswered(REG_TEMPORARY_STATE, {0x01})},
-                   .shown = {}});
+  cases.push_back(
+      {.name = "ClimateTowelDryerBoostPresetUnansweredWritesNoLength",
+       .entity = Entity::TOWEL_DRYER_CLIMATE,
+       .seed = length_set(20.0F, 0.0F),
+       .call = set_preset(cl::CLIMATE_PRESET_BOOST),
+       .frames = {heater_write_unanswered(REG_TEMPORARY_STATE, {0x01})},
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=off preset=boost target=?", "mode=off preset=- target=?"}});
   cases.push_back(
       {.name = "ClimateTowelDryerBoostPresetReadBackNotOnWritesNoLength",
        .entity = Entity::TOWEL_DRYER_CLIMATE,
        .seed = length_set(20.0F, 0.0F),
        .call = set_preset(cl::CLIMATE_PRESET_BOOST),
        .frames = {heater_write_acked(REG_TEMPORARY_STATE, {0x01}), heater_read_answered(REG_TEMPORARY_STATE, {0x00})},
-       .shown = {}});
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=off preset=boost target=?", "mode=off preset=- target=?"}});
   cases.push_back(
       {.name = "ClimateTowelDryerBoostPresetWithALengthAboveTheMaximumWritesNoLength",
        .entity = Entity::TOWEL_DRYER_CLIMATE,
@@ -1004,38 +1021,44 @@ std::vector<Case> all_cases() {
        .seed = dryer_shows_forecast(DeviceReading::WEATHER_MAX_TEMPERATURE, 8.0F),
        .call = [](Rig &rig) { rig.weather_number->control(14.0F); },
        .frames = {heater_write_acked(REG_WEATHER_MAXIMUM, {0x0E}), heater_read_answered(REG_WEATHER_MAXIMUM, {0x09})},
-       .shown = {"weather max 9.0"}});
+       .shown = {"weather max 9.0"},
+       .optimistic = std::vector<std::string>{"weather max 14.0", "weather max 9.0"}});
   cases.push_back({.name = "WeatherMaximumRefused",
                    .entity = Entity::WEATHER_MAX_NUMBER,
                    .seed = dryer_shows_forecast(DeviceReading::WEATHER_MAX_TEMPERATURE, 8.0F),
                    .call = [](Rig &rig) { rig.weather_number->control(14.0F); },
                    .frames = {heater_write_refused(REG_WEATHER_MAXIMUM, {0x0E})},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"weather max 14.0", "weather max 8.0"}});
   cases.push_back({.name = "WeatherMaximumUnanswered",
                    .entity = Entity::WEATHER_MAX_NUMBER,
                    .seed = dryer_shows_forecast(DeviceReading::WEATHER_MAX_TEMPERATURE, 8.0F),
                    .call = [](Rig &rig) { rig.weather_number->control(14.0F); },
                    .frames = {heater_write_unanswered(REG_WEATHER_MAXIMUM, {0x0E})},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"weather max 14.0", "weather max 8.0"}});
   cases.push_back(
       {.name = "WeatherMaximumReadBackUnanswered",
        .entity = Entity::WEATHER_MAX_NUMBER,
        .seed = dryer_shows_forecast(DeviceReading::WEATHER_MAX_TEMPERATURE, 8.0F),
        .call = [](Rig &rig) { rig.weather_number->control(14.0F); },
        .frames = {heater_write_acked(REG_WEATHER_MAXIMUM, {0x0E}), heater_read_unanswered(REG_WEATHER_MAXIMUM)},
-       .shown = {}});
+       .shown = {},
+       .optimistic = std::vector<std::string>{"weather max 14.0"}});
   cases.push_back({.name = "WeatherMinimumWithAFractionSendsNothing",
                    .entity = Entity::WEATHER_MIN_NUMBER,
                    .seed = nullptr,
                    .call = [](Rig &rig) { rig.weather_number->control(-2.5F); },
                    .frames = {},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"weather min -2.5", "weather min ?"}});
   cases.push_back({.name = "WeatherMaximumOutsideTheByteSendsNothing",
                    .entity = Entity::WEATHER_MAX_NUMBER,
                    .seed = nullptr,
                    .call = [](Rig &rig) { rig.weather_number->control(128.0F); },
                    .frames = {},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"weather max 128.0", "weather max ?"}});
   cases.push_back({.name = "WeatherIconCloudSendsTheCodeTheBridgeSendsAndShowsTheName",
                    .entity = Entity::WEATHER_SELECT,
                    .seed = dryer_shows_forecast(DeviceReading::WEATHER_CONDITION, 1.0F),
@@ -1063,19 +1086,22 @@ std::vector<Case> all_cases() {
                    .call = [](Rig &rig) { rig.weather_select->control("cloud"); },
                    .frames = {heater_write_acked(REG_WEATHER_CONDITION, {0x06}),
                               heater_read_answered(REG_WEATHER_CONDITION, {0x15})},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"weather icon cloud", "weather icon sun"}});
   cases.push_back({.name = "WeatherIconRefused",
                    .entity = Entity::WEATHER_SELECT,
                    .seed = dryer_shows_forecast(DeviceReading::WEATHER_CONDITION, 1.0F),
                    .call = [](Rig &rig) { rig.weather_select->control("cloud"); },
                    .frames = {heater_write_refused(REG_WEATHER_CONDITION, {0x06})},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"weather icon cloud", "weather icon sun"}});
   cases.push_back({.name = "WeatherIconUnanswered",
                    .entity = Entity::WEATHER_SELECT,
                    .seed = dryer_shows_forecast(DeviceReading::WEATHER_CONDITION, 1.0F),
                    .call = [](Rig &rig) { rig.weather_select->control("cloud"); },
                    .frames = {heater_write_unanswered(REG_WEATHER_CONDITION, {0x06})},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"weather icon cloud", "weather icon sun"}});
   cases.push_back({.name = "WeatherIconAnOptionTheRowDoesNotKnowSendsNothing",
                    .entity = Entity::WEATHER_SELECT,
                    .seed = dryer_shows_forecast(DeviceReading::WEATHER_CONDITION, 1.0F),
@@ -1178,18 +1204,22 @@ std::vector<Case> all_cases() {
                    .frames = {dhw_write_acked(REG_DHW_MODE, {0x02}), dhw_read_answered(REG_DHW_MODE, {0x02}),
                               dhw_status_read(plain_status(DHW_54_C))},
                    .shown = {"mode=performance target=? away=0", "mode=performance target=54.0 away=0"}});
-  cases.push_back({.name = "WaterHeaterModeRefused",
-                   .entity = Entity::WATER_HEATER,
-                   .seed = nullptr,
-                   .call = set_water_heater_mode(wh::WATER_HEATER_MODE_PERFORMANCE),
-                   .frames = {dhw_write_refused(REG_DHW_MODE, {0x02})},
-                   .shown = {}});
-  cases.push_back({.name = "WaterHeaterModeUnanswered",
-                   .entity = Entity::WATER_HEATER,
-                   .seed = nullptr,
-                   .call = set_water_heater_mode(wh::WATER_HEATER_MODE_PERFORMANCE),
-                   .frames = {dhw_write_unanswered(REG_DHW_MODE, {0x02})},
-                   .shown = {}});
+  cases.push_back(
+      {.name = "WaterHeaterModeRefused",
+       .entity = Entity::WATER_HEATER,
+       .seed = nullptr,
+       .call = set_water_heater_mode(wh::WATER_HEATER_MODE_PERFORMANCE),
+       .frames = {dhw_write_refused(REG_DHW_MODE, {0x02})},
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=performance target=? away=0", "mode=off target=? away=0"}});
+  cases.push_back(
+      {.name = "WaterHeaterModeUnanswered",
+       .entity = Entity::WATER_HEATER,
+       .seed = nullptr,
+       .call = set_water_heater_mode(wh::WATER_HEATER_MODE_PERFORMANCE),
+       .frames = {dhw_write_unanswered(REG_DHW_MODE, {0x02})},
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=performance target=? away=0", "mode=off target=? away=0"}});
   cases.push_back({.name = "WaterHeaterModeReadBackUnanswered",
                    .entity = Entity::WATER_HEATER,
                    .seed = nullptr,
@@ -1213,14 +1243,16 @@ std::vector<Case> all_cases() {
                    .frames = {dhw_write_acked_with_zero(REG_DHW_AWAY_DURATION, {0xFF}),
                               dhw_read_answered(REG_DHW_AWAY_DURATION, {0xFF}),
                               dhw_word_execute(DHW_OPERATING_MODE_AWAY_ON, refusal())},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"mode=off target=? away=1", "mode=off target=? away=0"}});
   cases.push_back({.name = "WaterHeaterAwayUnanswered",
                    .entity = Entity::WATER_HEATER,
                    .seed = nullptr,
                    .call = [](Rig &rig) { water_heater_call(rig, [](auto &call) { call.set_away(true); }); },
                    .frames = {dhw_write_unanswered(REG_DHW_AWAY_DURATION, {0xFF}),
                               dhw_word_execute(DHW_OPERATING_MODE_AWAY_ON, std::nullopt, EXECUTE_TRIES)},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"mode=off target=? away=1", "mode=off target=? away=0"}});
   cases.push_back({.name = "WaterHeaterAwayReadBackUnanswered",
                    .entity = Entity::WATER_HEATER,
                    .seed = nullptr,
@@ -1229,7 +1261,8 @@ std::vector<Case> all_cases() {
                               dhw_read_answered(REG_DHW_AWAY_DURATION, {0xFF}),
                               dhw_word_execute(DHW_OPERATING_MODE_AWAY_ON, plain_status(0x0000)),
                               dhw_status_read(std::nullopt, REGISTER_TRIES)},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"mode=off target=? away=1"}});
   cases.push_back(
       {.name = "WaterHeaterTargetAccepted",
        .entity = Entity::WATER_HEATER,
@@ -1244,14 +1277,16 @@ std::vector<Case> all_cases() {
        .seed = nullptr,
        .call = [](Rig &rig) { water_heater_call(rig, [](auto &call) { call.set_target_temperature(54.0F); }); },
        .frames = {dhw_target_execute(DHW_54_C, refusal())},
-       .shown = {}});
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=off target=54.0 away=0", "mode=off target=? away=0"}});
   cases.push_back(
       {.name = "WaterHeaterTargetUnanswered",
        .entity = Entity::WATER_HEATER,
        .seed = nullptr,
        .call = [](Rig &rig) { water_heater_call(rig, [](auto &call) { call.set_target_temperature(54.0F); }); },
        .frames = {dhw_target_execute(DHW_54_C, std::nullopt, EXECUTE_TRIES)},
-       .shown = {}});
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=off target=54.0 away=0", "mode=off target=? away=0"}});
   cases.push_back(
       {.name = "WaterHeaterTargetReadBackUnanswered",
        .entity = Entity::WATER_HEATER,
@@ -1271,7 +1306,8 @@ std::vector<Case> all_cases() {
                        },
                    .frames = {dhw_write_acked(REG_DHW_MODE, {0x00}), dhw_read_answered(REG_DHW_MODE, {0x00}),
                               dhw_status_read(plain_status(DHW_54_C))},
-                   .shown = {"mode=eco target=? away=0"}});
+                   .shown = {"mode=eco target=? away=0"},
+                   .optimistic = std::vector<std::string>{"mode=eco target=50.0 away=0", "mode=eco target=? away=0"}});
   cases.push_back({.name = "WaterHeaterTargetDroppedWhileAwayIsStarted",
                    .entity = Entity::WATER_HEATER,
                    .seed = nullptr,
@@ -1286,7 +1322,8 @@ std::vector<Case> all_cases() {
                               dhw_read_answered(REG_DHW_AWAY_DURATION, {0xFF}),
                               dhw_word_execute(DHW_OPERATING_MODE_AWAY_ON, plain_status(0x0000)),
                               dhw_status_read(status_with_words(DHW_54_C, DHW_OPERATING_MODE_AWAY_ON))},
-                   .shown = {"mode=off target=? away=1"}});
+                   .shown = {"mode=off target=? away=1"},
+                   .optimistic = std::vector<std::string>{"mode=off target=50.0 away=1", "mode=off target=? away=1"}});
   cases.push_back(
       {.name = "WaterHeaterModeThenTargetInOneCall",
        .entity = Entity::WATER_HEATER,
@@ -1301,7 +1338,8 @@ std::vector<Case> all_cases() {
        .frames = {dhw_write_acked(REG_DHW_MODE, {0x02}), dhw_read_answered(REG_DHW_MODE, {0x02}),
                   dhw_status_read(plain_status(DHW_54_C)), dhw_target_execute(DHW_54_C, plain_status(0x0000)),
                   dhw_status_read(status_with_words(DHW_54_C, DHW_OPERATING_MODE_OFF))},
-       .shown = {"mode=performance target=? away=0", "mode=performance target=54.0 away=0"}});
+       .shown = {"mode=performance target=? away=0", "mode=performance target=54.0 away=0"},
+       .optimistic = std::vector<std::string>{"mode=performance target=54.0 away=0"}});
 
   // --- Climate entity: one case per field, then the call that carries them all ---
   cases.push_back(
@@ -1310,39 +1348,49 @@ std::vector<Case> all_cases() {
        .seed = radiator_in(HeatingMode::AUTO),
        .call = set_mode(cl::CLIMATE_MODE_HEAT),
        .frames = {heater_write_acked(REG_MODE, {MODE_MANUAL}), heater_read_answered(REG_MODE, {MODE_MANUAL})},
-       .shown = {"mode=heat preset=- target=19.0"}});
+       .shown = {"mode=heat preset=- target=19.0"},
+       .optimistic = std::vector<std::string>{"mode=heat preset=Auto target=19.0", "mode=heat preset=- target=19.0"}});
   cases.push_back({.name = "ClimateModeHeatRefused",
                    .entity = Entity::CLIMATE,
                    .seed = radiator_in(HeatingMode::AUTO),
                    .call = set_mode(cl::CLIMATE_MODE_HEAT),
                    .frames = {heater_write_refused(REG_MODE, {MODE_MANUAL})},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"mode=heat preset=Auto target=19.0",
+                                                          "mode=auto preset=Auto target=19.0"}});
   cases.push_back({.name = "ClimateModeHeatUnanswered",
                    .entity = Entity::CLIMATE,
                    .seed = radiator_in(HeatingMode::AUTO),
                    .call = set_mode(cl::CLIMATE_MODE_HEAT),
                    .frames = {heater_write_unanswered(REG_MODE, {MODE_MANUAL})},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"mode=heat preset=Auto target=19.0",
+                                                          "mode=auto preset=Auto target=19.0"}});
   cases.push_back({.name = "ClimateModeHeatReadBackUnanswered",
                    .entity = Entity::CLIMATE,
                    .seed = radiator_in(HeatingMode::AUTO),
                    .call = set_mode(cl::CLIMATE_MODE_HEAT),
                    .frames = {heater_write_acked(REG_MODE, {MODE_MANUAL}), heater_read_unanswered(REG_MODE)},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"mode=heat preset=Auto target=19.0"}});
   cases.push_back(
       {.name = "ClimateCustomPresetProgramAccepted",
        .entity = Entity::CLIMATE,
        .seed = radiator_in(HeatingMode::MANUAL),
        .call = [](Rig &rig) { climate_call(rig, [](auto &call) { call.set_preset(std::string("Program")); }); },
        .frames = {heater_write_acked(REG_MODE, {MODE_PROG}), heater_read_answered(REG_MODE, {MODE_PROG})},
-       .shown = {"mode=auto preset=Program target=19.0"}});
+       .shown = {"mode=auto preset=Program target=19.0"},
+       .optimistic =
+           std::vector<std::string>{"mode=heat preset=Program target=19.0", "mode=auto preset=Program target=19.0"}});
   cases.push_back(
       {.name = "ClimateCustomPresetProgramUnanswered",
        .entity = Entity::CLIMATE,
        .seed = radiator_in(HeatingMode::MANUAL),
        .call = [](Rig &rig) { climate_call(rig, [](auto &call) { call.set_preset(std::string("Program")); }); },
        .frames = {heater_write_unanswered(REG_MODE, {MODE_PROG})},
-       .shown = {}});
+       .shown = {},
+       .optimistic =
+           std::vector<std::string>{"mode=heat preset=Program target=19.0", "mode=heat preset=- target=19.0"}});
   cases.push_back(
       {.name = "ClimateTargetInHeatAccepted",
        .entity = Entity::CLIMATE,
@@ -1351,33 +1399,38 @@ std::vector<Case> all_cases() {
        .frames = {heater_read_answered(REG_MODE, {MODE_MANUAL}), heater_write_acked(REG_COMFORT, {0xD2, 0x00}),
                   heater_read_answered(REG_COMFORT, {0xD2, 0x00})},
        .shown = {"mode=heat preset=- target=21.0"}});
-  cases.push_back({.name = "ClimateTargetWhenTheModeIsNotAnswered",
-                   .entity = Entity::CLIMATE,
-                   .seed = radiator_in(HeatingMode::MANUAL),
-                   .call = set_target(21.0F),
-                   .frames = {heater_read_unanswered(REG_MODE)},
-                   .shown = {}});
+  cases.push_back(
+      {.name = "ClimateTargetWhenTheModeIsNotAnswered",
+       .entity = Entity::CLIMATE,
+       .seed = radiator_in(HeatingMode::MANUAL),
+       .call = set_target(21.0F),
+       .frames = {heater_read_unanswered(REG_MODE)},
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=heat preset=- target=21.0", "mode=heat preset=- target=19.0"}});
   cases.push_back(
       {.name = "ClimateTargetRefused",
        .entity = Entity::CLIMATE,
        .seed = radiator_in(HeatingMode::MANUAL),
        .call = set_target(21.0F),
        .frames = {heater_read_answered(REG_MODE, {MODE_MANUAL}), heater_write_refused(REG_COMFORT, {0xD2, 0x00})},
-       .shown = {}});
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=heat preset=- target=21.0", "mode=heat preset=- target=19.0"}});
   cases.push_back(
       {.name = "ClimateTargetUnanswered",
        .entity = Entity::CLIMATE,
        .seed = radiator_in(HeatingMode::MANUAL),
        .call = set_target(21.0F),
        .frames = {heater_read_answered(REG_MODE, {MODE_MANUAL}), heater_write_unanswered(REG_COMFORT, {0xD2, 0x00})},
-       .shown = {}});
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=heat preset=- target=21.0", "mode=heat preset=- target=19.0"}});
   cases.push_back({.name = "ClimateTargetReadBackUnanswered",
                    .entity = Entity::CLIMATE,
                    .seed = radiator_in(HeatingMode::MANUAL),
                    .call = set_target(21.0F),
                    .frames = {heater_read_answered(REG_MODE, {MODE_MANUAL}),
                               heater_write_acked(REG_COMFORT, {0xD2, 0x00}), heater_read_unanswered(REG_COMFORT)},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"mode=heat preset=- target=21.0"}});
   cases.push_back(
       {.name = "ClimateTargetWhileTheProgrammeRunsWritesTheOverride",
        .entity = Entity::CLIMATE,
@@ -1399,24 +1452,30 @@ std::vector<Case> all_cases() {
        .call = set_preset(cl::CLIMATE_PRESET_BOOST),
        .frames = {heater_write_acked(REG_TEMPORARY_STATE, {0x01}), heater_read_answered(REG_TEMPORARY_STATE, {0x01})},
        .shown = {"mode=off preset=boost target=?"}});
-  cases.push_back({.name = "ClimateTowelDryerBoostPresetUnanswered",
-                   .entity = Entity::TOWEL_DRYER_CLIMATE,
-                   .seed = nullptr,
-                   .call = set_preset(cl::CLIMATE_PRESET_BOOST),
-                   .frames = {heater_write_unanswered(REG_TEMPORARY_STATE, {0x01})},
-                   .shown = {}});
-  cases.push_back({.name = "ClimateLevelHeaterEcoPresetAccepted",
-                   .entity = Entity::LEVEL_HEATER_CLIMATE,
-                   .seed = nullptr,
-                   .call = set_preset(cl::CLIMATE_PRESET_ECO),
-                   .frames = {level_execute(heating_level::ECO, plain_status(0xFC02))},
-                   .shown = {"mode=heat preset=eco target=?"}});
-  cases.push_back({.name = "ClimateLevelHeaterEcoPresetUnanswered",
-                   .entity = Entity::LEVEL_HEATER_CLIMATE,
-                   .seed = nullptr,
-                   .call = set_preset(cl::CLIMATE_PRESET_ECO),
-                   .frames = {level_execute(heating_level::ECO, std::nullopt, EXECUTE_TRIES)},
-                   .shown = {}});
+  cases.push_back(
+      {.name = "ClimateTowelDryerBoostPresetUnanswered",
+       .entity = Entity::TOWEL_DRYER_CLIMATE,
+       .seed = nullptr,
+       .call = set_preset(cl::CLIMATE_PRESET_BOOST),
+       .frames = {heater_write_unanswered(REG_TEMPORARY_STATE, {0x01})},
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=off preset=boost target=?", "mode=off preset=- target=?"}});
+  cases.push_back(
+      {.name = "ClimateLevelHeaterEcoPresetAccepted",
+       .entity = Entity::LEVEL_HEATER_CLIMATE,
+       .seed = nullptr,
+       .call = set_preset(cl::CLIMATE_PRESET_ECO),
+       .frames = {level_execute(heating_level::ECO, plain_status(0xFC02))},
+       .shown = {"mode=heat preset=eco target=?"},
+       .optimistic = std::vector<std::string>{"mode=off preset=eco target=?", "mode=heat preset=eco target=?"}});
+  cases.push_back(
+      {.name = "ClimateLevelHeaterEcoPresetUnanswered",
+       .entity = Entity::LEVEL_HEATER_CLIMATE,
+       .seed = nullptr,
+       .call = set_preset(cl::CLIMATE_PRESET_ECO),
+       .frames = {level_execute(heating_level::ECO, std::nullopt, EXECUTE_TRIES)},
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=off preset=eco target=?", "mode=off preset=- target=?"}});
   cases.push_back(
       {.name = "ClimateModePresetAndTargetInOneCall",
        .entity = Entity::CLIMATE,
@@ -1435,7 +1494,9 @@ std::vector<Case> all_cases() {
                   heater_read_answered(REG_MODE, {MODE_MANUAL}), heater_write_acked(REG_COMFORT, {0xD2, 0x00}),
                   heater_read_answered(REG_COMFORT, {0xD2, 0x00})},
        .shown = {"mode=heat preset=- target=19.0", "mode=auto preset=Auto target=19.0",
-                 "mode=heat preset=- target=19.0", "mode=heat preset=- target=21.0"}});
+                 "mode=heat preset=- target=19.0", "mode=heat preset=- target=21.0"},
+       .optimistic = std::vector<std::string>{"mode=heat preset=Auto target=21.0", "mode=auto preset=Auto target=21.0",
+                                              "mode=heat preset=- target=21.0"}});
 
   // --- Climate entity, closing the gaps of the branches above: what the plan refuses, an override the heater did not
   //     take, the temperature profiles, and a card with no reading against one that has a reading ---
@@ -1453,13 +1514,16 @@ std::vector<Case> all_cases() {
        .call = set_target(21.0F),
        .frames = {heater_read_answered(REG_MODE, {MODE_MANUAL}), heater_write_acked(REG_COMFORT, {0xD2, 0x00}),
                   heater_read_answered(REG_COMFORT, {0xD2, 0x00})},
-       .shown = {"mode=heat preset=- target=?", "mode=heat preset=- target=21.0"}});
-  cases.push_back({.name = "ClimateTargetOutsideTheRegistersRangeIsNotSent",
-                   .entity = Entity::CLIMATE,
-                   .seed = radiator_in(HeatingMode::MANUAL),
-                   .call = set_target(60.0F),
-                   .frames = {heater_read_answered(REG_MODE, {MODE_MANUAL})},
-                   .shown = {}});
+       .shown = {"mode=heat preset=- target=?", "mode=heat preset=- target=21.0"},
+       .optimistic = std::vector<std::string>{"mode=off preset=- target=21.0", "mode=heat preset=- target=21.0"}});
+  cases.push_back(
+      {.name = "ClimateTargetOutsideTheRegistersRangeIsNotSent",
+       .entity = Entity::CLIMATE,
+       .seed = radiator_in(HeatingMode::MANUAL),
+       .call = set_target(60.0F),
+       .frames = {heater_read_answered(REG_MODE, {MODE_MANUAL})},
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=heat preset=- target=60.0", "mode=heat preset=- target=19.0"}});
   cases.push_back(
       {.name = "ClimateTargetInTheProgrammeBeforeTheTemperatureInForceIsKnownAsksForIt",
        .entity = Entity::CLIMATE,
@@ -1469,7 +1533,8 @@ std::vector<Case> all_cases() {
            {{heater_read_answered(REG_MODE, {MODE_PROG}), heater_read_answered(REG_IN_FORCE, {0xAF, 0x00})},
             radiator_eco_period_reads(),
             {heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}), heater_read_answered(REG_OVERRIDE, {0xC8, 0x00})}}),
-       .shown = {"mode=auto preset=Program target=17.5", "mode=auto preset=Program target=20.0"}});
+       .shown = {"mode=auto preset=Program target=17.5", "mode=auto preset=Program target=20.0"},
+       .optimistic = std::vector<std::string>{"mode=auto preset=Program target=20.0"}});
   cases.push_back(
       {.name = "ClimateTargetInTheProgrammeWhoseTemperatureInForceIsAnsweredEmptyWritesTheComfortSetpoint",
        .entity = Entity::CLIMATE,
@@ -1483,7 +1548,9 @@ std::vector<Case> all_cases() {
                    .seed = [](Rig &rig) { seed_radiator(rig, HeatingMode::PROG, InForceSupport::UNKNOWN); },
                    .call = set_target(20.0F),
                    .frames = {heater_read_answered(REG_MODE, {MODE_PROG}), heater_read_unanswered(REG_IN_FORCE)},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"mode=auto preset=Program target=20.0",
+                                                          "mode=auto preset=Program target=19.0"}});
   cases.push_back({.name = "ClimateOverrideTheHeaterDidNotTakeShowsTheValueItHolds",
                    .entity = Entity::CLIMATE,
                    .seed = seed_programme_radiator,
@@ -1492,7 +1559,9 @@ std::vector<Case> all_cases() {
                                           radiator_eco_period_reads(),
                                           {heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}),
                                            heater_read_answered(REG_OVERRIDE, {0xB9, 0x00})}}),
-                   .shown = {"mode=auto preset=Program target=18.5"}});
+                   .shown = {"mode=auto preset=Program target=18.5"},
+                   .optimistic = std::vector<std::string>{"mode=auto preset=Program target=20.0",
+                                                          "mode=auto preset=Program target=18.5"}});
   cases.push_back({.name = "ClimateOverrideWhoseReadBackIsEmptyShowsTheValueTheHeaterHeld",
                    .entity = Entity::CLIMATE,
                    .seed = seed_programme_radiator,
@@ -1501,7 +1570,8 @@ std::vector<Case> all_cases() {
                        {{heater_read_answered(REG_MODE, {MODE_PROG})},
                         radiator_eco_period_reads(),
                         {heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}), heater_read_answered_empty(REG_OVERRIDE)}}),
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"mode=auto preset=Program target=20.0"}});
   cases.push_back(
       {.name = "ClimateOverrideWhoseReadBackIsNotAnsweredShowsTheValueTheHeaterHeld",
        .entity = Entity::CLIMATE,
@@ -1510,28 +1580,34 @@ std::vector<Case> all_cases() {
        .frames = in_sequence({{heater_read_answered(REG_MODE, {MODE_PROG})},
                               radiator_eco_period_reads(),
                               {heater_write_acked(REG_OVERRIDE, {0xC8, 0x00}), heater_read_unanswered(REG_OVERRIDE)}}),
-       .shown = {}});
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=auto preset=Program target=20.0"}});
   cases.push_back(
       {.name = "ClimateTowelDryerTargetWhoseTimedRunIsNotAnsweredIsNotSent",
        .entity = Entity::TOWEL_DRYER_CLIMATE,
        .seed = seed_programme_dryer,
        .call = set_target(21.0F),
        .frames = {heater_read_answered(REG_DRYER_MODE, {DRYER_PROG}), heater_read_unanswered(REG_DRYER_TIMED_RUN)},
-       .shown = {}});
-  cases.push_back({.name = "ClimateTowelDryerTargetWhoseProgrammePeriodIsNotAnsweredIsNotSent",
-                   .entity = Entity::TOWEL_DRYER_CLIMATE,
-                   .seed = seed_programme_dryer,
-                   .call = set_target(21.0F),
-                   .frames = {heater_read_answered(REG_DRYER_MODE, {DRYER_PROG}),
-                              heater_read_answered(REG_DRYER_TIMED_RUN, {DRYER_NO_TIMED_RUN}),
-                              heating_level_status_read(std::nullopt, REGISTER_TRIES)},
-                   .shown = {}});
-  cases.push_back({.name = "ClimateLevelHeaterTargetHasNoSetpointAndIsNotSent",
-                   .entity = Entity::LEVEL_HEATER_CLIMATE,
-                   .seed = nullptr,
-                   .call = set_target(21.0F),
-                   .frames = {},
-                   .shown = {}});
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=auto preset=- target=21.0", "mode=auto preset=- target=16.5"}});
+  cases.push_back(
+      {.name = "ClimateTowelDryerTargetWhoseProgrammePeriodIsNotAnsweredIsNotSent",
+       .entity = Entity::TOWEL_DRYER_CLIMATE,
+       .seed = seed_programme_dryer,
+       .call = set_target(21.0F),
+       .frames = {heater_read_answered(REG_DRYER_MODE, {DRYER_PROG}),
+                  heater_read_answered(REG_DRYER_TIMED_RUN, {DRYER_NO_TIMED_RUN}),
+                  heating_level_status_read(std::nullopt, REGISTER_TRIES)},
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=auto preset=- target=21.0", "mode=auto preset=- target=16.5"}});
+  cases.push_back(
+      {.name = "ClimateLevelHeaterTargetHasNoSetpointAndIsNotSent",
+       .entity = Entity::LEVEL_HEATER_CLIMATE,
+       .seed = nullptr,
+       .call = set_target(21.0F),
+       .frames = {},
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=off preset=- target=21.0", "mode=off preset=- target=?"}});
   cases.push_back(
       {.name = "ClimateCustomPresetTheProfileDoesNotOfferIsNotSent",
        .entity = Entity::CLIMATE,
@@ -1558,51 +1634,62 @@ std::vector<Case> all_cases() {
        .seed = seed_programme_dryer,
        .call = set_preset(cl::CLIMATE_PRESET_BOOST),
        .frames = {heater_write_acked(REG_TEMPORARY_STATE, {0x01}), heater_read_answered(REG_TEMPORARY_STATE, {0x01})},
-       .shown = {"mode=auto preset=boost target=20.0"}});
-  cases.push_back({.name = "ClimateTowelDryerPresetNoneEndsTheBoost",
-                   .entity = Entity::TOWEL_DRYER_CLIMATE,
-                   .seed =
-                       [](Rig &rig) {
-                         seed_programme_dryer(rig);
-                         rig.deliver([](IoDevice &dev) {
-                           test::store_reading(dev, DeviceReading::TEMPORARY_STATE,
-                                               static_cast<int16_t>(HeatingTemporaryState::BOOST));
-                         });
-                       },
-                   .call = set_preset(cl::CLIMATE_PRESET_NONE),
-                   .frames = {heater_write_acked(REG_TEMPORARY_STATE, {DRYER_NO_TIMED_RUN}),
-                              heater_read_answered(REG_TEMPORARY_STATE, {DRYER_NO_TIMED_RUN}),
-                              heater_read_unanswered(REG_DRYER_IN_FORCE)},
-                   .shown = {"mode=auto preset=- target=16.5"}});
+       .shown = {"mode=auto preset=boost target=20.0"},
+       .optimistic =
+           std::vector<std::string>{"mode=auto preset=boost target=16.5", "mode=auto preset=boost target=20.0"}});
+  cases.push_back(
+      {.name = "ClimateTowelDryerPresetNoneEndsTheBoost",
+       .entity = Entity::TOWEL_DRYER_CLIMATE,
+       .seed =
+           [](Rig &rig) {
+             seed_programme_dryer(rig);
+             rig.deliver([](IoDevice &dev) {
+               test::store_reading(dev, DeviceReading::TEMPORARY_STATE,
+                                   static_cast<int16_t>(HeatingTemporaryState::BOOST));
+             });
+           },
+       .call = set_preset(cl::CLIMATE_PRESET_NONE),
+       .frames = {heater_write_acked(REG_TEMPORARY_STATE, {DRYER_NO_TIMED_RUN}),
+                  heater_read_answered(REG_TEMPORARY_STATE, {DRYER_NO_TIMED_RUN}),
+                  heater_read_unanswered(REG_DRYER_IN_FORCE)},
+       .shown = {"mode=auto preset=- target=16.5"},
+       .optimistic = std::vector<std::string>{"mode=auto preset=- target=20.0", "mode=auto preset=- target=16.5"}});
 
   // --- Climate entity on the profiles that carry a temperature or an alias in the EXECUTE's main parameter ---
-  cases.push_back({.name = "ClimateThermostatTargetOnACardWithNoReadingShowsTheCommand",
-                   .entity = Entity::THERMOSTAT_CLIMATE,
-                   .seed = nullptr,
-                   .call = set_target(20.0F),
-                   .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
-                                                                  plain_status(THERMOSTAT_20_C))},
-                   .shown = {"mode=heat preset=- target=20.0"}});
+  cases.push_back(
+      {.name = "ClimateThermostatTargetOnACardWithNoReadingShowsTheCommand",
+       .entity = Entity::THERMOSTAT_CLIMATE,
+       .seed = nullptr,
+       .call = set_target(20.0F),
+       .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
+                                                      plain_status(THERMOSTAT_20_C))},
+       .shown = {"mode=heat preset=- target=20.0"},
+       .optimistic = std::vector<std::string>{"mode=off preset=- target=20.0", "mode=heat preset=- target=20.0"}});
   cases.push_back({.name = "ClimateThermostatTargetOnACardWithAReadingKeepsWhatTheHeaterReported",
                    .entity = Entity::THERMOSTAT_CLIMATE,
                    .seed = [](Rig &rig) { seed_thermostat(rig, 18.0F); },
                    .call = set_target(20.0F),
                    .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
                                                                   plain_status(THERMOSTAT_20_C))},
-                   .shown = {}});
-  cases.push_back({.name = "ClimateThermostatTargetUnanswered",
-                   .entity = Entity::THERMOSTAT_CLIMATE,
-                   .seed = nullptr,
-                   .call = set_target(20.0F),
-                   .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
-                                                                  std::nullopt, EXECUTE_TRIES)},
-                   .shown = {}});
-  cases.push_back({.name = "ClimateThermostatTargetOutsideTheEncodingRangeIsNotSent",
-                   .entity = Entity::THERMOSTAT_CLIMATE,
-                   .seed = [](Rig &rig) { narrow_range(rig, 10.0F, 25.0F); },
-                   .call = set_target(28.0F),
-                   .frames = {},
-                   .shown = {}});
+                   .shown = {},
+                   .optimistic = std::vector<std::string>{"mode=heat preset=- target=20.0"}});
+  cases.push_back(
+      {.name = "ClimateThermostatTargetUnanswered",
+       .entity = Entity::THERMOSTAT_CLIMATE,
+       .seed = nullptr,
+       .call = set_target(20.0F),
+       .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL, std::nullopt,
+                                                      EXECUTE_TRIES)},
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=off preset=- target=20.0", "mode=off preset=- target=?"}});
+  cases.push_back(
+      {.name = "ClimateThermostatTargetOutsideTheEncodingRangeIsNotSent",
+       .entity = Entity::THERMOSTAT_CLIMATE,
+       .seed = [](Rig &rig) { narrow_range(rig, 10.0F, 25.0F); },
+       .call = set_target(28.0F),
+       .frames = {},
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=off preset=- target=28.0", "mode=off preset=- target=?"}});
   cases.push_back({.name = "ClimateThermostatModeHeatWithATargetOutsideTheRangeIsNotSent",
                    .entity = Entity::THERMOSTAT_CLIMATE,
                    .seed =
@@ -1626,26 +1713,50 @@ std::vector<Case> all_cases() {
                    .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
                                                                   plain_status(THERMOSTAT_20_C))},
                    .shown = {}});
-  cases.push_back({.name = "ClimateThermostatModeHeatWithNoTargetKnownIsNotSent",
-                   .entity = Entity::THERMOSTAT_CLIMATE,
-                   .seed = nullptr,
-                   .call = set_mode(cl::CLIMATE_MODE_HEAT),
-                   .frames = {},
-                   .shown = {}});
-  cases.push_back({.name = "ClimateThermostatModeHeatSendsTheTargetTheCardShowsFromACommand",
-                   .entity = Entity::THERMOSTAT_CLIMATE,
-                   .seed = nullptr,
-                   .call =
-                       [](Rig &rig) {
-                         set_target(20.0F)(rig);
-                         rig.let_hub_finish();
-                         set_mode(cl::CLIMATE_MODE_HEAT)(rig);
-                       },
-                   .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
+  cases.push_back(
+      {.name = "ClimateThermostatModeHeatWithNoTargetKnownIsNotSent",
+       .entity = Entity::THERMOSTAT_CLIMATE,
+       .seed = nullptr,
+       .call = set_mode(cl::CLIMATE_MODE_HEAT),
+       .frames = {},
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=heat preset=- target=?", "mode=off preset=- target=?"}});
+  cases.push_back(
+      {.name = "ClimateThermostatModeHeatSendsTheTargetTheCardShowsFromACommand",
+       .entity = Entity::THERMOSTAT_CLIMATE,
+       .seed = nullptr,
+       .call =
+           [](Rig &rig) {
+             set_target(20.0F)(rig);
+             rig.let_hub_finish();
+             set_mode(cl::CLIMATE_MODE_HEAT)(rig);
+           },
+       .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
+                                                      plain_status(THERMOSTAT_20_C)),
+                  temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
+                                                      plain_status(THERMOSTAT_20_C))},
+       .shown = {"mode=heat preset=- target=20.0"},
+       .optimistic = std::vector<std::string>{"mode=off preset=- target=20.0", "mode=heat preset=- target=20.0"}});
+  cases.push_back(
+      {.name = "ClimateThermostatModeHeatRightAfterATargetSendsTheTargetTheCardShows",
+       .entity = Entity::THERMOSTAT_CLIMATE,
+       .seed = [](Rig &rig) { seed_thermostat(rig, 18.0F); },
+       .call =
+           [](Rig &rig) {
+             set_target(20.0F)(rig);
+             set_mode(cl::CLIMATE_MODE_HEAT)(rig);
+           },
+       .frames = {temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
+                                                      plain_status(THERMOSTAT_20_C)),
+                  temperature_execute_with_mode_flags(THERMOSTAT_18_C, heating_mode_flags::MANUAL,
+                                                      plain_status(THERMOSTAT_18_C))},
+       .shown = {},
+       .optimistic = std::vector<std::string>{"mode=heat preset=- target=20.0"},
+       .optimistic_frames =
+           std::vector<Frame>{temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
                                                                   plain_status(THERMOSTAT_20_C)),
                               temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
-                                                                  plain_status(THERMOSTAT_20_C))},
-                   .shown = {"mode=heat preset=- target=20.0"}});
+                                                                  plain_status(THERMOSTAT_20_C))}});
   cases.push_back({.name = "ClimateThermostatModeOffAccepted",
                    .entity = Entity::THERMOSTAT_CLIMATE,
                    .seed = nullptr,
@@ -1653,34 +1764,39 @@ std::vector<Case> all_cases() {
                    .frames = {temperature_execute_with_mode_flags(HEATING_OFF_MP, heating_mode_flags::OFF,
                                                                   plain_status(HEATING_OFF_MP))},
                    .shown = {}});
-  cases.push_back({.name = "ClimateThermostatTargetAfterOffOnACardWithAReadingShowsHeat",
-                   .entity = Entity::THERMOSTAT_CLIMATE,
-                   .seed = [](Rig &rig) { seed_thermostat(rig, 18.0F); },
-                   .call =
-                       [](Rig &rig) {
-                         set_mode(cl::CLIMATE_MODE_OFF)(rig);
-                         rig.let_hub_finish();
-                         set_target(20.0F)(rig);
-                       },
-                   .frames = {temperature_execute_with_mode_flags(HEATING_OFF_MP, heating_mode_flags::OFF,
-                                                                  plain_status(HEATING_OFF_MP)),
-                              temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
-                                                                  plain_status(THERMOSTAT_20_C))},
-                   .shown = {"mode=off preset=- target=18.0", "mode=heat preset=- target=18.0"}});
+  cases.push_back(
+      {.name = "ClimateThermostatTargetAfterOffOnACardWithAReadingShowsHeat",
+       .entity = Entity::THERMOSTAT_CLIMATE,
+       .seed = [](Rig &rig) { seed_thermostat(rig, 18.0F); },
+       .call =
+           [](Rig &rig) {
+             set_mode(cl::CLIMATE_MODE_OFF)(rig);
+             rig.let_hub_finish();
+             set_target(20.0F)(rig);
+           },
+       .frames = {temperature_execute_with_mode_flags(HEATING_OFF_MP, heating_mode_flags::OFF,
+                                                      plain_status(HEATING_OFF_MP)),
+                  temperature_execute_with_mode_flags(THERMOSTAT_20_C, heating_mode_flags::MANUAL,
+                                                      plain_status(THERMOSTAT_20_C))},
+       .shown = {"mode=off preset=- target=18.0", "mode=heat preset=- target=18.0"},
+       .optimistic = std::vector<std::string>{"mode=off preset=- target=18.0", "mode=off preset=- target=20.0",
+                                              "mode=heat preset=- target=20.0"}});
   cases.push_back(
       {.name = "ClimateThermostatEcoPresetOnAFreshCardShowsHeat",
        .entity = Entity::THERMOSTAT_CLIMATE,
        .seed = nullptr,
        .call = set_preset(cl::CLIMATE_PRESET_ECO),
        .frames = {temperature_execute_main_parameter_only(THERMOSTAT_ECO_MP, plain_status(THERMOSTAT_ECO_MP))},
-       .shown = {"mode=heat preset=eco target=?"}});
+       .shown = {"mode=heat preset=eco target=?"},
+       .optimistic = std::vector<std::string>{"mode=off preset=eco target=?", "mode=heat preset=eco target=?"}});
   cases.push_back(
       {.name = "ClimateHeatPumpEcoPresetAccepted",
        .entity = Entity::HEAT_PUMP_CLIMATE,
        .seed = nullptr,
        .call = set_preset(cl::CLIMATE_PRESET_ECO),
        .frames = {temperature_execute_with_fp16(HEAT_PUMP_ECO_MP, heating_fp16::ON, plain_status(HEAT_PUMP_ECO_MP))},
-       .shown = {"mode=heat preset=eco target=?"}});
+       .shown = {"mode=heat preset=eco target=?"},
+       .optimistic = std::vector<std::string>{"mode=off preset=eco target=?", "mode=heat preset=eco target=?"}});
   cases.push_back(
       {.name = "ClimateHeatPumpCustomPresetSetbackAccepted",
        .entity = Entity::HEAT_PUMP_CLIMATE,
@@ -1688,7 +1804,9 @@ std::vector<Case> all_cases() {
        .call = [](Rig &rig) { climate_call(rig, [](auto &call) { call.set_preset(std::string("Setback")); }); },
        .frames = {temperature_execute_with_fp16(HEAT_PUMP_SETBACK_MP, heating_fp16::ON,
                                                 plain_status(HEAT_PUMP_SETBACK_MP))},
-       .shown = {"mode=heat preset=Setback target=?"}});
+       .shown = {"mode=heat preset=Setback target=?"},
+       .optimistic =
+           std::vector<std::string>{"mode=off preset=Setback target=?", "mode=heat preset=Setback target=?"}});
 
   // --- Climate entity: the modes of the profiles without a mode case above, and a preset no profile maps ---
   cases.push_back(
@@ -1737,5 +1855,9 @@ std::vector<Case> all_cases() {
 
 }  // namespace
 
-INSTANTIATE_TEST_SUITE_P(Cases, HeaterWriteSequence, ::testing::ValuesIn(all_cases()),
-                         [](const ::testing::TestParamInfo<Case> &info) { return std::string(info.param.name); });
+INSTANTIATE_TEST_SUITE_P(Cases, HeaterWriteSequence,
+                         ::testing::Combine(::testing::ValuesIn(all_cases()), ::testing::Bool()),
+                         [](const ::testing::TestParamInfo<std::tuple<Case, bool>> &info) {
+                           return std::string(std::get<0>(info.param).name) +
+                                  (std::get<1>(info.param) ? "Optimistic" : "Confirmed");
+                         });

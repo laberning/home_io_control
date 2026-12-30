@@ -29,6 +29,8 @@ namespace {
 /// holds no rule of the heater controller: what the controller reads and sends is tested at the controller.
 class MockHubClimate : public test::DevicePortDouble, public test::HeatingPortDouble {
  public:
+  MockHubClimate() { this->confirmed_states_only = true; }
+
   /// A change of the heater's stored record, as a decoded reply makes it.
   using RecordEdit = std::function<void(IoDevice &)>;
 

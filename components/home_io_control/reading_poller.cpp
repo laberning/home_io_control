@@ -320,9 +320,13 @@ void DeviceReadingPoller::apply_periodic_(const std::string &device_id, ReadingR
     } else {
       clear_reading(*dev, reading);
     }
-  } else if (value.has_value() && reading_logs_unchanged(*row)) {
-    ESP_LOGD(detail::TAG, "Device %s: %s %s (unchanged)", device_id.c_str(), label.c_str(),
-             format_reading_value(value).c_str());
+  } else if (value.has_value()) {
+    // Stored all the same: an entity that waits for this reading counts it (DeviceReadingValues::answers()).
+    store_reading(*dev, reading, *value);
+    if (reading_logs_unchanged(*row)) {
+      ESP_LOGD(detail::TAG, "Device %s: %s %s (unchanged)", device_id.c_str(), label.c_str(),
+               format_reading_value(value).c_str());
+    }
   }
   // A limitation that changed may have moved the device without a word to the hub: a window that rain closes, or one
   // that closes when a rain override ends, through which the rain reading itself stays on.

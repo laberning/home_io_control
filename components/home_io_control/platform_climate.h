@@ -14,17 +14,18 @@
 /// accepted the write and when the step is over. This class has no per-device-type branch; the `heating_control` hub
 /// action shares the register send path.
 ///
-/// What the card shows is a HeatingCardState that reduce_heating_card() folds from the readings and
-/// command_heating_card() from an accepted command; the entity holds it in one member and maps it to
-/// ESPHome's fields. It reads no profile control path.
+/// What the heater confirmed is a HeatingCardState that reduce_heating_card() folds from the readings and
+/// command_heating_card() from an accepted command. The hub polls the heater (default every 5 minutes); only a
+/// decoded reply changes a reading. After an accepted register write the register is read back; after a level write the
+/// hub's settle poll reads the level. Until the first read succeeds the card keeps the last accepted mode, setpoint or
+/// preset. The entity reads no profile control path.
 ///
-/// State is observed, not predicted. The hub polls the heater (default every 5 minutes) and this
-/// entity publishes from the device's readings, which only a decoded reply changes. After an accepted
-/// register write the register is read back; after a level write the hub's settle poll reads the
-/// level. A commanded value shows only once the heater accepted it, and until the first read succeeds the entity shows
-/// the last commanded mode, setpoint or preset, and nothing else. The entity deliberately does NOT use the
-/// OptimisticState overlay (ADR 0030) — there is never a prediction to keep apart from an observation (ADR 0054, ADR
-/// 0055).
+/// Beside it the entity holds what was asked and not yet answered, a field at a time (RequestedValue, ADR 0179): the
+/// card shows the mode, preset and target asked for at once, takes a field back when its write is not accepted, and
+/// ends it with the first reading that answers it after the acceptance. Nothing else is predicted, and the device
+/// record and the plan of a write never see these values, except that a mode which sends a target sends the one the
+/// card shows; the OptimisticState overlay of covers (ADR 0030) stays out of heating. With `optimistic_state: false`
+/// the card shows the confirmed state only.
 ///
 /// The register path is confirmed on an Atlantic AGILIA IO radiator: setpoint and mode writes, their
 /// read-back, and the poll's room temperature and regulator readings
@@ -49,6 +50,7 @@
 #include "device_heating.h"
 #include "device_heating_profiles.h"
 
+#include <optional>
 #include <vector>
 
 namespace esphome {
@@ -79,9 +81,8 @@ class IOHomeClimate : public climate::Climate, public Component, public DeviceBo
   ///
   /// Builds one request with a step for each requested mode, custom preset, preset and target, in that order, queues
   /// it and returns; the hub sends the writes when the radio is free (on_write_report_()). After an accepted register
-  /// write the register is read back; what the heater answers is what the entity then shows. Only while no read has
-  /// succeeded yet does an accepted write publish the commanded value. A write the heater did not accept, or that is
-  /// not made, leaves the entity state untouched.
+  /// write the register is read back; what the heater answers is what the entity then shows. The asked fields are shown
+  /// and published at once; a write the heater did not accept, or that is not made, takes its field back.
   /// @param call The requested attribute changes.
   void control(const climate::ClimateCall &call) override;
 
@@ -109,12 +110,35 @@ class IOHomeClimate : public climate::Climate, public Component, public DeviceBo
   /// something it shows changed.
   void on_device_update_(const IoDevice &dev);
 
-  /// @brief Show the card state through ESPHome's fields: mode, preset or custom preset, action and
+  /// @brief Show the card (shown_card_()) through ESPHome's fields: mode, preset or custom preset, action and
   /// temperatures.
   /// @details The one place the card (HeatingCardState, computed by reduce_heating_card() and
   ///          command_heating_card()) meets ESPHome's types.
   /// @param profile The device's profile; it names the presets the card's index selects.
   void show_card_(const HeatingProfile &profile);
+
+  /// The requested value of one card field and the readings that answer it, known once the write was accepted.
+  template<typename T> struct CardRequest {
+    RequestedValue<T> value;
+    HeatingAnswerReadings readings{DeviceReading::COUNT, DeviceReading::COUNT};
+  };
+
+  /// @brief Hold what one step of a request asks for.
+  void request_field_(const HeatingProfile &profile, const HeaterWriteStep &step);
+  /// @brief Hand a report to one field's requested value.
+  /// @param field The field.
+  /// @param confirmed What the confirmed card has in the field, the reported command included.
+  /// @param report The report; one that does not concern the field changes nothing.
+  /// @return true when the value ended and the field shows another one now.
+  template<typename T> bool follow_field_(CardRequest<T> &field, const T &confirmed, const HeaterWriteReport &report);
+  /// @brief follow_field_() for every field. @return true when a field shows another value now.
+  bool follow_report_(const HeaterWriteReport &report);
+  /// @brief End the requested values whose field was read since its acceptance. @return true when one ended.
+  bool follow_readings_(const IoDevice &dev);
+  /// @return The confirmed card with the requested values in their fields.
+  [[nodiscard]] HeatingCardState shown_card_() const;
+  /// @brief show_card_() and publish; with requested values only when the card differs from the one published last.
+  void publish_card_(const HeatingProfile &profile);
 
   /// @brief React to a report of the entity's queued request (ADR 0143).
   /// @details STEP: when the heater accepted the write, the card takes the command (command_heating_card()) from the
@@ -130,7 +154,11 @@ class IOHomeClimate : public climate::Climate, public Component, public DeviceBo
   /// @param call The call.
   /// @param request The request being built.
   void add_mode_step_(const climate::ClimateCall &call, HeaterWriteRequest &request) const;
-  HeatingCardState card_;                               ///< What the card shows; the entity's ESPHome fields follow it.
+  HeatingCardState card_;                               ///< What the heater confirmed.
+  CardRequest<HeatingHvacMode> wanted_mode_;            ///< The mode asked for.
+  CardRequest<int8_t> wanted_preset_;                   ///< The preset asked for, as an index into the profile's.
+  CardRequest<float> wanted_target_;                    ///< The target asked for.
+  std::optional<HeatingCardState> published_;           ///< The card published last.
   bool sync_clock_{false};                              ///< YAML `sync_clock:`.
   bool has_range_{false};                               ///< YAML overrode the temperature encoding range.
   float range_min_c_{HEATING_TEMPERATURE_RANGE_MIN_C};  ///< YAML `min_temperature:`.
@@ -147,8 +175,9 @@ class IOHomeClimate : public climate::Climate, public Component, public DeviceBo
 /// Built on the boiler's reading rows, not on a heating profile: it shows the zone temperature, the target in force and
 /// the heating mode as off (stop, absence), heat (comfort, eco, manual) or auto (internal or external scheduling,
 /// auto). A mode writes stop, comfort or internal scheduling, and a target starts an override once the override's
-/// target was acknowledged. A write queues one request (HubHeatingPort::queue_heater_write()) and returns. The entity
-/// shows what the boiler answered, so a command shows once its read-back arrives.
+/// target was acknowledged. A write queues one request (HubHeatingPort::queue_heater_write()) and returns. The card
+/// shows the asked mode and target at once, takes back one that was not written and otherwise shows what the boiler
+/// answered (ADR 0179); with `optimistic_state: false` a command shows once its read-back arrives.
 class IOHomeBoilerClimate : public climate::Climate, public Component, public DeviceBoundCompanion {
  public:
   /// @brief Name the zone the card shows and writes (generated code; zone 1 unless set).
@@ -172,8 +201,21 @@ class IOHomeBoilerClimate : public climate::Climate, public Component, public De
 
  protected:
   /// @brief Show the boiler's readings, and publish when a shown field changed. Every heating mode the boiler reports
-  /// has a card mode; a value outside them leaves the mode as shown.
+  /// has a card mode; a value outside them leaves the mode as it was.
   void on_device_update_(const IoDevice &dev);
+
+  /// @brief Take back a requested value whose step was not accepted; with `optimistic_state: false`, publish once when
+  /// the request is done.
+  void on_write_report_(const HeaterWriteReport &report);
+
+  /// @brief Set mode and target to the requested value where one is held, else the confirmed one.
+  /// @return true when a field changed.
+  bool apply_shown_();
+
+  climate::ClimateMode confirmed_mode_{climate::CLIMATE_MODE_OFF};  ///< The mode the boiler answered.
+  float confirmed_target_c_{NAN};                                   ///< The target in force the boiler answered.
+  RequestedValue<climate::ClimateMode> wanted_mode_;
+  RequestedValue<float> wanted_target_;
 
   uint8_t zone_{1};             ///< The zone of the boiler the card is for.
   HeaterWriteFollower writes_;  ///< The entity's queued requests and their reports.

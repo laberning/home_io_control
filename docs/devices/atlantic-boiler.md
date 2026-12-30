@@ -125,8 +125,9 @@ carries the value, and a close, about 2 seconds of radio traffic. The boiler ask
 authentication, so the declaration in YAML is the only guard: the hub writes only to a device you
 declare. The hub checks the range before it sends anything, so a value outside it is refused and never
 clamped; the boiler itself ignores such a value without an error. After a write the hub reads the entry
-back, and the entity shows what the boiler answered, so it stays on the old value when the boiler did
-not take the write. The first read of an entry after a write answers one byte instead of its value, so
+back. The entity shows the value you set at once and what the boiler answered after that, so it goes back to
+the old value when the boiler did not take the write; see
+[What a card shows after a command](../heating.md#what-a-card-shows-after-a-command). The first read of an entry after a write answers one byte instead of its value, so
 the hub reads the entry again after that byte. The byte was `40` after every write the boiler took and
 `59` after the one it ignored, a hot-water target of 70 °C; it looks like the status of the write.
 
@@ -213,8 +214,8 @@ A target set on the card starts an override
 ([Overriding the target](#overriding-the-target)), so it never changes the comfort and eco targets. The hub
 sends the start only after the boiler acknowledged the target. While heating is stopped the boiler runs no
 override, so a target then changes nothing. The card cannot end an override: turn off the `override:`
-switch for that. The card shows what the boiler reports, so a change shows once the read-backs arrive,
-about 10 seconds later.
+switch for that. The card shows a mode and a target you set at once and takes back what was not written; what
+the boiler reports replaces them when the read-backs arrive, about 10 seconds later.
 
 ## How a reading is read
 

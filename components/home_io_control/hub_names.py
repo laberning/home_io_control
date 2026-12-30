@@ -101,6 +101,7 @@ CONF_LOW_POWER = "low_power"
 # mirroring of OPEN/CLOSE/position). Defined here because platform modules and hub modules both
 # import from this leaf, and the yaml-emitter sync check resolves hub key constants from it.
 CONF_INVERT_POSITION = "invert_position"
+CONF_OPTIMISTIC_STATE = "optimistic_state"
 # A 1W identity's assumed-state cover entity (ADR 0117): `cover:` is its name, `follows:` the remotes whose presses
 # move its state.
 CONF_COVER = "cover"

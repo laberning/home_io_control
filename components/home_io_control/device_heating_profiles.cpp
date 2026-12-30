@@ -626,8 +626,11 @@ float programme_temperature_in_force(const HeatingProfile &profile, const IoDevi
 }
 
 void clear_inactive_programme_reading(const HeatingProfile &profile, IoDevice &dev) {
-  if (profile.programme_period != nullptr && !programme_period_active(profile, dev))
-    clear_register_reading(dev, profile.programme_period->in_force_fn);
+  if (profile.programme_period == nullptr || programme_period_active(profile, dev))
+    return;
+  // Counted as an answer: the heater said that it runs no programme, so it holds no temperature in force.
+  if (const DeviceReadingRow *row = find_register_reading(profile.programme_period->in_force_fn))
+    store_no_value(dev, row->reading);
 }
 
 std::optional<float> in_force_from_override_read(const HeatingProfile &profile, DeviceRegister fn, float value) {
@@ -810,16 +813,8 @@ HeatingWritePlan plan_mode_write(const HeatingProfile &profile, const HeatingWri
 }
 
 HeatingWritePlan plan_preset_write(const HeatingProfile &profile, const HeatingWriteRequest &request) {
-  int8_t index = -1;
-  for (size_t i = 0; i < profile.presets.size(); i++) {
-    const HeatingPresetEntry &entry = profile.presets[i];
-    const bool custom = request.preset == HeatingPresetId::CUSTOM;
-    if (entry.id == request.preset && (!custom || same_name(entry.custom_name, request.custom_name))) {
-      index = static_cast<int8_t>(i);
-      break;
-    }
-  }
-  if (index < 0)
+  const int8_t index = heating_preset_index(profile, request);
+  if (index == NO_PRESET)
     return refused(HeatingRefusal::NO_MATCH);
   const HeatingPresetEntry &entry = profile.presets[index];
 
@@ -872,6 +867,16 @@ HeatingWritePlan plan_target_write(const HeatingProfile &profile, const HeatingW
 }
 
 }  // namespace
+
+int8_t heating_preset_index(const HeatingProfile &profile, const HeatingWriteRequest &request) {
+  const bool custom = request.preset == HeatingPresetId::CUSTOM;
+  for (size_t i = 0; i < profile.presets.size(); i++) {
+    const HeatingPresetEntry &entry = profile.presets[i];
+    if (entry.id == request.preset && (!custom || same_name(entry.custom_name, request.custom_name)))
+      return static_cast<int8_t>(i);
+  }
+  return NO_PRESET;
+}
 
 bool heating_request_reads_programme_state(const HeatingProfile &profile, const HeatingWriteRequest &request) {
   return request.kind == HeatingWriteKind::TARGET && profile.programme_period != nullptr;
@@ -1233,6 +1238,38 @@ HeatingCardCommand command_heating_card(const HeatingProfile &profile, const Hea
       return command_target(request, plan, profile, prior);
   }
   return {.card = prior};
+}
+
+HeatingAnswerReadings heating_answer_readings(const HeatingProfile &profile, const IoDevice &dev,
+                                              const HeatingWriteRequest &request, const HeatingWritePlan &plan) {
+  HeatingAnswerReadings readings{DeviceReading::COUNT, DeviceReading::COUNT};
+  switch (profile.path) {
+    case HeatingControlPath::HEATING_LEVEL:
+      if (profile.status_reports_level)
+        readings[0] = DeviceReading::HEATING_LEVEL;
+      break;
+    case HeatingControlPath::TEMPERATURE_EXECUTE:
+      // The target field of the status holds a temperature or a preset's alias, and either one answers both fields.
+      if (request.kind != HeatingWriteKind::MODE)
+        readings = {DeviceReading::STATUS_SETPOINT, DeviceReading::HEATING_LEVEL};
+      break;
+    case HeatingControlPath::PRIVATE_REGISTERS: {
+      const auto reading_of = [](std::optional<DeviceRegister> fn) {
+        const DeviceReadingRow *row = fn ? find_register_reading(*fn) : nullptr;
+        return row != nullptr ? row->reading : DeviceReading::COUNT;
+      };
+      // While the programme runs the card shows the temperature in force, so a comfort setpoint written then is
+      // answered by that one: its own read-back would show the temperature in force from before the write.
+      const bool shows_in_force =
+          request.kind == HeatingWriteKind::TARGET && !std::isnan(programme_temperature_in_force(profile, dev));
+      if (shows_in_force || plan.temporary_override)
+        readings[0] = reading_of(profile.programme_period->in_force_fn);
+      if (!shows_in_force || plan.temporary_override)
+        readings[1] = reading_of(plan.register_fn);
+      break;
+    }
+  }
+  return readings;
 }
 
 HeatingHardwareStatus heating_hardware_status(const HeatingProfile *profile) {

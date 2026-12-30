@@ -15,6 +15,7 @@
 #include <iterator>
 #include <cinttypes>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <variant>
 
@@ -141,7 +142,75 @@ void add_target_step(const climate::ClimateCall &call, HeaterWriteRequest &reque
   request.steps.push_back({.target = HeatingWriteRequest{.kind = HeatingWriteKind::TARGET, .target_c = *target_opt}});
 }
 
+/// @return How often the readings were answered, added up: it differs once one of them was taken again.
+uint32_t answers_of(const IoDevice &dev, const HeatingAnswerReadings &readings) {
+  uint32_t answers = 0;
+  for (const DeviceReading reading : readings) {
+    if (reading != DeviceReading::COUNT)
+      answers += reading_answers(dev, reading);
+  }
+  return answers;
+}
+
 }  // namespace
+
+template<typename T>
+bool IOHomeClimate::follow_field_(CardRequest<T> &field, const T &confirmed, const HeaterWriteReport &report) {
+  if (!field.value.concerns(report))
+    return false;
+  const IoDevice *dev = this->device_port_ != nullptr ? this->device_port_->get_device(this->device_id_) : nullptr;
+  const bool accepted = report.kind == HeaterWriteReportKind::STEP && report.result == HeaterWriteStepResult::ACCEPTED;
+  const auto *request = std::get_if<HeatingWriteRequest>(&report.step.target);
+  if (accepted && request != nullptr && report.profile != nullptr && dev != nullptr)
+    field.readings = heating_answer_readings(*report.profile, *dev, *request, report.plan);
+  const bool taken_back = field.value.take_report(report, dev != nullptr ? answers_of(*dev, field.readings) : 0);
+  if (!accepted)
+    return taken_back;
+  // Two accepted values have nothing to wait for: one the confirmed card holds already (a heater nothing was read from
+  // yet: the card took the command), which would otherwise outlive a later command that changes this field too, and one
+  // that no reading ever answers.
+  const std::optional<T> &requested = field.value.value();
+  const bool confirmed_already = requested && detail::same_shown(confirmed, *requested);
+  if (!confirmed_already &&
+      std::ranges::any_of(field.readings, [](DeviceReading r) { return r != DeviceReading::COUNT; }))
+    return false;
+  field.value.end();
+  return !confirmed_already;
+}
+
+bool IOHomeClimate::follow_report_(const HeaterWriteReport &report) {
+  bool ended = this->follow_field_(this->wanted_mode_, this->card_.mode, report);
+  ended |= this->follow_field_(this->wanted_preset_, this->card_.preset_index, report);
+  ended |= this->follow_field_(this->wanted_target_, this->card_.target_c, report);
+  return ended;
+}
+
+bool IOHomeClimate::follow_readings_(const IoDevice &dev) {
+  bool ended = this->wanted_mode_.value.take_reading(answers_of(dev, this->wanted_mode_.readings));
+  ended |= this->wanted_preset_.value.take_reading(answers_of(dev, this->wanted_preset_.readings));
+  ended |= this->wanted_target_.value.take_reading(answers_of(dev, this->wanted_target_.readings));
+  return ended;
+}
+
+HeatingCardState IOHomeClimate::shown_card_() const {
+  HeatingCardState card = this->card_;
+  card.mode = this->wanted_mode_.value.value().value_or(card.mode);
+  card.preset_index = this->wanted_preset_.value.value().value_or(card.preset_index);
+  card.target_c = this->wanted_target_.value.value().value_or(card.target_c);
+  return card;
+}
+
+void IOHomeClimate::publish_card_(const HeatingProfile &profile) {
+  this->show_card_(profile);
+  const HeatingCardState shown = this->shown_card_();
+  // Without requested values every call publishes: each caller has its own reason to (ADR 0179).
+  if (!detail::shows_requested_values(this->device_port_, this->device_id_) || !this->published_ ||
+      !shown.shows_same_as(*this->published_)) {
+    // Kept first: an automation on the published state may command the card again from inside the call.
+    this->published_ = shown;
+    this->publish_state();
+  }
+}
 
 const HeatingProfile *IOHomeClimate::profile_() const {
   if (this->device_type_ != DeviceType::UNKNOWN)
@@ -238,8 +307,39 @@ void IOHomeClimate::control(const climate::ClimateCall &call) {
   add_custom_preset_step(*profile, call, request);
   add_preset_step(call, request);
   add_target_step(call, request);
-  if (!request.steps.empty())
-    this->writes_.queue(*this->heating_port_, request);
+  if (request.steps.empty())
+    return;
+  // The card shows each asked field at once (ADR 0179). Taken after the steps
+  // were built, so a mode and a target of one call go out as they always have.
+  const bool optimistic = detail::shows_requested_values(this->device_port_, this->device_id_);
+  if (optimistic) {
+    for (const HeaterWriteStep &step : request.steps)
+      this->request_field_(*profile, step);
+  }
+  const uint32_t ticket = this->writes_.queue(*this->heating_port_, request);
+  if (optimistic) {
+    this->wanted_mode_.value.queued(ticket);
+    this->wanted_preset_.value.queued(ticket);
+    this->wanted_target_.value.queued(ticket);
+    this->publish_card_(*profile);
+  }
+}
+
+void IOHomeClimate::request_field_(const HeatingProfile &profile, const HeaterWriteStep &step) {
+  const auto &request = std::get<HeatingWriteRequest>(step.target);
+  switch (request.kind) {
+    case HeatingWriteKind::MODE:
+      this->wanted_mode_.value.request(request.hvac, step);
+      return;
+    case HeatingWriteKind::PRESET:
+      // A preset the profile does not offer is not sent, so it is not shown either.
+      if (const int8_t index = heating_preset_index(profile, request); index >= 0)
+        this->wanted_preset_.value.request(index, step);
+      return;
+    case HeatingWriteKind::TARGET:
+      this->wanted_target_.value.request(request.target_c, step);
+      return;
+  }
 }
 
 void IOHomeClimate::add_mode_step_(const climate::ClimateCall &call, HeaterWriteRequest &request) const {
@@ -249,9 +349,11 @@ void IOHomeClimate::add_mode_step_(const climate::ClimateCall &call, HeaterWrite
   HeatingHvacMode hvac{};
   if (!to_hvac_mode(*mode_opt, hvac))
     return;
-  // A mode that sends the target (HEATING_MP_FROM_TARGET) sends the one the card shows now.
-  request.steps.push_back({.target = HeatingWriteRequest{
-                               .kind = HeatingWriteKind::MODE, .hvac = hvac, .shown_target_c = this->card_.target_c}});
+  // A mode that sends the target (HEATING_MP_FROM_TARGET) sends the one the card shows now, a requested one included:
+  // with the confirmed one, a mode chosen right after a new target would undo it (ADR 0179).
+  request.steps.push_back(
+      {.target = HeatingWriteRequest{
+           .kind = HeatingWriteKind::MODE, .hvac = hvac, .shown_target_c = this->shown_card_().target_c}});
 }
 
 void IOHomeClimate::on_write_report_(const HeaterWriteReport &report) {
@@ -270,6 +372,9 @@ void IOHomeClimate::on_write_report_(const HeaterWriteReport &report) {
         this->card_ = command.card;
         this->command_shown_ = command.shown;
       }
+      // A field whose step was not accepted shows the confirmed value again, at once.
+      if (this->follow_report_(report))
+        this->publish_card_(*profile);
       return;
     case HeaterWriteReportKind::STEP_OVER: {
       if (request == nullptr || report.result != HeaterWriteStepResult::ACCEPTED)
@@ -278,8 +383,7 @@ void IOHomeClimate::on_write_report_(const HeaterWriteReport &report) {
       // heater's own reading made it, which a read-back publishes only when it changes the card. Home Assistant still
       // shows the value that was typed, so publish the heater's.
       if (report.plan.temporary_override && !heating_override_taken(request->target_c, this->card_.target_c)) {
-        this->show_card_(*profile);
-        this->publish_state();
+        this->publish_card_(*profile);
         this->command_shown_ = false;
         return;
       }
@@ -293,29 +397,33 @@ void IOHomeClimate::on_write_report_(const HeaterWriteReport &report) {
     }
     case HeaterWriteReportKind::DONE:
       // One publish for everything the request showed.
-      this->show_card_(*profile);
-      if (this->card_advanced_)
-        this->publish_state();
+      if (this->card_advanced_) {
+        this->publish_card_(*profile);
+      } else {
+        this->show_card_(*profile);
+      }
       this->card_advanced_ = false;
       return;
     case HeaterWriteReportKind::DROPPED:
       // A dropped request never ran and showed nothing of its own. It can be reported while another request of this
       // entity runs (an automation on a state that one published queued a newer one), so it leaves that one's state
-      // to that one's end.
+      // to that one's end. A requested value of this request that none has replaced goes.
+      if (this->follow_report_(report))
+        this->publish_card_(*profile);
       return;
   }
 }
 
 void IOHomeClimate::show_card_(const HeatingProfile &profile) {
-  this->mode = to_climate_mode(this->card_.mode);
-  this->current_temperature = this->card_.current_c;
-  this->target_temperature = this->card_.target_c;
-  this->action = to_climate_action(this->card_.action);
+  const HeatingCardState card = this->shown_card_();
+  this->mode = to_climate_mode(card.mode);
+  this->current_temperature = card.current_c;
+  this->target_temperature = card.target_c;
+  this->action = to_climate_action(card.action);
   // The readings and the commands are folded with the device record's profile and shown with the entity's; should a
   // misdeclared type or a pairing make the two differ, an index from one must never read past the other's list.
-  const bool known_index =
-      this->card_.preset_index >= 0 && static_cast<size_t>(this->card_.preset_index) < profile.presets.size();
-  const HeatingPresetEntry *shown = known_index ? &profile.presets[this->card_.preset_index] : nullptr;
+  const bool known_index = card.preset_index >= 0 && static_cast<size_t>(card.preset_index) < profile.presets.size();
+  const HeatingPresetEntry *shown = known_index ? &profile.presets[card.preset_index] : nullptr;
   if (shown != nullptr && shown->id == HeatingPresetId::CUSTOM) {
     if (!this->has_custom_preset() || this->get_custom_preset() != shown->custom_name)
       this->set_custom_preset_(shown->custom_name);
@@ -336,9 +444,12 @@ void IOHomeClimate::on_device_update_(const IoDevice &dev) {
   const HeatingCardState next = reduce_heating_card(*profile, dev, this->card_);
   const bool changed = !next.shows_same_as(this->card_);
   this->card_ = next;
-  this->show_card_(*profile);
-  if (changed)
-    this->publish_state();
+  const bool ended = this->follow_readings_(dev);
+  if (changed || ended) {
+    this->publish_card_(*profile);
+  } else {
+    this->show_card_(*profile);
+  }
 }
 
 void IOHomeClimate::dump_config() {
@@ -399,12 +510,42 @@ constexpr BoilerModeCard BOILER_MODE_CARDS[] = {
 }  // namespace
 
 void IOHomeBoilerClimate::setup() {
+  this->confirmed_mode_ = this->mode;
+  this->confirmed_target_c_ = this->target_temperature;
   this->register_companion_binding_([this](const IoDevice &dev) { this->on_device_update_(dev); });
-  // Home Assistant shows what was asked until the entity publishes; the boiler's answer follows with the read-backs.
-  this->writes_.follow(this->heating_port_, [this](const HeaterWriteReport &report) {
-    if (report.kind == HeaterWriteReportKind::DONE)
-      this->publish_state();
-  });
+  this->writes_.follow(this->heating_port_,
+                       [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
+}
+
+void IOHomeBoilerClimate::on_write_report_(const HeaterWriteReport &report) {
+  const IoDevice *dev = this->device_port_ != nullptr ? this->device_port_->get_device(this->device_id_) : nullptr;
+  // A device that is gone answers nothing; its steps are reported as not sent and take the values back.
+  const auto answers = [this, dev](DeviceReading reading) -> uint32_t {
+    return dev != nullptr ? reading_answers(*dev, {reading, this->zone_}) : 0;
+  };
+  bool taken_back = this->wanted_mode_.take_report(report, answers(DeviceReading::BOILER_HEATING_MODE));
+  taken_back |= this->wanted_target_.take_report(report, answers(DeviceReading::ATLANTIC_HEATING_TARGET));
+  if (taken_back && this->apply_shown_())
+    this->publish_state();
+  // Without requested values Home Assistant shows what was asked until the entity publishes, so it publishes once when
+  // the request is done; the boiler's answer follows with the read-backs.
+  if (report.kind == HeaterWriteReportKind::DONE && (dev == nullptr || !dev->optimistic_state))
+    this->publish_state();
+}
+
+bool IOHomeBoilerClimate::apply_shown_() {
+  bool changed = false;
+  const climate::ClimateMode shown_mode = this->wanted_mode_.value().value_or(this->confirmed_mode_);
+  if (shown_mode != this->mode) {
+    this->mode = shown_mode;
+    changed = true;
+  }
+  const float shown_target_c = this->wanted_target_.value().value_or(this->confirmed_target_c_);
+  if (detail::reading_changed(this->target_temperature, shown_target_c)) {
+    this->target_temperature = shown_target_c;
+    changed = true;
+  }
+  return changed;
 }
 
 climate::ClimateTraits IOHomeBoilerClimate::traits() {
@@ -439,29 +580,46 @@ void IOHomeBoilerClimate::control(const climate::ClimateCall &call) {
                              .value = 1.0F,
                              .condition = HeaterWriteCondition::PREVIOUS_STEP_ACCEPTED});
   }
-  if (!request.steps.empty())
-    this->writes_.queue(*this->heating_port_, request);
+  if (request.steps.empty())
+    return;
+  // The card shows the asked mode and target at once (ADR 0179). The target takes effect with the override's start, so
+  // that step, the request's last, decides it.
+  const bool optimistic = detail::shows_requested_values(this->device_port_, this->device_id_);
+  if (optimistic) {
+    const auto asked_mode = call.get_mode();
+    for (const HeaterWriteStep &step : request.steps) {
+      if (asked_mode.has_value() &&
+          std::get<ReadingRef>(step.target) == ReadingRef{DeviceReading::BOILER_HEATING_MODE, this->zone_})
+        this->wanted_mode_.request(*asked_mode, step);
+    }
+    if (call.get_target_temperature().has_value())
+      this->wanted_target_.request(*call.get_target_temperature(), request.steps.back());
+  }
+  const uint32_t ticket = this->writes_.queue(*this->heating_port_, request);
+  if (optimistic) {
+    this->wanted_mode_.queued(ticket);
+    this->wanted_target_.queued(ticket);
+    if (this->apply_shown_())
+      this->publish_state();
+  }
 }
 
 void IOHomeBoilerClimate::on_device_update_(const IoDevice &dev) {
+  this->wanted_mode_.take_reading(reading_answers(dev, {DeviceReading::BOILER_HEATING_MODE, this->zone_}));
+  this->wanted_target_.take_reading(reading_answers(dev, {DeviceReading::ATLANTIC_HEATING_TARGET, this->zone_}));
   bool changed = false;
   const int mode = reading_wire(dev, {DeviceReading::BOILER_HEATING_MODE, this->zone_});
   const auto *entry = std::ranges::find_if(
       BOILER_MODE_CARDS, [mode](const BoilerModeCard &e) { return static_cast<int>(e.mode) == mode; });
-  if (entry != std::end(BOILER_MODE_CARDS) && to_climate_mode(entry->hvac) != this->mode) {
-    this->mode = to_climate_mode(entry->hvac);
-    changed = true;
-  }
+  if (entry != std::end(BOILER_MODE_CARDS))
+    this->confirmed_mode_ = to_climate_mode(entry->hvac);
   const float current = reading_value(dev, {DeviceReading::ATLANTIC_ZONE_TEMPERATURE, this->zone_}).value_or(NAN);
   if (detail::reading_changed(this->current_temperature, current)) {
     this->current_temperature = current;
     changed = true;
   }
-  const float target = reading_value(dev, {DeviceReading::ATLANTIC_HEATING_TARGET, this->zone_}).value_or(NAN);
-  if (detail::reading_changed(this->target_temperature, target)) {
-    this->target_temperature = target;
-    changed = true;
-  }
+  this->confirmed_target_c_ = reading_value(dev, {DeviceReading::ATLANTIC_HEATING_TARGET, this->zone_}).value_or(NAN);
+  changed |= this->apply_shown_();
   if (changed)
     this->publish_state();
 }

@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <array>
 #include <cinttypes>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <functional>
@@ -59,6 +60,22 @@ template<typename Port, typename Hub> [[nodiscard]] Port *port_of(Hub *hub) {
     return hub;
   } else {
     return nullptr;
+  }
+}
+
+/// @return Whether entities of a device show a requested value ahead of the device's answer (YAML
+/// `optimistic_state:`, IoDevice::optimistic_state); false while the device is not known to the hub.
+[[nodiscard]] inline bool shows_requested_values(HubDevicePort *port, const std::string &device_id) {
+  const IoDevice *dev = port != nullptr ? port->get_device(device_id) : nullptr;
+  return dev != nullptr && dev->optimistic_state;
+}
+
+/// @return Whether two shown values are the same; two NaNs are.
+template<typename T> [[nodiscard]] bool same_shown(const T &a, const T &b) {
+  if constexpr (std::is_floating_point_v<T>) {
+    return (std::isnan(a) && std::isnan(b)) || a == b;
+  } else {
+    return a == b;
   }
 }
 
@@ -105,10 +122,11 @@ class HeaterWriteFollower {
   ///          not take that report for the end of its writing.
   /// @param port The heating port.
   /// @param request The write; its origin is set here.
-  void queue(HubHeatingPort &port, HeaterWriteRequest request) {
+  /// @return The request's ticket, carried by its reports.
+  uint32_t queue(HubHeatingPort &port, HeaterWriteRequest request) {
     request.origin = this;
     ++this->open_requests_;
-    port.queue_heater_write(request);
+    return port.queue_heater_write(request);
   }
 
   /// @return true while a request of this entity has not sent its last report.
@@ -116,6 +134,190 @@ class HeaterWriteFollower {
 
  private:
   size_t open_requests_{0};  ///< The requests queued by this entity whose last report has not come.
+};
+
+/// @brief The value a user asked a heater for in one field, beside the confirmed one, until the device answers
+/// (ADR 0179).
+/// @ingroup hioc_platforms
+///
+/// An entity shows value() while it holds one, else what the device confirmed. The life of a request: request() when
+/// the command is queued, queued() with the ticket the queue gave, then the reports of that request. A step that was
+/// not accepted takes the value back. After the acceptance the first reading of the field ends it: the entity says how
+/// often the device answered that reading (reading_answers()), so a reading of another field, or one taken before the
+/// acceptance, does not count. A newer request() takes the place of an older one, and the reports of the older ticket
+/// then change nothing. The value lives here and nowhere else: not in the device record, not in a plan.
+/// @tparam T Type of the field as the entity shows it.
+template<typename T> class RequestedValue {
+ public:
+  /// @brief Take a value a command asks for. Call before the request is queued: a request that the queue reports as
+  /// dropped from inside the call is then an older one.
+  /// @param value What was asked.
+  /// @param step The step of the request that writes it.
+  void request(T value, const HeaterWriteStep &step) {
+    this->value_ = std::move(value);
+    this->step_ = step;
+    this->ticket_ = 0;
+    this->answers_at_acceptance_.reset();
+  }
+  /// @brief Name the request that the value taken last belongs to.
+  /// @param ticket What queueing the request returned (HeaterWriteFollower::queue()).
+  void queued(uint32_t ticket) {
+    if (this->value_ && this->ticket_ == 0)
+      this->ticket_ = ticket;
+  }
+  /// @return The requested value, or nullopt while the entity shows the confirmed one.
+  [[nodiscard]] const std::optional<T> &value() const { return this->value_; }
+  /// @return Whether @p report says how the step of the held value ended: its request's STEP for that field, or its
+  /// DROPPED.
+  [[nodiscard]] bool concerns(const HeaterWriteReport &report) const {
+    if (!this->value_ || report.ticket != this->ticket_)
+      return false;
+    if (report.kind == HeaterWriteReportKind::DROPPED)
+      return true;
+    return report.kind == HeaterWriteReportKind::STEP && report.step.same_target(this->step_);
+  }
+  /// @brief Take a report of a queued write.
+  /// @param report The report; one that does not concern the held value changes nothing.
+  /// @param answers How often the device has answered the field's reading by now.
+  /// @return true when the value was taken back: the step was not accepted, or the request never ran.
+  bool take_report(const HeaterWriteReport &report, uint32_t answers) {
+    if (!this->concerns(report))
+      return false;
+    if (report.kind == HeaterWriteReportKind::STEP && report.result == HeaterWriteStepResult::ACCEPTED) {
+      this->answers_at_acceptance_ = answers;
+      return false;
+    }
+    this->end();
+    return true;
+  }
+  /// @brief End the value when its field was read since the device accepted it.
+  /// @param answers How often the device has answered the field's reading by now.
+  /// @return true when the value ended.
+  bool take_reading(uint32_t answers) {
+    if (!this->answers_at_acceptance_ || *this->answers_at_acceptance_ == answers)
+      return false;
+    this->end();
+    return true;
+  }
+  /// @brief Show the confirmed value from now on.
+  void end() {
+    this->value_.reset();
+    this->answers_at_acceptance_.reset();
+  }
+
+ private:
+  std::optional<T> value_;
+  HeaterWriteStep step_{};                         ///< The step that writes the value.
+  uint32_t ticket_{0};                             ///< Its request; 0 until queued() names it.
+  std::optional<uint32_t> answers_at_acceptance_;  ///< Set once the device accepted the step.
+};
+
+/// @brief An entity of one value that a queued write changes: a heater setting's switch, number or select, a water
+/// heater's boost switch or heating slots (ADR 0179).
+/// @ingroup hioc_platforms
+///
+/// The entity says once how its confirmed value is read from the device record and how a value is published (bind()),
+/// then hands over its device updates, its write reports and its requests. With `optimistic_state: false` the
+/// confirmed value is published at every update that has one, and no requested value is ever held. Otherwise the
+/// requested value is published at once, the confirmed one comes back when the write fails or the reading is taken
+/// again, and only a change is published.
+/// @tparam T Type of the value as the entity publishes it.
+template<typename T> class RequestedSetting {
+ public:
+  /// @brief How the entity reads and shows its value.
+  struct Binding {
+    std::function<std::optional<T>(const IoDevice &)> confirmed;  ///< What the device holds, when the entity can
+                                                                  ///< show it.
+    std::function<uint32_t(const IoDevice &)> answers;            ///< How often that value has been read.
+    std::function<void(const T &)> publish;
+    /// Show that there is no value. Empty for an entity that cannot: it takes no requested value while nothing is
+    /// confirmed, since it could not take it back.
+    std::function<void()> publish_no_value;
+  };
+
+  /// @param port The device port.
+  /// @param device_id The entity's device.
+  /// @param binding How the value is read and shown.
+  void bind(HubDevicePort *port, std::string device_id, Binding binding) {
+    this->port_ = port;
+    this->device_id_ = std::move(device_id);
+    this->binding_ = std::move(binding);
+  }
+
+  /// @brief The device record changed.
+  /// @param dev The entity's device.
+  void take_update(const IoDevice &dev) {
+    const bool ended = this->requested_.take_reading(this->binding_.answers(dev));
+    const std::optional<T> confirmed = this->binding_.confirmed(dev);
+    if (confirmed)
+      this->confirmed_ = confirmed;
+    if (!dev.optimistic_state) {
+      if (confirmed)
+        this->binding_.publish(*confirmed);
+      return;
+    }
+    if (this->requested_.value())
+      return;
+    if (confirmed) {
+      this->show_(*confirmed);
+    } else if (ended) {
+      this->show_confirmed_();
+    }
+  }
+
+  /// @brief A report of one of the entity's queued writes.
+  void take_report(const HeaterWriteReport &report) {
+    if (!this->requested_.value())
+      return;
+    const IoDevice *dev = this->port_->get_device(this->device_id_);
+    // A device that is gone answers nothing; its step is reported as not sent and takes the value back.
+    if (this->requested_.take_report(report, dev != nullptr ? this->binding_.answers(*dev) : 0))
+      this->show_confirmed_();
+  }
+
+  /// @brief Queue a write of the value and show what it asks for.
+  /// @param writes The entity's follower.
+  /// @param port The heating port.
+  /// @param request The write, of one step.
+  /// @param value What it asks for, as the entity publishes it.
+  void queue(HeaterWriteFollower &writes, HubHeatingPort &port, const HeaterWriteRequest &request, const T &value) {
+    const IoDevice *dev = this->port_ != nullptr ? this->port_->get_device(this->device_id_) : nullptr;
+    const bool takes = dev != nullptr && dev->optimistic_state && !request.steps.empty() &&
+                       (this->binding_.publish_no_value || this->confirmed_ || this->binding_.confirmed(*dev));
+    if (takes)
+      this->requested_.request(value, request.steps.front());
+    const uint32_t ticket = writes.queue(port, request);
+    if (takes) {
+      this->requested_.queued(ticket);
+      this->show_(value);
+    }
+  }
+
+  /// @return true while a requested value is shown.
+  [[nodiscard]] bool requested() const { return this->requested_.value().has_value(); }
+
+ private:
+  void show_(const T &value) {
+    if (this->shown_ && detail::same_shown(*this->shown_, value))
+      return;
+    this->shown_ = value;
+    this->binding_.publish(value);
+  }
+  void show_confirmed_() {
+    if (this->confirmed_) {
+      this->show_(*this->confirmed_);
+    } else if (this->binding_.publish_no_value) {
+      this->shown_.reset();
+      this->binding_.publish_no_value();
+    }
+  }
+
+  HubDevicePort *port_{nullptr};
+  std::string device_id_;
+  Binding binding_;
+  RequestedValue<T> requested_;
+  std::optional<T> confirmed_;  ///< The value read last.
+  std::optional<T> shown_;      ///< The value published last; kept only while the option is on.
 };
 
 /// @brief Mixin holding the hub-device binding shared by all IO-Homecontrol entity platforms.
@@ -159,6 +361,10 @@ class DeviceBoundEntity {
   /// @brief Configure bounded follow-up polling while a state change is expected.
   /// @param poll_interval_ms Poll interval in milliseconds; zero keeps the default single settle poll only.
   void set_status_poll_interval(uint32_t poll_interval_ms) { this->status_poll_interval_ms_ = poll_interval_ms; }
+  /// @brief Show a requested value ahead of the device's answer (YAML `optimistic_state:`, default true). It holds
+  /// for every entity of the device: the hub keeps it with the device record (IoDevice::optimistic_state).
+  /// @param optimistic_state False to show only what the device confirmed.
+  void set_optimistic_state(bool optimistic_state) { this->optimistic_state_ = optimistic_state; }
   /// @brief Ask for one reading to be read on a schedule (generated code, once per reading the YAML declares).
   /// @param reading A reading with a scheduled source: a data object, an event or a limitation; and its zone.
   /// @param interval_ms The interval the reading is read at unless the entity overrides it.
@@ -236,6 +442,7 @@ class DeviceBoundEntity {
     config.model = this->model_;
     config.entity_class = entity_class;
     config.low_power = this->low_power_;
+    config.optimistic_state = this->optimistic_state_;
     config.has_system_key = this->has_system_key_;
     if (this->has_system_key_)
       memcpy(config.system_key, this->system_key_, AES_KEY_SIZE);
@@ -319,6 +526,7 @@ class DeviceBoundEntity {
   uint8_t subtype_{0};
   DeviceModel model_{DeviceModel::NONE};
   uint32_t status_poll_interval_ms_{0};
+  bool optimistic_state_{true};
   std::vector<ScheduledReading> scheduled_readings_;  ///< The readings the YAML declared to be read on a schedule.
   std::vector<DeviceReading> asked_readings_;         ///< The readings of the opt-in entities the YAML declared.
   std::optional<bool> low_power_;  ///< Set only when the YAML declares `low_power:`; empty takes the band's default.

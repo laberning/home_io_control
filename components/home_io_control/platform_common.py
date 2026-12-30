@@ -48,6 +48,7 @@ from .hub_names import (
     CONF_IO_DEVICE_ID,
     CONF_IO_DEVICE_TYPE,
     CONF_LINKED_REMOTES,
+    CONF_OPTIMISTIC_STATE,
     CONF_SYSTEM_KEY,
 )
 from .hub_validators import (
@@ -441,6 +442,13 @@ def declared_has_feature(config, feature):
 MIN_REGISTER_POLL_INTERVAL_MS = 60000
 
 
+def optimistic_state_schema():
+    """The `optimistic_state:` key of the platforms that can show a requested value ahead of the device's answer (cover,
+    climate, water_heater, sensor): optional, on by default. wire_device_binding() hands it to the entity, which keeps
+    it with the device record, so it holds for every entity of that device."""
+    return {cv.Optional(CONF_OPTIMISTIC_STATE, default=True): cv.boolean}
+
+
 def validate_register_poll_interval(config, platform):
     """Raise the status_poll_interval floor to one minute on a platform whose poll reads registers.
 
@@ -497,6 +505,8 @@ async def wire_device_binding(var, parent, config):
         cg.add(var.set_low_power(config[CONF_LOW_POWER]))
     if CONF_SYSTEM_KEY in config:
         cg.add(var.set_system_key(config[CONF_SYSTEM_KEY]))
+    if CONF_OPTIMISTIC_STATE in config:
+        cg.add(var.set_optimistic_state(config[CONF_OPTIMISTIC_STATE]))
 
     if CONF_LINKED_REMOTES in config:
         for remote_id in config[CONF_LINKED_REMOTES]:

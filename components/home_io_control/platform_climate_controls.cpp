@@ -29,11 +29,17 @@ static const char *const TAG_NIGHT_LIGHT = "home_io_control.night_light";
 static constexpr uint8_t NIGHT_LIGHT_MIN_ON_PERCENT = 1;
 
 void IOHomeHeaterSettingSwitch::setup() {
-  this->register_companion_binding_([this](const IoDevice &dev) {
-    // Shown only from a reply; a switch with no reading yet keeps its unknown state.
-    if (const std::optional<float> value = this->reading_value_(dev))
-      this->publish_state(*value != 0.0F);
-  });
+  // Shown from a reply; a switch with no reading yet keeps its unknown state. ESPHome cannot take a switch back to
+  // unknown, so no requested value is shown on one that has no reading.
+  this->setting_.bind(this->device_port_, this->device_id_,
+                      {.confirmed = [this](const IoDevice &dev) -> std::optional<bool> {
+                         const std::optional<float> value = this->reading_value_(dev);
+                         return value ? std::optional<bool>(*value != 0.0F) : std::nullopt;
+                       },
+                       .answers = [this](const IoDevice &dev) { return reading_answers(dev, this->reading_); },
+                       .publish = [this](const bool &state) { this->publish_state(state); },
+                       .publish_no_value = {}});
+  this->register_companion_binding_([this](const IoDevice &dev) { this->setting_.take_update(dev); });
   this->writes_.follow(this->heating_port_,
                        [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
 }
@@ -45,7 +51,8 @@ void IOHomeHeaterSettingSwitch::write_state(bool state) {
   const DeviceReadingRow *row = find_device_reading(this->reading_.reading);
   if (row != nullptr && row->write) {
     // The row's write side (ADR 0110) reads the value back itself.
-    this->writes_.queue(*this->heating_port_, {this->device_id_, {{.target = this->reading_, .value = value}}});
+    this->setting_.queue(this->writes_, *this->heating_port_,
+                         {this->device_id_, {{.target = this->reading_, .value = value}}}, state);
     return;
   }
   const std::optional<DeviceRegister> setting = reading_register(this->reading_.reading);
@@ -53,11 +60,12 @@ void IOHomeHeaterSettingSwitch::write_state(bool state) {
     return;
   // The hub reads the register back after an acknowledged write; the read-back updates the device's readings, and the
   // companion binding above publishes it.
-  this->writes_.queue(*this->heating_port_,
-                      {this->device_id_, {{.target = *setting, .value = value, .read_back = true}}});
+  this->setting_.queue(this->writes_, *this->heating_port_,
+                       {this->device_id_, {{.target = *setting, .value = value, .read_back = true}}}, state);
 }
 
 void IOHomeHeaterSettingSwitch::on_write_report_(const HeaterWriteReport &report) {
+  this->setting_.take_report(report);
   if (report.kind != HeaterWriteReportKind::STEP || report.result != HeaterWriteStepResult::NOT_ACKNOWLEDGED)
     return;
   ESP_LOGW(TAG_SETTING, "Device %s: %s %s was not acknowledged", this->device_id_.c_str(),
@@ -71,11 +79,13 @@ void IOHomeHeaterSettingSwitch::dump_config() {
 }
 
 void IOHomeHeaterSettingNumber::setup() {
-  this->register_companion_binding_([this](const IoDevice &dev) {
-    // Shown only from a reply; a number with no reading yet keeps its unknown state.
-    if (const std::optional<float> value = this->reading_value_(dev))
-      this->publish_state(*value);
-  });
+  // Shown from a reply; a number with no reading yet keeps its unknown state, which NaN gives back.
+  this->setting_.bind(this->device_port_, this->device_id_,
+                      {.confirmed = [this](const IoDevice &dev) { return this->reading_value_(dev); },
+                       .answers = [this](const IoDevice &dev) { return reading_answers(dev, this->reading_); },
+                       .publish = [this](const float &value) { this->publish_state(value); },
+                       .publish_no_value = [this]() { this->publish_state(NAN); }});
+  this->register_companion_binding_([this](const IoDevice &dev) { this->setting_.take_update(dev); });
   this->writes_.follow(this->heating_port_,
                        [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
 }
@@ -84,9 +94,9 @@ void IOHomeHeaterSettingNumber::control(float value) {
   if (this->heating_port_ == nullptr)
     return;
   // The reading's write row judges the value and the hub reads the register back after an acknowledged write; the
-  // read-back updates the device's readings, and the companion binding above publishes it. Nothing is published here:
-  // the number never shows a value the heater did not confirm.
-  this->writes_.queue(*this->heating_port_, {this->device_id_, {{.target = this->reading_, .value = value}}});
+  // read-back updates the device's readings, and the companion binding above publishes it.
+  this->setting_.queue(this->writes_, *this->heating_port_,
+                       {this->device_id_, {{.target = this->reading_, .value = value}}}, value);
 }
 
 namespace {
@@ -143,6 +153,7 @@ void IOHomeRunLengthNumber::dump_config() {
 }
 
 void IOHomeHeaterSettingNumber::on_write_report_(const HeaterWriteReport &report) {
+  this->setting_.take_report(report);
   if (report.kind != HeaterWriteReportKind::STEP || report.result != HeaterWriteStepResult::NOT_ACKNOWLEDGED)
     return;
   // %g: a fraction shows as asked (-2.5) and a whole value without decimals.
@@ -157,25 +168,36 @@ void IOHomeHeaterSettingNumber::dump_config() {
 }
 
 void IOHomeHeaterSettingSelect::setup() {
-  this->register_companion_binding_([this](const IoDevice &dev) {
-    // Shown only from a reply, as the name the row gives the code the heater holds; a select with no reading yet keeps
-    // its unknown state, and a code the row does not name leaves the state as it was and is logged once.
-    const DeviceReadingRow *row = find_device_reading(this->reading_.reading);
-    const std::optional<float> value = this->reading_value_(dev);
-    if (row == nullptr || row->value_name == nullptr || !value || !value_is_bounded_integer(*value, UINT8_MAX))
-      return;
-    const auto code = static_cast<uint8_t>(*value);
-    if (const char *name = row->value_name(code); name != nullptr) {
-      this->unnamed_code_.reset();
-      this->publish_state(name);
-    } else if (this->unnamed_code_ != code) {
-      this->unnamed_code_ = code;
-      ESP_LOGW(TAG_SETTING, "Device %s: %s holds %u, which is none of the options: the select does not show it",
-               this->device_id_.c_str(), this->reading_name_().c_str(), static_cast<unsigned>(code));
-    }
-  });
+  // As for the switch: ESPHome cannot take a select back to unknown, so no requested value is shown on one that has no
+  // reading.
+  this->setting_.bind(this->device_port_, this->device_id_,
+                      {.confirmed = [this](const IoDevice &dev) { return this->shown_name_(dev); },
+                       .answers = [this](const IoDevice &dev) { return reading_answers(dev, this->reading_); },
+                       .publish = [this](const std::string &name) { this->publish_state(name); },
+                       .publish_no_value = {}});
+  this->register_companion_binding_([this](const IoDevice &dev) { this->setting_.take_update(dev); });
   this->writes_.follow(this->heating_port_,
                        [this](const HeaterWriteReport &report) { this->on_write_report_(report); });
+}
+
+std::optional<std::string> IOHomeHeaterSettingSelect::shown_name_(const IoDevice &dev) {
+  // Shown only from a reply, as the name the row gives the code the heater holds; a select with no reading yet keeps
+  // its unknown state, and a code the row does not name leaves the state as it was and is logged once.
+  const DeviceReadingRow *row = find_device_reading(this->reading_.reading);
+  const std::optional<float> value = this->reading_value_(dev);
+  if (row == nullptr || row->value_name == nullptr || !value || !value_is_bounded_integer(*value, UINT8_MAX))
+    return std::nullopt;
+  const auto code = static_cast<uint8_t>(*value);
+  if (const char *name = row->value_name(code); name != nullptr) {
+    this->unnamed_code_.reset();
+    return std::string(name);
+  }
+  if (this->unnamed_code_ != code) {
+    this->unnamed_code_ = code;
+    ESP_LOGW(TAG_SETTING, "Device %s: %s holds %u, which is none of the options: the select does not show it",
+             this->device_id_.c_str(), this->reading_name_().c_str(), static_cast<unsigned>(code));
+  }
+  return std::nullopt;
 }
 
 void IOHomeHeaterSettingSelect::control(const std::string &value) {
@@ -190,13 +212,13 @@ void IOHomeHeaterSettingSelect::control(const std::string &value) {
     return;
   }
   // The reading's write row judges the code and the hub reads the register back after an acknowledged write; the
-  // read-back updates the device's readings, and the companion binding above publishes it. Nothing is published here:
-  // the select never shows an icon the heater did not confirm.
-  this->writes_.queue(*this->heating_port_,
-                      {this->device_id_, {{.target = this->reading_, .value = static_cast<float>(*code)}}});
+  // read-back updates the device's readings, and the companion binding above publishes it.
+  this->setting_.queue(this->writes_, *this->heating_port_,
+                       {this->device_id_, {{.target = this->reading_, .value = static_cast<float>(*code)}}}, value);
 }
 
 void IOHomeHeaterSettingSelect::on_write_report_(const HeaterWriteReport &report) {
+  this->setting_.take_report(report);
   if (report.kind != HeaterWriteReportKind::STEP || report.result != HeaterWriteStepResult::NOT_ACKNOWLEDGED)
     return;
   const DeviceReadingRow *row = find_device_reading(this->reading_.reading);

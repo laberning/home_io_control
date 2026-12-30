@@ -747,3 +747,67 @@ TEST(HeatingCard, ARadiatorInProgOrAutoShowsTheTemperatureInForceAsItsTargetAndI
   EXPECT_FLOAT_EQ(reduced(test::radiator_profile(), silent).target_c, 19.0F)
       << "a heater without the register: today's target";
 }
+
+// === Which reading answers a command (ADR 0179) ===
+
+namespace {
+
+using Answers = std::array<DeviceReading, 2>;
+
+HeatingWritePlan register_plan(DeviceRegister fn, bool temporary_override = false) {
+  return {.kind = HeatingPlanKind::REGISTER, .register_fn = fn, .temporary_override = temporary_override};
+}
+
+HeatingWriteRequest target_request() { return {.kind = HeatingWriteKind::TARGET, .target_c = 21.0F}; }
+
+IoDevice radiator_readings_in(HeatingMode mode, float in_force_c) {
+  IoDevice dev;
+  test::store_reading(dev, DeviceReading::MODE, static_cast<int16_t>(mode));
+  test::store_reading(dev, DeviceReading::SETPOINT, 19.0F);
+  test::store_reading(dev, DeviceReading::TEMPERATURE_IN_FORCE, in_force_c);
+  return dev;
+}
+
+}  // namespace
+
+TEST(HeatingAnswerReadings, ARegisterHeaterAnswersWithTheRegisterThatWasWritten) {
+  const IoDevice manual = radiator_readings_in(HeatingMode::MANUAL, 17.5F);
+  const HeatingProfile &radiator = test::radiator_profile();
+  EXPECT_EQ(heating_answer_readings(radiator, manual, mode_request(HeatingHvacMode::HEAT),
+                                    register_plan(DeviceRegister::OPERATING_MODE)),
+            (Answers{DeviceReading::COUNT, DeviceReading::MODE}));
+  EXPECT_EQ(
+      heating_answer_readings(radiator, manual, target_request(), register_plan(DeviceRegister::COMFORT_SETPOINT)),
+      (Answers{DeviceReading::COUNT, DeviceReading::SETPOINT}));
+}
+
+TEST(HeatingAnswerReadings, ATargetInTheProgrammeIsAnsweredByTheTemperatureInForce) {
+  const IoDevice programme = radiator_readings_in(HeatingMode::PROG, 19.0F);
+  const HeatingProfile &radiator = test::radiator_profile();
+  EXPECT_EQ(
+      heating_answer_readings(radiator, programme, target_request(), register_plan(DeviceRegister::COMFORT_SETPOINT)),
+      (Answers{DeviceReading::TEMPERATURE_IN_FORCE, DeviceReading::COUNT}));
+  EXPECT_EQ(heating_answer_readings(radiator, programme, target_request(),
+                                    register_plan(DeviceRegister::DEROGATED_SETPOINT, true)),
+            (Answers{DeviceReading::TEMPERATURE_IN_FORCE,
+                     find_register_reading(DeviceRegister::DEROGATED_SETPOINT)->reading}));
+}
+
+TEST(HeatingAnswerReadings, AHeaterOnAnExecuteAnswersWithItsStatusOrNotAtAll) {
+  const IoDevice dev;
+  const HeatingWritePlan level{.kind = HeatingPlanKind::LEVEL, .register_fn = std::nullopt};
+  const HeatingWritePlan temperature{.kind = HeatingPlanKind::TEMPERATURE, .register_fn = std::nullopt};
+  const Answers none{DeviceReading::COUNT, DeviceReading::COUNT};
+  EXPECT_EQ(heating_answer_readings(test::profile_of(DeviceType::ELECTRICAL_HEATER, 0), dev,
+                                    mode_request(HeatingHvacMode::OFF), level),
+            (Answers{DeviceReading::HEATING_LEVEL, DeviceReading::COUNT}));
+  EXPECT_EQ(heating_answer_readings(
+                *find_heating_profile(DeviceType::ELECTRICAL_HEATER, 0, DeviceModel::PILOT_WIRE_INTERFACE), dev,
+                mode_request(HeatingHvacMode::OFF), level),
+            none)
+      << "its status carries no level";
+  EXPECT_EQ(heating_answer_readings(thermostat(), dev, mode_request(HeatingHvacMode::HEAT), temperature), none)
+      << "nothing reads the mode back";
+  EXPECT_EQ(heating_answer_readings(thermostat(), dev, target_request(), temperature),
+            (Answers{DeviceReading::STATUS_SETPOINT, DeviceReading::HEATING_LEVEL}));
+}

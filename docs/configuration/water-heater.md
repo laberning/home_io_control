@@ -25,6 +25,9 @@ water_heater:
   to a kind that is read as a water heater, so the build refuses an entry without the key or with
   another kind.
 - `status_poll_interval` (Optional): How often the heater is read. Default 5 minutes, minimum 60 s.
+- `optimistic_state` (Optional, default: `true`): Show what you asked for at once, on the card, the boost switch and the
+  heating slots, and take it back when the change does not reach the heater. Set `false` to show only what the heater
+  confirmed. See [What a card shows after a command](../heating.md#what-a-card-shows-after-a-command).
 - `io_model` (Optional): `explorer_v4` for an
   [Atlantic Explorer V4](../devices/atlantic-explorer-v4.md), with `io_subtype: 0`. It reports the same
   type, subtype, name and brand as a Calypso, so only the YAML can say which it is. The model gives the
@@ -169,12 +172,13 @@ broker. Its companion sensors and switches are, like every other entity; see
 - A target set while the card shows none (in `eco`, and while away) is not sent. The log says why,
   for example `Device F9CF0F: target ignored in automatic mode, the heater chooses its own` or
   `Device F9CF0F: target ignored while away, the heater holds no target then`.
-- A change from Home Assistant goes out a moment later, when the radio is free, and the card shows the
-  new value once the heater accepted it. Setting the target sends it to the heater, which reports it
-  back at the next status read a few seconds later. Setting the mode writes it, reads it back at once
+- A change from Home Assistant shows on the card at once and goes out a moment later, when the radio is free. A part
+  the heater does not take goes back; see
+  [What a card shows after a command](../heating.md#what-a-card-shows-after-a-command). Setting the target sends it to
+  the heater, which reports it back at the next status read a few seconds later. Setting the mode writes it, reads it back at once
   and reads the target right after, so the card shows the target the new mode holds. After either the
   hub polls the heater again 45 seconds later, so what is heating follows the change. Until the first
-  read succeeds the card shows the last value the heater accepted.
+  read succeeds the card keeps the last value the heater accepted.
 - When a poll fails the hub retries with a growing delay and keeps polling at the regular interval.
 
 Which heater mode each of the card's modes stands for is on
@@ -197,8 +201,8 @@ a target of 62 °C, which the card shows, and its own target again afterwards.
   the heater's acknowledgement of each write, so a report can say which part the heater keeps.
 - **Ending** either sends the operating mode "off", which ends both. Turning boost off while away is on
   also ends away, and the other way round.
-- **State** comes from the operating mode the heater reports in every poll, never from the command: the
-  hub reads it right after each write and again 45 seconds later. An Explorer V4 keeps its operating
+- **State** comes from the operating mode the heater reports in every poll: the
+  hub reads it right after each write and again 45 seconds later, and that reading replaces what you asked for. An Explorer V4 keeps its operating
   mode at the same value while away, so the hub reads its away from its target instead, which is
   `0000` then. A boost or holiday started or ended on the heater's display shows within one poll.
 - **Away from Home Assistant** has no end date and runs until you turn it off. A holiday you set on the
@@ -341,8 +345,9 @@ has read the product number of that heater after boot (`E722803`), it checks the
 total with "12 to 14 hours" in the log. Before that answer, it checks the 8 hours of the general limit only, so keep
 to the 12 hours yourself in an automation that runs right after a restart.
 
-A text that breaks a rule is not sent, the log says which rule, and the entity shows what the heater holds. The entity
-shows the new slots only after it has read them back, so a heater that kept the old ones shows the old ones. A reading
+A text that breaks a rule is not sent, the log says which rule, and the entity shows what the heater holds. A text that
+is sent shows at once, and what the hub reads back then replaces it, so a heater that kept the old slots shows the old
+ones. A reading
 with an hour above 23 or a minute above 59 shows no text and is not written over.
 
 ## Electric storage water heaters
@@ -359,8 +364,8 @@ status reply is never read. `io_model: electric_water_heater` declares one; it i
   target between them is refused, and so is a target in automatic mode or in absence, where the heater chooses
   its own.
 - **Boost and away** are flags the heater keeps, written directly and shown from the value read back. The heater
-  refuses a boost during an absence, and the switch then shows it off. The boost switch sends its command a moment
-  after you press it, when the radio is free, and shows the new state once the heater has accepted it.
+  refuses a boost during an absence, and the switch then shows it off. The boost switch shows your press at once
+  and sends the command a moment later, when the radio is free.
 - `energy` reads the same counter as on a heat-pump heater. More optional sensors take every
   [sensor](https://esphome.io/components/sensor/) option:
   - `heating_power`: the power the element draws now, in W, `device_class: power`.

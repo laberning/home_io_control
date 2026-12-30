@@ -39,9 +39,11 @@ class DevicePortDouble : public HubDevicePort {
   // === Registry (production code) ===
 
   void add_device(const std::string &device_id, const DeviceConfig &cfg) override {
-    this->registry_.add(device_id, cfg);
+    DeviceConfig declared = cfg;
+    declared.optimistic_state = cfg.optimistic_state && !this->confirmed_states_only;
+    this->registry_.add(device_id, declared);
   }
-  void add_device(const std::string &device_id) override { this->registry_.add(device_id); }
+  void add_device(const std::string &device_id) override { this->add_device(device_id, DeviceConfig{}); }
   IoDevice *get_device(const std::string &device_id) override { return this->registry_.get(device_id); }
   void register_device_callback(DeviceUpdateCallback cb) override { this->registry_.subscribe(std::move(cb)); }
   void set_device_travel_speed(const std::string &device_id, TravelSpeed speed) override {
@@ -174,7 +176,10 @@ class DevicePortDouble : public HubDevicePort {
   /// Withdraw an optimistic prediction, as the hub does when the command it predicted fails.
   bool rollback_optimistic(const std::string &device_id) { return this->registry_.rollback_optimistic(device_id); }
 
-  bool radio_stopped{false};                 ///< What radio_stopped_responding() returns.
+  bool radio_stopped{false};  ///< What radio_stopped_responding() returns.
+  /// Declare every device added from now on with `optimistic_state: false`: a suite about what entities show from the
+  /// device's own answers sets it; the requested values have their own suite (platform_requested_state_test.cpp).
+  bool confirmed_states_only{false};
   uint8_t hub_node_id[3]{0xC0, 0xFF, 0xEE};  ///< Named by describe_last_commander().
 
  protected:

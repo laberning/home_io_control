@@ -1679,6 +1679,11 @@ int register_wire(const IoDevice &dev, DeviceRegister fn) {
 
 int register_wire(const IoDevice &dev, std::optional<DeviceRegister> fn) { return fn ? register_wire(dev, *fn) : -1; }
 
+uint8_t reading_answers(const IoDevice &dev, ReadingRef reading) {
+  const DeviceReadingValues *values = values_of_zone(dev, reading.zone);
+  return values != nullptr ? values->answers(reading_slot(reading.reading)) : 0;
+}
+
 void store_reading(IoDevice &dev, ReadingRef reading, float value) {
   values_for_zone(dev, reading.zone).store(reading_slot(reading.reading), value);
 }
@@ -1687,6 +1692,14 @@ void clear_reading(IoDevice &dev, ReadingRef reading) {
   // A zone nothing was kept for has nothing to forget.
   if (values_of_zone(dev, reading.zone) != nullptr)
     values_for_zone(dev, reading.zone).clear(reading_slot(reading.reading));
+}
+
+void store_no_value(IoDevice &dev, ReadingRef reading) {
+  values_for_zone(dev, reading.zone).store_no_value(reading_slot(reading.reading));
+}
+
+void count_reading_answer(IoDevice &dev, ReadingRef reading) {
+  values_for_zone(dev, reading.zone).count_answer(reading_slot(reading.reading));
 }
 
 void mark_reading_absent(IoDevice &dev, ReadingRef reading) {

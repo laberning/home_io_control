@@ -527,7 +527,10 @@ class HeaterController {
   ///         way to write it), the device is not known to the hub, or send_heating_command() did not send a register
   ///         target. The result is the target's: a before-write is not part of it. Every NOT_SENT is logged once with
   ///         its reason, here or by send_heating_command().
-  HeaterWriteStepResult write_value(const std::string &device_id, ReadingRef reading, float value);
+  /// @param accepted When not empty, called once after the device acknowledged the target and before the row's
+  ///        read side is read again; never for another result, and not for a run length written ahead of it.
+  HeaterWriteStepResult write_value(const std::string &device_id, ReadingRef reading, float value,
+                                    const std::function<void()> &accepted = {});
 
   /// @brief Program an absence of an electric storage water heater between two dates (ADR 0161).
   /// @details First writes 0 to the away flag, which ends an absence that runs or is programmed: a heater whose flag
@@ -966,8 +969,11 @@ class HeaterController {
   /// @brief Write one step of a queued request through the function its target names.
   /// @param device_id Target device ID.
   /// @param step A register (send_heating_command()) or a reading (write_value()).
+  /// @param accepted As write_value()'s; a register or a heating slots step reads nothing back itself and never calls
+  ///        it.
   /// @return How the step ended: what send_heating_command() or write_value() reports for its target.
-  HeaterWriteStepResult write_step_(const std::string &device_id, const HeaterWriteStep &step);
+  HeaterWriteStepResult write_step_(const std::string &device_id, const HeaterWriteStep &step,
+                                    const std::function<void()> &accepted);
 
   /// @brief Write one register of a water heater, then read it back.
   ///
@@ -1017,11 +1023,13 @@ class HeaterController {
   /// @param row The row that was written; its write side names the entry.
   /// @param plan The plan plan_value_write() made: the entry and the value.
   /// @param zone The zone the entry belongs to, for the read-backs and the log.
+  /// @param accepted As write_value()'s.
   /// @return ACCEPTED when the device acknowledged the data block; NOT_ACKNOWLEDGED when the device did not take the
   ///         write (declined the open, silent, or did not acknowledge the block); NOT_SENT when nothing went out, which
   ///         includes a unit whose commands wait answering the open with TRANSFER_STATUS_BUSY.
   HeaterWriteStepResult write_transfer_entry_(const std::string &device_id, const DeviceReadingRow &row,
-                                              const ValueWritePlan &plan, uint8_t zone);
+                                              const ValueWritePlan &plan, uint8_t zone,
+                                              const std::function<void()> &accepted);
 
   /// @brief What the step run_write() is sending may do about a busy data transport, and what it saw of it.
   /// Zeroed between steps and for every other caller of write_value(), which therefore never asks again.

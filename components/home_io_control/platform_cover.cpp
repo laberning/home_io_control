@@ -80,7 +80,6 @@ void IOHomeCover::setup() {
       this, DeviceCapabilityClass::COVER, [this](const IoDevice &dev) { this->on_device_update_(dev); },
       [this](DeviceConfig &config) {
         config.invert_override = this->invert_explicit_ ? std::optional<bool>(this->invert_) : std::nullopt;
-        config.optimistic_state = this->optimistic_state_;
         config.travel_speed = this->travel_speed_;
         config.battery_entities = this->battery_entities_;
         config.automation_lock_read = this->automation_lock_read_;

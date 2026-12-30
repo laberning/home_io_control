@@ -7,6 +7,7 @@
 /// write table holds, with the capability added to its record.
 
 #include "hub_core.h"
+#include "platform_climate.h"
 #include "proto_commands.h"
 #include "proto_frame.h"
 #include "proto_timing.h"
@@ -16,6 +17,7 @@
 #include "hub_rig.h"
 #include "log_capture.h"
 #include "management_test_fixture.h"
+#include "reading_store.h"
 
 #include <gtest/gtest.h>
 
@@ -306,6 +308,37 @@ TEST(HubCommandWait, AWriteIsGivenUpAfterTenSecondsWithOneWarning) {
     EXPECT_TRUE(rig.hub.op_queue_.empty());
     EXPECT_EQ(Rig::given_up_warnings(log), 1u);
   }
+}
+
+TEST(HubCommandWait, ACardShowsTheWaitingCommandAndTakesItBackWhenItIsGivenUp) {
+  Rig rig;
+  IOHomeBoilerClimate card;
+  card.set_parent(&rig.hub);
+  card.set_device_id("ABC123");
+  card.setup();
+  test::store_wire(rig.waiting(), MODE, static_cast<int>(BoilerHeatingMode::INTERNAL_SCHEDULING));
+  test::store_reading(rig.waiting(), DeviceReading::ATLANTIC_HEATING_TARGET, 17.0F);
+  rig.hub.registry_.notify("ABC123");
+  rig.foreign_frame();
+  const int published = card.publish_count_;
+
+  auto call = card.make_call();
+  call.set_mode(esphome::climate::CLIMATE_MODE_HEAT);
+  call.set_target_temperature(21.0F);
+  call.perform();
+  EXPECT_EQ(card.publish_count_, published + 1) << "at once, before the queue ran";
+
+  stay_busy(rig, TRANSFER_COMMAND_WAIT_MS);
+  EXPECT_EQ(card.mode, esphome::climate::CLIMATE_MODE_HEAT) << "the command still waits";
+  EXPECT_FLOAT_EQ(card.target_temperature, 21.0F);
+  EXPECT_EQ(card.publish_count_, published + 1);
+
+  stay_busy(rig, 500);
+
+  EXPECT_TRUE(rig.hub.op_queue_.empty());
+  EXPECT_EQ(rig.radio.get_send_count(), 0);
+  EXPECT_EQ(card.mode, esphome::climate::CLIMATE_MODE_AUTO);
+  EXPECT_FLOAT_EQ(card.target_temperature, 17.0F);
 }
 
 TEST(HubCommandWait, AUnitThatStaysBusyIsGivenUpAsNotSent) {

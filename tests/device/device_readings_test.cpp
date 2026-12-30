@@ -1562,6 +1562,26 @@ TEST(DeviceReadingStore, AValueStaysReportedThroughAClearAndAnAbsentMarkUntilThe
   EXPECT_FALSE(values.reported(DeviceReadingValues::SLOTS)) << "out of range reads as nothing";
 }
 
+TEST(DeviceReadingValues, EveryAnswerIsCountedAndForgettingAValueIsNone) {
+  DeviceReadingValues values;
+  values.store(3, 1.0F);
+  values.store(3, 1.0F);
+  EXPECT_EQ(values.answers(3), 2) << "the same value again is an answer";
+  values.clear(3);
+  EXPECT_EQ(values.answers(3), 2) << "the hub dropped it, the device said nothing";
+  values.store_no_value(3);
+  EXPECT_EQ(values.answers(3), 3);
+  EXPECT_FALSE(values.value(3));
+  values.mark_absent(3);
+  EXPECT_EQ(values.answers(3), 4);
+  values.store(3, 2.0F);
+  values.count_answer(3);
+  EXPECT_EQ(values.answers(3), 6) << "an answer that is no value of the reading";
+  EXPECT_EQ(values.value(3), 2.0F) << "the value held before stays";
+  EXPECT_EQ(values.answers(4), 0);
+  EXPECT_EQ(values.answers(DeviceReadingValues::SLOTS), 0) << "out of range reads as nothing";
+}
+
 TEST(DeviceReadingStore, AMainParameterIsStoredOnlyWhenItIsAValueOfTheReading) {
   IoDevice dev;
   const std::vector<uint8_t> level{HEATING_LEVEL_MP_PREFIX, heating_level::ECO};

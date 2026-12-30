@@ -658,13 +658,14 @@ void HeaterController::schedule_poll(const std::string &device_id, uint32_t dela
 
 // === Queued writes ===
 
-HeaterWriteStepResult HeaterController::write_step_(const std::string &device_id, const HeaterWriteStep &step) {
+HeaterWriteStepResult HeaterController::write_step_(const std::string &device_id, const HeaterWriteStep &step,
+                                                    const std::function<void()> &accepted) {
   if (const auto *fn = std::get_if<DeviceRegister>(&step.target)) {
     return this->send_heating_command(device_id, *fn, step.value);
   }
   if (const auto *slots = std::get_if<HeatingSlots>(&step.target))
     return this->write_heating_slots(device_id, *slots);
-  return this->write_value(device_id, std::get<ReadingRef>(step.target), step.value);
+  return this->write_value(device_id, std::get<ReadingRef>(step.target), step.value, accepted);
 }
 
 bool HeaterController::step_may_be_sent_(const HeaterWriteRequest &request, size_t index,
@@ -793,17 +794,25 @@ HeaterWriteRunEnd HeaterController::run_write(const HeaterWriteRequest &request,
       continue;
     }
     HeaterWriteStepResult result = HeaterWriteStepResult::NOT_SENT;
+    bool reported = false;
+    // Reported at the moment the device acknowledged the write, before any read-back of it, so a reading that arrives
+    // from then on counts as taken after the acceptance (ADR 0179).
+    const std::function<void()> accepted = [&] {
+      reported = true;
+      say({.kind = HeaterWriteReportKind::STEP, .step = step, .result = HeaterWriteStepResult::ACCEPTED});
+    };
     // Judged right before the step, so a condition sees what the steps before it and their read-backs stored.
     if (send && this->step_may_be_sent_(request, i, results)) {
       this->step_transport_ = {.may_ask_again = may_ask_again, .busy_is_logged = state.give_up};
-      result = this->write_step_(request.device_id, step);
+      result = this->write_step_(request.device_id, step, accepted);
       const bool ask_again = this->step_transport_.ask_again;
       this->step_transport_ = {};
       if (ask_again)
         return HeaterWriteRunEnd::ASK_AGAIN;
     }
     results.push_back(result);
-    say({.kind = HeaterWriteReportKind::STEP, .step = step, .result = result});
+    if (!reported)
+      say({.kind = HeaterWriteReportKind::STEP, .step = step, .result = result});
     if (!step_is_read_back(step, result))
       say({.kind = HeaterWriteReportKind::STEP_OVER, .step = step, .result = result});
   }
@@ -997,7 +1006,8 @@ bool setting_was_read(const std::string &device_id, const IoDevice &dev, Reading
 
 }  // namespace
 
-HeaterWriteStepResult HeaterController::write_value(const std::string &device_id, ReadingRef reading, float value) {
+HeaterWriteStepResult HeaterController::write_value(const std::string &device_id, ReadingRef reading, float value,
+                                                    const std::function<void()> &accepted) {
   const DeviceReadingRow *first = find_device_reading(reading.reading);
   if (first == nullptr) {
     // Not a reading of the table: nothing says how to write it.
@@ -1059,7 +1069,7 @@ HeaterWriteStepResult HeaterController::write_value(const std::string &device_id
   if (length != HeaterWriteStepResult::ACCEPTED)
     return length;
   if (plan.transfer_entry)
-    return this->write_transfer_entry_(device_id, *row, plan, reading.zone);
+    return this->write_transfer_entry_(device_id, *row, plan, reading.zone, accepted);
   // Only FP16 has a frame builder; a row that names another parameter is a table fault, refused before the
   // before-write so nothing of it goes out.
   if (plan.functional_parameter && *plan.functional_parameter != DHW_FP_OPERATING_MODE) {
@@ -1087,6 +1097,8 @@ HeaterWriteStepResult HeaterController::write_value(const std::string &device_id
   }
   if (sent != HeaterWriteStepResult::ACCEPTED)
     return sent;
+  if (accepted)
+    accepted();
   this->read_back_(device_id, *row, reading.zone);
   this->read_back_changes_(device_id, *row, reading.zone);
   return HeaterWriteStepResult::ACCEPTED;
@@ -1112,7 +1124,8 @@ HeaterWriteStepResult HeaterController::write_run_length_before_start_(const std
 }
 
 HeaterWriteStepResult HeaterController::write_transfer_entry_(const std::string &device_id, const DeviceReadingRow &row,
-                                                              const ValueWritePlan &plan, uint8_t zone) {
+                                                              const ValueWritePlan &plan, uint8_t zone,
+                                                              const std::function<void()> &accepted) {
   const std::string label = reading_label(row, zone);
   const IoDevice *dev = this->registry_.get(device_id);
   if (dev == nullptr || !plan.transfer_entry || !this->hub_.transfer_exchange) {
@@ -1163,6 +1176,8 @@ HeaterWriteStepResult HeaterController::write_transfer_entry_(const std::string 
     return HeaterWriteStepResult::NOT_SENT;
   }
   if (outcome == TransferWriteOutcome::WRITTEN) {
+    if (accepted)
+      accepted();
     this->read_back_(device_id, row, zone, plan.transfer_entry->read_back_twice);
     this->read_back_changes_(device_id, row, zone);
     return HeaterWriteStepResult::ACCEPTED;
@@ -1734,10 +1749,13 @@ HeaterController::HeatingSlotsRead HeaterController::read_heating_slots_(const s
   if (dev == nullptr)
     return HeatingSlotsRead::NO_ANSWER;
   // A value that is no slots clears what was held: the heater is then not written until it answers valid slots.
-  if (dev->heating_slots != slots) {
-    dev->heating_slots = slots;
+  // The read is counted for an entity that waits for it (ADR 0179), so where one may, an unchanged value is notified
+  // too.
+  const bool changed = dev->heating_slots != slots;
+  dev->heating_slots = slots;
+  dev->heating_slots_reads++;
+  if (changed || dev->optimistic_state)
     this->registry_.notify(device_id);
-  }
   return slots ? HeatingSlotsRead::STORED : HeatingSlotsRead::INVALID;
 }
 
@@ -1763,6 +1781,7 @@ void HeaterController::poll_heating_slots(const std::string &device_id, uint8_t 
       state.no_register = true;
       if (IoDevice *dev = this->registry_.get(device_id); dev != nullptr && dev->heating_slots) {
         dev->heating_slots.reset();
+        dev->heating_slots_reads++;  // an answer too, and the last one: the register is not asked again
         this->registry_.notify(device_id);
       }
       ESP_LOGI(detail::TAG,

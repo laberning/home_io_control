@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <optional>
 #include <string>
@@ -142,6 +143,8 @@ class Climate {
   void publish_state() {
     this->publish_count_++;
     this->published_targets_.push_back(this->target_temperature);
+    if (this->on_publish_)
+      this->on_publish_();
   }
   ClimateTraits get_traits() { return this->traits(); }
 
@@ -165,6 +168,8 @@ class Climate {
   int publish_count_{0};
   /// Test-only: the target temperature each publish_state() call showed, in order.
   std::vector<float> published_targets_;
+  /// Test-only: runs inside publish_state(), as an automation on the state does.
+  std::function<void()> on_publish_;
 
   virtual ClimateTraits traits() = 0;
   virtual void control(const ClimateCall &call) = 0;

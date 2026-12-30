@@ -36,6 +36,9 @@ Scan Paired Devices and Discover & Pair print a ready-to-paste `climate:` block 
   [Choosing `io_model:`](#choosing-io_model) says when a model is needed.
 - `status_poll_interval` (Optional): How often the heater is read. Default 5 minutes, minimum 60 s.
   See [Polling and read-back](#polling-and-read-back).
+- `optimistic_state` (Optional, default: `true`): Show what you asked for at once, on the card and on every setting of
+  this entry, and take it back when the change does not reach the heater. Set `false` to show only what the heater
+  confirmed. See [What a card shows after a command](../heating.md#what-a-card-shows-after-a-command).
 - `heating_level` (Optional): A text sensor with the level the heater applies right now. Accepted on a
   plain electrical heater and a towel dryer, the kinds that report a level. See [Heating level sensor](#heating-level-sensor).
 - `central_heating_mode` (Optional): A binary sensor, on while a mixed towel dryer runs on central
@@ -139,7 +142,7 @@ generated as for the other platforms.
 | Entity | Generated for | Notes |
 |---|---|---|
 | `Window` binary sensor (`device_class: window`) | `io_device_type: "electrical_heater"` with `io_subtype: 1`, without `io_model: towel_dryer` | The heater's own window sensor. Reported to work on an AGILIA IO and on a Sauter Hekla (issue #222) |
-| `Open Window Detection` switch | The same entries | Experimental, disabled by default. The setting is read on every poll, so a change made at the heater's panel or in the vendor app appears at the next poll (issue #222). A poll that misses the setting keeps the switch as it was. A change made with the switch shows a moment after the command, once the heater has accepted it and the hub has read the setting back |
+| `Open Window Detection` switch | The same entries | Experimental, disabled by default. The setting is read on every poll, so a change made at the heater's panel or in the vendor app appears at the next poll (issue #222). A poll that misses the setting keeps the switch as it was. A change made with the switch shows at once, and the setting read back after the write replaces it |
 | Night light | An entry with a `night_light:` block | See [Heaters with a night light](#heaters-with-a-night-light) |
 | `Heating level` text sensor | An entry with a `heating_level:` block, on a plain electrical heater or a towel dryer | See [Heating level sensor](#heating-level-sensor) |
 | Central heating mode binary sensor | An entry with a `central_heating_mode:` block | Experimental. See [Central-heating mode sensor](#central-heating-mode-sensor) |
@@ -198,9 +201,9 @@ at a later poll:
   decides. The hub sends no acknowledgement for it, because a vendor bridge on the same id would answer too. This is
   experimental ([issue #285](https://github.com/laberning/home_io_control/issues/285),
   [ADR 0151](../adr/0151-a-devices-unsolicited-write-to-the-hub-is-a-hint-for-a-read.md)).
-- A mode, preset or target you set goes out a moment later, when the radio is free, and the entity shows it
-  once the heater has accepted the write; until then it shows the previous value. A target
-  the hub does not write is logged as a warning that names the reason, and the entity stays as it was.
+- A mode, preset or target you set shows at once and goes out a moment later, when the radio is free. A target
+  the hub does not write is logged as a warning that names the reason, and the card goes back to the previous one.
+  See [What a card shows after a command](../heating.md#what-a-card-shows-after-a-command).
 - A target on a radiator or a towel dryer costs one to three more reads before the write, because
   the hub first asks what the heater runs; see
   [A target set while the heater's program runs](../heating.md#a-target-set-while-the-heaters-program-runs).
@@ -247,7 +250,7 @@ on a Hekla (issue #222).
 - The light shows what the heater reports. It has no state until the first poll, and every switch or
   brightness change the heater acknowledges is read back. A change it does not acknowledge leaves the
   light showing the heater's last reading. The change goes out a moment after the command, when the
-  radio is free, so the light shows the new value once the heater has accepted and reported it.
+  radio is free.
 - Brightness is a percentage, 100 % in Home Assistant being the heater's full brightness. The heater's
   brightness register runs from 0 to 10000, and the light writes and shows a percentage on the same
   scale as the vendor's
@@ -356,8 +359,8 @@ climate:
 ```
 
 - **The switch** shows the heater's setting, register `0x0101`, from a reply only: it has no state
-  until the heater has answered, and it never shows a restored guess. Switching it writes the register
-  and reads it back, so the switch shows what the heater holds. A change made in the vendor app or on
+  until the heater has answered, and it never shows a restored guess. Switching it shows the new
+  setting at once, writes the register and reads it back, so the switch then shows what the heater holds. A change made in the vendor app or on
   the heater shows at the next poll, or soon after the hub hears the vendor's controller write it.
   It belongs to the config entity category.
 - **The sensor** shows register `0x0110` as the heater reports it: on while it sees someone, off while
@@ -655,11 +658,11 @@ climate:
   code can be written. Each icon is reached by two consecutive codes. The hub sends the code the vendor bridge was
   seen sending for the four icons the bridge sent (`sun`, `sun_cloud`, `cloud` and `sun_cloud_rain`), and the first
   code of the pair for the others. What the second code of a pair does differently, if anything, is not known.
-- **The entities show what the dryer answers.** Each has no state until the first read, shows the value the dryer
-  reads back after an acknowledged write, and shows a value another controller wrote at the next poll. Either code
+- **The entities show what the dryer answers.** Each has no state until the first read and shows a value another
+  controller wrote at the next poll. A value you set shows at once and is replaced by what the dryer reads back. Either code
   of a pair shows the pair's name. A code above 20 has no icon: the select keeps the name it had, as the dryer's
   display keeps its icon, and follows again when the register holds a code of the table. A write the dryer does not
-  acknowledge leaves the old value and is logged.
+  acknowledge brings the old value back and is logged.
 - **Each entity costs one register read per poll.** A dryer without these registers answers the read without a value
   or with the answer to the read before it; the entity then stays without a state, and the hub logs that once and
   stops asking until the next boot. See

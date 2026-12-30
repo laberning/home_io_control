@@ -57,9 +57,8 @@ program, is a separate sensor (section "The level a heater applies" below).
   whether it heats. The values appear after the first poll, about five seconds after the board starts.
   Until that first read succeeds, the card shows the mode, target or preset you last sent that the heater
   accepted.
-- **A change you make** goes out a moment later, when the radio is free, and shows once the
-  heater has accepted it. Until then the entity shows the previous value. This holds for a climate
-  mode, preset or target, a heater setting, the night light and every water heater control.
+- **A change you make** shows at once and goes out a moment later, when the radio is free. See
+  [What a card shows after a command](#what-a-card-shows-after-a-command).
 - **A change made outside the hub**, on the heater's panel or in the vendor's app, shows at the
   next poll. The poll interval is the entry's
   [`status_poll_interval`](configuration/climate.md#polling-and-read-back).
@@ -333,6 +332,32 @@ Thermor EMOTION 3 H (issue #228) and is experimental until it runs on one, and o
 *Dérogation* is the French word for such an exception, which is where the action's
 `set_derogated_setpoint` function gets its name.
 
+### What a card shows after a command
+
+A climate card, a water heater card, a heater setting, a water heater's boost switch and its heating slots show what
+you asked for at once, also while the command waits for the radio.
+
+- **Only what you asked for** is shown early. The room temperature, `heating` / `idle` and a mode that follows from a
+  preset change when the heater reports them.
+- **A change that does not reach the heater is taken back.** When the hub does not send it, or the heater does not
+  acknowledge or refuses it, the entity shows the last value the heater confirmed. Each field stands alone, so a mode
+  that was written stays while a target that was not goes back. A value the hub never read is empty again.
+- **The heater has the last word.** The next read of a value replaces what you asked for, also when the heater holds
+  another value.
+- **A newer command wins** over an older one that is still waiting or running.
+
+> [!NOTE]
+> A command that fails is two state changes, the value you asked for and then the old one. An automation that triggers
+> on a state sees both.
+
+A switch or select that has no state yet, because nothing was read, shows a change only once the heater has answered:
+Home Assistant cannot take one of those back to "unknown".
+
+To show only what the heater confirmed, set `optimistic_state: false` on the `climate:` or `water_heater:` entry, or
+on the `sensor:` entry of a unit. It holds for the card and every setting of that entry, and for all its zones. An
+entity then changes once the heater has accepted or reported the value. The night light and the length of a boost or a
+drying run show at once with either setting.
+
 ### What the card shows and when nothing is written
 
 - **The card's target in `auto`** is the temperature the heater holds right now, read at every
@@ -342,8 +367,7 @@ Thermor EMOTION 3 H (issue #228) and is experimental until it runs on one, and o
   you switch it on its panel, or a boost or drying run ends on its timer. The card shows what
   these reads found. Presets and mode changes are sent without a read.
 - **If the heater does not answer these reads, or its values fit no period,** the hub changes
-  nothing and logs a warning with the device id. The entity's target stays the previous one,
-  although an open Home Assistant card can show your value until you open it again. Set the target
+  nothing and logs a warning with the device id. The card goes back to the previous target. Set the target
   again when the heater is in range. The hub never falls back to the comfort temperature here,
   because that would change the program for good.
 - **A heater without an override** gets the comfort temperature written instead, and the card's

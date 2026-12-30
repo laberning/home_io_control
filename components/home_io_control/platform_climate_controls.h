@@ -47,11 +47,11 @@ namespace home_io_control {
 /// register that reading is (reading_register()), or a reading whose row says how it is written (ADR 0110, an Atlantic
 /// boiler's switch keys) through that row. A write queues a request
 /// (HubHeatingPort::queue_heater_write()) and returns at once; the hub sends it when the radio is free and reads the
-/// value back. The switch shows what the heater answered, so it has no state until the first read (the boot poll),
-/// never shows a command the heater did not confirm, and shows a new one a moment after the command, once the heater
-/// has accepted it. A change made from the vendor app or on the heater shows at the next poll, or soon after the hub
-/// hears the vendor's controller write it. The generated switches restore nothing and the open-window one is disabled
-/// by default, in the config entity category.
+/// value back. The switch has no state until the first read (the boot poll). From then on it shows a command at once,
+/// takes it back when the write fails and shows what the heater answered once the value is read back (ADR 0179); with
+/// `optimistic_state: false` it shows only what the heater answered. A change made from the vendor app or on the heater
+/// shows at the next poll, or soon after the hub hears the vendor's controller write it. The generated switches restore
+/// nothing and the open-window one is disabled by default, in the config entity category.
 class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, public DeviceReadingCompanion {
  public:
   /// @brief Subscribe to the device's updates and publish what is already known.
@@ -73,7 +73,8 @@ class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, publ
   /// not sent (HeaterWriteStepResult::NOT_SENT) was logged by the controller with its reason, so nothing is added.
   void on_write_report_(const HeaterWriteReport &report);
 
-  HeaterWriteFollower writes_;  ///< The switch's queued writes and their reports.
+  HeaterWriteFollower writes_;      ///< The switch's queued writes and their reports.
+  RequestedSetting<bool> setting_;  ///< What the switch shows (ADR 0179).
 };
 
 /// @brief Number for one writable numeric setting of a heater: the forecast temperature of a towel dryer's weather
@@ -84,11 +85,12 @@ class IOHomeHeaterSettingSwitch : public switch_::Switch, public Component, publ
 /// a reading (set_reading(), DeviceReading::WEATHER_MIN_TEMPERATURE or WEATHER_MAX_TEMPERATURE) and writes it through
 /// the reading's
 /// write row (ADR 0110): a write queues a request for the reading (HubHeatingPort::queue_heater_write()) and returns at
-/// once; the hub sends it when the radio is free and reads the register back. The number shows what the dryer
-/// answered, so it has no state until the first read, never shows a value the dryer did not confirm (a refused write,
-/// or one for a dryer that has reported no limit yet, leaves the old value) and follows a change made on the panel at
-/// the next poll. The step is 1 and the range the register's row names: whole degrees from -128 to 127 (a negative
-/// temperature, -1 included, shows and writes as the number it is).
+/// once; the hub sends it when the radio is free and reads the register back. The number shows a new value at once and
+/// takes it back when the write fails or is not sent (a refused write, or one for a dryer that has reported no limit
+/// yet; with no value read yet it shows none again); what the dryer answers then replaces it (ADR 0179). With
+/// `optimistic_state: false` it shows only what the dryer answered, so it has no state until the first read. It follows
+/// a change made on the panel at the next poll. The step is 1 and the range the register's row names: whole degrees
+/// from -128 to 127 (a negative temperature, -1 included, shows and writes as the number it is).
 ///
 /// \todo Experimental: the weather display's registers are confirmed on a Thermor Allure 3 G (issue #285); other
 ///       dryers are unconfirmed.
@@ -113,7 +115,8 @@ class IOHomeHeaterSettingNumber : public number::Number, public Component, publi
   /// not sent (HeaterWriteStepResult::NOT_SENT) was logged by the controller with its reason, so nothing is added.
   void on_write_report_(const HeaterWriteReport &report);
 
-  HeaterWriteFollower writes_;  ///< The number's queued writes and their reports.
+  HeaterWriteFollower writes_;       ///< The number's queued writes and their reports.
+  RequestedSetting<float> setting_;  ///< What the number shows (ADR 0179); unused by the run length number.
 };
 
 /// @brief Number for the length of a timed run, a setting the hub keeps (ADR 0153, ADR 0173).
@@ -165,10 +168,11 @@ class IOHomeRunLengthNumber : public IOHomeHeaterSettingNumber {
 /// DeviceReading::WEATHER_CONDITION) and writes it by name: control() asks the reading's row for the value the option
 /// writes (DeviceReadingRow::value_for_name) and queues one request with one reading step
 /// (HubHeatingPort::queue_heater_write()), which the hub sends when the radio is free and reads back. The select shows
-/// what the dryer answered, as the name the row gives the code it holds (DeviceReadingRow::value_name): it has no state
-/// until the first read, either code of an icon's pair shows the icon's name, a code the row does not name leaves the
-/// state as it was and is logged once, and a write the dryer does not acknowledge is logged and leaves the old state. A
-/// change made by the vendor's bridge shows at the next poll.
+/// the chosen option at once and takes it back when the write fails (ADR 0179), and what the dryer answered, as the
+/// name the row gives the code it holds (DeviceReadingRow::value_name): it has no state until the first read, either
+/// code of an icon's pair shows the icon's name, a code the row does not name leaves the state as it was and is logged
+/// once, and a write the dryer does not acknowledge is logged and leaves the old state. With `optimistic_state: false`
+/// it shows only what the dryer answered. A change made by the vendor's bridge shows at the next poll.
 ///
 /// Confirmed on a Thermor Allure 3 G, written and read back with the vendor bridge off (issue #285).
 /// \todo Experimental on every other dryer. Which other dryers have the
@@ -195,7 +199,11 @@ class IOHomeHeaterSettingSelect : public select::Select, public Component, publi
   /// not sent (HeaterWriteStepResult::NOT_SENT) was logged by the controller with its reason, so nothing is added.
   void on_write_report_(const HeaterWriteReport &report);
 
-  HeaterWriteFollower writes_;           ///< The select's queued writes and their reports.
+  /// @return The option the heater's value shows as; nullopt before a reading and for a code without an option.
+  [[nodiscard]] std::optional<std::string> shown_name_(const IoDevice &dev);
+
+  HeaterWriteFollower writes_;             ///< The select's queued writes and their reports.
+  RequestedSetting<std::string> setting_;  ///< What the select shows (ADR 0179).
   std::optional<uint8_t> unnamed_code_;  ///< The code without an option that was logged last; empty after a named one.
 };
 

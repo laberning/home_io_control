@@ -14,7 +14,12 @@ using namespace esphome::home_io_control;
 
 namespace {
 
-class MockHub : public test::DevicePortDouble, public test::HeatingPortDouble {};
+/// A hub whose heater shows only what it answers; the requested values have their own suite
+/// (platform_requested_state_test.cpp).
+class MockHub : public test::DevicePortDouble, public test::HeatingPortDouble {
+ public:
+  MockHub() { this->confirmed_states_only = true; }
+};
 
 constexpr HeatingSlots HELD{.first = {.start = {22, 0}, .end = {10, 0}}, .second = {.start = {16, 0}, .end = {18, 0}}};
 

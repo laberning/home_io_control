@@ -26,17 +26,19 @@ namespace home_io_control {
 namespace {
 
 /// Store what the target field of a temperature heater's status reply holds: an alias (a preset) or a plain
-/// temperature, which ends an alias reported before. Any other value leaves the readings as they were.
+/// temperature, which ends an alias reported before. Any other value leaves the readings as they were; it is still the
+/// heater's answer, so it is counted for an entity that waits for one (ADR 0179).
 void apply_temperature_heater_target(const std::string &id, IoDevice &dev, const HeatingProfile &profile,
                                      std::span<const uint8_t> target_field) {
   if (store_status_main_parameter(dev, DeviceReading::HEATING_LEVEL, target_field, profile.mp_prefix).value)
     return;
   if (store_status_main_parameter(dev, DeviceReading::STATUS_SETPOINT, target_field, profile.mp_prefix).value) {
-    clear_reading(dev, DeviceReading::HEATING_LEVEL);
+    store_no_value(dev, DeviceReading::HEATING_LEVEL);
     return;
   }
   ESP_LOGD(detail::TAG, "Device %s: status target 0x%02X%02X is not a temperature or a preset", id.c_str(),
            target_field[0], target_field[1]);
+  count_reading_answer(dev, DeviceReading::STATUS_SETPOINT);
 }
 
 /// Store what the current field of a temperature heater's status reply holds: the room temperature. A value that is
@@ -47,7 +49,7 @@ void apply_temperature_heater_room(const std::string &id, IoDevice &dev, const H
     return;
   ESP_LOGD(detail::TAG, "Device %s: status current value 0x%02X%02X is not a room temperature", id.c_str(),
            current_field[0], current_field[1]);
-  clear_reading(dev, DeviceReading::STATUS_ROOM_TEMPERATURE);
+  store_no_value(dev, DeviceReading::STATUS_ROOM_TEMPERATURE);
 }
 
 }  // namespace
@@ -80,6 +82,7 @@ void apply_heating_main_parameter(const std::string &id, IoDevice &dev, std::spa
   }
   ESP_LOGD(detail::TAG, "Device %s: status main parameter 0x%02X%02X is not a heating value", id.c_str(),
            main_parameter[0], main_parameter[1]);
+  count_reading_answer(dev, DeviceReading::HEATING_LEVEL);  // the heater answered: an entity that waits for it goes on
 }
 
 void apply_register_heater_status_reply(const std::string &id, IoDevice &dev, const IoFrame &frame,
@@ -97,7 +100,7 @@ void apply_register_heater_status_reply(const std::string &id, IoDevice &dev, co
     // sensor cannot go back to no state).
     ESP_LOGD(detail::TAG, "Device %s: status main parameter 0x%02X%02X is not a heating level", id.c_str(),
              main_parameter[0], main_parameter[1]);
-    clear_reading(dev, DeviceReading::HEATING_LEVEL);
+    store_no_value(dev, DeviceReading::HEATING_LEVEL);
     return;
   }
   if (level.changed)
@@ -138,7 +141,7 @@ void apply_dhw_status_reply(const std::string &id, IoDevice &dev, const IoFrame 
   // logged and the target shows unknown.
   ESP_LOGD(detail::TAG, "Device %s: status main parameter 0x%02X%02X is not a hot water target", id.c_str(),
            main_parameter[0], main_parameter[1]);
-  clear_reading(dev, DeviceReading::HOT_WATER_TARGET);
+  store_no_value(dev, DeviceReading::HOT_WATER_TARGET);
 }
 
 }  // namespace home_io_control

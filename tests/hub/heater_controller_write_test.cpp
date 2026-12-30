@@ -594,3 +594,18 @@ TEST(HeaterControllerWrite, ATargetStepOfADeviceTheHubDoesNotKnowIsNotSentAndHas
 
   EXPECT_EQ(step_report(reports, 0).result, HeaterWriteStepResult::NOT_SENT);
 }
+
+TEST(HeaterControllerWrite, AReadingStepIsReportedWhenItsWriteIsAcceptedBeforeAnythingIsReadBack) {
+  HeaterControllerFixture fx;
+  make_water_heater(fx);
+  fx.queue_register_ack({0x0C, 0x61, 0x01, 0x06, 0x00, 0x00});
+  std::vector<std::pair<HeaterWriteReportKind, size_t>> reported;
+
+  fx.controller.run_write(
+      {"ABC123", {{.target = DeviceReading::HOT_WATER_MODE, .value = static_cast<float>(DhwMode::MANUAL_ECO_ON)}}},
+      [&](const HeaterWriteReport &report) { reported.emplace_back(report.kind, fx.radio.get_sent_data().size()); });
+
+  ASSERT_EQ(reported.size(), 3u);
+  EXPECT_EQ(reported[0], std::make_pair(HeaterWriteReportKind::STEP, size_t{1})) << "after the write alone";
+  EXPECT_GT(reported[1].second, 1u) << "the step is over after the read its row names";
+}

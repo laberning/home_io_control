@@ -29,6 +29,8 @@ namespace {
 /// there and in the frame-sequence suite (heater_write_sequences_test.cpp).
 class ClimateControlsHub : public test::DevicePortDouble, public test::HeatingPortDouble {
  public:
+  ClimateControlsHub() { this->confirmed_states_only = true; }
+
   /// One register write asked for by a queued request.
   struct Write {
     DeviceRegister fn;

@@ -640,6 +640,12 @@ struct HeatingWritePlan {
   [[nodiscard]] bool is_write() const { return this->kind != HeatingPlanKind::NONE; }
 };
 
+/// @brief The preset a PRESET request asks for.
+/// @param profile The device's profile.
+/// @param request The request.
+/// @return The index into the profile's presets, or -1 when the profile offers none such.
+int8_t heating_preset_index(const HeatingProfile &profile, const HeatingWriteRequest &request);
+
 /// @brief Does a request ask the heater what it runs before it is planned?
 /// @details A target on a profile with a programme period does: where it goes (the override register or the
 ///          comfort setpoint) depends on whether the programme runs now, and only the heater knows. Nothing
@@ -832,6 +838,24 @@ bool heating_plan_switches_on(const HeatingWritePlan &plan);
 /// @return The card after it and whether the command is shown.
 HeatingCardCommand command_heating_card(const HeatingProfile &profile, const HeatingWriteRequest &request,
                                         const HeatingWritePlan &plan, const HeatingCardState &prior);
+
+/// The readings that answer one field of the card; COUNT where there is none.
+using HeatingAnswerReadings = std::array<DeviceReading, 2>;
+
+/// @brief The readings that say what the heater made of an accepted climate write (ADR 0179): a new answer of one of
+/// them decides what the card shows in the field the request asked for.
+/// @details On a register heater the reading of the register the plan writes. A target is the exception while the
+///          programme runs, because the card then shows the temperature in force: that reading answers a comfort
+///          setpoint, and it or the override register answers an override. A level heater answers with its level, where
+///          its status reports one. A heater commanded with a temperature answers a target or a preset with the target
+///          field of its status.
+/// @param profile The device's profile.
+/// @param dev The device record at the acceptance.
+/// @param request The accepted request.
+/// @param plan The plan it became.
+/// @return The readings; COUNT in both places when no reading ever answers the field.
+HeatingAnswerReadings heating_answer_readings(const HeatingProfile &profile, const IoDevice &dev,
+                                              const HeatingWriteRequest &request, const HeatingWritePlan &plan);
 
 /// @brief How far a profile's heater has been confirmed on hardware.
 enum class HeatingHardwareStatus : uint8_t {

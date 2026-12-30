@@ -24,7 +24,7 @@ from esphome.const import (
 )
 
 from . import home_io_control_ns
-from .hub_names import CONF_INVERT_POSITION
+from .hub_names import CONF_INVERT_POSITION, CONF_OPTIMISTIC_STATE
 from .hub_validators import (
     NAMED_POSITION_FEATURES,
     default_cover_device_class,
@@ -48,6 +48,7 @@ from .platform_common import (
     validate_device_model,
     warn_if_experimental_kind,
     wire_device_binding,
+    optimistic_state_schema,
     CONF_DEVICE_TYPE,
     CONF_HOME_IO_CONTROL_ID,
 )
@@ -58,7 +59,6 @@ CONF_SILENT = "silent"
 CONF_SILENT_SWITCH_ID = "_silent_switch_id"
 CONF_TRAVEL_SPEED = "travel_speed"
 CONF_TRAVEL_SPEED_SELECT_ID = "_travel_speed_select_id"
-CONF_OPTIMISTIC_STATE = "optimistic_state"
 CONF_STATUS_REFRESH_INTERVAL = "status_refresh_interval"
 CONF_BATTERY = "battery"
 CONF_AUTOMATION_LOCK = "automation_lock"
@@ -214,7 +214,7 @@ CONFIG_SCHEMA = cv.All(
     .extend({cv.Optional(CONF_STATUS_REFRESH_INTERVAL): validate_status_refresh_interval})
     .extend({cv.Optional(CONF_BATTERY): cv.boolean})
     .extend({cv.Optional(CONF_AUTOMATION_LOCK): cv.boolean})
-    .extend({cv.Optional(CONF_OPTIMISTIC_STATE, default=True): cv.boolean})
+    .extend(optimistic_state_schema())
     .extend(cv.COMPONENT_SCHEMA),
     validate_device_model,
     _default_device_class,
@@ -235,7 +235,6 @@ async def to_code(config):
     if CONF_INVERT_POSITION in config:
         cg.add(var.set_invert_position(config[CONF_INVERT_POSITION]))
 
-    cg.add(var.set_optimistic_state(config[CONF_OPTIMISTIC_STATE]))
     if CONF_SILENT in config:
         speed = TravelSpeed.SILENT if config[CONF_SILENT] else TravelSpeed.FAST
         cg.add(var.set_travel_speed(speed))

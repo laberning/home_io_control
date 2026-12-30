@@ -3482,11 +3482,11 @@ ACCEPTANCE_VALUES = {
 }
 # The defaults the platform schema puts into every validated entry.
 ACCEPTANCE_DEFAULTS = {
-    "climate": {"sync_clock": False},
-    "water_heater": {"sync_clock": False, "current_temperature_probe": "main"},
+    "climate": {"sync_clock": False, "optimistic_state": True},
+    "water_heater": {"sync_clock": False, "current_temperature_probe": "main", "optimistic_state": True},
     "light": {"dimmable": False},
     "cover": {"optimistic_state": True},
-    "sensor": {},
+    "sensor": {"optimistic_state": True},
 }
 
 

@@ -36,6 +36,7 @@ from .platform_common import (
     validate_optional_keys,
     warn_if_experimental_kind,
     wire_device_binding,
+    optimistic_state_schema,
     CONF_HOME_IO_CONTROL_ID,
 )
 from .sensor_zones import (
@@ -83,6 +84,8 @@ def _config_schema():
         .extend(platform_schema_extension())
         .extend(
             {
+                # Whether the zones' cards and the settings show what was asked before the unit answers (ADR 0179).
+                **optimistic_state_schema(),
                 # How often every reading of the entry is read; each reading has a default of its own.
                 cv.Optional(CONF_UPDATE_INTERVAL): validate_device_reading_interval,
                 cv.Optional(CONF_ZONES): zones_schema(

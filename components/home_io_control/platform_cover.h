@@ -54,9 +54,6 @@ class IOHomeCover : public cover::Cover, public Component, public DeviceBoundEnt
     this->invert_ = invert;
     this->invert_explicit_ = true;
   }
-  /// @brief Enable or disable optimistic target updates for this cover (from YAML `optimistic_state:`).
-  /// @param optimistic_state False to disable optimistic state; default true.
-  void set_optimistic_state(bool optimistic_state) { this->optimistic_state_ = optimistic_state; }
   /// @brief Set the speed profile of this cover's position moves (from YAML `travel_speed:` or `silent:`).
   /// @param speed Speed profile; MOTOR_DEFAULT (the 6-byte frame) unless the cover declares otherwise.
   void set_travel_speed(TravelSpeed speed) { this->travel_speed_ = speed; }
@@ -100,7 +97,6 @@ class IOHomeCover : public cover::Cover, public Component, public DeviceBoundEnt
 
   bool invert_{false};
   bool invert_explicit_{false};
-  bool optimistic_state_{true};
   TravelSpeed travel_speed_{TravelSpeed::MOTOR_DEFAULT};
   bool battery_entities_{false};
   bool automation_lock_read_{false};  ///< `automation_lock: true`: the hub reads the motor's lock (ADR 0156).
