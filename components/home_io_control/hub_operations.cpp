@@ -499,6 +499,8 @@ void IOHomeControlComponent::queue_request_device_reading(const std::string &key
   const DeviceReadingPoll *poll = this->readings_.find_poll(key);
   if (poll == nullptr || this->get_device(poll->device_id) == nullptr)
     return;
+  // Before the next due poll is popped: a zone taken along here gets no queued read of its own.
+  this->readings_.take_zones_along(key);
   this->op_queue_.enqueue_request_device_reading(poll->device_id, poll->reading);
 }
 

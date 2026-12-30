@@ -321,3 +321,218 @@ TEST(DeviceReadingPollerZones, AReadingOfTheWholeUnitIsNotScheduledForAFurtherZo
   EXPECT_FALSE(fixture.poller.read(fixture.DEVICE_ID, energy));
   EXPECT_TRUE(fixture.transfer_reads.empty());
 }
+
+// === A table of all zones (ADR 0177) ===
+
+namespace {
+
+/// The room temperatures of an Atlantic heat pump as a table at 0x0189, beside the single entries at 0x018A and 0x018B.
+constexpr DeviceReadingRow TABLE_READINGS[] = {
+    {.name = "atlantic_zone_temperature",
+     .source = DataObjectSource{.recipe = 0,
+                                .offset = 0x018A,
+                                .first = 0,
+                                .length = 3,
+                                .codec = ValueCodec::MARKED_TENTHS_S16_BE,
+                                .max_value = 0,
+                                .zone_distance = 1,
+                                .table = DataObjectTable{.offset = 0x0189, .first = 1, .zone_bytes = 2}},
+     .reading = DeviceReading::ATLANTIC_ZONE_TEMPERATURE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .scope = ReadingScope::ZONE},
+};
+
+/// The table a heat pump with two zones answered (issue #244): 19.0 and 21.3 degrees.
+const std::vector<uint8_t> BOTH_ZONES = {0x80, 0x00, 0xBE, 0x00, 0xD5};
+
+/// A heat pump with both zones' room temperature on the schedule.
+class DeviceReadingPollerTableTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    add_heat_pump(fixture);
+    schedule_both_zones();
+  }
+  void schedule_both_zones() {
+    fixture.poller.set_poll_interval(fixture.DEVICE_ID, ZONE_1, DEVICE_READING_MIN_INTERVAL_MS);
+    fixture.poller.set_poll_interval(fixture.DEVICE_ID, ZONE_2, DEVICE_READING_MIN_INTERVAL_MS);
+  }
+
+  IoDevice &device() { return *fixture.registry.get(fixture.DEVICE_ID); }
+  std::optional<float> value(ReadingRef zone) { return reading_value(device(), zone); }
+  static std::string key(ReadingRef zone) {
+    return DeviceReadingPoller::reading_key(DeviceReadingPollerFixture::DEVICE_ID, zone);
+  }
+  uint8_t misses(ReadingRef zone) { return fixture.policy.get_failures(key(zone)); }
+  /// One scheduled read of the table, asked for by `zone`, ended as given.
+  void read_table(ReadingRef zone, TransferOutcome outcome, const std::vector<uint8_t> &data = {}) {
+    ASSERT_TRUE(fixture.poller.read(fixture.DEVICE_ID, zone));
+    fixture.transfer_done(outcome, data);
+  }
+
+  esphome::test_clock::ManualClock clock{200000};
+  const ScopedReadingTable tables{TABLE_READINGS};  ///< Declared before the fixture, so it outlives it.
+  DeviceReadingPollerFixture fixture;
+};
+
+}  // namespace
+
+TEST_F(DeviceReadingPollerTableTest, OneReadOfTheTableGivesEveryZoneItsValue) {
+  read_table(ZONE_2, TransferOutcome::READ, BOTH_ZONES);
+
+  ASSERT_EQ(fixture.transfer_reads.size(), 1u);
+  EXPECT_EQ(fixture.transfer_reads[0].offset, 0x0189);
+  EXPECT_EQ(value(ZONE_1), std::optional<float>(19.0F));
+  EXPECT_EQ(value(ZONE_2), std::optional<float>(21.3F));
+}
+
+TEST_F(DeviceReadingPollerTableTest, AZoneInAReadOfTheTableIsNotReadAgainUntilItEnded) {
+  ASSERT_TRUE(fixture.poller.read(fixture.DEVICE_ID, ZONE_1));
+  EXPECT_FALSE(fixture.poller.read(fixture.DEVICE_ID, ZONE_1));
+  EXPECT_FALSE(fixture.poller.read(fixture.DEVICE_ID, ZONE_2));
+  ASSERT_EQ(fixture.transfer_reads.size(), 1u);
+
+  fixture.transfer_done(TransferOutcome::READ, BOTH_ZONES);
+  EXPECT_TRUE(fixture.poller.read(fixture.DEVICE_ID, ZONE_2));
+  EXPECT_EQ(fixture.transfer_reads.size(), 2u);
+}
+
+TEST_F(DeviceReadingPollerTableTest, AZoneWhoseBytesAreMissingCountsAMissOfItsOwn) {
+  read_table(ZONE_1, TransferOutcome::READ, BOTH_ZONES);
+
+  read_table(ZONE_1, TransferOutcome::READ, {0x80, 0x00, 0xC8});
+
+  EXPECT_EQ(value(ZONE_1), std::optional<float>(20.0F));
+  EXPECT_EQ(misses(ZONE_1), 0u);
+  EXPECT_EQ(value(ZONE_2), std::optional<float>(21.3F)) << "a miss keeps the last value";
+  EXPECT_EQ(misses(ZONE_2), 1u);
+}
+
+TEST_F(DeviceReadingPollerTableTest, AShortAnswerIsAMissForEveryZone) {
+  read_table(ZONE_1, TransferOutcome::INCOMPLETE, {0x80, 0x00, 0xBE});
+
+  EXPECT_EQ(misses(ZONE_1), 1u);
+  EXPECT_EQ(misses(ZONE_2), 1u);
+  EXPECT_EQ(value(ZONE_1), std::nullopt) << "the part read is not used";
+}
+
+TEST_F(DeviceReadingPollerTableTest, ADueZoneTakesTheOthersAlongSoTheyAreNotDueOfTheirOwn) {
+  const uint32_t due_at = esphome::millis() + DEVICE_READING_FIRST_READ_DELAY_MS;
+  fixture.policy.set_first_poll(key(ZONE_1), DEVICE_READING_FIRST_READ_DELAY_MS, esphome::millis());
+  fixture.policy.set_first_poll(key(ZONE_2), DEVICE_READING_MIN_INTERVAL_MS, esphome::millis());
+  esphome::test_clock::advance_ms(DEVICE_READING_FIRST_READ_DELAY_MS);
+  const std::optional<std::string> due = fixture.policy.pop_due_device(due_at, 0);
+  ASSERT_EQ(due, key(ZONE_1));
+
+  fixture.poller.take_zones_along(*due);
+
+  EXPECT_GE(fixture.policy.get_next_poll(key(ZONE_2)) - due_at,
+            periodic_poll_jittered_interval_ms(DEVICE_READING_MIN_INTERVAL_MS, 0));
+}
+
+TEST_F(DeviceReadingPollerTableTest, SilenceAsksOnceMoreAndThenCountsOneMissForEachZone) {
+  esphome::test_clock::advance_ms(UINT32_MAX - 30000 - esphome::millis());  // the retry is due after the millis() wrap
+  schedule_both_zones();
+  read_table(ZONE_1, TransferOutcome::NO_ANSWER);
+  EXPECT_TRUE(fixture.policy.retry_armed(key(ZONE_1)));
+  EXPECT_TRUE(fixture.policy.retry_armed(key(ZONE_2)));
+  EXPECT_EQ(misses(ZONE_1) + misses(ZONE_2), 0);
+
+  esphome::test_clock::advance_ms(PERIODIC_POLL_MISS_RETRY_MS);
+  const std::optional<std::string> due = fixture.policy.pop_due_device(esphome::millis(), 0);
+  ASSERT_TRUE(due.has_value());
+  fixture.poller.take_zones_along(*due);
+  EXPECT_FALSE(fixture.policy.has_due(esphome::millis())) << "one retry for both zones";
+  read_table(ZONE_1, TransferOutcome::NO_ANSWER);
+
+  EXPECT_EQ(misses(ZONE_1), 1u);
+  EXPECT_EQ(misses(ZONE_2), 1u);
+}
+
+// A read-back that only one zone made arms the retry of that zone alone. The zones must be back in step with the next
+// read of the table, or a silent device is asked every minute for good, by one zone's retry after the other's.
+TEST_F(DeviceReadingPollerTableTest, AnUnansweredReadBackOfOneZoneDoesNotKeepTheZonesRetryingInTurn) {
+  read_table(ZONE_1, TransferOutcome::READ, BOTH_ZONES);
+  ASSERT_TRUE(fixture.poller.read_data_object(fixture.DEVICE_ID, ZONE_2, /*twice=*/false));
+  fixture.transfer_done(TransferOutcome::NO_ANSWER, {});
+  ASSERT_TRUE(fixture.policy.retry_armed(key(ZONE_2)));
+  fixture.policy.set_first_poll(key(ZONE_1), DEVICE_READING_MIN_INTERVAL_MS, esphome::millis());
+
+  esphome::test_clock::advance_ms(PERIODIC_POLL_MISS_RETRY_MS);
+  const std::optional<std::string> due = fixture.policy.pop_due_device(esphome::millis(), 0);
+  ASSERT_EQ(due, key(ZONE_2));
+  fixture.poller.take_zones_along(*due);
+  read_table(ZONE_2, TransferOutcome::NO_ANSWER);
+
+  for (const ReadingRef zone : {ZONE_1, ZONE_2}) {
+    EXPECT_FALSE(fixture.policy.retry_armed(key(zone)));
+    EXPECT_EQ(misses(zone), 1u);
+  }
+  EXPECT_FALSE(fixture.policy.has_due(esphome::millis() + PERIODIC_POLL_MISS_RETRY_MS)) << "back to the interval";
+}
+
+TEST_F(DeviceReadingPollerTableTest, AnAbandonedReadIsAskedAgainSoonForEveryZoneWithoutAMiss) {
+  read_table(ZONE_1, TransferOutcome::ABANDONED);
+
+  for (const ReadingRef zone : {ZONE_1, ZONE_2}) {
+    EXPECT_LE(fixture.policy.get_next_poll(key(zone)) - esphome::millis(), PERIODIC_POLL_MISS_RETRY_MS);
+    EXPECT_EQ(misses(zone), 0u);
+  }
+}
+
+TEST_F(DeviceReadingPollerTableTest, ATableTheDeviceDoesNotHaveIsAbsentForEveryZone) {
+  read_table(ZONE_1, TransferOutcome::NO_SUCH_OBJECT);
+
+  EXPECT_TRUE(reading_absent(device(), ZONE_1));
+  EXPECT_TRUE(reading_absent(device(), ZONE_2));
+  EXPECT_FALSE(fixture.poller.read(fixture.DEVICE_ID, ZONE_2));
+  EXPECT_EQ(fixture.policy.get_interval(key(ZONE_2)), 0u);
+}
+
+TEST_F(DeviceReadingPollerTableTest, AZoneThatIsOffTheScheduleIsLeftOutOfTheRead) {
+  fixture.poller.set_poll_interval(fixture.DEVICE_ID, ZONE_2, 0);
+
+  read_table(ZONE_1, TransferOutcome::READ, BOTH_ZONES);
+
+  EXPECT_EQ(value(ZONE_1), std::optional<float>(19.0F));
+  EXPECT_EQ(value(ZONE_2), std::nullopt) << "no entity shows it";
+}
+
+TEST_F(DeviceReadingPollerTableTest, AReadBackReadsTheWrittenZonesEntryBesideAReadOfTheTable) {
+  ASSERT_TRUE(fixture.poller.read(fixture.DEVICE_ID, ZONE_1));
+  const TransferReadDone table_done = fixture.transfer_done;
+
+  ASSERT_TRUE(fixture.poller.read_data_object(fixture.DEVICE_ID, ZONE_2, /*twice=*/true));
+  ASSERT_EQ(fixture.transfer_reads.size(), 2u);
+  EXPECT_EQ(fixture.transfer_reads[1].offset, 0x018B);
+
+  table_done(TransferOutcome::READ, BOTH_ZONES);
+  EXPECT_EQ(value(ZONE_2), std::optional<float>(21.3F));
+  fixture.transfer_done(TransferOutcome::READ, {0x80, 0x00, 0xC8});  // discarded: the value before the write
+  ASSERT_EQ(fixture.transfer_reads.size(), 3u) << "the table's answer did not use up the second read";
+  EXPECT_EQ(fixture.transfer_reads[2].offset, 0x018B);
+  fixture.transfer_done(TransferOutcome::READ, {0x80, 0x00, 0xC8});
+
+  EXPECT_EQ(value(ZONE_2), std::optional<float>(20.0F));
+  EXPECT_EQ(value(ZONE_1), std::optional<float>(19.0F));
+}
+
+// Whichever of two reads side by side finds the reading absent has the last word: the reading is off the schedule, so a
+// value stored after that would never be read again.
+TEST_F(DeviceReadingPollerTableTest, AValueThatArrivesAfterTheReadingWasFoundAbsentIsNotKept) {
+  ASSERT_TRUE(fixture.poller.read(fixture.DEVICE_ID, ZONE_1));
+  const TransferReadDone table_done = fixture.transfer_done;
+  ASSERT_TRUE(fixture.poller.read_data_object(fixture.DEVICE_ID, ZONE_2, /*twice=*/false));
+  fixture.transfer_done(TransferOutcome::NO_SUCH_OBJECT, {});
+  table_done(TransferOutcome::READ, BOTH_ZONES);
+  EXPECT_TRUE(reading_absent(device(), ZONE_2));
+  EXPECT_EQ(value(ZONE_2), std::nullopt);
+  EXPECT_EQ(value(ZONE_1), std::optional<float>(19.0F));
+
+  ASSERT_TRUE(fixture.poller.read(fixture.DEVICE_ID, ZONE_1));
+  const TransferReadDone second_table_done = fixture.transfer_done;
+  ASSERT_TRUE(fixture.poller.read_data_object(fixture.DEVICE_ID, ZONE_1, /*twice=*/false));
+  second_table_done(TransferOutcome::NO_SUCH_OBJECT, {});
+  fixture.transfer_done(TransferOutcome::READ, {0x80, 0x00, 0xC8});
+  EXPECT_TRUE(reading_absent(device(), ZONE_1));
+  EXPECT_EQ(value(ZONE_1), std::nullopt);
+}

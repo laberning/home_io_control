@@ -445,3 +445,68 @@ TEST(PeriodicPollPolicy, AStoppedDeviceIsNeverDueAgainAndTheOthersStayScheduled)
   EXPECT_EQ(policy.get_interval("A"), 0u) << "nothing but set_interval() puts the entry back";
   policy.stop("NEVER_SCHEDULED");  // a no-op
 }
+
+// === A poll taken along with a due one (ADR 0177) ===
+
+namespace {
+
+/// A policy with polls "A" and "B" of ten minutes; "B" is not due before "A".
+PeriodicPollPolicy two_polls() {
+  PeriodicPollPolicy policy;
+  for (const char *id : {"A", "B"})
+    policy.set_interval(id, 600000, 0, 0);
+  policy.set_first_poll("B", 600000, 0);
+  return policy;
+}
+
+}  // namespace
+
+TEST(PeriodicPollPolicy, APollTakenAlongWithARetryIsThatRetryToo) {
+  PeriodicPollPolicy policy = two_polls();
+  ASSERT_EQ(policy.pop_due_device(100000, 0), "A");
+  policy.on_poll_unanswered("A", 100000);
+  ASSERT_EQ(policy.pop_due_device(100000 + PERIODIC_POLL_MISS_RETRY_MS, 0), "A");
+
+  policy.pop_along("B", "A", 200000, UINT32_MAX / 2);
+
+  EXPECT_EQ(policy.get_next_poll("B"), 200000u + periodic_poll_jittered_interval_ms(600000, UINT32_MAX / 2));
+  policy.on_poll_unanswered("B", 200000);
+  EXPECT_FALSE(policy.retry_armed("B"));
+  EXPECT_EQ(policy.get_failures("B"), 1u) << "the pop was the retry, so its silence counts";
+}
+
+TEST(PeriodicPollPolicy, APollTakenAlongWithAFirstTryGivesUpItsOwnRetry) {
+  PeriodicPollPolicy policy = two_polls();
+  policy.on_poll_unanswered("B", 90000);
+  ASSERT_TRUE(policy.retry_armed("B"));
+  ASSERT_EQ(policy.pop_due_device(100000, 0), "A");
+
+  policy.pop_along("B", "A", 100000, 0);
+
+  EXPECT_FALSE(policy.retry_armed("B"));
+  policy.on_poll_unanswered("B", 100000);
+  EXPECT_TRUE(policy.retry_armed("B")) << "asked once more, together with A";
+  EXPECT_EQ(policy.get_failures("B"), 0u);
+}
+
+TEST(PeriodicPollPolicy, APollTakenAlongIsScheduledAcrossTheMillisWrap) {
+  PeriodicPollPolicy policy;
+  const uint32_t before_wrap = UINT32_MAX - 1000;
+  policy.set_interval("A", 600000, before_wrap, 0);
+  policy.set_interval("DUE", 600000, before_wrap, 0);
+  policy.set_first_poll("DUE", 1000000, before_wrap);
+
+  policy.pop_along("A", "DUE", before_wrap, UINT32_MAX / 2);
+
+  const uint32_t interval = periodic_poll_jittered_interval_ms(600000, UINT32_MAX / 2);
+  EXPECT_EQ(policy.get_next_poll("A"), static_cast<uint32_t>(before_wrap + interval));
+  EXPECT_FALSE(policy.has_due(before_wrap + interval - 1));
+  EXPECT_TRUE(policy.has_due(before_wrap + interval));
+}
+
+TEST(PeriodicPollPolicy, TakingAlongAnUnscheduledPollDoesNotScheduleIt) {
+  PeriodicPollPolicy policy;
+  policy.set_interval("DUE", 600000, 0, 0);
+  policy.pop_along("A", "DUE", 0, 0);
+  EXPECT_EQ(policy.get_interval("A"), 0u);
+}

@@ -369,6 +369,17 @@ struct RecipeOverride {
   uint8_t recipe;         ///< Row of the transfer recipe table.
 };
 
+/// @brief The table that holds one reading of all zones of a unit, beside the single entry of each zone (ADR 0177).
+/// @details The bytes ahead of zone 1 belong to every zone: an Atlantic table has one value marker there, where the
+///          single entry of a zone has its own (`80 00 BE 00 D5` is 19.0 and 21.3 degrees, issue #244). Those bytes
+///          followed by the zone's own are what the single entry holds, so slice, codec, range and no-value answer of
+///          the row apply to both.
+struct DataObjectTable {
+  uint16_t offset;     ///< Offset the object is opened at for the table; one the recipe allows.
+  uint8_t first;       ///< Index of the first byte of zone 1; the bytes ahead of it are shared by all zones.
+  uint8_t zone_bytes;  ///< Bytes from one zone to the next.
+};
+
 /// @brief A reading that is a slice of a data object of the device, read on a schedule.
 /// @details The read is one TransferReader read of `recipe` (see data_object_recipe()) at `offset` (a row of the
 ///          recipe table the reader holds, and an offset that recipe allows); the value is `codec` applied to the
@@ -391,6 +402,9 @@ struct DataObjectSource {
   std::optional<float> none_value = std::nullopt;
   /// The recipe of a device that has the override's capability, in place of `recipe`.
   std::optional<RecipeOverride> recipe_override = std::nullopt;
+  /// The table a scheduled read takes the values of all zones from (ADR 0177). `offset`, the single entry, is still
+  /// what a read-back after a write reads.
+  std::optional<DataObjectTable> table = std::nullopt;
 };
 
 /// @brief The recipe a device reads a data-object reading through.
@@ -743,6 +757,21 @@ std::optional<float> reading_value(const IoDevice &dev, ReadingRef reading, std:
 /// @return The decoded value, NaN for the source's `none_value`, or nullopt when the slice lies beyond the data, the
 ///         bytes are the codec's no-value pattern or the value is outside the source's range.
 std::optional<float> decode_data_object_reading(const DataObjectSource &source, std::span<const uint8_t> data);
+
+/// @brief The value a read of the source's table carries for one zone.
+/// @param source A source with a table.
+/// @param zone The zone, from 1.
+/// @param data The bytes the transfer read of the table returned.
+/// @return As decode_data_object_reading(), for the zone's bytes; nullopt also for a source without a table.
+std::optional<float> decode_data_object_table(const DataObjectSource &source, uint8_t zone,
+                                              std::span<const uint8_t> data);
+
+/// @brief How many bytes of the source's table a read needs for the value of a zone.
+/// @param source The reading's source.
+/// @param zone The zone, from 1.
+/// @return The bytes up to the end of the zone's value; the recipe's `max_bytes` must reach the last zone's. 0 for a
+///         source without a table.
+[[nodiscard]] size_t data_object_table_length(const DataObjectSource &source, uint8_t zone);
 
 /// @brief The value an event report gives for an event reading.
 /// @details The frame must be a well-formed CMD_STATUS_UPDATE (decode_status_update_event()) carrying the source's

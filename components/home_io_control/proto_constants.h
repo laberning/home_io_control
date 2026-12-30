@@ -325,8 +325,10 @@ struct TransferRecipe {
   /// True when an open that comes back empty (status accepted or nothing to read, length 0) is tried once more from
   /// the first step, for a device that answers an open empty now and then.
   bool retry_empty_open{false};
-  /// Pause before each open after the first, in milliseconds. Blocks and the close wait TRANSFER_STEP_GAP_MS.
+  /// Pause before each open after the first, in milliseconds.
   uint32_t open_gap_ms{TRANSFER_STEP_GAP_MS};
+  /// Pause before each block request and before the close, in milliseconds.
+  uint32_t block_gap_ms{TRANSFER_STEP_GAP_MS};
 };
 
 /// @brief True when a read of @p recipe may be opened at @p offset: any listed offset, or 0 when none is listed.

@@ -102,3 +102,8 @@ TEST(DeviceTransferTables, EveryProbeRowIsAOneStepRecipeAtOffsetZeroWithTheProbe
     EXPECT_FALSE(recipe.retry_empty_open);
   }
 }
+
+TEST(DeviceTransferTables, EveryRecipePausesTheDefaultTimeBeforeABlockAndTheClose) {
+  for (const TransferRecipe &recipe : TRANSFER_RECIPES)
+    EXPECT_EQ(recipe.block_gap_ms, 650u);
+}

@@ -288,7 +288,8 @@ TEST(DeviceReadings, ASecondZoneReadsTheNextEntryOfTheZoneTables) {
             (std::vector<uint8_t>{0x08, 0x0C, 0x00, 0x10, 0x02, 0x00, 0xF2, 0x00, 0x00}));
 }
 
-// A computed entry is still only read or written where its recipe or the write table lists it.
+// A computed entry is still only read or written where its recipe or the write table lists it, and a table reaches
+// every zone of the kind within its recipe's limit.
 TEST(DeviceReadings, EveryZoneOfEveryKindHasAnAllowedReadEntry) {
   for (const uint8_t subtype : {uint8_t{1}, uint8_t{2}}) {
     const IoDevice unit = atlantic_appliance(subtype);
@@ -304,6 +305,11 @@ TEST(DeviceReadings, EveryZoneOfEveryKindHasAnAllowedReadEntry) {
         EXPECT_TRUE(transfer_recipe_allows_offset(TRANSFER_RECIPES[data_object_recipe(*source, unit)],
                                                   data_object_offset(*source, zone)))
             << reading_label(row, zone);
+        if (source->table) {
+          const TransferRecipe &recipe = TRANSFER_RECIPES[data_object_recipe(*source, unit)];
+          EXPECT_TRUE(transfer_recipe_allows_offset(recipe, source->table->offset)) << reading_label(row, zone);
+          EXPECT_LE(data_object_table_length(*source, zone), recipe.max_bytes) << reading_label(row, zone);
+        }
       }
     }
   }
@@ -1585,4 +1591,81 @@ TEST(DeviceReadings, OnlyTheRoomTemperatureAndTheSetpointsServeTheCard) {
   EXPECT_EQ(find_device_reading(DeviceReading::ROOM_TEMPERATURE)->card, CardUse::CURRENT_TEMPERATURE);
   EXPECT_EQ(find_device_reading(DeviceReading::SETPOINT)->card, CardUse::TARGET_TEMPERATURE);
   EXPECT_EQ(find_device_reading(DeviceReading::MAX_SETPOINT)->card, CardUse::TARGET_TEMPERATURE);
+}
+
+// === A table of all zones (ADR 0177) ===
+
+namespace {
+
+/// The room temperatures of a unit as a table at 0x0189, beside the single entry of zone 1 at 0x018A.
+constexpr DataObjectSource ZONE_TEMPERATURE_TABLE{
+    .recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
+    .offset = 0x018A,
+    .first = 0,
+    .length = 3,
+    .codec = ValueCodec::MARKED_TENTHS_S16_BE,
+    .max_value = 0,
+    .zone_distance = TRANSFER_ZONE_DISTANCE,
+    .table = DataObjectTable{.offset = 0x0189, .first = 1, .zone_bytes = 2}};
+
+/// The table a heat pump with two zones answered (issue #244).
+const std::vector<uint8_t> HEAT_PUMP_TABLE = {0x80, 0x00, 0xBE, 0x00, 0xD5};
+
+}  // namespace
+
+TEST(DeviceReadingTable, EachZoneReadsItsOwnBytesOfThePublicHeatPumpTable) {
+  EXPECT_EQ(decode_data_object_table(ZONE_TEMPERATURE_TABLE, 1, HEAT_PUMP_TABLE), std::optional<float>(19.0F));
+  EXPECT_EQ(decode_data_object_table(ZONE_TEMPERATURE_TABLE, 2, HEAT_PUMP_TABLE), std::optional<float>(21.3F));
+  EXPECT_EQ(decode_data_object_table(ZONE_TEMPERATURE_TABLE, 2, HEAT_PUMP_TABLE),
+            decode_data_object_reading(ZONE_TEMPERATURE_TABLE, std::vector<uint8_t>{0x80, 0x00, 0xD5}))
+      << "a table and the single entry give the same value";
+}
+
+TEST(DeviceReadingTable, AZoneWhoseBytesHoldNoValueHasNone) {
+  EXPECT_FALSE(decode_data_object_table(ZONE_TEMPERATURE_TABLE, 3, HEAT_PUMP_TABLE)) << "beyond the data";
+  EXPECT_FALSE(decode_data_object_table(ZONE_TEMPERATURE_TABLE, 2, std::vector<uint8_t>{0x80, 0x00, 0xBE, 0x00}))
+      << "half of the value";
+  EXPECT_FALSE(decode_data_object_table(ZONE_TEMPERATURE_TABLE, 1, std::vector<uint8_t>{}));
+  EXPECT_FALSE(decode_data_object_table(ZONE_TEMPERATURE_TABLE, 1, std::vector<uint8_t>{0x81, 0x00, 0xBE}))
+      << "the table's marker stands for every zone";
+
+  DataObjectSource ranged = ZONE_TEMPERATURE_TABLE;
+  ranged.range = ValueRange{5.0F, 20.0F};
+  EXPECT_TRUE(decode_data_object_table(ranged, 1, HEAT_PUMP_TABLE));
+  EXPECT_FALSE(decode_data_object_table(ranged, 2, HEAT_PUMP_TABLE)) << "outside the row's range";
+
+  DataObjectSource stopped = ZONE_TEMPERATURE_TABLE;
+  stopped.none_value = 19.0F;
+  EXPECT_TRUE(std::isnan(decode_data_object_table(stopped, 1, HEAT_PUMP_TABLE).value_or(0.0F)));
+}
+
+TEST(DeviceReadingTable, TheBytesAheadOfZoneOneAreSharedAndTheRowsSliceApplies) {
+  DataObjectSource unmarked = ZONE_TEMPERATURE_TABLE;
+  unmarked.codec = ValueCodec::BOUNDED_BYTE;
+  unmarked.length = 1;
+  unmarked.max_value = 100;
+  unmarked.table = DataObjectTable{.offset = 0x0189, .first = 0, .zone_bytes = 1};
+  EXPECT_EQ(decode_data_object_table(unmarked, 2, std::vector<uint8_t>{10, 20}), std::optional<float>(20.0F))
+      << "a table without shared bytes";
+
+  unmarked.first = 1;
+  unmarked.table = DataObjectTable{.offset = 0x0189, .first = 1, .zone_bytes = 1};
+  EXPECT_EQ(decode_data_object_table(unmarked, 2, std::vector<uint8_t>{0x80, 10, 20}), std::optional<float>(20.0F))
+      << "a row that skips the marker of its single entry skips the shared one too";
+
+  unmarked.table.reset();
+  EXPECT_FALSE(decode_data_object_table(unmarked, 1, std::vector<uint8_t>{0x80, 10, 20})) << "a row without a table";
+  EXPECT_EQ(data_object_table_length(unmarked, 1), 0u);
+}
+
+TEST(DeviceReadingTable, TheLengthOfATableReachesTheLastByteOfTheZone) {
+  EXPECT_EQ(data_object_table_length(ZONE_TEMPERATURE_TABLE, 1), 3u);
+  ASSERT_EQ(data_object_table_length(ZONE_TEMPERATURE_TABLE, 16), 33u) << "sixteen zones are two blocks";
+
+  std::vector<uint8_t> data(33, 0);
+  data.front() = 0x80;
+  data.back() = 0xD5;
+  EXPECT_EQ(decode_data_object_table(ZONE_TEMPERATURE_TABLE, 16, data), std::optional<float>(21.3F));
+  data.pop_back();
+  EXPECT_FALSE(decode_data_object_table(ZONE_TEMPERATURE_TABLE, 16, data));
 }

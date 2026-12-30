@@ -686,3 +686,43 @@ TEST(TransferSession, OutcomesHaveNames) {
         TransferOutcome::NO_ANSWER, TransferOutcome::NO_DATA, TransferOutcome::ABANDONED})
     EXPECT_STRNE(transfer_outcome_name(outcome), "unknown");
 }
+
+// === A table: two blocks, and a recipe's own pause before them (ADR 0177) ===
+
+namespace {
+
+constexpr uint32_t SHORT_BLOCK_GAP_MS = 100;
+/// A table of 33 bytes, read with a shorter pause before its blocks and close.
+constexpr TransferRecipe TABLE_RECIPES[] = {
+    {.opens = TWO_STEPS, .offsets = OFFSETS, .max_bytes = 33, .block_gap_ms = SHORT_BLOCK_GAP_MS},
+};
+
+}  // namespace
+
+TEST(TransferSession, ThePauseBeforeABlockAndTheCloseIsTheRecipesOwnAndTheOpensKeepTheirs) {
+  TransferSession session(TABLE_RECIPES[0], 0x0010, TABLE_RECIPES);
+  next_answer(session, open_answer(0x01, 0, 0));
+  EXPECT_EQ(session.gap_before_request_ms(), TRANSFER_STEP_GAP_MS) << "before the data open";
+  next_answer(session, open_answer(0x02, 0, 33));
+  EXPECT_EQ(session.gap_before_request_ms(), SHORT_BLOCK_GAP_MS) << "before block 2";
+  next_answer(session, block(0x02, 2, 0, 18));
+  EXPECT_EQ(session.gap_before_request_ms(), SHORT_BLOCK_GAP_MS) << "before block 1";
+  next_answer(session, block(0x02, 1, 18, 15));
+  EXPECT_EQ(session.gap_before_request_ms(), SHORT_BLOCK_GAP_MS) << "before the close";
+}
+
+TEST(TransferSession, ThirtyThreeBytesInTwoBlocksAreReadOnlyWhenAllArrived) {
+  for (const uint8_t last_block : {uint8_t{15}, uint8_t{14}}) {
+    SCOPED_TRACE(static_cast<int>(last_block));
+    TransferSession session(TABLE_RECIPES[0], 0x0010, TABLE_RECIPES);
+    next_answer(session, open_answer(0x01, 0, 0));
+    next_answer(session, open_answer(0x02, 0, 33));
+    next_answer(session, block(0x02, 2, 0, 18));
+    next_answer(session, block(0x02, 1, 18, last_block));
+    EXPECT_EQ(next(session), (std::vector<uint8_t>{CMD_UNKNOWN4A_REQ, 0x02, 0x00, 0x00})) << "the close";
+    session.on_answer(nullptr);
+    ASSERT_TRUE(session.done());
+    EXPECT_EQ(session.outcome(), last_block == 15 ? TransferOutcome::READ : TransferOutcome::INCOMPLETE);
+    EXPECT_EQ(session.data().size(), 18u + last_block);
+  }
+}

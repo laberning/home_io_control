@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0108 -->
 
-**Status:** Accepted, amends [ADR 0099](0099-scheduled-transfer-reads-use-one-session-and-a-queued-reader.md) and [ADR 0102](0102-a-device-without-a-main-entity-is-declared-by-a-sensor-entry-and-its-data-object-readings-run-on-a-schedule.md) · **Recorded:** 2026-11
+**Status:** Accepted, amends [ADR 0099](0099-scheduled-transfer-reads-use-one-session-and-a-queued-reader.md) and [ADR 0102](0102-a-device-without-a-main-entity-is-declared-by-a-sensor-entry-and-its-data-object-readings-run-on-a-schedule.md); amended by [ADR 0177](0177-one-read-of-a-table-fills-a-reading-of-every-zone.md) · **Recorded:** 2026-11
 
 ## Context
 

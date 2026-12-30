@@ -53,8 +53,8 @@ static constexpr uint32_t AUTOMATION_LOCK_READ_INTERVAL_MS = 3600000;
 /// comes after the boot burst and every device's reading starts at the same, predictable time.
 static constexpr uint32_t DEVICE_READING_FIRST_READ_DELAY_MS = 60000;
 /// Shortest interval a data-object reading is read at: a read is an open, a block request per 18 bytes and a close,
-/// each 650 ms apart, and the device serves other controllers too (ADR 0099). A shorter configured interval is
-/// raised to this.
+/// each 650 ms apart by default, and the device serves other controllers too (ADR 0099). A shorter configured interval
+/// is raised to this.
 static constexpr uint32_t DEVICE_READING_MIN_INTERVAL_MS = 300000;
 
 /// @brief Delay of a device's first poll after its interval is set.
@@ -105,6 +105,13 @@ class PeriodicPollPolicy {
   /// Returns nullopt when nothing is due. Comparison is wrap-safe across the 32-bit millis() rollover.
   [[nodiscard]] std::optional<std::string> pop_due_device(uint32_t now, uint32_t random);
 
+  /// Treat a scheduled poll as popped together with @p due_id, the one pop_due_device() just returned, although it may
+  /// not be due itself: one request serves both (ADR 0177). The next poll is scheduled as by pop_due_device(). The
+  /// request is a retry for both or for neither, as it is for @p due_id: otherwise two polls whose retries fell out of
+  /// step would each arm one in turn, and a silent device would be asked every PERIODIC_POLL_MISS_RETRY_MS for good.
+  /// No-op when either is unscheduled.
+  void pop_along(const std::string &device_id, const std::string &due_id, uint32_t now, uint32_t random);
+
   /// Pull the device's next poll forward to @p delay_ms after @p now. Never pushes it later.
   void defer(const std::string &device_id, uint32_t delay_ms, uint32_t now);
   /// The device has just given what the poll asks for without being polled: schedule its next poll
@@ -145,6 +152,9 @@ class PeriodicPollPolicy {
     bool retry_armed{false};     ///< The next pop is the retry of an unanswered poll.
     bool polling_retry{false};   ///< The poll popped last is such a retry.
   };
+
+  /// What popping does to an entry: schedule the next poll and consume an armed retry.
+  static void apply_pop(Entry &entry, uint32_t now, uint32_t random);
 
   std::map<std::string, Entry> entries_;  ///< Scheduled devices, keyed by device id.
 };

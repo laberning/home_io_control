@@ -17,6 +17,7 @@
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace esphome {
 namespace home_io_control {
@@ -1436,6 +1437,25 @@ std::optional<float> decode_data_object_reading(const DataObjectSource &source, 
   if (value && source.range && (!(*value >= source.range->min) || !(*value <= source.range->max)))
     return std::nullopt;
   return value;
+}
+
+size_t data_object_table_length(const DataObjectSource &source, uint8_t zone) {
+  // Zone 1 ends where its single entry would: the shared bytes and its own are that entry.
+  return source.table ? source.first + source.length + (static_cast<size_t>(zone - 1) * source.table->zone_bytes) : 0;
+}
+
+std::optional<float> decode_data_object_table(const DataObjectSource &source, uint8_t zone,
+                                              std::span<const uint8_t> data) {
+  if (!source.table)
+    return std::nullopt;
+  const size_t shared = source.table->first;
+  const size_t begin = shared + (static_cast<size_t>(zone - 1) * source.table->zone_bytes);
+  const size_t end = data_object_table_length(source, zone);
+  if (begin >= end || end > data.size())
+    return std::nullopt;
+  std::vector<uint8_t> entry(data.begin(), data.begin() + shared);
+  entry.insert(entry.end(), data.begin() + begin, data.begin() + end);
+  return decode_data_object_reading(source, entry);
 }
 
 std::optional<float> decode_event_reading(const EventSource &source, const IoFrame &frame) {

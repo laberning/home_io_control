@@ -51,10 +51,11 @@ struct DeviceReadingPollerHub {
 
 /// @brief One scheduled reading: the key it has in the reading poll policy and what it names.
 struct DeviceReadingPoll {
-  std::string key;        ///< DeviceReadingPoller::reading_key() of the device and reading.
-  std::string device_id;  ///< The device the reading belongs to.
-  ReadingRef reading;     ///< Which reading, of which zone.
-  bool in_flight{false};  ///< A data-object read of it is queued or running in the transfer reader (ADR 0108).
+  std::string key;               ///< DeviceReadingPoller::reading_key() of the device and reading.
+  std::string device_id;         ///< The device the reading belongs to.
+  ReadingRef reading;            ///< Which reading, of which zone.
+  bool single_in_flight{false};  ///< A read of its single entry is queued or running in the transfer reader (ADR 0108).
+  bool table_in_flight{false};   ///< A read of its table that serves this zone is queued or running (ADR 0177).
 };
 
 /// @brief Reads the scheduled readings of the devices and folds their answers into the device records.
@@ -91,15 +92,17 @@ class DeviceReadingPoller {
   /// @param device_id Target device ID.
   /// @param reading A reading with a DataObjectSource, EventSource or LimitationSource, and its zone. A zone the
   ///        reading does not serve (reading_row_serves_zone()) is not read.
-  /// A data-object reading whose last read is still queued or running is not queued again (ADR 0108).
+  /// A data-object reading whose last read is still queued or running is not queued again (ADR 0108). A reading with
+  /// a table (DataObjectSource::table) is read as one read of the table, for this zone and every other scheduled zone
+  /// of the reading; each zone gets its own value or miss (ADR 0177).
   /// @return true if a data-object read was queued or an answer of the captured shape arrived and was applied.
   bool read(const std::string &device_id, ReadingRef reading);
 
-  /// Fold the end of a data-object read into the device record: a value is stored through the same rules as every
-  /// scheduled reading; a failed read, an empty open or an open the device declines with a status other than "no such
-  /// object" (busy, another transfer open) counts as a miss and keeps the last value; an error reply to the open, the
-  /// status "no such object" (3) or a read the hub itself refuses marks the reading absent until the next boot (one
-  /// warning); a read another controller cut off is asked again soon without counting (ADR 0102).
+  /// Fold the end of a read of a reading's single entry into the device record: a value is stored through the same
+  /// rules as every scheduled reading; a failed read, an empty open or an open the device declines with a status other
+  /// than "no such object" (busy, another transfer open) counts as a miss and keeps the last value; an error reply to
+  /// the open, the status "no such object" (3) or a read the hub itself refuses marks the reading absent until the next
+  /// boot (one warning); a read another controller cut off is asked again soon without counting (ADR 0102).
   /// @param device_id Target device ID.
   /// @param reading The reading that was read.
   /// @param outcome How the transfer read ended.
@@ -107,7 +110,8 @@ class DeviceReadingPoller {
   void apply_answer(const std::string &device_id, ReadingRef reading, TransferOutcome outcome,
                     const std::vector<uint8_t> &data);
 
-  /// Read a data-object reading on behalf of a heater that has just written it, outside its schedule's turn.
+  /// Read a data-object reading on behalf of a heater that has just written it, outside its schedule's turn. The
+  /// single entry of the written zone is read, never a table (ADR 0177).
   /// Refused for a reading the device has no schedule entry for: it has no entity to show it, and the read would only
   /// hold the device's transport.
   /// @param device_id Target device ID.
@@ -119,6 +123,11 @@ class DeviceReadingPoller {
   bool read_data_object(const std::string &device_id, ReadingRef reading, bool twice);
 
   // === The schedule ===
+
+  /// Take the other scheduled zones of a due reading with a table along: they count as popped from the schedule with
+  /// it, retry state included, so they do not come due for a read of their own (ADR 0177). No-op for any other reading.
+  /// @param key The reading_key() of the reading that came due.
+  void take_zones_along(const std::string &key);
 
   /// Opt a registered device into the scheduled read of one reading. A data-object reading is first read
   /// DEVICE_READING_FIRST_READ_DELAY_MS after the call, then every interval (raised to
@@ -142,6 +151,26 @@ class DeviceReadingPoller {
   [[nodiscard]] static std::string reading_key(const std::string &device_id, ReadingRef reading);
 
  private:
+  /// read() and read_data_object(). @p use_table is false for a read-back, which reads the written zone's single entry.
+  bool read_(const std::string &device_id, ReadingRef reading, bool use_table);
+
+  /// Queue the read of the single entry of a data-object reading, unless one is in flight.
+  bool read_entry_(const std::string &device_id, ReadingRef reading, const DeviceReadingRow &row, const IoDevice &dev);
+
+  /// Queue one read of the table of a data-object reading for @p reading's zone and every other scheduled zone that no
+  /// table read is in flight for.
+  bool read_table_(const std::string &device_id, ReadingRef reading, const DeviceReadingRow &row,
+                   const DataObjectTable &table, const IoDevice &dev);
+
+  /// Give every zone a table read was made for its own slice of the answer, or the ending of the read.
+  void apply_table_answer_(const std::string &device_id, DeviceReading reading, const std::vector<uint8_t> &zones,
+                           TransferOutcome outcome, const std::vector<uint8_t> &data);
+
+  /// What the end of a read means for one zone of a data-object reading. @p value is what the data holds for it,
+  /// empty for any outcome but READ.
+  void end_read_(const std::string &device_id, ReadingRef reading, TransferOutcome outcome,
+                 const std::optional<float> &value);
+
   /// The exchange of an event or limitation reading: send the source kind's request, decode the answer, fold the
   /// result into the device record. The device is registered, stopped and has the reading.
   /// @param device_id Target device ID.

@@ -34,6 +34,8 @@ constexpr TransferOpenStep PLAIN_STEP[] = {{.object = {0x00, 0x8003}}};
 constexpr uint16_t OFFSETS[] = {0x0010, 0x0020};
 /// Row 0: a plain one-step recipe; row 1: prepare and data open at listed offsets. Row 2 is row 1 with an open gap.
 constexpr uint32_t OPEN_GAP_MS = 2500;
+/// Row 3 is a table of two blocks with a shorter pause before them.
+constexpr uint32_t BLOCK_GAP_MS = 100;
 constexpr TransferRecipe RECIPES[] = {
     {.opens = PLAIN_STEP, .offsets = {}, .max_bytes = 40},
     {.opens = PREPARE_AND_DATA, .offsets = OFFSETS, .max_bytes = 40, .retry_empty_open = true},
@@ -42,6 +44,7 @@ constexpr TransferRecipe RECIPES[] = {
      .max_bytes = 40,
      .retry_empty_open = true,
      .open_gap_ms = OPEN_GAP_MS},
+    {.opens = PLAIN_STEP, .offsets = {}, .max_bytes = 33, .block_gap_ms = BLOCK_GAP_MS},
 };
 
 const uint8_t NODE_ID[NODE_ID_SIZE] = {0xC0, 0xFF, 0xEE};
@@ -128,6 +131,7 @@ class Rig {
   bool hide_devices{false};    ///< find_device() reports every device as removed.
   uint16_t object_length{40};  ///< Length the modelled device announces for an accepted open.
   bool answer_data_open_empty{false};
+  uint16_t bytes_missing{0};          ///< Bytes the modelled device leaves out of its last block.
   bool accept_without_answer{false};  ///< The device authenticates every request and sends nothing back.
   std::vector<Sent> sent;
   std::vector<Ended> ended;
@@ -156,7 +160,8 @@ class Rig {
     if (chunk != 0) {
       const uint16_t index = static_cast<uint16_t>(chunks - chunk);
       const uint16_t first = static_cast<uint16_t>(index * TRANSFER_BLOCK_SIZE);
-      const uint16_t count = std::min<uint16_t>(TRANSFER_BLOCK_SIZE, static_cast<uint16_t>(object_length - first));
+      const uint16_t count = std::min<uint16_t>(TRANSFER_BLOCK_SIZE, static_cast<uint16_t>(object_length - first)) -
+                             (chunk == 1 ? bytes_missing : 0);
       for (uint16_t i = 0; i < count; i++)
         payload.push_back(static_cast<uint8_t>(first + i));
     }
@@ -575,4 +580,31 @@ TEST(TransferReader, ADeviceThatAcceptsTheOpenButSendsNothingEndsAsNoDataNotNoAn
   rig.run_for(10000);
   ASSERT_EQ(rig.ended.size(), 1u);
   EXPECT_EQ(rig.ended[0].outcome, TransferOutcome::NO_DATA);
+}
+
+TEST(TransferReader, ReadsThirtyThreeBytesInTwoBlocksWithTheRecipesBlockGap) {
+  Rig rig;
+  rig.object_length = 33;
+  rig.read("ABC123", 3);
+  rig.run_for(30000);
+
+  // Open, two blocks, close.
+  ASSERT_EQ(rig.sent.size(), 4u);
+  for (size_t i = 1; i < rig.sent.size(); i++)
+    EXPECT_EQ(rig.sent[i].at_ms - rig.sent[i - 1].at_ms, BLOCK_GAP_MS) << "block or close " << i;
+  ASSERT_EQ(rig.ended.size(), 1u);
+  EXPECT_EQ(rig.ended[0].outcome, TransferOutcome::READ);
+  EXPECT_EQ(rig.ended[0].data.size(), 33u);
+}
+
+TEST(TransferReader, AThirtyThreeByteReadThatComesUpShortIsIncomplete) {
+  Rig rig;
+  rig.object_length = 33;
+  rig.bytes_missing = 1;
+  rig.read("ABC123", 3);
+  rig.run_for(30000);
+
+  ASSERT_EQ(rig.ended.size(), 1u);
+  EXPECT_EQ(rig.ended[0].outcome, TransferOutcome::INCOMPLETE);
+  EXPECT_EQ(rig.sent.size(), 4u) << "the transfer is still closed";
 }

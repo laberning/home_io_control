@@ -335,9 +335,13 @@ void DeviceReadingPoller::apply_periodic_(const std::string &device_id, ReadingR
 }
 
 // A data-object reading is not one exchange: the transfer reader walks the object's open, blocks and close between
-// loop passes, so the poll only starts the read and the answer arrives through apply_answer(). An
-// event or limitation reading is one exchange, and its answer is applied at once.
+// loop passes, so the poll only starts the read and the answer arrives through apply_answer() or
+// apply_table_answer_(). An event or limitation reading is one exchange, and its answer is applied at once.
 bool DeviceReadingPoller::read(const std::string &device_id, ReadingRef reading) {
+  return this->read_(device_id, reading, /*use_table=*/true);
+}
+
+bool DeviceReadingPoller::read_(const std::string &device_id, ReadingRef reading, bool use_table) {
   const IoDevice *dev = this->registry_.get(device_id);
   const DeviceReadingRow *row = find_device_reading(reading.reading);
   if (dev == nullptr || row == nullptr || !reading_is_scheduled(*row) || !*this->initialized_ ||
@@ -355,23 +359,61 @@ bool DeviceReadingPoller::read(const std::string &device_id, ReadingRef reading)
   const auto *source = std::get_if<DataObjectSource>(&row->source);
   if (source == nullptr)
     return this->read_frame_(device_id, *row);
-  // One read in flight for each device and reading: while the last one is queued or running (it may wait long for
-  // another controller to go quiet), a due reading is skipped for this interval, not queued again (ADR 0108).
+  if (use_table && source->table.has_value())
+    return this->read_table_(device_id, reading, *row, *source->table, *dev);
+  return this->read_entry_(device_id, reading, *row, *dev);
+}
+
+// One read in flight for each device and reading: while the last one is queued or running (it may wait long for
+// another controller to go quiet), a due reading is skipped for this interval, not queued again (ADR 0108). The note
+// of a single entry and that of a table are apart: a read-back runs beside a table read (ADR 0177).
+bool DeviceReadingPoller::read_entry_(const std::string &device_id, ReadingRef reading, const DeviceReadingRow &row,
+                                      const IoDevice &dev) {
+  const auto &source = std::get<DataObjectSource>(row.source);
   const auto poll = std::ranges::find(this->polls_, reading_key(device_id, reading), &DeviceReadingPoll::key);
   if (poll != this->polls_.end()) {
-    if (poll->in_flight) {
+    if (poll->single_in_flight) {
       ESP_LOGD(detail::TAG, "Device %s: %s read skipped, the last read is still in flight", device_id.c_str(),
-               reading_label(*row, reading.zone).c_str());
+               reading_label(row, reading.zone).c_str());
       return false;
     }
     // Before read(): the reader may end the read inside the call, and that answer clears the note.
-    poll->in_flight = true;
+    poll->single_in_flight = true;
   }
-  this->hub_.queue_transfer_read(device_id, data_object_recipe(*source, *dev),
-                                 data_object_offset(*source, reading.zone),
+  this->hub_.queue_transfer_read(device_id, data_object_recipe(source, dev), data_object_offset(source, reading.zone),
                                  [this, device_id, reading](TransferOutcome outcome, const std::vector<uint8_t> &data) {
                                    this->apply_answer(device_id, reading, outcome, data);
                                  });
+  return true;
+}
+
+bool DeviceReadingPoller::read_table_(const std::string &device_id, ReadingRef reading, const DeviceReadingRow &row,
+                                      const DataObjectTable &table, const IoDevice &dev) {
+  const auto &source = std::get<DataObjectSource>(row.source);
+  const std::string key = reading_key(device_id, reading);
+  if (const DeviceReadingPoll *own = this->find_poll(key); own != nullptr && own->table_in_flight) {
+    ESP_LOGD(detail::TAG, "Device %s: %s read skipped, the last read is still in flight", device_id.c_str(),
+             reading_label(row, reading.zone).c_str());
+    return false;
+  }
+  std::vector<uint8_t> zones{reading.zone};
+  for (DeviceReadingPoll &poll : this->polls_) {
+    if (poll.device_id != device_id || poll.reading.reading != reading.reading)
+      continue;
+    if (poll.key != key) {
+      // A zone without an interval is off the schedule: it was never opted in, or the device does not have it.
+      if (poll.table_in_flight || this->policy_.get_interval(poll.key) == 0)
+        continue;
+      zones.push_back(poll.reading.zone);
+    }
+    // Before read(): the reader may end the read inside the call, and that answer clears the notes.
+    poll.table_in_flight = true;
+  }
+  this->hub_.queue_transfer_read(
+      device_id, data_object_recipe(source, dev), table.offset,
+      [this, device_id, id = reading.reading, zones](TransferOutcome outcome, const std::vector<uint8_t> &data) {
+        this->apply_table_answer_(device_id, id, zones, outcome, data);
+      });
   return true;
 }
 
@@ -380,25 +422,54 @@ void DeviceReadingPoller::apply_answer(const std::string &device_id, ReadingRef 
   const std::string key = reading_key(device_id, reading);
   // Every outcome ends the read, including the ones the reader reports inside read(), and the device may be gone.
   if (const auto poll = std::ranges::find(this->polls_, key, &DeviceReadingPoll::key); poll != this->polls_.end())
-    poll->in_flight = false;
-  IoDevice *dev = this->registry_.get(device_id);
+    poll->single_in_flight = false;
   const DeviceReadingRow *row = find_device_reading(reading.reading);
   const auto *source = row != nullptr ? std::get_if<DataObjectSource>(&row->source) : nullptr;
-  if (dev == nullptr || source == nullptr)
+  if (this->registry_.get(device_id) == nullptr || source == nullptr)
     return;
+  if (outcome == TransferOutcome::READ && this->read_back_twice_keys_.erase(key) > 0) {
+    char hex[FRAME_LOG_HEX_BUFFER_SIZE];
+    bytes_to_hex(data.data(), static_cast<uint8_t>(data.size()), hex, sizeof(hex));
+    ESP_LOGD(detail::TAG, "Device %s: %s answered %s after a write, reading it again", device_id.c_str(),
+             reading_label(*row, reading.zone).c_str(), hex);
+    if (this->read_(device_id, reading, /*use_table=*/false))
+      return;
+  }
+  this->end_read_(device_id, reading, outcome,
+                  outcome == TransferOutcome::READ ? decode_data_object_reading(*source, data) : std::nullopt);
+}
+
+void DeviceReadingPoller::apply_table_answer_(const std::string &device_id, DeviceReading reading,
+                                              const std::vector<uint8_t> &zones, TransferOutcome outcome,
+                                              const std::vector<uint8_t> &data) {
+  const DeviceReadingRow *row = find_device_reading(reading);
+  const auto *source = row != nullptr ? std::get_if<DataObjectSource>(&row->source) : nullptr;
+  for (const uint8_t zone : zones) {
+    const ReadingRef ref{reading, zone};
+    const auto poll = std::ranges::find(this->polls_, reading_key(device_id, ref), &DeviceReadingPoll::key);
+    if (poll != this->polls_.end())
+      poll->table_in_flight = false;
+    if (source == nullptr)
+      continue;
+    this->end_read_(device_id, ref, outcome,
+                    outcome == TransferOutcome::READ ? decode_data_object_table(*source, zone, data) : std::nullopt);
+  }
+}
+
+void DeviceReadingPoller::end_read_(const std::string &device_id, ReadingRef reading, TransferOutcome outcome,
+                                    const std::optional<float> &value) {
+  IoDevice *dev = this->registry_.get(device_id);
+  const DeviceReadingRow *row = find_device_reading(reading.reading);
+  // A read of the table and one of the single entry can run side by side. Once one of them found the reading absent,
+  // it is off the schedule, and a value from the other would stay on show without ever being read again.
+  if (dev == nullptr || row == nullptr || reading_absent(*dev, reading))
+    return;
+  const std::string key = reading_key(device_id, reading);
   switch (outcome) {
     case TransferOutcome::READ:
-      if (this->read_back_twice_keys_.erase(key) > 0) {
-        char hex[FRAME_LOG_HEX_BUFFER_SIZE];
-        bytes_to_hex(data.data(), static_cast<uint8_t>(data.size()), hex, sizeof(hex));
-        ESP_LOGD(detail::TAG, "Device %s: %s answered %s after a write, reading it again", device_id.c_str(),
-                 reading_label(*row, reading.zone).c_str(), hex);
-        if (this->read(device_id, reading))
-          break;
-      }
       // A device that answers with its no-value pattern has answered, but a reading it does not carry; the last
       // value stays and the poll counts as a miss.
-      this->apply_periodic_(device_id, reading, decode_data_object_reading(*source, data), "", false);
+      this->apply_periodic_(device_id, reading, value, "", false);
       break;
     case TransferOutcome::NO_SUCH_OBJECT:
     case TransferOutcome::REFUSED:
@@ -490,6 +561,20 @@ void DeviceReadingPoller::set_poll_interval(const std::string &device_id, Readin
     this->policy_.set_first_poll(key, DEVICE_READING_FIRST_READ_DELAY_MS, millis());
 }
 
+void DeviceReadingPoller::take_zones_along(const std::string &key) {
+  const DeviceReadingPoll *due = this->find_poll(key);
+  if (due == nullptr)
+    return;
+  const DeviceReadingRow *row = find_device_reading(due->reading.reading);
+  const auto *source = row != nullptr ? std::get_if<DataObjectSource>(&row->source) : nullptr;
+  if (source == nullptr || !source->table.has_value())
+    return;
+  for (const DeviceReadingPoll &poll : this->polls_) {
+    if (poll.key != key && poll.device_id == due->device_id && poll.reading.reading == due->reading.reading)
+      this->policy_.pop_along(poll.key, key, millis(), random_uint32());
+  }
+}
+
 bool DeviceReadingPoller::read_data_object(const std::string &device_id, ReadingRef reading, bool twice) {
   // A reading that the device has no schedule for has no entity to show it, so a read of it would only hold the
   // device's transport.
@@ -497,7 +582,7 @@ bool DeviceReadingPoller::read_data_object(const std::string &device_id, Reading
     return false;
   if (twice)
     this->read_back_twice_keys_.insert(reading_key(device_id, reading));
-  return this->read(device_id, reading);
+  return this->read_(device_id, reading, /*use_table=*/false);
 }
 
 }  // namespace home_io_control

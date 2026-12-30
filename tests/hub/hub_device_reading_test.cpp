@@ -674,3 +674,80 @@ TEST(HubNoStatusRead, StatusTrackingIsNotBegunForSuchADevice) {
   rig.comp.begin_status_poll_tracking_(DEVICE_ID, 0);
   EXPECT_FALSE(status_poll_armed(rig));
 }
+
+// === A table of all zones, from the schedule to the radio (ADR 0177) ===
+
+namespace {
+
+constexpr uint16_t TABLE_OFFSETS[] = {0x0010, 0x0011, 0x0012};
+constexpr TransferRecipe TABLE_RECIPES[] = {{.opens = OBJECT_STEP, .offsets = TABLE_OFFSETS, .max_bytes = 33}};
+
+/// The room temperatures: a table at 0x0010 beside the single entries at 0x0011 and 0x0012.
+constexpr DeviceReadingRow ZONE_TABLE_READINGS[] = {
+    {.name = "atlantic_zone_temperature",
+     .source = DataObjectSource{.recipe = 0,
+                                .offset = 0x0011,
+                                .first = 0,
+                                .length = 3,
+                                .codec = ValueCodec::MARKED_TENTHS_S16_BE,
+                                .max_value = 0,
+                                .zone_distance = 1,
+                                .table = DataObjectTable{.offset = 0x0010, .first = 1, .zone_bytes = 2}},
+     .reading = DeviceReading::ATLANTIC_ZONE_TEMPERATURE,
+     .poll = ReadingPoll::WHEN_ASKED,
+     .scope = ReadingScope::ZONE},
+};
+
+}  // namespace
+
+TEST(HubDeviceReading, BothZonesComingDueAreServedByOneReadOfTheTable) {
+  constexpr ReadingRef zone_1{DeviceReading::ATLANTIC_ZONE_TEMPERATURE};
+  constexpr ReadingRef zone_2{DeviceReading::ATLANTIC_ZONE_TEMPERATURE, 2};
+  HubRig rig;
+  const ScopedReadingTable rows{ZONE_TABLE_READINGS};
+  rig.comp.transfer_reader_.set_recipes(TABLE_RECIPES);
+  rig.comp.set_device_reading_poll_interval(DEVICE_ID, zone_1, HOUR_MS);
+  rig.comp.set_device_reading_poll_interval(DEVICE_ID, zone_2, HOUR_MS);
+  esphome::test_clock::advance_ms(DEVICE_READING_FIRST_READ_DELAY_MS);
+
+  // One due poll is popped in each pass; the second zone was taken along with the first, so nothing else is queued.
+  rig.comp.loop();
+  rig.comp.loop();
+  ASSERT_TRUE(rig.comp.op_queue_.empty());
+
+  const auto from_device = [&rig](uint8_t cmd, const std::vector<uint8_t> &payload) {
+    IoFrame frame{};
+    init_frame(frame, true, false, true, false);
+    set_src(frame, rig.device().node_id);
+    set_dst(frame, rig.comp.node_id_);
+    EXPECT_TRUE(set_cmd(frame, cmd, payload.data(), static_cast<uint8_t>(payload.size())));
+    rig.radio.queue_rx(test::make_rx_packet(frame));
+  };
+  // The open announces the 5 bytes of the public heat pump table (issue #244), one block carries them, then the close.
+  from_device(CMD_TRANSFER_OPEN_RESP, {0x07, 0x00, 0x00, 0x05});
+  from_device(CMD_UNKNOWN4A_RESP, {0x07, 0x00, 0x01, 0x80, 0x00, 0xBE, 0x00, 0xD5});
+  from_device(CMD_UNKNOWN4A_RESP, {0x07, 0x00, 0x00});
+  esphome::test_scheduler::run_until(esphome::millis() + 10000);
+
+  EXPECT_EQ(rig.radio.get_send_count(), 3) << "one open, one block, one close";
+  EXPECT_EQ(reading_value(rig.device(), zone_1, ZONE_TABLE_READINGS), std::optional<float>(19.0F));
+  EXPECT_EQ(reading_value(rig.device(), zone_2, ZONE_TABLE_READINGS), std::optional<float>(21.3F));
+  EXPECT_TRUE(rig.comp.op_queue_.empty());
+}
+
+TEST(HubDeviceReading, ATableReadTheFullQueueAbandonsIsNoLongerInFlightForAnyZone) {
+  constexpr ReadingRef zone_1{DeviceReading::ATLANTIC_ZONE_TEMPERATURE};
+  constexpr ReadingRef zone_2{DeviceReading::ATLANTIC_ZONE_TEMPERATURE, 2};
+  HubRig rig;
+  const ScopedReadingTable rows{ZONE_TABLE_READINGS};
+  rig.comp.transfer_reader_.set_recipes(TABLE_RECIPES);
+  rig.comp.set_device_reading_poll_interval(DEVICE_ID, zone_1, HOUR_MS);
+  rig.comp.set_device_reading_poll_interval(DEVICE_ID, zone_2, HOUR_MS);
+  hold_device(rig);
+  for (size_t i = 0; i <= TransferReader::QUEUE_MAX + 1; ++i)
+    rig.comp.transfer_reader_.read(DEVICE_ID, 0, 0x0010, [](TransferOutcome, const std::vector<uint8_t> &) {});
+
+  ASSERT_TRUE(rig.comp.readings_.read(DEVICE_ID, zone_1)) << "ended ABANDONED inside the call";
+  for (const ReadingRef zone : {zone_1, zone_2})
+    EXPECT_FALSE(rig.comp.readings_.find_poll(DeviceReadingPoller::reading_key(DEVICE_ID, zone))->table_in_flight);
+}

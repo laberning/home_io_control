@@ -459,7 +459,20 @@ gets zones in these places:
 4. **The entries.** A computed entry still has to be one the hub may touch: list every read offset in the recipe's
    offsets (`device_transfer_tables.h`), and every entry the hub may write in `TRANSFER_WRITE_ENTRIES`. A write of a
    zone whose entry is not listed is refused.
-5. **Tests.** `tests/sync/device_features_sync_test.cpp` compares the rows and the limits with the mirror, and
+5. **A table, where the unit has one.** Some units also keep one value of all their zones in one table, such as
+   every room's temperature. Give the row's `DataObjectSource` a `table` when a unit has more than two zones and its
+   table holds the values its single entries hold: one read of the table then fills every zone, where single entries
+   take one read for each. A unit serves one transfer at a time and its thermostats use the same transport. Keep single
+   reads for a unit with one or two zones that already uses them
+   ([ADR 0177](adr/0177-one-read-of-a-table-fills-a-reading-of-every-zone.md)).
+
+   The table needs its offset, the first byte of zone 1 and the bytes from one zone to the next. The bytes ahead of
+   zone 1 count for every zone, such as the value marker of the Atlantic table `80 00 BE 00 D5` with two zones.
+   List the table's offset in the recipe and let its `max_bytes` reach the last zone (33 bytes are two blocks). A
+   recipe can also set `block_gap_ms`, the pause before each block request and the close, for a unit measured to
+   answer sooner than the default. The row's `offset` and `zone_distance` stay: a read after a write reads the single
+   entry of the written zone.
+6. **Tests.** `tests/sync/device_features_sync_test.cpp` compares the rows and the limits with the mirror, and
    `tests/device/device_readings_test.cpp` checks that every zone of every kind has an allowed read entry.
 
 The `climate:` key of a zone is a row of its own in `optional_keys.py`. It is accepted in zone 1 only until that row

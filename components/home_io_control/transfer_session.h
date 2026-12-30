@@ -92,9 +92,9 @@ class TransferSession {
   void abandon();
 
   /// The pause before the next request, or the one next_request() just built: the recipe's open gap before an open,
-  /// TRANSFER_STEP_GAP_MS before a block request or the close.
+  /// its block gap before a block request or the close.
   [[nodiscard]] uint32_t gap_before_request_ms() const {
-    return this->phase_ == Phase::OPEN ? this->recipe_->open_gap_ms : TRANSFER_STEP_GAP_MS;
+    return this->phase_ == Phase::OPEN ? this->recipe_->open_gap_ms : this->recipe_->block_gap_ms;
   }
   /// True once the read ended and no request is left; outcome() and data() are final.
   [[nodiscard]] bool done() const { return phase_ == Phase::DONE; }

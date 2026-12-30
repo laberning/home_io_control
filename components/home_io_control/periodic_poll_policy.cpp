@@ -52,14 +52,28 @@ std::optional<std::string> PeriodicPollPolicy::pop_due_device(uint32_t now, uint
   for (auto &[device_id, e] : entries_) {
     if (!reached(now, e.next_poll))
       continue;
-    e.next_poll = now + periodic_poll_jittered_interval_ms(e.interval_ms, random);
-    // A retry dropped from the queue (pairing flushes background work) leaves no armed flag
-    // behind: the pop consumes it either way.
-    e.polling_retry = e.retry_armed;
-    e.retry_armed = false;
+    apply_pop(e, now, random);
     return device_id;
   }
   return std::nullopt;
+}
+
+void PeriodicPollPolicy::pop_along(const std::string &device_id, const std::string &due_id, uint32_t now,
+                                   uint32_t random) {
+  const auto it = entries_.find(device_id);
+  const auto due = entries_.find(due_id);
+  if (it == entries_.end() || due == entries_.end())
+    return;
+  apply_pop(it->second, now, random);
+  it->second.polling_retry = due->second.polling_retry;
+}
+
+void PeriodicPollPolicy::apply_pop(Entry &entry, uint32_t now, uint32_t random) {
+  entry.next_poll = now + periodic_poll_jittered_interval_ms(entry.interval_ms, random);
+  // A retry dropped from the queue (pairing flushes background work) leaves no armed flag
+  // behind: the pop consumes it either way.
+  entry.polling_retry = entry.retry_armed;
+  entry.retry_armed = false;
 }
 
 void PeriodicPollPolicy::defer(const std::string &device_id, uint32_t delay_ms, uint32_t now) {
