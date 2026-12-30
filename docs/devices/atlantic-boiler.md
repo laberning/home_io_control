@@ -169,8 +169,10 @@ heating period, the targets, the four switches and the gas counters keep their l
 An override is a target for the first zone that holds for a number of hours, whatever the schedule or
 the mode says. The room thermostat starts one for 24 hours when its setpoint is changed. While it runs,
 the heating target is the override's and the heating period reads `derogation`. A new override target
-applies at once, and a change of the heating mode leaves the override running. It ends when it is switched
-off or its time is up, and the target of the schedule or the mode comes back. The `override_time_left` key
+applies at once, and a change of the heating mode leaves the override running, except stop: after stop
+and back to comfort the override had ended. It also ends when it is switched off or its time is up, and the
+target of the schedule or the mode comes back. After a write of the mode or of heating on or off, the hub
+reads the override and its time left again. The `override_time_left` key
 shows the minutes left (`0x012C`, `80 00 00 00 3C` is 60), 0 while no override runs. While heating is stopped,
 the boiler acknowledges a start and runs no override, so the switch reads back off.
 
