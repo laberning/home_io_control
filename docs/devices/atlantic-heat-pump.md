@@ -3,10 +3,10 @@
 
 An air-to-water heat pump sold by Atlantic, with heating zones and a hot-water tank, that a TaHoma
 Switch or a Cozytouch reads over IO-Homecontrol (node type `0x16`, subtype 1). The hub reads its
-heating and hot-water energy counters, in whole kilowatt-hours, and the temperature and target of
-both zones, the hot-water target and, experimentally, its total and cooling energy counters, the
-outdoor temperature its sensor measures and the saved hot-water Comfort and Eco targets. It writes nothing
-to the heat pump: no setpoint, no mode, no hot-water preset. Three installations are reported
+heating, hot-water, cooling and total energy counters, in whole kilowatt-hours, the temperature and
+target of both zones, the hot-water target and, experimentally, the outdoor temperature its sensor
+measures and the saved hot-water Comfort and Eco targets. It writes nothing to the heat pump: no setpoint,
+no mode, no hot-water preset. Three installations are reported
 ([issue #244](https://github.com/laberning/home_io_control/issues/244)): an Atlantic Alfea Duo
 Extensa A.I. with two heating zones on an SX1276 board, an Alféa Extensa Duo A.I. 5 kW with one
 heating zone on a Heltec V3 (SX1262), and an Alfea Extensa Duo A.I. with two zones and two Navilink A59
@@ -18,7 +18,7 @@ thermostats on a Heltec V3.4 (SX1262).
 |---|---|
 | Heating energy | ✅ Read; matches the yearly total of the TaHoma app on the first installation, and the heat pump's own energy graph on the third (2539 kWh against about 2400) |
 | Hot-water energy | ✅ Read; matches the yearly total of the TaHoma app on the first installation, and the heat pump's own energy graph on the third (1135 kWh against about 1100) |
-| Total energy, cooling energy | ⚠️ Experimental: read on the third installation, 3769 kWh in total, which is heating, hot water and 95 kWh of cooling, the figure the TaHoma's API gives for cooling. Nobody has seen the cooling counter count up yet. On the first installation the cooling entry held 329 unchanged for two days in November, and the total answered without a value |
+| Total energy, cooling energy | ✅ Read; on the third installation the total grew over more than a week of heating and stayed the sum of heating, hot water and cooling, and the cooling counter stayed at 95 kWh, the figure the TaHoma's API gives. On the first installation the cooling counter read 329 kWh, and the TaHoma app shows roughly 300 kWh of cooling for 2024; the total answered without a value there. Nobody has watched the cooling counter rise yet |
 | Reading alongside a TaHoma | ✅ The hub waits while the TaHoma or a room thermostat uses the heat pump's data transport |
 | Outdoor temperature | ⚠️ Experimental: read between 11.4 and 14.7 °C, follows the weather; a value below zero has not been seen yet; on the second and third installation it matches the unit's screens |
 | Zone temperature, heating target, hot-water target | ✅ Read; the first zone's temperature and target match its room thermostat (20.2 °C, 20.0 °C) and the hot-water target the setpoint on the unit (51 °C); on the second installation the zone's target and room temperature match the screens of the heat pump and its Navilink A59 |
@@ -44,7 +44,6 @@ sensor:
       name: "Heat pump heating energy"
     hot_water_energy:
       name: "Heat pump hot water energy"
-    # Experimental: the cooling counter has not been seen counting up yet
     total_energy:
       name: "Heat pump total energy"
     cooling_energy:
