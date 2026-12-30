@@ -83,9 +83,11 @@ const std::vector<ExpectedRow> EXPECTED_ROWS = {
     {DeviceType::HEAT_PUMP, 0, DeviceFeatures{}},
     {DeviceType::HEAT_PUMP, 1,
      feature::HEAT_PUMP_ENERGY | feature::HEAT_PUMP_OUTDOOR_TEMPERATURE | feature::HEAT_PUMP_HOT_WATER_PRESETS |
-         feature::ATLANTIC_TEMPERATURES | feature::NO_STATUS_READ},
+         feature::ATLANTIC_TEMPERATURES | feature::ATLANTIC_HEATING_PRESETS | feature::COMMANDS_WAIT_FOR_TRANSPORT |
+         feature::NO_STATUS_READ},
     {DeviceType::HEAT_PUMP, 2,
-     feature::ATLANTIC_TEMPERATURES | feature::BOILER_TEMPERATURES | feature::BOILER_ENERGY | feature::NO_STATUS_READ},
+     feature::ATLANTIC_TEMPERATURES | feature::ATLANTIC_HEATING_PRESETS | feature::BOILER_TEMPERATURES |
+         feature::BOILER_ENERGY | feature::NO_STATUS_READ},
     {DeviceType::INTRUSION_ALARM, 0, DeviceFeatures{}},
     {DeviceType::SWINGING_SHUTTER, 0, LV | FAV | EXT},
     {DeviceType::SWINGING_SHUTTER, 1, LV | FAV | EXT},

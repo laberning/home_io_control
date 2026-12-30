@@ -176,9 +176,9 @@ _HAND_ROWS = (
                 offer=Condition(requires=("LEVELS",)),
                 remove_hint="this light is on/off only (KLF 200 Appendix 2); remove {key}:"),
     OptionalKey("sensor", "update_interval", "1h", SHOWN_COMMENT),
-    # Only a boiler's entry has cards and settings that a command writes.
+    # Only an Atlantic heat pump's or boiler's entry has settings that a command writes.
     OptionalKey("sensor", "optimistic_state", False, SHOWN_COMMENT,
-                offer=Condition(requires=("BOILER_TEMPERATURES",))),
+                offer=Condition(requires=("ATLANTIC_HEATING_PRESETS",))),
     OptionalKey("sensor", "climate", {"name": "Zone"}, SHOWN_COMMENT,
                 Condition(requires=("BOILER_TEMPERATURES",), declared_type=True), zoned=True),
 )

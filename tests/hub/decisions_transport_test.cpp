@@ -52,8 +52,9 @@ TEST(DecisionsTransport, AReadOfTheHubIsWaitedForHoweverLongTheWriteWaits) {
 TEST(DecisionsTransport, OnlyAUnitWhoseCommandsWaitHasTheShortQuietTime) {
   EXPECT_EQ(decisions::transport_quiet_ms(device_features(DeviceType::ZONE_CONTROL, 0, DeviceModel::NONE)),
             TRANSFER_COMMAND_QUIET_MS);
-  for (const uint8_t atlantic : {1, 2}) {
-    EXPECT_EQ(decisions::transport_quiet_ms(device_features(DeviceType::HEAT_PUMP, atlantic, DeviceModel::NONE)),
-              TRANSFER_FOREIGN_QUIET_MS);
-  }
+  // The heat pump's commands wait, the boiler's writes are confirmed with the long quiet time.
+  EXPECT_EQ(decisions::transport_quiet_ms(device_features(DeviceType::HEAT_PUMP, 1, DeviceModel::NONE)),
+            TRANSFER_COMMAND_QUIET_MS);
+  EXPECT_EQ(decisions::transport_quiet_ms(device_features(DeviceType::HEAT_PUMP, 2, DeviceModel::NONE)),
+            TRANSFER_FOREIGN_QUIET_MS);
 }

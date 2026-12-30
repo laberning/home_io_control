@@ -2581,6 +2581,43 @@ def a_reading_key_asks_for_its_data_object_read_with_the_mirrors_default_interva
 
 
 @case()
+def a_setting_key_alone_schedules_the_read_its_write_waits_for():
+    """The comfort and eco targets of an Atlantic unit are written only after they were read (ADR 0168), so an entry
+    with the number alone, without the sensor, still has its zone's entry read; with both keys it is read once."""
+    from unittest import mock
+
+    import esphome.codegen as cg
+    from esphome.components.home_io_control import hub_validators
+    from esphome.components.home_io_control import platform_common as pc
+
+    def scheduled(subtype, zone, *keys):
+        calls = []
+        var = mock.MagicMock()
+        var.add_scheduled_reading = lambda reading, interval_ms: calls.append((str(reading), interval_ms))
+
+        async def create_entity(*args, **kwargs):
+            return mock.MagicMock()
+
+        kind = {"io_device_type": hub_validators.DEVICE_TYPE_OPTIONS["heat_pump"], "io_subtype": subtype}
+        config = {**kind, **{key: {} for key in keys}}
+        with mock.patch.object(cg, "add", lambda *_: None), mock.patch.object(
+            pc, "create_user_companion", create_entity
+        ):
+            asyncio.run(pc.reading_keys_to_code(var, None, config, pc.SENSOR_PLATFORM, zone=zone))
+        return calls
+
+    for preset in ("comfort", "eco"):
+        for subtype, zone in ((1, 1), (1, 2), (2, 1)):
+            for keys in ((f"{preset}_target_setting",), (f"{preset}_target", f"{preset}_target_setting")):
+                calls = scheduled(subtype, zone, *keys)
+                assert len(calls) == 1, (subtype, zone, keys, calls)
+                reading, interval_ms = calls[0]
+                assert f"ATLANTIC_{preset.upper()}_TARGET" in reading, reading
+                assert (", 2)" in reading) == (zone == 2), (zone, reading)
+                assert interval_ms == 3600000, interval_ms
+
+
+@case()
 def cover_named_position_buttons_follow_the_declared_kind():
     """A cover gets one companion button per named position its declared kind has, with the entity
     ids and names Home Assistant already knows; a kind without the capability, a raw type with no row

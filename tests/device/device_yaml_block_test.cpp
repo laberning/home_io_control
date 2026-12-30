@@ -377,9 +377,17 @@ TEST(DeviceYamlBlock, AHeatPumpIsOfferedTheZonesOfItsKindAsAList) {
                 "    #   - zone: 1",
                 "    #     temperature: {name: \"Zone temperature\"}",
                 "    #     heating_target: {name: \"Heating target\"}",
+                "    #     comfort_target: {name: \"Comfort target\"}",
+                "    #     comfort_target_setting: {name: \"Comfort target setting\"}",
+                "    #     eco_target: {name: \"Eco target\"}",
+                "    #     eco_target_setting: {name: \"Eco target setting\"}",
                 "    #   - zone: 2",
                 "    #     temperature: {name: \"Zone 2 temperature\"}",
                 "    #     heating_target: {name: \"Zone 2 heating target\"}",
+                "    #     comfort_target: {name: \"Zone 2 comfort target\"}",
+                "    #     comfort_target_setting: {name: \"Zone 2 comfort target setting\"}",
+                "    #     eco_target: {name: \"Zone 2 eco target\"}",
+                "    #     eco_target_setting: {name: \"Zone 2 eco target setting\"}",
             }));
 }
 

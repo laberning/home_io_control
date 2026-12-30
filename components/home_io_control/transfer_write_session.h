@@ -22,6 +22,7 @@
 #include "device_transfer_tables.h"
 
 #include <cstdint>
+#include <optional>
 #include <span>
 
 namespace esphome {
@@ -78,6 +79,9 @@ class TransferWriteSession {
   [[nodiscard]] TransferWriteOutcome outcome() const { return outcome_; }
   /// The last well-formed open answer (handle, status, length); all zero until the device answered the open.
   [[nodiscard]] const TransferOpenReply &open() const { return open_; }
+  /// The result byte of the error reply (CMD_ERROR_RESP) the device gave to the open or the data block; none when it
+  /// gave none. Names why the write failed: command_result_name().
+  [[nodiscard]] std::optional<uint8_t> error_result() const { return error_result_; }
 
  private:
   /// Where the write stands.
@@ -88,6 +92,8 @@ class TransferWriteSession {
     DONE,   ///< Nothing is left to send.
   };
 
+  /// Keep the result byte of an error reply.
+  void note_error_reply_(const IoFrame *reply);
   void on_open_answer_(const IoFrame *reply);
   void on_block_answer_(const IoFrame *reply);
   /// The transfer is open at the device: the next request is the close, and the write ends as @p outcome.
@@ -99,6 +105,7 @@ class TransferWriteSession {
   std::span<const TransferWriteEntry> allowlist_;
   Phase phase_{Phase::OPEN};
   TransferOpenReply open_{};
+  std::optional<uint8_t> error_result_;
   TransferWriteOutcome outcome_{TransferWriteOutcome::NO_ANSWER};  ///< Final once done(); the pending one in CLOSE.
 };
 

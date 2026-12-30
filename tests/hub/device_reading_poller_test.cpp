@@ -278,6 +278,8 @@ TEST(DeviceReadingPollerZones, EachZoneHasItsOwnScheduleEntryAndValue) {
 TEST(DeviceReadingPollerZones, AReadInFlightAndAReadBackBelongToOneZone) {
   DeviceReadingPollerFixture fixture;
   IoDevice *dev = add_heat_pump(fixture);
+  // A unit whose commands wait reads back with a read of its own (hub_command_wait_test.cpp); this is the other path.
+  dev->features = dev->features.without(device_feature::COMMANDS_WAIT_FOR_TRANSPORT);
   fixture.poller.set_poll_interval(fixture.DEVICE_ID, ZONE_1, DEVICE_READING_MIN_INTERVAL_MS);
   fixture.poller.set_poll_interval(fixture.DEVICE_ID, ZONE_2, DEVICE_READING_MIN_INTERVAL_MS);
 
@@ -637,6 +639,25 @@ TEST(DeviceReadingPollerQuickReadBack, ADiscardedFirstAnswerCountsAsOneOfTheRead
 
   EXPECT_EQ(fixture.transfer_reads.size(), 2u);
   EXPECT_EQ(reading_value(*dev, DeviceReading::ENERGY_TOTAL, THREE_TRIES), std::optional<float>(3262.0F));
+}
+
+TEST(DeviceReadingPollerQuickReadBack, AHeatPumpsSavedTargetIsReadBackAgainAfterMisses) {
+  for (const ReadingRef target :
+       {ReadingRef{DeviceReading::ATLANTIC_COMFORT_TARGET}, ReadingRef{DeviceReading::ATLANTIC_ECO_TARGET, 2}}) {
+    DeviceReadingPollerFixture fixture;
+    IoDevice *dev = add_heat_pump(fixture);
+    fixture.poller.set_poll_interval(fixture.DEVICE_ID, target, DEVICE_READING_MIN_INTERVAL_MS);
+    ASSERT_TRUE(fixture.poller.read_data_object(fixture.DEVICE_ID, target, /*twice=*/true));
+
+    fixture.transfer_done(TransferOutcome::READ, {0x40});   // the first answer after a write
+    fixture.transfer_done(TransferOutcome::DECLINED, {});   // a thermostat has the transport
+    fixture.transfer_done(TransferOutcome::ABANDONED, {});  // and takes it once more
+    ASSERT_EQ(fixture.transfer_reads.size(), 4u);
+    fixture.transfer_done(TransferOutcome::READ, {0x80, 0x00, 0xD7});
+
+    EXPECT_EQ(fixture.transfer_reads.size(), 4u);
+    EXPECT_EQ(reading_value(*dev, target), std::optional<float>(21.5F));
+  }
 }
 
 TEST(DeviceReadingPollerQuickReadBack, AQueuedScheduledReadDoesNotDelayItAndAQueuedReadBackServesALaterWrite) {

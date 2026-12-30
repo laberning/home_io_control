@@ -1,4 +1,4 @@
-# expect-error: comfort_target needs io_device_type: heat_pump, io_subtype: 2
+# expect-error: heating_mode needs io_device_type: heat_pump, io_subtype: 2
 # covers: platform_common.validate_optional_keys
 packages:
   common: !include ../_common.yaml
@@ -12,5 +12,5 @@ sensor:
     io_subtype: 1
     zones:
       - zone: 1
-        comfort_target:
-          name: "Comfort target"
+        heating_mode:
+          name: "Heating mode"

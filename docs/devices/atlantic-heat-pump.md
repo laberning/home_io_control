@@ -5,8 +5,9 @@ An air-to-water heat pump sold by Atlantic, with heating zones and a hot-water t
 Switch or a Cozytouch reads over IO-Homecontrol (node type `0x16`, subtype 1). The hub reads its
 heating, hot-water, cooling and total energy counters, in whole kilowatt-hours, the temperature and
 target of both zones, the hot-water target and, experimentally, the outdoor temperature its sensor
-measures and the saved hot-water Comfort and Eco targets. It writes nothing to the heat pump: no setpoint,
-no mode, no hot-water preset. Three installations are reported
+measures and the saved hot-water Comfort and Eco targets. Experimentally, it also shows and sets the saved
+comfort and eco temperatures of each heating zone. It does not set a mode or a hot-water preset.
+Three installations are reported
 ([issue #244](https://github.com/laberning/home_io_control/issues/244)): an Atlantic Alfea Duo
 Extensa A.I. with two heating zones on an SX1276 board, an Alféa Extensa Duo A.I. 5 kW with one
 heating zone on a Heltec V3 (SX1262), and an Alfea Extensa Duo A.I. with two zones and two Navilink A59
@@ -24,8 +25,9 @@ thermostats on a Heltec V3.4 (SX1262).
 | Zone temperature, heating target, hot-water target | ✅ Read; the first zone's temperature and target match its room thermostat (20.2 °C, 20.0 °C) and the hot-water target the setpoint on the unit (51 °C); on the second installation the zone's target and room temperature match the screens of the heat pump and its Navilink A59 |
 | Hot-water Comfort and Eco targets | ⚠️ Experimental: read as 55 °C and 40 °C on the second installation (`0x0101`, `0x0102`), reported correct on the third; read only |
 | Second zone temperature and target | ✅ Read; on the third installation both zones' temperatures and targets match the heat pump's screen and the two Navilink A59 thermostats |
+| Comfort and eco temperature of a zone | ⚠️ Experimental: read and set in both zones under `comfort_target:`, `comfort_target_setting:`, `eco_target:` and `eco_target_setting:`; not yet tried with this hub. See [Setting the comfort and eco temperatures](#setting-the-comfort-and-eco-temperatures) |
 | Running state, water temperatures | ❌ Not available: a sweep of every entry the heat pump answers found no compressor, defrost or backup-heater state and no flow, return or tank temperature |
-| Other setpoints, modes | ❌ Not offered: entries the TaHoma reads, readable with the `read_object` probe but not decoded as readings |
+| Other setpoints, modes, climate card | ❌ Not offered: entries the TaHoma reads, readable with the `read_object` probe but not decoded as readings |
 
 ## Configuration
 
@@ -63,6 +65,11 @@ sensor:
           name: "Zone temperature"
         heating_target:
           name: "Heating target"
+        # Experimental
+        comfort_target_setting:
+          name: "Comfort temperature"
+        eco_target_setting:
+          name: "Eco temperature"
       # Only for a heat pump with two zones
       - zone: 2
         temperature:
@@ -101,12 +108,51 @@ began `80 00 BE 00 D5`, the room temperatures of the first and the second zone
 readings of both zones' temperatures and targets match the heat pump's screen and its two Navilink A59
 thermostats. Only the heat pump has a second zone; the boiler does not.
 
-Each counter and the hot-water target are read once an hour, and the outdoor temperature, the zone
-temperatures and the heating targets every 10 minutes, unless the entry sets `update_interval` (at
+Each counter, the hot-water target and the comfort and eco temperatures are read once an hour, and the outdoor
+temperature, the zone temperatures and the heating targets every 10 minutes, unless the entry sets `update_interval` (at
 least 5 minutes), which then applies to all of them. A read opens the entry, reads
 one block and closes it, about 2 seconds of radio traffic. The heat pump is never sent a status read.
 After repeated missed reads the outdoor and zone temperatures and the heating targets show no value
-rather than an old one; the counters and the hot-water target keep their last value.
+rather than an old one; the counters, the hot-water target and the comfort and eco temperatures keep their last
+value.
+
+## Setting the comfort and eco temperatures
+
+> [!NOTE]
+> Experimental. Nobody has set a temperature of a heat pump with this hub yet.
+
+These keys stand in the `zones:` item of the zone they belong to:
+
+| Key | Entity | What it shows or sets |
+|---|---|---|
+| `comfort_target` | sensor | The saved comfort temperature |
+| `comfort_target_setting` | number, 5.0 to 35.0 °C, step 0.5 | Shows and sets it |
+| `eco_target` | sensor | The saved eco temperature |
+| `eco_target_setting` | number, 5.0 to 35.0 °C, step 0.5 | Shows and sets it |
+
+**Whose address is needed.** The heat pump takes a write only from a controller it knows. The hub writes
+under its own `node_id`, so set up the hub with the `node_id` and system key of your TaHoma, which
+[Key extraction](../key-extraction.md) gives you. Whether the heat pump takes a write under an extracted
+address is untested. A hub with any other `node_id` is refused: the number goes back to the old value and
+the log names `BAD_MAC`.
+
+**What has been written so far.** On one heat pump the comfort temperature of the first zone (`0x0089`)
+was set from 23 to 22 °C and back with other software, under the address of the room thermostat paired with
+it; the same write from an address the heat pump did not know was refused
+([issue #244](https://github.com/laberning/home_io_control/issues/244),
+[pull request #328](https://github.com/laberning/home_io_control/pull/328)). The second zone
+(`0x008A`) and the eco temperatures (`0x009A`, `0x009B`) have not been written on a heat pump.
+
+The hub sets a temperature only after it has read that zone's value since it started, about a minute after
+boot. An earlier change is not sent; the log says so and the hub reads the value at once, so you can try again after
+a moment. After a write it reads the saved temperature back, and the target in force when the entry has
+`heating_target:`.
+
+The room thermostats use the heat pump's data transport often, so a change waits until the transport has
+been quiet for 1.5 seconds, is tried again when the heat pump answers busy, and is given up after 10
+seconds with a line in the log. The number shows the new value at once and goes back when the write fails;
+set `optimistic_state: false` on the entry to show only what the heat pump answered
+([What a card shows after a command](../heating.md#what-a-card-shows-after-a-command)).
 
 ## How a counter is read
 

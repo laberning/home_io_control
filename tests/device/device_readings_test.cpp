@@ -202,9 +202,43 @@ TEST(DeviceReadings, TheZoneAndHotWaterTemperaturesAreOneRowEachForTheHeatPumpAn
 
 TEST(DeviceReadings, TheBoilerOnlyReadingsStayOffTheHeatPump) {
   const IoDevice pump = atlantic_appliance(1);
-  for (const DeviceReading reading : {DeviceReading::BOILER_COMFORT_TARGET, DeviceReading::BOILER_ECO_TARGET,
-                                      DeviceReading::BOILER_HEATING_MODE, DeviceReading::BOILER_ERROR_CODE}) {
+  for (const DeviceReading reading : {DeviceReading::BOILER_HEATING_MODE, DeviceReading::BOILER_ERROR_CODE}) {
     EXPECT_FALSE(device_can_have_reading(pump, *find_device_reading(reading)));
+  }
+}
+
+TEST(DeviceReadings, BothUnitsReadTheSavedTargetsOfAZoneFromTheSameOffsetsThroughTheirOwnRecipe) {
+  const IoDevice pump = atlantic_appliance(1);
+  const IoDevice boiler = atlantic_appliance(2);
+  for (const auto &[reading, offset] : {std::pair{DeviceReading::ATLANTIC_COMFORT_TARGET, 0x0089},
+                                        std::pair{DeviceReading::ATLANTIC_ECO_TARGET, 0x009A}}) {
+    const DeviceReadingRow *row = find_device_reading(reading);
+    EXPECT_EQ(device_reading_row(pump, reading), row);
+    EXPECT_EQ(device_reading_row(boiler, reading), row);
+    ASSERT_TRUE(row->write);
+    EXPECT_TRUE(row->write->after_read);
+    const auto &source = std::get<DataObjectSource>(row->source);
+    EXPECT_EQ(data_object_recipe(source, pump), TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP);
+    EXPECT_EQ(data_object_recipe(source, boiler), TRANSFER_RECIPE_ATLANTIC_BOILER);
+    for (const uint8_t zone : {1, 2}) {
+      EXPECT_EQ(data_object_offset(source, zone), offset + zone - 1);
+      EXPECT_TRUE(transfer_recipe_allows_offset(TRANSFER_RECIPES[TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP],
+                                                data_object_offset(source, zone)))
+          << "zone " << int(zone);
+    }
+  }
+}
+
+TEST(DeviceReadings, ASavedTargetOutsideTheHeatingRangeIsNoValueSoItAllowsNoWrite) {
+  for (const DeviceReading reading : {DeviceReading::ATLANTIC_COMFORT_TARGET, DeviceReading::ATLANTIC_ECO_TARGET}) {
+    const auto &source = std::get<DataObjectSource>(find_device_reading(reading)->source);
+    const auto decode = [&source](std::vector<uint8_t> data) { return decode_data_object_reading(source, data); };
+    EXPECT_EQ(decode({0x80, 0x00, 0xD7}), std::optional<float>(21.5F));
+    EXPECT_EQ(decode({0x80, 0x00, 0x32}), std::optional<float>(5.0F));
+    EXPECT_EQ(decode({0x80, 0x01, 0x5E}), std::optional<float>(35.0F));
+    EXPECT_EQ(decode({0x80, 0x00, 0x00}), std::nullopt) << "an entry nobody uses";
+    EXPECT_EQ(decode({0x80, 0x01, 0x5F}), std::nullopt);
+    EXPECT_EQ(decode({0x00, 0x00, 0xD7}), std::nullopt) << "no value marker";
   }
 }
 
@@ -373,18 +407,21 @@ TEST(DeviceReadings, TwoZonesOfOneReadingAreKeptApart) {
 
 TEST(DeviceReadings, AWriteFollowsItsZone) {
   const IoDevice boiler = atlantic_appliance(2);
-  const DeviceReadingRow *comfort = find_device_reading(DeviceReading::BOILER_COMFORT_TARGET);
+  const DeviceReadingRow *comfort = find_device_reading(DeviceReading::ATLANTIC_COMFORT_TARGET);
   ASSERT_NE(comfort, nullptr);
   const ValueWritePlan first = plan_value_write(boiler, *comfort, 19.5F);
   const ValueWritePlan second = plan_value_write(boiler, *comfort, 19.5F, 2);
   ASSERT_TRUE(first.transfer_entry);
-  EXPECT_EQ(first.transfer_entry->offset, TRANSFER_WRITE_BOILER_COMFORT_TARGET.offset);
+  EXPECT_EQ(first.transfer_entry->offset, TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET.offset);
   ASSERT_TRUE(second.transfer_entry) << "the plan names the entry of zone 2";
-  EXPECT_EQ(second.transfer_entry->offset, TRANSFER_WRITE_BOILER_COMFORT_TARGET.offset + 1);
-  // The entry of zone 2 is computed; the write table does not list it, so nothing is built from it.
-  EXPECT_TRUE(std::none_of(TRANSFER_WRITE_ENTRIES.begin(), TRANSFER_WRITE_ENTRIES.end(), [&](const auto &entry) {
-    return same_transfer_write_entry(entry, *second.transfer_entry);
-  }));
+  EXPECT_EQ(second.transfer_entry->offset, TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET.offset + 1);
+  // The write table lists the entry of zone 2, and none of a third zone.
+  const auto listed = [](const TransferWriteEntry &wanted) {
+    return std::any_of(TRANSFER_WRITE_ENTRIES.begin(), TRANSFER_WRITE_ENTRIES.end(),
+                       [&](const auto &entry) { return same_transfer_write_entry(entry, wanted); });
+  };
+  EXPECT_TRUE(listed(*second.transfer_entry));
+  EXPECT_FALSE(listed(*plan_value_write(boiler, *comfort, 19.5F, 3).transfer_entry));
   EXPECT_EQ(plan_value_write(boiler, *find_device_reading(DeviceReading::BOILER_OVERRIDE), 1.0F, 2).refusal,
             ValueWriteRefusal::NO_WRITE_SIDE);
 }

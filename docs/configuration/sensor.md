@@ -38,7 +38,8 @@ diagnostic sensors are named after it, and a reading key needs a `name` of its o
   also serves other controllers. Without the key every reading is
   read at its own default.
 - `optimistic_state` (Optional, default: `true`): For a unit whose entry builds climate cards or settings (the
-  Atlantic boiler): show what you asked for at once, in every zone, and take it back when the change is not written.
+  Atlantic boiler and heat pump): show what you asked for at once, in every zone, and take it back when the change is
+  not written.
   Set `false` to show only what the unit answered. See
   [What a card shows after a command](../heating.md#what-a-card-shows-after-a-command).
 - The reading keys of the device's kind. Each takes every
@@ -54,8 +55,12 @@ Which readings a kind offers is part of the device's support, and the device's p
 
 | Device | Declare | Readings |
 |---|---|---|
-| [Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md) | `io_device_type: heat_pump`, `io_subtype: 1` | Per zone (2 zones): `temperature:`, `heating_target:`. Whole unit: `heating_energy:`, `hot_water_energy:`, `total_energy:` and `cooling_energy:` (kWh), `hot_water_target:`; experimental: `hot_water_comfort_target:`, `hot_water_eco_target:`, `outdoor_temperature:` |
+| [Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md) | `io_device_type: heat_pump`, `io_subtype: 1` | Per zone (2 zones): `temperature:`, `heating_target:`; experimental: `comfort_target:`, `eco_target:`. Whole unit: `heating_energy:`, `hot_water_energy:`, `total_energy:` and `cooling_energy:` (kWh), `hot_water_target:`; experimental: `hot_water_comfort_target:`, `hot_water_eco_target:`, `outdoor_temperature:` |
 | [Atlantic Naia boiler](../devices/atlantic-boiler.md) | `io_device_type: heat_pump`, `io_subtype: 2` | Per zone (1 zone): `temperature:`, `heating_target:`, `comfort_target:`, `eco_target:`, `heating_period:`, `override_time_left:`. Whole unit: `hot_water_target:`, `hot_water_comfort_target:`, `hot_water_eco_target:`, `gas_total_energy:`, `gas_heating_energy:`, `gas_hot_water_energy:` (kWh), `error_code:` |
+
+The heat pump also takes, experimentally, `comfort_target_setting:` and `eco_target_setting:` in each zone; they
+build the numbers that set the zone's comfort and eco temperatures
+([Setting the comfort and eco temperatures](../devices/atlantic-heat-pump.md#setting-the-comfort-and-eco-temperatures)).
 
 The boiler also takes keys that build the selects, numbers and switches that write its settings. In its zone:
 `heating_mode:`, `comfort_target_setting:`, `eco_target_setting:`, `heating:`, `override_target:`, `override:` and

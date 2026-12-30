@@ -376,6 +376,31 @@ sensor:
       name: "Test Heat Pump Zone 2 Heating Target"
     hot_water_target:
       name: "Test Heat Pump Hot Water Target"
+  # An Atlantic heat pump with the saved targets of both zones, shown and set, in `zones:`.
+  - platform: home_io_control
+    name: "Test Atlantic Heat Pump Targets"
+    io_device_id: "FEEB35"
+    io_device_type: heat_pump
+    io_subtype: 1
+    zones:
+      - zone: 1
+        comfort_target:
+          name: "Test Heat Pump Comfort Target"
+        comfort_target_setting:
+          name: "Test Heat Pump Comfort Target Setting"
+        eco_target:
+          name: "Test Heat Pump Eco Target"
+        eco_target_setting:
+          name: "Test Heat Pump Eco Target Setting"
+      - zone: 2
+        comfort_target:
+          name: "Test Heat Pump Zone 2 Comfort Target"
+        comfort_target_setting:
+          name: "Test Heat Pump Zone 2 Comfort Target Setting"
+        eco_target:
+          name: "Test Heat Pump Zone 2 Eco Target"
+        eco_target_setting:
+          name: "Test Heat Pump Zone 2 Eco Target Setting"
   # An Atlantic boiler with every entity that shows or writes one of its entries (ADR 0152), its zone in `zones:`.
   - platform: home_io_control
     name: "Test Boiler"

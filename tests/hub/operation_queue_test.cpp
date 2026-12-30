@@ -1094,12 +1094,12 @@ TEST(OperationQueue, TwoZonesOfAReadingAreTwoReads) {
 
 TEST(OperationQueueHeaterWrite, AWriteOfAnotherZoneDoesNotReplaceTheWaitingOne) {
   OperationQueue q;
-  q.enqueue_heater_write(write_of("AAA111", {reading_step({DeviceReading::BOILER_COMFORT_TARGET, 1}, 20.0F)}));
+  q.enqueue_heater_write(write_of("AAA111", {reading_step({DeviceReading::ATLANTIC_COMFORT_TARGET, 1}, 20.0F)}));
   const auto second =
-      q.enqueue_heater_write(write_of("AAA111", {reading_step({DeviceReading::BOILER_COMFORT_TARGET, 2}, 18.0F)}));
+      q.enqueue_heater_write(write_of("AAA111", {reading_step({DeviceReading::ATLANTIC_COMFORT_TARGET, 2}, 18.0F)}));
   EXPECT_EQ(second.replaced_ticket, 0u);
   const auto newer =
-      q.enqueue_heater_write(write_of("AAA111", {reading_step({DeviceReading::BOILER_COMFORT_TARGET, 2}, 19.0F)}));
+      q.enqueue_heater_write(write_of("AAA111", {reading_step({DeviceReading::ATLANTIC_COMFORT_TARGET, 2}, 19.0F)}));
   EXPECT_EQ(newer.replaced_ticket, second.ticket);
   EXPECT_EQ(q.size(), 2u);
 }

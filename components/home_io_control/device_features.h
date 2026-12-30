@@ -178,11 +178,18 @@ enum class DeviceFeature : uint8_t {
   /// thermostat wrote 20.2 degrees, `80 00 C8` at 0x00F1 for its 20.0 degree target and `80 33` at 0x0104 for the 51
   /// degree hot-water setpoint; and on one Atlantic Naia boiler (issue #281).
   ATLANTIC_TEMPERATURES,
-  /// An Atlantic boiler that keeps the temperature of its zone, its three heating targets and its hot-water target in
-  /// entries of its data object (TRANSFER_RECIPE_ATLANTIC_BOILER). Gates the `sensor:` entry's `comfort_target:`,
-  /// `eco_target:`, `hot_water_comfort_target:` and `hot_water_eco_target:` keys, the numbers that write them
-  /// (`*_setting:`) and the boiler's modes, switches and error code; the readings the boiler shares with the heat
-  /// pump are gated by ATLANTIC_TEMPERATURES.
+  /// An Atlantic appliance (heat pump or boiler) that keeps each zone's saved comfort and eco targets in entries of its
+  /// data object that the hub may write (TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET,
+  /// TRANSFER_WRITE_ATLANTIC_ECO_TARGET; offsets 0x0089 and 0x009A, the next offset for zone 2). Gates the `sensor:`
+  /// entry's `comfort_target:` and `eco_target:` keys of a zone and the numbers that write them (`*_setting:`).
+  /// \todo Experimental on a heat pump: reading is untested there; a write was seen only under the id of the zone's
+  ///       room thermostat, of the comfort target (issue #244, pull request #328).
+  ATLANTIC_HEATING_PRESETS,
+  /// An Atlantic boiler that keeps its modes, its override and its hot-water targets in entries of its data object
+  /// (TRANSFER_RECIPE_ATLANTIC_BOILER). Gates the `sensor:` entry's `hot_water_comfort_target:` and
+  /// `hot_water_eco_target:` keys, the numbers that write them (`*_setting:`) and the boiler's modes, switches and
+  /// error code; the readings the boiler shares with the heat pump are gated by ATLANTIC_TEMPERATURES and
+  /// ATLANTIC_HEATING_PRESETS.
   /// \todo Read on one Atlantic Naia gas boiler (issue #281, corpus `atlantic_naia_probe_read_object_readings_sx1276`
   ///       and `atlantic_naia_probe_read_object_targets_and_mode_sx1276`); confirm on a second model.
   BOILER_TEMPERATURES,
@@ -324,11 +331,14 @@ enum class DeviceFeature : uint8_t {
   /// heating_slot_limits() only.
   HOT_WATER_FIRST_SLOT_TO_12_HOURS,
   /// A unit whose data transport other controllers use so often that a user's command waits for it (ADR 0178): a
-  /// ducted air conditioner with a thermostat in every room. A write waits in the operation queue for
-  /// TRANSFER_COMMAND_QUIET_MS without a foreign transfer frame, is tried again when the unit answers busy, and is
-  /// given up when the unit is still busy after TRANSFER_COMMAND_WAIT_MS. Scheduled reads keep
+  /// ducted air conditioner with a thermostat in every room, an Atlantic heat pump with its room thermostats. A write
+  /// waits in the operation queue for TRANSFER_COMMAND_QUIET_MS without a foreign transfer frame, is tried again when
+  /// the
+  /// unit answers busy, and is given up when the unit is still busy after TRANSFER_COMMAND_WAIT_MS. Scheduled reads
+  /// keep
   /// TRANSFER_FOREIGN_QUIET_MS.
-  /// \todo Experimental: untested on hardware. The times rest on one reporter's measurements (issue #339).
+  /// \todo Experimental: untested on hardware. The times rest on one reporter's measurements (issue #339); the heat
+  ///       pump's two thermostats each write every 93 s (issue #244).
   COMMANDS_WAIT_FOR_TRANSPORT,
   COUNT,  ///< Not a capability: the number of capabilities, for the storage check of DeviceFeatures.
 };

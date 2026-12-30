@@ -161,8 +161,8 @@ enum class DeviceReading : uint8_t {
   WEATHER_MAX_TEMPERATURE,
   ATLANTIC_ZONE_TEMPERATURE,  ///< The temperature a zone of an Atlantic heat pump or boiler reports, degrees.
   ATLANTIC_HEATING_TARGET,    ///< The temperature a zone of an Atlantic heat pump or boiler heats to now, degrees.
-  BOILER_COMFORT_TARGET,      ///< The comfort temperature an Atlantic boiler's zone is set to, degrees.
-  BOILER_ECO_TARGET,          ///< The eco temperature an Atlantic boiler's zone is set to, degrees.
+  ATLANTIC_COMFORT_TARGET,    ///< The comfort temperature a zone of an Atlantic heat pump or boiler is set to, degrees.
+  ATLANTIC_ECO_TARGET,        ///< The eco temperature a zone of an Atlantic heat pump or boiler is set to, degrees.
   ATLANTIC_HOT_WATER_TARGET,  ///< The temperature an Atlantic heat pump or boiler heats hot water to, whole degrees.
   BOILER_HEATING_MODE,        ///< The heating mode an Atlantic boiler's zone is set to (BoilerHeatingMode); a named,
                               ///< writable setting.

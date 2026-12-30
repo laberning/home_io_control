@@ -106,8 +106,9 @@ constexpr DeviceReading BOILER_HOT_WATER_MODE_WRITE_CHANGES[] = {DeviceReading::
 constexpr DeviceReading BOILER_HOT_WATER_ON_OFF_WRITE_CHANGES[] = {DeviceReading::ATLANTIC_HOT_WATER_TARGET,
                                                                    DeviceReading::BOILER_HOT_WATER_MODE};
 
-/// The readings a write of a boiler's override target changes: the target in force follows it during an override.
-constexpr DeviceReading BOILER_OVERRIDE_TARGET_WRITE_CHANGES[] = {DeviceReading::ATLANTIC_HEATING_TARGET};
+/// The readings a write of a zone's saved comfort or eco target, or of a boiler's override target, changes: the target
+/// in force follows the one that applies.
+constexpr DeviceReading HEATING_TARGET_WRITE_CHANGES[] = {DeviceReading::ATLANTIC_HEATING_TARGET};
 
 /// The readings a start or end of a boiler's override changes: the target in force and the period.
 constexpr DeviceReading BOILER_OVERRIDE_WRITE_CHANGES[] = {DeviceReading::ATLANTIC_HEATING_TARGET,
@@ -814,7 +815,7 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
                                 .codec = ValueCodec::MARKED_TENTHS_S16_BE,
                                 .max_value = 0,
                                 .zone_distance = TRANSFER_ZONE_DISTANCE,
-                                .range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C},
+                                .range = ValueRange{ATLANTIC_HEATING_TARGET_MIN_C, ATLANTIC_HEATING_TARGET_MAX_C},
                                 // A boiler reports 0.0 while its heating is stopped: no target, not 0 degrees.
                                 .none_value = 0.0F,
                                 .recipe_override = RecipeOverride{.feature = DeviceFeature::BOILER_TEMPERATURES,
@@ -824,36 +825,49 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .feature = DeviceFeature::ATLANTIC_TEMPERATURES,
      .stale = ReadingStale::DROP,
      .scope = ReadingScope::ZONE},
-    {.name = "boiler_comfort_target",
-     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+    // The saved comfort and eco targets of a zone, at the same entries on an Atlantic heat pump and boiler (issues #244
+    // and #281). Not every unit and zone has been written, so a target is read before it is written (ADR 0168), and the
+    // target in force is read after it. An entry that holds no heating target (0.0) is no value, so it is not written.
+    {.name = "atlantic_comfort_target",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
                                 .offset = 0x0089,
                                 .first = 0,
                                 .length = 3,
                                 .codec = ValueCodec::MARKED_TENTHS_S16_BE,
                                 .max_value = 0,
-                                .zone_distance = TRANSFER_ZONE_DISTANCE},
-     .reading = DeviceReading::BOILER_COMFORT_TARGET,
+                                .zone_distance = TRANSFER_ZONE_DISTANCE,
+                                .range = ValueRange{ATLANTIC_HEATING_TARGET_MIN_C, ATLANTIC_HEATING_TARGET_MAX_C},
+                                .recipe_override = RecipeOverride{.feature = DeviceFeature::BOILER_TEMPERATURES,
+                                                                  .recipe = TRANSFER_RECIPE_ATLANTIC_BOILER}},
+     .reading = DeviceReading::ATLANTIC_COMFORT_TARGET,
      .poll = ReadingPoll::WHEN_ASKED,
-     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .feature = DeviceFeature::ATLANTIC_HEATING_PRESETS,
      .stale = ReadingStale::KEEP,
      .scope = ReadingScope::ZONE,
-     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_COMFORT_TARGET,
-                                                      .zone_distance = TRANSFER_ZONE_DISTANCE}}},
-    {.name = "boiler_eco_target",
-     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
+     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET,
+                                                      .zone_distance = TRANSFER_ZONE_DISTANCE},
+                         .after_read = true,
+                         .changes = HEATING_TARGET_WRITE_CHANGES}},
+    {.name = "atlantic_eco_target",
+     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
                                 .offset = 0x009A,
                                 .first = 0,
                                 .length = 3,
                                 .codec = ValueCodec::MARKED_TENTHS_S16_BE,
                                 .max_value = 0,
-                                .zone_distance = TRANSFER_ZONE_DISTANCE},
-     .reading = DeviceReading::BOILER_ECO_TARGET,
+                                .zone_distance = TRANSFER_ZONE_DISTANCE,
+                                .range = ValueRange{ATLANTIC_HEATING_TARGET_MIN_C, ATLANTIC_HEATING_TARGET_MAX_C},
+                                .recipe_override = RecipeOverride{.feature = DeviceFeature::BOILER_TEMPERATURES,
+                                                                  .recipe = TRANSFER_RECIPE_ATLANTIC_BOILER}},
+     .reading = DeviceReading::ATLANTIC_ECO_TARGET,
      .poll = ReadingPoll::WHEN_ASKED,
-     .feature = DeviceFeature::BOILER_TEMPERATURES,
+     .feature = DeviceFeature::ATLANTIC_HEATING_PRESETS,
      .stale = ReadingStale::KEEP,
      .scope = ReadingScope::ZONE,
-     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_ECO_TARGET,
-                                                      .zone_distance = TRANSFER_ZONE_DISTANCE}}},
+     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_ATLANTIC_ECO_TARGET,
+                                                      .zone_distance = TRANSFER_ZONE_DISTANCE},
+                         .after_read = true,
+                         .changes = HEATING_TARGET_WRITE_CHANGES}},
     {.name = "atlantic_hot_water_target",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
                                 .offset = 0x0104,
@@ -1054,7 +1068,7 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .scope = ReadingScope::ZONE,
      .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_OVERRIDE_TARGET,
                                                       .zone_distance = TRANSFER_ZONE_DISTANCE},
-                         .changes = BOILER_OVERRIDE_TARGET_WRITE_CHANGES}},
+                         .changes = HEATING_TARGET_WRITE_CHANGES}},
     // One bit per zone after the marker, `80 00 01` while zone 1 has an override. The hub writes the whole word, so it
     // writes it only on a boiler that reports one zone.
     {.name = "boiler_override",

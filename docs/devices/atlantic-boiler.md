@@ -124,12 +124,17 @@ A write is a short data-transport session: an open of the entry (command `0x48`)
 carries the value, and a close, about 2 seconds of radio traffic. The boiler asks for no
 authentication, so the declaration in YAML is the only guard: the hub writes only to a device you
 declare. The hub checks the range before it sends anything, so a value outside it is refused and never
-clamped; the boiler itself ignores such a value without an error. After a write the hub reads the entry
-back. The entity shows the value you set at once and what the boiler answered after that, so it goes back to
-the old value when the boiler did not take the write; see
-[What a card shows after a command](../heating.md#what-a-card-shows-after-a-command). The first read of an entry after a write answers one byte instead of its value, so
-the hub reads the entry again after that byte. The byte was `40` after every write the boiler took and
-`59` after the one it ignored, a hot-water target of 70 °C; it looks like the status of the write.
+clamped; the boiler itself ignores such a value without an error. The hub writes `comfort_target_setting` and
+`eco_target_setting` only after it has read that value since it started, about a minute after boot. An earlier
+change is not sent; the log says so and the hub reads the value at once, so you can try again after a moment.
+
+After a write the hub reads the entry back, and after a comfort or eco target also the target in force when the
+entry has `heating_target:`. The entity shows the value you set at once and what the boiler answered after that, so
+it goes back to the old value when the boiler did not take the write; see
+[What a card shows after a command](../heating.md#what-a-card-shows-after-a-command). The first read of an entry
+after a write answers one byte instead of its value, so the hub reads the entry again after that byte. The
+byte was `40` after every write the boiler took and `59` after the one it ignored, a hot-water target of 70
+°C; it looks like the status of the write.
 
 A write waits for the boiler's data transport. It is not sent, with one log line, while the TaHoma or
 the room thermostat used the transport in the last 15 seconds or while the hub reads the boiler; try

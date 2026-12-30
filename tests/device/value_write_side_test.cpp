@@ -300,7 +300,7 @@ TEST(ValueWriteSide, TheModeRowOfEveryWaterHeaterModelNamesItsTarget) {
   }
 }
 
-TEST(ValueWriteSide, OnlyTheModeRowsNameAReadingTheirWriteChanges) {
+TEST(ValueWriteSide, OnlyTheListedRowsNameAReadingTheirWriteChanges) {
   for (const DeviceReadingRow &row : device_readings()) {
     if (!row.write || row.write->changes.empty())
       continue;
@@ -309,7 +309,8 @@ TEST(ValueWriteSide, OnlyTheModeRowsNameAReadingTheirWriteChanges) {
                 row.reading == DeviceReading::BOILER_HOT_WATER_ECO_TARGET ||
                 row.reading == DeviceReading::BOILER_HOT_WATER_MODE || row.reading == DeviceReading::BOILER_HOT_WATER ||
                 row.reading == DeviceReading::BOILER_HEATING || row.reading == DeviceReading::BOILER_OVERRIDE_TARGET ||
-                row.reading == DeviceReading::BOILER_OVERRIDE)
+                row.reading == DeviceReading::ATLANTIC_COMFORT_TARGET ||
+                row.reading == DeviceReading::ATLANTIC_ECO_TARGET || row.reading == DeviceReading::BOILER_OVERRIDE)
         << row.name << ": naming a reading is a deliberate addition";
   }
 }

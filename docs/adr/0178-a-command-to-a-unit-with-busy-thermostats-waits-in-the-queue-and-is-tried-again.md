@@ -30,7 +30,10 @@ A short, bounded wait does not have that problem.
    of the hub itself waits for its end, so several settings changed together do not fail on each other.
 5. **The read-back of such a command uses the short time** and is repeated until a value arrives, at most as often as the
    entry of the write table says and never more than four times.
-6. **Everything else stays.** Scheduled reads wait for 15 s of quiet. Device kinds without the capability refuse a write
+6. **An Atlantic heat pump (subtype 1) has the capability too.** Its two room thermostats each write every 93 s
+   ([issue #244](https://github.com/laberning/home_io_control/issues/244)), and no write to it has been confirmed with
+   the long time. The boiler keeps the long time, which its writes are confirmed with.
+7. **Everything else stays.** Scheduled reads wait for 15 s of quiet. Device kinds without the capability refuse a write
    as ADR 0152 says.
 
 ## Consequences
@@ -44,7 +47,7 @@ A short, bounded wait does not have that problem.
 
 ## Considered options
 
-- **The short time for every Atlantic appliance.** Rejected for now: nobody has reported a refused command on a heat pump
-  or a boiler, and their behaviour is confirmed with the long one.
+- **The short time for every Atlantic appliance.** Rejected for now: nobody has reported a refused command on a
+  boiler, and its writes are confirmed with the long one.
 - **Retrying inside the write.** Rejected: it would block the loop, and with it every other device, for up to 10 s.
 - **A YAML option for the time.** Rejected: the right value is a property of the unit, and a user cannot measure it.

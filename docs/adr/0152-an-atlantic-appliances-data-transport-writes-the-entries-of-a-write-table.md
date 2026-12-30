@@ -32,12 +32,22 @@ with a marker byte before the value and takes a write without it, so the two for
    encoded by the entry's form, not by the read side's: this amends ADR 0110 point 1 for this target only. The range
    of the entry is the range the Home Assistant number offers and the range `plan_value_write()` checks; a value
    outside it is refused, never clamped. An entry's range is a product fact of the device kind's row, so another
-   model brings its own row. A named setting (the heating mode) writes only the values its row names for writing,
-   inside the entry's range: a zone's mode that has no such name shows as the read-only option `other`, the hub logs
-   the value, and choosing `other` writes nothing.
+   model brings its own row. Units that keep a setting at the same entry in the same form share the row: the comfort and
+   eco targets of the boiler and the heat pump. An entry of a further zone is a row of its own. A
+   setting that has not been written on every unit or zone it is offered for is read before it is written
+   ([ADR 0168](0168-a-water-heaters-two-heating-slots-are-written-together-after-a-read.md)): a write before the first
+   valid value is refused and has the entry read at once. A named setting (the heating mode) writes only the values its
+   row names for writing, inside the entry's range: a zone's mode that has no such name shows as the read-only option
+   `other`, the hub logs the value, and choosing `other` writes nothing.
 3. **Who is written to.** Only a device declared in YAML, from the hub's own node id, with the originator byte of the
    captured write. Holding the device's key is not a condition: the boiler does not check it, and the declaration is
    the guard, the same rule as for every other device kind.
+   An Atlantic heat pump (subtype 1) does judge the sender: it took a write of a zone's comfort target from the id of
+   the room thermostat paired with it and refused the same write from an id it did not know with `BAD_MAC`
+   ([issue #244](https://github.com/laberning/home_io_control/issues/244)). The hub still writes under its own
+   `node_id:` only. After a key extraction that is the id of the vendor hub, a controller the heat pump knows; that the
+   heat pump takes a write from it is untested. The hub never takes over the id of another controller that it
+   overheard, and it names the refusal and its likely cause in the log.
 4. **How a write runs.** It is a queued heater write step (ADR 0141, ADR 0143) that `HeaterController::write_value()`
    runs as one session through the hub's exchange: open, block, close, with the 650 ms between requests that every
    transfer keeps. Once the boiler accepted the open, the last request is the close.

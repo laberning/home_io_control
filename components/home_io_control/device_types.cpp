@@ -211,11 +211,12 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
     {DeviceType::HEAT_PUMP, 1, NO_MODEL, "heat pump (Atlantic)", CAP_NONE, STANDALONE_NAME | HAS_PLATFORM,
      device_feature::HEAT_PUMP_ENERGY | device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE |
          device_feature::HEAT_PUMP_HOT_WATER_PRESETS | device_feature::ATLANTIC_TEMPERATURES |
+         device_feature::ATLANTIC_HEATING_PRESETS | device_feature::COMMANDS_WAIT_FOR_TRANSPORT |
          device_feature::NO_STATUS_READ,
      2},
     {DeviceType::HEAT_PUMP, 2, NO_MODEL, "boiler (Atlantic)", CAP_NONE, STANDALONE_NAME | HAS_PLATFORM,
-     device_feature::ATLANTIC_TEMPERATURES | device_feature::BOILER_TEMPERATURES | device_feature::BOILER_ENERGY |
-         device_feature::NO_STATUS_READ,
+     device_feature::ATLANTIC_TEMPERATURES | device_feature::ATLANTIC_HEATING_PRESETS |
+         device_feature::BOILER_TEMPERATURES | device_feature::BOILER_ENERGY | device_feature::NO_STATUS_READ,
      1},
 
     {DeviceType::INTRUSION_ALARM, 0, NO_MODEL, "intrusion_alarm", DeviceCapabilityClass::SENSOR, YAML_SELECTABLE,

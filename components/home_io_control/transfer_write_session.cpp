@@ -59,6 +59,8 @@ bool TransferWriteSession::next_request(const uint8_t *own, const uint8_t *dst, 
 // === Answers ===
 
 void TransferWriteSession::on_answer(const IoFrame *reply) {
+  if (this->phase_ == Phase::OPEN || this->phase_ == Phase::BLOCK)
+    this->note_error_reply_(reply);
   switch (this->phase_) {
     case Phase::OPEN:
       this->on_open_answer_(reply);
@@ -73,6 +75,11 @@ void TransferWriteSession::on_answer(const IoFrame *reply) {
     case Phase::DONE:
       break;
   }
+}
+
+void TransferWriteSession::note_error_reply_(const IoFrame *reply) {
+  if (reply != nullptr && reply->cmd == CMD_ERROR_RESP && reply->data_len > 0)
+    this->error_result_ = reply->data[0];
 }
 
 void TransferWriteSession::on_open_answer_(const IoFrame *reply) {

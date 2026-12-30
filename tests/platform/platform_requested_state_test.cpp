@@ -643,6 +643,12 @@ class Number : public IOHomeHeaterSettingNumber {
   void trigger_write(float value) { this->control(value); }
 };
 
+class ZoneTwoNumber : public IOHomeHeaterSettingNumber {
+ public:
+  ZoneTwoNumber() { this->set_reading({DeviceReading::ATLANTIC_COMFORT_TARGET, 2}); }
+  void trigger_write(float value) { this->control(value); }
+};
+
 class Select : public IOHomeHeaterSettingSelect {
  public:
   Select() { this->set_reading(DeviceReading::WEATHER_CONDITION); }
@@ -703,6 +709,21 @@ TEST(RequestedSetting, ANumberNothingWasReadFromShowsNoValueAgain) {
   hub.end_step(1, 0, NOT_SENT);
 
   EXPECT_TRUE(std::isnan(number.state));
+}
+
+TEST(RequestedSetting, AHeatPumpZonesComfortTargetGoesBackWhenTheUnitRefusesIt) {
+  Hub hub;
+  hub.add_device("ABC123", DeviceConfig{.type = DeviceType::HEAT_PUMP, .subtype = 1});
+  ZoneTwoNumber number;
+  bind_companion(number, hub);
+  const ReadingRef target{DeviceReading::ATLANTIC_COMFORT_TARGET, 2};
+  hub.read([target](IoDevice &dev) { esphome::home_io_control::store_reading(dev, target, 19.0F); });
+
+  number.trigger_write(21.0F);
+  EXPECT_FLOAT_EQ(number.state, 21.0F);
+  hub.end_step(1, 0, NOT_ACKNOWLEDGED);
+
+  EXPECT_FLOAT_EQ(number.state, 19.0F);
 }
 
 TEST(RequestedSetting, ASelectShowsTheRequestUntilTheFirstReadingAfterTheAcceptance) {

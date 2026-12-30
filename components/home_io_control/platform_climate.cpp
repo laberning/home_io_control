@@ -553,8 +553,8 @@ climate::ClimateTraits IOHomeBoilerClimate::traits() {
   traits.add_feature_flags(climate::CLIMATE_SUPPORTS_CURRENT_TEMPERATURE);
   for (const HeatingHvacMode mode : {HeatingHvacMode::OFF, HeatingHvacMode::HEAT, HeatingHvacMode::AUTO})
     traits.add_supported_mode(to_climate_mode(mode));
-  traits.set_visual_min_temperature(BOILER_HEATING_TARGET_MIN_C);
-  traits.set_visual_max_temperature(BOILER_HEATING_TARGET_MAX_C);
+  traits.set_visual_min_temperature(ATLANTIC_HEATING_TARGET_MIN_C);
+  traits.set_visual_max_temperature(ATLANTIC_HEATING_TARGET_MAX_C);
   traits.set_visual_target_temperature_step(CLIMATE_TARGET_TEMP_STEP_C);
   return traits;
 }

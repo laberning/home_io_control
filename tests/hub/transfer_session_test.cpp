@@ -597,10 +597,10 @@ TEST(TransferSession, ReplaysTheCapturedAtlanticBoilerTargetAndModeReads) {
       DeviceReading::ATLANTIC_HEATING_TARGET, replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x00F1, 0, 8));
   ASSERT_TRUE(target.has_value()) << "the boiler answered";
   EXPECT_TRUE(std::isnan(*target)) << "a stopped boiler's 0.0 is no target";
-  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_COMFORT_TARGET,
+  EXPECT_EQ(decode_with_row(DeviceReading::ATLANTIC_COMFORT_TARGET,
                             replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x0089, 8, 8)),
             20.0F);
-  EXPECT_EQ(decode_with_row(DeviceReading::BOILER_ECO_TARGET,
+  EXPECT_EQ(decode_with_row(DeviceReading::ATLANTIC_ECO_TARGET,
                             replay_capture(ID, TRANSFER_RECIPE_ATLANTIC_BOILER, 0x009A, 16, 8)),
             17.0F);
   EXPECT_EQ(decode_with_row(DeviceReading::BOILER_HEATING_MODE,

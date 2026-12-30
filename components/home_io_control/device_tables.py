@@ -85,6 +85,7 @@ FEATURES = (
     "HEAT_PUMP_OUTDOOR_TEMPERATURE",
     "HEAT_PUMP_HOT_WATER_PRESETS",
     "ATLANTIC_TEMPERATURES",
+    "ATLANTIC_HEATING_PRESETS",
     "BOILER_TEMPERATURES",
     "BOILER_ENERGY",
     "HOT_WATER_TARGET_20_62",
@@ -242,8 +243,8 @@ DEVICE_READINGS = {
     "HEAT_PUMP_HOT_WATER_ECO_TARGET": {"feature": "HEAT_PUMP_HOT_WATER_PRESETS", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water_eco_target", "entity": "sensor", "unit": "°C", "accuracy": 0, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000},
     "ATLANTIC_ZONE_TEMPERATURE": {"feature": "ATLANTIC_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "temperature", "flat_key": "zone_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000, "zoned": True, "zone_distance": 1},
     "ATLANTIC_HEATING_TARGET": {"feature": "ATLANTIC_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "heating_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000, "zoned": True, "zone_distance": 1},
-    "BOILER_COMFORT_TARGET": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "comfort_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000, "setting_key": "comfort_target_setting", "setting_entity": "number", "setting_min": 5.0, "setting_max": 35.0, "setting_step": 0.5, "zoned": True, "zone_distance": 1},
-    "BOILER_ECO_TARGET": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "eco_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000, "setting_key": "eco_target_setting", "setting_entity": "number", "setting_min": 5.0, "setting_max": 35.0, "setting_step": 0.5, "zoned": True, "zone_distance": 1},
+    "ATLANTIC_COMFORT_TARGET": {"feature": "ATLANTIC_HEATING_PRESETS", "source": "data_object", "platform": "sensor", "registers": (), "key": "comfort_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000, "setting_key": "comfort_target_setting", "setting_entity": "number", "setting_min": 5.0, "setting_max": 35.0, "setting_step": 0.5, "zoned": True, "zone_distance": 1},
+    "ATLANTIC_ECO_TARGET": {"feature": "ATLANTIC_HEATING_PRESETS", "source": "data_object", "platform": "sensor", "registers": (), "key": "eco_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000, "setting_key": "eco_target_setting", "setting_entity": "number", "setting_min": 5.0, "setting_max": 35.0, "setting_step": 0.5, "zoned": True, "zone_distance": 1},
     "ATLANTIC_HOT_WATER_TARGET": {"feature": "ATLANTIC_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water_target", "entity": "sensor", "unit": "°C", "accuracy": 0, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000},
     "BOILER_HEATING_MODE": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": None, "entity": None, "update_interval_ms": 600000, "setting_key": "heating_mode", "setting_entity": "select", "setting_options": ("comfort", "eco", "scheduling", "stop", "other"), "setting_read_only_options": ("other",), "zoned": True, "zone_distance": 1},
     "BOILER_HOT_WATER_COMFORT_TARGET": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water_comfort_target", "entity": "sensor", "unit": "°C", "accuracy": 0, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000, "setting_key": "hot_water_comfort_target_setting", "setting_entity": "number", "setting_min": 30.0, "setting_max": 65.0, "setting_step": 1},
@@ -337,8 +338,8 @@ DEVICE_FEATURES = {
     "electrical_heater/1/towel_dryer": frozenset({"CENTRAL_HEATING_MODE", "ENERGY_METER", "RUN_TIMERS", "REPORTS_HEATING_LEVEL", "ROOM_OCCUPANCY", "ROOM_SENSORS", "WEATHER_DISPLAY", "HEATER_CLOCK"}),
     "electrical_heater/1/heater_with_light": frozenset({"WINDOW_COMPANIONS", "NIGHT_LIGHT", "OCCUPANCY", "ENERGY_METER", "HEATER_CLOCK"}),
     "electrical_heater/0/pilot_wire_interface": frozenset({"NO_STATUS_READ"}),
-    "heat_pump/1": frozenset({"HEAT_PUMP_ENERGY", "HEAT_PUMP_OUTDOOR_TEMPERATURE", "HEAT_PUMP_HOT_WATER_PRESETS", "ATLANTIC_TEMPERATURES", "NO_STATUS_READ"}),
-    "heat_pump/2": frozenset({"ATLANTIC_TEMPERATURES", "BOILER_TEMPERATURES", "BOILER_ENERGY", "NO_STATUS_READ"}),
+    "heat_pump/1": frozenset({"HEAT_PUMP_ENERGY", "HEAT_PUMP_OUTDOOR_TEMPERATURE", "HEAT_PUMP_HOT_WATER_PRESETS", "ATLANTIC_TEMPERATURES", "ATLANTIC_HEATING_PRESETS", "COMMANDS_WAIT_FOR_TRANSPORT", "NO_STATUS_READ"}),
+    "heat_pump/2": frozenset({"ATLANTIC_TEMPERATURES", "ATLANTIC_HEATING_PRESETS", "BOILER_TEMPERATURES", "BOILER_ENERGY", "NO_STATUS_READ"}),
 }
 
 # The highest zone a unit of a kind has, keyed like DEVICE_FEATURES (device_types.h DeviceTypeInfo::max_zone, ADR

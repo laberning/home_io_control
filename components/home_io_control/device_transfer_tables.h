@@ -124,12 +124,14 @@ static constexpr TransferOpenStep TRANSFER_ATLANTIC_STEPS[] = {
 /// heat pump answers the hub's reads of both with the values its thermostat shows (issue #244). 0x00F2 and 0x018B, the
 /// second zone's target and room temperature, are the second entries of the same tables; an Alfea with two zones
 /// answered reads of both (issue #244). 0x0101 and 0x0102, the saved hot-water Comfort and Eco targets, are the
-/// boiler's entries too; the TaHoma was not captured reading them, and one Alfea answered both (issue #244).
+/// boiler's entries too; the TaHoma was not captured reading them, and one Alfea answered both (issue #244). 0x0089
+/// and 0x009A, zone 1's saved comfort and eco targets, and 0x008A and 0x009B, those of zone 2, are the entries the
+/// boiler keeps them at too (issues #244 and #281).
 static constexpr uint16_t TRANSFER_ATLANTIC_OFFSETS[] = {
-    0x0001, 0x0002, 0x0003, 0x0004, 0x0006, 0x0007, 0x0008, 0x0019, 0x001D, 0x001F, 0x0020, 0x0021, 0x0023,
-    0x0025, 0x0027, 0x002A, 0x002E, 0x0041, 0x0045, 0x005C, 0x0062, 0x0073, 0x0084, 0x0088, 0x0099, 0x00BD,
-    0x00CE, 0x00F0, 0x00F1, 0x00F2, 0x0101, 0x0102, 0x0104, 0x0108, 0x010A, 0x011B, 0x012B, 0x013C, 0x013D,
-    0x013E, 0x013F, 0x0140, 0x0141, 0x0142, 0x0143, 0x0154, 0x0171, 0x0172, 0x0173, 0x0175, 0x0177, 0x0178,
+    0x0001, 0x0002, 0x0003, 0x0004, 0x0006, 0x0007, 0x0008, 0x0019, 0x001D, 0x001F, 0x0020, 0x0021, 0x0023, 0x0025,
+    0x0027, 0x002A, 0x002E, 0x0041, 0x0045, 0x005C, 0x0062, 0x0073, 0x0084, 0x0088, 0x0089, 0x008A, 0x0099, 0x009A,
+    0x009B, 0x00BD, 0x00CE, 0x00F0, 0x00F1, 0x00F2, 0x0101, 0x0102, 0x0104, 0x0108, 0x010A, 0x011B, 0x012B, 0x013C,
+    0x013D, 0x013E, 0x013F, 0x0140, 0x0141, 0x0142, 0x0143, 0x0154, 0x0171, 0x0172, 0x0173, 0x0175, 0x0177, 0x0178,
     0x0189, 0x018A, 0x018B, 0x019B, 0x019F, 0x01A6, 0x01BB, 0x01CC, 0x01DD, 0x02D8, 0x02DA, 0x02DD, 0x03C2};
 
 /// @brief The offsets that an Atlantic boiler's readings are read from, ascending.
@@ -221,9 +223,9 @@ static constexpr uint16_t TRANSFER_ZONE_DISTANCE = 1;
 /// @brief The offset of an entry of a zone: the entry of zone 1 is at @p zone_one_offset, each further zone @p distance
 /// on.
 /// @details An Atlantic boiler keeps the heating mode, the comfort target and the eco target of its zones side by side:
-///          zone 1 at 0x002F, 0x0089 and 0x009A, zone 2 at 0x0030, 0x008A and 0x009B (issue #281). Only zone 1 has been
-///          written on a boiler, so only zone 1 is in TRANSFER_WRITE_ENTRIES; a further zone is one more row built with
-///          this helper.
+///          zone 1 at 0x002F, 0x0089 and 0x009A, zone 2 at 0x0030, 0x008A and 0x009B (issue #281). The comfort and eco
+///          targets of two zones are in TRANSFER_WRITE_ENTRIES (transfer_write_of_zone()); every other entry that is
+///          written per zone lists zone 1 only, and a further zone of it is one more row.
 /// @param zone_one_offset Offset of the entry of zone 1.
 /// @param zone The zone, from 1.
 /// @param distance How far apart the entries of two zones are.
@@ -233,13 +235,13 @@ static constexpr uint16_t TRANSFER_ZONE_DISTANCE = 1;
   return static_cast<uint16_t>(zone_one_offset + ((zone - 1) * distance));
 }
 
-/// The heating targets of a boiler zone, in degrees: the comfort and eco targets a write may set and the range a
-/// heating target in force is read within (a boiler reports 0.0 while its heating is stopped, which is no target). The
-/// boiler keeps its own limits in two entries (5.0 and 35.0 on the reporter's boiler, issue #281); the hub does not
-/// read them.
+/// The heating targets of a zone of an Atlantic unit, in degrees: the comfort and eco targets a write may set and the
+/// range a heating target in force is read within (a boiler reports 0.0 while its heating is stopped, which is no
+/// target). A boiler keeps its own limits in two entries (5.0 and 35.0 on the reporter's boiler, issue #281); the hub
+/// does not read them.
 /// @{
-static constexpr float BOILER_HEATING_TARGET_MIN_C = 5.0F;
-static constexpr float BOILER_HEATING_TARGET_MAX_C = 35.0F;
+static constexpr float ATLANTIC_HEATING_TARGET_MIN_C = 5.0F;
+static constexpr float ATLANTIC_HEATING_TARGET_MAX_C = 35.0F;
 /// @}
 /// The hot-water targets a boiler takes, in whole degrees: the range of its panel (issue #281). The boiler ignores a
 /// write outside it without an error.
@@ -255,7 +257,41 @@ static constexpr uint16_t BOILER_HOT_WATER_MODE_MAX = 7;
 /// Longest override of a boiler zone the hub writes, in hours: the length the room thermostat writes (issue #281).
 static constexpr uint16_t BOILER_OVERRIDE_DURATION_MAX_H = 24;
 
-/// The entries of an Atlantic boiler (node type 0x16, subtype 2) that the hub writes, one named row each.
+/// The comfort and eco targets of zone 1 of an Atlantic heat pump or boiler (node type 0x16, subtypes 1 and 2); a
+/// further zone's entry is transfer_write_of_zone() of it. A boiler's zone 1 entries were written from the hub and read
+/// back on one Atlantic Naia (issue #281). On a heat pump the comfort target of one zone was written under the id of
+/// its room thermostat (issue #244, pull request #328).
+/// The tries count on the heat pump only, whose commands wait: its thermostats may take the transport between two
+/// reads.
+/// \todo Experimental on a heat pump: a write under the hub's own node id, the eco target and zone 2 are untested.
+/// @{
+static constexpr TransferWriteEntry TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET = {
+    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
+    .offset = transfer_zone_offset(0x0089, 1),
+    .length = 2,
+    .form = {.codec = ValueCodec::TENTHS_S16_BE,
+             .write_range = ValueRange{ATLANTIC_HEATING_TARGET_MIN_C, ATLANTIC_HEATING_TARGET_MAX_C}},
+    .read_back_twice = true,
+    .read_back_tries = TRANSFER_READ_BACK_MAX_TRIES};
+static constexpr TransferWriteEntry TRANSFER_WRITE_ATLANTIC_ECO_TARGET = {
+    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
+    .offset = transfer_zone_offset(0x009A, 1),
+    .length = 2,
+    .form = {.codec = ValueCodec::TENTHS_S16_BE,
+             .write_range = ValueRange{ATLANTIC_HEATING_TARGET_MIN_C, ATLANTIC_HEATING_TARGET_MAX_C}},
+    .read_back_twice = true,
+    .read_back_tries = TRANSFER_READ_BACK_MAX_TRIES};
+/// @}
+
+/// @brief The write entry of a further zone: @p zone_one moved by transfer_zone_offset().
+/// @param zone_one The entry of zone 1.
+/// @param zone The zone, from 1.
+[[nodiscard]] constexpr TransferWriteEntry transfer_write_of_zone(TransferWriteEntry zone_one, uint8_t zone) {
+  zone_one.offset = transfer_zone_offset(zone_one.offset, zone);
+  return zone_one;
+}
+
+/// The other entries of an Atlantic boiler that the hub writes, one named row each.
 /// Every entry was written from the hub and read back on one Atlantic Naia (issue #281), except the override length
 /// 0x011B, which the boiler answers no read of.
 /// Three of the hub's writes are in the corpus with their read-backs: the heating mode
@@ -270,20 +306,6 @@ static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HEATING_MODE = {
     .form = {.codec = ValueCodec::BOUNDED_BYTE,
              .max_value = BOILER_HEATING_MODE_MAX,
              .write_range = ValueRange{1.0F, static_cast<float>(BOILER_HEATING_MODE_MAX)}},
-    .read_back_twice = true};
-static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_COMFORT_TARGET = {
-    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
-    .offset = transfer_zone_offset(0x0089, 1),
-    .length = 2,
-    .form = {.codec = ValueCodec::TENTHS_S16_BE,
-             .write_range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C}},
-    .read_back_twice = true};
-static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_ECO_TARGET = {
-    .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
-    .offset = transfer_zone_offset(0x009A, 1),
-    .length = 2,
-    .form = {.codec = ValueCodec::TENTHS_S16_BE,
-             .write_range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C}},
     .read_back_twice = true};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_COMFORT_TARGET = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
@@ -332,7 +354,7 @@ static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_OVERRIDE_TARGET = {
     .offset = transfer_zone_offset(0x010A, 1),
     .length = 2,
     .form = {.codec = ValueCodec::TENTHS_S16_BE,
-             .write_range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C}},
+             .write_range = ValueRange{ATLANTIC_HEATING_TARGET_MIN_C, ATLANTIC_HEATING_TARGET_MAX_C}},
     .read_back_twice = true};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_OVERRIDE = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
@@ -352,10 +374,12 @@ static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_OVERRIDE_DURATION = {
 ///
 /// create_transfer_write_open() and create_transfer_write_block() build a request only for an entry equal to a row of
 /// this table. Append a row and its write side; nothing else changes.
-static constexpr std::array<TransferWriteEntry, 12> TRANSFER_WRITE_ENTRIES = {{
+static constexpr std::array<TransferWriteEntry, 14> TRANSFER_WRITE_ENTRIES = {{
     TRANSFER_WRITE_BOILER_HEATING_MODE,
-    TRANSFER_WRITE_BOILER_COMFORT_TARGET,
-    TRANSFER_WRITE_BOILER_ECO_TARGET,
+    TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET,
+    TRANSFER_WRITE_ATLANTIC_ECO_TARGET,
+    transfer_write_of_zone(TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET, 2),
+    transfer_write_of_zone(TRANSFER_WRITE_ATLANTIC_ECO_TARGET, 2),
     TRANSFER_WRITE_BOILER_HOT_WATER_COMFORT_TARGET,
     TRANSFER_WRITE_BOILER_HOT_WATER_ECO_TARGET,
     TRANSFER_WRITE_BOILER_HOT_WATER_MODE,

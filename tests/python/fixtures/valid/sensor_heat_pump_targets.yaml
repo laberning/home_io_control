@@ -1,0 +1,32 @@
+# expect: valid
+# An Atlantic heat pump with the saved comfort and eco targets of both zones, shown and set.
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+sensor:
+  - platform: home_io_control
+    name: "Heat pump"
+    io_device_id: "ABC123"
+    io_device_type: heat_pump
+    io_subtype: 1
+    optimistic_state: false
+    zones:
+      - zone: 1
+        comfort_target:
+          name: "Comfort target"
+        comfort_target_setting:
+          name: "Comfort target setting"
+        eco_target:
+          name: "Eco target"
+        eco_target_setting:
+          name: "Eco target setting"
+      - zone: 2
+        comfort_target:
+          name: "Zone 2 comfort target"
+        comfort_target_setting:
+          name: "Zone 2 comfort target setting"
+        eco_target:
+          name: "Zone 2 eco target"
+        eco_target_setting:
+          name: "Zone 2 eco target setting"

@@ -129,7 +129,7 @@ TEST(TransferWriteSession, TheCapturedOverrideLengthAndStartReplayFrameForFrame)
 }
 
 TEST(TransferWriteSession, ATargetIsWrittenAsBigEndianTenths) {
-  TransferWriteSession session(TRANSFER_WRITE_BOILER_COMFORT_TARGET, 21.5F);
+  TransferWriteSession session(TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET, 21.5F);
   const auto sent = run_accepted(session, 2);
   ASSERT_EQ(sent.size(), 3u);
   EXPECT_EQ(sent[0][6], 0x00);
@@ -146,7 +146,7 @@ TEST(TransferWriteSession, AValueTheEntryDoesNotTakeSendsNothing) {
     EXPECT_EQ(mode.outcome(), TransferWriteOutcome::REFUSED) << value;
   }
   for (const float value : {4.9F, 35.1F, NAN}) {
-    TransferWriteSession target(TRANSFER_WRITE_BOILER_ECO_TARGET, value);
+    TransferWriteSession target(TRANSFER_WRITE_ATLANTIC_ECO_TARGET, value);
     EXPECT_TRUE(next(target).empty()) << value;
     EXPECT_EQ(target.outcome(), TransferWriteOutcome::REFUSED) << value;
   }
@@ -163,9 +163,9 @@ TEST(TransferWriteSession, AnEntryOutsideTheWriteTableSendsNothing) {
                                     .offset = 0x0104,
                                     .length = 1,
                                     .form = TRANSFER_WRITE_BOILER_HEATING_MODE.form};
-  TransferWriteEntry wrong_length = TRANSFER_WRITE_BOILER_COMFORT_TARGET;
+  TransferWriteEntry wrong_length = TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET;
   wrong_length.length = 1;
-  TransferWriteEntry widened = TRANSFER_WRITE_BOILER_COMFORT_TARGET;
+  TransferWriteEntry widened = TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET;
   widened.form.write_range = ValueRange{0.0F, 100.0F};
   for (const TransferWriteEntry &entry : {computed, wrong_length, widened}) {
     TransferWriteSession session(entry, 20.0F);
@@ -231,7 +231,7 @@ TEST(TransferWriteSession, AnAcknowledgementOfAnotherHandleIsNoAcknowledgement) 
 TEST(TransferWriteBuilders, OnlyAnEntryOfTheTableBuildsAndEveryOtherOffsetOfTheBoilerDoesNot) {
   IoFrame f{};
   EXPECT_TRUE(
-      create_transfer_write_open(f, OWN, DEVICE, TRANSFER_WRITE_BOILER_ECO_TARGET, false, TRANSFER_WRITE_ENTRIES));
+      create_transfer_write_open(f, OWN, DEVICE, TRANSFER_WRITE_ATLANTIC_ECO_TARGET, false, TRANSFER_WRITE_ENTRIES));
   for (const uint16_t offset : TRANSFER_BOILER_OFFSETS) {
     bool listed = false;
     for (const TransferWriteEntry &entry : TRANSFER_WRITE_ENTRIES)
@@ -254,4 +254,39 @@ TEST(TransferWriteBuilders, TheOpenReplyIsDecodedOnlyForTheWriteOpenReply) {
   EXPECT_EQ(out.length, 1u);
   EXPECT_FALSE(decode_transfer_write_open_reply(reply(CMD_TRANSFER_OPEN_RESP, {0x7C, 0x00, 0x00, 0x01}), out));
   EXPECT_FALSE(decode_transfer_write_open_reply(reply(CMD_TRANSFER_WRITE_OPEN_RESP, {0x7C, 0x00, 0x00}), out));
+}
+
+TEST(TransferWriteSession, AnErrorReplyKeepsItsResultByte) {
+  const IoFrame refusal = reply(CMD_ERROR_RESP, {RESULT_BAD_MAC});
+  TransferWriteSession session(TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET, 21.0F);
+  EXPECT_FALSE(session.error_result().has_value());
+  next(session);
+  session.on_answer(&refusal);
+  EXPECT_TRUE(session.done());
+  EXPECT_EQ(session.outcome(), TransferWriteOutcome::DECLINED);
+  EXPECT_EQ(session.error_result(), RESULT_BAD_MAC);
+}
+
+TEST(TransferWriteSession, AnErrorReplyWithoutAResultByteOrSilenceNamesNone) {
+  const IoFrame empty = reply(CMD_ERROR_RESP, {});
+  for (const IoFrame *answer : {&empty, static_cast<const IoFrame *>(nullptr)}) {
+    TransferWriteSession session(TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET, 21.0F);
+    next(session);
+    session.on_answer(answer);
+    EXPECT_TRUE(session.done());
+    EXPECT_FALSE(session.error_result().has_value());
+  }
+}
+
+TEST(TransferWriteSession, TheWriteTableListsTheComfortAndEcoTargetsOfTwoZonesAndNoThird) {
+  for (const TransferWriteEntry &zone_one :
+       {TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET, TRANSFER_WRITE_ATLANTIC_ECO_TARGET}) {
+    IoFrame frame{};
+    for (const uint8_t zone : {1, 2})
+      EXPECT_TRUE(create_transfer_write_open(frame, OWN, DEVICE, transfer_write_of_zone(zone_one, zone), false,
+                                             TRANSFER_WRITE_ENTRIES))
+          << int(zone);
+    EXPECT_FALSE(create_transfer_write_open(frame, OWN, DEVICE, transfer_write_of_zone(zone_one, 3), false,
+                                            TRANSFER_WRITE_ENTRIES));
+  }
 }

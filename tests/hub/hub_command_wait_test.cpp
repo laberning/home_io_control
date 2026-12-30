@@ -32,7 +32,7 @@ namespace {
 const uint8_t OTHER_CONTROLLER[NODE_ID_SIZE] = {0x12, 0x34, 0x56};
 
 constexpr DeviceReading MODE = DeviceReading::BOILER_HEATING_MODE;
-constexpr DeviceReading COMFORT = DeviceReading::BOILER_COMFORT_TARGET;
+constexpr DeviceReading COMFORT = DeviceReading::ATLANTIC_COMFORT_TARGET;
 
 /// A hub with two boilers: "ABC123", whose commands wait, and "DEF456", a plain one.
 struct Rig {
@@ -47,6 +47,9 @@ struct Rig {
     test::set_kind(waiting(), DeviceType::HEAT_PUMP, 2);
     waiting().features |= device_feature::COMMANDS_WAIT_FOR_TRANSPORT;
     test::set_kind(*hub.get_device("DEF456"), DeviceType::HEAT_PUMP, 2);
+    // A saved target is written only after it was read (ADR 0168).
+    for (const char *id : {"ABC123", "DEF456"})
+      test::store_reading(*hub.get_device(id), COMFORT, 19.0F);
     hub.add_heater_write_report_callback([this](const HeaterWriteReport &report) { reports.push_back(report); });
   }
 

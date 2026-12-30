@@ -107,10 +107,10 @@ inline constexpr OptionalKeyRow OPTIONAL_KEY_ROWS[] = {
     {.platform = "sensor", .line = "hot_water_eco_target: {name: \"Hot water eco target\"}", .needs_any = device_feature::HEAT_PUMP_HOT_WATER_PRESETS | device_feature::BOILER_TEMPERATURES},
     {.platform = "sensor", .line = "temperature: {name: \"Zone temperature\"}", .needs_any = device_feature::ATLANTIC_TEMPERATURES, .zoned = true, .further_zones = true},
     {.platform = "sensor", .line = "heating_target: {name: \"Heating target\"}", .needs_any = device_feature::ATLANTIC_TEMPERATURES, .zoned = true, .further_zones = true},
-    {.platform = "sensor", .line = "comfort_target: {name: \"Comfort target\"}", .needs_any = device_feature::BOILER_TEMPERATURES, .zoned = true, .further_zones = true},
-    {.platform = "sensor", .line = "comfort_target_setting: {name: \"Comfort target setting\"}", .needs_any = device_feature::BOILER_TEMPERATURES, .zoned = true, .further_zones = true},
-    {.platform = "sensor", .line = "eco_target: {name: \"Eco target\"}", .needs_any = device_feature::BOILER_TEMPERATURES, .zoned = true, .further_zones = true},
-    {.platform = "sensor", .line = "eco_target_setting: {name: \"Eco target setting\"}", .needs_any = device_feature::BOILER_TEMPERATURES, .zoned = true, .further_zones = true},
+    {.platform = "sensor", .line = "comfort_target: {name: \"Comfort target\"}", .needs_any = device_feature::ATLANTIC_HEATING_PRESETS, .zoned = true, .further_zones = true},
+    {.platform = "sensor", .line = "comfort_target_setting: {name: \"Comfort target setting\"}", .needs_any = device_feature::ATLANTIC_HEATING_PRESETS, .zoned = true, .further_zones = true},
+    {.platform = "sensor", .line = "eco_target: {name: \"Eco target\"}", .needs_any = device_feature::ATLANTIC_HEATING_PRESETS, .zoned = true, .further_zones = true},
+    {.platform = "sensor", .line = "eco_target_setting: {name: \"Eco target setting\"}", .needs_any = device_feature::ATLANTIC_HEATING_PRESETS, .zoned = true, .further_zones = true},
     {.platform = "sensor", .line = "hot_water_target: {name: \"Hot water target\"}", .needs_any = device_feature::ATLANTIC_TEMPERATURES},
     {.platform = "sensor", .line = "heating_mode: {name: \"Heating mode\"}", .needs_any = device_feature::BOILER_TEMPERATURES, .zoned = true, .further_zones = true},
     {.platform = "sensor", .line = "hot_water_comfort_target_setting: {name: \"Hot water comfort target setting\"}", .needs_any = device_feature::BOILER_TEMPERATURES},
@@ -129,12 +129,12 @@ inline constexpr OptionalKeyRow OPTIONAL_KEY_ROWS[] = {
     {.platform = "sensor", .line = "override_time_left: {name: \"Override time left\"}", .needs_any = device_feature::BOILER_TEMPERATURES, .zoned = true},
     {.platform = "sensor", .line = "override_duration: {name: \"Override duration\"}", .needs_any = device_feature::BOILER_TEMPERATURES, .zoned = true},
     {.platform = "sensor", .line = "update_interval: 1h"},
-    {.platform = "sensor", .line = "optimistic_state: false", .offered_needs_any = device_feature::BOILER_TEMPERATURES},
+    {.platform = "sensor", .line = "optimistic_state: false", .offered_needs_any = device_feature::ATLANTIC_HEATING_PRESETS},
     {.platform = "sensor", .line = "climate: {name: \"Zone\"}", .needs_any = device_feature::BOILER_TEMPERATURES, .zoned = true},
 };
 
 /// @brief The capabilities that make a kind a `sensor:` entry: the ones that gate a reading of that platform.
-inline constexpr DeviceFeatures SENSOR_PLATFORM_FEATURES = device_feature::HEAT_PUMP_ENERGY | device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE | device_feature::HEAT_PUMP_HOT_WATER_PRESETS | device_feature::ATLANTIC_TEMPERATURES | device_feature::BOILER_TEMPERATURES | device_feature::BOILER_ENERGY;
+inline constexpr DeviceFeatures SENSOR_PLATFORM_FEATURES = device_feature::HEAT_PUMP_ENERGY | device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE | device_feature::HEAT_PUMP_HOT_WATER_PRESETS | device_feature::ATLANTIC_TEMPERATURES | device_feature::ATLANTIC_HEATING_PRESETS | device_feature::BOILER_TEMPERATURES | device_feature::BOILER_ENERGY;
 // clang-format on
 
 }  // namespace home_io_control

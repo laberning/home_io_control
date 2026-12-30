@@ -515,9 +515,10 @@ class HeaterController {
   /// A row whose write side is a data-object entry (TransferEntryWrite, ADR 0152) is written through the data transport
   /// (write_transfer_entry_()) and read back by a queued transfer read.
   /// Gated on the capability of the selected row: a device that lacks it (a heater that is no water heater, a model
-  /// with another register map, boost or away) has no way to write the value, and nothing is sent. A register written
-  /// with the limit the device reported (RegisterWrite::limit) is refused, with a log line, while the device has
-  /// reported none.
+  /// with another register map, boost or away) has no way to write the value, and nothing is sent. The same holds for a
+  /// zone above the ones the kind has (device_max_zone()). A setting that is read first (ValueWrite::after_read) and
+  /// has no value yet is refused too, and a data object is then read at once. A register written with the limit the
+  /// device reported (RegisterWrite::limit) is refused, with a log line, while the device has reported none.
   /// @param device_id Target device ID (hex string).
   /// @param reading The reading to write (DeviceReading::HOT_WATER_TARGET, HOT_WATER_MODE, HOT_WATER_BOOST,
   ///        HOT_WATER_AWAY, BOOST_DURATION, DRYING_DURATION).
@@ -922,6 +923,14 @@ class HeaterController {
   /// @param plan The plan the climate step executed and the heater accepted.
   void write_run_length_after_start_(const std::string &device_id, const HeatingWritePlan &plan);
 
+  /// @brief Refuse the write of a setting the hub has no valid value of (ValueWrite::after_read, ADR 0168).
+  /// @details Logs one warning and has a data object read at once, so that a later try can succeed.
+  /// @param device_id Target device ID.
+  /// @param row The setting's row.
+  /// @param zone The zone of the setting.
+  /// @return HeaterWriteStepResult::NOT_SENT.
+  HeaterWriteStepResult refuse_unread_setting_(const std::string &device_id, const DeviceReadingRow &row, uint8_t zone);
+
   /// @brief Before a row's write of a value other than 0 starts a run (ValueWrite::run_length), write the length the
   /// user set for it.
   /// @details write_value() of the run-length reading, so its row bounds the length. Nothing is written for a row
@@ -1016,7 +1025,8 @@ class HeaterController {
   ///          close, TRANSFER_STEP_GAP_MS apart, blocking like a register write's sequence. Nothing is sent while
   ///          another controller uses the device's data transport or a read of it is open (one log line, or none when
   ///          the request is to run again, ADR 0178). After an accepted write the row's read side is queued again, then
-  ///          the readings the write names.
+  ///          the readings the write names. A write the device answers with an error reply is logged with the result's
+  ///          name, for BAD_MAC with what to do about it.
   /// \todo Confirmed on one Atlantic Naia (issue #281, corpus `atlantic_naia_exchange_write_heating_mode_sx1276`);
   ///       confirm on a second model.
   /// @param device_id Target device ID.

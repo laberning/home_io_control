@@ -987,21 +987,39 @@ std::string write_action_label(const char *row_name, bool flag_off) {
 }
 
 /// Whether a setting whose row asks to be read first (ValueWrite::after_read, ADR 0168) holds a valid value, read since
-/// the hub started. A heater that answered its register empty holds none, so it is never written; a code a named
+/// the hub started. A device that answered without a value holds none, so it is never written; a code a named
 /// setting has no name for is no valid value either, so the hub does not write over what it does not know.
-bool setting_was_read(const std::string &device_id, const IoDevice &dev, ReadingRef reading,
-                      const DeviceReadingRow &row, const char *name) {
+bool setting_was_read(const IoDevice &dev, ReadingRef reading, const DeviceReadingRow &row) {
   if (!row.write.has_value() || !row.write->after_read)
     return true;
   const std::optional<float> held = reading_value(dev, reading);
-  if (held && (row.value_name == nullptr ||
-               (value_is_bounded_integer(*held, UINT8_MAX) && row.value_name(static_cast<uint8_t>(*held)) != nullptr)))
-    return true;
-  ESP_LOGW(detail::TAG,
-           "Device %s: %s not written: the heater has not answered it with a value the hub knows (a heater without "
-           "the register never does)",
-           device_id.c_str(), name);
-  return false;
+  return held && (row.value_name == nullptr || (value_is_bounded_integer(*held, UINT8_MAX) &&
+                                                row.value_name(static_cast<uint8_t>(*held)) != nullptr));
+}
+
+/// Whether the unit has the zone a row's reading is written in: the row knows the zone's entry and the kind has the
+/// zone (ADR 0176), so an entry of the write table for a further zone is not written on a unit without it.
+bool unit_serves_zone(const IoDevice &dev, const DeviceReadingRow &row, uint8_t zone) {
+  return reading_row_serves_zone(row, zone) && (zone <= 1 || zone <= device_max_zone(dev.type, dev.subtype, dev.model));
+}
+
+/// The one warning of a data-object write that the device did not take: the result its error reply names, else how the
+/// session ended.
+void log_transfer_write_not_taken(const std::string &device_id, const std::string &label, float value,
+                                  const TransferWriteSession &session) {
+  const std::optional<uint8_t> error = session.error_result();
+  if (!error) {
+    ESP_LOGW(detail::TAG, "Device %s: %s %g was not written (%s, status %u)", device_id.c_str(), label.c_str(),
+             static_cast<double>(value), transfer_write_outcome_name(session.outcome()),
+             static_cast<unsigned>(session.open().status));
+    return;
+  }
+  // A unit that judges the sender refuses a controller it does not know this way (an Atlantic heat pump, issue #244).
+  const char *hint = *error == RESULT_BAD_MAC ? ". The unit does not know the hub's node_id: give the hub the "
+                                                "node_id and key of your vendor hub by key extraction"
+                                              : "";
+  ESP_LOGW(detail::TAG, "Device %s: %s %g was not written: it answered with error 0x%02X %s%s", device_id.c_str(),
+           label.c_str(), static_cast<double>(value), *error, command_result_name(*error), hint);
 }
 
 }  // namespace
@@ -1025,13 +1043,13 @@ HeaterWriteStepResult HeaterController::write_value(const std::string &device_id
   }
   const DeviceReadingRow *row = device_reading_row(*dev, reading.reading);
   if (row == nullptr || !device_can_have_reading(*dev, *row) || !row->write ||
-      !reading_row_serves_zone(*row, reading.zone)) {
+      !unit_serves_zone(*dev, *row, reading.zone)) {
     ESP_LOGW(detail::TAG, "Device %s has no way to write %s", device_id.c_str(), name);
     return HeaterWriteStepResult::NOT_SENT;
   }
   // A setting the hub has not seen is not replaced (ADR 0168).
-  if (!setting_was_read(device_id, *dev, reading, *row, name))
-    return HeaterWriteStepResult::NOT_SENT;
+  if (!setting_was_read(*dev, reading, *row))
+    return this->refuse_unread_setting_(device_id, *row, reading.zone);
   // A value the row refuses is never sent: the guard, the range, the steps and the register's rule are the row's.
   const ValueWritePlan plan = plan_value_write(*dev, *row, value, reading.zone);
   if (plan.refusal == ValueWriteRefusal::GUARD && row->write->guard) {
@@ -1102,6 +1120,18 @@ HeaterWriteStepResult HeaterController::write_value(const std::string &device_id
   this->read_back_(device_id, *row, reading.zone);
   this->read_back_changes_(device_id, *row, reading.zone);
   return HeaterWriteStepResult::ACCEPTED;
+}
+
+HeaterWriteStepResult HeaterController::refuse_unread_setting_(const std::string &device_id,
+                                                               const DeviceReadingRow &row, uint8_t zone) {
+  ESP_LOGW(detail::TAG,
+           "Device %s: %s not written: the device has not answered it with a value the hub knows (a device without "
+           "the setting never does)",
+           device_id.c_str(), reading_label(row, zone).c_str());
+  // After a missed first read the schedule may ask only an hour later. A register is read at every poll anyway.
+  if (std::holds_alternative<DataObjectSource>(row.source))
+    this->read_back_(device_id, row, zone);
+  return HeaterWriteStepResult::NOT_SENT;
 }
 
 HeaterWriteStepResult HeaterController::write_run_length_before_start_(const std::string &device_id,
@@ -1188,9 +1218,7 @@ HeaterWriteStepResult HeaterController::write_transfer_entry_(const std::string 
              label.c_str());
     return HeaterWriteStepResult::NOT_SENT;
   }
-  ESP_LOGW(detail::TAG, "Device %s: %s %g was not written (%s, status %u)", device_id.c_str(), label.c_str(),
-           static_cast<double>(plan.transfer_value), transfer_write_outcome_name(outcome),
-           static_cast<unsigned>(session.open().status));
+  log_transfer_write_not_taken(device_id, label, plan.transfer_value, session);
   return HeaterWriteStepResult::NOT_ACKNOWLEDGED;
 }
 
