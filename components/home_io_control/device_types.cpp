@@ -232,7 +232,7 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
     {DeviceType::SLIDING_WINDOW, 0, NO_MODEL, "sliding_window", CAP_COVER, SELECTABLE_PLATFORM, COVER},
     {DeviceType::SLIDING_WINDOW, 1, NO_MODEL, "with lock", CAP_COVER, EXPERIMENTAL_SUBTYPE_PLATFORM, COVER},
 
-    {DeviceType::ZONE_CONTROL, 0, NO_MODEL, "zone_control", CAP_NONE, 0, NO_FEATURES},
+    {DeviceType::ZONE_CONTROL, 0, NO_MODEL, "zone_control", CAP_NONE, 0, device_feature::COMMANDS_WAIT_FOR_TRANSPORT},
 
     {DeviceType::BIOCLIMATIC_PERGOLA, 0, NO_MODEL, "bioclimatic_pergola", CAP_COVER, SELECTABLE_PLATFORM, COVER},
 

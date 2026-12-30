@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0152 -->
 
-**Status:** Accepted, amends [ADR 0062](0062-a-read-only-data-transport-probe.md), [ADR 0099](0099-scheduled-transfer-reads-use-one-session-and-a-queued-reader.md) and [ADR 0110](0110-a-device-values-row-says-how-it-is-written-too.md) · **Recorded:** 2026-12
+**Status:** Accepted, amends [ADR 0062](0062-a-read-only-data-transport-probe.md), [ADR 0099](0099-scheduled-transfer-reads-use-one-session-and-a-queued-reader.md) and [ADR 0110](0110-a-device-values-row-says-how-it-is-written-too.md); amended by [ADR 0178](0178-a-command-to-a-unit-with-busy-thermostats-waits-in-the-queue-and-is-tried-again.md) · **Recorded:** 2026-12
 
 ## Context
 

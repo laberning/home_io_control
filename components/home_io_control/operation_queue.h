@@ -53,6 +53,13 @@ enum class PendingOperationType : uint8_t {
   DISCOVER_AND_PAIR,        ///< discover_and_pair_() call (starts 3-phase pairing flow).
 };
 
+/// @brief What a queued heater write keeps while it waits for the data transport of its unit (ADR 0178).
+struct HeaterWriteWait {
+  HeaterWriteProgress progress{};    ///< The steps that are over.
+  std::optional<uint32_t> since_ms;  ///< When the request first had to wait; empty if it never had to.
+  std::optional<uint32_t> tried_ms;  ///< When the request was last turned away; empty if it never was.
+};
+
 /// @brief A single queued operation to be dispatched from loop().
 struct PendingOperation {
   PendingOperationType type;  ///< Operation type (determines which handler to invoke).
@@ -81,6 +88,8 @@ struct PendingOperation {
   /// the position, or empty for the plain position frame. Empty for every other operation. Not `position`, which a
   /// one-way tilt does not share the meaning of.
   std::optional<uint8_t> oneway_tilt{};  // NOLINT(readability-redundant-member-init)
+  /// HEATER_WRITE only: how far the request has come and how long it has waited for the data transport.
+  HeaterWriteWait heater_wait{};  // NOLINT(readability-redundant-member-init)
 };
 
 /// @brief Serialized pending-operation queue with coalescing, deduplication, and two-band ordering.
@@ -113,7 +122,8 @@ struct PendingOperation {
 /// - A HEATER_WRITE replaces the device's last waiting HEATER_WRITE when it writes every register, reading and climate
 ///   field that one writes (the newest value wins, in the older one's place). Any other HEATER_WRITE queues behind the
 ///   waiting ones, so the writes of one device keep the order they were given in. Operations of other devices and
-///   other kinds between them do not matter.
+///   other kinds between them do not matter. A request that has run a step (PendingOperation::heater_wait) is never
+///   replaced.
 ///
 /// All coalescing and deduplication log messages are suppressed here — callers are responsible
 /// for emitting them because OperationQueue must remain free of ESPHome logging dependencies.
@@ -226,6 +236,11 @@ class OperationQueue {
   ///         the replaced one as dropped.
   HeaterWriteQueued enqueue_heater_write(const HeaterWriteRequest &request);
 
+  /// Put a heater write that was popped and has to run again back into the queue: ahead of the later writes of its
+  /// device, which keeps their order.
+  /// @param op The operation as it was popped, with what it has done since.
+  void put_back_heater_write(PendingOperation op);
+
   // --- Background polls (with deduplication) ---
 
   /// Enqueue REQUEST_STATUS, suppressing duplicates.
@@ -262,15 +277,18 @@ class OperationQueue {
   // --- Queue access ---
   [[nodiscard]] std::optional<PendingOperation> pop();
 
-  /// @brief Pop the first operation that is not a held background operation.
+  /// @brief Pop the first operation that is not held.
   ///
-  /// A background operation for which @p held is true stays in the queue, in its place, and the entries behind it
-  /// are considered: a status poll of a device in the middle of a data transfer waits, a poll of another device
-  /// does not. Control operations and pairing are never held. Used by the dispatcher in loop().
-  /// @param held Called with each background operation; true to leave it queued.
+  /// A background operation or a heater write for which @p held is true stays in the queue, in its place, and the
+  /// entries behind it are considered: a status poll of a device in the middle of a data transfer waits, a poll of
+  /// another device does not. A held heater write also holds the later writes of its device, which keeps their order.
+  /// Every other operation is never held. Used by the dispatcher in loop().
+  /// @param held Called with each background operation and each heater write; true to leave it queued.
+  /// @param waits_behind Called with each write that stays queued because an earlier one of its device is held.
   /// @return The operation, or nullopt when the queue is empty or every entry is held.
   [[nodiscard]] std::optional<PendingOperation> pop_unless_held(
-      const std::function<bool(const PendingOperation &)> &held);
+      const std::function<bool(PendingOperation &)> &held,
+      const std::function<void(PendingOperation &)> &waits_behind = nullptr);
   [[nodiscard]] bool empty() const;
   [[nodiscard]] std::size_t size() const;
 

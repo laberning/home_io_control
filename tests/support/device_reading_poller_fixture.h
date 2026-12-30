@@ -54,6 +54,7 @@ struct RecordedTransferRead {
   std::string device_id;
   size_t recipe_index;
   uint16_t offset;
+  uint32_t quiet_ms;  ///< The quiet time after a foreign frame the read asks for.
 };
 
 /// Hub-free host for a DeviceReadingPoller; see the file comment.
@@ -124,8 +125,8 @@ class DeviceReadingPollerFixture {
     };
     hub.queue_status_request = [this](const std::string &device_id) { status_requests.push_back(device_id); };
     hub.queue_transfer_read = [this](const std::string &device_id, size_t recipe_index, uint16_t offset,
-                                     TransferReadDone done) {
-      transfer_reads.push_back({device_id, recipe_index, offset});
+                                     TransferReadDone done, uint32_t quiet_ms) {
+      transfer_reads.push_back({device_id, recipe_index, offset, quiet_ms});
       transfer_done = std::move(done);
     };
     return hub;

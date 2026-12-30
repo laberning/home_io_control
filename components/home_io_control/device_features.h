@@ -322,6 +322,13 @@ enum class DeviceFeature : uint8_t {
   /// manual of the Atlantic Calypso Split says (issue #308); the others take the general limits. Read through
   /// heating_slot_limits() only.
   HOT_WATER_FIRST_SLOT_TO_12_HOURS,
+  /// A unit whose data transport other controllers use so often that a user's command waits for it (ADR 0178): a
+  /// ducted air conditioner with a thermostat in every room. A write waits in the operation queue for
+  /// TRANSFER_COMMAND_QUIET_MS without a foreign transfer frame, is tried again when the unit answers busy, and is
+  /// given up when the unit is still busy after TRANSFER_COMMAND_WAIT_MS. Scheduled reads keep
+  /// TRANSFER_FOREIGN_QUIET_MS.
+  /// \todo Experimental: untested on hardware. The times rest on one reporter's measurements (issue #339).
+  COMMANDS_WAIT_FOR_TRANSPORT,
   COUNT,  ///< Not a capability: the number of capabilities, for the storage check of DeviceFeatures.
 };
 

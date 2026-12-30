@@ -1103,3 +1103,81 @@ TEST(OperationQueueHeaterWrite, AWriteOfAnotherZoneDoesNotReplaceTheWaitingOne) 
   EXPECT_EQ(newer.replaced_ticket, second.ticket);
   EXPECT_EQ(q.size(), 2u);
 }
+
+// ============================================================================
+// Held heater writes (ADR 0178)
+// ============================================================================
+
+namespace {
+
+HeaterWriteRequest light_write(const std::string &device_id, float value) {
+  return write_of(device_id, {register_step(DeviceRegister::NIGHT_LIGHT, value)});
+}
+
+}  // namespace
+
+TEST(OperationQueueHeldWrite, AHeldWriteHoldsTheLaterWritesOfItsDeviceAndOfNoOther) {
+  OperationQueue q;
+  q.enqueue_heater_write(light_write("AAA111", 1.0F));
+  q.enqueue_heater_write(write_of("AAA111", {register_step(DeviceRegister::OPERATING_MODE, 1.0F)}));
+  q.enqueue_heater_write(light_write("BBB222", 1.0F));
+  std::vector<std::string> behind;
+
+  const auto op = q.pop_unless_held([](PendingOperation &waiting) { return waiting.device_id == "AAA111"; },
+                                    [&behind](PendingOperation &waiting) { behind.push_back(waiting.device_id); });
+
+  ASSERT_TRUE(op.has_value());
+  EXPECT_EQ(op->device_id, "BBB222");
+  EXPECT_EQ(behind, std::vector<std::string>{"AAA111"});
+  EXPECT_EQ(q.size(), 2u);
+  EXPECT_FALSE(q.pop_unless_held([](PendingOperation &) { return true; }).has_value());
+}
+
+TEST(OperationQueueHeldWrite, OtherControlOperationsAreNeverHeld) {
+  OperationQueue q;
+  q.enqueue_set_position("AAA111", 10);
+
+  EXPECT_TRUE(q.pop_unless_held([](PendingOperation &) { return true; }).has_value());
+}
+
+TEST(OperationQueueHeldWrite, AWritePutBackRunsBeforeTheLaterWritesOfItsDevice) {
+  OperationQueue q;
+  const auto first = q.enqueue_heater_write(light_write("AAA111", 1.0F));
+  auto op = q.pop();
+  q.enqueue_heater_write(light_write("AAA111", 0.0F));
+  q.enqueue_request_status("AAA111");
+
+  q.put_back_heater_write(std::move(*op));
+
+  ASSERT_EQ(q.size(), 3u);
+  EXPECT_EQ(q[0].ticket, first.ticket);
+  EXPECT_EQ(q[2].type, PendingOperationType::REQUEST_STATUS);
+}
+
+TEST(OperationQueueHeldWrite, ARequestThatHasRunAStepIsNotReplaced) {
+  OperationQueue q;
+  q.enqueue_heater_write(light_write("AAA111", 1.0F));
+  auto op = q.pop();
+  op->heater_wait.progress.results.push_back(HeaterWriteStepResult::ACCEPTED);
+  q.put_back_heater_write(std::move(*op));
+
+  const auto second = q.enqueue_heater_write(light_write("AAA111", 0.0F));
+
+  EXPECT_EQ(second.replaced_ticket, 0u);
+  EXPECT_EQ(q.size(), 2u);
+}
+
+TEST(OperationQueueHeldWrite, AReplacedRequestStartsItsWaitAgain) {
+  OperationQueue q;
+  q.enqueue_heater_write(light_write("AAA111", 1.0F));
+  auto op = q.pop();
+  op->heater_wait.since_ms = 100;
+  op->heater_wait.tried_ms = 200;
+  q.put_back_heater_write(std::move(*op));
+
+  q.enqueue_heater_write(light_write("AAA111", 0.0F));
+
+  ASSERT_EQ(q.size(), 1u);
+  EXPECT_FALSE(q[0].heater_wait.since_ms.has_value());
+  EXPECT_FALSE(q[0].heater_wait.tried_ms.has_value());
+}

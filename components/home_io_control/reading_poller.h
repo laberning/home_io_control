@@ -45,7 +45,8 @@ struct DeviceReadingPollerHub {
   /// Queues a status read of the device (a changed limit may have moved it without a word to the hub).
   std::function<void(const std::string &device_id)> queue_status_request;
   /// Starts a queued transfer read of one data object; @p done runs when the read ends, possibly inside this call.
-  std::function<void(const std::string &device_id, size_t recipe_index, uint16_t offset, TransferReadDone done)>
+  std::function<void(const std::string &device_id, size_t recipe_index, uint16_t offset, TransferReadDone done,
+                     uint32_t quiet_ms)>
       queue_transfer_read;
 };
 
@@ -56,6 +57,9 @@ struct DeviceReadingPoll {
   ReadingRef reading;            ///< Which reading, of which zone.
   bool single_in_flight{false};  ///< A read of its single entry is queued or running in the transfer reader (ADR 0108).
   bool table_in_flight{false};   ///< A read of its table that serves this zone is queued or running (ADR 0177).
+  /// The reads a read-back with its own quiet time may still take, the queued one included; 0 while none is queued
+  /// (ADR 0178).
+  uint8_t read_back_left{0};
 };
 
 /// @brief Reads the scheduled readings of the devices and folds their answers into the device records.
@@ -119,7 +123,11 @@ class DeviceReadingPoller {
   /// @param twice True when the device is known to answer the first read with the value it held before the write
   ///        (TransferWriteEntry::read_back_twice): the first answer is then not applied and the reading is read once
   ///        more.
-  /// @return true if the read was queued.
+  ///
+  /// On a unit whose commands wait (device_feature::COMMANDS_WAIT_FOR_TRANSPORT, ADR 0178) the read-back is a read of
+  /// its own with the short quiet time, also while a scheduled read of the reading is queued, and is repeated until a
+  /// value arrives, as often as the entry of the reading's write side says (TransferWriteEntry::read_back_tries).
+  /// @return true if the read was queued, or a queued read-back now serves this write too.
   bool read_data_object(const std::string &device_id, ReadingRef reading, bool twice);
 
   // === The schedule ===
@@ -151,8 +159,29 @@ class DeviceReadingPoller {
   [[nodiscard]] static std::string reading_key(const std::string &device_id, ReadingRef reading);
 
  private:
+  /// The row of a reading that may be read now, or nullptr: the device has the reading, it is on a schedule and was not
+  /// found absent, and the device does not move (its next read is then put off).
+  const DeviceReadingRow *row_to_read_now_(const std::string &device_id, ReadingRef reading);
+
   /// read() and read_data_object(). @p use_table is false for a read-back, which reads the written zone's single entry.
   bool read_(const std::string &device_id, ReadingRef reading, bool use_table);
+
+  /// The read-back of a unit whose commands wait: give it @p reads tries and queue one, unless one is queued.
+  bool read_back_quickly_(const std::string &device_id, ReadingRef reading, uint8_t reads);
+
+  /// Queue one read of a read-back with the short quiet time.
+  /// @return False when the reading may not be read now (row_to_read_now_()): nothing was queued.
+  bool queue_read_back_(const std::string &device_id, ReadingRef reading);
+
+  /// What an answered or failed read of a single entry means for the reading; apply_answer() without the note that
+  /// a scheduled read is over.
+  void take_answer_(const std::string &device_id, ReadingRef reading, TransferOutcome outcome,
+                    const std::vector<uint8_t> &data);
+
+  /// The end of one read of a read-back: read again while it brought no usable value and a try is left, otherwise take
+  /// the answer as apply_answer() does.
+  void apply_read_back_(const std::string &device_id, ReadingRef reading, TransferOutcome outcome,
+                        const std::vector<uint8_t> &data);
 
   /// Queue the read of the single entry of a data-object reading, unless one is in flight.
   bool read_entry_(const std::string &device_id, ReadingRef reading, const DeviceReadingRow &row, const IoDevice &dev);

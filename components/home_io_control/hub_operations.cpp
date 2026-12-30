@@ -4,6 +4,7 @@
 #include "decisions_attempts.h"
 #include "decisions_identity.h"
 #include "decisions_status.h"
+#include "decisions_transport.h"
 #include "device_products.h"
 #include "identity_step.h"
 #include "proto_commands.h"
@@ -582,14 +583,50 @@ void IOHomeControlComponent::report_heater_write_(const HeaterWriteReport &repor
     callback(report);
 }
 
-void IOHomeControlComponent::run_heater_write_(const PendingOperation &operation) {
-  this->heater_controller_.run_write(
+void IOHomeControlComponent::run_heater_write_(PendingOperation &operation) {
+  const HeaterWriteRunEnd end = this->heater_controller_.run_write(
       {operation.device_id, operation.heater_steps},
       [this, ticket = operation.ticket, origin = operation.heater_origin](HeaterWriteReport report) {
         report.ticket = ticket;
         report.origin = origin;
         this->report_heater_write_(report);
-      });
+      },
+      &operation.heater_wait.progress);
+  if (end != HeaterWriteRunEnd::ASK_AGAIN)
+    return;
+  const uint32_t now = millis();
+  operation.heater_wait.tried_ms = now;
+  operation.heater_wait.since_ms = operation.heater_wait.since_ms.value_or(now);
+  this->op_queue_.put_back_heater_write(std::move(operation));
+}
+
+bool IOHomeControlComponent::heater_write_held_(PendingOperation &operation) {
+  const IoDevice *dev = this->get_device(operation.device_id);
+  // A device that is gone holds nothing back: the run reports every step as not sent.
+  if (dev == nullptr || !decisions::commands_wait(dev->features))
+    return false;
+  HeaterWriteWait &wait = operation.heater_wait;
+  const uint32_t now = millis();
+  auto use = decisions::TransportUse::FREE;
+  if (this->transfer_reader_.transfer_open_to(operation.device_id)) {
+    use = decisions::TransportUse::OWN_READ;
+  } else if (this->transfer_reader_.device_in_use(operation.device_id, decisions::transport_quiet_ms(dev->features))) {
+    use = decisions::TransportUse::FOREIGN;
+  }
+  switch (decisions::command_wait(use, wait.tried_ms, wait.since_ms, now)) {
+    case decisions::CommandWait::RUN:
+      return false;
+    case decisions::CommandWait::WAIT:
+      if (!wait.since_ms) {
+        wait.since_ms = now;
+        ESP_LOGD(detail::TAG, "Device %s: a write waits for the data transport", operation.device_id.c_str());
+      }
+      return true;
+    case decisions::CommandWait::GIVE_UP:
+      wait.progress.give_up = true;
+      return false;
+  }
+  return false;
 }
 
 // === Cover operation reports ===
@@ -650,12 +687,23 @@ void IOHomeControlComponent::process_pending_operation_() {
   // Pop before dispatch so any handler that re-queues follow-up work sees the queue in its
   // post-consumption state and cannot accidentally execute the same operation twice.
   // A background operation for a device in the middle of a data transfer waits until the transfer is closed: a
-  // status poll sent into it would cut the transfer.
+  // status poll sent into it would cut the transfer. It also waits while background work may not use the radio,
+  // which defer_background_poll_() only sees when it is at the front, and a held write can be ahead of it. A heater
+  // write of a unit whose commands wait is held while the unit is in use (ADR 0178).
   auto opt = this->op_queue_.pop_unless_held(
-      [this](const PendingOperation &op) { return this->transfer_reader_.transfer_open_to(op.device_id); });
+      [this](PendingOperation &op) {
+        if (op.type == PendingOperationType::HEATER_WRITE)
+          return this->heater_write_held_(op);
+        return this->transfer_reader_.transfer_open_to(op.device_id) || !this->background_radio_allowed_();
+      },
+      // A write behind a held one of its device waits from now on too.
+      [](PendingOperation &op) {
+        if (!op.heater_wait.since_ms)
+          op.heater_wait.since_ms = millis();
+      });
   if (!opt.has_value())
     return;
-  const PendingOperation &operation = *opt;
+  PendingOperation &operation = *opt;
 
   switch (operation.type) {
     case PendingOperationType::SET_POSITION:

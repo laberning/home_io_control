@@ -92,7 +92,7 @@ const std::vector<ExpectedRow> EXPECTED_ROWS = {
     {DeviceType::SWINGING_SHUTTER, 58, MPO | FAV},
     {DeviceType::SLIDING_WINDOW, 0, LV | FAV | EXT},
     {DeviceType::SLIDING_WINDOW, 1, LV | FAV | EXT},
-    {DeviceType::ZONE_CONTROL, 0, DeviceFeatures{}},
+    {DeviceType::ZONE_CONTROL, 0, feature::COMMANDS_WAIT_FOR_TRANSPORT},
     {DeviceType::BIOCLIMATIC_PERGOLA, 0, LV | FAV | EXT},
     {DeviceType::SIREN, 0, DeviceFeatures{}},
     {DeviceType::DOMESTIC_HOT_WATER, 0,

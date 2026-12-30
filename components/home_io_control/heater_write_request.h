@@ -129,6 +129,21 @@ enum class HeaterWriteStepResult : uint8_t {
                      ///< The controller or the hub has logged why, once, so an entity logs nothing for it.
 };
 
+/// @brief How far a queued request has come, kept by the queue between the runs of a request that waits for the data
+/// transport of its unit (ADR 0178).
+struct HeaterWriteProgress {
+  /// The results of the steps that are over, in order: the next run starts at the step after them. A request with a
+  /// result here has run a step, so no newer request replaces it.
+  std::vector<HeaterWriteStepResult> results;
+  bool give_up{false};  ///< The wait is over: the next step is not sent, and nothing is asked again.
+};
+
+/// @brief How a run of a queued request ended.
+enum class HeaterWriteRunEnd : uint8_t {
+  DONE,       ///< Every step is over and HeaterWriteReportKind::DONE was reported.
+  ASK_AGAIN,  ///< The unit's data transport was busy at a step that sent nothing: run again from that step later.
+};
+
 /// @brief What a HeaterWriteReport tells.
 /// @details Every step is reported at two moments, whatever its kind: STEP when its write was accepted or not, and
 ///          STEP_OVER when nothing more happens for it, after its read-back. An entity uses the moments it needs.

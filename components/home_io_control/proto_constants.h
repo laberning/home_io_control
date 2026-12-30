@@ -284,6 +284,9 @@ static constexpr uint8_t TRANSFER_STATUS_ADAPTED = 1;   ///< CMD_TRANSFER_OPEN_R
 /// CMD_TRANSFER_OPEN_RESP status 3 with length 0: the device does not keep this object. A Somfy Izymo dimmer
 /// refuses its objects 0 and 1 this way.
 static constexpr uint8_t TRANSFER_STATUS_NO_SUCH_OBJECT = 3;
+/// CMD_TRANSFER_OPEN_RESP status 6: the device is busy with another transfer and a later try can succeed. A ducted air
+/// conditioner answers it to its thermostats and a gateway (issue #339).
+static constexpr uint8_t TRANSFER_STATUS_BUSY = 6;
 /// CMD_TRANSFER_OPEN_RESP status 7 with length 0: nothing to send for this object. An RS100 Solar io
 /// answered its object 0x6105 this way twice, with no other transfer open, so it reads as an empty
 /// object rather than a refusal (issue #156).
@@ -340,6 +343,9 @@ struct TransferRecipe {
 
 // === The write table (ADR 0152) ===
 
+/// The most reads one read-back of a written entry may take (TransferWriteEntry::read_back_tries).
+static constexpr uint8_t TRANSFER_READ_BACK_MAX_TRIES = 4;
+
 /// @brief One entry of a device's data object that the hub may write: where it is, how long its value is and what
 /// values it takes.
 ///
@@ -353,6 +359,9 @@ struct TransferWriteEntry {
   uint8_t length{0};            ///< Bytes of the value, the length the open announces and the block carries.
   ValueForm form{};             ///< Codec and range of the value; its encoded length is `length`.
   bool read_back_twice{false};  ///< After a write, the first read of the entry is discarded and read again.
+  /// How often the read-back after a write is tried until a value arrives, on a unit whose commands wait for the data
+  /// transport (device_feature::COMMANDS_WAIT_FOR_TRANSPORT); never more than TRANSFER_READ_BACK_MAX_TRIES.
+  uint8_t read_back_tries{1};
 };
 
 /// @brief Do two entries describe the same write: object, offset, length and the form's codec, bound and range?

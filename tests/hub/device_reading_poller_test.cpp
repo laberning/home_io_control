@@ -536,3 +536,150 @@ TEST_F(DeviceReadingPollerTableTest, AValueThatArrivesAfterTheReadingWasFoundAbs
   EXPECT_TRUE(reading_absent(device(), ZONE_1));
   EXPECT_EQ(value(ZONE_1), std::nullopt);
 }
+
+// === The read-back of a command that waits (ADR 0178) ===
+
+namespace {
+
+/// An entry whose read-back is tried three times, and one that asks for more than the hub allows.
+constexpr TransferWriteEntry TRIED_THREE_TIMES = {
+    .object = {0x00, 0x8003}, .offset = 0x0010, .length = 1, .read_back_tries = 3};
+constexpr TransferWriteEntry TRIED_NINE_TIMES = {
+    .object = {0x00, 0x8003}, .offset = 0x0010, .length = 1, .read_back_tries = 9};
+
+constexpr DeviceReadingRow read_back_row(const TransferWriteEntry &entry) {
+  return {.name = "energy_total",
+          .source = DataObjectSource{.recipe = 0,
+                                     .offset = 0x0010,
+                                     .first = 2,
+                                     .length = 3,
+                                     .codec = ValueCodec::MARKED_U16_BE,
+                                     .max_value = 0},
+          .reading = DeviceReading::ENERGY_TOTAL,
+          .poll = ReadingPoll::WHEN_ASKED,
+          .feature = DeviceFeature::LEVELS,
+          .write = ValueWrite{.target = TransferEntryWrite{.entry = entry}}};
+}
+
+constexpr DeviceReadingRow THREE_TRIES[] = {read_back_row(TRIED_THREE_TIMES)};
+constexpr DeviceReadingRow NINE_TRIES[] = {read_back_row(TRIED_NINE_TIMES)};
+
+const std::vector<uint8_t> NO_VALUE = {0x11, 0x22, 0x81, 0xFF, 0xFF};
+const std::vector<uint8_t> VALUE_3262 = {0x11, 0x22, 0x80, 0x0C, 0xBE};
+
+/// A cover whose commands wait, with the reading on its schedule.
+IoDevice *add_waiting_unit(DeviceReadingPollerFixture &fixture) {
+  IoDevice *dev = fixture.add_cover();
+  dev->features |= device_feature::COMMANDS_WAIT_FOR_TRANSPORT;
+  fixture.poller.set_poll_interval(fixture.DEVICE_ID, DeviceReading::ENERGY_TOTAL, DEVICE_READING_MIN_INTERVAL_MS);
+  return dev;
+}
+
+}  // namespace
+
+TEST(DeviceReadingPollerQuickReadBack, ItUsesTheShortQuietTimeAndReadsUntilAValueArrives) {
+  const ScopedReadingTable tables{THREE_TRIES};
+  DeviceReadingPollerFixture fixture;
+  IoDevice *dev = add_waiting_unit(fixture);
+
+  ASSERT_TRUE(fixture.poller.read_data_object(fixture.DEVICE_ID, DeviceReading::ENERGY_TOTAL, false));
+  ASSERT_EQ(fixture.transfer_reads.size(), 1u);
+  EXPECT_EQ(fixture.transfer_reads[0].quiet_ms, TRANSFER_COMMAND_QUIET_MS);
+
+  fixture.transfer_done(TransferOutcome::EMPTY, {});
+  fixture.transfer_done(TransferOutcome::READ, VALUE_3262);
+
+  EXPECT_EQ(fixture.transfer_reads.size(), 2u) << "a value ends the read-back";
+  EXPECT_EQ(reading_value(*dev, DeviceReading::ENERGY_TOTAL, THREE_TRIES), std::optional<float>(3262.0F));
+}
+
+TEST(DeviceReadingPollerQuickReadBack, ItReadsNoOftenerThanTheEntrySaysAndNeverMoreThanFourTimes) {
+  struct Case {
+    std::span<const DeviceReadingRow> rows;
+    size_t reads;
+  };
+  for (const Case &c : {Case{THREE_TRIES, 3}, Case{NINE_TRIES, TRANSFER_READ_BACK_MAX_TRIES}}) {
+    const ScopedReadingTable tables{c.rows};
+    DeviceReadingPollerFixture fixture;
+    add_waiting_unit(fixture);
+    ASSERT_TRUE(fixture.poller.read_data_object(fixture.DEVICE_ID, DeviceReading::ENERGY_TOTAL, false));
+
+    for (size_t answers = 0; answers < 10 && fixture.transfer_reads.size() > answers; answers++)
+      fixture.transfer_done(TransferOutcome::READ, NO_VALUE);
+
+    EXPECT_EQ(fixture.transfer_reads.size(), c.reads);
+  }
+}
+
+TEST(DeviceReadingPollerQuickReadBack, AnObjectTheDeviceDoesNotHaveIsNotAskedAgain) {
+  const ScopedReadingTable tables{THREE_TRIES};
+  DeviceReadingPollerFixture fixture;
+  add_waiting_unit(fixture);
+  ASSERT_TRUE(fixture.poller.read_data_object(fixture.DEVICE_ID, DeviceReading::ENERGY_TOTAL, false));
+
+  fixture.transfer_done(TransferOutcome::NO_SUCH_OBJECT, {});
+
+  EXPECT_EQ(fixture.transfer_reads.size(), 1u);
+}
+
+TEST(DeviceReadingPollerQuickReadBack, ADiscardedFirstAnswerCountsAsOneOfTheReads) {
+  const ScopedReadingTable tables{THREE_TRIES};
+  DeviceReadingPollerFixture fixture;
+  IoDevice *dev = add_waiting_unit(fixture);
+  ASSERT_TRUE(fixture.poller.read_data_object(fixture.DEVICE_ID, DeviceReading::ENERGY_TOTAL, /*twice=*/true));
+
+  fixture.transfer_done(TransferOutcome::READ, VALUE_3262);
+  EXPECT_EQ(reading_value(*dev, DeviceReading::ENERGY_TOTAL, THREE_TRIES), std::nullopt);
+  ASSERT_EQ(fixture.transfer_reads.size(), 2u);
+  fixture.transfer_done(TransferOutcome::READ, VALUE_3262);
+
+  EXPECT_EQ(fixture.transfer_reads.size(), 2u);
+  EXPECT_EQ(reading_value(*dev, DeviceReading::ENERGY_TOTAL, THREE_TRIES), std::optional<float>(3262.0F));
+}
+
+TEST(DeviceReadingPollerQuickReadBack, AQueuedScheduledReadDoesNotDelayItAndAQueuedReadBackServesALaterWrite) {
+  const ScopedReadingTable tables{THREE_TRIES};
+  DeviceReadingPollerFixture fixture;
+  add_waiting_unit(fixture);
+  ASSERT_TRUE(fixture.poller.read(fixture.DEVICE_ID, DeviceReading::ENERGY_TOTAL));
+  ASSERT_EQ(fixture.transfer_reads.size(), 1u);
+  EXPECT_EQ(fixture.transfer_reads[0].quiet_ms, TRANSFER_FOREIGN_QUIET_MS) << "a scheduled read keeps the long one";
+
+  EXPECT_TRUE(fixture.poller.read_data_object(fixture.DEVICE_ID, DeviceReading::ENERGY_TOTAL, false));
+  EXPECT_TRUE(fixture.poller.read_data_object(fixture.DEVICE_ID, DeviceReading::ENERGY_TOTAL, false));
+
+  EXPECT_EQ(fixture.transfer_reads.size(), 2u);
+  fixture.transfer_done(TransferOutcome::READ, VALUE_3262);
+  EXPECT_FALSE(fixture.poller.read(fixture.DEVICE_ID, DeviceReading::ENERGY_TOTAL))
+      << "the scheduled read is still in flight after the read-back ended";
+}
+
+TEST(DeviceReadingPollerQuickReadBack, AReadingFoundAbsentBesideItIsNotAskedForAgain) {
+  const ScopedReadingTable tables{THREE_TRIES};
+  DeviceReadingPollerFixture fixture;
+  IoDevice *dev = add_waiting_unit(fixture);
+  ASSERT_TRUE(fixture.poller.read(fixture.DEVICE_ID, DeviceReading::ENERGY_TOTAL));
+  const TransferReadDone scheduled_done = fixture.transfer_done;
+  ASSERT_TRUE(fixture.poller.read_data_object(fixture.DEVICE_ID, DeviceReading::ENERGY_TOTAL, false));
+  const TransferReadDone read_back_done = fixture.transfer_done;
+
+  scheduled_done(TransferOutcome::NO_SUCH_OBJECT, {});
+  read_back_done(TransferOutcome::EMPTY, {});
+
+  EXPECT_EQ(fixture.transfer_reads.size(), 2u) << "no further try";
+  EXPECT_TRUE(reading_absent(*dev, DeviceReading::ENERGY_TOTAL));
+  EXPECT_FALSE(fixture.poller.read_data_object(fixture.DEVICE_ID, DeviceReading::ENERGY_TOTAL, false));
+  EXPECT_EQ(fixture.transfer_reads.size(), 2u);
+}
+
+TEST(DeviceReadingPollerQuickReadBack, ARefusedReadBackDoesNotBlockTheNextOne) {
+  const ScopedReadingTable tables{THREE_TRIES};
+  DeviceReadingPollerFixture fixture;
+  add_waiting_unit(fixture);
+  fixture.initialized = false;
+  EXPECT_FALSE(fixture.poller.read_data_object(fixture.DEVICE_ID, DeviceReading::ENERGY_TOTAL, false));
+
+  fixture.initialized = true;
+  EXPECT_TRUE(fixture.poller.read_data_object(fixture.DEVICE_ID, DeviceReading::ENERGY_TOTAL, false));
+  EXPECT_EQ(fixture.transfer_reads.size(), 1u);
+}

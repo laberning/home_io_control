@@ -220,7 +220,9 @@ class HubHeatingPort {
   /// @details The write is a control operation: it runs ahead of waiting polls and the heater's waiting poll is kept.
   ///          A newer request that writes every register, reading and climate field the device's last waiting request
   ///          writes replaces it, and the replaced request is reported as dropped; any other request queues behind the
-  ///          waiting ones, so the writes of one device keep the order they were given in. A request for a device
+  ///          waiting ones, so the writes of one device keep the order they were given in. A write to a unit whose
+  ///          commands wait stays queued while its data transport is busy, and once a step of it has run no newer
+  ///          request replaces it (ADR 0178). A request for a device
   ///          the hub does not know, or while the hub is not set up, still runs and reports its steps as not sent.
   /// @param request The device, the steps and who queues it, see HeaterWriteRequest.
   /// @return The request's ticket, never 0, carried by every HeaterWriteReport of it.

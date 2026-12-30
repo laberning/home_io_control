@@ -405,7 +405,9 @@ TEST(DeviceTypesTableFeatures, TheExtendedPositionFrameIsOnlyOnRowsThatSendAPosi
 
 TEST(DeviceTypesTableFeatures, EveryRowWithCapabilitiesHasAYamlSelectableType) {
   test::for_each_table_row([](const DeviceTypeInfo &row) {
-    if (row.features.empty())
+    // COMMANDS_WAIT_FOR_TRANSPORT alone is left out: only the running hub reads it, never the codegen, so the mirror
+    // has nothing to say about the row (the Zone Control, which YAML cannot name, ADR 0178).
+    if (row.features.without(device_feature::COMMANDS_WAIT_FOR_TRANSPORT).empty())
       return;
     const DeviceTypeInfo *type_row = find_exact_device_type_info(row.type, 0);
     ASSERT_NE(type_row, nullptr) << format_device_ids(row.type, row.subtype);

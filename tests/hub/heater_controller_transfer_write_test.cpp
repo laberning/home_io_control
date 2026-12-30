@@ -249,3 +249,23 @@ TEST(BoilerWrite, AWriteOfASecondZoneGoesToItsEntryAndReadsThatZoneBack) {
   EXPECT_EQ(fx.data_object_read_zones, (std::vector<uint8_t>{2, 2, 1}))
       << "a changed reading of the zone follows the write, one of the whole unit does not";
 }
+
+// === A unit whose commands wait (ADR 0178) ===
+
+TEST(WaitingUnitWrite, ABusyTransportAsksToRunAgainAndReportsNothingUnlessTheRequestCannotRunAgain) {
+  HeaterControllerFixture fx;
+  make_boiler(fx)->features |= device_feature::COMMANDS_WAIT_FOR_TRANSPORT;
+  fx.transfer_in_use = true;
+  const HeaterWriteRequest request{"ABC123", {{.target = DeviceReading::BOILER_HEATING_MODE, .value = 2.0F}}};
+  std::vector<HeaterWriteReportKind> reports;
+  const HeaterWriteReportFn record = [&reports](const HeaterWriteReport &report) { reports.push_back(report.kind); };
+  HeaterWriteProgress progress;
+
+  EXPECT_EQ(fx.controller.run_write(request, record, &progress), HeaterWriteRunEnd::ASK_AGAIN);
+  EXPECT_TRUE(reports.empty());
+  EXPECT_TRUE(progress.results.empty());
+  EXPECT_TRUE(fx.transfer_requests.empty());
+
+  EXPECT_EQ(fx.controller.run_write(request, record), HeaterWriteRunEnd::DONE);
+  EXPECT_EQ(reports.back(), HeaterWriteReportKind::DONE);
+}

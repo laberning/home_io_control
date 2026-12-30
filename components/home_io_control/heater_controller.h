@@ -101,7 +101,8 @@ struct HeaterControllerHub {
   /// entry is then not sent.
   RecordedExchangeFn transfer_exchange;
   /// True while a write to the device's data transport must not start: a read of it is open, or another controller used
-  /// it in the last TRANSFER_FOREIGN_QUIET_MS (TransferReader::device_in_use(), ADR 0152). An empty function says no.
+  /// it within the quiet time of the device's kind (TransferReader::device_in_use(), decisions::transport_quiet_ms(),
+  /// ADR 0152 and ADR 0178). An empty function says no.
   std::function<bool(const std::string &device_id)> transfer_device_in_use;
   /// Queues the scheduled read of a data-object reading of a device, now (the read-back of a write). With @p twice, the
   /// next read to reach the entry is discarded and read again. False when the device has no schedule for the reading
@@ -467,9 +468,19 @@ class HeaterController {
   /// plan), so an entity that shows a commanded value judges it then; STEP_OVER comes when nothing more happens for
   /// the step, after its read-back. The request ends with DONE, after the last read-back. The ticket of the reports
   /// is the caller's to fill in.
+  ///
+  /// On a unit whose commands wait (device_feature::COMMANDS_WAIT_FOR_TRANSPORT, ADR 0178) and with @p progress to
+  /// continue from, a step that finds the data transport busy before any value of it went out (another controller's
+  /// frame, a read of the hub, or the unit answering the open with TRANSFER_STATUS_BUSY) ends the run as ASK_AGAIN:
+  /// nothing is reported for it, and the next run starts at it. With HeaterWriteProgress::give_up the step the run
+  /// starts at is not sent, one warning says why, and nothing is asked again; the steps after it follow their usual
+  /// conditions, and one that meets the busy transport too is reported as not sent without a second warning.
   /// @param request The device and the steps.
   /// @param report Called for every report; may be empty.
-  void run_write(const HeaterWriteRequest &request, const HeaterWriteReportFn &report);
+  /// @param progress The steps already over, updated as the run goes; null for a request that cannot run again.
+  /// @return DONE once every step is over, ASK_AGAIN when the request has to run again.
+  HeaterWriteRunEnd run_write(const HeaterWriteRequest &request, const HeaterWriteReportFn &report,
+                              HeaterWriteProgress *progress = nullptr);
 
   // === Water heater (device_feature::WATER_HEATER) ===
 
@@ -997,8 +1008,9 @@ class HeaterController {
   /// @brief Write one entry of the device's data object through the data transport (ADR 0152).
   /// @details Runs a TransferWriteSession through the hub's recorded exchange: the write open, the data block and the
   ///          close, TRANSFER_STEP_GAP_MS apart, blocking like a register write's sequence. Nothing is sent while
-  ///          another controller uses the device's data transport or a read of it is open (one log line). After an
-  ///          accepted write the row's read side is queued again, then the readings the write names.
+  ///          another controller uses the device's data transport or a read of it is open (one log line, or none when
+  ///          the request is to run again, ADR 0178). After an accepted write the row's read side is queued again, then
+  ///          the readings the write names.
   /// \todo Confirmed on one Atlantic Naia (issue #281, corpus `atlantic_naia_exchange_write_heating_mode_sx1276`);
   ///       confirm on a second model.
   /// @param device_id Target device ID.
@@ -1006,9 +1018,32 @@ class HeaterController {
   /// @param plan The plan plan_value_write() made: the entry and the value.
   /// @param zone The zone the entry belongs to, for the read-backs and the log.
   /// @return ACCEPTED when the device acknowledged the data block; NOT_ACKNOWLEDGED when the device did not take the
-  ///         write (declined the open, silent, or did not acknowledge the block); NOT_SENT when nothing went out.
+  ///         write (declined the open, silent, or did not acknowledge the block); NOT_SENT when nothing went out, which
+  ///         includes a unit whose commands wait answering the open with TRANSFER_STATUS_BUSY.
   HeaterWriteStepResult write_transfer_entry_(const std::string &device_id, const DeviceReadingRow &row,
                                               const ValueWritePlan &plan, uint8_t zone);
+
+  /// @brief What the step run_write() is sending may do about a busy data transport, and what it saw of it.
+  /// Zeroed between steps and for every other caller of write_value(), which therefore never asks again.
+  struct StepTransport {
+    bool may_ask_again{false};  ///< The unit's commands wait and the request can run again.
+    bool value_sent{false};     ///< A data block of the step went out, so the step is never sent again.
+    bool ask_again{false};      ///< The step ran into a busy transport and is to be run again.
+    /// An earlier step of the request was given up on the busy transport, with the one warning of the request.
+    bool busy_is_logged{false};
+  };
+  StepTransport step_transport_;
+
+  /// @brief Note that the step being sent found the data transport busy.
+  /// @return True when the request is to run again from this step: the caller reports and logs nothing.
+  bool ask_again_();
+
+  /// @brief The read-backs run_write() does after its last step, the step written last first, each ending its step.
+  /// @param request The request that ran.
+  /// @param results The result of every step of it.
+  /// @param report Gets the STEP_OVER of each step read back; may be empty.
+  void read_back_steps_(const HeaterWriteRequest &request, std::span<const HeaterWriteStepResult> results,
+                        const HeaterWriteReportFn &report);
 
   /// @brief Send the EXECUTE that sets functional parameter 16 (DHW_FP_OPERATING_MODE), keeping the main parameter,
   /// through the bare operation.

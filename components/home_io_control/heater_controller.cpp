@@ -11,6 +11,7 @@
 #include "decisions_clock.h"
 #include "decisions_registers.h"
 #include "decisions_status.h"
+#include "decisions_transport.h"
 #include "device_products.h"
 #include "log_frame.h"
 #include "proto_commands.h"
@@ -132,6 +133,24 @@ void log_clock_write_failed(const std::string &device_id, const DecodedHeaterClo
            "Device %s: setting its clock did not hold (%s): it read %s and the hub wrote %s. No further clock write "
            "to this device until the next boot",
            device_id.c_str(), reason, format_heater_clock(before.clock).c_str(), format_heater_clock(wrote).c_str());
+}
+
+/// @brief Whether a step is over only after a read-back that run_write() does at the end: a register step or a heating
+/// slots step marked for one, whose write the heater acknowledged.
+bool step_is_read_back(const HeaterWriteStep &step, HeaterWriteStepResult result) {
+  return (std::holds_alternative<DeviceRegister>(step.target) || std::holds_alternative<HeatingSlots>(step.target)) &&
+         step.read_back && result == HeaterWriteStepResult::ACCEPTED;
+}
+
+/// @brief The one warning of a step that is given up after TRANSFER_COMMAND_WAIT_MS.
+void log_write_given_up(const std::string &device_id, const HeaterWriteStep &step) {
+  std::string what = "a write";
+  if (const auto *reading = std::get_if<ReadingRef>(&step.target)) {
+    if (const DeviceReadingRow *row = find_device_reading(reading->reading))
+      what = reading_label(*row, reading->zone);
+  }
+  ESP_LOGW(detail::TAG, "Device %s: %s not sent: its data transport stayed busy for %" PRIu32 " s", device_id.c_str(),
+           what.c_str(), TRANSFER_COMMAND_WAIT_MS / 1000);
 }
 
 }  // namespace
@@ -742,57 +761,73 @@ HeaterWriteStepResult HeaterController::run_climate_step_(const std::string &dev
   return HeaterWriteStepResult::NOT_SENT;
 }
 
-void HeaterController::run_write(const HeaterWriteRequest &request, const HeaterWriteReportFn &report) {
+HeaterWriteRunEnd HeaterController::run_write(const HeaterWriteRequest &request, const HeaterWriteReportFn &report,
+                                              HeaterWriteProgress *progress) {
   const auto say = [&report](const HeaterWriteReport &message) {
     if (report)
       report(message);
   };
-  const bool can_run = this->registry_.get(request.device_id) != nullptr && *this->initialized_;
+  HeaterWriteProgress once;  // a request that cannot run again keeps its results only for this call
+  HeaterWriteProgress &state = progress != nullptr ? *progress : once;
+  std::vector<HeaterWriteStepResult> &results = state.results;
+  const IoDevice *dev = this->registry_.get(request.device_id);
+  const bool can_run = dev != nullptr && *this->initialized_;
   if (!can_run) {
     ESP_LOGW(detail::TAG, "Device %s is not known to the hub, or the hub is not set up: the write is not sent",
              request.device_id.c_str());
   }
-  std::vector<HeaterWriteStepResult> results(request.steps.size(), HeaterWriteStepResult::NOT_SENT);
-  // A register step or a heating slots step with a read-back is over after that read-back; every other step is over as
-  // soon as it is reported.
-  const auto reads_back = [&](size_t i) {
-    const HeaterWriteStep::Target &target = request.steps[i].target;
-    return (std::holds_alternative<DeviceRegister>(target) || std::holds_alternative<HeatingSlots>(target)) &&
-           request.steps[i].read_back && results[i] == HeaterWriteStepResult::ACCEPTED;
-  };
-  for (size_t i = 0; i < request.steps.size(); i++) {
+  const bool may_ask_again =
+      can_run && progress != nullptr && !state.give_up && decisions::commands_wait(dev->features);
+  const size_t first = results.size();
+  for (size_t i = first; i < request.steps.size(); i++) {
     const HeaterWriteStep &step = request.steps[i];
-    if (const auto *climate = std::get_if<HeatingWriteRequest>(&step.target)) {
+    const bool given_up = state.give_up && i == first && can_run;
+    if (given_up)
+      log_write_given_up(request.device_id, step);
+    const bool send = can_run && !given_up;
+    const auto *climate = std::get_if<HeatingWriteRequest>(&step.target);
+    if (climate != nullptr && send) {
       // A climate step runs as one sequence and reports both of its moments itself; it is over before the next is
       // planned, so that one sees what this one stored.
-      if (can_run) {
-        results[i] = this->run_climate_step_(request.device_id, step, *climate, report);
-      } else {
-        say({.kind = HeaterWriteReportKind::STEP, .step = step, .result = results[i]});
-        say({.kind = HeaterWriteReportKind::STEP_OVER, .step = step, .result = results[i]});
-      }
+      results.push_back(this->run_climate_step_(request.device_id, step, *climate, report));
       continue;
     }
+    HeaterWriteStepResult result = HeaterWriteStepResult::NOT_SENT;
     // Judged right before the step, so a condition sees what the steps before it and their read-backs stored.
-    if (can_run && this->step_may_be_sent_(request, i, results)) {
-      results[i] = this->write_step_(request.device_id, step);
+    if (send && this->step_may_be_sent_(request, i, results)) {
+      this->step_transport_ = {.may_ask_again = may_ask_again, .busy_is_logged = state.give_up};
+      result = this->write_step_(request.device_id, step);
+      const bool ask_again = this->step_transport_.ask_again;
+      this->step_transport_ = {};
+      if (ask_again)
+        return HeaterWriteRunEnd::ASK_AGAIN;
     }
-    say({.kind = HeaterWriteReportKind::STEP, .step = step, .result = results[i]});
-    if (!reads_back(i))
-      say({.kind = HeaterWriteReportKind::STEP_OVER, .step = step, .result = results[i]});
+    results.push_back(result);
+    say({.kind = HeaterWriteReportKind::STEP, .step = step, .result = result});
+    if (!step_is_read_back(step, result))
+      say({.kind = HeaterWriteReportKind::STEP_OVER, .step = step, .result = result});
   }
+  this->read_back_steps_(request, results, report);
+  say({.kind = HeaterWriteReportKind::DONE});
+  return HeaterWriteRunEnd::DONE;
+}
+
+void HeaterController::read_back_steps_(const HeaterWriteRequest &request,
+                                        std::span<const HeaterWriteStepResult> results,
+                                        const HeaterWriteReportFn &report) {
   // The register written last is read first: that is the one the user waits on (a light's on/off before its level).
   for (size_t i = request.steps.size(); i-- > 0;) {
-    if (!reads_back(i))
+    const HeaterWriteStep &step = request.steps[i];
+    if (!step_is_read_back(step, results[i]))
       continue;
-    if (const auto *fn = std::get_if<DeviceRegister>(&request.steps[i].target)) {
+    if (const auto *fn = std::get_if<DeviceRegister>(&step.target)) {
       this->read_heating_register(request.device_id, *fn, nullptr, EXCHANGE_RETRY_COUNT, ReadJudging::READ_BACK);
     } else {
       this->read_heating_slots_(request.device_id, EXCHANGE_RETRY_COUNT, ReadJudging::READ_BACK);
     }
-    say({.kind = HeaterWriteReportKind::STEP_OVER, .step = request.steps[i], .result = results[i]});
+    if (report)
+      report({.kind = HeaterWriteReportKind::STEP_OVER, .step = step, .result = results[i]});
   }
-  say({.kind = HeaterWriteReportKind::DONE});
 }
 
 // === Telling a value from a repeat (ADR 0104) ===
@@ -1068,7 +1103,8 @@ HeaterWriteStepResult HeaterController::write_run_length_before_start_(const std
   if (!length)
     return HeaterWriteStepResult::ACCEPTED;
   const HeaterWriteStepResult written = this->write_value(device_id, length_ref, *length);
-  if (written != HeaterWriteStepResult::ACCEPTED) {
+  const bool will_run_again = this->step_transport_.ask_again;
+  if (written != HeaterWriteStepResult::ACCEPTED && !will_run_again && !this->step_transport_.busy_is_logged) {
     ESP_LOGW(detail::TAG, "Device %s: %s not started: its length of %g was not written", device_id.c_str(),
              reading_label(row, zone).c_str(), static_cast<double>(*length));
   }
@@ -1087,9 +1123,11 @@ HeaterWriteStepResult HeaterController::write_transfer_entry_(const std::string 
   // A device serves one transfer at a time: a write opened beside a gateway's session or the hub's own read would cut
   // it, so it is refused and the user tries again (ADR 0152).
   if (this->hub_.transfer_device_in_use && this->hub_.transfer_device_in_use(device_id)) {
-    ESP_LOGW(detail::TAG,
-             "Device %s: %s %g not sent: another controller is using the data transport, or a read of it is open",
-             device_id.c_str(), label.c_str(), static_cast<double>(plan.transfer_value));
+    if (!this->ask_again_() && !this->step_transport_.busy_is_logged) {
+      ESP_LOGW(detail::TAG,
+               "Device %s: %s %g not sent: another controller is using the data transport, or a read of it is open",
+               device_id.c_str(), label.c_str(), static_cast<double>(plan.transfer_value));
+    }
     return HeaterWriteStepResult::NOT_SENT;
   }
   ESP_LOGI(detail::TAG, "Device %s: writing %s %g", device_id.c_str(), label.c_str(),
@@ -1110,6 +1148,20 @@ HeaterWriteStepResult HeaterController::write_transfer_entry_(const std::string 
     session.on_answer(answer == RecordedAnswer::REPLY ? &reply : nullptr);
   }
   const TransferWriteOutcome outcome = session.outcome();
+  // Past the open, the block went out: acknowledged or not, this step is never sent again.
+  if (outcome == TransferWriteOutcome::WRITTEN || outcome == TransferWriteOutcome::NOT_ACKNOWLEDGED)
+    this->step_transport_.value_sent = true;
+  // A unit whose commands wait turns an open away while it serves another controller: nothing of the value went out
+  // (ADR 0178). The record is looked up again, the exchanges ran in between.
+  const IoDevice *after = this->registry_.get(device_id);
+  if (outcome == TransferWriteOutcome::DECLINED && session.open().status == TRANSFER_STATUS_BUSY && after != nullptr &&
+      decisions::commands_wait(after->features)) {
+    if (!this->ask_again_() && !this->step_transport_.busy_is_logged) {
+      ESP_LOGW(detail::TAG, "Device %s: %s %g not sent: the device's data transport is busy", device_id.c_str(),
+               label.c_str(), static_cast<double>(plan.transfer_value));
+    }
+    return HeaterWriteStepResult::NOT_SENT;
+  }
   if (outcome == TransferWriteOutcome::WRITTEN) {
     this->read_back_(device_id, row, zone, plan.transfer_entry->read_back_twice);
     this->read_back_changes_(device_id, row, zone);
@@ -1125,6 +1177,13 @@ HeaterWriteStepResult HeaterController::write_transfer_entry_(const std::string 
            static_cast<double>(plan.transfer_value), transfer_write_outcome_name(outcome),
            static_cast<unsigned>(session.open().status));
   return HeaterWriteStepResult::NOT_ACKNOWLEDGED;
+}
+
+bool HeaterController::ask_again_() {
+  if (!this->step_transport_.may_ask_again || this->step_transport_.value_sent)
+    return false;
+  this->step_transport_.ask_again = true;
+  return true;
 }
 
 void HeaterController::write_before_target_(const std::string &device_id, const FixedRegisterWrite &before,

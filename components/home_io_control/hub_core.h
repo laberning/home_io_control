@@ -1480,9 +1480,14 @@ class IOHomeControlComponent : public Component,
   /// @param answer How its command ended.
   void report_cover_operation_(uint32_t ticket, const CommandAnswer &answer);
   /// Run a queued HEATER_WRITE through HeaterController::run_write() and deliver its reports, with the operation's
-  /// ticket and origin, to the subscribers of add_heater_write_report_callback().
-  /// @param operation The HEATER_WRITE: device, steps and ticket.
-  void run_heater_write_(const PendingOperation &operation);
+  /// ticket and origin, to the subscribers of add_heater_write_report_callback(). A request that has to run again
+  /// goes back into the queue (ADR 0178).
+  /// @param operation The HEATER_WRITE: device, steps, ticket and how far it has come.
+  void run_heater_write_(PendingOperation &operation);
+  /// Whether a queued HEATER_WRITE stays queued because its unit's commands wait and the data transport is in use
+  /// (decisions::command_wait()). Notes on the operation when its wait began, and that it is over.
+  /// @param operation The HEATER_WRITE the dispatcher looks at.
+  bool heater_write_held_(PendingOperation &operation);
   /// Deliver one heater write report to every subscriber.
   /// @param report The report; its ticket and origin are set.
   void report_heater_write_(const HeaterWriteReport &report);

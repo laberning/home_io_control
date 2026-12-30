@@ -180,11 +180,13 @@ OperationQueue::HeaterWriteQueued OperationQueue::enqueue_heater_write(const Hea
   const auto last_of_device = std::find_if(queue_.rbegin(), queue_.rend(), [&request](const PendingOperation &waiting) {
     return waiting.type == PendingOperationType::HEATER_WRITE && waiting.device_id == request.device_id;
   });
-  if (last_of_device != queue_.rend() && writes_everything_of(request.steps, last_of_device->heater_steps)) {
+  if (last_of_device != queue_.rend() && last_of_device->heater_wait.progress.results.empty() &&
+      writes_everything_of(request.steps, last_of_device->heater_steps)) {
     const HeaterWriteQueued queued{ticket, last_of_device->ticket, last_of_device->heater_origin};
     last_of_device->heater_steps = request.steps;
     last_of_device->heater_origin = request.origin;
     last_of_device->ticket = ticket;
+    last_of_device->heater_wait = {};  // a new command: its wait starts again
     return queued;
   }
   PendingOperation op{};
@@ -195,6 +197,17 @@ OperationQueue::HeaterWriteQueued OperationQueue::enqueue_heater_write(const Hea
   op.heater_origin = request.origin;
   push_control_(std::move(op));
   return {ticket, 0, nullptr};
+}
+
+void OperationQueue::put_back_heater_write(PendingOperation op) {
+  const auto later = std::find_if(queue_.begin(), queue_.end(), [&op](const PendingOperation &waiting) {
+    return waiting.type == PendingOperationType::HEATER_WRITE && waiting.device_id == op.device_id;
+  });
+  if (later != queue_.end()) {
+    queue_.insert(later, std::move(op));
+    return;
+  }
+  push_control_(std::move(op));
 }
 
 bool OperationQueue::enqueue_background_unique_(PendingOperationType type, const std::string &device_id) {
@@ -254,15 +267,25 @@ std::optional<PendingOperation> OperationQueue::pop() {
 }
 
 std::optional<PendingOperation> OperationQueue::pop_unless_held(
-    const std::function<bool(const PendingOperation &)> &held) {
-  const auto next = std::find_if(queue_.begin(), queue_.end(), [&held](const PendingOperation &op) {
-    return !is_background_op(op.type) || !held(op);
-  });
-  if (next == queue_.end())
-    return std::nullopt;
-  PendingOperation op = std::move(*next);
-  queue_.erase(next);
-  return op;
+    const std::function<bool(PendingOperation &)> &held, const std::function<void(PendingOperation &)> &waits_behind) {
+  std::vector<std::string> held_writers;  // the devices with a held write; their later writes stay behind it
+  for (auto next = queue_.begin(); next != queue_.end(); ++next) {
+    const bool is_write = next->type == PendingOperationType::HEATER_WRITE;
+    if (is_write && std::ranges::find(held_writers, next->device_id) != held_writers.end()) {
+      if (waits_behind)
+        waits_behind(*next);
+      continue;
+    }
+    if ((is_write || is_background_op(next->type)) && held(*next)) {
+      if (is_write)
+        held_writers.push_back(next->device_id);
+      continue;
+    }
+    PendingOperation op = std::move(*next);
+    queue_.erase(next);
+    return op;
+  }
+  return std::nullopt;
 }
 
 bool OperationQueue::empty() const { return queue_.empty(); }

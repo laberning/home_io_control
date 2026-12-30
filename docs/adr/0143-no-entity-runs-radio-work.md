@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0143 -->
 
-**Status:** Accepted, amends [ADR 0083](0083-heating-and-hot-water-live-in-their-own-collaborator.md), [ADR 0141](0141-radio-work-is-never-nested-and-a-heater-write-is-a-queued-request.md) and [ADR 0142](0142-a-write-names-the-readings-it-changes-and-a-queued-step-can-carry-a-condition.md) · **Recorded:** 2026-11
+**Status:** Accepted, amends [ADR 0083](0083-heating-and-hot-water-live-in-their-own-collaborator.md), [ADR 0141](0141-radio-work-is-never-nested-and-a-heater-write-is-a-queued-request.md) and [ADR 0142](0142-a-write-names-the-readings-it-changes-and-a-queued-step-can-carry-a-condition.md); amended by [ADR 0178](0178-a-command-to-a-unit-with-busy-thermostats-waits-in-the-queue-and-is-tried-again.md) · **Recorded:** 2026-11
 
 ## Context
 

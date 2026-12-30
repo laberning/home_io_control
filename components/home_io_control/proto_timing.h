@@ -495,6 +495,14 @@ static constexpr uint32_t TRANSFER_RADIO_HELD_RETRY_MS = 100;
 static constexpr uint32_t TRANSFER_FOREIGN_QUIET_MS = 15000;
 /// Re-check delay of a queued transfer read that is waiting for TRANSFER_FOREIGN_QUIET_MS to pass.
 static constexpr uint32_t TRANSFER_FOREIGN_RETRY_MS = 1000;
+/// Quiet time a user's command needs on a unit whose commands wait (device_feature::COMMANDS_WAIT_FOR_TRANSPORT), in
+/// place of TRANSFER_FOREIGN_QUIET_MS; also the pause after such a command was turned away. On a ducted air
+/// conditioner with a thermostat in every room, more than 85 % of the time was within 15 s of a foreign frame while
+/// somebody used a thermostat, the unit turned other controllers away 17 times and each got through within 1.2 s
+/// (issue #339).
+static constexpr uint32_t TRANSFER_COMMAND_QUIET_MS = 1500;
+/// How long such a command waits for a busy data transport, from the moment it first had to, before the hub gives up.
+static constexpr uint32_t TRANSFER_COMMAND_WAIT_MS = 10000;
 
 }  // namespace home_io_control
 }  // namespace esphome

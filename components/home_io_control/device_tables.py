@@ -112,6 +112,7 @@ FEATURES = (
     "SUN_AND_BATTERY_LEVEL",
     "HOT_WATER_HEAT_PUMP_FIRST_BYTE",
     "HOT_WATER_FIRST_SLOT_TO_12_HOURS",
+    "COMMANDS_WAIT_FOR_TRANSPORT",
 )
 
 # Python's mirror of the table of named device readings (device_readings.cpp), by the enumerator name of DeviceReading:

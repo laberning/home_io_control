@@ -56,14 +56,16 @@ void TransferReader::drop_expired_foreign_(uint32_t now) {
                 [now](const ForeignTransfer &entry) { return now - entry.heard_ms >= TRANSFER_FOREIGN_QUIET_MS; });
 }
 
-bool TransferReader::foreign_active_(const std::string &device_id) {
-  this->drop_expired_foreign_(millis());
-  return std::any_of(this->foreign_.begin(), this->foreign_.end(),
-                     [&](const ForeignTransfer &entry) { return entry.device_id == device_id; });
+bool TransferReader::foreign_active_(const std::string &device_id, uint32_t quiet_ms) {
+  const uint32_t now = millis();
+  this->drop_expired_foreign_(now);
+  return std::any_of(this->foreign_.begin(), this->foreign_.end(), [&](const ForeignTransfer &entry) {
+    return entry.device_id == device_id && now - entry.heard_ms < quiet_ms;
+  });
 }
 
-bool TransferReader::device_in_use(const std::string &device_id) {
-  return this->transfer_open_to(device_id) || this->foreign_active_(device_id);
+bool TransferReader::device_in_use(const std::string &device_id, uint32_t quiet_ms) {
+  return this->transfer_open_to(device_id) || this->foreign_active_(device_id, quiet_ms);
 }
 
 bool TransferReader::transfer_open_to(const std::string &device_id) const {
@@ -72,7 +74,8 @@ bool TransferReader::transfer_open_to(const std::string &device_id) const {
 
 // === The queue ===
 
-void TransferReader::read(const std::string &device_id, size_t recipe_index, uint16_t offset, TransferReadDone done) {
+void TransferReader::read(const std::string &device_id, size_t recipe_index, uint16_t offset, TransferReadDone done,
+                          uint32_t quiet_ms) {
   const std::vector<uint8_t> none;
   if (recipe_index >= this->recipes_.size() || !transfer_recipe_allows_offset(this->recipes_[recipe_index], offset) ||
       this->hub_.find_device(device_id) == nullptr) {
@@ -90,7 +93,7 @@ void TransferReader::read(const std::string &device_id, size_t recipe_index, uin
       done(TransferOutcome::ABANDONED, none);
     return;
   }
-  this->reads_.push_back(Read{device_id, recipe_index, offset, std::move(done)});
+  this->reads_.push_back(Read{device_id, recipe_index, offset, std::move(done), quiet_ms});
   if (!this->session_.has_value() && !this->waiting_for_quiet_)
     this->start_next_();
 }
@@ -115,8 +118,9 @@ void TransferReader::start_next_() {
   }
   // The first read whose device is quiet goes first: a device another controller keeps busy holds its own reads
   // only, and reads of devices that are not held stay first in, first out (ADR 0108).
-  const auto ready = std::find_if(this->reads_.begin(), this->reads_.end(),
-                                  [this](const Read &read) { return !this->foreign_active_(read.device_id); });
+  const auto ready = std::find_if(this->reads_.begin(), this->reads_.end(), [this](const Read &read) {
+    return !this->foreign_active_(read.device_id, read.quiet_ms);
+  });
   if (ready == this->reads_.end()) {
     // Every queued device is held: choose again after a retry wait. No session exists meanwhile, so no read is
     // started and read() leaves the pending choice alone.
@@ -155,7 +159,7 @@ void TransferReader::step_() {
     this->finish_(TransferOutcome::ABANDONED);
     return;
   }
-  if (this->foreign_active_(read.device_id)) {
+  if (this->foreign_active_(read.device_id, read.quiet_ms)) {
     if (!session.started()) {
       // Nothing of ours is open: another controller took the device since this read was chosen. Choose again, which
       // lets a read of a quiet device go first or waits until this one is quiet.

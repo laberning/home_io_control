@@ -481,6 +481,22 @@ says `further_zones=True`, which needs a distance for every reading the card sho
 The guard, the run length and the read-backs of a write follow the zone of the write when their reading belongs to a
 zone. A suggested YAML offers the zones of the kind without further code.
 
+### A unit whose commands wait
+
+A unit with a thermostat in every room keeps its data transport busy. A kind with the capability
+`COMMANDS_WAIT_FOR_TRANSPORT` has its writes wait for it instead of refusing them
+([ADR 0178](adr/0178-a-command-to-a-unit-with-busy-thermostats-waits-in-the-queue-and-is-tried-again.md)). Only the
+Zone Control has it, and the behaviour is untested on hardware.
+
+- A write waits in the operation queue until no foreign transfer frame was heard for 1.5 s. A unit that answers busy
+  is asked again. If the unit is still busy after 10 s, the step is reported as not sent, with one warning. A read of
+  the hub itself does not end the wait.
+- A step whose value went out is never sent again. Scheduled reads keep their 15 s.
+- The read-back uses the short time. `read_back_tries` of the `TransferWriteEntry` says how often it may read until a
+  value arrives, at most four times.
+
+The rule is in `decisions_transport.h`; `tests/hub/hub_command_wait_test.cpp` shows the sequence on a test unit.
+
 ## Adding an optional YAML key
 
 An optional key of a device-bound platform (a switch, a number, a setting such as `sync_clock:`) is one row

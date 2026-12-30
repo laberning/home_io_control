@@ -17,6 +17,7 @@
 #include "hub_internal.h"
 #include "decisions_channel.h"
 #include "decisions_exchange.h"
+#include "decisions_transport.h"
 
 #include "proto_device_kinds.h"
 #include "radio_sx1276.h"
@@ -585,7 +586,9 @@ HeaterControllerHub IOHomeControlComponent::make_heater_controller_hub_() {
     return this->exchange_recorded_(device_id, request, response);
   };
   hub.transfer_device_in_use = [this](const std::string &device_id) {
-    return this->transfer_reader_.device_in_use(device_id);
+    const IoDevice *dev = this->get_device(device_id);
+    return this->transfer_reader_.device_in_use(
+        device_id, dev != nullptr ? decisions::transport_quiet_ms(dev->features) : TRANSFER_FOREIGN_QUIET_MS);
   };
   hub.read_data_object = [this](const std::string &device_id, ReadingRef reading, bool twice) {
     return this->readings_.read_data_object(device_id, reading, twice);
@@ -625,8 +628,8 @@ DeviceReadingPollerHub IOHomeControlComponent::make_device_reading_poller_hub_()
   };
   hub.queue_status_request = [this](const std::string &device_id) { this->queue_request_device_status(device_id); };
   hub.queue_transfer_read = [this](const std::string &device_id, size_t recipe_index, uint16_t offset,
-                                   TransferReadDone done) {
-    this->transfer_reader_.read(device_id, recipe_index, offset, std::move(done));
+                                   TransferReadDone done, uint32_t quiet_ms) {
+    this->transfer_reader_.read(device_id, recipe_index, offset, std::move(done), quiet_ms);
   };
   return hub;
 }

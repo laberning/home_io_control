@@ -608,3 +608,22 @@ TEST(TransferReader, AThirtyThreeByteReadThatComesUpShortIsIncomplete) {
   EXPECT_EQ(rig.ended[0].outcome, TransferOutcome::INCOMPLETE);
   EXPECT_EQ(rig.sent.size(), 4u) << "the transfer is still closed";
 }
+
+TEST(TransferReader, AReadWithAShortQuietTimeStartsWhileAReadWithTheLongOneStillWaits) {
+  Rig rig;
+  const IoDevice *dev = rig.registry.get("ABC123");
+  rig.reader.note_transfer_frame(make_frame(CMD_TRANSFER_OPEN, OTHER_CONTROLLER, dev->node_id), esphome::millis());
+  bool short_read_ended = false;
+  rig.read("ABC123", 0);
+  rig.reader.read(
+      "ABC123", 0, 0, [&](TransferOutcome, const std::vector<uint8_t> &) { short_read_ended = true; },
+      TRANSFER_COMMAND_QUIET_MS);
+
+  rig.run_for(TRANSFER_COMMAND_QUIET_MS - 100);
+  EXPECT_TRUE(rig.sent_to("ABC123").empty());
+  EXPECT_TRUE(rig.reader.device_in_use("ABC123", TRANSFER_COMMAND_QUIET_MS));
+
+  rig.run_for(TRANSFER_FOREIGN_QUIET_MS / 2);
+  EXPECT_TRUE(short_read_ended) << "the short read goes ahead of the held one";
+  EXPECT_TRUE(rig.ended.empty()) << "the long one waits its fifteen seconds";
+}

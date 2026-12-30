@@ -14,7 +14,8 @@
 /// one until it is closed:
 ///   - while the hub holds the radio (TransferReaderHub::background_radio_allowed) a step retries a little
 ///     later, like a background poll;
-///   - a read starts only after TRANSFER_FOREIGN_QUIET_MS without a data-transport frame of another
+///   - a read starts only after its quiet time (TRANSFER_FOREIGN_QUIET_MS; the read-back of a command that waits
+///     brings a shorter one, ADR 0178) without a data-transport frame of another
 ///     controller to or from that device, and one that appears mid-read closes the transfer and ends the read
 ///     ABANDONED. A read of a held device waits alone: the first queued read whose device is quiet runs first,
 ///     reads of quiet devices stay first in, first out, and a started read is never reordered (ADR 0108);
@@ -35,6 +36,7 @@
 #include "hub_hooks.h"
 #include "proto_constants.h"
 #include "proto_frame.h"
+#include "proto_timing.h"
 #include "transfer_session.h"
 
 #include <cstdint>
@@ -101,7 +103,10 @@ class TransferReader {
   /// @param recipe_index Row of the recipe table passed to the constructor.
   /// @param offset One of the recipe's offsets (0 when it lists none).
   /// @param done Called once when the read ends.
-  void read(const std::string &device_id, size_t recipe_index, uint16_t offset, TransferReadDone done);
+  /// @param quiet_ms How long after another controller's transfer frame to or from the device this read starts, at
+  ///        most TRANSFER_FOREIGN_QUIET_MS.
+  void read(const std::string &device_id, size_t recipe_index, uint16_t offset, TransferReadDone done,
+            uint32_t quiet_ms = TRANSFER_FOREIGN_QUIET_MS);
 
   /// @brief Note a received or overheard frame: a data-transport frame (CMD_TRANSFER_OPEN to CMD_UNKNOWN4A_RESP)
   /// that is not addressed to this hub belongs to another controller, and holds the reads of each registered
@@ -111,10 +116,11 @@ class TransferReader {
   void note_transfer_frame(const IoFrame &frame, uint32_t now);
 
   /// @brief True while a write to @p device_id must not start (ADR 0152): a read of it is in progress, or another
-  /// controller used the data transport to or from it less than TRANSFER_FOREIGN_QUIET_MS ago. The two conditions under
-  /// which a read gives way, as one question for the write that has no queue of its own.
+  /// controller used the data transport to or from it less than @p quiet_ms ago. The two conditions under which a read
+  /// gives way, as one question for the write, which the reader does not run.
   /// @param device_id Hexadecimal node ID string of a registered device.
-  [[nodiscard]] bool device_in_use(const std::string &device_id);
+  /// @param quiet_ms How recent a foreign frame counts, at most TRANSFER_FOREIGN_QUIET_MS.
+  [[nodiscard]] bool device_in_use(const std::string &device_id, uint32_t quiet_ms = TRANSFER_FOREIGN_QUIET_MS);
 
   /// @brief True while a read of @p device_id is in progress: from its first request until it ends. The hub
   /// keeps that device's queued background operations waiting, so a status poll cannot cut the transfer.
@@ -127,6 +133,7 @@ class TransferReader {
     size_t recipe_index{0};
     uint16_t offset{0};
     TransferReadDone done;
+    uint32_t quiet_ms{TRANSFER_FOREIGN_QUIET_MS};  ///< The quiet time this read needs.
   };
   /// When another controller last used the data transport to or from a registered device.
   struct ForeignTransfer {
@@ -134,9 +141,9 @@ class TransferReader {
     uint32_t heard_ms{0};
   };
 
-  /// True while @p device_id had a foreign transfer frame less than TRANSFER_FOREIGN_QUIET_MS ago; drops
-  /// expired entries.
-  [[nodiscard]] bool foreign_active_(const std::string &device_id);
+  /// True while @p device_id had a foreign transfer frame less than @p quiet_ms ago; drops the entries older than
+  /// TRANSFER_FOREIGN_QUIET_MS.
+  [[nodiscard]] bool foreign_active_(const std::string &device_id, uint32_t quiet_ms);
   void drop_expired_foreign_(uint32_t now);
   /// Run @p step after @p delay_ms; while the hub holds the radio, retry it a little later.
   void after_(uint32_t delay_ms, std::function<void()> step);
