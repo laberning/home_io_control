@@ -340,7 +340,7 @@ TEST(AtlanticPresetWrite, AZoneTheKindDoesNotHaveIsNotWritten) {
   }
 }
 
-TEST(AtlanticPresetWrite, OnlyTheHeatPumpsCommandWaitsForABusyDataTransport) {
+TEST(AtlanticPresetWrite, TheCommandOfEitherUnitWaitsForABusyDataTransport) {
   for (const uint8_t subtype : {1, 2}) {
     SCOPED_TRACE(int(subtype));
     HeaterControllerFixture fx;
@@ -349,8 +349,7 @@ TEST(AtlanticPresetWrite, OnlyTheHeatPumpsCommandWaitsForABusyDataTransport) {
     HeaterWriteProgress progress;
     const HeaterWriteRequest request{"ABC123", {{.target = DeviceReading::ATLANTIC_COMFORT_TARGET, .value = 21.0F}}};
 
-    EXPECT_EQ(fx.controller.run_write(request, {}, &progress),
-              subtype == 1 ? HeaterWriteRunEnd::ASK_AGAIN : HeaterWriteRunEnd::DONE);
+    EXPECT_EQ(fx.controller.run_write(request, {}, &progress), HeaterWriteRunEnd::ASK_AGAIN);
     EXPECT_TRUE(fx.transfer_requests.empty());
   }
 }
@@ -428,7 +427,7 @@ TEST(AtlanticPresetWrite, ASilentUnitIsReportedAsNoAnswerAndNamesNoError) {
 
 TEST(WaitingUnitWrite, ABusyTransportAsksToRunAgainAndReportsNothingUnlessTheRequestCannotRunAgain) {
   HeaterControllerFixture fx;
-  make_boiler(fx)->features |= device_feature::COMMANDS_WAIT_FOR_TRANSPORT;
+  make_boiler(fx);
   fx.transfer_in_use = true;
   const HeaterWriteRequest request{"ABC123", {{.target = DeviceReading::BOILER_HEATING_MODE, .value = 2.0F}}};
   std::vector<HeaterWriteReportKind> reports;

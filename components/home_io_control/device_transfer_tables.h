@@ -256,13 +256,15 @@ static constexpr uint16_t BOILER_HEATING_MODE_MAX = 7;
 static constexpr uint16_t BOILER_HOT_WATER_MODE_MAX = 7;
 /// Longest override of a boiler zone the hub writes, in hours: the length the room thermostat writes (issue #281).
 static constexpr uint16_t BOILER_OVERRIDE_DURATION_MAX_H = 24;
+/// Reads a boiler's read-back may take: the discarded first answer, the value, and one more for a read that gave way to
+/// the room thermostat, which writes the zone temperature every 105 s.
+static constexpr uint8_t BOILER_READ_BACK_TRIES = 3;
 
 /// The comfort and eco targets of zone 1 of an Atlantic heat pump or boiler (node type 0x16, subtypes 1 and 2); a
 /// further zone's entry is transfer_write_of_zone() of it. A boiler's zone 1 entries were written from the hub and read
 /// back on one Atlantic Naia (issue #281). On one Alfea heat pump the hub wrote both targets of both zones, after a key
 /// extraction from its TaHoma Switch (issue #244).
-/// The tries count on the heat pump only, whose commands wait: its thermostats may take the transport between two
-/// reads.
+/// A thermostat may take the transport between two reads, so the read-back has the most tries.
 /// @{
 static constexpr TransferWriteEntry TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
@@ -305,7 +307,8 @@ static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HEATING_MODE = {
     .form = {.codec = ValueCodec::BOUNDED_BYTE,
              .max_value = BOILER_HEATING_MODE_MAX,
              .write_range = ValueRange{1.0F, static_cast<float>(BOILER_HEATING_MODE_MAX)}},
-    .read_back_twice = true};
+    .read_back_twice = true,
+    .read_back_tries = BOILER_READ_BACK_TRIES};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_COMFORT_TARGET = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
     .offset = 0x0101,
@@ -313,7 +316,8 @@ static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_COMFORT_TARG
     .form = {.codec = ValueCodec::BOUNDED_BYTE,
              .max_value = VALUE_BYTE_MAX,
              .write_range = ValueRange{BOILER_HOT_WATER_TARGET_MIN_C, BOILER_HOT_WATER_TARGET_MAX_C}},
-    .read_back_twice = true};
+    .read_back_twice = true,
+    .read_back_tries = BOILER_READ_BACK_TRIES};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_ECO_TARGET = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
     .offset = 0x0102,
@@ -321,7 +325,8 @@ static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_ECO_TARGET =
     .form = {.codec = ValueCodec::BOUNDED_BYTE,
              .max_value = VALUE_BYTE_MAX,
              .write_range = ValueRange{BOILER_HOT_WATER_TARGET_MIN_C, BOILER_HOT_WATER_TARGET_MAX_C}},
-    .read_back_twice = true};
+    .read_back_twice = true,
+    .read_back_tries = BOILER_READ_BACK_TRIES};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_MODE = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
     .offset = 0x005C,
@@ -329,38 +334,44 @@ static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_MODE = {
     .form = {.codec = ValueCodec::BOUNDED_BYTE,
              .max_value = BOILER_HOT_WATER_MODE_MAX,
              .write_range = ValueRange{1.0F, static_cast<float>(BOILER_HOT_WATER_MODE_MAX)}},
-    .read_back_twice = true};
+    .read_back_twice = true,
+    .read_back_tries = BOILER_READ_BACK_TRIES};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
     .offset = 0x01DD,
     .length = 1,
     .form = {.codec = ValueCodec::BINARY},
-    .read_back_twice = true};
+    .read_back_twice = true,
+    .read_back_tries = BOILER_READ_BACK_TRIES};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HOT_WATER_BOOST = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
     .offset = 0x013D,
     .length = 1,
     .form = {.codec = ValueCodec::BINARY},
-    .read_back_twice = true};
+    .read_back_twice = true,
+    .read_back_tries = BOILER_READ_BACK_TRIES};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_HEATING = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
     .offset = transfer_zone_offset(0x01BC, 1),
     .length = 1,
     .form = {.codec = ValueCodec::BINARY},
-    .read_back_twice = true};
+    .read_back_twice = true,
+    .read_back_tries = BOILER_READ_BACK_TRIES};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_OVERRIDE_TARGET = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
     .offset = transfer_zone_offset(0x010A, 1),
     .length = 2,
     .form = {.codec = ValueCodec::TENTHS_S16_BE,
              .write_range = ValueRange{ATLANTIC_HEATING_TARGET_MIN_C, ATLANTIC_HEATING_TARGET_MAX_C}},
-    .read_back_twice = true};
+    .read_back_twice = true,
+    .read_back_tries = BOILER_READ_BACK_TRIES};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_OVERRIDE = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
     .offset = 0x02DD,
     .length = 2,
     .form = {.codec = ValueCodec::BINARY_U16_BE},
-    .read_back_twice = true};
+    .read_back_twice = true,
+    .read_back_tries = BOILER_READ_BACK_TRIES};
 static constexpr TransferWriteEntry TRANSFER_WRITE_BOILER_OVERRIDE_DURATION = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},
     .offset = transfer_zone_offset(0x011B, 1),

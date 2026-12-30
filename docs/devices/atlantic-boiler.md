@@ -136,9 +136,11 @@ after a write answers one byte instead of its value, so the hub reads the entry 
 byte was `40` after every write the boiler took and `59` after the one it ignored, a hot-water target of 70
 °C; it looks like the status of the write.
 
-A write waits for the boiler's data transport. It is not sent, with one log line, while the TaHoma or
-the room thermostat used the transport in the last 15 seconds or while the hub reads the boiler; try
-again a moment later. A heating mode the hub has no option for (a manual or external-scheduling mode, for
+A write waits for the boiler's data transport, which the room thermostat uses every 105 seconds to write
+the zone temperature. The write waits in the queue until no other controller was heard for 1.5 seconds
+and the hub's own read of the boiler is over. After 10 seconds of waiting it is given up with one log
+line ([ADR 0178](../adr/0178-a-command-to-a-unit-with-busy-thermostats-waits-in-the-queue-and-is-tried-again.md)).
+A heating mode the hub has no option for (a manual or external-scheduling mode, for
 instance) shows as `other` in the select, and the log names the value. Choosing `other` writes nothing
 and is refused with one log line. The hot-water target in force
 (`hot_water_target`) cannot be written: the boiler refuses a write of it, so the comfort and eco

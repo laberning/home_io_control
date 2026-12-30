@@ -3,8 +3,8 @@
 /// scripted answers: it waits for a short quiet time, is asked again after a busy answer, is given up after ten
 /// seconds, and never sends a value twice.
 ///
-/// No kind with the capability has a write entry yet, so the unit under test is an Atlantic boiler, whose entries the
-/// write table holds, with the capability added to its record.
+/// The unit under test is an Atlantic boiler, whose kind has the capability. A second boiler has it taken off its
+/// record and stands for the kinds that refuse a write.
 
 #include "hub_core.h"
 #include "platform_climate.h"
@@ -34,7 +34,7 @@ const uint8_t OTHER_CONTROLLER[NODE_ID_SIZE] = {0x12, 0x34, 0x56};
 constexpr DeviceReading MODE = DeviceReading::BOILER_HEATING_MODE;
 constexpr DeviceReading COMFORT = DeviceReading::ATLANTIC_COMFORT_TARGET;
 
-/// A hub with two boilers: "ABC123", whose commands wait, and "DEF456", a plain one.
+/// A hub with two boilers: "ABC123", whose commands wait, and "DEF456", whose record lacks the capability.
 struct Rig {
   esphome::test_clock::ManualClock clock;
   test::TestableHub hub;
@@ -45,8 +45,9 @@ struct Rig {
     management_test::setup_component(hub, radio);
     hub.add_device("DEF456");
     test::set_kind(waiting(), DeviceType::HEAT_PUMP, 2);
-    waiting().features |= device_feature::COMMANDS_WAIT_FOR_TRANSPORT;
-    test::set_kind(*hub.get_device("DEF456"), DeviceType::HEAT_PUMP, 2);
+    IoDevice &plain = *hub.get_device("DEF456");
+    test::set_kind(plain, DeviceType::HEAT_PUMP, 2);
+    plain.features = plain.features.without(device_feature::COMMANDS_WAIT_FOR_TRANSPORT);
     // A saved target is written only after it was read (ADR 0168).
     for (const char *id : {"ABC123", "DEF456"})
       test::store_reading(*hub.get_device(id), COMFORT, 19.0F);

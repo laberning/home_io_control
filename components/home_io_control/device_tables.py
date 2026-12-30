@@ -339,7 +339,7 @@ DEVICE_FEATURES = {
     "electrical_heater/1/heater_with_light": frozenset({"WINDOW_COMPANIONS", "NIGHT_LIGHT", "OCCUPANCY", "ENERGY_METER", "HEATER_CLOCK"}),
     "electrical_heater/0/pilot_wire_interface": frozenset({"NO_STATUS_READ"}),
     "heat_pump/1": frozenset({"HEAT_PUMP_ENERGY", "HEAT_PUMP_OUTDOOR_TEMPERATURE", "HEAT_PUMP_HOT_WATER_PRESETS", "ATLANTIC_TEMPERATURES", "ATLANTIC_HEATING_PRESETS", "COMMANDS_WAIT_FOR_TRANSPORT", "NO_STATUS_READ"}),
-    "heat_pump/2": frozenset({"ATLANTIC_TEMPERATURES", "ATLANTIC_HEATING_PRESETS", "BOILER_TEMPERATURES", "BOILER_ENERGY", "NO_STATUS_READ"}),
+    "heat_pump/2": frozenset({"ATLANTIC_TEMPERATURES", "ATLANTIC_HEATING_PRESETS", "BOILER_TEMPERATURES", "BOILER_ENERGY", "COMMANDS_WAIT_FOR_TRANSPORT", "NO_STATUS_READ"}),
 }
 
 # The highest zone a unit of a kind has, keyed like DEVICE_FEATURES (device_types.h DeviceTypeInfo::max_zone, ADR
