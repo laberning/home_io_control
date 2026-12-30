@@ -2079,10 +2079,8 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "heating_power",
         "showers_available",
         "showers_target",
-        "zone_temperature",
+        "temperature",
         "heating_target",
-        "zone_2_temperature",
-        "zone_2_heating_target",
         "comfort_target",
         "eco_target",
         "hot_water_target",
@@ -2249,10 +2247,8 @@ def every_reading_with_a_key_builds_its_entity_and_names_what_to_declare():
         "outdoor_temperature",
         "hot_water_comfort_target",
         "hot_water_eco_target",
-        "zone_temperature",
+        "temperature",
         "heating_target",
-        "zone_2_temperature",
-        "zone_2_heating_target",
         "comfort_target",
         "eco_target",
         "hot_water_target",
@@ -2354,7 +2350,7 @@ def the_sensor_platform_never_offers_a_heater_companion_or_status_reading():
     assert not offered & heater_keys, offered
     assert offered == data_object_keys, offered
     assert not pc._reading_companions(pc.SENSOR_PLATFORM)
-    schema_keys = {str(key) for key in sensor_platform.CONFIG_SCHEMA.validators[1].schema}
+    schema_keys = {str(key) for key in entry_schema(sensor_platform.CONFIG_SCHEMA.schema).schema}
     assert not schema_keys & heater_keys, schema_keys
     assert "heating_level" not in schema_keys
 
@@ -3609,6 +3605,7 @@ def suggested_yaml_entries():
     model, since a user keeps the lines of one."""
     from esphome.components.home_io_control import hub_validators as v
     from esphome.components.home_io_control import optional_keys as ok
+    from esphome.components.home_io_control.device_tables import device_max_zone
 
     entries = {}
     for number, label in enumerate(v.DEVICE_FEATURES):
@@ -3639,7 +3636,19 @@ def suggested_yaml_entries():
             if low_power:
                 lines.append("    low_power: true")
             # Every example names its entity the same ("Energy"); the entries share one hub here, so each gets a prefix.
-            lines += ["    " + ok.render_line(row).replace('{name: "', f'{{name: "K{number} ') for row in shown]
+            def line(row, prefix):
+                return ok.render_line(row).replace('{name: "', f'{{name: "{prefix} ')
+
+            lines += ["    " + line(row, f"K{number}") for row in shown if not row.zoned]
+            # The keys of a zone stand in the `zones:` list, one item for each zone of the kind.
+            items = []
+            for zone in range(1, device_max_zone(v.DEVICE_TYPE_OPTIONS[name], subtype) + 1):
+                zoned = [row for row in shown if row.zoned and (zone == 1 or row.further_zones)]
+                if zoned:
+                    items.append(f"      - zone: {zone}")
+                    items += ["        " + line(row, f"K{number} Z{zone}") for row in zoned]
+            if items:
+                lines += ["    zones:", *items]
             entries.setdefault(platform, []).append("  - platform: home_io_control\n" + "\n".join(lines))
     return entries
 
@@ -3692,6 +3701,11 @@ def every_line_a_suggested_yaml_offers_is_valid_once_its_comment_sign_is_removed
     assert result.returncode == 0 and "Configuration is valid!" in output, output[-4000:]
 
 
+def entry_schema(config_schema):
+    """The schema of the entry's keys among the validators of a platform's CONFIG_SCHEMA."""
+    return next(part for part in config_schema.validators if hasattr(part, "schema"))
+
+
 def optional_key_schema_keys():
     """{platform: (the keys of its schema, the keys ESPHome's own entity schema and the component add)}."""
     import esphome.config_validation as cv
@@ -3700,12 +3714,15 @@ def optional_key_schema_keys():
     from esphome.components.home_io_control import cover as hcov
     from esphome.components.home_io_control import light as hl
     from esphome.components.home_io_control import sensor as hs
+    from esphome.components.home_io_control import sensor_zones as sz
     from esphome.components.home_io_control import water_heater as hw
 
     def keys(schema):
         return {str(key) for key in schema.schema}
 
     component = keys(cv.COMPONENT_SCHEMA)
+    # The `sensor:` platform writes the keys of a zone inside an item of `zones:`; its number is no optional key.
+    zone_keys = keys(sz.zone_item_schema(climate.climate_schema(hs.IOHomeBoilerClimate))) - {"zone"}
     return {
         "climate": (keys(hc.CONFIG_SCHEMA.validators[1]), keys(climate.climate_schema(hc.IOHomeClimate)) | component),
         "water_heater": (
@@ -3714,7 +3731,7 @@ def optional_key_schema_keys():
         ),
         "cover": (keys(hcov.CONFIG_SCHEMA.validators[0]), keys(cover.cover_schema(hcov.IOHomeCover)) | component),
         "sensor": (
-            keys(hs.CONFIG_SCHEMA.validators[1]),
+            keys(entry_schema(hs.CONFIG_SCHEMA.schema)) | zone_keys,
             keys(sensor.sensor_schema(hs.IOHomeDeviceSensor)) | component,
         ),
         "light": (
@@ -3844,8 +3861,8 @@ def the_kinds_a_message_names_are_derived_from_the_capability_table():
         "energy needs io_device_type: domestic_hot_water, io_subtype: 0 and either no io_model, io_model: explorer_v4, "
         "io_model: calypso_split or io_model: electric_water_heater"
     )
-    assert sentence("sensor", "zone_temperature") == (
-        "zone_temperature needs io_device_type: heat_pump, io_subtype: 1; or io_device_type: heat_pump, io_subtype: 2"
+    assert sentence("sensor", "temperature") == (
+        "temperature needs io_device_type: heat_pump, io_subtype: 1; or io_device_type: heat_pump, io_subtype: 2"
     )
     assert sentence("water_heater", "current_temperature_probe", "top").startswith("current_temperature_probe: top needs ")
     assert describe_kinds([("heat_pump", 1, None)]) == "io_device_type: heat_pump, io_subtype: 1"
@@ -4481,6 +4498,181 @@ def the_time_source_and_the_clock_opt_in_generate_their_calls_only_where_declare
 
 
 # =============================================================================================
+
+
+# === Zones (sensor_zones.py) ===
+
+ZONED_UNIT_FLAT = {
+    "name": "Heat pump",
+    "io_device_id": "ABC123",
+    "io_device_type": "heat_pump",
+    "io_subtype": 1,
+    "zone_temperature": {"name": "Zone temperature"},
+    "zone_2_heating_target": {"name": "Zone 2 heating target"},
+    "total_energy": {"name": "Total energy"},
+}
+
+
+@case("sensor_zones.convert_flat_zone_keys")
+def the_older_zone_keys_become_a_zones_list_and_log_one_warning_that_shows_it():
+    """The keys on the entry itself move into `zones:` by zone, the other keys stay, and one warning shows the list."""
+    from esphome.components.home_io_control import sensor_zones
+
+    written = dict(ZONED_UNIT_FLAT)
+    with logged_messages(sensor_zones._LOGGER) as messages:
+        converted = sensor_zones.convert_flat_zone_keys(written)
+    assert written == ZONED_UNIT_FLAT, "the config as written is not changed"
+    assert converted["zones"] == [
+        {"zone": 1, "temperature": {"name": "Zone temperature"}},
+        {"zone": 2, "heating_target": {"name": "Zone 2 heating target"}},
+    ]
+    assert "zone_temperature" not in converted and converted["total_energy"] == {"name": "Total energy"}
+    assert len(messages) == 1, messages
+    for part in ("'Heat pump'", "zone_temperature:, zone_2_heating_target:", "deprecated", "zones:", "- zone: 2",
+                 "name: Zone 2 heating target"):
+        assert part in messages[0], (part, messages[0])
+    with logged_messages(sensor_zones._LOGGER) as messages:
+        assert sensor_zones.convert_flat_zone_keys(converted) is converted
+    assert not messages, "the new form logs nothing"
+
+
+@case("sensor_zones.convert_flat_zone_keys", "sensor_zones._check_flat_keys_fit_the_kind")
+def every_older_zone_key_is_refused_next_to_zones_and_on_a_kind_without_it():
+    from esphome.components.home_io_control import sensor_zones
+
+    boiler = {"io_device_id": "ABC123", "io_device_type": "heat_pump", "io_subtype": 2}
+    keys = sensor_zones._flat_zone_keys()
+    assert {"zone_temperature", "heating_target", "climate", "comfort_target_setting", "override",
+            "zone_2_temperature", "zone_2_heating_target"} <= set(keys)
+    assert "temperature" not in keys and "hot_water_target" not in keys
+    for key, (zone, _) in keys.items():
+        expect_invalid(sensor_zones.convert_flat_zone_keys, {**boiler, key: {}, "zones": []}, "both describe")
+        expect_invalid(sensor_zones.convert_flat_zone_keys, {"io_device_id": "ABC123", key: {}}, f"{key} needs ")
+        if zone > 1:
+            expect_invalid(sensor_zones.convert_flat_zone_keys, {**boiler, key: {}}, f"{key} needs ")
+
+
+@case()
+def an_error_inside_a_moved_block_is_reported_at_the_key_the_user_wrote():
+    """ESPHome shows the entry as written with the error at its path, so a path into the converted `zones:` would leave
+    "expected a dictionary" without saying of what."""
+    import esphome.config_validation as cv
+    from esphome.components.home_io_control import sensor_zones
+
+    schema = sensor_zones.accept_flat_zone_keys(
+        cv.Schema(
+            {cv.Required("zones"): [{cv.Required("zone"): int, cv.Optional("temperature"): {cv.Optional("name"): str}}]},
+            extra=cv.ALLOW_EXTRA,
+        )
+    )
+    kind = {"io_device_type": "heat_pump", "io_subtype": 1}
+
+    def path_of(entry):
+        try:
+            schema({**kind, **entry})
+        except cv.Invalid as err:
+            return [str(part) for part in err.path]
+        raise AssertionError("accepted")
+
+    assert path_of({"zone_2_temperature": "text"}) == ["zone_2_temperature"]
+    assert path_of({"zone_temperature": {"name": "a"}, "zone_2_temperature": {"name": 5}}) == [
+        "zone_2_temperature",
+        "name",
+    ]
+    assert path_of({"zones": [{"zone": 2, "temperature": "text"}]}) == ["zones", "0", "temperature"]
+
+
+@case("sensor_zones.validate_zones")
+def a_key_known_for_zone_1_only_is_refused_in_a_further_zone():
+    """No kind of the table reaches this today; the mirror without a distance stands for the one that will."""
+    from esphome.components.home_io_control import sensor_zones
+    from esphome.components.home_io_control.device_tables import DEVICE_READINGS
+
+    pump = {"io_device_type": 0x16, "io_subtype": 1,
+            "zones": [{"zone": 1, "temperature": {}}, {"zone": 2, "temperature": {}}]}
+    assert sensor_zones.validate_zones(pump) is pump
+    entry = DEVICE_READINGS["ATLANTIC_ZONE_TEMPERATURE"]
+    distance = entry.pop("zone_distance")
+    try:
+        expect_invalid(sensor_zones.validate_zones, pump, "temperature is only available in zone 1")
+    finally:
+        entry["zone_distance"] = distance
+
+
+@case()
+def the_blocks_of_a_zone_take_their_sub_device_from_the_block_the_item_or_the_entry():
+    from esphome.components.home_io_control import sensor_zones
+
+    config = sensor_zones.inherit_device_into_zones(
+        {
+            "device_id": "entry",
+            "zones": [
+                {"zone": 1, "temperature": {"name": "a"}, "heating_target": {"name": "b", "device_id": "own"}},
+                {"zone": 2, "device_id": "item", "temperature": {"name": "c"}},
+            ],
+        }
+    )
+    first, second = config["zones"]
+    assert first["temperature"]["device_id"] == "entry" and first["heating_target"]["device_id"] == "own"
+    assert second["temperature"]["device_id"] == "item"
+    assert "device_id" not in first and "device_id" not in second
+
+
+@case()
+def the_older_and_the_new_form_of_a_unit_generate_the_same_code():
+    """Same names, same sub-device, same IDs and calls, so the entities and what they restored stay."""
+    import tempfile
+
+    from esphome import yaml_util
+
+    def blocks(*names):
+        return {name: {"name": f"Unit {name}"} for name in names}
+
+    heat_pump = {"io_device_id": "ABC123", "io_device_type": "heat_pump", "io_subtype": 1, "name": "Heat pump"}
+    boiler = {"io_device_id": "ABC124", "io_device_type": "heat_pump", "io_subtype": 2, "name": "Boiler",
+              "device_id": "unit"}
+    zone_keys = ("heating_target", "comfort_target_setting", "eco_target", "heating_mode", "override",
+                 "override_target", "override_duration")
+    flat = [
+        {"platform": "home_io_control", **heat_pump, "zone_temperature": {"name": "Zone temperature"},
+         "zone_2_temperature": {"name": "Zone 2 temperature"}},
+        {"platform": "home_io_control", **boiler, **blocks(*zone_keys, "gas_total_energy"),
+         "climate": {"name": "Zone"}},
+    ]
+    listed = [
+        {"platform": "home_io_control", **heat_pump,
+         "zones": [{"zone": 1, "temperature": {"name": "Zone temperature"}},
+                   {"zone": 2, "temperature": {"name": "Zone 2 temperature"}}]},
+        {"platform": "home_io_control", **boiler, **blocks("gas_total_energy"),
+         "zones": [{"zone": 1, **blocks(*zone_keys), "climate": {"name": "Zone"}}]},
+    ]
+
+    generated = []
+    for entries in (flat, listed):
+        with tempfile.TemporaryDirectory() as workdir:
+            board = yaml_util.load_yaml(REPO / "config" / "boards" / "heltec-v3.yaml")
+            config = {
+                **board,
+                "esphome": {"name": "zones", "devices": [{"id": "unit", "name": "Unit", "relation": "via"}]},
+                "wifi": {"ssid": "fixture", "password": "fixture-password"},
+                "api": {},
+                "home_io_control": {
+                    **board["home_io_control"],
+                    "node_id": "C0FFEE",
+                    "system_key": "0123456789ABCDEF0123456789ABCDEF",
+                },
+                "sensor": entries,
+            }
+            main_cpp = generated_main_cpp(config, workdir)
+            code = main_cpp[main_cpp.index("AUTO GENERATED CODE BEGIN"):]
+            generated.append([line for line in code.splitlines() if not line.strip().startswith("//")])
+    old, new = generated
+    assert old == new, "\n".join(sorted(set(old) ^ set(new))[:20])
+    text = "\n".join(new)
+    for part in ("ReadingRef(home_io_control::DeviceReading::ATLANTIC_ZONE_TEMPERATURE, 2)",
+                 "set_reading(home_io_control::DeviceReading::ATLANTIC_ZONE_TEMPERATURE)",
+                 "DeviceReading::BOILER_HEATING_MODE"):
+        assert part in text, part
 
 
 def load_fixtures():

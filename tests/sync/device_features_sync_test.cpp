@@ -69,7 +69,6 @@ const std::map<std::string, DeviceFeature> CPP_FEATURES = {
     {"HEAT_PUMP_ENERGY", device_feature::HEAT_PUMP_ENERGY},
     {"HEAT_PUMP_OUTDOOR_TEMPERATURE", device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE},
     {"HEAT_PUMP_HOT_WATER_PRESETS", device_feature::HEAT_PUMP_HOT_WATER_PRESETS},
-    {"HEAT_PUMP_SECOND_ZONE", device_feature::HEAT_PUMP_SECOND_ZONE},
     {"ATLANTIC_TEMPERATURES", device_feature::ATLANTIC_TEMPERATURES},
     {"BOILER_TEMPERATURES", device_feature::BOILER_TEMPERATURES},
     {"BOILER_ENERGY", device_feature::BOILER_ENERGY},
@@ -684,4 +683,43 @@ TEST(DeviceFeaturesSync, TheClockCapabilityIsOnTheThreeRegisterHeaterKindsAndNoO
   EXPECT_FALSE(
       has_feature(device_features(DeviceType::DOMESTIC_HOT_WATER, 0, DeviceModel::NONE), device_feature::HEATER_CLOCK))
       << "a water heater";
+}
+
+// The codegen writes a reading inside `zones:` when the mirror calls it zoned and refuses it in a further zone when the
+// mirror has no distance; were the table to differ, a key would build an entity the hub never reads.
+TEST(DeviceFeaturesSync, AReadingsZonesAreMirrored) {
+  const auto python = test::parse_python_ordered_dict(TABLES, "DEVICE_READINGS");
+  const std::map<std::string, std::string> by_name(python.begin(), python.end());
+  for (const DeviceReadingRow &row : device_readings()) {
+    const std::string name = upper(row.name);
+    ASSERT_TRUE(by_name.count(name)) << name;
+    const std::string &entry = by_name.at(name);
+    EXPECT_EQ(field_text(entry, "zoned"), row.scope == ReadingScope::ZONE ? "True" : "") << name;
+    const auto *source = std::get_if<DataObjectSource>(&row.source);
+    const uint16_t distance = source != nullptr ? source->zone_distance : 0;
+    EXPECT_EQ(field_text(entry, "zone_distance"), distance != 0 ? std::to_string(distance) : "") << name;
+    // A write reaches the same zones its read side does.
+    if (row.write) {
+      if (const auto *target = std::get_if<TransferEntryWrite>(&row.write->target)) {
+        EXPECT_EQ(target->zone_distance, distance) << name;
+      }
+    }
+    if (distance != 0) {
+      EXPECT_EQ(row.scope, ReadingScope::ZONE) << name;
+    }
+  }
+}
+
+TEST(DeviceFeaturesSync, TheZoneLimitsOfTheKindsAreMirrored) {
+  const std::map<std::string, uint8_t> python = test::parse_python_uint8_dict(TABLES, "ZONE_LIMITS");
+  std::map<std::string, uint8_t> table;
+  test::for_each_table_row([&table](const DeviceTypeInfo &row) {
+    if (row.max_zone == 0)
+      return;
+    std::string kind = yaml_device_type_name(row.type);
+    if (row.subtype != 0)
+      kind += "/" + std::to_string(row.subtype);
+    table[kind] = row.max_zone;
+  });
+  EXPECT_EQ(python, table);
 }

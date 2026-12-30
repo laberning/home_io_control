@@ -46,14 +46,6 @@ sensor:
     io_device_id: "ABC123"
     io_device_type: heat_pump
     io_subtype: 2
-    zone_temperature:
-      name: "Living room temperature"
-    heating_target:
-      name: "Boiler heating target"
-    comfort_target:
-      name: "Boiler comfort target"
-    eco_target:
-      name: "Boiler eco target"
     hot_water_target:
       name: "Boiler hot water target"
     hot_water_comfort_target:
@@ -66,18 +58,33 @@ sensor:
       name: "Boiler gas heating energy"
     gas_hot_water_energy:
       name: "Boiler gas hot water energy"
-    heating_period:
-      name: "Boiler heating period"
     error_code:
       name: "Boiler error code"
-    override_time_left:
-      name: "Boiler override time left"
+    zones:
+      - zone: 1
+        temperature:
+          name: "Living room temperature"
+        heating_target:
+          name: "Boiler heating target"
+        comfort_target:
+          name: "Boiler comfort target"
+        eco_target:
+          name: "Boiler eco target"
+        heating_period:
+          name: "Boiler heating period"
+        override_time_left:
+          name: "Boiler override time left"
 ```
+
+The keys of the heating zone stand in the item of `zones:` for zone 1, the only zone the hub reads on a boiler; hot
+water, gas consumption and the error code belong to the whole boiler and stay on the entry. See
+[Units with zones](../configuration/sensor.md#units-with-zones).
 
 ## Setting the mode and the targets
 
 More keys of the same entry build the entities that write the boiler. Each shows what the boiler
-last reported for its entry, so it can be used without a sensor that shows the same value:
+last reported for its entry, so it can be used without a sensor that shows the same value. Write the keys of the
+first zone inside its `zones:` item and the hot-water keys on the entry:
 
 | Key | Entity | Writes |
 |---|---|---|
@@ -101,14 +108,16 @@ sensor:
     io_device_id: "ABC123"
     io_device_type: heat_pump
     io_subtype: 2
-    heating_mode:
-      name: "Boiler heating mode"
-    comfort_target_setting:
-      name: "Boiler comfort target setting"
     hot_water_comfort_target_setting:
       name: "Boiler hot water comfort target setting"
     hot_water:
       name: "Boiler hot water"
+    zones:
+      - zone: 1
+        heating_mode:
+          name: "Boiler heating mode"
+        comfort_target_setting:
+          name: "Boiler comfort target setting"
 ```
 
 A write is a short data-transport session: an open of the entry (command `0x48`), one block that
@@ -177,7 +186,7 @@ read of the zone count as `tests/corpus/captures/probe/atlantic_naia_probe_read_
 
 ## The climate card
 
-The `climate:` key of the entry builds a thermostat card for the first zone
+The `climate:` key of a zone builds a thermostat card for it
 ([ADR 0172](../adr/0172-a-boilers-climate-card-is-built-on-its-readings-and-a-target-is-an-override.md)). It needs no
 other key: the hub reads the zone temperature, the heating target and the heating mode for it.
 
@@ -188,8 +197,10 @@ sensor:
     io_device_id: "ABC123"
     io_device_type: heat_pump
     io_subtype: 2
-    climate:
-      name: "Living room"
+    zones:
+      - zone: 1
+        climate:
+          name: "Living room"
 ```
 
 The card shows the zone temperature as its current temperature and the heating target in force as its

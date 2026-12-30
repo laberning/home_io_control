@@ -2,7 +2,7 @@
 
 <!-- doxygen-label: adr0172 -->
 
-**Status:** Accepted · **Recorded:** 2026-12
+**Status:** Accepted, amended by [ADR 0176](0176-a-unit-with-zones-lists-them-in-one-entry-and-a-reading-is-addressed-by-its-zone.md) · **Recorded:** 2026-12
 
 ## Context
 

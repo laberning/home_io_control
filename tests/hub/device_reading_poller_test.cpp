@@ -234,3 +234,90 @@ TEST(DeviceReadingPollerReadBack, AReadingWithoutAScheduleIsNotReadBackAndOneWit
   EXPECT_EQ(fixture.transfer_reads[0].device_id, fixture.DEVICE_ID);
   EXPECT_EQ(fixture.transfer_reads[0].offset, 0x0010);
 }
+
+// === Zones ===
+
+namespace {
+
+/// Register "ABC123" as an Atlantic heat pump, a kind with two zones.
+IoDevice *add_heat_pump(DeviceReadingPollerFixture &fixture) {
+  DeviceConfig config;
+  config.type = DeviceType::HEAT_PUMP;
+  config.subtype = 1;
+  fixture.registry.add(fixture.DEVICE_ID, config);
+  return fixture.registry.get(fixture.DEVICE_ID);
+}
+
+constexpr ReadingRef ZONE_1{DeviceReading::ATLANTIC_ZONE_TEMPERATURE};
+constexpr ReadingRef ZONE_2{DeviceReading::ATLANTIC_ZONE_TEMPERATURE, 2};
+
+}  // namespace
+
+TEST(DeviceReadingPollerZones, EachZoneHasItsOwnScheduleEntryAndValue) {
+  DeviceReadingPollerFixture fixture;
+  IoDevice *dev = add_heat_pump(fixture);
+  fixture.poller.set_poll_interval(fixture.DEVICE_ID, ZONE_1, DEVICE_READING_MIN_INTERVAL_MS);
+  fixture.poller.set_poll_interval(fixture.DEVICE_ID, ZONE_2, DEVICE_READING_MIN_INTERVAL_MS);
+  EXPECT_NE(DeviceReadingPoller::reading_key(fixture.DEVICE_ID, ZONE_1),
+            DeviceReadingPoller::reading_key(fixture.DEVICE_ID, ZONE_2));
+
+  EXPECT_TRUE(fixture.poller.read(fixture.DEVICE_ID, ZONE_2));
+  ASSERT_EQ(fixture.transfer_reads.size(), 1u);
+  EXPECT_EQ(fixture.transfer_reads[0].offset, 0x018B);
+  fixture.transfer_done(TransferOutcome::READ, std::vector<uint8_t>{0x80, 0x00, 0xD5});
+  EXPECT_EQ(reading_value(*dev, ZONE_2), std::optional<float>(21.3F));
+  EXPECT_EQ(reading_value(*dev, ZONE_1), std::nullopt) << "the first zone was not read";
+
+  EXPECT_TRUE(fixture.poller.read(fixture.DEVICE_ID, ZONE_1));
+  ASSERT_EQ(fixture.transfer_reads.size(), 2u);
+  EXPECT_EQ(fixture.transfer_reads[1].offset, 0x018A);
+}
+
+TEST(DeviceReadingPollerZones, AReadInFlightAndAReadBackBelongToOneZone) {
+  DeviceReadingPollerFixture fixture;
+  IoDevice *dev = add_heat_pump(fixture);
+  fixture.poller.set_poll_interval(fixture.DEVICE_ID, ZONE_1, DEVICE_READING_MIN_INTERVAL_MS);
+  fixture.poller.set_poll_interval(fixture.DEVICE_ID, ZONE_2, DEVICE_READING_MIN_INTERVAL_MS);
+
+  ASSERT_TRUE(fixture.poller.read(fixture.DEVICE_ID, ZONE_2));
+  const TransferReadDone zone_2_done = fixture.transfer_done;
+  EXPECT_FALSE(fixture.poller.read(fixture.DEVICE_ID, ZONE_2)) << "still in flight";
+  EXPECT_TRUE(fixture.poller.read(fixture.DEVICE_ID, ZONE_1)) << "the other zone's read does not wait for it";
+  const TransferReadDone zone_1_done = fixture.transfer_done;
+
+  // The second zone is read back twice after a write: its first answer is discarded, the first zone's is not.
+  fixture.poller.read_data_object(fixture.DEVICE_ID, ZONE_2, /*twice=*/true);
+  zone_1_done(TransferOutcome::READ, std::vector<uint8_t>{0x80, 0x00, 0xC8});
+  EXPECT_EQ(reading_value(*dev, ZONE_1), std::optional<float>(20.0F));
+  zone_2_done(TransferOutcome::READ, std::vector<uint8_t>{0x80, 0x00, 0xD5});
+  EXPECT_EQ(reading_value(*dev, ZONE_2), std::nullopt);
+  ASSERT_EQ(fixture.transfer_reads.size(), 3u) << "the second zone is read once more";
+  EXPECT_EQ(fixture.transfer_reads[2].offset, 0x018B);
+}
+
+TEST(DeviceReadingPollerZones, AZoneThatIsRefusedLeavesTheOtherOnTheSchedule) {
+  DeviceReadingPollerFixture fixture;
+  IoDevice *dev = add_heat_pump(fixture);
+  fixture.poller.set_poll_interval(fixture.DEVICE_ID, ZONE_1, DEVICE_READING_MIN_INTERVAL_MS);
+  fixture.poller.set_poll_interval(fixture.DEVICE_ID, ZONE_2, DEVICE_READING_MIN_INTERVAL_MS);
+
+  ASSERT_TRUE(fixture.poller.read(fixture.DEVICE_ID, ZONE_2));
+  fixture.transfer_done(TransferOutcome::NO_SUCH_OBJECT, {});
+
+  EXPECT_TRUE(reading_absent(*dev, ZONE_2));
+  EXPECT_FALSE(reading_absent(*dev, ZONE_1));
+  EXPECT_FALSE(fixture.poller.read(fixture.DEVICE_ID, ZONE_2));
+  EXPECT_TRUE(fixture.poller.read(fixture.DEVICE_ID, ZONE_1));
+}
+
+TEST(DeviceReadingPollerZones, AReadingOfTheWholeUnitIsNotScheduledForAFurtherZone) {
+  DeviceReadingPollerFixture fixture;
+  add_heat_pump(fixture);
+  const ReadingRef energy{DeviceReading::HEAT_PUMP_TOTAL_ENERGY, 2};
+
+  fixture.poller.set_poll_interval(fixture.DEVICE_ID, energy, DEVICE_READING_MIN_INTERVAL_MS);
+
+  EXPECT_FALSE(fixture.poller.has_poll(fixture.DEVICE_ID, energy));
+  EXPECT_FALSE(fixture.poller.read(fixture.DEVICE_ID, energy));
+  EXPECT_TRUE(fixture.transfer_reads.empty());
+}

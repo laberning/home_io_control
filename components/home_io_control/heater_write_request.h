@@ -50,8 +50,8 @@ enum class HeaterWriteCondition : uint8_t {
 /// @brief One thing a heater write sets: a register of a heater, a value of a water heater, a field of a climate card,
 /// or the two heating slots of a heat-pump water heater.
 struct HeaterWriteStep {
-  /// A register, a reading, or what a climate entity's user asked for.
-  using Target = std::variant<DeviceRegister, DeviceReading, HeatingWriteRequest, HeatingSlots>;
+  /// A register, a reading (of a zone), or what a climate entity's user asked for.
+  using Target = std::variant<DeviceRegister, ReadingRef, HeatingWriteRequest, HeatingSlots>;
   /// What is written. A register goes through HeaterController::send_heating_command() and, with @ref read_back,
   /// is read again through HeaterController::read_heating_register(). A reading goes through
   /// HeaterController::write_value(), the one door for the values of a row with a write side (a water heater's, a towel
@@ -84,8 +84,8 @@ struct HeaterWriteStep {
     // Any two writes of the slots write the same register, whatever times they carry.
     if (std::holds_alternative<HeatingSlots>(this->target))
       return std::holds_alternative<HeatingSlots>(other.target);
-    const auto *reading = std::get_if<DeviceReading>(&this->target);
-    const auto *other_reading = std::get_if<DeviceReading>(&other.target);
+    const auto *reading = std::get_if<ReadingRef>(&this->target);
+    const auto *other_reading = std::get_if<ReadingRef>(&other.target);
     return reading != nullptr && other_reading != nullptr && *reading == *other_reading;
   }
 };
@@ -109,7 +109,8 @@ struct HeaterWriteRequest {
   [[nodiscard]] std::optional<bool> flag_written(DeviceReading reading) const {
     std::optional<bool> flag;
     for (const HeaterWriteStep &step : this->steps) {
-      if (const auto *written = std::get_if<DeviceReading>(&step.target); written != nullptr && *written == reading)
+      if (const auto *written = std::get_if<ReadingRef>(&step.target);
+          written != nullptr && *written == ReadingRef(reading))
         flag = step.value != 0.0F;
     }
     return flag;

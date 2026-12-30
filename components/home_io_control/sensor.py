@@ -6,9 +6,10 @@
 ## entry to declare it. This platform is its entry: `platform: home_io_control` with an `io_device_id:` and the
 ## reading keys its kind offers (the numeric readings of DEVICE_READINGS in hub_validators.py whose platform is `sensor`,
 ## through platform_common.reading_keys_schema()), read every `update_interval`. The entry's own sensor shows
-## nothing and is marked internal; Home Assistant sees the readings and the companion diagnostics. An Atlantic boiler's
-## entry also takes `climate:`, the card of its zone (IOHomeBoilerClimate, ADR 0172); its row in optional_keys.py
-## says which kind takes it.
+## nothing and is marked internal; Home Assistant sees the readings and the companion diagnostics. The readings,
+## settings and card of a zone are written in an item of `zones:` (sensor_zones.py, ADR 0176). A zone of an Atlantic
+## boiler also takes `climate:`, its card (IOHomeBoilerClimate, ADR 0172); its row in optional_keys.py says which kind
+## takes it.
 ## Shared device-binding logic lives in platform_common.py; only sensor-specific construction stays here.
 
 import functools
@@ -30,19 +31,27 @@ from .platform_common import (
     platform_schema_extension,
     reading_keys_schema,
     reading_keys_to_code,
+    ReadingRef,
     validate_device_model,
     validate_optional_keys,
     warn_if_experimental_kind,
     wire_device_binding,
     CONF_HOME_IO_CONTROL_ID,
 )
+from .sensor_zones import (
+    CONF_CLIMATE,
+    CONF_ZONE,
+    CONF_ZONES,
+    accept_flat_zone_keys,
+    inherit_device_into_zones,
+    validate_zones,
+    zones_schema,
+)
 
 DEPENDENCIES = ["home_io_control"]
 
 IOHomeDeviceSensor = home_io_control_ns.class_("IOHomeDeviceSensor", sensor.Sensor, cg.Component)
 IOHomeBoilerClimate = home_io_control_ns.class_("IOHomeBoilerClimate", climate.Climate, cg.Component)
-
-CONF_CLIMATE = "climate"
 
 # The readings the boiler's card shows (IOHomeBoilerClimate::on_device_update_()), and the zone count that guards the
 # override its target starts, read whether or not a key shows them.
@@ -66,26 +75,32 @@ def _hide_declaration_entity(config):
 
 def _config_schema():
     """The platform schema. A function so a test can build it after changing the reading mirror."""
-    return cv.All(
-        # First: the nested blocks need the sub-device before their schemas' duplicate-name check runs.
-        inherit_device_into_nested(nested_companion_keys(SENSOR_PLATFORM, (CONF_CLIMATE,))),
+    entry = cv.All(
+        # The nested blocks need the sub-device before their schemas' duplicate-name check runs.
+        inherit_device_into_nested(nested_companion_keys(SENSOR_PLATFORM)),
+        inherit_device_into_zones,
         sensor.sensor_schema(IOHomeDeviceSensor)
         .extend(platform_schema_extension())
         .extend(
             {
                 # How often every reading of the entry is read; each reading has a default of its own.
                 cv.Optional(CONF_UPDATE_INTERVAL): validate_device_reading_interval,
-                cv.Optional(CONF_CLIMATE): climate.climate_schema(IOHomeBoilerClimate).extend(cv.COMPONENT_SCHEMA),
-                **reading_keys_schema(SENSOR_PLATFORM),
+                cv.Optional(CONF_ZONES): zones_schema(
+                    climate.climate_schema(IOHomeBoilerClimate).extend(cv.COMPONENT_SCHEMA)
+                ),
+                **reading_keys_schema(SENSOR_PLATFORM, zoned=False),
             }
         )
         .extend(cv.COMPONENT_SCHEMA),
         validate_device_model,
         functools.partial(validate_optional_keys, platform=SENSOR_PLATFORM),
+        validate_zones,
         _hide_declaration_entity,
         warn_if_experimental_kind,
         _inject_companion_ids,
     )
+    # Around the rest, on the config as written: the older keys of a zone move into `zones:`.
+    return accept_flat_zone_keys(entry)
 
 
 CONFIG_SCHEMA = _config_schema()
@@ -102,11 +117,26 @@ async def to_code(config):
 
     # An update_interval: key reaches the entity as set_update_interval(), which register_component() emits.
     await reading_keys_to_code(var, parent, config, SENSOR_PLATFORM)
+    for item in config.get(CONF_ZONES, ()):
+        await _zone_to_code(var, parent, config, item)
+
+
+async def _zone_to_code(var, parent, config, item):
+    """Emit the code of one item of `zones:`: its readings and settings, and its card."""
+    zone = item[CONF_ZONE]
+    await reading_keys_to_code(var, parent, {**config, **item}, SENSOR_PLATFORM, zone=zone)
     # The override's write is guarded by the boiler's zone count, which no key shows.
-    if "override" in config:
+    if "override" in item:
         cg.add(var.add_scheduled_reading(DeviceReading.BOILER_ZONE_COUNT, DEVICE_READINGS["BOILER_ZONE_COUNT"]["update_interval_ms"]))
-    if CONF_CLIMATE in config:
-        # The hub keeps one poll per reading, also when a key of the entry asks for the same one.
+    if CONF_CLIMATE in item:
+        # The hub keeps one poll per reading and zone, also when a key of the zone asks for the same one.
         for name in BOILER_CLIMATE_READINGS:
-            cg.add(var.add_scheduled_reading(getattr(DeviceReading, name), DEVICE_READINGS[name]["update_interval_ms"]))
-        await create_user_companion(config, parent, new_entity=climate.new_climate, entity_config=config[CONF_CLIMATE])
+            reading = getattr(DeviceReading, name)
+            if zone > 1 and DEVICE_READINGS[name].get("zoned"):
+                reading = ReadingRef(reading, zone)
+            cg.add(var.add_scheduled_reading(reading, DEVICE_READINGS[name]["update_interval_ms"]))
+        card = await create_user_companion(
+            config, parent, new_entity=climate.new_climate, entity_config=item[CONF_CLIMATE]
+        )
+        if zone > 1:
+            cg.add(card.set_zone(zone))

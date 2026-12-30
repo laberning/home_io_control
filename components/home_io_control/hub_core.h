@@ -717,7 +717,7 @@ class IOHomeControlComponent : public Component,
   /// @param reading A reading with a DataObjectSource, EventSource or LimitationSource; any other is ignored, and so
   ///        is a reading whose capability the device lacks.
   /// @param interval_ms Read interval in milliseconds; zero removes the reading from the schedule.
-  void set_device_reading_poll_interval(const std::string &device_id, DeviceReading reading,
+  void set_device_reading_poll_interval(const std::string &device_id, ReadingRef reading,
                                         uint32_t interval_ms) override {
     this->readings_.set_poll_interval(device_id, reading, interval_ms);
   }
@@ -755,7 +755,7 @@ class IOHomeControlComponent : public Component,
     this->heater_controller_.set_device_temperature_range(device_id, min_c, max_c);
   }
   /// @brief Keep the length the user set for a timed run. @see HeaterController::set_run_length()
-  void set_run_length(const std::string &device_id, DeviceReading reading, float length) override {
+  void set_run_length(const std::string &device_id, ReadingRef reading, float length) override {
     this->heater_controller_.set_run_length(device_id, reading, length);
   }
   /// @brief Have every poll of a heater read the registers of one more reading.

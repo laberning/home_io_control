@@ -144,6 +144,7 @@ class HeaterControllerFixture {
   std::vector<std::vector<uint8_t>> transfer_requests;
   /// The data-object readings the controller asked the hub to read again.
   std::vector<DeviceReading> data_object_reads;
+  std::vector<uint8_t> data_object_read_zones;  ///< The zone of each of data_object_reads.
   std::vector<bool> data_object_reads_twice;
 
  private:
@@ -190,8 +191,9 @@ class HeaterControllerFixture {
       return outcome == ExchangeOutcome::SUCCESS_WITH_RESPONSE ? RecordedAnswer::REPLY : RecordedAnswer::SILENT;
     };
     hub.transfer_device_in_use = [this](const std::string &) { return transfer_in_use; };
-    hub.read_data_object = [this](const std::string &, DeviceReading reading, bool twice) {
-      data_object_reads.push_back(reading);
+    hub.read_data_object = [this](const std::string &, ReadingRef reading, bool twice) {
+      data_object_reads.push_back(reading.reading);
+      data_object_read_zones.push_back(reading.zone);
       data_object_reads_twice.push_back(twice);
       return true;
     };

@@ -74,6 +74,10 @@ def row_text(row, keys):
             fields.append(".offered_never = true")
         if offer.low_power:
             fields.append(".offered_with_low_power_only = true")
+    if row.zoned:
+        fields.append(".zoned = true")
+    if row.further_zones:
+        fields.append(".further_zones = true")
     return "    {" + ", ".join(fields) + "},"
 
 
@@ -121,6 +125,8 @@ def header_text():
         "  bool active{false};         ///< Shown as an active line, not as a comment: it states what the hub knows.",
         "  bool offered_never{false};  ///< Never shown, whatever the kind (a key no kind has yet, or a deprecated one).",
         "  bool offered_with_low_power_only{false};  ///< Shown only for a device that reports low power.",
+        "  bool zoned{false};                        ///< Written inside an item of the entry's `zones:` list (ADR 0176).",
+        "  bool further_zones{false};                ///< Known for every zone of the kind, not for zone 1 only.",
         "};",
         "",
         "/// @brief Every optional key a suggested YAML can show, by platform, in the order it shows them.",

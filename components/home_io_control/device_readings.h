@@ -65,6 +65,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <variant>
 #include <vector>
@@ -158,8 +159,8 @@ enum class DeviceReading : uint8_t {
   WEATHER_MIN_TEMPERATURE,
   /// The forecast maximum of a towel dryer's weather display, whole degrees; a writable setting.
   WEATHER_MAX_TEMPERATURE,
-  ATLANTIC_ZONE_TEMPERATURE,  ///< The temperature an Atlantic heat pump's or boiler's first zone reports, degrees.
-  ATLANTIC_HEATING_TARGET,    ///< The temperature an Atlantic heat pump's or boiler's first zone heats to now, degrees.
+  ATLANTIC_ZONE_TEMPERATURE,  ///< The temperature a zone of an Atlantic heat pump or boiler reports, degrees.
+  ATLANTIC_HEATING_TARGET,    ///< The temperature a zone of an Atlantic heat pump or boiler heats to now, degrees.
   BOILER_COMFORT_TARGET,      ///< The comfort temperature an Atlantic boiler's zone is set to, degrees.
   BOILER_ECO_TARGET,          ///< The eco temperature an Atlantic boiler's zone is set to, degrees.
   ATLANTIC_HOT_WATER_TARGET,  ///< The temperature an Atlantic heat pump or boiler heats hot water to, whole degrees.
@@ -182,8 +183,6 @@ enum class DeviceReading : uint8_t {
   BOILER_HOT_WATER_BOOST,           ///< 1 while an Atlantic boiler's hot-water boost is on. A writable setting.
   BOILER_HEATING,                   ///< 1 while an Atlantic boiler's zone heats, 0 while its heating is off. A writable
                                     ///< setting.
-  HEAT_PUMP_ZONE_2_TEMPERATURE,     ///< The temperature an Atlantic heat pump's second zone reports, degrees.
-  HEAT_PUMP_ZONE_2_HEATING_TARGET,  ///< The temperature an Atlantic heat pump's second zone heats to now, degrees.
   HEAT_PUMP_HOT_WATER_COMFORT_TARGET,  ///< The saved Comfort target for an Atlantic heat pump's hot water, degrees.
   HEAT_PUMP_HOT_WATER_ECO_TARGET,      ///< The saved Eco target for an Atlantic heat pump's hot water, degrees.
   HOT_WATER_TOP_TEMPERATURE,  ///< The water temperature at the top of an Atlantic Calypso Split V2's tank, degrees.
@@ -208,6 +207,30 @@ enum class DeviceReading : uint8_t {
   BOILER_OVERRIDE_DURATION,   ///< The hours that an override of an Atlantic boiler lasts, a setting the hub keeps
                               ///< and writes before each start.
   COUNT,                      ///< Number of readings; not a reading.
+};
+
+/// @brief One value the hub keeps of a device: a reading and, for a reading that belongs to a zone, which zone of the
+/// unit (ADR 0176).
+/// @details Zone 1 is the default and stands for a reading of the whole unit too, so a DeviceReading converts to the
+///          zone-1 address and code that knows no zones names the reading alone. A schedule entry, a read in flight, a
+///          read-back, a write step, an absent mark and a run length belong to one address.
+struct ReadingRef {
+  DeviceReading reading{DeviceReading::COUNT};  ///< The reading.
+  uint8_t zone{1};                              ///< The zone, from 1.
+
+  ReadingRef() = default;
+  /// @param reading_of The reading.
+  /// @param zone_of The zone, from 1.
+  // NOLINTNEXTLINE(google-explicit-constructor,hicpp-explicit-conversions): a reading is its zone-1 address
+  constexpr ReadingRef(DeviceReading reading_of, uint8_t zone_of = 1) : reading(reading_of), zone(zone_of) {}
+
+  bool operator==(const ReadingRef &) const = default;
+};
+
+/// @brief Whether a reading is one value of the whole unit or one of each of its zones (ADR 0176).
+enum class ReadingScope : uint8_t {
+  UNIT,  ///< One value for the unit.
+  ZONE,  ///< One value for each zone.
 };
 
 /// @brief The heating modes an Atlantic boiler's zone reports (ADR 0152).
@@ -357,6 +380,9 @@ struct DataObjectSource {
   uint8_t length;      ///< Number of bytes of the slice; at least what the codec reads.
   ValueCodec codec;    ///< How the slice maps onto a number.
   uint16_t max_value;  ///< Highest value of a bounded codec (decode_value()); 0 for the others.
+  /// How far apart the entries of two zones are: zone n is read at `offset + (n - 1) * zone_distance`. 0 where the
+  /// entries of further zones are not known, which refuses them.
+  uint16_t zone_distance{0};
   /// The values the reading may take. A decoded value outside it is no usable value, a miss (ADR 0152). Without it
   /// every decoded value counts.
   std::optional<ValueRange> range = std::nullopt;
@@ -492,7 +518,10 @@ struct FunctionalParameterWrite {
 ///          marker byte before the value and takes a write without it. A value outside the entry's range is refused,
 ///          never clamped. The entry must equal a row of TRANSFER_WRITE_ENTRIES, or nothing is built from it.
 struct TransferEntryWrite {
-  TransferWriteEntry entry;  ///< The entry, its length and its form and range.
+  TransferWriteEntry entry;  ///< The entry of zone 1 (or of the unit), its length and its form and range.
+  /// How far apart the entries of two zones are (DataObjectSource::zone_distance); 0 where not known, which refuses
+  /// a write of a further zone.
+  uint16_t zone_distance{0};
 };
 
 /// @brief Where a written value goes. A further kind is a further alternative with its branch in plan_value_write().
@@ -587,6 +616,7 @@ struct DeviceReadingRow {
   CardUse card{CardUse::NONE};  ///< The role the climate card gives the reading; read by heating_profile_reads().
   ReadingStale stale{ReadingStale::KEEP};  ///< What a scheduled reading's value becomes after repeated misses; the
                                            ///< other kinds never consult it.
+  ReadingScope scope{ReadingScope::UNIT};  ///< Whether each zone of a unit has a value of its own.
   std::optional<ValueWrite> write = std::nullopt;  ///< How the value is written; none for a reading the hub only reads.
 };
 
@@ -656,17 +686,17 @@ std::span<const DeviceReadingRow> device_readings();
 
 /// @brief Whether a write of one of the device's rows starts a run whose length is @p reading (ValueWrite::run_length).
 /// @param dev The device record.
-/// @param reading The reading.
+/// @param reading The reading and its zone.
 /// @return true when a row the device can have names it.
-[[nodiscard]] bool reading_is_run_length_of_write(const IoDevice &dev, DeviceReading reading);
+[[nodiscard]] bool reading_is_run_length_of_write(const IoDevice &dev, ReadingRef reading);
 
 /// @brief The length the user set for a kind of timed run.
 /// @param dev The device record.
 /// @param reading The reading the length is written to (RunLengthSetting).
 /// @return The length, or nullopt while none was set.
-[[nodiscard]] inline std::optional<float> run_length_setting(const IoDevice &dev, DeviceReading reading) {
+[[nodiscard]] inline std::optional<float> run_length_setting(const IoDevice &dev, ReadingRef reading) {
   for (const RunLengthSetting &setting : dev.run_lengths) {
-    if (setting.slot == static_cast<size_t>(reading))
+    if (setting.slot == static_cast<size_t>(reading.reading) && setting.zone == reading.zone)
       return setting.length;
   }
   return std::nullopt;
@@ -676,14 +706,14 @@ std::span<const DeviceReadingRow> device_readings();
 /// @param[in,out] dev The device record.
 /// @param reading The reading the length is written to (RunLengthSetting).
 /// @param length The length, in the unit of that reading.
-inline void set_run_length_setting(IoDevice &dev, DeviceReading reading, float length) {
+inline void set_run_length_setting(IoDevice &dev, ReadingRef reading, float length) {
   for (RunLengthSetting &setting : dev.run_lengths) {
-    if (setting.slot == static_cast<size_t>(reading)) {
+    if (setting.slot == static_cast<size_t>(reading.reading) && setting.zone == reading.zone) {
       setting.length = length;
       return;
     }
   }
-  dev.run_lengths.push_back({.slot = static_cast<size_t>(reading), .length = length});
+  dev.run_lengths.push_back({.slot = static_cast<size_t>(reading.reading), .zone = reading.zone, .length = length});
 }
 
 /// @brief The current value of a reading for a device, wherever its source keeps it.
@@ -693,14 +723,14 @@ inline void set_run_length_setting(IoDevice &dev, DeviceReading reading, float l
 /// @param dev The device record.
 /// @param reading The reading.
 /// @return The value, or nullopt while it has not been read, was dropped or cannot be told.
-std::optional<float> reading_value(const IoDevice &dev, DeviceReading reading);
+std::optional<float> reading_value(const IoDevice &dev, ReadingRef reading);
 
 /// @brief reading_value() over a table of the caller's, so a test can give a row that production does not have.
 /// @param dev The device record.
 /// @param reading The reading.
 /// @param table The rows to look the reading up in.
 /// @return The value, or nullopt while it has not been read, was dropped or cannot be told.
-std::optional<float> reading_value(const IoDevice &dev, DeviceReading reading, std::span<const DeviceReadingRow> table);
+std::optional<float> reading_value(const IoDevice &dev, ReadingRef reading, std::span<const DeviceReadingRow> table);
 
 /// @brief The slot of a reading in a device's DeviceReadingValues.
 /// @param reading The reading.
@@ -872,7 +902,7 @@ const DeviceReadingRow *find_register_reading(DeviceRegister fn);
 /// @param dev The device record.
 /// @param reading The reading.
 /// @return The value, or -1 when it has none (see reading_value()) or it is NaN.
-int reading_wire(const IoDevice &dev, DeviceReading reading);
+int reading_wire(const IoDevice &dev, ReadingRef reading);
 
 /// @brief The value a device holds for a register, whatever reading it is.
 /// @param dev The device record.
@@ -944,8 +974,11 @@ struct ValueWritePlan {
 /// @param dev The device the value is written to; its readings decide the guard.
 /// @param row The row of the reading, as device_reading_row() selected it.
 /// @param value The value in the reading's natural units (degrees, a mode number, a flag).
+/// @param zone The zone written. The guard follows it, and a data-object write goes to the entry of that zone; a zone
+///        the row does not serve has no write side.
 /// @return The plan; refusal is NONE when the value is to be sent.
-[[nodiscard]] ValueWritePlan plan_value_write(const IoDevice &dev, const DeviceReadingRow &row, float value);
+[[nodiscard]] ValueWritePlan plan_value_write(const IoDevice &dev, const DeviceReadingRow &row, float value,
+                                              uint8_t zone = 1);
 
 /// @brief Whether a named reading's value is one the hub writes: its row names it and, when the row names the values it
 ///        writes (`value_for_name`), writes the name back to the same value.
@@ -1000,6 +1033,34 @@ enum class WaterHeaterTargetRefusal : uint8_t {
 ///         or a row without a write side.
 [[nodiscard]] std::vector<float> value_write_steps(const DeviceReadingRow &row);
 
+// === Zones ===
+
+/// @brief Whether a row's reading is known for a zone.
+/// @param row The reading's row.
+/// @param zone The zone, from 1.
+/// @return true for zone 1, and for a further zone when the reading belongs to a zone and the distance between the
+///         entries of two zones is known.
+[[nodiscard]] bool reading_row_serves_zone(const DeviceReadingRow &row, uint8_t zone);
+
+/// @brief The address of a reading for work in a zone: the guard, the run length and the changed readings of a write
+/// follow the zone of the write when their reading belongs to a zone.
+/// @param reading The reading.
+/// @param zone The zone of the work.
+/// @return The reading in @p zone when its row's scope is ReadingScope::ZONE, else its zone-1 address.
+[[nodiscard]] ReadingRef reading_in_zone(DeviceReading reading, uint8_t zone);
+
+/// @brief A reading's name for logs.
+/// @param row The reading's row.
+/// @param zone The zone.
+/// @return The row's name, followed by the zone for a zone above 1.
+[[nodiscard]] std::string reading_label(const DeviceReadingRow &row, uint8_t zone);
+
+/// @brief The offset a data-object reading of a zone is read at. The offset must still be one the read recipe allows.
+/// @param source The reading's source.
+/// @param zone The zone, from 1.
+/// @return The offset of the zone's entry.
+[[nodiscard]] uint16_t data_object_offset(const DataObjectSource &source, uint8_t zone);
+
 // === Replacing the table in a test ===
 
 /// @brief Replaces the reading table for as long as it lives, so a test can give a device rows production does not
@@ -1023,39 +1084,39 @@ class ScopedReadingTable {
 
 /// @brief Keep a value in a reading of a device; the reading is no longer absent and counts as reported.
 /// @param dev The device record.
-/// @param reading The reading.
+/// @param reading The reading and its zone.
 /// @param value The value (NaN is a value: a sensor the device reports as faulty).
-void store_reading(IoDevice &dev, DeviceReading reading, float value);
+void store_reading(IoDevice &dev, ReadingRef reading, float value);
 
 /// @brief Forget the value of a reading; it reads as never read again. Absent, asked and reported stay.
 /// @param dev The device record.
-/// @param reading The reading.
-void clear_reading(IoDevice &dev, DeviceReading reading);
+/// @param reading The reading and its zone.
+void clear_reading(IoDevice &dev, ReadingRef reading);
 
 /// @brief Record that the device does not have a reading; a value held before is dropped.
 /// @param dev The device record.
-/// @param reading The reading.
-void mark_reading_absent(IoDevice &dev, DeviceReading reading);
+/// @param reading The reading and its zone.
+void mark_reading_absent(IoDevice &dev, ReadingRef reading);
 
 /// @param dev The device record.
-/// @param reading The reading.
+/// @param reading The reading and its zone.
 /// @return true once the device was found not to have the reading (until a value is stored).
-[[nodiscard]] bool reading_absent(const IoDevice &dev, DeviceReading reading);
+[[nodiscard]] bool reading_absent(const IoDevice &dev, ReadingRef reading);
 
 /// @param dev The device record.
-/// @param reading The reading.
+/// @param reading The reading and its zone.
 /// @return true once a value was stored for the reading in this boot, also when it was cleared since.
-[[nodiscard]] bool reading_reported(const IoDevice &dev, DeviceReading reading);
+[[nodiscard]] bool reading_reported(const IoDevice &dev, ReadingRef reading);
 
 /// @brief Declare that an entity wants a reading.
 /// @param dev The device record.
-/// @param reading The reading.
-void ask_reading(IoDevice &dev, DeviceReading reading);
+/// @param reading The reading and its zone.
+void ask_reading(IoDevice &dev, ReadingRef reading);
 
 /// @param dev The device record.
-/// @param reading The reading.
+/// @param reading The reading and its zone.
 /// @return true while an entity wants the reading.
-[[nodiscard]] bool reading_asked(const IoDevice &dev, DeviceReading reading);
+[[nodiscard]] bool reading_asked(const IoDevice &dev, ReadingRef reading);
 
 /// @brief Keep what a device answered for a register, in every reading that is the register or a part of it.
 /// @details Each reading decodes the value bytes by its part's codec, or by the register's codec without a part, and

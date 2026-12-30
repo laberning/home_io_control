@@ -167,17 +167,12 @@ enum class DeviceFeature : uint8_t {
   /// \todo Experimental: read on one Atlantic Alfea Duo Extensa A.I. (issue #244), `80 37` (55 degrees) at 0x0101
   ///       and `80 28` (40 degrees) at 0x0102; confirm on a second installation.
   HEAT_PUMP_HOT_WATER_PRESETS,
-  /// An Atlantic heat pump that heats a second zone and keeps that zone's room temperature and heating target in
-  /// entries of its data object (TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, offsets 0x018B and 0x00F2: the second entries of
-  /// the per-zone tables that hold the first zone's at 0x018A and 0x00F1). Gates the `sensor:` entry's
-  /// `zone_2_temperature:` and `zone_2_heating_target:` keys. A boiler does not carry it: nothing is known about a
-  /// boiler's second zone. Both readings match the heat pump's screen and the zone thermostats on an Atlantic Alfea
-  /// with two zones (issue #244).
-  HEAT_PUMP_SECOND_ZONE,
-  /// An Atlantic appliance (heat pump or boiler) that keeps the temperature of its first zone, that zone's heating
-  /// target and its hot-water target in entries of its data object, read through the appliance's own recipe
+  /// An Atlantic appliance (heat pump or boiler) that keeps each zone's temperature and heating target and its
+  /// hot-water target in entries of its data object, read through the appliance's own recipe
   /// (TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, TRANSFER_RECIPE_ATLANTIC_BOILER; offsets 0x018A, 0x00F1 and 0x0104). Gates
-  /// the `sensor:` entry's `zone_temperature:`, `heating_target:` and `hot_water_target:` keys.
+  /// the `sensor:` entry's `temperature:` and `heating_target:` keys of a zone and its `hot_water_target:`
+  /// key. How many zones a kind has is DeviceTypeInfo::max_zone (ADR 0176); a heat pump with two zones answered reads
+  /// of both (issue #244).
   /// Read on one Atlantic Alfea Duo Extensa A.I. (issue #244): `80 00 CA` at 0x018A right after the first zone's
   /// thermostat wrote 20.2 degrees, `80 00 C8` at 0x00F1 for its 20.0 degree target and `80 33` at 0x0104 for the 51
   /// degree hot-water setpoint; and on one Atlantic Naia boiler (issue #281).

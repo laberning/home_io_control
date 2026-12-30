@@ -68,6 +68,7 @@ void DeviceRegistry::put(const std::string &device_id, IoDevice device) {
     device.temperature_range_min_c = existing->second.temperature_range_min_c;
     device.temperature_range_max_c = existing->second.temperature_range_max_c;
     device.reading_values = existing->second.reading_values;
+    device.zone_reading_values = existing->second.zone_reading_values;
     device.run_lengths = existing->second.run_lengths;
   } else {
     // A device no YAML block declares: the discovery flags decide, and where they say nothing the band does.

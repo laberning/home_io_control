@@ -327,6 +327,7 @@ enum class AutomationLock : uint8_t { UNKNOWN, FREE, LOCKED };
 /// @details The dryer keeps no readable place for it, so the hub holds it (ADR 0153), by the reading it is written to.
 struct RunLengthSetting {
   size_t slot{0};      ///< The slot of the reading the length is written to (DeviceReadingValues).
+  uint8_t zone{1};     ///< The zone of that reading, from 1.
   float length{0.0F};  ///< The length as the user set it, in the unit of that reading.
 };
 
@@ -478,6 +479,10 @@ struct IoDevice {
   DeviceReadingValues reading_values{};  ///< What the hub has read from the device, by reading (reading_value()): a
                                          ///< heater's or a water heater's registers and status reply, a data object,
                                          ///< a cover's rain, sun level and battery. Kept across DeviceRegistry::put().
+  /// The values of zone 2 and up, the zone's store at `zone - 2`; reading_values holds zone 1 and the values of the
+  /// whole unit (ADR 0176). Empty on a device with one zone or none, until a further zone is stored or asked for.
+  /// Kept across DeviceRegistry::put().
+  std::vector<DeviceReadingValues> zone_reading_values;
   std::vector<RunLengthSetting> run_lengths;  ///< The run lengths the user set (set_run_length_setting()). RAM
                                               ///< only here; the entity that shows a length saves it and hands it
                                               ///< back at every boot. Kept across DeviceRegistry::put().

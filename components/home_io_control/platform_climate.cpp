@@ -427,13 +427,15 @@ void IOHomeBoilerClimate::control(const climate::ClimateCall &call) {
     const auto *entry =
         std::ranges::find_if(BOILER_MODE_CARDS, [hvac](const BoilerModeCard &e) { return e.writes && e.hvac == hvac; });
     if (entry != std::end(BOILER_MODE_CARDS)) {
-      request.steps.push_back({.target = DeviceReading::BOILER_HEATING_MODE, .value = static_cast<float>(entry->mode)});
+      request.steps.push_back({.target = ReadingRef{DeviceReading::BOILER_HEATING_MODE, this->zone_},
+                               .value = static_cast<float>(entry->mode)});
     }
   }
   if (call.get_target_temperature().has_value()) {
-    request.steps.push_back({.target = DeviceReading::BOILER_OVERRIDE_TARGET, .value = *call.get_target_temperature()});
+    request.steps.push_back({.target = ReadingRef{DeviceReading::BOILER_OVERRIDE_TARGET, this->zone_},
+                             .value = *call.get_target_temperature()});
     // The start only after the target was taken: an override to a target that was lost runs the boiler's old one.
-    request.steps.push_back({.target = DeviceReading::BOILER_OVERRIDE,
+    request.steps.push_back({.target = ReadingRef{DeviceReading::BOILER_OVERRIDE, this->zone_},
                              .value = 1.0F,
                              .condition = HeaterWriteCondition::PREVIOUS_STEP_ACCEPTED});
   }
@@ -443,19 +445,19 @@ void IOHomeBoilerClimate::control(const climate::ClimateCall &call) {
 
 void IOHomeBoilerClimate::on_device_update_(const IoDevice &dev) {
   bool changed = false;
-  const int mode = reading_wire(dev, DeviceReading::BOILER_HEATING_MODE);
+  const int mode = reading_wire(dev, {DeviceReading::BOILER_HEATING_MODE, this->zone_});
   const auto *entry = std::ranges::find_if(
       BOILER_MODE_CARDS, [mode](const BoilerModeCard &e) { return static_cast<int>(e.mode) == mode; });
   if (entry != std::end(BOILER_MODE_CARDS) && to_climate_mode(entry->hvac) != this->mode) {
     this->mode = to_climate_mode(entry->hvac);
     changed = true;
   }
-  const float current = reading_value(dev, DeviceReading::ATLANTIC_ZONE_TEMPERATURE).value_or(NAN);
+  const float current = reading_value(dev, {DeviceReading::ATLANTIC_ZONE_TEMPERATURE, this->zone_}).value_or(NAN);
   if (detail::reading_changed(this->current_temperature, current)) {
     this->current_temperature = current;
     changed = true;
   }
-  const float target = reading_value(dev, DeviceReading::ATLANTIC_HEATING_TARGET).value_or(NAN);
+  const float target = reading_value(dev, {DeviceReading::ATLANTIC_HEATING_TARGET, this->zone_}).value_or(NAN);
   if (detail::reading_changed(this->target_temperature, target)) {
     this->target_temperature = target;
     changed = true;

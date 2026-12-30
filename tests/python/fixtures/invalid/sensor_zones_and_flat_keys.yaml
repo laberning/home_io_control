@@ -1,0 +1,18 @@
+# expect-error: zones: and zone_temperature: both describe
+# covers: sensor_zones.convert_flat_zone_keys
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+sensor:
+  - platform: home_io_control
+    name: "Unit"
+    io_device_id: "ABC123"
+    io_device_type: heat_pump
+    io_subtype: 1
+    zone_temperature:
+      name: "Zone temperature"
+    zones:
+      - zone: 2
+        temperature:
+          name: "Zone 2 temperature"

@@ -54,9 +54,15 @@ std::vector<std::string> active_lines(const std::vector<std::string> &lines) {
   return active;
 }
 
-/// True for a line that is an option: a comment of the form `key: value`. A heading or a note starts with a capital.
+/// True for a line that is an option: a comment of the form `key: value`. A heading or a note starts with a capital;
+/// `zones:` opens the list the options of the zones stand in.
 bool is_option_line(const std::string &line) {
-  return line.size() > 6 && line.rfind("    # ", 0) == 0 && line[6] >= 'a' && line[6] <= 'z';
+  return line.size() > 6 && line.rfind("    # ", 0) == 0 && line[6] >= 'a' && line[6] <= 'z' && line != "    # zones:";
+}
+
+/// True for an option of an item of `zones:`, indented below its `- zone:` line.
+bool is_zone_option_line(const std::string &line) {
+  return line.size() > 10 && line.rfind("    #     ", 0) == 0 && line[10] >= 'a' && line[10] <= 'z';
 }
 
 /// Does the heading of a group ("Only with no io_model or io_model: towel_dryer") name this variant?
@@ -74,7 +80,7 @@ std::string key_of(std::string line) {
   const size_t first = line.find_first_not_of(' ');
   line = line.substr(first);
   if (line.rfind("# ", 0) == 0)
-    line = line.substr(2);
+    line = line.substr(line.find_first_not_of(' ', 2));
   return line.substr(0, line.find(':'));
 }
 
@@ -239,9 +245,13 @@ TEST(DeviceYamlBlock, EachVariantIsOfferedExactlyItsOwnOptionsAndEachOptionIsWri
       return;
     for (const bool low_power : {false, true}) {
       const auto lines = block_of(row.type, row.subtype, YamlDetail::FULL, low_power);
+      // The options of zone 1 stand for the keys of a zone: a further zone repeats some of them.
       std::multiset<std::string> written;
+      size_t zone_items = 0;
       for (const std::string &line : lines) {
-        if (is_option_line(line) && key_of(line) != "io_model")
+        if (line.rfind("    #   - zone: ", 0) == 0)
+          zone_items++;
+        if ((is_option_line(line) || (zone_items == 1 && is_zone_option_line(line))) && key_of(line) != "io_model")
           written.insert(key_of(line));
       }
       for (const std::string &key : written)
@@ -267,10 +277,14 @@ TEST(DeviceYamlBlock, EachVariantIsOfferedExactlyItsOwnOptionsAndEachOptionIsWri
         }
         std::set<std::string> listed;
         bool applies = true;
+        size_t zones = 0;
         for (const std::string &line : lines) {
+          if (line.rfind("    #   - zone: ", 0) == 0)
+            zones++;
           if (line.rfind("    # Only with ", 0) == 0) {
             applies = heading_names(line, model_name);
-          } else if (applies && is_option_line(line) && key_of(line) != "io_model") {
+          } else if (applies && (is_option_line(line) || (zones == 1 && is_zone_option_line(line))) &&
+                     key_of(line) != "io_model") {
             listed.insert(key_of(line));
           }
         }
@@ -343,10 +357,47 @@ TEST(DeviceYamlBlock, ASensorEntryForAHeatPumpAndABoiler) {
 
   const auto boiler = block_of(DeviceType::HEAT_PUMP, 2, YamlDetail::FULL);
   EXPECT_EQ(boiler.front(), "  sensor:");
-  EXPECT_TRUE(has_line(boiler, "    # comfort_target: {name: \"Comfort target\"}"));
+  EXPECT_TRUE(has_line(boiler, "    #     comfort_target: {name: \"Comfort target\"}"));
   EXPECT_FALSE(has_line(boiler, "    # heating_energy: {name: \"Heating energy\"}"));
 
   EXPECT_EQ(block_of(DeviceType::HEAT_PUMP, 1, YamlDetail::SHORT).size(), 6U) << "the short block has no options";
+}
+
+// === Kinds with zones ===
+
+// A heat pump's two zones: each with its own item, the entities of the second named after it. Removing the comment sign
+// of these lines leaves the `zones:` list of the entry.
+TEST(DeviceYamlBlock, AHeatPumpIsOfferedTheZonesOfItsKindAsAList) {
+  const auto lines = block_of(DeviceType::HEAT_PUMP, 1, YamlDetail::FULL);
+  const size_t start = index_of(lines, "    # zones:");
+  ASSERT_LT(start, lines.size());
+  EXPECT_EQ(std::vector<std::string>(lines.begin() + static_cast<std::ptrdiff_t>(start), lines.end()),
+            (std::vector<std::string>{
+                "    # zones:",
+                "    #   - zone: 1",
+                "    #     temperature: {name: \"Zone temperature\"}",
+                "    #     heating_target: {name: \"Heating target\"}",
+                "    #   - zone: 2",
+                "    #     temperature: {name: \"Zone 2 temperature\"}",
+                "    #     heating_target: {name: \"Zone 2 heating target\"}",
+            }));
+}
+
+TEST(DeviceYamlBlock, ABoilerIsOfferedOneZoneWithItsCard) {
+  const auto lines = block_of(DeviceType::HEAT_PUMP, 2, YamlDetail::FULL);
+  EXPECT_TRUE(has_line(lines, "    #   - zone: 1"));
+  EXPECT_FALSE(has_line(lines, "    #   - zone: 2"));
+  EXPECT_TRUE(has_line(lines, "    #     climate: {name: \"Zone\"}"));
+  EXPECT_FALSE(has_line(lines, "    # climate: {name: \"Zone\"}")) << "the card belongs to a zone";
+}
+
+// The list is written after the options without a heading, which would otherwise claim it for one model.
+TEST(DeviceYamlBlock, AKindWithZonesHasNoModelVariant) {
+  test::for_each_table_row([](const DeviceTypeInfo &row) {
+    if (row.max_zone > 0) {
+      EXPECT_TRUE(device_models_of(row.type, row.subtype).empty()) << row.name;
+    }
+  });
 }
 
 // === Kinds with models ===

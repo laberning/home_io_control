@@ -499,7 +499,7 @@ void IOHomeControlComponent::queue_request_device_reading(const std::string &key
   const DeviceReadingPoll *poll = this->readings_.find_poll(key);
   if (poll == nullptr || this->get_device(poll->device_id) == nullptr)
     return;
-  this->op_queue_.enqueue_request_device_reading(poll->device_id, static_cast<uint8_t>(poll->reading));
+  this->op_queue_.enqueue_request_device_reading(poll->device_id, poll->reading);
 }
 
 void IOHomeControlComponent::queue_request_device_name(const std::string &device_id) {
@@ -723,7 +723,7 @@ void IOHomeControlComponent::process_pending_operation_() {
       this->actuators_.read_name(operation.device_id);
       break;
     case PendingOperationType::REQUEST_DEVICE_READING:
-      this->readings_.read(operation.device_id, static_cast<DeviceReading>(operation.reading));
+      this->readings_.read(operation.device_id, operation.reading);
       break;
     case PendingOperationType::REQUEST_PRIORITY_LOCK:
       this->automation_lock_.read(operation.device_id);

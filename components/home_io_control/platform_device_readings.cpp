@@ -30,7 +30,7 @@ void IOHomeDeviceReadingSensor::setup() {
 void IOHomeDeviceReadingSensor::dump_config() {
   ESP_LOGCONFIG(TAG_READING, "IO-Homecontrol Device Reading Sensor:");
   ESP_LOGCONFIG(TAG_READING, "  Device ID: %s", this->device_id_.c_str());
-  ESP_LOGCONFIG(TAG_READING, "  Reading: %s", this->reading_name_());
+  ESP_LOGCONFIG(TAG_READING, "  Reading: %s", this->reading_name_().c_str());
 }
 
 void IOHomeDeviceReadingBinarySensor::setup() {
@@ -55,12 +55,12 @@ void IOHomeDeviceReadingBinarySensor::setup() {
 void IOHomeDeviceReadingBinarySensor::dump_config() {
   ESP_LOGCONFIG(TAG_READING, "IO-Homecontrol Device Reading Binary Sensor:");
   ESP_LOGCONFIG(TAG_READING, "  Device ID: %s", this->device_id_.c_str());
-  ESP_LOGCONFIG(TAG_READING, "  Reading: %s", this->reading_name_());
+  ESP_LOGCONFIG(TAG_READING, "  Reading: %s", this->reading_name_().c_str());
 }
 
 void IOHomeDeviceReadingTextSensor::setup() {
   this->register_companion_binding_([this](const IoDevice &dev) {
-    const DeviceReadingRow *row = find_device_reading(this->reading_);
+    const DeviceReadingRow *row = find_device_reading(this->reading_.reading);
     // Nothing read means no state, never a guessed name; a value with no name keeps the one shown.
     const int value = reading_wire(dev, this->reading_);
     if (row == nullptr || row->value_name == nullptr || value < 0 || value > UINT8_MAX)
@@ -75,7 +75,7 @@ void IOHomeDeviceReadingTextSensor::setup() {
 void IOHomeDeviceReadingTextSensor::dump_config() {
   ESP_LOGCONFIG(TAG_READING, "IO-Homecontrol Device Reading Text Sensor:");
   ESP_LOGCONFIG(TAG_READING, "  Device ID: %s", this->device_id_.c_str());
-  ESP_LOGCONFIG(TAG_READING, "  Reading: %s", this->reading_name_());
+  ESP_LOGCONFIG(TAG_READING, "  Reading: %s", this->reading_name_().c_str());
 }
 
 }  // namespace home_io_control

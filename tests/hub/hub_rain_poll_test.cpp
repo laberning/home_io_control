@@ -550,7 +550,7 @@ TEST_F(RainPollHub, LoopQueuesALimitationReadWhenThePollIsDue) {
   ASSERT_EQ(comp.op_queue_.size(), 1u);
   EXPECT_EQ(comp.op_queue_.front().type, PendingOperationType::REQUEST_DEVICE_READING);
   EXPECT_EQ(comp.op_queue_.front().device_id, DEVICE_ID);
-  EXPECT_EQ(comp.op_queue_.front().reading, static_cast<uint8_t>(DeviceReading::RAIN));
+  EXPECT_EQ(comp.op_queue_.front().reading, ReadingRef(DeviceReading::RAIN));
 }
 
 TEST_F(RainPollHub, LoopQueuesNothingBeforeThePollIsDue) {
@@ -612,7 +612,7 @@ TEST_F(RainPollHub, TwoCoversWithTheSameIntervalStartAndRepeatAtDifferentTimes) 
 }
 
 TEST_F(RainPollHub, DispatchRunsTheLimitationRead) {
-  comp.op_queue_.enqueue_request_device_reading(DEVICE_ID, static_cast<uint8_t>(DeviceReading::RAIN));
+  comp.op_queue_.enqueue_request_device_reading(DEVICE_ID, DeviceReading::RAIN);
   queue_limitation_reply(0xBA00, 0x02, 0x1D);
 
   comp.process_pending_operation_();

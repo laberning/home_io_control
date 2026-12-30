@@ -49,10 +49,6 @@ sensor:
       name: "Heat pump total energy"
     cooling_energy:
       name: "Heat pump cooling energy"
-    zone_temperature:
-      name: "Zone temperature"
-    heating_target:
-      name: "Heating target"
     hot_water_target:
       name: "Hot-water target"
     hot_water_comfort_target:
@@ -62,12 +58,22 @@ sensor:
     # Experimental: no value below zero has been seen yet
     outdoor_temperature:
       name: "Outdoor temperature"
-    # For a heat pump with two zones
-    zone_2_temperature:
-      name: "Zone 2 temperature"
-    zone_2_heating_target:
-      name: "Zone 2 heating target"
+    zones:
+      - zone: 1
+        temperature:
+          name: "Zone temperature"
+        heating_target:
+          name: "Heating target"
+      # Only for a heat pump with two zones
+      - zone: 2
+        temperature:
+          name: "Zone 2 temperature"
+        heating_target:
+          name: "Zone 2 heating target"
 ```
+
+Each heating zone is an item of `zones:` with its number and its keys; values of the whole heat pump stay on the
+entry. A heat pump has one or two zones. See [Units with zones](../configuration/sensor.md#units-with-zones).
 
 `hot_water_comfort_target:` and `hot_water_eco_target:` are the saved domestic-hot-water presets, not the currently
 active target. They are experimental: on a second Alfea Duo Extensa A.I. installation reported in
@@ -75,8 +81,8 @@ active target. They are experimental: on a second Alfea Duo Extensa A.I. install
 and `0x0102` read `80 28` (40 °C Eco), and no other installation has confirmed them. They are
 read-only sensors.
 
-`zone_temperature:`, `heating_target:` and `hot_water_target:` show the room temperature of the first zone, the target that zone heats to
-and the temperature hot water is heated to, in degrees. They are read at the same offsets and with the
+`temperature:` and `heating_target:` of zone 1 show the room temperature of the first zone and the target that zone
+heats to, and `hot_water_target:` on the entry the temperature hot water is heated to, in degrees. They are read at the same offsets and with the
 same layout as on the boiler, from the entries `0x018A`, `0x00F1` and `0x0104`. In
 [issue #244](https://github.com/laberning/home_io_control/issues/244) the room thermostats write the
 room temperature to `0x018A` and `0x018B`, and `0x00F0` holds the active target of each zone; on the
@@ -87,14 +93,14 @@ read at the first try: `80 00 CA` for 20.2 °C right after the zone's thermostat
 the unit. A heating target the heat pump reports as 0.0 and a value outside 5 to 35 °C
 show no state, and so does a hot-water target of 0.
 
-`zone_2_temperature:` and `zone_2_heating_target:` show the room temperature and the target of the second
+`temperature:` and `heating_target:` of zone 2 show the room temperature and the target of the second
 zone, in degrees, for a heat pump with two zones. They are the second entries of the same tables, at `0x018B`
 and `0x00F2`, and decode like the first zone's. On the reported heat pump the entries read
 `80 00 D5` (21.3 °C) at `0x018B` and `80 00 C8` (20.0 °C) at `0x00F2`, and the whole table at `0x0189`
 began `80 00 BE 00 D5`, the room temperatures of the first and the second zone
 ([issue #244](https://github.com/laberning/home_io_control/issues/244)). On the third installation the hub's
 readings of both zones' temperatures and targets match the heat pump's screen and its two Navilink A59
-thermostats. Only the heat pump has these keys; the boiler does not.
+thermostats. Only the heat pump has a second zone; the boiler does not.
 
 Each counter and the hot-water target are read once an hour, and the outdoor temperature, the zone
 temperatures and the heating targets every 10 minutes, unless the entry sets `update_interval` (at

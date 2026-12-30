@@ -62,6 +62,9 @@ static constexpr uint8_t HANDS_OUT_KEY = 1U << 4U;
 }  // namespace device_type_flags
 
 /// @brief One row of the node-type / subtype table.
+// The rows are positional, so max_zone stays last: only the rows of a kind with zones write it. The padding this
+// leaves costs a few bytes of flash for each row.
+// NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding)
 struct DeviceTypeInfo {
   DeviceType type;                   ///< Node type.
   uint8_t subtype;                   ///< Subtype; 0 is the type's own row.
@@ -72,6 +75,8 @@ struct DeviceTypeInfo {
   DeviceCapabilityClass capability;  ///< Entity family the device maps to.
   uint8_t flags;                     ///< device_type_flags bits.
   DeviceFeatures features;           ///< device_feature set: the row's whole set, never merged with the type row's.
+  /// Highest zone a unit of this kind has, as read on hardware; 0 for a kind without zones (ADR 0176).
+  uint8_t max_zone{0};
 };
 
 /// @brief Look up the table row for a (type, subtype, model).
@@ -94,6 +99,13 @@ const DeviceTypeInfo *find_exact_device_type_info(DeviceType type, uint8_t subty
 /// @param model Model; DeviceModel::NONE has no model row.
 /// @return The model row, or nullptr when the (type, subtype) does not offer this model.
 const DeviceTypeInfo *find_device_model_info(DeviceType type, uint8_t subtype, DeviceModel model);
+
+/// @brief How many zones a kind may have (DeviceTypeInfo::max_zone of the row find_device_type_info() gives).
+/// @param type Node type.
+/// @param subtype Subtype.
+/// @param model Declared or recognised model.
+/// @return The highest zone, or 0 for a kind without zones and for a type the table does not have.
+uint8_t device_max_zone(DeviceType type, uint8_t subtype, DeviceModel model);
 
 /// @brief Does this exact (type, subtype) have model rows below it?
 /// @details True where products that share the wire type need telling apart; the hub then checks a

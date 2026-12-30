@@ -222,7 +222,7 @@ bool OperationQueue::enqueue_request_product_check(const std::string &device_id)
   return enqueue_background_unique_(PendingOperationType::REQUEST_PRODUCT_CHECK, device_id);
 }
 
-bool OperationQueue::enqueue_request_device_reading(const std::string &device_id, uint8_t reading) {
+bool OperationQueue::enqueue_request_device_reading(const std::string &device_id, ReadingRef reading) {
   for (const auto &op : queue_) {
     if (op.type == PendingOperationType::REQUEST_DEVICE_READING && op.device_id == device_id && op.reading == reading)
       return false;

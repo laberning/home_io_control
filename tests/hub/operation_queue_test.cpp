@@ -175,7 +175,7 @@ TEST(OperationQueue, RequestNameDeduplicates) {
 TEST(OperationQueue, ADeviceReadingAndAStatusReadOfOneDeviceAreIndependent) {
   OperationQueue q;
   q.enqueue_request_status("DEV");
-  q.enqueue_request_device_reading("DEV", 4);
+  q.enqueue_request_device_reading("DEV", static_cast<DeviceReading>(4));
 
   EXPECT_EQ(q.size(), 2u) << "a status poll does not stand in for a read of a reading";
 }
@@ -184,12 +184,14 @@ TEST(OperationQueue, ADeviceReadingIsBackgroundWorkQueuedOncePerDeviceAndReading
   EXPECT_TRUE(OperationQueue::is_background_op(PendingOperationType::REQUEST_DEVICE_READING));
 
   OperationQueue q;
-  EXPECT_TRUE(q.enqueue_request_device_reading("DEV", 4));
-  EXPECT_FALSE(q.enqueue_request_device_reading("DEV", 4)) << "the same reading of the same device is not queued twice";
-  EXPECT_TRUE(q.enqueue_request_device_reading("DEV", 5)) << "another reading of the device is its own read";
-  EXPECT_TRUE(q.enqueue_request_device_reading("OTHER", 4));
+  EXPECT_TRUE(q.enqueue_request_device_reading("DEV", static_cast<DeviceReading>(4)));
+  EXPECT_FALSE(q.enqueue_request_device_reading("DEV", static_cast<DeviceReading>(4)))
+      << "the same reading of the same device is not queued twice";
+  EXPECT_TRUE(q.enqueue_request_device_reading("DEV", static_cast<DeviceReading>(5)))
+      << "another reading of the device is its own read";
+  EXPECT_TRUE(q.enqueue_request_device_reading("OTHER", static_cast<DeviceReading>(4)));
   ASSERT_EQ(q.size(), 3u);
-  EXPECT_EQ(q.front().reading, 4);
+  EXPECT_EQ(q.front().reading, static_cast<DeviceReading>(4));
 }
 
 TEST(OperationQueue, APriorityLockReadIsBackgroundWorkQueuedOncePerDevice) {
@@ -237,7 +239,7 @@ TEST(OperationQueue, PairingFlushesAWaitingPriorityLockRead) {
 
 TEST(OperationQueue, ACommandIsQueuedAheadOfADeviceReading) {
   OperationQueue q;
-  q.enqueue_request_device_reading("DEV", 4);
+  q.enqueue_request_device_reading("DEV", static_cast<DeviceReading>(4));
   q.enqueue_device_command("DEV", CoverCommand::STOP);
   EXPECT_EQ(q.front().type, PendingOperationType::DEVICE_COMMAND);
 }
@@ -262,7 +264,7 @@ TEST(OperationQueue, DiscoverAndPairFlushesPollsAndPushesToFront) {
 
 TEST(OperationQueue, DiscoverAndPairFlushesQueuedDeviceReadings) {
   OperationQueue q;
-  q.enqueue_request_device_reading("A", 4);
+  q.enqueue_request_device_reading("A", static_cast<DeviceReading>(4));
 
   q.enqueue_discover_and_pair();
 
@@ -405,7 +407,7 @@ TEST(OperationQueue, RequestNameNotDroppedOnControlEnqueue) {
 
 TEST(OperationQueue, QueuedDeviceReadingSurvivesAndYieldsToControlEnqueue) {
   OperationQueue q;
-  q.enqueue_request_device_reading("DEV", 4);
+  q.enqueue_request_device_reading("DEV", static_cast<DeviceReading>(4));
   q.enqueue_set_position("DEV", 50);
 
   ASSERT_EQ(q.size(), 2u) << "a command reply does not answer a read of a reading, so it is kept";
@@ -675,7 +677,7 @@ TEST(OperationQueue, PopUnlessHeldReturnsNothingWhenEveryEntryIsHeldAndWhenEmpty
   const auto all = [](const PendingOperation &) { return true; };
   EXPECT_FALSE(q.pop_unless_held(all).has_value());
   q.enqueue_request_status("AAA111");
-  q.enqueue_request_device_reading("AAA111", 4);
+  q.enqueue_request_device_reading("AAA111", static_cast<DeviceReading>(4));
   EXPECT_FALSE(q.pop_unless_held(all).has_value());
   EXPECT_EQ(q.size(), 2u);
 }
@@ -842,7 +844,7 @@ TEST(OperationQueueHeaterWrite, AHeaterWriteIsNotABackgroundOperation) {
 
 namespace {
 
-HeaterWriteStep reading_step(DeviceReading reading, float value) { return {.target = reading, .value = value}; }
+HeaterWriteStep reading_step(ReadingRef reading, float value) { return {.target = reading, .value = value}; }
 
 }  // namespace
 
@@ -1078,4 +1080,26 @@ TEST(OperationQueueHeaterWrite, AWriteOfAnotherDeviceBetweenTwoWritesOfOneDevice
   EXPECT_EQ(second.replaced_ticket, first.ticket);
   ASSERT_EQ(q.size(), 3u);
   EXPECT_EQ(q[0].ticket, second.ticket) << "in the place of the replaced request";
+}
+
+TEST(OperationQueue, TwoZonesOfAReadingAreTwoReads) {
+  OperationQueue q;
+  EXPECT_TRUE(q.enqueue_request_device_reading("DEV", {DeviceReading::ATLANTIC_ZONE_TEMPERATURE, 1}));
+  EXPECT_TRUE(q.enqueue_request_device_reading("DEV", {DeviceReading::ATLANTIC_ZONE_TEMPERATURE, 2}));
+  EXPECT_FALSE(q.enqueue_request_device_reading("DEV", {DeviceReading::ATLANTIC_ZONE_TEMPERATURE, 2}));
+  ASSERT_EQ(q.size(), 2u);
+  EXPECT_EQ(q.front().reading.zone, 1);
+  EXPECT_EQ(q.back().reading.zone, 2);
+}
+
+TEST(OperationQueueHeaterWrite, AWriteOfAnotherZoneDoesNotReplaceTheWaitingOne) {
+  OperationQueue q;
+  q.enqueue_heater_write(write_of("AAA111", {reading_step({DeviceReading::BOILER_COMFORT_TARGET, 1}, 20.0F)}));
+  const auto second =
+      q.enqueue_heater_write(write_of("AAA111", {reading_step({DeviceReading::BOILER_COMFORT_TARGET, 2}, 18.0F)}));
+  EXPECT_EQ(second.replaced_ticket, 0u);
+  const auto newer =
+      q.enqueue_heater_write(write_of("AAA111", {reading_step({DeviceReading::BOILER_COMFORT_TARGET, 2}, 19.0F)}));
+  EXPECT_EQ(newer.replaced_ticket, second.ticket);
+  EXPECT_EQ(q.size(), 2u);
 }

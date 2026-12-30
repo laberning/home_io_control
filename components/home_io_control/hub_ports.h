@@ -104,10 +104,10 @@ class HubDevicePort {
   ///          start at a random delay of 15 to 45 seconds. Takes effect on a reading with a scheduled
   ///          source whose capability the device has (when the row names one); sends nothing itself.
   /// @param device_id Hexadecimal node ID string.
-  /// @param reading The reading to read.
+  /// @param reading The reading to read and its zone.
   /// @param interval_ms Interval in milliseconds; a data-object reading is raised to the shortest the hub reads at.
   ///        Zero removes the reading from the schedule.
-  virtual void set_device_reading_poll_interval(const std::string &device_id, DeviceReading reading,
+  virtual void set_device_reading_poll_interval(const std::string &device_id, ReadingRef reading,
                                                 uint32_t interval_ms) = 0;
 
   // === Optimistic state ===
@@ -247,7 +247,7 @@ class HubHeatingPort {
   /// @param reading The run-length reading (HeatingPresetEntry::run_length or ValueWrite::run_length), for example
   ///        DeviceReading::BOOST_DURATION.
   /// @param length The length, in the unit of the reading.
-  virtual void set_run_length(const std::string &device_id, DeviceReading reading, float length) = 0;
+  virtual void set_run_length(const std::string &device_id, ReadingRef reading, float length) = 0;
 
   /// @brief Have every poll of a heater read the registers of one more reading (an entity the YAML declared for it).
   /// @details Takes effect on a reading whose capability the device has; the read of a register stops for good when

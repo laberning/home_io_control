@@ -50,16 +50,48 @@ Which readings a kind offers is part of the device's support, and the device's p
 
 | Device | Declare | Readings |
 |---|---|---|
-| [Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md) | `io_device_type: heat_pump`, `io_subtype: 1` | `heating_energy:` and `hot_water_energy:` (kWh), `zone_temperature:`, `heating_target:`, `hot_water_target:`, `zone_2_temperature:`, `zone_2_heating_target:`; experimental: `total_energy:` and `cooling_energy:` (kWh), `hot_water_comfort_target:`, `hot_water_eco_target:`, `outdoor_temperature:` |
-| [Atlantic Naia boiler](../devices/atlantic-boiler.md) | `io_device_type: heat_pump`, `io_subtype: 2` | `zone_temperature:`, `heating_target:`, `hot_water_target:`, `hot_water_comfort_target:`, `hot_water_eco_target:`, `comfort_target:`, `eco_target:`, `gas_total_energy:`, `gas_heating_energy:`, `gas_hot_water_energy:` (kWh), `heating_period:`, `error_code:`, `override_time_left:` |
+| [Atlantic Alfea heat pump](../devices/atlantic-heat-pump.md) | `io_device_type: heat_pump`, `io_subtype: 1` | Per zone (2 zones): `temperature:`, `heating_target:`. Whole unit: `heating_energy:` and `hot_water_energy:` (kWh), `hot_water_target:`; experimental: `total_energy:` and `cooling_energy:` (kWh), `hot_water_comfort_target:`, `hot_water_eco_target:`, `outdoor_temperature:` |
+| [Atlantic Naia boiler](../devices/atlantic-boiler.md) | `io_device_type: heat_pump`, `io_subtype: 2` | Per zone (1 zone): `temperature:`, `heating_target:`, `comfort_target:`, `eco_target:`, `heating_period:`, `override_time_left:`. Whole unit: `hot_water_target:`, `hot_water_comfort_target:`, `hot_water_eco_target:`, `gas_total_energy:`, `gas_heating_energy:`, `gas_hot_water_energy:` (kWh), `error_code:` |
 
-The boiler also takes keys that build the selects, numbers and switches that write its settings:
-`heating_mode:`, `comfort_target_setting:`, `eco_target_setting:`, `hot_water_comfort_target_setting:`,
-`hot_water_eco_target_setting:`, `hot_water_mode:`, `hot_water:`, `hot_water_boost:`, `heating:`,
-`override_target:`, `override:` and `override_duration:`. See
-[Setting the mode and the targets](../devices/atlantic-boiler.md#setting-the-mode-and-the-targets). Its
-`climate:` key builds a thermostat card of its zone
+The boiler also takes keys that build the selects, numbers and switches that write its settings. In its zone:
+`heating_mode:`, `comfort_target_setting:`, `eco_target_setting:`, `heating:`, `override_target:`, `override:` and
+`override_duration:`. On the entry: `hot_water_comfort_target_setting:`, `hot_water_eco_target_setting:`,
+`hot_water_mode:`, `hot_water:` and `hot_water_boost:`. See
+[Setting the mode and the targets](../devices/atlantic-boiler.md#setting-the-mode-and-the-targets). The
+`climate:` key of its zone builds a thermostat card
 ([The climate card](../devices/atlantic-boiler.md#the-climate-card)).
+
+## Units with zones
+
+A heating unit that serves several zones is one entry. `zones:` is a list; each item names its `zone:` (from 1) and
+holds that zone's readings, settings and `climate:` card. Values of the whole unit stay on the entry.
+
+```yaml
+sensor:
+  - platform: home_io_control
+    name: "Heat pump"
+    io_device_id: "ABC123"
+    io_device_type: heat_pump
+    io_subtype: 1
+    total_energy:
+      name: "Heat pump total energy"
+    zones:
+      - zone: 1
+        temperature:
+          name: "Ground floor temperature"
+      - zone: 2
+        temperature:
+          name: "First floor temperature"
+```
+
+A zone number above the kind's limit, a number listed twice and `zones:` on a kind without zones are config errors
+that say what is allowed. A block takes the `device_id:` of the zone's item if it has one, else the entry's.
+
+> [!NOTE]
+> The older form, with `zone_temperature:`, `heating_target:`, `climate:` and the other keys of zone 1 on the entry
+> and `zone_2_temperature:` and `zone_2_heating_target:` for zone 2, still works and is deprecated: it will become a
+> config error. The build logs a warning that shows the `zones:` list to write. The entities, their names and their
+> stored settings stay the same. An entry uses one form, not both.
 
 A contributor adds a reading as described in
 [Adding a device reading](../contributing.md#adding-a-device-reading).

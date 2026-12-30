@@ -24,6 +24,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -70,10 +71,10 @@ class DevicePortDouble : public HubDevicePort {
   void set_device_status_refresh_interval(const std::string &device_id, uint32_t interval_ms) override {
     this->record_interval_(this->status_refresh_intervals_, device_id, interval_ms);
   }
-  void set_device_reading_poll_interval(const std::string &device_id, DeviceReading reading,
+  void set_device_reading_poll_interval(const std::string &device_id, ReadingRef reading,
                                         uint32_t interval_ms) override {
     if (this->registry_.get(device_id) != nullptr)
-      this->reading_poll_intervals_[{device_id, reading}] = interval_ms;
+      this->reading_poll_intervals_[{device_id, reading.reading, reading.zone}] = interval_ms;
   }
 
   /// @return The interval last set for the device, or 0 when none was set or the device is not registered.
@@ -84,8 +85,8 @@ class DevicePortDouble : public HubDevicePort {
     return lookup_(status_refresh_intervals_, id);
   }
   /// @return The interval last set for a scheduled reading of the device, or 0 when none was set.
-  [[nodiscard]] uint32_t reading_poll_interval(const std::string &id, DeviceReading reading) const {
-    const auto it = reading_poll_intervals_.find({id, reading});
+  [[nodiscard]] uint32_t reading_poll_interval(const std::string &id, ReadingRef reading) const {
+    const auto it = reading_poll_intervals_.find({id, reading.reading, reading.zone});
     return it != reading_poll_intervals_.end() ? it->second : 0;
   }
 
@@ -154,12 +155,14 @@ class DevicePortDouble : public HubDevicePort {
     // hands over the readings it wants shown.
     this->registry_.put(device_id, dev);
     this->registry_.get(device_id)->reading_values = dev.reading_values;
+    this->registry_.get(device_id)->zone_reading_values = dev.zone_reading_values;
     this->registry_.notify(device_id);
     // Restore only when there was something to restore: putting back a default IoDevice for a device that
     // was never registered would leave a phantom with a zero node ID.
     if (!cache_device && was_registered) {
       this->registry_.put(device_id, previous);
       this->registry_.get(device_id)->reading_values = previous.reading_values;
+      this->registry_.get(device_id)->zone_reading_values = previous.zone_reading_values;
     }
   }
 
@@ -193,7 +196,7 @@ class DevicePortDouble : public HubDevicePort {
 
   IntervalMap status_poll_intervals_;
   IntervalMap status_refresh_intervals_;
-  std::map<std::pair<std::string, DeviceReading>, uint32_t> reading_poll_intervals_;
+  std::map<std::tuple<std::string, DeviceReading, uint8_t>, uint32_t> reading_poll_intervals_;
   std::deque<PendingOperation> queued_;
 };
 
@@ -270,7 +273,7 @@ class HeatingPortDouble : public HubHeatingPort {
     this->temperature_ranges.emplace_back(min_c, max_c);
   }
 
-  void set_run_length(const std::string &device_id, DeviceReading reading, float minutes) override {
+  void set_run_length(const std::string &device_id, ReadingRef reading, float minutes) override {
     this->run_lengths.push_back({device_id, reading, minutes});
   }
 
@@ -302,7 +305,7 @@ class HeatingPortDouble : public HubHeatingPort {
   /// One run length handed to the hub.
   struct RunLength {
     std::string device_id;
-    DeviceReading reading;
+    ReadingRef reading;
     float minutes;
   };
   std::vector<RunLength> run_lengths;              ///< The run lengths set, in order.

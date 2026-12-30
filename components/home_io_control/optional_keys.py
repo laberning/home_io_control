@@ -100,6 +100,10 @@ class OptionalKey:
     note: str = ""
     ## What the key needs besides its kind, said at the end of its suggested line (a time source on the hub).
     hub_note: str = ""
+    ## The key is written inside an item of the entry's ``zones:`` list (ADR 0176).
+    zoned: bool = False
+    ## The key is known for every zone of the kind, not for zone 1 only.
+    further_zones: bool = False
 
 
 def offered(row, features, declared, low_power=False):
@@ -171,7 +175,7 @@ _HAND_ROWS = (
                 remove_hint="this light is on/off only (KLF 200 Appendix 2); remove {key}:"),
     OptionalKey("sensor", "update_interval", "1h", SHOWN_COMMENT),
     OptionalKey("sensor", "climate", {"name": "Zone"}, SHOWN_COMMENT,
-                Condition(requires=("BOILER_TEMPERATURES",), declared_type=True)),
+                Condition(requires=("BOILER_TEMPERATURES",), declared_type=True), zoned=True),
 )
 
 # The keys every device-bound platform takes, whatever the device, and keys that are no longer valid: they are no
@@ -189,6 +193,7 @@ GENERAL_KEYS = {
     "low_power": "tells the hub a device sleeps; any device may",
     "system_key": "a key this one device keeps of its own; any device may",
     "central_heating_mode_switch": "a removed key, refused by its own message",
+    "zones": "the list a unit's zones are written in; the keys inside it are rows of the table",
 }
 
 
@@ -242,11 +247,13 @@ def _reading_rows():
         if slot["field"] == "opt_in_key":
             example = READING_INTERVAL_EXAMPLE if "min_interval_ms" in entry else True
         else:
-            example = {"name": _display_name(key)}
+            example = {"name": _display_name(entry.get("flat_key", key) if slot["field"] == "key" else key)}
         rows[(platform, key)] = OptionalKey(
             platform, key, example, SHOWN_ACTIVE if (platform, key) in ACTIVE_READING_KEYS else SHOWN_COMMENT,
             Condition(requires=tuple(slot["requires"]), declared_type=bool(slot["requires"])),
             _offer_of(entry),
+            zoned=entry.get("zoned", False),
+            further_zones="zone_distance" in entry,
         )
     return rows
 

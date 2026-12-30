@@ -1,5 +1,5 @@
 # expect-error: zone_2_temperature needs io_device_type: heat_pump, io_subtype: 1
-# covers: platform_common.validate_optional_keys
+# covers: sensor_zones._check_flat_keys_fit_the_kind
 packages:
   common: !include ../_common.yaml
   board: !include ../../../../config/boards/heltec-v3.yaml

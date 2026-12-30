@@ -36,10 +36,10 @@ void read_zone(MockHubBoiler &hub, int mode, float target) {
 }
 
 /// The reading and the value of each step of a queued request.
-std::vector<std::pair<DeviceReading, float>> steps_of(const HeaterWriteRequest &request) {
-  std::vector<std::pair<DeviceReading, float>> steps;
+std::vector<std::pair<ReadingRef, float>> steps_of(const HeaterWriteRequest &request) {
+  std::vector<std::pair<ReadingRef, float>> steps;
   for (const HeaterWriteStep &step : request.steps)
-    steps.emplace_back(std::get<DeviceReading>(step.target), step.value);
+    steps.emplace_back(std::get<ReadingRef>(step.target), step.value);
   return steps;
 }
 
@@ -86,7 +86,7 @@ TEST(PlatformBoilerClimate, TheOverridesStartIsSentOnlyAfterItsTargetWasTaken) {
   const auto &steps = hub.heater_writes[0].steps;
   ASSERT_EQ(steps.size(), 2u);
   EXPECT_EQ(steps[0].condition, HeaterWriteCondition::ALWAYS);
-  EXPECT_EQ(std::get<DeviceReading>(steps[1].target), DeviceReading::BOILER_OVERRIDE);
+  EXPECT_EQ(std::get<ReadingRef>(steps[1].target), DeviceReading::BOILER_OVERRIDE);
   EXPECT_EQ(steps[1].condition, HeaterWriteCondition::PREVIOUS_STEP_ACCEPTED);
 }
 
@@ -115,14 +115,44 @@ TEST(PlatformBoilerClimate, AModeAndATargetAreOneRequestAndATargetIsAnOverride) 
   ASSERT_EQ(hub.heater_writes.size(), 1u);
   EXPECT_EQ(hub.heater_writes[0].device_id, "ABC123");
   EXPECT_EQ(steps_of(hub.heater_writes[0]),
-            (std::vector<std::pair<DeviceReading, float>>{{DeviceReading::BOILER_HEATING_MODE, 3.0F},
-                                                          {DeviceReading::BOILER_OVERRIDE_TARGET, 19.5F},
-                                                          {DeviceReading::BOILER_OVERRIDE, 1.0F}}));
+            (std::vector<std::pair<ReadingRef, float>>{{DeviceReading::BOILER_HEATING_MODE, 3.0F},
+                                                       {DeviceReading::BOILER_OVERRIDE_TARGET, 19.5F},
+                                                       {DeviceReading::BOILER_OVERRIDE, 1.0F}}));
   for (const auto &[mode, written] : {std::pair{CLIMATE_MODE_OFF, 7.0F}, std::pair{CLIMATE_MODE_HEAT, 1.0F}}) {
     auto call_mode = entity.make_call();
     call_mode.set_mode(mode);
     call_mode.perform();
     EXPECT_EQ(steps_of(hub.heater_writes.back()),
-              (std::vector<std::pair<DeviceReading, float>>{{DeviceReading::BOILER_HEATING_MODE, written}}));
+              (std::vector<std::pair<ReadingRef, float>>{{DeviceReading::BOILER_HEATING_MODE, written}}));
   }
+}
+
+// A card of zone 2: it shows that zone's readings and writes to it.
+TEST(PlatformBoilerClimate, ACardOfAFurtherZoneShowsAndWritesThatZone) {
+  MockHubBoiler hub;
+  IOHomeBoilerClimate entity;
+  entity.set_zone(2);
+  bind(entity, hub);
+  IoDevice dev = *hub.get_device("ABC123");
+  store_reading(dev, {DeviceReading::ATLANTIC_ZONE_TEMPERATURE, 1}, 19.3F);
+  store_reading(dev, {DeviceReading::ATLANTIC_ZONE_TEMPERATURE, 2}, 17.5F);
+  store_reading(dev, {DeviceReading::BOILER_HEATING_MODE, 2}, static_cast<float>(BoilerHeatingMode::ECO));
+  hub.trigger_device_update("ABC123", dev, /*cache_device=*/true);
+  EXPECT_FLOAT_EQ(entity.current_temperature, 17.5F);
+  EXPECT_EQ(entity.mode, CLIMATE_MODE_HEAT);
+
+  auto call = entity.make_call();
+  call.set_mode(CLIMATE_MODE_AUTO);
+  call.perform();
+  ASSERT_EQ(hub.heater_writes.size(), 1u);
+  EXPECT_EQ(std::get<ReadingRef>(hub.heater_writes[0].steps[0].target),
+            ReadingRef(DeviceReading::BOILER_HEATING_MODE, 2));
+
+  auto target = entity.make_call();
+  target.set_target_temperature(21.0F);
+  target.perform();
+  ASSERT_EQ(hub.heater_writes.size(), 2u);
+  EXPECT_EQ(steps_of(hub.heater_writes[1]),
+            (std::vector<std::pair<ReadingRef, float>>{{{DeviceReading::BOILER_OVERRIDE_TARGET, 2}, 21.0F},
+                                                       {{DeviceReading::BOILER_OVERRIDE, 2}, 1.0F}}));
 }

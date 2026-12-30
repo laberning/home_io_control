@@ -53,7 +53,7 @@ struct DeviceReadingPollerHub {
 struct DeviceReadingPoll {
   std::string key;        ///< DeviceReadingPoller::reading_key() of the device and reading.
   std::string device_id;  ///< The device the reading belongs to.
-  DeviceReading reading;  ///< Which reading.
+  ReadingRef reading;     ///< Which reading, of which zone.
   bool in_flight{false};  ///< A data-object read of it is queued or running in the transfer reader (ADR 0108).
 };
 
@@ -89,10 +89,11 @@ class DeviceReadingPoller {
   /// rain alone does not explain, decisions::rain_poll_needs_entry_read()) sends it in the same call through the same
   /// exchange; a second question that gets no usable answer leaves the first answer to decide.
   /// @param device_id Target device ID.
-  /// @param reading A reading with a DataObjectSource, EventSource or LimitationSource.
+  /// @param reading A reading with a DataObjectSource, EventSource or LimitationSource, and its zone. A zone the
+  ///        reading does not serve (reading_row_serves_zone()) is not read.
   /// A data-object reading whose last read is still queued or running is not queued again (ADR 0108).
   /// @return true if a data-object read was queued or an answer of the captured shape arrived and was applied.
-  bool read(const std::string &device_id, DeviceReading reading);
+  bool read(const std::string &device_id, ReadingRef reading);
 
   /// Fold the end of a data-object read into the device record: a value is stored through the same rules as every
   /// scheduled reading; a failed read, an empty open or an open the device declines with a status other than "no such
@@ -103,7 +104,7 @@ class DeviceReadingPoller {
   /// @param reading The reading that was read.
   /// @param outcome How the transfer read ended.
   /// @param data The bytes the read returned.
-  void apply_answer(const std::string &device_id, DeviceReading reading, TransferOutcome outcome,
+  void apply_answer(const std::string &device_id, ReadingRef reading, TransferOutcome outcome,
                     const std::vector<uint8_t> &data);
 
   /// Read a data-object reading on behalf of a heater that has just written it, outside its schedule's turn.
@@ -115,7 +116,7 @@ class DeviceReadingPoller {
   ///        (TransferWriteEntry::read_back_twice): the first answer is then not applied and the reading is read once
   ///        more.
   /// @return true if the read was queued.
-  bool read_data_object(const std::string &device_id, DeviceReading reading, bool twice);
+  bool read_data_object(const std::string &device_id, ReadingRef reading, bool twice);
 
   // === The schedule ===
 
@@ -127,7 +128,7 @@ class DeviceReadingPoller {
   /// @param reading A reading with a DataObjectSource, EventSource or LimitationSource; any other is ignored, and so
   ///        is a reading whose capability the device lacks.
   /// @param interval_ms Read interval in milliseconds; zero removes the reading from the schedule.
-  void set_poll_interval(const std::string &device_id, DeviceReading reading, uint32_t interval_ms);
+  void set_poll_interval(const std::string &device_id, ReadingRef reading, uint32_t interval_ms);
 
   /// The schedule entry of a reading, by the key its schedule uses.
   /// @param key A reading_key().
@@ -135,10 +136,10 @@ class DeviceReadingPoller {
   [[nodiscard]] const DeviceReadingPoll *find_poll(const std::string &key) const;
 
   /// @return true when the reading has a schedule entry.
-  [[nodiscard]] bool has_poll(const std::string &device_id, DeviceReading reading) const;
+  [[nodiscard]] bool has_poll(const std::string &device_id, ReadingRef reading) const;
 
   /// The key under which the reading schedule holds a device's reading.
-  [[nodiscard]] static std::string reading_key(const std::string &device_id, DeviceReading reading);
+  [[nodiscard]] static std::string reading_key(const std::string &device_id, ReadingRef reading);
 
  private:
   /// The exchange of an event or limitation reading: send the source kind's request, decode the answer, fold the
@@ -167,7 +168,7 @@ class DeviceReadingPoller {
   ///        after PERIODIC_POLL_MISS_RETRY_MS before it counts.
   /// @param limit_changed True when the poll found another limit than the one before
   ///        (decisions::limit_change_reads_status()): the device's status is read even if the value stayed the same.
-  void apply_periodic_(const std::string &device_id, DeviceReading reading, const std::optional<float> &value,
+  void apply_periodic_(const std::string &device_id, ReadingRef reading, const std::optional<float> &value,
                        const std::string &detail_text, bool unanswered, bool limit_changed = false);
 
   const uint8_t *node_id_;                ///< Controller node ID, owned by the hub.

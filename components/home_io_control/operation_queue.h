@@ -65,7 +65,7 @@ struct PendingOperation {
   uint8_t position{0};                       ///< Position/tilt value (0–100) or binary state (ON=0, OFF=100).
   uint8_t tilt{0};                           ///< Tilt value for SET_POSITION_AND_TILT (0–100).
   CoverCommand command{CoverCommand::STOP};  ///< Named command for DEVICE_COMMAND operations.
-  uint8_t reading{0};                        ///< Number of the reading (DeviceReading) for REQUEST_DEVICE_READING.
+  ReadingRef reading{DeviceReading::COUNT};  ///< The reading and zone read, for REQUEST_DEVICE_READING.
   /// Ticket of a ONEWAY_COMMAND, ONEWAY_POSITION, ONEWAY_TILT, HEATER_WRITE, DEVICE_COMMAND, SET_POSITION_AUTOMATIC,
   /// SET_FAVORITE_POSITION or CLEAR_FAVORITE_POSITION (never 0), returned to the caller at enqueue and carried by the
   /// operation's reports (OneWayCommandReport, HeaterWriteReport, CoverOperationReport); 0 for every other operation.
@@ -248,9 +248,9 @@ class OperationQueue {
 
   /// Enqueue REQUEST_DEVICE_READING, suppressing a duplicate of the same reading of the same device.
   /// @param device_id Device whose reading is read.
-  /// @param reading Number of the reading (DeviceReading).
+  /// @param reading The reading and its zone.
   /// @return true if pushed, false if a duplicate was already pending.
-  bool enqueue_request_device_reading(const std::string &device_id, uint8_t reading);
+  bool enqueue_request_device_reading(const std::string &device_id, ReadingRef reading);
 
   // --- Pairing (dedup + priority front-push) ---
 

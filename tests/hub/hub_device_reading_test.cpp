@@ -112,7 +112,7 @@ TEST(HubDeviceReading, TheFirstReadIsQueuedASixtySecondsAfterTheReadingIsSchedul
   ASSERT_EQ(rig.comp.op_queue_.size(), 1u);
   EXPECT_EQ(rig.comp.op_queue_.front().type, PendingOperationType::REQUEST_DEVICE_READING);
   EXPECT_EQ(rig.comp.op_queue_.front().device_id, DEVICE_ID);
-  EXPECT_EQ(rig.comp.op_queue_.front().reading, static_cast<uint8_t>(DeviceReading::ENERGY_TOTAL));
+  EXPECT_EQ(rig.comp.op_queue_.front().reading, ReadingRef(DeviceReading::ENERGY_TOTAL));
 }
 
 TEST(HubDeviceReading, TheNextReadFollowsTheIntervalWithinTheJitter) {

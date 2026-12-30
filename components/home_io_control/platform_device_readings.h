@@ -30,8 +30,8 @@ namespace home_io_control {
 class DeviceReadingCompanion : public DeviceBoundCompanion {
  public:
   /// @brief Name the reading this entity shows (generated code).
-  /// @param reading A reading of the table.
-  void set_reading(DeviceReading reading) { this->reading_ = reading; }
+  /// @param reading A reading of the table, and its zone.
+  void set_reading(ReadingRef reading) { this->reading_ = reading; }
 
  protected:
   /// @brief The value of this entity's reading for a device.
@@ -42,12 +42,12 @@ class DeviceReadingCompanion : public DeviceBoundCompanion {
   }
 
   /// @return The reading's name for logs; "unknown" until the generated code names a reading of the table.
-  [[nodiscard]] const char *reading_name_() const {
-    const DeviceReadingRow *row = find_device_reading(this->reading_);
-    return row != nullptr ? row->name : "unknown";
+  [[nodiscard]] std::string reading_name_() const {
+    const DeviceReadingRow *row = find_device_reading(this->reading_.reading);
+    return row != nullptr ? reading_label(*row, this->reading_.zone) : "unknown";
   }
 
-  DeviceReading reading_{DeviceReading::COUNT};  ///< The reading; COUNT until the generated code names it.
+  ReadingRef reading_{DeviceReading::COUNT};  ///< The reading and its zone; COUNT until the generated code names it.
 };
 
 /// @brief Sensor that shows one numeric reading of a device, with no state until the device has reported it.

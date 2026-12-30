@@ -325,12 +325,12 @@ void HeaterController::set_device_temperature_range(const std::string &device_id
   dev->temperature_range_max_c = max_c;
 }
 
-void HeaterController::set_run_length(const std::string &device_id, DeviceReading reading, float length) {
+void HeaterController::set_run_length(const std::string &device_id, ReadingRef reading, float length) {
   IoDevice *dev = this->registry_.get(device_id);
   if (dev == nullptr)
     return;
   const HeatingProfile *profile = find_heating_profile(*dev);
-  if ((profile != nullptr && find_run_length_preset(*profile, reading) != nullptr) ||
+  if ((profile != nullptr && reading.zone == 1 && find_run_length_preset(*profile, reading.reading) != nullptr) ||
       reading_is_run_length_of_write(*dev, reading))
     set_run_length_setting(*dev, reading, length);
 }
@@ -645,7 +645,7 @@ HeaterWriteStepResult HeaterController::write_step_(const std::string &device_id
   }
   if (const auto *slots = std::get_if<HeatingSlots>(&step.target))
     return this->write_heating_slots(device_id, *slots);
-  return this->write_value(device_id, std::get<DeviceReading>(step.target), step.value);
+  return this->write_value(device_id, std::get<ReadingRef>(step.target), step.value);
 }
 
 bool HeaterController::step_may_be_sent_(const HeaterWriteRequest &request, size_t index,
@@ -945,7 +945,7 @@ std::string write_action_label(const char *row_name, bool flag_off) {
 /// Whether a setting whose row asks to be read first (ValueWrite::after_read, ADR 0168) holds a valid value, read since
 /// the hub started. A heater that answered its register empty holds none, so it is never written; a code a named
 /// setting has no name for is no valid value either, so the hub does not write over what it does not know.
-bool setting_was_read(const std::string &device_id, const IoDevice &dev, DeviceReading reading,
+bool setting_was_read(const std::string &device_id, const IoDevice &dev, ReadingRef reading,
                       const DeviceReadingRow &row, const char *name) {
   if (!row.write.has_value() || !row.write->after_read)
     return true;
@@ -962,23 +962,25 @@ bool setting_was_read(const std::string &device_id, const IoDevice &dev, DeviceR
 
 }  // namespace
 
-HeaterWriteStepResult HeaterController::write_value(const std::string &device_id, DeviceReading reading, float value) {
-  const DeviceReadingRow *first = find_device_reading(reading);
+HeaterWriteStepResult HeaterController::write_value(const std::string &device_id, ReadingRef reading, float value) {
+  const DeviceReadingRow *first = find_device_reading(reading.reading);
   if (first == nullptr) {
     // Not a reading of the table: nothing says how to write it.
     ESP_LOGE(detail::TAG, "Device %s: reading %u is not in the table, so nothing says how to write it",
-             device_id.c_str(), static_cast<unsigned>(reading));
+             device_id.c_str(), static_cast<unsigned>(reading.reading));
     return HeaterWriteStepResult::NOT_SENT;
   }
-  const char *name = first->name;
+  const std::string label = reading_label(*first, reading.zone);
+  const char *name = label.c_str();
   const IoDevice *dev = this->device_for_write_(device_id);
   if (dev == nullptr) {
     ESP_LOGW(detail::TAG, "%s not written: device %s is not known to the hub, or the hub is not set up", name,
              device_id.c_str());
     return HeaterWriteStepResult::NOT_SENT;
   }
-  const DeviceReadingRow *row = device_reading_row(*dev, reading);
-  if (row == nullptr || !device_can_have_reading(*dev, *row) || !row->write) {
+  const DeviceReadingRow *row = device_reading_row(*dev, reading.reading);
+  if (row == nullptr || !device_can_have_reading(*dev, *row) || !row->write ||
+      !reading_row_serves_zone(*row, reading.zone)) {
     ESP_LOGW(detail::TAG, "Device %s has no way to write %s", device_id.c_str(), name);
     return HeaterWriteStepResult::NOT_SENT;
   }
@@ -986,12 +988,13 @@ HeaterWriteStepResult HeaterController::write_value(const std::string &device_id
   if (!setting_was_read(device_id, *dev, reading, *row, name))
     return HeaterWriteStepResult::NOT_SENT;
   // A value the row refuses is never sent: the guard, the range, the steps and the register's rule are the row's.
-  const ValueWritePlan plan = plan_value_write(*dev, *row, value);
+  const ValueWritePlan plan = plan_value_write(*dev, *row, value, reading.zone);
   if (plan.refusal == ValueWriteRefusal::GUARD && row->write->guard) {
     const DeviceReadingRow *guarded = find_device_reading(row->write->guard->reading);
     ESP_LOGW(detail::TAG, "%s for device %s refused: the heater's %s (0x%04X) does not allow it", name,
              device_id.c_str(), guarded != nullptr ? guarded->name : "reading",
-             static_cast<unsigned>(std::max(0, reading_wire(*dev, row->write->guard->reading))));
+             static_cast<unsigned>(
+                 std::max(0, reading_wire(*dev, reading_in_zone(row->write->guard->reading, reading.zone)))));
     return HeaterWriteStepResult::NOT_SENT;
   }
   if (plan.refusal == ValueWriteRefusal::OFF_STEP) {
@@ -1017,11 +1020,11 @@ HeaterWriteStepResult HeaterController::write_value(const std::string &device_id
              name, static_cast<double>(value));
     return HeaterWriteStepResult::NOT_SENT;
   }
-  const HeaterWriteStepResult length = this->write_run_length_before_start_(device_id, *row, value);
+  const HeaterWriteStepResult length = this->write_run_length_before_start_(device_id, *row, value, reading.zone);
   if (length != HeaterWriteStepResult::ACCEPTED)
     return length;
   if (plan.transfer_entry)
-    return this->write_transfer_entry_(device_id, *row, plan);
+    return this->write_transfer_entry_(device_id, *row, plan, reading.zone);
   // Only FP16 has a frame builder; a row that names another parameter is a table fault, refused before the
   // before-write so nothing of it goes out.
   if (plan.functional_parameter && *plan.functional_parameter != DHW_FP_OPERATING_MODE) {
@@ -1049,33 +1052,36 @@ HeaterWriteStepResult HeaterController::write_value(const std::string &device_id
   }
   if (sent != HeaterWriteStepResult::ACCEPTED)
     return sent;
-  this->read_back_(device_id, *row);
-  this->read_back_changes_(device_id, *row);
+  this->read_back_(device_id, *row, reading.zone);
+  this->read_back_changes_(device_id, *row, reading.zone);
   return HeaterWriteStepResult::ACCEPTED;
 }
 
 HeaterWriteStepResult HeaterController::write_run_length_before_start_(const std::string &device_id,
-                                                                       const DeviceReadingRow &row, float value) {
+                                                                       const DeviceReadingRow &row, float value,
+                                                                       uint8_t zone) {
   if (!row.write || !row.write->run_length || value == 0.0F)
     return HeaterWriteStepResult::ACCEPTED;
   const IoDevice *dev = this->registry_.get(device_id);
-  const std::optional<float> length = dev != nullptr ? run_length_setting(*dev, *row.write->run_length) : std::nullopt;
+  const ReadingRef length_ref = reading_in_zone(*row.write->run_length, zone);
+  const std::optional<float> length = dev != nullptr ? run_length_setting(*dev, length_ref) : std::nullopt;
   if (!length)
     return HeaterWriteStepResult::ACCEPTED;
-  const HeaterWriteStepResult written = this->write_value(device_id, *row.write->run_length, *length);
+  const HeaterWriteStepResult written = this->write_value(device_id, length_ref, *length);
   if (written != HeaterWriteStepResult::ACCEPTED) {
-    ESP_LOGW(detail::TAG, "Device %s: %s not started: its length of %g was not written", device_id.c_str(), row.name,
-             static_cast<double>(*length));
+    ESP_LOGW(detail::TAG, "Device %s: %s not started: its length of %g was not written", device_id.c_str(),
+             reading_label(row, zone).c_str(), static_cast<double>(*length));
   }
   return written;
 }
 
 HeaterWriteStepResult HeaterController::write_transfer_entry_(const std::string &device_id, const DeviceReadingRow &row,
-                                                              const ValueWritePlan &plan) {
+                                                              const ValueWritePlan &plan, uint8_t zone) {
+  const std::string label = reading_label(row, zone);
   const IoDevice *dev = this->registry_.get(device_id);
   if (dev == nullptr || !plan.transfer_entry || !this->hub_.transfer_exchange) {
     ESP_LOGW(detail::TAG, "%s not written: device %s is not known to the hub, or the hub has no data transport",
-             row.name, device_id.c_str());
+             label.c_str(), device_id.c_str());
     return HeaterWriteStepResult::NOT_SENT;
   }
   // A device serves one transfer at a time: a write opened beside a gateway's session or the hub's own read would cut
@@ -1083,10 +1089,10 @@ HeaterWriteStepResult HeaterController::write_transfer_entry_(const std::string 
   if (this->hub_.transfer_device_in_use && this->hub_.transfer_device_in_use(device_id)) {
     ESP_LOGW(detail::TAG,
              "Device %s: %s %g not sent: another controller is using the data transport, or a read of it is open",
-             device_id.c_str(), row.name, static_cast<double>(plan.transfer_value));
+             device_id.c_str(), label.c_str(), static_cast<double>(plan.transfer_value));
     return HeaterWriteStepResult::NOT_SENT;
   }
-  ESP_LOGI(detail::TAG, "Device %s: writing %s %g", device_id.c_str(), row.name,
+  ESP_LOGI(detail::TAG, "Device %s: writing %s %g", device_id.c_str(), label.c_str(),
            static_cast<double>(plan.transfer_value));
   TransferWriteSession session(*plan.transfer_entry, plan.transfer_value);
   IoFrame request;
@@ -1105,16 +1111,17 @@ HeaterWriteStepResult HeaterController::write_transfer_entry_(const std::string 
   }
   const TransferWriteOutcome outcome = session.outcome();
   if (outcome == TransferWriteOutcome::WRITTEN) {
-    this->read_back_(device_id, row, plan.transfer_entry->read_back_twice);
-    this->read_back_changes_(device_id, row);
+    this->read_back_(device_id, row, zone, plan.transfer_entry->read_back_twice);
+    this->read_back_changes_(device_id, row, zone);
     return HeaterWriteStepResult::ACCEPTED;
   }
   if (outcome == TransferWriteOutcome::REFUSED) {
     // The plan took the value, so this is a table fault: nothing was sent.
-    ESP_LOGE(detail::TAG, "Device %s: %s refused by the write table, so nothing was sent", device_id.c_str(), row.name);
+    ESP_LOGE(detail::TAG, "Device %s: %s refused by the write table, so nothing was sent", device_id.c_str(),
+             label.c_str());
     return HeaterWriteStepResult::NOT_SENT;
   }
-  ESP_LOGW(detail::TAG, "Device %s: %s %g was not written (%s, status %u)", device_id.c_str(), row.name,
+  ESP_LOGW(detail::TAG, "Device %s: %s %g was not written (%s, status %u)", device_id.c_str(), label.c_str(),
            static_cast<double>(plan.transfer_value), transfer_write_outcome_name(outcome),
            static_cast<unsigned>(session.open().status));
   return HeaterWriteStepResult::NOT_ACKNOWLEDGED;
@@ -1137,7 +1144,7 @@ HeaterWriteStepResult HeaterController::execute_functional_parameter_(const std:
   });
 }
 
-void HeaterController::read_back_changes_(const std::string &device_id, const DeviceReadingRow &row) {
+void HeaterController::read_back_changes_(const std::string &device_id, const DeviceReadingRow &row, uint8_t zone) {
   if (!row.write)
     return;
   // Each reading is read the way its own row says, so what a later step's condition judges (the target after a mode
@@ -1146,11 +1153,11 @@ void HeaterController::read_back_changes_(const std::string &device_id, const De
     const IoDevice *dev = this->registry_.get(device_id);
     const DeviceReadingRow *changed_row = dev != nullptr ? device_reading_row(*dev, changed) : nullptr;
     if (changed_row != nullptr)
-      this->read_back_(device_id, *changed_row);
+      this->read_back_(device_id, *changed_row, reading_in_zone(changed, zone).zone);
   }
 }
 
-void HeaterController::read_back_(const std::string &device_id, const DeviceReadingRow &row, bool twice) {
+void HeaterController::read_back_(const std::string &device_id, const DeviceReadingRow &row, uint8_t zone, bool twice) {
   // The entity shows what the heater holds, not what was sent: the row's read side is read again. A miss does not
   // undo the write.
   if (const auto *source = std::get_if<RegisterSource>(&row.source)) {
@@ -1159,7 +1166,7 @@ void HeaterController::read_back_(const std::string &device_id, const DeviceRead
     this->read_dhw_status(device_id, EXCHANGE_RETRY_COUNT);
   } else if (std::holds_alternative<DataObjectSource>(row.source) && this->hub_.read_data_object) {
     // Queued, not run here: the transfer reader walks the read between loop passes and the entity shows its answer.
-    this->hub_.read_data_object(device_id, row.reading, twice);
+    this->hub_.read_data_object(device_id, {row.reading, zone}, twice);
   }
 }
 

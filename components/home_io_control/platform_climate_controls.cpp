@@ -42,13 +42,13 @@ void IOHomeHeaterSettingSwitch::write_state(bool state) {
   if (this->heating_port_ == nullptr)
     return;
   const float value = state ? 1.0F : 0.0F;
-  const DeviceReadingRow *row = find_device_reading(this->reading_);
+  const DeviceReadingRow *row = find_device_reading(this->reading_.reading);
   if (row != nullptr && row->write) {
     // The row's write side (ADR 0110) reads the value back itself.
     this->writes_.queue(*this->heating_port_, {this->device_id_, {{.target = this->reading_, .value = value}}});
     return;
   }
-  const std::optional<DeviceRegister> setting = reading_register(this->reading_);
+  const std::optional<DeviceRegister> setting = reading_register(this->reading_.reading);
   if (!setting)
     return;
   // The hub reads the register back after an acknowledged write; the read-back updates the device's readings, and the
@@ -60,14 +60,14 @@ void IOHomeHeaterSettingSwitch::write_state(bool state) {
 void IOHomeHeaterSettingSwitch::on_write_report_(const HeaterWriteReport &report) {
   if (report.kind != HeaterWriteReportKind::STEP || report.result != HeaterWriteStepResult::NOT_ACKNOWLEDGED)
     return;
-  ESP_LOGW(TAG_SETTING, "Device %s: %s %s was not acknowledged", this->device_id_.c_str(), this->reading_name_(),
-           report.step.value != 0.0F ? "on" : "off");
+  ESP_LOGW(TAG_SETTING, "Device %s: %s %s was not acknowledged", this->device_id_.c_str(),
+           this->reading_name_().c_str(), report.step.value != 0.0F ? "on" : "off");
 }
 
 void IOHomeHeaterSettingSwitch::dump_config() {
   ESP_LOGCONFIG(TAG_SETTING, "IO-Homecontrol Heater Setting:");
   ESP_LOGCONFIG(TAG_SETTING, "  Device ID: %s", this->device_id_.c_str());
-  ESP_LOGCONFIG(TAG_SETTING, "  Reading: %s", this->reading_name_());
+  ESP_LOGCONFIG(TAG_SETTING, "  Reading: %s", this->reading_name_().c_str());
 }
 
 void IOHomeHeaterSettingNumber::setup() {
@@ -127,7 +127,7 @@ void IOHomeRunLengthNumber::control(float value) {
   this->heating_port_->set_run_length(this->device_id_, this->reading_, value);
   // A running run is set from here; a run that is not on takes the value when the hub starts the next one.
   const IoDevice *dev = this->device_port_ != nullptr ? this->device_port_->get_device(this->device_id_) : nullptr;
-  if (dev != nullptr && timed_run_is_on(*dev, this->reading_))
+  if (dev != nullptr && timed_run_is_on(*dev, this->reading_.reading))
     this->writes_.queue(*this->heating_port_, {this->device_id_, {{.target = this->reading_, .value = value}}});
 }
 
@@ -139,28 +139,28 @@ uint32_t IOHomeRunLengthNumber::preference_key_() const {
 void IOHomeRunLengthNumber::dump_config() {
   ESP_LOGCONFIG(TAG_SETTING, "IO-Homecontrol Run Length Number:");
   ESP_LOGCONFIG(TAG_SETTING, "  Device ID: %s", this->device_id_.c_str());
-  ESP_LOGCONFIG(TAG_SETTING, "  Reading: %s", this->reading_name_());
+  ESP_LOGCONFIG(TAG_SETTING, "  Reading: %s", this->reading_name_().c_str());
 }
 
 void IOHomeHeaterSettingNumber::on_write_report_(const HeaterWriteReport &report) {
   if (report.kind != HeaterWriteReportKind::STEP || report.result != HeaterWriteStepResult::NOT_ACKNOWLEDGED)
     return;
   // %g: a fraction shows as asked (-2.5) and a whole value without decimals.
-  ESP_LOGW(TAG_SETTING, "Device %s: %s %g was not written", this->device_id_.c_str(), this->reading_name_(),
+  ESP_LOGW(TAG_SETTING, "Device %s: %s %g was not written", this->device_id_.c_str(), this->reading_name_().c_str(),
            static_cast<double>(report.step.value));
 }
 
 void IOHomeHeaterSettingNumber::dump_config() {
   ESP_LOGCONFIG(TAG_SETTING, "IO-Homecontrol Heater Setting Number:");
   ESP_LOGCONFIG(TAG_SETTING, "  Device ID: %s", this->device_id_.c_str());
-  ESP_LOGCONFIG(TAG_SETTING, "  Reading: %s", this->reading_name_());
+  ESP_LOGCONFIG(TAG_SETTING, "  Reading: %s", this->reading_name_().c_str());
 }
 
 void IOHomeHeaterSettingSelect::setup() {
   this->register_companion_binding_([this](const IoDevice &dev) {
     // Shown only from a reply, as the name the row gives the code the heater holds; a select with no reading yet keeps
     // its unknown state, and a code the row does not name leaves the state as it was and is logged once.
-    const DeviceReadingRow *row = find_device_reading(this->reading_);
+    const DeviceReadingRow *row = find_device_reading(this->reading_.reading);
     const std::optional<float> value = this->reading_value_(dev);
     if (row == nullptr || row->value_name == nullptr || !value || !value_is_bounded_integer(*value, UINT8_MAX))
       return;
@@ -171,7 +171,7 @@ void IOHomeHeaterSettingSelect::setup() {
     } else if (this->unnamed_code_ != code) {
       this->unnamed_code_ = code;
       ESP_LOGW(TAG_SETTING, "Device %s: %s holds %u, which is none of the options: the select does not show it",
-               this->device_id_.c_str(), this->reading_name_(), static_cast<unsigned>(code));
+               this->device_id_.c_str(), this->reading_name_().c_str(), static_cast<unsigned>(code));
     }
   });
   this->writes_.follow(this->heating_port_,
@@ -181,11 +181,11 @@ void IOHomeHeaterSettingSelect::setup() {
 void IOHomeHeaterSettingSelect::control(const std::string &value) {
   if (this->heating_port_ == nullptr)
     return;
-  const DeviceReadingRow *row = find_device_reading(this->reading_);
+  const DeviceReadingRow *row = find_device_reading(this->reading_.reading);
   const std::optional<uint8_t> code =
       row != nullptr && row->value_for_name != nullptr ? row->value_for_name(value) : std::nullopt;
   if (!code) {
-    ESP_LOGW(TAG_SETTING, "Device %s: %s has no option '%s'", this->device_id_.c_str(), this->reading_name_(),
+    ESP_LOGW(TAG_SETTING, "Device %s: %s has no option '%s'", this->device_id_.c_str(), this->reading_name_().c_str(),
              value.c_str());
     return;
   }
@@ -199,19 +199,19 @@ void IOHomeHeaterSettingSelect::control(const std::string &value) {
 void IOHomeHeaterSettingSelect::on_write_report_(const HeaterWriteReport &report) {
   if (report.kind != HeaterWriteReportKind::STEP || report.result != HeaterWriteStepResult::NOT_ACKNOWLEDGED)
     return;
-  const DeviceReadingRow *row = find_device_reading(this->reading_);
+  const DeviceReadingRow *row = find_device_reading(this->reading_.reading);
   const char *name =
       row != nullptr && row->value_name != nullptr && value_is_bounded_integer(report.step.value, UINT8_MAX)
           ? row->value_name(static_cast<uint8_t>(report.step.value))
           : nullptr;
-  ESP_LOGW(TAG_SETTING, "Device %s: %s %s was not written", this->device_id_.c_str(), this->reading_name_(),
+  ESP_LOGW(TAG_SETTING, "Device %s: %s %s was not written", this->device_id_.c_str(), this->reading_name_().c_str(),
            name != nullptr ? name : "value");
 }
 
 void IOHomeHeaterSettingSelect::dump_config() {
   ESP_LOGCONFIG(TAG_SETTING, "IO-Homecontrol Heater Setting Select:");
   ESP_LOGCONFIG(TAG_SETTING, "  Device ID: %s", this->device_id_.c_str());
-  ESP_LOGCONFIG(TAG_SETTING, "  Reading: %s", this->reading_name_());
+  ESP_LOGCONFIG(TAG_SETTING, "  Reading: %s", this->reading_name_().c_str());
 }
 
 void IOHomeHeaterNightLight::setup() {

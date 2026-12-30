@@ -193,7 +193,10 @@ struct KindVariants {
   [[nodiscard]] uint32_t all() const { return (1U << features.size()) - 1U; }
 
   /// The variants that are offered `row` as a comment, one bit each. Empty for a row the block holds as an active line.
+  /// A key of a zone is written inside `zones:` (emit_zone_comments()), not here.
   [[nodiscard]] uint32_t option_variants(const OptionalKeyRow &row, std::string_view platform, bool low_power) const {
+    if (row.zoned)
+      return 0;
     if (row.active && offered_on(row, platform, features.front(), low_power))
       return 0;
     uint32_t variants = 0;
@@ -220,6 +223,48 @@ struct KindVariants {
     return text;
   }
 };
+
+/// The line of a zone's option. Zone 1's is the row's own; a further zone's entity is named after its zone, "Zone 2
+/// heating target" for "Heating target" and "Zone 2 temperature" for "Zone temperature".
+std::string zone_option_line(const OptionalKeyRow &row, uint8_t zone) {
+  std::string line = row.line;
+  if (zone == 1)
+    return line;
+  static constexpr std::string_view NAME_START = "name: \"";
+  static constexpr std::string_view ZONE_WORD = "Zone ";
+  const size_t found = line.find(NAME_START);
+  if (found == std::string::npos)
+    return line;
+  const size_t name = found + NAME_START.size();
+  if (line.compare(name, ZONE_WORD.size(), ZONE_WORD) == 0) {
+    line.erase(name, ZONE_WORD.size());
+  } else if (line[name] >= 'A' && line[name] <= 'Z') {
+    line[name] = static_cast<char>(line[name] - 'A' + 'a');
+  }
+  return line.insert(name, std::string(ZONE_WORD) + std::to_string(zone) + " ");
+}
+
+/// The `zones:` list of a kind with zones, as comments: each zone with the options known for it. Removing the comment
+/// sign leaves valid YAML. A kind with zones has no io_model variant, so no heading applies.
+void emit_zone_comments(const DeviceYamlSource &source, DeviceModel model, std::string_view platform,
+                        const LineSink &sink) {
+  const uint8_t max_zone = device_max_zone(source.type, source.subtype, model);
+  const DeviceFeatures features = device_features(source.type, source.subtype, model);
+  bool list_opened = false;
+  for (uint8_t zone = 1; zone <= max_zone; zone++) {
+    bool zone_opened = false;
+    for (const OptionalKeyRow &row : OPTIONAL_KEY_ROWS) {
+      if (!row.zoned || (zone > 1 && !row.further_zones) || !offered_on(row, platform, features, source.low_power))
+        continue;
+      if (!list_opened)
+        emit_line(sink, COMMENT_INDENT, "zones:");
+      if (!zone_opened)
+        emit_line(sink, COMMENT_INDENT, "  - zone: " + std::to_string(zone));
+      list_opened = zone_opened = true;
+      emit_line(sink, COMMENT_INDENT, "    " + zone_option_line(row, zone));
+    }
+  }
+}
 
 /// The comment lines that follow the active lines of FULL: the models, the options every variant has, then one group
 /// for each set of variants that share options the others lack. Each option is written once.
@@ -248,6 +293,7 @@ void emit_option_comments(const DeviceYamlSource &source, RecognisedModel recogn
         emit_line(sink, COMMENT_INDENT, row.line);
     }
   }
+  emit_zone_comments(source, recognised.value_or(DeviceModel::NONE), platform, sink);
 }
 
 }  // namespace

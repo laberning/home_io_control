@@ -363,6 +363,7 @@ TEST(DeviceRegistry, PutKeepsTheWholeReadingStoreOfTheRecordItReplaces) {
   ask_register_reading(*held, DeviceRegister::CENTRAL_HEATING_MODE);
   ask_register_reading(*held, DeviceRegister::OCCUPANCY_DETECTION);
   mark_register_reading_absent(*held, DeviceRegister::OCCUPANCY_DETECTION);
+  esphome::home_io_control::store_reading(*held, {DeviceReading::ATLANTIC_ZONE_TEMPERATURE, 2}, 18.5F);
   IoDevice paired{};
   paired.type = DeviceType::ELECTRICAL_HEATER;
   paired.subtype = 1;
@@ -376,6 +377,7 @@ TEST(DeviceRegistry, PutKeepsTheWholeReadingStoreOfTheRecordItReplaces) {
       << "the YAML's sensor still asks for the read after pairing replaces the record";
   EXPECT_EQ(test::read_state(kept, DeviceRegister::OCCUPANCY_DETECTION), test::ReadState::ABSENT)
       << "and a register the heater lacks stays unasked";
+  EXPECT_EQ(reading_value(kept, {DeviceReading::ATLANTIC_ZONE_TEMPERATURE, 2}), 18.5F) << "a further zone's value too";
 }
 
 TEST(DeviceRegistry, SizeReflectsRegistrationCount) {

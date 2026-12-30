@@ -261,9 +261,7 @@ TEST(DeviceReadings, AHeatPumpsSharedTemperaturesDecodeLikeTheBoilersAndKeepTheT
             55.0F);
 }
 
-TEST(DeviceReadings, TheHeatPumpsSecondZoneReadsItsEntriesAndNoBoilerHasIt) {
-  const IoDevice pump = atlantic_appliance(1);
-  const IoDevice boiler = atlantic_appliance(2);
+TEST(DeviceReadings, ASecondZoneReadsTheNextEntryOfTheZoneTables) {
   struct Zone2 {
     DeviceReading reading;
     uint16_t offset;
@@ -271,33 +269,118 @@ TEST(DeviceReadings, TheHeatPumpsSecondZoneReadsItsEntriesAndNoBoilerHasIt) {
     float value;
   };
   // The reads of issue #244: `80 00 D5` is 21.3 at 0x018B, `80 00 C8` is 20.0 at 0x00F2.
-  for (const Zone2 &zone : {Zone2{DeviceReading::HEAT_PUMP_ZONE_2_TEMPERATURE, 0x018B, 0xD5, 21.3F},
-                            Zone2{DeviceReading::HEAT_PUMP_ZONE_2_HEATING_TARGET, 0x00F2, 0xC8, 20.0F}}) {
+  for (const Zone2 &zone : {Zone2{DeviceReading::ATLANTIC_ZONE_TEMPERATURE, 0x018B, 0xD5, 21.3F},
+                            Zone2{DeviceReading::ATLANTIC_HEATING_TARGET, 0x00F2, 0xC8, 20.0F}}) {
     const DeviceReadingRow *row = find_device_reading(zone.reading);
     ASSERT_NE(row, nullptr);
     SCOPED_TRACE(row->name);
     const auto &source = std::get<DataObjectSource>(row->source);
-    EXPECT_EQ(source.offset, zone.offset);
-    EXPECT_EQ(source.recipe, TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP);
-    EXPECT_FALSE(source.recipe_override.has_value()) << "no boiler recipe";
-    EXPECT_TRUE(transfer_recipe_allows_offset(TRANSFER_RECIPES[source.recipe], source.offset));
-    EXPECT_EQ(row->feature, DeviceFeature::HEAT_PUMP_SECOND_ZONE);
-    EXPECT_EQ(row->stale, ReadingStale::DROP);
-    EXPECT_TRUE(device_can_have_reading(pump, *row));
-    EXPECT_FALSE(device_can_have_reading(boiler, *row)) << "a boiler's second zone is not known";
+    EXPECT_EQ(row->scope, ReadingScope::ZONE);
+    EXPECT_TRUE(reading_row_serves_zone(*row, 2));
+    EXPECT_EQ(data_object_offset(source, 1) + 1, data_object_offset(source, 2));
+    EXPECT_EQ(data_object_offset(source, 2), zone.offset);
+    EXPECT_TRUE(transfer_recipe_allows_offset(TRANSFER_RECIPES[source.recipe], data_object_offset(source, 2)));
     EXPECT_FLOAT_EQ(*decode_data_object_reading(source, std::vector<uint8_t>{0x80, 0x00, zone.answer_low}), zone.value);
-    EXPECT_FALSE(decode_data_object_reading(source, std::vector<uint8_t>{0x81, 0xFF, 0xFF})) << "no value";
   }
-  const auto &target =
-      std::get<DataObjectSource>(find_device_reading(DeviceReading::HEAT_PUMP_ZONE_2_HEATING_TARGET)->source);
-  EXPECT_FALSE(decode_data_object_reading(target, std::vector<uint8_t>{0x80, 0x01, 0x5F})) << "above 35 degrees";
-  const std::optional<float> stopped = decode_data_object_reading(target, std::vector<uint8_t>{0x80, 0x00, 0x00});
-  ASSERT_TRUE(stopped.has_value());
-  EXPECT_TRUE(std::isnan(*stopped)) << "0.0 is no target, as for the first zone";
   EXPECT_EQ(second_open_of(TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, 0x018B),
             (std::vector<uint8_t>{0x08, 0x0C, 0x00, 0x10, 0x02, 0x01, 0x8B, 0x00, 0x00}));
   EXPECT_EQ(second_open_of(TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP, 0x00F2),
             (std::vector<uint8_t>{0x08, 0x0C, 0x00, 0x10, 0x02, 0x00, 0xF2, 0x00, 0x00}));
+}
+
+// A computed entry is still only read or written where its recipe or the write table lists it.
+TEST(DeviceReadings, EveryZoneOfEveryKindHasAnAllowedReadEntry) {
+  for (const uint8_t subtype : {uint8_t{1}, uint8_t{2}}) {
+    const IoDevice unit = atlantic_appliance(subtype);
+    const uint8_t max_zone = device_max_zone(unit.type, unit.subtype, unit.model);
+    ASSERT_GE(max_zone, 1);
+    for (const DeviceReadingRow &row : device_readings()) {
+      const auto *source = std::get_if<DataObjectSource>(&row.source);
+      if (source == nullptr || row.scope != ReadingScope::ZONE || !device_can_have_reading(unit, row))
+        continue;
+      for (uint8_t zone = 1; zone <= max_zone; zone++) {
+        if (!reading_row_serves_zone(row, zone))
+          continue;
+        EXPECT_TRUE(transfer_recipe_allows_offset(TRANSFER_RECIPES[data_object_recipe(*source, unit)],
+                                                  data_object_offset(*source, zone)))
+            << reading_label(row, zone);
+      }
+    }
+  }
+}
+
+TEST(DeviceReadings, TheTypeTableSaysHowManyZonesAKindHas) {
+  EXPECT_EQ(device_max_zone(DeviceType::HEAT_PUMP, 1, DeviceModel::NONE), 2);
+  EXPECT_EQ(device_max_zone(DeviceType::HEAT_PUMP, 2, DeviceModel::NONE), 1);
+  EXPECT_EQ(device_max_zone(DeviceType::HEAT_PUMP, 0, DeviceModel::NONE), 0);
+  EXPECT_EQ(device_max_zone(DeviceType::ZONE_CONTROL, 0, DeviceModel::NONE), 0);
+  EXPECT_EQ(device_max_zone(DeviceType::ROLLER_SHUTTER, 0, DeviceModel::NONE), 0);
+}
+
+TEST(DeviceReadings, AReadingOfTheWholeUnitHasNoFurtherZone) {
+  const DeviceReadingRow *energy = find_device_reading(DeviceReading::HEAT_PUMP_TOTAL_ENERGY);
+  ASSERT_NE(energy, nullptr);
+  EXPECT_EQ(energy->scope, ReadingScope::UNIT);
+  EXPECT_TRUE(reading_row_serves_zone(*energy, 1));
+  EXPECT_FALSE(reading_row_serves_zone(*energy, 2));
+  // Belongs to a zone, but the distance between two zones is not known: zone 1 only.
+  const DeviceReadingRow *override_row = find_device_reading(DeviceReading::BOILER_OVERRIDE);
+  EXPECT_EQ(override_row->scope, ReadingScope::ZONE);
+  EXPECT_FALSE(reading_row_serves_zone(*override_row, 2));
+  EXPECT_EQ(reading_in_zone(DeviceReading::BOILER_HEATING_MODE, 2), ReadingRef(DeviceReading::BOILER_HEATING_MODE, 2));
+  EXPECT_EQ(reading_in_zone(DeviceReading::BOILER_ZONE_COUNT, 2), ReadingRef(DeviceReading::BOILER_ZONE_COUNT));
+}
+
+TEST(DeviceReadings, TwoZonesOfOneReadingAreKeptApart) {
+  IoDevice dev = atlantic_appliance(1);
+  const ReadingRef first{DeviceReading::ATLANTIC_ZONE_TEMPERATURE};
+  const ReadingRef second{DeviceReading::ATLANTIC_ZONE_TEMPERATURE, 2};
+
+  // Reading a zone nothing was kept for takes no memory.
+  EXPECT_FALSE(reading_value(dev, second));
+  EXPECT_FALSE(reading_asked(dev, second));
+  clear_reading(dev, second);
+  EXPECT_TRUE(dev.zone_reading_values.empty());
+
+  store_reading(dev, first, 20.5F);
+  EXPECT_TRUE(dev.zone_reading_values.empty()) << "zone 1 has its fixed slots";
+  ask_reading(dev, second);
+  EXPECT_TRUE(reading_asked(dev, second));
+  EXPECT_FALSE(reading_asked(dev, first));
+  store_reading(dev, second, 18.0F);
+  EXPECT_FLOAT_EQ(*reading_value(dev, first), 20.5F);
+  EXPECT_FLOAT_EQ(*reading_value(dev, second), 18.0F);
+
+  mark_reading_absent(dev, second);
+  EXPECT_TRUE(reading_absent(dev, second));
+  EXPECT_FALSE(reading_absent(dev, first));
+  EXPECT_TRUE(reading_reported(dev, first));
+
+  clear_reading(dev, first);
+  EXPECT_FALSE(reading_value(dev, first));
+
+  set_run_length_setting(dev, first, 3.0F);
+  set_run_length_setting(dev, second, 5.0F);
+  EXPECT_FLOAT_EQ(*run_length_setting(dev, first), 3.0F);
+  EXPECT_FLOAT_EQ(*run_length_setting(dev, second), 5.0F);
+}
+
+TEST(DeviceReadings, AWriteFollowsItsZone) {
+  const IoDevice boiler = atlantic_appliance(2);
+  const DeviceReadingRow *comfort = find_device_reading(DeviceReading::BOILER_COMFORT_TARGET);
+  ASSERT_NE(comfort, nullptr);
+  const ValueWritePlan first = plan_value_write(boiler, *comfort, 19.5F);
+  const ValueWritePlan second = plan_value_write(boiler, *comfort, 19.5F, 2);
+  ASSERT_TRUE(first.transfer_entry);
+  EXPECT_EQ(first.transfer_entry->offset, TRANSFER_WRITE_BOILER_COMFORT_TARGET.offset);
+  ASSERT_TRUE(second.transfer_entry) << "the plan names the entry of zone 2";
+  EXPECT_EQ(second.transfer_entry->offset, TRANSFER_WRITE_BOILER_COMFORT_TARGET.offset + 1);
+  // The entry of zone 2 is computed; the write table does not list it, so nothing is built from it.
+  EXPECT_TRUE(std::none_of(TRANSFER_WRITE_ENTRIES.begin(), TRANSFER_WRITE_ENTRIES.end(), [&](const auto &entry) {
+    return same_transfer_write_entry(entry, *second.transfer_entry);
+  }));
+  EXPECT_EQ(plan_value_write(boiler, *find_device_reading(DeviceReading::BOILER_OVERRIDE), 1.0F, 2).refusal,
+            ValueWriteRefusal::NO_WRITE_SIDE);
 }
 
 TEST(DeviceReadings, ABoilerHeatingTargetOfZeroIsNoTargetAndTheBoilerSettingsReadTheirMarkedBytes) {

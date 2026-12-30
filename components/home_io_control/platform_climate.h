@@ -151,6 +151,10 @@ class IOHomeClimate : public climate::Climate, public Component, public DeviceBo
 /// shows what the boiler answered, so a command shows once its read-back arrives.
 class IOHomeBoilerClimate : public climate::Climate, public Component, public DeviceBoundCompanion {
  public:
+  /// @brief Name the zone the card shows and writes (generated code; zone 1 unless set).
+  /// @param zone The zone, from 1.
+  void set_zone(uint8_t zone) { this->zone_ = zone; }
+
   /// @brief Subscribe to the boiler's updates and publish what is already known.
   void setup() override;
   /// @brief Dump configuration to the log.
@@ -171,6 +175,7 @@ class IOHomeBoilerClimate : public climate::Climate, public Component, public De
   /// has a card mode; a value outside them leaves the mode as shown.
   void on_device_update_(const IoDevice &dev);
 
+  uint8_t zone_{1};             ///< The zone of the boiler the card is for.
   HeaterWriteFollower writes_;  ///< The entity's queued requests and their reports.
 };
 

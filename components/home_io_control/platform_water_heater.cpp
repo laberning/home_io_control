@@ -169,7 +169,7 @@ void IOHomeWaterHeater::on_write_report_(const HeaterWriteReport &report) {
       // What was asked is what the report says it wrote.
       if (report.result != HeaterWriteStepResult::ACCEPTED || this->observed_)
         return;
-      if (const auto *reading = std::get_if<DeviceReading>(&report.step.target)) {
+      if (const auto *reading = std::get_if<ReadingRef>(&report.step.target)) {
         if (*reading == DeviceReading::HOT_WATER_MODE) {
           if (const auto mode = water_heater_mode_named(this->mode_name_(static_cast<DhwMode>(report.step.value)))) {
             this->set_mode_(*mode);

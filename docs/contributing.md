@@ -442,6 +442,32 @@ own (`tests/hub/hub_device_reading_test.cpp` shows how), so they do not move whe
 Atlantic heat pump's energy counters are the production data-object readings, and the event, limitation and status
 readings of a cover have production rows.
 
+## Adding a unit with zones
+
+A unit with several heating or cooling zones is one entry with a `zones:` list, and a reading is addressed by the
+reading and the zone (`ReadingRef`), so a zone needs no readings, keys or entity code of its own
+([ADR 0176](adr/0176-a-unit-with-zones-lists-them-in-one-entry-and-a-reading-is-addressed-by-its-zone.md)). A kind
+gets zones in these places:
+
+1. **The zone limit.** Set `max_zone` in the kind's row of `device_types.cpp` to the highest zone that hardware has
+   answered for, and the same number in `ZONE_LIMITS` of `device_tables.py`.
+2. **The rows.** A reading each zone has a value of its own of gets `.scope = ReadingScope::ZONE` in
+   `device_readings.cpp` and `"zoned": True` in the mirror. A reading of the whole unit gets neither.
+3. **The distance between two zones.** Give `zone_distance` to the row's `DataObjectSource`, to its
+   `TransferEntryWrite` and, as `"zone_distance"`, to the mirror: zone `n` is at the entry of zone 1 plus `n - 1`
+   distances. Leave it out where the entry of a further zone is not known; the key is then accepted in zone 1 only.
+4. **The entries.** A computed entry still has to be one the hub may touch: list every read offset in the recipe's
+   offsets (`device_transfer_tables.h`), and every entry the hub may write in `TRANSFER_WRITE_ENTRIES`. A write of a
+   zone whose entry is not listed is refused.
+5. **Tests.** `tests/sync/device_features_sync_test.cpp` compares the rows and the limits with the mirror, and
+   `tests/device/device_readings_test.cpp` checks that every zone of every kind has an allowed read entry.
+
+The `climate:` key of a zone is a row of its own in `optional_keys.py`. It is accepted in zone 1 only until that row
+says `further_zones=True`, which needs a distance for every reading the card shows or writes.
+
+The guard, the run length and the read-backs of a write follow the zone of the write when their reading belongs to a
+zone. A suggested YAML offers the zones of the kind without further code.
+
 ## Adding an optional YAML key
 
 An optional key of a device-bound platform (a switch, a number, a setting such as `sync_clock:`) is one row

@@ -84,7 +84,6 @@ FEATURES = (
     "HEAT_PUMP_ENERGY",
     "HEAT_PUMP_OUTDOOR_TEMPERATURE",
     "HEAT_PUMP_HOT_WATER_PRESETS",
-    "HEAT_PUMP_SECOND_ZONE",
     "ATLANTIC_TEMPERATURES",
     "BOILER_TEMPERATURES",
     "BOILER_ENERGY",
@@ -152,6 +151,9 @@ FEATURES = (
 # registers against the C++ table, the platform against the row's capability and source kind, and each entity kind
 # against the C++ value kind; the other entity fields are Python-only, since C++ never needs them. One entry per line:
 # the sync test parses this file and reads no expressions.
+# A reading each zone of a unit has a value of its own of carries "zoned": its key is written inside an item of the
+# entry's `zones:` list. "zone_distance" is how far apart the entries of two zones are; a zoned reading without it is
+# known for zone 1 only. "flat_key" is the key on the entry itself that is being retired, where it differs from "key".
 DEVICE_READINGS = {
     "CENTRAL_HEATING_MODE": {"feature": "CENTRAL_HEATING_MODE", "source": "register", "platform": "climate", "registers": ("CENTRAL_HEATING_MODE",), "key": "central_heating_mode", "entity": "binary_sensor"},
     "OCCUPANCY_DETECTION": {"feature": "OCCUPANCY", "source": "register", "platform": "climate", "registers": ("OCCUPANCY_DETECTION",), "key": "occupancy_detection", "entity": "switch"},
@@ -237,30 +239,28 @@ DEVICE_READINGS = {
     "HEAT_PUMP_OUTDOOR_TEMPERATURE": {"feature": "HEAT_PUMP_OUTDOOR_TEMPERATURE", "source": "data_object", "platform": "sensor", "registers": (), "key": "outdoor_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000},
     "HEAT_PUMP_HOT_WATER_COMFORT_TARGET": {"feature": "HEAT_PUMP_HOT_WATER_PRESETS", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water_comfort_target", "entity": "sensor", "unit": "°C", "accuracy": 0, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000},
     "HEAT_PUMP_HOT_WATER_ECO_TARGET": {"feature": "HEAT_PUMP_HOT_WATER_PRESETS", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water_eco_target", "entity": "sensor", "unit": "°C", "accuracy": 0, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000},
-    "ATLANTIC_ZONE_TEMPERATURE": {"feature": "ATLANTIC_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "zone_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000},
-    "ATLANTIC_HEATING_TARGET": {"feature": "ATLANTIC_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "heating_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000},
-    "BOILER_COMFORT_TARGET": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "comfort_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000, "setting_key": "comfort_target_setting", "setting_entity": "number", "setting_min": 5.0, "setting_max": 35.0, "setting_step": 0.5},
-    "BOILER_ECO_TARGET": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "eco_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000, "setting_key": "eco_target_setting", "setting_entity": "number", "setting_min": 5.0, "setting_max": 35.0, "setting_step": 0.5},
+    "ATLANTIC_ZONE_TEMPERATURE": {"feature": "ATLANTIC_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "temperature", "flat_key": "zone_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000, "zoned": True, "zone_distance": 1},
+    "ATLANTIC_HEATING_TARGET": {"feature": "ATLANTIC_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "heating_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000, "zoned": True, "zone_distance": 1},
+    "BOILER_COMFORT_TARGET": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "comfort_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000, "setting_key": "comfort_target_setting", "setting_entity": "number", "setting_min": 5.0, "setting_max": 35.0, "setting_step": 0.5, "zoned": True, "zone_distance": 1},
+    "BOILER_ECO_TARGET": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "eco_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000, "setting_key": "eco_target_setting", "setting_entity": "number", "setting_min": 5.0, "setting_max": 35.0, "setting_step": 0.5, "zoned": True, "zone_distance": 1},
     "ATLANTIC_HOT_WATER_TARGET": {"feature": "ATLANTIC_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water_target", "entity": "sensor", "unit": "°C", "accuracy": 0, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000},
-    "BOILER_HEATING_MODE": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": None, "entity": None, "update_interval_ms": 600000, "setting_key": "heating_mode", "setting_entity": "select", "setting_options": ("comfort", "eco", "scheduling", "stop", "other"), "setting_read_only_options": ("other",)},
+    "BOILER_HEATING_MODE": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": None, "entity": None, "update_interval_ms": 600000, "setting_key": "heating_mode", "setting_entity": "select", "setting_options": ("comfort", "eco", "scheduling", "stop", "other"), "setting_read_only_options": ("other",), "zoned": True, "zone_distance": 1},
     "BOILER_HOT_WATER_COMFORT_TARGET": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water_comfort_target", "entity": "sensor", "unit": "°C", "accuracy": 0, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000, "setting_key": "hot_water_comfort_target_setting", "setting_entity": "number", "setting_min": 30.0, "setting_max": 65.0, "setting_step": 1},
     "BOILER_HOT_WATER_ECO_TARGET": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water_eco_target", "entity": "sensor", "unit": "°C", "accuracy": 0, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 3600000, "setting_key": "hot_water_eco_target_setting", "setting_entity": "number", "setting_min": 30.0, "setting_max": 65.0, "setting_step": 1},
     "BOILER_TOTAL_ENERGY": {"feature": "BOILER_ENERGY", "source": "data_object", "platform": "sensor", "registers": (), "key": "gas_total_energy", "entity": "sensor", "unit": "kWh", "accuracy": 0, "device_class": "energy", "state_class": "total_increasing", "update_interval_ms": 3600000},
     "BOILER_HEATING_ENERGY": {"feature": "BOILER_ENERGY", "source": "data_object", "platform": "sensor", "registers": (), "key": "gas_heating_energy", "entity": "sensor", "unit": "kWh", "accuracy": 0, "device_class": "energy", "state_class": "total_increasing", "update_interval_ms": 3600000},
     "BOILER_HOT_WATER_ENERGY": {"feature": "BOILER_ENERGY", "source": "data_object", "platform": "sensor", "registers": (), "key": "gas_hot_water_energy", "entity": "sensor", "unit": "kWh", "accuracy": 0, "device_class": "energy", "state_class": "total_increasing", "update_interval_ms": 3600000},
-    "BOILER_HEATING_PERIOD": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "heating_period", "entity": "text_sensor", "update_interval_ms": 600000},
+    "BOILER_HEATING_PERIOD": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "heating_period", "entity": "text_sensor", "update_interval_ms": 600000, "zoned": True},
     "BOILER_ERROR_CODE": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "error_code", "entity": "sensor", "accuracy": 0, "entity_category": "diagnostic", "update_interval_ms": 600000},
     "BOILER_HOT_WATER_MODE": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": None, "entity": None, "update_interval_ms": 3600000, "setting_key": "hot_water_mode", "setting_entity": "select", "setting_options": ("comfort", "scheduling", "stop", "eco", "other"), "setting_read_only_options": ("other",)},
     "BOILER_HOT_WATER": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water", "entity": "switch", "update_interval_ms": 3600000},
     "BOILER_HOT_WATER_BOOST": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "hot_water_boost", "entity": "switch", "update_interval_ms": 600000},
-    "BOILER_HEATING": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "heating", "entity": "switch", "update_interval_ms": 600000},
-    "HEAT_PUMP_ZONE_2_TEMPERATURE": {"feature": "HEAT_PUMP_SECOND_ZONE", "source": "data_object", "platform": "sensor", "registers": (), "key": "zone_2_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000},
-    "HEAT_PUMP_ZONE_2_HEATING_TARGET": {"feature": "HEAT_PUMP_SECOND_ZONE", "source": "data_object", "platform": "sensor", "registers": (), "key": "zone_2_heating_target", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement", "update_interval_ms": 600000},
-    "BOILER_OVERRIDE_TARGET": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": None, "entity": None, "unit": "°C", "device_class": "temperature", "update_interval_ms": 3600000, "setting_key": "override_target", "setting_entity": "number", "setting_min": 5.0, "setting_max": 35.0, "setting_step": 0.5},
-    "BOILER_OVERRIDE": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "override", "entity": "switch", "update_interval_ms": 600000},
+    "BOILER_HEATING": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "heating", "entity": "switch", "update_interval_ms": 600000, "zoned": True, "zone_distance": 1},
+    "BOILER_OVERRIDE_TARGET": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": None, "entity": None, "unit": "°C", "device_class": "temperature", "update_interval_ms": 3600000, "setting_key": "override_target", "setting_entity": "number", "setting_min": 5.0, "setting_max": 35.0, "setting_step": 0.5, "zoned": True, "zone_distance": 1},
+    "BOILER_OVERRIDE": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "override", "entity": "switch", "update_interval_ms": 600000, "zoned": True},
     "BOILER_ZONE_COUNT": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": None, "entity": None, "update_interval_ms": 86400000},
-    "BOILER_OVERRIDE_TIME_LEFT": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "override_time_left", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration", "state_class": "measurement", "update_interval_ms": 600000},
-    "BOILER_OVERRIDE_DURATION": {"feature": "BOILER_TEMPERATURES", "source": "derived", "platform": "sensor", "registers": (), "key": None, "entity": None, "unit": "h", "device_class": "duration", "setting_key": "override_duration", "setting_entity": "number", "setting_min": 1, "setting_max": 24, "setting_kept": True},
+    "BOILER_OVERRIDE_TIME_LEFT": {"feature": "BOILER_TEMPERATURES", "source": "data_object", "platform": "sensor", "registers": (), "key": "override_time_left", "entity": "sensor", "unit": "min", "accuracy": 0, "device_class": "duration", "state_class": "measurement", "update_interval_ms": 600000, "zoned": True},
+    "BOILER_OVERRIDE_DURATION": {"feature": "BOILER_TEMPERATURES", "source": "derived", "platform": "sensor", "registers": (), "key": None, "entity": None, "unit": "h", "device_class": "duration", "setting_key": "override_duration", "setting_entity": "number", "setting_min": 1, "setting_max": 24, "setting_kept": True, "zoned": True},
     "HOT_WATER_VOLUME": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_HOT_WATER_VOLUME",), "key": "hot_water_volume", "entity": "sensor", "unit": "L", "accuracy": 0, "device_class": "volume_storage", "state_class": "measurement"},
     "HOT_WATER_FAULT_CODE": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_FAULT",), "key": "fault_code", "entity": "sensor", "accuracy": 0, "entity_category": "diagnostic"},
     "HOT_WATER_SECOND_TEMPERATURE": {"feature": "HOT_WATER_REGISTERS_GUELMA", "source": "register", "platform": "water_heater", "registers": ("DHW_SECOND_TEMPERATURE",), "key": "second_temperature", "entity": "sensor", "unit": "°C", "accuracy": 1, "device_class": "temperature", "state_class": "measurement"},
@@ -336,8 +336,15 @@ DEVICE_FEATURES = {
     "electrical_heater/1/towel_dryer": frozenset({"CENTRAL_HEATING_MODE", "ENERGY_METER", "RUN_TIMERS", "REPORTS_HEATING_LEVEL", "ROOM_OCCUPANCY", "ROOM_SENSORS", "WEATHER_DISPLAY", "HEATER_CLOCK"}),
     "electrical_heater/1/heater_with_light": frozenset({"WINDOW_COMPANIONS", "NIGHT_LIGHT", "OCCUPANCY", "ENERGY_METER", "HEATER_CLOCK"}),
     "electrical_heater/0/pilot_wire_interface": frozenset({"NO_STATUS_READ"}),
-    "heat_pump/1": frozenset({"HEAT_PUMP_ENERGY", "HEAT_PUMP_OUTDOOR_TEMPERATURE", "HEAT_PUMP_HOT_WATER_PRESETS", "HEAT_PUMP_SECOND_ZONE", "ATLANTIC_TEMPERATURES", "NO_STATUS_READ"}),
+    "heat_pump/1": frozenset({"HEAT_PUMP_ENERGY", "HEAT_PUMP_OUTDOOR_TEMPERATURE", "HEAT_PUMP_HOT_WATER_PRESETS", "ATLANTIC_TEMPERATURES", "NO_STATUS_READ"}),
     "heat_pump/2": frozenset({"ATLANTIC_TEMPERATURES", "BOILER_TEMPERATURES", "BOILER_ENERGY", "NO_STATUS_READ"}),
+}
+
+# The highest zone a unit of a kind has, keyed like DEVICE_FEATURES (device_types.h DeviceTypeInfo::max_zone, ADR
+# 0176). A kind that is not listed has no zones.
+ZONE_LIMITS = {
+    "heat_pump/1": 2,
+    "heat_pump/2": 1,
 }
 
 # The kinds no capture or report has confirmed on a real device (device_type_flags::EXPERIMENTAL in
@@ -438,6 +445,12 @@ def device_features(device_type, subtype=0, model=0):
     if subtype == SUBTYPE_MAIN_PARAMETER_ONLY:
         return (base - {"LEVELS", "TILT", "ONEWAY_TILT", "EXTENDED_POSITION_FRAME"}) | {"MAIN_PARAMETER_ONLY"}
     return base
+
+
+def device_max_zone(device_type, subtype=0):
+    """The highest zone of (io_device_type value, io_subtype), 0 for a kind without zones."""
+    name = device_type_name(device_type)
+    return ZONE_LIMITS.get(name if subtype == 0 else f"{name}/{subtype}", 0)
 
 
 def kind_is_cover(device_type):

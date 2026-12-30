@@ -463,8 +463,8 @@ TEST_F(EventPollHub, LoopQueuesEachReadingWhenItIsDueOneForEachPass) {
     EXPECT_EQ(queued.type, PendingOperationType::REQUEST_DEVICE_READING);
     EXPECT_EQ(queued.device_id, DEVICE_ID);
   }
-  const uint8_t sun = static_cast<uint8_t>(DeviceReading::SUN_LEVEL);
-  const uint8_t battery = static_cast<uint8_t>(DeviceReading::BATTERY_LEVEL);
+  const ReadingRef sun{DeviceReading::SUN_LEVEL};
+  const ReadingRef battery{DeviceReading::BATTERY_LEVEL};
   EXPECT_TRUE((first.reading == sun && second.reading == battery) ||
               (first.reading == battery && second.reading == sun))
       << "each of the two readings was queued, once";

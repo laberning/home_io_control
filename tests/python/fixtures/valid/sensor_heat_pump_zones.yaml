@@ -1,0 +1,25 @@
+# expect: valid
+# An Atlantic heat pump with two zones, declared by a sensor-only entry with one `zones:` item each.
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+sensor:
+  - platform: home_io_control
+    name: "Heat pump"
+    io_device_id: "ABC123"
+    io_device_type: heat_pump
+    io_subtype: 1
+    total_energy:
+      name: "Total energy"
+    zones:
+      - zone: 1
+        temperature:
+          name: "Zone temperature"
+        heating_target:
+          name: "Heating target"
+      - zone: 2
+        temperature:
+          name: "Zone 2 temperature"
+        heating_target:
+          name: "Zone 2 heating target"

@@ -215,7 +215,10 @@ static_assert(TRANSFER_RECIPES.size() > TRANSFER_RECIPE_ATLANTIC_BOILER_ENERGY);
 /// ORIGINATOR_USER_REMOTE (issue #281).
 static constexpr uint16_t TRANSFER_OBJECT_ATLANTIC_WRITE = TRANSFER_OBJECT_ATLANTIC_PREPARE;
 
-/// @brief The offset of an entry of a zone: the entry of zone 1 is at @p zone_one_offset, each further zone one offset
+/// How far apart the entries of two zones of an Atlantic unit are: the next zone's entry is the next offset.
+static constexpr uint16_t TRANSFER_ZONE_DISTANCE = 1;
+
+/// @brief The offset of an entry of a zone: the entry of zone 1 is at @p zone_one_offset, each further zone @p distance
 /// on.
 /// @details An Atlantic boiler keeps the heating mode, the comfort target and the eco target of its zones side by side:
 ///          zone 1 at 0x002F, 0x0089 and 0x009A, zone 2 at 0x0030, 0x008A and 0x009B (issue #281). Only zone 1 has been
@@ -223,9 +226,11 @@ static constexpr uint16_t TRANSFER_OBJECT_ATLANTIC_WRITE = TRANSFER_OBJECT_ATLAN
 ///          this helper.
 /// @param zone_one_offset Offset of the entry of zone 1.
 /// @param zone The zone, from 1.
+/// @param distance How far apart the entries of two zones are.
 /// @return The offset of the entry of that zone.
-[[nodiscard]] constexpr uint16_t transfer_zone_offset(uint16_t zone_one_offset, uint8_t zone) {
-  return static_cast<uint16_t>(zone_one_offset + zone - 1);
+[[nodiscard]] constexpr uint16_t transfer_zone_offset(uint16_t zone_one_offset, uint8_t zone,
+                                                      uint16_t distance = TRANSFER_ZONE_DISTANCE) {
+  return static_cast<uint16_t>(zone_one_offset + ((zone - 1) * distance));
 }
 
 /// The heating targets of a boiler zone, in degrees: the comfort and eco targets a write may set and the range a

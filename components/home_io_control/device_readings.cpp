@@ -784,7 +784,9 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
     // entry of the data object each: the marker byte and then signed tenths of a degree (`80 00 B8` is 18.4), or one
     // whole degree for the hot-water target (`80 41` is 65). On the heat pump 0x00F0 holds the active target of each
     // zone and the room thermostats write the room temperature to 0x018A and 0x018B (issue #244); on the boiler
-    // 0x00F0 and 0x0189 are per-zone tables and zone 1 is read at their first entries 0x00F1 and 0x018A (issue #281);
+    // 0x00F0 and 0x0189 are per-zone tables and zone 1 is read at their first entries 0x00F1 and 0x018A (issue #281). A
+    // further zone is the next entry (TRANSFER_ZONE_DISTANCE): the second zone of a heat pump with two is 0x00F2 and
+    // 0x018B, both matching its screen and the zone thermostats (issue #244);
     // the hot-water target is 0x0104 on both. Each appliance reads through its own recipe (data_object_recipe()). The
     // two the appliance measures or aims at now are dropped after repeated misses; the hot-water target is what it
     // last reported and is kept. Both appliances have answered all three reads (issues #244 and #281).
@@ -795,12 +797,14 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
                                 .length = 3,
                                 .codec = ValueCodec::MARKED_TENTHS_S16_BE,
                                 .max_value = 0,
+                                .zone_distance = TRANSFER_ZONE_DISTANCE,
                                 .recipe_override = RecipeOverride{.feature = DeviceFeature::BOILER_TEMPERATURES,
                                                                   .recipe = TRANSFER_RECIPE_ATLANTIC_BOILER}},
      .reading = DeviceReading::ATLANTIC_ZONE_TEMPERATURE,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::ATLANTIC_TEMPERATURES,
-     .stale = ReadingStale::DROP},
+     .stale = ReadingStale::DROP,
+     .scope = ReadingScope::ZONE},
     {.name = "atlantic_heating_target",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
                                 .offset = 0x00F1,
@@ -808,6 +812,7 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
                                 .length = 3,
                                 .codec = ValueCodec::MARKED_TENTHS_S16_BE,
                                 .max_value = 0,
+                                .zone_distance = TRANSFER_ZONE_DISTANCE,
                                 .range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C},
                                 // A boiler reports 0.0 while its heating is stopped: no target, not 0 degrees.
                                 .none_value = 0.0F,
@@ -816,31 +821,38 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::ATLANTIC_HEATING_TARGET,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::ATLANTIC_TEMPERATURES,
-     .stale = ReadingStale::DROP},
+     .stale = ReadingStale::DROP,
+     .scope = ReadingScope::ZONE},
     {.name = "boiler_comfort_target",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
                                 .offset = 0x0089,
                                 .first = 0,
                                 .length = 3,
                                 .codec = ValueCodec::MARKED_TENTHS_S16_BE,
-                                .max_value = 0},
+                                .max_value = 0,
+                                .zone_distance = TRANSFER_ZONE_DISTANCE},
      .reading = DeviceReading::BOILER_COMFORT_TARGET,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::KEEP,
-     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_COMFORT_TARGET}}},
+     .scope = ReadingScope::ZONE,
+     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_COMFORT_TARGET,
+                                                      .zone_distance = TRANSFER_ZONE_DISTANCE}}},
     {.name = "boiler_eco_target",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
                                 .offset = 0x009A,
                                 .first = 0,
                                 .length = 3,
                                 .codec = ValueCodec::MARKED_TENTHS_S16_BE,
-                                .max_value = 0},
+                                .max_value = 0,
+                                .zone_distance = TRANSFER_ZONE_DISTANCE},
      .reading = DeviceReading::BOILER_ECO_TARGET,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::KEEP,
-     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_ECO_TARGET}}},
+     .scope = ReadingScope::ZONE,
+     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_ECO_TARGET,
+                                                      .zone_distance = TRANSFER_ZONE_DISTANCE}}},
     {.name = "atlantic_hot_water_target",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
                                 .offset = 0x0104,
@@ -865,14 +877,17 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
                                 .first = 0,
                                 .length = 2,
                                 .codec = ValueCodec::MARKED_BYTE,
-                                .max_value = 0},
+                                .max_value = 0,
+                                .zone_distance = TRANSFER_ZONE_DISTANCE},
      .reading = DeviceReading::BOILER_HEATING_MODE,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .value_name = boiler_heating_mode_name,
      .value_for_name = boiler_heating_mode_code,
      .stale = ReadingStale::KEEP,
-     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HEATING_MODE},
+     .scope = ReadingScope::ZONE,
+     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_HEATING_MODE,
+                                                      .zone_distance = TRANSFER_ZONE_DISTANCE},
                          .changes = BOILER_MODE_WRITE_CHANGES}},
     {.name = "boiler_hot_water_comfort_target",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
@@ -885,7 +900,7 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::KEEP,
-     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HOT_WATER_COMFORT_TARGET},
+     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_HOT_WATER_COMFORT_TARGET},
                          .changes = BOILER_HOT_WATER_WRITE_CHANGES}},
     {.name = "boiler_hot_water_eco_target",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
@@ -898,7 +913,7 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::KEEP,
-     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HOT_WATER_ECO_TARGET},
+     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_HOT_WATER_ECO_TARGET},
                          .changes = BOILER_HOT_WATER_WRITE_CHANGES}},
     // An Atlantic boiler's gas consumption counters (issue #281): a marker byte and a big-endian count of whole kWh
     // (`80 0C 86` is 3206), `81 FF FF` when the entry is not ready yet.
@@ -948,7 +963,8 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .value_name = boiler_heating_period_name,
-     .stale = ReadingStale::KEEP},
+     .stale = ReadingStale::KEEP,
+     .scope = ReadingScope::ZONE},
     {.name = "boiler_error_code",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
                                 .offset = 0x02DA,
@@ -977,7 +993,7 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .value_name = boiler_hot_water_mode_name,
      .value_for_name = boiler_hot_water_mode_code,
      .stale = ReadingStale::KEEP,
-     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HOT_WATER_MODE},
+     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_HOT_WATER_MODE},
                          .changes = BOILER_HOT_WATER_MODE_WRITE_CHANGES}},
     {.name = "boiler_hot_water",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
@@ -990,7 +1006,7 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::KEEP,
-     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HOT_WATER},
+     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_HOT_WATER},
                          .changes = BOILER_HOT_WATER_ON_OFF_WRITE_CHANGES}},
     {.name = "boiler_hot_water_boost",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
@@ -1003,7 +1019,7 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::KEEP,
-     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HOT_WATER_BOOST}}},
+     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_HOT_WATER_BOOST}}},
     // Whether zone 1 heats, the entry of 0x01BB (`80 01` is on). A write of it is in the corpus as
     // `atlantic_naia_exchange_write_heating_sx1276`.
     {.name = "boiler_heating",
@@ -1012,54 +1028,31 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
                                 .first = 0,
                                 .length = 2,
                                 .codec = ValueCodec::MARKED_BINARY,
-                                .max_value = 0},
+                                .max_value = 0,
+                                .zone_distance = TRANSFER_ZONE_DISTANCE},
      .reading = DeviceReading::BOILER_HEATING,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::KEEP,
-     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_HEATING},
+     .scope = ReadingScope::ZONE,
+     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_HEATING,
+                                                      .zone_distance = TRANSFER_ZONE_DISTANCE},
                          .changes = BOILER_HEATING_ON_OFF_WRITE_CHANGES}},
-    // The second zone of an Atlantic heat pump (capability HEAT_PUMP_SECOND_ZONE): the second entries of the tables
-    // that hold the first zone's room temperature (0x0189, the second zone's thermostat writes 0x018B) and active
-    // target (0x00F0, the second zone's is 0x00F2), laid out as zone 1's. Read through the hub on a heat pump with
-    // two zones, both match its screen and the zone thermostats (issue #244). Only the heat pump has them; a
-    // boiler's second zone is not known, so neither row has a boiler recipe.
-    {.name = "heat_pump_zone_2_temperature",
-     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
-                                .offset = 0x018B,
-                                .first = 0,
-                                .length = 3,
-                                .codec = ValueCodec::MARKED_TENTHS_S16_BE,
-                                .max_value = 0},
-     .reading = DeviceReading::HEAT_PUMP_ZONE_2_TEMPERATURE,
-     .poll = ReadingPoll::WHEN_ASKED,
-     .feature = DeviceFeature::HEAT_PUMP_SECOND_ZONE,
-     .stale = ReadingStale::DROP},
-    {.name = "heat_pump_zone_2_heating_target",
-     .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_HEAT_PUMP,
-                                .offset = 0x00F2,
-                                .first = 0,
-                                .length = 3,
-                                .codec = ValueCodec::MARKED_TENTHS_S16_BE,
-                                .max_value = 0,
-                                .range = ValueRange{BOILER_HEATING_TARGET_MIN_C, BOILER_HEATING_TARGET_MAX_C},
-                                .none_value = 0.0F},
-     .reading = DeviceReading::HEAT_PUMP_ZONE_2_HEATING_TARGET,
-     .poll = ReadingPoll::WHEN_ASKED,
-     .feature = DeviceFeature::HEAT_PUMP_SECOND_ZONE,
-     .stale = ReadingStale::DROP},
     {.name = "boiler_override_target",
      .source = DataObjectSource{.recipe = TRANSFER_RECIPE_ATLANTIC_BOILER,
                                 .offset = 0x010A,
                                 .first = 0,
                                 .length = 3,
                                 .codec = ValueCodec::MARKED_TENTHS_S16_BE,
-                                .max_value = 0},
+                                .max_value = 0,
+                                .zone_distance = TRANSFER_ZONE_DISTANCE},
      .reading = DeviceReading::BOILER_OVERRIDE_TARGET,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::KEEP,
-     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_OVERRIDE_TARGET},
+     .scope = ReadingScope::ZONE,
+     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_OVERRIDE_TARGET,
+                                                      .zone_distance = TRANSFER_ZONE_DISTANCE},
                          .changes = BOILER_OVERRIDE_TARGET_WRITE_CHANGES}},
     // One bit per zone after the marker, `80 00 01` while zone 1 has an override. The hub writes the whole word, so it
     // writes it only on a boiler that reports one zone.
@@ -1074,7 +1067,8 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::KEEP,
-     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_OVERRIDE},
+     .scope = ReadingScope::ZONE,
+     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_OVERRIDE},
                          .guard = WriteGuard{.reading = DeviceReading::BOILER_ZONE_COUNT,
                                              .test = WriteGuardTest::EQUALS,
                                              .value = 1},
@@ -1102,7 +1096,8 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .reading = DeviceReading::BOILER_OVERRIDE_TIME_LEFT,
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
-     .stale = ReadingStale::DROP},
+     .stale = ReadingStale::DROP,
+     .scope = ReadingScope::ZONE},
     // The boiler takes the length when an override starts and answers a read of it with one byte, so the length is the
     // one the user set, which the hub keeps.
     {.name = "boiler_override_duration",
@@ -1111,7 +1106,8 @@ constexpr DeviceReadingRow DEVICE_READINGS[] = {
      .poll = ReadingPoll::WHEN_ASKED,
      .feature = DeviceFeature::BOILER_TEMPERATURES,
      .stale = ReadingStale::KEEP,
-     .write = ValueWrite{.target = TransferEntryWrite{TRANSFER_WRITE_BOILER_OVERRIDE_DURATION}}},
+     .scope = ReadingScope::ZONE,
+     .write = ValueWrite{.target = TransferEntryWrite{.entry = TRANSFER_WRITE_BOILER_OVERRIDE_DURATION}}},
 };
 
 /// The rows every lookup walks: DEVICE_READINGS, or the rows of a ScopedReadingTable.
@@ -1318,9 +1314,12 @@ ValueCodec reading_codec(const DeviceReadingRow &row) {
 
 }  // namespace
 
-bool reading_is_run_length_of_write(const IoDevice &dev, DeviceReading reading) {
+bool reading_is_run_length_of_write(const IoDevice &dev, ReadingRef reading) {
+  const DeviceReadingRow *length = find_device_reading(reading.reading);
+  if (length == nullptr || !reading_row_serves_zone(*length, reading.zone))
+    return false;
   return std::ranges::any_of(active_table, [&](const DeviceReadingRow &row) {
-    return row.write && row.write->run_length == reading && device_can_have_reading(dev, row);
+    return row.write && row.write->run_length == reading.reading && device_can_have_reading(dev, row);
   });
 }
 
@@ -1339,6 +1338,28 @@ bool reading_logs_unchanged(const DeviceReadingRow &row) { return reading_value_
 bool reading_change_may_move_device(const DeviceReadingRow &row) {
   return std::holds_alternative<LimitationSource>(row.source);
 }
+
+namespace {
+
+/// The store of a zone's values, or null while nothing was kept for a zone above 1.
+const DeviceReadingValues *values_of_zone(const IoDevice &dev, uint8_t zone) {
+  if (zone <= 1)
+    return &dev.reading_values;
+  const size_t index = static_cast<size_t>(zone) - 2;
+  return index < dev.zone_reading_values.size() ? &dev.zone_reading_values[index] : nullptr;
+}
+
+/// The store of a zone's values, created for a zone above 1 that has none yet.
+DeviceReadingValues &values_for_zone(IoDevice &dev, uint8_t zone) {
+  if (zone <= 1)
+    return dev.reading_values;
+  const size_t index = static_cast<size_t>(zone) - 2;
+  if (index >= dev.zone_reading_values.size())
+    dev.zone_reading_values.resize(index + 1);
+  return dev.zone_reading_values[index];
+}
+
+}  // namespace
 
 const DeviceReadingRow *find_device_reading(DeviceReading reading, std::span<const DeviceReadingRow> table) {
   const auto row = std::ranges::find(table, reading, &DeviceReadingRow::reading);
@@ -1376,27 +1397,31 @@ const DeviceReadingRow *device_reading_row(const IoDevice &dev, DeviceReading re
   return device_reading_row(dev, reading, active_table);
 }
 
-std::optional<float> reading_value(const IoDevice &dev, DeviceReading reading,
-                                   std::span<const DeviceReadingRow> table) {
-  const DeviceReadingRow *row = find_device_reading(reading, table);
+std::optional<float> reading_value(const IoDevice &dev, ReadingRef reading, std::span<const DeviceReadingRow> table) {
+  const DeviceReadingRow *row = find_device_reading(reading.reading, table);
   if (row == nullptr)
     return std::nullopt;
   // Only a derived reading is worked out; every other kind is the value its source stored.
-  const auto stored = [&dev, reading] { return dev.reading_values.value(reading_slot(reading)); };
-  return std::visit(Overloaded{
-                        [&stored](const RegisterSource &) { return stored(); },
-                        [&stored](const StatusMainParameterSource &) { return stored(); },
-                        [&stored](const DataObjectSource &) { return stored(); },
-                        [&stored](const StatusFunctionalParameterSource &) { return stored(); },
-                        [&stored](const EventSource &) { return stored(); },
-                        [&stored](const LimitationSource &) { return stored(); },
-                        [&stored](const StatusBatterySource &) { return stored(); },
-                        [&dev](const DerivedSource &source) { return source.value(dev); },
-                    },
-                    row->source);
+  const auto stored = [&dev, reading]() -> std::optional<float> {
+    const DeviceReadingValues *values = values_of_zone(dev, reading.zone);
+    return values != nullptr ? values->value(reading_slot(reading.reading)) : std::nullopt;
+  };
+  return std::visit(
+      Overloaded{
+          [&stored](const RegisterSource &) { return stored(); },
+          [&stored](const StatusMainParameterSource &) { return stored(); },
+          [&stored](const DataObjectSource &) { return stored(); },
+          [&stored](const StatusFunctionalParameterSource &) { return stored(); },
+          [&stored](const EventSource &) { return stored(); },
+          [&stored](const LimitationSource &) { return stored(); },
+          [&stored](const StatusBatterySource &) { return stored(); },
+          // A derived value is worked out from the values of zone 1 and of the unit.
+          [&dev, reading](const DerivedSource &source) { return reading.zone <= 1 ? source.value(dev) : std::nullopt; },
+      },
+      row->source);
 }
 
-std::optional<float> reading_value(const IoDevice &dev, DeviceReading reading) {
+std::optional<float> reading_value(const IoDevice &dev, ReadingRef reading) {
   return reading_value(dev, reading, active_table);
 }
 
@@ -1621,7 +1646,7 @@ bool device_has_reading_capability(const IoDevice &dev, const DeviceReadingRow &
   return row.feature.has_value() && has_feature(dev.features, *row.feature);
 }
 
-int reading_wire(const IoDevice &dev, DeviceReading reading) {
+int reading_wire(const IoDevice &dev, ReadingRef reading) {
   const std::optional<float> value = reading_value(dev, reading);
   // A NaN (a faulty sensor) has no whole number, and converting it would be undefined.
   return value && !std::isnan(*value) ? static_cast<int>(*value) : -1;
@@ -1634,28 +1659,37 @@ int register_wire(const IoDevice &dev, DeviceRegister fn) {
 
 int register_wire(const IoDevice &dev, std::optional<DeviceRegister> fn) { return fn ? register_wire(dev, *fn) : -1; }
 
-void store_reading(IoDevice &dev, DeviceReading reading, float value) {
-  dev.reading_values.store(reading_slot(reading), value);
+void store_reading(IoDevice &dev, ReadingRef reading, float value) {
+  values_for_zone(dev, reading.zone).store(reading_slot(reading.reading), value);
 }
 
-void clear_reading(IoDevice &dev, DeviceReading reading) { dev.reading_values.clear(reading_slot(reading)); }
-
-void mark_reading_absent(IoDevice &dev, DeviceReading reading) {
-  dev.reading_values.mark_absent(reading_slot(reading));
+void clear_reading(IoDevice &dev, ReadingRef reading) {
+  // A zone nothing was kept for has nothing to forget.
+  if (values_of_zone(dev, reading.zone) != nullptr)
+    values_for_zone(dev, reading.zone).clear(reading_slot(reading.reading));
 }
 
-bool reading_absent(const IoDevice &dev, DeviceReading reading) {
-  return dev.reading_values.absent(reading_slot(reading));
+void mark_reading_absent(IoDevice &dev, ReadingRef reading) {
+  values_for_zone(dev, reading.zone).mark_absent(reading_slot(reading.reading));
 }
 
-bool reading_reported(const IoDevice &dev, DeviceReading reading) {
-  return dev.reading_values.reported(reading_slot(reading));
+bool reading_absent(const IoDevice &dev, ReadingRef reading) {
+  const DeviceReadingValues *values = values_of_zone(dev, reading.zone);
+  return values != nullptr && values->absent(reading_slot(reading.reading));
 }
 
-void ask_reading(IoDevice &dev, DeviceReading reading) { dev.reading_values.ask(reading_slot(reading)); }
+bool reading_reported(const IoDevice &dev, ReadingRef reading) {
+  const DeviceReadingValues *values = values_of_zone(dev, reading.zone);
+  return values != nullptr && values->reported(reading_slot(reading.reading));
+}
 
-bool reading_asked(const IoDevice &dev, DeviceReading reading) {
-  return dev.reading_values.asked(reading_slot(reading));
+void ask_reading(IoDevice &dev, ReadingRef reading) {
+  values_for_zone(dev, reading.zone).ask(reading_slot(reading.reading));
+}
+
+bool reading_asked(const IoDevice &dev, ReadingRef reading) {
+  const DeviceReadingValues *values = values_of_zone(dev, reading.zone);
+  return values != nullptr && values->asked(reading_slot(reading.reading));
 }
 
 StatusStore store_status_main_parameter(IoDevice &dev, DeviceReading reading, std::span<const uint8_t> main_parameter,
@@ -1775,8 +1809,8 @@ ValueWriteRefusal round_to_step(const TargetSteps &steps, RoundingPolicy policy,
 }
 
 /// Whether the device's reading lets the guard's write through: a reading that has not been read does.
-bool guard_allows(const IoDevice &dev, const WriteGuard &guard) {
-  const int wire = reading_wire(dev, guard.reading);
+bool guard_allows(const IoDevice &dev, const WriteGuard &guard, uint8_t zone) {
+  const int wire = reading_wire(dev, reading_in_zone(guard.reading, zone));
   if (wire < 0)
     return true;
   switch (guard.test) {
@@ -1847,12 +1881,16 @@ ValueWritePlan plan_main_parameter_write(const DeviceReadingRow &row, const Valu
 }
 
 /// plan_value_write() before the value names are judged.
-ValueWritePlan plan_value_write_of_row(const IoDevice &dev, const DeviceReadingRow &row, float value) {
-  if (!row.write)
+ValueWritePlan plan_value_write_of_row(const IoDevice &dev, const DeviceReadingRow &row, float value, uint8_t zone) {
+  if (!row.write || !reading_row_serves_zone(row, zone))
     return {};
   const ValueWrite &write = *row.write;
+  // Only a data-object entry is written per zone, and only where the distance between two zones is known.
+  const auto *entry_target = std::get_if<TransferEntryWrite>(&write.target);
+  if (zone > 1 && (entry_target == nullptr || entry_target->zone_distance == 0))
+    return {};
   ValueWritePlan plan;
-  if (write.guard && !guard_allows(dev, *write.guard)) {
+  if (write.guard && !guard_allows(dev, *write.guard, zone)) {
     plan.refusal = ValueWriteRefusal::GUARD;
     return plan;
   }
@@ -1897,8 +1935,11 @@ ValueWritePlan plan_value_write_of_row(const IoDevice &dev, const DeviceReadingR
       plan.before = write.before;
     return plan;
   }
-  if (const auto *target = std::get_if<TransferEntryWrite>(&write.target))
-    return plan_transfer_entry_write(target->entry, written);
+  if (entry_target != nullptr) {
+    TransferWriteEntry entry = entry_target->entry;
+    entry.offset = transfer_zone_offset(entry.offset, zone, entry_target->zone_distance);
+    return plan_transfer_entry_write(entry, written);
+  }
   return plan_main_parameter_write(row, write, written);
 }
 
@@ -1916,8 +1957,8 @@ bool named_value_is_writable(const DeviceReadingRow &row, uint8_t value) {
   return row.value_for_name == nullptr || row.value_for_name(name).has_value();
 }
 
-ValueWritePlan plan_value_write(const IoDevice &dev, const DeviceReadingRow &row, float value) {
-  ValueWritePlan plan = plan_value_write_of_row(dev, row, value);
+ValueWritePlan plan_value_write(const IoDevice &dev, const DeviceReadingRow &row, float value, uint8_t zone) {
+  ValueWritePlan plan = plan_value_write_of_row(dev, row, value, zone);
   // A named reading takes only the values its row names, after every other rule has accepted it: a heater's mode row
   // names the modes that heater has.
   if (plan.refusal == ValueWriteRefusal::NONE && row.value_name != nullptr &&
@@ -2003,6 +2044,32 @@ std::vector<float> value_write_steps(const DeviceReadingRow &row) {
   for (size_t i = 0; steps->first + (static_cast<float>(i) * steps->spacing) <= steps->last + STEP_MATCH_TOLERANCE; ++i)
     values.push_back(steps->first + (static_cast<float>(i) * steps->spacing));
   return values;
+}
+
+bool reading_row_serves_zone(const DeviceReadingRow &row, uint8_t zone) {
+  if (zone <= 1)
+    return true;
+  if (row.scope != ReadingScope::ZONE)
+    return false;
+  if (const auto *source = std::get_if<DataObjectSource>(&row.source))
+    return source->zone_distance != 0;
+  return false;
+}
+
+ReadingRef reading_in_zone(DeviceReading reading, uint8_t zone) {
+  const DeviceReadingRow *row = find_device_reading(reading);
+  return {reading, row != nullptr && row->scope == ReadingScope::ZONE ? zone : static_cast<uint8_t>(1)};
+}
+
+std::string reading_label(const DeviceReadingRow &row, uint8_t zone) {
+  std::string label = row.name;
+  if (zone > 1)
+    label += " (zone " + std::to_string(zone) + ")";
+  return label;
+}
+
+uint16_t data_object_offset(const DataObjectSource &source, uint8_t zone) {
+  return transfer_zone_offset(source.offset, zone, source.zone_distance);
 }
 
 ScopedReadingTable::ScopedReadingTable(std::span<const DeviceReadingRow> rows) : previous_(active_table) {

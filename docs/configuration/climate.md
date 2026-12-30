@@ -87,7 +87,7 @@ of `io_device_type`, `io_subtype` and `io_model` and the card it gives.
 A `climate:` entity needs a heater kind that has a card. The Atlantic heat pump and boiler (node type
 22, subtypes 1 and 2) have none, and exterior heating is a [fan](fan.md). An entry bound to such a
 device by its raw type value fails at boot with a log line saying so. The card of an Atlantic boiler's
-zone is the `climate:` key of the boiler's `sensor:` entry
+zone is the `climate:` key of that zone in the `zones:` list of the boiler's `sensor:` entry
 ([Atlantic Naia boiler](../devices/atlantic-boiler.md#the-climate-card)).
 
 ## Choosing `io_model:`

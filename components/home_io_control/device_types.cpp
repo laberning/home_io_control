@@ -211,10 +211,12 @@ constexpr DeviceTypeInfo DEVICE_TYPE_TABLE[] = {
     {DeviceType::HEAT_PUMP, 1, NO_MODEL, "heat pump (Atlantic)", CAP_NONE, STANDALONE_NAME | HAS_PLATFORM,
      device_feature::HEAT_PUMP_ENERGY | device_feature::HEAT_PUMP_OUTDOOR_TEMPERATURE |
          device_feature::HEAT_PUMP_HOT_WATER_PRESETS | device_feature::ATLANTIC_TEMPERATURES |
-         device_feature::HEAT_PUMP_SECOND_ZONE | device_feature::NO_STATUS_READ},
+         device_feature::NO_STATUS_READ,
+     2},
     {DeviceType::HEAT_PUMP, 2, NO_MODEL, "boiler (Atlantic)", CAP_NONE, STANDALONE_NAME | HAS_PLATFORM,
      device_feature::ATLANTIC_TEMPERATURES | device_feature::BOILER_TEMPERATURES | device_feature::BOILER_ENERGY |
-         device_feature::NO_STATUS_READ},
+         device_feature::NO_STATUS_READ,
+     1},
 
     {DeviceType::INTRUSION_ALARM, 0, NO_MODEL, "intrusion_alarm", DeviceCapabilityClass::SENSOR, YAML_SELECTABLE,
      NO_FEATURES},
@@ -347,6 +349,11 @@ const DeviceTypeInfo *find_device_model_info(DeviceType type, uint8_t subtype, D
       return &row;
   }
   return nullptr;
+}
+
+uint8_t device_max_zone(DeviceType type, uint8_t subtype, DeviceModel model) {
+  const DeviceTypeInfo *row = find_device_type_info(type, subtype, model);
+  return row != nullptr ? row->max_zone : 0;
 }
 
 bool device_offers_models(DeviceType type, uint8_t subtype) {

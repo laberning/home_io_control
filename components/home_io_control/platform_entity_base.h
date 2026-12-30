@@ -160,9 +160,9 @@ class DeviceBoundEntity {
   /// @param poll_interval_ms Poll interval in milliseconds; zero keeps the default single settle poll only.
   void set_status_poll_interval(uint32_t poll_interval_ms) { this->status_poll_interval_ms_ = poll_interval_ms; }
   /// @brief Ask for one reading to be read on a schedule (generated code, once per reading the YAML declares).
-  /// @param reading A reading with a scheduled source: a data object, an event or a limitation.
+  /// @param reading A reading with a scheduled source: a data object, an event or a limitation; and its zone.
   /// @param interval_ms The interval the reading is read at unless the entity overrides it.
-  void add_scheduled_reading(DeviceReading reading, uint32_t interval_ms) {
+  void add_scheduled_reading(ReadingRef reading, uint32_t interval_ms) {
     this->scheduled_readings_.push_back({reading, interval_ms});
   }
   /// @brief Declare an opt-in entity (`air_temperature:`, `occupancy:`, `energy:`, ...): the heater's polls then read
@@ -174,7 +174,7 @@ class DeviceBoundEntity {
  protected:
   /// One reading the YAML asked for and the interval it is read at unless the entity says otherwise.
   struct ScheduledReading {
-    DeviceReading reading;
+    ReadingRef reading;
     uint32_t interval_ms;
   };
 
@@ -204,8 +204,9 @@ class DeviceBoundEntity {
   /// @param override_interval_ms As for schedule_readings_().
   void log_scheduled_readings_(const char *tag, uint32_t override_interval_ms = 0) const {
     for (const ScheduledReading &scheduled : this->scheduled_readings_) {
-      const DeviceReadingRow *row = find_device_reading(scheduled.reading);
-      ESP_LOGCONFIG(tag, "  Reading: %s every %" PRIu32 " s", row != nullptr ? row->name : "unknown",
+      const DeviceReadingRow *row = find_device_reading(scheduled.reading.reading);
+      ESP_LOGCONFIG(tag, "  Reading: %s every %" PRIu32 " s",
+                    row != nullptr ? reading_label(*row, scheduled.reading.zone).c_str() : "unknown",
                     interval_of(scheduled, override_interval_ms) / 1000);
     }
   }

@@ -342,7 +342,7 @@ TEST(PlatformHeaterSettingSwitch, ASettingWhoseRowSaysHowItIsWrittenIsWrittenThr
 
   ASSERT_EQ(hub.heater_writes.size(), 1u);
   ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
-  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::BOILER_HOT_WATER);
+  EXPECT_EQ(std::get<ReadingRef>(hub.heater_writes[0].steps[0].target), DeviceReading::BOILER_HOT_WATER);
   EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, 0.0F);
 }
 
@@ -1197,7 +1197,7 @@ TEST(PlatformHeaterSettingNumber, QueuesTheWriteOfItsReadingAndShowsTheValueTheD
   ASSERT_EQ(hub.heater_writes.size(), 1u);
   EXPECT_EQ(hub.heater_writes[0].device_id, "ABC123");
   ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
-  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::WEATHER_MAX_TEMPERATURE)
+  EXPECT_EQ(std::get<ReadingRef>(hub.heater_writes[0].steps[0].target), DeviceReading::WEATHER_MAX_TEMPERATURE)
       << "the reading's write row says how it is written (the hub reads the register back itself)";
   EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, 20.0F);
   EXPECT_FLOAT_EQ(number.state, 60.0F) << "the old value shows until the dryer has accepted the write and read it back";
@@ -1418,7 +1418,7 @@ TEST(PlatformRunLengthNumber, SettingItWhileItsRunIsOnAlsoQueuesTheWriteOfTheTim
   ASSERT_EQ(hub.heater_writes.size(), 1u);
   EXPECT_EQ(hub.heater_writes[0].device_id, "ABC123");
   ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
-  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::BOOST_DURATION)
+  EXPECT_EQ(std::get<ReadingRef>(hub.heater_writes[0].steps[0].target), DeviceReading::BOOST_DURATION)
       << "the reading's write row says it goes to the time-left register";
   EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, 30.0F);
   EXPECT_FLOAT_EQ(number.state, 30.0F);
@@ -1438,7 +1438,7 @@ TEST(PlatformRunLengthNumber, SettingItWhileTheOtherRunIsOnQueuesNothing) {
 
   drying.trigger_write(90.0F);
   ASSERT_EQ(hub.heater_writes.size(), 1u);
-  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::DRYING_DURATION);
+  EXPECT_EQ(std::get<ReadingRef>(hub.heater_writes[0].steps[0].target), DeviceReading::DRYING_DURATION);
 }
 
 TEST(PlatformRunLengthNumber, SettingItWhileNoRunIsOnOrTheDryerIsUnreadQueuesNothing) {
@@ -1498,7 +1498,7 @@ TEST(PlatformHeaterSettingNumber, AForecastOfMinusOneDegreeIsShownAsMinusOneAndA
 
   number.trigger_write(-3.0F);
   ASSERT_EQ(hub.heater_writes.size(), 1u);
-  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::WEATHER_MIN_TEMPERATURE);
+  EXPECT_EQ(std::get<ReadingRef>(hub.heater_writes[0].steps[0].target), DeviceReading::WEATHER_MIN_TEMPERATURE);
   EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, -3.0F) << "the row turns it into the byte FD";
   EXPECT_FLOAT_EQ(number.state, -1.0F) << "the old value shows until the dryer has read it back";
   hub.report_heater_step(1, 0);
@@ -1671,7 +1671,7 @@ TEST(PlatformHeaterSettingSelect, QueuesTheValueOfTheOptionAndShowsTheNameTheDry
   ASSERT_EQ(hub.heater_writes.size(), 1u);
   EXPECT_EQ(hub.heater_writes[0].device_id, "ABC123");
   ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
-  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::WEATHER_CONDITION);
+  EXPECT_EQ(std::get<ReadingRef>(hub.heater_writes[0].steps[0].target), DeviceReading::WEATHER_CONDITION);
   EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, 6.0F) << "the code the bridge sends for a cloud";
   EXPECT_EQ(select.get_state(), "sun") << "the old icon shows until the dryer has read the new one back";
 

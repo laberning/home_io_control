@@ -204,6 +204,7 @@ bool DeviceReadingPoller::read_frame_(const std::string &device_id, const Device
   PeriodicPollPolicy &policy = this->policy_;
   const std::string key = reading_key(device_id, row.reading);
 
+  // Events and limitations are values of the whole unit: zone 1.
   IoFrame request;
   if (!kind->build(request, this->node_id_, *dev, row))
     return false;
@@ -285,25 +286,26 @@ void DeviceReadingPoller::stop_refused_(const std::string &device_id, const Devi
   this->registry_.notify(device_id);
 }
 
-void DeviceReadingPoller::apply_periodic_(const std::string &device_id, DeviceReading reading,
+void DeviceReadingPoller::apply_periodic_(const std::string &device_id, ReadingRef reading,
                                           const std::optional<float> &value, const std::string &detail_text,
                                           bool unanswered, bool limit_changed) {
   IoDevice *dev = this->registry_.get(device_id);
-  const DeviceReadingRow *row = find_device_reading(reading);
+  const DeviceReadingRow *row = find_device_reading(reading.reading);
   if (dev == nullptr || row == nullptr)
     return;
   PeriodicPollPolicy &policy = this->policy_;
   const std::string key = reading_key(device_id, reading);
+  const std::string label = reading_label(*row, reading.zone);
   const std::optional<float> before = reading_value(*dev, reading);
   std::optional<float> now = before;
   if (value.has_value()) {
     policy.on_poll_succeeded(key);
     now = value;
-  } else if (count_poll_miss(policy, key, device_id, unanswered, row->name) && row->stale == ReadingStale::DROP) {
+  } else if (count_poll_miss(policy, key, device_id, unanswered, label.c_str()) && row->stale == ReadingStale::DROP) {
     now.reset();  // the last reading is too old to keep showing
   }
   if (!same_reading_value(now, before)) {
-    ESP_LOGI(detail::TAG, "Device %s: %s %s -> %s%s", device_id.c_str(), row->name,
+    ESP_LOGI(detail::TAG, "Device %s: %s %s -> %s%s", device_id.c_str(), label.c_str(),
              format_reading_value(before).c_str(), format_reading_value(now).c_str(), detail_text.c_str());
     if (now.has_value()) {
       store_reading(*dev, reading, *now);
@@ -311,20 +313,20 @@ void DeviceReadingPoller::apply_periodic_(const std::string &device_id, DeviceRe
       // raw, so a report says which one it was.
       if (row->value_name != nullptr &&
           (!value_is_bounded_integer(*now, UINT8_MAX) || !named_value_is_writable(*row, static_cast<uint8_t>(*now)))) {
-        ESP_LOGW(detail::TAG, "Device %s: %s reads %s, a value the hub does not write", device_id.c_str(), row->name,
-                 format_reading_value(now).c_str());
+        ESP_LOGW(detail::TAG, "Device %s: %s reads %s, a value the hub does not write", device_id.c_str(),
+                 label.c_str(), format_reading_value(now).c_str());
       }
     } else {
       clear_reading(*dev, reading);
     }
   } else if (value.has_value() && reading_logs_unchanged(*row)) {
-    ESP_LOGD(detail::TAG, "Device %s: %s %s (unchanged)", device_id.c_str(), row->name,
+    ESP_LOGD(detail::TAG, "Device %s: %s %s (unchanged)", device_id.c_str(), label.c_str(),
              format_reading_value(value).c_str());
   }
   // A limitation that changed may have moved the device without a word to the hub: a window that rain closes, or one
   // that closes when a rain override ends, through which the rain reading itself stays on.
   if (limit_changed || decisions::reading_change_reads_status(reading_change_may_move_device(*row), before, now)) {
-    ESP_LOGD(detail::TAG, "Device %s: %s %s -> %s%s: reading its status", device_id.c_str(), row->name,
+    ESP_LOGD(detail::TAG, "Device %s: %s %s -> %s%s: reading its status", device_id.c_str(), label.c_str(),
              format_reading_value(before).c_str(), format_reading_value(now).c_str(), detail_text.c_str());
     this->hub_.queue_status_request(device_id);
   }
@@ -335,16 +337,18 @@ void DeviceReadingPoller::apply_periodic_(const std::string &device_id, DeviceRe
 // A data-object reading is not one exchange: the transfer reader walks the object's open, blocks and close between
 // loop passes, so the poll only starts the read and the answer arrives through apply_answer(). An
 // event or limitation reading is one exchange, and its answer is applied at once.
-bool DeviceReadingPoller::read(const std::string &device_id, DeviceReading reading) {
+bool DeviceReadingPoller::read(const std::string &device_id, ReadingRef reading) {
   const IoDevice *dev = this->registry_.get(device_id);
-  const DeviceReadingRow *row = find_device_reading(reading);
+  const DeviceReadingRow *row = find_device_reading(reading.reading);
   if (dev == nullptr || row == nullptr || !reading_is_scheduled(*row) || !*this->initialized_ ||
-      reading_absent(*dev, reading) || !device_can_have_reading(*dev, *row))
+      !reading_row_serves_zone(*row, reading.zone) || reading_absent(*dev, reading) ||
+      !device_can_have_reading(*dev, *row))
     return false;
   // A moving device is left alone (the same caution the diagnostic probe applies), like every periodic poll; asking
   // again soon is cheaper than a whole interval. Not a failure and not a reading.
   if (!effective_is_stopped(*dev)) {
-    ESP_LOGD(detail::TAG, "Device %s: %s read deferred, device is moving", device_id.c_str(), row->name);
+    ESP_LOGD(detail::TAG, "Device %s: %s read deferred, device is moving", device_id.c_str(),
+             reading_label(*row, reading.zone).c_str());
     this->policy_.defer(reading_key(device_id, reading), PERIODIC_POLL_MOVING_RETRY_MS, millis());
     return false;
   }
@@ -357,27 +361,28 @@ bool DeviceReadingPoller::read(const std::string &device_id, DeviceReading readi
   if (poll != this->polls_.end()) {
     if (poll->in_flight) {
       ESP_LOGD(detail::TAG, "Device %s: %s read skipped, the last read is still in flight", device_id.c_str(),
-               row->name);
+               reading_label(*row, reading.zone).c_str());
       return false;
     }
     // Before read(): the reader may end the read inside the call, and that answer clears the note.
     poll->in_flight = true;
   }
-  this->hub_.queue_transfer_read(device_id, data_object_recipe(*source, *dev), source->offset,
+  this->hub_.queue_transfer_read(device_id, data_object_recipe(*source, *dev),
+                                 data_object_offset(*source, reading.zone),
                                  [this, device_id, reading](TransferOutcome outcome, const std::vector<uint8_t> &data) {
                                    this->apply_answer(device_id, reading, outcome, data);
                                  });
   return true;
 }
 
-void DeviceReadingPoller::apply_answer(const std::string &device_id, DeviceReading reading, TransferOutcome outcome,
+void DeviceReadingPoller::apply_answer(const std::string &device_id, ReadingRef reading, TransferOutcome outcome,
                                        const std::vector<uint8_t> &data) {
   const std::string key = reading_key(device_id, reading);
   // Every outcome ends the read, including the ones the reader reports inside read(), and the device may be gone.
   if (const auto poll = std::ranges::find(this->polls_, key, &DeviceReadingPoll::key); poll != this->polls_.end())
     poll->in_flight = false;
   IoDevice *dev = this->registry_.get(device_id);
-  const DeviceReadingRow *row = find_device_reading(reading);
+  const DeviceReadingRow *row = find_device_reading(reading.reading);
   const auto *source = row != nullptr ? std::get_if<DataObjectSource>(&row->source) : nullptr;
   if (dev == nullptr || source == nullptr)
     return;
@@ -386,8 +391,8 @@ void DeviceReadingPoller::apply_answer(const std::string &device_id, DeviceReadi
       if (this->read_back_twice_keys_.erase(key) > 0) {
         char hex[FRAME_LOG_HEX_BUFFER_SIZE];
         bytes_to_hex(data.data(), static_cast<uint8_t>(data.size()), hex, sizeof(hex));
-        ESP_LOGD(detail::TAG, "Device %s: %s answered %s after a write, reading it again", device_id.c_str(), row->name,
-                 hex);
+        ESP_LOGD(detail::TAG, "Device %s: %s answered %s after a write, reading it again", device_id.c_str(),
+                 reading_label(*row, reading.zone).c_str(), hex);
         if (this->read(device_id, reading))
           break;
       }
@@ -400,7 +405,7 @@ void DeviceReadingPoller::apply_answer(const std::string &device_id, DeviceReadi
       // The device says it does not have the object (an error reply or status 3), or the hub cannot ask for it: asking
       // again would only hold the device for another controller. Absent until the next boot.
       ESP_LOGW(detail::TAG, "Device %s: no %s to read (%s); it is not read again until the next boot",
-               device_id.c_str(), row->name, transfer_outcome_name(outcome));
+               device_id.c_str(), reading_label(*row, reading.zone).c_str(), transfer_outcome_name(outcome));
       mark_reading_absent(*dev, reading);
       this->policy_.stop(key);
       this->registry_.notify(device_id);
@@ -439,8 +444,11 @@ DeviceReadingPoller::DeviceReadingPoller(const uint8_t *node_id, const bool *ini
       policy_(policy),
       hub_(std::move(hub)) {}
 
-std::string DeviceReadingPoller::reading_key(const std::string &device_id, DeviceReading reading) {
-  return device_id + "/" + std::to_string(static_cast<unsigned>(reading));
+std::string DeviceReadingPoller::reading_key(const std::string &device_id, ReadingRef reading) {
+  std::string key = device_id + "/" + std::to_string(static_cast<unsigned>(reading.reading));
+  if (reading.zone > 1)
+    key += "/" + std::to_string(static_cast<unsigned>(reading.zone));
+  return key;
 }
 
 const DeviceReadingPoll *DeviceReadingPoller::find_poll(const std::string &key) const {
@@ -448,19 +456,24 @@ const DeviceReadingPoll *DeviceReadingPoller::find_poll(const std::string &key) 
   return poll != this->polls_.end() ? &*poll : nullptr;
 }
 
-bool DeviceReadingPoller::has_poll(const std::string &device_id, DeviceReading reading) const {
+bool DeviceReadingPoller::has_poll(const std::string &device_id, ReadingRef reading) const {
   return this->find_poll(reading_key(device_id, reading)) != nullptr;
 }
 
-void DeviceReadingPoller::set_poll_interval(const std::string &device_id, DeviceReading reading, uint32_t interval_ms) {
+void DeviceReadingPoller::set_poll_interval(const std::string &device_id, ReadingRef reading, uint32_t interval_ms) {
   const IoDevice *dev = this->registry_.get(device_id);
-  const DeviceReadingRow *row = find_device_reading(reading);
+  const DeviceReadingRow *row = find_device_reading(reading.reading);
   if (dev == nullptr || row == nullptr || !reading_is_scheduled(*row))
     return;
   const bool data_object = std::holds_alternative<DataObjectSource>(row->source);
   if (!device_can_have_reading(*dev, *row)) {
     ESP_LOGW(detail::TAG, "Device %s lacks the capability of the %s reading, which is not read", device_id.c_str(),
              row->name);
+    return;
+  }
+  if (!reading_row_serves_zone(*row, reading.zone)) {
+    ESP_LOGW(detail::TAG, "Device %s: %s is not read: the hub does not know its entry", device_id.c_str(),
+             reading_label(*row, reading.zone).c_str());
     return;
   }
   const std::string key = reading_key(device_id, reading);
@@ -477,7 +490,7 @@ void DeviceReadingPoller::set_poll_interval(const std::string &device_id, Device
     this->policy_.set_first_poll(key, DEVICE_READING_FIRST_READ_DELAY_MS, millis());
 }
 
-bool DeviceReadingPoller::read_data_object(const std::string &device_id, DeviceReading reading, bool twice) {
+bool DeviceReadingPoller::read_data_object(const std::string &device_id, ReadingRef reading, bool twice) {
   // A reading that the device has no schedule for has no entity to show it, so a read of it would only hold the
   // device's transport.
   if (!this->has_poll(device_id, reading))

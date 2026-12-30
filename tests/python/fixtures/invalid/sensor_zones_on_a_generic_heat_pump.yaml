@@ -1,0 +1,16 @@
+# expect-error: zones needs io_device_type: heat_pump, io_subtype: 1; or io_device_type: heat_pump, io_subtype: 2
+# covers: sensor_zones.validate_zones
+packages:
+  common: !include ../_common.yaml
+  board: !include ../../../../config/boards/heltec-v3.yaml
+
+sensor:
+  - platform: home_io_control
+    name: "Unit"
+    io_device_id: "ABC123"
+    io_device_type: heat_pump
+    io_subtype: 0
+    zones:
+      - zone: 1
+        temperature:
+          name: "Zone temperature"

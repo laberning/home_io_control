@@ -415,10 +415,10 @@ const HeaterWriteRequest &only_request(const MockHubWaterHeater &hub) {
 }
 
 /// The steps of a request as (reading, value) pairs, for a comparison of the whole order.
-std::vector<std::pair<DeviceReading, float>> written_readings(const HeaterWriteRequest &request) {
-  std::vector<std::pair<DeviceReading, float>> out;
+std::vector<std::pair<ReadingRef, float>> written_readings(const HeaterWriteRequest &request) {
+  std::vector<std::pair<ReadingRef, float>> out;
   for (const HeaterWriteStep &step : request.steps)
-    out.emplace_back(std::get<DeviceReading>(step.target), step.value);
+    out.emplace_back(std::get<ReadingRef>(step.target), step.value);
   return out;
 }
 
@@ -437,7 +437,7 @@ TEST(PlatformWaterHeater, ACallQueuesOneRequestWithAStepForEachFieldInTheOrderMo
 
   const HeaterWriteRequest &request = only_request(hub);
   EXPECT_EQ(request.device_id, "ABC123");
-  const std::vector<std::pair<DeviceReading, float>> expected = {
+  const std::vector<std::pair<ReadingRef, float>> expected = {
       {DeviceReading::HOT_WATER_MODE, static_cast<float>(DhwMode::MANUAL_ECO_ON)},
       {DeviceReading::HOT_WATER_AWAY, 0.0F},
       {DeviceReading::HOT_WATER_TARGET, 54.0F},
@@ -480,7 +480,7 @@ TEST(PlatformWaterHeater, EachHomeAssistantModeWritesTheMatchingHeaterMode) {
     call.perform();
     const HeaterWriteRequest &request = only_request(hub);
     ASSERT_EQ(request.steps.size(), 1u) << static_cast<unsigned>(ha_mode);
-    EXPECT_EQ(std::get<DeviceReading>(request.steps[0].target), DeviceReading::HOT_WATER_MODE);
+    EXPECT_EQ(std::get<ReadingRef>(request.steps[0].target), DeviceReading::HOT_WATER_MODE);
     EXPECT_FLOAT_EQ(request.steps[0].value, static_cast<float>(heater_mode)) << static_cast<unsigned>(ha_mode);
   }
 }
@@ -510,7 +510,7 @@ TEST(PlatformWaterHeater, AModeTheHeaterDoesNotOfferLeavesTheOtherFieldsOfTheCal
   direct.set_away(true);
   entity.control(direct);
 
-  const std::vector<std::pair<DeviceReading, float>> expected = {{DeviceReading::HOT_WATER_AWAY, 1.0F}};
+  const std::vector<std::pair<ReadingRef, float>> expected = {{DeviceReading::HOT_WATER_AWAY, 1.0F}};
   EXPECT_EQ(written_readings(only_request(hub)), expected);
 }
 
@@ -958,7 +958,7 @@ TEST(PlatformDhwBoostSwitch, AWriteQueuesTheBoostReadingAndTheReadBackIsShown) {
   ASSERT_EQ(hub.heater_writes.size(), 1u);
   EXPECT_EQ(hub.heater_writes[0].device_id, "ABC123");
   ASSERT_EQ(hub.heater_writes[0].steps.size(), 1u);
-  EXPECT_EQ(std::get<DeviceReading>(hub.heater_writes[0].steps[0].target), DeviceReading::HOT_WATER_BOOST);
+  EXPECT_EQ(std::get<ReadingRef>(hub.heater_writes[0].steps[0].target), DeviceReading::HOT_WATER_BOOST);
   EXPECT_FLOAT_EQ(hub.heater_writes[0].steps[0].value, 1.0F);
   EXPECT_FALSE(sw.get_state()) << "nothing is shown before the heater has accepted the write";
 

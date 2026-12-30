@@ -126,6 +126,8 @@ IOHomeHeaterSettingSelect = home_io_control_ns.class_(
     "IOHomeHeaterSettingSelect", select.Select, cg.Component
 )
 DeviceReading = home_io_control_ns.enum("DeviceReading", is_class=True)
+# The address of a reading of a zone above 1 (device_readings.h).
+ReadingRef = home_io_control_ns.class_("ReadingRef")
 
 IOHomeRssiSensor = home_io_control_ns.class_("IOHomeRssiSensor", sensor.Sensor, cg.Component)
 IOHomeLastContactSensor = home_io_control_ns.class_(
@@ -599,13 +601,13 @@ _READING_ENTITY_CREATORS = {
 }
 
 
-def _reading_keys(platform):
+def _reading_keys(platform, zoned=None):
     """[(reading name, mirror entry)] of every reading a main entity of `platform` declares by a YAML key, in table
     order, one per key. A reading whose rows differ by model (a water heater's energy) has one entry per row under the
     same key; the first is the one named after the reading's enumerator, and it stands for the key."""
     keys = {}
     for name, entry in DEVICE_READINGS.items():
-        if entry["key"] is not None and entry["platform"] == platform:
+        if entry["key"] is not None and entry["platform"] == platform and _in_scope(entry, zoned):
             keys.setdefault(entry["key"], (name, entry))
     return list(keys.values())
 
@@ -626,14 +628,20 @@ def _reading_of_key(config, platform, key):
     return entry.get("reading", name), entry
 
 
-def _reading_setting_keys(platform):
+def _in_scope(entry, zoned):
+    """Whether a mirror entry is one of the readings asked for: `zoned` True for the ones written inside an item of
+    `zones:`, False for the ones of the entry itself, None for all."""
+    return zoned is None or entry.get("zoned", False) == zoned
+
+
+def _reading_setting_keys(platform, zoned=None):
     """[(reading name, mirror entry)] of every reading of `platform` that an entity can write (the mirror's
     "setting_key" and "setting_entity", a number or a select; the reading's write row: ADR 0110, or the
     register's own write rule), in table order."""
     return [
         (name, entry)
         for name, entry in DEVICE_READINGS.items()
-        if "setting_key" in entry and entry["platform"] == platform
+        if "setting_key" in entry and entry["platform"] == platform and _in_scope(entry, zoned)
     ]
 
 
@@ -743,16 +751,18 @@ def nested_companion_keys(platform, extra=()):
     )
 
 
-def reading_keys_schema(platform):
+def reading_keys_schema(platform, zoned=None):
     """The optional YAML keys of the readings a platform offers, `{cv.Optional(key): entity schema}`, to splice into
     a main entity's schema. `platform` is the mirror's platform of the readings (CLIMATE_PLATFORM, WATER_HEATER_PLATFORM,
     SENSOR_PLATFORM). A writable reading adds the key of the number or select that writes it (`setting_key`). The entity IDs are
-    declared by the schemas' own GenerateID."""
-    schemas = {cv.Optional(entry["key"]): _reading_entity_schema(entry) for _, entry in _reading_keys(platform)}
+    declared by the schemas' own GenerateID. `zoned` picks the keys as in _reading_keys()."""
+    schemas = {
+        cv.Optional(entry["key"]): _reading_entity_schema(entry) for _, entry in _reading_keys(platform, zoned)
+    }
     schemas.update(
         {
             cv.Optional(entry["setting_key"]): _setting_entity_schema(entry)
-            for _, entry in _reading_setting_keys(platform)
+            for _, entry in _reading_setting_keys(platform, zoned)
         }
     )
     return schemas
@@ -842,7 +852,7 @@ async def reading_companions_to_code(config, parent, platform):
         cg.add(companion.set_reading(getattr(DeviceReading, name)))
 
 
-async def reading_keys_to_code(var, parent, config, platform):
+async def reading_keys_to_code(var, parent, config, platform, zone=None):
     """Emit the code for the reading keys a main entity of `platform` declares.
 
     For each key present the main entity asks the hub to poll the reading's registers (`add_device_reading()`, on the
@@ -850,24 +860,32 @@ async def reading_keys_to_code(var, parent, config, platform):
     (`add_scheduled_reading()`, with the reading's default interval, which the entry's `update_interval:` replaces on
     the entity), and the entity that shows the reading is created, named after it. A status reading (the heating level)
     is read by the status read, so the hub is asked nothing.
+
+    @param zone None for the keys of the entry itself. A zone number for the keys of one item of `zones:`, with `config`
+        that item's keys on top of the entry's; the readings are then those of that zone.
     """
+    zoned = zone is not None
+
+    def address(reading_name):
+        reading = getattr(DeviceReading, reading_name)
+        # Zone 1 is the reading itself.
+        return reading if zone in (None, 1) else ReadingRef(reading, zone)
+
     scheduled = set()  # a reading shown by a key and written by a setting entity is scheduled once
 
     def schedule_data_object(reading_name, scheduled_entry):
         if reading_name not in scheduled:
             scheduled.add(reading_name)
             cg.add(
-                var.add_scheduled_reading(
-                    getattr(DeviceReading, reading_name), scheduled_entry["update_interval_ms"]
-                )
+                var.add_scheduled_reading(address(reading_name), scheduled_entry["update_interval_ms"])
             )
 
-    for _, key_entry in _reading_keys(platform):
+    for _, key_entry in _reading_keys(platform, zoned):
         key = key_entry["key"]
         if key not in config:
             continue
         name, entry = _reading_of_key(config, platform, key)
-        reading = getattr(DeviceReading, name)
+        reading = address(name)
         if entry["source"] == "data_object":
             schedule_data_object(name, entry)
         elif entry["source"] not in STATUS_READING_SOURCES and platform in PLATFORMS_THAT_ASK_FOR_REGISTER_READS:
@@ -879,10 +897,10 @@ async def reading_keys_to_code(var, parent, config, platform):
             entity_config=config[key],
         )
         cg.add(entity.set_reading(reading))
-    for name, entry in _reading_setting_keys(platform):
+    for name, entry in _reading_setting_keys(platform, zoned):
         if entry["setting_key"] not in config:
             continue
-        reading = getattr(DeviceReading, name)
+        reading = address(name)
         # The entity shows the reading it writes, so the hub reads it like the sensor's: a data object on its schedule,
         # a register at every poll. A length only the hub keeps is read from nowhere.
         if entry["source"] == "data_object":

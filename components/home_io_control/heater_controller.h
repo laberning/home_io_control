@@ -106,7 +106,7 @@ struct HeaterControllerHub {
   /// Queues the scheduled read of a data-object reading of a device, now (the read-back of a write). With @p twice, the
   /// next read to reach the entry is discarded and read again. False when the device has no schedule for the reading
   /// or the read cannot be queued. Empty: a data-object reading is not read back.
-  std::function<bool(const std::string &device_id, DeviceReading reading, bool twice)> read_data_object;
+  std::function<bool(const std::string &device_id, ReadingRef reading, bool twice)> read_data_object;
 };
 
 /// @brief How the exchange of a heating frame ended (HeaterController::exchange_heating_()).
@@ -383,7 +383,7 @@ class HeaterController {
   /// @param reading The run-length reading that a preset of the device's profile or a row of the device names; any
   ///        other is ignored.
   /// @param length The length, in the unit of the reading.
-  void set_run_length(const std::string &device_id, DeviceReading reading, float length);
+  void set_run_length(const std::string &device_id, ReadingRef reading, float length);
 
   /// @brief Have every poll of a heater read the registers of one more reading (an entity the YAML declared for it).
   /// @details Only a reading whose capability the device has and that is read when asked (or derived from such
@@ -516,7 +516,7 @@ class HeaterController {
   ///         way to write it), the device is not known to the hub, or send_heating_command() did not send a register
   ///         target. The result is the target's: a before-write is not part of it. Every NOT_SENT is logged once with
   ///         its reason, here or by send_heating_command().
-  HeaterWriteStepResult write_value(const std::string &device_id, DeviceReading reading, float value);
+  HeaterWriteStepResult write_value(const std::string &device_id, ReadingRef reading, float value);
 
   /// @brief Program an absence of an electric storage water heater between two dates (ADR 0161).
   /// @details First writes 0 to the away flag, which ends an absence that runs or is programmed: a heater whose flag
@@ -916,10 +916,11 @@ class HeaterController {
   /// @param device_id Target device ID.
   /// @param row The row being written.
   /// @param value The value being written.
+  /// @param zone The zone written; a length that belongs to a zone is that zone's.
   /// @return ACCEPTED when the row's write may go on: the length was written, or there was none to write; otherwise
   ///         the length write's result.
   HeaterWriteStepResult write_run_length_before_start_(const std::string &device_id, const DeviceReadingRow &row,
-                                                       float value);
+                                                       float value, uint8_t zone);
 
   /// @brief Run one climate step of a queued request: the read of what the heater runs, the plan, the write and its
   /// read-back, reporting both moments of the step.
@@ -981,15 +982,17 @@ class HeaterController {
   /// @brief Read the readings a row's write names (ValueWrite::changes), each the way its own row says (read_back_()).
   /// @param device_id Target device ID.
   /// @param row The row that was written. A reading the device's capabilities give no row is skipped.
-  void read_back_changes_(const std::string &device_id, const DeviceReadingRow &row);
+  /// @param zone The zone that was written; a named reading that belongs to a zone is read in it.
+  void read_back_changes_(const std::string &device_id, const DeviceReadingRow &row, uint8_t zone);
 
   /// @brief Read a row's read side again after a write of its value.
   /// @param device_id Target device ID.
   /// @param row The row that was written: a register source is read from its register, a status source by the status
   ///        read, a data object by a queued transfer read (the entity shows it when the read ends). Any other source
   ///        kind reads nothing.
+  /// @param zone The zone whose entry is read.
   /// @param twice The next read of a data object is discarded and read again (TransferWriteEntry::read_back_twice).
-  void read_back_(const std::string &device_id, const DeviceReadingRow &row, bool twice = false);
+  void read_back_(const std::string &device_id, const DeviceReadingRow &row, uint8_t zone, bool twice = false);
 
   /// @brief Write one entry of the device's data object through the data transport (ADR 0152).
   /// @details Runs a TransferWriteSession through the hub's recorded exchange: the write open, the data block and the
@@ -1001,10 +1004,11 @@ class HeaterController {
   /// @param device_id Target device ID.
   /// @param row The row that was written; its write side names the entry.
   /// @param plan The plan plan_value_write() made: the entry and the value.
+  /// @param zone The zone the entry belongs to, for the read-backs and the log.
   /// @return ACCEPTED when the device acknowledged the data block; NOT_ACKNOWLEDGED when the device did not take the
   ///         write (declined the open, silent, or did not acknowledge the block); NOT_SENT when nothing went out.
   HeaterWriteStepResult write_transfer_entry_(const std::string &device_id, const DeviceReadingRow &row,
-                                              const ValueWritePlan &plan);
+                                              const ValueWritePlan &plan, uint8_t zone);
 
   /// @brief Send the EXECUTE that sets functional parameter 16 (DHW_FP_OPERATING_MODE), keeping the main parameter,
   /// through the bare operation.
