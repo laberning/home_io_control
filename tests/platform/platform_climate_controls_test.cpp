@@ -716,6 +716,55 @@ TEST(PlatformHeaterNightLight, ABrightnessThatNeverRanIsNoLongerOnItsWay) {
   }
 }
 
+TEST(PlatformHeaterNightLight, AfterABrightnessThatWasNotReadBackTheBrightnessIsWrittenUntilItIsRead) {
+  // Acknowledged with no answer to the read-back, or not even acknowledged: the heater may hold the new brightness.
+  for (const HeaterWriteStepResult result :
+       {HeaterWriteStepResult::ACCEPTED, HeaterWriteStepResult::NOT_ACKNOWLEDGED}) {
+    NightLightRig rig;
+    rig.deliver(1, 100.0F);
+    rig.request(true, 0.5F);
+    rig.hub.finish_heater_write({result, HeaterWriteStepResult::ACCEPTED});
+    rig.light.write_state(&rig.state);  // the LightState writes the 100 % shown again; never sent
+
+    rig.request(true, 1.0F);
+    ASSERT_EQ(rig.hub.heater_writes.size(), 2u);
+    EXPECT_EQ(steps_of(rig.hub.heater_writes[1]),
+              (std::vector<std::pair<DeviceRegister, float>>{{DeviceRegister::NIGHT_LIGHT_BRIGHTNESS, 100.0F},
+                                                             {DeviceRegister::NIGHT_LIGHT, 1.0F}}));
+    rig.hub.finish_heater_write({result, HeaterWriteStepResult::ACCEPTED});
+
+    // A poll reads the brightness, the same value as before: the reading counts again.
+    rig.deliver(1, 100.0F);
+    rig.request(true, 1.0F);
+    ASSERT_EQ(rig.hub.heater_writes.size(), 3u);
+    EXPECT_EQ(steps_of(rig.hub.heater_writes[2]).size(), 1u);
+  }
+}
+
+TEST(PlatformHeaterNightLight, AReadingOfTheSwitchAloneDoesNotSettleTheBrightness) {
+  NightLightRig rig;
+  rig.deliver(1, 100.0F);
+  rig.request(true, 0.5F);
+  rig.hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED, HeaterWriteStepResult::ACCEPTED});
+  rig.light.write_state(&rig.state);  // the LightState writes the 100 % shown again; never sent
+  rig.hub.deliver([](IoDevice &r) { test::store_reading(r, DeviceReading::NIGHT_LIGHT, 1); });
+  rig.request(true, 1.0F);
+  ASSERT_EQ(rig.hub.heater_writes.size(), 2u);
+  EXPECT_EQ(steps_of(rig.hub.heater_writes[1]).size(), 2u);
+}
+
+TEST(PlatformHeaterNightLight, ABrightnessReadBeforeTheWriteWentOutDoesNotSettleIt) {
+  NightLightRig rig;
+  rig.deliver(1, 100.0F);
+  rig.request(true, 0.5F);
+  rig.deliver(1, 100.0F);  // a poll that ran while the write waited
+  rig.hub.finish_heater_write({HeaterWriteStepResult::ACCEPTED, HeaterWriteStepResult::ACCEPTED});
+  rig.light.write_state(&rig.state);  // the LightState writes the 100 % shown again; never sent
+  rig.request(true, 1.0F);
+  ASSERT_EQ(rig.hub.heater_writes.size(), 2u);
+  EXPECT_EQ(steps_of(rig.hub.heater_writes[1]).size(), 2u);
+}
+
 TEST(PlatformHeaterNightLight, OnWithoutAKnownBrightnessWritesTheBrightness) {
   // A brightness never delivered and one that reads 0 hold no percentage, even the full one: the brightness asked for
   // is written.

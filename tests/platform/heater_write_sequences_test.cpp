@@ -1167,6 +1167,27 @@ std::vector<Case> all_cases() {
                   heater_write_acked(REG_NIGHT_LIGHT, {0x01}), heater_read_answered(REG_NIGHT_LIGHT, {0x01}),
                   heater_read_answered(REG_NIGHT_LIGHT_BRIGHTNESS, {0x64, 0x00})},
        .shown = {}});
+  cases.push_back(
+      {.name = "NightLightBackToTheLevelReadLastAfterALostBrightnessReadBackWritesThatLevelOnce",
+       .entity = Entity::NIGHT_LIGHT,
+       .seed = night_light_holds(1, 100.0F),
+       .call =
+           [](Rig &rig) {
+             light_request(rig, true, 0.66F);
+             rig.let_hub_finish();
+             rig.light->write_state(rig.light_state.get());  // LightState's write for the 100 % shown again, never sent
+             light_request(rig, true, 1.0F);                 // the heater may hold 66 %
+             rig.let_hub_finish();
+             light_request(rig, true, 1.0F);  // read back by now: only on or off
+           },
+       .frames = {heater_write_acked(REG_NIGHT_LIGHT_BRIGHTNESS, {0xD0, 0x07}),
+                  heater_write_acked(REG_NIGHT_LIGHT, {0x01}), heater_read_answered(REG_NIGHT_LIGHT, {0x01}),
+                  heater_read_unanswered(REG_NIGHT_LIGHT_BRIGHTNESS),
+                  heater_write_acked(REG_NIGHT_LIGHT_BRIGHTNESS, {0x10, 0x27}),
+                  heater_write_acked(REG_NIGHT_LIGHT, {0x01}), heater_read_answered(REG_NIGHT_LIGHT, {0x01}),
+                  heater_read_answered(REG_NIGHT_LIGHT_BRIGHTNESS, {0x10, 0x27}),
+                  heater_write_acked(REG_NIGHT_LIGHT, {0x01}), heater_read_answered(REG_NIGHT_LIGHT, {0x01})},
+       .shown = {"on 66%", "on 100%"}});
 
   // --- Water heater boost switch: duration write and read-back, the word, the status ---
   cases.push_back({.name = "BoostOnAccepted",

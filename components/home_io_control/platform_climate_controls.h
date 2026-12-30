@@ -221,11 +221,11 @@ class IOHomeHeaterSettingSelect : public select::Select, public Component, publi
 /// heater does not acknowledge leaves the light showing the heater's last reading.
 ///
 /// Switching on queues the brightness only when it differs from what the heater holds or while a brightness this light
-/// queued is still on its way (going back to the level the heater reported then writes exactly that level), then the
-/// on/off register (one request, HubHeatingPort::queue_heater_write()); so on/off at an unchanged brightness never
-/// depends on the brightness write. The light shows nothing of the request until the hub has written it and read both
-/// registers back (it shows the heater's readings once, then), and shows the heater's last reading again if the request
-/// does not run or the heater does not acknowledge it.
+/// queued is still on its way or was not read back yet (going back to the level the heater reported then writes exactly
+/// that level), then the on/off register (one request, HubHeatingPort::queue_heater_write()); so on/off at an unchanged
+/// brightness never depends on the brightness write. The light shows nothing of the request until the hub has written
+/// it and read both registers back (it shows the heater's readings once, then), and shows the heater's last reading
+/// again if the request does not run or the heater does not acknowledge it.
 ///
 /// Switching with 0x0144 and dimming with 0x0142 are confirmed on a Sauter Hekla (issue #222).
 class IOHomeHeaterNightLight : public light::LightOutput, public Component, public DeviceBoundCompanion {
@@ -280,6 +280,9 @@ class IOHomeHeaterNightLight : public light::LightOutput, public Component, publ
   /// True from the queueing of a brightness until the last request of the light is over: the brightness read last is
   /// then not what the heater will hold.
   bool brightness_on_its_way_{false};
+  /// How often the brightness had been answered (reading_answers()) when this light's last brightness went out: while
+  /// the count is still the same, the read-back got no answer and the heater's level is unknown.
+  std::optional<uint8_t> answers_at_brightness_write_;
   HeaterWriteFollower writes_;  ///< The light's queued requests, every one followed to its end.
 };
 

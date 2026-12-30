@@ -258,7 +258,8 @@ on a Hekla (issue #222).
   #222). Most of the visible change happens below 2000, so it takes two thirds of the slider. The
   [Sauter Hekla](../devices/sauter-hekla.md) page lists the levels its panel offers and what is known
   about the values in between. Switching on at the brightness the heater holds sends only
-  the on command, unless another brightness is still on its way.
+  the on command, unless another brightness is still on its way or the heater has not reported its
+  brightness since the last change.
 - Each poll reads the light's state and brightness after the heater's own registers, so a light
   switched from the Cozytouch app or at the heater shows at the next poll. A
   heater that has no night light answers these reads empty; the rest of its poll still counts as

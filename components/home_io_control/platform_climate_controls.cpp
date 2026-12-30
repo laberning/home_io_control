@@ -264,8 +264,14 @@ void IOHomeHeaterNightLight::on_device_update_(const IoDevice &dev) {
 
 void IOHomeHeaterNightLight::on_write_report_(const HeaterWriteReport &report) {
   if (report.kind == HeaterWriteReportKind::STEP) {
+    const auto *fn = std::get_if<DeviceRegister>(&report.step.target);
+    const IoDevice *dev = this->device_port_ != nullptr ? this->device_port_->get_device(this->device_id_) : nullptr;
+    // Acknowledged or not, the brightness went out, and its read-back comes after this report: the heater's level is
+    // unknown until the reading is answered again.
+    if (dev != nullptr && fn != nullptr && *fn == DeviceRegister::NIGHT_LIGHT_BRIGHTNESS &&
+        report.result != HeaterWriteStepResult::NOT_SENT)
+      this->answers_at_brightness_write_ = reading_answers(*dev, DeviceReading::NIGHT_LIGHT_BRIGHTNESS);
     if (report.result == HeaterWriteStepResult::NOT_ACKNOWLEDGED) {
-      const auto *fn = std::get_if<DeviceRegister>(&report.step.target);
       ESP_LOGW(TAG_NIGHT_LIGHT, "Device %s: %s %.0f%s was not acknowledged", this->device_id_.c_str(),
                fn != nullptr ? device_register_name(*fn) : "write", static_cast<double>(report.step.value),
                fn != nullptr && *fn == DeviceRegister::NIGHT_LIGHT_BRIGHTNESS ? "%" : "");
@@ -308,9 +314,12 @@ void IOHomeHeaterNightLight::write_state(light::LightState *state) {
     const bool holds_percent =
         held && *held > 0.0F &&
         detail::round_percent(*held / static_cast<float>(HEATING_NIGHT_LIGHT_PERCENT_MAX)) == percent;
-    // While a brightness of the light's own is on its way, the reading is not what the heater will hold: going back to
-    // it is written too, as the exact level the heater reported.
-    if (!holds_percent || this->brightness_on_its_way_) {
+    // While a brightness of the light's own is on its way, or went out and was not read back yet, the reading may not
+    // be what the heater holds: going back to it is written too, as the exact level the heater reported.
+    const bool not_read_back =
+        dev != nullptr && this->answers_at_brightness_write_ &&
+        *this->answers_at_brightness_write_ == reading_answers(*dev, DeviceReading::NIGHT_LIGHT_BRIGHTNESS);
+    if (!holds_percent || this->brightness_on_its_way_ || not_read_back) {
       request.steps.push_back({.target = DeviceRegister::NIGHT_LIGHT_BRIGHTNESS,
                                .value = holds_percent ? *held : static_cast<float>(percent),
                                .read_back = true});
