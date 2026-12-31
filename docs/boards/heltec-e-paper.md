@@ -3,7 +3,7 @@
 
 Two ESP32-S3 boards with an SX1262 radio and an e-paper display. The **Vision Master E290** has a
 2.9 inch panel, a starter config that drives it, and is confirmed in this project. The **Wireless
-Paper V1.2** is reported by one user for one-way use, and this project has no driver for its display.
+Paper V1.2** is reported by one user for one-way use; its display needs an extra ESPHome component.
 
 ## At a glance
 
@@ -76,9 +76,13 @@ describes the display and how to change it.
 
 ## Wireless Paper V1.2
 
-📣 Reported over 1W with two VELUX roof windows (issue #249). The display driver is the reporter's
-own and not part of this project. The pins for `home_io_control:` are `cs_pin: 8`, `rst_pin: 12`,
-`dio1_pin: 14` and `busy_pin: 13`, with `tcxo_voltage: 1_8V`. The `spi:` pins are not reported.
+📣 Reported over 1W with two VELUX roof windows (issue #249). The pins for `home_io_control:` are
+`cs_pin: 8`, `rst_pin: 12`, `dio1_pin: 14` and `busy_pin: 13`, with `tcxo_voltage: 1_8V`. The `spi:` pins
+are not reported.
+
+ESPHome has no built-in model for the display. The reporter published
+[a component for it](https://github.com/CKUL/heltec-wireless-paper-v12-esphome), with the display pins and an
+example. It is not part of this project and has not been tried here.
 
 ## See also
 
