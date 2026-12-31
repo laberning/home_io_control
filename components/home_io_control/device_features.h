@@ -182,8 +182,8 @@ enum class DeviceFeature : uint8_t {
   /// data object that the hub may write (TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET,
   /// TRANSFER_WRITE_ATLANTIC_ECO_TARGET; offsets 0x0089 and 0x009A, the next offset for zone 2). Gates the `sensor:`
   /// entry's `comfort_target:` and `eco_target:` keys of a zone and the numbers that write them (`*_setting:`).
-  /// \todo Experimental on a heat pump: reading is untested there; a write was seen only under the id of the zone's
-  ///       room thermostat, of the comfort target (issue #244, pull request #328).
+  /// Set from the hub in both zones of one Atlantic Alfea Extensa Duo A.I., whose screen showed the new values (issue
+  /// #244), and in the one zone of an Atlantic Naia boiler (issue #281).
   ATLANTIC_HEATING_PRESETS,
   /// An Atlantic boiler that keeps its modes, its override and its hot-water targets in entries of its data object
   /// (TRANSFER_RECIPE_ATLANTIC_BOILER). Gates the `sensor:` entry's `hot_water_comfort_target:` and

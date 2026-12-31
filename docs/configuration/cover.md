@@ -277,8 +277,8 @@ The Somfy devices, one VELUX SSL roller shutter and a tilt cover answer the long
 profile by saying one of its parameters is unknown (result code 5), although they still run it, and so
 does a VELUX roof window in one installation (issue #242); a VELUX
 SML roller shutter behind a KUX 110 takes it without complaint (issue #230). Two other VELUX SSL
-shutters follow the speed; their answer is not recorded (issue #336). `travel_speed:` picks one of
-three:
+shutters follow the speed, and one of them was checked to take it without complaint (issue #336).
+`travel_speed:` picks one of three:
 
 | `travel_speed` | What the hub sends | A VELUX roof window, full travel |
 |---|---|---|

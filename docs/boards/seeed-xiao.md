@@ -72,7 +72,7 @@ again with the antenna outside (issue #336).
 
 - XIAO ESP32-S3: a VELUX SSS solar awning on the Sense version, over 1W and two-way (issues #74, #275); five VELUX SSL solar
   shutters of two owners, two-way (issue #336).
-- XIAO ESP32-C6: three VELUX solar roof windows and three solar interior blinds, two-way (issue #335).
+- XIAO ESP32-C6: three VELUX solar roof windows and three DSL solar blinds, two-way (issue #335).
 
 ## See also
 

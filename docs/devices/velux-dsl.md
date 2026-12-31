@@ -3,14 +3,16 @@
 
 A solar blackout blind for VELUX roof windows, delivered with a KLI 312 wall switch. The hub pairs
 it two-way after a Gear press on that wall switch and then reads its position and battery level.
-Four DSL MK04 blinds are confirmed by one reporter on a Heltec V4.3 (SX1262), and a second reporter runs a
-DSL MK06 (reported). The blind also runs one-way (1W) as an enrolled remote, without position feedback.
+Four DSL MK04 blinds are confirmed by one reporter on a Heltec V4.3 (SX1262), a second reporter runs a
+DSL MK06, and a third runs three DSL blinds with the key of a KLR 100 (both reported).
+The blind also runs one-way (1W) as an enrolled remote, without position feedback.
 
 ## What works
 
 | Capability | Status |
 |---|---|
 | Discover & Pair after Gear on its KLI 312 | ✅ Confirmed (one reporter, four MK04); 📣 reported on an MK06 |
+| Through the key of a KLR 100, then Scan Paired Devices | 📣 Reported: three blinds on a XIAO ESP32-C6 with a Wio-SX1262, issue #335 |
 | Open, close, set position | ✅ Confirmed |
 | Position during the move and at its end | ✅ Confirmed |
 | Battery level (`battery: true`) | ✅ Confirmed |
@@ -29,6 +31,10 @@ product from that wall switch.
 
 If a blind does not pair, reset it and pair it with its KLI 312 again, then
 repeat the steps. One of the four blinds paired only after that.
+
+If a KLR 100 already runs the blind, take the key from the pad instead
+([Key extraction](../key-extraction.md)) and press **Scan Paired Devices**. The pad keeps working
+beside the hub (issue #335).
 
 ## Configuration
 
@@ -76,6 +82,7 @@ home_io_control:
   `velux_dsl_statuspoll_close_with_remaining_time_predicted_end_read_sx1262` holds the status reads
   of a whole close.
 - Issue #279: a DSL MK06 over 1W and two-way, on an ESP32 with a hand-wired Wio-SX1262.
+- Issue #335: three DSL blinds, size not reported, with the key and `node_id` of a KLR 100.
 - Issue #74: interior blinds behind a KLI 312 over 1W (blind model not reported).
 
 ## See also

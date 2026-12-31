@@ -12,7 +12,7 @@ work, and a `stop` reaches it mid-travel, in some homes not on every attempt. It
 | Discover & Pair after Gear on its KLI 313, with no motor reset | 📣 Reported with the two `tuning:` lines below: five shutters of two owners, each on a XIAO ESP32-S3 with a Wio-SX1262, issue #336 |
 | Discover & Pair right after a motor-side reset | ✅ Confirmed; repeat it if the first attempt finds nothing |
 | Open, close, set position, status | ✅ Confirmed from rest; a command can take up to three tries to reach a sleeping motor |
-| `stop` mid-travel | ⚠️ Partial: reaches the shutter, in some homes not on every attempt; 5 of 5 across two shutters in issue #336 |
+| `stop` mid-travel | ⚠️ Partial: reaches the shutter, in some homes not on every attempt; 6 of 6 across two shutters in issue #336 |
 | `travel_speed:` | 📣 Reported on two shutters, with [measured speeds](#ssl-travel-speed), issue #336 |
 | Through the key of a KLR 200, with no motor reset | 📣 Reported: two shutters on a Heltec V4.3, issue #240 |
 | Through the key of a KLR 100 | 📣 Reported: shutters on a LilyGO T3 V1.6.1, no difference seen from using a KLF 200, issue #57 |
@@ -119,7 +119,9 @@ reported positions (issue #336):
 | `default` | 1.88 % per second | about 53 s |
 | `fast` | 2.04 to 2.13 % per second | 47 to 49 s |
 
-While closing, `fast` made no real difference. Another SSL answered the command that carries a speed
+While closing, `fast` made no real difference. In a second run with `silent`, one of that
+owner's two shutters (type label SSL PK10 0000SA) took the setting without a warning in the log and
+opened at 0.87 % per second. Another SSL answered the command that carries a speed
 with result code 5 (parameter unknown), and its speed was not measured (issue #114). If the hub logs
 that your shutter does not take a speed setting, time a move with `silent` before you remove the key.
 

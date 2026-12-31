@@ -259,11 +259,10 @@ static constexpr uint16_t BOILER_OVERRIDE_DURATION_MAX_H = 24;
 
 /// The comfort and eco targets of zone 1 of an Atlantic heat pump or boiler (node type 0x16, subtypes 1 and 2); a
 /// further zone's entry is transfer_write_of_zone() of it. A boiler's zone 1 entries were written from the hub and read
-/// back on one Atlantic Naia (issue #281). On a heat pump the comfort target of one zone was written under the id of
-/// its room thermostat (issue #244, pull request #328).
+/// back on one Atlantic Naia (issue #281). On one Alfea heat pump the hub wrote both targets of both zones, after a key
+/// extraction from its TaHoma Switch (issue #244).
 /// The tries count on the heat pump only, whose commands wait: its thermostats may take the transport between two
 /// reads.
-/// \todo Experimental on a heat pump: a write under the hub's own node id, the eco target and zone 2 are untested.
 /// @{
 static constexpr TransferWriteEntry TRANSFER_WRITE_ATLANTIC_COMFORT_TARGET = {
     .object = {TRANSFER_OBJECT_CLASS_ATLANTIC, TRANSFER_OBJECT_ATLANTIC_WRITE},

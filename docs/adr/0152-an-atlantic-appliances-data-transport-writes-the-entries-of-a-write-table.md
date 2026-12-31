@@ -45,9 +45,10 @@ with a marker byte before the value and takes a write without it, so the two for
    An Atlantic heat pump (subtype 1) does judge the sender: it took a write of a zone's comfort target from the id of
    the room thermostat paired with it and refused the same write from an id it did not know with `BAD_MAC`
    ([issue #244](https://github.com/laberning/home_io_control/issues/244)). The hub still writes under its own
-   `node_id:` only. After a key extraction that is the id of the vendor hub, a controller the heat pump knows; that the
-   heat pump takes a write from it is untested. The hub never takes over the id of another controller that it
-   overheard, and it names the refusal and its likely cause in the log.
+   `node_id:` only. After a key extraction that is the id of the vendor hub, a controller the heat pump knows.
+   One heat pump took the comfort and eco targets of both zones from a hub that was set up by key extraction.
+   The hub never takes over the id of another controller that it overheard, and it names the refusal and its likely
+   cause in the log.
 4. **How a write runs.** It is a queued heater write step (ADR 0141, ADR 0143) that `HeaterController::write_value()`
    runs as one session through the hub's exchange: open, block, close, with the 650 ms between requests that every
    transfer keeps. Once the boiler accepted the open, the last request is the close.

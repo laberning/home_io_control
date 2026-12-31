@@ -10,7 +10,7 @@ pergola, and the side screens. The roof or screen motor, the louvers and the sid
 | Device | Type | Status |
 |---|---|---|
 | Pergola io motor | `horizontal_awning` | ✅ Confirmed |
-| Bioclimatic pergola louvers (TaHoma: "Pergola louver IO") | `bioclimatic_pergola` (`0x1D`) | ✅ Confirmed — position, open, close, stop |
+| Bioclimatic pergola louvers (TaHoma: "Pergola louver IO") | `bioclimatic_pergola` (`0x1D`) | ✅ Confirmed — position, open, close, stop; a second roof (maker not reported) works too, issue #295 |
 | Sunea SCR 40 io screen motor | not reported | ✅ Confirmed — open, close, position |
 | IO patio-roof motor (logs as a "Somfy IO motor", behaves as a horizontal awning) | `horizontal_awning`, 1W | ✅ Confirmed for enrollment (the roof moved on Enroll); commands afterwards not reported |
 
@@ -22,7 +22,7 @@ pergola, and the side screens. The roof or screen motor, the louvers and the sid
   at the first attempt after holding PROG on the back of a Situo 5 Variation A/M io Pure II for
   about 2 s, on a Heltec V2 clone (SX1276), issue #304.
 - **Bioclimatic pergola louvers:** [key extraction](../key-extraction.md), on a Heltec V3 (SX1262),
-  pull request #157.
+  pull request #157, and from a Somfy Connectivity Kit on a Heltec V3.4 (SX1262), issue #295.
 - **Sunea SCR 40 io:** Discover & Pair, in a pergola kit alongside a White LED Receiver io, on a
   Heltec V3 (SX1262), issue #143.
 - **IO patio-roof motor:** two-way Discover & Pair got no answer. 1W enrollment worked: hold PROG on
@@ -40,12 +40,10 @@ cover:
     io_device_id: "…"
     io_device_type: "bioclimatic_pergola"
     io_subtype: 0
-
-home_io_control:
-  # ...
-  tuning:
-    sx1262_rx_bandwidth: 156.2   # SX1262 boards only
 ```
+
+No tuning is needed to start with. If the log shows missed replies from the louvers on an SX1262 board, widen the
+receive filter as described under Limits on this page.
 
 ## The pergola's light
 
@@ -60,9 +58,11 @@ home_io_control:
 
 - **One pergola io motor needs [`invert_position: true`](../configuration/cover.md).** Without the
   key its cover shows open as folded (issue #304).
-- **The louvers need the wider receive filter on an SX1262.** At 58.6 kHz about one reply in four
-  is missed; set [`sx1262_rx_bandwidth`](../configuration/tuning.md#sx1262_rx_bandwidth) to `156.2`.
-  The Sunea SCR 40 io keeps working at that setting.
+- **The louvers can need a wider receive filter on an SX1262.** One roof missed about one reply in four
+  at 58.6 kHz and one in 60 at 156.2 kHz (pull request #157). Another works at the default, 117.3 kHz
+  (issue #295). If replies are missed, set
+  [`sx1262_rx_bandwidth`](../configuration/tuning.md#sx1262_rx_bandwidth) to `156.2`; the Sunea SCR 40 io
+  keeps working at that setting.
 - **The louvers stop about 1 % off target**, and report no position after a STOP.
 - **The patio-roof motor's enrollment gesture is a broadcast.** The full Somfy enrollment gesture
   goes to `00003F`.
@@ -74,7 +74,7 @@ home_io_control:
 
 - Bioclimatic pergola louvers: pull request #157, with corpus captures
   `somfy_pergola_louver_probe_get_info2_sx1262` and
-  `somfy_pergola_louver_exchange_open_close_position_stop_sx1262`.
+  `somfy_pergola_louver_exchange_open_close_position_stop_sx1262`. A second roof: issue #295.
 - Pergola io motor: issues #121 and #304. Sunea SCR 40 io: issues #143 and #245. IO patio-roof motor: issue #147.
 
 ## See also
