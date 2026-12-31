@@ -79,6 +79,9 @@ onboarding controls that you need to find your devices.
 | Heltec WiFi LoRa 32 V3, V3.2 and V3.4 | [heltec-v3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v3.yaml) |
 | Heltec WiFi LoRa 32 V4.2 | [heltec-v4-2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-2.yaml) |
 | Heltec WiFi LoRa 32 V4.3 | [heltec-v4-3.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-v4-3.yaml) |
+| Heltec Vision Master E290 (needs ESPHome 2026.11.0 or newer) | [heltec-vision-master-e290.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-vision-master-e290.yaml) |
+| Heltec RadioCore RCC6-62 | [heltec-rcc6-62.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-rcc6-62.yaml) |
+| Heltec Wireless Tracker V2 | [heltec-wireless-tracker-v2.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/heltec-wireless-tracker-v2.yaml) |
 | LilyGO T3-S3 V1.3 with the LR1121 | [t3s3-lr1121.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-lr1121.yaml) |
 | LilyGO T3-S3 with the SX1262 | [t3s3-sx1262.yaml](https://github.com/laberning/home_io_control/blob/main/config/examples/t3s3-sx1262.yaml) |
 
@@ -93,7 +96,7 @@ chip variant.
 ### Another board
 
 For a board without a starter, take the config below and swap in the pins of your board from
-[Hardware](hardware.md#all-supported-boards). The pin block shown is the one of a
+[Supported boards](supported-boards.md). The pin block shown is the one of a
 **Heltec WiFi LoRa 32 V3**, and the rest is what every starter holds.
 
 <!-- board-pinout: heltec-v3 -->

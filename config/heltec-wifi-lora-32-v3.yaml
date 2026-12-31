@@ -12,11 +12,13 @@ esphome:
   build_flags:
     - -DIOHOME_FRAME_LOG
 
-# Board SPI bus + radio pinout and the status display — single source of truth in config/boards/ and display-status.yaml.
+# Board SPI bus + radio pinout and the status display — single source of truth in config/boards/ and
+# display-status*.yaml.
 packages:
   board: !include boards/heltec-v3.yaml
   board_display: !include boards/heltec-v3-display.yaml
   display_status: !include display-status.yaml
+  display_oled: !include display-status-oled.yaml
 
 logger:
   level: DEBUG

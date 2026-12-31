@@ -10,7 +10,7 @@
 
 ## Decision
 
-The 868 MHz co-processor stays an option for testing and development, as [ADR 0048](0048-io-868-over-bridle.md) states, and its sentence that no real device has been addressed is replaced by what the bench showed. This record adds no row to [Hardware](../hardware.md).
+The 868 MHz co-processor stays an option for testing and development, as [ADR 0048](0048-io-868-over-bridle.md) states, and its sentence that no real device has been addressed is replaced by what the bench showed. This record adds no row to [Supported boards](../supported-boards.md).
 
 ## What the bench showed
 
@@ -23,4 +23,4 @@ The 868 MHz co-processor stays an option for testing and development, as [ADR 00
 ## Consequences
 
 - The co-processor path is verified against one real dimmer and one real awning at the bench's path loss, with one co-processor build. It is not verified against other 868 MHz devices, other boards or a longer run.
-- [ADR 0048](0048-io-868-over-bridle.md) said the board stays listed as not validated in [Hardware](../hardware.md) until a real device has answered. Real devices have answered, and [Hardware](../hardware.md) still gets no row for the board: it stays an option for testing and development.
+- [ADR 0048](0048-io-868-over-bridle.md) said the board stays listed as not validated in [Supported boards](../supported-boards.md) until a real device has answered. Real devices have answered, and [Supported boards](../supported-boards.md) still gets no row for the board: it stays an option for testing and development.

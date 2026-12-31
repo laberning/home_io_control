@@ -154,6 +154,11 @@ make compile-v4-2
 make compile-v4-3
 make compile-v4
 
+# Compile the configs of the other Heltec boards: Vision Master E290, RadioCore RCC6-62 and Wireless Tracker V2
+make compile-e290
+make compile-rcc6
+make compile-tracker-v2
+
 # Compile the LR1121 config (LilyGO T3-S3 LR1121 variant)
 make compile-t3
 
@@ -168,6 +173,7 @@ make compile-itsy
 make upload          # SX1276
 make upload-v3       # SX1262
 make upload-v4       # SX1262 + FEM (V4.3); also upload-v4-2, upload-v4-3
+make upload-e290     # also upload-rcc6, upload-tracker-v2; likewise run-, logs- and clean-
 make upload-t3       # LR1121
 
 # Compile, flash, and stream logs in one shot (alias for upload-*, since

@@ -57,6 +57,9 @@ DEVICE_VARIANTS := heltec-wifi-lora-32-v2:v2 \
                     heltec-wifi-lora-32-v4-2:v4-2 \
                     heltec-wifi-lora-32-v4-3:v4-3 \
                     heltec-wifi-lora-32-v4-3:v4 \
+                    heltec-vision-master-e290:e290 \
+                    heltec-rcc6-62:rcc6 \
+                    heltec-wireless-tracker-v2:tracker-v2 \
                     t3s3-lr1121:t3 \
                     t3s3-lr1121-monitor:t3-monitor \
                     esp32c3-supermini-bridle:c3 \
@@ -347,7 +350,7 @@ clean-test-cache:
 # ESP32 ones are too many for one. The two FEM configs share a group so the second compiles warm.
 # Every other config/tests/test-*.yaml must be in exactly one group — firmware-test-groups-check fails
 # otherwise, so a new config can never silently drop out of CI.
-FIRMWARE_TEST_GROUP_1 := test-esp32-arduino.yaml test-esp32-esp-idf-tuning.yaml
+FIRMWARE_TEST_GROUP_1 := test-esp32-arduino.yaml test-esp32-esp-idf-tuning.yaml test-esp32c6-sx1262.yaml
 FIRMWARE_TEST_GROUP_2 := test-esp32-bridle.yaml test-esp32-bridle-868.yaml test-esp32-esp-idf.yaml test-esp32-mqtt.yaml
 FIRMWARE_TEST_GROUP_3 := test-esp32-lr1121.yaml test-esp32-sx1262-fem-xy16p35.yaml test-esp32-sx1262-fem.yaml test-esp32-sx1276-software.yaml
 FIRMWARE_TEST_GROUP_4 := test-esp32c3-bridle-supermini.yaml test-esp32-itsybitsy-bridle.yaml test-esp32-mqtt-no-api.yaml test-esp32-bridle-update.yaml

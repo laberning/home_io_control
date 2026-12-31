@@ -29,7 +29,7 @@ touches, and say in the pull request which ones you ran ([Recording a run](#reco
 
 ## Before you start
 
-- Use a board from [Hardware](hardware.md) with the log at `DEBUG` (`logger: level: DEBUG`), and read the
+- Use a board from [Supported boards](supported-boards.md) with the log at `DEBUG` (`logger: level: DEBUG`), and read the
   log from the boot on. The config dump the hub prints when you connect repeats most boot facts, so a
   late connection still shows them.
 - Pick one always-awake, mains-powered device that is paired to the hub and in reach, a light or a switch
@@ -145,7 +145,7 @@ settings those frames use.
 ## SX1276 checks
 
 The SX1276 is a crystal-clocked chip with no BUSY pin. The boards are in
-[Hardware](hardware.md#boards-tested-in-this-project).
+[Supported boards](supported-boards.md).
 
 - **Identity and start.** `RadioSX1276::init()` reads the version register and expects `0x12`, then
   configures the chip. The log must show `SX1276 initialized`. A wrong chip or wiring fails with
@@ -223,10 +223,10 @@ The SX1262 has a BUSY pin and, on most boards, a TCXO that the chip powers throu
 
 ### SX1262 front-end checks
 
-For the boards with a front-end module (V4.2, V4.3, T-Beam 1W): `fem:` selects the control behaviour
+For the boards with a front-end module (V4.2, V4.3, Wireless Tracker V2, T-Beam 1W): `fem:` selects the control behaviour
 and the board package supplies every pin
 ([ADR 0035](adr/0035-fem-support-is-a-behaviour-profile-boards-always-supply-pins.md),
-[Front-end module (FEM) support](hardware.md#front-end-module-fem-support)).
+[Front-end modules](front-end-modules.md)).
 
 - **Boot lines.** `FEM profile <name> active: tx_power N is amplified ... to an estimated ~X dBm` at
   boot, and the config dump's `Front-end module (FEM)` block with `Profile`, `TX estimate` and `RX
@@ -236,7 +236,7 @@ and the board package supplies every pin
   check 4 and check 3 prove the receive path, because the mode pin has no correct static level in both
   directions. A board that sends but never hears, or hears but is not heard, fails here. A V4.3 flashed
   with the pin block of a V3 boots without an error and then loses replies, and listen-before-talk reads
-  the channel as busy ([the board's starter config](hardware.md#front-end-module-fem-support) is the
+  the channel as busy ([the board's starter config](boards/heltec-v4.md#heltec-v43) is the
   fix).
 - **RSSI scale.** After the amplifier's gain is removed, the RSSI of a device at one spot reads on the
   same scale as on a board without a front end. Compare a V4 board with a V3 at the same place. The
@@ -357,5 +357,6 @@ A check you could not run is stated, not left out: a reviewer treats "not run" a
 - [Development setup](development-setup.md): the host tests, the per-board make targets and the bench
   configurations
 - [Troubleshooting](troubleshooting.md): what each line of a failed boot or exchange means
-- [Hardware](hardware.md): the boards, their pins and the front-end modules
+- [Supported boards](supported-boards.md): the boards and their pins
+- [Front-end modules](front-end-modules.md): the boards with an amplifier
 - [Contributing](contributing.md): how a hardware result reaches the project

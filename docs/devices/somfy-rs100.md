@@ -34,8 +34,8 @@ If it will not pair after several attempts and the motor has ever belonged to a 
 switch to [key extraction](../key-extraction.md).
 
 **A mains RS100 IO that only knows its one-way remote pairs with Discover & Pair.** Three paired on the
-first attempt, each after a PROG press on its remote and then Discover & Pair: one on a Heemol LoRa V3 /
-SX1262, with a PROG hold on its Situo released at the first jog (issue #274), and two S&SO-RS100 io on a
+first attempt, each after a PROG press on its remote and then Discover & Pair: one on an SX1262
+board, with a PROG hold on its Situo released at the first jog (issue #274), and two S&SO-RS100 io on a
 Heltec V3 / SX1262, with PROG held for 2 seconds on the back of the wall remote (issue #261). Leave
 `low_power:` off.
 
@@ -131,7 +131,7 @@ io's answers to the sun level and battery level requests (`somfy_rs100_probe_sub
 
 Five mains RS100 IO roller shutters on a LilyGO T-Beam v1.2 / SX1276 cover the always-alive rows
 (pull request #258); two more run on a Heltec V3 / SX1262 with linked remotes, no `low_power:` and a
-2 s status poll (issue #261), and one on a Heemol LoRa V3 / SX1262 (issue #274).
+2 s status poll (issue #261), and one on an SX1262 board (issue #274).
 
 Two more captures come from the five on the T-Beam: the stored My position of each of them, each a
 different value (`somfy_rs100_probe_private2_short_favorite_five_motors_sx1276`), and a My-position

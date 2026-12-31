@@ -1,0 +1,67 @@
+# Status display — Heltec Vision Master E290 (2.9 inch e-paper DEPG0290BNS800, 296x128, SSD1680 controller).
+#
+# Pins from Heltec's schematic. The panel has an SPI bus of its own and hangs on the switched supply Vext (GPIO18, on at
+# a high level), which powers nothing else:
+#   https://resource.heltec.cn/download/HT-VME290/HT-VME290_Schematic_Diagram_V0.3.1.pdf
+# ESPHome has no model with this panel's name; the model below is a panel of the same size with the same controller.
+# ESPHome has that model from 2026.11.0, so the starter sets `min_version:`.
+# E-paper keeps its picture without power, so there is no timeout: a changed row is redrawn in about a second. The
+# start and every 200th redraw refresh the whole panel, which flickers for about three seconds and clears the traces
+# that the quick redraws can leave.
+# The driver clears the panel to white and draws in white unless told otherwise, so every row names COLOR_OFF (black).
+# The text of the rows: config/display-status.yaml.
+# Consumed by the development config via `packages:` and repeated in the starter (checked by
+# scripts/check-board-pinouts.py).
+
+spi:
+  - id: display_spi
+    clk_pin: 2
+    mosi_pin: 1
+
+power_supply:
+  - id: display_supply
+    pin: 18
+    enable_on_boot: true
+    enable_time: 100ms
+
+font:
+  - file: "gfonts://Roboto@500"
+    id: display_font_title
+    size: 20
+  - file: "gfonts://Roboto@500"
+    id: display_font_text
+    size: 16
+
+script:
+  - id: display_wake
+    mode: restart
+    then:
+      # A redraw takes a second or more and the driver refuses another one meanwhile, so the last change waits for its turn.
+      - delay: 500ms
+      - wait_until:
+          not:
+            epaper_spi.is_updating: status_display
+      - component.update: status_display
+
+display:
+  - platform: epaper_spi
+    id: status_display
+    spi_id: display_spi
+    model: waveshare-2.9in-v2
+    data_rate: 10MHz
+    cs_pin:
+      number: 3
+      ignore_strapping_warning: true
+    dc_pin: 4
+    reset_pin: 5
+    reset_duration: 100ms
+    busy_pin: 6
+    rotation: 90
+    full_update_every: 200
+    update_interval: never
+    lambda: |-
+      it.printf(6, 2, id(display_font_title), COLOR_OFF, "Home IO Control");
+      it.line(6, 30, 289, 30, COLOR_OFF);
+      it.printf(6, 36, id(display_font_text), COLOR_OFF, "%s", id(display_ssid_row).c_str());
+      it.printf(6, 59, id(display_font_text), COLOR_OFF, "%s", id(display_ip_row).c_str());
+      it.printf(6, 82, id(display_font_text), COLOR_OFF, "%s", id(display_link_row).c_str());

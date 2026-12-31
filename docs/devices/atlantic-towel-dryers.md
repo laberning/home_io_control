@@ -88,7 +88,7 @@ says how to report.
 
 ## Evidence
 
-- Issue #262: two Sauter Alutu 1750W on a Heemol LoRa V3 (SX1262).
+- Issue #262: two Sauter Alutu 1750W on an SX1262 board.
 - Issue #285: one Thermor Allure 3 G on an SX1262 board beside a Cozytouch bridge.
 - Issue #263: one Thermor Symphonik, right-hand version, on an SX1276 board.
 - Issue #334: one Thermor Riviera 2 on a Heltec V3 (SX1262), paired with Discover & Pair.

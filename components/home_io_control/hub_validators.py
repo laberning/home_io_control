@@ -386,7 +386,7 @@ def validate_fem(config):
     if missing:
         raise cv.Invalid(
             f"fem: {profile} requires {', '.join(missing)} to be set -- see "
-            "docs/hardware.md#front-end-module-fem-support for what your board needs"
+            "docs/front-end-modules.md for what your board needs"
         )
 
     if config[CONF_TX_POWER] > FEM_TX_POWER_MAX_QUIET[profile]:

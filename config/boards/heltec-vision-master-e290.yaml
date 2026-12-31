@@ -1,0 +1,35 @@
+# Board pinout — Heltec Vision Master E290 (ESP32-S3 + Semtech SX1262, 863-870 MHz, e-paper display).
+#
+# The single source of truth for this board's SPI bus and radio pin assignment. Consumed via
+# `packages:` by config/heltec-vision-master-e290.yaml. The radio is wired exactly like the WiFi LoRa 32 V3
+# (config/boards/heltec-v3.yaml): TCXO at 1.8 V, DIO2 as the RF switch, no front-end module.
+# The radio module sits on the always-on 3.3 V rail. GPIO18 (Vext, active high) powers only the e-paper
+# display, so the radio needs no Vext. The display is in
+# config/boards/heltec-vision-master-e290-display.yaml.
+# Validated against real IO-Homecontrol devices.
+#
+# Pins from Heltec's schematic and datasheet and from Heltec's Arduino library:
+#   https://resource.heltec.cn/download/HT-VME290/HT-VME290_Schematic_Diagram_V0.3.1.pdf
+#   https://resource.heltec.cn/download/HT-VME290/HT-VME290-Datasheet.pdf
+#   https://github.com/HelTecAutomation/Heltec_ESP32/blob/HEAD/src/driver/board-config.h
+
+esp32:
+  variant: esp32s3
+  framework:
+    type: esp-idf
+
+# A list, because the display has a bus of its own (config/boards/heltec-vision-master-e290-display.yaml).
+spi:
+  - id: radio_spi
+    clk_pin: 9
+    mosi_pin: 10
+    miso_pin: 11
+
+home_io_control:
+  spi_id: radio_spi
+  cs_pin: 8
+  rst_pin: 12
+  dio1_pin: 14
+  busy_pin: 13
+  radio_type: sx1262
+  tcxo_voltage: 1_8V

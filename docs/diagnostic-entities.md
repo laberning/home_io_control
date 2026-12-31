@@ -81,7 +81,7 @@ rather than everyday values, which is why they are disabled by default.
   updated on every frame received from the device, whether a reply to the hub or other traffic.
   Unavailable until the first frame. It is measured at the antenna: a board with a front-end
   module has the amplifier's gain removed (see
-  [Received signal strength](hardware.md#received-signal-strength)), so readings from different
+  [Received signal strength](front-end-modules.md#received-signal-strength)), so readings from different
   boards share one scale. Where a board stands and how its antenna points still move its reading
   by several dB. A frame whose level the radio could not take from the frame itself gives no
   sample ([ADR 0112](adr/0112-a-frames-rssi-is-its-own-or-unknown.md)).

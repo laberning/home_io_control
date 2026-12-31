@@ -1,0 +1,68 @@
+# Status display — Heltec Wireless Tracker V2 (0.96 inch colour TFT, 160x80, ST7735S controller).
+#
+# Pins from Heltec's HTIT-Tracker-FEM V2.3 schematic. The panel has an SPI bus of its own. The switched supply Vext
+# (GPIO3, on at a high level) powers the panel and the GNSS receiver; it stays on. The timeout turns the backlight off
+# (GPIO21, on at a high level).
+#   https://resource.heltec.cn/download/Wireless_Tracker_V2/Schematic/HTIT-Tracker-FEM_V2.3.pdf
+# The text of the rows: config/display-status.yaml. The backlight goes dark five minutes after the last change (start,
+# or a change of a row) and lights again on the next one.
+# Consumed by the development config via `packages:` and repeated in the starter (checked by
+# scripts/check-board-pinouts.py).
+
+spi:
+  - id: display_spi
+    clk_pin: 41
+    mosi_pin: 42
+
+power_supply:
+  - id: display_supply
+    pin:
+      number: 3
+      ignore_strapping_warning: true
+    enable_on_boot: true
+    enable_time: 100ms
+
+output:
+  - platform: gpio
+    id: display_backlight
+    pin: 21
+
+font:
+  - file: "gfonts://Roboto"
+    id: display_font_title
+    size: 17
+  - file: "gfonts://Roboto"
+    id: display_font_text
+    size: 14
+
+script:
+  - id: display_wake
+    mode: restart
+    then:
+      - component.update: status_display
+      - output.turn_on: display_backlight
+      - delay: 5min
+      - output.turn_off: display_backlight
+
+display:
+  - platform: mipi_spi
+    id: status_display
+    spi_id: display_spi
+    model: ST7735
+    cs_pin: 38
+    dc_pin: 40
+    reset_pin: 39
+    dimensions:
+      width: 80
+      height: 160
+      offset_width: 24
+      offset_height: 0
+    color_order: BGR
+    invert_colors: false
+    rotation: 270
+    update_interval: never
+    lambda: |-
+      it.printf(2, 1, id(display_font_title), "Home IO Control");
+      it.printf(2, 22, id(display_font_text), "%s", id(display_ssid_row).c_str());
+      it.printf(2, 41, id(display_font_text), "%s", id(display_ip_row).c_str());
+      it.printf(2, 60, id(display_font_text), "%s", id(display_link_row).c_str());

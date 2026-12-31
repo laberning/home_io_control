@@ -6,7 +6,8 @@
 #   https://github.com/HelTecAutomation/Heltec_ESP32/blob/master/src/heltec.cpp  (OLED address 0x3c, SDA_OLED, SCL_OLED, RST_OLED)
 #   https://github.com/HelTecAutomation/Heltec_ESP32/blob/master/src/heltec.h  (Vext switches on at a LOW level)
 #   https://github.com/espressif/arduino-esp32/blob/master/variants/heltec_wifi_lora_32_V2/pins_arduino.h  (Vext = 21, SDA_OLED = 4, SCL_OLED = 15, RST_OLED = 16)
-# Rows and the five-minute timeout: config/display-status.yaml. The display's 3.3 V supply (Vext) hangs on GPIO21. The
+# The text of the rows: config/display-status.yaml. The layout and the five-minute timeout:
+# config/display-status-oled.yaml. The display's 3.3 V supply (Vext) hangs on GPIO21. The
 # `power_supply:` with `enable_on_boot` switches it on before the I2C bus starts (it sets up ahead of the bus) and
 # waits 100 ms for the panel to power up; it stays on, the panel itself is turned off by the timeout.
 # Consumed by the development configs via `packages:` and repeated in the starter (checked by

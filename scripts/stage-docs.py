@@ -71,6 +71,7 @@ SOURCE_GLOBS = [
     "README.md",
     "docs/*.md",
     "docs/adr/*.md",
+    "docs/boards/*.md",
     "docs/configuration/*.md",
     "docs/devices/*.md",
 ]

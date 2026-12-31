@@ -15,4 +15,4 @@ When something does not work, or you want the result to be nicer to live with.
 - **FAQ** answers the questions people ask before and shortly after they start.
 - **Tips and tricks** holds small recipes: grouping entities, a slider for a one-way device,
   a quieter log.
-- **Status display** explains what the board's OLED shows and how to change it.
+- **Status display** explains what the board's display shows and how to change it.

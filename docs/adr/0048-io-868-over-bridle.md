@@ -81,5 +81,5 @@ sync word. The io frame coding is therefore the host's to do.
   of a `gfsk_raw` radio is 1100 µs. A preamble held for the 250 ms sync timeout would keep an unforced retune
   waiting, so the channel check's retune is forced ([ADR 0135](0135-a-radio-may-have-no-reading-and-an-attempt-without-one-fails.md)).
 - **No real io-homecontrol device has been addressed through the co-processor yet.** The SX1262 board
-  with the Wio module stays listed as not validated in [Hardware](../hardware.md) until a real device has
+  with the Wio module stays listed as not validated in [Supported boards](../supported-boards.md) until a real device has
   answered.

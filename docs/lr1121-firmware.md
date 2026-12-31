@@ -257,4 +257,4 @@ bootloader step or a read-back that differs is `false`, and `message` names the 
 
 ## See also
 
-- [Hardware](hardware.md) — which boards carry an LR1121
+- [Supported boards](supported-boards.md) — which boards carry an LR1121

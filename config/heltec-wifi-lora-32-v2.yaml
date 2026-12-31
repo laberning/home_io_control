@@ -17,11 +17,13 @@ esphome:
       name: "Dimmable Light"
       relation: via
 
-# Board SPI bus + radio pinout and the status display — single source of truth in config/boards/ and display-status.yaml.
+# Board SPI bus + radio pinout and the status display — single source of truth in config/boards/ and
+# display-status*.yaml.
 packages:
   board: !include boards/heltec-v2.yaml
   board_display: !include boards/heltec-v2-display.yaml
   display_status: !include display-status.yaml
+  display_oled: !include display-status-oled.yaml
 
 logger:
   level: DEBUG

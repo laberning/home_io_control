@@ -6,9 +6,10 @@
 #   https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/examples/Factory/LoRaBoards.cpp
 # The display has no switched supply and no reset line, so this board needs neither. The panel is mounted
 # the other way round than the driver's default, so the picture is turned by 180° (seen on a T3-S3 LR1121:
-# without it the rows are upside down against the board's lettering). Rows and the five-minute
-# timeout: config/display-status.yaml. Consumed by the development configs via `packages:` and repeated in
-# the starter (checked by scripts/check-board-pinouts.py).
+# without it the rows are upside down against the board's lettering). The text of the rows:
+# config/display-status.yaml. The layout and the five-minute timeout: config/display-status-oled.yaml.
+# Consumed by the development configs via `packages:` and repeated in the starter (checked by
+# scripts/check-board-pinouts.py).
 
 i2c:
   sda: 18

@@ -815,7 +815,7 @@ band's channel set excludes. When the idle receiver is on
 another channel, the radio first retunes to the channel being measured and waits about a millisecond
 for the reading to settle; a co-processor does that wait itself before it answers. The threshold applies to the signal level at the antenna: on a board with
 a front-end module the amplifier's gain is removed from the reading first (see
-[Hardware](../hardware.md)), so the same value means the same on every board.
+[Received signal strength](../front-end-modules.md#received-signal-strength)), so the same value means the same on every board.
 
 `lbt_max_retries` is deprecated: the configuration accepts it with a warning and ignores the value,
 because the time limits end the checks, not a count.

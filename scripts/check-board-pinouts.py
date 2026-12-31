@@ -14,7 +14,7 @@ those honest.
 Same problem shape as ``scripts/check-yaml-emitters.py``: parse the source of truth, parse the
 markdown copies with a regex (the starters with a YAML loader), then diff.
 
-Three kinds of copy are checked:
+Four kinds of copy are checked:
 
 * **Fenced ````yaml```` blocks** carrying an explicit ``<!-- board-pinout: <stem> -->`` marker on
   the line(s) immediately above the opening fence. The marker names the ``config/boards/`` file
@@ -23,29 +23,27 @@ Three kinds of copy are checked:
   pinouts for boards this repo ships no package for (LilyGO T3-S3 SX1276, T-Beam 1W, ...),
   and those must not be forced to match a shipped board. Resolving by ``radio_type`` alone cannot
   work: the README documents several correct boards per chip.
-* **The hardware table rows** for boards this repo ships a package for (see
-  ``SHIPPED_TABLE_ROWS``), on whichever page ``BOARD_TABLE_DOC`` names. Those rows carry the full
-  pin set inline in backticks and are the most-read copy in the repo. The other table rows --
-  untested boards, "any other ESP32" -- are skipped because there is no package to check them
-  against.
+* **The board pages** in ``docs/boards/``: every board of ``SHIPPED_BOARDS`` must have at least one
+  marked block there, and that block must name every pin and setting key of the package except
+  ``variant``, because it is the copy a reader takes.
 * **The starter configs** in ``config/examples/`` (see ``STARTERS``): every key of the board
   package's ``esp32:``, ``spi:`` and ``home_io_control:`` blocks must be present and equal in the
   starter, and a starter must stand alone, because a newcomer copies the one file into a new
   device: no ``!include``, no ``packages:``, a ``github://`` component source and no local one, and
   no ``!secret`` name that ``config/examples/secrets.yaml.example`` lacks (commented lines count
   for the secrets, since the commented ``mqtt:`` block is meant to be switched on).
-
 * **The status display section** of the starters that have one (see ``DISPLAY_STARTERS``): the text between the
   ``# --- display: begin ---`` and ``# --- display: end ---`` markers, which must be the end of the file, has to
   equal the board's display package (``config/boards/<stem>-display.yaml``: pins, supply, panel) merged with the
-  shared rows file (``config/display-status.yaml``), as parsed YAML, so a differing pin or row fails.
+  shared files (``config/display-status.yaml``, plus ``config/display-status-oled.yaml`` for a panel without a layout
+  of its own, see ``OWN_LAYOUT``), as parsed YAML, so a differing pin or row fails. A display bus in the package's
+  ``spi:`` list belongs in the starter's own ``spi:`` block above the section, since a key may appear only once.
 
 The set of Markdown files scanned comes from ``stage-docs.py``'s ``SOURCE_GLOBS``, so a marker is
 checked wherever it ends up and moving a doc never touches this script.
 
-Every pin/setting key a checked Markdown block or row names must match the resolved board file;
-keys it does not name are not required. A starter, by contrast, must carry every key of its
-package.
+Every pin/setting key a checked Markdown block names must match the resolved board file. Outside the
+board pages, keys it does not name are not required. A starter must carry every key of its package.
 
 Run via ``make board-pinout-sync``; it is part of the ``lint`` composite target.
 """
@@ -73,10 +71,8 @@ def doc_files() -> list[Path]:
     return stage_docs._sources()
 
 
-# The shipped-board table with full pin sets inline in backticks lives on exactly one page. The
-# `<!-- board-pinout: -->` marker blocks are many and may live anywhere; this is the one thing
-# that is singular, so it is named rather than searched for.
-BOARD_TABLE_DOC = REPO_ROOT / "docs" / "hardware.md"
+# The pages that must show the complete pin block of every shipped board.
+BOARD_PAGES_DIR = REPO_ROOT / "docs" / "boards"
 
 # Keys this check compares. PIN_KEYS resolve to a plain integer -- a GPIO number, or (tx_power) a
 # numeric setting that is just as safety-relevant on a FEM board, where it drives antenna-port
@@ -103,25 +99,10 @@ PIN_KEYS = {
 STRING_KEYS = {"radio_type", "tcxo_voltage", "variant", "fem"}
 ALL_KEYS = PIN_KEYS | STRING_KEYS
 
-# Names of the config/boards/ files (stems). A block marker or a shipped table row resolves to one
-# of these. heltec-v4-2/heltec-v4-3 are checked only via <!-- board-pinout: --> marked blocks (see
-# docs/hardware.md's "Front-end module (FEM) support" section) -- no README table row (for any
-# board, not just these two) currently carries a backticked `radio_type:` cell, so
-# iter_shipped_table_rows()'s own `if "radio_type" not in found: continue` skips every row today;
-# the marked blocks are the mechanism that actually compares anything -- see that function's own
-# doc comment.
-SHIPPED_BOARDS = {"heltec-v2", "heltec-v3", "t3s3", "t3s3-sx1262", "heltec-v4-2", "heltec-v4-3"}
-
-# Hardware-table rows for four shipped boards, matched by a distinctive substring of
-# the row's board-name cell. Ordered most-specific first so "LilyGO T3-S3 LR1121" is not shadowed
-# by a looser "LilyGO T3-S3" match. Rows not listed here (untested boards, "Any other ESP32") have
-# no package to check against and are skipped.
-SHIPPED_TABLE_ROWS = [
-    ("Heltec WiFi LoRa32 v2", "heltec-v2"),
-    ("Heltec WiFi LoRa32 V3", "heltec-v3"),
-    ("LilyGO T3-S3 V1.3 LR1121", "t3s3"),
-    ("LilyGO T3-S3 SX1262", "t3s3-sx1262"),
-]
+# The 868 MHz board packages (stems in config/boards/) that users can start from; each needs its pin block on a
+# board page.
+SHIPPED_BOARDS = {"heltec-v2", "heltec-v3", "t3s3", "t3s3-sx1262", "heltec-v4-2", "heltec-v4-3",
+                  "heltec-vision-master-e290", "heltec-rcc6-62", "heltec-wireless-tracker-v2"}
 
 # The starter configs: file in config/examples/ -> the board package (stem in config/boards/) it must
 # agree with. Every 868 MHz SPI board with a package has one; the radio co-processor boards do not.
@@ -130,6 +111,9 @@ STARTERS = {
     "heltec-v3.yaml": "heltec-v3",
     "heltec-v4-2.yaml": "heltec-v4-2",
     "heltec-v4-3.yaml": "heltec-v4-3",
+    "heltec-vision-master-e290.yaml": "heltec-vision-master-e290",
+    "heltec-rcc6-62.yaml": "heltec-rcc6-62",
+    "heltec-wireless-tracker-v2.yaml": "heltec-wireless-tracker-v2",
     "t3s3-lr1121.yaml": "t3s3",
     "t3s3-sx1262.yaml": "t3s3-sx1262",
 }
@@ -142,8 +126,14 @@ DISPLAY_STARTERS = {
     "heltec-v4-3.yaml": "heltec-v4-3-display",
     "t3s3-lr1121.yaml": "t3s3-display",
     "t3s3-sx1262.yaml": "t3s3-display",
+    "heltec-vision-master-e290.yaml": "heltec-vision-master-e290-display",
+    "heltec-wireless-tracker-v2.yaml": "heltec-wireless-tracker-v2-display",
 }
-DISPLAY_SHARED = REPO_ROOT / "config" / "display-status.yaml"
+# The display packages that bring their own fonts, layout and wake script; the others take the shared OLED file.
+OWN_LAYOUT = {"heltec-vision-master-e290-display", "heltec-wireless-tracker-v2-display"}
+CONFIG_DIR = REPO_ROOT / "config"
+DISPLAY_SHARED = "display-status.yaml"
+DISPLAY_SHARED_OLED = "display-status-oled.yaml"
 DISPLAY_BEGIN = "# --- display: begin ---"
 DISPLAY_END = "# --- display: end ---"
 DISPLAY_DOCS_ANCHOR = "docs/status-display.md"
@@ -155,8 +145,6 @@ SECRET_RE = re.compile(r"!secret\s+([A-Za-z0-9_]+)")
 
 # <!-- board-pinout: heltec-v3 --> immediately above a fenced block.
 BOARD_MARKER_RE = re.compile(r"<!--\s*board-pinout:\s*([a-z0-9-]+)\s*-->")
-# `key: value` cell inside a markdown table row (or inline prose).
-BACKTICK_PAIR_RE = re.compile(r"`([a-z0-9_]+):\s*([^`]+)`")
 
 
 def _strip_comment(value: str) -> str:
@@ -209,15 +197,6 @@ def _parse_pinout_text(text: str) -> dict:
     return result
 
 
-def _parse_row_pairs(row_text: str) -> dict:
-    """Extract the ALL_KEYS from the backticked `key: value` cells of one markdown table row."""
-    result = {}
-    for key, value in BACKTICK_PAIR_RE.findall(row_text):
-        if key in ALL_KEYS:
-            result[key] = _coerce(key, _strip_comment(value))
-    return result
-
-
 def load_board_files() -> dict:
     boards = {}
     for path in sorted(BOARDS_DIR.glob("*.yaml")):
@@ -244,16 +223,21 @@ def iter_marked_yaml_blocks(text: str):
             yield fence_line + 1, marker, m.group(1)
 
 
-def iter_shipped_table_rows(text: str):
-    """Yield (line_number, board_stem, row_text) for the README hardware-table rows of the three
-    boards this repo ships a package for."""
-    for lineno, raw in enumerate(text.splitlines(), start=1):
-        if not raw.lstrip().startswith("|"):
-            continue
-        for needle, stem in SHIPPED_TABLE_ROWS:
-            if needle in raw:
-                yield lineno, stem, raw
-                break
+def check_board_pages(boards: dict, pages_dir: Path = BOARD_PAGES_DIR) -> list:
+    """Errors for shipped boards without a complete marked pin block on a board page."""
+    shown: dict[str, list[dict]] = {}
+    for page in sorted(pages_dir.glob("*.md")):
+        for _, stem, block in iter_marked_yaml_blocks(page.read_text()):
+            shown.setdefault(stem, []).append(_parse_pinout_text(block))
+    errors = []
+    for stem in sorted(SHIPPED_BOARDS):
+        wanted = boards[stem].keys() - {"variant"}  # the pin blocks leave out `esp32:`, as in _compare()
+        missing = [wanted - found.keys() for found in shown.get(stem, [])]
+        if not missing:
+            errors.append(f"{_shown(pages_dir)}: no page has a board-pinout block for {stem}")
+        elif all(missing):
+            errors.append(f"{_shown(pages_dir)}: the block for {stem} lacks {', '.join(sorted(min(missing, key=len)))}")
+    return errors
 
 
 def _compare(found: dict, board_name: str, boards: dict, doc: Path, lineno: int) -> list:
@@ -288,16 +272,27 @@ def _code_lines(text: str) -> list[tuple[int, str]]:
     return [(n, line) for n, line in enumerate(text.splitlines(), start=1) if not line.lstrip().startswith("#")]
 
 
+def _shown(path: Path) -> Path:
+    """The path as error messages name it: relative to the repository, or unchanged for a test's copy outside it."""
+    return path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path
+
+
+def _missing_buses(package_spi, starter_spi) -> list:
+    """The entries of a package's ``spi:`` list that the starter's ``spi:`` list lacks or changes."""
+    found = starter_spi if isinstance(starter_spi, list) else [starter_spi]
+    return [bus for bus in package_spi if bus not in found]
+
+
 def check_starters(boards_dir: Path = BOARDS_DIR, examples_dir: Path = EXAMPLES_DIR) -> list:
     """Errors for the starter configs: agreement with the board package, and standing alone."""
     errors = []
     secrets_file = examples_dir / SECRETS_EXAMPLE.name
     known_secrets = set(yaml.safe_load(secrets_file.read_text()) or {}) if secrets_file.exists() else set()
     if not known_secrets:
-        errors.append(f"{secrets_file.relative_to(REPO_ROOT)}: missing or empty")
+        errors.append(f"{_shown(secrets_file)}: missing or empty")
     for name, stem in sorted(STARTERS.items()):
         path = examples_dir / name
-        rel = path.relative_to(REPO_ROOT)
+        rel = _shown(path)
         if not path.exists():
             errors.append(f"{rel}: missing; the board package {stem} needs a starter")
             continue
@@ -324,8 +319,16 @@ def check_starters(boards_dir: Path = BOARDS_DIR, examples_dir: Path = EXAMPLES_
             errors.append(f"{rel}: external_components must name a github:// source")
         package = yaml.load((boards_dir / f"{stem}.yaml").read_text(), Loader=_TolerantLoader)
         for block in STARTER_BLOCKS:
+            if isinstance(package.get(block), list):  # `spi:` of a board with a second bus for its display
+                for bus in _missing_buses(package[block], loaded.get(block)):
+                    errors.append(f"{rel}: {block}: lacks {bus!r} of config/boards/{stem}.yaml")
+                continue
+            starter_block = loaded.get(block)
+            if not isinstance(starter_block, dict):  # absent, or a list where the package has one block
+                errors.append(f"{rel}: {block}: is {starter_block!r}, but config/boards/{stem}.yaml has one block")
+                continue
             for key, value in package.get(block, {}).items():
-                found = (loaded.get(block) or {}).get(key, "<missing>")
+                found = starter_block.get(key, "<missing>")
                 if found != value:
                     errors.append(
                         f"{rel}: {block}.{key} is {found!r}, but config/boards/{stem}.yaml has {value!r}"
@@ -381,14 +384,13 @@ def _first_difference(found, expected, path: str = "") -> str:
 def check_display_sections(
     boards_dir: Path = BOARDS_DIR,
     examples_dir: Path = EXAMPLES_DIR,
-    shared_file: Path = DISPLAY_SHARED,
+    shared_dir: Path = CONFIG_DIR,
 ) -> list:
     """Errors for the status display section of each starter in DISPLAY_STARTERS."""
     errors = []
-    shared = yaml.load(shared_file.read_text(), Loader=_DisplayLoader)
     for name, package_stem in sorted(DISPLAY_STARTERS.items()):
         path = examples_dir / name
-        rel = path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path
+        rel = _shown(path)
         text = path.read_text()
         lines = text.splitlines()
         begins = [i for i, line in enumerate(lines) if line.strip() == DISPLAY_BEGIN]
@@ -401,7 +403,12 @@ def check_display_sections(
         section = "\n".join(lines[begins[0] : ends[0] + 1])
         if DISPLAY_DOCS_ANCHOR not in section:
             errors.append(f"{rel}: the display section does not link {DISPLAY_DOCS_ANCHOR}")
-        expected = _merge(yaml.load((boards_dir / f"{package_stem}.yaml").read_text(), Loader=_DisplayLoader), shared)
+        shared_names = [DISPLAY_SHARED] + ([] if package_stem in OWN_LAYOUT else [DISPLAY_SHARED_OLED])
+        expected = yaml.load((boards_dir / f"{package_stem}.yaml").read_text(), Loader=_DisplayLoader)
+        for shared_name in shared_names:
+            expected = _merge(expected, yaml.load((shared_dir / shared_name).read_text(), Loader=_DisplayLoader))
+        for bus in _missing_buses(expected.pop("spi", []), (yaml.load(text, Loader=_DisplayLoader) or {}).get("spi")):
+            errors.append(f"{rel}: spi: lacks the display bus {bus!r} of config/boards/{package_stem}.yaml")
         loaded = yaml.load(section, Loader=_DisplayLoader) or {}
         for key in sorted(set(loaded) - set(expected), key=str):
             errors.append(f"{rel}: display section has '{key}:', which the display packages do not")
@@ -410,7 +417,7 @@ def check_display_sections(
             if found != value:
                 errors.append(
                     f"{rel}: display section, {key}: {_first_difference(found, value)} "
-                    f"(config/boards/{package_stem}.yaml and config/display-status.yaml)"
+                    f"(config/boards/{package_stem}.yaml and config/{', config/'.join(shared_names)})"
                 )
     return errors
 
@@ -445,14 +452,7 @@ def main() -> int:
             checked += 1
             errors.extend(_compare(found, stem, boards, doc, lineno))
 
-        if doc == BOARD_TABLE_DOC:
-            for lineno, stem, row in iter_shipped_table_rows(text):
-                found = _parse_row_pairs(row)
-                if "radio_type" not in found:
-                    continue
-                checked += 1
-                errors.extend(_compare(found, stem, boards, doc, lineno))
-
+    errors.extend(check_board_pages(boards))
     starter_errors = check_starters()
     errors.extend(starter_errors)
     errors.extend(check_display_sections())
@@ -464,7 +464,7 @@ def main() -> int:
             print(f"  {e}", file=sys.stderr)
         return 1
 
-    print(f"board-pinout-sync: {checked} documented pinout block(s)/row(s) and starter(s) match config/boards/")
+    print(f"board-pinout-sync: {checked} documented pinout block(s) and starter(s) match config/boards/")
     return 0
 
 

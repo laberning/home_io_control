@@ -156,6 +156,7 @@ the next. Leave out a section that has nothing to say.
 | A section of [Troubleshooting](troubleshooting.md) | What you see, as its heading and as a row of the start table; the likely causes; what to do, in order; links to the pages that explain more |
 | Tuning key, on [Radio tuning](configuration/tuning.md) | One line with the default, the range and when to change it; then what the key does and what has been observed |
 | Device page | See [Adding a device page](#adding-a-device-page) |
+| Board page | See [Adding a board](#adding-a-board) |
 
 A fact has one home. Explain a topic on its home page, and give other pages one sentence and a
 link. Do not state the size of a list the docs maintain ("the five routes"): the number goes stale
@@ -186,6 +187,24 @@ review.
 
 Spelling is British (behaviour, colour, centre). Words that name something in the Home Assistant or
 ESPHome UI keep the UI's spelling: Favorite Position, `enroll`, `color`.
+
+### Adding a board
+
+A board gets a row in [Supported boards](supported-boards.md), under the way a reader gets it, and its
+pins on a page under `docs/boards/`. Boards that share their pins or their quirks share a page. A pin
+block for a board with a package in `config/boards/` carries a `<!-- board-pinout: ... -->` marker, and
+`make board-pinout-sync` compares the two.
+
+| Section | What goes in it |
+|---|---|
+| Opening paragraph | What the board is, its radio, and whether it is confirmed, reported or untested |
+| `## At a glance` | A table of facts a buyer compares: a rough price without a date, radio, display, case, antenna and its connector, power, flash. Leave out what you do not know |
+| `## Strengths and drawbacks` | Two short lists. Only what was measured, reported or stated by the vendor. A matter of taste, such as having a display, belongs in the table above |
+| `## What to order` | Only where a similar version exists that does not fit |
+| `## Configuration`, or one section per version | The starter config, the pin block, and what each unusual key is for |
+| Sections of the board's own | A display, a switch line, a supply pin: what to set and why |
+| `## Evidence` | Who runs it with which devices, unless a section above says so |
+| `## See also` | The board table and pages that explain more |
 
 ### Adding a device page
 

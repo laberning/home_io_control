@@ -8,7 +8,7 @@
 # Then continue with step 2 of https://github.com/laberning/home_io_control/blob/main/docs/getting-started.md: flash it.
 #
 # This board has a front-end module. Keep `tx_power` as it is: the module amplifies what the radio sends,
-# and the board's own settings below are chosen for it (see docs/hardware.md, "Front-end module (FEM) support").
+# and the board's own settings below are chosen for it (see docs/front-end-modules.md).
 #
 # Everything else stays as it is. ESPHome downloads the component from GitHub itself; do not clone the repository.
 # The commented `mqtt:` block below `api:` is for a setup without Home Assistant.

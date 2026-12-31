@@ -1,19 +1,11 @@
-# Status display: the rows and the timeout, shared by every board. The pins and the panel are in
-# config/boards/<board>-display.yaml. The development configs include both files; the starters repeat
-# them as one marked section (checked by scripts/check-board-pinouts.py), so a change here is made
-# in the five starters too.
+# Status display: the text of the rows, shared by every board with a display. The development configs include this
+# file, the board's panel (config/boards/<board>-display.yaml) and, for the OLED boards, display-status-oled.yaml.
+# The starters repeat them as one marked section (checked by scripts/check-board-pinouts.py), so a change here is
+# made in every starter with a display too.
 #
 # Row 1 the title, row 2 the name of the Wi-Fi network, row 3 the IP address, row 4 whether the native API
-# and MQTT are connected (only what the file configures; empty with neither). The panel goes dark five minutes
-# after the last change (start, or a change of a row) and lights again on the next one.
-
-font:
-  - file: "gfonts://Roboto"
-    id: display_font_title
-    size: 14
-  - file: "gfonts://Roboto"
-    id: display_font_text
-    size: 12
+# and MQTT are connected (only what the file configures; empty with neither). A changed row runs the script
+# `display_wake`, which each kind of panel defines: it shows the rows.
 
 globals:
   - id: display_ssid_row
@@ -28,14 +20,6 @@ globals:
     type: std::string
     restore_value: no
     initial_value: '""'
-
-script:
-  - id: display_wake
-    mode: restart
-    then:
-      - lambda: 'id(status_display).turn_on();'
-      - delay: 5min
-      - lambda: 'id(status_display).turn_off();'
 
 interval:
   - interval: 1s
@@ -70,11 +54,3 @@ interval:
             id(display_link_row) = link_row;
             id(display_wake).execute();
           }
-
-display:
-  - id: !extend status_display
-    lambda: |-
-      it.printf(0, 0, id(display_font_title), "Home IO Control");
-      it.printf(0, 17, id(display_font_text), "%s", id(display_ssid_row).c_str());
-      it.printf(0, 31, id(display_font_text), "%s", id(display_ip_row).c_str());
-      it.printf(0, 45, id(display_font_text), "%s", id(display_link_row).c_str());

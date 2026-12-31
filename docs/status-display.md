@@ -1,10 +1,11 @@
 # Status display
 <!-- doxygen-label: status_display -->
 
-What the board's OLED shows, and how to change it.
+What the board's display shows, and how to change it.
 
-The starters for the Heltec V2, V3, V4.2 and V4.3 and the LilyGO T3-S3 drive the board's OLED, so you see the
-hub's status without opening Home Assistant. The section is the last block of the starter, between the lines
+The starter of every board with a display drives it, so you see the hub's status without opening Home Assistant. The
+Heltec V2, V3, V4.2 and V4.3 and the LilyGO T3-S3 have an OLED, the Heltec Wireless Tracker V2 a colour screen and the
+Heltec Vision Master E290 an e-paper display. The section is the last block of the starter, between the lines
 `# --- display: begin ---` and `# --- display: end ---`.
 
 The display shows these rows:
@@ -17,14 +18,33 @@ The display shows these rows:
    with both it reads `API up  MQTT up` (`down` for a connection that is not there). `API: connected`
    means a client such as Home Assistant is connected to the hub. With neither in the file, the row stays empty.
 
-The display goes dark five minutes after the last change and lights again on the next one: the start, and a
-change of the network, the address or a connection. The Heltec boards switch the display's supply (Vext) on before the I2C
-bus starts and leave it on; the panel itself goes dark.
+The OLED and the colour screen go dark five minutes after the last change and light again on the next one: the start,
+and a change of the network, the address or a connection. The Heltec boards switch the display's supply (Vext) on
+before the display starts and leave it on; the panel or its backlight goes dark.
 
-The panel is a 128x64 OLED at address `0x3C`, driven with ESPHome's `ssd1306_i2c` model `SSD1306 128x64`. The
+The OLED is a 128x64 panel at address `0x3C`, driven with ESPHome's `ssd1306_i2c` model `SSD1306 128x64`. The
 pins come from each vendor's published pinout. The V4.2 section is written from Heltec's V4.2 datasheet and
 schematic and has not been tried on a board. The section of the T3-S3 SX1262 starter is the one of the T3-S3 LR1121
 and has not been tried on that board.
+
+## The Vision Master E290 and the Wireless Tracker V2
+
+Both displays have an SPI bus of their own, `display_spi`, next to the radio's `radio_spi`. That is why the starter's
+`spi:` block is a list and `home_io_control:` names its bus with `spi_id: radio_spi`.
+
+- **Vision Master E290:** a 296x128 e-paper display. It keeps its picture without power, so it never goes dark. A
+  change is redrawn in about a second. The start and every 200th redraw refresh the whole panel, which flickers for
+  about three seconds and clears faint traces of earlier text. If you see such traces sooner, lower
+  `full_update_every`. The driver draws in white on white unless you name a colour: give every `printf` the colour
+  `COLOR_OFF`, which is black, after the font. There is room for a fifth row at y 105. ESPHome has the driver for this
+  panel from version 2026.11.0, so the starter sets `min_version:` and an older ESPHome stops with a message that
+  names the version.
+- **Wireless Tracker V2:** a 160x80 colour screen. After five minutes its backlight goes off.
+
+Both show the same four rows in larger fonts, so the row positions differ from the examples below. Keep the
+positions of your own section when you copy a row from an example. Neither display redraws by itself: a value of
+your own appears once something runs `display_wake`, as the examples do, or `component.update: status_display`, which
+redraws without switching the backlight on.
 
 ## Showing a device's state
 
@@ -70,9 +90,9 @@ value that is not a number.
 ## Making the display your own
 
 The rows are yours to change: the section is plain ESPHome, and its `lambda:` draws everything. The panel
-holds four rows: the title at y 0 and three rows of the text font at y 17, 31 and 45. The examples below edit
-the section in place or add a block next to it, and keep one `display:`, `sensor:` or `binary_sensor:` key per
-file, as described above.
+holds four rows; on an OLED the title is at y 0 and three rows of the text font are at y 17, 31 and 45. The examples
+below edit the section in place or add a block next to it, and keep one `display:`, `sensor:` or `binary_sensor:` key
+per file, as described above.
 
 ### A Home Assistant value in a row
 
@@ -97,20 +117,77 @@ display:
       it.printf(0, 0, id(display_font_title), "Home IO Control");
       it.printf(0, 17, id(display_font_text), "%s", id(display_ssid_row).c_str());
       it.printf(0, 31, id(display_font_text), "%s", id(display_ip_row).c_str());
-      if (id(outside_temperature).has_state()) {
-        it.printf(0, 45, id(display_font_text), "Outside %.1f C", id(outside_temperature).state);
-      } else {
+      if (std::isnan(id(outside_temperature).state)) {
         it.printf(0, 45, id(display_font_text), "Outside --");
+      } else {
+        it.printf(0, 45, id(display_font_text), "Outside %.1f C", id(outside_temperature).state);
       }
 ```
 
-Until Home Assistant has sent a value, the sensor has no state and the row reads `Outside --`. The
+Until Home Assistant has sent a value, or while the sensor is unavailable, the row reads `Outside --`. The
 `on_value:` trigger lights the display on every new value, which is every change of the temperature.
+
+### A small dashboard on the Vision Master E290
+
+The large e-paper has room for a few values of your house. This keeps the title and shows three Home Assistant
+sensors, with the connection state in the last row. It needs `api:`, like the example above. Add the `sensor:`
+block with your own entity IDs, and change the `lambda:` of the section's `display:` block:
+
+```yaml
+sensor:
+  - platform: homeassistant
+    id: outside_temperature
+    entity_id: sensor.outside_temperature
+    internal: true
+    filters:
+      - delta: 0.2
+    on_value:
+      - script.execute: display_wake
+  - platform: homeassistant
+    id: living_room_temperature
+    entity_id: sensor.living_room_temperature
+    internal: true
+    filters:
+      - delta: 0.2
+    on_value:
+      - script.execute: display_wake
+  - platform: homeassistant
+    id: energy_today
+    entity_id: sensor.energy_today
+    internal: true
+    filters:
+      - delta: 0.1
+    on_value:
+      - script.execute: display_wake
+
+display:
+  - platform: epaper_spi
+    # the other keys of the section's display stay as they are
+    lambda: |-
+      auto row = [&](int y, const char *label, sensor::Sensor *value, const char *unit) {
+        it.printf(6, y, id(display_font_text), COLOR_OFF, "%s", label);
+        if (!std::isnan(value->state)) {
+          it.printf(289, y, id(display_font_text), COLOR_OFF, TextAlign::TOP_RIGHT, "%.1f %s", value->state, unit);
+        } else {
+          it.printf(289, y, id(display_font_text), COLOR_OFF, TextAlign::TOP_RIGHT, "--");
+        }
+      };
+      it.printf(6, 2, id(display_font_title), COLOR_OFF, "Home IO Control");
+      it.line(6, 30, 289, 30, COLOR_OFF);
+      row(36, "Outside", id(outside_temperature), "C");
+      row(59, "Living room", id(living_room_temperature), "C");
+      row(82, "Energy today", id(energy_today), "kWh");
+      it.printf(6, 105, id(display_font_text), COLOR_OFF, "%s", id(display_link_row).c_str());
+```
+
+A row reads `--` while its sensor has no value. The `delta:` filter redraws the display only when a value has changed by that much. Choose values that change
+now and then: a power reading that changes every second would keep the e-paper redrawing.
 
 ### A button that lights the display
 
-The board's own button wakes the display on demand, so it can stay dark otherwise. Every board with a starter has the
-user button on GPIO0: `PRG` on the Heltec boards, `BOOT` on the T3-S3. Add this block:
+The board's own button wakes the display on demand, so it can stay dark otherwise. Every board whose display goes dark
+has the user button on GPIO0: `PRG` or `USER` on the Heltec boards, `BOOT` on the T3-S3. The e-paper of the Vision
+Master E290 never goes dark and needs no button. Add this block:
 
 ```yaml
 binary_sensor:
@@ -147,14 +224,16 @@ These need no more than ESPHome and this component offer today:
 ## Changing the time
 
 The `delay: 5min` in the `display_wake` script of the section is the time until the display goes dark. Change
-it to any ESPHome time, for example `delay: 1min`.
+it to any ESPHome time, for example `delay: 1min`. The Vision Master E290 has no such time, because its e-paper never
+goes dark.
 
 ## Removing the display
 
 On a board without a display, or when you do not want it, delete everything from `# --- display: begin ---`
-to `# --- display: end ---`.
+to `# --- display: end ---`. On the Vision Master E290 and the Wireless Tracker V2, delete the `display_spi` entry of
+the `spi:` block too, and on the Vision Master E290 the `min_version:` line.
 
 ## See also
 
-- [Hardware for 868 MHz](hardware.md): the boards and their pins
+- [Supported boards](supported-boards.md): the boards and their displays, each with a page for its pins
 - [Tips and tricks](tips-and-tricks.md): more things to build around the hub

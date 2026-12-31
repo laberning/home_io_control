@@ -3,7 +3,7 @@
 ///
 /// `FEM_TX_POWER_MAX_QUIET` (Python) is the highest `tx_power` per FEM part whose estimated
 /// antenna-port power stays at or under the 868 MHz SRD limit of +14 dBm; the schema warns above
-/// it, and docs/hardware.md quotes the same numbers. The estimate itself lives in C++
+/// it, and docs/front-end-modules.md quotes the same numbers. The estimate itself lives in C++
 /// (`sx1262_fem_tx_estimate()`), with no shared header. This test parses `hub_validators.py` at runtime
 /// (Python stays the source of truth, same mechanism as tcxo_voltage_sync_test.cpp) and pins each
 /// ceiling to the estimate: the ceiling itself stays within the limit, the next setting exceeds it.

@@ -279,7 +279,7 @@ reboot is needed.
 
 | Reason in the log | What to check |
 |---|---|
-| `SX1276 not found (version register is not 0x12)` | The SPI pins and the chip select in your board package, and that `radio_type` matches the chip on the board. See [Hardware](hardware.md). |
+| `SX1276 not found (version register is not 0x12)` | The SPI pins and the chip select in your board package, and that `radio_type` matches the chip on the board. See [Supported boards](supported-boards.md). |
 | `chip does not identify as an LR1121` | The same checks for an LR1121 board; a board with a different chip under the same silkscreen fails here. |
 | `BUSY pin stayed high` | `busy_pin` and the SPI wiring. On an SX1262 or LR1121 board, also `tcxo_voltage`: a TCXO that never starts can hold BUSY high. See [`XOSC_START_ERR` at boot](#xosc_start_err-at-boot). |
 | `SX1276 never reached the requested operating mode` or `SX1276 image calibration never completed` | The chip answers on SPI but does not finish start-up. Check the power supply, the reset pin and the SPI wiring. |
@@ -288,7 +288,7 @@ reboot is needed.
 ### A device stays silent on an SX1276 board
 
 An Atlantic, Sauter or Thermor device that never shows up in Discover & Pair or never answers, with no line in the log, can be pausing between characters, which the SX1276's own framing drops
-([Pauses between characters](hardware.md#pauses-between-characters)). If you cannot change the board, set `radio_type: sx1276_software` and try again. The driver is new; a Sauter Pagosa water heater and two owners' pilot-wire interfaces answer with it on a LilyGO T3 V1.6.1 (issues [#310](https://github.com/laberning/home_io_control/issues/310) and [#228](https://github.com/laberning/home_io_control/issues/228)). Go back to `radio_type: sx1276` when a device that worked stops working.
+([Which radio chip?](hardware.md#which-radio-chip)). Set `radio_type: sx1276_software` and try again. The driver is new; a Sauter Pagosa water heater and two owners' pilot-wire interfaces answer with it on a LilyGO T3 V1.6.1 (issues [#310](https://github.com/laberning/home_io_control/issues/310) and [#228](https://github.com/laberning/home_io_control/issues/228)). It hears devices at the edge of range less often: on a Heltec V2, a device at -94 dBm answered 62 % of scan attempts, against 71 % with `radio_type: sx1276`. Go back to `radio_type: sx1276` when a device that worked stops working.
 
 ### A weak device often does not answer
 
@@ -324,7 +324,7 @@ The radio's TCXO is not coming up on the control voltage it is being given.
 
 - **Raise `tcxo_voltage` one step** from whatever your board config uses (e.g. `1_8V` → `2_2V`).
   On the Heltec V3 the value lives in the board package, so set `tcxo_voltage:` explicitly in
-  your own `home_io_control:` block to override it. See [Hardware](hardware.md).
+  your own `home_io_control:` block to override it. See [Supported boards](supported-boards.md).
 - `SX1262 TCXO started after N attempts` (no error) means the retry ladder recovered it — the
   radio is working, but the first startup window was marginal; raising `tcxo_voltage` one step
   removes the retry.

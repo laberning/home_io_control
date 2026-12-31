@@ -7,7 +7,7 @@ Accepted. Implemented in the SX1262 driver (`radio_sx1262.h`/`.cpp`) and the `fe
 (`components/home_io_control/__init__.py`) for all three profiles, and in the `heltec-v4-2` /
 `heltec-v4-3` board packages. The `t-beam-1w` board package (the `xy16p35` profile's own
 board) ships separately once its TCXO control voltage is confirmed — see
-[Hardware](../hardware.md#front-end-module-fem-support) — the driver and schema support for
+[Front-end modules](../front-end-modules.md) — the driver and schema support for
 `xy16p35` do not depend on that answer and are not blocked by it. None of the three profiles
 has been run against real IO-Homecontrol hardware yet.
 

@@ -1,0 +1,34 @@
+# Board pinout — Heltec RadioCore RCC6-62 (ESP32-C6 + HT-RA62A SX1262 module, 863-870 MHz, in a housing).
+#
+# The single source of truth for this board's SPI bus and radio pin assignment. Consumed via
+# `packages:` by config/heltec-rcc6-62.yaml. The only ESP32-C6 board package here. TCXO at 1.8 V, DIO2
+# inside the radio module is the RF switch, no front-end module (21 dBm at most). The LoRa antenna connector
+# is IPEX. The plain RCC6 has no radio: only the -62 version has this wiring.
+# RST is GPIO8, a strapping pin of the ESP32-C6: ESPHome warns about it unless the pin sets ignore_strapping_warning.
+# GPIO7 ("SELECT") and GPIO11 (an LDO enable) lead to the radio module, but their role is undocumented:
+# the config leaves both alone.
+# Validated against real IO-Homecontrol devices.
+#
+#   https://resource.heltec.cn/download/RadioCore/RCC6/datasheet/RCC6-62_Datasheet_1.0.0.pdf
+#   https://resource.heltec.cn/download/RadioCore/RCC6/schematic/RCC6-L62(ESP32-C6%2BLoRa)_schematic_V1.0.PDF
+#   https://heltec.org/project/rcc6/
+
+esp32:
+  variant: esp32c6
+  framework:
+    type: esp-idf
+
+spi:
+  clk_pin: 21
+  mosi_pin: 22
+  miso_pin: 20
+
+home_io_control:
+  cs_pin: 23
+  rst_pin:
+    number: 8
+    ignore_strapping_warning: true
+  dio1_pin: 19
+  busy_pin: 10
+  radio_type: sx1262
+  tcxo_voltage: 1_8V
