@@ -136,9 +136,11 @@ after a write answers one byte instead of its value, so the hub reads the entry 
 byte was `40` after every write the boiler took and `59` after the one it ignored, a hot-water target of 70
 °C; it looks like the status of the write.
 
-A write waits for the boiler's data transport. It is not sent, with one log line, while the TaHoma or
-the room thermostat used the transport in the last 15 seconds or while the hub reads the boiler; try
-again a moment later. A heating mode the hub has no option for (a manual or external-scheduling mode, for
+A write waits for the boiler's data transport, which the room thermostat uses every 105 seconds to write
+the zone temperature. The write waits in the queue until no other controller was heard for 1.5 seconds
+and the hub's own read of the boiler is over. After 10 seconds of waiting it is given up with one log
+line ([ADR 0178](../adr/0178-a-command-to-a-unit-with-busy-thermostats-waits-in-the-queue-and-is-tried-again.md)).
+A heating mode the hub has no option for (a manual or external-scheduling mode, for
 instance) shows as `other` in the select, and the log names the value. Choosing `other` writes nothing
 and is refused with one log line. The hot-water target in force
 (`hot_water_target`) cannot be written: the boiler refuses a write of it, so the comfort and eco
@@ -167,8 +169,10 @@ heating period, the targets, the four switches and the gas counters keep their l
 An override is a target for the first zone that holds for a number of hours, whatever the schedule or
 the mode says. The room thermostat starts one for 24 hours when its setpoint is changed. While it runs,
 the heating target is the override's and the heating period reads `derogation`. A new override target
-applies at once, and a change of the heating mode leaves the override running. It ends when it is switched
-off or its time is up, and the target of the schedule or the mode comes back. The `override_time_left` key
+applies at once, and a change of the heating mode leaves the override running, except stop: after stop
+and back to comfort the override had ended. It also ends when it is switched off or its time is up, and the
+target of the schedule or the mode comes back. After a write of the mode or of heating on or off, the hub
+reads the override and its time left again. The `override_time_left` key
 shows the minutes left (`0x012C`, `80 00 00 00 3C` is 60), 0 while no override runs. While heating is stopped,
 the boiler acknowledges a start and runs no override, so the switch reads back off.
 

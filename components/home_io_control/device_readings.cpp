@@ -86,14 +86,17 @@ const char *boiler_heating_period_name(uint8_t value);
 const char *boiler_hot_water_mode_name(uint8_t value);
 std::optional<uint8_t> boiler_hot_water_mode_code(std::string_view name);
 
-/// The readings a boiler's heating-mode write changes: the period it heats in and the target of that period.
+/// The readings a boiler's heating-mode write changes: the period it heats in, the target of that period, and the
+/// override, which a change to stop and back to comfort ended on one Atlantic Naia.
 constexpr DeviceReading BOILER_MODE_WRITE_CHANGES[] = {
-    DeviceReading::ATLANTIC_HEATING_TARGET, DeviceReading::BOILER_HEATING_PERIOD, DeviceReading::BOILER_HEATING};
+    DeviceReading::ATLANTIC_HEATING_TARGET, DeviceReading::BOILER_HEATING_PERIOD, DeviceReading::BOILER_HEATING,
+    DeviceReading::BOILER_OVERRIDE, DeviceReading::BOILER_OVERRIDE_TIME_LEFT};
 
 /// The readings a write of a boiler zone's heating on or off changes: off is the mode stop, and on brings the mode
-/// back.
+/// back. The override goes with the mode.
 constexpr DeviceReading BOILER_HEATING_ON_OFF_WRITE_CHANGES[] = {
-    DeviceReading::BOILER_HEATING_MODE, DeviceReading::ATLANTIC_HEATING_TARGET, DeviceReading::BOILER_HEATING_PERIOD};
+    DeviceReading::BOILER_HEATING_MODE, DeviceReading::ATLANTIC_HEATING_TARGET, DeviceReading::BOILER_HEATING_PERIOD,
+    DeviceReading::BOILER_OVERRIDE, DeviceReading::BOILER_OVERRIDE_TIME_LEFT};
 
 /// The readings a write of one of a boiler's hot-water targets changes: the target in force follows them.
 constexpr DeviceReading BOILER_HOT_WATER_WRITE_CHANGES[] = {DeviceReading::ATLANTIC_HOT_WATER_TARGET};
